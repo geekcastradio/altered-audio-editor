@@ -616,3 +616,5 @@ Stated as behavior, not as another product's names. Check each against what is b
   - A Favorites menu in the menu bar lists the same pinned items, so the bar and the menu share one list. This adds a top-level menu, so `CLAUDE.md` (Menu bar) needs the new order when it is built.
   - Own names, own icons, own default list (empty). Do not ship another product's starter favorites or copy its menu layout.
   - Recording a command sequence ("Start Recording Favorite") is a macro feature, not part of this. It belongs with Batch Convert chains and the later scripting work.
+
+- **Pop-out windows for panels, for a second monitor (added 2026-11-28, not built).** Undock Panel floats a panel inside the app window only. Dragging the Video panel, Mixer or Files panel to another screen needs a real separate window. The docking library supports pop-out groups, so this is mostly shell work, but it needs the transport, undo stack and stores to stay shared between windows and a layout that remembers which screen a panel was on. Check the Tauri window permissions and the privacy guard before building. Linux and macOS behavior is unknown until tested.
