@@ -4,11 +4,13 @@
 
 //! Reads older `.ses` multitrack sessions (the `COOLNESS` file layout).
 //!
-//! Only what was checked against real files is read. One layout is read so
+//! Only what was checked against real files is read. Two layouts are read so
 //! far: the one with a `TRKS` chunk and a `bk25` clip list (a 3.0-era
-//! session, UTF-16 names). The older layout with `trks` and `bk20` is
-//! recognised and refused with a plain message, because its clip records do
-//! not say which track a clip is on in any way that has been proven.
+//! session, UTF-16 names), and the older one with a `trks` chunk and a `blk `
+//! clip list (Cool Edit Pro 1.2 to 2.1, ANSI names; see `OLD LAYOUT` below).
+//! An older layout with `trks` and `bk20` is recognised and refused with a
+//! plain message, because its clip records do not say which track a clip is
+//! on in any way that has been proven.
 //!
 //! Layout, little-endian throughout:
 //! - 8 bytes `COOLNESS`, a u32, then chunks of: 4-character tag, u32 length,
@@ -186,6 +188,105 @@ fn clip_records(bk: &[u8]) -> Vec<ClipRec> {
     out
 }
 
+// OLD LAYOUT (`trks` and `blk `), checked against three real sessions of
+// Cool Edit Pro 1.2a and 2.0 (two to eight tracks, up to eleven clips):
+// - `hdr `: first u32 is the session sample rate.
+// - `trks`: u32 count, then equal records of (length - 4) / count bytes. The
+//   ANSI track name starts 20 bytes into a record and ends at a NUL.
+// - `LISTFILE`: entries of `wav `, u32 size, u32 handle, u32 flags, then the
+//   NUL-ended ANSI path. The file's own length is not in the entry.
+// - `blk `: u32 count, then equal 88-byte records. In a record: start in
+//   session samples at byte 32, length at 36, the file's handle at 48 and
+//   the 1-based number of the track at 52. The number was checked against
+//   the track names of an eleven-clip session (a bass clip sits on the
+//   bass track and so on). Where a clip starts inside its file is not read.
+
+fn ansi_z(b: &[u8], at: usize, max: usize) -> String {
+    let Some(rest) = b.get(at..) else {
+        return String::new();
+    };
+    let rest = &rest[..rest.len().min(max)];
+    let end = rest.iter().position(|&c| c == 0).unwrap_or(rest.len());
+    rest[..end].iter().map(|&c| char::from(c)).collect()
+}
+
+/// Tracks of the old layout, numbered from 1 in file order.
+fn old_track_records(trks: &[u8]) -> Vec<TrackRec> {
+    let Some(n) = u32_at(trks, 0).map(|n| n as usize) else {
+        return Vec::new();
+    };
+    if n == 0 || n > 4096 || !trks.len().saturating_sub(4).is_multiple_of(n) {
+        return Vec::new();
+    }
+    let size = (trks.len() - 4) / n;
+    if size < 24 {
+        return Vec::new();
+    }
+    (0..n)
+        .map(|i| {
+            let rec = &trks[4 + i * size..4 + (i + 1) * size];
+            TrackRec {
+                id: i as u32 + 1,
+                name: ansi_z(rec, 20, size - 20),
+            }
+        })
+        .collect()
+}
+
+/// The file list of the old layout: each file with its handle.
+fn old_file_list(list: &[u8]) -> Vec<(u32, FileRec)> {
+    let mut out = Vec::new();
+    let mut o = 0usize;
+    while o + 8 <= list.len() {
+        let Some(len) = u32_at(list, o + 4) else {
+            break;
+        };
+        let (s, e) = (o + 8, (o + 8).saturating_add(len as usize));
+        let Some(entry) = list.get(s..e) else { break };
+        if &list[o..o + 4] == b"wav " && entry.len() >= 9 {
+            out.push((
+                u32_at(entry, 0).unwrap_or(0),
+                FileRec {
+                    length: 0,
+                    path: ansi_z(entry, 8, entry.len() - 8),
+                },
+            ));
+        }
+        o = e;
+    }
+    out
+}
+
+/// Clips of the old layout. `file` is the 1-based place of the clip's file
+/// in `handles`, 0 when its handle is not in the list.
+fn old_clip_records(blk: &[u8], handles: &[u32]) -> Vec<ClipRec> {
+    let Some(n) = u32_at(blk, 0).map(|n| n as usize) else {
+        return Vec::new();
+    };
+    if n == 0 || n > 100_000 || !blk.len().saturating_sub(4).is_multiple_of(n) {
+        return Vec::new();
+    }
+    let size = (blk.len() - 4) / n;
+    if size < 56 {
+        return Vec::new();
+    }
+    (0..n)
+        .map(|i| {
+            let r = &blk[4 + i * size..4 + (i + 1) * size];
+            let handle = u32_at(r, 48).unwrap_or(0);
+            ClipRec {
+                start: u64::from(u32_at(r, 32).unwrap_or(0)),
+                length: u64::from(u32_at(r, 36).unwrap_or(0)),
+                track_id: u32_at(r, 52).unwrap_or(0),
+                file: handles
+                    .iter()
+                    .position(|&h| h == handle)
+                    .map_or(0, |p| p + 1),
+            }
+        })
+        .collect()
+}
+
 /// Finds a file next to the session, or where the session says it was.
 fn find_file(stored: &str, base: &Path) -> Option<PathBuf> {
     let name = stored.rsplit(['\\', '/']).next().unwrap_or(stored);
@@ -209,7 +310,12 @@ pub fn import(path: &Path) -> Result<Imported, SesxError> {
 pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Imported, SesxError> {
     let chunks = chunks(d)?;
     let find = |tag: &str| chunks.iter().find(|c| c.tag == tag).map(|c| c.data);
-    let (Some(hdr), Some(trks), Some(bk)) = (find("hdr "), find("TRKS"), find("bk25")) else {
+    let old_layout = find("trks").is_some() && find("blk ").is_some() && find("TRKS").is_none();
+    let (Some(hdr), Some(trks), Some(bk)) = (
+        find("hdr "),
+        find(if old_layout { "trks" } else { "TRKS" }),
+        find(if old_layout { "blk " } else { "bk25" }),
+    ) else {
         if find("trks").is_some() && find("bk20").is_some() {
             return Err(SesxError::Ses(
                 "This is an older Cool Edit Pro 2 session. Which track each clip is on is not readable in that layout yet, so it is not imported. If you can export the session as .sesx or save it from Audition, that opens.".to_string(),
@@ -223,10 +329,20 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
     let mut session = Session::new(name, rate);
     let mut report = ImportReport::default();
 
-    let files = find("WLST").map(file_list).unwrap_or_default();
-    // Skip the first record, the master bus.
-    let tracks: Vec<TrackRec> = track_records(trks).into_iter().skip(1).collect();
-    let clips = clip_records(bk);
+    let (files, tracks, clips) = if old_layout {
+        let listed = find("LISTFILE").map(old_file_list).unwrap_or_default();
+        let handles: Vec<u32> = listed.iter().map(|(h, _)| *h).collect();
+        let clips = old_clip_records(bk, &handles);
+        let files: Vec<FileRec> = listed.into_iter().map(|(_, f)| f).collect();
+        (files, old_track_records(trks), clips)
+    } else {
+        // Skip the first record, the master bus.
+        (
+            find("WLST").map(file_list).unwrap_or_default(),
+            track_records(trks).into_iter().skip(1).collect(),
+            clip_records(bk),
+        )
+    };
 
     // One media entry per file in the list, made when a clip first uses it.
     let mut media: Vec<Option<Id>> = vec![None; files.len()];
@@ -291,7 +407,10 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
             let source_out = if whole {
                 rec.length
             } else {
-                trimmed += 1;
+                // Without a length in the list (the old layout) nothing says the clip is trimmed.
+                if rec.length > 0 {
+                    trimmed += 1;
+                }
                 (c.length as f64 * f64::from(file_rate) / f64::from(rate)).round() as u64
             };
             if source_out == 0 {
@@ -336,6 +455,12 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
     report
         .skipped_names
         .push("track volume, pan, effects, EQ and envelopes".to_string());
+    if old_layout {
+        report.skipped_names.push(
+            "where a clip starts inside its file (clips start at the beginning of the file)"
+                .to_string(),
+        );
+    }
     report.skipped_effects = 1;
     if trimmed > 0 {
         report.skipped_names.push(format!(
@@ -481,6 +606,84 @@ mod tests {
         let f = sample(&[clip(0, 10, 10001, 9), clip(0, 10, 99999, 1)]);
         let i = run(&f).unwrap();
         assert_eq!(i.report.clips, 0);
+    }
+
+    /// A session in the old layout (`trks`, `blk `, `LISTFILE`): two tracks, two files.
+    fn old_sample(clips: &[(u32, u32, u32, u32)]) -> Vec<u8> {
+        let mut hdr = vec![0u8; 64];
+        hdr[..4].copy_from_slice(&44_100u32.to_le_bytes());
+        let mut trks = 2u32.to_le_bytes().to_vec();
+        for name in ["Drums", "Voice"] {
+            let mut rec = vec![0u8; 96];
+            rec[20..20 + name.len()].copy_from_slice(name.as_bytes());
+            trks.extend(rec);
+        }
+        let mut blk = (clips.len() as u32).to_le_bytes().to_vec();
+        for &(start, len, handle, track) in clips {
+            let mut r = vec![0u8; 88];
+            r[32..36].copy_from_slice(&start.to_le_bytes());
+            r[36..40].copy_from_slice(&len.to_le_bytes());
+            r[48..52].copy_from_slice(&handle.to_le_bytes());
+            r[52..56].copy_from_slice(&track.to_le_bytes());
+            blk.extend(r);
+        }
+        let mut list = Vec::new();
+        for (handle, path) in [
+            (5u32, "C:\\Loops\\Kick.wav"),
+            (3u32, "C:\\Loops\\Hello.wav"),
+        ] {
+            let mut e = handle.to_le_bytes().to_vec();
+            e.extend(18u32.to_le_bytes());
+            e.extend(path.as_bytes());
+            e.push(0);
+            list.extend(chunk(b"wav ", &e));
+        }
+        let mut body = Vec::new();
+        body.extend(chunk(b"hdr ", &hdr));
+        body.extend(chunk(b"trks", &trks));
+        body.extend(b"LISTFILE");
+        body.extend((list.len() as u32).to_le_bytes());
+        body.extend(list);
+        body.extend(chunk(b"blk ", &blk));
+        let mut f = MAGIC.to_vec();
+        f.extend((body.len() as u32).to_le_bytes());
+        f.extend(body);
+        f
+    }
+
+    #[test]
+    fn the_old_layout_puts_each_clip_on_its_track_by_number_and_file_by_handle() {
+        let f = old_sample(&[(1_525_877, 864_000, 5, 2), (0, 1_199_124, 3, 1)]);
+        let i = run(&f).unwrap();
+        assert_eq!(i.session.sample_rate, 44_100);
+        let names: Vec<_> = i.session.tracks.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["Drums", "Voice"]);
+        let (a, b) = (&i.session.tracks[0].clips, &i.session.tracks[1].clips);
+        assert_eq!((a.len(), b.len()), (1, 1));
+        assert_eq!((a[0].name.as_str(), a[0].start), ("Hello", 0));
+        assert_eq!((b[0].name.as_str(), b[0].start), ("Kick", 1_525_877));
+        assert_eq!(i.session.media.len(), 2);
+        assert_eq!(i.report.clips, 2);
+        assert!(i
+            .report
+            .skipped_names
+            .iter()
+            .any(|n| n.contains("starts inside its file")));
+        assert!(!i.report.skipped_names.iter().any(|n| n.contains("trimmed")));
+    }
+
+    #[test]
+    fn an_old_layout_clip_with_an_unknown_handle_or_track_is_left_out() {
+        let f = old_sample(&[(0, 100, 99, 1), (0, 100, 5, 7)]);
+        assert_eq!(run(&f).unwrap().report.clips, 0);
+    }
+
+    #[test]
+    fn the_old_layout_never_panics_on_damage() {
+        let f = old_sample(&[(0, 100, 5, 1)]);
+        for cut in (0..f.len()).step_by(5) {
+            let _ = run(&f[..cut]);
+        }
     }
 
     #[test]

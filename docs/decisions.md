@@ -2555,3 +2555,13 @@ Why: a selection tool that works on two panes could mean two selections, one per
 How it works: each pane asks for the spectrogram of its own channel. Drawing, adjusting, the band drag, Spot Repair and the typed fields all write through one function that records the pane. A pane shows the selection only when it owns it. Remove, Repair, -12 dB, -24 dB and Play Selected Area use the owner's channel; the edit goes through the same one-channel edit path as the channel switches, so the other channel keeps its audio exactly. Undo labels name the channel.
 
 Not done: more than two channels (the option is greyed out with the reason), a selection spanning both panes at once.
+
+## 2026-11-28: old Cool Edit `.ses` layout opens (issue 311)
+
+Decision (project lead, same day): read the older Cool Edit Pro 1.2 to 2.1 `.ses` layout (`trks`, `blk `, `LISTFILE`) too, instead of refusing it.
+
+How it was worked out, from behavior only: three real sessions from the issue (two to eight tracks, up to eleven clips) were read as plain data. The clip record's track number is proven by the eleven-clip session, where every clip sits on the track whose name matches it (bass clips on the bass track, the organ on the organ track). The start and length are proven by clips that follow each other exactly (a clip starts at the length of the one before it). A clip's file is found by handle, not by position, because the handles in the file list are not in order. Nothing from any other program's code was used.
+
+Not read, and said in the import notice: where a clip starts inside its file (clips start at the beginning of the file), track volume, pan, effects, EQ and envelopes. Files are looked for where the session says and next to the session. The `bk20` layout (`trks` with `bk20`) is still refused with a message, because no sample of it has been checked.
+
+We do not register `.ses` as a file type of the installer. Audition's sessions use the same extension, and taking it over on install would surprise people. File > Open reads them.
