@@ -599,6 +599,7 @@ export const MENUS: readonly Menu[] = [
       item("view.editor.waveform", "Waveform Editor"),
       item("view.spectrum", "Show Spectrum"),
       item("view.pitch", "Show Pitch"),
+      item("view.spectrum-stacked", "Stack Left and Right Spectrum"),
       sep,
       sub("Zoom", [
         item("view.zoom-in", "Zoom In"),

@@ -80,3 +80,24 @@ export function channelLabel(c: ActiveChannels): string {
   const names = channelLabels(c.length);
   return ` (${c.flatMap((on, k) => (on ? [names[k]] : [])).join(", ")})`;
 }
+
+/** The channels a stacked Spectrum pane stands for: just `k` of `n`. */
+export function paneChannels(k: number, n: number): ActiveChannels {
+  return Array.from({ length: Math.max(1, n) }, (_, i) => i === k);
+}
+
+/**
+ * Which channels a spectral edit or Play Selected Area reaches: the pane the
+ * selection was drawn in when the views are stacked, else the channel switches.
+ */
+export function spectralReach(owner: number | null, switches: ActiveChannels): ActiveChannels {
+  return owner !== null && owner >= 0 && owner < switches.length ? paneChannels(owner, switches.length) : switches;
+}
+
+/** Whether a pane (null for the single view) shows a selection drawn in `owner`. A selection with no owner shows in every pane. */
+export function paneShows(pane: number | null, owner: number | null): boolean {
+  return pane === null || owner === null || owner === pane;
+}
+
+/** Whether the Spectrum views can be stacked: a file with exactly two channels. */
+export const canStack = (channels: number) => channels === 2;

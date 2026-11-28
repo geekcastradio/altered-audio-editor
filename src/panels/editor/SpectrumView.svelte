@@ -16,8 +16,8 @@
   import { wavePitch, waveSpectrogram } from "../../app/core";
   import type { SpectralTool } from "../../stores/editor";
   import type { SessionDoc } from "../../stores/session";
-  import { spectralAudition, spectralSelection } from "../../stores/wave";
-  import { waveChannels } from "./wave-channels";
+  import { spectralAudition, spectralChannel, spectralSelection } from "../../stores/wave";
+  import { paneChannels, paneShows, waveChannels } from "./wave-channels";
   import { editor } from "../../stores/editor";
   import { sampleAt, xOf, type Viewport } from "./timeline";
   import { freqAt, fracOf, freqTicks, FULL_VIEW, rowEdges, SPECTRUM_LUT, viewFrac, viewFreq, viewRange, zoomFreq, type SpectralShape } from "./spectrum";
@@ -52,11 +52,13 @@
     onTimeWheel?: (e: WheelEvent) => void;
     /** Opens the spectrogram color picker at a point. */
     onColors?: (x: number, y: number) => void;
+    /** With the left and right views stacked: the one channel this view shows (0 left, 1 right). Null for the single view. */
+    channel?: number | null;
   }
 
-  const { doc, view, width, scaleWidth, total, playhead, selection, tool, brushSize, showSpectrum, showPitch, onSeek, onSelectTime, run, tip, onTimeWheel = () => {}, onColors = () => {} }: Props = $props();
+  const { doc, view, width, scaleWidth, total, playhead, selection, tool, brushSize, showSpectrum, showPitch, onSeek, onSelectTime, run, tip, onTimeWheel = () => {}, onColors = () => {}, channel = null }: Props = $props();
 
-  let sv = $state<SpectrumViewState>({ ...FULL_VIEW, notes: false, fft: 0 });
+  let sv = $state<SpectrumViewState>({ ...FULL_VIEW, notes: false, fft: 0, stacked: false });
   $effect(() => spectrumView.subscribe((v) => (sv = v)));
   const setSv = (patch: Partial<SpectrumViewState>) => spectrumView.update((v) => ({ ...v, ...patch }));
 
@@ -65,12 +67,25 @@
   let image = $state<{ data: Uint8Array; columns: number; rows: number; start: number; end: number } | null>(null);
   let pitch = $state<{ hz: number[]; start: number; end: number } | null>(null);
   let note = $state<string | null>(null);
-  let shapes = $state<readonly SpectralShape[] | null>(null);
+  /** The whole selection, and the channel it was drawn on. A stacked view shows it only when it is its own. */
+  let allShapes = $state<readonly SpectralShape[] | null>(null);
+  let owner = $state<number | null>(null);
   $effect(() =>
     spectralSelection.subscribe((r) => {
-      shapes = r;
+      allShapes = r;
     }),
   );
+  $effect(() =>
+    spectralChannel.subscribe((c) => {
+      owner = c;
+    }),
+  );
+  const shapes = $derived<readonly SpectralShape[] | null>(paneShows(channel, owner) ? allShapes : null);
+  /** Sets the selection from this view, remembering which channel it belongs to. */
+  function put(next: readonly SpectralShape[] | null) {
+    spectralChannel.set(next === null ? null : channel);
+    spectralSelection.set(next);
+  }
   /** Where Play Selected Area is now, in samples. Null when it is not playing. */
   let audition = $state<number | null>(null);
   $effect(() =>
@@ -97,7 +112,7 @@
     if (!values) return;
     const n = Number(input.value.replace(",", ".").trim());
     const next = boxFromValues({ ...values, [field]: n }, rate, total, nyquist);
-    if (next) spectralSelection.set([next]);
+    if (next) put([next]);
     else input.value = String(field === "start" || field === "end" ? values[field].toFixed(3) : +values[field].toFixed(1));
   }
   const range = $derived({
@@ -121,7 +136,7 @@
     const rows = Math.max(16, Math.min(512, Math.round(height)));
     const edges = rowEdges(rows, sv, nyquist);
     const fft = sv.fft;
-    const on = [...channels];
+    const on = channel !== null ? paneChannels(channel, channels.length) : [...channels];
     void doc;
     const my = ++seq;
     if (end <= start || width <= 0) {
@@ -235,6 +250,7 @@
       y: e.clientY,
       items: [
         { kind: "item", label: "Play Selected Area", disabled: !shapes || shapes.length === 0, reason: "Draw a selection with Box, Lasso or Brush first.", run: () => run("fx.spectrum.play") },
+        { kind: "item", label: "Stack Left and Right Views", checked: sv.stacked, run: () => run("view.spectrum-stacked") },
         { kind: "sep" },
         { kind: "item", label: "Zoom In (Frequency)", run: () => setSv(zoomFreq(sv, hz, 0.5, nyquist)) },
         { kind: "item", label: "Zoom Out (Frequency)", disabled: !zoomed, reason: "Showing every frequency already.", run: () => setSv(zoomFreq(sv, hz, 2, nyquist)) },
@@ -439,6 +455,12 @@
       g.fillText(text, width + 7, y);
     }
     g.fillText(sv.notes ? "Note" : "Hz", width + 7, 7);
+    // Which channel a stacked view shows.
+    if (channel !== null) {
+      g.font = `bold 11px ${css("--font-ui")}`;
+      g.fillStyle = "rgba(255, 255, 255, 0.75)";
+      g.fillText(channel === 0 ? "L" : "R", 6, 11);
+    }
   });
 
   const cursor = $derived(tool === "time" ? "text" : (cursorFor(overBox) ?? (tool === "brush" || tool === "spot" ? "none" : "crosshair")));
@@ -469,7 +491,7 @@
         const shape = drawing;
         drawing = null;
         if (!moved || !shape) return;
-        spectralSelection.set(add && shapes ? [...shapes, shape] : [shape]);
+        put(add && shapes ? [...shapes, shape] : [shape]);
       };
       window.addEventListener("pointermove", mv, true);
       window.addEventListener("pointerup", upBand, true);
@@ -485,7 +507,7 @@
       const mvBox = (ev: PointerEvent) => {
         const ds = sampleAt(ev.clientX - box.left, v) - sa;
         const df = fracAtY(ev.clientY - box.top) - fa0;
-        spectralSelection.set([adjustBox(base, grabbed, ds, df, total)]);
+        put([adjustBox(base, grabbed, ds, df, total)]);
       };
       const upBox = () => {
         window.removeEventListener("pointermove", mvBox, true);
@@ -529,7 +551,7 @@
       drawing = null;
       if (!dragged) {
         // A click: clear selections and move the playhead.
-        if (!add) spectralSelection.set(null);
+        if (!add) put(null);
         if (tool === "time") onSelectTime(null);
         onSeek(s0);
         return;
@@ -538,11 +560,11 @@
       if (shape.kind === "lasso" && shape.points.length < 3) return;
       if (tool === "spot") {
         // Repair straight away, then forget the stroke.
-        spectralSelection.set([shape]);
+        put([shape]);
         run("fx.spectrum.repair");
         return;
       }
-      spectralSelection.set(add && shapes ? [...shapes, shape] : [shape]);
+      put(add && shapes ? [...shapes, shape] : [shape]);
     };
     window.addEventListener("pointermove", move, true);
     window.addEventListener("pointerup", up, true);
@@ -615,7 +637,7 @@
         <input type="range" min="5" max="100" step="5" value={$editor.repairStrength} aria-label="Repair strength" oninput={(e) => editor.setRepairStrength(Number(e.currentTarget.value))} />
         <span>{$editor.repairStrength}%</span>
       </label>
-      <button type="button" class="x" title="Clear the spectral selection" aria-label="Clear" onclick={() => spectralSelection.set(null)}>&times;</button>
+      <button type="button" class="x" title="Clear the spectral selection" aria-label="Clear" onclick={() => put(null)}>&times;</button>
       </div>
     </div>
   {/if}

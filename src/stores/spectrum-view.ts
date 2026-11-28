@@ -16,8 +16,10 @@ export interface SpectrumViewState extends FreqView {
   notes: boolean;
   /** Analysis frame length: longer resolves frequency finer, time coarser. */
   fft: number;
+  /** Two Spectrum views, left channel over right channel, for a stereo file. */
+  stacked: boolean;
 }
 
 export const FFT_SIZES = [512, 1024, 2048, 4096, 8192, 16384] as const;
 
-export const spectrumView = writable<SpectrumViewState>({ ...FULL_VIEW, notes: false, fft: 0 });
+export const spectrumView = writable<SpectrumViewState>({ ...FULL_VIEW, notes: false, fft: 0, stacked: false });

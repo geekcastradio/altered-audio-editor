@@ -236,6 +236,7 @@ describe("menu model", () => {
       "fx.spectrum.repair",
       "view.spectrum",
       "view.pitch",
+      "view.spectrum-stacked",
       "multitrack.record",
       "tool.box",
       "tool.lasso",
