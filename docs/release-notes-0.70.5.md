@@ -1,10 +1,12 @@
 # Altered Audio Editor 0.70.5
 
-A small release after 0.70.4. It adds stacked left and right Spectrum views and moves more of the channel rules into the Rust core. No new keyboard shortcuts.
+A small release after 0.70.4. It adds stacked left and right Spectrum views, opens older Cool Edit `.ses` sessions and moves more of the channel rules into the Rust core. No new keyboard shortcuts.
 
 ## New
 
 - **Stacked Spectrum.** For a stereo file, View > Stack Left and Right Spectrum (or the same item in the Spectrum right-click menu) shows the left and right channels one above the other. A selection belongs to the pane you draw it in: Remove, Repair, Spot Repair and Play Selected Area then touch only that channel. With the L and R switches in their usual state, the selection follows them as before. The setting is remembered.
+
+- **Older Cool Edit `.ses` sessions open.** Sessions from Cool Edit Pro 1.2 to 2.1 now open with their tracks and clips in place. Each clip lands on the right track at the right position. Not read yet, and listed in the import notice: where a clip starts inside its file (clips start at the beginning of the file), and track volume, pan, effects, EQ and envelopes. Missing audio files are listed as usual, and files next to the session are found.
 
 ## Under the hood
 
@@ -21,5 +23,5 @@ A small release after 0.70.4. It adds stacked left and right Spectrum views and 
 
 - **HE-AAC files** still lose their high band in this release. Convert to plain AAC for full quality.
 - **Video:** no player controls (by decision), no rotation, 8-bit 4:2:0 only, no Matroska. The built-in decoder handles H.264 in MP4 and MOV only.
-- **Old Cool Edit `.ses` files** are refused with a message. Audition 3 `.ses` files open.
+- **Cool Edit Pro 2 sessions with the `bk20` layout** are still refused with a message. The layouts checked so far open.
 - **Not yet reproduced:** a blank Video panel with some files, and blue boxes when selecting several tracks.

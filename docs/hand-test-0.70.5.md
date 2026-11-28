@@ -10,3 +10,6 @@ Things to try on Windows. Each line says what to do and what should happen.
 5. Switch Stack off. One Spectrum shows again, and the L and R switches work as before.
 6. Open a mono file: Stack is unavailable or has no effect.
 7. Close and reopen the app: the stack setting is as you left it.
+
+## Older Cool Edit sessions
+See `docs/hand-test-ses-old-layout.md`: open the `.ses` files from issue 311. Tracks keep their names, each clip sits on its own track at its own position, and the notice lists what did not come across.
