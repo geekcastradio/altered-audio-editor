@@ -33,4 +33,10 @@ describe("channel rules fixture", () => {
       expect(W.channelLabel(c.c)).toBe(c.label);
     }
   });
+  it("stacked Spectrum views", () => {
+    for (const c of fx.stacked.pane) expect(W.paneChannels(c.k, c.n)).toEqual(c.out);
+    for (const c of fx.stacked.reach) expect(W.spectralReach(c.owner, c.switches)).toEqual(c.out);
+    for (const c of fx.stacked.shows) expect(W.paneShows(c.pane, c.owner)).toBe(c.out);
+    for (const c of fx.stacked.can) expect(W.canStack(c.n)).toBe(c.out);
+  });
 });

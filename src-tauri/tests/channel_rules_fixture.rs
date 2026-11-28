@@ -130,3 +130,27 @@ fn channel_switches() {
         assert_eq!(channel_label(&f), c["label"].as_str().unwrap());
     }
 }
+
+fn opt(v: &Value) -> Option<usize> {
+    v.as_u64().map(|k| k as usize)
+}
+
+#[test]
+fn stacked_spectrum_views() {
+    let fx = fixture();
+    let st = &fx["stacked"];
+    for c in st["pane"].as_array().unwrap() {
+        assert_eq!(pane_channels(u(&c["k"]), u(&c["n"])), flags(&c["out"]));
+    }
+    for c in st["reach"].as_array().unwrap() {
+        let got = spectral_reach(opt(&c["owner"]), &flags(&c["switches"]));
+        assert_eq!(got, flags(&c["out"]), "reach {c}");
+    }
+    for c in st["shows"].as_array().unwrap() {
+        let got = pane_shows(opt(&c["pane"]), opt(&c["owner"]));
+        assert_eq!(got, c["out"].as_bool().unwrap(), "shows {c}");
+    }
+    for c in st["can"].as_array().unwrap() {
+        assert_eq!(can_stack(u(&c["n"])), c["out"].as_bool().unwrap());
+    }
+}
