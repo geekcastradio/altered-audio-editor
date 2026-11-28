@@ -320,6 +320,7 @@ impl AudioReader {
             if self.src_rate == 0 {
                 self.src_rate = spec.rate();
             }
+            #[cfg_attr(not(feature = "pure-he-aac"), allow(unused_mut))]
             let mut channels = spec.channels().count();
             #[cfg_attr(not(feature = "pure-he-aac"), allow(unused_mut))]
             let mut with_high_band = false;
