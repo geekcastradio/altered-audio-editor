@@ -197,6 +197,21 @@ jobs:
         working-directory: src-tauri
         run: cargo test -p altered-os-video --features pure-video
 
+      # The HE-AAC high band decoder (off in release builds until the AAC patent opinion is in).
+      # The runner's disk is nearly full by now, and a linker run out of space dies with a bus
+      # error, so the program's own build output is removed first (dependencies stay cached).
+      - name: free disk before pure-he-aac
+        working-directory: src-tauri
+        run: cargo clean -p altered-audio-editor
+
+      - name: cargo clippy with pure-he-aac
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --features pure-he-aac -- -D warnings
+
+      - name: cargo test with pure-he-aac
+        working-directory: src-tauri
+        run: cargo test --features pure-he-aac --test he_aac_fixture
+
   security:
     name: Security and privacy
     runs-on: ubuntu-24.04

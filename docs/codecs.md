@@ -47,6 +47,17 @@ Build with `cargo build --features pure-aac` (or `tauri build -- --features pure
 - Verified against the program's own post-export check (opens, every sample decodes, length matches) and decoded by an independent decoder (FFmpeg) in the tests.
 - **Patents.** AAC is covered by patents held by a licensing pool. A software encoder shipped inside the program is a different position from the operating system's encoder, whose maker already carries the license. Get a short legal opinion before turning this on in a public release. The project lead chose on 2026-11-23 to turn it on in the Linux and macOS release builds. The Windows installers stay on the system encoder.
 
+### The `pure-he-aac` feature
+
+Build with `cargo build --features pure-he-aac`. HE-AAC files (an AAC core at half the rate plus a high band layer) then import and play at their real rate with the high band rebuilt, instead of the core alone at half the rate with the top of the sound missing.
+
+- Decoder: ArtCraft's `craft-audio` (MIT OR Apache-2.0, clean-room, written from ISO/IEC 14496-3), at the same git revision as the video decoder. Demuxing stays with the system reader (symphonia); only the decoding of AAC packets of an HE-AAC file changes. Other AAC files do not go through it.
+- HE-AAC v1 only. Parametric stereo (v2) is not decoded: a v2 file's mono core stays mono.
+- Checked on the 5 second sample from issue 321: the real rate (48 kHz), the true length, and the share of energy above the core's range matches FFmpeg's decode of the same file (0.0815% against 0.0813%). Not compared sample by sample.
+- Known limit: the decoder delays its output by the SBR filter delay (a few hundred samples, about 10 ms at 48 kHz). The file's edit list is not applied.
+- It is a compile-time switch, not a setting, because a file's rate and length are stored when it is imported; a setting that changed later could make a saved session read a file at the wrong rate.
+- **Patents.** Same position as the `pure-aac` encoder: a software decoder inside the program, with the spectral band replication tool, is different from the operating system's decoder. Get the short legal opinion before turning this on in a public release. Off in release builds for now.
+
 ## Video (pictures only)
 
 | What | Supplied by | License | Notes |

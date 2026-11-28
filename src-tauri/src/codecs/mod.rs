@@ -6,6 +6,8 @@
 //! decoded samples at any rate and channel count (`AudioReader`).
 
 pub mod cue;
+#[cfg(feature = "pure-he-aac")]
+mod he_aac;
 mod longwav;
 mod opus;
 mod probe;
