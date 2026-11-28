@@ -179,14 +179,26 @@ pub fn probe(path: &Path) -> Result<AudioInfo, ProbeError> {
     }
 
     let mut sample_rate = sample_rate.filter(|r| *r > 0).ok_or(ProbeError::NoAudio)?;
-    if he_core {
+    // With the high band decoder built in, an HE-AAC file keeps its real rate and length.
+    #[cfg(feature = "pure-he-aac")]
+    let high_band = if he_core {
+        super::he_aac::HeAac::new(params.extra_data.as_deref()).map(|h| h.rate())
+    } else {
+        None
+    };
+    #[cfg(not(feature = "pure-he-aac"))]
+    let high_band: Option<u32> = None;
+    if let Some(rate) = high_band {
+        sample_rate = rate;
+    } else if he_core {
         sample_rate /= 2;
     }
+    let half = he_core && high_band.is_none();
     let channels = channels.filter(|c| *c > 0).ok_or(ProbeError::NoAudio)?;
     let time_base = track.time_base;
 
     let length = match (long.map(|l| l.0).or(track.num_frames), track.duration) {
-        (Some(n), _) if he_core => n / 2,
+        (Some(n), _) if half => n / 2,
         (Some(n), _) => n,
         (None, Some(d)) => to_frames(d.get(), time_base, sample_rate),
         (None, None) => {
@@ -202,7 +214,9 @@ pub fn probe(path: &Path) -> Result<AudioInfo, ProbeError> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default(),
         format: container,
-        codec: if he_core {
+        codec: if high_band.is_some() {
+            "AAC (HE)".into()
+        } else if he_core {
             "AAC (HE, without high band)".into()
         } else {
             codec_label(codec_name, params.bits_per_sample)

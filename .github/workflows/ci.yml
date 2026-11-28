@@ -197,6 +197,15 @@ jobs:
         working-directory: src-tauri
         run: cargo test -p altered-os-video --features pure-video
 
+      # The HE-AAC high band decoder (off in release builds until the AAC patent opinion is in).
+      - name: cargo clippy with pure-he-aac
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --features pure-he-aac -- -D warnings
+
+      - name: cargo test with pure-he-aac
+        working-directory: src-tauri
+        run: cargo test --features pure-he-aac --test he_aac_fixture
+
   security:
     name: Security and privacy
     runs-on: ubuntu-24.04

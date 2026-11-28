@@ -64,6 +64,7 @@ dependencies = [
  "audioadapter-buffers",
  "chrono",
  "cpal",
+ "craft-audio",
  "deep-filter-rt",
  "ebur128",
  "filmcraft-aac",
@@ -944,6 +945,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-audio"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+dependencies = [
+ "craft-media",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "craft-media"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
@@ -1051,7 +1061,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.7",
+ "syn 2.0.119",
 ]
 
 [[package]]

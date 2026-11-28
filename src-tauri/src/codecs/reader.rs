@@ -53,6 +53,12 @@ pub struct AudioReader {
     mix: Option<Vec<[f32; 2]>>,
     ended: bool,
     flushed: bool,
+    /// The track's AudioSpecificConfig, for the HE-AAC decoder.
+    #[cfg(feature = "pure-he-aac")]
+    config: Option<Box<[u8]>>,
+    /// Set for an HE-AAC file: decodes the core and the high band, in place of `decoder`.
+    #[cfg(feature = "pure-he-aac")]
+    he: Option<super::he_aac::HeAac>,
 }
 
 impl AudioReader {
@@ -128,6 +134,10 @@ impl AudioReader {
             flushed: false,
             skip: 0,
             skip_src: 0,
+            #[cfg(feature = "pure-he-aac")]
+            config: params.extra_data.clone(),
+            #[cfg(feature = "pure-he-aac")]
+            he: None,
         };
         // Some formats only reveal rate and channels after the first decode.
         // AAC is decoded once up front to spot an HE-AAC core (see
@@ -186,6 +196,10 @@ impl AudioReader {
             )
             .map_err(|e| ProbeError::Damaged(e.to_string()))?;
         self.decoder.reset();
+        #[cfg(feature = "pure-he-aac")]
+        if let Some(he) = self.he.as_mut() {
+            he.reset();
+        }
         if let Some(r) = self.resampler.as_mut() {
             r.reset();
             self.skip = r.output_delay() * self.out_channels;
@@ -284,6 +298,19 @@ impl AudioReader {
             if packet.track_id != self.track_id {
                 continue;
             }
+            // An HE-AAC file with its high band: every packet goes through that decoder.
+            #[cfg(feature = "pure-he-aac")]
+            if let Some(he) = self.he.as_mut() {
+                self.scratch.clear();
+                if he.decode_into(&packet.data, &mut self.scratch).is_none() {
+                    continue;
+                }
+                let channels = he.channels();
+                if self.finish_block(channels) {
+                    return Ok(());
+                }
+                continue;
+            }
             let buf = match self.decoder.decode(&packet) {
                 Ok(b) => b,
                 Err(SymError::DecodeError(_)) => continue,
@@ -293,6 +320,9 @@ impl AudioReader {
             if self.src_rate == 0 {
                 self.src_rate = spec.rate();
             }
+            let mut channels = spec.channels().count();
+            #[cfg_attr(not(feature = "pure-he-aac"), allow(unused_mut))]
+            let mut with_high_band = false;
             if self.check_core {
                 self.check_core = false;
                 if super::probe::is_core_only(
@@ -301,36 +331,59 @@ impl AudioReader {
                     self.time_base,
                     self.src_rate,
                 ) {
-                    self.src_rate /= 2;
+                    // An HE-AAC core: with the high band decoder, redo this packet with it
+                    // and keep the file's real rate. Otherwise read the core at half the rate.
+                    #[cfg(feature = "pure-he-aac")]
+                    if let Some(mut he) = super::he_aac::HeAac::new(self.config.as_deref()) {
+                        self.scratch.clear();
+                        if he.decode_into(&packet.data, &mut self.scratch).is_some() {
+                            self.src_rate = he.rate();
+                            channels = he.channels();
+                            self.he = Some(he);
+                            with_high_band = true;
+                        }
+                    }
+                    if !with_high_band {
+                        self.src_rate /= 2;
+                    }
                 }
             }
-            let channels = spec.channels().count();
             if self.src_channels == 0 {
                 self.src_channels = channels;
             }
-            buf.copy_to_vec_interleaved(&mut self.scratch);
-            if self.skip_src > 0 && channels > 0 {
-                let frames = self.scratch.len() / channels;
-                let drop = self.skip_src.min(frames);
-                self.skip_src -= drop;
-                self.scratch.drain(..drop * channels);
-                if self.scratch.is_empty() {
-                    continue;
-                }
+            if !with_high_band {
+                buf.copy_to_vec_interleaved(&mut self.scratch);
             }
-            match self.mix.as_deref() {
-                Some(g) if self.out_channels == 2 => {
-                    crate::dsp::channels::mix_into(&self.scratch, channels, g, &mut self.pending);
-                }
-                _ => map_channels(
-                    &self.scratch,
-                    channels,
-                    self.out_channels,
-                    &mut self.pending,
-                ),
+            if self.finish_block(channels) {
+                return Ok(());
             }
-            return Ok(());
         }
+    }
+
+    /// Drops the frames a seek asked to skip, then maps the decoded block in `scratch` onto the
+    /// output channels. False when the whole block was skipped and the next one is needed.
+    fn finish_block(&mut self, channels: usize) -> bool {
+        if self.skip_src > 0 && channels > 0 {
+            let frames = self.scratch.len() / channels;
+            let drop = self.skip_src.min(frames);
+            self.skip_src -= drop;
+            self.scratch.drain(..drop * channels);
+            if self.scratch.is_empty() {
+                return false;
+            }
+        }
+        match self.mix.as_deref() {
+            Some(g) if self.out_channels == 2 => {
+                crate::dsp::channels::mix_into(&self.scratch, channels, g, &mut self.pending);
+            }
+            _ => map_channels(
+                &self.scratch,
+                channels,
+                self.out_channels,
+                &mut self.pending,
+            ),
+        }
+        true
     }
 }
 

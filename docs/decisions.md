@@ -2555,3 +2555,13 @@ Why: a selection tool that works on two panes could mean two selections, one per
 How it works: each pane asks for the spectrogram of its own channel. Drawing, adjusting, the band drag, Spot Repair and the typed fields all write through one function that records the pane. A pane shows the selection only when it owns it. Remove, Repair, -12 dB, -24 dB and Play Selected Area use the owner's channel; the edit goes through the same one-channel edit path as the channel switches, so the other channel keeps its audio exactly. Undo labels name the channel.
 
 Not done: more than two channels (the option is greyed out with the reason), a selection spanning both panes at once.
+
+## 2026-11-28: HE-AAC high band behind a `pure-he-aac` feature (issue 321)
+
+Decision (project lead, same day): build the high band decoding for HE-AAC files. Done with ArtCraft's `craft-audio` AAC decoder, which includes the SBR tool, at the same git revision as `craft-video`. It is a Cargo feature, not a Settings checkbox, and it is off in release builds until the AAC patent opinion that `docs/codecs.md` already asks for is in.
+
+Why a feature and not a setting: a file's sample rate and length are saved when it is imported. With a runtime switch, a session saved with the half-rate core could be reopened with the switch on, and the reader would return twice the samples for the same stored length. A build-time choice keeps import and playback in step.
+
+How it works: the probe and the reader still use symphonia to find the file and cut it into packets. When the first AAC packet decodes to half the expected length (the existing core-only check), and the feature is on and the track's AudioSpecificConfig is readable, the reader redoes that packet with ArtCraft's decoder and decodes every later packet with it, at twice the core rate. Otherwise nothing changes: the core is read at half the rate and the label says the highs are missing. The probe reports the real rate, the same length and the label "AAC (HE)".
+
+Checked: on the issue 321 sample, the rate, length and a seek are right, and the energy above the core's range matches FFmpeg's decode (0.0815% against 0.0813%). Not compared sample by sample. Known limit: about 10 ms of decoder delay is not trimmed. HE-AAC v2 (parametric stereo) is not decoded. CI builds, lints and tests the feature; release builds do not include it.
