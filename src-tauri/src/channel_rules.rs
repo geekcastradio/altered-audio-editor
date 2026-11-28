@@ -307,3 +307,31 @@ pub fn channel_label(c: &[bool]) -> String {
         .collect();
     format!(" ({})", on.join(", "))
 }
+
+/// The channels a stacked Spectrum pane stands for: just `k` of `n`.
+pub fn pane_channels(k: usize, n: usize) -> Active {
+    (0..n.max(1)).map(|i| i == k).collect()
+}
+
+/// Which channels a spectral edit or Play Selected Area reaches: the pane the
+/// selection was drawn in when the views are stacked, else the channel switches.
+pub fn spectral_reach(owner: Option<usize>, switches: &[bool]) -> Active {
+    match owner {
+        Some(k) if k < switches.len() => pane_channels(k, switches.len()),
+        _ => switches.to_vec(),
+    }
+}
+
+/// Whether a pane (None for the single view) shows a selection drawn in `owner`.
+/// A selection with no owner shows in every pane.
+pub fn pane_shows(pane: Option<usize>, owner: Option<usize>) -> bool {
+    match (pane, owner) {
+        (Some(p), Some(o)) => p == o,
+        _ => true,
+    }
+}
+
+/// Whether the Spectrum views can be stacked: a file with exactly two channels.
+pub fn can_stack(channels: usize) -> bool {
+    channels == 2
+}
