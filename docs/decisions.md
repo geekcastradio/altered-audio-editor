@@ -2565,3 +2565,13 @@ Why a feature and not a setting: a file's sample rate and length are saved when 
 How it works: the probe and the reader still use symphonia to find the file and cut it into packets. When the first AAC packet decodes to half the expected length (the existing core-only check), and the feature is on and the track's AudioSpecificConfig is readable, the reader redoes that packet with ArtCraft's decoder and decodes every later packet with it, at twice the core rate. Otherwise nothing changes: the core is read at half the rate and the label says the highs are missing. The probe reports the real rate, the same length and the label "AAC (HE)".
 
 Checked: on the issue 321 sample, the rate, length and a seek are right, and the energy above the core's range matches FFmpeg's decode (0.0815% against 0.0813%). Not compared sample by sample. Known limit: about 10 ms of decoder delay is not trimmed. HE-AAC v2 (parametric stereo) is not decoded. CI builds, lints and tests the feature; release builds do not include it.
+
+## 2026-11-28: old Cool Edit `.ses` layout opens (issue 311)
+
+Decision (project lead, same day): read the older Cool Edit Pro 1.2 to 2.1 `.ses` layout (`trks`, `blk `, `LISTFILE`) too, instead of refusing it.
+
+How it was worked out, from behavior only: three real sessions from the issue (two to eight tracks, up to eleven clips) were read as plain data. The clip record's track number is proven by the eleven-clip session, where every clip sits on the track whose name matches it (bass clips on the bass track, the organ on the organ track). The start and length are proven by clips that follow each other exactly (a clip starts at the length of the one before it). A clip's file is found by handle, not by position, because the handles in the file list are not in order. Nothing from any other program's code was used.
+
+Not read, and said in the import notice: where a clip starts inside its file (clips start at the beginning of the file), track volume, pan, effects, EQ and envelopes. Files are looked for where the session says and next to the session. The `bk20` layout (`trks` with `bk20`) is still refused with a message, because no sample of it has been checked.
+
+We do not register `.ses` as a file type of the installer. Audition's sessions use the same extension, and taking it over on install would surprise people. File > Open reads them.

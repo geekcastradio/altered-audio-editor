@@ -1,0 +1,25 @@
+# Altered Audio Editor 0.70.5
+
+A small release after 0.70.4. It adds stacked left and right Spectrum views and moves more of the channel rules into the Rust core. No new keyboard shortcuts.
+
+## New
+
+- **Stacked Spectrum.** For a stereo file, View > Stack Left and Right Spectrum (or the same item in the Spectrum right-click menu) shows the left and right channels one above the other. A selection belongs to the pane you draw it in: Remove, Repair, Spot Repair and Play Selected Area then touch only that channel. With the L and R switches in their usual state, the selection follows them as before. The setting is remembered.
+
+## Under the hood
+
+- **Rust channel rules.** The rules for which channels a Spectrum selection reaches, and which pane shows it, now live in the Rust core and are checked against the interface by one shared test file, so the two cannot drift apart. This is part of the move toward a native interface.
+- **HE-AAC high band decoder (not in this release's builds).** The code to rebuild the high band of HE-AAC files is in the source behind the `pure-he-aac` build option, tested and checked against FFmpeg, but it is switched off in release builds until the AAC patent opinion is in.
+
+## Decisions
+
+- No player controls for video. The video shows what the multitrack audio is playing, so it has no controls of its own.
+- No maximize button on panels. "Maximize Panel Group" stays in the tab right-click menu.
+- A real pop-out window for a second monitor is on the backlog.
+
+## Known limitations
+
+- **HE-AAC files** still lose their high band in this release. Convert to plain AAC for full quality.
+- **Video:** no player controls (by decision), no rotation, 8-bit 4:2:0 only, no Matroska. The built-in decoder handles H.264 in MP4 and MOV only.
+- **Old Cool Edit `.ses` files** are refused with a message. Audition 3 `.ses` files open.
+- **Not yet reproduced:** a blank Video panel with some files, and blue boxes when selecting several tracks.
