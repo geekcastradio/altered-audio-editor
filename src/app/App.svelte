@@ -173,7 +173,8 @@
   import { repointPlan, toCopy } from "./session-media";
   import { pluginSlots } from "./plugin-sync";
   import { exactSamples } from "../stores/exact-samples";
-  import { channelLabel, editTake, oneChannel, pasteTake, soloChannel, someOff, waveChannels, type ChannelTake } from "../panels/editor/wave-channels";
+  import { canStack, channelLabel, editTake, oneChannel, pasteTake, soloChannel, someOff, spectralReach, waveChannels, type ChannelTake } from "../panels/editor/wave-channels";
+  import { spectrumView } from "../stores/spectrum-view";
   import { pathsIgnoreCase } from "../lib/platform";
   import { SessionFiles, displayName, isAudioFile, isVideoFile, planOpen, type Choice } from "./session-files";
   import { RECENT_SLOTS, WORKSPACE_SLOTS } from "./menus/model";
@@ -331,7 +332,7 @@
   import { effectiveTheme, notifyThemeChanged, systemIsLight, THEME_CHOICES, watchSystemTheme } from "./theme";
   import NewAudioFileDialog, { type NewAudioSettings } from "./NewAudioFileDialog.svelte";
   import NewSessionDialog, { type NewSessionSettings } from "./NewSessionDialog.svelte";
-  import { closeWaveFile, discardParked, forgetParked, parkedFiles, waveParkedChanged, newEmptyWaveFile, parkedUnsaved, newWaveFromClips, newWaveFromMix, openWaveFile, saveWaveFile, savesInPlace, spectralAudition, spectralSelection, wave, waveFile, waveHistory, waveTransport, waveZoom } from "../stores/wave";
+  import { closeWaveFile, discardParked, forgetParked, parkedFiles, waveParkedChanged, newEmptyWaveFile, parkedUnsaved, newWaveFromClips, newWaveFromMix, openWaveFile, saveWaveFile, savesInPlace, spectralAudition, spectralChannel, spectralSelection, wave, waveFile, waveHistory, waveTransport, waveZoom } from "../stores/wave";
   import { get, writable } from "svelte/store";
   import { startScreen } from "../stores/start";
   import type { SessionRow } from "../panels/files/session-row";
@@ -3325,7 +3326,7 @@
    * says): the core renders the range and the other channel keeps what
    * it had.
    */
-  async function waveEdit(label: string, op: Op | null, range?: readonly [number, number], take?: ChannelTake | null): Promise<boolean> {
+  async function waveEdit(label: string, op: Op | null, range?: readonly [number, number], take?: ChannelTake | null, suffix?: string): Promise<boolean> {
     if (!op) return false;
     const d = wave.current;
     const how = take !== undefined ? take : editTake(get(waveChannels));
@@ -3335,7 +3336,7 @@
         const one = replaceRange(wave.current ?? d, res.start, res.end, res.media, label, uuid);
         if (!one) return false;
         op = one;
-        label += channelLabel(get(waveChannels));
+        label += suffix ?? channelLabel(get(waveChannels));
       } catch (e) {
         showError(e);
         return false;
@@ -3995,6 +3996,7 @@
   /** Spectral edit on the current spectral selection: turn it down by `db` (-120 removes it), or repair it. */
   async function waveSpectral(mode: "gain" | "repair", db: number, label: string) {
     const shapes = get(spectralSelection);
+    const owner = get(spectralChannel);
     const d = wave.current;
     const mask = shapes ? rasterize(shapes) : null;
     // A Spot Repair stroke is used once, not kept as a selection.
@@ -4002,7 +4004,9 @@
     if (!mask || !d) return;
     try {
       const r = await waveSpectralEdit(mask, mode, db, mode === "repair" ? editor.current().repairStrength / 100 : undefined);
-      await waveEdit(label, replaceRange(wave.current ?? d, r.start, r.end, r.media, label, uuid), [r.start, r.end]);
+      // With the left and right views stacked, the edit reaches the channel the area was drawn on.
+      const reach = spectralReach(owner, get(waveChannels));
+      await waveEdit(label, replaceRange(wave.current ?? d, r.start, r.end, r.media, label, uuid), [r.start, r.end], owner !== null ? editTake(reach) : undefined, owner !== null ? channelLabel(reach) : undefined);
     } catch (e) {
       showError(e);
     }
@@ -4037,7 +4041,7 @@
     if (!mask || !bounds || !wave.current) return;
     auditionMaking = true;
     try {
-      const r = await waveSpectralPlay(mask, get(waveChannels));
+      const r = await waveSpectralPlay(mask, spectralReach(get(spectralChannel), get(waveChannels)));
       stopAudition(false);
       const run = auditionRun;
       await previewPlay(r.path, 0);
@@ -4738,6 +4742,18 @@
         run: () => editor.setShowSpectrum(!editor.current().showSpectrum),
         label: () => (editor.current().showSpectrum ? "Hide Spectrum" : "Show Spectrum"),
         checked: () => editor.current().showSpectrum,
+      }),
+      actions.register({
+        id: "view.spectrum-stacked",
+        run: () => {
+          const on = !get(spectrumView).stacked;
+          spectrumView.update((v) => ({ ...v, stacked: on }));
+          if (on && !editor.current().showSpectrum) editor.setShowSpectrum(true);
+        },
+        label: () => (get(spectrumView).stacked ? "Show One Spectrum" : "Stack Left and Right Spectrum"),
+        checked: () => get(spectrumView).stacked,
+        enabled: () => waveIsOpen() && canStack(wave.current?.media[0]?.channels ?? 1),
+        reason: () => (waveIsOpen() ? "Needs a stereo file." : NOT_WAVE),
       }),
       actions.register({
         id: "view.hud",

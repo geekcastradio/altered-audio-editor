@@ -232,5 +232,12 @@ export async function saveWaveFile(path: string | null, bitDepth: number | null 
 /** The current spectral selection in the Waveform editor: boxes, lassos and brush strokes. Null when none. */
 export const spectralSelection = writable<readonly SpectralShape[] | null>(null);
 
+/**
+ * Which channel the spectral selection was drawn on, when the left and right
+ * Spectrum views are stacked: 0 left, 1 right. Null when it follows the
+ * channel switches (one Spectrum view, or a selection drawn before stacking).
+ */
+export const spectralChannel = writable<number | null>(null);
+
 /** While Play Selected Area plays: where it is now, in samples of the open file. Null when it is not playing. */
 export const spectralAudition = writable<number | null>(null);

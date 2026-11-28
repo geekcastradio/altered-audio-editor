@@ -2545,3 +2545,13 @@ A tester found five problems. (1) The Play Selected Area playhead showed once an
 ## 2026-11-28: no player controls in the Video panel, no maximize button (issue 321)
 
 A tester asked for a control bar in the Video panel (play, pause, stop, seek slider) and for a Maximize Panel Group button. Decision (project lead): neither is built. The video is a reference picture that follows the multitrack playhead; the sound comes from the session, so a second set of transport buttons in the panel would only duplicate the transport bar and could confuse which one is in charge. Space, the transport bar and the ruler already drive it. The maximize and restore commands stay in the panel menu (the dots on the active tab, or a right-click), because the 2026-10-22 decision removed buttons from tab strips so a stray click cannot rearrange the layout. A pop-out window for a second monitor is on the backlog, since that is the real need behind both requests.
+
+## 2026-11-28: stacked left and right Spectrum views (issue 331)
+
+Decision: View > Stack Left and Right Spectrum shows two Spectrum views for a stereo file, left over right. The setting lives in the spectrum view store, so it is kept for the run of the app and not saved with the other editor settings.
+
+Why: a selection tool that works on two panes could mean two selections, one per pane, edited and played together. That is more state and more ways to get a confusing result. One selection that remembers the pane it was drawn in (`spectralChannel`) keeps the data the same as before. A selection with no owner (drawn in the single view, or before stacking) follows the channel switches, as it always did, and shows in both panes.
+
+How it works: each pane asks for the spectrogram of its own channel. Drawing, adjusting, the band drag, Spot Repair and the typed fields all write through one function that records the pane. A pane shows the selection only when it owns it. Remove, Repair, -12 dB, -24 dB and Play Selected Area use the owner's channel; the edit goes through the same one-channel edit path as the channel switches, so the other channel keeps its audio exactly. Undo labels name the channel.
+
+Not done: more than two channels (the option is greyed out with the reason), a selection spanning both panes at once.

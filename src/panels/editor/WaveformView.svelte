@@ -26,7 +26,8 @@
   import type { TransportState, TransportStore } from "../../stores/transport";
   import { onDestroy } from "svelte";
   import { keepView, waveZoom, type WaveFile } from "../../stores/wave";
-  import { allOn, toggleChannel, waveChannels } from "./wave-channels";
+  import { allOn, canStack, toggleChannel, waveChannels } from "./wave-channels";
+  import { spectrumView } from "../../stores/spectrum-view";
   import { channelLabels } from "../properties/channel-mix";
   import { laneWidths } from "../time-info/time-info";
   import { timeDisplayItems } from "./time-menu";
@@ -128,6 +129,8 @@
   const playhead = $derived(tp?.playing ? tp.position : (doc?.view.playhead ?? 0));
   const selection = $derived(doc?.view.selection ?? null);
   const channels = $derived(Math.max(1, Math.min(64, doc?.media[0]?.channels ?? 1)));
+  /** Left over right, two Spectrum views, for a stereo file. */
+  const stacked = $derived($spectrumView.stacked && canStack(channels));
   const chNames = $derived(channelLabels(channels));
   const clips = $derived((doc?.tracks[0]?.clips ?? []).slice().sort((a, b) => a.start - b.start));
 
@@ -986,25 +989,30 @@
     {#if ed.showSpectrum || ed.showPitch}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="divider" title="Drag to share the space between the waveform and the spectrum" onpointerdown={onSplitPointer}></div>
-      <SpectrumView
-        {doc}
-        {view}
-        {width}
-        scaleWidth={SCALE_W}
-        {total}
-        {playhead}
-        {selection}
-        tool={ed.spectralTool}
-        brushSize={ed.brushSize}
-        showSpectrum={ed.showSpectrum}
-        showPitch={ed.showPitch}
-        onSeek={(s) => void transport.seek(s)}
-        onSelectTime={(sel) => setView({ selection: sel })}
-        {run}
-        {tip}
-        onTimeWheel={onWheel}
-        onColors={(x, y) => (colorPop = { x, y })}
-      />
+      <div class="spectra">
+        {#each stacked ? [0, 1] : [null] as pane (pane)}
+          <SpectrumView
+            {doc}
+            {view}
+            {width}
+            scaleWidth={SCALE_W}
+            {total}
+            {playhead}
+            {selection}
+            tool={ed.spectralTool}
+            brushSize={ed.brushSize}
+            showSpectrum={ed.showSpectrum}
+            showPitch={ed.showPitch}
+            onSeek={(s) => void transport.seek(s)}
+            onSelectTime={(sel) => setView({ selection: sel })}
+            {run}
+            {tip}
+            onTimeWheel={onWheel}
+            onColors={(x, y) => (colorPop = { x, y })}
+            channel={pane}
+          />
+        {/each}
+      </div>
     {/if}
     <div class="hbar">
       <div class="track" style:margin-right="{SCALE_W}px">
@@ -1049,6 +1057,12 @@
     height: 100%;
     overflow: hidden;
     background: var(--surface-0);
+  }
+
+  .spectra {
+    display: grid;
+    grid-auto-rows: minmax(0, 1fr);
+    min-height: 0;
   }
 
   .divider {
