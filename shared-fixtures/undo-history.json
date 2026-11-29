@@ -1,0 +1,1849 @@
+{
+ "scenarios": [
+  {
+   "name": "basic walk",
+   "options": {},
+   "steps": [
+    {
+     "op": "exec",
+     "label": "A",
+     "time": 0
+    },
+    {
+     "op": "exec",
+     "label": "B",
+     "time": 1000
+    },
+    {
+     "op": "exec",
+     "label": "C",
+     "time": 2000
+    },
+    {
+     "op": "undo"
+    },
+    {
+     "op": "undo"
+    },
+    {
+     "op": "redo"
+    },
+    {
+     "op": "jump",
+     "to": 0
+    },
+    {
+     "op": "undo"
+    },
+    {
+     "op": "jump",
+     "to": 3
+    },
+    {
+     "op": "redo"
+    },
+    {
+     "op": "jump",
+     "to": 99
+    }
+   ],
+   "expect": [
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "B",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 3,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "B",
+     "redoLabel": "C",
+     "dirty": true
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "A",
+     "redoLabel": "B",
+     "dirty": true
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "B",
+     "redoLabel": "C",
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 0,
+     "canUndo": false,
+     "canRedo": true,
+     "undoLabel": null,
+     "redoLabel": "A",
+     "dirty": false
+    },
+    {
+     "ret": false,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 0,
+     "canUndo": false,
+     "canRedo": true,
+     "undoLabel": null,
+     "redoLabel": "A",
+     "dirty": false
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 3,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": false,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 3,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 3,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    }
+   ]
+  },
+  {
+   "name": "a new edit drops the redo side",
+   "options": {},
+   "steps": [
+    {
+     "op": "exec",
+     "label": "A",
+     "time": 0
+    },
+    {
+     "op": "exec",
+     "label": "B",
+     "time": 1000
+    },
+    {
+     "op": "undo"
+    },
+    {
+     "op": "exec",
+     "label": "C",
+     "time": 2000
+    }
+   ],
+   "expect": [
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "B",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "A",
+     "redoLabel": "B",
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    }
+   ]
+  },
+  {
+   "name": "quick edits with the same key merge",
+   "options": {},
+   "steps": [
+    {
+     "op": "exec",
+     "label": "Vol",
+     "time": 0,
+     "key": "v"
+    },
+    {
+     "op": "exec",
+     "label": "Vol",
+     "time": 100,
+     "key": "v"
+    },
+    {
+     "op": "exec",
+     "label": "Vol",
+     "time": 200,
+     "key": "v"
+    },
+    {
+     "op": "exec",
+     "label": "Vol",
+     "time": 5000,
+     "key": "v"
+    },
+    {
+     "op": "exec",
+     "label": "Pan",
+     "time": 5100,
+     "key": "p"
+    },
+    {
+     "op": "exec",
+     "label": "Vol2",
+     "time": 5200,
+     "key": "v"
+    },
+    {
+     "op": "undo"
+    }
+   ],
+   "expect": [
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "Vol",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       100
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "Vol",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       200
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "Vol",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       200
+      ],
+      [
+       2,
+       "Vol",
+       5000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "Vol",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       200
+      ],
+      [
+       2,
+       "Vol",
+       5000
+      ],
+      [
+       3,
+       "Pan",
+       5100
+      ]
+     ],
+     "position": 3,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "Pan",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       200
+      ],
+      [
+       2,
+       "Vol",
+       5000
+      ],
+      [
+       3,
+       "Pan",
+       5100
+      ],
+      [
+       4,
+       "Vol2",
+       5200
+      ]
+     ],
+     "position": 4,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "Vol2",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       200
+      ],
+      [
+       2,
+       "Vol",
+       5000
+      ],
+      [
+       3,
+       "Pan",
+       5100
+      ],
+      [
+       4,
+       "Vol2",
+       5200
+      ]
+     ],
+     "position": 3,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "Pan",
+     "redoLabel": "Vol2",
+     "dirty": true
+    }
+   ]
+  },
+  {
+   "name": "the saved state never merges",
+   "options": {},
+   "steps": [
+    {
+     "op": "exec",
+     "label": "A",
+     "time": 0,
+     "key": "k"
+    },
+    {
+     "op": "save"
+    },
+    {
+     "op": "exec",
+     "label": "A2",
+     "time": 10,
+     "key": "k"
+    },
+    {
+     "op": "undo"
+    }
+   ],
+   "expect": [
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": false
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "A2",
+       10
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A2",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "A2",
+       10
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "A",
+     "redoLabel": "A2",
+     "dirty": false
+    }
+   ]
+  },
+  {
+   "name": "dirty follows the save point",
+   "options": {},
+   "steps": [
+    {
+     "op": "exec",
+     "label": "A",
+     "time": 0
+    },
+    {
+     "op": "save"
+    },
+    {
+     "op": "exec",
+     "label": "B",
+     "time": 1000
+    },
+    {
+     "op": "undo"
+    },
+    {
+     "op": "exec",
+     "label": "C",
+     "time": 2000
+    },
+    {
+     "op": "undo"
+    },
+    {
+     "op": "redo"
+    },
+    {
+     "op": "jump",
+     "to": 1
+    }
+   ],
+   "expect": [
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": false
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "B",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "A",
+     "redoLabel": "B",
+     "dirty": false
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "A",
+     "redoLabel": "C",
+     "dirty": false
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "A",
+     "redoLabel": "C",
+     "dirty": false
+    }
+   ]
+  },
+  {
+   "name": "dropping the saved entry makes it unreachable",
+   "options": {},
+   "steps": [
+    {
+     "op": "exec",
+     "label": "A",
+     "time": 0
+    },
+    {
+     "op": "exec",
+     "label": "B",
+     "time": 1000
+    },
+    {
+     "op": "save"
+    },
+    {
+     "op": "undo"
+    },
+    {
+     "op": "exec",
+     "label": "C",
+     "time": 2000
+    },
+    {
+     "op": "undo"
+    },
+    {
+     "op": "undo"
+    }
+   ],
+   "expect": [
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "B",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "B",
+     "redoLabel": null,
+     "dirty": false
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "A",
+     "redoLabel": "B",
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "A",
+     "redoLabel": "C",
+     "dirty": true
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 0,
+     "canUndo": false,
+     "canRedo": true,
+     "undoLabel": null,
+     "redoLabel": "A",
+     "dirty": true
+    }
+   ]
+  },
+  {
+   "name": "trimming moves the base",
+   "options": {
+    "limit": 3
+   },
+   "steps": [
+    {
+     "op": "exec",
+     "label": "A",
+     "time": 0
+    },
+    {
+     "op": "save"
+    },
+    {
+     "op": "exec",
+     "label": "B",
+     "time": 1000
+    },
+    {
+     "op": "exec",
+     "label": "C",
+     "time": 2000
+    },
+    {
+     "op": "exec",
+     "label": "D",
+     "time": 3000
+    },
+    {
+     "op": "exec",
+     "label": "E",
+     "time": 4000
+    },
+    {
+     "op": "jump",
+     "to": 0
+    },
+    {
+     "op": "save"
+    },
+    {
+     "op": "redo"
+    },
+    {
+     "op": "jump",
+     "to": 0
+    }
+   ],
+   "expect": [
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": false
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "B",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 3,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       2,
+       "B",
+       1000
+      ],
+      [
+       3,
+       "C",
+       2000
+      ],
+      [
+       4,
+       "D",
+       3000
+      ]
+     ],
+     "position": 3,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "D",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       3,
+       "C",
+       2000
+      ],
+      [
+       4,
+       "D",
+       3000
+      ],
+      [
+       5,
+       "E",
+       4000
+      ]
+     ],
+     "position": 3,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "E",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       3,
+       "C",
+       2000
+      ],
+      [
+       4,
+       "D",
+       3000
+      ],
+      [
+       5,
+       "E",
+       4000
+      ]
+     ],
+     "position": 0,
+     "canUndo": false,
+     "canRedo": true,
+     "undoLabel": null,
+     "redoLabel": "C",
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       3,
+       "C",
+       2000
+      ],
+      [
+       4,
+       "D",
+       3000
+      ],
+      [
+       5,
+       "E",
+       4000
+      ]
+     ],
+     "position": 0,
+     "canUndo": false,
+     "canRedo": true,
+     "undoLabel": null,
+     "redoLabel": "C",
+     "dirty": false
+    },
+    {
+     "ret": true,
+     "base": "Open",
+     "entries": [
+      [
+       3,
+       "C",
+       2000
+      ],
+      [
+       4,
+       "D",
+       3000
+      ],
+      [
+       5,
+       "E",
+       4000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": true,
+     "undoLabel": "C",
+     "redoLabel": "D",
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       3,
+       "C",
+       2000
+      ],
+      [
+       4,
+       "D",
+       3000
+      ],
+      [
+       5,
+       "E",
+       4000
+      ]
+     ],
+     "position": 0,
+     "canUndo": false,
+     "canRedo": true,
+     "undoLabel": null,
+     "redoLabel": "C",
+     "dirty": false
+    }
+   ]
+  },
+  {
+   "name": "limit of zero is one",
+   "options": {
+    "limit": 0
+   },
+   "steps": [
+    {
+     "op": "exec",
+     "label": "A",
+     "time": 0
+    },
+    {
+     "op": "exec",
+     "label": "B",
+     "time": 1000
+    },
+    {
+     "op": "exec",
+     "label": "C",
+     "time": 2000
+    }
+   ],
+   "expect": [
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "B",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    }
+   ]
+  },
+  {
+   "name": "a longer merge window",
+   "options": {
+    "mergeWindowMs": 5000
+   },
+   "steps": [
+    {
+     "op": "exec",
+     "label": "Vol",
+     "time": 0,
+     "key": "v"
+    },
+    {
+     "op": "exec",
+     "label": "Vol",
+     "time": 4000,
+     "key": "v"
+    },
+    {
+     "op": "exec",
+     "label": "Vol",
+     "time": 8000,
+     "key": "v"
+    },
+    {
+     "op": "exec",
+     "label": "Vol",
+     "time": 14000,
+     "key": "v"
+    }
+   ],
+   "expect": [
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "Vol",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       4000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "Vol",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       8000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "Vol",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Open",
+     "entries": [
+      [
+       1,
+       "Vol",
+       8000
+      ],
+      [
+       2,
+       "Vol",
+       14000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "Vol",
+     "redoLabel": null,
+     "dirty": true
+    }
+   ]
+  },
+  {
+   "name": "clear, mark unsaved, stash and restore",
+   "options": {
+    "baseLabel": "Start"
+   },
+   "steps": [
+    {
+     "op": "exec",
+     "label": "A",
+     "time": 0
+    },
+    {
+     "op": "exec",
+     "label": "B",
+     "time": 1000
+    },
+    {
+     "op": "clear",
+     "base": "Reopened"
+    },
+    {
+     "op": "exec",
+     "label": "C",
+     "time": 2000
+    },
+    {
+     "op": "stash"
+    },
+    {
+     "op": "undo"
+    },
+    {
+     "op": "exec",
+     "label": "D",
+     "time": 3000
+    },
+    {
+     "op": "restore"
+    },
+    {
+     "op": "unsave"
+    },
+    {
+     "op": "save"
+    },
+    {
+     "op": "clear"
+    }
+   ],
+   "expect": [
+    {
+     "ret": null,
+     "base": "Start",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "A",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Start",
+     "entries": [
+      [
+       1,
+       "A",
+       0
+      ],
+      [
+       2,
+       "B",
+       1000
+      ]
+     ],
+     "position": 2,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "B",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Reopened",
+     "entries": [],
+     "position": 0,
+     "canUndo": false,
+     "canRedo": false,
+     "undoLabel": null,
+     "redoLabel": null,
+     "dirty": false
+    },
+    {
+     "ret": null,
+     "base": "Reopened",
+     "entries": [
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Reopened",
+     "entries": [],
+     "position": 0,
+     "canUndo": false,
+     "canRedo": false,
+     "undoLabel": null,
+     "redoLabel": null,
+     "dirty": false
+    },
+    {
+     "ret": false,
+     "base": "Reopened",
+     "entries": [],
+     "position": 0,
+     "canUndo": false,
+     "canRedo": false,
+     "undoLabel": null,
+     "redoLabel": null,
+     "dirty": false
+    },
+    {
+     "ret": null,
+     "base": "Reopened",
+     "entries": [
+      [
+       4,
+       "D",
+       3000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "D",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Reopened",
+     "entries": [
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Reopened",
+     "entries": [
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": true
+    },
+    {
+     "ret": null,
+     "base": "Reopened",
+     "entries": [
+      [
+       3,
+       "C",
+       2000
+      ]
+     ],
+     "position": 1,
+     "canUndo": true,
+     "canRedo": false,
+     "undoLabel": "C",
+     "redoLabel": null,
+     "dirty": false
+    },
+    {
+     "ret": null,
+     "base": "Reopened",
+     "entries": [],
+     "position": 0,
+     "canUndo": false,
+     "canRedo": false,
+     "undoLabel": null,
+     "redoLabel": null,
+     "dirty": false
+    }
+   ]
+  }
+ ]
+}
