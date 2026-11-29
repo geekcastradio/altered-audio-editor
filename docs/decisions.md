@@ -2604,3 +2604,7 @@ Issue 359 asked for presets on the filters that have none. De-Esser (voice and m
 ## 2026-11-29: the window reopens where it was left
 
 Another editor's release notes listed this and it was missing here. On a normal close the window's size, position and maximized state are saved with the other preferences (`window.bounds`). At the next start the size is restored; the position is restored only when the title bar is still on a connected screen, so an unplugged monitor cannot leave the window out of reach. A maximized window keeps its last normal size for when it is restored down. A saved size under 1024 by 640 is ignored. The pure rules are in `src/app/window-bounds.ts`; the window permissions for resizing and moving are added to the default capability. The Rust copy of the rules follows with the native shell.
+
+## 2026-11-29: Click Repair gets a Fine crackle setting
+
+A vinyl crackle sample from issue 149 showed Click Repair catching the loud pops but leaving the dense small ones: at Sensitivity 100 a spike still has to be four times the usual change. A new "Fine crackle" setting (0 to 100%, default 0, so nothing changes for existing chains) lowers that bar by up to 55%. Three Vinyl Crackle presets use it. QuickPass scans are unchanged for now. A second pass shaped for dense small clicks may still be needed; test by ear on real records.

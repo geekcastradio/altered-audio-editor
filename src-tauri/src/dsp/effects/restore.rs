@@ -67,6 +67,7 @@ pub fn click_info() -> EffectInfo {
         params: vec![
             num("sensitivity", "Sensitivity", "%", 0.0, 100.0, 50.0, 1.0),
             num("width", "Longest click", "ms", 0.1, 3.0, 1.0, 0.1),
+            num("crackle", "Fine crackle", "%", 0.0, 100.0, 0.0, 1.0),
         ],
     }
 }
@@ -487,6 +488,9 @@ impl GapRepair {
     pub fn clicks(p: &Params, rate: u32) -> Self {
         // 0% sensitivity needs a spike 40 times the usual change; 100% needs 4.
         let factor = (40.0 * 0.1f64.powf(p.get("sensitivity") / 100.0)) as f32;
+        // Fine crackle lowers the bar for a spike, down to 45% of it, so the many small
+        // pops of a vinyl or tape transfer count, not only the loud ones.
+        let factor = factor * (1.0 - 0.55 * (p.get("crackle") / 100.0).clamp(0.0, 1.0)) as f32;
         let longest = (p.get("width") * f64::from(rate) / 1000.0).round() as usize + 2;
         let f = || GapFixer::new(Find::Click { factor }, longest);
         Self {
@@ -825,7 +829,7 @@ mod tests {
             .collect();
         let mut x = clean.clone();
         for (k, at) in [12_000usize, 25_000, 37_000].into_iter().enumerate() {
-            x[at] += if k % 2 == 0 { 0.6 } else { -0.5 };
+            x[at] += if k % 2 == 0 { 0.1 } else { -0.1 };
             x[at + 1] += 0.3;
         }
         let (y, lat) = run("altaudio.click_repair", &[], &x);
@@ -836,6 +840,44 @@ mod tests {
             assert!(err < 0.02, "click at {at} left {err}");
         }
         let (z, lat) = run("altaudio.click_repair", &[], &clean);
+        let worst = (1000..R - lat)
+            .map(|i| (z[i + lat] - clean[i]).abs())
+            .fold(0f32, f32::max);
+        assert!(worst < 1e-6, "clean audio untouched: {worst}");
+    }
+
+    #[test]
+    fn fine_crackle_catches_small_pops_the_plain_setting_misses() {
+        // A hissy bed, like a worn record, with small pops on it.
+        let bed = noise(R * 2, 0.01, 11);
+        let clean: Vec<f32> = (0..R * 2)
+            .map(|i| (2.0 * PI * 200.0 * i as f32 / R as f32).sin() * 0.2 + bed[i])
+            .collect();
+        let mut x = clean.clone();
+        let spots: Vec<usize> = (0..40).map(|k| 3000 + k * 2300).collect();
+        for (k, &at) in spots.iter().enumerate() {
+            x[at] += if k % 2 == 0 { 0.1 } else { -0.1 };
+        }
+        let left = |sens: f64, crackle: f64| {
+            let (y, lat) = run(
+                "altaudio.click_repair",
+                &[("sensitivity", sens), ("crackle", crackle)],
+                &x,
+            );
+            spots
+                .iter()
+                .filter(|&&at| (y[at + lat] - clean[at]).abs() > 0.05)
+                .count()
+        };
+        let plain = left(50.0, 0.0);
+        let fine = left(50.0, 100.0);
+        assert!(plain > 30, "plain setting leaves small pops: {plain}");
+        assert!(
+            fine < plain / 2,
+            "fine crackle fixes most: {fine} of {plain}"
+        );
+        // Clean audio is still left alone with the setting at full.
+        let (z, lat) = run("altaudio.click_repair", &[("crackle", 100.0)], &clean);
         let worst = (1000..R - lat)
             .map(|i| (z[i + lat] - clean[i]).abs())
             .fold(0f32, f32::max);
