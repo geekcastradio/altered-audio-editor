@@ -128,6 +128,7 @@ pub mod time_input;
 pub mod timeline;
 pub mod track_names;
 pub mod typeahead;
+pub mod undo_history;
 pub mod update_notes;
 pub mod video_view;
 pub mod view_helpers;

@@ -2583,3 +2583,9 @@ File > Import > MIDI File and File > Export > MIDI File. The reading and writing
 Import adds each file track as a new MIDI track at the end of the session with one clip from the start, in one undoable step. The session keeps its own tempo: if the file's differs, the notice says so, rather than changing the session without being asked. Export writes a format 1 file: a tempo track (tempo changes and the opening time signature), then one track per MIDI track that has notes, each on its own channel. Muted clips and notes past a clip's end are left out, because they do not play. Tempo is stored in whole microseconds per beat, so a tempo of 90 reads back as 89.99995.
 
 Not in this change: pitch bend, controllers and program changes (only notes are read), tempo changes on import, and drum channel naming.
+
+## 2026-11-29: undo history bookkeeping ported to Rust (Phase 3)
+
+The rules of the undo history (entries, position, dropping the redo side, merging quick edits, the length cap, the save point and its three special ids, stash and restore) now live in `src-tauri/src/undo_history.rs`, written from the behavior of `src/commands/undo-stack.ts`. It holds no commands and runs nothing: the caller runs a command and records it, so the same rules serve the Svelte interface now and a native one later. The queue that keeps asynchronous commands in order, and the guard against a command running another command, stay in the interface, because they belong to its async model.
+
+One shared file, `shared-fixtures/undo-history.json`, holds ten scenarios and the expected state after every step. The expected values were produced by the TypeScript stack, and both the Rust test and a TypeScript test check against them, so the two cannot drift apart. Nothing calls the Rust version yet; the interface keeps using the TypeScript one until the native shell exists.
