@@ -83,7 +83,7 @@ function panelGroups(): MenuItem[] {
 }
 
 /** Open Recent slots. Unused slots are hidden. */
-export const RECENT_SLOTS = 10;
+export const RECENT_SLOTS = 20;
 /** Menu slots for workspaces: the built-in ones plus the user's own. */
 export const WORKSPACE_SLOTS = 20;
 
