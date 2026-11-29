@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { askWidth, decodePicture, needsFrame, timecode, videoTime } from "./video";
+import { askWidth, decodePicture, needsFrame, timecode, videoTime, videoWaiting } from "./video";
 
 function bytes(w: number, h: number, time: number, rgba: number[]): ArrayBuffer {
   const b = new ArrayBuffer(16 + rgba.length);
@@ -72,5 +72,22 @@ describe("askWidth", () => {
     expect(askWidth(50, 1, 3840)).toBe(160);
     expect(askWidth(4000, 2, 3840)).toBe(1920);
     expect(askWidth(400, 2, 320)).toBe(320);
+  });
+});
+
+describe("videoWaiting", () => {
+  it("is null while the picture shows", () => {
+    expect(videoWaiting(6, 5, 60)).toBeNull();
+    expect(videoWaiting(0, 0, 60)).toBeNull();
+  });
+
+  it("says the video has not started when the playhead is before it", () => {
+    const m = videoWaiting(0, 5, 60)!;
+    expect(m).toContain("starts 5 s into the session");
+    expect(m).toContain("playhead is at 0 s");
+  });
+
+  it("says the video is over when the playhead is past its end", () => {
+    expect(videoWaiting(100, 5, 60)).toContain("past the end");
   });
 });

@@ -70,6 +70,20 @@ export function videoTime(sessionTime: number, offset: number, duration: number)
   return t;
 }
 
+/**
+ * Why the picture is black at `sessionTime`, in a short sentence for the Video panel, or null when
+ * the video is showing. The "Starts at" box places the video on the session's timeline: it does not
+ * jump the playhead, so a start later than the playhead leaves the picture black until it arrives.
+ */
+export function videoWaiting(sessionTime: number, offset: number, duration: number): string | null {
+  if (videoTime(sessionTime, offset, duration) !== null) return null;
+  const secs = (n: number) => `${n.toFixed(3).replace(/\.?0+$/, "")} s`;
+  if (Number.isFinite(sessionTime - offset) && sessionTime < offset) {
+    return `The video starts ${secs(offset)} into the session, and the playhead is at ${secs(Math.max(0, sessionTime))}, so there is no picture yet. Move the playhead to ${secs(offset)} or later to see it, or change where the video starts.`;
+  }
+  return "The playhead is past the end of the video, so there is no picture.";
+}
+
 /** Hours:minutes:seconds:frames, the way picture editors read time. */
 export function timecode(seconds: number, fps: number): string {
   const rate = fps > 0 ? fps : 25;
