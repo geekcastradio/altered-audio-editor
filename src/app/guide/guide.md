@@ -186,6 +186,7 @@ Clip > Remove Music splits the selected clips into the voice and the music, and 
 
 Tips: try a 30 to 60 second clip first. Listen all the way through, since some voice can end up in the music part or the other way round, and singing counts as voice. Locked, looped and stretched clips are left alone. A very long clip uses a lot of memory.
 
+## Soundboard
 
 The Soundboard panel (Window > Soundboard) has nine pads, each holding one sound such as a jingle, a stinger or an ad read. Press an empty pad to choose a file for it. Press a pad that has a sound and it goes on the session at the playhead, on the selected track (or the first track), as one undo step. Change and Clear sit under each pad.
 
