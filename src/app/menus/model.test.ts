@@ -297,6 +297,7 @@ describe("menu model", () => {
       "fx.add.gain",
       "clip.music-fit",
       "clip.phase-align",
+      "clip.remove-music",
       "fx.add.noise_reducer",
       "fx.add.noise_print",
       "fx.add.sound_eraser",

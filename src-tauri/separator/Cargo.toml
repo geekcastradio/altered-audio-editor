@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) The GeekCast Radio Network, LLC.
+# This file is part of Altered Audio Editor.
+
+# The Music Remover's separator. It is its own program, started by the
+# editor for one clip at a time, so a crash or a graphics driver fault
+# takes down only this process, never the editor. It reads one WAV file
+# and writes a voice file and a music file. It never touches the network:
+# the model file is picked by the user and handed to it as a path.
+
+[package]
+name = "altered-separator"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Its own workspace root, with its own Cargo.lock and target folder, apart from the editor.
+[workspace]
+
+[[bin]]
+name = "altered-separator"
+path = "src/main.rs"
+
+[features]
+default = []
+# The processor only, no graphics card. Slow, but works anywhere; the tests use it.
+cpu = ["demucs-core/ndarray", "burn/ndarray"]
+
+[dependencies]
+# Demucs inference in Rust (Apache-2.0), pinned to one revision.
+demucs-core = { git = "https://github.com/nikhilunni/demucs-rs", rev = "9f156d08881f84201d13358510277a3028895da7", features = ["wgpu", "autotune", "fusion"] }
+burn = { version = "0.20.1", default-features = false, features = ["std", "wgpu", "autotune", "fusion"] }
+cubecl = { version = "0.9", default-features = false }
+hound = "3.5"
+serde_json = "1"
+anyhow = "1"
+pollster = "0.4"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+burn = { version = "0.20.1", default-features = false, features = ["metal"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+burn = { version = "0.20.1", default-features = false, features = ["vulkan"] }

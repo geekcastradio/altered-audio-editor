@@ -212,6 +212,41 @@ jobs:
         working-directory: src-tauri
         run: cargo test --features pure-he-aac --test he_aac_fixture
 
+  # The Music Remover's separator is a program of its own, with its own workspace and lock file,
+  # because its graphics libraries are large. It is checked here, apart from the editor.
+  separator:
+    name: Music Remover separator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri/separator
+
+      - name: cargo fmt
+        working-directory: src-tauri/separator
+        run: cargo fmt --check
+
+      # The graphics path is only compiled here (no graphics card on the runner); the processor
+      # path is compiled, checked and tested.
+      - name: cargo clippy (graphics card build)
+        working-directory: src-tauri/separator
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: cargo clippy (processor build)
+        working-directory: src-tauri/separator
+        run: cargo clippy --all-targets --locked --features cpu -- -D warnings
+
+      - name: cargo test (processor build)
+        working-directory: src-tauri/separator
+        run: cargo test --locked --features cpu
+
   security:
     name: Security and privacy
     runs-on: ubuntu-24.04
@@ -248,6 +283,10 @@ jobs:
 
       - name: cargo audit (known vulnerabilities)
         working-directory: src-tauri
+        run: cargo audit
+
+      - name: cargo audit (Music Remover separator)
+        working-directory: src-tauri/separator
         run: cargo audit
 
   # The macOS video decoder is written but has not been built on a Mac yet, so

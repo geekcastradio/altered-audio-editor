@@ -249,6 +249,12 @@
     phaseAlign,
     syncTracks,
     bleedReduceCopy,
+    musicRemoverStatus,
+    musicRemoverPickModel,
+    musicRemoverCancel,
+    musicRemoverRun,
+    onMusicRemoverProgress,
+    type RemoverStatus,
     sessionMixCopy,
     mixAnalyze,
     setAudioOutput,
@@ -321,6 +327,8 @@
   import { moveTrack, type TrackSync } from "./sync-tracks";
   import SyncTracksDialog from "./SyncTracksDialog.svelte";
   import ReduceBleedDialog from "./ReduceBleedDialog.svelte";
+  import RemoveMusicDialog from "./RemoveMusicDialog.svelte";
+  import { MODEL_PAGE, overallProgress, removerSummary, removerWork, resultName, splitOps, type Keep, type SplitFile } from "./music-remover";
   import { insertNotice, mixName } from "./insert-session";
   import { bleedSummary, bleedWork, MIN_REMOVED_DB, replaceOps, type CleanedFile } from "./bleed";
   import { isolatedClips, removeIsolated } from "../panels/quickpass/isolated-clips";
@@ -2146,6 +2154,72 @@
   let isolatedOpen = $state(false);
   let syncOpen = $state(false);
   let bleedOpen = $state(false);
+  let removeMusicOpen = $state<RemoverStatus | null>(null);
+
+  /** Clip > Remove Music: reads what is in place, then opens the dialog. */
+  async function openRemoveMusic() {
+    try {
+      removeMusicOpen = await musicRemoverStatus();
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  /** Asks for the downloaded model file. Returns a reason when it was not the right file. */
+  async function pickRemoverModel(): Promise<string | null> {
+    try {
+      const s = await musicRemoverPickModel();
+      if (s) removeMusicOpen = s;
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  /**
+   * Clip > Remove Music: each selected clip is copied, split into voice and music on this computer's
+   * graphics card, and plays the part you keep. The originals are never changed; one undo puts every
+   * clip back. Returns the notice for the dialog.
+   */
+  async function removeMusic(keep: Keep): Promise<string> {
+    const doc0 = session.current;
+    if (!doc0 || exporting) return "Nothing to do right now.";
+    const located = findClips(doc0, editor.current().selectedClips);
+    const w = removerWork(located.map((l) => l.clip));
+    const work = located.filter((l) => w.work.includes(l.clip));
+    if (work.length === 0) return located.length === 0 ? "Select a clip first." : `Nothing to split: ${w.locked} locked and ${w.unsuitable} looped or stretched clips are left alone.`;
+    const folder = await folderBesideSession("Music Removed", "The new audio is kept in a folder next to it.");
+    if (!folder) return "Cancelled. Nothing changed.";
+    exporting = { title: work.length === 1 ? "Splitting a clip into voice and music" : `Splitting ${work.length} clips into voice and music`, progress: 0 };
+    let finished = 0;
+    const stop = await onMusicRemoverProgress((p) => {
+      if (p.progress !== null && exporting) exporting = { ...exporting, progress: overallProgress(finished, work.length, p.progress) };
+    });
+    try {
+      const paths: string[] = [];
+      for (const f of work) {
+        const r = await musicRemoverRun(f.clip.id, folder, resultName(f.clip.name, keep), keep);
+        paths.push(r.path);
+        finished += 1;
+      }
+      const imported = await mediaPool.importPaths(paths, sessionHistory);
+      await mediaPool.whenIdle();
+      const files: SplitFile[] = [];
+      for (const [i, f] of work.entries()) {
+        const it = mediaPool.get(imported.ids[i]!);
+        if (!it || it.status !== "ready" || !it.info) throw new Error(`The new audio for "${f.clip.name}" could not be read back.`);
+        files.push({ trackId: f.track.id, clip: f.clip, media: { id: it.id, path: it.path, sampleRate: it.info.sampleRate, channels: it.info.channels, length: it.info.length } });
+      }
+      const known = new Set((session.current ?? doc0).media.map((x) => x.id));
+      await session.edit("Remove Music", { op: "batch", ops: splitOps(files, known) }, sessionHistory);
+      return removerSummary(work.length, keep, w);
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    } finally {
+      stop();
+      exporting = null;
+    }
+  }
 
   async function measureMicMix(ids: string[], options: MixOptions): Promise<MixAnalysis | string> {
     try {
@@ -7028,6 +7102,12 @@
         },
       }),
       actions.register({
+        id: "clip.remove-music",
+        run: () => void openRemoveMusic(),
+        enabled: () => !inWave() && removerWork(selectedClipDocs()).work.length > 0,
+        reason: () => (inWave() ? "Remove Music works on clips in a Multitrack session." : selectedClipDocs().length === 0 ? "Select a clip with speech and music in it." : "Locked, looped and stretched clips cannot be split."),
+      }),
+      actions.register({
         id: "clip.stretch-reset",
         run: () => removeStretch(editor.current().selectedClips),
         enabled: () => selectedClipDocs().some((c) => !!c.stretch && !c.locked),
@@ -7799,6 +7879,17 @@
   />
 {/if}
 
+{#if removeMusicOpen && session.current}
+  <RemoveMusicDialog
+    clips={removerWork(selectedClipDocs()).work.length}
+    status={removeMusicOpen}
+    onPickModel={pickRemoverModel}
+    onOpenPage={() => void openLink(MODEL_PAGE).catch(showError)}
+    onRun={removeMusic}
+    onClose={() => (removeMusicOpen = null)}
+  />
+{/if}
+
 {#if fitFor && session.current && fitClip()}
   {@const doc = session.current}
   {@const fit = fitClip()!}
@@ -7910,7 +8001,10 @@
 {/if}
 
 {#if exporting}
-  <ExportProgress title={exporting.title} progress={exporting.progress} floating={exporting.floating === true} onCancel={() => void exportCancel()} />
+  <ExportProgress title={exporting.title} progress={exporting.progress} floating={exporting.floating === true} onCancel={() => {
+      void exportCancel();
+      void musicRemoverCancel();
+    }} />
 {/if}
 
 {#if promptReq}
