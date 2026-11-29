@@ -77,6 +77,7 @@ pub mod markers;
 pub mod match_eq;
 pub mod metadata_rules;
 pub mod midi_edit;
+pub mod midi_file;
 pub mod mix_routing;
 pub mod music_fit;
 pub mod open_rules;
@@ -385,6 +386,10 @@ pub fn run() {
             commands::align::sync_tracks,
             commands::mix::mix_analyze,
             commands::musicfit::music_fit,
+            commands::midi_file::midi_pick_open,
+            commands::midi_file::midi_pick_save,
+            commands::midi_file::midi_read,
+            commands::midi_file::midi_write,
             commands::export::export_pick_path,
             commands::export::export_text,
             commands::export::export_embed_chapters,

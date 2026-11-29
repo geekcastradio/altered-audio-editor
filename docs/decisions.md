@@ -2575,3 +2575,11 @@ How it was worked out, from behavior only: three real sessions from the issue (t
 Not read, and said in the import notice: where a clip starts inside its file (clips start at the beginning of the file), track volume, pan, effects, EQ and envelopes. Files are looked for where the session says and next to the session. The `bk20` layout (`trks` with `bk20`) is still refused with a message, because no sample of it has been checked.
 
 We do not register `.ses` as a file type of the installer. Audition's sessions use the same extension, and taking it over on install would surprise people. File > Open reads them.
+
+## 2026-11-29: MIDI file import and export (pre-1.0)
+
+File > Import > MIDI File and File > Export > MIDI File. The reading and writing of Standard MIDI Files is in `src-tauri/src/midi_file.rs`, written from the public file layout with no new dependency, and is plain Rust so a native shell can use it unchanged. A format 0, 1 or 2 file with a time division in ticks per beat is read; a file counted in frames per second is refused with a message, because its times are not tied to beats. Running status, note-on with velocity 0, held notes (ended with their track) and tempo and time signature events are handled. A track that uses more than one channel becomes one track per channel.
+
+Import adds each file track as a new MIDI track at the end of the session with one clip from the start, in one undoable step. The session keeps its own tempo: if the file's differs, the notice says so, rather than changing the session without being asked. Export writes a format 1 file: a tempo track (tempo changes and the opening time signature), then one track per MIDI track that has notes, each on its own channel. Muted clips and notes past a clip's end are left out, because they do not play. Tempo is stored in whole microseconds per beat, so a tempo of 90 reads back as 89.99995.
+
+Not in this change: pitch bend, controllers and program changes (only notes are read), tempo changes on import, and drum channel naming.

@@ -61,6 +61,8 @@ describe("menu model", () => {
   it("gives every unbuilt item a reason", () => {
     const built = new Set([
       "edit.undo",
+      "file.import-midi",
+      "file.export.midi",
       "edit.redo",
       "file.exit",
       "window.reset-layout",
