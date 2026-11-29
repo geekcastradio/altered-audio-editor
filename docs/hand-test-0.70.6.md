@@ -1,4 +1,4 @@
-# Hand test for 0.70.5
+# Hand test for 0.70.6
 
 Things to try on Windows. Each line says what to do and what should happen.
 
