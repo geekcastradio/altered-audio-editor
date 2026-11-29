@@ -5,7 +5,7 @@ A small release after 0.70.7. It adds Remove Music for taking music out from und
 ## New
 
 - **Clip > Remove Music.** Splits the selected clips into voice and music on your computer's graphics card and keeps the part you choose. Nothing is sent anywhere. Each clip is copied first, so your original files are not changed, and one undo puts every clip back. The new audio is kept in a "Music Removed" folder next to the session.
-- **You add the model file yourself.** The model (Meta's Demucs, about 84 MB) is not part of the editor and the editor does not download it. The dialog opens the download page in your browser, and you pick the file you saved. Its terms of use are set by its authors, so read them there.
+- **You add the model file yourself.** The model (Meta's Demucs, about 84 MB) is not part of the editor and the editor does not download it. The dialog opens the download page in your browser, and you pick the file you saved. Its authors say the trained model is provided for research use and is not covered by the MIT licence the code has, so check that your use of it is allowed before you rely on it.
 
 ## Known limitations
 

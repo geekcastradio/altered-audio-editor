@@ -51,7 +51,7 @@
     <p class="advice">This build of the editor does not include the separator program, so Remove Music is not available in it.</p>
   {:else if !status.model}
     <p class="advice">
-      One step first: the model file. It is made by Meta's Demucs project, is about 84 MB, and is not included with the editor. Its terms of use are set by its authors, so read them on the download page.
+      One step first: the model file. It is made by Meta's Demucs project, is about 84 MB, and is not included with the editor. Its authors say the trained model is provided for research use and is not covered by the MIT licence the code has, so check that your use of it is allowed.
       1) Open the download page and save htdemucs.safetensors. 2) Choose that file here. The editor keeps a copy in {status.modelFolder}.
     </p>
     <div class="row buttons">
