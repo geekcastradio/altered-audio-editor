@@ -60,6 +60,7 @@ pub mod envelope_fx;
 pub mod events;
 pub mod export;
 pub mod fader;
+pub mod favorites;
 pub mod file_format;
 pub mod graph;
 pub mod guide;

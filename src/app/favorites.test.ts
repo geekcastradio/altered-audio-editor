@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_FAVORITES, isPinnable, menuLabels, sanitizeFavorites, shortLabel, toggleFavorite } from "./favorites";
 import { MENUS } from "./menus/model";
+import fixture from "../../shared-fixtures/favorites.json";
 
 describe("favorites", () => {
   it("pins and unpins in order", () => {
@@ -45,5 +46,13 @@ describe("favorites", () => {
     const labels = menuLabels(MENUS);
     expect(labels.get("file.save")).toBe("Save");
     expect(labels.size).toBeGreaterThan(100);
+  });
+
+  it("agrees with the shared fixture the Rust copy reads", () => {
+    expect(MAX_FAVORITES).toBe(fixture.max);
+    for (const c of fixture.pinnable) expect(isPinnable(c.id)).toBe(c.want);
+    for (const c of fixture.toggle) expect(toggleFavorite(c.list, c.id)).toEqual(c.want);
+    for (const c of fixture.sanitize) expect(sanitizeFavorites(c.value)).toEqual(c.want);
+    for (const c of fixture.shortLabel) expect(shortLabel(c.label)).toBe(c.want);
   });
 });

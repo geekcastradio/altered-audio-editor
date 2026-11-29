@@ -2589,3 +2589,7 @@ Not in this change: pitch bend, controllers and program changes (only notes are 
 The rules of the undo history (entries, position, dropping the redo side, merging quick edits, the length cap, the save point and its three special ids, stash and restore) now live in `src-tauri/src/undo_history.rs`, written from the behavior of `src/commands/undo-stack.ts`. It holds no commands and runs nothing: the caller runs a command and records it, so the same rules serve the Svelte interface now and a native one later. The queue that keeps asynchronous commands in order, and the guard against a command running another command, stay in the interface, because they belong to its async model.
 
 One shared file, `shared-fixtures/undo-history.json`, holds ten scenarios and the expected state after every step. The expected values were produced by the TypeScript stack, and both the Rust test and a TypeScript test check against them, so the two cannot drift apart. Nothing calls the Rust version yet; the interface keeps using the TypeScript one until the native shell exists.
+
+## 2026-11-29: Favorites list rules ported to Rust
+
+The pin, unpin, clean-up and short-label rules from `src/app/favorites.ts` now have a Rust copy in `src-tauri/src/favorites.rs`. Both are tested against `shared-fixtures/favorites.json`. Nothing calls the Rust copy until the native shell exists. The menu label lookup stays in TypeScript because it reads the menu model.

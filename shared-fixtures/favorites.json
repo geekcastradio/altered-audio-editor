@@ -1,0 +1,29 @@
+{
+  "pinnable": [
+    { "id": "fx.normalize", "want": true },
+    { "id": "", "want": false },
+    { "id": "favorites.slot.1", "want": false },
+    { "id": "favorites.clear", "want": false },
+    { "id": "file.recent.3", "want": false },
+    { "id": "file.recent", "want": true }
+  ],
+  "toggle": [
+    { "list": [], "id": "fx.normalize", "want": ["fx.normalize"] },
+    { "list": ["a.b"], "id": "c.d", "want": ["a.b", "c.d"] },
+    { "list": ["a.b", "c.d"], "id": "a.b", "want": ["c.d"] },
+    { "list": [], "id": "favorites.clear", "want": [] },
+    { "list": ["a.b"], "id": "", "want": ["a.b"] }
+  ],
+  "sanitize": [
+    { "value": null, "want": [] },
+    { "value": "text", "want": [] },
+    { "value": ["a.b", 3, "a.b", "favorites.slot.1", "file.recent.1", "c.d", null], "want": ["a.b", "c.d"] }
+  ],
+  "shortLabel": [
+    { "label": "Normalize...", "want": "Normalize" },
+    { "label": "Crop", "want": "Crop" },
+    { "label": "Amplify…", "want": "Amplify" },
+    { "label": "  Amplify ...  ", "want": "Amplify" }
+  ],
+  "max": 24
+}
