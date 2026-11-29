@@ -96,6 +96,7 @@ The full guide is built into the app: choose **Help > User Guide**. It is search
 - **Imports `.sesx` sessions, `.rpp` projects and `.otio` timelines:** brings in tracks, clips, positions, fades, markers and regions from multitrack session files (`.otio` carries clips, positions, track names and markers only). What cannot come across (plug-ins, sends, automation, transitions) is listed in a notice.
 - **Takes and comping:** stack several takes of a line over one stretch, pick the best part of each over a time selection, and flatten them into ordinary clips. Takes that are not playing stay silent and out of every export.
 - **Multi-mic shows and double-enders:** Auto Mic Mix and Talk Time turns each mic down while someone else speaks and reports who talked how long. Reduce Bleed cleans one mic of the other voices it picked up, with ordinary signal processing and no model. Sync Tracks lines up two recordings of the same conversation. Close Dead Space and Find Isolated Short Clips tighten a long edit.
+- **Remove Music (Windows, first version):** Clip > Remove Music splits selected clips into voice and music with the Demucs model, on your own graphics card, and keeps the part you choose. Each clip is copied, so your files are not changed and one undo puts it back. The model file (about 84 MB) is not included and never downloaded by the app: you save it from its download page in your browser and pick it in the dialog.
 - **Process chains:** run a saved list of steps (Auto Mic Mix, Close Dead Space, Loudness Target, a Voice Chain preset, QuickPass) on a session as one undo.
 - **Video reference:** open a video and cut against its picture in the Video panel, with a Video Reference bar under the ruler. Mixdown Into Video writes a copy of an H.264 video with your mix as its sound, without re-encoding the picture (Windows).
 - **Edit lists:** File > Export > Edit Lists writes EDLs, a marker list or an OpenTimelineIO file for other editors.
@@ -109,7 +110,7 @@ The full guide is built into the app: choose **Help > User Guide**. It is search
 - **Plug-ins run in their own process.** A VST3 plug-in that crashes shows an error on its slot; your session carries on.
 - **Predictable output.** The same session renders to the same bits every time, whatever block size the sound card uses, and every built-in effect gives identical results on a repeat run. Tests check this on every change.
 - **Native 64-bit.** Big sessions are fine.
-- **Live audio on the CPU.** Playback, recording and the effects chain stay off the graphics card on purpose: the work is light, and the CPU keeps latency low and results the same on every machine. Heavy offline jobs such as stem separation and transcription may use the GPU later, and only when you ask.
+- **Live audio on the CPU.** Playback, recording and the effects chain stay off the graphics card on purpose: the work is light, and the CPU keeps latency low and results the same on every machine. Heavy offline jobs use the graphics card only when you ask: Remove Music does, and transcription may later.
 
 ## Private by design
 

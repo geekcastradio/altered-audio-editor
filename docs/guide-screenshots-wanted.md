@@ -10,6 +10,7 @@ The guide uses drawn diagrams so it works offline and stays small. Real screensh
 6. **Voice Chain:** a track with a few effects in the chain.
 7. **QuickPass:** the dialog with a preset chosen and its results.
 8. **Mixer:** buses and a send, matching the bus routing diagram.
+9. **Remove Music dialog:** the dialog with the model file in place and Keep set to the voice, and the Music Removed folder beside the session.
 9. **Video panel:** a video with the details line and the hardware checkbox visible.
 10. **Soundboard:** the board with a few pads loaded.
 11. **Check Loudness result and Loudness Match panel.**

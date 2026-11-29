@@ -18,7 +18,8 @@ There is no date for 1.0. It is the stable, no-network release, and it comes whe
 
 ## After 1.0
 
-- **Anything that uses AI or makes outside calls comes after 1.0.** That covers transcription, text-based editing, filler-word cleanup, show notes, music removal, publishing uploads and podcast-host sync. The noise and speech tools already in the app run on your own computer and stay.
+- **Anything that uses AI or makes outside calls comes after 1.0.** That covers transcription, text-based editing, filler-word cleanup, show notes, publishing uploads and podcast-host sync. The noise and speech tools already in the app run on your own computer and stay.
+- **Music removal came early.** Clip > Remove Music (0.70.8, Windows, first version) splits speech from music on your own graphics card with a model file you add yourself. Better handling of long files, a batch version and Linux and macOS builds follow as it is tested.
 - **1.1: transcripts.** Local transcription and a script panel for editing by text, with reviewed filler-word cleanup (a person keeps or cuts each item, never automatic), all on your own computer.
 - **1.2: automation.** A local-only endpoint, off by default, so scripts and assistants can run process chains and read session information, with a visible on/off switch and a log of what was done. Every change is a labeled, undoable step. If anything here ever needs the network, it will be opt-in and off by default, and these documents will say so.
 - **Only if people ask:** hosting CLAP plug-ins.
