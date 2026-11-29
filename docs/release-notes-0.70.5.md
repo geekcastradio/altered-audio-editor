@@ -1,6 +1,6 @@
 # Altered Audio Editor 0.70.5
 
-A small release after 0.70.4. It adds stacked left and right Spectrum views, opens older Cool Edit `.ses` sessions and moves more of the channel rules into the Rust core. No new keyboard shortcuts.
+A small release after 0.70.4. It adds stacked left and right Spectrum views, opens older Cool Edit `.ses` sessions, imports and exports MIDI files and moves more of the channel rules into the Rust core. No new keyboard shortcuts.
 
 ## New
 
@@ -8,9 +8,13 @@ A small release after 0.70.4. It adds stacked left and right Spectrum views, ope
 
 - **Older Cool Edit `.ses` sessions open.** Sessions from Cool Edit Pro 1.2 to 2.1 now open with their tracks and clips in place. Each clip lands on the right track at the right position. Not read yet, and listed in the import notice: where a clip starts inside its file (clips start at the beginning of the file), and track volume, pan, effects, EQ and envelopes. Missing audio files are listed as usual, and files next to the session are found.
 
+- **MIDI files.** File > Import > MIDI File reads a Standard MIDI File (format 0, 1 or 2) into MIDI tracks, one track per channel, with notes placed by the session tempo. File > Export > MIDI File writes the session's MIDI tracks and tempo as a format 1 file. Not read yet: pitch bend, controllers, program changes, and SMPTE time files (refused with a message). Tempo is stored in whole microseconds, so 90 BPM can read back as 89.99995.
+
 ## Under the hood
 
+
 - **Rust channel rules.** The rules for which channels a Spectrum selection reaches, and which pane shows it, now live in the Rust core and are checked against the interface by one shared test file, so the two cannot drift apart. This is part of the move toward a native interface.
+- **Rust undo history.** The bookkeeping behind the History panel (save points, merging quick edits, the history limit) now has a Rust copy, checked against the interface by a shared test file. Nothing calls it yet.
 - **HE-AAC high band decoder (not in this release's builds).** The code to rebuild the high band of HE-AAC files is in the source behind the `pure-he-aac` build option, tested and checked against FFmpeg, but it is switched off in release builds until the AAC patent opinion is in.
 
 ## Decisions

@@ -13,3 +13,6 @@ Things to try on Windows. Each line says what to do and what should happen.
 
 ## Older Cool Edit sessions
 See `docs/hand-test-ses-old-layout.md`: open the `.ses` files from issue 311. Tracks keep their names, each clip sits on its own track at its own position, and the notice lists what did not come across.
+
+## MIDI files
+See `docs/hand-test-midi-file.md`: import a `.mid` file, check the tracks and notes, export it back and open the result in another program.
