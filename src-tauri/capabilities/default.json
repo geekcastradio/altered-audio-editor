@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Permissions for the main window. Add plugin permissions here only when a task needs them.",
   "windows": ["main"],
-  "permissions": ["core:default", "core:webview:allow-set-webview-zoom"]
+  "permissions": ["core:default", "core:webview:allow-set-webview-zoom", "core:window:allow-set-size", "core:window:allow-set-position", "core:window:allow-maximize", "core:window:allow-unmaximize"]
 }

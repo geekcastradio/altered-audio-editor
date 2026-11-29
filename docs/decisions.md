@@ -2601,3 +2601,6 @@ Issue 359: files dragged into the app never reached Open Recent, because only a 
 ## 2026-11-29: built-in presets for six more effects
 
 Issue 359 asked for presets on the filters that have none. De-Esser (voice and mic types), Hiss Reducer, Room Reducer, Sound Eraser (Gentle to Maximum), Gain and Pitch Shift now have built-in presets in `effect-presets.ts`, mirrored to `src-tauri/data/effect-presets.json`. Hum Cut already has presets in the Voice Chain list. Effects whose settings include a choice list (Hum Cut, Notch Filter) and the Band and Curve EQs are not done in this batch.
+## 2026-11-29: the window reopens where it was left
+
+Another editor's release notes listed this and it was missing here. On a normal close the window's size, position and maximized state are saved with the other preferences (`window.bounds`). At the next start the size is restored; the position is restored only when the title bar is still on a connected screen, so an unplugged monitor cannot leave the window out of reach. A maximized window keeps its last normal size for when it is restored down. A saved size under 1024 by 640 is ignored. The pure rules are in `src/app/window-bounds.ts`; the window permissions for resizing and moving are added to the default capability. The Rust copy of the rules follows with the native shell.
