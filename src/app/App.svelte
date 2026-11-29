@@ -299,7 +299,8 @@
   import ControllersDialog from "./ControllersDialog.svelte";
   import { AutoTake } from "./auto-take";
   import { isTauri } from "@tauri-apps/api/core";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { PhysicalPosition, PhysicalSize, availableMonitors, getCurrentWindow } from "@tauri-apps/api/window";
+  import { planRestore, sanitizeBounds, type WindowBounds } from "./window-bounds";
   import type { EffectChainDoc, EffectTarget, MediaRefDoc, SessionDoc } from "../stores/session";
   import PendingPanel from "../panels/PendingPanel.svelte";
   import AudioFxPanel from "../panels/audio-fx/AudioFxPanel.svelte";
@@ -2887,8 +2888,43 @@
     return true;
   }
 
+  const KEY_WINDOW = "window.bounds";
+  /** Remembers where the window is, so it opens there next time. A maximized window keeps its last normal size. */
+  async function saveWindowBounds(): Promise<void> {
+    try {
+      const w = getCurrentWindow();
+      const maximized = await w.isMaximized();
+      const before = sanitizeBounds(prefs.raw(KEY_WINDOW));
+      if (maximized && before) {
+        prefs.set(KEY_WINDOW, { ...before, maximized: true });
+        return;
+      }
+      const [p, s] = [await w.outerPosition(), await w.outerSize()];
+      const now: WindowBounds = { x: p.x, y: p.y, width: s.width, height: s.height, maximized };
+      if (sanitizeBounds(now)) prefs.set(KEY_WINDOW, now);
+    } catch {
+      // The window could not be asked; the next start uses the default size.
+    }
+  }
+  /** Puts the window back where it was. Does nothing when nothing was saved or the saved size is not sensible. */
+  async function restoreWindowBounds(): Promise<void> {
+    try {
+      const screens = (await availableMonitors()).map((m) => ({ x: m.position.x, y: m.position.y, width: m.size.width, height: m.size.height }));
+      const plan = planRestore(sanitizeBounds(prefs.raw(KEY_WINDOW)), screens);
+      if (!plan) return;
+      const w = getCurrentWindow();
+      await w.unmaximize();
+      await w.setSize(new PhysicalSize(plan.size[0], plan.size[1]));
+      if (plan.position) await w.setPosition(new PhysicalPosition(plan.position[0], plan.position[1]));
+      if (plan.maximized) await w.maximize();
+    } catch {
+      // Keep the window as the app made it.
+    }
+  }
+
   async function exitSafely() {
     if (!(await confirmCloseAll())) return;
+    await saveWindowBounds();
     files.stopAutosave();
     await prefs.flush();
     await exitApp();
@@ -7411,6 +7447,7 @@
       .load()
       .then(() => prefs.load())
       .then(() => {
+        if (isTauri()) void restoreWindowBounds();
         // Editor settings (snapping, crossfades, time format) carry over between runs.
         restoreSettings(prefs.raw(KEY_EDITOR));
         const savedSettings = prefs.raw(KEY_SETTINGS);
