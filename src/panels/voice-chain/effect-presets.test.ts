@@ -85,7 +85,34 @@ describe("Effect presets", () => {
       }
       return r;
     };
+    const notchRanges = (): Record<string, [number, number]> => {
+      const r: Record<string, [number, number]> = { width: [1, 100] };
+      for (let i = 1; i <= 6; i++) {
+        r[`n${i}_on`] = [0, 1];
+        r[`n${i}_freq`] = [20, 20000];
+        r[`n${i}_depth`] = [-60, 0];
+      }
+      return r;
+    };
+    const bandRanges = (n: number): Record<string, [number, number]> => {
+      const r: Record<string, [number, number]> = { output: [-15, 15] };
+      for (let i = 1; i <= n; i++) r[`g${String(i).padStart(2, "0")}`] = [-15, 15];
+      return r;
+    };
+    const curveEqRanges = (): Record<string, [number, number]> => {
+      const r: Record<string, [number, number]> = {};
+      for (let i = 1; i <= 8; i++) {
+        r[`p${i}_freq`] = [20, 20000];
+        r[`p${i}_gain`] = [-40, 20];
+      }
+      return r;
+    };
     const ranges: Record<string, Record<string, [number, number]>> = {
+      "altaudio.hum_cut": { mains: [0, 1], harmonics: [1, 10], q: [2, 60] },
+      "altaudio.notch": notchRanges(),
+      "altaudio.band_eq_10": bandRanges(10),
+      "altaudio.band_eq_20": bandRanges(20),
+      "altaudio.curve_eq": curveEqRanges(),
       "altaudio.dynamics_curve": {
         points: [2, 8], knee: [0, 24], makeup: [-24, 24], detect_attack: [0.1, 200], detect_release: [5, 2000], rms: [0, 1],
         gain_attack: [0.1, 200], gain_release: [5, 2000], lookahead: [0, 20], ...curvePoints(),

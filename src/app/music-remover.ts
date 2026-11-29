@@ -8,6 +8,7 @@
  * to ask for and builds one edit.
  */
 
+import type { RemoverFiles } from "./core";
 import type { ClipDoc, Op } from "../stores/session";
 
 /** Which part of the recording to keep. */
@@ -76,4 +77,15 @@ export function removerSummary(done: number, keep: Keep, w: Pick<RemoverWork, "l
 export function overallProgress(finished: number, total: number, running: number): number {
   if (total <= 0) return 0;
   return Math.min(1, (finished + Math.min(1, Math.max(0, running))) / total);
+}
+
+/** The notice after Remove Music from Files. */
+export function filesSummary(r: RemoverFiles, keep: Keep, folder: string): string {
+  const what = keep === "voice" ? "the voice kept and the music taken out" : "the music kept and the voice taken out";
+  const lines: string[] = [];
+  if (r.done.length > 0) lines.push(`Split ${r.done.length} ${r.done.length === 1 ? "recording" : "recordings"}, with ${what}. The new WAV files are in ${folder}. Your originals were not changed. Listen all the way through before you use them.`);
+  if (r.stopped) lines.push(r.done.length > 0 ? "You stopped the list, so the rest were not split." : "Stopped. Nothing was made.");
+  for (const f of r.failed) lines.push(`${f.name}: ${f.reason}`);
+  if (lines.length === 0) return "Nothing was split.";
+  return lines.join("\n");
 }

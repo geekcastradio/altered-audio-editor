@@ -96,6 +96,7 @@ export const MENUS: readonly Menu[] = [
       item("file.new-audio", "New Audio File..."),
       item("file.open", "Open..."),
       item("file.convert-sample-type", "Convert Sample Type..."),
+      item("file.remove-music-files", "Remove Music from Files..."),
       sub("Open Recent", [
         ...Array.from({ length: RECENT_SLOTS }, (_, i) =>
           item(`file.recent.${i + 1}`, `Recent ${i + 1}`, {

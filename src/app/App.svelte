@@ -253,6 +253,8 @@
     musicRemoverPickModel,
     musicRemoverCancel,
     musicRemoverRun,
+    musicRemoverPickFiles,
+    musicRemoverFiles,
     onMusicRemoverProgress,
     type RemoverStatus,
     sessionMixCopy,
@@ -328,7 +330,7 @@
   import SyncTracksDialog from "./SyncTracksDialog.svelte";
   import ReduceBleedDialog from "./ReduceBleedDialog.svelte";
   import RemoveMusicDialog from "./RemoveMusicDialog.svelte";
-  import { MODEL_PAGE, overallProgress, removerSummary, removerWork, resultName, splitOps, type Keep, type SplitFile } from "./music-remover";
+  import { MODEL_PAGE, filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, type Keep, type SplitFile } from "./music-remover";
   import { insertNotice, mixName } from "./insert-session";
   import { bleedSummary, bleedWork, MIN_REMOVED_DB, replaceOps, type CleanedFile } from "./bleed";
   import { isolatedClips, removeIsolated } from "../panels/quickpass/isolated-clips";
@@ -2155,6 +2157,8 @@
   let syncOpen = $state(false);
   let bleedOpen = $state(false);
   let removeMusicOpen = $state<RemoverStatus | null>(null);
+  /** The recordings picked for Remove Music from Files; null when the dialog is for selected clips. */
+  let removerFiles = $state<string[] | null>(null);
 
   /** Clip > Remove Music: reads what is in place, then opens the dialog. */
   async function openRemoveMusic() {
@@ -2162,6 +2166,49 @@
       removeMusicOpen = await musicRemoverStatus();
     } catch (e) {
       showError(e);
+    }
+  }
+
+  /** File > Remove Music from Files: splits recordings on disk, no session needed. */
+  async function openRemoveMusicFiles() {
+    try {
+      removeMusicOpen = await musicRemoverStatus();
+      removerFiles = [];
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  async function pickRemoverFiles() {
+    try {
+      const picked = await musicRemoverPickFiles();
+      if (picked.length > 0) removerFiles = picked;
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  /**
+   * Splits each chosen recording into voice and music and saves the part to keep as a new WAV in a
+   * folder you pick. The originals are never changed. Returns the notice for the dialog.
+   */
+  async function removeMusicFromFiles(keep: Keep): Promise<string> {
+    const paths = removerFiles ?? [];
+    if (paths.length === 0 || exporting) return paths.length === 0 ? "Choose the recordings first." : "Nothing to do right now.";
+    const folder = await exportPickFolder(null, "Choose where the new files go");
+    if (!folder) return "Cancelled. Nothing was made.";
+    exporting = { title: paths.length === 1 ? "Splitting a recording into voice and music" : `Splitting ${paths.length} recordings into voice and music`, progress: 0 };
+    const stop = await onMusicRemoverProgress((p) => {
+      if (p.progress !== null && p.file !== null && exporting) exporting = { ...exporting, progress: overallProgress(p.file, paths.length, p.progress) };
+    });
+    try {
+      const r = await musicRemoverFiles(paths, folder, keep);
+      return filesSummary(r, keep, folder);
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    } finally {
+      stop();
+      exporting = null;
     }
   }
 
@@ -7102,6 +7149,12 @@
         },
       }),
       actions.register({
+        id: "file.remove-music-files",
+        run: () => void openRemoveMusicFiles(),
+        enabled: () => exporting === null,
+        reason: () => "Wait for the current job to finish.",
+      }),
+      actions.register({
         id: "clip.remove-music",
         run: () => void openRemoveMusic(),
         enabled: () => !inWave() && removerWork(selectedClipDocs()).work.length > 0,
@@ -7879,14 +7932,19 @@
   />
 {/if}
 
-{#if removeMusicOpen && session.current}
+{#if removeMusicOpen && (removerFiles !== null || session.current)}
   <RemoveMusicDialog
-    clips={removerWork(selectedClipDocs()).work.length}
+    clips={removerFiles !== null ? removerFiles.length : removerWork(selectedClipDocs()).work.length}
+    files={removerFiles}
     status={removeMusicOpen}
     onPickModel={pickRemoverModel}
+    onPickFiles={() => void pickRemoverFiles()}
     onOpenPage={() => void openLink(MODEL_PAGE).catch(showError)}
-    onRun={removeMusic}
-    onClose={() => (removeMusicOpen = null)}
+    onRun={removerFiles !== null ? removeMusicFromFiles : removeMusic}
+    onClose={() => {
+      removeMusicOpen = null;
+      removerFiles = null;
+    }}
   />
 {/if}
 
