@@ -2597,3 +2597,7 @@ The pin, unpin, clean-up and short-label rules from `src/app/favorites.ts` now h
 ## 2026-11-29: Open Recent remembers dropped files, and how many is a setting
 
 Issue 359: files dragged into the app never reached Open Recent, because only a single file opened with File > Open was noted. Every file imported through the Files panel or dropped on the Editor is now noted too. How many are kept is a setting (Edit > Settings > Autosave, "Open Recent remembers the last N files and sessions", 1 to 20, default 10). The Open Recent menu has 20 slots; unused ones stay hidden. The Rust settings cleaner and the shared fixture carry the new `recentCount`.
+
+## 2026-11-29: built-in presets for six more effects
+
+Issue 359 asked for presets on the filters that have none. De-Esser (voice and mic types), Hiss Reducer, Room Reducer, Sound Eraser (Gentle to Maximum), Gain and Pitch Shift now have built-in presets in `effect-presets.ts`, mirrored to `src-tauri/data/effect-presets.json`. Hum Cut already has presets in the Voice Chain list. Effects whose settings include a choice list (Hum Cut, Notch Filter) and the Band and Curve EQs are not done in this batch.
