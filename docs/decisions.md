@@ -2601,3 +2601,7 @@ Issue 359: files dragged into the app never reached Open Recent, because only a 
 ## 2026-11-29: built-in presets for six more effects
 
 Issue 359 asked for presets on the filters that have none. De-Esser (voice and mic types), Hiss Reducer, Room Reducer, Sound Eraser (Gentle to Maximum), Gain and Pitch Shift now have built-in presets in `effect-presets.ts`, mirrored to `src-tauri/data/effect-presets.json`. Hum Cut already has presets in the Voice Chain list. Effects whose settings include a choice list (Hum Cut, Notch Filter) and the Band and Curve EQs are not done in this batch.
+
+## 2026-11-29: Click Repair gets a Fine crackle setting
+
+A vinyl crackle sample from issue 149 showed Click Repair catching the loud pops but leaving the dense small ones: at Sensitivity 100 a spike still has to be four times the usual change. A new "Fine crackle" setting (0 to 100%, default 0, so nothing changes for existing chains) lowers that bar by up to 55%. Three Vinyl Crackle presets use it. QuickPass scans are unchanged for now. A second pass shaped for dense small clicks may still be needed; test by ear on real records.

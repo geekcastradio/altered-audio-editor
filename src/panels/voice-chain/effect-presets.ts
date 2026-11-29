@@ -208,6 +208,9 @@ export const BUILTIN_EFFECT_PRESETS: Readonly<Record<string, readonly EffectPres
     { name: "Clicks, Light", params: { sensitivity: 25, width: 0.6 } },
     { name: "Clicks, Medium", params: { sensitivity: 50, width: 1.2 } },
     { name: "Clicks, Heavy", params: { sensitivity: 85, width: 2.5 } },
+    { name: "Vinyl Crackle, Light", params: { sensitivity: 50, width: 0.8, crackle: 40 } },
+    { name: "Vinyl Crackle, Medium", params: { sensitivity: 60, width: 1, crackle: 70 } },
+    { name: "Vinyl Crackle, Heavy", params: { sensitivity: 75, width: 1.5, crackle: 100 } },
   ],
   "altaudio.limiter": [
     lim("Stop at -0.1 dB", -0.1, 0, 7, 100),
