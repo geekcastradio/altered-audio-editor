@@ -13,4 +13,8 @@ Windows, with the 0.70.8 installer or portable zip (the separator program must s
 9. Lock a clip and select it with an unlocked one. The locked one is left alone and the notice says so.
 10. Try it on an old episode, the real test: any music left under the voice, voice damage (watery or thin), and how long it takes on your graphics card. Report the clip length, the time taken and what you hear.
 
+## Also in 0.70.8
+1. Files panel: select a long file, press the preview play button and drag the seek bar. The sound jumps there. Drag it with the preview stopped: it starts from that spot.
+2. Video panel: open a video, set "Video starts at (s)" to 5 with the playhead at 0. The panel explains that the video starts 5 s into the session. Move the playhead past 5 s and the picture shows.
+
 If the separator says the model could not be loaded, check that the file is `htdemucs.safetensors` and not the 6-stem or fine-tuned one.

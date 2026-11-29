@@ -378,10 +378,16 @@
     return it && it.status === "ready" ? it : null;
   });
 
-  async function startPreview(path: string) {
+  // Where the preview is, in seconds, for the seek bar.
+  let position = $state(0);
+  const previewItem = $derived(snap && (playingPath ?? single?.path) ? snap.items.find((i) => i.path === (playingPath ?? single?.path)) : undefined);
+  const previewLength = $derived(previewItem?.info && previewItem.info.sampleRate > 0 ? previewItem.info.length / previewItem.info.sampleRate : 0);
+
+  async function startPreview(path: string, from = 0) {
     clearInterval(poll);
+    position = from;
     try {
-      await previewPlay(path);
+      await previewPlay(path, from);
     } catch {
       playingPath = null;
       return;
@@ -389,7 +395,10 @@
     playingPath = path;
     poll = setInterval(async () => {
       const st = await previewStatus().catch(() => null);
-      if (st?.playing && st.path === playingPath) return;
+      if (st?.playing && st.path === playingPath) {
+        position = st.position;
+        return;
+      }
       if (loop && playingPath && !st?.playing) {
         const again = playingPath;
         clearInterval(poll);
@@ -410,6 +419,13 @@
   function togglePreview() {
     if (playingPath) void stopPreview();
     else if (single) void startPreview(single.path);
+  }
+
+  /** Starts the preview from the seek bar's spot, whether or not it was playing. */
+  function seekPreview(seconds: number) {
+    const path = playingPath ?? single?.path;
+    if (!path) return;
+    void startPreview(path, Math.max(0, Math.min(seconds, previewLength)));
   }
 
   function toggleLoop() {
@@ -752,6 +768,18 @@
     >
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" /><path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6 6 0 0 1 0 9" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
     </button>
+    <input
+      type="range"
+      class="seek"
+      min="0"
+      max={previewLength || 1}
+      step="0.1"
+      value={Math.min(position, previewLength || 1)}
+      disabled={previewLength <= 0}
+      title="Seek in the preview: drag to hear the file from that spot"
+      aria-label="Preview position"
+      onchange={(e) => seekPreview(Number(e.currentTarget.value))}
+    />
   </div>
 
   <footer class="foot">
@@ -832,6 +860,11 @@
     border-bottom: 1px solid var(--border);
   }
 
+  .seek {
+    flex: 1 1 60px;
+    min-width: 40px;
+    margin: 0 4px;
+  }
   .tool {
     display: grid;
     place-items: center;
