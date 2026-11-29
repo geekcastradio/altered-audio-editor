@@ -1,6 +1,6 @@
-# Altered Audio Editor 0.70.5
+# Altered Audio Editor 0.70.6
 
-A small release after 0.70.4. It adds stacked left and right Spectrum views, opens older Cool Edit `.ses` sessions, imports and exports MIDI files and moves more of the channel rules into the Rust core. No new keyboard shortcuts.
+A small release after 0.70.4. (0.70.5 was never published; everything in it is here.) It adds stacked left and right Spectrum views, opens older Cool Edit `.ses` sessions, imports and exports MIDI files and moves more of the channel rules into the Rust core. No new keyboard shortcuts.
 
 ## New
 
@@ -15,6 +15,7 @@ A small release after 0.70.4. It adds stacked left and right Spectrum views, ope
 
 - **Rust channel rules.** The rules for which channels a Spectrum selection reaches, and which pane shows it, now live in the Rust core and are checked against the interface by one shared test file, so the two cannot drift apart. This is part of the move toward a native interface.
 - **Rust undo history.** The bookkeeping behind the History panel (save points, merging quick edits, the history limit) now has a Rust copy, checked against the interface by a shared test file. Nothing calls it yet.
+- **Favorites rules in Rust.** The pin, unpin and clean-up rules for Favorites have a Rust copy, checked against the interface by a shared test file.
 - **HE-AAC high band decoder (not in this release's builds).** The code to rebuild the high band of HE-AAC files is in the source behind the `pure-he-aac` build option, tested and checked against FFmpeg, but it is switched off in release builds until the AAC patent opinion is in.
 
 ## Decisions
