@@ -2677,12 +2677,7 @@
     session,
     pool: mediaPool,
     stack: sessionHistory,
-    askSave: (name) =>
-      ask("Unsaved changes", `Save changes to "${name}" before closing it?`, [
-        { label: "Save", value: "save", primary: true },
-        { label: "Don't Save", value: "discard" },
-        { label: "Cancel", value: "cancel" },
-      ]) as Promise<Choice>,
+    askSave: (name) => askUnsaved(`Save changes to "${name}" before closing it?`),
     askRecover: (r: Recoverable) =>
       ask(
         "Recover unsaved work?",
@@ -2812,14 +2807,60 @@
     }
   }
 
+  /**
+   * While closing with more than one unsaved item, the question also offers Save All and
+   * Don't Save Any; the answer then covers every item after this one without asking again.
+   */
+  let quitMany = false;
+  let quitAll: "save" | "discard" | null = null;
+  async function askUnsaved(message: string): Promise<Choice> {
+    if (quitAll === "save") return "save";
+    if (quitAll === "discard") return "discard";
+    const buttons: ChoiceButton[] = [
+      { label: "Save", value: "save", primary: true },
+      { label: "Don't Save", value: "discard" },
+      ...(quitMany ? [{ label: "Save All", value: "saveAll" }, { label: "Don't Save Any", value: "discardAll" }] : []),
+      { label: "Cancel", value: "cancel" },
+    ];
+    const v = await ask("Unsaved changes", message, buttons);
+    if (v === "saveAll") {
+      quitAll = "save";
+      return "save";
+    }
+    if (v === "discardAll") {
+      quitAll = "discard";
+      return "discard";
+    }
+    return v as Choice;
+  }
+
   /** Asks about unsaved work. False means the user cancelled. */
   async function confirmCloseAll(): Promise<boolean> {
+    const unsavedCount = (files.unsaved ? 1 : 0) + files.others.filter((p) => p.dirty).length + (waveFile.current() && waveHistory.current.dirty ? 1 : 0) + parkedUnsaved().length;
+    quitMany = unsavedCount > 1;
+    quitAll = null;
+    try {
+      return await confirmCloseAllNow();
+    } finally {
+      quitMany = false;
+      quitAll = null;
+    }
+  }
+
+  async function confirmCloseAllNow(): Promise<boolean> {
     if (!(await files.confirmDiscard())) return false;
-    const sessionsLeft = files.others.filter((p) => p.dirty).map((p) => p.name);
-    if (sessionsLeft.length) {
+    const sessionsLeft = files.others.filter((p) => p.dirty);
+    if (quitAll === "save") {
+      // Save All covers the other open sessions too: bring each to the front and save it.
+      for (const p of sessionsLeft) {
+        if (!(await files.switchTo(p.id)) || !(await files.save())) return false;
+      }
+    } else if (quitAll === "discard") {
+      // Don't Save Any: nothing more to ask. Recovery copies are kept.
+    } else if (sessionsLeft.length) {
       const v = await ask(
         "Other sessions have unsaved changes",
-        `${sessionsLeft.join(", ")} ${sessionsLeft.length === 1 ? "has" : "have"} unsaved changes. Double-click ${sessionsLeft.length === 1 ? "it" : "each one"} in the Files panel to save, or quit without saving. Recovery copies are kept either way.`,
+        `${sessionsLeft.map((p) => p.name).join(", ")} ${sessionsLeft.length === 1 ? "has" : "have"} unsaved changes. Double-click ${sessionsLeft.length === 1 ? "it" : "each one"} in the Files panel to save, or quit without saving. Recovery copies are kept either way.`,
         [
           { label: "Cancel", value: "cancel", primary: true },
           { label: "Quit Without Saving", value: "quit" },
@@ -2829,7 +2870,10 @@
     }
     if (!(await confirmWaveDiscard())) return false;
     const others = parkedUnsaved();
-    if (others.length) {
+    if (others.length && quitAll === "discard") {
+      await forgetParked();
+    } else if (others.length) {
+      // Files set aside in the Waveform editor can only be saved from the Files panel, so Save All still asks.
       const v = await ask(
         "Other files have unsaved edits",
         `${others.join(", ")} ${others.length === 1 ? "has" : "have"} unsaved edits in the Waveform editor. Open ${others.length === 1 ? "it" : "each one"} from the Files panel to save, or quit without saving.`,
@@ -3476,11 +3520,7 @@
   /** Asks about unsaved Waveform edits. False means stop. */
   async function confirmWaveDiscard(): Promise<boolean> {
     if (!waveFile.current() || !waveHistory.current.dirty) return true;
-    const v = await ask("Unsaved changes", `Save changes to ${waveName()}?`, [
-      { label: "Save", value: "save", primary: true },
-      { label: "Don't Save", value: "discard" },
-      { label: "Cancel", value: "cancel" },
-    ]);
+    const v = await askUnsaved(`Save changes to ${waveName()}?`);
     if (v === "cancel") return false;
     if (v === "save") return saveWave(false);
     return true;

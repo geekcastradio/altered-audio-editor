@@ -2608,3 +2608,7 @@ Another editor's release notes listed this and it was missing here. On a normal 
 ## 2026-11-29: Click Repair gets a Fine crackle setting
 
 A vinyl crackle sample from issue 149 showed Click Repair catching the loud pops but leaving the dense small ones: at Sensitivity 100 a spike still has to be four times the usual change. A new "Fine crackle" setting (0 to 100%, default 0, so nothing changes for existing chains) lowers that bar by up to 55%. Three Vinyl Crackle presets use it. QuickPass scans are unchanged for now. A second pass shaped for dense small clicks may still be needed; test by ear on real records.
+
+## 2026-11-29: Save All and Don't Save Any when closing
+
+Closing the app with more than one unsaved item (the session in front, other open sessions, the file in the Waveform editor) now offers Save All and Don't Save Any next to Save, Don't Save and Cancel. The answer covers the rest without asking again: Save All brings each other open session to the front and saves it (Save As where it has no name yet), Don't Save Any skips the other questions. Recovery copies are kept either way. Audio files set aside in the Waveform editor can only be saved from the Files panel, so Save All still asks about those. Idea from another editor's release notes; the wording and the flow are ours.
