@@ -1,0 +1,15 @@
+# The separator's lock file lists `candle-core`, an optional part of Burn's libraries that this
+# program does not turn on, and through it an old `zip`. `cargo tree` shows zip is not built or
+# linked, and the separator never opens a zip file. These advisories are about unpacking zip files,
+# so they do not apply. Remove this when Burn's lock no longer lists it.
+[advisories]
+ignore = [
+  "RUSTSEC-2026-0367",
+  "RUSTSEC-2026-0368",
+  "RUSTSEC-2026-0369",
+  "RUSTSEC-2026-0429",
+  "RUSTSEC-2026-0545",
+  "RUSTSEC-2026-0546",
+  "RUSTSEC-2026-0547",
+  "RUSTSEC-2026-0548",
+]

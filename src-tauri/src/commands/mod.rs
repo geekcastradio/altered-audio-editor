@@ -26,6 +26,7 @@ pub mod links;
 pub mod media;
 pub mod midi_file;
 pub mod mix;
+pub mod music_remover;
 pub mod musicfit;
 pub mod peaks;
 pub mod plugins;

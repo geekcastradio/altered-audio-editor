@@ -175,6 +175,17 @@ Select a clip and open the **Properties** panel.
 - Source Channels sets how much of each channel of the file goes left and right. Clip > Stretch > Time Stretch and Clip > Stretch > Fit Music to Length open these sections.
 - Remix applies once: change the length later and you find joins again.
 
+## Removing music
+
+Clip > Remove Music splits the selected clips into the voice and the music, and keeps the part you pick. Use it to take music from under speech in an old episode. It runs on your computer's graphics card and nothing is sent anywhere. It is a first version, for Windows.
+
+1. The first time, the dialog asks for the model file. It is made by Meta's Demucs project, is about 84 MB and is not included. Click Open Download Page, save `htdemucs.safetensors`, then click Choose Model File. The model's authors say it is provided for research use and is not covered by the MIT licence its code has, so check that your use of it is allowed before you rely on it. The editor keeps a copy, so you do this once.
+2. Select the clips (they can be on different tracks), open Clip > Remove Music, choose to keep the voice or the music, and click Remove Music.
+3. The progress card shows how far it is. The first run is slower while the graphics card prepares. Cancel stops it and changes nothing.
+4. Each clip plays a new copy, kept in a Music Removed folder beside your session. Your original files are not changed, and one undo puts every clip back.
+
+Tips: try a 30 to 60 second clip first. Listen all the way through, since some voice can end up in the music part or the other way round, and singing counts as voice. Locked, looped and stretched clips are left alone. A very long clip uses a lot of memory.
+
 ## Soundboard
 
 The Soundboard panel (Window > Soundboard) has nine pads, each holding one sound such as a jingle, a stinger or an ad read. Press an empty pad to choose a file for it. Press a pad that has a sound and it goes on the session at the playhead, on the selected track (or the first track), as one undo step. Change and Clear sit under each pad.

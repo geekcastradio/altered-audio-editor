@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+/**
+ * Clip > Remove Music: which selected clips can be split, how the kept part replaces each clip,
+ * and the notice afterwards. The splitting is done by the separator program; this decides what
+ * to ask for and builds one edit.
+ */
+
+import type { ClipDoc, Op } from "../stores/session";
+
+/** Which part of the recording to keep. */
+export type Keep = "voice" | "music";
+
+/** The page where the model file is downloaded by hand. The app never downloads it. */
+export const MODEL_PAGE = "https://huggingface.co/set-soft/audio_separation/tree/main/Demucs";
+
+export interface RemoverWork {
+  /** Clips that can be split. */
+  work: ClipDoc[];
+  locked: number;
+  /** Looped or stretched clips, which are copied as they are stored, not as they play. */
+  unsuitable: number;
+}
+
+/** Splits the selected clips into the ones that can be split and the ones left alone. */
+export function removerWork(clips: readonly ClipDoc[]): RemoverWork {
+  const open = clips.filter((c) => !c.locked);
+  const work = open.filter((c) => !c.looped && !c.stretch);
+  return { work, locked: clips.length - open.length, unsuitable: open.length - work.length };
+}
+
+/** What a split clip becomes: the track it is on, the clip and the new file as the media pool read it back. */
+export interface SplitFile {
+  trackId: string;
+  clip: ClipDoc;
+  media: { id: string; path: string; sampleRate: number; channels: number; length: number };
+}
+
+/** One edit: add any media the session does not know yet, then swap each clip for one on its new file. */
+export function splitOps(files: readonly SplitFile[], known: ReadonlySet<string>): Op[] {
+  const have = new Set(known);
+  const ops: Op[] = [];
+  const restored: [string, ClipDoc][] = [];
+  for (const f of files) {
+    if (!have.has(f.media.id)) {
+      have.add(f.media.id);
+      ops.push({
+        op: "add_media",
+        media: { id: f.media.id, path: f.media.path, relative_path: null, sample_rate: f.media.sampleRate, channels: f.media.channels, length: f.media.length },
+      });
+    }
+    restored.push([f.trackId, { ...f.clip, media_id: f.media.id, source_in: 0, source_out: f.media.length }]);
+  }
+  ops.push({ op: "remove_clips", ids: files.map((f) => f.clip.id) }, { op: "restore_clips", clips: restored });
+  return ops;
+}
+
+/** The name of the new file for a clip. */
+export function resultName(clipName: string, keep: Keep): string {
+  return `${clipName} ${keep === "voice" ? "Voice Only" : "Music Only"}`;
+}
+
+/** The notice after a run. */
+export function removerSummary(done: number, keep: Keep, w: Pick<RemoverWork, "locked" | "unsuitable">): string {
+  const notes: string[] = [];
+  if (w.locked > 0) notes.push(`${w.locked} locked ${w.locked === 1 ? "clip was" : "clips were"} left alone`);
+  if (w.unsuitable > 0) notes.push(`${w.unsuitable} looped or stretched ${w.unsuitable === 1 ? "clip was" : "clips were"} left alone`);
+  const tail = notes.length ? ` ${notes.join(", ")}.` : "";
+  const what = keep === "voice" ? "the voice kept and the music taken out" : "the music kept and the voice taken out";
+  return `Split ${done} ${done === 1 ? "clip" : "clips"}, with ${what}. One undo puts the originals back. Listen all the way through before you keep it.${tail}`;
+}
+
+/** A progress fraction for the card, counting finished clips and how far the running one is. */
+export function overallProgress(finished: number, total: number, running: number): number {
+  if (total <= 0) return 0;
+  return Math.min(1, (finished + Math.min(1, Math.max(0, running))) / total);
+}

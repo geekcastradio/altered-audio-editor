@@ -107,6 +107,20 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/asio-sdk
 
+      # The Music Remover's separator is a program of its own, kept next to the editor in the
+      # installer and the portable zip. If it fails to build, the release still ships, without it,
+      # and the draft says so.
+      - name: Build the Music Remover separator
+        id: separator
+        continue-on-error: true
+        working-directory: src-tauri/separator
+        run: cargo build --release --locked
+
+      - name: Add the separator to the installer
+        if: steps.separator.outcome == 'success'
+        run: >-
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.resources['separator/target/release/altered-separator.exe']='altered-separator.exe';fs.writeFileSync(p,JSON.stringify(c,null,2))"
+
       - name: Build installer (with ASIO)
         id: asio
         continue-on-error: true
@@ -135,11 +149,14 @@ jobs:
           $sig = "$($setup.FullName).sig"
           if (Test-Path $sig) { Copy-Item $sig (Join-Path $out "Altered-Audio-Editor-$tag-setup.exe.sig") } else { Write-Warning "No .sig file next to the installer, so there will be no updater manifest." }
           Copy-Item src-tauri/target/release/altered-audio-editor.exe (Join-Path $portable "Altered Audio Editor.exe")
+          # The separator is found next to the editor's own file, whatever that file is called.
+          if ("${{ steps.separator.outcome }}" -eq "success") { Copy-Item src-tauri/separator/target/release/altered-separator.exe $portable }
           Copy-Item LICENSE, README.md, ATTRIBUTION.md $portable
           New-Item -ItemType Directory -Force -Path (Join-Path $portable "licenses") | Out-Null
           Copy-Item docs/THIRD-PARTY-*.md (Join-Path $portable "licenses")
           Compress-Archive -Path (Join-Path $portable "*") -DestinationPath (Join-Path $out "Altered-Audio-Editor-$tag-portable.zip")
           if ("${{ steps.asio.outcome }}" -ne "success") { "ASIO build failed; this installer has no ASIO." | Set-Content (Join-Path $out "NO-ASIO.txt") }
+          if ("${{ steps.separator.outcome }}" -ne "success") { "The separator build failed; this release has no Remove Music." | Set-Content (Join-Path $out "NO-SEPARATOR.txt") }
 
       # An MSI for schools and managed Windows machines (installs for all users, works with
       # deployment tools). An extra: if it fails the release still ships without it.
@@ -369,6 +386,8 @@ jobs:
           cd files
           no_asio=0
           if [ -f NO-ASIO.txt ]; then no_asio=1; echo "::warning::The ASIO build failed; the Windows installer has no ASIO."; rm NO-ASIO.txt; fi
+          no_sep=0
+          if [ -f NO-SEPARATOR.txt ]; then no_sep=1; echo "::warning::The separator build failed; the Windows installer has no Remove Music."; rm NO-SEPARATOR.txt; fi
           # The manifest the in-app updater reads. Windows is required; each other platform is
           # listed only when its file and signature both built.
           setup="Altered-Audio-Editor-$tag-setup.exe"
@@ -380,6 +399,9 @@ jobs:
           cp ../notes.md ../body.md
           if [ "$no_asio" = 1 ]; then
             { echo "> **No ASIO in this build.** The ASIO build step failed, so ASIO is greyed out in the Windows installer and portable zip. Check the Release run before you publish."; echo; cat ../notes.md; } > ../body.md
+          fi
+          if [ "$no_sep" = 1 ]; then
+            { echo "> **No Remove Music in this build.** The separator build step failed, so Clip > Remove Music says it is not available in the Windows installer and portable zip. Check the Release run before you publish."; echo; cat ../body.md; } > ../body.tmp && mv ../body.tmp ../body.md
           fi
           if [ -f "$setup.sig" ]; then
             platforms=$(jq -n --arg sig "$(cat "$setup.sig")" --arg url "$base/$setup" '{"windows-x86_64": {signature: $sig, url: $url}}')

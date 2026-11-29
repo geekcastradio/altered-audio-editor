@@ -22,6 +22,7 @@
     needsFrame,
     timecode,
     videoTime,
+    videoWaiting,
     type VideoMeta,
     type VideoStats,
   } from "../../app/video";
@@ -273,6 +274,7 @@
 
   const fps = $derived(open?.meta.fps ?? 25);
   const shown = $derived(target ?? 0);
+  const waiting = $derived(open && video ? videoWaiting(seconds, video.offset, open.meta.duration) : null);
 </script>
 
 <div class="video">
@@ -286,10 +288,10 @@
       <canvas bind:this={canvas} aria-label="Video picture"></canvas>
       <span class="tc" aria-label="Video timecode">{target === null ? "--:--:--:--" : timecode(shown, fps)}</span>
     </div>
-    {#if problem}<p class="note err">{problem}</p>{/if}
+    {#if problem}<p class="note err">{problem}</p>{:else if waiting}<p class="note">{waiting}</p>{/if}
     <div class="row">
-      <label>
-        Starts at (s)
+      <label title="Where the video begins on the session's timeline, in seconds. It does not jump the playhead: the picture shows once the playhead reaches it. 0 puts the first picture at the start of the session.">
+        Video starts at (s)
         <input
           type="number"
           step="0.001"

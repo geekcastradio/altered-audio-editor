@@ -80,6 +80,9 @@ tempfile = "3"
 # by the plug-in tests only.
 [workspace]
 members = ["plughost"]
+# The Music Remover separator has its own workspace: its graphics libraries are large, and the
+# editor and its checks never need to build them.
+exclude = ["separator"]
 
 [lints.rust]
 unsafe_code = "forbid"

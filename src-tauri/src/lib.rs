@@ -81,6 +81,7 @@ pub mod midi_edit;
 pub mod midi_file;
 pub mod mix_routing;
 pub mod music_fit;
+pub mod music_remover;
 pub mod open_rules;
 pub mod otio_import;
 pub mod output_format;
@@ -169,6 +170,7 @@ pub fn run() {
         .manage(engine::Recorder::default())
         .manage(commands::session::OpenSession::default())
         .manage(commands::export::ExportCancel::default())
+        .manage(commands::music_remover::RemoverJob::default())
         .manage(commands::batch::BatchCancel::default())
         .manage(commands::wave::OpenWave::default())
         .manage(commands::wave::ParkedWaves::default())
@@ -345,6 +347,10 @@ pub fn run() {
             commands::quickpass::quickpass_repair_copy,
             commands::quickpass::quickpass_cancel,
             commands::bleed::bleed_reduce_copy,
+            commands::music_remover::music_remover_status,
+            commands::music_remover::music_remover_pick_model,
+            commands::music_remover::music_remover_cancel,
+            commands::music_remover::music_remover_run,
             commands::session_mix::session_mix_copy,
             commands::generate::generate_audio,
             commands::spectral::wave_spectrogram,

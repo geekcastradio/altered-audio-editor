@@ -34,3 +34,4 @@ Altered*Audio*Bugs*
 src-tauri/plughost/target/
 src-tauri/plughost/testplug/target/
 native-spike/target/
+src-tauri/separator/target/

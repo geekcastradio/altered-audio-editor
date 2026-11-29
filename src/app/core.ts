@@ -1269,6 +1269,45 @@ export function bleedReduceCopy(clipId: string, referenceTrack: string, folder: 
   return invoke<BleedCopy>("bleed_reduce_copy", { clipId, referenceTrack, folder, name, settings });
 }
 
+/** Clip > Remove Music: what is in place on this computer. */
+export interface RemoverStatus {
+  /** This build has the separator program. */
+  separator: boolean;
+  /** The model file has been added. */
+  model: boolean;
+  /** Where the model file is kept. */
+  modelFolder: string;
+}
+
+export function musicRemoverStatus(): Promise<RemoverStatus> {
+  return invoke<RemoverStatus>("music_remover_status");
+}
+
+/** Asks for the downloaded model file and keeps a copy of it. Null when cancelled; rejects with a reason when it is not the right file. */
+export function musicRemoverPickModel(): Promise<RemoverStatus | null> {
+  return invoke<RemoverStatus | null>("music_remover_pick_model");
+}
+
+/** Ends the running separation. */
+export function musicRemoverCancel(): Promise<void> {
+  return invoke<void>("music_remover_cancel");
+}
+
+/** Splits a clip's audio and saves the part to keep (`voice` or `music`) in `folder`. Progress arrives as `music-remover-progress`. */
+export function musicRemoverRun(clipId: string, folder: string, name: string, keep: "voice" | "music"): Promise<{ path: string }> {
+  return invoke<{ path: string }>("music_remover_run", { clipId, folder, name, keep });
+}
+
+export interface RemoverProgress {
+  progress: number | null;
+  status: string | null;
+}
+
+/** Calls `fn` as the separator works; resolves to a function that stops listening. */
+export function onMusicRemoverProgress(fn: (p: RemoverProgress) => void): Promise<() => void> {
+  return listen<RemoverProgress>("music-remover-progress", (e) => fn(e.payload));
+}
+
 export interface GenerateRequest {
   kind: "tone" | "white" | "pink" | "silence";
   seconds: number;

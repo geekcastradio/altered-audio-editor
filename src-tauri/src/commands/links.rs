@@ -13,7 +13,8 @@ use tauri_plugin_opener::OpenerExt;
 
 /// Hosts the app may open: the GCRN site, the store page for the
 /// project lead's book, Altered Audio: Podcasting Demystified, the
-/// support page, the project's GitHub page and its Discord invite.
+/// support page, the project's GitHub page, its Discord invite and the Hugging Face
+/// page where the Music Remover's model file is downloaded by hand.
 const ALLOWED_HOSTS: &[&str] = &[
     "thegcrn.com",
     "www.thegcrn.com",
@@ -21,6 +22,7 @@ const ALLOWED_HOSTS: &[&str] = &[
     "paypal.me",
     "github.com",
     "discord.gg",
+    "huggingface.co",
 ];
 
 /// Checks a link against the allow list.
@@ -66,6 +68,10 @@ mod tests {
             "https://github.com/geekcastradio/altered-audio-editor/discussions"
         ));
         assert!(is_allowed("https://discord.gg/yAhcfmfevd"));
+        assert!(is_allowed(
+            "https://huggingface.co/set-soft/audio_separation"
+        ));
+        assert!(!is_allowed("https://huggingface.co.evil.example/"));
         assert!(!is_allowed("https://github.com.evil.example/"));
         assert!(!is_allowed("file:///C:/Windows/System32/calc.exe"));
         assert!(!is_allowed("not a url"));
