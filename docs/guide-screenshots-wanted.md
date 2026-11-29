@@ -11,10 +11,10 @@ The guide uses drawn diagrams so it works offline and stays small. Real screensh
 7. **QuickPass:** the dialog with a preset chosen and its results.
 8. **Mixer:** buses and a send, matching the bus routing diagram.
 9. **Remove Music dialog:** the dialog with the model file in place and Keep set to the voice, and the Music Removed folder beside the session.
-9. **Video panel:** a video with the details line and the hardware checkbox visible.
-10. **Soundboard:** the board with a few pads loaded.
-11. **Check Loudness result and Loudness Match panel.**
-12. **Settings > Multitrack and the Keyboard Shortcuts dialog.**
+10. **Video panel:** a video with the details line and the hardware checkbox visible.
+11. **Soundboard:** the board with a few pads loaded.
+12. **Check Loudness result and Loudness Match panel.**
+13. **Settings > Multitrack and the Keyboard Shortcuts dialog.**
 
 Crop to the panel or dialog, hide anything private (file paths with your name, guest names), and keep each image under about 300 KB.
 
