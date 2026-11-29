@@ -43,10 +43,10 @@ pub fn read_wav(path: &Path) -> Result<Stereo> {
     let (left, right) = if channels == 1 {
         (samples.clone(), samples)
     } else {
-        let frames = samples.chunks_exact(2);
+        let frames = samples.as_chunks::<2>().0;
         (
-            frames.clone().map(|f| f[0]).collect(),
-            frames.map(|f| f[1]).collect(),
+            frames.iter().map(|f| f[0]).collect(),
+            frames.iter().map(|f| f[1]).collect(),
         )
     };
     Ok(Stereo {
