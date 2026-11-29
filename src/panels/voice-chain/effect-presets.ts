@@ -245,6 +245,45 @@ export const BUILTIN_EFFECT_PRESETS: Readonly<Record<string, readonly EffectPres
     eq("Kick, Thump and Click", { b1_freq: 80, b1_gain: 3, b1_q: 2, b2_freq: 300, b2_gain: -3, b2_q: 3, b3_freq: 2500, b3_gain: 4, b3_q: 2, hs_freq: 18000, hs_gain: -12 }),
     eq("Snare, Fat Body", { ls_freq: 30, ls_gain: -12, b2_freq: 270, b2_gain: 6, b2_q: 3, b3_freq: 5700, b3_gain: -6, hs_freq: 16000, hs_gain: -6 }),
   ],
+  "altaudio.deesser": [
+    { name: "Male Voice, Light", params: { freq: 5500, threshold: -28, reduction: 6 } },
+    { name: "Female Voice, Light", params: { freq: 7000, threshold: -28, reduction: 6 } },
+    { name: "Male Voice, Firm", params: { freq: 5500, threshold: -34, reduction: 12 } },
+    { name: "Female Voice, Firm", params: { freq: 7500, threshold: -34, reduction: 12 } },
+    { name: "Harsh Mic, Strong", params: { freq: 6500, threshold: -40, reduction: 18 } },
+  ],
+  "altaudio.hiss_reducer": [
+    { name: "Light Hiss", params: { reduction: 6, strength: 1.4, freq: 4000 } },
+    { name: "Medium Hiss", params: { reduction: 12, strength: 1.8, freq: 3000 } },
+    { name: "Heavy Hiss", params: { reduction: 20, strength: 2.4, freq: 2500 } },
+    { name: "Tape Hiss", params: { reduction: 16, strength: 2, freq: 5000, learn: 4 } },
+  ],
+  "altaudio.room_reducer": [
+    { name: "Light Room", params: { amount: 30, decay: 0.4, reduction: 8 } },
+    { name: "Medium Room", params: { amount: 50, decay: 0.6, reduction: 12 } },
+    { name: "Large Room", params: { amount: 70, decay: 1.2, reduction: 18 } },
+    { name: "Hard Walls, Strong", params: { amount: 85, decay: 0.9, reduction: 24 } },
+  ],
+  "altaudio.sound_eraser": [
+    { name: "Gentle", params: { reduction: 10, strength: 1, smoothing: 60 } },
+    { name: "Medium", params: { reduction: 18, strength: 1.5, smoothing: 50 } },
+    { name: "Strong", params: { reduction: 28, strength: 2.5, smoothing: 40 } },
+    { name: "Maximum", params: { reduction: 40, strength: 4, smoothing: 30 } },
+  ],
+  "altaudio.gain": [
+    { name: "Down 6 dB", params: { gain: -6 } },
+    { name: "Down 3 dB", params: { gain: -3 } },
+    { name: "Up 3 dB", params: { gain: 3 } },
+    { name: "Up 6 dB", params: { gain: 6 } },
+    { name: "Up 12 dB", params: { gain: 12 } },
+  ],
+  "altaudio.pitch_shift": [
+    { name: "Up a Semitone", params: { semitones: 1 } },
+    { name: "Down a Semitone", params: { semitones: -1 } },
+    { name: "Up a Fifth", params: { semitones: 7 } },
+    { name: "Down an Octave", params: { semitones: -12 } },
+    { name: "Up an Octave", params: { semitones: 12 } },
+  ],
 };
 
 export const builtinPresets = (effect: string): readonly EffectPreset[] => BUILTIN_EFFECT_PRESETS[effect] ?? [];
