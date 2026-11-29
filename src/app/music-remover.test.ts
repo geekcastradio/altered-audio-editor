@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { ClipDoc } from "../stores/session";
-import { overallProgress, removerSummary, removerWork, resultName, splitOps, type SplitFile } from "./music-remover";
+import { filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, type SplitFile } from "./music-remover";
 
 const clip = (id: string, extra: Partial<ClipDoc> = {}): ClipDoc =>
   ({ id, name: id, media_id: "m0", start: 0, source_in: 10, source_out: 100, locked: false, ...extra }) as unknown as ClipDoc;
@@ -59,5 +59,26 @@ describe("wording", () => {
     expect(overallProgress(0, 4, 0.5)).toBe(0.125);
     expect(overallProgress(3, 4, 2)).toBe(1);
     expect(overallProgress(0, 0, 0.5)).toBe(0);
+  });
+});
+
+describe("filesSummary", () => {
+  it("says what was made, where, and that originals are untouched", () => {
+    const m = filesSummary({ done: ["a.wav", "b.wav"], failed: [], stopped: false }, "voice", "C:\\Out");
+    expect(m).toContain("Split 2 recordings");
+    expect(m).toContain("voice kept");
+    expect(m).toContain("C:\\Out");
+    expect(m).toContain("originals were not changed");
+  });
+  it("lists failures by name and notes a stopped list", () => {
+    const m = filesSummary({ done: ["a.wav"], failed: [{ name: "bad.mp3", reason: "Not audio" }], stopped: true }, "music", "/out");
+    expect(m).toContain("Split 1 recording,");
+    expect(m).toContain("music kept");
+    expect(m).toContain("rest were not split");
+    expect(m).toContain("bad.mp3: Not audio");
+  });
+  it("handles an empty result", () => {
+    expect(filesSummary({ done: [], failed: [], stopped: true }, "voice", "/o")).toBe("Stopped. Nothing was made.");
+    expect(filesSummary({ done: [], failed: [], stopped: false }, "voice", "/o")).toBe("Nothing was split.");
   });
 });

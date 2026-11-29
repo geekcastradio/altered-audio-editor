@@ -13,8 +13,11 @@
   import type { RemoverStatus } from "./core";
 
   interface Props {
-    /** How many selected clips can be split. */
+    /** How many selected clips can be split, or how many files are chosen. */
     clips: number;
+    /** The chosen recordings in file mode; null when the dialog is for selected clips. */
+    files?: string[] | null;
+    onPickFiles?: () => void;
     status: RemoverStatus;
     onPickModel: () => Promise<string | null>;
     onOpenPage: () => void;
@@ -22,7 +25,7 @@
     onClose: () => void;
   }
 
-  const { clips, status, onPickModel, onOpenPage, onRun, onClose }: Props = $props();
+  const { clips, files = null, onPickFiles, status, onPickModel, onOpenPage, onRun, onClose }: Props = $props();
 
   let keep = $state<Keep>("voice");
   let busy = $state(false);
@@ -45,8 +48,12 @@
   }
 </script>
 
-<Dialog title="Remove Music" width={560} labelWidth={150} canClose={!busy} {onClose}>
-  <p class="note">Splits the selected {clips === 1 ? "clip" : "clips"} into voice and music, then keeps the part you pick. It runs on this computer's graphics card, so nothing is sent anywhere. Each clip is split into a copy; your original files are not changed, and one undo puts them back. Long recordings take a few minutes. Try a short clip first.</p>
+<Dialog title={files ? "Remove Music from Files" : "Remove Music"} width={560} labelWidth={150} canClose={!busy} {onClose}>
+  {#if files}
+    <p class="note">Splits whole recordings into voice and music, one after another, and saves the part you pick as a new WAV file in a folder you choose. It runs on this computer's graphics card, so nothing is sent anywhere. Your original files are not changed. A long episode takes a while, so try one short file first. The Cancel button on the progress card stops the whole list.</p>
+  {:else}
+    <p class="note">Splits the selected {clips === 1 ? "clip" : "clips"} into voice and music, then keeps the part you pick. It runs on this computer's graphics card, so nothing is sent anywhere. Each clip is split into a copy; your original files are not changed, and one undo puts them back. Long recordings take a few minutes. Try a short clip first.</p>
+  {/if}
   {#if !status.separator}
     <p class="advice">This build of the editor does not include the separator program, so Remove Music is not available in it.</p>
   {:else if !status.model}
@@ -66,6 +73,12 @@
         <option value="music">The music (takes the voice out)</option>
       </select>
     </label>
+    {#if files}
+      <div class="row buttons">
+        <span class="note grow">{files.length === 0 ? "No recordings chosen yet." : `${files.length} ${files.length === 1 ? "recording" : "recordings"} chosen.`}</span>
+        <button type="button" onclick={() => onPickFiles?.()} disabled={busy}>Choose Recordings...</button>
+      </div>
+    {/if}
     <p class="note">The model is in place. <button type="button" class="link" onclick={() => void pick()} disabled={busy}>Choose a different file</button></p>
   {/if}
   {#if message}<p class="advice">{message}</p>{/if}
@@ -93,6 +106,10 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
+  }
+  .grow {
+    flex: 1;
+    align-self: center;
   }
   .link {
     background: none;

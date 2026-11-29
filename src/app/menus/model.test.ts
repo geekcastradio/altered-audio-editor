@@ -222,6 +222,7 @@ describe("menu model", () => {
       "fx.room-tone",
       "fx.fill-click",
       "file.convert-sample-type",
+      "file.remove-music-files",
       "edit.clipboard.1",
       "edit.clipboard.2",
       "edit.clipboard.3",

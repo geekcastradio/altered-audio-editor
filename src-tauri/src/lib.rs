@@ -351,6 +351,8 @@ pub fn run() {
             commands::music_remover::music_remover_pick_model,
             commands::music_remover::music_remover_cancel,
             commands::music_remover::music_remover_run,
+            commands::music_remover::music_remover_pick_files,
+            commands::music_remover::music_remover_files,
             commands::session_mix::session_mix_copy,
             commands::generate::generate_audio,
             commands::spectral::wave_spectrogram,

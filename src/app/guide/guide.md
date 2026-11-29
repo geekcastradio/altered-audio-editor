@@ -186,6 +186,8 @@ Clip > Remove Music splits the selected clips into the voice and the music, and 
 
 Tips: try a 30 to 60 second clip first. Listen all the way through, since some voice can end up in the music part or the other way round, and singing counts as voice. Locked, looped and stretched clips are left alone. A very long clip uses a lot of memory.
 
+To clean a pile of old episodes without opening a session, use File > Remove Music from Files. Click Choose Recordings, pick as many audio files as you like, choose to keep the voice or the music, click Remove Music and pick a folder. The files are split one after another, and each result is a new WAV named after the original with "Voice Only" or "Music Only" added. Your originals are not changed. A file that cannot be read is listed with the reason and the rest carry on. Cancel on the progress card stops the whole list.
+
 ## Soundboard
 
 The Soundboard panel (Window > Soundboard) has nine pads, each holding one sound such as a jingle, a stinger or an ad read. Press an empty pad to choose a file for it. Press a pad that has a sound and it goes on the session at the playhead, on the selected track (or the first track), as one undo step. Change and Clear sit under each pad.

@@ -148,6 +148,66 @@ const eq = (name: string, p: Record<string, number>): EffectPreset => ({
   },
 });
 
+/** A Hum Cut preset: which mains, how many overtones, how narrow each notch is. */
+const hum = (name: string, mains: number, harmonics: number, q: number): EffectPreset => ({ name, params: { mains, harmonics, q } });
+
+/** A Notch Filter preset from up to six [frequency, depth] pairs. Notches not listed are switched off. */
+const notches = (name: string, list: readonly (readonly [number, number])[], width: number): EffectPreset => {
+  const params: Record<string, number> = { width };
+  for (let k = 1; k <= 6; k++) {
+    const n = list[k - 1];
+    params[`n${k}_on`] = n ? 1 : 0;
+    if (n) {
+      params[`n${k}_freq`] = n[0];
+      params[`n${k}_depth`] = n[1];
+    }
+  }
+  return { name, params };
+};
+
+/** Band centres, as the core lays them out, for the 10 and 20 band Band EQs. */
+const OCTAVE_BANDS = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const HALF_OCTAVE_BANDS = Array.from({ length: 20 }, (_, k) => 31.5 * 2 ** (k / 2));
+
+/** A Band EQ preset from gains (dB) at the octave centres. On the 20 band EQ the same gains land on the matching octave bands; the half-octave bands between stay flat. */
+const bands = (name: string, bands: number, gains: readonly number[], output = 0): EffectPreset => {
+  const centres = bands === 10 ? OCTAVE_BANDS : HALF_OCTAVE_BANDS;
+  const params: Record<string, number> = { output };
+  centres.forEach((_, i) => (params[`g${String(i + 1).padStart(2, "0")}`] = 0));
+  gains.forEach((g, i) => {
+    const slot = bands === 10 ? i : i * 2;
+    params[`g${String(slot + 1).padStart(2, "0")}`] = g;
+  });
+  return { name, params };
+};
+
+/** A Curve EQ preset from up to eight [frequency, gain] points. Unused points sit flat at the top of the range, so they change nothing. */
+const curveEq = (name: string, pts: readonly (readonly [number, number])[]): EffectPreset => {
+  const params: Record<string, number> = {};
+  const last = pts[pts.length - 1]!;
+  for (let k = 1; k <= 8; k++) {
+    const pt = pts[k - 1];
+    params[`p${k}_freq`] = pt ? pt[0] : Math.min(20000, last[0] + k);
+    params[`p${k}_gain`] = pt ? pt[1] : last[1];
+  }
+  return { name, params };
+};
+
+/** The Band EQ presets, written for the 10 octave bands (31.5 Hz to 16 kHz) and laid onto either size. */
+function bandSet(n: 10 | 20): EffectPreset[] {
+  return [
+    bands("Flat", n, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    bands("Voice, Warm", n, [-12, -6, 2, 3, 0, 0, 0, 0, -1, -2]),
+    bands("Voice, Present", n, [-12, -9, -2, -2, 0, 1, 3, 3, 1, 0]),
+    bands("Cut Mud", n, [0, 0, -2, -5, -3, 0, 0, 0, 0, 0]),
+    bands("Cut Rumble", n, [-15, -10, -3, 0, 0, 0, 0, 0, 0, 0]),
+    bands("Smile Curve", n, [5, 4, 1, -2, -3, -2, 0, 3, 5, 5]),
+    bands("Bass Lift", n, [4, 5, 4, 2, 0, 0, 0, 0, 0, 0]),
+    bands("Treble Lift", n, [0, 0, 0, 0, 0, 0, 1, 3, 5, 6]),
+    bands("Telephone", n, [-15, -15, -15, -6, 0, 3, 3, -8, -15, -15]),
+  ];
+}
+
 export const BUILTIN_EFFECT_PRESETS: Readonly<Record<string, readonly EffectPreset[]>> = {
   "altaudio.dynamics": [
     { name: "Voice, Gentle", params: { threshold: -18, ratio: 2, attack: 12, release: 180, knee: 8, makeup: 2 } },
@@ -272,6 +332,32 @@ export const BUILTIN_EFFECT_PRESETS: Readonly<Record<string, readonly EffectPres
     { name: "Medium", params: { reduction: 18, strength: 1.5, smoothing: 50 } },
     { name: "Strong", params: { reduction: 28, strength: 2.5, smoothing: 40 } },
     { name: "Maximum", params: { reduction: 40, strength: 4, smoothing: 30 } },
+  ],
+  "altaudio.hum_cut": [
+    hum("60 Hz, Light", 0, 2, 25),
+    hum("60 Hz, Full", 0, 6, 25),
+    hum("60 Hz, Narrow", 0, 4, 50),
+    hum("50 Hz, Light", 1, 2, 25),
+    hum("50 Hz, Full", 1, 6, 25),
+    hum("50 Hz, Narrow", 1, 4, 50),
+  ],
+  "altaudio.notch": [
+    notches("60 Hz Hum and Two Overtones", [[60, -30], [120, -30], [180, -30]], 25),
+    notches("50 Hz Hum and Two Overtones", [[50, -30], [100, -30], [150, -30]], 25),
+    notches("Feedback Ring, 1 kHz", [[1000, -40]], 40),
+    notches("Feedback Ring, 3 kHz", [[3000, -40]], 40),
+    notches("Old Screen Whine, 15.7 kHz", [[15734, -30]], 40),
+    notches("Mains Buzz, Wide", [[60, -24], [120, -24], [180, -24], [240, -24], [300, -24], [360, -24]], 8),
+  ],
+  "altaudio.band_eq_10": bandSet(10),
+  "altaudio.band_eq_20": bandSet(20),
+  "altaudio.curve_eq": [
+    curveEq("Voice, Low Cut and Air", [[40, -30], [100, -8], [250, -1], [600, 0], [1500, 0], [3500, 2], [8000, 1], [16000, 3]]),
+    curveEq("Voice, Mud Cut", [[40, -30], [100, -6], [200, -2], [320, -5], [600, 0], [1500, 0], [3500, 1], [8000, 0]]),
+    curveEq("Telephone Band", [[200, -40], [300, 0], [1000, 0], [3000, 0], [3400, -3], [4000, -40]]),
+    curveEq("Steep Low Cut, 80 Hz", [[30, -40], [70, -30], [80, -6], [100, 0], [250, 0], [1500, 0], [8000, 0], [16000, 0]]),
+    curveEq("Steep High Cut, 12 kHz", [[40, 0], [250, 0], [1500, 0], [6000, 0], [11000, 0], [12000, -6], [14000, -30], [18000, -40]]),
+    curveEq("Warm and Smooth", [[40, 0], [100, 2], [250, 1], [600, 0], [1500, 0], [3500, -1], [8000, -3], [16000, -5]]),
   ],
   "altaudio.gain": [
     { name: "Down 6 dB", params: { gain: -6 } },

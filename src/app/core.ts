@@ -1301,6 +1301,26 @@ export function musicRemoverRun(clipId: string, folder: string, name: string, ke
 export interface RemoverProgress {
   progress: number | null;
   status: string | null;
+  /** Which file of a list is being split, counting from 0; null for a single clip. */
+  file: number | null;
+}
+
+/** What happened to a list of files. */
+export interface RemoverFiles {
+  done: string[];
+  failed: { name: string; reason: string }[];
+  /** Cancel ended the list early. */
+  stopped: boolean;
+}
+
+/** Asks for the recordings to split. Empty when cancelled. */
+export function musicRemoverPickFiles(): Promise<string[]> {
+  return invoke<string[]>("music_remover_pick_files");
+}
+
+/** Splits whole files one after another and saves the part to keep in `folder`. Progress arrives as `music-remover-progress`. */
+export function musicRemoverFiles(paths: string[], folder: string, keep: "voice" | "music"): Promise<RemoverFiles> {
+  return invoke<RemoverFiles>("music_remover_files", { paths, folder, keep });
 }
 
 /** Calls `fn` as the separator works; resolves to a function that stops listening. */

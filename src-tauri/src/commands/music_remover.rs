@@ -7,8 +7,9 @@
 //! interface points the clip at the copy, so undo brings it back.
 
 use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
@@ -18,13 +19,14 @@ use tauri_plugin_dialog::DialogExt;
 
 use super::session::OpenSession;
 use crate::app_core::AppCore;
+use crate::codecs::probe;
 use crate::export::{mixdown, region};
 use crate::music_remover::{check_model_file, parse_line, separator_path, Line, MODEL_FILE};
 use crate::session::model::Id;
 
 /// The running separator, so Cancel can end it.
 #[derive(Default)]
-pub struct RemoverJob(pub Arc<Mutex<Option<Child>>>);
+pub struct RemoverJob(pub Arc<Mutex<Option<Child>>>, pub Arc<AtomicBool>);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +43,8 @@ pub struct RemoverStatus {
 struct RemoverProgress {
     progress: Option<f64>,
     status: Option<String>,
+    /// Which file of a list is being split (counting from 0); none for a single clip.
+    file: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -105,9 +109,85 @@ pub async fn music_remover_pick_model(
     .map_err(|e| e.to_string())?
 }
 
+/// Starts the separator on `input` and waits for it. Progress goes to the interface; `file` is the
+/// position in a list of files, when there is one. Returns the voice and music files it wrote
+/// under `out`.
+fn run_separator(
+    app: &AppHandle,
+    slot: &Mutex<Option<Child>>,
+    separator: &Path,
+    model: &Path,
+    input: &Path,
+    file: Option<usize>,
+) -> Result<(PathBuf, PathBuf), String> {
+    let out = input.with_file_name("out");
+    let mut child = Command::new(separator)
+        .arg("--model")
+        .arg(model)
+        .arg("--input")
+        .arg(input)
+        .arg("--out")
+        .arg(&out)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .stdin(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Could not start the separator: {e}"))?;
+    let stdout = child.stdout.take().ok_or("The separator gave no output.")?;
+    *slot.lock().map_err(|e| e.to_string())? = Some(child);
+
+    let mut finished = None;
+    let mut failure = None;
+    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        match parse_line(&line) {
+            Some(Line::Progress(p)) => {
+                let _ = app.emit(
+                    "music-remover-progress",
+                    RemoverProgress {
+                        progress: Some(p),
+                        file,
+                        status: None,
+                    },
+                );
+            }
+            Some(Line::Status(s)) => {
+                let _ = app.emit(
+                    "music-remover-progress",
+                    RemoverProgress {
+                        progress: None,
+                        file,
+                        status: Some(s),
+                    },
+                );
+            }
+            Some(Line::Done { voice, music }) => finished = Some((voice, music)),
+            Some(Line::Error(e)) => failure = Some(e),
+            None => {}
+        }
+    }
+    let ended = slot
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take()
+        .map(|mut c| c.wait());
+    if let Some(e) = failure {
+        return Err(e);
+    }
+    let Some((voice, music)) = finished else {
+        return Err(match ended {
+            Some(Ok(s)) if !s.success() => {
+                "Remove Music was cancelled, or the separator stopped (a graphics driver problem can do that).".to_string()
+            }
+            _ => "The separator did not finish.".to_string(),
+        });
+    };
+    Ok((voice, music))
+}
+
 /// Ends the running separation.
 #[tauri::command]
 pub fn music_remover_cancel(job: State<'_, RemoverJob>) {
+    job.1.store(true, Ordering::SeqCst);
     if let Ok(mut g) = job.0.lock() {
         if let Some(child) = g.as_mut() {
             let _ = child.kill();
@@ -170,65 +250,7 @@ pub async fn music_remover_run(
             let input = work.join("input.wav");
             region::copy_region(&media.path, clip.source_in, clip.source_out, &input)
                 .map_err(|e| e.to_string())?;
-            let out = work.join("out");
-            let mut child = Command::new(&separator)
-                .arg("--model")
-                .arg(&model)
-                .arg("--input")
-                .arg(&input)
-                .arg("--out")
-                .arg(&out)
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .stdin(Stdio::null())
-                .spawn()
-                .map_err(|e| format!("Could not start the separator: {e}"))?;
-            let stdout = child.stdout.take().ok_or("The separator gave no output.")?;
-            *slot.lock().map_err(|e| e.to_string())? = Some(child);
-
-            let mut finished = None;
-            let mut failure = None;
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                match parse_line(&line) {
-                    Some(Line::Progress(p)) => {
-                        let _ = app.emit(
-                            "music-remover-progress",
-                            RemoverProgress {
-                                progress: Some(p),
-                                status: None,
-                            },
-                        );
-                    }
-                    Some(Line::Status(s)) => {
-                        let _ = app.emit(
-                            "music-remover-progress",
-                            RemoverProgress {
-                                progress: None,
-                                status: Some(s),
-                            },
-                        );
-                    }
-                    Some(Line::Done { voice, music }) => finished = Some((voice, music)),
-                    Some(Line::Error(e)) => failure = Some(e),
-                    None => {}
-                }
-            }
-            let ended = slot
-                .lock()
-                .map_err(|e| e.to_string())?
-                .take()
-                .map(|mut c| c.wait());
-            if let Some(e) = failure {
-                return Err(e);
-            }
-            let Some((voice, music)) = finished else {
-                return Err(match ended {
-                    Some(Ok(s)) if !s.success() => {
-                        "Remove Music was cancelled, or the separator stopped (a graphics driver problem can do that).".to_string()
-                    }
-                    _ => "The separator did not finish.".to_string(),
-                });
-            };
+            let (voice, music) = run_separator(&app, &slot, &separator, &model, &input, None)?;
             std::fs::create_dir_all(&folder)
                 .map_err(|e| format!("Could not create {}: {e}", folder.display()))?;
             let src = if keep == "voice" { voice } else { music };
@@ -241,6 +263,131 @@ pub async fn music_remover_run(
         })();
         let _ = std::fs::remove_dir_all(&work);
         result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// What happened to the files of a list.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoverFiles {
+    /// The new files, in the order they were made.
+    pub done: Vec<PathBuf>,
+    /// Files that could not be split, with the reason.
+    pub failed: Vec<RemoverFailure>,
+    /// Cancel ended the list early; the files after it were not tried.
+    pub stopped: bool,
+}
+
+#[derive(Serialize)]
+pub struct RemoverFailure {
+    pub name: String,
+    pub reason: String,
+}
+
+/// Asks for the audio files to split. Empty when the dialog was cancelled.
+#[tauri::command]
+pub async fn music_remover_pick_files(app: AppHandle) -> Result<Vec<PathBuf>, String> {
+    let parent: Option<WebviewWindow> = app.get_webview_window("main");
+    spawn_blocking(move || {
+        let mut d = app
+            .dialog()
+            .file()
+            .set_title("Choose the recordings to split")
+            .add_filter("Audio files", crate::codecs::SUPPORTED_EXTENSIONS);
+        if let Some(w) = parent.as_ref() {
+            d = d.set_parent(w);
+        }
+        d.blocking_pick_files()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|f| f.as_path().map(PathBuf::from))
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Splits whole audio files, one after another, and saves the part to keep (`voice` or `music`) as
+/// a new WAV in `folder`, named after the file. The originals are never changed. A file that fails
+/// is reported and the rest carry on; Cancel ends the list.
+#[tauri::command]
+pub async fn music_remover_files(
+    app: AppHandle,
+    core: State<'_, AppCore>,
+    job: State<'_, RemoverJob>,
+    paths: Vec<PathBuf>,
+    folder: PathBuf,
+    keep: String,
+) -> Result<RemoverFiles, String> {
+    let model = models_dir(&core)?.join(MODEL_FILE);
+    let slot = job.0.clone();
+    let cancelled = job.1.clone();
+    cancelled.store(false, Ordering::SeqCst);
+    spawn_blocking(move || {
+        let separator = separator_path().ok_or(
+            "This build of the editor has no separator program, so Remove Music is not available in it.",
+        )?;
+        if !model.is_file() {
+            return Err("The model file has not been added yet.".to_string());
+        }
+        if keep != "voice" && keep != "music" {
+            return Err("Choose what to keep: the voice or the music.".to_string());
+        }
+        std::fs::create_dir_all(&folder)
+            .map_err(|e| format!("Could not create {}: {e}", folder.display()))?;
+        let mut out = RemoverFiles {
+            done: Vec::new(),
+            failed: Vec::new(),
+            stopped: false,
+        };
+        for (n, path) in paths.iter().enumerate() {
+            if cancelled.load(Ordering::SeqCst) {
+                out.stopped = true;
+                break;
+            }
+            let name = path
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.display().to_string());
+            let work = std::env::temp_dir().join(format!(
+                "altered-separator-{}-file-{n}",
+                std::process::id()
+            ));
+            let result = (|| {
+                std::fs::create_dir_all(&work)
+                    .map_err(|e| format!("Could not make a work folder: {e}"))?;
+                let info = probe(path).map_err(|e| e.to_string())?;
+                let input = work.join("input.wav");
+                region::copy_region(path, 0, info.length, &input).map_err(|e| e.to_string())?;
+                let (voice, music) = run_separator(&app, &slot, &separator, &model, &input, Some(n))?;
+                let src = if keep == "voice" { voice } else { music };
+                let stem = path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "Recording".to_string());
+                let label = if keep == "voice" { "Voice Only" } else { "Music Only" };
+                let dest = mixdown::unique_path(&folder, &format!("{stem} {label}"), "wav");
+                if std::fs::rename(&src, &dest).is_err() {
+                    std::fs::copy(&src, &dest)
+                        .map_err(|e| format!("Could not save {}: {e}", dest.display()))?;
+                }
+                Ok(dest)
+            })();
+            let _ = std::fs::remove_dir_all(&work);
+            match result {
+                Ok(dest) => out.done.push(dest),
+                Err(reason) => {
+                    if cancelled.load(Ordering::SeqCst) {
+                        out.stopped = true;
+                        break;
+                    }
+                    out.failed.push(RemoverFailure { name, reason });
+                }
+            }
+        }
+        Ok(out)
     })
     .await
     .map_err(|e| e.to_string())?
