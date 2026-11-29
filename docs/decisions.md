@@ -2575,3 +2575,9 @@ How it was worked out, from behavior only: three real sessions from the issue (t
 Not read, and said in the import notice: where a clip starts inside its file (clips start at the beginning of the file), track volume, pan, effects, EQ and envelopes. Files are looked for where the session says and next to the session. The `bk20` layout (`trks` with `bk20`) is still refused with a message, because no sample of it has been checked.
 
 We do not register `.ses` as a file type of the installer. Audition's sessions use the same extension, and taking it over on install would surprise people. File > Open reads them.
+
+## 2026-11-29: undo history bookkeeping ported to Rust (Phase 3)
+
+The rules of the undo history (entries, position, dropping the redo side, merging quick edits, the length cap, the save point and its three special ids, stash and restore) now live in `src-tauri/src/undo_history.rs`, written from the behavior of `src/commands/undo-stack.ts`. It holds no commands and runs nothing: the caller runs a command and records it, so the same rules serve the Svelte interface now and a native one later. The queue that keeps asynchronous commands in order, and the guard against a command running another command, stay in the interface, because they belong to its async model.
+
+One shared file, `shared-fixtures/undo-history.json`, holds ten scenarios and the expected state after every step. The expected values were produced by the TypeScript stack, and both the Rust test and a TypeScript test check against them, so the two cannot drift apart. Nothing calls the Rust version yet; the interface keeps using the TypeScript one until the native shell exists.
