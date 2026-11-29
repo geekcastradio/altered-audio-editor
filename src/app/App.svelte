@@ -430,6 +430,14 @@
     return out;
   }
 
+  /** Puts imported files in Open Recent, so a dropped file is there after a restart. */
+  function noteImported(ids: readonly string[]): void {
+    for (const id of ids) {
+      const it = mediaPool.get(id);
+      if (it?.path) files.noteRecent(it.path);
+    }
+  }
+
   async function importPaths(raw: string[]) {
     const paths = await withUnzipped(raw);
     if (paths.length === 0) return;
@@ -438,6 +446,7 @@
     const clip = paths.find(isVideoFile);
     if (clip) void attachVideo(clip);
     const result = await mediaPool.importPaths(paths, sessionHistory);
+    noteImported(result.ids);
     if (result.added === 0) {
       showNotice(result.duplicates > 0 ? "Those files are already in the session." : "No audio files found there.");
     } else if (result.duplicates > 0) {
@@ -465,6 +474,7 @@
   async function placeOps(paths: string[], trackId: string | null, at: number): Promise<{ ops: Op[]; clips: { id: string }[]; target: string } | null> {
     if (!session.current || paths.length === 0) return null;
     const imported = await mediaPool.importPaths(paths, sessionHistory);
+    noteImported(imported.ids);
     await mediaPool.whenIdle();
     const doc = session.current;
     const items = imported.ids.map((id) => mediaPool.get(id)).filter((it) => it?.status === "ready" && it.info);
@@ -2688,6 +2698,7 @@
       },
       set: (paths) => prefs.set(KEY_RECENT, paths),
     },
+    recentLimit: () => settings.current.recentCount,
     notice: (t) => showNotice(t),
     libraries: () => libraries.current.libs.map((l) => l.dir),
     beforeSave: async (target) => {

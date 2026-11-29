@@ -95,6 +95,8 @@ export interface AppSettings {
   /** Keep older copies of the session file in a Backups folder when saving. */
   backups: boolean;
   backupCount: number;
+  /** How many files and sessions Open Recent remembers. */
+  recentCount: number;
   /** Copy audio imported into a saved session into its folder: always, ask each time, or never. */
   copyMedia: "always" | "ask" | "never";
   /** The folder in the session folder that copies go into. */
@@ -248,6 +250,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   meterRedDb: -3,
   backups: false,
   backupCount: 5,
+  recentCount: 10,
   copyMedia: "always",
   mediaFolder: "Audio",
   collectOnSave: true,
@@ -366,6 +369,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     ),
     backups: bool(o.backups, d.backups),
     backupCount: Math.round(num(o.backupCount, 1, 50, d.backupCount)),
+    recentCount: Math.round(num(o.recentCount, 1, 20, d.recentCount)),
     copyMedia: o.copyMedia === "ask" || o.copyMedia === "never" ? o.copyMedia : d.copyMedia,
     mediaFolder: typeof o.mediaFolder === "string" && o.mediaFolder.replace(/[\\/:*?"<>|.]/g, "").trim() ? o.mediaFolder.replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 60) : d.mediaFolder,
     collectOnSave: bool(o.collectOnSave, d.collectOnSave),

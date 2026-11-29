@@ -76,6 +76,8 @@ export interface SessionFilesDeps {
   /** Asks whether to recover an autosave. True means recover. */
   askRecover(r: Recoverable): Promise<boolean>;
   recent: { get(): string[]; set(paths: string[]): void };
+  /** How many recent files to keep. Defaults to 10. */
+  recentLimit?: () => number;
   notice(text: string): void;
   /** Called after the open session is replaced, to reset view state and reopen its libraries. */
   onReplaced?(doc: SessionDoc): void;
@@ -490,7 +492,7 @@ export class SessionFiles {
 
   private addRecent(path: string): void {
     const key = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-    const list = [path, ...this.d.recent.get().filter((p) => key(p) !== key(path))].slice(0, MAX_RECENT);
+    const list = [path, ...this.d.recent.get().filter((p) => key(p) !== key(path))].slice(0, Math.max(1, this.d.recentLimit?.() ?? MAX_RECENT));
     this.d.recent.set(list);
   }
 

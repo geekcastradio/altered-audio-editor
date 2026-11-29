@@ -2593,3 +2593,7 @@ One shared file, `shared-fixtures/undo-history.json`, holds ten scenarios and th
 ## 2026-11-29: Favorites list rules ported to Rust
 
 The pin, unpin, clean-up and short-label rules from `src/app/favorites.ts` now have a Rust copy in `src-tauri/src/favorites.rs`. Both are tested against `shared-fixtures/favorites.json`. Nothing calls the Rust copy until the native shell exists. The menu label lookup stays in TypeScript because it reads the menu model.
+
+## 2026-11-29: Open Recent remembers dropped files, and how many is a setting
+
+Issue 359: files dragged into the app never reached Open Recent, because only a single file opened with File > Open was noted. Every file imported through the Files panel or dropped on the Editor is now noted too. How many are kept is a setting (Edit > Settings > Autosave, "Open Recent remembers the last N files and sessions", 1 to 20, default 10). The Open Recent menu has 20 slots; unused ones stay hidden. The Rust settings cleaner and the shared fixture carry the new `recentCount`.

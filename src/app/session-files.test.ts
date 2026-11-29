@@ -34,7 +34,7 @@ const result = (session: SessionDoc, path: string | null, missing: string[] = []
 /** A session with something in it worth saving (a marker). */
 const withContent = (d: SessionDoc): SessionDoc => ({ ...d, markers: [{ id: "mk", name: "Intro", kind: "cue", start: 0 } as unknown as SessionDoc["markers"][number]] });
 
-function setup(opts: { choice?: Choice; pickSave?: string | null; recoverable?: Recoverable[]; recover?: boolean; blank?: boolean } = {}) {
+function setup(opts: { limit?: number; choice?: Choice; pickSave?: string | null; recoverable?: Recoverable[]; recover?: boolean; blank?: boolean } = {}) {
   const calls: string[] = [];
   let recent: string[] = [];
   const notices: string[] = [];
@@ -82,6 +82,7 @@ function setup(opts: { choice?: Choice; pickSave?: string | null; recoverable?: 
     askSave: async () => opts.choice ?? "save",
     askRecover: async () => opts.recover ?? true,
     recent: { get: () => recent, set: (v) => (recent = v) },
+    ...(opts.limit !== undefined ? { recentLimit: () => opts.limit! } : {}),
     notice: (t) => void notices.push(t),
   });
   const makeDirty = () => stack.execute({ label: "Edit", do() {}, undo() {} });
@@ -123,6 +124,15 @@ describe("SessionFiles", () => {
     expect(calls.some((c) => c.startsWith("open:"))).toBe(false);
     expect(recent()[0]).toBe("C:\\Shows\\EP440.sesx");
     expect(recent().filter((p) => p.endsWith("EP440.sesx"))).toHaveLength(1);
+  });
+
+  it("keeps as many recent files as the limit says, newest first", () => {
+    const { files, recent } = setup({ limit: 3 });
+    for (const n of ["a", "b", "c", "d"]) files.noteRecent(`C:\\Audio\\${n}.wav`);
+    expect(recent()).toEqual(["C:\\Audio\\d.wav", "C:\\Audio\\c.wav", "C:\\Audio\\b.wav"]);
+    files.noteRecent("C:\\audio\\B.WAV");
+    expect(recent()[0]).toBe("C:\\audio\\B.WAV");
+    expect(recent()).toHaveLength(3);
   });
 
   it("names the window after the file and marks unsaved changes", async () => {
