@@ -334,6 +334,7 @@ File > Export has these choices:
 - **Markers and Chapters** writes your chapters and cues.
 - **Edit Lists** writes your cut for other editors: EDLs (one file per track), a marker list, or an OpenTimelineIO file. Choose the frame rate and starting timecode. Fades, automation and effects stay behind, and the dialog lists what could not be carried.
 - **Multitrack Session (.sesx)** writes an Audition session file. Routing and some effects may be left out, and the export tells you what.
+- **MIDI File** writes the notes of your MIDI tracks and the session tempo as a standard `.mid` file (one track per MIDI track, one channel each). Muted clips and notes past a clip's end are left out. File > Import > MIDI File does the reverse: each track of a `.mid` file becomes a new MIDI track with one clip.
 
 Very long recordings are fine: WAV exports and multichannel exports switch to RF64 by themselves past 4 GB, and RF64, BW64 and Wave64 files open.
 

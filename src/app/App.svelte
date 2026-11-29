@@ -77,7 +77,7 @@
   import { editor, restoreSettings, settingsOf } from "../stores/editor";
   import { anchorStart, clipsFrom, clipsUpTo, nextClipId } from "./clip-select";
   import { hasClipIn, hiddenNames, keepByPreset, sanitizePresets, showOnly, withPreset } from "../panels/editor/visibility";
-  import { clipLength, sessionEnd, setErrorSink, type ClipDoc, type Op, type TrackDoc } from "../stores/session";
+  import { clipLength, sessionEnd, setErrorSink, tempoOf, type ClipDoc, type Op, type TrackDoc } from "../stores/session";
   import { formatSize } from "../panels/files/format";
   import { fit, MIN_TRACK_H, maxSppFor, zoomAround } from "../panels/editor/timeline";
   import ChoiceDialog, { type ChoiceButton } from "./ChoiceDialog.svelte";
@@ -168,6 +168,7 @@
   import { PluginSync } from "./plugin-sync";
   import { markStopped, pluginsVersion } from "../stores/plugins";
   import { newTrackNames } from "./track-names";
+  import { importOps as midiImportOps, toMidiFile } from "./midi-file";
   import { allMidiClipIds, deleteClipsOps } from "../panels/editor/midi";
   import { CompoundCommand } from "../commands/compound";
   import { repointPlan, toCopy } from "./session-media";
@@ -277,6 +278,10 @@
     previewStatus,
     probeMedia,
     sessionExportSesx,
+    midiPickOpen,
+    midiPickSave,
+    midiRead,
+    midiWrite,
     waveRoomTone,
     waveFillClick,
     waveStretch,
@@ -954,6 +959,50 @@
     await session.edit("Add MIDI Track", { op: "add_track", id, name: name!, stereo: true, index: i >= 0 ? i + 1 : doc.tracks.length, midi: true }, sessionHistory);
     editor.selectTrack(id);
     showNotice("Added a MIDI track. Pick its instrument in the track header, then double-click the lane to make a clip.");
+  }
+
+  /** File > Import > MIDI File: each track of the file becomes a new MIDI track with one clip. */
+  async function importMidiFile() {
+    const doc = session.current;
+    if (!doc) return;
+    try {
+      const path = await midiPickOpen();
+      if (!path) return;
+      const file = await midiRead(path);
+      const ops = midiImportOps(file, doc, uuid, (n) => newTrackNames(doc.tracks.map((t) => t.name), n, "MIDI"));
+      if (ops.length === 0) {
+        showNotice("That MIDI file has no notes, so nothing was added.");
+        return;
+      }
+      await session.edit("Import MIDI File", ops.length === 1 ? ops[0]! : { op: "batch", ops }, sessionHistory);
+      const added = ops.length / 2;
+      const tempo = file.tempos[0]?.[1];
+      showNotice(
+        `Added ${added} MIDI ${added === 1 ? "track" : "tracks"} from ${path.split(/[\\/]/).pop()}. Pick an instrument for each in its track header.` +
+          (tempo !== undefined && Math.abs(tempo - tempoOf(doc).bpm) > 0.01 ? ` The file's tempo is ${Math.round(tempo * 100) / 100} BPM; the session keeps its own.` : ""),
+      );
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  /** File > Export > MIDI File: the session's MIDI tracks with their notes and the tempo. */
+  async function exportMidiFile() {
+    const doc = session.current;
+    if (!doc) return;
+    try {
+      const data = toMidiFile(doc);
+      if (data.tracks.length === 0) {
+        showNotice("There are no MIDI notes to export.");
+        return;
+      }
+      const path = await midiPickSave(doc.name || "Session");
+      if (!path) return;
+      await midiWrite(path, data);
+      showNotice(`Exported ${path.split(/[\\/]/).pop()}: ${data.tracks.length} ${data.tracks.length === 1 ? "track" : "tracks"}.`);
+    } catch (e) {
+      showError(e);
+    }
   }
 
   /** Multitrack > Add > Bus Track: a bus at the end of the Mixer, shown there. */
@@ -7153,6 +7202,13 @@
       actions.register({ id: "file.save-all", run: () => files.save().then(() => undefined) }),
       actions.register({ id: "file.close", run: () => files.close().then(() => undefined) }),
       actions.register({ id: "file.import-session", run: () => files.importSession().then(() => undefined) }),
+      actions.register({ id: "file.import-midi", run: () => importMidiFile(), enabled: () => !!session.current, reason: () => "Open a session first." }),
+      actions.register({
+        id: "file.export.midi",
+        run: () => exportMidiFile(),
+        enabled: () => (session.current?.tracks ?? []).some((t) => (t.midi_clips ?? []).length > 0),
+        reason: () => "Add a MIDI track with notes first.",
+      }),
       actions.register({ id: "file.close-all", run: () => closeEverything() }),
       actions.register({
         id: "file.close-session-media",

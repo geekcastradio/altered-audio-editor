@@ -24,6 +24,7 @@ pub mod keymap;
 pub mod library;
 pub mod links;
 pub mod media;
+pub mod midi_file;
 pub mod mix;
 pub mod musicfit;
 pub mod peaks;

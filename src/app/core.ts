@@ -1748,3 +1748,24 @@ export async function setInterfaceSize(percent: number): Promise<void> {
     // Not in the app window (tests, a plain browser): nothing to scale.
   }
 }
+
+/** Asks which .mid file to import. Null when cancelled. */
+export function midiPickOpen(): Promise<string | null> {
+  return invoke<string | null>("midi_pick_open");
+}
+
+/** Asks where to save a .mid file. Null when cancelled. */
+export function midiPickSave(name: string): Promise<string | null> {
+  return invoke<string | null>("midi_pick_save", { name });
+}
+
+/** Reads a .mid file into notes in beats, one entry per track and channel. */
+export function midiRead(path: string): Promise<import("./midi-file").MidiFileData> {
+  return invoke<import("./midi-file").MidiFileData>("midi_read", { path });
+}
+
+/** Writes tracks and tempo to a .mid file. */
+export function midiWrite(path: string, file: import("./midi-file").MidiFileData): Promise<void> {
+  return invoke<void>("midi_write", { path, file });
+}
+
