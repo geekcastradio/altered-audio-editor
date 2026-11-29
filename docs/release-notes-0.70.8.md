@@ -1,6 +1,6 @@
 # Altered Audio Editor 0.70.8
 
-A small release after 0.70.7. It adds Remove Music for taking music out from under speech, which is what old episodes need. No new keyboard shortcuts.
+A small release after 0.70.7. It adds Remove Music for taking music out from under speech, which is what old episodes need, a seek bar for Files panel previews, and a clearer Video panel. No new keyboard shortcuts.
 
 ## New
 

@@ -1,4 +1,4 @@
-# Hand test: Remove Music
+# Hand test for 0.70.8
 
 Windows, with the 0.70.8 installer or portable zip (the separator program must sit next to the editor's .exe as `altered-separator.exe`).
 
