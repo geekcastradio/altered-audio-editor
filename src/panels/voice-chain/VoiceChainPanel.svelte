@@ -15,6 +15,8 @@
   (or the whole file) as one undoable edit.
 -->
 <script lang="ts">
+  import PresetPicker from "./PresetPicker.svelte";
+  import type { PickerGroup } from "./preset-picker";
   import Knob from "../../app/Knob.svelte";
   import ValueField from "./ValueField.svelte";
   import { presetMenu } from "./preset-menu";
@@ -589,6 +591,12 @@
     if (p) commit(`${winInfo.name} Preset ${p.name}`, applyEffectPreset(chain, winSlot.id, p, winInfo));
   }
 
+  function fxPickerGroups(effect: string): PickerGroup[] {
+    const built = builtinPresets(effect).map((p) => p.name);
+    const mine = (fxBank[effect] ?? []).map((p) => p.name);
+    return built.length ? [{ label: "Built in", names: built }, { label: "Yours", names: mine }] : [{ label: "Yours", names: mine }];
+  }
+
   async function saveFxPreset() {
     if (!winSlot || !winInfo) return;
     const name = (await ask(`Save ${winInfo.name} Preset`, "Preset name", winSlot.preset ?? ""))?.trim();
@@ -910,21 +918,13 @@
           {@const saved = fxBank[winSlot.effect] ?? []}
           <div class="line fxpre">
             <span class="plabel">Presets:</span>
-            <select class="grow" aria-label="{winInfo.name} presets" value={winSlot.preset ?? ""} onchange={(e) => chooseFxPreset(e.currentTarget.value)}>
-              <option value="" disabled>{saved.length || builtinPresets(winSlot.effect).length ? "(Choose a preset)" : "(No saved presets yet)"}</option>
-              {#if builtinPresets(winSlot.effect).length}
-                <optgroup label="Built in">
-                  {#each builtinPresets(winSlot.effect) as p (p.name)}<option value={p.name}>{p.name}</option>{/each}
-                </optgroup>
-              {/if}
-              {#if saved.length && builtinPresets(winSlot.effect).length}
-                <optgroup label="Yours">
-                  {#each saved as p (p.name)}<option value={p.name}>{p.name}</option>{/each}
-                </optgroup>
-              {:else}
-                {#each saved as p (p.name)}<option value={p.name}>{p.name}</option>{/each}
-              {/if}
-            </select>
+            <PresetPicker
+              groups={fxPickerGroups(winSlot.effect)}
+              value={winSlot.preset ?? null}
+              placeholder={saved.length || builtinPresets(winSlot.effect).length ? "(Choose a preset)" : "(No saved presets yet)"}
+              label="{winInfo.name} presets"
+              onpick={chooseFxPreset}
+            />
             <button type="button" class="ico" title="Save these settings as a preset" aria-label="Save preset" onclick={() => void saveFxPreset()}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v7M5 6.5 8 9.5l3-3" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M2.5 10v3.5h11V10" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
             </button>
