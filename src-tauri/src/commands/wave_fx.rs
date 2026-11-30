@@ -103,6 +103,34 @@ fn settled_latency(chain: &EffectChain, rate: u32) -> Option<usize> {
     Some(c.latency())
 }
 
+/// Runs `chain` over the `frames` frames of `audio` (`n` channels at `rate`)
+/// that start `skip` frames in, the way Apply does, and returns just that
+/// stretch. The audio before it warms the chain up; a few frames of silence
+/// are added after it for the chain's look-ahead. None when the chain is
+/// empty or bypassed, so the caller keeps the audio as it is.
+pub(super) fn chain_over_range(
+    chain: &EffectChain,
+    audio: &[f32],
+    n: usize,
+    rate: u32,
+    skip: usize,
+    frames: usize,
+) -> Result<Option<Vec<f32>>, String> {
+    let Some(latency) = settled_latency(chain, rate) else {
+        return Ok(None);
+    };
+    let mut padded = audio.to_vec();
+    padded.resize(audio.len() + latency * n.max(1), 0.0);
+    let edge = (f64::from(rate) * EDGE_SECONDS) as usize;
+    by_pairs(&padded, n, |st| {
+        let mut c = ChainProcessor::new(chain, rate)
+            .ok_or("The Voice Chain is empty or bypassed, so there is nothing to apply.")?;
+        process_range_with(&mut c, st, skip, frames, edge, &mut |_| true)
+            .ok_or_else(|| "Cancelled.".to_string())
+    })
+    .map(Some)
+}
+
 /// Renders `start..end` of the open file through `chain` into a new
 /// file in the app's cache folder, for the interface to swap in.
 #[tauri::command]
@@ -557,6 +585,42 @@ mod tests {
             position: None,
         });
         c
+    }
+
+    #[test]
+    fn a_range_runs_through_the_chain_and_an_empty_chain_leaves_it_alone() {
+        let rate = 48_000u32;
+        let tone: Vec<f32> = (0..rate as usize * 2)
+            .flat_map(|i| {
+                let v = (i as f32 * 0.05).sin() * 0.1;
+                [v, v]
+            })
+            .collect();
+        let (skip, frames) = (12_000usize, 48_000usize);
+        // +6 dB roughly doubles the stretch, and only that stretch comes back.
+        let out = chain_over_range(&gain_chain(6.0), &tone, 2, rate, skip, frames)
+            .unwrap()
+            .expect("an active chain");
+        assert_eq!(out.len(), frames * 2);
+        let mid = frames / 2;
+        let (a, b) = (tone[(skip + mid) * 2], out[mid * 2]);
+        assert!((b / a - 1.995).abs() < 0.02, "{a} became {b}");
+        // Mono runs through both sides and back.
+        let mono: Vec<f32> = tone.iter().step_by(2).copied().collect();
+        let m = chain_over_range(&gain_chain(6.0), &mono, 1, rate, skip, frames)
+            .unwrap()
+            .unwrap();
+        assert_eq!(m.len(), frames);
+        // No slots, or a bypassed chain, changes nothing.
+        let empty = EffectChain::default();
+        assert!(chain_over_range(&empty, &tone, 2, rate, skip, frames)
+            .unwrap()
+            .is_none());
+        let mut off = gain_chain(6.0);
+        off.enabled = false;
+        assert!(chain_over_range(&off, &tone, 2, rate, skip, frames)
+            .unwrap()
+            .is_none());
     }
 
     #[test]

@@ -401,6 +401,7 @@ pub async fn wave_spectral_play(
     wave: State<'_, OpenWave>,
     mask: Mask,
     channels: Option<Vec<bool>>,
+    chain: Option<crate::session::model::EffectChain>,
 ) -> Result<SpectralPlay, String> {
     let session = snapshot(&wave)?;
     let (m0, m1) = mask.span();
@@ -443,6 +444,18 @@ pub async fn wave_spectral_play(
         }
         let skip = (start as i64 - from) as usize;
         let keep = (end - start) as usize;
+        // The Voice Chain, when it has something switched on, runs over just this
+        // stretch, so the area is heard with the filters the project lead set up.
+        if let Some(chain) = chain.as_ref() {
+            if let Some(done) = super::wave_fx::chain_over_range(chain, &out, ch, rate, skip, keep)?
+            {
+                let media = write_n(&dir, "spectral-play", &done, ch, 0, keep, rate)?;
+                return Ok(SpectralPlay {
+                    path: media.path,
+                    seconds: media.length as f64 / f64::from(rate),
+                });
+            }
+        }
         let media = write_n(&dir, "spectral-play", &out, ch, skip, keep, rate)?;
         Ok(SpectralPlay {
             path: media.path,
