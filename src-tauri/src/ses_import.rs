@@ -23,9 +23,13 @@
 //! - `WLST`: entries of tag `wav `, u32 size, then 16 bytes (a handle, two
 //!   flags, and the file length in samples at byte 12) and the NUL-ended
 //!   UTF-16 path.
-//! - `bk25`: u32 count, u32 record size, then records. In a record: start in
-//!   session samples at byte 24, length at 28, the id of the track it is on
-//!   at 40, and the 1-based number of its file in `WLST` at 100.
+//! - `bk25`: u32 count, u32 record size, then records. In a record: the
+//!   handle of its file at byte 4, start in session samples at byte 24,
+//!   length at 28 and the id of the track it is on at 40. The handle equals
+//!   the first u32 of exactly one `WLST` entry; that is how a clip finds its
+//!   file. A 1-based file number sits at byte 100, but a real eight-file
+//!   session had 1 there in every clip, so it is only a fallback for a clip
+//!   whose handle is zero or matches no single entry.
 //!
 //! Nothing here touches the interface or the app handle, so it moves into a
 //! native shell unchanged.
@@ -128,6 +132,8 @@ fn track_records(trks: &[u8]) -> Vec<TrackRec> {
 }
 
 struct FileRec {
+    /// The file's handle, the first u32 of its list entry. Clips point at it.
+    handle: u32,
     path: String,
     /// The file's length in its own samples, as the file list notes it.
     length: u64,
@@ -144,11 +150,13 @@ fn file_list(wlst: &[u8]) -> Vec<FileRec> {
         let Some(entry) = wlst.get(s..e) else { break };
         if &wlst[o..o + 4] == b"wav " && entry.len() >= 16 {
             out.push(FileRec {
+                handle: u32_at(entry, 0).unwrap_or(0),
                 length: u64::from(u32_at(entry, 12).unwrap_or(0)),
                 path: utf16_z(entry, 16),
             });
         } else {
             out.push(FileRec {
+                handle: 0,
                 length: 0,
                 path: String::new(),
             });
@@ -165,7 +173,22 @@ struct ClipRec {
     file: usize,
 }
 
-fn clip_records(bk: &[u8]) -> Vec<ClipRec> {
+/// The 1-based place of the file whose handle is `handle`, when exactly one
+/// entry has it. A zero handle means the clip names no file.
+fn file_by_handle(files: &[FileRec], handle: u32) -> Option<usize> {
+    if handle == 0 {
+        return None;
+    }
+    let mut hits = files.iter().enumerate().filter(|(_, f)| f.handle == handle);
+    match (hits.next(), hits.next()) {
+        (Some((i, _)), None) => Some(i + 1),
+        _ => None,
+    }
+}
+
+/// `file` is the 1-based place of the clip's file in `files`: found by the
+/// clip's handle first, then by the number at byte 100.
+fn clip_records(bk: &[u8], files: &[FileRec]) -> Vec<ClipRec> {
     let (Some(n), Some(size)) = (u32_at(bk, 0), u32_at(bk, 4)) else {
         return Vec::new();
     };
@@ -182,7 +205,8 @@ fn clip_records(bk: &[u8]) -> Vec<ClipRec> {
             start: u64::from(u32_at(r, 24).unwrap_or(0)),
             length: u64::from(u32_at(r, 28).unwrap_or(0)),
             track_id: u32_at(r, 40).unwrap_or(0),
-            file: u32_at(r, 100).unwrap_or(0) as usize,
+            file: file_by_handle(files, u32_at(r, 4).unwrap_or(0))
+                .unwrap_or_else(|| u32_at(r, 100).unwrap_or(0) as usize),
         });
     }
     out
@@ -247,6 +271,7 @@ fn old_file_list(list: &[u8]) -> Vec<(u32, FileRec)> {
             out.push((
                 u32_at(entry, 0).unwrap_or(0),
                 FileRec {
+                    handle: u32_at(entry, 0).unwrap_or(0),
                     length: 0,
                     path: ansi_z(entry, 8, entry.len() - 8),
                 },
@@ -337,10 +362,12 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
         (files, old_track_records(trks), clips)
     } else {
         // Skip the first record, the master bus.
+        let files = find("WLST").map(file_list).unwrap_or_default();
+        let clips = clip_records(bk, &files);
         (
-            find("WLST").map(file_list).unwrap_or_default(),
+            files,
             track_records(trks).into_iter().skip(1).collect(),
-            clip_records(bk),
+            clips,
         )
     };
 
@@ -604,6 +631,126 @@ mod tests {
     #[test]
     fn a_clip_for_an_unknown_file_or_track_is_left_out() {
         let f = sample(&[clip(0, 10, 10001, 9), clip(0, 10, 99999, 1)]);
+        let i = run(&f).unwrap();
+        assert_eq!(i.report.clips, 0);
+    }
+
+    /// A clip record that names its file by handle (byte 4) and carries the
+    /// given, possibly wrong, file number at byte 100.
+    fn clip_h(start: u32, len: u32, track_id: u32, number: u32, handle: u32) -> Vec<u8> {
+        let mut r = clip(start, len, track_id, number);
+        r[4..8].copy_from_slice(&handle.to_le_bytes());
+        r
+    }
+
+    /// A list entry with a handle, as a real session writes it.
+    fn wlst_entry_h(path: &str, length: u32, handle: u32) -> Vec<u8> {
+        let mut data = vec![0u8; 16];
+        data[..4].copy_from_slice(&handle.to_le_bytes());
+        data[12..16].copy_from_slice(&length.to_le_bytes());
+        data.extend(utf16(path));
+        chunk(b"wav ", &data)
+    }
+
+    /// `sample` with several listed files.
+    fn sample_files(files: &[(&str, u32, u32)], clips: &[Vec<u8>]) -> Vec<u8> {
+        let mut hdr = vec![0u8; 16];
+        hdr[..4].copy_from_slice(&48_000u32.to_le_bytes());
+        let mut trks = Vec::new();
+        for (id, name) in [
+            (10000, "Master"),
+            (10001, "Track 1"),
+            (10002, "Track 2"),
+            (10003, "Track 3"),
+        ] {
+            trks.extend(track(id, name));
+        }
+        let mut wlst = Vec::new();
+        for (path, length, handle) in files {
+            wlst.extend(wlst_entry_h(path, *length, *handle));
+        }
+        let mut bk = Vec::new();
+        bk.extend((clips.len() as u32).to_le_bytes());
+        bk.extend(112u32.to_le_bytes());
+        for c in clips {
+            bk.extend(c);
+        }
+        let mut body = Vec::new();
+        body.extend(chunk(b"hdr ", &hdr));
+        body.extend(chunk(b"TRKS", &trks));
+        body.extend(chunk(b"WLST", &wlst));
+        body.extend(chunk(b"bk25", &bk));
+        let mut f = MAGIC.to_vec();
+        f.extend((body.len() as u32).to_le_bytes());
+        f.extend(body);
+        f
+    }
+
+    fn file_name_of(i: &Imported, track: usize, clip: usize) -> String {
+        let id = i.session.tracks[track].clips[clip].media_id;
+        let m = i.session.media.iter().find(|m| m.id == id).unwrap();
+        m.path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn clips_find_their_files_by_handle_when_the_number_is_one_throughout() {
+        // The shape of a real eight-file session: the number at byte 100 was 1
+        // in every clip, so only the handle says which file a clip plays.
+        let files = [
+            ("C:\\Rec\\Track 1_015.wav", 1_000_000, 0x1111),
+            ("C:\\Rec\\Track 2_015.wav", 2_000_000, 0x2222),
+            ("C:\\Rec\\Track 3_015.wav", 3_000_000, 0x3333),
+            ("C:\\Rec\\Track 1_016.wav", 500_000, 0x4444),
+        ];
+        let f = sample_files(
+            &files,
+            &[
+                clip_h(0, 1_000_000, 10001, 1, 0x1111),
+                clip_h(2_000_000, 500_000, 10001, 1, 0x4444),
+                clip_h(0, 2_000_000, 10002, 1, 0x2222),
+                clip_h(0, 3_000_000, 10003, 1, 0x3333),
+            ],
+        );
+        let i = run(&f).unwrap();
+        assert_eq!(i.report.clips, 4);
+        assert!(file_name_of(&i, 0, 0).ends_with("Track 1_015.wav"));
+        assert!(file_name_of(&i, 0, 1).ends_with("Track 1_016.wav"));
+        assert!(file_name_of(&i, 1, 0).ends_with("Track 2_015.wav"));
+        assert!(file_name_of(&i, 2, 0).ends_with("Track 3_015.wav"));
+        // Each clip is as long as its own file, so none is reported as trimmed.
+        assert!(!i.report.skipped_names.iter().any(|n| n.contains("trimmed")));
+        assert_eq!(i.session.media.len(), 4);
+    }
+
+    #[test]
+    fn a_clip_without_a_usable_handle_falls_back_to_the_file_number() {
+        let files = [
+            ("C:\\Rec\\a.wav", 100, 0x10),
+            ("C:\\Rec\\b.wav", 200, 0x20),
+            ("C:\\Rec\\c.wav", 300, 0x20),
+        ];
+        let f = sample_files(
+            &files,
+            &[
+                // Handle zero: the number says file 2.
+                clip_h(0, 200, 10001, 2, 0),
+                // A handle no entry has: the number says file 1.
+                clip_h(0, 100, 10002, 1, 0x99),
+                // A handle two entries share is not trusted: the number says file 3.
+                clip_h(0, 300, 10003, 3, 0x20),
+            ],
+        );
+        let i = run(&f).unwrap();
+        assert_eq!(i.report.clips, 3);
+        assert!(file_name_of(&i, 0, 0).ends_with("b.wav"));
+        assert!(file_name_of(&i, 1, 0).ends_with("a.wav"));
+        assert!(file_name_of(&i, 2, 0).ends_with("c.wav"));
+    }
+
+    #[test]
+    fn a_clip_with_neither_a_handle_nor_a_valid_number_is_left_out() {
+        let files = [("C:\\Rec\\a.wav", 100, 0x10)];
+        let f = sample_files(&files, &[clip_h(0, 100, 10001, 7, 0x77)]);
         let i = run(&f).unwrap();
         assert_eq!(i.report.clips, 0);
     }
