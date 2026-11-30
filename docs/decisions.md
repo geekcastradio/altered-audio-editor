@@ -2631,3 +2631,24 @@ The project lead asked for it in the next release so he can strip music from old
 The project lead asked for a batch way to take music out of old episodes. Clip > Remove Music already does many selected clips in one undo step, so the gap was recordings with no session. File > Remove Music from Files splits whole files one after another with the same separator program and writes a new WAV for each into a folder the user picks. The separator launch was moved into one shared function used by both. Cancel sets a flag so it ends the list, not just the running file. A failed file is reported and the rest carry on. No new shortcut.
 
 Presets added for Hum Cut, Notch Filter, Band EQ (10 and 20 bands) and Curve EQ, written in TypeScript with the other built-in presets, with range tables in the preset test. The 30-band Band EQ has none yet. Values are starting points to check by ear.
+
+## 2026-11-29: craft-libs crates are allowed when they help, under five rules
+
+The project lead said to use Craft Libraries where they further our cause without redeveloping the wheel, and to modify them to work offline if needed. We already use `craft-audio` and `craft-video`, pinned to one revision. `craft-libs` also holds `craft-aaf` (AAF and OMF 2.0 read and write, tested only against Premiere layouts), `craft-midi`, `craft-sf2`, `craft-captions`, `craft-media`, MCP and JSON-RPC crates, `craft-i18n`, `craft-sniff` and `craft-testkit`. None beyond the first two has been compiled here.
+
+Rules for taking one:
+1. The privacy guard comes first. A crate with network code is used only as a patched, offline copy in `src-tauri/vendor` (as with `opus-decoder`), with the change listed in `ATTRIBUTION.md` and here.
+2. Pin the revision, credit it in `ATTRIBUTION.md`, and keep the feature optional until tested.
+3. One crate per change, tested on a real file. For `craft-aaf` that means a project from the DAW we claim to support.
+4. Check Rust 1.95 and the build size, and wrap the crate in our own module.
+5. Replacing something that works needs a measured gain.
+
+Their `versioning.md` says every craft-libs crate in one dependency graph must use the same tag or commit. Adopting a new crate therefore moves the pin for `craft-audio` and `craft-video` too, so a pin move is its own PR with a real-file check.
+
+Order when the hold on new features lifts: `craft-aaf`, then the MCP crates, `craft-i18n`, `craft-captions`, `craft-midi` and `craft-sf2`, `craft-testkit` and `craft-sniff`. The reasons and the full table are in the project doc "decision-use-craft-libs".
+
+Process ideas read from their `clean-room.md`, `porting.md`, `versioning.md` and `development.md`, none adopted yet:
+- When a crate lands, add a short "what we verified" note with the sample file and its SHA-256, as their clean-room standard asks. Check whether `craft-aaf` has its own `clean-room/` record before we rely on it.
+- For the Rust migration, a states file (a reset, then steps) with one screenshot per state, old against new, would catch UI drift. Worth building only when the migration starts.
+- Long tasks keep a short report with a Resume section: the step, what is done, the next command.
+- Their `cl` tooling, gallery and `craft-automation` belong to their egui framework and are not for us.
