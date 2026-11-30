@@ -4298,7 +4298,9 @@
     if (!mask || !bounds || !wave.current) return;
     auditionMaking = true;
     try {
-      const r = await waveSpectralPlay(mask, spectralReach(get(spectralChannel), get(waveChannels)));
+      // What was set in a plug-in's own window goes into the chain first, so the preview uses it.
+      await pluginSync.captureAll().catch(showError);
+      const r = await waveSpectralPlay(mask, spectralReach(get(spectralChannel), get(waveChannels)), wave.current?.tracks[0]?.effects ?? null);
       stopAudition(false);
       const run = auditionRun;
       await previewPlay(r.path, 0);
