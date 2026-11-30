@@ -438,8 +438,9 @@ describe("clicks, clipping and sound", () => {
         scan: "clicks",
         clickSensitivity: 70,
         clickWidthMs: 0.5,
+        clickFloorDb: -52,
       }),
-    ).toEqual({ kind: "clicks", sensitivity: 70, widthMs: 0.5 });
+    ).toEqual({ kind: "clicks", sensitivity: 70, widthMs: 0.5, floorDb: -52 });
     expect(
       spotsRequest({
         ...DEFAULTS,
@@ -483,6 +484,13 @@ describe("clicks, clipping and sound", () => {
       sanitizeSettings({ scan: "clicks", clickSensitivity: 500 })
         .clickSensitivity,
     ).toBe(100);
+  });
+
+  it("keeps the smallest click in range and at the old floor by default", () => {
+    expect(sanitizeSettings({}).clickFloorDb).toBe(-40);
+    expect(sanitizeSettings({ clickFloorDb: -90 }).clickFloorDb).toBe(-60);
+    expect(sanitizeSettings({ clickFloorDb: 0 }).clickFloorDb).toBe(-30);
+    expect(sanitizeSettings({ clickFloorDb: -55 }).clickFloorDb).toBe(-55);
   });
 });
 

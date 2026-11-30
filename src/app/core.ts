@@ -1663,7 +1663,7 @@ export interface ClipSpots {
   spans: [number, number][];
 }
 
-export type SpotsRequest = { kind: "clicks"; sensitivity: number; widthMs: number } | { kind: "clipping"; levelDb: number; longestMs: number };
+export type SpotsRequest = { kind: "clicks"; sensitivity: number; widthMs: number; floorDb?: number } | { kind: "clipping"; levelDb: number; longestMs: number };
 
 /** Finds clicks or clipping in clips as they play. */
 export function quickpassSpots(clipIds: string[], spots: SpotsRequest, wave = false): Promise<ClipSpots[]> {

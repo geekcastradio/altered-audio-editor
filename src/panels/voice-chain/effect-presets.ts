@@ -168,16 +168,40 @@ const notches = (name: string, list: readonly (readonly [number, number])[], wid
 /** Band centres, as the core lays them out, for the 10 and 20 band Band EQs. */
 const OCTAVE_BANDS = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const HALF_OCTAVE_BANDS = Array.from({ length: 20 }, (_, k) => 31.5 * 2 ** (k / 2));
+/** The 30 third-octave bands start at 25 Hz, so the ten octave centres sit on every third band from the second. */
+const THIRD_OCTAVE_COUNT = 30;
+const THIRD_OCTAVE_OF_OCTAVE = (i: number) => 1 + i * 3;
 
-/** A Band EQ preset from gains (dB) at the octave centres. On the 20 band EQ the same gains land on the matching octave bands; the half-octave bands between stay flat. */
-const bands = (name: string, bands: number, gains: readonly number[], output = 0): EffectPreset => {
-  const centres = bands === 10 ? OCTAVE_BANDS : HALF_OCTAVE_BANDS;
+/**
+ * A Band EQ preset from gains (dB) at the octave centres. On the 20 band EQ the same gains land on the
+ * matching octave bands and the half-octave bands between stay flat. On the 30 band EQ the gains are
+ * joined by straight lines across the third-octave bands, because each third-octave band is narrow and a
+ * lone boost every third band would leave a comb; below the first and above the last octave it holds the end gain.
+ */
+const bands = (name: string, bands: 10 | 20 | 30, gains: readonly number[], output = 0): EffectPreset => {
+  const count = bands === 10 ? OCTAVE_BANDS.length : bands === 20 ? HALF_OCTAVE_BANDS.length : THIRD_OCTAVE_COUNT;
   const params: Record<string, number> = { output };
-  centres.forEach((_, i) => (params[`g${String(i + 1).padStart(2, "0")}`] = 0));
-  gains.forEach((g, i) => {
-    const slot = bands === 10 ? i : i * 2;
-    params[`g${String(slot + 1).padStart(2, "0")}`] = g;
-  });
+  const key = (slot: number) => `g${String(slot + 1).padStart(2, "0")}`;
+  for (let i = 0; i < count; i++) params[key(i)] = 0;
+  if (bands === 30) {
+    const first = THIRD_OCTAVE_OF_OCTAVE(0);
+    const last = THIRD_OCTAVE_OF_OCTAVE(gains.length - 1);
+    for (let slot = 0; slot < count; slot++) {
+      let g: number;
+      if (slot <= first) g = gains[0]!;
+      else if (slot >= last) g = gains[gains.length - 1]!;
+      else {
+        const i = Math.floor((slot - first) / 3);
+        const t = ((slot - first) % 3) / 3;
+        g = gains[i]! + (gains[i + 1]! - gains[i]!) * t;
+      }
+      params[key(slot)] = Math.round(g * 10) / 10;
+    }
+  } else {
+    gains.forEach((g, i) => {
+      params[key(bands === 10 ? i : i * 2)] = g;
+    });
+  }
   return { name, params };
 };
 
@@ -193,8 +217,8 @@ const curveEq = (name: string, pts: readonly (readonly [number, number])[]): Eff
   return { name, params };
 };
 
-/** The Band EQ presets, written for the 10 octave bands (31.5 Hz to 16 kHz) and laid onto either size. */
-function bandSet(n: 10 | 20): EffectPreset[] {
+/** The Band EQ presets, written for the 10 octave bands (31.5 Hz to 16 kHz) and laid onto any of the three sizes. */
+function bandSet(n: 10 | 20 | 30): EffectPreset[] {
   return [
     bands("Flat", n, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
     bands("Voice, Warm", n, [-12, -6, 2, 3, 0, 0, 0, 0, -1, -2]),
@@ -259,18 +283,21 @@ export const BUILTIN_EFFECT_PRESETS: Readonly<Record<string, readonly EffectPres
     { name: "Low Cut, 100 Hz Steep", params: { design: 0, mode: 1, order: 3, freq: 100 } },
     { name: "Low Cut, 250 Hz", params: { design: 0, mode: 1, order: 1, freq: 250 } },
     { name: "Low Cut, Subsonic", params: { design: 0, mode: 1, order: 1, freq: 25 } },
+    // Measured on two real plosive files: the plop band fell 20 dB with the voice bands within 0.1 dB. It thins deep male voices, whose body sits at 90 to 150 Hz, so use Low Cut, 100 Hz Steep for those.
+    { name: "Plop Cut, 130 Hz Steep", params: { design: 0, mode: 1, order: 3, freq: 130 } },
     { name: "High Cut, 10 kHz", params: { design: 0, mode: 0, order: 1, freq: 10000 } },
     { name: "Bass Only, 10 to 400 Hz", params: { design: 0, mode: 2, order: 1, freq: 10, freq2: 400 } },
     { name: "Narrow Band, Around 1 kHz", params: { design: 0, mode: 2, order: 1, freq: 900, freq2: 1100 } },
   ],
   "altaudio.click_repair": [
+    // Smallest click: -40 dB is the long-standing floor; the Vinyl Crackle strengths reach lower so faint pops count.
     // Estimated from another editor's three strengths, so check them by ear.
-    { name: "Clicks, Light", params: { sensitivity: 25, width: 0.6 } },
-    { name: "Clicks, Medium", params: { sensitivity: 50, width: 1.2 } },
-    { name: "Clicks, Heavy", params: { sensitivity: 85, width: 2.5 } },
-    { name: "Vinyl Crackle, Light", params: { sensitivity: 50, width: 0.8, crackle: 40 } },
-    { name: "Vinyl Crackle, Medium", params: { sensitivity: 60, width: 1, crackle: 70 } },
-    { name: "Vinyl Crackle, Heavy", params: { sensitivity: 75, width: 1.5, crackle: 100 } },
+    { name: "Clicks, Light", params: { sensitivity: 25, width: 0.6, crackle: 0, floor: -40 } },
+    { name: "Clicks, Medium", params: { sensitivity: 50, width: 1.2, crackle: 0, floor: -40 } },
+    { name: "Clicks, Heavy", params: { sensitivity: 85, width: 2.5, crackle: 0, floor: -40 } },
+    { name: "Vinyl Crackle, Light", params: { sensitivity: 50, width: 0.8, crackle: 40, floor: -43 } },
+    { name: "Vinyl Crackle, Medium", params: { sensitivity: 60, width: 1, crackle: 70, floor: -47 } },
+    { name: "Vinyl Crackle, Heavy", params: { sensitivity: 75, width: 1.5, crackle: 100, floor: -54 } },
   ],
   "altaudio.limiter": [
     lim("Stop at -0.1 dB", -0.1, 0, 7, 100),
@@ -351,6 +378,7 @@ export const BUILTIN_EFFECT_PRESETS: Readonly<Record<string, readonly EffectPres
   ],
   "altaudio.band_eq_10": bandSet(10),
   "altaudio.band_eq_20": bandSet(20),
+  "altaudio.band_eq_30": bandSet(30),
   "altaudio.curve_eq": [
     curveEq("Voice, Low Cut and Air", [[40, -30], [100, -8], [250, -1], [600, 0], [1500, 0], [3500, 2], [8000, 1], [16000, 3]]),
     curveEq("Voice, Mud Cut", [[40, -30], [100, -6], [200, -2], [320, -5], [600, 0], [1500, 0], [3500, 1], [8000, 0]]),

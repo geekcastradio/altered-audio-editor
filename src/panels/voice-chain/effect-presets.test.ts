@@ -112,6 +112,7 @@ describe("Effect presets", () => {
       "altaudio.notch": notchRanges(),
       "altaudio.band_eq_10": bandRanges(10),
       "altaudio.band_eq_20": bandRanges(20),
+      "altaudio.band_eq_30": bandRanges(30),
       "altaudio.curve_eq": curveEqRanges(),
       "altaudio.dynamics_curve": {
         points: [2, 8], knee: [0, 24], makeup: [-24, 24], detect_attack: [0.1, 200], detect_release: [5, 2000], rms: [0, 1],
@@ -130,7 +131,7 @@ describe("Effect presets", () => {
       "altaudio.gain": { gain: [-48, 24] },
       "altaudio.pitch_shift": { semitones: [-12, 12], cents: [-100, 100] },
       "altaudio.expander": { threshold: [-80, 0], ratio: [1, 20] },
-      "altaudio.click_repair": { sensitivity: [0, 100], width: [0.1, 3], crackle: [0, 100] },
+      "altaudio.click_repair": { sensitivity: [0, 100], width: [0.1, 3], crackle: [0, 100], floor: [-60, -30] },
       "altaudio.speech_leveler": { target: [-40, -6], amount: [0, 100], range: [0, 60], boost_low: [0, 1], comp_on: [0, 1], comp_thr: [-9, -1], gate_on: [0, 1], gate_off: [0, 25] },
       "altaudio.parametric_eq": {
         hp_on: [0, 1], hp_freq: [10, 2000], hp_slope: [0, 2], ls_freq: [20, 2000], ls_gain: [-24, 24],
