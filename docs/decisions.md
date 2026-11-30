@@ -2652,3 +2652,16 @@ Process ideas read from their `clean-room.md`, `porting.md`, `versioning.md` and
 - For the Rust migration, a states file (a reset, then steps) with one screenshot per state, old against new, would catch UI drift. Worth building only when the migration starts.
 - Long tasks keep a short report with a Resume section: the step, what is done, the next command.
 - Their `cl` tooling, gallery and `craft-automation` belong to their egui framework and are not for us.
+
+## 2026-11-30: HE-AAC high band on in release builds; searchable preset picker; Smallest click
+
+The project lead asked for AAC from the craft libraries "if able to be clean Rust". `craft-audio` is clean-room pure Rust (MIT OR Apache-2.0), already pinned at one revision and checked on the issue 321 sample, so `pure-he-aac` is now in every release build (Windows, Linux, macOS). Plain `cargo build` still leaves it off, and CI still builds and tests it. The patent position in `docs/codecs.md` has not changed: a software decoder with the band replication tool inside the program is not the same as the operating system's decoder. The short legal opinion is still open and is the one risk this change takes on. Not done: blank video pictures (needs a sample file).
+
+Also in 0.71.0:
+- Click Repair has a Smallest click setting (-60 to -30 dB, default -40 dB, which is the old fixed floor, so old sessions sound the same). Vinyl Crackle presets (Light, Medium, Strong) use lower floors. QuickPass has the same setting for its click scan. Plop Cut preset (Precision Filter, 130 Hz, steep).
+- Audition 3 `.ses` clips find their file by the handle in the clip record. The file number in that record was 1 in every clip of one real file, so it is only a fallback now.
+- Spectrum Play Selected Area runs the Waveform editor's Voice Chain, so the preview matches what Apply will do.
+- 30-band Band EQ presets.
+- Effect windows use a searchable preset picker (type to narrow, every word must match, arrows and Enter pick) instead of a long drop-down. The chain-level Presets pop-out is unchanged.
+- Help menu: a second Discord link for the editor forum beside the community link. Allowed host already covered it.
+- Dependabot zip alerts (5, `src-tauri/separator/Cargo.lock`): dismissed. The old zip is only reached through the optional `burn-candle` path, which no build compiles in. The real fix is a `burn` and `demucs-core` bump that needs a GPU test with Remove Music.

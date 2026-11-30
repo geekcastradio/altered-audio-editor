@@ -5453,6 +5453,7 @@
       actions.register({ id: "help.website", run: () => openLink(LINKS.website) }),
       actions.register({ id: "help.book", run: () => openLink(LINKS.book) }),
       actions.register({ id: "help.discord", run: () => openLink(LINKS.discord) }),
+      actions.register({ id: "help.discord-forum", run: () => openLink(LINKS.discordForum) }),
       actions.register({ id: "help.update", run: () => void checkUpdate(true) }),
       actions.register({ id: "help.github", run: () => openLink(LINKS.github) }),
       actions.register({ id: "help.discussions", run: () => openLink(LINKS.discussions) }),

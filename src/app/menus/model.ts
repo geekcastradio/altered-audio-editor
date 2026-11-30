@@ -679,6 +679,7 @@ export const MENUS: readonly Menu[] = [
       item("help.website", "The GCRN Website"),
       item("help.plugins", "GCRN Plugins"),
       item("help.discord", "GCRN Community on Discord"),
+      item("help.discord-forum", "Altered Audio Editor Forum on Discord"),
       sep,
       item("help.book", "Altered Audio: Podcasting Demystified Book"),
       item("help.support", "Support Altered Audio Editor..."),
