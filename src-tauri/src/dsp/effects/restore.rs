@@ -68,6 +68,9 @@ pub fn click_info() -> EffectInfo {
             num("sensitivity", "Sensitivity", "%", 0.0, 100.0, 50.0, 1.0),
             num("width", "Longest click", "ms", 0.1, 3.0, 1.0, 0.1),
             num("crackle", "Fine crackle", "%", 0.0, 100.0, 0.0, 1.0),
+            // The smallest bump that can count as a click. -40 dB is the fixed floor
+            // older sessions were made with, so they sound the same.
+            num("floor", "Smallest click", "dB", -60.0, -30.0, -40.0, 0.5),
         ],
     }
 }
@@ -343,8 +346,9 @@ pub fn room_reducer(p: &Params, rate: u32) -> Spectral<RoomMask> {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Find {
-    /// A spike far bigger than the signal's usual sample-to-sample change.
-    Click { factor: f32 },
+    /// A spike far bigger than the signal's usual sample-to-sample change, and
+    /// at least `floor` (a linear second difference) so quiet noise never counts.
+    Click { factor: f32, floor: f32 },
     /// A run of samples stuck at or above the clip level.
     Clip { level: f32 },
 }
@@ -426,9 +430,9 @@ impl GapFixer {
             return out;
         }
         let bad = match self.find {
-            Find::Click { factor } => {
+            Find::Click { factor, floor } => {
                 let d = (x - 2.0 * self.at(t - 1) + self.at(t - 2)).abs();
-                let bad = d > factor * self.typical && d > 0.01;
+                let bad = d > factor * self.typical && d > floor;
                 if !bad {
                     // Learn the usual roughness from clean samples only.
                     self.typical += (d - self.typical) * 0.002;
@@ -492,7 +496,8 @@ impl GapRepair {
         // pops of a vinyl or tape transfer count, not only the loud ones.
         let factor = factor * (1.0 - 0.55 * (p.get("crackle") / 100.0).clamp(0.0, 1.0)) as f32;
         let longest = (p.get("width") * f64::from(rate) / 1000.0).round() as usize + 2;
-        let f = || GapFixer::new(Find::Click { factor }, longest);
+        let floor = db_to_gain(p.get("floor"));
+        let f = || GapFixer::new(Find::Click { factor, floor }, longest);
         Self {
             ch: [f(), f()],
             gain: 1.0,
@@ -541,8 +546,14 @@ pub fn fill_span(x: &mut [f32], s: usize, e: usize) -> bool {
     tag = "kind"
 )]
 pub enum Spots {
-    /// Clicks and pops: `sensitivity` 0 to 100, `width_ms` the longest click.
-    Clicks { sensitivity: f64, width_ms: f64 },
+    /// Clicks and pops: `sensitivity` 0 to 100, `width_ms` the longest click,
+    /// `floor_db` the smallest bump that counts (-60 to -30, -40 when absent).
+    Clicks {
+        sensitivity: f64,
+        width_ms: f64,
+        #[serde(default)]
+        floor_db: Option<f64>,
+    },
     /// Flattened peaks at or above `level_db`, no longer than `longest_ms`.
     Clipping { level_db: f64, longest_ms: f64 },
 }
@@ -552,11 +563,18 @@ fn fixer(spots: Spots, rate: u32) -> GapFixer {
         Spots::Clicks {
             sensitivity,
             width_ms,
+            floor_db,
         } => {
             let factor = (40.0 * 0.1f64.powf(sensitivity.clamp(0.0, 100.0) / 100.0)) as f32;
             let longest =
                 (width_ms.clamp(0.1, 3.0) * f64::from(rate) / 1000.0).round() as usize + 2;
-            GapFixer::new(Find::Click { factor }, longest)
+            let floor = db_to_gain(
+                floor_db
+                    .filter(|d| d.is_finite())
+                    .unwrap_or(-40.0)
+                    .clamp(-60.0, -30.0),
+            );
+            GapFixer::new(Find::Click { factor, floor }, longest)
         }
         Spots::Clipping {
             level_db,
@@ -884,6 +902,92 @@ mod tests {
         assert!(worst < 1e-6, "clean audio untouched: {worst}");
     }
 
+    /// A quiet worn-record bed with small pops from faint to clear, and the
+    /// frame each pop sits on.
+    fn quiet_crackle_bed() -> (Vec<f32>, Vec<usize>) {
+        let bed = noise(R * 3, 0.0004, 21);
+        let mut x: Vec<f32> = (0..R * 3)
+            .map(|i| (2.0 * PI * 180.0 * i as f32 / R as f32).sin() * 0.05 + bed[i])
+            .collect();
+        let at: Vec<usize> = (0..60).map(|k| 4000 + k * 2300).collect();
+        for (k, &i) in at.iter().enumerate() {
+            // From 0.0008 to about 0.03, spread evenly in dB.
+            let a = 0.0008 * 40f32.powf(k as f32 / 59.0);
+            x[i] += if k % 2 == 0 { a } else { -a };
+        }
+        (x, at)
+    }
+
+    fn pops_found(x: &[f32], at: &[usize], spots: super::Spots) -> usize {
+        let found = super::find_spots(x, 1, R as u32, spots);
+        at.iter()
+            .filter(|&&i| {
+                found
+                    .iter()
+                    .any(|&(s, e)| s <= i as u64 + 2 && e + 2 >= i as u64)
+            })
+            .count()
+    }
+
+    #[test]
+    fn a_lower_smallest_click_finds_quieter_pops_and_the_default_keeps_the_old_floor() {
+        use super::Spots;
+        let (x, at) = quiet_crackle_bed();
+        let spots = |floor_db: Option<f64>| Spots::Clicks {
+            sensitivity: 100.0,
+            width_ms: 1.0,
+            floor_db,
+        };
+        let old = pops_found(&x, &at, spots(None));
+        let at40 = pops_found(&x, &at, spots(Some(-40.0)));
+        let at47 = pops_found(&x, &at, spots(Some(-47.0)));
+        let at54 = pops_found(&x, &at, spots(Some(-54.0)));
+        let at60 = pops_found(&x, &at, spots(Some(-60.0)));
+        assert_eq!(old, at40, "no floor given means the old -40 dB");
+        assert!(at47 > at40 + 5, "{at40} then {at47}");
+        assert!(at54 > at47 + 5, "{at47} then {at54}");
+        assert!(at60 >= at54, "{at54} then {at60}");
+        // Out of range values are held to the range.
+        assert_eq!(pops_found(&x, &at, spots(Some(-90.0))), at60);
+        assert_eq!(
+            pops_found(&x, &at, spots(Some(0.0))),
+            pops_found(&x, &at, spots(Some(-30.0)))
+        );
+    }
+
+    #[test]
+    fn the_vinyl_crackle_strengths_repair_different_amounts_of_a_quiet_bed() {
+        let (x, at) = quiet_crackle_bed();
+        // The three Vinyl Crackle presets: sensitivity, width, fine crackle, smallest click.
+        let strengths = [
+            (50.0, 0.8, 40.0, -43.0),
+            (60.0, 1.0, 70.0, -47.0),
+            (75.0, 1.5, 100.0, -54.0),
+        ];
+        let mut left = Vec::new();
+        for (sens, width, crackle, floor) in strengths {
+            let (y, lat) = run(
+                "altaudio.click_repair",
+                &[
+                    ("sensitivity", sens),
+                    ("width", width),
+                    ("crackle", crackle),
+                    ("floor", floor),
+                ],
+                &x,
+            );
+            let still = at
+                .iter()
+                .filter(|&&i| (y[i + lat] - x[i]).abs() < 1e-6)
+                .count();
+            left.push(still);
+        }
+        assert!(
+            left[0] > left[1] && left[1] > left[2],
+            "pops left alone, Light to Heavy: {left:?}"
+        );
+    }
+
     #[test]
     fn fill_span_smooths_a_selected_click_and_refuses_the_edge() {
         let clean: Vec<f32> = (0..400)
@@ -938,7 +1042,20 @@ mod tests {
             c,
             Spots::Clicks {
                 sensitivity: 40.0,
-                width_ms: 0.8
+                width_ms: 0.8,
+                floor_db: None
+            }
+        );
+        let c: Spots = serde_json::from_str(
+            r#"{"kind":"clicks","sensitivity":40,"widthMs":0.8,"floorDb":-55}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            c,
+            Spots::Clicks {
+                sensitivity: 40.0,
+                width_ms: 0.8,
+                floor_db: Some(-55.0)
             }
         );
         let p: Spots =
@@ -965,6 +1082,7 @@ mod tests {
         let spots = Spots::Clicks {
             sensitivity: 50.0,
             width_ms: 1.0,
+            floor_db: None,
         };
         let found = find_spots(&x, 1, R as u32, spots);
         assert_eq!(found.len(), 2, "{found:?}");

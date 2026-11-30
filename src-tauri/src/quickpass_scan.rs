@@ -57,6 +57,7 @@ pub struct Settings {
     pub clip_longest_ms: f64,
     pub click_sensitivity: f64,
     pub click_width_ms: f64,
+    pub click_floor_db: f64,
     pub quiet_db: f64,
     pub min_quiet_sec: f64,
     pub content_db: f64,
@@ -79,6 +80,7 @@ impl Settings {
             clip_longest_ms: f("clipLongestMs"),
             click_sensitivity: f("clickSensitivity"),
             click_width_ms: f("clickWidthMs"),
+            click_floor_db: f("clickFloorDb"),
             quiet_db: f("quietDb"),
             min_quiet_sec: f("minQuietSec"),
             content_db: f("contentDb"),
@@ -95,6 +97,7 @@ impl Settings {
             "scan": self.scan, "maxBurstSec": self.max_burst_sec, "guardSec": self.guard_sec,
             "clipDb": self.clip_db, "clipLongestMs": self.clip_longest_ms,
             "clickSensitivity": self.click_sensitivity, "clickWidthMs": self.click_width_ms,
+            "clickFloorDb": self.click_floor_db,
             "quietDb": self.quiet_db, "minQuietSec": self.min_quiet_sec, "contentDb": self.content_db,
             "minContentSec": self.min_content_sec, "action": self.action, "keepMs": self.keep_ms,
             "ripple": self.ripple, "duckDb": self.duck_db,
@@ -137,6 +140,7 @@ pub fn sanitize_settings(raw: &Value) -> Settings {
         clip_longest_ms: num(&r["clipLongestMs"], 0.1, 10.0, d.clip_longest_ms),
         click_sensitivity: num(&r["clickSensitivity"], 0.0, 100.0, d.click_sensitivity),
         click_width_ms: num(&r["clickWidthMs"], 0.1, 3.0, d.click_width_ms),
+        click_floor_db: num(&r["clickFloorDb"], -60.0, -30.0, d.click_floor_db),
         quiet_db,
         min_quiet_sec: num(&r["minQuietSec"], 0.005, 60.0, d.min_quiet_sec),
         content_db: quiet_db.max(num(&r["contentDb"], -100.0, 0.0, d.content_db)),
@@ -346,7 +350,7 @@ pub fn sound_runs(db: &[f64], window_sec: f64, s: &Settings) -> Runs {
 /// What the core looks for, from the settings.
 pub fn spots_request(s: &Settings) -> Value {
     if s.scan == "clicks" {
-        json!({ "kind": "clicks", "sensitivity": s.click_sensitivity, "widthMs": s.click_width_ms })
+        json!({ "kind": "clicks", "sensitivity": s.click_sensitivity, "widthMs": s.click_width_ms, "floorDb": s.click_floor_db })
     } else {
         json!({ "kind": "clipping", "levelDb": s.clip_db, "longestMs": s.clip_longest_ms })
     }

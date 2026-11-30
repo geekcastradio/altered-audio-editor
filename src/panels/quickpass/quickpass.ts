@@ -89,6 +89,8 @@ export interface QuickPassSettings {
   clickSensitivity: number;
   /** Clicks: the longest click (ms). */
   clickWidthMs: number;
+  /** Clicks: the smallest bump (dB, -60 to -30) that can count as a click. */
+  clickFloorDb: number;
   /** Audio below this level counts as quiet. */
   quietDb: number;
   /** Quiet must last this long (seconds) to be a silence. */
@@ -118,6 +120,7 @@ export const DEFAULTS: QuickPassSettings = {
   clipLongestMs: 3,
   clickSensitivity: 50,
   clickWidthMs: 1,
+  clickFloorDb: -40,
   quietDb: -60,
   minQuietSec: 0.5,
   contentDb: -50,
@@ -383,6 +386,7 @@ export function sanitizeSettings(raw: unknown): QuickPassSettings {
       DEFAULTS.clickSensitivity,
     ),
     clickWidthMs: num(r.clickWidthMs, 0.1, 3, DEFAULTS.clickWidthMs),
+    clickFloorDb: num(r.clickFloorDb, -60, -30, DEFAULTS.clickFloorDb),
     quietDb,
     minQuietSec: num(r.minQuietSec, 0.005, 60, DEFAULTS.minQuietSec),
     contentDb: Math.max(quietDb, num(r.contentDb, -100, 0, DEFAULTS.contentDb)),
@@ -534,13 +538,14 @@ export function soundRuns(
 export function spotsRequest(
   s: QuickPassSettings,
 ):
-  | { kind: "clicks"; sensitivity: number; widthMs: number }
+  | { kind: "clicks"; sensitivity: number; widthMs: number; floorDb: number }
   | { kind: "clipping"; levelDb: number; longestMs: number } {
   return s.scan === "clicks"
     ? {
         kind: "clicks",
         sensitivity: s.clickSensitivity,
         widthMs: s.clickWidthMs,
+        floorDb: s.clickFloorDb,
       }
     : { kind: "clipping", levelDb: s.clipDb, longestMs: s.clipLongestMs };
 }

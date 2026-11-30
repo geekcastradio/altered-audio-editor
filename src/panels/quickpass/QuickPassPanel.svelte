@@ -472,6 +472,7 @@
           <legend>Define a click as</legend>
           <label title="Higher finds fainter clicks. Too high can catch sharp consonants; listen to a few before fixing all.">Sensitivity <input type="number" step="5" min="0" max="100" value={s.clickSensitivity} onchange={(e) => set({ clickSensitivity: field(e) })} /> %</label>
           <label>No longer than <input type="number" step="0.1" min="0.1" max="3" value={s.clickWidthMs} onchange={(e) => set({ clickWidthMs: field(e) })} /> ms</label>
+          <label title="Bumps smaller than this are never called clicks. Lower it for very quiet recordings; raise it if it starts repairing background noise. -40 is the usual; -60 is very faint.">Smallest click <input type="number" step="1" min="-60" max="-30" value={s.clickFloorDb} onchange={(e) => set({ clickFloorDb: field(e) })} /> dB</label>
         </fieldset>
         <p class="hint">Each click is filled from the sound on either side. Repair writes a copy of the clip's audio with the chosen clicks fixed; the original file is never changed, and undo puts the clip back.</p>
       {:else if s.scan === "silence" || s.scan === "audio"}
