@@ -101,6 +101,7 @@ describe("menu model", () => {
       "fx.invert",
       "fx.reverse",
       "help.discord",
+      "help.discord-forum",
       "help.update",
       "help.github",
       "help.discussions",

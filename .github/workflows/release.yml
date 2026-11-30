@@ -126,11 +126,11 @@ jobs:
         continue-on-error: true
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
-        run: npm run tauri build -- --features asio,pure-video
+        run: npm run tauri build -- --features asio,pure-video,pure-he-aac
 
       - name: Build installer (without ASIO)
         if: steps.asio.outcome != 'success'
-        run: npm run tauri build -- --features pure-video
+        run: npm run tauri build -- --features pure-video,pure-he-aac
 
       - name: Package
         shell: pwsh
@@ -166,8 +166,8 @@ jobs:
         run: |
           $tag = "${{ env.TAG }}"
           $out = Join-Path $env:RUNNER_TEMP "release"
-          $more = @("--features", "pure-video")
-          if ("${{ steps.asio.outcome }}" -eq "success") { $more = @("--features", "asio,pure-video") }
+          $more = @("--features", "pure-video,pure-he-aac")
+          if ("${{ steps.asio.outcome }}" -eq "success") { $more = @("--features", "asio,pure-video,pure-he-aac") }
           $env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"
           npm run tauri build -- --bundles msi @more
           if ($LASTEXITCODE -ne 0) { throw "The MSI build failed." }
@@ -239,7 +239,7 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
           NO_STRIP: true
-        run: npm run tauri build -- --bundles appimage,deb --features pure-aac,pure-video
+        run: npm run tauri build -- --bundles appimage,deb --features pure-aac,pure-video,pure-he-aac
 
       - name: Package
         run: |
@@ -288,7 +288,7 @@ jobs:
       - name: Build
         env:
           APPLE_SIGNING_IDENTITY: "-"
-        run: bash scripts/build-mac.sh --features pure-aac,pure-video
+        run: bash scripts/build-mac.sh --features pure-aac,pure-video,pure-he-aac
 
       - name: Package
         run: |
@@ -342,7 +342,7 @@ jobs:
       - name: Build
         env:
           APPLE_SIGNING_IDENTITY: "-"
-        run: bash scripts/build-mac.sh --target x86_64-apple-darwin --features pure-aac,pure-video
+        run: bash scripts/build-mac.sh --target x86_64-apple-darwin --features pure-aac,pure-video,pure-he-aac
 
       - name: Package
         run: |

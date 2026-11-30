@@ -68,6 +68,7 @@ mod tests {
             "https://github.com/geekcastradio/altered-audio-editor/discussions"
         ));
         assert!(is_allowed("https://discord.gg/yAhcfmfevd"));
+        assert!(is_allowed("https://discord.gg/5BaEzDbCrW"));
         assert!(is_allowed(
             "https://huggingface.co/set-soft/audio_separation"
         ));

@@ -56,7 +56,7 @@ Build with `cargo build --features pure-he-aac`. HE-AAC files (an AAC core at ha
 - Checked on the 5 second sample from issue 321: the real rate (48 kHz), the true length, and the share of energy above the core's range matches FFmpeg's decode of the same file (0.0815% against 0.0813%). Not compared sample by sample.
 - Known limit: the decoder delays its output by the SBR filter delay (a few hundred samples, about 10 ms at 48 kHz). The file's edit list is not applied.
 - It is a compile-time switch, not a setting, because a file's rate and length are stored when it is imported; a setting that changed later could make a saved session read a file at the wrong rate.
-- **Patents.** Same position as the `pure-aac` encoder: a software decoder inside the program, with the spectral band replication tool, is different from the operating system's decoder. Get the short legal opinion before turning this on in a public release. Off in release builds for now.
+- **Patents.** Same position as the `pure-aac` encoder: a software decoder inside the program, with the spectral band replication tool, is different from the operating system's decoder. The project lead chose on 2026-11-30 to turn it on in release builds (see docs/decisions.md); the short legal opinion is still worth getting. Off in plain `cargo build`.
 
 ## Video (pictures only)
 
