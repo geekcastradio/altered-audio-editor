@@ -18,6 +18,7 @@
         "minWidth": 1024,
         "minHeight": 640,
         "maximized": true,
+        "visible": false,
         "theme": "Dark"
       }
     ],

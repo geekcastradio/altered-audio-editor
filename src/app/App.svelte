@@ -3040,6 +3040,9 @@
       if (plan.maximized) await w.maximize();
     } catch {
       // Keep the window as the app made it.
+    } finally {
+      // The window starts hidden so the resize and maximize above are never seen. It shows now, restored or not.
+      await getCurrentWindow().show().catch(() => {});
     }
   }
 

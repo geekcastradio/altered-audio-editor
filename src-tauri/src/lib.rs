@@ -210,6 +210,14 @@ pub fn run() {
                 )
                 .with_version(app.package_info().version.to_string()),
             );
+            // The window starts hidden and the interface shows it once it has put the window back where it
+            // was. If the interface never gets that far, this shows it anyway so it cannot stay hidden.
+            if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    let _ = w.show();
+                });
+            }
             // Settings from older versions are moved to the Altered Audio folder first.
             startup::mark("window and core ready");
             if let Ok(dir) = paths::config_dir(&sys) {
