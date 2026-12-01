@@ -374,10 +374,50 @@ fn open_best(path: &Path) -> Result<(Decoder, VideoInfo, bool), String> {
     Decoder::open(path, false).map(|(d, info)| (d, info, false))
 }
 
-fn picture_at(dec: &mut Decoder, seconds: f64, max_width: u32) -> Result<Frame, String> {
-    let q = dec.quarter_turns();
+/// How far past the last picture a request can be and still be reached by
+/// reading forward. A seek goes back to the key frame before the time and
+/// decodes forward from there, which on a file with far-apart key frames costs
+/// seconds per picture. During playback every request is the next picture or
+/// two, so reading on from where the decoder already is costs one decode.
+const STEP_AHEAD_SECONDS: f64 = 1.0;
+
+/// The picture at `seconds`. When the last picture given was a short way
+/// before it, reads forward from there; otherwise (a jump, a step back, the
+/// first picture, the end of the file) seeks.
+fn raw_at<B: Backend>(
+    dec: &mut B,
+    last: Option<f64>,
+    seconds: f64,
+    frame_len: f64,
+) -> Result<RawFrame, String> {
+    if let Some(t0) = last {
+        let half = frame_len / 2.0;
+        if seconds > t0 + half && seconds <= t0 + STEP_AHEAD_SECONDS {
+            let most = (STEP_AHEAD_SECONDS / frame_len.max(0.001)).ceil() as usize + 2;
+            for _ in 0..most {
+                match dec.next_frame()? {
+                    None => break,
+                    Some(f) => {
+                        if f.time + half >= seconds {
+                            return Ok(f);
+                        }
+                    }
+                }
+            }
+        }
+    }
     dec.frame_at(seconds)
-        .map(|f| scale(&rotate(f, q), max_width))
+}
+
+fn picture_at(
+    dec: &mut Decoder,
+    last: Option<f64>,
+    seconds: f64,
+    frame_len: f64,
+    max_width: u32,
+) -> Result<Frame, String> {
+    let q = dec.quarter_turns();
+    raw_at(dec, last, seconds, frame_len).map(|f| scale(&rotate(f, q), max_width))
 }
 
 fn picture_next(dec: &mut Decoder, max_width: u32) -> Result<Option<Frame>, String> {
@@ -412,6 +452,9 @@ impl VideoReader {
                 } else {
                     40.0
                 };
+                let frame_len = budget / 1000.0;
+                // When the last picture given sits in the video, so a request just after it can read on.
+                let mut last_time: Option<f64> = None;
                 let _ = ready_tx.send(Ok(info));
                 while let Ok(cmd) = rx.recv() {
                     let started = Instant::now();
@@ -421,16 +464,18 @@ impl VideoReader {
                             max_width,
                             reply,
                         } => {
-                            let mut r = picture_at(&mut dec, seconds, max_width);
+                            let mut r =
+                                picture_at(&mut dec, last_time, seconds, frame_len, max_width);
                             if r.is_err() && hw {
                                 // The hardware decoder failed: go on with software.
                                 if let Ok((d, _)) = Decoder::open(&owned, false) {
                                     dec = d;
                                     hw = false;
                                     hardware_in.store(false, Ordering::Relaxed);
-                                    r = picture_at(&mut dec, seconds, max_width);
+                                    r = picture_at(&mut dec, None, seconds, frame_len, max_width);
                                 }
                             }
+                            last_time = r.as_ref().ok().map(|f| f.time);
                             let counted = r.is_ok();
                             let _ = reply.send(r);
                             counted
@@ -445,6 +490,10 @@ impl VideoReader {
                                     r = picture_next(&mut dec, max_width);
                                 }
                             }
+                            last_time = match &r {
+                                Ok(Some(f)) => Some(f.time),
+                                _ => None,
+                            };
                             let counted = matches!(r, Ok(Some(_)));
                             let _ = reply.send(r);
                             counted
@@ -689,5 +738,93 @@ mod tests {
         } else {
             assert_eq!(e, UNAVAILABLE);
         }
+    }
+
+    /// A decoder made of numbered pictures, counting seeks and reads.
+    struct Counting {
+        at: usize,
+        len: f64,
+        count: usize,
+        seeks: usize,
+        reads: usize,
+    }
+
+    impl Backend for Counting {
+        fn open(_: &Path, _: bool) -> Result<(Self, VideoInfo), String> {
+            Err("not a real decoder".into())
+        }
+        fn frame_at(&mut self, seconds: f64) -> Result<RawFrame, String> {
+            self.seeks += 1;
+            self.at = ((seconds / self.len).round() as usize).min(self.count - 1);
+            Ok(self.picture(self.at))
+        }
+        fn next_frame(&mut self) -> Result<Option<RawFrame>, String> {
+            self.reads += 1;
+            if self.at + 1 >= self.count {
+                return Ok(None);
+            }
+            self.at += 1;
+            Ok(Some(self.picture(self.at)))
+        }
+    }
+
+    impl Counting {
+        fn new() -> Self {
+            Self {
+                at: 0,
+                len: 0.04,
+                count: 1000,
+                seeks: 0,
+                reads: 0,
+            }
+        }
+        fn picture(&self, n: usize) -> RawFrame {
+            RawFrame {
+                width: 1,
+                height: 1,
+                stride: 4,
+                bgra: vec![0; 4],
+                time: n as f64 * self.len,
+            }
+        }
+    }
+
+    #[test]
+    fn playback_reads_forward_and_only_the_jumps_seek() {
+        let mut d = Counting::new();
+        let len = d.len;
+        // The first picture has nothing before it, so it seeks.
+        let mut last = raw_at(&mut d, None, 10.0, len).unwrap().time;
+        assert_eq!(d.seeks, 1);
+        // Twenty frames of playback: one picture each, no seeks.
+        for i in 1..=20 {
+            let want = 10.0 + i as f64 * len;
+            last = raw_at(&mut d, Some(last), want, len).unwrap().time;
+            assert!((last - want).abs() < 1e-9, "frame {i} at {last}");
+        }
+        assert_eq!(d.seeks, 1);
+        assert_eq!(d.reads, 20);
+        // A request a few frames ahead steps through them without a seek.
+        let want = last + 4.0 * len;
+        let got = raw_at(&mut d, Some(last), want, len).unwrap().time;
+        assert!((got - want).abs() < 1e-9);
+        assert_eq!(d.seeks, 1);
+        // A jump far ahead, and a step back, seek.
+        raw_at(&mut d, Some(got), got + 30.0, len).unwrap();
+        assert_eq!(d.seeks, 2);
+        raw_at(&mut d, Some(got + 30.0), 2.0, len).unwrap();
+        assert_eq!(d.seeks, 3);
+    }
+
+    #[test]
+    fn reading_forward_falls_back_to_a_seek_at_the_end_of_the_file() {
+        let mut d = Counting::new();
+        let len = d.len;
+        let end = (d.count - 1) as f64 * len;
+        d.at = d.count - 1;
+        // Asked for a time just past the last picture: the read finds nothing, the seek returns the last picture.
+        let got = raw_at(&mut d, Some(end), end + 0.5, len).unwrap();
+        assert!((got.time - end).abs() < 1e-9);
+        assert_eq!(d.seeks, 1);
     }
 }
