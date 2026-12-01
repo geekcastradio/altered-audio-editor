@@ -2665,3 +2665,13 @@ Also in 0.71.0:
 - Effect windows use a searchable preset picker (type to narrow, every word must match, arrows and Enter pick) instead of a long drop-down. The chain-level Presets pop-out is unchanged.
 - Help menu: a second Discord link for the editor forum beside the community link. Allowed host already covered it.
 - Dependabot zip alerts (5, `src-tauri/separator/Cargo.lock`): dismissed. The old zip is only reached through the optional `burn-candle` path, which no build compiles in. The real fix is a `burn` and `demucs-core` bump that needs a GPU test with Remove Music.
+
+## 2026-12-01: offline bundled AI allowed before 1.0; AAC patent question closed
+
+AI rule narrowed. The 1.0 scope decision of 2026-11-20 put anything that uses AI after 1.0. The project lead agreed to lift it for AI that stays offline and ships bundled with the app: no network, no download at run time, no account. Anything that makes outside calls is still after 1.0, and so are the features that were listed there (text-based editing, filler word removal, transcription, Podcast Manager sync, Publish Package upload, Music Remover, the social clip extractor). The first candidate is a speech noise reducer with DeepFilterNet3. Before anything is built: check the model weights' licence on the model card (the code licence is not enough), credit it in `ATTRIBUTION.md`, and measure the installer size cost. The Privacy section of CLAUDE.md is unchanged.
+
+AAC patent. The project lead considers the question closed and wants the decoders and encoders already in the program kept as they are, including `pure-he-aac` in release builds. No legal opinion was obtained. This is a recorded decision, not a legal finding.
+
+Still open: the Remove Music model weights are research-only per the Demucs author's answer in issue 327 (the code is MIT). The project lead had not seen that note. Decide before promoting Remove Music as a native tool.
+
+Bugs found in the 0.71.0 hand test, fixed after it: the window flickered at startup because it was created maximized and then un-maximized, resized and maximized again to restore the saved bounds (now starts hidden and shows after the restore); video playback seeked for every picture, which on a file with far-apart key frames cost seconds each (now reads forward when the next picture is wanted). Hardware decoding did not help because the time went to decoding forward from the key frame, not to the decoder type.
