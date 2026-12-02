@@ -96,7 +96,6 @@ export const MENUS: readonly Menu[] = [
       item("file.new-audio", "New Audio File..."),
       item("file.open", "Open..."),
       item("file.convert-sample-type", "Convert Sample Type..."),
-      item("file.remove-music-files", "Remove Music from Files..."),
       sub("Open Recent", [
         ...Array.from({ length: RECENT_SLOTS }, (_, i) =>
           item(`file.recent.${i + 1}`, `Recent ${i + 1}`, {
@@ -396,6 +395,7 @@ export const MENUS: readonly Menu[] = [
       item("clip.split-bands", "Split into Frequency Bands..."),
       item("clip.phase-align", "Phase Align"),
       item("clip.remove-music", "Remove Music..."),
+      item("file.remove-music-files", "Remove Music from Files..."),
       sep,
       item("clip.make-takes", "Make Takes from Selected Clips"),
       item("clip.flatten-takes", "Flatten Takes"),

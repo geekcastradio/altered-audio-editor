@@ -2679,3 +2679,9 @@ Bugs found in the 0.71.0 hand test, fixed after it: the window flickered at star
 ## 2026-12-01: 0.71.1, startup and video fixes
 
 Cut from main after #377 (window starts hidden, shown after the saved size is restored, 5 s fallback) and #378 (video reads forward within 1 s of the last picture, seeks only on jumps). Nothing new was added, because the bug-first hold stands. Release notes in `docs/release-notes-0.71.1.md`.
+
+## 2026-12-02: Remove Music, console window and menu
+
+The project lead ran File > Remove Music from Files on a 78 minute episode and saw a black console window (the separator program) open on top of the editor for the whole run. The separator is now started with the no-window flag on Windows. The progress card also sat at 0% for about four minutes before it moved; that is not fixed here and is logged as its own item.
+
+He also asked for Remove Music to sit with the editing tools, not in File. Remove Music from Files moved from File to the Clip menu, directly under Remove Music, so both are in one place. Clip > Remove Music already works on clips in the multitrack (copy, split, swap in one undoable step, original untouched); the whole-file version is for recordings with no session. No new shortcut, ids unchanged.
