@@ -2675,3 +2675,7 @@ AAC patent. The project lead considers the question closed and wants the decoder
 Still open: the Remove Music model weights are research-only per the Demucs author's answer in issue 327 (the code is MIT). The project lead had not seen that note. Decide before promoting Remove Music as a native tool.
 
 Bugs found in the 0.71.0 hand test, fixed after it: the window flickered at startup because it was created maximized and then un-maximized, resized and maximized again to restore the saved bounds (now starts hidden and shows after the restore); video playback seeked for every picture, which on a file with far-apart key frames cost seconds each (now reads forward when the next picture is wanted). Hardware decoding did not help because the time went to decoding forward from the key frame, not to the decoder type.
+
+## 2026-12-01: 0.71.1, startup and video fixes
+
+Cut from main after #377 (window starts hidden, shown after the saved size is restored, 5 s fallback) and #378 (video reads forward within 1 s of the last picture, seeks only on jumps). Nothing new was added, because the bug-first hold stands. Release notes in `docs/release-notes-0.71.1.md`.
