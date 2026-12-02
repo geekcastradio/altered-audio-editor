@@ -109,6 +109,7 @@ pub mod rpp_import;
 pub mod selection;
 mod ses_import;
 pub mod session;
+pub mod session_backups;
 pub mod session_rules;
 pub mod sesx;
 pub mod settings_clean;
@@ -385,6 +386,8 @@ pub fn run() {
             commands::session::session_forget,
             commands::session::session_save,
             commands::session::session_upgrade_notice,
+            commands::session::session_backups,
+            commands::session::session_restore_backup,
             commands::session::session_open,
             commands::session::session_autosave,
             commands::session::session_clear_autosave,

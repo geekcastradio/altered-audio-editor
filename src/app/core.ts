@@ -467,6 +467,22 @@ export function sessionUpgradeNotice(): Promise<number | null> {
   return invoke<number | null>("session_upgrade_notice");
 }
 
+/** One copy kept beside a session: an ordinary one from a save, the original before an upgrade, or the file a restore replaced. */
+export interface SessionBackup {
+  path: string;
+  kind: "save" | "upgrade" | "restore";
+  version: number | null;
+  /** Local time it was made, "2026-10-19 09:30:00". */
+  when: string;
+  size: number;
+}
+
+/** The open session's backups, newest first. */
+export const sessionBackups = (): Promise<SessionBackup[]> => invoke<SessionBackup[]>("session_backups");
+
+/** Puts a backup in place of the open session's file (keeping that file as a "before restore" copy). Returns the file's path. */
+export const sessionRestoreBackup = (backup: string): Promise<string> => invoke<string>("session_restore_backup", { backup });
+
 export function sessionOpen<T>(path: string): Promise<SessionResult<T>> {
   return invoke<SessionResult<T>>("session_open", { path });
 }
