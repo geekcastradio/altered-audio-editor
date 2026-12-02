@@ -293,7 +293,7 @@ pub fn sanitize_settings(raw: &Value) -> Value {
             "laneSelected": color(c.get("laneSelected")),
             "spectrumLow": color(c.get("spectrumLow")),
             "spectrumHigh": color(c.get("spectrumHigh")),
-            "spectrumScheme": pick(c.get("spectrumScheme"), &["aae", "classic"], ""),
+            "spectrumScheme": pick(c.get("spectrumScheme"), &["aae", "classic", "fire"], ""),
             "phaseLow": color(c.get("phaseLow")),
             "phaseHigh": color(c.get("phaseHigh")),
         },
@@ -377,8 +377,8 @@ mod scheme_tests {
     use serde_json::json;
 
     #[test]
-    fn keeps_the_two_named_spectrogram_schemes() {
-        for scheme in ["aae", "classic"] {
+    fn keeps_the_named_spectrogram_schemes() {
+        for scheme in ["aae", "classic", "fire"] {
             let out = sanitize_settings(&json!({ "colors": { "spectrumScheme": scheme } }));
             assert_eq!(out["colors"]["spectrumScheme"], scheme);
         }

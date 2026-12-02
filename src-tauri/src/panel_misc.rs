@@ -159,9 +159,8 @@ pub fn min_size(id: &str) -> Option<(f64, f64)> {
         // Every side panel can be dragged down to its title strip and across to a narrow one.
         "files" | "voice-chain" | "batch-convert" | "quickpass" | "audio-fx" | "sound-types"
         | "loudness-match" | "history" | "takes" | "drive-manager" | "markers" | "review"
-        | "playlist" | "soundboard" | "libraries" | "metadata" | "properties" | "phase-wheel" => {
-            (SIDE_MIN_W, 36.0)
-        }
+        | "playlist" | "soundboard" | "libraries" | "metadata" | "properties" | "phase-wheel"
+        | "spectrum-controls" => (SIDE_MIN_W, 36.0),
         "video" => (SIDE_MIN_W, 220.0),
         "editor" => (520.0, 260.0),
         "mixer" => (360.0, 220.0),
