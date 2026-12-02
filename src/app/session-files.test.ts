@@ -46,6 +46,7 @@ function setup(opts: { limit?: number; choice?: Choice; pickSave?: string | null
       savedPath = path ?? savedPath;
       return result(doc("Ep"), savedPath);
     },
+    restoreBackup: async (b) => (calls.push(`restore:${b}`), "C:\\Shows\\Ep.altaudio"),
     open: async (path) => (
       calls.push(`open:${path}`),
       result(doc("Opened", [{ id: "m1", path: "C:\\a.wav", relative_path: null, sample_rate: 48000, channels: 2, length: 10 }]), path, ["m1"])
@@ -90,6 +91,30 @@ function setup(opts: { limit?: number; choice?: Choice; pickSave?: string | null
 }
 
 describe("SessionFiles", () => {
+  it("restores a backup over the session file, reads it again and says where the old one went", async () => {
+    const { files, calls, session, stack, notices } = setup();
+    session.set(withContent(doc()), "C:\\Shows\\Ep.altaudio");
+    expect(await files.restoreBackup("C:\\Shows\\Backups\\Ep 2026-10-19 093000.altaudio")).toBe(true);
+    expect(calls).toEqual(["restore:C:\\Shows\\Backups\\Ep 2026-10-19 093000.altaudio", "open:C:\\Shows\\Ep.altaudio"]);
+    expect(session.path).toBe("C:\\Shows\\Ep.altaudio");
+    expect(stack.current.dirty).toBe(false);
+    expect(notices.at(-1)).toMatch(/before-restore copy/);
+  });
+
+  it("does nothing for a session that was never saved", async () => {
+    const { files, calls } = setup();
+    expect(await files.restoreBackup("C:\\x.altaudio")).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("leaves everything alone when unsaved changes are kept", async () => {
+    const { files, calls, session, makeDirty } = setup({ choice: "cancel" });
+    session.set(withContent(doc()), "C:\\Shows\\Ep.altaudio");
+    await makeDirty();
+    expect(await files.restoreBackup("C:\\x.altaudio")).toBe(false);
+    expect(calls.some((c) => c.startsWith("restore:"))).toBe(false);
+  });
+
   it("imports a .sesx session as unsaved work and says what came across", async () => {
     const { files, calls, stack, notices, session } = setup();
     expect(await files.importSesx()).toBe(true);

@@ -45,6 +45,8 @@ export interface SessionFileBackend {
   importAup?(path: string): Promise<SessionResult<SessionDoc> & { report: AupReport }>;
   pickOtio?(): Promise<string | null>;
   importOtio?(path: string): Promise<SessionResult<SessionDoc> & { report: OtioReport }>;
+  /** Puts a backup in place of the session's file on disk and returns that file's path. */
+  restoreBackup?(backup: string): Promise<string>;
   /** Sets a copy of the session in front aside, so another can take its place. Without these, one session at a time. */
   park?(): Promise<void>;
   /** Brings a set-aside session to the front. */
@@ -298,6 +300,21 @@ export class SessionFiles {
     }
     await this.replace(r, "Open", false);
     this.addRecent(r.path ?? target);
+    return true;
+  }
+
+  /**
+   * File > Restore From Backup: puts a backup in place of the session's file and reads it again.
+   * Unsaved changes are asked about first, since they go. The file being replaced is kept by the core.
+   */
+  async restoreBackup(backup: string): Promise<boolean> {
+    const path = this.d.session.path;
+    if (!path || !this.d.backend.restoreBackup) return false;
+    if (this.unsaved && !(await this.confirmDiscard())) return false;
+    const file = await this.d.backend.restoreBackup(backup);
+    const r = await this.d.backend.open(file);
+    await this.replace(r, "Restore From Backup", false);
+    this.d.notice("Restored the backup. The file it replaced is in the Backups folder as a before-restore copy.");
     return true;
   }
 

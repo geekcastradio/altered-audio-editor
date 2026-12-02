@@ -121,6 +121,7 @@ export const MENUS: readonly Menu[] = [
       item("file.save-selection-as", "Save Selection As..."),
       item("file.save-template", "Save as Session Template..."),
       item("file.save-all", "Save All"),
+      item("file.restore-backup", "Restore From Backup..."),
       sep,
       item("file.close", "Close"),
       item("files.next-open", "Next Session or File"),

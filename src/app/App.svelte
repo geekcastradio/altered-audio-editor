@@ -192,6 +192,9 @@
     waveChannelEdit,
     waveZeroCrossings,
     sessionOpen,
+    sessionBackups,
+    sessionRestoreBackup,
+    type SessionBackup,
     sessionPickOpen,
     filePickOpen,
     chainPickOpen,
@@ -331,6 +334,7 @@
   import SyncTracksDialog from "./SyncTracksDialog.svelte";
   import ReduceBleedDialog from "./ReduceBleedDialog.svelte";
   import RemoveMusicDialog from "./RemoveMusicDialog.svelte";
+  import RestoreBackupDialog from "./RestoreBackupDialog.svelte";
   import { MODEL_PAGE, filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, stageTitle, type FileFormat, type Keep, type SplitFile } from "./music-remover";
   import { insertNotice, mixName } from "./insert-session";
   import { bleedSummary, bleedWork, MIN_REMOVED_DB, replaceOps, type CleanedFile } from "./bleed";
@@ -2158,6 +2162,8 @@
   let syncOpen = $state(false);
   let bleedOpen = $state(false);
   let removeMusicOpen = $state<RemoverStatus | null>(null);
+  /** File > Restore From Backup: the open session's copies while the dialog is up. */
+  let restoreOpen = $state<SessionBackup[] | null>(null);
   /** The recordings picked for Remove Music from Files; null when the dialog is for selected clips. */
   let removerFiles = $state<string[] | null>(null);
 
@@ -2778,6 +2784,7 @@
         return saved;
       },
       open: (path) => sessionOpen<SessionDoc>(path),
+      restoreBackup: (b) => sessionRestoreBackup(b),
       autosave: (media) => sessionAutosave(media),
       clearAutosave: () => sessionClearAutosave(),
       recoverable: () => sessionRecoverable(),
@@ -7295,6 +7302,16 @@
         reason: () => "Select a clip first.",
       }),
       actions.register({
+        id: "file.restore-backup",
+        run: async () => {
+          const list = await sessionBackups();
+          if (list.length === 0) showNotice("This session has no backups yet. A copy is made each time you save over an existing file, when backups are on in Edit > Settings.");
+          else restoreOpen = list;
+        },
+        enabled: () => !!session.path,
+        reason: () => "Save the session first. Its backups are kept beside its file.",
+      }),
+      actions.register({
         id: "file.collect-media",
         run: async () => {
           const file = session.path;
@@ -7958,6 +7975,18 @@
       removeMusicOpen = null;
       removerFiles = null;
     }}
+  />
+{/if}
+
+{#if restoreOpen}
+  <RestoreBackupDialog
+    name={files.name}
+    backups={restoreOpen}
+    unsaved={files.unsaved}
+    onRestore={async (b) => {
+      if (await files.restoreBackup(b.path)) restoreOpen = null;
+    }}
+    onClose={() => (restoreOpen = null)}
   />
 {/if}
 

@@ -167,6 +167,7 @@ describe("menu model", () => {
       "file.save",
       "file.save-as",
       "file.save-all",
+      "file.restore-backup",
       "file.close",
       "files.next-open",
       "files.prev-open",

@@ -414,6 +414,39 @@ pub fn session_upgrade_notice(open: State<'_, OpenSession>) -> Result<Option<u32
     Ok(path.and_then(|p| file::older_than_current(&p)))
 }
 
+/// The copies kept beside the open session's file, newest first. Empty when the session has
+/// never been saved.
+#[tauri::command]
+pub fn session_backups(
+    open: State<'_, OpenSession>,
+) -> Result<Vec<crate::session_backups::BackupEntry>, String> {
+    let path = open.0.lock().map_err(|e| e.to_string())?.path.clone();
+    Ok(path
+        .map(|p| crate::session_backups::list(&p))
+        .unwrap_or_default())
+}
+
+/// Puts one of the open session's backups in place of its file on disk, keeping the file it
+/// replaces as a "before restore" copy. The interface then opens the file again.
+#[tauri::command]
+pub async fn session_restore_backup(
+    open: State<'_, OpenSession>,
+    backup: PathBuf,
+) -> Result<PathBuf, String> {
+    let target = open
+        .0
+        .lock()
+        .map_err(|e| e.to_string())?
+        .path
+        .clone()
+        .ok_or("Save the session first; it has no file to restore.")?;
+    let t = target.clone();
+    spawn_blocking(move || crate::session_backups::restore(&t, &backup, chrono::Local::now()))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(target)
+}
+
 /// Copies the session file at `target` (if there is one) into a Backups
 /// folder beside it, named with the time, and keeps only the newest `keep`.
 ///
