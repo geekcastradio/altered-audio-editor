@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { ClipDoc } from "../stores/session";
-import { filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, type SplitFile } from "./music-remover";
+import { FILE_FORMATS, filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, stageTitle, type SplitFile } from "./music-remover";
 
 const clip = (id: string, extra: Partial<ClipDoc> = {}): ClipDoc =>
   ({ id, name: id, media_id: "m0", start: 0, source_in: 10, source_out: 100, locked: false, ...extra }) as unknown as ClipDoc;
@@ -80,5 +80,23 @@ describe("filesSummary", () => {
   it("handles an empty result", () => {
     expect(filesSummary({ done: [], failed: [], stopped: true }, "voice", "/o")).toBe("Stopped. Nothing was made.");
     expect(filesSummary({ done: [], failed: [], stopped: false }, "voice", "/o")).toBe("Nothing was split.");
+  });
+});
+
+describe("output format and stages", () => {
+  it("names the format in the summary and defaults to WAV", () => {
+    expect(filesSummary({ done: ["a.flac"], failed: [], stopped: false }, "voice", "/o", "flac")).toContain("The new FLAC files are in /o.");
+    expect(filesSummary({ done: ["a.wav"], failed: [], stopped: false }, "voice", "/o")).toContain("The new WAV files are in /o.");
+  });
+
+  it("offers WAV, FLAC, MP3 and M4A", () => {
+    expect(FILE_FORMATS.map((f) => f.id)).toEqual(["wav", "flac", "mp3", "m4a"]);
+  });
+
+  it("says what a step without a percentage is doing", () => {
+    expect(stageTitle("preparing", 0, 1)).toMatch(/^Reading recording for the separator/);
+    expect(stageTitle("preparing", 1, 3)).toMatch(/^Reading recording 2 of 3/);
+    expect(stageTitle("saving", 2, 3)).toBe("Saving recording 3 of 3 in its new format");
+    expect(stageTitle("other", null, 1)).toBe("Splitting a recording into voice and music");
   });
 });

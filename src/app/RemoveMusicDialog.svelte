@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
   import Dialog from "./Dialog.svelte";
-  import { MODEL_PAGE, type Keep } from "./music-remover";
+  import { FILE_FORMATS, MODEL_PAGE, type FileFormat, type Keep } from "./music-remover";
   import type { RemoverStatus } from "./core";
 
   interface Props {
@@ -21,13 +21,14 @@
     status: RemoverStatus;
     onPickModel: () => Promise<string | null>;
     onOpenPage: () => void;
-    onRun: (keep: Keep) => Promise<string>;
+    onRun: (keep: Keep, format: FileFormat) => Promise<string>;
     onClose: () => void;
   }
 
   const { clips, files = null, onPickFiles, status, onPickModel, onOpenPage, onRun, onClose }: Props = $props();
 
   let keep = $state<Keep>("voice");
+  let format = $state<FileFormat>("flac");
   let busy = $state(false);
   let message = $state("");
 
@@ -41,7 +42,7 @@
     busy = true;
     message = "";
     try {
-      message = await onRun(keep);
+      message = await onRun(keep, format);
     } finally {
       busy = false;
     }
@@ -50,7 +51,7 @@
 
 <Dialog title={files ? "Remove Music from Files" : "Remove Music"} width={560} labelWidth={150} canClose={!busy} {onClose}>
   {#if files}
-    <p class="note">Splits whole recordings into voice and music, one after another, and saves the part you pick as a new WAV file in a folder you choose. It runs on this computer's graphics card, so nothing is sent anywhere. Your original files are not changed. A long episode takes a while, so try one short file first. The Cancel button on the progress card stops the whole list.</p>
+    <p class="note">Splits whole recordings into voice and music, one after another, and saves the part you pick as a new file in a folder you choose. A long episode is read into a very large temporary file first, which is the slow first step; FLAC output keeps the result about half the size of a WAV. It runs on this computer's graphics card, so nothing is sent anywhere. Your original files are not changed. A long episode takes a while, so try one short file first. The Cancel button on the progress card stops the whole list.</p>
   {:else}
     <p class="note">Splits the selected {clips === 1 ? "clip" : "clips"} into voice and music, then keeps the part you pick. It runs on this computer's graphics card, so nothing is sent anywhere. Each clip is split into a copy; your original files are not changed, and one undo puts them back. Long recordings take a few minutes. Try a short clip first.</p>
   {/if}
@@ -74,6 +75,14 @@
       </select>
     </label>
     {#if files}
+      <label class="row">
+        <span>Save as</span>
+        <select bind:value={format} disabled={busy}>
+          {#each FILE_FORMATS as f (f.id)}
+            <option value={f.id}>{f.label}</option>
+          {/each}
+        </select>
+      </label>
       <div class="row buttons">
         <span class="note grow">{files.length === 0 ? "No recordings chosen yet." : `${files.length} ${files.length === 1 ? "recording" : "recordings"} chosen.`}</span>
         <button type="button" onclick={() => onPickFiles?.()} disabled={busy}>Choose Recordings...</button>

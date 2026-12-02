@@ -14,6 +14,24 @@ import type { ClipDoc, Op } from "../stores/session";
 /** Which part of the recording to keep. */
 export type Keep = "voice" | "music";
 
+/** What the new files are saved as. FLAC is lossless at about half the size of a WAV. */
+export type FileFormat = "wav" | "flac" | "mp3" | "m4a";
+
+export const FILE_FORMATS: readonly { id: FileFormat; label: string }[] = [
+  { id: "wav", label: "WAV (largest, no loss)" },
+  { id: "flac", label: "FLAC (about half the size, no loss)" },
+  { id: "mp3", label: "MP3 (smallest, a little loss)" },
+  { id: "m4a", label: "M4A, AAC (small, a little loss)" },
+];
+
+/** The title the progress card shows for a step that has no percentage. */
+export function stageTitle(stage: string, file: number | null, total: number): string {
+  const of = total > 1 && file !== null ? ` ${file + 1} of ${total}` : "";
+  if (stage === "preparing") return `Reading recording${of} for the separator (a long episode takes a few minutes)`;
+  if (stage === "saving") return `Saving recording${of} in its new format`;
+  return "Splitting a recording into voice and music";
+}
+
 /** The page where the model file is downloaded by hand. The app never downloads it. */
 export const MODEL_PAGE = "https://huggingface.co/set-soft/audio_separation/tree/main/Demucs";
 
@@ -80,10 +98,10 @@ export function overallProgress(finished: number, total: number, running: number
 }
 
 /** The notice after Remove Music from Files. */
-export function filesSummary(r: RemoverFiles, keep: Keep, folder: string): string {
+export function filesSummary(r: RemoverFiles, keep: Keep, folder: string, format: FileFormat = "wav"): string {
   const what = keep === "voice" ? "the voice kept and the music taken out" : "the music kept and the voice taken out";
   const lines: string[] = [];
-  if (r.done.length > 0) lines.push(`Split ${r.done.length} ${r.done.length === 1 ? "recording" : "recordings"}, with ${what}. The new WAV files are in ${folder}. Your originals were not changed. Listen all the way through before you use them.`);
+  if (r.done.length > 0) lines.push(`Split ${r.done.length} ${r.done.length === 1 ? "recording" : "recordings"}, with ${what}. The new ${format.toUpperCase()} files are in ${folder}. Your originals were not changed. Listen all the way through before you use them.`);
   if (r.stopped) lines.push(r.done.length > 0 ? "You stopped the list, so the rest were not split." : "Stopped. Nothing was made.");
   for (const f of r.failed) lines.push(`${f.name}: ${f.reason}`);
   if (lines.length === 0) return "Nothing was split.";

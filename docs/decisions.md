@@ -2686,6 +2686,15 @@ The project lead ran File > Remove Music from Files on a 78 minute episode and s
 
 He also asked for Remove Music to sit with the editing tools, not in File. Remove Music from Files moved from File to the Clip menu, directly under Remove Music, so both are in one place. Clip > Remove Music already works on clips in the multitrack (copy, split, swap in one undoable step, original untouched); the whole-file version is for recordings with no session. No new shortcut, ids unchanged.
 
+## 2026-12-02: Remove Music from Files, output format and a Preparing step
+
+Running File > Remove Music from Files on a 78 minute MP3 sat at 0% for about four minutes, then ran fast. The slow part was not the model: the recording is first read and copied to a 32-bit float WAV for the separator (about 1.6 GB for that episode), and the progress card said nothing about it. Two changes:
+
+- **A step with its own label.** The core now sends a `stage` with the progress events: `preparing` while the recording is read and copied, `saving` while the result is written in its format. The progress card shows what is running, with the file number in a list. The copy itself still has no percentage.
+- **Output format.** The dialog has a Save as choice: WAV, FLAC, MP3 or M4A. FLAC is the default for the files version (lossless, roughly half the size). MP3 and M4A are lossy and re-compress audio that was already compressed; the dialog says so. The new file is written by the existing converter (`convert_file`) with that format's default settings (MP3 192 kbps constant bit rate), and the temporary WAV is deleted. M4A uses the system AAC encoder, so it fails with the converter's message on systems without it. The Clip > Remove Music version is unchanged: it keeps WAV files beside the session, because the clips point at them.
+
+Not changed: the temporary input copy is still a 32-bit float WAV of the whole file. Streaming it in pieces would cut the wait and the disk use, but it changes how the separator is fed and needs its own work and testing. Not tried on a real long file yet: needs the project lead on Windows.
+
 ## 2026-12-02: Waveform editor, steps in the outline at medium zoom
 
 The project lead saw blocky "digital" steps in the Waveform editor's outline around the halfway point of zooming in. The cause: between about 64 source frames per pixel (where exact samples stop) and one block of the finest level (256 on a long file), each pixel read the one block under it, so several neighbouring columns showed identical values. `smoothPeakRange` blends the two blocks around a column's centre when the column is narrower than a block, so the outline changes with every column. Columns as wide as a block or wider read the blocks exactly as before. Only the Waveform editor uses it so far; the Multitrack lanes read blocks the old way. Not yet seen on screen: needs the project lead on Windows, on the same 78 minute file.

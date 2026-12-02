@@ -20,6 +20,8 @@ use tauri_plugin_dialog::DialogExt;
 use super::session::OpenSession;
 use crate::app_core::AppCore;
 use crate::codecs::probe;
+use crate::export::convert::convert_file;
+use crate::export::encode::{FormatKind, OutputFormat};
 use crate::export::{mixdown, region};
 use crate::music_remover::{check_model_file, parse_line, separator_path, Line, MODEL_FILE};
 use crate::session::model::Id;
@@ -45,6 +47,10 @@ struct RemoverProgress {
     status: Option<String>,
     /// Which file of a list is being split (counting from 0); none for a single clip.
     file: Option<usize>,
+    /// A step that has no percentage of its own: `preparing` (the recording is being read and
+    /// copied for the separator, which takes minutes on a long file) or `saving` (the result is
+    /// being written in the chosen format).
+    stage: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -156,6 +162,7 @@ fn run_separator(
                         progress: Some(p),
                         file,
                         status: None,
+                        stage: None,
                     },
                 );
             }
@@ -166,6 +173,7 @@ fn run_separator(
                         progress: None,
                         file,
                         status: Some(s),
+                        stage: None,
                     },
                 );
             }
@@ -318,9 +326,23 @@ pub async fn music_remover_pick_files(app: AppHandle) -> Result<Vec<PathBuf>, St
     .map_err(|e| e.to_string())
 }
 
+/// Tells the interface which step with no percentage is running.
+fn emit_stage(app: &AppHandle, file: Option<usize>, stage: &str) {
+    let _ = app.emit(
+        "music-remover-progress",
+        RemoverProgress {
+            progress: None,
+            file,
+            status: None,
+            stage: Some(stage.to_string()),
+        },
+    );
+}
+
 /// Splits whole audio files, one after another, and saves the part to keep (`voice` or `music`) as
-/// a new WAV in `folder`, named after the file. The originals are never changed. A file that fails
-/// is reported and the rest carry on; Cancel ends the list.
+/// a new file in `folder`, named after the file, in `format` (`wav`, `flac`, `mp3` or `m4a`; WAV
+/// when none is given). The originals are never changed. A file that fails is reported and the
+/// rest carry on; Cancel ends the list.
 #[tauri::command]
 pub async fn music_remover_files(
     app: AppHandle,
@@ -329,7 +351,14 @@ pub async fn music_remover_files(
     paths: Vec<PathBuf>,
     folder: PathBuf,
     keep: String,
+    format: Option<String>,
 ) -> Result<RemoverFiles, String> {
+    let kind = match format.as_deref() {
+        None | Some("") => FormatKind::Wav,
+        Some(f) => FormatKind::from_extension(f)
+            .filter(|k| *k != FormatKind::Aac)
+            .ok_or("Choose WAV, FLAC, MP3 or M4A for the new files.")?,
+    };
     let model = models_dir(&core)?.join(MODEL_FILE);
     let slot = job.0.clone();
     let cancelled = job.1.clone();
@@ -369,6 +398,7 @@ pub async fn music_remover_files(
                     .map_err(|e| format!("Could not make a work folder: {e}"))?;
                 let info = probe(path).map_err(|e| e.to_string())?;
                 let input = work.join("input.wav");
+                emit_stage(&app, Some(n), "preparing");
                 region::copy_region(path, 0, info.length, &input).map_err(|e| e.to_string())?;
                 let (voice, music) = run_separator(&app, &slot, &separator, &model, &input, Some(n))?;
                 let src = if keep == "voice" { voice } else { music };
@@ -377,10 +407,22 @@ pub async fn music_remover_files(
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_else(|| "Recording".to_string());
                 let label = if keep == "voice" { "Voice Only" } else { "Music Only" };
-                let dest = mixdown::unique_path(&folder, &format!("{stem} {label}"), "wav");
-                if std::fs::rename(&src, &dest).is_err() {
-                    std::fs::copy(&src, &dest)
-                        .map_err(|e| format!("Could not save {}: {e}", dest.display()))?;
+                let dest =
+                    mixdown::unique_path(&folder, &format!("{stem} {label}"), kind.extension());
+                if kind == FormatKind::Wav {
+                    if std::fs::rename(&src, &dest).is_err() {
+                        std::fs::copy(&src, &dest)
+                            .map_err(|e| format!("Could not save {}: {e}", dest.display()))?;
+                    }
+                } else {
+                    emit_stage(&app, Some(n), "saving");
+                    let fmt = OutputFormat {
+                        kind,
+                        ..OutputFormat::default()
+                    };
+                    convert_file(&src, &dest, &fmt, false, &cancelled, |_, _| {}).map_err(
+                        |e| format!("Could not save {} as {}: {e}", name, kind.extension()),
+                    )?;
                 }
                 Ok(dest)
             })();
