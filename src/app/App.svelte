@@ -330,7 +330,7 @@
   import SyncTracksDialog from "./SyncTracksDialog.svelte";
   import ReduceBleedDialog from "./ReduceBleedDialog.svelte";
   import RemoveMusicDialog from "./RemoveMusicDialog.svelte";
-  import { MODEL_PAGE, filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, type Keep, type SplitFile } from "./music-remover";
+  import { MODEL_PAGE, filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, stageTitle, type FileFormat, type Keep, type SplitFile } from "./music-remover";
   import { insertNotice, mixName } from "./insert-session";
   import { bleedSummary, bleedWork, MIN_REMOVED_DB, replaceOps, type CleanedFile } from "./bleed";
   import { isolatedClips, removeIsolated } from "../panels/quickpass/isolated-clips";
@@ -2192,18 +2192,22 @@
    * Splits each chosen recording into voice and music and saves the part to keep as a new WAV in a
    * folder you pick. The originals are never changed. Returns the notice for the dialog.
    */
-  async function removeMusicFromFiles(keep: Keep): Promise<string> {
+  async function removeMusicFromFiles(keep: Keep, format: FileFormat = "wav"): Promise<string> {
     const paths = removerFiles ?? [];
     if (paths.length === 0 || exporting) return paths.length === 0 ? "Choose the recordings first." : "Nothing to do right now.";
     const folder = await exportPickFolder(null, "Choose where the new files go");
     if (!folder) return "Cancelled. Nothing was made.";
-    exporting = { title: paths.length === 1 ? "Splitting a recording into voice and music" : `Splitting ${paths.length} recordings into voice and music`, progress: 0 };
+    const title = paths.length === 1 ? "Splitting a recording into voice and music" : `Splitting ${paths.length} recordings into voice and music`;
+    exporting = { title, progress: 0 };
     const stop = await onMusicRemoverProgress((p) => {
-      if (p.progress !== null && p.file !== null && exporting) exporting = { ...exporting, progress: overallProgress(p.file, paths.length, p.progress) };
+      if (!exporting) return;
+      // Reading the recording and saving the result have no percentage; say which one is running.
+      if (p.stage) exporting = { title: stageTitle(p.stage, p.file, paths.length), progress: 0 };
+      else if (p.progress !== null && p.file !== null) exporting = { title, progress: overallProgress(p.file, paths.length, p.progress) };
     });
     try {
-      const r = await musicRemoverFiles(paths, folder, keep);
-      return filesSummary(r, keep, folder);
+      const r = await musicRemoverFiles(paths, folder, keep, format);
+      return filesSummary(r, keep, folder, format);
     } catch (e) {
       return e instanceof Error ? e.message : String(e);
     } finally {

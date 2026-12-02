@@ -2685,3 +2685,12 @@ Cut from main after #377 (window starts hidden, shown after the saved size is re
 The project lead ran File > Remove Music from Files on a 78 minute episode and saw a black console window (the separator program) open on top of the editor for the whole run. The separator is now started with the no-window flag on Windows. The progress card also sat at 0% for about four minutes before it moved; that is not fixed here and is logged as its own item.
 
 He also asked for Remove Music to sit with the editing tools, not in File. Remove Music from Files moved from File to the Clip menu, directly under Remove Music, so both are in one place. Clip > Remove Music already works on clips in the multitrack (copy, split, swap in one undoable step, original untouched); the whole-file version is for recordings with no session. No new shortcut, ids unchanged.
+
+## 2026-12-02: Remove Music from Files, output format and a Preparing step
+
+Running File > Remove Music from Files on a 78 minute MP3 sat at 0% for about four minutes, then ran fast. The slow part was not the model: the recording is first read and copied to a 32-bit float WAV for the separator (about 1.6 GB for that episode), and the progress card said nothing about it. Two changes:
+
+- **A step with its own label.** The core now sends a `stage` with the progress events: `preparing` while the recording is read and copied, `saving` while the result is written in its format. The progress card shows what is running, with the file number in a list. The copy itself still has no percentage.
+- **Output format.** The dialog has a Save as choice: WAV, FLAC, MP3 or M4A. FLAC is the default for the files version (lossless, roughly half the size). MP3 and M4A are lossy and re-compress audio that was already compressed; the dialog says so. The new file is written by the existing converter (`convert_file`) with that format's default settings (MP3 192 kbps constant bit rate), and the temporary WAV is deleted. M4A uses the system AAC encoder, so it fails with the converter's message on systems without it. The Clip > Remove Music version is unchanged: it keeps WAV files beside the session, because the clips point at them.
+
+Not changed: the temporary input copy is still a 32-bit float WAV of the whole file. Streaming it in pieces would cut the wait and the disk use, but it changes how the separator is fed and needs its own work and testing. Not tried on a real long file yet: needs the project lead on Windows.
