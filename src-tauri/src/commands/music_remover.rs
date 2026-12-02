@@ -121,8 +121,8 @@ fn run_separator(
     file: Option<usize>,
 ) -> Result<(PathBuf, PathBuf), String> {
     let out = input.with_file_name("out");
-    let mut child = Command::new(separator)
-        .arg("--model")
+    let mut cmd = Command::new(separator);
+    cmd.arg("--model")
         .arg(model)
         .arg("--input")
         .arg(input)
@@ -130,7 +130,16 @@ fn run_separator(
         .arg(&out)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .stdin(Stdio::null())
+        .stdin(Stdio::null());
+    // The separator is a console program. Without this flag Windows opens a black console window
+    // on top of the editor for the whole run.
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("Could not start the separator: {e}"))?;
     let stdout = child.stdout.take().ok_or("The separator gave no output.")?;
