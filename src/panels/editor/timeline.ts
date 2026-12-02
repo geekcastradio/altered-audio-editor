@@ -376,6 +376,40 @@ export function peakRange(
 }
 
 /**
+ * Like `peakRange`, but for a column narrower than one block of `level`. Reading the one block
+ * under such a column gives the same values for several neighbouring columns, which draws as
+ * steps. This blends the two blocks around the column's centre instead, so the outline changes
+ * a little with every column. Columns as wide as a block or wider read the blocks as before.
+ */
+export function smoothPeakRange(
+  level: PeakLevel,
+  channels: number,
+  ch: number,
+  from: number,
+  to: number,
+): [number, number] {
+  const width = Math.max(1, to - from);
+  if (level.block <= width) return peakRange(level, channels, ch, from, to);
+  const stride = channels * 2;
+  const blocks = level.data.length / stride;
+  if (blocks === 0 || Math.floor(from / level.block) >= blocks) return [0, 0];
+  // Position in units of blocks, where 0 is the centre of the first block.
+  const pos = (from + width / 2) / level.block - 0.5;
+  const b0 = Math.floor(pos);
+  const t = pos - b0;
+  const pick = (b: number): [number, number] => {
+    const i = Math.min(blocks - 1, Math.max(0, b)) * stride + ch * 2;
+    return [level.data[i]!, level.data[i + 1]!];
+  };
+  const [aMin, aMax] = pick(b0);
+  const [bMin, bMax] = pick(b0 + 1);
+  const lo = aMin * (1 - t) + bMin * t;
+  const hi = aMax * (1 - t) + bMax * t;
+  if (lo > hi) return [0, 0];
+  return [lo / 32767, hi / 32767];
+}
+
+/**
  * Overview strip: the whole session squeezed into `stripW` pixels, with
  * a window showing what the lanes show. `total` is the span the strip
  * covers in session samples.

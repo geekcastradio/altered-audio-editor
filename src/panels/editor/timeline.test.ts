@@ -14,6 +14,7 @@ import {
   formatTime,
   overviewWindow,
   peakRange,
+  smoothPeakRange,
   pickLevel,
   exactSampleLimit,
   maxSppFor,
@@ -94,6 +95,32 @@ describe("peaks", () => {
     expect(lo).toBeCloseTo(-300 / 32767);
     expect(hi).toBeCloseTo(400 / 32767);
     expect(peakRange(fine, 1, 0, 10_000, 20_000)).toEqual([0, 0]);
+  });
+});
+
+describe("smoothPeakRange", () => {
+  // Four blocks of 256 frames, one channel: max 1000, 2000, 3000, 4000 and the negative as min.
+  const wide = { block: 256, data: Int16Array.from([-1000, 1000, -2000, 2000, -3000, 3000, -4000, 4000]) };
+
+  it("changes with every column that is narrower than a block, with no repeated steps", () => {
+    const his: number[] = [];
+    for (let from = 0; from < 1024; from += 64) his.push(smoothPeakRange(wide, 1, 0, from, from + 64)[1] * 32767);
+    for (let i = 1; i < his.length; i++) expect(his[i]!).toBeGreaterThanOrEqual(his[i - 1]! - 1e-6);
+    // Away from the edges, no two neighbouring columns are the same.
+    for (let i = 2; i < his.length - 2; i++) expect(his[i]!).toBeGreaterThan(his[i - 1]! + 1);
+    // The plain reading would give four steps of four equal columns.
+    const plain = new Set<number>();
+    for (let from = 0; from < 1024; from += 64) plain.add(peakRange(wide, 1, 0, from, from + 64)[1]);
+    expect(plain.size).toBe(4);
+  });
+
+  it("reads blocks as before when a column covers a whole block or more", () => {
+    expect(smoothPeakRange(wide, 1, 0, 0, 512)).toEqual(peakRange(wide, 1, 0, 0, 512));
+  });
+
+  it("stays inside the file", () => {
+    expect(smoothPeakRange(wide, 1, 0, 100_000, 100_064)).toEqual([0, 0]);
+    expect(smoothPeakRange({ block: 256, data: new Int16Array(0) }, 1, 0, 0, 64)).toEqual([0, 0]);
   });
 });
 
