@@ -417,6 +417,7 @@ describe("menu model", () => {
       "clip.make-takes",
       "clip.flatten-takes",
       "fx.spectrum.play",
+      "fx.spectrum.apply-chain",
       "fx.capture-noise-print",
       "fx.add.echo",
       "fx.quickpass",

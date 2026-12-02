@@ -382,6 +382,73 @@ pub async fn wave_spectral_edit(
     .map_err(|e| e.to_string())?
 }
 
+/// Runs the Voice Chain over the stretch the mask covers and keeps the result only inside the
+/// mask: each time and frequency cell moves from the original toward the processed sound by its
+/// weight, so the rest of the file is left as it was. Returns a rendered stretch for the interface
+/// to swap in, like `wave_spectral_edit`. `channels` switches off a side of a stereo file.
+#[tauri::command]
+pub async fn wave_spectral_chain(
+    app: State<'_, AppCore>,
+    wave: State<'_, OpenWave>,
+    mask: Mask,
+    chain: crate::session::model::EffectChain,
+    channels: Option<Vec<bool>>,
+) -> Result<SpectralResult, String> {
+    let session = snapshot(&wave)?;
+    let (m0, m1) = mask.span();
+    if m1 <= m0 || mask.data.iter().all(|v| *v == 0) {
+        return Err("Select an area of the spectrum first.".into());
+    }
+    let start = m0.max(0.0) as u64;
+    let end = m1.max(0.0).ceil() as u64;
+    let dir = app.cache_root()?.join("spectral");
+    spawn_blocking(move || -> Result<SpectralResult, String> {
+        let rate = session.sample_rate;
+        let total = mixdown::session_end(&session);
+        let n = FFT_SIZE as u64;
+        let a = start.saturating_sub(n);
+        let b = (end + n).min(total.max(end));
+        let from = a as i64 - n as i64;
+        let to = b as i64 + n as i64;
+        // Audio before the stretch warms the chain up, the way Apply does.
+        let warm = (f64::from(rate) * super::wave_fx::WARM_SECONDS) as usize;
+        let (audio, ch) = render_n(&session, from - warm as i64, to);
+        let have = audio.len() / ch;
+        if have <= warm {
+            return Err("Nothing to process there.".into());
+        }
+        let frames = have - warm;
+        let processed =
+            super::wave_fx::chain_over_range(&chain, &audio, ch, rate, warm, frames)?
+                .ok_or("The Voice Chain is empty or bypassed, so there is nothing to apply.")?;
+        let original = &audio[warm * ch..];
+        let (use_l, use_r) = sides(channels.as_deref());
+        let mut out = original.to_vec();
+        for c in 0..ch {
+            if ch == 2 && ((c == 0 && !use_l) || (c == 1 && !use_r)) {
+                continue;
+            }
+            let o: Vec<f32> = original.iter().skip(c).step_by(ch).copied().collect();
+            let p: Vec<f32> = processed.iter().skip(c).step_by(ch).copied().collect();
+            let len = o.len().min(p.len());
+            let done = spectral::apply_inside(&o[..len], &p[..len], rate, from as f64, &mask);
+            for (i, v) in done.into_iter().enumerate() {
+                out[i * ch + c] = v;
+            }
+        }
+        let skip = (a as i64 - from) as usize;
+        let keep = (b - a) as usize;
+        let media = write_n(&dir, "spectral-fx", &out, ch, skip, keep, rate)?;
+        Ok(SpectralResult {
+            media,
+            start: a,
+            end: a + keep as u64,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The longest stretch Play Selected Area will build, in seconds.
 const MAX_PLAY_SECONDS: f64 = 300.0;
 

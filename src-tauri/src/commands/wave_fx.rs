@@ -23,7 +23,7 @@ use crate::session::model::EffectChain;
 
 /// Audio before the range the chain hears first, so filters and level
 /// detectors have settled when the range starts.
-const WARM_SECONDS: f64 = 0.25;
+pub(super) const WARM_SECONDS: f64 = 0.25;
 /// Blend from the untouched audio into the processed audio, and back,
 /// at each end of the range, so a change in level there is not a step.
 const EDGE_SECONDS: f64 = 0.005;

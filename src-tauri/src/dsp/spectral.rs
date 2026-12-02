@@ -535,6 +535,23 @@ pub fn keep_inside(samples: &[f32], rate: u32, origin: f64, mask: &Mask) -> Vec<
     samples.iter().zip(&removed).map(|(a, b)| a - b).collect()
 }
 
+/// `original` with the change that turned it into `processed` made only inside `mask`:
+/// each time and frequency cell moves from the original toward the processed sound by
+/// its weight. The edit is linear, so this is `original + keep_inside(processed - original)`.
+/// Outside the mask the result is the original; inside it is the processed sound. Both
+/// slices must be the same length.
+pub fn apply_inside(
+    original: &[f32],
+    processed: &[f32],
+    rate: u32,
+    origin: f64,
+    mask: &Mask,
+) -> Vec<f32> {
+    let diff: Vec<f32> = processed.iter().zip(original).map(|(p, o)| p - o).collect();
+    let inside = keep_inside(&diff, rate, origin, mask);
+    original.iter().zip(&inside).map(|(o, d)| o + d).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -768,5 +785,51 @@ mod tests {
         // Silence is dark.
         let quiet = spectrogram(&vec![0.0; 48_000], 0, rate, 0, 48_000, 4, rows);
         assert!(quiet.iter().all(|v| *v == 0));
+    }
+
+    #[test]
+    fn a_change_made_inside_the_mask_stays_inside_it() {
+        let rate = 48_000u32;
+        let n = 48_000usize;
+        // Two tones: 300 Hz (outside the mask) and 3 kHz (inside it).
+        let tone =
+            |hz: f32, i: usize| 0.3 * (std::f32::consts::TAU * hz * i as f32 / rate as f32).sin();
+        let original: Vec<f32> = (0..n).map(|i| tone(300.0, i) + tone(3000.0, i)).collect();
+        // The "effect" turns everything down by half.
+        let processed: Vec<f32> = original.iter().map(|v| v * 0.5).collect();
+        let mask = Mask::rect(0.0, n as f64, 2000.0, 4000.0, rate as f32 / 2.0);
+        let out = apply_inside(&original, &processed, rate, 0.0, &mask);
+        let level = |x: &[f32], hz: f32| {
+            let (mut re, mut im) = (0f64, 0f64);
+            for (i, v) in x.iter().enumerate().skip(8_000).take(32_000) {
+                let a = std::f64::consts::TAU * f64::from(hz) * i as f64 / f64::from(rate);
+                re += f64::from(*v) * a.cos();
+                im += f64::from(*v) * a.sin();
+            }
+            (re * re + im * im).sqrt() / 16_000.0
+        };
+        let (low_in, low_out) = (level(&original, 300.0), level(&out, 300.0));
+        let (high_in, high_out) = (level(&original, 3000.0), level(&out, 3000.0));
+        assert!(
+            (low_out / low_in - 1.0).abs() < 0.05,
+            "outside the mask is unchanged: {}",
+            low_out / low_in
+        );
+        assert!(
+            (high_out / high_in - 0.5).abs() < 0.05,
+            "inside the mask is processed: {}",
+            high_out / high_in
+        );
+    }
+
+    #[test]
+    fn an_empty_mask_changes_nothing() {
+        let rate = 48_000u32;
+        let original: Vec<f32> = (0..20_000).map(|i| (i as f32 * 0.01).sin() * 0.4).collect();
+        let processed: Vec<f32> = original.iter().map(|v| v * 0.1).collect();
+        let mut mask = Mask::rect(0.0, 20_000.0, 2000.0, 4000.0, 24_000.0);
+        mask.data.fill(0);
+        let out = apply_inside(&original, &processed, rate, 0.0, &mask);
+        assert!(out.iter().zip(&original).all(|(a, b)| (a - b).abs() < 1e-4));
     }
 }

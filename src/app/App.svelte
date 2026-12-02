@@ -245,6 +245,7 @@
     sessionUpgradeNotice,
     setWindowTitle,
     waveSpectralEdit,
+    waveSpectralChain,
     waveSpectralPlay,
     previewPlay,
     setInterfaceSize,
@@ -4286,6 +4287,37 @@
     }
   }
 
+  /**
+   * Effects > Spectrum > Apply Voice Chain to Selected Area: the Voice Chain's effects change only
+   * the sound inside the spectral selection. Everything outside it stays as it was. Like Apply,
+   * the result is written into the file, so the chain is emptied afterwards. One undo takes it back.
+   */
+  async function waveSpectralApplyChain() {
+    const shapes = get(spectralSelection);
+    const owner = get(spectralChannel);
+    const d = wave.current;
+    const mask = shapes ? rasterize(shapes) : null;
+    const t = d?.tracks[0];
+    if (!mask || !d || !t) return;
+    try {
+      await pluginSync.captureAll().catch(showError);
+      const chain = wave.current?.tracks[0]?.effects;
+      if (!chain) return;
+      const reach = spectralReach(owner, get(waveChannels));
+      const r = await waveSpectralChain(mask, chain, reach);
+      if (wave.current?.tracks[0]?.id !== t.id) {
+        showNotice("You switched files while the effect was running, so it was not applied.");
+        return;
+      }
+      const label = "Voice Chain on Selected Area";
+      await waveEdit(label, replaceRange(wave.current ?? d, r.start, r.end, r.media, label, uuid), [r.start, r.end], owner !== null ? editTake(reach) : undefined, owner !== null ? channelLabel(reach) : undefined);
+      await wave.apply({ op: "set_effects", target: { kind: "track", id: t.id }, chain: chainOf(null) });
+      showNotice("Applied the Voice Chain to the selected area only. The rest of the file is unchanged. Undo takes it back.");
+    } catch (e) {
+      showError(e);
+    }
+  }
+
   /** Stops Play Selected Area and hides its playhead. */
   let auditionTimer: ReturnType<typeof setInterval> | null = null;
   /** Whether two paths are the same file, whatever slashes or prefix each one uses. */
@@ -5039,7 +5071,7 @@
         enabled: () => waveIsOpen(),
         reason: () => NOT_WAVE,
       }),
-      ...["fx.spectrum.reduce-12", "fx.spectrum.reduce-24", "fx.spectrum.remove", "fx.spectrum.repair", "fx.spectrum.play"].map((id) =>
+      ...["fx.spectrum.reduce-12", "fx.spectrum.reduce-24", "fx.spectrum.remove", "fx.spectrum.repair", "fx.spectrum.play", "fx.spectrum.apply-chain"].map((id) =>
         actions.register({ id, run: () => {}, enabled: () => false, reason: () => NOT_WAVE }),
       ),
       ...["edit.mix-paste", "edit.crop", "fx.invert", "fx.reverse", "fx.silence", "fx.room-tone", "fx.fill-click", "fx.fade-in", "fx.fade-out", "fx.fade-in-linear", "fx.fade-out-linear", "fx.amplify", "fx.normalize", "fx.pitch-tune", "fx.pitch-curve"].map((id) =>
@@ -5291,6 +5323,12 @@
           reason: () => "Show the spectrum and drag a rectangle on it first.",
         }),
       ),
+      ov(waveIsOpen, {
+        id: "fx.spectrum.apply-chain",
+        run: () => waveSpectralApplyChain(),
+        enabled: () => get(spectralSelection) !== null,
+        reason: () => "Show the spectrum and drag a rectangle on it first.",
+      }),
       ov(waveIsOpen, {
         id: "fx.spectrum.play",
         run: () => waveSpectralPlayArea(),
