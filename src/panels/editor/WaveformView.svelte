@@ -33,7 +33,7 @@
   import { timeDisplayItems } from "./time-menu";
   import { levelAt, pointsOf } from "./envelope";
   import { snapToMarkers } from "./clip-edit";
-  import { exactSampleLimit, fit, formatIn, peakRange, pickLevel, rulerTicks, ticksFor, sampleAt, SAMPLE_SPP, xOf, zoomAround, type Viewport } from "./timeline";
+  import { exactSampleLimit, fit, formatIn, peakRange, pickLevel, smoothPeakRange, rulerTicks, ticksFor, sampleAt, SAMPLE_SPP, xOf, zoomAround, type Viewport } from "./timeline";
   import { mediaFrames, waveZeroCrossings } from "../../app/core";
   import TransportBar from "./TransportBar.svelte";
   import SpectrumView from "./SpectrumView.svelte";
@@ -475,7 +475,7 @@
           const top = ch * laneH;
           const mid = top + laneH / 2;
           const half = laneH / 2 - 2;
-          const [lo, hi] = peakRange(level, pch, Math.min(ch, pch - 1), s0, Math.max(s0 + 1, s1));
+          const [lo, hi] = smoothPeakRange(level, pch, Math.min(ch, pch - 1), s0, Math.max(s0 + 1, s1));
           const y0 = mid - Math.min(1, hi * k) * half;
           const y1 = mid - Math.max(-1, lo * k) * half;
           g.fillRect(px, y0, 1, Math.max(1, y1 - y0));
