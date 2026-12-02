@@ -1002,6 +1002,11 @@ export function waveSpectralEdit(mask: SpectralMask, mode: "gain" | "repair", ga
 /** Renders `start..end` of the Waveform editor's file through `chain` into a new file, for replaceRange. */
 /** Waveform editor Stretch: `start..end` made `frames` long, pitch kept. */
 /** Reverse or invert `start..end` of the Waveform editor's file; the result swaps in with replaceRange. */
+/** Runs `chain` over the area `mask` covers and keeps the result only inside it: the rest of the file stays as it was. The result swaps in with replaceRange. */
+export function waveSpectralChain(mask: SpectralMask, chain: import("../stores/session").EffectChainDoc, channels?: boolean[]): Promise<SpectralResult> {
+  return invoke<SpectralResult>("wave_spectral_chain", { mask, chain, channels: channels ?? null });
+}
+
 /** Builds the sound of the selected area for the preview player. With `chain`, the Voice Chain filters that are switched on run over it too. */
 export function waveSpectralPlay(mask: SpectralMask, channels?: boolean[], chain?: import("../stores/session").EffectChainDoc | null): Promise<{ path: string; seconds: number }> {
   return invoke<{ path: string; seconds: number }>("wave_spectral_play", { mask, channels: channels ?? null, chain: chain ?? null });

@@ -481,6 +481,7 @@ export const MENUS: readonly Menu[] = [
         item("fx.spectrum.remove", "Remove Selected Area"),
         item("fx.spectrum.repair", "Auto Heal Selection"),
         item("fx.spectrum.play", "Play Selected Area"),
+        item("fx.spectrum.apply-chain", "Apply Voice Chain to Selected Area"),
       ]),
       sub("Amplitude", [
         item("fx.add.gain", "Gain (in the Voice Chain)"),

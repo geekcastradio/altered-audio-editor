@@ -367,6 +367,7 @@ pub fn run() {
             commands::spectral::wave_spectrogram,
             commands::spectral::wave_spectral_edit,
             commands::spectral::wave_spectral_play,
+            commands::spectral::wave_spectral_chain,
             commands::wave_fx::wave_apply_chain,
             commands::wave_fx::wave_reverse_invert,
             commands::wave_fx::wave_channel_edit,
