@@ -267,6 +267,11 @@ describe("planOpen", () => {
     expect(planOpen(["/x/old.sesx", "/x/a.flac"])).toEqual({ session: null, sesx: "/x/old.sesx", audio: ["/x/a.flac"], video: [], skipped: [] });
   });
 
+  it("treats an older .ses session like a .sesx (dropped or opened from the file manager)", () => {
+    expect(planOpen(["C:/a/garden.ses", "C:/a/a.wav"])).toEqual({ session: null, sesx: "C:/a/garden.ses", audio: ["C:/a/a.wav"], video: [], skipped: [] });
+    expect(planOpen(["C:/a/one.ses", "C:/a/two.sesx"]).skipped).toEqual(["C:/a/two.sesx"]);
+  });
+
   it("sets files that may hold a picture aside for the video check", () => {
     expect(planOpen(["/x/ep.MP4", "/x/b.mov", "/x/a.flac"])).toEqual({
       session: null,

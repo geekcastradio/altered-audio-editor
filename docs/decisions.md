@@ -2685,3 +2685,7 @@ Cut from main after #377 (window starts hidden, shown after the saved size is re
 The project lead ran File > Remove Music from Files on a 78 minute episode and saw a black console window (the separator program) open on top of the editor for the whole run. The separator is now started with the no-window flag on Windows. The progress card also sat at 0% for about four minutes before it moved; that is not fixed here and is logged as its own item.
 
 He also asked for Remove Music to sit with the editing tools, not in File. Remove Music from Files moved from File to the Clip menu, directly under Remove Music, so both are in one place. Clip > Remove Music already works on clips in the multitrack (copy, split, swap in one undoable step, original untouched); the whole-file version is for recordings with no session. No new shortcut, ids unchanged.
+
+## 2026-12-02: a dropped .ses opens
+
+The project lead dropped `garden.ses` on the window from the browser and got "Not opened: ... Pick one session at a time". File > Import Session read it fine. The drop and Open path sorted files by type and knew `.sesx` but not `.ses`, so it put the file in the skipped list. `.ses` now goes the same way as `.sesx` there. The app is still not registered as the system handler for `.ses` or `.sesx`, so double-clicking one in the file manager opens whatever program owns it; drag it onto the window, or use File > Open or Import Session.
