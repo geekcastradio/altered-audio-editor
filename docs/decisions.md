@@ -2689,3 +2689,7 @@ He also asked for Remove Music to sit with the editing tools, not in File. Remov
 ## 2026-12-02: Waveform editor, steps in the outline at medium zoom
 
 The project lead saw blocky "digital" steps in the Waveform editor's outline around the halfway point of zooming in. The cause: between about 64 source frames per pixel (where exact samples stop) and one block of the finest level (256 on a long file), each pixel read the one block under it, so several neighbouring columns showed identical values. `smoothPeakRange` blends the two blocks around a column's centre when the column is narrower than a block, so the outline changes with every column. Columns as wide as a block or wider read the blocks exactly as before. Only the Waveform editor uses it so far; the Multitrack lanes read blocks the old way. Not yet seen on screen: needs the project lead on Windows, on the same 78 minute file.
+
+## 2026-12-02: a dropped .ses opens
+
+The project lead dropped `garden.ses` on the window from the browser and got "Not opened: ... Pick one session at a time". File > Import Session read it fine. The drop and Open path sorted files by type and knew `.sesx` but not `.ses`, so it put the file in the skipped list. `.ses` now goes the same way as `.sesx` there. The app is still not registered as the system handler for `.ses` or `.sesx`, so double-clicking one in the file manager opens whatever program owns it; drag it onto the window, or use File > Open or Import Session.
