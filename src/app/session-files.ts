@@ -529,7 +529,7 @@ export const isVideoFile = (p: string): boolean => VIDEO_EXTENSIONS.has(extOf(p)
 export interface OpenPlan {
   /** Session to open (.altaudio). Only the first one picked is opened. */
   session: string | null;
-  /** .sesx session to import, when no .altaudio was picked. */
+  /** .sesx or older .ses session to import, when no .altaudio was picked. */
   sesx: string | null;
   audio: string[];
   /** Files that may hold a picture. The caller tries them as video, and an .mp4 with no picture falls back to audio. */
@@ -544,7 +544,7 @@ export function planOpen(paths: readonly string[]): OpenPlan {
   for (const p of paths) {
     const e = extOf(p);
     if (e === "altaudio" && !plan.session) plan.session = p;
-    else if (e === "sesx" && !plan.sesx) plan.sesx = p;
+    else if ((e === "sesx" || e === "ses") && !plan.sesx) plan.sesx = p;
     else if (VIDEO_EXTENSIONS.has(e)) plan.video.push(p);
     else if (AUDIO_EXTENSIONS.has(e)) plan.audio.push(p);
     else plan.skipped.push(p);
