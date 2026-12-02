@@ -322,7 +322,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       laneSelected: color(c.laneSelected),
       spectrumLow: color(c.spectrumLow),
       spectrumHigh: color(c.spectrumHigh),
-      spectrumScheme: c.spectrumScheme === "aae" || c.spectrumScheme === "classic" ? c.spectrumScheme : "",
+      spectrumScheme: c.spectrumScheme === "aae" || c.spectrumScheme === "classic" || c.spectrumScheme === "fire" ? c.spectrumScheme : "",
       phaseLow: color(c.phaseLow),
       phaseHigh: color(c.phaseHigh),
     },

@@ -188,23 +188,42 @@ const STOPS: [(f64, [f64; 3]); 5] = [
     (1.0, [255.0, 250.0, 228.0]),
 ];
 
-/// 256 RGB triples, flattened.
-pub fn spectrum_lut() -> Vec<u8> {
+/// Color stops of the fire palette: black, deep red, orange, yellow, white.
+const FIRE_STOPS: [(f64, [f64; 3]); 5] = [
+    (0.0, [6.0, 3.0, 4.0]),
+    (0.25, [96.0, 8.0, 8.0]),
+    (0.5, [214.0, 52.0, 8.0]),
+    (0.75, [255.0, 170.0, 20.0]),
+    (1.0, [255.0, 250.0, 214.0]),
+];
+
+/// 256 RGB triples, flattened, blended between `stops`.
+fn stops_lut(stops: &[(f64, [f64; 3])]) -> Vec<u8> {
     let mut out = vec![0u8; 256 * 3];
     for i in 0..256 {
         let t = i as f64 / 255.0;
         let mut k = 0;
-        while k < STOPS.len() - 2 && t > STOPS[k + 1].0 {
+        while k < stops.len() - 2 && t > stops[k + 1].0 {
             k += 1;
         }
-        let (t0, c0) = STOPS[k];
-        let (t1, c1) = STOPS[k + 1];
+        let (t0, c0) = stops[k];
+        let (t1, c1) = stops[k + 1];
         let u = (t - t0) / (t1 - t0);
         for j in 0..3 {
             out[i * 3 + j] = js_round(c0[j] + (c1[j] - c0[j]) * u) as u8;
         }
     }
     out
+}
+
+/// 256 RGB triples, flattened.
+pub fn spectrum_lut() -> Vec<u8> {
+    stops_lut(&STOPS)
+}
+
+/// The fire (heat map) palette: 256 RGB triples, flattened.
+pub fn fire_lut() -> Vec<u8> {
+    stops_lut(&FIRE_STOPS)
 }
 
 /// One part of a spectral selection. Times are samples; heights are axis
@@ -419,4 +438,23 @@ pub fn rasterize(
         frac_per_row: fpr,
         data,
     })
+}
+
+#[cfg(test)]
+mod fire_tests {
+    use super::*;
+
+    #[test]
+    fn fire_runs_from_dark_to_light_through_red() {
+        let l = fire_lut();
+        assert_eq!(l.len(), 768);
+        let lum = |i: usize| l[i * 3] as u32 + l[i * 3 + 1] as u32 + l[i * 3 + 2] as u32;
+        assert!(lum(0) < 30);
+        assert!(lum(255) > 700);
+        // Brighter with each step up.
+        assert!((1..256).all(|i| lum(i) >= lum(i - 1)));
+        // Mid-low is red-dominant.
+        let i = 80;
+        assert!(l[i * 3] > l[i * 3 + 1] && l[i * 3] > l[i * 3 + 2]);
+    }
 }

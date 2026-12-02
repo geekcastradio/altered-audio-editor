@@ -30,6 +30,7 @@ export type PanelId =
   | "loudness-match"
   | "properties"
   | "phase-wheel"
+  | "spectrum-controls"
   | "space"
   | "video"
   | "takes"
@@ -233,6 +234,14 @@ export const PANELS: readonly PanelDef[] = [
     title: "Phase Wheel",
     inDefault: false,
     home: [{ reference: "audio-fx", direction: "within" }, { reference: "levels", direction: "right" }, { edge: "right" }],
+    pending: null,
+  },
+  {
+    id: "spectrum-controls",
+    title: "Spectrum Controls",
+    inDefault: false,
+    // Beside Levels, under the timeline.
+    home: [{ reference: "levels", direction: "right" }, { edge: "below" }],
     pending: null,
   },
   {
@@ -672,6 +681,7 @@ export const MIN_SIZE: Record<PanelId, { w: number; h: number }> = {
   "loudness-match": { w: SIDE_MIN_W, h: 36 },
   properties: { w: SIDE_MIN_W, h: 36 },
   "phase-wheel": { w: SIDE_MIN_W, h: 36 },
+  "spectrum-controls": { w: SIDE_MIN_W, h: 36 },
   space: { w: 260, h: 220 },
 };
 

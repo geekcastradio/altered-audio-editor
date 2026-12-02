@@ -63,6 +63,7 @@
   import EditorPanel from "../panels/editor/EditorPanel.svelte";
   import { peaks, session, transport } from "../stores/open-session";
   import PhaseWheelPanel from "../panels/phase/PhaseWheelPanel.svelte";
+  import SpectrumControlsPanel from "../panels/spectrum-controls/SpectrumControlsPanel.svelte";
   import SpacePanel from "../panels/space/SpacePanel.svelte";
   import PropertiesPanel from "../panels/properties/PropertiesPanel.svelte";
   import { requestSection } from "../panels/properties/focus";
@@ -3139,6 +3140,8 @@
         return { component: asComponent(LevelsPanel), props: { transport, wave: waveTransport, preview: previewMeter, session } };
       case "space":
         return { component: asComponent(SpacePanel), props: { session, runner: sessionHistory, onError: showError, onExport: () => void actions.run("file.export.mixdown") } };
+      case "spectrum-controls":
+        return { component: asComponent(SpectrumControlsPanel), props: {} };
       case "phase-wheel":
         return { component: asComponent(PhaseWheelPanel), props: { transport, wave: waveTransport } };
       case "batch-convert":

@@ -147,7 +147,9 @@ export function freqTicks(v: FreqView, nyquist: number, height: number, minGap =
 }
 
 /** Color stops from silent to loud: near black, indigo, teal, amber, warm white. */
-const STOPS: [number, [number, number, number]][] = [
+type Stop = [number, [number, number, number]];
+
+const STOPS: Stop[] = [
   [0, [8, 8, 13]],
   [0.3, [42, 26, 94]],
   [0.55, [38, 128, 140]],
@@ -155,20 +157,35 @@ const STOPS: [number, [number, number, number]][] = [
   [1, [255, 250, 228]],
 ];
 
-/** 256 RGB triples, flattened. */
-export const SPECTRUM_LUT: Uint8Array = (() => {
+/** Black, deep red, orange, yellow, white: the heat map look. */
+const FIRE_STOPS: Stop[] = [
+  [0, [6, 3, 4]],
+  [0.25, [96, 8, 8]],
+  [0.5, [214, 52, 8]],
+  [0.75, [255, 170, 20]],
+  [1, [255, 250, 214]],
+];
+
+/** 256 RGB triples, flattened, blended between `stops`. */
+function stopsLut(stops: Stop[]): Uint8Array {
   const out = new Uint8Array(256 * 3);
   for (let i = 0; i < 256; i++) {
     const t = i / 255;
     let k = 0;
-    while (k < STOPS.length - 2 && t > STOPS[k + 1]![0]) k++;
-    const [t0, c0] = STOPS[k]!;
-    const [t1, c1] = STOPS[k + 1]!;
+    while (k < stops.length - 2 && t > stops[k + 1]![0]) k++;
+    const [t0, c0] = stops[k]!;
+    const [t1, c1] = stops[k + 1]!;
     const u = (t - t0) / (t1 - t0);
     for (let j = 0; j < 3; j++) out[i * 3 + j] = Math.round(c0[j]! + (c1[j]! - c0[j]!) * u);
   }
   return out;
-})();
+}
+
+/** 256 RGB triples, flattened. */
+export const SPECTRUM_LUT: Uint8Array = stopsLut(STOPS);
+
+/** The fire (heat map) palette. */
+export const FIRE_LUT: Uint8Array = stopsLut(FIRE_STOPS);
 
 /** One part of a spectral selection. Times are samples; heights are axis positions (0 bottom, 1 top). */
 export type SpectralShape =

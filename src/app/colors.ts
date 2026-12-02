@@ -84,6 +84,7 @@ export interface SpectrumPreset {
 }
 export const SPECTRUM_PRESETS: readonly SpectrumPreset[] = [
   { name: "Classic", low: "", high: "", scheme: "classic", swatch: "linear-gradient(to right, #08080d, #4a1470, #c0204a, #f07a20, #ffd23f)" },
+  { name: "Fire", low: "", high: "", scheme: "fire", swatch: "linear-gradient(to right, #060304, #600808, #d63408, #ffaa14, #fffad6)" },
   { name: "AAE", low: "", high: "", scheme: "aae", swatch: "linear-gradient(to right, #08080d, #2a1a5e, #26808c, #deb246, #fffae4)" },
   { name: "Roseus (default)", low: "", high: "", scheme: "", swatch: "linear-gradient(to right, #010101, #0a2a52, #7a1ea0, #e8507a, #ff8a3c, #f5e9c8)" },
   { name: "Ember", low: "#6b1020", high: "#ffd23f" },
