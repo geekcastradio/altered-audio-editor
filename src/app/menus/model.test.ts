@@ -220,6 +220,7 @@ describe("menu model", () => {
       "clip.loop",
       "view.editor.waveform",
       "clip.edit-source",
+      "clip.edit-part",
       "fx.silence",
       "fx.room-tone",
       "fx.fill-click",

@@ -387,6 +387,7 @@ export const MENUS: readonly Menu[] = [
     mnemonic: "C",
     items: [
       item("clip.edit-source", "Open in Waveform Editor"),
+      item("clip.edit-part", "Edit Clip Part in Waveform Editor"),
       sep,
       item("clip.split", "Split at Playhead"),
       item("clip.split-all", "Split All Clips at Playhead"),
