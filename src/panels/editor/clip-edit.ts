@@ -480,11 +480,12 @@ export function previewTracks(doc: SessionDoc, changes: readonly ClipChange[]): 
         clips.push(c);
         continue;
       }
-      const { id: _id, track_id, volume, pan, unloop, unstretch, clear_audio_type, layer: _layer, ...rest } = ch;
+      const { id: _id, track_id, volume, pan, unloop, unstretch, clear_audio_type, clear_spectral_mask, layer: _layer, ...rest } = ch;
       let next = { ...c, ...rest } as ClipDoc;
       if (unloop) next = { ...next, looped: null };
       if (unstretch) next = { ...next, stretch: null };
       if (clear_audio_type) next = { ...next, audio_type: null };
+      if (clear_spectral_mask) next = { ...next, spectral_mask: null };
       if (volume) next = withEnvelope(next, "volume", volume);
       if (pan) next = withEnvelope(next, "pan", pan);
       if (track_id && track_id !== t.id) moved.set(track_id, [...(moved.get(track_id) ?? []), next]);

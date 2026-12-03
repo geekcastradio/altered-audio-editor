@@ -333,6 +333,17 @@
           "format": "uint64",
           "minimum": 0
         },
+        "spectral_mask": {
+          "description": "Frequency mask: the clip's Voice Chain acts only inside these boxes.\nNone runs the chain over the whole clip.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClipMask"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "start": {
           "description": "Timeline position of the clip's left edge, in session samples.",
           "type": "integer",
@@ -398,6 +409,21 @@
       "required": [
         "length",
         "phase"
+      ]
+    },
+    "ClipMask": {
+      "description": "A frequency mask on a clip: the clip's Voice Chain changes the sound only\ninside these boxes, and the rest of the clip plays untouched.",
+      "type": "object",
+      "properties": {
+        "boxes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MaskBox"
+          }
+        }
+      },
+      "required": [
+        "boxes"
       ]
     },
     "ClipStretch": {
@@ -962,6 +988,38 @@
           "type": "string",
           "const": "cart_timer"
         }
+      ]
+    },
+    "MaskBox": {
+      "description": "One box of a clip mask: a stretch of the clip and a band of frequencies.",
+      "type": "object",
+      "properties": {
+        "end": {
+          "description": "End of the box (exclusive), in session samples from the clip's left edge.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "high_hz": {
+          "type": "number",
+          "format": "double"
+        },
+        "low_hz": {
+          "type": "number",
+          "format": "double"
+        },
+        "start": {
+          "description": "Start of the box, in session samples from the clip's left edge.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "low_hz",
+        "high_hz"
       ]
     },
     "MasterTrack": {

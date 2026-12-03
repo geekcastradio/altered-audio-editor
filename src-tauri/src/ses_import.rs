@@ -471,6 +471,7 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
                 reversed: false,
                 inverted: false,
                 take: None,
+                spectral_mask: None,
             });
             report.clips += 1;
         }

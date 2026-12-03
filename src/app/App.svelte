@@ -101,7 +101,7 @@
   import LoudnessMatchDialog from "./LoudnessMatchDialog.svelte";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
-  import { exportInterchange, type InterchangeKind } from "./core";
+  import { clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
   import StretchDialog from "./StretchDialog.svelte";
   import PitchDialog from "./PitchDialog.svelte";
   import { DEFAULT_CHOICES, describeReport, editFor, sanitizeChoices, type PitchChoices, type PitchMode } from "./pitch-edit";
@@ -158,13 +158,15 @@
   } from "../panels/editor/clip-edit";
   import { silenceChanges } from "../panels/editor/silence-span";
   import { stackChanges } from "../panels/editor/clip-order";
-  import { AUDIO_TYPES, type ClipChange, type MarkerDoc } from "../stores/session";
+  import { AUDIO_TYPES, type ClipChange, type MarkerDoc, type MaskBoxDoc } from "../stores/session";
   import { propertiesOp, type SessionProperties } from "./session-properties";
   import { splitChannelsOp, splittable } from "../panels/properties/split-channels";
   import { bandSplitOp, bandSplittable, checkEdges, parseEdges } from "../panels/properties/band-split";
   import { placeTake, punchStopAfter, recordPlan, sanitizeRecordOptions, type RecordOptions, type RecordPlan } from "./recording";
   import RecordOptionsDialog from "./RecordOptionsDialog.svelte";
   import AddTracksDialog, { type AddTracksValues } from "./AddTracksDialog.svelte";
+  import ClipMaskDialog from "./ClipMaskDialog.svelte";
+  import { fieldsOf } from "../panels/editor/clip-mask";
   import PluginManagerDialog from "./PluginManagerDialog.svelte";
   import { PluginSync } from "./plugin-sync";
   import { markStopped, pluginsVersion } from "../stores/plugins";
@@ -1000,6 +1002,21 @@
   }
 
   let addTracksOpen = $state(false);
+  /** Clip > Mask to Frequency Range: the clip being masked, and whether its copy is rendering. */
+  let maskClipId = $state<string | null>(null);
+  let maskBusy = $state(false);
+  async function applyMask(clipId: string, box: MaskBoxDoc) {
+    maskBusy = true;
+    try {
+      await clipMaskPrepare(clipId, [box]);
+      await editClips("Mask Clip", [{ id: clipId, spectral_mask: { boxes: [box] } }]);
+      maskClipId = null;
+    } catch (e) {
+      showError(e);
+    } finally {
+      maskBusy = false;
+    }
+  }
   async function addTracks(v: AddTracksValues) {
     addTracksOpen = false;
     const doc = session.current;
@@ -7344,6 +7361,24 @@
         reason: () => "Select a stretched clip.",
       }),
       actions.register({
+        id: "clip.mask",
+        run: () => {
+          maskClipId = selectedClipDocs()[0]?.id ?? null;
+        },
+        enabled: () => {
+          const all = selectedClipDocs();
+          const one = all.length === 1 ? all[0] : undefined;
+          return !!one && !one.locked && !one.reversed && !one.looped && !one.stretch && (one.effects?.slots ?? []).some((x) => x.enabled);
+        },
+        reason: () => "Select one clip that is not locked, reversed, looped or stretched, and put an effect in its Voice Chain.",
+      }),
+      actions.register({
+        id: "clip.mask-clear",
+        run: () => editClips("Remove Mask", selectedClipDocs().filter((c) => c.spectral_mask).map((c) => ({ id: c.id, clear_spectral_mask: true }))),
+        enabled: () => selectedClipDocs().some((c) => !!c.spectral_mask && !c.locked),
+        reason: () => "Select a masked clip.",
+      }),
+      actions.register({
         id: "clip.loop",
         run: () => {
           const doc = session.current;
@@ -8079,6 +8114,23 @@
     onClose={() => (pluginManagerOpen = false)}
     beforeRestart={() => pluginSync.captureAll()}
   />
+{/if}
+
+{#if maskClipId && session.current}
+  {@const doc = session.current}
+  {@const mc = doc.tracks.flatMap((t) => t.clips).find((c) => c.id === maskClipId)}
+  {#if mc}
+    {@const len = clipLength(mc, doc.media.find((m) => m.id === mc.media_id), doc.sample_rate)}
+    <ClipMaskDialog
+      clipName={mc.name}
+      length={len}
+      rate={doc.sample_rate}
+      initial={mc.spectral_mask?.boxes[0] ? fieldsOf(mc.spectral_mask.boxes[0], doc.sample_rate) : { startSeconds: 0, endSeconds: len / doc.sample_rate, lowHz: 0, highHz: 180 }}
+      busy={maskBusy}
+      onApply={(box) => void applyMask(mc.id, box)}
+      onClose={() => (maskClipId = null)}
+    />
+  {/if}
 {/if}
 
 {#if addTracksOpen && session.current}

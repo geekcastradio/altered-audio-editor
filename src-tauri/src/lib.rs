@@ -242,6 +242,7 @@ pub fn run() {
             // Reversed clips read reversed copies kept with the other working files.
             if let Ok(root) = commands::cache::cache_root(app.handle()) {
                 engine::reverse::set_dir(root.join("Reversed"));
+                engine::clip_mask::set_dir(root.join("Masked"));
             }
             startup::mark("setup done");
             Ok(())
@@ -354,6 +355,7 @@ pub fn run() {
             commands::record::record_status,
             commands::record::record_monitor,
             commands::quickpass::quickpass_levels,
+            commands::clip_mask::clip_mask_prepare,
             commands::quickpass::quickpass_spots,
             commands::quickpass::quickpass_repair_copy,
             commands::quickpass::quickpass_cancel,

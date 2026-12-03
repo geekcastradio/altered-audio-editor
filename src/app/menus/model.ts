@@ -408,6 +408,8 @@ export const MENUS: readonly Menu[] = [
       item("clip.lock", "Lock Position"),
       item("clip.mute", "Mute Clip"),
       item("clip.loop", "Loop Clip"),
+      item("clip.mask", "Mask to Frequency Range..."),
+      item("clip.mask-clear", "Remove Mask"),
       sub("Audio Type", [
         item("clip.type.dialogue", "Dialogue"),
         item("clip.type.music", "Music"),

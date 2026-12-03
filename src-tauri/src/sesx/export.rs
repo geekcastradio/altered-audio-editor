@@ -566,6 +566,7 @@ mod tests {
             reversed: false,
             inverted: false,
             take: None,
+            spectral_mask: None,
         });
         s.media.push(m);
         s.tracks.push(t);

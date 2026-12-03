@@ -137,6 +137,8 @@ export interface ClipDoc {
   audio_type?: AudioType | null;
   /** One take of a set of takes. Only the active one plays. */
   take?: TakeDoc | null;
+  /** Frequency mask: the clip's Voice Chain acts only inside these boxes. Missing runs the chain over the whole clip. */
+  spectral_mask?: ClipMaskDoc | null;
   /** Source Channels: how much of each of the file's channels goes left and right. Missing uses the default. */
   channel_mix?: ChannelMixDoc | null;
   /** Plays backwards (from a reversed copy; the file is unchanged). */
@@ -192,6 +194,19 @@ export const STRETCH_MAX = 4;
 export function stretchOf(clip: ClipDoc): number {
   if (clip.looped || !clip.stretch) return 1;
   return Math.max(STRETCH_MIN, Math.min(STRETCH_MAX, clip.stretch.ratio));
+}
+
+/** One box of a clip mask: session samples from the clip's left edge, and a band in Hz. */
+export interface MaskBoxDoc {
+  start: number;
+  end: number;
+  low_hz: number;
+  high_hz: number;
+}
+
+/** Where a clip's Voice Chain acts. */
+export interface ClipMaskDoc {
+  boxes: MaskBoxDoc[];
 }
 
 /** Marks a clip as one take of a set. */
@@ -464,6 +479,10 @@ export interface ClipChange {
   take?: TakeDoc;
   /** Takes the clip out of its set of takes. */
   clear_take?: boolean;
+  /** Sets the clip's frequency mask, or changes it. */
+  spectral_mask?: ClipMaskDoc;
+  /** Removes the clip's frequency mask. */
+  clear_spectral_mask?: boolean;
   /** Sets the Source Channels. */
   channel_mix?: ChannelMixDoc;
   /** Back to the default Source Channels for the file. */

@@ -108,7 +108,7 @@ fn settled_latency(chain: &EffectChain, rate: u32) -> Option<usize> {
 /// stretch. The audio before it warms the chain up; a few frames of silence
 /// are added after it for the chain's look-ahead. None when the chain is
 /// empty or bypassed, so the caller keeps the audio as it is.
-pub(super) fn chain_over_range(
+pub(crate) fn chain_over_range(
     chain: &EffectChain,
     audio: &[f32],
     n: usize,

@@ -360,6 +360,7 @@ pub fn build(doc: &Value, name: &str, base: &Path) -> Result<OtioImported, OtioE
                         reversed: false,
                         inverted: false,
                         take: None,
+                        spectral_mask: None,
                     });
                     report.clips += 1;
                 }

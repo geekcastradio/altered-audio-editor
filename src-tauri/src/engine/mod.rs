@@ -9,6 +9,7 @@
 //! through lock-free ring buffers; settings arrive as atomics.
 
 pub mod automation;
+pub mod clip_mask;
 pub(crate) mod fx;
 pub mod graph;
 pub mod host;
