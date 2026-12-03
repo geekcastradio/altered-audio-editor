@@ -242,6 +242,7 @@ pub fn run() {
             // Reversed clips read reversed copies kept with the other working files.
             if let Ok(root) = commands::cache::cache_root(app.handle()) {
                 engine::reverse::set_dir(root.join("Reversed"));
+                engine::clip_mask::set_dir(root.join("Masked"));
             }
             startup::mark("setup done");
             Ok(())

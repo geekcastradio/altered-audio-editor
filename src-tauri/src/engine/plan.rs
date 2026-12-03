@@ -517,6 +517,21 @@ pub fn build(session: &Session, out_rate: u32) -> Plan {
                     } else {
                         None
                     };
+                    // A masked clip plays from its masked copy (made here if it is
+                    // missing), which already holds its chain. If the copy cannot be
+                    // made the clip plays plainly with its whole chain.
+                    let masked = masked_boxes(c).and_then(|boxes| {
+                        let job = crate::engine::clip_mask::Job {
+                            path: &m.path,
+                            source_in: c.source_in,
+                            source_out: c.source_out,
+                            session_rate: session.sample_rate,
+                            boxes,
+                            chain: &c.effects,
+                        };
+                        crate::engine::clip_mask::cached(&job)
+                            .or_else(|| crate::engine::clip_mask::prepare(&job).ok())
+                    });
                     Some(ClipPlan {
                         id: c.id,
                         mix: crate::dsp::channels::effective(
@@ -524,11 +539,18 @@ pub fn build(session: &Session, out_rate: u32) -> Plan {
                             usize::from(m.channels),
                         ),
                         // Reversed: its file's reversed copy, from the mirrored spot.
-                        path: rev.clone().unwrap_or_else(|| m.path.clone()),
+                        path: masked
+                            .clone()
+                            .or_else(|| rev.clone())
+                            .unwrap_or_else(|| m.path.clone()),
                         start: convert(c.start, session.sample_rate, out_rate),
                         len,
                         // A reversed clip's region is kept in the reversed copy's terms.
-                        source_start: c.source_in as f64 / f64::from(src_rate),
+                        source_start: if masked.is_some() {
+                            0.0
+                        } else {
+                            c.source_in as f64 / f64::from(src_rate)
+                        },
                         gain: if c.muted || off_take(c) {
                             0.0
                         } else {
@@ -574,7 +596,11 @@ pub fn build(session: &Session, out_rate: u32) -> Plan {
                             _ if s.polyphonic => 0.08,
                             _ => 0.0,
                         }),
-                        effects: c.effects.clone(),
+                        effects: if masked.is_some() {
+                            EffectChain::default()
+                        } else {
+                            c.effects.clone()
+                        },
                         automation: param_lanes(c, session.sample_rate, out_rate),
                         covers: Vec::new(),
                     })
@@ -618,6 +644,23 @@ pub fn master_gain(session: &Session) -> f32 {
     10f64.powf(session.master.volume_db.clamp(-96.0, 24.0) / 20.0) as f32
 }
 
+/// The boxes of a clip's frequency mask when the mask is in force: the clip
+/// has boxes and a Voice Chain with something in it, and plays plainly (a
+/// reversed, looped or stretched clip ignores its mask). Such a clip plays
+/// from a masked copy that already holds its chain.
+pub fn masked_boxes(c: &Clip) -> Option<&[crate::session::model::MaskBox]> {
+    let boxes = &c.spectral_mask.as_ref()?.boxes;
+    if boxes.is_empty()
+        || c.reversed
+        || c.looped.is_some()
+        || c.stretch.is_some()
+        || !c.effects.slots.iter().any(|s| s.enabled)
+    {
+        return None;
+    }
+    Some(boxes)
+}
+
 /// Everything that places audio in time. Playback restarts when it changes.
 /// Clip id, media id, start, source in, source out, then the clip's
 /// level shape: gain bits (0 when muted), fade in, fade out, and a hash
@@ -632,6 +675,17 @@ fn envelope_hash(c: &Clip) -> u64 {
     };
     // Reversed or inverted changes what plays too.
     mix(u64::from(c.reversed) | u64::from(c.inverted) << 1);
+    // A mask changes the sound the clip plays, and so does its chain while masked.
+    if let Some(boxes) = masked_boxes(c) {
+        mix(0x4d41_534b);
+        for b in boxes {
+            mix(b.start);
+            mix(b.end);
+            mix(b.low_hz.to_bits());
+            mix(b.high_hz.to_bits());
+        }
+        mix(chain_hash(&c.effects));
+    }
     // A stretch changes what plays where, so it is part of the shape too.
     if let Some(st) = c.stretch {
         mix(0x5354_5243);
@@ -707,7 +761,7 @@ pub fn chains(session: &Session) -> Chains {
     for t in &session.tracks {
         out.push((t.id, Owner::Track, chain_hash(&t.effects)));
         for c in &t.clips {
-            out.push((c.id, Owner::Clip, chain_hash(&c.effects)));
+            out.push((c.id, Owner::Clip, chain_hash(clip_live_chain(c))));
         }
     }
     for b in &session.buses {
@@ -719,6 +773,17 @@ pub fn chains(session: &Session) -> Chains {
         chain_hash(&session.master.effects),
     ));
     out
+}
+
+/// The chain a clip runs live. A masked clip runs none: its chain is already
+/// in the masked copy it plays.
+pub fn clip_live_chain(c: &Clip) -> &EffectChain {
+    static EMPTY: std::sync::OnceLock<EffectChain> = std::sync::OnceLock::new();
+    if masked_boxes(c).is_some() {
+        EMPTY.get_or_init(EffectChain::default)
+    } else {
+        &c.effects
+    }
 }
 
 /// The chain of the track, clip or bus `id`, or the master's.
@@ -734,7 +799,7 @@ pub fn chain_of(session: &Session, id: Id, owner: Owner) -> Option<&EffectChain>
             .iter()
             .flat_map(|t| &t.clips)
             .find(|c| c.id == id)
-            .map(|c| &c.effects),
+            .map(clip_live_chain),
         Owner::Bus => session
             .buses
             .iter()
@@ -981,6 +1046,55 @@ mod tests {
         assert!(build(&s, 48_000).tracks[0].clips[0].gain > 0.0);
         s.tracks[0].clips[0].take = take(false);
         assert_eq!(build(&s, 48_000).tracks[0].clips[0].gain, 0.0);
+    }
+
+    #[test]
+    fn a_masked_clip_runs_no_live_chain_and_a_mask_change_changes_its_key() {
+        use crate::session::model::{ClipMask, EffectSlot, MaskBox};
+        let mut s = session_with_clip(48_000);
+        let c = &mut s.tracks[0].clips[0];
+        c.effects.slots.push(EffectSlot {
+            id: new_id(),
+            effect: "altaudio.gain".into(),
+            enabled: true,
+            params: Default::default(),
+            preset: None,
+            sidechain: None,
+            plugin_state: None,
+            data: None,
+            position: None,
+        });
+        assert!(masked_boxes(c).is_none(), "no mask, no masked playback");
+        assert_eq!(clip_live_chain(c).slots.len(), 1);
+        let key_plain = envelope_hash(c);
+        let boxes = |high| {
+            Some(ClipMask {
+                boxes: vec![MaskBox {
+                    start: 0,
+                    end: 1_000,
+                    low_hz: 0.0,
+                    high_hz: high,
+                }],
+            })
+        };
+        c.spectral_mask = boxes(180.0);
+        assert!(masked_boxes(c).is_some());
+        assert!(
+            clip_live_chain(c).slots.is_empty(),
+            "the chain is in the copy"
+        );
+        let key_a = envelope_hash(c);
+        c.spectral_mask = boxes(300.0);
+        let key_b = envelope_hash(c);
+        assert_ne!(key_plain, key_a);
+        assert_ne!(key_a, key_b);
+        // A stretched clip ignores its mask and keeps its live chain.
+        c.stretch = Some(crate::session::model::ClipStretch {
+            ratio: 1.1,
+            ..Default::default()
+        });
+        assert!(masked_boxes(c).is_none());
+        assert_eq!(clip_live_chain(c).slots.len(), 1);
     }
 
     #[test]
