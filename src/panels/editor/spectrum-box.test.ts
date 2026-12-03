@@ -3,7 +3,8 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { adjustBox, bandBox, boxFromValues, boxValues, hitBox, rangeText, type BoxShape } from "./spectrum-box";
+import { adjustBox, bandBox, boxFromValues, boxValues, hitBox, moveBox, rangeText, type BoxShape } from "./spectrum-box";
+import { fracOf, freqAt, viewFrac, viewFreq } from "./spectrum";
 
 const box: BoxShape = { kind: "box", start: 1000, end: 3000, bottom: 0.2, top: 0.6 };
 const px = { left: 100, right: 300, top: 50, bottom: 150 };
@@ -107,3 +108,47 @@ describe("box on the axis floor", () => {
   });
 });
 
+describe("moveBox", () => {
+  const nyq = 24000;
+  const linear = { lo: 30, hi: null, log: 0 };
+  const toView = (v: typeof linear) => (f: number) => viewFrac(freqAt(f, nyq), v, nyq);
+  const fromView = (v: typeof linear) => (x: number) => fracOf(viewFreq(x, v, nyq), nyq);
+  const bx = (bottom: number, top: number) => ({ kind: "box" as const, start: 1000, end: 5000, bottom, top });
+
+  it("keeps the box's height on screen on a linear view, wherever it moves", () => {
+    const t = toView(linear);
+    const f = fromView(linear);
+    const base = bx(0.5, 0.6);
+    const high = t(base.top) - t(base.bottom);
+    for (const dv of [-0.3, -0.1, 0.05, 0.2]) {
+      const m = moveBox(base, 0, 0, dv, 100000, t, f);
+      expect(t(m.top) - t(m.bottom), String(dv)).toBeCloseTo(high, 6);
+    }
+  });
+  it("stops at the top and bottom of the view without changing size", () => {
+    const t = toView(linear);
+    const f = fromView(linear);
+    const base = bx(0.5, 0.6);
+    const high = t(base.top) - t(base.bottom);
+    const up = moveBox(base, 0, 0, 5, 100000, t, f);
+    expect(up.top).toBeCloseTo(1, 9);
+    expect(t(up.top) - t(up.bottom)).toBeCloseTo(high, 6);
+    const down = moveBox(base, 0, 0, -5, 100000, t, f);
+    expect(down.bottom).toBe(0);
+    expect(t(down.top) - t(down.bottom)).toBeCloseTo(high, 6);
+  });
+  it("matches the plain move on the default log view", () => {
+    const log = { lo: 30, hi: null, log: 1 };
+    const m = moveBox(bx(0.2, 0.3), 200, 0.1, 0.1, 100000, toView(log), fromView(log));
+    expect(m.bottom).toBeCloseTo(0.3, 9);
+    expect(m.top).toBeCloseTo(0.4, 9);
+    expect(m.start).toBe(1200);
+    expect(m.end).toBe(5200);
+  });
+  it("keeps the time span inside the file", () => {
+    const log = { lo: 30, hi: null, log: 1 };
+    const m = moveBox(bx(0.2, 0.3), -5000, 0, 0, 100000, toView(log), fromView(log));
+    expect(m.start).toBe(0);
+    expect(m.end).toBe(4000);
+  });
+});

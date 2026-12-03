@@ -13,6 +13,7 @@
   or more logarithmic scale, the analysis resolution and the colors.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import { wavePitch, waveSpectrogram } from "../../app/core";
   import type { SpectralTool } from "../../stores/editor";
   import type { SessionDoc } from "../../stores/session";
@@ -21,7 +22,7 @@
   import { editor } from "../../stores/editor";
   import { sampleAt, xOf, type Viewport } from "./timeline";
   import { freqAt, fracOf, freqTicks, FULL_VIEW, rowEdges, SPECTRUM_LUT, FIRE_LUT, viewFrac, viewFreq, viewRange, zoomFreq, type SpectralShape } from "./spectrum";
-  import { adjustBox, bandBox, boxFromValues, boxValues, cursorFor, hitBox, rangeText, type BoxHit, type BoxShape } from "./spectrum-box";
+  import { adjustBox, bandBox, moveBox, boxFromValues, boxValues, cursorFor, hitBox, rangeText, type BoxHit, type BoxShape } from "./spectrum-box";
   import { ROSEUS_LUT } from "./roseus-lut";
   import { FFT_SIZES, spectrumView, type SpectrumViewState } from "../../stores/spectrum-view";
   import { noteName } from "./midi";
@@ -128,34 +129,53 @@
     }),
   );
 
-  // Fetch the spectrogram for what is in view, a moment after it settles.
+  // Fetch the spectrogram for what is in view, a moment after it settles. The strip fetched runs half a
+  // view past each side, so paging during playback and dragging the slider stay on drawn pixels; it is
+  // fetched again only when the view gets near the strip's edge or the zoom, size or settings change.
   let seq = 0;
+  let strip = "";
   $effect(() => {
     const { start, end } = range;
-    const columns = Math.max(1, Math.min(2048, Math.round(width)));
+    const span = end - start;
+    const pad = Math.round(span / 2);
+    const from = Math.max(0, start - pad);
+    const to = Math.min(total, end + pad);
+    const columns = Math.max(1, Math.min(2048, Math.round((width * (to - from)) / Math.max(1, span))));
     const rows = Math.max(16, Math.min(512, Math.round(height)));
     const edges = rowEdges(rows, sv, nyquist);
     const fft = sv.fft;
     const on = channel !== null ? paneChannels(channel, channels.length) : [...channels];
+    const key = [view.spp, width, rows, fft, on.join(","), sv.log, sv.lo, sv.hi ?? "n"].join("|");
     void doc;
     const my = ++seq;
     if (end <= start || width <= 0) {
       image = null;
+      strip = "";
       return;
     }
-    const t = setTimeout(() => {
-      waveSpectrogram(start, end, columns, rows, edges, fft, on)
-        .then((data) => {
-          if (my !== seq) return;
-          image = { data, columns, rows, start, end };
-          note = null;
-        })
-        .catch((e) => {
-          if (my !== seq) return;
-          image = null;
-          note = String(e);
-        });
-    }, 90);
+    const cur = untrack(() => image);
+    const margin = span / 4;
+    if (cur && key === strip && (cur.start === 0 || cur.start <= start - margin) && (cur.end >= total || cur.end >= end + margin)) return;
+    // Something is already on screen to look at: wait for the view to settle. Nothing yet: go at once.
+    const overlaps = !!cur && key === strip && cur.start < end && cur.end > start;
+    const t = setTimeout(
+      () => {
+        waveSpectrogram(from, to, columns, rows, edges, fft, on)
+          .then((data) => {
+            if (my !== seq) return;
+            image = { data, columns, rows, start: from, end: to };
+            strip = key;
+            note = null;
+          })
+          .catch((e) => {
+            if (my !== seq) return;
+            image = null;
+            strip = "";
+            note = String(e);
+          });
+      },
+      overlaps ? 90 : 0,
+    );
     return () => clearTimeout(t);
   });
 
@@ -509,7 +529,12 @@
       const mvBox = (ev: PointerEvent) => {
         const ds = sampleAt(ev.clientX - box.left, v) - sa;
         const df = fracAtY(ev.clientY - box.top) - fa0;
-        put([adjustBox(base, grabbed, ds, df, total)]);
+        // Moving keeps the box's size as drawn, whatever scale the view shows.
+        put([
+          grabbed === "move"
+            ? moveBox(base, ds, df, -(ev.clientY - e.clientY) / height, total, (f) => viewFrac(freqAt(f, nyquist), sv, nyquist), (vv) => fracOf(viewFreq(vv, sv, nyquist), nyquist))
+            : adjustBox(base, grabbed, ds, df, total),
+        ]);
       };
       const upBox = () => {
         window.removeEventListener("pointermove", mvBox, true);

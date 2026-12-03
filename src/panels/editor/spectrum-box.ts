@@ -108,6 +108,34 @@ export function adjustBox(box: BoxShape, hit: BoxHit, dSamples: number, dFrac: n
   return { kind: "box", start: Math.round(start), end: Math.round(end), bottom, top };
 }
 
+/**
+ * Moves a box by a drag, keeping its size as it looks on screen. A box is kept on the edits' own log axis,
+ * but the view can show another scale (a linear one, say), where the same step on the edit axis is a
+ * different number of pixels higher up than lower down. So when the whole box is in view it is moved
+ * in view units (`dView` up the view, 0 to 1) and converted back, which keeps both its height on screen
+ * and its place inside the file. A box partly out of view falls back to the edit axis step `dFrac`.
+ * `toView` and `fromView` convert between the two axes.
+ */
+export function moveBox(
+  box: BoxShape,
+  dSamples: number,
+  dFrac: number,
+  dView: number,
+  total: number,
+  toView: (frac: number) => number,
+  fromView: (view: number) => number,
+): BoxShape {
+  const vb = toView(box.bottom);
+  const vt = toView(box.top);
+  if (!(vb >= -1e-9 && vt <= 1 + 1e-9)) return adjustBox(box, "move", dSamples, dFrac, total);
+  const w = box.end - box.start;
+  const start = Math.max(0, Math.min(total - w, box.start + dSamples));
+  const dv = Math.max(-vb, Math.min(1 - vt, dView));
+  const bottom = dv === -vb ? 0 : fromView(vb + dv);
+  const top = dv === 1 - vt ? 1 : fromView(vt + dv);
+  return { kind: "box", start: Math.round(start), end: Math.round(start + w), bottom: Math.max(0, bottom), top: Math.min(1, top) };
+}
+
 /** The numbers a person reads and types for a box. */
 export interface BoxValues {
   /** Seconds. */
