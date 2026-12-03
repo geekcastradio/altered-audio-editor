@@ -2782,3 +2782,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 - A track with overlapping clips gets an LY key in its header. It shows each layer in a band of its own (`clip-layers.ts`: clips are placed in stacking order, each in the first band where it does not overlap one already placed, so clips that never overlap share the top band). It is a view only: nothing is saved in the session, the state lives in the editor store and is not kept between runs.
 - In an unfolded track the hit tests work inside the clip's band, so trims, fades, the level handle and envelopes all work as in a normal lane, just shorter. Dragging one clip up or down into another band restacks it (down is toward the front, up toward the back) as part of the same undoable move.
 - Not seen on screen from here: needs a Windows look for band heights, the band lines and the drag feel.
+## 2026-12-03: record-over silence and guide sections
+
+- A punch-in that replaces audio now silences the armed tracks' clips from the punch point until recording stops (`engine::plan::set_record_silence`, applied when the plan is built, so it needs no change to the real-time thread). The pre-roll still plays the old audio. It is cleared on stop and on a failed start. Only the clip length is cut, so fades and effects tails behave as for a shorter clip. Not tested by ear here: needs a Windows hand-test.
+- The User Guide gained sections on overlapping clips and on masking a clip to a frequency range.

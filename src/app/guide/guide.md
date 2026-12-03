@@ -108,6 +108,14 @@ In the Markers panel, click a marker to pick it and jump to it.
 - It replaces the track's chain in one undo step, and Clear Profile takes it away. Remote Guest uses stronger noise and room cleanup, a gentler gate and a low-pass that keeps call fizz out above 7 kHz, and marks the track as a guest track.
 - Multitrack > Add > Guest Track adds a mono track named Guest with that profile already on, ready for a guest's recording.
 
+**Overlapping clips.** Clips on one track can lie on top of each other. The one later in the stack covers the ones below it and is the one you hear and click; Clip > Bring Clip to Front and Send Clip to Back change the order. A thin line along the lane marks where clips overlap. An overlap that both clips fade through is a crossfade, made on purpose, and is not marked.
+
+**Mask a clip to a frequency range.** A clip's Voice Chain can act on part of the sound only. Select one clip, put an effect in its Voice Chain, then choose Clip > Mask to Frequency Range. Type where the box starts and ends in seconds from the clip's start, and its low and high edge in Hz. For example, a Parametric EQ cut with a box from 0 to 180 Hz over one stretch removes a hum there and leaves the rest of the clip alone.
+
+- The clip plays from a copy kept in the cache folder, so playback costs nothing extra. Changing the box or the chain makes a new copy, which can take a moment on a long clip. Your original file is never changed.
+- It works on mono and stereo files. A reversed, looped or stretched clip cannot take a mask, and the menu item says why.
+- Clip > Remove Mask puts the clip back to running its chain over the whole clip. Both are one undo step.
+
 ## Takes and comping
 
 ![Three takes of one line, then a time selection comped from Take 2](takes-comping)

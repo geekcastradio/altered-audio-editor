@@ -275,6 +275,7 @@
     launchPaths,
     onOpenPaths,
     recordStart,
+    setRecordSilence,
     recordStatus,
     recordStop,
     recordMonitor,
@@ -4690,6 +4691,8 @@
         const at = plan.at;
         await transport.stop();
         await recordStart(targets);
+        // What a punch-in records over goes quiet from the punch point until it stops.
+        if (plan.punch) await setRecordSilence(armed.map((t) => t.id), plan.punch.start).catch(() => {});
         take = { mode: "multitrack", at, plan, stopAfter: punchStopAfter(plan, doc.sample_rate) };
         holdEnd(true);
         if (plan.punch) showNotice(`Punch-in: recording stops at the end of the time selection.`);
@@ -4702,6 +4705,7 @@
       startInputPoll();
     } catch (e) {
       take = null;
+      void setRecordSilence([], 0).catch(() => {});
       holdEnd(false);
       metronomeRecording(false);
       liveTakes.set(null);
@@ -4791,6 +4795,7 @@
   async function finishRecordInner() {
     const t = take;
     take = null;
+    void setRecordSilence([], 0).catch(() => {});
     holdEnd(false);
     stopInputPoll();
     metronomeRecording(false);
