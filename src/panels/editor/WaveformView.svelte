@@ -16,7 +16,7 @@
   import { markerMenuItems } from "../markers/marker-menu";
   import { Scrubber } from "./scrubber";
   import { anchorFor, edgeAt } from "./selection-edge";
-  import { followEffect, maxScroll as scrollLimit } from "./follow";
+  import { followEffect, maxScroll as scrollLimit, smoothScroll } from "./follow";
   import type { ActionRegistry } from "../../app/actions";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
   import { editor, type EditorState } from "../../stores/editor";
@@ -200,6 +200,11 @@
     // A selection that fills the view stays put while it plays, so zooming to it is not undone.
     const sel = selection;
     if (sel && tp.position >= sel.start && tp.position <= sel.end && xOf(sel.start, view) >= -1 && xOf(sel.end, view) <= width + 1) return;
+    if (ed.followSmooth) {
+      const next = smoothScroll({ position: tp.position, scroll: view.scroll, spp: view.spp, width, max: scrollLimit({ total, width, spp: view.spp, liveEnd: null, following: false }) });
+      if (next !== view.scroll) setView({ scroll: next }, true);
+      return;
+    }
     if (x > width - 20 || x < 0) setView({ scroll: tp.position - 20 * view.spp }, true);
   });
 
@@ -925,8 +930,13 @@
         class="tool text"
         class:on={ed.followPlayhead}
         aria-pressed={ed.followPlayhead}
-        title={tip("Toggle Playback Auto-Scroll: keep the playhead in view while playing", "view.follow-playhead")}
-        onclick={() => run("view.follow-playhead")}>Follow</button
+        title={tip(ed.followPlayhead ? (ed.followSmooth ? "Follow Smooth: the view scrolls with the playhead once it reaches the middle. Click for Off." : "Follow: the view pages when the playhead reaches the edge. Click for Follow Smooth.") : "Follow is off. Click to turn it on (then again for Follow Smooth).", "view.follow-playhead")}
+        onclick={() => {
+          // Off, then Follow (pages), then Follow Smooth, then off again.
+          if (!ed.followPlayhead) editor.setFollowSmooth(false), editor.setFollowPlayhead(true);
+          else if (!ed.followSmooth) editor.setFollowSmooth(true);
+          else editor.setFollowSmooth(false), editor.setFollowPlayhead(false);
+        }}>{ed.followPlayhead && ed.followSmooth ? "Follow Smooth" : "Follow"}</button
       >
       <button
         type="button"

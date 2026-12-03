@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { followEffect, maxScroll } from "./follow";
+import { followEffect, maxScroll, smoothScroll } from "./follow";
 
 const now = { spp: 512, scroll: 10_000 };
 
@@ -54,5 +54,30 @@ describe("maxScroll", () => {
 
   it("is the old limit when nothing is recording, even when following playback", () => {
     expect(maxScroll({ ...base, total: 500_000, liveEnd: null, following: true })).toBe(400_000);
+  });
+});
+
+describe("smoothScroll", () => {
+  const o = { spp: 100, width: 1000, max: 500_000 };
+  it("leaves the view alone while the playhead is in the first half", () => {
+    expect(smoothScroll({ ...o, position: 10_000, scroll: 0 })).toBe(0);
+    expect(smoothScroll({ ...o, position: 59_000, scroll: 10_000 })).toBe(10_000);
+  });
+  it("keeps the playhead in the middle once it gets there", () => {
+    expect(smoothScroll({ ...o, position: 50_000, scroll: 0 })).toBe(0);
+    expect(smoothScroll({ ...o, position: 50_001, scroll: 0 })).toBe(1);
+    expect(smoothScroll({ ...o, position: 200_000, scroll: 149_000 })).toBe(150_000);
+  });
+  it("brings a playhead that is out of view to the middle at once", () => {
+    expect(smoothScroll({ ...o, position: 300_000, scroll: 0 })).toBe(250_000);
+    expect(smoothScroll({ ...o, position: 20_000, scroll: 150_000 })).toBe(0);
+  });
+  it("stays between the start and the farthest the view may go", () => {
+    expect(smoothScroll({ ...o, position: 10_000_000, scroll: 0 })).toBe(500_000);
+    expect(smoothScroll({ ...o, position: 100, scroll: 0 })).toBe(0);
+  });
+  it("does nothing without a usable view", () => {
+    expect(smoothScroll({ ...o, spp: 0, position: 5000, scroll: 7 })).toBe(7);
+    expect(smoothScroll({ ...o, width: 0, position: 5000, scroll: 7 })).toBe(7);
   });
 });
