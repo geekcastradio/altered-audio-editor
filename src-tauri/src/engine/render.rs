@@ -338,6 +338,39 @@ impl Renderer {
         ok
     }
 
+    /// Swaps in a new clip arrangement while playing, for the same tracks
+    /// (same ids, same order). A clip that did not change keeps playing
+    /// where it is; one that moved, trimmed or changed reopens at the
+    /// current spot on its next block. False if the tracks differ, in
+    /// which case nothing changes and the caller restarts playback.
+    pub fn set_plan(&mut self, plan: Plan) -> bool {
+        if plan.out_rate != self.plan.out_rate
+            || plan.tracks.len() != self.plan.tracks.len()
+            || plan
+                .tracks
+                .iter()
+                .zip(&self.plan.tracks)
+                .any(|(a, b)| a.id != b.id)
+        {
+            return false;
+        }
+        // Instruments keep running as they are; only clips change here.
+        let mut plan = plan;
+        for (new, old) in plan.tracks.iter_mut().zip(&self.plan.tracks) {
+            new.midi = old.midi.clone();
+        }
+        for (t, new) in plan.tracks.iter().enumerate() {
+            let old = &self.plan.tracks[t];
+            self.active[t].retain(|id, _| {
+                let was = old.clips.iter().find(|c| c.id == *id);
+                let now = new.clips.iter().find(|c| c.id == *id);
+                matches!((was, now), (Some(a), Some(b)) if a == b)
+            });
+        }
+        self.plan = plan;
+        true
+    }
+
     /// Jumps from output frame `at` to `to` every time playback reaches
     /// `at`. Only applies while playback is before `at`.
     pub fn with_jump(mut self, at: u64, to: u64) -> Self {
@@ -571,6 +604,57 @@ mod tests {
         let mut r = Renderer::new(plan, 5_200);
         r.render(1_024, &mut out);
         assert_eq!(first_click(&out[0]), Some(300));
+    }
+
+    #[test]
+    fn a_new_plan_moves_a_clip_without_restarting() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = click_file(dir.path());
+        let id = new_id();
+        let track = new_id();
+        let plan_at = |start: u64| Plan {
+            out_rate: 48_000,
+            session_rate: 48_000,
+            tracks: vec![TrackPlan {
+                midi: None,
+                id: track,
+                clips: vec![ClipPlan::plain(id, path.clone(), start, 20_000, 0.0)],
+            }],
+        };
+        // The click is at source frame 1,000: timeline 1,000 with the clip at 0.
+        let mut r = Renderer::new(plan_at(0), 0);
+        let mut out = vec![Vec::new()];
+        r.render(500, &mut out);
+        // Moved to 4,000 while playing: the click is now at 5,000.
+        assert!(r.set_plan(plan_at(4_000)));
+        let mut all = Vec::new();
+        for _ in 0..8 {
+            r.render(1_000, &mut out);
+            all.extend_from_slice(&out[0]);
+        }
+        // `all` starts at frame 500.
+        assert_eq!(first_click(&all), Some(5_000 - 500));
+        // A plan for other tracks is refused and changes nothing.
+        let mut other = plan_at(0);
+        other.tracks[0].id = new_id();
+        assert!(!r.set_plan(other));
+    }
+
+    #[test]
+    fn a_clip_that_did_not_change_keeps_playing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = click_file(dir.path());
+        let plan = click_plan(path);
+        let mut r = Renderer::new(plan.clone(), 0);
+        let mut out = vec![Vec::new()];
+        let mut all = Vec::new();
+        for _ in 0..6 {
+            r.render(1_000, &mut out);
+            all.extend_from_slice(&out[0]);
+        }
+        assert_eq!(r.active[0].len(), 1);
+        assert!(r.set_plan(plan));
+        assert_eq!(r.active[0].len(), 1);
     }
 
     fn chain(effect: &str, params: &[(&str, f64)]) -> crate::session::model::EffectChain {

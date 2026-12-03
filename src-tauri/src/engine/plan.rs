@@ -673,6 +673,22 @@ pub struct Layout {
     pub midi: u64,
 }
 
+impl Layout {
+    /// True when only clips differ: the same tracks in the same order,
+    /// the same routing and the same MIDI. Playback can then swap the
+    /// clips in without a restart.
+    pub fn same_shape(&self, other: &Layout) -> bool {
+        self.routing == other.routing
+            && self.midi == other.midi
+            && self.tracks.len() == other.tracks.len()
+            && self
+                .tracks
+                .iter()
+                .zip(&other.tracks)
+                .all(|(a, b)| a.0 == b.0)
+    }
+}
+
 /// Whose Voice Chain it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Owner {
