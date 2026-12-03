@@ -66,6 +66,7 @@ impl ClipSpec {
             reversed: false,
             inverted: false,
             take: None,
+            spectral_mask: None,
         }
     }
 }

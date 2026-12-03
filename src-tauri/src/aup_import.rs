@@ -567,6 +567,7 @@ pub fn build(
                 reversed: false,
                 inverted: false,
                 take: None,
+                spectral_mask: None,
             });
             report.clips += 1;
         }

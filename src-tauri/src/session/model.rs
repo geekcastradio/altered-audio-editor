@@ -946,6 +946,24 @@ impl Default for MasterTrack {
     }
 }
 
+/// One box of a clip mask: a stretch of the clip and a band of frequencies.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MaskBox {
+    /// Start of the box, in session samples from the clip's left edge.
+    pub start: u64,
+    /// End of the box (exclusive), in session samples from the clip's left edge.
+    pub end: u64,
+    pub low_hz: f64,
+    pub high_hz: f64,
+}
+
+/// A frequency mask on a clip: the clip's Voice Chain changes the sound only
+/// inside these boxes, and the rest of the clip plays untouched.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ClipMask {
+    pub boxes: Vec<MaskBox>,
+}
+
 /// A non-destructive reference to part of a media file, placed on a
 /// track.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1003,6 +1021,10 @@ pub struct Clip {
     /// older files and newer builds agree on the format before it freezes; nothing sets it yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub take: Option<ClipTake>,
+    /// Frequency mask: the clip's Voice Chain acts only inside these boxes.
+    /// None runs the chain over the whole clip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spectral_mask: Option<ClipMask>,
     /// Fields a newer version wrote that this one does not know. They are
     /// kept as read and written back on save, so a file that passes through
     /// an older build loses nothing. Not part of the published schema.
@@ -1472,6 +1494,32 @@ mod tests {
             take: Option<ClipTake>,
         }
         assert_eq!(serde_json::to_string(&Holder { take: none }).unwrap(), "{}");
+    }
+
+    #[test]
+    fn a_clip_mask_round_trips_and_an_unmasked_clip_writes_nothing() {
+        let mask = ClipMask {
+            boxes: vec![MaskBox {
+                start: 48_000,
+                end: 96_000,
+                low_hz: 0.0,
+                high_hz: 180.0,
+            }],
+        };
+        let json = serde_json::to_string(&mask).unwrap();
+        assert_eq!(serde_json::from_str::<ClipMask>(&json).unwrap(), mask);
+        #[derive(Serialize)]
+        struct Holder {
+            #[serde(skip_serializing_if = "Option::is_none")]
+            spectral_mask: Option<ClipMask>,
+        }
+        assert_eq!(
+            serde_json::to_string(&Holder {
+                spectral_mask: None
+            })
+            .unwrap(),
+            "{}"
+        );
     }
 
     #[test]

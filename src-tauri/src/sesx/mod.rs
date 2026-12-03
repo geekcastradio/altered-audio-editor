@@ -1111,6 +1111,7 @@ pub fn import(path: &Path) -> Result<Imported, SesxError> {
                 reversed: false,
                 inverted: false,
                 take: None,
+                spectral_mask: None,
             });
             report.clips += 1;
         }

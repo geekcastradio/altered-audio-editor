@@ -121,6 +121,7 @@ pub fn clip() -> Clip {
         reversed: false,
         inverted: false,
         take: None,
+        spectral_mask: None,
     }
 }
 
