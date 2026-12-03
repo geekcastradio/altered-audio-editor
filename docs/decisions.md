@@ -2773,3 +2773,6 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 - Edit: Clip > Mask to Frequency Range... (typed from, to, low and high) and Clip > Remove Mask. One undoable step each. The dialog renders the copy first (`clip_mask_prepare`), then applies the mask, so playback never waits for it. No new shortcuts.
 - Limits of step 1: one clip at a time; mono and stereo files; a reversed, looped or stretched clip ignores its mask (the menu item says why); changing the clip's chain after masking renders a new copy at the next play, which can pause once for a long clip; no drawing on the clip yet; old copies stay in the cache folder until the cache is cleared. Not listened to on real audio: needs the project lead on Windows.
 
+
+## 2026-12-03: Effect search also matches the family
+- The Add effect search box (Voice Chain slot menus) matched an effect's name or a plug-in's maker only. It now matches the family too, so "reverb" finds every effect in that family and "dynamics" finds the ones under Dynamics even when the word is not in the name. Idea checked against AudiForm 2's release notes (search by name, maker or category); the box itself was already built. Test added in `slot-drag.test.ts`.
