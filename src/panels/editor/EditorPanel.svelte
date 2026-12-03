@@ -36,7 +36,7 @@
   import { timeDisplayItems } from "./time-menu";
   import { dragGain, gainBox, gainText, resetHandle } from "./clip-gain";
   import { clipsAt, copyMoved, fadeClip, gapAt, LockedError, MIN_CLIP, moveClips, nearest, previewTracks, snapTargets, splitClips, trimClip, withCrossfades,
-    withLayers, withGroups, setFocusClip } from "./clip-edit";
+    TOP_LAYER, withLayers, withGroups, setFocusClip } from "./clip-edit";
   import { shownTracks as listedTracks } from "./visibility";
   import { addPoint, chipBox, chipLabel, envChange, envName, formatValue, fxChoices, fxLaneOf, fxParam, levelAt, movePoint, movePoints, pointsOf, rangeOf, restValue, snapValue, valueToY, yToValue, type EnvKind } from "./envelope";
   import LaneCanvas from "./LaneCanvas.svelte";
@@ -63,6 +63,7 @@
   import type { SessionRow } from "../files/session-row";
   import MetronomeRow from "./MetronomeRow.svelte";
   import AutoLane from "./AutoLane.svelte";
+  import { hasLayers, layerRows, rowAtY, withStackMove, type LayerRows } from "./clip-layers";
   import { laneHeight, autoAt, autoChoices, autoMode, modeChange, type AutoModeName, autoName, autoRange, autoRest, dropLane, isOrphan, newLane, nextTarget, putLane, setMode, shownLanes, targetKey, type AutoTarget } from "./automation";
   import { setMetronomePrefs } from "../../stores/metronome";
   import { addChange, nearestBar, secondsToBeats } from "../../stores/tempo";
@@ -1036,9 +1037,20 @@
     }, 350);
   }
 
-  function clipAt(track: TrackDoc, x: number): ClipDoc | null {
+  /** The bands of a track that is unfolded and has overlapping clips; null when drawn as one lane. */
+  function layersOf(track: TrackDoc): LayerRows | null {
+    if (!ed.unfolded.includes(track.id)) return null;
+    const l = layerRows(track.clips, mediaMap, rate);
+    return l.rows > 1 ? l : null;
+  }
+
+  /** A clip under x (and under the band at y, when the track is unfolded). */
+  function clipAt(track: TrackDoc, x: number, y?: number): ClipDoc | null {
+    const layers = y === undefined ? null : layersOf(track);
+    const band = layers ? rowAtY(y!, trackHeight(track) - TRACK_GAP, layers.rows) : 0;
     for (let i = track.clips.length - 1; i >= 0; i--) {
       const c = track.clips[i]!;
+      if (layers && (layers.row.get(c.id) ?? 0) !== band) continue;
       const x0 = xOf(c.start, view);
       const x1 = xOf(c.start + clipLength(c, mediaMap.get(c.media_id), rate), view);
       if (x >= x0 && x <= x1) return c;
@@ -1115,9 +1127,14 @@
   /** The y range the volume envelope uses inside a lane of `height` pixels. Matches LaneCanvas. */
   const envBox = (height: number) => ({ top: 1 + 14 + 2, height: height - TRACK_GAP - 2 - 14 - 4 });
 
-  function zoneAt(track: TrackDoc, x: number, y: number): { kind: Gesture; clip: ClipDoc; index?: number; env?: EnvKind } | null {
-    const clip = clipAt(track, x);
+  function zoneAt(track: TrackDoc, x: number, yLane: number): { kind: Gesture; clip: ClipDoc; index?: number; env?: EnvKind } | null {
+    const clip = clipAt(track, x, yLane);
     if (!clip) return null;
+    // Unfolded: work in the clip's own band, as if the band were the whole lane.
+    const layers = layersOf(track);
+    const bandH = layers ? (trackHeight(track) - TRACK_GAP) / layers.rows : 0;
+    const y = layers ? yLane - (layers.row.get(clip.id) ?? 0) * bandH : yLane;
+    const hLane = layers ? bandH + TRACK_GAP : trackHeight(track);
     const x0 = xOf(clip.start, view);
     const x1 = xOf(clip.start + clipLength(clip, mediaMap.get(clip.media_id), rate), view);
     const w = x1 - x0;
@@ -1127,7 +1144,7 @@
       if (x1 - x <= STRETCH_PX) return { kind: "stretch-right", clip };
     }
     // The level handle in the bottom-left corner (see clip-gain.ts).
-    const gb = gainBox(x0, x1, trackHeight(track) - TRACK_GAP - 2, TITLE_H + 1);
+    const gb = gainBox(x0, x1, hLane - TRACK_GAP - 2, TITLE_H + 1);
     if (gb && !clip.locked && x >= gb.x - 2 && x <= gb.x + gb.w + 2 && y >= gb.y - 2 && y <= gb.y + gb.h + 2) return { kind: "gain", clip };
     // Fade handles sit just under the title bar (see LaneCanvas).
     if (y > TITLE_H && y <= TITLE_H + 21 && w > 30) {
@@ -1136,7 +1153,7 @@
       if (hit(x1 - clip.fade_out.length / view.spp)) return { kind: "fade-out", clip };
     }
     if (y > TITLE_H && !clip.locked) {
-      const box = envBox(trackHeight(track));
+      const box = envBox(hLane);
       const lane = fxLaneOf(clip, ed.fxLanes);
       const kinds: EnvKind[] = [];
       if (ed.showVolume) kinds.push("volume");
@@ -1191,7 +1208,7 @@
     if (ed.tool === "razor") {
       const at = snapAt(sampleAt(x, view), e.altKey);
       razor = { x: xOf(at, view), trackId: e.shiftKey ? null : track.id };
-      hoverCursor = clipAt(track, x) || e.shiftKey ? RAZOR_CURSOR : "default";
+      hoverCursor = clipAt(track, x, y) || e.shiftKey ? RAZOR_CURSOR : "default";
       return;
     }
     const z = zoneAt(track, x, y);
@@ -1203,10 +1220,10 @@
   }
 
   /** Razor: cut the clip under the pointer, or with Shift every clip at that time. */
-  function razorCut(e: PointerEvent, track: TrackDoc, x: number) {
+  function razorCut(e: PointerEvent, track: TrackDoc, x: number, y?: number) {
     if (!doc) return;
     const at = Math.round(snapAt(sampleAt(x, view), e.altKey));
-    const hit = clipAt(track, x);
+    const hit = clipAt(track, x, y);
     // Clicking a clip that is part of a selection of several cuts every selected clip under that point.
     const sel = ed.selectedClips;
     const together = !e.shiftKey && hit !== null && sel.size > 1 && sel.has(hit.id) ? clipsAt(doc, at, sel).filter((id) => sel.has(id)) : null;
@@ -1258,10 +1275,12 @@
   }
 
   /** The envelope chip of the clip under (x, y), if the point is on it. */
-  function chipAt(track: TrackDoc, x: number, y: number): ClipDoc | null {
-    if (y > TITLE_H) return null;
-    const clip = clipAt(track, x);
+  function chipAt(track: TrackDoc, x: number, yLane: number): ClipDoc | null {
+    const clip = clipAt(track, x, yLane);
     if (!clip) return null;
+    const layers = layersOf(track);
+    const y = layers ? yLane - (layers.row.get(clip.id) ?? 0) * ((trackHeight(track) - TRACK_GAP) / layers.rows) : yLane;
+    if (y > TITLE_H) return null;
     const x0 = xOf(clip.start, view);
     const x1 = xOf(clip.start + clipLength(clip, mediaMap.get(clip.media_id), rate), view);
     const box = chipBox(x0, x1, chipLabel(ed.showVolume, ed.showPan, ed.showFx));
@@ -1344,7 +1363,7 @@
     }
     if (e.button === 0 && ed.tool === "razor") {
       e.preventDefault();
-      razorCut(e, track, x);
+      razorCut(e, track, x, y);
       return;
     }
     const z = zoneAt(track, x, y);
@@ -1719,6 +1738,16 @@
         changes = moveClips(d0, ids, dx, row - startRow, targets, tol).changes;
         if (ed.autoCrossfade) changes = withCrossfades(d0, changes);
         changes = withLayers(d0, changes);
+        // Unfolded track: dragging one clip up or down to another band restacks it. Down is toward
+        // the front (the later bands are higher layers), up is toward the back.
+        const lay = ids.length === 1 && over === track.id ? layersOf(track) : null;
+        if (lay) {
+          const top = lanesEl!.querySelector<HTMLElement>(`[data-track="${track.id}"]`)?.getBoundingClientRect().top ?? 0;
+          const bandH = trackHeight(track) - TRACK_GAP;
+          const was = rowAtY(startY - top, bandH, lay.rows);
+          const now = rowAtY(ev.clientY - top, bandH, lay.rows);
+          if (now !== was) changes = withStackMove(changes, clip.id, now > was ? TOP_LAYER : 0);
+        }
         // Alt held: the drop makes copies and leaves the originals.
         stretchHint = ev.altKey ? (ids.length > 1 ? `Copy ${ids.length} clips` : "Copy") : null;
       } else if (stretching) {
@@ -2824,6 +2853,9 @@
               {/if}
               <!-- Sync Lock sits next to M and S, so the Mix row has room for Mono and Invert Polarity. Mono stays up here when that row is not showing. -->
               {@render syncBtn(track)}
+              {#if !track.collapsed && !isMidi(track) && (ed.unfolded.includes(track.id) || hasLayers(track.clips, mediaMap, rate))}
+                <button type="button" class="ms short" class:on={ed.unfolded.includes(track.id)} title={ed.unfolded.includes(track.id) ? "Fold Layers: draw overlapping clips over each other again" : "Unfold Layers: show each overlapping clip in a band of its own"} aria-pressed={ed.unfolded.includes(track.id)} onclick={() => editor.toggleUnfolded(track.id)}>LY</button>
+              {/if}
               {#if track.collapsed || headerView !== "mix"}{@render monoBtn(track)}{/if}
             </div>
             {#if !track.collapsed && headerView === "fx" && doc}
@@ -3205,6 +3237,7 @@
                 stretchHandles={ed.stretchHandles}
                 silent={silent.has(track.id)}
                 envSelected={envSel}
+                layers={layersOf(track)}
               />
             </div>
             {@render autoLanes(track, i)}

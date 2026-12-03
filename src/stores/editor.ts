@@ -53,6 +53,8 @@ export interface EditorState {
   autoCrossfade: boolean;
   /** Waveform editor: a dragged selection moves its edges to the nearest zero crossings when the mouse is let go. */
   snapZero: boolean;
+  /** Tracks showing each overlapping layer in its own band (Unfold Layers). Not saved. */
+  unfolded: string[];
   /** Clip volume envelopes are shown and editable. */
   showVolume: boolean;
   /** Clip pan envelopes are shown and editable. */
@@ -113,6 +115,7 @@ const initial: EditorState = {
   snap: { on: true, clips: true, playhead: true, markers: true, ruler: true, px: 8 },
   autoCrossfade: true,
   snapZero: false,
+  unfolded: [],
   showVolume: true,
   showPan: false,
   showFx: false,
@@ -146,6 +149,8 @@ export const editor: Readable<EditorState> & {
   setSnap(patch: Partial<SnapSettings>): void;
   setAutoCrossfade(on: boolean): void;
   setSnapZero(on: boolean): void;
+  /** Unfold or fold the layers of a track. */
+  toggleUnfolded(trackId: string): void;
   setShowVolume(on: boolean): void;
   setShowPan(on: boolean): void;
   setShowFx(on: boolean): void;
@@ -173,6 +178,7 @@ export const editor: Readable<EditorState> & {
   setTimeFormat: (f) => state.update((s) => ({ ...s, timeFormat: f })),
   setAutoCrossfade: (on) => state.update((s) => ({ ...s, autoCrossfade: on })),
   setSnapZero: (on) => state.update((s) => ({ ...s, snapZero: on })),
+  toggleUnfolded: (id) => state.update((s) => ({ ...s, unfolded: s.unfolded.includes(id) ? s.unfolded.filter((x) => x !== id) : [...s.unfolded, id] })),
   setShowVolume: (on) => state.update((s) => ({ ...s, showVolume: on })),
   setShowPan: (on) => state.update((s) => ({ ...s, showPan: on })),
   setShowFx: (on) => state.update((s) => ({ ...s, showFx: on })),

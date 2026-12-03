@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
   import { drawGainHandle, gainBox } from "./clip-gain";
+  import type { LayerRows } from "./clip-layers";
   import { overlapSpans } from "./clip-overlap";
   import type { PeakEntry, PeakStore } from "../../stores/peaks";
   import { clipLength, stretchOf, type ClipDoc, type FadeDoc, type MediaRefDoc, type TrackDoc } from "../../stores/session";
@@ -49,9 +50,11 @@
     silent?: boolean;
     /** Envelope points picked with Shift or Ctrl, drawn with a bright rim. */
     envSelected?: { clip: string; env: EnvKind; idx: number[] } | null;
+  /** Unfold Layers: the band each clip is drawn in, or null to draw clips over the whole lane. */
+  layers?: LayerRows | null;
   }
 
-  const { track, media, sessionRate, view, width, playhead, selectedClips, trackSelected, index = 0, ampZoom = 1, liveTake = null, peaks, peakTick, showVolume = false, showPan = false, showFx = false, fxLanes = {}, stretchHandles = false, silent = false, envSelected = null }: Props = $props();
+  const { track, media, sessionRate, view, width, playhead, selectedClips, trackSelected, index = 0, ampZoom = 1, liveTake = null, peaks, peakTick, showVolume = false, showPan = false, showFx = false, fxLanes = {}, stretchHandles = false, silent = false, envSelected = null, layers = null }: Props = $props();
 
   let canvas = $state<HTMLCanvasElement | null>(null);
   let themeKey = $state(0);
@@ -187,11 +190,11 @@
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, width, h);
     // The bottom TRACK_GAP pixels are the dark break between tracks.
-    const lh = h - TRACK_GAP;
+    const laneH = h - TRACK_GAP;
     // The light theme draws clips with a stronger tint, dark waveforms and dark names.
     const light = document.documentElement.dataset.theme === "light";
     g.fillStyle = trackSelected ? css("--lane-selected") : css(index % 2 ? "--lane-b" : "--lane-a");
-    g.fillRect(0, 0, width, lh);
+    g.fillRect(0, 0, width, laneH);
 
     const titleH = 14;
     // A take being recorded is drawn as a clip of its own, from its live
@@ -213,6 +216,10 @@
       : null;
     const overlaps = overlapSpans(track.clips, media, sessionRate);
     for (const clip of liveClip ? [...track.clips, liveClip] : track.clips) {
+      // Unfolded: each layer gets a band of the lane, and the clip is drawn as if that band were the lane.
+      const band = layers && clip !== liveClip ? (layers.row.get(clip.id) ?? 0) : 0;
+      const lh = layers && clip !== liveClip ? laneH / layers.rows : laneH;
+      g.setTransform(dpr, 0, 0, dpr, 0, dpr * band * lh);
       const m = clip === liveClip ? liveMedia! : media.get(clip.media_id);
       const len = clipLength(clip, m, sessionRate);
       const x0 = xOf(clip.start, view);
@@ -586,6 +593,13 @@
       if (gb) drawGainHandle(g, gb, clip.gain_db, `10px ${css("--font-ui")}`);
     }
 
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // A thin line between the bands of an unfolded track.
+    if (layers && layers.rows > 1) {
+      g.fillStyle = "rgba(255, 255, 255, 0.12)";
+      for (let r = 1; r < layers.rows; r++) g.fillRect(0, Math.round((laneH / layers.rows) * r), width, 1);
+    }
+
     // Playhead.
     const px = xOf(playhead, view);
     if (px >= 0 && px <= width) {
@@ -595,7 +609,7 @@
 
     // Break between tracks.
     g.fillStyle = css("--track-gap");
-    g.fillRect(0, lh, width, TRACK_GAP);
+    g.fillRect(0, laneH, width, TRACK_GAP);
   });
 </script>
 
