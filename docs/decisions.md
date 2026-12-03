@@ -2803,3 +2803,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 
 - Version bump to 0.73.2, release notes and hand-test page. Covers #410 to #413 and #415. There was no published 0.73.1. The release is built and published by the project lead.
 - The project lead paused new work after this release: bugs only until the usage reset. No 0.73.5 features and no new Rust conversions until then.
+
+## 2026-12-03: Spectrum fetch no longer starves during smooth scroll (#359)
+
+- Dean still saw the Spectrum blank for seconds during Follow Smooth in 0.73.2. Cause: the fetch waited 90 ms after the last view change and restarted that wait on every scroll step, and a finished fetch was dropped if the view had moved. Smooth scrolling changes the view every frame, so no fetch ever landed. Now one fetch runs at a time, its result is kept unless the zoom or settings changed, and the view is checked again when it lands. Not timed here; the project lead says the Spectrum should feel almost instant, so the cost of one fetch is the next thing to look at if it is still slow.
