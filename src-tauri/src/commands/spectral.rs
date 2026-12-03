@@ -403,46 +403,122 @@ pub async fn wave_spectral_chain(
     let end = m1.max(0.0).ceil() as u64;
     let dir = app.cache_root()?.join("spectral");
     spawn_blocking(move || -> Result<SpectralResult, String> {
-        let rate = session.sample_rate;
         let total = mixdown::session_end(&session);
         let n = FFT_SIZE as u64;
         let a = start.saturating_sub(n);
         let b = (end + n).min(total.max(end));
-        let from = a as i64 - n as i64;
-        let to = b as i64 + n as i64;
-        // Audio before the stretch warms the chain up, the way Apply does.
-        let warm = (f64::from(rate) * super::wave_fx::WARM_SECONDS) as usize;
-        let (audio, ch) = render_n(&session, from - warm as i64, to);
-        let have = audio.len() / ch;
-        if have <= warm {
-            return Err("Nothing to process there.".into());
-        }
-        let frames = have - warm;
-        let processed =
-            super::wave_fx::chain_over_range(&chain, &audio, ch, rate, warm, frames)?
-                .ok_or("The Voice Chain is empty or bypassed, so there is nothing to apply.")?;
-        let original = &audio[warm * ch..];
-        let (use_l, use_r) = sides(channels.as_deref());
-        let mut out = original.to_vec();
-        for c in 0..ch {
-            if ch == 2 && ((c == 0 && !use_l) || (c == 1 && !use_r)) {
-                continue;
-            }
-            let o: Vec<f32> = original.iter().skip(c).step_by(ch).copied().collect();
-            let p: Vec<f32> = processed.iter().skip(c).step_by(ch).copied().collect();
-            let len = o.len().min(p.len());
-            let done = spectral::apply_inside(&o[..len], &p[..len], rate, from as f64, &mask);
-            for (i, v) in done.into_iter().enumerate() {
-                out[i * ch + c] = v;
-            }
-        }
-        let skip = (a as i64 - from) as usize;
-        let keep = (b - a) as usize;
-        let media = write_n(&dir, "spectral-fx", &out, ch, skip, keep, rate)?;
+        let media = chain_in_mask(
+            &session,
+            &mask,
+            &chain,
+            channels.as_deref(),
+            a,
+            b,
+            &dir,
+            "spectral-fx",
+        )?;
         Ok(SpectralResult {
             media,
             start: a,
-            end: a + keep as u64,
+            end: b,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Renders `a..b` of the file with `chain` applied only inside `mask` (the rest as it was) and
+/// writes it as a temporary file in `dir`. Shared by Apply Voice Chain to Selected Area and the
+/// in-context preview. Returns the written media.
+#[allow(clippy::too_many_arguments)]
+fn chain_in_mask(
+    session: &crate::session::model::Session,
+    mask: &Mask,
+    chain: &crate::session::model::EffectChain,
+    channels: Option<&[bool]>,
+    a: u64,
+    b: u64,
+    dir: &std::path::Path,
+    prefix: &str,
+) -> Result<MediaRef, String> {
+    let rate = session.sample_rate;
+    let n = FFT_SIZE as u64;
+    let from = a as i64 - n as i64;
+    let to = b as i64 + n as i64;
+    // Audio before the stretch warms the chain up, the way Apply does.
+    let warm = (f64::from(rate) * super::wave_fx::WARM_SECONDS) as usize;
+    let (audio, ch) = render_n(session, from - warm as i64, to);
+    let have = audio.len() / ch;
+    if have <= warm {
+        return Err("Nothing to process there.".into());
+    }
+    let frames = have - warm;
+    let processed = super::wave_fx::chain_over_range(chain, &audio, ch, rate, warm, frames)?
+        .ok_or("The Voice Chain is empty or bypassed, so there is nothing to apply.")?;
+    let original = &audio[warm * ch..];
+    let (use_l, use_r) = sides(channels);
+    let mut out = original.to_vec();
+    for c in 0..ch {
+        if ch == 2 && ((c == 0 && !use_l) || (c == 1 && !use_r)) {
+            continue;
+        }
+        let o: Vec<f32> = original.iter().skip(c).step_by(ch).copied().collect();
+        let p: Vec<f32> = processed.iter().skip(c).step_by(ch).copied().collect();
+        let len = o.len().min(p.len());
+        let done = spectral::apply_inside(&o[..len], &p[..len], rate, from as f64, mask);
+        for (i, v) in done.into_iter().enumerate() {
+            out[i * ch + c] = v;
+        }
+    }
+    let skip = (a as i64 - from) as usize;
+    let keep = (b - a) as usize;
+    write_n(dir, prefix, &out, ch, skip, keep, rate)
+}
+
+/// Builds a temporary file for the preview player: the stretch around the selected area with the
+/// Voice Chain applied only inside the area, and the sound around it left as it is, so the change
+/// is heard in context. `context_seconds` of the untouched sound lead in and out. Nothing in the
+/// open file changes.
+#[tauri::command]
+pub async fn wave_spectral_preview(
+    app: State<'_, AppCore>,
+    wave: State<'_, OpenWave>,
+    mask: Mask,
+    chain: crate::session::model::EffectChain,
+    channels: Option<Vec<bool>>,
+    context_seconds: f64,
+) -> Result<SpectralPlay, String> {
+    let session = snapshot(&wave)?;
+    let (m0, m1) = mask.span();
+    if m1 <= m0 || mask.data.iter().all(|v| *v == 0) {
+        return Err("Select an area of the spectrum first.".into());
+    }
+    let rate = session.sample_rate;
+    let start = m0.max(0.0) as u64;
+    let end = m1.max(0.0).ceil() as u64;
+    let context = (context_seconds.clamp(0.0, 10.0) * f64::from(rate)) as u64;
+    let a = start.saturating_sub(context);
+    let b = (end + context).min(mixdown::session_end(&session).max(end));
+    if (b.saturating_sub(a)) as f64 / f64::from(rate) > MAX_PLAY_SECONDS {
+        return Err("Select a shorter stretch (up to five minutes) to preview it.".into());
+    }
+    let dir = app.cache_root()?.join("spectral");
+    spawn_blocking(move || -> Result<SpectralPlay, String> {
+        let media = chain_in_mask(
+            &session,
+            &mask,
+            &chain,
+            channels.as_deref(),
+            a,
+            b,
+            &dir,
+            "spectral-preview",
+        )?;
+        let rate = session.sample_rate;
+        Ok(SpectralPlay {
+            path: media.path,
+            seconds: media.length as f64 / f64::from(rate),
+            start: a,
         })
     })
     .await
@@ -457,6 +533,8 @@ const MAX_PLAY_SECONDS: f64 = 300.0;
 pub struct SpectralPlay {
     pub path: std::path::PathBuf,
     pub seconds: f64,
+    /// The file sample the played file starts at, so the interface can draw the playing line.
+    pub start: u64,
 }
 
 /// Builds a temporary file holding only what is inside `mask` (the sound of the
@@ -520,6 +598,7 @@ pub async fn wave_spectral_play(
                 return Ok(SpectralPlay {
                     path: media.path,
                     seconds: media.length as f64 / f64::from(rate),
+                    start,
                 });
             }
         }
@@ -527,6 +606,7 @@ pub async fn wave_spectral_play(
         Ok(SpectralPlay {
             path: media.path,
             seconds: media.length as f64 / f64::from(rate),
+            start,
         })
     })
     .await
