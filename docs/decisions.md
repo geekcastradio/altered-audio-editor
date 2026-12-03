@@ -2739,3 +2739,7 @@ Moving, trimming, fading or muting a clip while playing used to restart the whol
 ## 2026-12-02: 0.72.0
 
 Cut from main after #381 to #394. New: Edit Clip Part, Export Selected Clips, Spectrum Controls and Fire, Restore From Backup, Apply Voice Chain to Selected Area, snap strength, overlap mark. Fixed: clip edits while playing no longer restart the stream (#388), Remove Music console window and formats, the Waveform editor medium-zoom steps, `.ses` import, three open-a-file glitches including macOS Finder. Release notes in `docs/release-notes-0.72.0.md`.
+
+## 2026-12-03: Presets for six more effects (0.73)
+
+Delay and Echo, Chorus, Flanger, Phaser, Distortion and the Multiband Compressor had no built-in single-effect presets, so their preset menu was empty. Each now has four or five (about 28 in all), written for speech and podcast work first. They are in `BUILTIN_EFFECT_PRESETS` and in `src-tauri/data/effect-presets.json`, kept equal by the existing data test. The range test now has a table for each of the six effects, so a value outside the effect's real range fails. Multiband presets list every setting so one fully replaces another. Not listened to yet: the values come from the effects' ranges and common starting points, so the project lead should try each on a voice.
