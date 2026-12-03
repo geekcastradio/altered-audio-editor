@@ -43,3 +43,17 @@ export function maxScroll(opts: {
   const shown = opts.following && opts.liveEnd !== null ? lead : opts.width;
   return Math.max(0, end - shown * opts.spp);
 }
+
+/**
+ * Smooth following: the view stays put until the playhead reaches the middle of it, then scrolls so the
+ * playhead stays in the middle. A playhead out of view (a jump, or a zoom) is brought to the middle at
+ * once. The result stays between 0 and `max`, so the playhead runs on to the right edge near the end of the
+ * file and sits near the left edge at the start.
+ */
+export function smoothScroll(opts: { position: number; scroll: number; spp: number; width: number; max: number }): number {
+  const { position, scroll, spp, width, max } = opts;
+  if (!(spp > 0) || !(width > 0)) return scroll;
+  const x = (position - scroll) / spp;
+  if (x >= 0 && x < width / 2) return scroll;
+  return Math.max(0, Math.min(max, Math.round(position - (width / 2) * spp)));
+}

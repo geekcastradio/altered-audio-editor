@@ -71,6 +71,8 @@ export interface EditorState {
   playMode: PlayMode;
   /** The lanes scroll to keep the playhead in view during playback. */
   followPlayhead: boolean;
+  /** The Waveform editor's following scrolls smoothly once the playhead reaches the middle, instead of paging. */
+  followSmooth: boolean;
   /** The Waveform editor shows the spectrum under the waveform. */
   showSpectrum: boolean;
   /** The Waveform editor shows the on-canvas level control (HUD). */
@@ -124,6 +126,7 @@ const initial: EditorState = {
   tool: "move",
   playMode: "normal",
   followPlayhead: true,
+  followSmooth: false,
   showSpectrum: false,
   showHud: true,
   showPitch: false,
@@ -160,6 +163,7 @@ export const editor: Readable<EditorState> & {
   /** Turns a play mode on, or back to normal if it was already on. */
   togglePlayMode(mode: Exclude<PlayMode, "normal">): void;
   setFollowPlayhead(on: boolean): void;
+  setFollowSmooth(on: boolean): void;
   setShowSpectrum(on: boolean): void;
   setShowPitch(on: boolean): void;
   setShowHud(on: boolean): void;
@@ -193,6 +197,7 @@ export const editor: Readable<EditorState> & {
   setShowSpectrum: (on) => state.update((s) => ({ ...s, showSpectrum: on })),
   setShowHud: (on) => state.update((s) => ({ ...s, showHud: on })),
   setFollowPlayhead: (on) => state.update((s) => ({ ...s, followPlayhead: on })),
+  setFollowSmooth: (on) => state.update((s) => ({ ...s, followSmooth: on })),
   setStretchHandles: (on) => state.update((s) => ({ ...s, stretchHandles: on })),
   setSnap: (patch) => state.update((s) => ({ ...s, snap: { ...s.snap, ...patch } })),
   setWidth: (w) => {
@@ -210,6 +215,7 @@ export interface EditorSettings {
   showPan: boolean;
   playMode: PlayMode;
   followPlayhead: boolean;
+  followSmooth: boolean;
   showSpectrum: boolean;
   showHud: boolean;
   showPitch: boolean;
@@ -218,7 +224,7 @@ export interface EditorSettings {
 }
 
 export function settingsOf(s: EditorState): EditorSettings {
-  return { snap: s.snap, autoCrossfade: s.autoCrossfade, snapZero: s.snapZero, timeFormat: s.timeFormat, showVolume: s.showVolume, showPan: s.showPan, playMode: s.playMode, followPlayhead: s.followPlayhead, showSpectrum: s.showSpectrum, showHud: s.showHud, showPitch: s.showPitch, brushSize: s.brushSize, stretchHandles: s.stretchHandles };
+  return { snap: s.snap, autoCrossfade: s.autoCrossfade, snapZero: s.snapZero, timeFormat: s.timeFormat, showVolume: s.showVolume, showPan: s.showPan, playMode: s.playMode, followPlayhead: s.followPlayhead, followSmooth: s.followSmooth, showSpectrum: s.showSpectrum, showHud: s.showHud, showPitch: s.showPitch, brushSize: s.brushSize, stretchHandles: s.stretchHandles };
 }
 
 /** Reads saved settings, keeping defaults for anything missing or the wrong type. */
@@ -240,6 +246,7 @@ export function parseSettings(raw: unknown, base: EditorSettings = settingsOf(in
     showVolume: bool(o.showVolume, base.showVolume),
     showPan: bool(o.showPan, base.showPan),
     followPlayhead: bool(o.followPlayhead, base.followPlayhead),
+    followSmooth: bool(o.followSmooth, base.followSmooth),
     showSpectrum: bool(o.showSpectrum, base.showSpectrum),
     showHud: bool(o.showHud, base.showHud),
     showPitch: bool(o.showPitch, base.showPitch),
