@@ -211,6 +211,8 @@ describe("menu model", () => {
       "clip.trim.start",
       "clip.trim.end",
       "view.time.timecode",
+      "clip.mask",
+      "clip.mask-clear",
       "view.timecode-rate.24",
       "view.timecode-rate.25",
       "view.timecode-rate.30",

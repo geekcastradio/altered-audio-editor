@@ -355,6 +355,7 @@ pub fn run() {
             commands::record::record_status,
             commands::record::record_monitor,
             commands::quickpass::quickpass_levels,
+            commands::clip_mask::clip_mask_prepare,
             commands::quickpass::quickpass_spots,
             commands::quickpass::quickpass_repair_copy,
             commands::quickpass::quickpass_cancel,

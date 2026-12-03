@@ -479,6 +479,10 @@ export interface ClipChange {
   take?: TakeDoc;
   /** Takes the clip out of its set of takes. */
   clear_take?: boolean;
+  /** Sets the clip's frequency mask, or changes it. */
+  spectral_mask?: ClipMaskDoc;
+  /** Removes the clip's frequency mask. */
+  clear_spectral_mask?: boolean;
   /** Sets the Source Channels. */
   channel_mix?: ChannelMixDoc;
   /** Back to the default Source Channels for the file. */

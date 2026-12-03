@@ -10,7 +10,7 @@
 import { listen } from "@tauri-apps/api/event";
 import type { OutputFormat } from "./output-format";
 import { invoke } from "@tauri-apps/api/core";
-import type { EffectChainDoc, EffectSlotDoc, MediaRefDoc } from "../stores/session";
+import type { EffectChainDoc, EffectSlotDoc, MediaRefDoc, MaskBoxDoc } from "../stores/session";
 import type { VideoMeta, VideoStats } from "./video";
 import type { SpectralMask } from "../panels/editor/spectrum";
 
@@ -1261,6 +1261,11 @@ export interface ClipLevels {
   db: number[];
   /** Highest sample in each window in dBFS. */
   peak: number[];
+}
+
+/** Renders the masked copy for a clip, so the mask plays without a wait. Does not change the session. */
+export function clipMaskPrepare(clipId: string, boxes: MaskBoxDoc[]): Promise<void> {
+  return invoke("clip_mask_prepare", { clipId, boxes });
 }
 
 export function quickpassLevels(clipIds: string[], windowMs: number, wave = false): Promise<ClipLevels[]> {

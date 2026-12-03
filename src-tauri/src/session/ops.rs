@@ -273,6 +273,12 @@ pub struct ClipChange {
     /// Takes the clip out of its set of takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear_take: Option<bool>,
+    /// Sets the clip's frequency mask, or changes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spectral_mask: Option<crate::session::model::ClipMask>,
+    /// Removes the clip's frequency mask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_spectral_mask: Option<bool>,
     /// Sets the clip's Source Channels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_mix: Option<ChannelMix>,
@@ -1476,6 +1482,17 @@ fn set_clip(s: &mut Session, ch: &ClipChange) -> Result<ClipChange, OpError> {
         match std::mem::replace(&mut c.audio_type, new) {
             Some(old) => inv.audio_type = Some(old),
             None => inv.clear_audio_type = Some(true),
+        }
+    }
+    if ch.spectral_mask.is_some() || ch.clear_spectral_mask == Some(true) {
+        let new = if ch.clear_spectral_mask == Some(true) {
+            None
+        } else {
+            ch.spectral_mask.clone()
+        };
+        match std::mem::replace(&mut c.spectral_mask, new) {
+            Some(old) => inv.spectral_mask = Some(old),
+            None => inv.clear_spectral_mask = Some(true),
         }
     }
     if ch.take.is_some() || ch.clear_take == Some(true) {
@@ -2969,6 +2986,67 @@ mod tests {
                 changes: vec![ClipChange {
                     id: c,
                     clear_take: Some(true),
+                    ..ClipChange::default()
+                }],
+            },
+        );
+    }
+
+    #[test]
+    fn clip_masks_round_trip_through_undo() {
+        use crate::session::model::{ClipMask, MaskBox};
+        let mut s = Session::new("Test", 48_000);
+        let (t, m, c) = (new_id(), new_id(), new_id());
+        apply(
+            &mut s,
+            &Op::Batch {
+                ops: vec![
+                    Op::AddMedia { media: media(m) },
+                    Op::AddTrack {
+                        id: t,
+                        name: "A".into(),
+                        stereo: false,
+                        index: 0,
+                        midi: false,
+                    },
+                    Op::AddClips {
+                        track_id: t,
+                        clips: vec![ClipSpec {
+                            id: c,
+                            name: "c".into(),
+                            media_id: m,
+                            start: 0,
+                            source_in: 0,
+                            source_out: 48_000,
+                        }],
+                    },
+                ],
+            },
+        )
+        .unwrap();
+        let set = |high| Op::SetClips {
+            changes: vec![ClipChange {
+                id: c,
+                spectral_mask: Some(ClipMask {
+                    boxes: vec![MaskBox {
+                        start: 0,
+                        end: 24_000,
+                        low_hz: 0.0,
+                        high_hz: high,
+                    }],
+                }),
+                ..ClipChange::default()
+            }],
+        };
+        roundtrip(&mut s, set(180.0));
+        apply(&mut s, &set(180.0)).unwrap();
+        roundtrip(&mut s, set(300.0));
+        roundtrip(
+            &mut s,
+            Op::SetClips {
+                changes: vec![ClipChange {
+                    id: c,
+                    clear_spectral_mask: Some(true),
                     ..ClipChange::default()
                 }],
             },

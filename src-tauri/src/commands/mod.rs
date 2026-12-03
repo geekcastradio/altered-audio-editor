@@ -14,6 +14,7 @@ pub mod bleed;
 pub mod browse;
 pub mod cache;
 pub mod chain;
+pub mod clip_mask;
 pub mod controllers;
 pub mod devices;
 pub mod effects;
