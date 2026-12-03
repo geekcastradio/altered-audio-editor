@@ -395,6 +395,7 @@
           <label><input type="checkbox" bind:checked={d.app.takeLanes} /> Take lanes and comping: show the Takes panel and the Make Takes and Flatten Takes commands <span class="why">Off hides them. Sessions that already have takes still play the chosen takes.</span></label>
         {:else if page === "Clips"}
           <label><input type="checkbox" bind:checked={d.editor.autoCrossfade} /> Crossfade clips that overlap on a track</label>
+          <label><input type="checkbox" bind:checked={d.app.clipEditPart} /> When I edit a clip in the Waveform editor, open only that clip's part <span class="why">Off: the whole file opens. On: the part the clip plays opens in a copy with a second either side, kept in a Clip Parts folder next to the session, and the clip plays that copy from then on. One undo step puts it back. Clip &gt; Edit Clip Part in Waveform Editor does this one time whatever this says.</span></label>
         {:else if page === "Playback and Recording"}
           <fieldset>
             <legend>Playback</legend>

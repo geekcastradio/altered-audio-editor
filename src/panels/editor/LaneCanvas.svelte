@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
   import { drawGainHandle, gainBox } from "./clip-gain";
+  import { overlapSpans } from "./clip-overlap";
   import type { PeakEntry, PeakStore } from "../../stores/peaks";
   import { clipLength, stretchOf, type ClipDoc, type FadeDoc, type MediaRefDoc, type TrackDoc } from "../../stores/session";
   import type { LiveWave } from "../../stores/record";
@@ -210,6 +211,7 @@
           levels: [lw.wave.levelFor((view.spp * lw.rate) / sessionRate)],
         } as unknown as PeakEntry)
       : null;
+    const overlaps = overlapSpans(track.clips, media, sessionRate);
     for (const clip of liveClip ? [...track.clips, liveClip] : track.clips) {
       const m = clip === liveClip ? liveMedia! : media.get(clip.media_id);
       const len = clipLength(clip, m, sessionRate);
@@ -393,6 +395,20 @@
         } else {
           g.fillStyle = css("--text-dim");
           g.fillText(`Building waveform ${Math.round(entry.progress * 100)}%`, left + 6, body.top + 12);
+        }
+        g.restore();
+      }
+
+      // Where another clip lies on this one (and no crossfade is meant): a short red line along its top.
+      const lap = overlaps.get(clip.id);
+      if (lap) {
+        g.save();
+        g.globalAlpha = 1;
+        g.fillStyle = css("--danger");
+        for (const [a, b] of lap) {
+          const lx0 = Math.max(left, xOf(a, view));
+          const lx1 = Math.min(right, xOf(b, view));
+          if (lx1 > lx0) g.fillRect(lx0, 1, Math.max(lx1 - lx0, 2), 3);
         }
         g.restore();
       }

@@ -219,6 +219,14 @@ pub fn parse_editor_settings(raw: &Value, base: &Value) -> Value {
     for k in ["on", "clips", "playhead", "markers", "ruler"] {
         snap.insert(k.into(), flag(snap_raw.get(k), &base["snap"][k]));
     }
+    let px = snap_raw
+        .get("px")
+        .and_then(Value::as_f64)
+        .filter(|x| (2.0..=40.0).contains(x));
+    snap.insert(
+        "px".into(),
+        px.map_or_else(|| base["snap"]["px"].clone(), |x| json!(js_round(x))),
+    );
     out.insert("snap".into(), Value::Object(snap));
     for k in [
         "autoCrossfade",

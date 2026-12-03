@@ -135,6 +135,7 @@ export const MENUS: readonly Menu[] = [
         item("file.export.mixdown", "Session Mixdown..."),
         item("file.export.video-mix", "Mixdown Into Video..."),
         item("file.export.selection", "Time Selection..."),
+        item("file.export.clips", "Selected Clips..."),
         item("file.export.stems", "Track Stems..."),
         sep,
         item("file.export.markers", "Markers and Chapters..."),
@@ -386,6 +387,7 @@ export const MENUS: readonly Menu[] = [
     mnemonic: "C",
     items: [
       item("clip.edit-source", "Open in Waveform Editor"),
+      item("clip.edit-part", "Edit Clip Part in Waveform Editor"),
       sep,
       item("clip.split", "Split at Playhead"),
       item("clip.split-all", "Split All Clips at Playhead"),

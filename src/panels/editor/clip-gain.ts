@@ -2,6 +2,8 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
+import type { ClipChange, ClipDoc } from "../../stores/session";
+
 /**
  * The level handle in each clip's bottom-left corner: drag it up or to
  * the right to raise the clip's level, down or to the left to lower it.
@@ -27,6 +29,15 @@ export function gainBox(x0: number, x1: number, bottom: number, top: number): { 
 }
 
 /** The level after dragging `dx` right and `dy` down from `start` dB. */
+/** What a double-click on a clip's level or fade handle does: back to no change. Null when it is already at rest. */
+export function resetHandle(clip: ClipDoc, handle: "gain" | "fade-in" | "fade-out"): ClipChange | null {
+  if (handle === "gain") return clip.gain_db !== 0 ? { id: clip.id, gain_db: 0 } : null;
+  const f = handle === "fade-in" ? clip.fade_in : clip.fade_out;
+  if (f.length === 0 && (f.curve ?? 0) === 0) return null;
+  const rest = { ...f, length: 0, curve: 0 };
+  return handle === "fade-in" ? { id: clip.id, fade_in: rest } : { id: clip.id, fade_out: rest };
+}
+
 export function dragGain(start: number, dx: number, dy: number, fine: boolean): number {
   const v = start + (dx - dy) * (fine ? FINE : STEP);
   return Math.round(Math.min(GAIN_MAX, Math.max(GAIN_MIN, v)) * 10) / 10;

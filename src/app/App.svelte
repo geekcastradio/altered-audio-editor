@@ -738,6 +738,84 @@
     }
   }
 
+  /**
+   * Clip > Edit Clip Part in Waveform Editor: opens just the part of the file
+   * the clip plays (plus a second either side, to trim into), as a copy kept
+   * in a Clip Parts folder beside the session. The clip plays the copy from
+   * then on, so a Save in the Waveform editor changes this clip and no other
+   * clip of the same file. One undo step puts the clip back on the original.
+   * The part is selected when the copy opens.
+   */
+  const PART_MARGIN_SECONDS = 1;
+  async function editClipPart() {
+    const doc0 = session.current;
+    if (!doc0 || exporting) return;
+    const found = findClips(doc0, editor.current().selectedClips);
+    if (found.length !== 1) return;
+    const { clip } = found[0]!;
+    const m = doc0.media.find((x) => x.id === clip.media_id);
+    if (!m) {
+      showNotice(`The file for "${clip.name}" is missing from this session.`);
+      return;
+    }
+    if (clip.locked || clip.reversed) {
+      showNotice(`${clip.locked ? "The clip is locked" : "The clip plays backwards"}, so its whole file was opened. Unlock it${clip.reversed ? " and play it forwards" : ""} to edit just its part.`);
+      await openInWaveform(m.path);
+      return;
+    }
+    const showPart = async (path: string, start: number, end: number) => {
+      await openInWaveform(path);
+      const w = wave.current;
+      if (w) wave.setView({ ...w.view, selection: { start, end }, playhead: start });
+      requestAnimationFrame(() => waveZoom.run?.("selection"));
+    };
+    // Already its own part and no other clip plays it: edit that file as it is.
+    const cut = Math.max(m.path.lastIndexOf("/"), m.path.lastIndexOf("\\"));
+    const parent = m.path.slice(0, cut).split(/[\\/]/).pop();
+    const shared = doc0.tracks.some((t) => t.clips.some((c) => c.id !== clip.id && c.media_id === m.id));
+    if (parent === "Clip Parts" && !shared) {
+      await showPart(m.path, clip.source_in, clip.source_out);
+      return;
+    }
+    const folder = await folderBesideSession("Clip Parts", "Clip parts are kept in a folder next to it.");
+    if (!folder) return;
+    exporting = { title: "Copying the clip's part", progress: 0 };
+    let copy: string;
+    let from = 0;
+    try {
+      const rate = m.sample_rate > 0 ? m.sample_rate : doc0.sample_rate;
+      const margin = Math.round(PART_MARGIN_SECONDS * rate);
+      from = Math.max(0, clip.source_in - margin);
+      const to = Math.min(m.length > 0 ? m.length : clip.source_out + margin, clip.source_out + margin);
+      copy = await exportRegionCopy(m.path, from, to, folder, `${clip.name} Part`);
+      const imported = await mediaPool.importPaths([copy], sessionHistory);
+      await mediaPool.whenIdle();
+      const doc = session.current!;
+      const it = mediaPool.get(imported.ids[0]!);
+      if (!it || it.status !== "ready" || !it.info) throw new Error(`The copy of "${clip.name}" could not be read back.`);
+      const ops: Op[] = [];
+      if (!doc.media.some((x) => x.id === it.id)) {
+        ops.push({
+          op: "add_media",
+          media: { id: it.id, path: it.path, relative_path: null, sample_rate: it.info.sampleRate, channels: it.info.channels, length: it.info.length },
+        });
+      }
+      const at = found[0]!.track.id;
+      ops.push(
+        { op: "remove_clips", ids: [clip.id] },
+        { op: "restore_clips", clips: [[at, { ...clip, media_id: it.id, source_in: clip.source_in - from, source_out: clip.source_out - from }]] },
+      );
+      await session.edit("Edit Clip Part", { op: "batch", ops }, sessionHistory);
+      editor.selectClips([clip.id]);
+    } catch (e) {
+      showError(e);
+      return;
+    } finally {
+      exporting = null;
+    }
+    await showPart(copy, clip.source_in - from, clip.source_out - from);
+  }
+
   /** Two or more selected clips on one track, none locked: what Merge Clips works on. */
   function mergeTarget(): { trackId: string; clips: ClipDoc[] } | null {
     const doc = session.current;
@@ -5034,10 +5112,19 @@
         run: () => {
           const c = selectedClipDocs()[0];
           const m = c ? session.current?.media.find((x) => x.id === c.media_id) : undefined;
-          if (m) return openInWaveform(m.path);
+          if (!m) return;
+          // Settings > Clips: open only the clip's part rather than the whole file.
+          if (settings.current.clipEditPart) return editClipPart();
+          return openInWaveform(m.path);
         },
         enabled: () => selectedClipDocs().length === 1,
         reason: () => "Select one clip.",
+      }),
+      actions.register({
+        id: "clip.edit-part",
+        run: () => editClipPart(),
+        enabled: () => exporting === null && selectedClipDocs().length === 1,
+        reason: () => (exporting ? "Wait for the current export to finish." : "Select one clip."),
       }),
       // Waveform-only commands: disabled with a reason elsewhere.
       actions.register({
@@ -6258,6 +6345,7 @@
         [
           ["file.export.mixdown", "all", "file"],
           ["file.export.selection", "selection", "file"],
+          ["file.export.clips", "clips", "file"],
           ["multitrack.mixdown.all", "all", "files-panel"],
           ["multitrack.mixdown.selection", "selection", "files-panel"],
           ["multitrack.mixdown.clips", "clips", "files-panel"],
