@@ -4059,6 +4059,12 @@
       if (timer) clearInterval(timer);
     };
   });
+  let dropouts = $state(0);
+  $effect(() =>
+    transport.subscribe((t) => {
+      dropouts = t.dropouts ?? 0;
+    }),
+  );
   let wasPlaying = false;
   $effect(() =>
     transport.subscribe((t) => {
@@ -7899,6 +7905,9 @@
       <span class="warn">{lastError}</span>
     {/if}
     <span class="grow"></span>
+    {#if dropouts > 0}
+      <span class="warn" title="The sound broke up {dropouts} {dropouts === 1 ? 'time' : 'times'} during this playback: the computer could not mix the audio fast enough. Common causes are a busy processor, a heavy effect or plug-in, a slow drive, or a small audio buffer. Try a larger buffer in Edit > Settings, fewer live effects, or bounce the heavy tracks.">Dropouts: {dropouts}</span>
+    {/if}
     {#if format}
       <span title="Session sample rate and bit depth">{format}</span>
     {/if}

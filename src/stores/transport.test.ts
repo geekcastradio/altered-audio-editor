@@ -262,4 +262,29 @@ describe("TransportStore starts again from the top when the playhead is at the e
     await t.play(100_000);
     expect(calls).toEqual(["play:100000"]);
   });
+
+  describe("dropouts", () => {
+    const status = (underruns: number) => ({ playing: true, position: 0, trackIds: [], meters: [], master: [0, 0] as [number, number], underruns });
+    const make = () => new TransportStore({ play: async () => {}, stop: async () => null, status: async () => status(0) }, { current: null } as never);
+
+    it("counts only the dropouts since the first reading of this playback", () => {
+      const t = make();
+      t.applyStatus(status(7));
+      expect(t.current.dropouts).toBe(0);
+      t.applyStatus(status(9));
+      expect(t.current.dropouts).toBe(2);
+    });
+
+    it("starts again at zero when playback starts from a stop", async () => {
+      const t = make();
+      t.applyStatus(status(3));
+      t.applyStatus(status(5));
+      await t.play(0);
+      expect(t.current.dropouts).toBe(0);
+      t.applyStatus(status(5));
+      expect(t.current.dropouts).toBe(0);
+      t.applyStatus(status(6));
+      expect(t.current.dropouts).toBe(1);
+    });
+  });
 });
