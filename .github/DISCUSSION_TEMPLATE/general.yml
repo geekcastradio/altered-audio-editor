@@ -1,0 +1,14 @@
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Something not working? Please do not post it here.** Bugs get lost in discussions. Open a [bug report](https://github.com/geekcastradio/altered-audio-editor/issues/new?template=bug_report.yml) instead, where it can be tracked, fixed and closed.
+
+        This category is for questions about how to do something and for general talk.
+  - type: textarea
+    id: post
+    attributes:
+      label: What would you like to ask or talk about?
+    validations:
+      required: true
