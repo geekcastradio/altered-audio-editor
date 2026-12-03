@@ -250,6 +250,7 @@
       y: e.clientY,
       items: [
         { kind: "item", label: "Play Selected Area", disabled: !shapes || shapes.length === 0, reason: "Draw a selection with Box, Lasso or Brush first.", run: () => run("fx.spectrum.play") },
+        { kind: "item", label: "Preview Voice Chain on Selected Area", disabled: !shapes || shapes.length === 0, reason: "Draw a selection with Box, Lasso or Brush first.", run: () => run("fx.spectrum.preview-context") },
         { kind: "item", label: "Apply Voice Chain to Selected Area", disabled: !shapes || shapes.length === 0, reason: "Draw a selection with Box, Lasso or Brush first.", run: () => run("fx.spectrum.apply-chain") },
         { kind: "item", label: "Stack Left and Right Views", checked: sv.stacked, run: () => run("view.spectrum-stacked") },
         { kind: "sep" },
