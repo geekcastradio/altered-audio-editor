@@ -113,7 +113,7 @@
   import { DUCK_DEPTHS, duckPlan, hasDuck, withDuck, withoutDuck } from "./duck";
   import { HOST_PROFILES, profileById, profileOp } from "./host-profiles";
   import type { SettingsDraft } from "./settings/pages";
-  import { colorVars, meterPercent, sanitizeSettings, settings, type AppSettings } from "../stores/settings";
+  import { colorVars, meterPercent, sanitizeSettings, settings, TIMECODE_RATES, type AppSettings } from "../stores/settings";
   import { setMeterSpeed, type TransportStore } from "../stores/transport";
   import GenerateDialog, { type GenerateMode, type GenerateValues } from "./GenerateDialog.svelte";
   import { naturalLength, stretchTo, unstretch } from "../panels/editor/stretch";
@@ -6361,6 +6361,16 @@
         run: () => editor.setTimeFormat("timecode"),
         checked: () => editor.current().timeFormat === "timecode",
       }),
+      ...TIMECODE_RATES.map((r) =>
+        actions.register({
+          id: `view.timecode-rate.${r}`,
+          run: () => {
+            settings.set({ ...settings.current, timecodeFps: r });
+            editor.setTimeFormat("timecode");
+          },
+          checked: () => settings.current.timecodeFps === r,
+        }),
+      ),
       ...(
         [
           ["file.export.mixdown", "all", "file"],

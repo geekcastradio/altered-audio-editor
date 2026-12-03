@@ -632,7 +632,14 @@ export const MENUS: readonly Menu[] = [
         item("view.time.seconds", "Seconds"),
         item("view.time.bars", "Bars and Beats"),
         item("view.time.samples", "Samples"),
-        item("view.time.timecode", "Timecode (30 fps)"),
+        item("view.time.timecode", "Timecode"),
+        sub("Timecode Rate", [
+          item("view.timecode-rate.24", "24 frames a second"),
+          item("view.timecode-rate.25", "25 frames a second"),
+          item("view.timecode-rate.30", "30 frames a second"),
+          item("view.timecode-rate.50", "50 frames a second"),
+          item("view.timecode-rate.60", "60 frames a second"),
+        ]),
       ]),
       sub("Envelopes", [
         item("view.env.volume", "Clip Volume"),
