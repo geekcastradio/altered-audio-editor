@@ -128,6 +128,7 @@ pub mod tags;
 pub mod takes;
 pub mod tempo_map;
 pub mod time;
+pub mod time_entry;
 pub mod time_input;
 pub mod timeline;
 pub mod track_names;

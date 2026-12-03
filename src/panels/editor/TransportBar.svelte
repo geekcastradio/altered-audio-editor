@@ -15,6 +15,9 @@
   import { editor, type EditorState } from "../../stores/editor";
   import type { TransportState, TransportStore } from "../../stores/transport";
   import { formatIn } from "./timeline";
+  import { parseTime } from "./time-entry";
+  import { settings } from "../../stores/settings";
+  import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
   import { listenMute, monoCheck } from "../../stores/mono-check";
   import { recordControl, recording, type RecordingState } from "../../stores/record";
 
@@ -34,9 +37,11 @@
     tracks?: boolean;
     /** Nothing is open: only Record works, as it opens a new audio file to record into. */
     idle?: boolean;
+    /** The audio has one channel, so there is no left or right to mute and nothing to fold. */
+    mono?: boolean;
   }
 
-  const { transport, rate, playhead, end, hasSelection, shortcutFor = () => undefined, zoom, amplitude = false, tracks = false, idle = false }: Props = $props();
+  const { transport, rate, playhead, end, hasSelection, shortcutFor = () => undefined, zoom, amplitude = false, tracks = false, idle = false, mono = false }: Props = $props();
 
 
   /** Loop Playback and Skip Selection act on the time selection. A change while playing restarts from the same spot. */
@@ -79,8 +84,50 @@
     const k = id ? shortcutFor(id) : undefined;
     return k ? `${label} (${k})` : label;
   };
-  const NEXT_FORMAT = { time: "seconds", seconds: "bars", bars: "samples", samples: "timecode", timecode: "time" } as const;
   const clock = $derived(formatIn(playhead, rate, ed.timeFormat));
+
+  // Click the clock to type a time and press Enter to move the playhead there. Right-click it to pick the format.
+  let editing = $state(false);
+  let draft = $state("");
+  let bad = $state(false);
+  let clockMenu = $state<{ x: number; y: number } | null>(null);
+
+  function startEdit() {
+    if (idle) return;
+    draft = clock;
+    bad = false;
+    editing = true;
+  }
+  function commitEdit() {
+    const at = parseTime(draft, rate, ed.timeFormat, settings.current.timecodeFps);
+    if (at === null) {
+      bad = true;
+      return;
+    }
+    editing = false;
+    void transport.seek(Math.max(0, Math.min(end, at)));
+  }
+  function editKey(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === "Enter") commitEdit();
+    else if (e.key === "Escape") editing = false;
+    else bad = false;
+  }
+  /** Focus the field and select what is in it, so typing replaces the time. */
+  function focusAll(el: HTMLInputElement) {
+    el.focus();
+    el.select();
+  }
+  const FORMATS = [
+    ["time", "Minutes and seconds"],
+    ["seconds", "Seconds"],
+    ["bars", "Bars and beats"],
+    ["samples", "Samples"],
+    ["timecode", "Timecode"],
+  ] as const;
+  const clockItems = $derived<ContextItem[]>(
+    FORMATS.map(([f, label]) => ({ kind: "item", label, checked: ed.timeFormat === f, run: () => editor.setTimeFormat(f) })),
+  );
 
   /** Rewind and fast forward step 5 seconds, 1 with Shift. */
   function nudge(e: MouseEvent, dir: -1 | 1) {
@@ -91,14 +138,35 @@
 
 <div class="bar">
   <div class="left">
-  <button
-    type="button"
-    class="clock"
-    title="Playhead position. Click to switch between minutes and seconds, seconds, bars and beats, samples and timecode (or right-click the time ruler)."
-    onclick={() => editor.setTimeFormat(NEXT_FORMAT[ed.timeFormat])}
-  >
-    {clock}
-  </button>
+  {#if editing}
+    <input
+      class="clock clock-edit"
+      class:bad
+      type="text"
+      spellcheck="false"
+      autocomplete="off"
+      aria-label="Type a time and press Enter"
+      title={bad ? "Not a time. Try 90 (seconds), 1:30 or 1:02:03.5. Escape cancels." : "Type a time and press Enter. Escape cancels."}
+      bind:value={draft}
+      use:focusAll
+      onkeydown={editKey}
+      onblur={() => (editing = false)}
+    />
+  {:else}
+    <button
+      type="button"
+      class="clock"
+      disabled={idle}
+      title="Playhead position. Click to type a time and jump there. Right-click to change how the time is shown."
+      onclick={startEdit}
+      oncontextmenu={(e) => {
+        e.preventDefault();
+        clockMenu = { x: e.clientX, y: e.clientY };
+      }}
+    >
+      {clock}
+    </button>
+  {/if}
   </div>
 
   <div class="transport" role="group" aria-label="Transport">
@@ -174,9 +242,12 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5v9M10 3.5v9" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5 1.5" /><path d="M2 11c1.5-6 10.5-6 12 0" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="M14 11l-2.2-.6M14 11l.5-2.2" stroke="currentColor" stroke-width="1.3" /></svg>
     </button>
     <span class="sep"></span>
-    <button type="button" class="tool lr" class:on={$listenMute.left} title="Mute the left side while listening. Listening only: the file and exports are not changed." aria-label="Mute left" aria-pressed={$listenMute.left} onclick={() => void listenMute.toggle("left").catch(() => {})}>L</button>
-    <button type="button" class="tool lr" class:on={$listenMute.right} title="Mute the right side while listening. Listening only: the file and exports are not changed." aria-label="Mute right" aria-pressed={$listenMute.right} onclick={() => void listenMute.toggle("right").catch(() => {})}>R</button>
-    <button type="button" class="tool lr" class:on={$monoCheck} title="Mono: hear the mix folded to mono. Listening only: the file and exports are not changed." aria-label="Mono" aria-pressed={$monoCheck} onclick={() => void monoCheck.toggle().catch(() => {})}>M</button>
+    <span class="listen" class:active={$listenMute.left || $listenMute.right || $monoCheck} role="group" aria-label="Listening checks (the file and exports are not changed)" title="Listening checks. They change what you hear, never the file or an export.">
+      <svg class="speaker" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.5h2.4L8 3.8v8.4L4.9 9.5H2.5z" fill="currentColor" /><path d="M10.5 6c1 1.2 1 2.8 0 4M12.2 4.5c1.8 2 1.8 5 0 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+      <button type="button" class="tool lr" class:on={$listenMute.left} disabled={(idle || mono) && !$listenMute.left} title={mono ? "Mute left: this audio has one channel, so there is no left side." : idle ? "Mute left: nothing to play yet." : "Mute the left side while listening. Listening only: the file and exports are not changed."} aria-label="Mute left" aria-pressed={$listenMute.left} onclick={() => void listenMute.toggle("left").catch(() => {})}>L</button>
+      <button type="button" class="tool lr" class:on={$listenMute.right} disabled={(idle || mono) && !$listenMute.right} title={mono ? "Mute right: this audio has one channel, so there is no right side." : idle ? "Mute right: nothing to play yet." : "Mute the right side while listening. Listening only: the file and exports are not changed."} aria-label="Mute right" aria-pressed={$listenMute.right} onclick={() => void listenMute.toggle("right").catch(() => {})}>R</button>
+      <button type="button" class="tool lr" class:on={$monoCheck} disabled={(idle || mono) && !$monoCheck} title={mono ? "Mono: this audio already has one channel." : idle ? "Mono: nothing to play yet." : "Mono: hear the mix folded to mono. Listening only: the file and exports are not changed."} aria-label="Mono" aria-pressed={$monoCheck} onclick={() => void monoCheck.toggle().catch(() => {})}>M</button>
+    </span>
   </div>
 
   <div class="zoom" role="group" aria-label="Zoom">
@@ -213,6 +284,10 @@
   </div>
 </div>
 
+{#if clockMenu}
+  <ContextMenu x={clockMenu.x} y={clockMenu.y} items={clockItems} onClose={() => (clockMenu = null)} />
+{/if}
+
 <style>
   .bar {
     display: grid;
@@ -236,6 +311,46 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     text-align: left;
+  }
+
+  .listen {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+    padding: 0 3px;
+    border-radius: 3px;
+  }
+  .listen .speaker {
+    width: 13px;
+    height: 13px;
+    margin-right: 2px;
+    opacity: 0.55;
+  }
+  /* A mute or the mono fold is on: tint the group so it is not forgotten. */
+  .listen.active {
+    outline: 1px solid var(--warn, #d9a441);
+  }
+  .listen.active .speaker {
+    opacity: 1;
+    color: var(--warn, #d9a441);
+  }
+  .tool.lr:disabled {
+    opacity: 0.35;
+  }
+
+  .clock-edit {
+    width: 128px;
+    box-sizing: border-box;
+    outline: 1px solid var(--accent, #4a9eff);
+    border-radius: 2px;
+    background: var(--surface-0, #111);
+  }
+  .clock-edit.bad {
+    outline-color: var(--danger, #e5534b);
+  }
+  .clock:disabled {
+    opacity: 1;
+    cursor: default;
   }
 
   .transport,

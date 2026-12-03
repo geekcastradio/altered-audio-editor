@@ -116,6 +116,10 @@ In the Markers panel, click a marker to pick it and jump to it.
 - It works on mono and stereo files. A reversed, looped or stretched clip cannot take a mask, and the menu item says why.
 - Clip > Remove Mask puts the clip back to running its chain over the whole clip. Both are one undo step.
 
+**The position clock.** Click the time at the left of the transport bar, type a time and press Enter to move the playhead there. Escape cancels. It accepts plain seconds (`90`), minutes and seconds (`1:30`), hours (`1:02:03.5`) and, in timecode, frames (`0:01:30:15`). A mistyped time, such as `1:75`, is refused and the field turns red. Right-click the clock to choose how time is shown.
+
+**L, R and M.** The three keys by the speaker icon only change what you hear. L and R mute the left or right side and M folds the sound to mono. The file and anything you export are never changed. They grey out when there is nothing to play, and for a one-channel file. The group is outlined while any of them is on, so you do not forget one.
+
 ## Takes and comping
 
 ![Three takes of one line, then a time selection comped from Take 2](takes-comping)
