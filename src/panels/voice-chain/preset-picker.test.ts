@@ -3,6 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
+import fixture from "../../../shared-fixtures/preset-picker.json";
 import { columnsFor, filterGroups, flatNames, keepHighlight, moveHighlight, type PickerGroup } from "./preset-picker";
 
 const groups: PickerGroup[] = [
@@ -45,5 +46,15 @@ describe("preset picker layout and keys", () => {
     expect(keepHighlight("Z", ["A", "B"])).toBe(0);
     expect(keepHighlight(null, ["A", "B"])).toBe(0);
     expect(keepHighlight("A", [])).toBe(-1);
+  });
+});
+
+describe("shared preset picker fixture", () => {
+  it("matches the Rust copy's cases", () => {
+    for (const c of fixture.filter) expect(filterGroups(fixture.groups, c.query), JSON.stringify(c.query)).toEqual(c.want);
+    for (const [n, want] of fixture.columns as [number, number][]) expect(columnsFor(n), String(n)).toBe(want);
+    for (const [cur, d, n, want] of fixture.move as [number, number, number, number][]) expect(moveHighlight(cur, d, n), `${cur} ${d} ${n}`).toBe(want);
+    for (const [prev, names, want] of fixture.keep as [string | null, string[], number][]) expect(keepHighlight(prev, names), String(prev)).toBe(want);
+    expect(flatNames(fixture.groups)).toEqual(fixture.groups.flatMap((g) => g.names));
   });
 });

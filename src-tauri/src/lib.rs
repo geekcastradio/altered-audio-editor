@@ -99,6 +99,7 @@ pub mod playlist;
 pub mod plugin_sync;
 pub mod plugins;
 pub mod preset_pack;
+pub mod preset_picker;
 pub mod publish;
 pub mod quickpass_edit;
 pub mod quickpass_scan;
