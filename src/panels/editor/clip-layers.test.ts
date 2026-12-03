@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from "vitest";
 import type { ClipDoc, MediaRefDoc } from "../../stores/session";
-import { hasLayers, layerRows, rowAtY, withStackMove } from "./clip-layers";
+import fixture from "../../../shared-fixtures/clip-layers.json";
+import { hasLayers, layerRows, placeInBands, rowAtY, withStackMove } from "./clip-layers";
 
 const media = new Map<string, MediaRefDoc>([["m", { id: "m", path: "m.wav", sample_rate: 1000, channels: 1, length: 10000 } as unknown as MediaRefDoc]]);
 const clip = (id: string, start: number, len: number) => ({ id, name: id, media_id: "m", start, source_in: 0, source_out: len, gain_db: 0, muted: false, locked: false, color: null, fade_in: { length: 0, shape: "linear", curve: 0 }, fade_out: { length: 0, shape: "linear", curve: 0 } }) as unknown as ClipDoc;
@@ -40,5 +41,15 @@ describe("layerRows", () => {
   it("sets the stacking place on a clip's change, or adds one", () => {
     expect(withStackMove([{ id: "a", start: 5 }], "a", 0)).toEqual([{ id: "a", start: 5, layer: 0 }]);
     expect(withStackMove([], "b", 99)).toEqual([{ id: "b", layer: 99 }]);
+  });
+  it("places clips in bands as the shared fixture says", () => {
+    for (const c of fixture.bands) {
+      const r = placeInBands(c.clips.map(([id, start, length]) => ({ id: id as string, start: start as number, length: length as number })));
+      expect(r.rows, c.name).toBe(c.rows);
+      expect(Object.fromEntries(r.row), c.name).toEqual(c.row);
+    }
+  });
+  it("finds the band under a y position as the shared fixture says", () => {
+    for (const c of fixture.rowAtY) expect(rowAtY(c.y, c.height, c.rows), JSON.stringify(c)).toBe(c.want);
   });
 });

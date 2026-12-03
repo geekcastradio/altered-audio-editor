@@ -6,6 +6,7 @@
 //! `shared-fixtures/clip-gain.json`, the same file the TypeScript tests read.
 
 use altered_audio_editor_lib::clip_gain::*;
+use altered_audio_editor_lib::clip_layers::{place_in_bands, row_at_y, LayerClip};
 use altered_audio_editor_lib::clip_overlap::{overlap_spans, OverlapClip};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -166,5 +167,50 @@ fn handle_at_rest_matches() {
             c["fade_curve"].as_f64().unwrap(),
         );
         assert_eq!(got, c["want"].as_bool().unwrap(), "{c}");
+    }
+}
+
+#[test]
+fn layer_bands_match() {
+    for c in named("clip-layers.json")["bands"].as_array().unwrap() {
+        let clips: Vec<LayerClip> = c["clips"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| LayerClip {
+                id: t[0].as_str().unwrap().into(),
+                start: t[1].as_i64().unwrap(),
+                length: t[2].as_i64().unwrap(),
+            })
+            .collect();
+        let (row, rows) = place_in_bands(&clips);
+        assert_eq!(rows as i64, c["rows"].as_i64().unwrap(), "{}", c["name"]);
+        for (id, want) in c["row"].as_object().unwrap() {
+            assert_eq!(
+                row[id] as i64,
+                want.as_i64().unwrap(),
+                "{} {}",
+                c["name"],
+                id
+            );
+        }
+        assert_eq!(
+            row.len(),
+            c["row"].as_object().unwrap().len(),
+            "{}",
+            c["name"]
+        );
+    }
+}
+
+#[test]
+fn layer_row_at_y_matches() {
+    for c in named("clip-layers.json")["rowAtY"].as_array().unwrap() {
+        let got = row_at_y(
+            c["y"].as_f64().unwrap(),
+            c["height"].as_f64().unwrap(),
+            c["rows"].as_u64().unwrap() as usize,
+        );
+        assert_eq!(got as i64, c["want"].as_i64().unwrap(), "{}", c["y"]);
     }
 }
