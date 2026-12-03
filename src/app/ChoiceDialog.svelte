@@ -70,7 +70,7 @@
     --dialog-pad-y: 16px;
     display: grid;
     gap: 10px;
-    width: min(440px, 90vw);
+    width: min(560px, 92vw);
     padding: 16px;
     border: 1px solid var(--border-strong);
     background: var(--surface-2);
@@ -91,6 +91,7 @@
 
   footer {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     justify-content: flex-end;
     margin-top: 4px;
@@ -100,6 +101,7 @@
     min-width: 84px;
     height: 24px;
     padding: 0 12px;
+    white-space: nowrap;
     border: 1px solid var(--border-strong);
     border-radius: 2px;
     background: var(--surface-3);
