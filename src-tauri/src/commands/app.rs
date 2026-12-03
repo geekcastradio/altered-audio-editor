@@ -32,6 +32,46 @@ pub fn app_info() -> AppInfo {
 #[derive(Default)]
 pub struct LaunchPaths(pub std::sync::Mutex<Vec<String>>);
 
+/// Set once the interface has asked for the launch paths. Files the system hands over before that
+/// (macOS tells a running or starting app about a Finder "Open With" after it has started) wait in
+/// `LaunchPaths`; after it they go straight to the window.
+#[derive(Default)]
+pub struct LaunchTaken(pub std::sync::atomic::AtomicBool);
+
+/// The existing files among `urls` (what macOS hands over for Finder's Open With), as paths.
+pub fn file_urls(urls: &[url::Url]) -> Vec<String> {
+    urls.iter()
+        .filter(|u| u.scheme() == "file")
+        .filter_map(|u| u.to_file_path().ok())
+        .filter(|p| p.is_file())
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect()
+}
+
+/// Gives files the system asked the app to open to the interface: held for its first request when
+/// it has not made one yet, else sent to the window, which comes to the front.
+pub fn deliver_opened(app: &tauri::AppHandle, paths: Vec<String>) {
+    use crate::events::EventSinkExt;
+    use std::sync::atomic::Ordering;
+    use tauri::Manager;
+    if paths.is_empty() {
+        return;
+    }
+    if !app.state::<LaunchTaken>().0.load(Ordering::SeqCst) {
+        app.state::<LaunchPaths>()
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(paths);
+        return;
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    let _ = app.emit_event("open-paths", paths);
+}
+
 /// The arguments that name existing files, relative ones taken from `cwd`.
 pub fn file_args<I: IntoIterator<Item = String>>(args: I, cwd: &std::path::Path) -> Vec<String> {
     args.into_iter()
@@ -44,8 +84,14 @@ pub fn file_args<I: IntoIterator<Item = String>>(args: I, cwd: &std::path::Path)
 
 /// The files the app was started with; empty after the first call.
 #[tauri::command]
-pub fn launch_paths(state: tauri::State<'_, LaunchPaths>) -> Vec<String> {
-    std::mem::take(&mut *state.0.lock().unwrap_or_else(|e| e.into_inner()))
+pub fn launch_paths(
+    state: tauri::State<'_, LaunchPaths>,
+    taken: tauri::State<'_, LaunchTaken>,
+) -> Vec<String> {
+    // Marked inside the lock, so a file arriving now is either in this list or sent to the window.
+    let mut held = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    taken.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    std::mem::take(&mut *held)
 }
 
 /// The interface reports its own startup stages (mounted, first paint) so the log covers the whole launch.
@@ -111,6 +157,19 @@ mod tests {
         );
         assert_eq!(got.len(), 1);
         assert!(got[0].ends_with("Show.altaudio"));
+    }
+
+    #[test]
+    fn finder_urls_become_existing_paths() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("My Show.mp3");
+        std::fs::write(&file, "x").unwrap();
+        let urls = [
+            url::Url::from_file_path(&file).unwrap(),
+            url::Url::from_file_path(d.path().join("gone.mp3")).unwrap(),
+            url::Url::parse("https://example.com/a.mp3").unwrap(),
+        ];
+        assert_eq!(file_urls(&urls), [file.to_string_lossy().into_owned()]);
     }
 
     #[test]

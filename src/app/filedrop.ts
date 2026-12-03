@@ -33,6 +33,15 @@ export interface DropTarget {
   onMove?(paths: string[], at: { x: number; y: number } | null): void;
 }
 
+/**
+ * Whether one file dropped on the Multitrack lanes opens as itself in the Waveform editor instead of
+ * becoming a clip. Only for the blank session the app opened with: someone who started a session with
+ * File > New Session, or opened one, dropped the file to put it on a track (issue 390).
+ */
+export function dropOpensAlone(d: { external: boolean; count: number; noClips: boolean; startup: boolean }): boolean {
+  return d.external && d.count === 1 && d.noClips && d.startup;
+}
+
 export type DropEvent =
   | { type: "enter"; paths: string[]; x: number; y: number }
   | { type: "over"; x: number; y: number }

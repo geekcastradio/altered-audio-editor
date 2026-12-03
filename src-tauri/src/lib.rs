@@ -165,6 +165,7 @@ pub fn run() {
             }
         }))
         .manage(commands::app::LaunchPaths(std::sync::Mutex::new(launch)))
+        .manage(commands::app::LaunchTaken::default())
         .manage(controllers::Controllers::default())
         .manage(engine::PreviewPlayer::default())
         .manage(engine::Transport::default())
@@ -480,6 +481,16 @@ pub fn run() {
             commands::workspace::workspace_save,
             commands::workspace::workspace_clear,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Altered Audio Editor");
+        .build(tauri::generate_context!())
+        .expect("error while building Altered Audio Editor")
+        .run(|app, event| {
+            // macOS hands Finder's "Open With" and double-clicks to the app as an event, not as
+            // arguments, so without this the app started and opened nothing (discussion 376).
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                commands::app::deliver_opened(app, commands::app::file_urls(urls));
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }
