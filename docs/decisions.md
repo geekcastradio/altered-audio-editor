@@ -2739,3 +2739,7 @@ Moving, trimming, fading or muting a clip while playing used to restart the whol
 ## 2026-12-02: 0.72.0
 
 Cut from main after #381 to #394. New: Edit Clip Part, Export Selected Clips, Spectrum Controls and Fire, Restore From Backup, Apply Voice Chain to Selected Area, snap strength, overlap mark. Fixed: clip edits while playing no longer restart the stream (#388), Remove Music console window and formats, the Waveform editor medium-zoom steps, `.ses` import, three open-a-file glitches including macOS Finder. Release notes in `docs/release-notes-0.72.0.md`.
+
+## 2026-12-03: Rust port batch 52 (clip overlap marks and handle reset)
+
+Two rules added in 0.72 now have a Rust copy: `src-tauri/src/clip_overlap.rs` (where clips on a track cover each other, with a crossfade left alone) and `clip_gain::handle_at_rest` (when a double-click on a clip's level or fade handle has nothing to do). Both are tested against shared fixtures, `shared-fixtures/clip-overlap.json` (new, seven cases) and a new `handleAtRest` list in `clip-gain.json`, read by vitest and by `src-tauri/tests/clip_overlap_fixture.rs`. The Rust overlap rule takes each clip's length on the timeline from the caller instead of working it out from the media, so it holds only the rule. The TypeScript stays until the Rust interface replaces it. Also moved a misplaced doc comment in `clip-gain.ts`.

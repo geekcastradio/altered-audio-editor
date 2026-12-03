@@ -36,6 +36,7 @@ pub mod chord;
 pub mod clip_edit;
 pub mod clip_gain;
 pub mod clip_math;
+pub mod clip_overlap;
 pub mod clip_props;
 pub mod clip_select;
 pub mod codecs;

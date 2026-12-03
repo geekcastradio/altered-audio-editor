@@ -45,6 +45,24 @@ pub fn drag_gain(start: f64, dx: f64, dy: f64, fine: bool) -> f64 {
     js_round(v.clamp(GAIN_MIN, GAIN_MAX) * 10.0) / 10.0
 }
 
+/// A clip handle a double-click can reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Handle {
+    Gain,
+    FadeIn,
+    FadeOut,
+}
+
+/// True when a double-click on `handle` has nothing to do: the level is 0 dB, or
+/// the fade has no length and no bend. `gain_db` is used for the level handle,
+/// `fade_length` and `fade_curve` for a fade handle.
+pub fn handle_at_rest(handle: Handle, gain_db: f64, fade_length: f64, fade_curve: f64) -> bool {
+    match handle {
+        Handle::Gain => gain_db == 0.0,
+        Handle::FadeIn | Handle::FadeOut => fade_length == 0.0 && fade_curve == 0.0,
+    }
+}
+
 /// "+3.5 dB", "-12.0 dB", or "" at 0.
 pub fn gain_text(db: f64) -> String {
     if db == 0.0 {
