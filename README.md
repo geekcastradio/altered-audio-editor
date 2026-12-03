@@ -49,7 +49,7 @@ The full guide is built into the app: choose **Help > User Guide**. It is search
 
 - Start here, your first episode, and what happens when you open an older session
 - Privacy
-- Recording, marking good and bad takes as you go, and punch-in
+- Recording, marking good and bad takes as you go, and punch-in (the audio it records over goes quiet until you stop)
 - Tracks, clips, ripple editing, Sync Lock and markers
 - Takes and comping
 - Multi-mic shows and double-enders: Reduce Bleed, Auto Mic Mix, Sync Tracks, Close Dead Space
@@ -68,7 +68,7 @@ The full guide is built into the app: choose **Help > User Guide**. It is search
 
 ## What it does today
 
-- **Multitrack editing:** move, razor, slip and time-selection tools; trim, split, merge, loop and copy clips; fades and crossfades; clip volume and pan envelopes; markers; ripple delete. Snapping has a strength you set by right-clicking the Snapping button; double-click a clip's level or fade handle to reset it; a red line marks where clips overlap (crossfades are left alone). Edit Clip Part opens just the part of the file a clip uses, and File > Export > Selected Clips saves the chosen clips. File > Restore From Backup brings back an earlier numbered backup of a session. Clip > Mask to Frequency Range makes a clip's Voice Chain act only inside a box of time and frequency, such as a hum below 180 Hz in one stretch; the rest of the clip plays untouched, the original file never changes, and Clip > Remove Mask undoes it.
+- **Multitrack editing:** move, razor, slip and time-selection tools; trim, split, merge, loop and copy clips; fades and crossfades; clip volume and pan envelopes; markers; ripple delete. Snapping has a strength you set by right-clicking the Snapping button; double-click a clip's level or fade handle to reset it; a red line marks where clips overlap (crossfades are left alone), and the LY key on such a track unfolds each layer into a band of its own, where dragging a clip up or down restacks it. Edit Clip Part opens just the part of the file a clip uses, and File > Export > Selected Clips saves the chosen clips. File > Restore From Backup brings back an earlier numbered backup of a session. Clip > Mask to Frequency Range makes a clip's Voice Chain act only inside a box of time and frequency, such as a hum below 180 Hz in one stretch; the rest of the clip plays untouched, the original file never changes, and Clip > Remove Mask undoes it.
 - **Waveform editor:** open any file on its own to cut, silence, amplify and fade it, try a Voice Chain on it as a live preview and apply it to the selection or the whole file (undoable), then save it in place as WAV, FLAC, MP3 or M4A, or as a new file.
 - **Opens what call recorders export:** WAV (including 8-bit and ADPCM), FLAC, MP3, AAC/M4A, ALAC, Ogg Vorbis, Ogg FLAC and Opus. Insert Files as Tracks puts each speaker's file on its own track, straight from the downloaded zip.
 - **Spectrum and pitch views:** see frequencies over time, select an unwanted sound (a whistle, a buzz, a chair squeak) with a box, lasso or brush and reduce, remove or repair just that, leaving the voice under it alone. Spot Repair fills a painted click or cough from the audio around it. Run the Voice Chain on just the selected area and keep everything else, and preview it first with two seconds of untouched sound around it, so you hear the change in context. The Spectrum Controls panel (Window menu) holds the view settings, with a Fire palette.
