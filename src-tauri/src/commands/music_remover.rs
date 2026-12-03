@@ -124,16 +124,16 @@ fn run_separator(
     separator: &Path,
     model: &Path,
     input: &Path,
+    out: &Path,
     file: Option<usize>,
 ) -> Result<(PathBuf, PathBuf), String> {
-    let out = input.with_file_name("out");
     let mut cmd = Command::new(separator);
     cmd.arg("--model")
         .arg(model)
         .arg("--input")
         .arg(input)
         .arg("--out")
-        .arg(&out)
+        .arg(out)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .stdin(Stdio::null());
@@ -199,6 +199,17 @@ fn run_separator(
         });
     };
     Ok((voice, music))
+}
+
+/// True when `path` is a WAV file the separator can read as it is: mono or stereo, with audio in
+/// it. Anything else (other formats, more channels, a damaged header) is copied to a plain WAV first.
+fn plain_wav(path: &Path) -> bool {
+    let is_wav = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
+    is_wav
+        && hound::WavReader::open(path)
+            .is_ok_and(|r| (1..=2).contains(&r.spec().channels) && r.duration() > 0)
 }
 
 /// Ends the running separation.
@@ -267,7 +278,7 @@ pub async fn music_remover_run(
             let input = work.join("input.wav");
             region::copy_region(&media.path, clip.source_in, clip.source_out, &input)
                 .map_err(|e| e.to_string())?;
-            let (voice, music) = run_separator(&app, &slot, &separator, &model, &input, None)?;
+            let (voice, music) = run_separator(&app, &slot, &separator, &model, &input, &work.join("out"), None)?;
             std::fs::create_dir_all(&folder)
                 .map_err(|e| format!("Could not create {}: {e}", folder.display()))?;
             let src = if keep == "voice" { voice } else { music };
@@ -397,10 +408,18 @@ pub async fn music_remover_files(
                 std::fs::create_dir_all(&work)
                     .map_err(|e| format!("Could not make a work folder: {e}"))?;
                 let info = probe(path).map_err(|e| e.to_string())?;
-                let input = work.join("input.wav");
-                emit_stage(&app, Some(n), "preparing");
-                region::copy_region(path, 0, info.length, &input).map_err(|e| e.to_string())?;
-                let (voice, music) = run_separator(&app, &slot, &separator, &model, &input, Some(n))?;
+                // A plain WAV the separator can read itself goes in as it is: no copy of the whole
+                // recording (over a gigabyte for a long episode) and no wait for it.
+                let input = if plain_wav(path) {
+                    path.clone()
+                } else {
+                    let copy = work.join("input.wav");
+                    emit_stage(&app, Some(n), "preparing");
+                    region::copy_region(path, 0, info.length, &copy).map_err(|e| e.to_string())?;
+                    copy
+                };
+                let (voice, music) =
+                    run_separator(&app, &slot, &separator, &model, &input, &work.join("out"), Some(n))?;
                 let src = if keep == "voice" { voice } else { music };
                 let stem = path
                     .file_stem()
@@ -442,4 +461,58 @@ pub async fn music_remover_files(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("altered-remover-{}-{name}", std::process::id()))
+    }
+
+    fn wav(path: &Path, channels: u16, frames: usize) {
+        let spec = hound::WavSpec {
+            channels,
+            sample_rate: 44_100,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(path, spec).unwrap();
+        for _ in 0..frames * usize::from(channels) {
+            w.write_sample(100i16).unwrap();
+        }
+        w.finalize().unwrap();
+    }
+
+    #[test]
+    fn a_stereo_or_mono_wav_goes_in_as_it_is() {
+        let (s, m) = (temp("s.WAV"), temp("m.wav"));
+        wav(&s, 2, 10);
+        wav(&m, 1, 10);
+        assert!(plain_wav(&s));
+        assert!(plain_wav(&m));
+        let _ = std::fs::remove_file(s);
+        let _ = std::fs::remove_file(m);
+    }
+
+    #[test]
+    fn other_files_are_copied_first() {
+        let (six, empty, mp3, missing) = (
+            temp("6.wav"),
+            temp("e.wav"),
+            temp("x.mp3"),
+            temp("none.wav"),
+        );
+        wav(&six, 6, 10);
+        wav(&empty, 2, 0);
+        std::fs::write(&mp3, b"not audio").unwrap();
+        assert!(!plain_wav(&six));
+        assert!(!plain_wav(&empty));
+        assert!(!plain_wav(&mp3));
+        assert!(!plain_wav(&missing));
+        for p in [six, empty, mp3] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
 }
