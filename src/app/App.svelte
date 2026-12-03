@@ -3929,7 +3929,7 @@
         ]);
         if (ok !== "yes") return false;
       }
-    } else if (f.format.toUpperCase() === "MP3") {
+    } else if (f.format.toUpperCase() === "MP3" && settings.current.askBeforeReencode) {
       const ok = await ask(
         "Re-encode the MP3?",
         `Saving ${waveName()} encodes it as MP3 again, which loses a little quality each time. Use Save Audio As and pick WAV or FLAC to keep full quality.`,

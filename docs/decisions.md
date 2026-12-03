@@ -2803,3 +2803,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 
 - Version bump to 0.73.2, release notes and hand-test page. Covers #410 to #413 and #415. There was no published 0.73.1. The release is built and published by the project lead.
 - The project lead paused new work after this release: bugs only until the usage reset. No 0.73.5 features and no new Rust conversions until then.
+
+## 2026-12-03: Setting to skip the Re-encode the MP3 question (#414)
+
+- Edit > Settings > Session Media (next to Ask before Save writes over the original) has a new tick, Ask before Save encodes an MP3 again. It is on by default, so the warning stays unless someone turns it off. `askBeforeReencode` has a Rust copy in `settings_clean.rs` and is in both settings fixtures. Not tried on Windows. Settings search was not built: it needs an index of every setting's text per page, which is a bigger change than this one.
