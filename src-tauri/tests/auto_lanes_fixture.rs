@@ -6,6 +6,7 @@
 //! `shared-fixtures/auto-lanes.json`, which the TypeScript test reads too.
 
 use altered_audio_editor_lib::auto_lanes::*;
+use altered_audio_editor_lib::time_entry::parse_time;
 use serde_json::{json, Value};
 
 fn fixture() -> Value {
@@ -143,4 +144,22 @@ fn lanes_and_modes() {
         ok(&got, &c["out"], &format!("put {} {}", c["oi"], c["li"]));
     }
     assert_eq!(n, fx["idsUsed"].as_u64().unwrap());
+}
+
+#[test]
+fn time_entry_matches_the_shared_fixture() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../shared-fixtures/time-entry.json");
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let rate = v["rate"].as_f64().unwrap();
+    let fps = v["fps"].as_f64().unwrap();
+    for c in v["cases"].as_array().unwrap() {
+        let got = parse_time(
+            c["text"].as_str().unwrap(),
+            rate,
+            c["format"] == "samples",
+            fps,
+        );
+        assert_eq!(got, c["want"].as_i64(), "{}", c["text"]);
+    }
 }
