@@ -247,6 +247,7 @@
     waveSpectralEdit,
     waveSpectralChain,
     waveSpectralPlay,
+    waveSpectralPreview,
     previewPlay,
     setInterfaceSize,
     previewStop,
@@ -4423,7 +4424,7 @@
   }
 
   /** Effects > Spectrum > Play Selected Area: hear only the sound inside the spectral selection. */
-  async function waveSpectralPlayArea() {
+  async function waveSpectralPlayArea(inContext = false) {
     // Holding Space, or pressing it again while a long selection is still being made, must not start a second play.
     if (auditionMaking) return;
     const shapes = get(spectralSelection);
@@ -4434,12 +4435,15 @@
     try {
       // What was set in a plug-in's own window goes into the chain first, so the preview uses it.
       await pluginSync.captureAll().catch(showError);
-      const r = await waveSpectralPlay(mask, spectralReach(get(spectralChannel), get(waveChannels)), wave.current?.tracks[0]?.effects ?? null);
+      const chain = wave.current?.tracks[0]?.effects ?? null;
+      if (inContext && !chain) throw new Error("Switch on something in the Voice Chain first, then preview it.");
+      const reach = spectralReach(get(spectralChannel), get(waveChannels));
+      const r = inContext && chain ? await waveSpectralPreview(mask, chain, reach) : await waveSpectralPlay(mask, reach, chain);
       stopAudition(false);
       const run = auditionRun;
       await previewPlay(r.path, 0);
       const rate = wave.current?.sample_rate ?? 48000;
-      const first = Math.max(0, Math.floor(bounds.t0));
+      const first = inContext ? r.start : Math.max(0, Math.floor(bounds.t0));
       spectralAudition.set(first);
       // The preview player reports its position; the Spectrum view draws the line from it. A few
       // missed or failed answers in a row are ignored, so the line does not drop out mid-play.
@@ -4459,7 +4463,11 @@
             if (run === auditionRun && ++missed >= 4) stopAudition(false);
           });
       }, 33);
-      showNotice(`Playing only the selected area (${r.seconds.toFixed(1)} s). The file is not changed.`);
+      showNotice(
+        inContext
+          ? `Playing the selected area with the Voice Chain, and the sound around it as it is (${r.seconds.toFixed(1)} s). The file is not changed.`
+          : `Playing only the selected area (${r.seconds.toFixed(1)} s). The file is not changed.`,
+      );
     } catch (e) {
       showError(e);
     } finally {
@@ -5165,7 +5173,7 @@
         enabled: () => waveIsOpen(),
         reason: () => NOT_WAVE,
       }),
-      ...["fx.spectrum.reduce-12", "fx.spectrum.reduce-24", "fx.spectrum.remove", "fx.spectrum.repair", "fx.spectrum.play", "fx.spectrum.apply-chain"].map((id) =>
+      ...["fx.spectrum.reduce-12", "fx.spectrum.reduce-24", "fx.spectrum.remove", "fx.spectrum.repair", "fx.spectrum.play", "fx.spectrum.preview-context", "fx.spectrum.apply-chain"].map((id) =>
         actions.register({ id, run: () => {}, enabled: () => false, reason: () => NOT_WAVE }),
       ),
       ...["edit.mix-paste", "edit.crop", "fx.invert", "fx.reverse", "fx.silence", "fx.room-tone", "fx.fill-click", "fx.fade-in", "fx.fade-out", "fx.fade-in-linear", "fx.fade-out-linear", "fx.amplify", "fx.normalize", "fx.pitch-tune", "fx.pitch-curve"].map((id) =>
@@ -5420,6 +5428,12 @@
       ov(waveIsOpen, {
         id: "fx.spectrum.apply-chain",
         run: () => waveSpectralApplyChain(),
+        enabled: () => get(spectralSelection) !== null,
+        reason: () => "Show the spectrum and drag a rectangle on it first.",
+      }),
+      ov(waveIsOpen, {
+        id: "fx.spectrum.preview-context",
+        run: () => waveSpectralPlayArea(true),
         enabled: () => get(spectralSelection) !== null,
         reason: () => "Show the spectrum and drag a rectangle on it first.",
       }),
