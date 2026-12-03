@@ -335,6 +335,7 @@
             <p class="note">Each save first copies the previous file into a Backups folder beside the session, named with the date and time.</p>
           </fieldset>
           <label><input type="checkbox" bind:checked={d.app.askBeforeSave} /> Ask before Save writes over the original audio file</label>
+          <label><input type="checkbox" bind:checked={d.app.askBeforeReencode} /> Ask before Save encodes an MP3 again (each time loses a little quality)</label>
           <label class="row">Open Recent remembers the last <input type="number" min="1" max="20" step="1" bind:value={d.app.recentCount} /> files and sessions</label>
         {:else if page === "Session Media"}
           <p class="note">A session can keep every audio file it uses in its own folder, so the folder can be moved, backed up or handed to someone else whole. Your original files are never moved or changed.</p>
