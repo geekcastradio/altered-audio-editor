@@ -840,7 +840,6 @@ The project lead asked to start the effects phase, with three pages of public he
 - **Voice Chain always shows a chain.** With nothing selected it showed only a hint and looked empty. It now follows the selected track, or the selected clip's track, or the first track, with a Track picker in the panel to choose another.
 - **Smaller controls.** QuickPass's Scan and Settings tabs and its action buttons, and Batch Convert's footer buttons, were drawn at the browser's default size and wrapped in a narrow panel. They now use the panel's 11 px text at 20 px tall and stay on one line.
 
-
 ## 2026-10-18: effects, fourth batch: live chains, Waveform apply, learned prints, alignment
 
 - **Live chain edits.** A Voice Chain change no longer restarts playback. The playback layout now covers only timing; chains are tracked apart. When a chain changes and its look-ahead stays the same, the new chain swaps into the render thread and is first warmed on the last stretch of input the old chain heard (the look-ahead plus 100 ms), so it picks up sample-accurate where the old one was (tested: swapping in an identical chain gives identical output). A look-ahead change (the Limiter's look-ahead control, for one) still restarts, since the input is read from a different point. The change is heard once the half second already rendered ahead has played.
@@ -1010,7 +1009,6 @@ A user report on 0.1.3 listed five problems. All five are addressed in 0.1.4.
 - **Chapters:** embedded chapters and chapters JSON already exist. Added to the plan: chapter links and images, a title-length warning based on the major directory's published guidance, and saving the chapters JSON beside an export. Hosts differ on whether they read embedded chapters, so the plan does not promise a universal feed import.
 - **Ad markers:** no standard exists; export them as a separate timestamp file, never as chapters.
 - **Filler removal:** changed from "select all and cut" to a reviewed, per-item keep or cut with a minimum pause kept, short crossfades, shorten and turn-down options, and Cut All only after review. Reason: fillers can carry emotion and mass cuts break cadence. `CLAUDE.md` updated.
-
 
 ## 2026-10-21: 0.1.7 Devices crash fix and contributor kit
 
@@ -1745,7 +1743,6 @@ Effect settings windows open in the middle of the screen and have a light title 
 - **Faders and automation.** A moved fader goes through `AutoTake.control`, the same path as the mouse, so Write, Latch and Touch work with hardware. With a touch note the grab and release are exact; without one, a fader counts as let go 400 ms after its last move.
 - **Not yet.** Motor feedback (needs MIDI out and a way to say where each fader should sit when the bank changes or automation plays), scribble strips and meters, jog wheel, MIDI keyboard input for recording. Hardware outputs by channel (the other 0.11.0 item) are separate.
 
-
 ## 0.12.0: tag clearing, FLAC and M4A cover art
 
 - A tag field sent as an empty string means "remove it"; a field left out (None) means "leave it". Only the tag editors send empty strings (`saveTags`). Batch overlay still treats blank as keep-old, so batch convert is unchanged.
@@ -1758,7 +1755,6 @@ Effect settings windows open in the middle of the screen and have a light title 
 - `welcomeSeen` (a flag) became `welcomeRev` (the newest page revision seen). Pages live in `src/app/welcome.ts` with a `rev`; `WELCOME_REV` is the highest. A fresh install shows all pages; rev 0 is install-only. An upgrade shows only pages newer than the saved revision, then records the new revision. Old `welcomeSeen: true` and settings saved before the welcome existed both count as revision 1.
 - Rule for adding a page: only for a change worth stopping the person for (a new way of working, not a fix). Pictures are optional PNGs in `src/assets/welcome/`, matched by name; a missing file shows text only.
 
-
 ## 0.12.0: tag clearing, FLAC and M4A cover art
 
 - A tag field sent as an empty string means "remove it"; a field left out (None) means "leave it". Only the tag editors send empty strings (`saveTags`). Batch overlay still treats blank as keep-old, so batch convert is unchanged.
@@ -1770,7 +1766,6 @@ Effect settings windows open in the middle of the screen and have a light title 
 
 - `welcomeSeen` (a flag) became `welcomeRev` (the newest page revision seen). Pages live in `src/app/welcome.ts` with a `rev`; `WELCOME_REV` is the highest. A fresh install shows all pages; rev 0 is install-only. An upgrade shows only pages newer than the saved revision, then records the new revision. Old `welcomeSeen: true` and settings saved before the welcome existed both count as revision 1.
 - Rule for adding a page: only for a change worth stopping the person for (a new way of working, not a fix). Pictures are optional PNGs in `src/assets/welcome/`, matched by name; a missing file shows text only.
-
 
 
 ## 2026-11-19: Update notice is a corner toast, with an every-start option
@@ -1820,7 +1815,6 @@ Steve: legal, security, readme and how-to documents are reviewed every 5th relea
 Steve: 1.0 is a fully workable program, as close to 1:1 with the reference editor as possible, that schools can use cleanly. It includes the full Rust interface, video, MIDI tracks and instruments, soundboard live play and localization. Anything that uses AI or makes outside calls comes after 1.0: transcription (Whisper), the Transcript panel, text-based editing, filler word removal, captions from speech, show notes, Music Remover, new speech or enhancement models, RSS.com upload, Podcast Manager sync, the local MCP endpoint. The noise reducers already shipped run on the user's machine and stay. The P7 items in `CLAUDE.md` marked for transcription, text-based editing, Podcast Manager sync, Publish Package upload, Music Remover and the social clip extractor are therefore post-1.0 in practice. Reason: a smaller, finished program that schools can trust is worth more than a longer feature list, and every outside call needs the privacy work to be redone.
 
 Confirmed by Steve the same day: the noise reducer built on nnnoiseless stays in 1.0, and the Chapters and Podcast Publish panels keep their local parts (chapter editing, local export) in 1.0 while the upload and transcript parts come after. DeepFilterNet, which also ships and runs locally, was not named in the answer; it stays as built until Steve says otherwise.
-
 
 ## 2026-11-20: centered notices for results people must not miss
 
@@ -2194,26 +2188,21 @@ Three modules have a Rust copy, checked against `shared-fixtures/band-phase-fit.
 
 2026-11-23, port batch 24: QuickPass scanning rules in Rust. `quickpass_scan.rs` holds the scanning half of `panels/quickpass/quickpass.ts`: the saved settings and their clean-up, the silent, short-noise, sound and clipping runs, the findings for measured clips and for the core's click and clipping spots (ids, timeline order), the starting levels suggested from a clip, and the Scan button label. The scan types, defaults and 8 built-in presets are data in `src-tauri/data/quickpass.json`, kept equal to the TypeScript lists by `quickpass-data.test.ts`. The fixture (40 KB, `quickpass-scan.json`) runs every setting set, including each built-in preset, over four generated clips on two tracks, and matched on the first run. Runs are counted in windows kept as numbers so a huge window count compares as in JavaScript. When two findings start at the same sample the track tie-break uses `natural_cmp`, not the browser's locale compare. The edit-building half (removing, splitting, turning down, markers) stays in TypeScript until the clip-edit layer is ported, which also gates `chain-actions.ts`.
 
-
 ## 2026-11-23: Rust port, batch 25 (clip editing, first part)
 
 `src-tauri/src/clip_edit.rs` ports the first half of `clip-edit.ts` on JSON sessions: envelope ids, cutting a clip left or right, trim, fades, split, loop on and off, pieces, isolating a range, clips under a point, and trim to playhead or range. The default fade shape is passed in as a parameter instead of read from Settings. New ids come from a callback. The fixture (120 KB, `clip-edit.json`) runs seven clips (looped, stretched, locked, enveloped, with and without media rates) through every function with edge cases, and matched on the first run. Moving, ripple delete, gaps, copy and paste, crossfades, groups and the rest stay in TypeScript for the next batch.
-
 
 ## 2026-11-23: Rust port, batch 26 (clip editing, moving and ripple)
 
 Adds moving clips (with snapping and track rows), ripple delete of a range or of clips, gap lookup and gap closing with sync lock to `clip_edit.rs`. The fixture (35 KB, `clip-edit-2.json`) covers five tracks (synced, unsynced, MIDI and locked clips) with ranges, tracks and `only` sets, and matched on the first run. Copy and paste, crossfades, groups, insert time and clear range follow in the next batch.
 
-
 ## 2026-11-23: Rust port, batch 27 (clip editing, the rest)
 
 Finishes `clip_edit.rs`: copy and paste (files brought along, matched by path), track previews for a drag, stacking layers, automatic crossfades, fade shape changes, group expansion, insert time, clear range and copy-moved. Settings values the TypeScript read directly are now parameters: the default fade shape for crossfades, and whether groups are suspended. The fixture (170 KB, `clip-edit-3.json`) checks all of it, including a session whose old crossfades must be taken away, and matched on the first run. Path matching lower-cases with Rust rules, which can differ from the browser for a few rare letters; the fixture keeps to plain ones. With this done, QuickPass edits, takes, dead space and chain actions can be ported next.
 
-
 ## 2026-11-23: Rust port, batch 28 (takes and editor rows)
 
 Adds `takes.rs` (take sets, next take number, make takes, comping a range, flatten, delete take, silent gaps) and `rows.rs` (editor rows with buses placed among tracks, and the edits that move a row). Comping reuses `clip_edit::isolate`. Ties between clips that start together order by id with the natural compare, close to the browser compare for plain ids. The fixture (185 KB, `takes-rows.json`) has two take sets with off takes, locked and overlapping clips, 19 comping cases, and 804 row moves over four bus layouts and three listed-track sets. It matched on the first run.
-
 
 ## 2026-11-23: Rust port, batch 29 (QuickPass edits, dead space, split channels)
 
@@ -2239,7 +2228,6 @@ The star button beside Presets was disabled. It now stars the preset picked last
 
 Both entries were disabled with "Not built yet". They now run through the same bounce path as the other two. Selected Track bounces every clip on the selected track, from its first clip start to its last clip end. Selected Clips in Time Selection bounces the selected clips that touch the time selection, limited to that range. Each is disabled with a reason when its input is missing (no track with clips, or no selected clips inside the range). The menu bar, the Multitrack menu and the lane right-click menu share the same two actions.
 
-
 ## 2026-11-23: Rust port batch 34 (plug-in slot sync and chain drag edits)
 
 `plugin_sync.rs` mirrors the pure parts of `src/app/plugin-sync.ts` (instrument slots, chain slots, plug-in slots, and the edits that bring plug-in events and fetched settings into the session, one `set_effects` per chain and one `set_track` per MIDI instrument) and `src/panels/voice-chain/slot-drag.ts` (owner keys, the chain a target names, the move or copy edit a drop makes, header row targets). It reuses the chain functions already in `voice_chain.rs`. Rust and Vitest read `shared-fixtures/plugin-sync.json` (127 KB). The timer class and the pointer drag stay in TypeScript. The TS copies stay in use.
@@ -2252,7 +2240,6 @@ Two modules ported with one shared fixture (`shared-fixtures/video-open.json`, 1
 
 Adds `spectrum_view.rs`: the frequency axis, view range, zoom, scale marks, the color table and the rasterizing of Box, Lasso and Brush selections into a mask. It sits beside the axis maths already in `dsp/spectral.rs`. The fixture (`spectrum-view.json`) covers eight views, four Nyquist rates, zoom in and out at three pitches, scale marks at two gaps, and eleven selections (reversed, out of range, one point, empty), each rasterized at the full and a small grid. It matched on the first run.
 
-
 ## 2026-11-23: Rust port batch 37 (stretch edits, Auto Mic Mix)
 
 `stretch_mix.rs` mirrors `src/panels/editor/stretch.ts` (natural length, the change that fits a clip to a length with envelope points and fades following, removing a stretch, percent labels, reading a typed time) and `src/app/multitrack.ts` (mic tracks, duration and talk-time lines, the volume lanes an analysis writes as one batch edit, the result line). Lane ids for new lanes come from a closure the caller passes, so tests can use a fixed sequence. Rust and Vitest read `shared-fixtures/stretch-mix.json` (297 KB), 480 stretch cases across clips with envelopes, pitch, loops, short fades and three media rates. The TS copies stay in use.
@@ -2264,7 +2251,6 @@ Adds `spectrum_view.rs`: the frequency axis, view range, zoom, scale marks, the 
 ## 2026-11-23: Rust port batch 35 (settings sanitizer)
 
 `settings_clean.rs` mirrors `sanitizeSettings` in `src/stores/settings.ts` and `cleanBindings` in `src/app/controller/map.ts`: saved settings with defaults for anything missing, out of range or the wrong type, the metronome and phase wheel groups, theme colors, speaker outputs, the media folder name, the meter yellow and red ordering, and controller bindings (damaged ones dropped, a source bound twice keeps the last in the first place). The Rust defaults are checked against `DEFAULT_SETTINGS`. 160 odd inputs share `shared-fixtures/settings-clean.json` (179 KB, each case stores only the differences from defaults). The crate got `recursion_limit = "512"` for the large JSON literal. Text slices count characters, not UTF-16 units, which only differs for characters outside the basic plane. The TS copy stays in use.
-
 
 ## 2026-11-23: Rust port batch 39 (Audio FX looks)
 
@@ -2773,7 +2759,6 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 - Edit: Clip > Mask to Frequency Range... (typed from, to, low and high) and Clip > Remove Mask. One undoable step each. The dialog renders the copy first (`clip_mask_prepare`), then applies the mask, so playback never waits for it. No new shortcuts.
 - Limits of step 1: one clip at a time; mono and stereo files; a reversed, looped or stretched clip ignores its mask (the menu item says why); changing the clip's chain after masking renders a new copy at the next play, which can pause once for a long clip; no drawing on the clip yet; old copies stay in the cache folder until the cache is cleared. Not listened to on real audio: needs the project lead on Windows.
 
-
 ## 2026-12-03: Effect search also matches the family
 - The Add effect search box (Voice Chain slot menus) matched an effect's name or a plug-in's maker only. It now matches the family too, so "reverb" finds every effect in that family and "dynamics" finds the ones under Dynamics even when the word is not in the name. Idea checked against AudiForm 2's release notes (search by name, maker or category); the box itself was already built. Test added in `slot-drag.test.ts`.
 
@@ -2794,3 +2779,6 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-03: Rust port batch 54 (preset picker)
 
 - The searchable preset picker's rules (`filter_groups`, `flat_names`, `columns_for`, `move_highlight`, `keep_highlight`) have a Rust copy in `preset_picker.rs`, tested against `shared-fixtures/preset-picker.json` on both sides (7 filter, 7 column, 9 move and 5 keep cases). The Rust test sits in `app_rules_fixture.rs`.
+## 2026-12-03: Rust port batch 53 (Unfold Layers band rule)
+
+- The band rule behind Unfold Layers (`place_in_bands`, `row_at_y`) has a Rust copy in `clip_layers.rs`. TypeScript got `placeInBands` (the rule on its own, from each clip's start and length) so both sides read `shared-fixtures/clip-layers.json` (8 band cases, 9 row-at-y cases). The Rust test sits in `clip_gain_fixture.rs` to keep the number of test binaries down.
