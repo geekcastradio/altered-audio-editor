@@ -2798,3 +2798,8 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 
 - The close question for a session on its own is Save, Don't Save and Cancel. Save All and Don't Save Any are offered only when more than one audio file has unsaved edits (`offerSaveAll` in `close-prompt.ts`). The dialog is wider and its buttons wrap and keep their text on one line, so long labels no longer spill out.
 - Snapping strength (Light, Normal, Strong, Very Strong) is also in Edit > Snapping, as four checked items that follow Snap On. It was only in the Snapping button's right-click menu before, which Dean could not find.
+
+## 2026-12-03: 0.73.2 and a pause for bugs
+
+- Version bump to 0.73.2, release notes and hand-test page. Covers #410 to #413 and #415. There was no published 0.73.1. The release is built and published by the project lead.
+- The project lead paused new work after this release: bugs only until the usage reset. No 0.73.5 features and no new Rust conversions until then.
