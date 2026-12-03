@@ -2807,3 +2807,6 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-03: Setting to skip the Re-encode the MP3 question (#414)
 
 - Edit > Settings > Autosave (next to Ask before Save writes over the original) has a new tick, Ask before Save encodes an MP3 again. It is on by default, so the warning stays unless someone turns it off. `askBeforeReencode` has a Rust copy in `settings_clean.rs` and is in both settings fixtures. Not tried on Windows. Settings search was not built: it needs an index of every setting's text per page, which is a bigger change than this one.
+## 2026-12-03: Spectrum fetch no longer starves during smooth scroll (#359)
+
+- Dean still saw the Spectrum blank for seconds during Follow Smooth in 0.73.2. Cause: the fetch waited 90 ms after the last view change and restarted that wait on every scroll step, and a finished fetch was dropped if the view had moved. Smooth scrolling changes the view every frame, so no fetch ever landed. Now one fetch runs at a time, its result is kept unless the zoom or settings changed, and the view is checked again when it lands. Not timed here; the project lead says the Spectrum should feel almost instant, so the cost of one fetch is the next thing to look at if it is still slow.
