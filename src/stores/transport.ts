@@ -73,6 +73,8 @@ export interface TransportState {
   chains: Record<string, [MeterLevel, MeterLevel, MeterLevel, MeterLevel]>;
   /** 3D Space sessions: the master's speaker channels in the layout's order, after its fader. Missing otherwise. */
   bed?: MeterLevel[];
+  /** Times the sound broke up (the audio device ran out of mixed audio) since playback last started from a stop. */
+  dropouts?: number;
 }
 
 /** How lively the level meters are: Settings > Playback and Recording. */
@@ -119,6 +121,8 @@ export class TransportStore {
   private startedAt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private holds = new Map<string, number>();
+  /** The engine's running dropout count when this playback began. Null until the first reading. */
+  private dropBase: number | null = null;
   private busy: Promise<unknown> = Promise.resolve();
   /** Set while recording, so playback never stops at the end of the old audio. */
   holdAtEnd = false;
@@ -161,8 +165,11 @@ export class TransportStore {
       }
       await this.session.flushView?.();
       await this.backend.play(at);
-      if (!this.state.playing) this.startedAt = at;
-      this.set({ playing: true, position: at });
+      if (!this.state.playing) {
+        this.startedAt = at;
+        this.dropBase = null;
+      }
+      this.set({ playing: true, position: at, ...(this.state.playing ? {} : { dropouts: 0 }) });
       this.loop();
     });
   }
@@ -285,7 +292,9 @@ export class TransportStore {
     s.trackIds.forEach((id, i) => chain(id, s.chainMeters?.[i]));
     (s.busIds ?? []).forEach((id, i) => chain(id, s.busChainMeters?.[i]));
     chain(MASTER_CHAIN, s.masterChainMeter);
+    this.dropBase ??= s.underruns;
     this.set({
+      dropouts: Math.max(0, s.underruns - this.dropBase),
       position: s.position,
       tracks,
       chains,

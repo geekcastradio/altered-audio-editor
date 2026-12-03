@@ -23,32 +23,46 @@ pub fn read_wav(path: &Path) -> Result<Stereo> {
     if channels == 0 || channels > 2 {
         bail!("The separator takes mono or stereo audio, not {channels} channels.");
     }
-    let samples: Vec<f32> = match spec.sample_format {
-        hound::SampleFormat::Float => reader
-            .samples::<f32>()
-            .collect::<Result<_, _>>()
-            .context("Could not read the audio")?,
-        hound::SampleFormat::Int => {
-            let scale = 1.0 / (1u64 << (spec.bits_per_sample - 1)) as f32;
-            reader
-                .samples::<i32>()
-                .map(|s| s.map(|v| v as f32 * scale))
-                .collect::<Result<_, _>>()
-                .context("Could not read the audio")?
-        }
+    // The two sides are filled as the file is read, with no whole-file list of interleaved
+    // samples in between. For a long episode that list was as big as both sides together,
+    // so this halves the most memory the program holds while it reads.
+    let frames = reader.duration() as usize;
+    let mut left: Vec<f32> = Vec::with_capacity(frames);
+    let mut right: Vec<f32> = Vec::with_capacity(if channels == 2 { frames } else { 0 });
+    let scale = if spec.sample_format == hound::SampleFormat::Int {
+        1.0 / (1u64 << (spec.bits_per_sample - 1)) as f32
+    } else {
+        1.0
     };
-    if samples.is_empty() {
+    let mut next: Box<dyn Iterator<Item = Result<f32, hound::Error>> + '_> =
+        match spec.sample_format {
+            hound::SampleFormat::Float => Box::new(reader.samples::<f32>()),
+            hound::SampleFormat::Int => Box::new(
+                reader
+                    .samples::<i32>()
+                    .map(move |s| s.map(|v| v as f32 * scale)),
+            ),
+        };
+    let mut side = 0;
+    for sample in &mut next {
+        let v = sample.context("Could not read the audio")?;
+        if channels == 1 || side == 0 {
+            left.push(v);
+        } else {
+            right.push(v);
+        }
+        side = (side + 1) % channels;
+    }
+    if channels == 2 {
+        // A stray last sample with no partner is dropped.
+        left.truncate(right.len());
+    }
+    if left.is_empty() {
         bail!("The clip has no audio in it.");
     }
-    let (left, right) = if channels == 1 {
-        (samples.clone(), samples)
-    } else {
-        let frames = samples.as_chunks::<2>().0;
-        (
-            frames.iter().map(|f| f[0]).collect(),
-            frames.iter().map(|f| f[1]).collect(),
-        )
-    };
+    if channels == 1 {
+        right = left.clone();
+    }
     Ok(Stereo {
         left,
         right,
@@ -114,6 +128,26 @@ mod tests {
         assert_eq!(s.right, vec![0.5]);
         let _ = std::fs::remove_file(p);
         let _ = std::fs::remove_file(m);
+    }
+
+    #[test]
+    fn reads_24_bit_stereo() {
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 44_100,
+            bits_per_sample: 24,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let p = temp("24.wav");
+        let mut w = hound::WavWriter::create(&p, spec).unwrap();
+        for v in [4_194_304i32, -4_194_304, 2_097_152, 0] {
+            w.write_sample(v).unwrap();
+        }
+        w.finalize().unwrap();
+        let s = read_wav(&p).unwrap();
+        assert_eq!(s.left, vec![0.5, 0.25]);
+        assert_eq!(s.right, vec![-0.5, 0.0]);
+        let _ = std::fs::remove_file(p);
     }
 
     #[test]

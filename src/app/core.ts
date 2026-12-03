@@ -1008,8 +1008,13 @@ export function waveSpectralChain(mask: SpectralMask, chain: import("../stores/s
 }
 
 /** Builds the sound of the selected area for the preview player. With `chain`, the Voice Chain filters that are switched on run over it too. */
-export function waveSpectralPlay(mask: SpectralMask, channels?: boolean[], chain?: import("../stores/session").EffectChainDoc | null): Promise<{ path: string; seconds: number }> {
-  return invoke<{ path: string; seconds: number }>("wave_spectral_play", { mask, channels: channels ?? null, chain: chain ?? null });
+export function waveSpectralPlay(mask: SpectralMask, channels?: boolean[], chain?: import("../stores/session").EffectChainDoc | null): Promise<{ path: string; seconds: number; start: number }> {
+  return invoke<{ path: string; seconds: number; start: number }>("wave_spectral_play", { mask, channels: channels ?? null, chain: chain ?? null });
+}
+
+/** Builds the stretch around the selected area with `chain` applied only inside the area, for the preview player. The file is not changed. */
+export function waveSpectralPreview(mask: SpectralMask, chain: import("../stores/session").EffectChainDoc, channels?: boolean[], contextSeconds = 2): Promise<{ path: string; seconds: number; start: number }> {
+  return invoke<{ path: string; seconds: number; start: number }>("wave_spectral_preview", { mask, chain, channels: channels ?? null, contextSeconds });
 }
 
 export function waveReverseInvert(start: number, end: number, mode: "reverse" | "invert"): Promise<SpectralResult> {
