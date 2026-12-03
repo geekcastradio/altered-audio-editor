@@ -740,6 +740,11 @@ export function setMonoCheck(on: boolean): Promise<void> {
   return invoke<void>("transport_set_mono_check", { on });
 }
 
+/** While a punch-in records: these tracks' clips go silent from `from` (session samples). No tracks clears it. */
+export function setRecordSilence(tracks: string[], from: number): Promise<void> {
+  return invoke<void>("transport_set_record_silence", { tracks, from });
+}
+
 /** Mute the left or right side of what plays. Listening only. */
 export function setListenMute(left: boolean, right: boolean): Promise<void> {
   return invoke<void>("transport_set_listen_mute", { left, right });

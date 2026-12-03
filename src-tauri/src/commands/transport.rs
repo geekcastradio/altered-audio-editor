@@ -72,6 +72,18 @@ pub fn transport_stop(transport: State<'_, Transport>) -> Option<u64> {
     transport.stop()
 }
 
+/// While a punch-in that replaces audio records: silences these tracks' clips
+/// from `from` (session samples) on, from the next time playback is planned.
+/// Pass no tracks to clear it.
+#[tauri::command]
+pub fn transport_set_record_silence(tracks: Vec<crate::session::model::Id>, from: u64) {
+    crate::engine::plan::set_record_silence(if tracks.is_empty() {
+        None
+    } else {
+        Some((tracks, from))
+    });
+}
+
 /// Mono check: hear everything folded to mono (listening only).
 #[tauri::command]
 pub fn transport_set_mono_check(on: bool) {
