@@ -2793,3 +2793,8 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 - Moving a Spectrum Box keeps its on-screen height. On a non-log frequency view the box is moved by pixels and converted back to the edit axis (`moveBox`), and stops at the view's top and bottom instead of squashing.
 - Follow in the Waveform editor cycles Follow (pages at the edge), Follow Smooth (the view holds until the playhead reaches the middle, then scrolls with it) and off. `followSmooth` is saved with the other editor settings. The rule is `smoothScroll` in `follow.ts`.
 - The Spectrum fetches a strip half a view wider on each side and fetches again only when the view nears the strip's edge or the zoom, size or settings change. Paging during playback and dragging the slider stay on drawn pixels. Not timed on a long file here; needs a Windows check.
+
+## 2026-12-03: Close prompt and snapping strength in the menu (#359)
+
+- The close question for a session on its own is Save, Don't Save and Cancel. Save All and Don't Save Any are offered only when more than one audio file has unsaved edits (`offerSaveAll` in `close-prompt.ts`). The dialog is wider and its buttons wrap and keep their text on one line, so long labels no longer spill out.
+- Snapping strength (Light, Normal, Strong, Very Strong) is also in Edit > Snapping, as four checked items that follow Snap On. It was only in the Snapping button's right-click menu before, which Dean could not find.

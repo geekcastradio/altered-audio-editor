@@ -358,6 +358,7 @@
   import { effectiveTheme, notifyThemeChanged, systemIsLight, THEME_CHOICES, watchSystemTheme } from "./theme";
   import NewAudioFileDialog, { type NewAudioSettings } from "./NewAudioFileDialog.svelte";
   import NewSessionDialog, { type NewSessionSettings } from "./NewSessionDialog.svelte";
+  import { offerSaveAll } from "./close-prompt";
   import { closeWaveFile, discardParked, forgetParked, parkedFiles, waveParkedChanged, newEmptyWaveFile, parkedUnsaved, newWaveFromClips, newWaveFromMix, openWaveFile, saveWaveFile, savesInPlace, spectralAudition, spectralChannel, spectralSelection, wave, waveFile, waveHistory, waveTransport, waveZoom } from "../stores/wave";
   import { get, writable } from "svelte/store";
   import { startScreen } from "../stores/start";
@@ -3067,8 +3068,8 @@
 
   /** Asks about unsaved work. False means the user cancelled. */
   async function confirmCloseAll(): Promise<boolean> {
-    const unsavedCount = (files.unsaved ? 1 : 0) + files.others.filter((p) => p.dirty).length + (waveFile.current() && waveHistory.current.dirty ? 1 : 0) + parkedUnsaved().length;
-    quitMany = unsavedCount > 1;
+    // Save All and Don't Save Any are for several edited audio files. A session on its own gets Save, Don't Save and Cancel.
+    quitMany = offerSaveAll((waveFile.current() && waveHistory.current.dirty ? 1 : 0) + parkedUnsaved().length);
     quitAll = null;
     try {
       return await confirmCloseAllNow();
@@ -6861,6 +6862,21 @@
         checked: () => editor.current().snap.ruler,
         enabled: () => editor.current().snap.on,
       }),
+      ...(
+        [
+          ["light", 4],
+          ["normal", 8],
+          ["strong", 16],
+          ["very-strong", 28],
+        ] as const
+      ).map(([key, px]) =>
+        actions.register({
+          id: `edit.snap.strength.${key}`,
+          run: () => editor.setSnap({ px }),
+          checked: () => editor.current().snap.px === px,
+          enabled: () => editor.current().snap.on,
+        }),
+      ),
       actions.register({
         id: "edit.snap-zero-mode",
         run: () => editor.setSnapZero(!editor.current().snapZero),
