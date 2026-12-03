@@ -2739,3 +2739,7 @@ Moving, trimming, fading or muting a clip while playing used to restart the whol
 ## 2026-12-02: 0.72.0
 
 Cut from main after #381 to #394. New: Edit Clip Part, Export Selected Clips, Spectrum Controls and Fire, Restore From Backup, Apply Voice Chain to Selected Area, snap strength, overlap mark. Fixed: clip edits while playing no longer restart the stream (#388), Remove Music console window and formats, the Waveform editor medium-zoom steps, `.ses` import, three open-a-file glitches including macOS Finder. Release notes in `docs/release-notes-0.72.0.md`.
+
+## 2026-12-03: Dropout indicator on the status bar (0.73)
+
+The engine already counted buffers it could not fill (`underruns` in the transport status) but nothing showed it. The status bar now shows "Dropouts: N" in the warning colour while a playback has broken up, with a hover that names the usual causes (busy processor, heavy effect or plug-in, slow drive, small buffer) and where to change the buffer. The count is per playback: it is the engine's running count minus its value at the first reading after playback started from a stop, and a seek during playback keeps counting. It stays until the next start. Scope: playback only. Recording and disk dropouts have no counter in the core yet, so the planned short codes (CPU, plug-in, recording, disk) are not built; the engine cannot tell the causes apart today, so the hover says "common causes", not a diagnosis. Idea from AudiForm 2 v2.4.0, our own design. Needs a hand check on Windows with a deliberately heavy session.
