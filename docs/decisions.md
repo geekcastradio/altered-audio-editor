@@ -2776,3 +2776,8 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 
 ## 2026-12-03: Effect search also matches the family
 - The Add effect search box (Voice Chain slot menus) matched an effect's name or a plug-in's maker only. It now matches the family too, so "reverb" finds every effect in that family and "dynamics" finds the ones under Dynamics even when the word is not in the name. Idea checked against AudiForm 2's release notes (search by name, maker or category); the box itself was already built. Test added in `slot-drag.test.ts`.
+
+## 2026-12-03: record-over silence and guide sections
+
+- A punch-in that replaces audio now silences the armed tracks' clips from the punch point until recording stops (`engine::plan::set_record_silence`, applied when the plan is built, so it needs no change to the real-time thread). The pre-roll still plays the old audio. It is cleared on stop and on a failed start. Only the clip length is cut, so fades and effects tails behave as for a shorter clip. Not tested by ear here: needs a Windows hand-test.
+- The User Guide gained sections on overlapping clips and on masking a clip to a frequency range.

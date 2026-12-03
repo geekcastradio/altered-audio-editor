@@ -472,7 +472,26 @@ fn convert(value: u64, from: u32, to: u32) -> u64 {
     ((u128::from(value) * u128::from(to) + u128::from(from) / 2) / u128::from(from)) as u64
 }
 
+/// Tracks whose clips go quiet from a point in the session, while a punch-in
+/// that will replace them is recording. Set by the interface; None plays
+/// everything.
+static RECORD_SILENCE: std::sync::Mutex<Option<(Vec<Id>, u64)>> = std::sync::Mutex::new(None);
+
+/// Silences these tracks' clips from `from` (session samples) onward, or clears it.
+pub fn set_record_silence(silence: Option<(Vec<Id>, u64)>) {
+    if let Ok(mut g) = RECORD_SILENCE.lock() {
+        *g = silence;
+    }
+}
+
+/// How much of a clip that starts at `start` and is `len` long still plays when
+/// everything from `from` on is silenced. Zero means none of it.
+pub fn length_before(start: u64, len: u64, from: u64) -> u64 {
+    len.min(from.saturating_sub(start))
+}
+
 pub fn build(session: &Session, out_rate: u32) -> Plan {
+    let silence = RECORD_SILENCE.lock().ok().and_then(|g| g.clone());
     let tracks = session
         .tracks
         .iter()
@@ -504,6 +523,16 @@ pub fn build(session: &Session, out_rate: u32) -> Plan {
                             let r = c.stretch_ratio();
                             ((region as f64 * r).round() as u64, 0, 0)
                         }
+                    };
+                    // A punch-in that will replace this track's audio is recording: what
+                    // it records over is silent until it stops.
+                    let len = match &silence {
+                        Some((tracks, from)) if tracks.contains(&t.id) => length_before(
+                            convert(c.start, session.sample_rate, out_rate),
+                            len,
+                            convert(*from, session.sample_rate, out_rate),
+                        ),
+                        _ => len,
                     };
                     if len == 0 {
                         return None;
@@ -1046,6 +1075,30 @@ mod tests {
         assert!(build(&s, 48_000).tracks[0].clips[0].gain > 0.0);
         s.tracks[0].clips[0].take = take(false);
         assert_eq!(build(&s, 48_000).tracks[0].clips[0].gain, 0.0);
+    }
+
+    #[test]
+    fn silenced_audio_stops_at_the_punch_point() {
+        assert_eq!(
+            length_before(0, 100, 40),
+            40,
+            "a clip across the point is cut there"
+        );
+        assert_eq!(
+            length_before(50, 100, 40),
+            0,
+            "a clip after the point is gone"
+        );
+        assert_eq!(
+            length_before(0, 30, 40),
+            30,
+            "a clip before the point is whole"
+        );
+        assert_eq!(
+            length_before(40, 10, 40),
+            0,
+            "a clip starting at the point is gone"
+        );
     }
 
     #[test]
