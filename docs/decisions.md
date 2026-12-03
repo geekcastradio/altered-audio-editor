@@ -2786,3 +2786,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 
 - A punch-in that replaces audio now silences the armed tracks' clips from the punch point until recording stops (`engine::plan::set_record_silence`, applied when the plan is built, so it needs no change to the real-time thread). The pre-roll still plays the old audio. It is cleared on stop and on a failed start. Only the clip length is cut, so fades and effects tails behave as for a shorter clip. Not tested by ear here: needs a Windows hand-test.
 - The User Guide gained sections on overlapping clips and on masking a clip to a frequency range.
+
+## 2026-12-03: 0.73.0 bump and release notes
+
+- Version bump to 0.73.0, release notes and hand-test page. Covers #397 to #407. Enhancement models (if the listening test favours one) go to a later 0.73.x. The release is built and published by the project lead.
