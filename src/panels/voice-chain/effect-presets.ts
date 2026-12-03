@@ -232,6 +232,24 @@ function bandSet(n: 10 | 20 | 30): EffectPreset[] {
   ];
 }
 
+const multiband = (
+  name: string,
+  low: [number, number, number],
+  mid: [number, number, number],
+  high: [number, number, number],
+  split: [number, number] = [200, 3500],
+  time: [number, number] = [15, 200],
+): EffectPreset => ({
+  name,
+  params: {
+    low_freq: split[0], high_freq: split[1],
+    low_threshold: low[0], low_ratio: low[1], low_makeup: low[2],
+    mid_threshold: mid[0], mid_ratio: mid[1], mid_makeup: mid[2],
+    high_threshold: high[0], high_ratio: high[1], high_makeup: high[2],
+    attack: time[0], release: time[1], output: 0,
+  },
+});
+
 export const BUILTIN_EFFECT_PRESETS: Readonly<Record<string, readonly EffectPreset[]>> = {
   "altaudio.dynamics": [
     { name: "Voice, Gentle", params: { threshold: -18, ratio: 2, attack: 12, release: 180, knee: 8, makeup: 2 } },
@@ -400,6 +418,45 @@ export const BUILTIN_EFFECT_PRESETS: Readonly<Record<string, readonly EffectPres
     { name: "Up a Fifth", params: { semitones: 7 } },
     { name: "Down an Octave", params: { semitones: -12 } },
     { name: "Up an Octave", params: { semitones: 12 } },
+  ],
+  "altaudio.echo": [
+    { name: "Slapback", params: { time: 90, feedback: 12, tone: 5000, wet: 25, pingpong: 0 } },
+    { name: "Small Room Echo", params: { time: 180, feedback: 25, tone: 4500, wet: 18, pingpong: 0 } },
+    { name: "Ping-Pong", params: { time: 320, feedback: 40, tone: 6000, wet: 30, pingpong: 1 } },
+    { name: "Long Dark Echo", params: { time: 650, feedback: 50, tone: 3000, wet: 28, pingpong: 0 } },
+    { name: "Hint of Space", params: { time: 120, feedback: 8, tone: 6500, wet: 10, pingpong: 0 } },
+  ],
+  "altaudio.chorus": [
+    { name: "Light Thickening", params: { voices: 2, delay: 18, depth: 25, rate: 0.5, spread: 50, mix: 30 } },
+    { name: "Vocal Doubler", params: { voices: 2, delay: 30, depth: 20, rate: 0.3, spread: 70, mix: 35 } },
+    { name: "Wide Ensemble", params: { voices: 4, delay: 25, depth: 50, rate: 0.6, spread: 90, mix: 45 } },
+    { name: "Lush Choir", params: { voices: 6, delay: 28, depth: 60, rate: 0.4, spread: 100, mix: 55 } },
+  ],
+  "altaudio.flanger": [
+    { name: "Gentle Sweep", params: { delay: 1.5, depth: 40, rate: 0.2, feedback: 30, phase: 90, mix: 40 } },
+    { name: "Jet Plane", params: { delay: 2, depth: 80, rate: 0.15, feedback: 70, phase: 120, mix: 50 } },
+    { name: "Slow Swoosh", params: { delay: 3, depth: 60, rate: 0.1, feedback: 50, phase: 90, mix: 50 } },
+    { name: "Metallic Ring", params: { delay: 0.8, depth: 50, rate: 0.5, feedback: -60, phase: 60, mix: 50 } },
+  ],
+  "altaudio.phaser": [
+    { name: "Gentle Swirl", params: { stages: 4, center: 800, depth: 50, rate: 0.3, feedback: 20, phase: 90, mix: 40 } },
+    { name: "Classic", params: { stages: 6, center: 800, depth: 70, rate: 0.4, feedback: 40, phase: 90, mix: 50 } },
+    { name: "Deep Swirl", params: { stages: 10, center: 500, depth: 90, rate: 0.2, feedback: 70, phase: 120, mix: 60 } },
+    { name: "Fast Wobble", params: { stages: 4, center: 1200, depth: 80, rate: 2, feedback: 30, phase: 60, mix: 50 } },
+  ],
+  "altaudio.distortion": [
+    { name: "Warm Soft Clip", params: { shape: 0, drive: 8, tone: 9000, output: -4, mix: 60 } },
+    { name: "Tube Warmth", params: { shape: 2, drive: 10, tone: 10000, output: -5, mix: 70 } },
+    { name: "Gritty Hard Clip", params: { shape: 1, drive: 18, tone: 8000, output: -8, mix: 50 } },
+    { name: "Radio Crunch", params: { shape: 1, drive: 22, tone: 3500, output: -9, mix: 100 } },
+    { name: "Wild Fold", params: { shape: 3, drive: 24, tone: 6000, output: -10, mix: 40 } },
+  ],
+  "altaudio.multiband": [
+    multiband("Voice Smoothing", [-24, 2, 0], [-22, 2.5, 0], [-26, 2, 0]),
+    multiband("Tame Boom", [-30, 3.5, 0], [-22, 1.5, 0], [-26, 1.5, 0], [180, 3500]),
+    multiband("De-Harsh", [-24, 1.5, 0], [-22, 2, 0], [-32, 3.5, 0], [200, 4500], [8, 120]),
+    multiband("Gentle Glue", [-26, 1.8, 0], [-26, 1.8, 0], [-26, 1.8, 0], [200, 3500], [20, 250]),
+    multiband("Broadcast Punch", [-26, 3, 1], [-24, 3, 1], [-28, 2.5, 1.5], [150, 3000], [10, 150]),
   ],
 };
 
