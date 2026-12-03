@@ -19,11 +19,16 @@ export interface LayerRows {
 }
 
 export function layerRows(clips: readonly ClipDoc[], media: ReadonlyMap<string, MediaRefDoc>, rate: number): LayerRows {
+  return placeInBands(clips.map((c) => ({ id: c.id, start: c.start, length: clipLength(c, media.get(c.media_id), rate) })));
+}
+
+/** The band rule on its own, from each clip's start and length on the timeline (session samples), in stacking order. */
+export function placeInBands(items: readonly { id: string; start: number; length: number }[]): LayerRows {
   const row = new Map<string, number>();
   /** The end of the last clip placed in each band. */
   const ends: number[] = [];
-  for (const c of clips) {
-    const end = c.start + clipLength(c, media.get(c.media_id), rate);
+  for (const c of items) {
+    const end = c.start + c.length;
     let r = ends.findIndex((e) => e <= c.start);
     if (r < 0) {
       r = ends.length;
