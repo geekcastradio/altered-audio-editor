@@ -2790,3 +2790,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-03: 0.73.0 bump and release notes
 
 - Version bump to 0.73.0, release notes and hand-test page. Covers #397 to #407. Enhancement models (if the listening test favours one) go to a later 0.73.x. The release is built and published by the project lead.
+
+## 2026-12-03: Rust port batch 54 (preset picker)
+
+- The searchable preset picker's rules (`filter_groups`, `flat_names`, `columns_for`, `move_highlight`, `keep_highlight`) have a Rust copy in `preset_picker.rs`, tested against `shared-fixtures/preset-picker.json` on both sides (7 filter, 7 column, 9 move and 5 keep cases). The Rust test sits in `app_rules_fixture.rs`.

@@ -8,6 +8,9 @@
 
 use altered_audio_editor_lib::bug_info::{self, Context, RecordedError};
 use altered_audio_editor_lib::pitch_edit::{self, Edit};
+use altered_audio_editor_lib::preset_picker::{
+    columns_for, filter_groups, flat_names, keep_highlight, move_highlight, PickerGroup,
+};
 use altered_audio_editor_lib::welcome::{self, PlanKind};
 use serde_json::Value;
 
@@ -187,4 +190,54 @@ fn bug_text_matches() {
             case["out"].as_str().unwrap()
         );
     }
+}
+
+fn picker_groups(v: &Value) -> Vec<PickerGroup> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|g| PickerGroup {
+            label: g["label"].as_str().unwrap().into(),
+            names: strings(&g["names"]),
+        })
+        .collect()
+}
+
+#[test]
+fn preset_picker_matches() {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../shared-fixtures/preset-picker.json");
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let groups = picker_groups(&v["groups"]);
+    for c in v["filter"].as_array().unwrap() {
+        let got = filter_groups(&groups, c["query"].as_str().unwrap());
+        assert_eq!(got, picker_groups(&c["want"]), "{}", c["query"]);
+    }
+    for c in v["columns"].as_array().unwrap() {
+        assert_eq!(
+            columns_for(c[0].as_u64().unwrap() as usize) as u64,
+            c[1].as_u64().unwrap()
+        );
+    }
+    for c in v["move"].as_array().unwrap() {
+        let (cur, d, n) = (
+            c[0].as_i64().unwrap(),
+            c[1].as_i64().unwrap(),
+            c[2].as_i64().unwrap(),
+        );
+        assert_eq!(
+            move_highlight(cur, d, n),
+            c[3].as_i64().unwrap(),
+            "{cur} {d} {n}"
+        );
+    }
+    for c in v["keep"].as_array().unwrap() {
+        let names = strings(&c[1]);
+        assert_eq!(
+            keep_highlight(c[0].as_str(), &names),
+            c[2].as_i64().unwrap()
+        );
+    }
+    let want: Vec<String> = groups.iter().flat_map(|g| g.names.clone()).collect();
+    assert_eq!(flat_names(&groups), want);
 }
