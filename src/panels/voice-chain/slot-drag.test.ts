@@ -78,12 +78,14 @@ describe("the Add effect menu", () => {
     expect(labels(sub(rows, "Dynamics"))).toEqual(["Dynamics", "Limiter"]);
   });
 
-  it("finds effects and plug-ins by name or maker, names starting with the text first", () => {
+  it("finds effects and plug-ins by name, maker or family, names starting with the text first", () => {
     const picked: string[] = [];
     const find = effectSearch(catalog, plugins, (id) => picked.push(id));
     expect(labels(find("verb"))).toEqual(["Big Verb", "Pro Verb"]);
     expect(labels(find("eq"))).toEqual(["air EQ", "Parametric EQ"]);
     expect(labels(find("acme"))).toEqual(["air EQ", "Big Verb"]);
+    // A family name finds everything in that family, whatever the effects are called.
+    expect(labels(find("dynamics"))).toEqual(["Dynamics", "Limiter"]);
     const first = find("lim")[0];
     if (first?.kind === "item") first.run();
     expect(picked).toEqual(["limiter"]);

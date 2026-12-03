@@ -160,7 +160,7 @@ export function effectSearch(catalog: readonly EffectInfo[], plugins: readonly M
   ];
   return (query) => {
     const q = query.toLowerCase();
-    const hits = rows.filter((r) => r.name.toLowerCase().includes(q) || r.maker.includes(q));
+    const hits = rows.filter((r) => r.name.toLowerCase().includes(q) || r.maker.includes(q) || r.where.toLowerCase().includes(q));
     const starts = (r: (typeof rows)[number]) => (r.name.toLowerCase().startsWith(q) ? 0 : 1);
     return hits
       .sort((a, b) => starts(a) - starts(b) || byLabel(a.name, b.name))
