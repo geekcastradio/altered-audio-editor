@@ -2,7 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: Questions and discussion
     url: https://github.com/geekcastradio/altered-audio-editor/discussions
-    about: Ask how to do something or talk about ideas.
+    about: Ask how to do something or talk about ideas. Bugs go in a bug report, not here.
   - name: Security problem
     url: https://github.com/geekcastradio/altered-audio-editor/security/advisories/new
     about: Report privately, not as a public issue.

@@ -1268,6 +1268,11 @@ impl Mix {
         &mut self.graph
     }
 
+    /// Swaps in a new clip arrangement. False if the tracks differ.
+    pub fn set_plan(&mut self, plan: super::plan::Plan) -> bool {
+        self.renderer.set_plan(plan)
+    }
+
     /// Swaps in edited chains (clips, tracks, buses, master). False if
     /// any changed look-ahead; the caller restarts for those.
     pub fn set_chains(&mut self, update: &ChainUpdate) -> bool {

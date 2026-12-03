@@ -1,0 +1,14 @@
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **A bug?** Please open a [bug report](https://github.com/geekcastradio/altered-audio-editor/issues/new?template=bug_report.yml) instead. **A specific feature you want built?** A [feature request](https://github.com/geekcastradio/altered-audio-editor/issues/new?template=feature_request.yml) is tracked and can be closed when it ships.
+
+        This category is for open ideas you want opinions on before they are a request.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is the idea?
+    validations:
+      required: true
