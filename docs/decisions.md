@@ -2735,3 +2735,7 @@ Double-clicking a clip opened its whole source file, which for a clip trimmed fr
 ## 2026-12-02: clip edits during playback swap in, not restart (#388)
 
 Moving, trimming, fading or muting a clip while playing used to restart the whole audio stream from the same spot, which is a gap you can hear. When only clips changed (same tracks, same routing, same MIDI, same sample rate and speed), `Transport::sync` now builds the new plan and hands it to the render thread, which swaps it in at the next block (`Renderer::set_plan`). A clip that did not change keeps its open reader and chain; one that changed reopens at the current spot. The change is heard after the already rendered half second, like chain edits. Anything else (track added, routing, MIDI, rate, speed, a chain with a new look-ahead) still restarts. Unit tests cover the swap; the audible result needs a hardware check on Windows.
+
+## 2026-12-02: 0.72.0
+
+Cut from main after #381 to #394. New: Edit Clip Part, Export Selected Clips, Spectrum Controls and Fire, Restore From Backup, Apply Voice Chain to Selected Area, snap strength, overlap mark. Fixed: clip edits while playing no longer restart the stream (#388), Remove Music console window and formats, the Waveform editor medium-zoom steps, `.ses` import, three open-a-file glitches including macOS Finder. Release notes in `docs/release-notes-0.72.0.md`.
