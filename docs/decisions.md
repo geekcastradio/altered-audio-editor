@@ -2776,6 +2776,11 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 
 - Version bump to 0.73.0, release notes and hand-test page. Covers #397 to #407. Enhancement models (if the listening test favours one) go to a later 0.73.x. The release is built and published by the project lead.
 
+## 2026-12-03: typed playhead time, and the L R M group
+
+- Clicking the position clock now opens a field to type a time (Enter jumps and clamps to the end, Escape cancels, a bad entry turns the field red and keeps editing). The format cycle that a click used to do moved to a right-click menu on the clock, which lists the five formats with the current one checked. No new keyboard shortcut. The reading rule is `parseTime` (TypeScript) with a Rust copy `time_entry.rs`, both against `shared-fixtures/time-entry.json` (28 cases). Inner minutes and seconds must be under 60 and frames under the frame rate, so a typo is refused, not guessed at. Bars and beats cannot be typed yet (a plain number there means seconds).
+- L, R and M sit in a group with a speaker icon, are outlined while any is on, and grey out when idle or for a one-channel file in the Waveform editor. A key that is on stays clickable so it can always be turned off. The Multitrack editor treats the mix as stereo, so only idle greys them there.
+- Reframed from "like another editor does it" to the function above, per the naming and legal rules. Not seen on screen from here.
 ## 2026-12-03: Rust port batch 54 (preset picker)
 
 - The searchable preset picker's rules (`filter_groups`, `flat_names`, `columns_for`, `move_highlight`, `keep_highlight`) have a Rust copy in `preset_picker.rs`, tested against `shared-fixtures/preset-picker.json` on both sides (7 filter, 7 column, 9 move and 5 keep cases). The Rust test sits in `app_rules_fixture.rs`.

@@ -1030,7 +1030,7 @@
         <div class="thumb" style:width="{thumbW}px" style:left="{thumbX}px" onpointerdown={onThumbPointer}></div>
       </div>
     </div>
-    <TransportBar {transport} {rate} {playhead} end={total} hasSelection={!!selection} {shortcutFor} zoom={(k) => { if (k !== "tracks-in" && k !== "tracks-out") zoom(k); }} amplitude />
+    <TransportBar {transport} {rate} {playhead} end={total} hasSelection={!!selection} {shortcutFor} zoom={(k) => { if (k !== "tracks-in" && k !== "tracks-out") zoom(k); }} amplitude mono={channels < 2} />
   {:else}
     <div class="empty">
       <p>No file is open in the Waveform editor.</p>
