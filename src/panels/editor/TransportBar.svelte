@@ -18,7 +18,7 @@
   import { parseTime } from "./time-entry";
   import { settings } from "../../stores/settings";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
-  import { listenMute, monoCheck } from "../../stores/mono-check";
+  import { listenMute, monoCheck, soloSide } from "../../stores/mono-check";
   import { recordControl, recording, type RecordingState } from "../../stores/record";
 
   interface Props {
@@ -242,10 +242,10 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5v9M10 3.5v9" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5 1.5" /><path d="M2 11c1.5-6 10.5-6 12 0" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="M14 11l-2.2-.6M14 11l.5-2.2" stroke="currentColor" stroke-width="1.3" /></svg>
     </button>
     <span class="sep"></span>
-    <span class="listen" class:active={$listenMute.left || $listenMute.right || $monoCheck} role="group" aria-label="Listening checks (the file and exports are not changed)" title="Listening checks. They change what you hear, never the file or an export.">
+    <span class="listen" class:active={soloSide($listenMute) !== null || $monoCheck} role="group" aria-label="Listening checks (the file and exports are not changed)" title="Listening checks. They change what you hear, never the file or an export.">
       <svg class="speaker" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.5h2.4L8 3.8v8.4L4.9 9.5H2.5z" fill="currentColor" /><path d="M10.5 6c1 1.2 1 2.8 0 4M12.2 4.5c1.8 2 1.8 5 0 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
-      <button type="button" class="tool lr" class:on={$listenMute.left} disabled={(idle || mono) && !$listenMute.left} title={mono ? "Mute left: this audio has one channel, so there is no left side." : idle ? "Mute left: nothing to play yet." : "Mute the left side while listening. Listening only: the file and exports are not changed."} aria-label="Mute left" aria-pressed={$listenMute.left} onclick={() => void listenMute.toggle("left").catch(() => {})}>L</button>
-      <button type="button" class="tool lr" class:on={$listenMute.right} disabled={(idle || mono) && !$listenMute.right} title={mono ? "Mute right: this audio has one channel, so there is no right side." : idle ? "Mute right: nothing to play yet." : "Mute the right side while listening. Listening only: the file and exports are not changed."} aria-label="Mute right" aria-pressed={$listenMute.right} onclick={() => void listenMute.toggle("right").catch(() => {})}>R</button>
+      <button type="button" class="tool lr" class:on={soloSide($listenMute) === "left"} disabled={(idle || mono) && soloSide($listenMute) !== "left"} title={mono ? "Listen to the left side: this audio has one channel, so there is no left side." : idle ? "Listen to the left side: nothing to play yet." : "Hear the left side only, on both speakers. Click again for both. Listening only: the file and exports are not changed."} aria-label="Listen to the left side only" aria-pressed={soloSide($listenMute) === "left"} onclick={() => void listenMute.solo("left").catch(() => {})}>L</button>
+      <button type="button" class="tool lr" class:on={soloSide($listenMute) === "right"} disabled={(idle || mono) && soloSide($listenMute) !== "right"} title={mono ? "Listen to the right side: this audio has one channel, so there is no right side." : idle ? "Listen to the right side: nothing to play yet." : "Hear the right side only, on both speakers. Click again for both. Listening only: the file and exports are not changed."} aria-label="Listen to the right side only" aria-pressed={soloSide($listenMute) === "right"} onclick={() => void listenMute.solo("right").catch(() => {})}>R</button>
       <button type="button" class="tool lr" class:on={$monoCheck} disabled={(idle || mono) && !$monoCheck} title={mono ? "Mono: this audio already has one channel." : idle ? "Mono: nothing to play yet." : "Mono: hear the mix folded to mono. Listening only: the file and exports are not changed."} aria-label="Mono" aria-pressed={$monoCheck} onclick={() => void monoCheck.toggle().catch(() => {})}>M</button>
     </span>
   </div>
