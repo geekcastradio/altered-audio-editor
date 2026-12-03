@@ -2075,7 +2075,7 @@
         act("Time Selection", "multitrack.mixdown.selection"),
         act("Selected Clips", "multitrack.mixdown.clips"),
       ]),
-      sub("Export Mixdown", [act("Entire Session...", "file.export.mixdown"), act("Time Selection...", "file.export.selection")]),
+      sub("Export Mixdown", [act("Entire Session...", "file.export.mixdown"), act("Time Selection...", "file.export.selection"), act("Selected Clips...", "file.export.clips")]),
       sub("Bounce to New Track", [
         act("Selected Track", "multitrack.bounce.track"),
         act("Time Selection", "multitrack.bounce.selection"),

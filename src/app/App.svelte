@@ -6258,6 +6258,7 @@
         [
           ["file.export.mixdown", "all", "file"],
           ["file.export.selection", "selection", "file"],
+          ["file.export.clips", "clips", "file"],
           ["multitrack.mixdown.all", "all", "files-panel"],
           ["multitrack.mixdown.selection", "selection", "files-panel"],
           ["multitrack.mixdown.clips", "clips", "files-panel"],

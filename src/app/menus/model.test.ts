@@ -366,6 +366,7 @@ describe("menu model", () => {
       "clip.color",
       "file.export.mixdown",
       "file.export.selection",
+      "file.export.clips",
       "multitrack.mixdown.all",
       "multitrack.mixdown.selection",
       "multitrack.mixdown.clips",

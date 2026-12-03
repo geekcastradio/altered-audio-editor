@@ -135,6 +135,7 @@ export const MENUS: readonly Menu[] = [
         item("file.export.mixdown", "Session Mixdown..."),
         item("file.export.video-mix", "Mixdown Into Video..."),
         item("file.export.selection", "Time Selection..."),
+        item("file.export.clips", "Selected Clips..."),
         item("file.export.stems", "Track Stems..."),
         sep,
         item("file.export.markers", "Markers and Chapters..."),

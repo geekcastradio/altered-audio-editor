@@ -2726,3 +2726,5 @@ Discussion 376 (macOS): MP3 files did not appear in Finder's Open With list, and
 ## 2026-12-02: snap strength, handle reset, overlap mark (#382)
 
 Three small asks from #382. Snap distance is now a saved setting (`snap.px`, 2 to 40 pixels, default 8), picked from a right-click menu on the Snapping button: Light 4, Normal 8, Strong 16, Very Strong 28. A double-click on a clip's level handle puts it back to 0 dB, and on a fade handle removes that fade and its curve, one undo step each (before this a double-click there opened the clip's file). Where another clip lies on a clip, a short red line runs along the top of the covered span; an overlap that both clips fade through is a crossfade, made on purpose, and is not marked. The store rules in Rust and the shared fixture carry `px` too.
+
+Also from #382: Selected Clips mixdown export already existed as a scope in the Export dialog, but only File > Export > Session Mixdown reached it. File > Export > Selected Clips... (and the same entry in the Export Mixdown submenu of the lane right-click menu) now opens the dialog on that scope. No new shortcut.
