@@ -100,6 +100,9 @@ struct Shared {
     underruns: AtomicU64,
     /// Chains edited during playback, waiting for the render thread.
     chains: Mutex<Option<ChainUpdate>>,
+    /// A new clip arrangement made during playback, waiting for the
+    /// render thread.
+    plan: Mutex<Option<plan::Plan>>,
     /// Routed mixes: levels changed during playback, waiting for the
     /// render thread.
     levels: Mutex<Option<Levels>>,
@@ -131,10 +134,23 @@ impl Shared {
             master_meter: [AtomicU32::new(0), AtomicU32::new(0)],
             underruns: AtomicU64::new(0),
             chains: Mutex::new(None),
+            plan: Mutex::new(None),
             levels: Mutex::new(None),
             chain_meters: Mutex::new(VecDeque::new()),
             last_played: Mutex::new(GraphMeters::default()),
         }
+    }
+
+    /// Hands a new clip arrangement to the render thread. A newer one
+    /// replaces one it has not picked up yet.
+    fn send_plan(&self, plan: plan::Plan) {
+        if let Ok(mut g) = self.plan.lock() {
+            *g = Some(plan);
+        }
+    }
+
+    fn take_plan(&self) -> Option<plan::Plan> {
+        self.plan.try_lock().ok().and_then(|mut g| g.take())
     }
 
     /// Routed mixes: hands new levels to the render thread.
@@ -441,7 +457,19 @@ impl Transport {
         let Some(r) = cur.as_mut() else {
             return Ok(());
         };
-        if r.layout == plan::layout(session)
+        let layout = plan::layout(session);
+        // Only clips moved, trimmed, faded or muted: swap them into the
+        // running mix, so there is no gap while the stream restarts.
+        if r.layout != layout
+            && r.layout.same_shape(&layout)
+            && !session.tracks.is_empty()
+            && r.session_rate == session.sample_rate
+            && r.speed == effective_speed(session)
+        {
+            r.shared.send_plan(plan::build(session, r.out_rate));
+            r.layout = layout.clone();
+        }
+        if r.layout == layout
             && r.session_rate == session.sample_rate
             && r.speed == effective_speed(session)
         {
@@ -859,6 +887,9 @@ fn render_loop_speed(
     shared: Arc<Shared>,
 ) {
     while !shared.stop.load(Ordering::SeqCst) {
+        if let Some(plan) = shared.take_plan() {
+            mix.set_plan(plan);
+        }
         if let Some(update) = shared.take_chains() {
             mix.set_chains(&update);
         }
@@ -991,6 +1022,10 @@ fn render_loop(
 ) {
     let nb = mix.graph().bed_channels();
     while !shared.stop.load(Ordering::SeqCst) {
+        if let Some(plan) = shared.take_plan() {
+            // Checked by the caller: the tracks are the same ones.
+            mix.set_plan(plan);
+        }
         if let Some(update) = shared.take_chains() {
             // Checked by the caller: every chain here keeps its look-ahead.
             mix.set_chains(&update);
