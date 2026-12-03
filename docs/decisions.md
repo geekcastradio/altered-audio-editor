@@ -2807,3 +2807,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-03: Spectrum fetch no longer starves during smooth scroll (#359)
 
 - Dean still saw the Spectrum blank for seconds during Follow Smooth in 0.73.2. Cause: the fetch waited 90 ms after the last view change and restarted that wait on every scroll step, and a finished fetch was dropped if the view had moved. Smooth scrolling changes the view every frame, so no fetch ever landed. Now one fetch runs at a time, its result is kept unless the zoom or settings changed, and the view is checked again when it lands. Not timed here; the project lead says the Spectrum should feel almost instant, so the cost of one fetch is the next thing to look at if it is still slow.
+
+## 2026-12-03: L and R play the side they name (#359)
+
+- Dean read the L and R keys as "play left" and "play right", and the old behaviour (L mutes the left side, so you hear the right) looked swapped to him. The project lead decided they should work as people expect. L now plays the left side only and R the right side only, on both speakers; clicking the lit one brings both back. The engine still takes two mutes underneath, so nothing changed there. `soloSide` in `mono-check.ts` is the rule the keys show.
