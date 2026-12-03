@@ -129,12 +129,17 @@
     }),
   );
 
-  // Fetch the spectrogram for what is in view, a moment after it settles. The strip fetched runs half a
-  // view past each side, so paging during playback and dragging the slider stay on drawn pixels; it is
-  // fetched again only when the view gets near the strip's edge or the zoom, size or settings change.
-  let seq = 0;
+  // Fetch the spectrogram for what is in view. The strip fetched runs half a view past each side, so
+  // paging during playback and dragging the slider stay on drawn pixels. A new fetch starts only when the
+  // view nears the strip's edge or the zoom, size or settings change, and only one runs at a time: when it
+  // lands, the view is checked again. (A wait that restarted on every scroll step never ran while the
+  // view scrolled smoothly.)
   let strip = "";
+  let inflight = false;
+  let latestKey = "";
+  let fetched = $state(0);
   $effect(() => {
+    void fetched;
     const { start, end } = range;
     const span = end - start;
     const pad = Math.round(span / 2);
@@ -147,7 +152,7 @@
     const on = channel !== null ? paneChannels(channel, channels.length) : [...channels];
     const key = [view.spp, width, rows, fft, on.join(","), sv.log, sv.lo, sv.hi ?? "n"].join("|");
     void doc;
-    const my = ++seq;
+    latestKey = key;
     if (end <= start || width <= 0) {
       image = null;
       strip = "";
@@ -156,27 +161,28 @@
     const cur = untrack(() => image);
     const margin = span / 4;
     if (cur && key === strip && (cur.start === 0 || cur.start <= start - margin) && (cur.end >= total || cur.end >= end + margin)) return;
-    // Something is already on screen to look at: wait for the view to settle. Nothing yet: go at once.
-    const overlaps = !!cur && key === strip && cur.start < end && cur.end > start;
-    const t = setTimeout(
-      () => {
-        waveSpectrogram(from, to, columns, rows, edges, fft, on)
-          .then((data) => {
-            if (my !== seq) return;
-            image = { data, columns, rows, start: from, end: to };
-            strip = key;
-            note = null;
-          })
-          .catch((e) => {
-            if (my !== seq) return;
-            image = null;
-            strip = "";
-            note = String(e);
-          });
-      },
-      overlaps ? 90 : 0,
-    );
-    return () => clearTimeout(t);
+    if (inflight) return;
+    inflight = true;
+    waveSpectrogram(from, to, columns, rows, edges, fft, on)
+      .then((data) => {
+        // Settings changed while it ran: the result is for something else. Anything else is kept.
+        if (latestKey === key) {
+          image = { data, columns, rows, start: from, end: to };
+          strip = key;
+          note = null;
+        }
+      })
+      .catch((e) => {
+        if (latestKey === key) {
+          image = null;
+          strip = "";
+          note = String(e);
+        }
+      })
+      .finally(() => {
+        inflight = false;
+        fetched += 1;
+      });
   });
 
   // The pitch line, when shown.
