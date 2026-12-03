@@ -16,7 +16,7 @@
   import { onDestroy, tick as nextFrame } from "svelte";
   import type { ActionRegistry } from "../../app/actions";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
-  import type { FileDropRouter } from "../../app/filedrop";
+  import { dropOpensAlone, type FileDropRouter } from "../../app/filedrop";
   import { editor, type EditorState } from "../../stores/editor";
   import type { PeakStore } from "../../stores/peaks";
   import type { CommandRunner } from "../../stores/media-pool";
@@ -89,6 +89,8 @@
     onPlaceFiles: (paths: string[], trackId: string | null, at: number) => void;
     /** One file dropped from outside the app onto a session with no clips: open it as itself instead. */
     onOpenSingle?: (path: string) => void;
+    /** True while the session is the blank one the app opened with, the only one a lone dropped file opens as itself in. */
+    isStartupSession?: () => boolean;
     shortcutFor?: (id: string) => string | undefined;
     onError?: (e: unknown) => void;
     /** Asks for one line of text. */
@@ -120,6 +122,7 @@
     actions,
     onPlaceFiles,
     onOpenSingle,
+    isStartupSession = () => false,
     shortcutFor = () => undefined,
     onError = console.error,
     prompt = async () => null,
@@ -556,7 +559,7 @@
         ghostSeq++;
         dropGhost = null;
         dropping = false;
-        if (external && onOpenSingle && paths.length === 1 && doc && doc.tracks.every((t) => t.clips.length === 0)) {
+        if (onOpenSingle && doc && dropOpensAlone({ external: !!external, count: paths.length, noClips: doc.tracks.every((t) => t.clips.length === 0), startup: isStartupSession() })) {
           onOpenSingle(paths[0]!);
           return;
         }
@@ -1045,6 +1048,8 @@
   /** Stretch handles: triangles this many pixels wide in a clip's top corners (see LaneCanvas). */
   const STRETCH_PX = 11;
   let preview = $state<ClipChange[]>([]);
+  /** Counts clip drags, so a late settle from one cannot clear the preview of the next. */
+  let dragRun = 0;
   /** While Alt-dragging a clip edge: the stretch it would get. */
   let stretchHint = $state<string | null>(null);
   /** Value readout beside the pointer while dragging an envelope point. */
@@ -1660,6 +1665,7 @@
   }
 
   function startGesture(e: PointerEvent, d0: SessionDoc, track: TrackDoc, gesture: Gesture, clip: ClipDoc) {
+    const run = ++dragRun;
     // A stretch handle works like Alt on the clip's edge.
     const handle = gesture === "stretch-left" || gesture === "stretch-right";
     const kind: Gesture = gesture === "stretch-left" ? "trim-left" : gesture === "stretch-right" ? "trim-right" : gesture;
@@ -1769,11 +1775,19 @@
       window.clearInterval(timer);
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("pointerup", up, true);
-      preview = [];
       stretchHint = null;
       if (kind === "gain" || kind === "fade-in" || kind === "fade-out") envTip = null;
-      if (!moved || changes.length === 0) return;
+      if (!moved || changes.length === 0) {
+        preview = [];
+        return;
+      }
+      // The clip keeps showing where it was dropped until the edit lands. Clearing the preview first
+      // drew it back at its old place for a moment (issue 388).
+      const settle = () => {
+        if (run === dragRun) preview = [];
+      };
       if (kind === "move" && lastEv?.altKey) {
+        preview = [];
         // Alt+drag: copies where they were dropped; the originals stay.
         const copy = copyMoved(d0, ids, changes, () => crypto.randomUUID());
         void session
@@ -1797,7 +1811,7 @@
               : changes.length > 1
                 ? `Trim ${changes.length} Clips`
                 : "Trim Clip";
-      void session.edit(label, { op: "set_clips", changes }, runner).catch(onError);
+      void session.edit(label, { op: "set_clips", changes }, runner).catch(onError).finally(settle);
     };
     window.addEventListener("pointermove", move, true);
     window.addEventListener("pointerup", up, true);

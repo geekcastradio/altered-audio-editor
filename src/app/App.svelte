@@ -3239,6 +3239,7 @@
             onPlaceFiles: (paths: string[], trackId: string | null, at: number) =>
               void placeFiles(paths, trackId, at).catch(showError),
             onOpenSingle: (path: string) => void openAudio([path]).catch(showError),
+            isStartupSession: () => session.isScratch(),
             sessions: sessionRows,
             onSwitchSession: (id: string) => void files.switchTo(id).then(() => actions.run("view.editor.multitrack")).catch(showError),
             onCloseSession: (id: string) => void closeSessionRow(id).catch(showError),

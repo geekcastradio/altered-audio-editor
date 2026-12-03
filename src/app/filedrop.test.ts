@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { dropScale, FileDropRouter, isSessionFile } from "./filedrop";
+import { dropOpensAlone, dropScale, FileDropRouter, isSessionFile } from "./filedrop";
 
 function box(left: number, top: number, width: number, height: number): HTMLElement {
   return {
@@ -115,3 +115,17 @@ describe("dropScale", () => {
   });
 });
 
+
+describe("dropOpensAlone", () => {
+  const base = { external: true, count: 1, noClips: true, startup: true };
+  it("opens one outside file as itself only in the blank startup session", () => {
+    expect(dropOpensAlone(base)).toBe(true);
+    // A session from File > New Session (issue 390), or an opened one, takes the file as a clip.
+    expect(dropOpensAlone({ ...base, startup: false })).toBe(false);
+  });
+  it("places the file when there is anything else to say", () => {
+    expect(dropOpensAlone({ ...base, external: false })).toBe(false);
+    expect(dropOpensAlone({ ...base, count: 2 })).toBe(false);
+    expect(dropOpensAlone({ ...base, noClips: false })).toBe(false);
+  });
+});

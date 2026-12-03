@@ -52,6 +52,13 @@
         "name": "Altered Audio Editor Session",
         "description": "Altered Audio Editor multitrack session",
         "role": "Editor"
+      },
+      {
+        "ext": ["wav", "aif", "aiff", "mp3", "flac", "m4a", "aac", "ogg", "opus"],
+        "name": "Audio File",
+        "description": "Audio file to edit in Altered Audio Editor",
+        "role": "Editor",
+        "rank": "Alternate"
       }
     ],
     "shortDescription": "Multitrack audio editor for podcasters and voiceover",
