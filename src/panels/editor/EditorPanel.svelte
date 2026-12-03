@@ -17,7 +17,7 @@
   import type { ActionRegistry } from "../../app/actions";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
   import { dropOpensAlone, type FileDropRouter } from "../../app/filedrop";
-  import { editor, type EditorState } from "../../stores/editor";
+  import { editor, SNAP_STRENGTHS, type EditorState } from "../../stores/editor";
   import type { PeakStore } from "../../stores/peaks";
   import type { CommandRunner } from "../../stores/media-pool";
   import { clipLength, isMidi, midiEnd, stretchOf, tempoOf, type BusDoc, type ClipChange, type ClipDoc, type MidiClipDoc, type SessionDoc, type SessionStore, type TempoDoc, type TrackChanges, type TrackDoc } from "../../stores/session";
@@ -34,7 +34,7 @@
   import { pluginsVersion } from "../../stores/plugins";
   import { stretchTo } from "./stretch";
   import { timeDisplayItems } from "./time-menu";
-  import { dragGain, gainBox, gainText } from "./clip-gain";
+  import { dragGain, gainBox, gainText, resetHandle } from "./clip-gain";
   import { clipsAt, copyMoved, fadeClip, gapAt, LockedError, MIN_CLIP, moveClips, nearest, previewTracks, snapTargets, splitClips, trimClip, withCrossfades,
     withLayers, withGroups, setFocusClip } from "./clip-edit";
   import { shownTracks as listedTracks } from "./visibility";
@@ -358,6 +358,13 @@
     setTrack(track, { instrument: slot }, "Set Instrument");
   }
 
+  /** Right-click on Snapping: how far from a target (in pixels) a drag still snaps to it. */
+  function openSnapMenu(e: MouseEvent) {
+    e.preventDefault();
+    const items: ContextItem[] = SNAP_STRENGTHS.map((s) => ({ kind: "item", label: s.label, checked: ed.snap.px === s.px, run: () => editor.setSnap({ px: s.px }) }));
+    menu = { x: e.clientX, y: e.clientY, items };
+  }
+
   /** The instrument picker: by type, then by maker, as in the Add effect menu. */
   function openInstrumentMenu(e: MouseEvent, track: TrackDoc) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -630,8 +637,8 @@
   function dropSample(sample: number): number {
     const p = Math.max(0, Math.round(sample));
     if (!doc || !ed.snap.on) return p;
-    if (p <= SNAP_PX * 3 * view.spp) return 0;
-    return nearest(p, targetsFor(doc, new Set()), SNAP_PX * view.spp) ?? p;
+    if (p <= ed.snap.px * 3 * view.spp) return 0;
+    return nearest(p, targetsFor(doc, new Set()), ed.snap.px * view.spp) ?? p;
   }
 
   function hitLanes(x: number, y: number): { trackId: string | null; sample: number } {
@@ -785,7 +792,7 @@
       if (!moved && Math.abs(ev.clientX - startX) < 3) return;
       moved = true;
       let p = Math.max(0, Math.round(hit.position + (ev.clientX - startX) * v.spp));
-      const snapped = ed.snap.on && !ev.shiftKey ? nearest(p, targets, SNAP_PX * v.spp) : null;
+      const snapped = ed.snap.on && !ev.shiftKey ? nearest(p, targets, ed.snap.px * v.spp) : null;
       if (snapped !== null) p = snapped;
       markerDrag = { id: hit.id, position: p };
     };
@@ -1043,7 +1050,6 @@
   // becomes one undoable edit when the button is released.
   const EDGE_PX = 6;
   const TITLE_H = 15;
-  const SNAP_PX = 8;
   type Gesture = "move" | "trim-left" | "trim-right" | "stretch-left" | "stretch-right" | "fade-in" | "fade-out" | "env-line" | "env-point" | "gain";
   /** Stretch handles: triangles this many pixels wide in a clip's top corners (see LaneCanvas). */
   const STRETCH_PX = 11;
@@ -1168,7 +1174,7 @@
   /** Snaps a razor or slip position to the usual targets, unless snapping is off or Alt is held. */
   function snapAt(sample: number, alt: boolean): number {
     if (!doc || !ed.snap.on || alt) return sample;
-    return nearest(sample, targetsFor(doc, new Set()), SNAP_PX * view.spp) ?? sample;
+    return nearest(sample, targetsFor(doc, new Set()), ed.snap.px * view.spp) ?? sample;
   }
 
   function onLaneHover(e: PointerEvent, track: TrackDoc) {
@@ -1304,6 +1310,15 @@
     if (chipAt(track, x, y)) return;
     const z = zoneAt(track, x, y);
     if (!z) return;
+    // On a level or fade handle, a double-click puts it back to no change.
+    if (z.kind === "gain" || z.kind === "fade-in" || z.kind === "fade-out") {
+      const change = resetHandle(z.clip, z.kind);
+      if (change) {
+        const what = z.kind === "gain" ? "Reset Clip Gain" : z.kind === "fade-in" ? "Remove Fade In" : "Remove Fade Out";
+        void session.edit(what, { op: "set_clips", changes: [change] }, runner).catch(onError);
+      }
+      return;
+    }
     editor.selectClips([z.clip.id], track.id);
     run("clip.edit-source");
   }
@@ -1566,7 +1581,7 @@
     // The view is read live, so the range keeps following the pointer while the timeline scrolls under it.
     const at = (clientX: number, shift: boolean) => {
       const s = sampleAt(clientX - left, view);
-      const hit = snap.on && !shift ? nearest(s, targets, SNAP_PX * view.spp) : null;
+      const hit = snap.on && !shift ? nearest(s, targets, ed.snap.px * view.spp) : null;
       return hit ?? s;
     };
     // Pressing on a border of the current selection picks that border up; the other one stays put.
@@ -1697,7 +1712,7 @@
       }
       // The timeline may have scrolled under the drag (see the timer below), so add what it moved.
       const dx = (ev.clientX - startX) * v.spp + (view.scroll - v.scroll);
-      const tol = ev.shiftKey || !ed.snap.on ? 0 : SNAP_PX * v.spp;
+      const tol = ev.shiftKey || !ed.snap.on ? 0 : ed.snap.px * v.spp;
       if (kind === "move") {
         const over = hitLanes(ev.clientX, ev.clientY).trackId;
         if (over) row = d0.tracks.findIndex((t) => t.id === over);
@@ -2663,10 +2678,11 @@
           type="button"
           class="view"
           class:on={ed.snap.on}
-          title="Snapping: clips and selections snap to clips, the playhead and markers"
+          title="Snapping: clips and selections snap to clips, the playhead and markers. Right-click to set how strongly."
           aria-label="Snapping"
           aria-pressed={ed.snap.on}
           onclick={() => editor.setSnap({ on: !ed.snap.on })}
+          oncontextmenu={openSnapMenu}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v6a4 4 0 0 0 8 0v-6" fill="none" stroke="currentColor" stroke-width="2.4" /><path d="M2.8 3.5h2.4M10.8 3.5h2.4" stroke="var(--surface-2)" stroke-width="1.2" /></svg>
         </button>

@@ -20,7 +20,17 @@ export interface SnapSettings {
   playhead: boolean;
   markers: boolean;
   ruler: boolean;
+  /** How close, in screen pixels, a clip edge or cursor must be to a target before it snaps. */
+  px: number;
 }
+
+/** The snap distances the Snapping button's menu offers, weakest first. */
+export const SNAP_STRENGTHS: readonly { label: string; px: number }[] = [
+  { label: "Light (4 px)", px: 4 },
+  { label: "Normal (8 px)", px: 8 },
+  { label: "Strong (16 px)", px: 16 },
+  { label: "Very Strong (28 px)", px: 28 },
+];
 
 /** An empty stretch of a track picked by clicking it: the track and a sample inside the gap. The gap itself is looked up live, so edits never leave it stale. */
 export interface GapPick {
@@ -100,7 +110,7 @@ const initial: EditorState = {
   selectedMarkers: new Set(),
   timeFormat: "time",
   width: 800,
-  snap: { on: true, clips: true, playhead: true, markers: true, ruler: true },
+  snap: { on: true, clips: true, playhead: true, markers: true, ruler: true, px: 8 },
   autoCrossfade: true,
   snapZero: false,
   showVolume: true,
@@ -217,6 +227,7 @@ export function parseSettings(raw: unknown, base: EditorSettings = settingsOf(in
       playhead: bool(snapRaw.playhead, base.snap.playhead),
       markers: bool(snapRaw.markers, base.snap.markers),
       ruler: bool(snapRaw.ruler, base.snap.ruler),
+      px: typeof snapRaw.px === "number" && snapRaw.px >= 2 && snapRaw.px <= 40 ? Math.round(snapRaw.px) : base.snap.px,
     },
     autoCrossfade: bool(o.autoCrossfade, base.autoCrossfade),
     snapZero: bool(o.snapZero, base.snapZero),
