@@ -4,7 +4,7 @@
 
 // The TypeScript overlap rule and the double-click reset rule must agree with
 // shared-fixtures/clip-overlap.json and clip-gain.json, the same files the Rust
-// tests read (src-tauri/tests/clip_overlap_fixture.rs, clip_gain_fixture.rs).
+// tests read (src-tauri/tests/clip_gain_fixture.rs).
 
 import { describe, expect, it } from "vitest";
 import gain from "../../shared-fixtures/clip-gain.json";

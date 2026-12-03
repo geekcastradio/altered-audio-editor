@@ -2742,7 +2742,7 @@ Cut from main after #381 to #394. New: Edit Clip Part, Export Selected Clips, Sp
 
 ## 2026-12-03: Rust port batch 52 (clip overlap marks and handle reset)
 
-Two rules added in 0.72 now have a Rust copy: `src-tauri/src/clip_overlap.rs` (where clips on a track cover each other, with a crossfade left alone) and `clip_gain::handle_at_rest` (when a double-click on a clip's level or fade handle has nothing to do). Both are tested against shared fixtures, `shared-fixtures/clip-overlap.json` (new, seven cases) and a new `handleAtRest` list in `clip-gain.json`, read by vitest and by `src-tauri/tests/clip_overlap_fixture.rs`. The Rust overlap rule takes each clip's length on the timeline from the caller instead of working it out from the media, so it holds only the rule. The TypeScript stays until the Rust interface replaces it. Also moved a misplaced doc comment in `clip-gain.ts`.
+Two rules added in 0.72 now have a Rust copy: `src-tauri/src/clip_overlap.rs` (where clips on a track cover each other, with a crossfade left alone) and `clip_gain::handle_at_rest` (when a double-click on a clip's level or fade handle has nothing to do). Both are tested against shared fixtures, `shared-fixtures/clip-overlap.json` (new, seven cases) and a new `handleAtRest` list in `clip-gain.json`, read by vitest and by `src-tauri/tests/clip_gain_fixture.rs`. The Rust overlap rule takes each clip's length on the timeline from the caller instead of working it out from the media, so it holds only the rule. The TypeScript stays until the Rust interface replaces it. Also moved a misplaced doc comment in `clip-gain.ts`.
 
 ## 2026-12-03: Preview Voice Chain on Selected Area (0.73)
 
