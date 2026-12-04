@@ -29,6 +29,7 @@ export const PAGES = [
   "Autosave",
   "Session Media",
   "Effects",
+  "Music Remover",
   "Cache and Files",
   "Backup and Restore",
   "Markers",
