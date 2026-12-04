@@ -74,6 +74,8 @@ pub mod knob;
 pub mod library;
 pub mod library_list;
 pub mod library_view;
+#[cfg(target_os = "linux")]
+pub mod linux_graphics;
 pub mod loudness_check;
 pub mod loudness_match;
 pub mod markers;
@@ -216,6 +218,11 @@ pub fn run() {
                 )
                 .with_version(app.package_info().version.to_string()),
             );
+            // Linux: draw the window on the graphics card.
+            #[cfg(target_os = "linux")]
+            if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+                let _ = w.with_webview(|view| linux_graphics::apply(&view.inner()));
+            }
             // The window starts hidden and the interface shows it once it has put the window back where it
             // was. If the interface never gets that far, this shows it anyway so it cannot stay hidden.
             if let Some(w) = tauri::Manager::get_webview_window(app, "main") {

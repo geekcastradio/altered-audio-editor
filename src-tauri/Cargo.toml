@@ -4,7 +4,7 @@
 
 [package]
 name = "altered-audio-editor"
-version = "0.73.5"
+version = "0.73.6"
 description = "Free, open-source multitrack audio editor for podcasters and voiceover."
 authors = ["The GeekCast Radio Network, LLC"]
 license = "GPL-3.0-or-later"
@@ -234,3 +234,7 @@ opt-level = 3
 # vendor/opus-decoder/ALTERED-AUDIO.md.
 [patch.crates-io]
 opus-decoder = { path = "vendor/opus-decoder" }
+
+# Linux: the window's WebKitGTK view is told to draw on the graphics card (see src/linux_graphics.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "2", features = ["v2_40"] }

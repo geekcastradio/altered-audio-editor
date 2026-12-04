@@ -56,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "altered-audio-editor"
-version = "0.73.5"
+version = "0.73.6"
 dependencies = [
  "altered-os-aac",
  "altered-os-video",
@@ -98,6 +98,7 @@ dependencies = [
  "thiserror 2.0.21",
  "url",
  "uuid",
+ "webkit2gtk",
  "zip",
 ]
 

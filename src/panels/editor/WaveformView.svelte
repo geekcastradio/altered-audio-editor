@@ -343,28 +343,21 @@
 
   /** The off-screen canvas the waveform is drawn on before it is shown. */
   let backBuffer: HTMLCanvasElement | null = null;
+  /** The content picture, what it was made from, and the stretch of the file it covers (in samples). */
+  let contentBuf: HTMLCanvasElement | null = null;
+  let contentSig: unknown[] | null = null;
+  let contentStart = 0;
+  let contentSpan = 0;
 
-  // Waveform.
-  $effect(() => {
-    void themeKey;
-    void peakTick;
-    void live?.tick;
-    const c = canvas;
-    if (!c || !doc) return;
-    const w = width;
-    const h = height;
-    // Drawn off screen, then put on the visible canvas in one step, so a scrolling view never shows a half-drawn frame.
-    const back = (backBuffer ??= document.createElement("canvas"));
-    const g = prepareCanvas(back, w + SCALE_W, h, false);
-    if (!g) return;
-    // While the level knob is dragged, the stretch it will change is drawn at the new height.
-    const previewK = levelDrag && level !== 0 ? 10 ** (level / 20) : 1;
-    const sized = selection !== null && selection.end > selection.start;
-    const previewA = sized ? (selection?.start ?? 0) : 0;
-    const previewB = sized ? (selection?.end ?? Infinity) : Infinity;
-    const previewAt = (pos: number) => (previewK !== 1 && pos >= previewA && pos < previewB ? previewK : 1);
+  /**
+   * The part of the waveform that only changes when the audio, the zoom or the look changes: level grid,
+   * time grid and the waveform itself, for the stretch of the file that `bview` shows across `W` pixels.
+   * Scrolling inside that stretch only moves a picture of it; see the waveform effect.
+   */
+  function drawContent(g: CanvasRenderingContext2D, W: number, h: number, bview: Viewport, previewAt: (pos: number) => number) {
+    if (!doc) return;
     g.fillStyle = css("--surface-0");
-    g.fillRect(0, 0, w + SCALE_W, h);
+    g.fillRect(0, 0, W, h);
     const laneH = h / channels;
     const media = new Map(doc.media.map((m) => [m.id, m]));
     const waveColor = css("--wave") || css("--clip-1") || "#53c28b";
@@ -382,25 +375,25 @@
         for (const y of [mid - a * half, mid + a * half]) {
           g.beginPath();
           g.moveTo(0, Math.round(y) + 0.5);
-          g.lineTo(w, Math.round(y) + 0.5);
+          g.lineTo(W, Math.round(y) + 0.5);
           g.stroke();
         }
       }
       g.strokeStyle = ink(0.18);
       g.beginPath();
       g.moveTo(0, Math.round(mid) + 0.5);
-      g.lineTo(w, Math.round(mid) + 0.5);
+      g.lineTo(W, Math.round(mid) + 0.5);
       g.stroke();
       if (ch > 0) {
         g.fillStyle = css("--border-strong");
-        g.fillRect(0, Math.round(top), w + SCALE_W, 1);
+        g.fillRect(0, Math.round(top), W + SCALE_W, 1);
       }
     }
 
     // Time grid at the ruler's labeled ticks.
     g.strokeStyle = ink(0.05);
     g.lineWidth = 1;
-    for (const t of ticksFor(view, w, rate, ed.timeFormat)) {
+    for (const t of ticksFor(bview, W, rate, ed.timeFormat)) {
       if (!t.label) continue;
       const x = Math.round(t.x) + 0.5;
       g.beginPath();
@@ -415,18 +408,18 @@
       const m = media.get(clip.media_id);
       if (!m) continue;
       const len = clipLength(clip, m, rate);
-      const x0 = Math.max(0, Math.floor(xOf(clip.start, view)));
-      const x1 = Math.min(w, Math.ceil(xOf(clip.start + len, view)));
-      if (x1 <= 0 || x0 >= w) continue;
+      const x0 = Math.max(0, Math.floor(xOf(clip.start, bview)));
+      const x1 = Math.min(W, Math.ceil(xOf(clip.start + len, bview)));
+      if (x1 <= 0 || x0 >= W) continue;
       const entry = peaks.get(m.path);
       if (entry.status !== "ready" || !entry.summary) continue;
       const srcRate = m.sample_rate || entry.summary.sampleRate;
-      const framesPerPx = (view.spp * srcRate) / rate;
+      const framesPerPx = (bview.spp * srcRate) / rate;
       const plain = !clip.looped && (clip.stretch == null || stretchOf(clip) === 1);
       if (framesPerPx <= Math.max(SAMPLE_VIEW, exactSampleLimit(entry.levels)) && plain) {
-        // Exact samples: map every frame in view to its spot, through the piece's level.
-        const relA = Math.max(0, view.scroll + x0 * view.spp - clip.start);
-        const relB = Math.min(len, view.scroll + x1 * view.spp - clip.start);
+        // Exact samples: map every frame in bview to its spot, through the piece's level.
+        const relA = Math.max(0, bview.scroll + x0 * bview.spp - clip.start);
+        const relB = Math.min(len, bview.scroll + x1 * bview.spp - clip.start);
         const fA = Math.max(clip.source_in, Math.floor(clip.source_in + (relA * srcRate) / rate) - 1);
         const fB = Math.min(clip.source_out, Math.ceil(clip.source_in + (relB * srcRate) / rate) + 1);
         needFrames(m.path, fA, fB);
@@ -444,7 +437,7 @@
           const at = (f: number) => {
             const rel = ((f - clip.source_in) * rate) / srcRate;
             const v = (have.data[(f - have.start) * have.channels + hc] ?? 0) * pieceGain(clip, rel, len) * ampZoom * previewAt(clip.start + rel);
-            return [xOf(clip.start + rel, view), mid - Math.max(-1, Math.min(1, v)) * half] as const;
+            return [xOf(clip.start + rel, bview), mid - Math.max(-1, Math.min(1, v)) * half] as const;
           };
           g.beginPath();
           for (let f = fA; f < fB; f++) {
@@ -471,7 +464,7 @@
       const pch = entry.summary.channels;
       const region = clip.source_out - clip.source_in;
       for (let px = x0; px < x1; px++) {
-        const rel = view.scroll + px * view.spp - clip.start;
+        const rel = bview.scroll + px * bview.spp - clip.start;
         if (rel < 0 || rel >= len) continue;
         let into = (rel * srcRate) / rate;
         if (clip.looped && region > 0) into = (((into + clip.looped.phase) % region) + region) % region;
@@ -489,6 +482,56 @@
         }
       }
     }
+  }
+
+
+  // Waveform.
+  $effect(() => {
+    void themeKey;
+    void peakTick;
+    void live?.tick;
+    const c = canvas;
+    if (!c || !doc) return;
+    const w = width;
+    const h = height;
+    // Drawn off screen, then put on the visible canvas in one step, so a scrolling view never shows a half-drawn frame.
+    const back = (backBuffer ??= document.createElement("canvas"));
+    const g = prepareCanvas(back, w + SCALE_W, h, false);
+    if (!g) return;
+    // While the level knob is dragged, the stretch it will change is drawn at the new height.
+    const previewK = levelDrag && level !== 0 ? 10 ** (level / 20) : 1;
+    const sized = selection !== null && selection.end > selection.start;
+    const previewA = sized ? (selection?.start ?? 0) : 0;
+    const previewB = sized ? (selection?.end ?? Infinity) : Infinity;
+    const previewAt = (pos: number) => (previewK !== 1 && pos >= previewA && pos < previewB ? previewK : 1);
+    // The content picture (grid and waveform) covers half a view more on each side than is shown. While the
+    // view scrolls inside it, only a copy is moved; it is drawn again when the audio, the zoom or the look
+    // changes, or when the view runs out of it.
+    const dpr = window.devicePixelRatio || 1;
+    const spanSamples = w * view.spp;
+    const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc, clips, exact, previewK, previewA, previewB, ed.timeFormat, rate, dpr];
+    const same = contentSig !== null && contentSig.length === sig.length && sig.every((v, i) => v === contentSig?.[i]);
+    const covered = same && view.scroll >= contentStart && view.scroll + spanSamples <= contentStart + contentSpan;
+    if (!covered) {
+      const cv = (contentBuf ??= document.createElement("canvas"));
+      const marginSamples = 0.5 * spanSamples;
+      const bw = Math.max(1, Math.round(w * 2));
+      const cg = prepareCanvas(cv, bw, h, false);
+      if (cg) {
+        contentStart = view.scroll - marginSamples;
+        contentSpan = spanSamples * 2;
+        drawContent(cg, bw, h, { ...view, scroll: contentStart }, previewAt);
+        contentSig = sig;
+      }
+    }
+    if (contentBuf && contentSig !== null) {
+      const sx = Math.round(((view.scroll - contentStart) / view.spp) * dpr);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(contentBuf, sx, 0, Math.round(w * dpr), Math.round(h * dpr), 0, 0, Math.round(w * dpr), Math.round(h * dpr));
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    const laneH = h / channels;
+    const waveColor = css("--wave") || css("--clip-1") || "#53c28b";
 
     // The take being recorded: its live peak data, drawn by the same code as the clips above.
     const lw = live && live.rate > 0 ? live.waves["wave"] : undefined;
