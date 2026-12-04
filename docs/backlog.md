@@ -618,3 +618,6 @@ Stated as behavior, not as another product's names. Check each against what is b
   - Recording a command sequence ("Start Recording Favorite") is a macro feature, not part of this. It belongs with Batch Convert chains and the later scripting work.
 
 - **Pop-out windows for panels, for a second monitor (added 2026-11-28, not built).** Undock Panel floats a panel inside the app window only. Dragging the Video panel, Mixer or Files panel to another screen needs a real separate window. The docking library supports pop-out groups, so this is mostly shell work, but it needs the transport, undo stack and stores to stay shared between windows and a layout that remembers which screen a panel was on. Check the Tauri window permissions and the privacy guard before building. Linux and macOS behavior is unknown until tested.
+- Waveform editor mixer or volume control (asked on #426, 2026-12-04): a level slider for what plays in the Waveform editor, and possibly a small mixer strip. Not planned yet; the Waveform editor plays one file, so a single volume slider is the small version.
+- Playhead stutter of 1 to 2 seconds with the waveform and Spectrum playing together (#426, Windows 10, 0.73.6): first cut is faster Spectrum coloring in 0.73.7; if it stays, profile the strip refetch and draw during playback.
+

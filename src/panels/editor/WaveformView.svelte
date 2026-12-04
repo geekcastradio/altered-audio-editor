@@ -17,7 +17,7 @@
   import { Scrubber } from "./scrubber";
   import { anchorFor, edgeAt } from "./selection-edge";
   import { prepareCanvas, presentCanvas } from "./canvas-size";
-  import { followEffect, maxScroll as scrollLimit, smoothScroll } from "./follow";
+  import { contentOffset, followEffect, maxScroll as scrollLimit, smoothScroll } from "./follow";
   import type { ActionRegistry } from "../../app/actions";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
   import { editor, type EditorState } from "../../stores/editor";
@@ -344,7 +344,8 @@
   /** The off-screen canvas the waveform is drawn on before it is shown. */
   let backBuffer: HTMLCanvasElement | null = null;
   /** The content picture, what it was made from, and the stretch of the file it covers (in samples). */
-  let contentBuf: HTMLCanvasElement | null = null;
+  /** The content picture's own canvas, shown under the overlay and slid with a CSS transform while the view scrolls. */
+  let contentCanvas = $state<HTMLCanvasElement | null>(null);
   let contentSig: unknown[] | null = null;
   let contentStart = 0;
   let contentSpan = 0;
@@ -512,11 +513,10 @@
     const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc, clips, exact, previewK, previewA, previewB, ed.timeFormat, rate, dpr];
     const same = contentSig !== null && contentSig.length === sig.length && sig.every((v, i) => v === contentSig?.[i]);
     const covered = same && view.scroll >= contentStart && view.scroll + spanSamples <= contentStart + contentSpan;
-    if (!covered) {
-      const cv = (contentBuf ??= document.createElement("canvas"));
+    if (!covered && contentCanvas) {
       const marginSamples = 0.5 * spanSamples;
       const bw = Math.max(1, Math.round(w * 2));
-      const cg = prepareCanvas(cv, bw, h, false);
+      const cg = prepareCanvas(contentCanvas, bw, h, true);
       if (cg) {
         contentStart = view.scroll - marginSamples;
         contentSpan = spanSamples * 2;
@@ -524,11 +524,9 @@
         contentSig = sig;
       }
     }
-    if (contentBuf && contentSig !== null) {
-      const sx = Math.round(((view.scroll - contentStart) / view.spp) * dpr);
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.drawImage(contentBuf, sx, 0, Math.round(w * dpr), Math.round(h * dpr), 0, 0, Math.round(w * dpr), Math.round(h * dpr));
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Scrolling inside the picture moves its layer on the graphics card. Nothing is drawn again for it.
+    if (contentCanvas && contentSig !== null) {
+      contentCanvas.style.transform = `translate3d(${-contentOffset(view.scroll, contentStart, view.spp, dpr)}px, 0, 0)`;
     }
     const laneH = h / channels;
     const waveColor = css("--wave") || css("--clip-1") || "#53c28b";
@@ -1005,7 +1003,8 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="area" bind:this={area} bind:clientHeight={height} onwheel={onWheel} oncontextmenu={onMenu}>
       <div class="measure" bind:clientWidth={width} style:right="{SCALE_W}px"></div>
-      <canvas bind:this={canvas} onpointerdown={onPointer} onpointermove={onHover} ondblclick={selectVisible}></canvas>
+      <div class="content-clip" style:width="{width}px" style:height="{height}px"><canvas class="content-layer" bind:this={contentCanvas}></canvas></div>
+      <canvas class="overlay" bind:this={canvas} onpointerdown={onPointer} onpointermove={onHover} ondblclick={selectVisible}></canvas>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       {#if ed.showHud}
         <div class="hud" class:active={levelDrag} onpointerdown={onLevelPointer} title="Drag right or up to turn the selection (or the whole file) up, left or down to turn it down. Release to apply. Shift for fine steps.">
@@ -1226,6 +1225,26 @@
   .area canvas {
     display: block;
     cursor: text;
+  }
+
+  /* The waveform picture sits under the overlay canvas and is slid, not redrawn, while the view scrolls. */
+  .content-clip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .area canvas.content-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    will-change: transform;
+  }
+
+  .area canvas.overlay {
+    position: relative;
   }
 
   .hud {

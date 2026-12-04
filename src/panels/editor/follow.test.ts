@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { followEffect, maxScroll, smoothScroll } from "./follow";
+import { contentOffset, followEffect, maxScroll, smoothScroll } from "./follow";
 
 const now = { spp: 512, scroll: 10_000 };
 
@@ -79,5 +79,19 @@ describe("smoothScroll", () => {
   it("does nothing without a usable view", () => {
     expect(smoothScroll({ ...o, spp: 0, position: 5000, scroll: 7 })).toBe(7);
     expect(smoothScroll({ ...o, width: 0, position: 5000, scroll: 7 })).toBe(7);
+  });
+});
+
+describe("contentOffset", () => {
+  it("is the distance the view has moved into the picture, in CSS pixels", () => {
+    expect(contentOffset(15_000, 10_000, 500, 1)).toBe(10);
+  });
+  it("lands on a whole device pixel", () => {
+    const o = contentOffset(10_123, 10_000, 512, 2);
+    expect(Math.round(o * 2)).toBe(o * 2);
+  });
+  it("is zero for a bad zoom or density", () => {
+    expect(contentOffset(5, 0, 0, 1)).toBe(0);
+    expect(contentOffset(5, 0, 1, 0)).toBe(0);
   });
 });

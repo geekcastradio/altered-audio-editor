@@ -441,16 +441,20 @@
   let themeKey = $state(0);
   $effect(() => themeTick.subscribe((n) => (themeKey = n)));
 
+  let lut32 = new Uint32Array(256);
+  let lut32Of: unknown = null;
   /** Colors a picture of 0 to 255 values through the palette, into `into` (made when there is none). */
   function colorize(data: Uint8Array, columns: number, rows: number, into: HTMLCanvasElement | null): HTMLCanvasElement {
     const off = new ImageData(columns, rows);
-    for (let i = 0; i < data.length; i++) {
-      const k = data[i]! * 3;
-      off.data[i * 4] = lut[k]!;
-      off.data[i * 4 + 1] = lut[k + 1]!;
-      off.data[i * 4 + 2] = lut[k + 2]!;
-      off.data[i * 4 + 3] = 255;
+    // One 32-bit write per pixel through a table made once per palette (little-endian RGBA: alpha 255 in the top byte).
+    if (lut32Of !== lut) {
+      lut32 = new Uint32Array(256);
+      for (let v = 0; v < 256; v++) lut32[v] = ((255 << 24) | (lut[v * 3 + 2]! << 16) | (lut[v * 3 + 1]! << 8) | lut[v * 3]!) >>> 0;
+      lut32Of = lut;
     }
+    const px = new Uint32Array(off.data.buffer);
+    const n = Math.min(data.length, px.length);
+    for (let i = 0; i < n; i++) px[i] = lut32[data[i]!]!;
     const pic = into ?? document.createElement("canvas");
     pic.width = columns;
     pic.height = rows;
