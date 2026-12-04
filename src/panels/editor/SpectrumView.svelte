@@ -15,6 +15,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { prepareCanvas, presentCanvas } from "./canvas-size";
+  import { OVERVIEW_BUDGET, OVERVIEW_ROWS, buildOrder, chunksFor, covers, overviews, planOverview, startSweeping, type Chunk, type Overview } from "./spectrum-overview";
   import { wavePitch, waveSpectrogram } from "../../app/core";
   import type { SpectralTool } from "../../stores/editor";
   import type { SessionDoc } from "../../stores/session";
@@ -130,6 +131,79 @@
     }),
   );
 
+  // The whole file's Spectrum, worked out in the background a chunk at a time, nearest the view first, and kept
+  // under a memory budget (see spectrum-overview.ts). It is what shows the moment the view opens or scrolls; the
+  // strip below adds the fine detail. A rebuild after an edit waits for a quiet moment.
+  let ovCur: Overview | null = null;
+  let ovWanted = "";
+  let ovTick = $state(0);
+  let lastMove = 0;
+  let docRev = 0;
+  let lastDoc: unknown = null;
+  let lastFile = "";
+  $effect(() => {
+    void view.scroll;
+    void view.spp;
+    lastMove = performance.now();
+  });
+  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  async function buildOverview(ov: Overview, edges: number[], on: boolean[]) {
+    ov.building = true;
+    try {
+      for (;;) {
+        if (ovWanted !== ov.key) break;
+        const order = buildOrder(ov, (range.start + range.end) / 2);
+        const i = order[0];
+        if (i === undefined) break;
+        // Give the view the processor while it scrolls or fetches its own strip.
+        while (ovWanted === ov.key && (inflight || performance.now() - lastMove < 250)) await sleep(80);
+        if (ovWanted !== ov.key) break;
+        const start = i * ov.plan.chunkSamples;
+        const end = Math.min(ov.total, start + ov.plan.chunkSamples);
+        const columns = Math.max(1, Math.ceil((end - start) / ov.plan.spc));
+        const data = await waveSpectrogram(start, end, columns, OVERVIEW_ROWS, edges, 0, on);
+        ov.chunks[i] = { start, end, columns, rows: OVERVIEW_ROWS, data };
+        ov.version += 1;
+        if (ovCur === ov) ovTick += 1;
+        await sleep(0);
+      }
+    } catch {
+      // The file closed or the work failed: what is built stays, and the next change tries again.
+    } finally {
+      ov.building = false;
+    }
+  }
+  $effect(() => {
+    const on = channel !== null ? paneChannels(channel, channels.length) : [...channels];
+    const edges = rowEdges(OVERVIEW_ROWS, sv, nyquist);
+    const file = `${doc.media[0]?.path ?? "wave"}|${channel ?? "m"}`;
+    if (doc !== lastDoc) {
+      lastDoc = doc;
+      docRev += 1;
+    }
+    const t = total;
+    if (t <= 0) return;
+    const key = [file, docRev, rate, t, on.join(","), sv.log, sv.lo, sv.hi ?? "n"].join("|");
+    ovWanted = key;
+    // A new file starts at once; a change to the same file waits for a quiet moment.
+    const wait = file === lastFile && ovCur ? 1200 : 0;
+    lastFile = file;
+    const timer = setTimeout(() => {
+      if (ovWanted !== key) return;
+      let ov = overviews.get(key, Date.now());
+      if (!ov) {
+        const plan = planOverview(t, OVERVIEW_BUDGET);
+        ov = { file, key, plan, total: t, rows: OVERVIEW_ROWS, chunks: Array.from({ length: plan.chunkCount }, () => null), version: 0, lastUsed: Date.now(), building: false };
+        overviews.put(ov, Date.now());
+      }
+      ovCur = ov;
+      ovTick += 1;
+      startSweeping(() => ovWanted);
+      if (!ov.building) void buildOverview(ov, edges, on);
+    }, wait);
+    return () => clearTimeout(timer);
+  });
+
   // Fetch the spectrogram for what is in view. The strip fetched runs half a view past each side, so
   // paging during playback and dragging the slider stay on drawn pixels. A new fetch starts only when the
   // view nears the strip's edge or the zoom, size or settings change, and only one runs at a time: when it
@@ -141,6 +215,7 @@
   let fetched = $state(0);
   $effect(() => {
     void fetched;
+    void ovTick;
     const { start, end } = range;
     const span = end - start;
     const pad = Math.round(span / 2);
@@ -157,6 +232,14 @@
     if (end <= start || width <= 0) {
       image = null;
       strip = "";
+      return;
+    }
+    // Wide zoom with the overview in place: it is all the picture needs, so nothing is fetched or kept.
+    const ovr = ovCur;
+    if (ovr && ovr.key === ovWanted && view.spp >= ovr.plan.spc && covers(ovr, start, end)) {
+      image = null;
+      strip = "";
+      note = null;
       return;
     }
     const cur = untrack(() => image);
@@ -358,6 +441,41 @@
   let themeKey = $state(0);
   $effect(() => themeTick.subscribe((n) => (themeKey = n)));
 
+  /** Colors a picture of 0 to 255 values through the palette, into `into` (made when there is none). */
+  function colorize(data: Uint8Array, columns: number, rows: number, into: HTMLCanvasElement | null): HTMLCanvasElement {
+    const off = new ImageData(columns, rows);
+    for (let i = 0; i < data.length; i++) {
+      const k = data[i]! * 3;
+      off.data[i * 4] = lut[k]!;
+      off.data[i * 4 + 1] = lut[k + 1]!;
+      off.data[i * 4 + 2] = lut[k + 2]!;
+      off.data[i * 4 + 3] = 255;
+    }
+    const pic = into ?? document.createElement("canvas");
+    pic.width = columns;
+    pic.height = rows;
+    pic.getContext("2d")?.putImageData(off, 0, 0);
+    return pic;
+  }
+  /** Colored pictures of the few overview chunks near the view, kept so scrolling does not color them again. */
+  const pictures = new Map<Chunk, HTMLCanvasElement>();
+  let picLut: unknown = null;
+  function overviewPicture(ch: Chunk): HTMLCanvasElement {
+    let pic = pictures.get(ch);
+    if (pic) {
+      pictures.delete(ch);
+    } else {
+      pic = colorize(ch.data, ch.columns, ch.rows, null);
+      if (pictures.size >= 16) {
+        const oldest = pictures.keys().next().value;
+        if (oldest) pictures.delete(oldest);
+      }
+    }
+    pictures.set(ch, pic);
+    return pic;
+  }
+  $effect(() => () => pictures.clear());
+
   /** The off-screen canvas the view is drawn on, and the colored picture of the current image. */
   let backBuffer: HTMLCanvasElement | null = null;
   let picture: HTMLCanvasElement | null = null;
@@ -377,23 +495,37 @@
     g.fillStyle = "#08080d";
     g.fillRect(0, 0, w, h);
 
+    // The whole-file overview, under the strip: what is on screen the moment the view opens or scrolls.
+    void ovTick;
+    const ovr = ovCur;
+    if (ovr) {
+      overviews.get(ovr.key, Date.now());
+      if (picLut !== lut) {
+        pictures.clear();
+        picLut = lut;
+      }
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, width, h);
+      g.clip();
+      g.globalAlpha = showSpectrum ? 1 : 0.35;
+      g.imageSmoothingEnabled = true;
+      for (const i of chunksFor(ovr.plan, ovr.total, view.scroll, view.scroll + width * view.spp)) {
+        const ch = ovr.chunks[i];
+        if (!ch) continue;
+        const pic = overviewPicture(ch);
+        const x0 = xOf(ch.start, view);
+        const x1 = xOf(ch.end, view);
+        g.drawImage(pic, x0, 0, x1 - x0 + 0.5, h);
+      }
+      g.restore();
+    }
+
     // The image, placed by sample so it lines up while a new one loads. Its colored picture is made once
     // per image, so scrolling and zooming only place it.
     if (image) {
       if (pictureOf !== image || pictureLut !== lut) {
-        const { data, columns, rows } = image;
-        const off = new ImageData(columns, rows);
-        for (let i = 0; i < data.length; i++) {
-          const k = data[i]! * 3;
-          off.data[i * 4] = lut[k]!;
-          off.data[i * 4 + 1] = lut[k + 1]!;
-          off.data[i * 4 + 2] = lut[k + 2]!;
-          off.data[i * 4 + 3] = 255;
-        }
-        const pic = (picture ??= document.createElement("canvas"));
-        pic.width = columns;
-        pic.height = rows;
-        pic.getContext("2d")?.putImageData(off, 0, 0);
+        picture = colorize(image.data, image.columns, image.rows, picture);
         pictureOf = image;
         pictureLut = lut;
       }
