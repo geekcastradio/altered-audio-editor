@@ -2814,3 +2814,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-03: L and R play the side they name (#359)
 
 - Dean read the L and R keys as "play left" and "play right", and the old behaviour (L mutes the left side, so you hear the right) looked swapped to him. The project lead decided they should work as people expect. L now plays the left side only and R the right side only, on both speakers; clicking the lit one brings both back. The engine still takes two mutes underneath, so nothing changed there. `soloSide` in `mono-check.ts` is the rule the keys show.
+
+## 2026-12-03: 0.73.3
+
+- Version bump to 0.73.3, release notes and hand-test page. Covers #417 (Spectrum fetch no longer starves during Follow Smooth), #418 (setting to skip the Re-encode the MP3 question, #414) and #419 (L and R play the side they name). Bugs and small settings only; the Music Remover model plan stays in the backlog until the reset. The release is built and published by the project lead.
