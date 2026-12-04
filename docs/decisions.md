@@ -2822,3 +2822,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-03: Demucs licence wording
 
 - The Remove Music dialog, the guide and the 0.70.8 notes said the authors call the Demucs model "research use only". The fork's README says the weights' licence "is not clear" (MUSDB contains some research-only music) and the author's issue #327 reply says "scientific purposes". Wording now follows those two sources. The dialog already had an Open Download Page button, so no new link. The six-source Demucs variant is never offered. Approved by the project lead, 2026-12-03.
+
+## 2026-12-03: Spectrum columns run on several threads
+
+- The project lead says the Spectrum should feel almost instant. Each column of the picture is its own transform (up to 2048 columns of up to 4096 samples per fetch), done one after another on one thread. `spectrogram_rows` now splits the columns across the machine's cores (at least 96 columns per thread, so a narrow view stays on one). Same bytes out; a test checks the threaded picture against single-column strips. Not timed on the project lead's PC: this workspace has two cores. Cost not yet looked at: the render of the strip (`render` in `commands/spectral.rs`) and file decode, which still run on one thread.
