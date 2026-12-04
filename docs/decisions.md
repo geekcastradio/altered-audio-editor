@@ -2818,3 +2818,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-03: 0.73.3
 
 - Version bump to 0.73.3, release notes and hand-test page. Covers #417 (Spectrum fetch no longer starves during Follow Smooth), #418 (setting to skip the Re-encode the MP3 question, #414) and #419 (L and R play the side they name). Bugs and small settings only; the Music Remover model plan stays in the backlog until the reset. The release is built and published by the project lead.
+
+## 2026-12-03: Demucs licence wording
+
+- The Remove Music dialog, the guide and the 0.70.8 notes said the authors call the Demucs model "research use only". The fork's README says the weights' licence "is not clear" (MUSDB contains some research-only music) and the author's issue #327 reply says "scientific purposes". Wording now follows those two sources. The dialog already had an Open Download Page button, so no new link. The six-source Demucs variant is never offered. Approved by the project lead, 2026-12-03.
