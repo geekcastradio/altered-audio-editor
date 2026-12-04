@@ -10,6 +10,8 @@ The Spectrum is worked out for the whole file in the background, so it is on scr
 
 - **Follow Smooth no longer redraws the waveform (#426).** The waveform picture is now its own layer under a thin overlay. While the view scrolls, the layer is slid on the graphics card, and only the selection, playhead, markers and level scale are redrawn. This is the fix for the whole-waveform flicker seen on Linux (X11, WebKitGTK 2.52) with Follow Smooth. Manual scrolling and zooming use the same path.
 
+- **Faster Spectrum coloring.** The picture for each loaded stretch of the Spectrum is colored with one write per pixel instead of four. This is a first step against the playhead stutter reported with the waveform and Spectrum playing together (#426); it may not be the whole cause.
+
 ## Known limitations
 
 - After an edit, the Spectrum for the whole file is built again once things go quiet for a moment. Until then the picture outside the part you are looking at may show the audio from before the edit. The part you are looking at is always exact.
