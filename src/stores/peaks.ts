@@ -26,8 +26,17 @@ export interface PeakBackend {
   onProgress(fn: (path: string, progress: number) => void): Promise<() => void>;
 }
 
+/** Memory the peaks of files not in use may keep before the least recently used go. */
+export const PEAK_BUDGET = 256 * 1024 * 1024;
+/** Peaks of a file that has not been drawn for this long are released. They load again from the disk cache. */
+export const PEAK_MAX_IDLE_MS = 10 * 60 * 1000;
+/** Under budget pressure, only files not drawn for this long may go, so nothing on screen is ever dropped. */
+export const PEAK_MIN_IDLE_MS = 60 * 1000;
+
 export class PeakStore {
   private readonly entries = new Map<string, PeakEntry>();
+  private readonly used = new Map<string, number>();
+  private sweeper: ReturnType<typeof setInterval> | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly queue: string[] = [];
   private running = 0;
@@ -60,6 +69,8 @@ export class PeakStore {
 
   /** The entry for a file, starting a load if this is the first request. */
   get(path: string): PeakEntry {
+    this.used.set(path, Date.now());
+    this.startSweeping();
     let e = this.entries.get(path);
     if (!e) {
       e = { status: "building", progress: 0, summary: null, levels: [], error: null };
@@ -73,7 +84,46 @@ export class PeakStore {
   /** Forgets a file so the next `get` reloads it. */
   invalidate(path: string): void {
     this.entries.delete(path);
+    this.used.delete(path);
     this.emit();
+  }
+
+  /** Bytes of peak data held. */
+  bytes(): number {
+    let n = 0;
+    for (const e of this.entries.values()) for (const l of e.levels) n += l.data.byteLength;
+    return n;
+  }
+
+  /**
+   * Releases the peaks of files nobody has drawn for a while: past `maxIdleMs` always, and, over `budget`,
+   * the least recently drawn first among those idle for `minIdleMs`. A file being drawn asks for its entry
+   * on every draw, so it is never released. Returns the paths released.
+   */
+  sweep(now: number, budget = PEAK_BUDGET, maxIdleMs = PEAK_MAX_IDLE_MS, minIdleMs = PEAK_MIN_IDLE_MS): string[] {
+    const idle = (p: string) => now - (this.used.get(p) ?? 0);
+    const ready = [...this.entries.entries()].filter(([, e]) => e.status === "ready");
+    const dropped: string[] = [];
+    const drop = (p: string) => {
+      this.entries.delete(p);
+      this.used.delete(p);
+      dropped.push(p);
+    };
+    for (const [p] of ready) if (idle(p) > maxIdleMs) drop(p);
+    if (this.bytes() > budget) {
+      const byAge = ready.filter(([p]) => this.entries.has(p) && idle(p) > minIdleMs).sort((a, b) => idle(b[0]) - idle(a[0]));
+      for (const [p] of byAge) {
+        if (this.bytes() <= budget) break;
+        drop(p);
+      }
+    }
+    if (dropped.length > 0) this.emit();
+    return dropped;
+  }
+
+  private startSweeping(): void {
+    if (this.sweeper || typeof setInterval === "undefined") return;
+    this.sweeper = setInterval(() => this.sweep(Date.now()), 60_000);
   }
 
   private pump(): void {
