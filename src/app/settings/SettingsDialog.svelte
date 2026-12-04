@@ -12,7 +12,10 @@
   import { cacheInfo, cacheClearPeaks, cacheSetFolder, libraryPickFolder, openSoundSettings, type CacheInfo } from "../core";
   import { audioDriver, audioInputs, audioOutputs, outputChannels, videoBuiltInAvailable, type AudioDriver, type AudioInput } from "../core";
   import { keepLast } from "./device-cache";
+  import { tick } from "svelte";
   import BackupPage from "./BackupPage.svelte";
+  import { SETTINGS_INDEX } from "./search-index";
+  import { clearMatches, markMatches, searchSettings, words } from "./search";
   import InfoTip from "../InfoTip.svelte";
   import { BROADCAST_REGIONS, targetsFor } from "../loudness";
   import { DEFAULT_SETTINGS, METER_RANGES, NO_COLORS, TEXT_SIZES, TIMECODE_RATES, type AppColors } from "../../stores/settings";
@@ -32,6 +35,23 @@
   let d = $state<SettingsDraft>($state.snapshot(initial) as SettingsDraft);
   // svelte-ignore state_referenced_locally
   let page = $state<Page>(startPage);
+
+  // Search: the pages that have the words, each with a stretch of its text; the words are painted on the page.
+  let query = $state("");
+  const hits = $derived(searchSettings(SETTINGS_INDEX, query));
+  let pageEl = $state<HTMLElement | null>(null);
+  $effect(() => {
+    void page;
+    const ws = words(query);
+    let stale = false;
+    void tick().then(() => {
+      if (!stale) markMatches(pageEl, ws);
+    });
+    return () => {
+      stale = true;
+      clearMatches();
+    };
+  });
 
   let outputs = $state<{ name: string; isDefault: boolean }[] | null>(null);
   let inputs = $state<AudioInput[] | null>(null);
@@ -158,12 +178,37 @@
     <header><h1 id="st-title">Settings</h1><button type="button" class="dlg-x" aria-label="Close" title="Close" onclick={onClose}>×</button></header>
     <div class="body">
       <nav aria-label="Settings pages">
-        {#each PAGES as p (p)}
-          <button type="button" class:on={page === p} class:later={LATER_PAGES[p] !== undefined} aria-current={page === p ? "page" : undefined} onclick={() => (page = p)}>{p}</button>
-        {/each}
+        <input
+          type="search"
+          class="find"
+          placeholder="Search settings"
+          aria-label="Search settings"
+          bind:value={query}
+          onkeydown={(e) => {
+            // Escape clears the search first; a second Escape closes the dialog.
+            if (e.key === "Escape" && query !== "") {
+              e.stopPropagation();
+              query = "";
+            }
+          }}
+        />
+        {#if words(query).length > 0}
+          {#each hits as h (h.page)}
+            <button type="button" class="hit" class:on={page === h.page} aria-current={page === h.page ? "page" : undefined} onclick={() => (page = h.page)}>
+              {h.page}
+              {#if h.snippet}<span class="snip">{h.snippet}</span>{/if}
+            </button>
+          {:else}
+            <p class="none">No setting has all of those words.</p>
+          {/each}
+        {:else}
+          {#each PAGES as p (p)}
+            <button type="button" class:on={page === p} class:later={LATER_PAGES[p] !== undefined} aria-current={page === p ? "page" : undefined} onclick={() => (page = p)}>{p}</button>
+          {/each}
+        {/if}
       </nav>
 
-      <section class="page" aria-label={page}>
+      <section class="page" aria-label={page} bind:this={pageEl}>
         <h2>{page}</h2>
 
         {#if LATER_PAGES[page]}
@@ -568,6 +613,32 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
+  }
+  .find {
+    margin: 0 8px 6px;
+    padding: 3px 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+  }
+  nav button.hit {
+    display: grid;
+    gap: 2px;
+  }
+  .snip {
+    color: var(--text-faint);
+    font-size: 10px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .none {
+    margin: 4px 12px;
+    color: var(--text-faint);
+  }
+  :global(::highlight(settings-find)) {
+    background: rgba(255, 200, 0, 0.45);
+    color: inherit;
   }
   nav button:hover {
     color: var(--text);

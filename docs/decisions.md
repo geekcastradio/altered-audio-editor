@@ -2823,6 +2823,10 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 
 - The Remove Music dialog, the guide and the 0.70.8 notes said the authors call the Demucs model "research use only". The fork's README says the weights' licence "is not clear" (MUSDB contains some research-only music) and the author's issue #327 reply says "scientific purposes". Wording now follows those two sources. The dialog already had an Open Download Page button, so no new link. The six-source Demucs variant is never offered. Approved by the project lead, 2026-12-03.
 
+## 2026-12-03: Settings search (#414)
+
+- A search box tops the Settings page list. The index is not a list kept by hand: `src/app/settings/search.ts` reads the text each page shows from the dialog's own markup (and `BackupPage.svelte`), so a new setting is found as soon as it is on a page. Words are all required, case does not matter, and the page name counts. Matches are painted on the opened page with the browser's text highlight where it has one (Chromium and WebView2 do). Limit: text that comes from data rather than markup (the color names on Appearance, device names) is not searched. No new keyboard shortcut: Escape clears the box, then closes the dialog as before. Not tried on Windows.
+
 ## 2026-12-03: Spectrum columns run on several threads
 
 - The project lead says the Spectrum should feel almost instant. Each column of the picture is its own transform (up to 2048 columns of up to 4096 samples per fetch), done one after another on one thread. `spectrogram_rows` now splits the columns across the machine's cores (at least 96 columns per thread, so a narrow view stays on one). Same bytes out; a test checks the threaded picture against single-column strips. Not timed on the project lead's PC: this workspace has two cores. Cost not yet looked at: the render of the strip (`render` in `commands/spectral.rs`) and file decode, which still run on one thread.
