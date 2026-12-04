@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { ClipDoc } from "../stores/session";
-import { FILE_FORMATS, filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, stageTitle, type SplitFile } from "./music-remover";
+import { FILE_FORMATS, SEPARATOR_MODELS, filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, stageTitle, type SplitFile } from "./music-remover";
 
 const clip = (id: string, extra: Partial<ClipDoc> = {}): ClipDoc =>
   ({ id, name: id, media_id: "m0", start: 0, source_in: 10, source_out: 100, locked: false, ...extra }) as unknown as ClipDoc;
@@ -98,5 +98,25 @@ describe("output format and stages", () => {
     expect(stageTitle("preparing", 1, 3)).toMatch(/^Reading recording 2 of 3/);
     expect(stageTitle("saving", 2, 3)).toBe("Saving recording 3 of 3 in its new format");
     expect(stageTitle("other", null, 1)).toBe("Splitting a recording into voice and music");
+  });
+});
+
+describe("separator models", () => {
+  it("lists each model once, with what the card needs", () => {
+    const ids = SEPARATOR_MODELS.map((m) => m.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const m of SEPARATOR_MODELS) {
+      expect(m.name && m.size && m.makes && m.about && m.licence).toBeTruthy();
+      // A model that is not built in says where to get its file.
+      if (!m.bundled) expect(m.page && m.fileName).toBeTruthy();
+    }
+  });
+
+  it("says the Demucs licence is not clear, never that it is research only", () => {
+    const d = SEPARATOR_MODELS.find((m) => m.id === "demucs");
+    expect(d?.licence).toContain("not clear");
+    expect(d?.licence).toContain("scientific purposes");
+    expect(d?.licence.toLowerCase()).not.toContain("research use");
+    expect(d?.page?.startsWith("https://")).toBe(true);
   });
 });

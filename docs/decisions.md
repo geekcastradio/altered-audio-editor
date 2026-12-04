@@ -2822,3 +2822,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-03: Demucs licence wording
 
 - The Remove Music dialog, the guide and the 0.70.8 notes said the authors call the Demucs model "research use only". The fork's README says the weights' licence "is not clear" (MUSDB contains some research-only music) and the author's issue #327 reply says "scientific purposes". Wording now follows those two sources. The dialog already had an Open Download Page button, so no new link. The six-source Demucs variant is never offered. Approved by the project lead, 2026-12-03.
+
+## 2026-12-03: Music Remover window lists its models
+
+- The Remove Music dialog now draws a card per model from `SEPARATOR_MODELS` in `src/app/music-remover.ts`: name, size, what it splits into, who made it, the licence in plain words, whether its file is in place, and the Open Download Page and Choose File buttons. The licence stays visible after the file is in place. Only Demucs is listed. The bundled MRX model and a real picker wait for the listening test on the MWIRE clips (see the backlog doc); when MRX is built it is one more entry in the list. Nothing about how the separator runs changed.
