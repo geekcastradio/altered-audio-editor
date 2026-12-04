@@ -110,11 +110,6 @@ pub fn spectrogram_rows(
         return out;
     }
     let n = n.clamp(256, 32_768).next_power_of_two();
-    let fft = Fft::new(n);
-    let win = hann(n);
-    let mut frame = vec![0f32; n];
-    let mut spec = vec![Complex32::new(0.0, 0.0); n / 2 + 1];
-    let mut mags = vec![0f32; n / 2 + 1];
     let bin_hz = rate as f32 / n as f32;
     // Per row, top row first: the bins it covers, or, for a row narrower than one bin
     // (the low rows of a log axis), the two bins either side of its center to blend between.
@@ -133,40 +128,107 @@ pub fn spectrogram_rows(
             }
         })
         .collect();
-    // Hann's coherent gain is 0.5, so a full-scale sine peaks at n / 4.
-    let full = n as f32 / 4.0;
-    let span = (end - start) as f64;
-    for c in 0..columns {
-        let center = start as f64 + (c as f64 + 0.5) * span / columns as f64;
-        let first = center as i64 - (n / 2) as i64 - origin;
-        for (i, (f, w)) in frame.iter_mut().zip(&win).enumerate() {
-            let idx = first + i as i64;
-            let s = if idx >= 0 {
-                mono.get(idx as usize).copied().unwrap_or(0.0)
-            } else {
-                0.0
-            };
-            *f = s * w;
-        }
-        if fft.fwd.process(&mut frame, &mut spec).is_err() {
-            continue;
-        }
-        for (m, s) in mags.iter_mut().zip(&spec) {
-            *m = s.norm();
-        }
-        for (r, row) in edges.iter().enumerate() {
-            let m = match *row {
-                Row::Span(b0, b1) => mags[b0..b1.max(b0 + 1).min(mags.len())]
-                    .iter()
-                    .fold(0f32, |a, &v| a.max(v)),
-                Row::Between(i0, i1, t) => mags[i0] * (1.0 - t) + mags[i1] * t,
-            };
-            let db = 20.0 * (m / full).max(1e-9).log10();
-            let v = ((db + RANGE_DB) / RANGE_DB).clamp(0.0, 1.0);
-            out[r * columns + c] = (v * 255.0).round() as u8;
+    let job = Columns {
+        mono,
+        origin,
+        start,
+        end,
+        columns,
+        n,
+        edges: &edges,
+    };
+    // Each column is its own transform, so runs of columns go to separate threads. The pieces
+    // are the same bytes a single pass makes, only sooner.
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |t| t.get())
+        .min(columns.div_ceil(PER_THREAD_MIN))
+        .max(1);
+    if threads == 1 {
+        job.fill(0, columns, &mut out, columns, 0);
+        return out;
+    }
+    let step = columns.div_ceil(threads);
+    let parts: Vec<(usize, usize, Vec<u8>)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|t| (t * step, ((t + 1) * step).min(columns)))
+            .filter(|&(c0, c1)| c1 > c0)
+            .map(|(c0, c1)| {
+                let job = &job;
+                scope.spawn(move || {
+                    let mut piece = vec![0u8; rows * (c1 - c0)];
+                    job.fill(c0, c1, &mut piece, c1 - c0, c0);
+                    (c0, c1, piece)
+                })
+            })
+            .collect();
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
+    });
+    for (c0, c1, piece) in parts {
+        let w = c1 - c0;
+        for r in 0..rows {
+            out[r * columns + c0..r * columns + c1].copy_from_slice(&piece[r * w..(r + 1) * w]);
         }
     }
     out
+}
+
+/// Columns a thread should have at least, so a narrow view does not pay for spawning.
+const PER_THREAD_MIN: usize = 96;
+
+/// What the columns of one spectrogram read from.
+struct Columns<'a> {
+    mono: &'a [f32],
+    origin: i64,
+    start: u64,
+    end: u64,
+    columns: usize,
+    n: usize,
+    edges: &'a [Row],
+}
+
+impl Columns<'_> {
+    /// Columns `c0..c1` into `out`, whose rows are `stride` wide and whose first column is `base`.
+    fn fill(&self, c0: usize, c1: usize, out: &mut [u8], stride: usize, base: usize) {
+        let n = self.n;
+        let fft = Fft::new(n);
+        let win = hann(n);
+        let mut frame = vec![0f32; n];
+        let mut spec = vec![Complex32::new(0.0, 0.0); n / 2 + 1];
+        let mut mags = vec![0f32; n / 2 + 1];
+        // Hann's coherent gain is 0.5, so a full-scale sine peaks at n / 4.
+        let full = n as f32 / 4.0;
+        let span = (self.end - self.start) as f64;
+        for c in c0..c1 {
+            let center = self.start as f64 + (c as f64 + 0.5) * span / self.columns as f64;
+            let first = center as i64 - (n / 2) as i64 - self.origin;
+            for (i, (f, w)) in frame.iter_mut().zip(&win).enumerate() {
+                let idx = first + i as i64;
+                let s = if idx >= 0 {
+                    self.mono.get(idx as usize).copied().unwrap_or(0.0)
+                } else {
+                    0.0
+                };
+                *f = s * w;
+            }
+            if fft.fwd.process(&mut frame, &mut spec).is_err() {
+                continue;
+            }
+            for (m, s) in mags.iter_mut().zip(&spec) {
+                *m = s.norm();
+            }
+            for (r, row) in self.edges.iter().enumerate() {
+                let m = match *row {
+                    Row::Span(b0, b1) => mags[b0..b1.max(b0 + 1).min(mags.len())]
+                        .iter()
+                        .fold(0f32, |a, &v| a.max(v)),
+                    Row::Between(i0, i1, t) => mags[i0] * (1.0 - t) + mags[i1] * t,
+                };
+                let db = 20.0 * (m / full).max(1e-9).log10();
+                let v = ((db + RANGE_DB) / RANGE_DB).clamp(0.0, 1.0);
+                out[r * stride + (c - base)] = (v * 255.0).round() as u8;
+            }
+        }
+    }
 }
 
 /// Where a spectral edit applies: a grid of weights (0 to 255) over
@@ -555,6 +617,49 @@ pub fn apply_inside(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn threads_make_the_same_picture_as_one_pass() {
+        let rate = 44_100u32;
+        let mono: Vec<f32> = (0..200_000)
+            .map(|i| {
+                0.4 * (std::f32::consts::TAU * (200.0 + i as f32 * 0.01) * i as f32 / rate as f32)
+                    .sin()
+            })
+            .collect();
+        let rows = 48;
+        let hz: Vec<f32> = (0..=rows)
+            .map(|r| freq_at(1.0 - r as f32 / rows as f32, 22_050.0))
+            .collect();
+        let columns = 500;
+        let many = spectrogram_rows(&mono, 0, rate, 10_000, 190_000, columns, &hz, 2048);
+        // The same picture one narrow strip at a time, none of which uses a second thread.
+        let mut one = vec![0u8; columns * rows];
+        for c in 0..columns {
+            let strip = spectrogram_rows(
+                &mono,
+                0,
+                rate,
+                10_000 + (180_000 * c / columns) as u64,
+                10_000 + (180_000 * (c + 1) / columns) as u64,
+                1,
+                &hz,
+                2048,
+            );
+            for r in 0..rows {
+                one[r * columns + c] = strip[r];
+            }
+        }
+        // Strips centre where the column does, so they agree to within one level.
+        assert_eq!(many.len(), one.len());
+        let worst = many
+            .iter()
+            .zip(&one)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(worst <= 1, "worst difference {worst}");
+    }
 
     #[test]
     fn low_rows_of_a_log_axis_follow_a_tone_instead_of_blocking() {
