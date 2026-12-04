@@ -14,6 +14,9 @@ import type { ClipDoc, Op } from "../stores/session";
 /** Which part of the recording to keep. */
 export type Keep = "voice" | "music";
 
+/** What Remove Music splits: the selected clips of the open session, or recordings from disk. */
+export type Source = "clips" | "files";
+
 /** What the new files are saved as. FLAC is lossless at about half the size of a WAV. */
 export type FileFormat = "wav" | "flac" | "mp3" | "m4a";
 

@@ -109,6 +109,7 @@
   import { describeJoins, describePlan, FIT_XFADE, fitOps, type FitPlan } from "../panels/editor/musicfit";
   import { ALIGN_MAX_MS, alignOps, alignPair, describeAlign } from "../panels/editor/align";
   import SettingsDialog from "./settings/SettingsDialog.svelte";
+  import type { Page as SettingsPage } from "./settings/pages";
   import { balance, balanceItems, describeBalance } from "./speaker-balance";
   import { DUCK_DEPTHS, duckPlan, hasDuck, withDuck, withoutDuck } from "./duck";
   import { HOST_PROFILES, profileById, profileOp } from "./host-profiles";
@@ -258,7 +259,6 @@
     syncTracks,
     bleedReduceCopy,
     musicRemoverStatus,
-    musicRemoverPickModel,
     musicRemoverCancel,
     musicRemoverRun,
     musicRemoverPickFiles,
@@ -340,7 +340,7 @@
   import ReduceBleedDialog from "./ReduceBleedDialog.svelte";
   import RemoveMusicDialog from "./RemoveMusicDialog.svelte";
   import RestoreBackupDialog from "./RestoreBackupDialog.svelte";
-  import { MODEL_PAGE, filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, stageTitle, type FileFormat, type Keep, type SplitFile } from "./music-remover";
+  import { filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, stageTitle, type FileFormat, type Keep, type Source, type SplitFile } from "./music-remover";
   import { insertNotice, mixName } from "./insert-session";
   import { bleedSummary, bleedWork, MIN_REMOVED_DB, replaceOps, type CleanedFile } from "./bleed";
   import { isolatedClips, removeIsolated } from "../panels/quickpass/isolated-clips";
@@ -2263,23 +2263,13 @@
   let removeMusicOpen = $state<RemoverStatus | null>(null);
   /** File > Restore From Backup: the open session's copies while the dialog is up. */
   let restoreOpen = $state<SessionBackup[] | null>(null);
-  /** The recordings picked for Remove Music from Files; null when the dialog is for selected clips. */
-  let removerFiles = $state<string[] | null>(null);
+  /** The recordings picked in the Remove Music window for splitting from disk. */
+  let removerFiles = $state<string[]>([]);
 
-  /** Clip > Remove Music: reads what is in place, then opens the dialog. */
+  /** Clip > Remove Music: reads what is in place, then opens the window (selected clips or files from disk). */
   async function openRemoveMusic() {
     try {
       removeMusicOpen = await musicRemoverStatus();
-    } catch (e) {
-      showError(e);
-    }
-  }
-
-  /** File > Remove Music from Files: splits recordings on disk, no session needed. */
-  async function openRemoveMusicFiles() {
-    try {
-      removeMusicOpen = await musicRemoverStatus();
-      removerFiles = [];
     } catch (e) {
       showError(e);
     }
@@ -2299,7 +2289,7 @@
    * folder you pick. The originals are never changed. Returns the notice for the dialog.
    */
   async function removeMusicFromFiles(keep: Keep, format: FileFormat = "wav"): Promise<string> {
-    const paths = removerFiles ?? [];
+    const paths = removerFiles;
     if (paths.length === 0 || exporting) return paths.length === 0 ? "Choose the recordings first." : "Nothing to do right now.";
     const folder = await exportPickFolder(null, "Choose where the new files go");
     if (!folder) return "Cancelled. Nothing was made.";
@@ -2319,17 +2309,6 @@
     } finally {
       stop();
       exporting = null;
-    }
-  }
-
-  /** Asks for the downloaded model file. Returns a reason when it was not the right file. */
-  async function pickRemoverModel(): Promise<string | null> {
-    try {
-      const s = await musicRemoverPickModel();
-      if (s) removeMusicOpen = s;
-      return null;
-    } catch (e) {
-      return e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -4506,7 +4485,9 @@
   // Edit > Settings.
   const KEY_SETTINGS = "app.settings";
   let settingsDraft = $state<SettingsDraft | null>(null);
-  function openSettings() {
+  let settingsPage = $state<SettingsPage>("General");
+  function openSettings(page: SettingsPage = "General") {
+    settingsPage = page;
     const ed = editor.current();
     settingsDraft = {
       app: structuredClone(settings.current),
@@ -7364,16 +7345,10 @@
         },
       }),
       actions.register({
-        id: "file.remove-music-files",
-        run: () => void openRemoveMusicFiles(),
-        enabled: () => exporting === null,
-        reason: () => "Wait for the current job to finish.",
-      }),
-      actions.register({
         id: "clip.remove-music",
         run: () => void openRemoveMusic(),
-        enabled: () => !inWave() && removerWork(selectedClipDocs()).work.length > 0,
-        reason: () => (inWave() ? "Remove Music works on clips in a Multitrack session." : selectedClipDocs().length === 0 ? "Select a clip with speech and music in it." : "Locked, looped and stretched clips cannot be split."),
+        enabled: () => exporting === null,
+        reason: () => "Wait for the current job to finish.",
       }),
       actions.register({
         id: "clip.stretch-reset",
@@ -8169,7 +8144,7 @@
 {/if}
 
 {#if settingsDraft}
-  <SettingsDialog initial={settingsDraft} onApply={applySettingsDraft} onNotice={showNotice} onClose={() => (settingsDraft = null)} />
+  <SettingsDialog initial={settingsDraft} page={settingsPage} onApply={applySettingsDraft} onNotice={showNotice} onClose={() => (settingsDraft = null)} />
 {/if}
 
 {#if recordOptionsOpen}
@@ -8195,18 +8170,20 @@
   />
 {/if}
 
-{#if removeMusicOpen && (removerFiles !== null || session.current)}
+{#if removeMusicOpen}
   <RemoveMusicDialog
-    clips={removerFiles !== null ? removerFiles.length : removerWork(selectedClipDocs()).work.length}
+    clips={session.current && !inWave() ? removerWork(selectedClipDocs()).work.length : 0}
     files={removerFiles}
     status={removeMusicOpen}
-    onPickModel={pickRemoverModel}
     onPickFiles={() => void pickRemoverFiles()}
-    onOpenPage={() => void openLink(MODEL_PAGE).catch(showError)}
-    onRun={removerFiles !== null ? removeMusicFromFiles : removeMusic}
+    onOpenSettings={() => {
+      removeMusicOpen = null;
+      openSettings("Music Remover");
+    }}
+    onRun={(source: Source, keep: Keep, format: FileFormat) => (source === "files" ? removeMusicFromFiles(keep, format) : removeMusic(keep))}
     onClose={() => {
       removeMusicOpen = null;
-      removerFiles = null;
+      removerFiles = [];
     }}
   />
 {/if}

@@ -403,7 +403,6 @@ export const MENUS: readonly Menu[] = [
       item("clip.split-bands", "Split into Frequency Bands..."),
       item("clip.phase-align", "Phase Align"),
       item("clip.remove-music", "Remove Music..."),
-      item("file.remove-music-files", "Remove Music from Files..."),
       sep,
       item("clip.make-takes", "Make Takes from Selected Clips"),
       item("clip.flatten-takes", "Flatten Takes"),

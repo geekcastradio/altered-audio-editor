@@ -189,16 +189,16 @@ Select a clip and open the **Properties** panel.
 
 ## Removing music
 
-Clip > Remove Music splits the selected clips into the voice and the music, and keeps the part you pick. Use it to take music from under speech in an old episode. It runs on your computer's graphics card and nothing is sent anywhere. It is a first version, for Windows.
+Clip > Remove Music splits recordings into the voice and the music, and keeps the part you pick. Use it to take music from under speech in an old episode. It runs on your computer's graphics card and nothing is sent anywhere. It is a first version, for Windows.
 
-1. The first time, the dialog asks for the model file. It is made by Meta's Demucs project, is about 84 MB and is not included. Click Open Download Page, save `htdemucs.safetensors`, then click Choose Model File. The licence of the trained model is not clear: its author says it is provided for scientific purposes and is not covered by the MIT licence its code has, so check that your use of it is allowed before you rely on it. The editor keeps a copy, so you do this once.
-2. Select the clips (they can be on different tracks), open Clip > Remove Music, choose to keep the voice or the music, and click Remove Music.
+1. The first time, set up a model in Edit > Settings > Music Remover (the Remove Music window has a button that takes you there). The model is made by Meta's Demucs project, is about 84 MB and is not included. Click Open Download Page, save `htdemucs.safetensors`, then click Choose Model File. The licence of the trained model is not clear: its author says it is provided for scientific purposes and is not covered by the MIT licence its code has, so check that your use of it is allowed before you rely on it. The editor keeps a copy, so you do this once.
+2. Open Clip > Remove Music. At the top, choose what to split: the clips you have selected in the open session, or recordings from disk. Choose to keep the voice or the music, then click Remove Music.
 3. The progress card shows how far it is. The first run is slower while the graphics card prepares. Cancel stops it and changes nothing.
-4. Each clip plays a new copy, kept in a Music Removed folder beside your session. Your original files are not changed, and one undo puts every clip back.
+4. For clips, each one plays a new copy, kept in a Music Removed folder beside your session. Your original files are not changed, and one undo puts every clip back.
 
 Tips: try a 30 to 60 second clip first. Listen all the way through, since some voice can end up in the music part or the other way round, and singing counts as voice. Locked, looped and stretched clips are left alone. A very long clip uses a lot of memory.
 
-To clean a pile of old episodes without opening a session, use File > Remove Music from Files. Click Choose Recordings, pick as many audio files as you like, choose to keep the voice or the music, click Remove Music and pick a folder. The files are split one after another, and each result is a new WAV named after the original with "Voice Only" or "Music Only" added. Your originals are not changed. A file that cannot be read is listed with the reason and the rest carry on. Cancel on the progress card stops the whole list.
+To clean a pile of old episodes without opening a session, pick Recordings from disk in the same window. Click Choose Recordings, pick as many audio files as you like, choose the file type, click Remove Music and pick a folder. The files are split one after another, and each result is a new file named after the original with "Voice Only" or "Music Only" added. Your originals are not changed. A file that cannot be read is listed with the reason and the rest carry on. Cancel on the progress card stops the whole list.
 
 ## Soundboard
 

@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../../stores/settings";
 import { RECORD_DEFAULTS } from "../recording";
+import { searchSettings } from "./search";
+import { SETTINGS_INDEX } from "./search-index";
 import { cleanDraft, LATER_PAGES, PAGES, sizeText } from "./pages";
 import dialog from "./SettingsDialog.svelte?raw";
 
@@ -35,5 +37,9 @@ describe("settings pages", () => {
     expect(sizeText(512)).toBe("512 B");
     expect(sizeText(1536)).toBe("1.5 KB");
     expect(sizeText(5 * 1024 * 1024 * 1024)).toBe("5.0 GB");
+  });
+
+  it("finds the Music Remover page by its text", () => {
+    expect(searchSettings(SETTINGS_INDEX, "model file").map((h) => h.page)).toContain("Music Remover");
   });
 });
