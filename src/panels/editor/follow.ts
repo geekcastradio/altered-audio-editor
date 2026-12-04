@@ -57,3 +57,12 @@ export function smoothScroll(opts: { position: number; scroll: number; spp: numb
   if (x >= 0 && x < width / 2) return scroll;
   return Math.max(0, Math.min(max, Math.round(position - (width / 2) * spp)));
 }
+
+/**
+ * How far, in CSS pixels, the content picture is slid left so that the view's scroll lines up with it.
+ * Rounded to a whole device pixel so the waveform does not shimmer between frames.
+ */
+export function contentOffset(scroll: number, contentStart: number, spp: number, dpr: number): number {
+  if (!(spp > 0) || !(dpr > 0)) return 0;
+  return Math.round(((scroll - contentStart) / spp) * dpr) / dpr;
+}

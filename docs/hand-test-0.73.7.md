@@ -8,3 +8,5 @@
 6. Open the Task Manager or System Monitor with a long file open and the Spectrum showing: memory use rises while the Spectrum builds and levels off. Open several long files in turn: it levels off and does not keep growing.
 7. Leave the editor open without touching the first file for 10 minutes while using another: the first one's Spectrum is rebuilt the next time you open it (a short wait is fine).
 8. Check that the Release page for this version has files for Windows, Linux, macOS (Apple silicon) and macOS (Intel).
+9. On Linux (and Windows), play a long file in the Waveform editor with Follow Smooth on: the waveform scrolls steadily with no flicker, and the ruler, playhead, level scale and selection stay in place. Drag the scrollbar and use the wheel and zoom: nothing blinks or goes blank, including right after a zoom.
+10. Record a take with Follow on: the live take still draws over the waveform and the view follows it.
