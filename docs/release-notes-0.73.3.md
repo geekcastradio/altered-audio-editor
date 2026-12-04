@@ -10,6 +10,8 @@ Small fixes for Dean's report on #359 and one setting from #414. No new keyboard
 
 - **L and R play the side they name.** L plays the left side only and R plays the right side only. Click the one that is on to hear both again.
 
+- **Music Remover licence wording.** The model step now says the licence of the Demucs model is not clear and that its author says it is for scientific purposes, instead of "research use". The Open Download Page button was already there.
+
 ## Fixed
 
 - The Spectrum no longer stays blank while Follow Smooth scrolls the view. It keeps one fetch going at a time and draws the result when it lands.
