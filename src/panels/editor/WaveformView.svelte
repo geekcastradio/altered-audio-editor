@@ -16,7 +16,7 @@
   import { markerMenuItems } from "../markers/marker-menu";
   import { Scrubber } from "./scrubber";
   import { anchorFor, edgeAt } from "./selection-edge";
-  import { prepareCanvas } from "./canvas-size";
+  import { prepareCanvas, presentCanvas } from "./canvas-size";
   import { followEffect, maxScroll as scrollLimit, smoothScroll } from "./follow";
   import type { ActionRegistry } from "../../app/actions";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
@@ -288,17 +288,19 @@
   const SAMPLE_VIEW = 8;
   /** Exact samples read for drawing, per file: a stretch around what is shown. */
   let exact = $state<Record<string, { start: number; count: number; channels: number; data: Float32Array }>>({});
-  const asking = new Set<string>();
   const failed = new Set<string>();
+  /** Paths with a read in flight: one at a time per file, so scrolling does not queue a read for every frame. */
+  const reading = new Set<string>();
   function needFrames(path: string, from: number, to: number) {
     const have = exact[path];
-    if (have && from >= have.start && to <= have.start + have.count) return;
     const span = to - from;
+    // Covered with room to spare on both sides: nothing to do. Near an edge, the next stretch is read ahead
+    // of time, so scrolling never falls back to the coarser drawing while a read finishes.
+    if (have && from >= have.start + span / 2 && to <= have.start + have.count - span / 2) return;
+    if (reading.has(path)) return;
     const start = Math.max(0, Math.floor(from - span));
     const count = Math.ceil(span * 3) + 2;
-    const key = `${path}:${start}:${count}`;
-    if (asking.has(key)) return;
-    asking.add(key);
+    reading.add(path);
     void mediaFrames(path, start, count)
       .then((r) => (exact = { ...exact, [path]: { start, count: r.data.length / r.channels, channels: r.channels, data: r.data } }))
       .catch((e: unknown) => {
@@ -306,7 +308,7 @@
         if (!failed.has(path)) console.warn(`Exact samples could not be read from ${path}:`, e);
         failed.add(path);
       })
-      .finally(() => asking.delete(key));
+      .finally(() => reading.delete(path));
   }
 
   function css(name: string): string {
@@ -339,6 +341,9 @@
   let themeKey = $state(0);
   $effect(() => themeTick.subscribe((n) => (themeKey = n)));
 
+  /** The off-screen canvas the waveform is drawn on before it is shown. */
+  let backBuffer: HTMLCanvasElement | null = null;
+
   // Waveform.
   $effect(() => {
     void themeKey;
@@ -348,7 +353,9 @@
     if (!c || !doc) return;
     const w = width;
     const h = height;
-    const g = prepareCanvas(c, w + SCALE_W, h);
+    // Drawn off screen, then put on the visible canvas in one step, so a scrolling view never shows a half-drawn frame.
+    const back = (backBuffer ??= document.createElement("canvas"));
+    const g = prepareCanvas(back, w + SCALE_W, h, false);
     if (!g) return;
     // While the level knob is dragged, the stretch it will change is drawn at the new height.
     const previewK = levelDrag && level !== 0 ? 10 ** (level / 20) : 1;
@@ -581,6 +588,7 @@
       }
       g.fillText("-∞", w + 8, mid);
     }
+    presentCanvas(c, back, w + SCALE_W, h);
   });
 
   // Ruler.

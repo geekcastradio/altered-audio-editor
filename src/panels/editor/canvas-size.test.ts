@@ -3,13 +3,13 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it, vi } from "vitest";
-import { prepareCanvas } from "./canvas-size";
+import { prepareCanvas, presentCanvas } from "./canvas-size";
 
 function fakeCanvas() {
   const sets = { width: 0, height: 0 };
   let w = 0;
   let h = 0;
-  const g = { setTransform: vi.fn(), clearRect: vi.fn() };
+  const g = { setTransform: vi.fn(), clearRect: vi.fn(), drawImage: vi.fn(), globalCompositeOperation: "source-over" };
   const c = {
     get width() {
       return w;
@@ -61,5 +61,20 @@ describe("prepareCanvas", () => {
     const { c } = fakeCanvas();
     prepareCanvas(c, 300, 100, false);
     expect(c.style.width).toBe("");
+  });
+
+  it("presents a finished picture without clearing the visible canvas", () => {
+    vi.stubGlobal("window", { devicePixelRatio: 2 });
+    const front = fakeCanvas();
+    const back = fakeCanvas();
+    const modes: string[] = [];
+    front.g.drawImage.mockImplementation(() => modes.push(front.g.globalCompositeOperation));
+    presentCanvas(front.c, back.c, 300, 100);
+    presentCanvas(front.c, back.c, 300, 100);
+    expect(front.sets).toEqual({ width: 1, height: 1 });
+    expect(front.g.clearRect).not.toHaveBeenCalled();
+    expect(front.g.drawImage).toHaveBeenCalledTimes(2);
+    expect(modes).toEqual(["copy", "copy"]);
+    expect(front.g.globalCompositeOperation).toBe("source-over");
   });
 });

@@ -26,6 +26,11 @@ body:
     attributes:
       label: OS version
   - type: input
+    id: linux_details
+    attributes:
+      label: Linux details
+      description: Only on Linux. Distribution and version (for example Linux Mint 22.1), X11 or Wayland, WebKitGTK version (`dpkg -l | grep libwebkit2gtk`), graphics card and driver, and how you installed the app (AppImage, deb or build from source). For drawing glitches, also say whether `WEBKIT_DISABLE_DMABUF_RENDERER=1` or `WEBKIT_DISABLE_COMPOSITING_MODE=1` changes it.
+  - type: input
     id: app_version
     attributes:
       label: App version
