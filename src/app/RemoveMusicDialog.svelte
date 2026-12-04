@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
   import Dialog from "./Dialog.svelte";
-  import { FILE_FORMATS, MODEL_PAGE, type FileFormat, type Keep } from "./music-remover";
+  import { FILE_FORMATS, SEPARATOR_MODELS, type FileFormat, type Keep } from "./music-remover";
   import type { RemoverStatus } from "./core";
 
   interface Props {
@@ -57,16 +57,30 @@
   {/if}
   {#if !status.separator}
     <p class="advice">This build of the editor does not include the separator program, so Remove Music is not available in it.</p>
-  {:else if !status.model}
-    <p class="advice">
-      One step first: the model file. It is made by Meta's Demucs project, is about 84 MB, and is not included with the editor. The licence of the trained model is not clear: its author says it is provided for scientific purposes and is not covered by the MIT licence the code has, so check that your use of it is allowed.
-      1) Open the download page and save htdemucs.safetensors. 2) Choose that file here. The editor keeps a copy in {status.modelFolder}.
-    </p>
-    <div class="row buttons">
-      <button type="button" onclick={onOpenPage} title={MODEL_PAGE}>Open Download Page</button>
-      <button type="button" class="primary" onclick={() => void pick()}>Choose Model File...</button>
-    </div>
   {:else}
+    <div class="models" role="group" aria-label="Model">
+      {#each SEPARATOR_MODELS as m (m.id)}
+        <div class="model">
+          <div class="head">
+            <strong>{m.name}</strong>
+            <span class="meta">{m.bundled ? "built in" : m.size}, splits into {m.makes}</span>
+            <span class="state" class:ready={status.model}>{status.model ? "In place" : "Needs its file"}</span>
+          </div>
+          <p class="note">{m.about} {m.licence}</p>
+          {#if !m.bundled}
+            {#if !status.model}
+              <p class="note">1) Open the download page and save {m.fileName}. 2) Choose that file here. The editor keeps a copy in {status.modelFolder}.</p>
+            {/if}
+            <div class="row buttons">
+              {#if m.page}<button type="button" onclick={onOpenPage} title={m.page}>Open Download Page</button>{/if}
+              <button type="button" class:primary={!status.model} onclick={() => void pick()} disabled={busy}>{status.model ? "Choose a Different File..." : "Choose Model File..."}</button>
+            </div>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
+  {#if status.separator && status.model}
     <label class="row">
       <span>Keep</span>
       <select bind:value={keep} disabled={busy}>
@@ -88,7 +102,6 @@
         <button type="button" onclick={() => onPickFiles?.()} disabled={busy}>Choose Recordings...</button>
       </div>
     {/if}
-    <p class="note">The model is in place. <button type="button" class="link" onclick={() => void pick()} disabled={busy}>Choose a different file</button></p>
   {/if}
   {#if message}<p class="advice">{message}</p>{/if}
   {#snippet footer()}
@@ -102,6 +115,35 @@
 </Dialog>
 
 <style>
+  .models {
+    display: grid;
+    gap: 6px;
+  }
+  .model {
+    display: grid;
+    gap: 4px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    align-items: baseline;
+  }
+  .meta {
+    color: var(--text-dim);
+    font-size: var(--font-size-small);
+  }
+  .state {
+    margin-left: auto;
+    color: var(--text-faint);
+    font-size: var(--font-size-small);
+  }
+  .state.ready {
+    color: var(--accent);
+  }
   .advice {
     margin: 0;
     padding: 6px 8px;
@@ -119,14 +161,5 @@
   .grow {
     flex: 1;
     align-self: center;
-  }
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    color: var(--accent);
-    text-decoration: underline;
-    cursor: pointer;
-    font: inherit;
   }
 </style>

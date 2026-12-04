@@ -35,6 +35,40 @@ export function stageTitle(stage: string, file: number | null, total: number): s
 /** The page where the model file is downloaded by hand. The app never downloads it. */
 export const MODEL_PAGE = "https://huggingface.co/set-soft/audio_separation/tree/main/Demucs";
 
+/** A model the Music Remover can run. More are added here when they are built; the window lists them all. */
+export interface SeparatorModel {
+  id: string;
+  name: string;
+  /** How big the file is, for the card. */
+  size: string;
+  /** What it splits a recording into. */
+  makes: string;
+  /** Who made it and what it is trained for. */
+  about: string;
+  /** What is known about the licence of the trained file, in plain words. */
+  licence: string;
+  /** Built into the editor: no file to get. */
+  bundled: boolean;
+  /** Where the file is downloaded by hand, when it is not built in. */
+  page: string | null;
+  /** The name to save the downloaded file under. */
+  fileName: string | null;
+}
+
+export const SEPARATOR_MODELS: readonly SeparatorModel[] = [
+  {
+    id: "demucs",
+    name: "Demucs",
+    size: "about 84 MB",
+    makes: "voice and music",
+    about: "Made by Meta's Demucs project, trained on songs.",
+    licence: "The licence of the trained file is not clear: its author says it is provided for scientific purposes and is not covered by the MIT licence the code has. Check that your use of it is allowed.",
+    bundled: false,
+    page: MODEL_PAGE,
+    fileName: "htdemucs.safetensors",
+  },
+];
+
 export interface RemoverWork {
   /** Clips that can be split. */
   work: ClipDoc[];
