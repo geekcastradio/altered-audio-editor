@@ -422,6 +422,8 @@ View > Podcast Mode switches to the Default workspace and turns Music Mode off.
 
 Open Settings with Edit > Settings.
 
+- **Search settings.** Type in the box at the top of the page list. Only the pages that have all of your words are listed, each with a line of its text, and the words are marked on the page you open. Escape clears the box; Escape again closes Settings.
+
 - Pages cover audio hardware, playback and recording, appearance, colors and where files go.
 - Every setting you see does something. Channel Routing has a Mono option that plays both sides together on one output, for a single speaker.
 - The cache, recordings and other working files each have a place you can change.
