@@ -2834,3 +2834,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-03: Spectrum columns run on several threads
 
 - The project lead says the Spectrum should feel almost instant. Each column of the picture is its own transform (up to 2048 columns of up to 4096 samples per fetch), done one after another on one thread. `spectrogram_rows` now splits the columns across the machine's cores (at least 96 columns per thread, so a narrow view stays on one). Same bytes out; a test checks the threaded picture against single-column strips. Not timed on the project lead's PC: this workspace has two cores. Cost not yet looked at: the render of the strip (`render` in `commands/spectral.rs`) and file decode, which still run on one thread.
+
+## 2026-12-03: 0.73.4
+
+- Version bump to 0.73.4, release notes and hand-test page. Covers #422 (Spectrum columns on several threads), #423 (Settings search, #414) and #424 (Remove Music model card). Not in it: Convert Sample Type in place and HE-AAC v2 (not safe to build without Windows to test on), the bundled MRX model and model picker (waits for the listening test). The release is built and published by the project lead.
