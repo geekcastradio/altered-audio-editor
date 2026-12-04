@@ -105,6 +105,11 @@ jobs:
     name: Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # Debug info made the many test binaries so large that the linker died with a bus
+      # error even with 100 GB of disk free (runs on 2026-12-04). Tests do not need it.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       # Every fixture test links its own binary, so a debug build is big and the linker
       # has died with a bus error when the runner's disk filled. Clear tools this job
@@ -128,6 +133,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          key: linux-nodebug
 
       # No recommended extras (ffmpeg alone pulls in a large tree) and no prompts a
       # runner could wait on. The runner's mirror is sometimes slow, so the install
