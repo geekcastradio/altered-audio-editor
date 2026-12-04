@@ -200,6 +200,16 @@ Tips: try a 30 to 60 second clip first. Listen all the way through, since some v
 
 To clean a pile of old episodes without opening a session, pick Recordings from disk in the same window. Click Choose Recordings, pick as many audio files as you like, choose the file type, click Remove Music and pick a folder. The files are split one after another, and each result is a new file named after the original with "Voice Only" or "Music Only" added. Your originals are not changed. A file that cannot be read is listed with the reason and the rest carry on. Cancel on the progress card stops the whole list.
 
+## If the picture flickers or glitches on Linux
+
+The Linux build draws its window with your system's WebKitGTK, so drawing glitches (a flicker while the waveform scrolls, a blank window, stripes) usually depend on the graphics driver and the desktop session, not the editor. If you see one, try these from a terminal, one at a time, and tell us which helps:
+
+- `WEBKIT_DISABLE_DMABUF_RENDERER=1 altered-audio-editor` (an AppImage: put the same words before the file name).
+- `WEBKIT_DISABLE_COMPOSITING_MODE=1 altered-audio-editor`.
+- Log in to an X11 session instead of Wayland, or the other way round, from the login screen's session menu.
+
+When you report it, give your distribution and version, X11 or Wayland, the WebKitGTK version and your graphics card. The Report a Problem form has a place for each.
+
 ## Soundboard
 
 The Soundboard panel (Window > Soundboard) has nine pads, each holding one sound such as a jingle, a stinger or an ad read. Press an empty pad to choose a file for it. Press a pad that has a sound and it goes on the session at the playhead, on the selected track (or the first track), as one undo step. Change and Clear sit under each pad.

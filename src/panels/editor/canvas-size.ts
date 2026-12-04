@@ -27,3 +27,26 @@ export function prepareCanvas(c: HTMLCanvasElement, cssW: number, cssH: number, 
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   return g;
 }
+
+/**
+ * Copies a finished off-screen picture onto the canvas people see, in one step. The picture is drawn
+ * on the off-screen canvas, so the visible one never holds a half-drawn or cleared frame while the
+ * view scrolls. `copy` replaces what was there, with no clear in between.
+ */
+export function presentCanvas(visible: HTMLCanvasElement, back: HTMLCanvasElement, cssW: number, cssH: number): void {
+  const dpr = window.devicePixelRatio || 1;
+  const pw = Math.round(cssW * dpr);
+  const ph = Math.round(cssH * dpr);
+  if (visible.width !== pw) visible.width = pw;
+  if (visible.height !== ph) visible.height = ph;
+  const sw = `${cssW}px`;
+  const sh = `${cssH}px`;
+  if (visible.style.width !== sw) visible.style.width = sw;
+  if (visible.style.height !== sh) visible.style.height = sh;
+  const g = visible.getContext("2d");
+  if (!g) return;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = "copy";
+  g.drawImage(back, 0, 0);
+  g.globalCompositeOperation = "source-over";
+}

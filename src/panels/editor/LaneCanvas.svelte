@@ -7,6 +7,7 @@
   the visible width. Redraws when the view, the track, or peaks change.
 -->
 <script lang="ts">
+  import { prepareCanvas, presentCanvas } from "./canvas-size";
   import { drawGainHandle, gainBox } from "./clip-gain";
   import type { LayerRows } from "./clip-layers";
   import { overlapSpans } from "./clip-overlap";
@@ -172,6 +173,9 @@
     return key;
   });
 
+  /** The off-screen canvas the lane is drawn on before it is shown. */
+  let backBuffer: HTMLCanvasElement | null = null;
+
   $effect(() => {
     void peakKey;
     void themeKey;
@@ -181,14 +185,10 @@
     if (!c) return;
     const dpr = window.devicePixelRatio || 1;
     const h = trackHeight(track);
-    c.width = Math.max(1, Math.round(width * dpr));
-    c.height = Math.max(1, Math.round(h * dpr));
-    c.style.width = `${width}px`;
-    c.style.height = `${h}px`;
-    const g = c.getContext("2d");
+    // Drawn off screen and shown in one step; the canvas is not resized while the view scrolls.
+    const back = (backBuffer ??= document.createElement("canvas"));
+    const g = prepareCanvas(back, Math.max(1, width), Math.max(1, h), false);
     if (!g) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, width, h);
     // The bottom TRACK_GAP pixels are the dark break between tracks.
     const laneH = h - TRACK_GAP;
     // The light theme draws clips with a stronger tint, dark waveforms and dark names.
@@ -610,6 +610,7 @@
     // Break between tracks.
     g.fillStyle = css("--track-gap");
     g.fillRect(0, laneH, width, TRACK_GAP);
+    presentCanvas(c, back, Math.max(1, width), Math.max(1, h));
   });
 </script>
 

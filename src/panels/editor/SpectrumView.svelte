@@ -14,6 +14,7 @@
 -->
 <script lang="ts">
   import { untrack } from "svelte";
+  import { prepareCanvas, presentCanvas } from "./canvas-size";
   import { wavePitch, waveSpectrogram } from "../../app/core";
   import type { SpectralTool } from "../../stores/editor";
   import type { SessionDoc } from "../../stores/session";
@@ -357,38 +358,45 @@
   let themeKey = $state(0);
   $effect(() => themeTick.subscribe((n) => (themeKey = n)));
 
+  /** The off-screen canvas the view is drawn on, and the colored picture of the current image. */
+  let backBuffer: HTMLCanvasElement | null = null;
+  let picture: HTMLCanvasElement | null = null;
+  let pictureOf: unknown = null;
+  let pictureLut: unknown = null;
+
   $effect(() => {
     void themeKey;
     const c = canvas;
     if (!c) return;
     const w = width + scaleWidth;
     const h = height;
-    const dpr = window.devicePixelRatio || 1;
-    c.width = Math.max(1, Math.round(w * dpr));
-    c.height = Math.max(1, Math.round(h * dpr));
-    c.style.width = `${w}px`;
-    c.style.height = `${h}px`;
-    const g = c.getContext("2d");
+    // Drawn off screen and shown in one step, and the canvas is never resized while the view scrolls.
+    const back = (backBuffer ??= document.createElement("canvas"));
+    const g = prepareCanvas(back, Math.max(1, w), Math.max(1, h), false);
     if (!g) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = "#08080d";
     g.fillRect(0, 0, w, h);
 
-    // The image, placed by sample so it lines up while a new one loads.
+    // The image, placed by sample so it lines up while a new one loads. Its colored picture is made once
+    // per image, so scrolling and zooming only place it.
     if (image) {
-      const { data, columns, rows } = image;
-      const off = new ImageData(columns, rows);
-      for (let i = 0; i < data.length; i++) {
-        const k = data[i]! * 3;
-        off.data[i * 4] = lut[k]!;
-        off.data[i * 4 + 1] = lut[k + 1]!;
-        off.data[i * 4 + 2] = lut[k + 2]!;
-        off.data[i * 4 + 3] = 255;
+      if (pictureOf !== image || pictureLut !== lut) {
+        const { data, columns, rows } = image;
+        const off = new ImageData(columns, rows);
+        for (let i = 0; i < data.length; i++) {
+          const k = data[i]! * 3;
+          off.data[i * 4] = lut[k]!;
+          off.data[i * 4 + 1] = lut[k + 1]!;
+          off.data[i * 4 + 2] = lut[k + 2]!;
+          off.data[i * 4 + 3] = 255;
+        }
+        const pic = (picture ??= document.createElement("canvas"));
+        pic.width = columns;
+        pic.height = rows;
+        pic.getContext("2d")?.putImageData(off, 0, 0);
+        pictureOf = image;
+        pictureLut = lut;
       }
-      const tmp = document.createElement("canvas");
-      tmp.width = columns;
-      tmp.height = rows;
-      tmp.getContext("2d")?.putImageData(off, 0, 0);
       const x0 = xOf(image.start, view);
       const x1 = xOf(image.end, view);
       g.save();
@@ -398,7 +406,7 @@
       // With only the pitch line on, the spectrum stays as a dim backdrop.
       g.globalAlpha = showSpectrum ? 1 : 0.35;
       g.imageSmoothingEnabled = true;
-      g.drawImage(tmp, x0, 0, x1 - x0, h);
+      if (picture) g.drawImage(picture, x0, 0, x1 - x0, h);
       g.restore();
     }
 
@@ -489,6 +497,7 @@
       g.fillStyle = "rgba(255, 255, 255, 0.75)";
       g.fillText(channel === 0 ? "L" : "R", 6, 11);
     }
+    presentCanvas(c, back, Math.max(1, w), Math.max(1, h));
   });
 
   const cursor = $derived(tool === "time" ? "text" : (cursorFor(overBox) ?? (tool === "brush" || tool === "spot" ? "none" : "crosshair")));
