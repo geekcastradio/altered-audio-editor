@@ -421,7 +421,12 @@ jobs:
           fi
           sha256sum * > SHA256SUMS.txt
           ls -la
-          if [ -f "$notesfile" ]; then
+          if gh release view "$tag" > /dev/null 2>&1; then
+            # A re-run after a build job was retried: the release already exists (it may even be published).
+            # Add or replace the files, including latest.json and SHA256SUMS, which now list every platform that built.
+            echo "Release $tag exists: uploading the files to it."
+            gh release upload "$tag" --clobber ./*
+          elif [ -f "$notesfile" ]; then
             gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Altered Audio Editor $tag" --notes-file ../body.md ./*
           else
             gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Altered Audio Editor $tag" --generate-notes ./*
