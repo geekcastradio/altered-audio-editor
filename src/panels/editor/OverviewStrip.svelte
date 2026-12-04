@@ -14,6 +14,7 @@
   import { clipLength, type MediaRefDoc, type SessionDoc } from "../../stores/session";
   import { defaultTrackColor, dragOverviewEdge, overviewWindow, zoomAround, type Viewport } from "./timeline";
   import { themeTick } from "../../app/theme";
+  import { prepareCanvas } from "./canvas-size";
 
   interface Props {
     doc: SessionDoc | null;
@@ -49,12 +50,8 @@
     void themeKey;
     const c = canvas;
     if (!c || width <= 0) return;
-    const dpr = window.devicePixelRatio || 1;
-    c.width = Math.round(width * dpr);
-    c.height = Math.round(H * dpr);
-    const g = c.getContext("2d");
+    const g = prepareCanvas(c, width, H, false);
     if (!g) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = css("--surface-0");
     g.fillRect(0, 0, width, H);
     const k = width / Math.max(1, total);
