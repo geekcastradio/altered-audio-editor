@@ -11,6 +11,7 @@
   import { settings, wheelAnchorX, zoomRatios } from "../../stores/settings";
   import { silentTracks, trackOp } from "../mixer/solo";
   import { themeTick } from "../../app/theme";
+  import { prepareCanvas } from "./canvas-size";
   import { busChoices, busOp, MASTER_ID, NONE_ID, newSend, outputOf, outputValue } from "../mixer/routing";
   import SendList from "../mixer/SendList.svelte";
   import { onDestroy, tick as nextFrame } from "svelte";
@@ -661,15 +662,9 @@
     void themeKey;
     const c = ruler;
     if (!c) return;
-    const dpr = window.devicePixelRatio || 1;
     const w = lanesWidth;
-    c.width = Math.round(w * dpr);
-    c.height = Math.round(RULER_H * dpr);
-    c.style.width = `${w}px`;
-    c.style.height = `${RULER_H}px`;
-    const g = c.getContext("2d");
+    const g = prepareCanvas(c, w, RULER_H);
     if (!g) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const cs = getComputedStyle(document.documentElement);
     g.fillStyle = cs.getPropertyValue("--surface-2");
     g.fillRect(0, 0, w, RULER_H);

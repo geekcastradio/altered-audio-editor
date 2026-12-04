@@ -16,6 +16,7 @@
   import { markerMenuItems } from "../markers/marker-menu";
   import { Scrubber } from "./scrubber";
   import { anchorFor, edgeAt } from "./selection-edge";
+  import { prepareCanvas } from "./canvas-size";
   import { followEffect, maxScroll as scrollLimit, smoothScroll } from "./follow";
   import type { ActionRegistry } from "../../app/actions";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
@@ -345,14 +346,9 @@
     void live?.tick;
     const c = canvas;
     if (!c || !doc) return;
-    const dpr = window.devicePixelRatio || 1;
     const w = width;
     const h = height;
-    c.width = Math.round((w + SCALE_W) * dpr);
-    c.height = Math.round(h * dpr);
-    c.style.width = `${w + SCALE_W}px`;
-    c.style.height = `${h}px`;
-    const g = c.getContext("2d");
+    const g = prepareCanvas(c, w + SCALE_W, h);
     if (!g) return;
     // While the level knob is dragged, the stretch it will change is drawn at the new height.
     const previewK = levelDrag && level !== 0 ? 10 ** (level / 20) : 1;
@@ -360,7 +356,6 @@
     const previewA = sized ? (selection?.start ?? 0) : 0;
     const previewB = sized ? (selection?.end ?? Infinity) : Infinity;
     const previewAt = (pos: number) => (previewK !== 1 && pos >= previewA && pos < previewB ? previewK : 1);
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = css("--surface-0");
     g.fillRect(0, 0, w + SCALE_W, h);
     const laneH = h / channels;
@@ -594,15 +589,9 @@
     void peakTick;
     const c = ruler;
     if (!c || !doc) return;
-    const dpr = window.devicePixelRatio || 1;
     const w = width;
-    c.width = Math.round((w + SCALE_W) * dpr);
-    c.height = Math.round(RULER_H * dpr);
-    c.style.width = `${w + SCALE_W}px`;
-    c.style.height = `${RULER_H}px`;
-    const g = c.getContext("2d");
+    const g = prepareCanvas(c, w + SCALE_W, RULER_H);
     if (!g) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = css("--surface-2");
     g.fillRect(0, 0, w + SCALE_W, RULER_H);
     g.fillStyle = css("--text-dim");

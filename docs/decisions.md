@@ -2838,3 +2838,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-03: 0.73.4
 
 - Version bump to 0.73.4, release notes and hand-test page. Covers #422 (Spectrum columns on several threads), #423 (Settings search, #414) and #424 (Remove Music model card). Not in it: Convert Sample Type in place and HE-AAC v2 (not safe to build without Windows to test on), the bundled MRX model and model picker (waits for the listening test). The release is built and published by the project lead.
+
+## 2026-12-04: Canvases keep their surface while the view scrolls (#426)
+
+- Garretiko reports flicker with Follow Smooth on Linux Mint (AMD graphics, 0.73.4). The Waveform editor's waveform and ruler, the Multitrack ruler and the overview strip set `canvas.width` and `canvas.height` in every redraw. Setting either throws away the canvas's drawing surface and makes a new one, once per scroll step, which is the likely cause of the flicker (the web view on Linux draws canvases differently from the one on Windows). `prepareCanvas` in `src/panels/editor/canvas-size.ts` sets the size only when it changes, then clears and scales as before. Not reproduced here (no display on Linux in this workspace), so the reporter is asked to try the next build. If the flicker stays, the next suspect is redrawing every layer on each scroll step, and the playhead being placed separately from the waveform. Other canvases (Libraries, Phase wheel) were left alone: they do not redraw while scrolling.
