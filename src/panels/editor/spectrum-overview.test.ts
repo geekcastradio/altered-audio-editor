@@ -93,3 +93,12 @@ describe("OverviewCache", () => {
     expect(c.sweep(1500, null)).toEqual([]);
   });
 });
+
+describe("buildOrder with an opening stretch", () => {
+  it("builds the start first, then the rest nearest the view", () => {
+    const plan = { spc: 512, chunkSamples: 1000, chunkCount: 6, bytes: 0 };
+    const chunks = [null, null, null, null, null, null];
+    expect(buildOrder({ chunks, plan }, 5500, 2500)).toEqual([0, 1, 2, 5, 4, 3]);
+    expect(buildOrder({ chunks, plan }, 5500)).toEqual([5, 4, 3, 2, 1, 0]);
+  });
+});
