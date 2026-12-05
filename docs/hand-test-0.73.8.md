@@ -7,3 +7,5 @@
 5. Apply a gain change or a fade to a stretch and play over it at the deep zoom: the line matches the edit.
 6. Record a short take with Follow on: the live take still draws and the view follows.
 7. Check that the Release page for this version has files for Windows, Linux, macOS (Apple silicon) and macOS (Intel).
+8. Record a take of a few minutes (more than one armed track if you can), then press Stop: the window keeps responding (menus open, the timeline scrolls) while the take is finished, and the take lands on its track as before.
+
