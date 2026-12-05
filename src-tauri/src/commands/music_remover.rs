@@ -23,7 +23,10 @@ use crate::codecs::probe;
 use crate::export::convert::convert_file;
 use crate::export::encode::{FormatKind, OutputFormat};
 use crate::export::{mixdown, region};
-use crate::music_remover::{check_model_file, parse_line, separator_path, Line, MODEL_FILE};
+use crate::music_remover::{
+    check_model_file, check_onnx_file, model_is_bundled, model_path, parse_line, separator_path,
+    Engine, Line,
+};
 use crate::session::model::Id;
 
 /// The running separator, so Cancel can end it.
@@ -35,8 +38,12 @@ pub struct RemoverJob(pub Arc<Mutex<Option<Child>>>, pub Arc<AtomicBool>);
 pub struct RemoverStatus {
     /// This build has the separator program next to it.
     pub separator: bool,
-    /// The model file is in place.
+    /// The Demucs model file is in place.
     pub model: bool,
+    /// The MDX-Net model file is in place (built in, or one the person added).
+    pub mdx_model: bool,
+    /// The MDX-Net model ships inside this installer.
+    pub mdx_bundled: bool,
     /// Where the model file is kept, to show the user.
     pub model_folder: PathBuf,
 }
@@ -67,7 +74,9 @@ pub async fn music_remover_status(core: State<'_, AppCore>) -> Result<RemoverSta
     let dir = models_dir(&core)?;
     spawn_blocking(move || RemoverStatus {
         separator: separator_path().is_some(),
-        model: dir.join(MODEL_FILE).is_file(),
+        model: model_path(Engine::Demucs, &dir).is_some(),
+        mdx_model: model_path(Engine::Mdx, &dir).is_some(),
+        mdx_bundled: model_is_bundled(Engine::Mdx),
         model_folder: dir,
     })
     .await
@@ -80,7 +89,9 @@ pub async fn music_remover_status(core: State<'_, AppCore>) -> Result<RemoverSta
 pub async fn music_remover_pick_model(
     app: AppHandle,
     core: State<'_, AppCore>,
+    engine: Option<String>,
 ) -> Result<Option<RemoverStatus>, String> {
+    let engine = Engine::from_id(engine.as_deref())?;
     let dir = models_dir(&core)?;
     let parent: Option<WebviewWindow> = app.get_webview_window("main");
     spawn_blocking(move || {
@@ -88,7 +99,13 @@ pub async fn music_remover_pick_model(
             .dialog()
             .file()
             .set_title("Choose the downloaded model file")
-            .add_filter("Model files", &["safetensors"]);
+            .add_filter(
+                "Model files",
+                match engine {
+                    Engine::Demucs => &["safetensors"],
+                    Engine::Mdx => &["onnx"],
+                },
+            );
         if let Some(w) = parent.as_ref() {
             d = d.set_parent(w);
         }
@@ -98,16 +115,22 @@ pub async fn music_remover_pick_model(
         else {
             return Ok(None);
         };
-        check_model_file(&picked)?;
+        match engine {
+            Engine::Demucs => check_model_file(&picked)?,
+            Engine::Mdx => check_onnx_file(&picked)?,
+        }
         std::fs::create_dir_all(&dir)
             .map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
-        let dest = dir.join(MODEL_FILE);
-        let partial = dir.join(format!("{MODEL_FILE}.part"));
+        let name = engine.file_name();
+        let dest = dir.join(name);
+        let partial = dir.join(format!("{name}.part"));
         std::fs::copy(&picked, &partial).map_err(|e| format!("Could not copy the model: {e}"))?;
         std::fs::rename(&partial, &dest).map_err(|e| format!("Could not keep the model: {e}"))?;
         Ok(Some(RemoverStatus {
             separator: separator_path().is_some(),
-            model: true,
+            model: model_path(Engine::Demucs, &dir).is_some(),
+            mdx_model: model_path(Engine::Mdx, &dir).is_some(),
+            mdx_bundled: model_is_bundled(Engine::Mdx),
             model_folder: dir,
         }))
     })
@@ -118,17 +141,21 @@ pub async fn music_remover_pick_model(
 /// Starts the separator on `input` and waits for it. Progress goes to the interface; `file` is the
 /// position in a list of files, when there is one. Returns the voice and music files it wrote
 /// under `out`.
+#[allow(clippy::too_many_arguments)]
 fn run_separator(
     app: &AppHandle,
     slot: &Mutex<Option<Child>>,
     separator: &Path,
+    engine: Engine,
     model: &Path,
     input: &Path,
     out: &Path,
     file: Option<usize>,
 ) -> Result<(PathBuf, PathBuf), String> {
     let mut cmd = Command::new(separator);
-    cmd.arg("--model")
+    cmd.arg("--arch")
+        .arg(engine.arch())
+        .arg("--model")
         .arg(model)
         .arg("--input")
         .arg(input)
@@ -236,17 +263,17 @@ pub async fn music_remover_run(
     folder: PathBuf,
     name: String,
     keep: String,
+    engine: Option<String>,
 ) -> Result<RemoverCopy, String> {
-    let model = models_dir(&core)?.join(MODEL_FILE);
+    let engine = Engine::from_id(engine.as_deref())?;
+    let model = model_path(engine, &models_dir(&core)?);
     let session = open.0.lock().map_err(|e| e.to_string())?.session.clone();
     let slot = job.0.clone();
     spawn_blocking(move || {
         let separator = separator_path().ok_or(
             "This build of the editor has no separator program, so Remove Music is not available in it.",
         )?;
-        if !model.is_file() {
-            return Err("The model file has not been added yet.".to_string());
-        }
+        let model = model.ok_or("The model file has not been added yet.")?;
         if keep != "voice" && keep != "music" {
             return Err("Choose what to keep: the voice or the music.".to_string());
         }
@@ -278,7 +305,7 @@ pub async fn music_remover_run(
             let input = work.join("input.wav");
             region::copy_region(&media.path, clip.source_in, clip.source_out, &input)
                 .map_err(|e| e.to_string())?;
-            let (voice, music) = run_separator(&app, &slot, &separator, &model, &input, &work.join("out"), None)?;
+            let (voice, music) = run_separator(&app, &slot, &separator, engine, &model, &input, &work.join("out"), None)?;
             std::fs::create_dir_all(&folder)
                 .map_err(|e| format!("Could not create {}: {e}", folder.display()))?;
             let src = if keep == "voice" { voice } else { music };
@@ -355,6 +382,7 @@ fn emit_stage(app: &AppHandle, file: Option<usize>, stage: &str) {
 /// when none is given). The originals are never changed. A file that fails is reported and the
 /// rest carry on; Cancel ends the list.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn music_remover_files(
     app: AppHandle,
     core: State<'_, AppCore>,
@@ -363,14 +391,16 @@ pub async fn music_remover_files(
     folder: PathBuf,
     keep: String,
     format: Option<String>,
+    engine: Option<String>,
 ) -> Result<RemoverFiles, String> {
+    let engine = Engine::from_id(engine.as_deref())?;
     let kind = match format.as_deref() {
         None | Some("") => FormatKind::Wav,
         Some(f) => FormatKind::from_extension(f)
             .filter(|k| *k != FormatKind::Aac)
             .ok_or("Choose WAV, FLAC, MP3 or M4A for the new files.")?,
     };
-    let model = models_dir(&core)?.join(MODEL_FILE);
+    let model = model_path(engine, &models_dir(&core)?);
     let slot = job.0.clone();
     let cancelled = job.1.clone();
     cancelled.store(false, Ordering::SeqCst);
@@ -378,9 +408,7 @@ pub async fn music_remover_files(
         let separator = separator_path().ok_or(
             "This build of the editor has no separator program, so Remove Music is not available in it.",
         )?;
-        if !model.is_file() {
-            return Err("The model file has not been added yet.".to_string());
-        }
+        let model = model.ok_or("The model file has not been added yet.")?;
         if keep != "voice" && keep != "music" {
             return Err("Choose what to keep: the voice or the music.".to_string());
         }
@@ -419,7 +447,16 @@ pub async fn music_remover_files(
                     copy
                 };
                 let (voice, music) =
-                    run_separator(&app, &slot, &separator, &model, &input, &work.join("out"), Some(n))?;
+                    run_separator(
+                        &app,
+                        &slot,
+                        &separator,
+                        engine,
+                        &model,
+                        &input,
+                        &work.join("out"),
+                        Some(n),
+                    )?;
                 let src = if keep == "voice" { voice } else { music };
                 let stem = path
                     .file_stem()

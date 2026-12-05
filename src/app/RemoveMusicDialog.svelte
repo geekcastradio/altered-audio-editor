@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
   import Dialog from "./Dialog.svelte";
-  import { FILE_FORMATS, SEPARATOR_MODELS, type FileFormat, type Keep, type Source } from "./music-remover";
+  import { FILE_FORMATS, SEPARATOR_MODELS, modelReady, type Engine, type FileFormat, type Keep, type Source } from "./music-remover";
   import type { RemoverStatus } from "./core";
 
   interface Props {
@@ -20,11 +20,14 @@
     onPickFiles: () => void;
     status: RemoverStatus;
     onOpenSettings: () => void;
+    /** The engine that will split the recordings. */
+    engine: Engine;
+    onEngine: (engine: Engine) => void;
     onRun: (source: Source, keep: Keep, format: FileFormat) => Promise<string>;
     onClose: () => void;
   }
 
-  const { clips, files, onPickFiles, status, onOpenSettings, onRun, onClose }: Props = $props();
+  const { clips, files, onPickFiles, status, onOpenSettings, engine, onEngine, onRun, onClose }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   let picked = $state<Source | null>(null);
@@ -35,7 +38,8 @@
   let busy = $state(false);
   let message = $state("");
 
-  const ready = $derived(status.separator && status.model);
+  const ready = $derived(status.separator && modelReady(status, engine));
+  const anyModel = $derived(status.model || status.mdxModel);
   const count = $derived(source === "clips" ? clips : files.length);
 
   async function run() {
@@ -53,16 +57,25 @@
   <p class="note">Splits recordings into voice and music, then keeps the part you pick. It runs on this computer's graphics card, so nothing is sent anywhere. Your original files are not changed. Long recordings take a few minutes, so try a short one first.</p>
   {#if !status.separator}
     <p class="advice">This build of the editor does not include the separator program, so Remove Music is not available in it.</p>
-  {:else if !status.model}
+  {:else if !anyModel}
     <p class="advice">No model is set up yet. Add one in Settings > Music Remover, then come back here.</p>
     <div class="row buttons">
       <button type="button" class="primary" onclick={onOpenSettings}>Open Settings > Music Remover</button>
     </div>
   {:else}
-    <div class="row">
+    <label class="row">
       <span>Model</span>
-      <span class="note grow">{SEPARATOR_MODELS[0]?.name ?? "Demucs"}, in place. <button type="button" class="link" onclick={onOpenSettings} disabled={busy}>Change in Settings</button></span>
-    </div>
+      <select value={engine} disabled={busy} onchange={(e) => onEngine((e.currentTarget as HTMLSelectElement).value as Engine)}>
+        {#each SEPARATOR_MODELS as m (m.id)}
+          <option value={m.id}>{m.name}{modelReady(status, m.id as Engine) ? "" : " (needs its file)"}</option>
+        {/each}
+      </select>
+    </label>
+    {#if !modelReady(status, engine)}
+      <p class="advice">This model has no file yet. Add it in <button type="button" class="link" onclick={onOpenSettings} disabled={busy}>Settings > Music Remover</button>, or pick another model.</p>
+    {:else}
+      <span class="note">Models and where they come from: <button type="button" class="link" onclick={onOpenSettings} disabled={busy}>Settings > Music Remover</button></span>
+    {/if}
     <fieldset class="source" disabled={busy}>
       <legend>Split</legend>
       <label><input type="radio" name="rm-source" value="clips" checked={source === "clips"} disabled={clips === 0} onchange={() => (picked = "clips")} /> The selected clips in this session ({clips === 0 ? "none selected" : clips}) <span class="why">Each clip is swapped for a copy on the new file. One undo puts the originals back.</span></label>

@@ -10,7 +10,8 @@
    */
   import { onMount } from "svelte";
   import { musicRemoverPickModel, musicRemoverStatus, openLink, type RemoverStatus } from "../core";
-  import { MODEL_PAGE, SEPARATOR_MODELS } from "../music-remover";
+  import { MODEL_PAGE, SEPARATOR_MODELS, modelReady, type Engine } from "../music-remover";
+  import type { AppSettings } from "../../stores/settings";
 
   let status = $state<RemoverStatus | null>(null);
   let message = $state("");
@@ -22,10 +23,17 @@
     );
   });
 
-  async function pick() {
+  /** The settings being edited; the dialog applies them when it is accepted. */
+  const { app }: { app: AppSettings } = $props();
+
+  function use(id: Engine) {
+    app.musicRemoverEngine = id;
+  }
+
+  async function pick(id: Engine) {
     message = "";
     try {
-      const s = await musicRemoverPickModel();
+      const s = await musicRemoverPickModel(id);
       if (s) status = s;
     } catch (e) {
       message = e instanceof Error ? e.message : String(e);
@@ -47,20 +55,23 @@
         <div class="head">
           <strong>{m.name}</strong>
           <span class="meta">{m.bundled ? "built in" : m.size}, splits into {m.makes}</span>
-          <span class="state" class:ready={status?.model}>{status === null ? "Checking..." : status.model ? "In place" : "Needs its file"}</span>
+          <span class="state" class:ready={status && modelReady(status, m.id as Engine)}>{status === null ? "Checking..." : modelReady(status, m.id as Engine) ? "In place" : "Needs its file"}</span>
         </div>
         <p class="note">{m.about} {m.licence}</p>
-        {#if !m.bundled}
-          {#if status && !status.model}
-            <p class="note">1) Open the download page and save {m.fileName}. 2) Choose that file here. The editor keeps a copy in {status.modelFolder}.</p>
+        {#if m.bundled && status?.mdxBundled}
+          <p class="note">Built into this installer. Nothing to download.</p>
+        {:else}
+          {#if status && !modelReady(status, m.id as Engine)}
+            <p class="note">1) {m.page ? "Open the download page and save" : "Get"} {m.fileName}. 2) Choose that file here. The editor keeps a copy in {status.modelFolder}.</p>
           {:else if status}
             <p class="note">The editor's copy is in {status.modelFolder}.</p>
           {/if}
           <div class="row">
             {#if m.page}<button type="button" onclick={() => open(m.page ?? MODEL_PAGE)} title={m.page}>Open Download Page</button>{/if}
-            <button type="button" onclick={() => void pick()} disabled={status === null}>{status?.model ? "Choose a Different File..." : "Choose Model File..."}</button>
+            <button type="button" onclick={() => void pick(m.id as Engine)} disabled={status === null}>{status && modelReady(status, m.id as Engine) ? "Choose a Different File..." : "Choose Model File..."}</button>
           </div>
         {/if}
+        <label class="use"><input type="radio" name="rm-engine" checked={app.musicRemoverEngine === m.id} onchange={() => use(m.id as Engine)} /> Use this model for Remove Music</label>
       </div>
     {/each}
   {/if}
@@ -105,6 +116,11 @@
     margin-left: auto;
     color: var(--text-faint);
     font-size: var(--font-size-small);
+  }
+  .use {
+    display: flex;
+    gap: 6px;
+    align-items: center;
   }
   .state.ready {
     color: var(--accent);

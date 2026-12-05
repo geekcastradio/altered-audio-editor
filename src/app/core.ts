@@ -1309,8 +1309,12 @@ export function bleedReduceCopy(clipId: string, referenceTrack: string, folder: 
 export interface RemoverStatus {
   /** This build has the separator program. */
   separator: boolean;
-  /** The model file has been added. */
+  /** The Demucs model file has been added. */
   model: boolean;
+  /** The MDX-Net model file is in place (built in, or added by hand). */
+  mdxModel: boolean;
+  /** The MDX-Net model ships inside this installer. */
+  mdxBundled: boolean;
   /** Where the model file is kept. */
   modelFolder: string;
 }
@@ -1320,8 +1324,8 @@ export function musicRemoverStatus(): Promise<RemoverStatus> {
 }
 
 /** Asks for the downloaded model file and keeps a copy of it. Null when cancelled; rejects with a reason when it is not the right file. */
-export function musicRemoverPickModel(): Promise<RemoverStatus | null> {
-  return invoke<RemoverStatus | null>("music_remover_pick_model");
+export function musicRemoverPickModel(engine: "demucs" | "mdx" = "demucs"): Promise<RemoverStatus | null> {
+  return invoke<RemoverStatus | null>("music_remover_pick_model", { engine });
 }
 
 /** Ends the running separation. */
@@ -1330,8 +1334,8 @@ export function musicRemoverCancel(): Promise<void> {
 }
 
 /** Splits a clip's audio and saves the part to keep (`voice` or `music`) in `folder`. Progress arrives as `music-remover-progress`. */
-export function musicRemoverRun(clipId: string, folder: string, name: string, keep: "voice" | "music"): Promise<{ path: string }> {
-  return invoke<{ path: string }>("music_remover_run", { clipId, folder, name, keep });
+export function musicRemoverRun(clipId: string, folder: string, name: string, keep: "voice" | "music", engine: "demucs" | "mdx" = "demucs"): Promise<{ path: string }> {
+  return invoke<{ path: string }>("music_remover_run", { clipId, folder, name, keep, engine });
 }
 
 export interface RemoverProgress {
@@ -1357,8 +1361,8 @@ export function musicRemoverPickFiles(): Promise<string[]> {
 }
 
 /** Splits whole files one after another and saves the part to keep in `folder`. Progress arrives as `music-remover-progress`. */
-export function musicRemoverFiles(paths: string[], folder: string, keep: "voice" | "music", format: "wav" | "flac" | "mp3" | "m4a" = "wav"): Promise<RemoverFiles> {
-  return invoke<RemoverFiles>("music_remover_files", { paths, folder, keep, format });
+export function musicRemoverFiles(paths: string[], folder: string, keep: "voice" | "music", format: "wav" | "flac" | "mp3" | "m4a" = "wav", engine: "demucs" | "mdx" = "demucs"): Promise<RemoverFiles> {
+  return invoke<RemoverFiles>("music_remover_files", { paths, folder, keep, format, engine });
 }
 
 /** Calls `fn` as the separator works; resolves to a function that stops listening. */

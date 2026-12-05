@@ -116,10 +116,28 @@ jobs:
         working-directory: src-tauri/separator
         run: cargo build --release --locked
 
+      # The MDX-Net model is built into the installer and the portable zip, in a models folder next
+      # to the editor. It is fetched from its public release and checked against a fixed hash, so a
+      # changed or damaged file never ships. If this step fails, the release still ships; the
+      # Music Remover then asks for the model file in Settings, like Demucs.
+      - name: Fetch the MDX-Net model
+        id: mdxmodel
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = "src-tauri/separator/models"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $file = Join-Path $dir "UVR-MDX-NET-Voc_FT.onnx"
+          Invoke-WebRequest -Uri "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Voc_FT.onnx" -OutFile $file
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111") { Remove-Item $file; throw "The model file does not match its known hash ($hash)." }
+
       - name: Add the separator to the installer
         if: steps.separator.outcome == 'success'
+        env:
+          MDX_OK: ${{ steps.mdxmodel.outcome == 'success' && '1' || '0' }}
         run: >-
-          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.resources['separator/target/release/altered-separator.exe']='altered-separator.exe';fs.writeFileSync(p,JSON.stringify(c,null,2))"
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.resources['separator/target/release/altered-separator.exe']='altered-separator.exe';if(process.env.MDX_OK==='1')c.bundle.resources['separator/models/UVR-MDX-NET-Voc_FT.onnx']='models/UVR-MDX-NET-Voc_FT.onnx';fs.writeFileSync(p,JSON.stringify(c,null,2))"
 
       - name: Build installer (with ASIO)
         id: asio
@@ -151,6 +169,7 @@ jobs:
           Copy-Item src-tauri/target/release/altered-audio-editor.exe (Join-Path $portable "Altered Audio Editor.exe")
           # The separator is found next to the editor's own file, whatever that file is called.
           if ("${{ steps.separator.outcome }}" -eq "success") { Copy-Item src-tauri/separator/target/release/altered-separator.exe $portable }
+          if ("${{ steps.mdxmodel.outcome }}" -eq "success") { New-Item -ItemType Directory -Force -Path (Join-Path $portable "models") | Out-Null; Copy-Item src-tauri/separator/models/UVR-MDX-NET-Voc_FT.onnx (Join-Path $portable "models") }
           Copy-Item LICENSE, README.md, ATTRIBUTION.md $portable
           New-Item -ItemType Directory -Force -Path (Join-Path $portable "licenses") | Out-Null
           Copy-Item docs/THIRD-PARTY-*.md (Join-Path $portable "licenses")

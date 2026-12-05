@@ -115,6 +115,8 @@ export interface AppSettings {
   phaseWheel: PhaseWheelPrefs;
   /** View > Music Mode: offers the music tools (MIDI tracks, the Amp Model, the metronome). Off keeps them out of the way. */
   musicMode: boolean;
+  /** Which network Remove Music uses to split a recording. */
+  musicRemoverEngine: "demucs" | "mdx";
   /** Ask before Save writes over the original audio file in the Waveform editor. */
   askBeforeSave: boolean;
   /** Ask before Save encodes an MP3 again (it loses a little quality each time). On unless turned off. */
@@ -264,6 +266,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   timecodeFps: 30,
   phaseWheel: { size: 4096, fps: 60, a: "left", b: "right" },
   musicMode: false,
+  musicRemoverEngine: "mdx",
   askBeforeSave: false,
   askBeforeReencode: true,
   quickActionsBar: false,
@@ -390,6 +393,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       : d.timecodeFps,
     phaseWheel: phasePrefs(o.phaseWheel),
     musicMode: bool(o.musicMode, d.musicMode),
+    musicRemoverEngine: o.musicRemoverEngine === "demucs" ? "demucs" : d.musicRemoverEngine,
     askBeforeSave: bool(o.askBeforeSave, d.askBeforeSave),
     askBeforeReencode: bool(o.askBeforeReencode, d.askBeforeReencode),
     quickActionsBar: bool(o.quickActionsBar, d.quickActionsBar),

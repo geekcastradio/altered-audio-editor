@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { ClipDoc } from "../stores/session";
-import { FILE_FORMATS, SEPARATOR_MODELS, filesSummary, overallProgress, removerSummary, removerWork, resultName, splitOps, stageTitle, type SplitFile } from "./music-remover";
+import { FILE_FORMATS, SEPARATOR_MODELS, filesSummary, modelReady, overallProgress, removerSummary, removerWork, resultName, splitOps, stageTitle, type SplitFile } from "./music-remover";
 
 const clip = (id: string, extra: Partial<ClipDoc> = {}): ClipDoc =>
   ({ id, name: id, media_id: "m0", start: 0, source_in: 10, source_out: 100, locked: false, ...extra }) as unknown as ClipDoc;
@@ -118,5 +118,14 @@ describe("separator models", () => {
     expect(d?.licence).toContain("scientific purposes");
     expect(d?.licence.toLowerCase()).not.toContain("research use");
     expect(d?.page?.startsWith("https://")).toBe(true);
+  });
+});
+
+describe("model readiness", () => {
+  const base = { separator: true, model: true, mdxModel: false, mdxBundled: false, modelFolder: "/m" };
+  it("looks at the file of the chosen engine", () => {
+    expect(modelReady(base, "demucs")).toBe(true);
+    expect(modelReady(base, "mdx")).toBe(false);
+    expect(modelReady({ ...base, model: false, mdxModel: true }, "mdx")).toBe(true);
   });
 });

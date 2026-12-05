@@ -2303,7 +2303,7 @@
       else if (p.progress !== null && p.file !== null) exporting = { title, progress: overallProgress(p.file, paths.length, p.progress) };
     });
     try {
-      const r = await musicRemoverFiles(paths, folder, keep, format);
+      const r = await musicRemoverFiles(paths, folder, keep, format, settings.current.musicRemoverEngine);
       return filesSummary(r, keep, folder, format);
     } catch (e) {
       return e instanceof Error ? e.message : String(e);
@@ -2335,7 +2335,7 @@
     try {
       const paths: string[] = [];
       for (const f of work) {
-        const r = await musicRemoverRun(f.clip.id, folder, resultName(f.clip.name, keep), keep);
+        const r = await musicRemoverRun(f.clip.id, folder, resultName(f.clip.name, keep), keep, settings.current.musicRemoverEngine);
         paths.push(r.path);
         finished += 1;
       }
@@ -8220,6 +8220,8 @@
     clips={session.current && !inWave() ? removerWork(selectedClipDocs()).work.length : 0}
     files={removerFiles}
     status={removeMusicOpen}
+    engine={settings.current.musicRemoverEngine}
+    onEngine={(e) => settings.set({ ...settings.current, musicRemoverEngine: e })}
     onPickFiles={() => void pickRemoverFiles()}
     onOpenSettings={() => {
       removeMusicOpen = null;

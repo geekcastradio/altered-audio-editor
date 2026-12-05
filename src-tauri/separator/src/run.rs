@@ -185,9 +185,19 @@ fn load(bytes: &[u8]) -> Result<Demucs<B>> {
 pub fn separate_mdx(model: &Path, input: &Path, out: &Path) -> Result<Done> {
     emit_status("Reading the clip");
     let audio = read_wav(input)?;
-    if audio.rate != 44_100 {
-        bail!("This model needs the recording at 44.1 kHz.");
-    }
+    let rate = audio.rate;
+    // The model works at 44.1 kHz. Another rate is converted for it and the results are
+    // converted back, so the files keep the recording's own rate.
+    let audio = if rate == 44_100 {
+        audio
+    } else {
+        emit_status("Converting to 44.1 kHz");
+        crate::audio::Stereo {
+            left: crate::resample::convert(&audio.left, rate, 44_100)?,
+            right: crate::resample::convert(&audio.right, rate, 44_100)?,
+            rate: 44_100,
+        }
+    };
     emit_status("Loading the model");
     let bytes = std::fs::read(model)
         .with_context(|| format!("Could not read the model file {}", model.display()))?;
@@ -223,12 +233,23 @@ pub fn separate_mdx(model: &Path, input: &Path, out: &Path) -> Result<Done> {
         *m -= v;
     }
 
+    let (vl, vr, ml, mr) = if rate == 44_100 {
+        (vl, vr, ml, mr)
+    } else {
+        emit_status("Converting back");
+        (
+            crate::resample::convert(&vl, 44_100, rate)?,
+            crate::resample::convert(&vr, 44_100, rate)?,
+            crate::resample::convert(&ml, 44_100, rate)?,
+            crate::resample::convert(&mr, 44_100, rate)?,
+        )
+    };
     std::fs::create_dir_all(out).with_context(|| format!("Could not create {}", out.display()))?;
     emit_status("Writing the results");
     let voice_path = out.join("voice.wav");
     let music_path = out.join("music.wav");
-    write_wav(&voice_path, &vl, &vr, audio.rate)?;
-    write_wav(&music_path, &ml, &mr, audio.rate)?;
+    write_wav(&voice_path, &vl, &vr, rate)?;
+    write_wav(&music_path, &ml, &mr, rate)?;
     Ok(Done {
         voice: voice_path,
         music: music_path,

@@ -14,6 +14,65 @@ use serde::Deserialize;
 /// The name the model file is kept under, in the models folder of the app's settings.
 pub const MODEL_FILE: &str = "htdemucs.safetensors";
 
+/// The MDX-Net model's file name. It is built into the installer, next to the editor, in a
+/// `models` folder; a copy the person picks goes in the models folder of the app's settings.
+pub const MDX_MODEL_FILE: &str = "UVR-MDX-NET-Voc_FT.onnx";
+
+/// Which network splits the recording.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Engine {
+    Demucs,
+    Mdx,
+}
+
+impl Engine {
+    /// Reads the id the interface sends. Nothing at all means Demucs, the first engine built.
+    pub fn from_id(id: Option<&str>) -> Result<Self, String> {
+        match id {
+            None | Some("") | Some("demucs") => Ok(Self::Demucs),
+            Some("mdx") => Ok(Self::Mdx),
+            Some(other) => Err(format!("Unknown separation engine \"{other}\".")),
+        }
+    }
+
+    /// The value of the separator's `--arch` flag.
+    pub fn arch(self) -> &'static str {
+        match self {
+            Self::Demucs => "demucs",
+            Self::Mdx => "mdx",
+        }
+    }
+
+    pub fn file_name(self) -> &'static str {
+        match self {
+            Self::Demucs => MODEL_FILE,
+            Self::Mdx => MDX_MODEL_FILE,
+        }
+    }
+}
+
+/// The folder the installer puts built-in models in, next to the editor's own file.
+pub fn bundled_models_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.join("models"))
+}
+
+/// Where the model for `engine` is: the built-in copy first, then the one in `models_dir`.
+/// None when neither is there.
+pub fn model_path(engine: Engine, models_dir: &Path) -> Option<PathBuf> {
+    let name = engine.file_name();
+    bundled_models_dir()
+        .map(|d| d.join(name))
+        .into_iter()
+        .chain(std::iter::once(models_dir.join(name)))
+        .find(|p| p.is_file())
+}
+
+/// True when the model for `engine` ships inside the installer.
+pub fn model_is_bundled(engine: Engine) -> bool {
+    bundled_models_dir().is_some_and(|d| d.join(engine.file_name()).is_file())
+}
+
 /// A real model file is tens of megabytes; this keeps out files that are plainly something else.
 const MIN_MODEL_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_MODEL_BYTES: u64 = 1024 * 1024 * 1024;
@@ -60,6 +119,31 @@ pub fn check_model_file(path: &Path) -> Result<(), String> {
         Some(o) if o.len() >= 10 => Ok(()),
         _ => Err("That is not a .safetensors model file.".into()),
     }
+}
+
+/// Checks that `path` looks like an MDX-Net model: an `.onnx` file of a believable size whose
+/// first byte starts an ONNX (protobuf) message.
+pub fn check_onnx_file(path: &Path) -> Result<(), String> {
+    let size = std::fs::metadata(path)
+        .map_err(|e| format!("Could not read {}: {e}", path.display()))?
+        .len();
+    if !(MIN_MODEL_BYTES..=MAX_MODEL_BYTES).contains(&size) {
+        return Err(format!(
+            "That file is {:.1} MB. The model ({MDX_MODEL_FILE}) is about 67 MB.",
+            size as f64 / 1_048_576.0
+        ));
+    }
+    let is_onnx = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("onnx"));
+    let mut first = [0u8; 1];
+    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    file.read_exact(&mut first)
+        .map_err(|_| "That file could not be read.".to_string())?;
+    if !is_onnx || first[0] != 0x08 {
+        return Err("That is not an .onnx model file.".into());
+    }
+    Ok(())
 }
 
 /// One line the separator printed.
@@ -155,6 +239,34 @@ mod tests {
         for p in [small, few, junk] {
             let _ = std::fs::remove_file(p);
         }
+    }
+
+    #[test]
+    fn engines_are_read_from_their_ids() {
+        assert_eq!(Engine::from_id(None), Ok(Engine::Demucs));
+        assert_eq!(Engine::from_id(Some("mdx")), Ok(Engine::Mdx));
+        assert_eq!(Engine::Mdx.arch(), "mdx");
+        assert!(Engine::from_id(Some("other")).is_err());
+    }
+
+    #[test]
+    fn accepts_an_onnx_file_and_refuses_others() {
+        let dir = std::env::temp_dir().join(format!("altered-onnx-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut body = vec![0u8; 25 * 1024 * 1024];
+        body[0] = 0x08;
+        let good = dir.join("m.onnx");
+        std::fs::write(&good, &body).unwrap();
+        assert_eq!(check_onnx_file(&good), Ok(()));
+        let wrong_ext = dir.join("m.bin");
+        std::fs::write(&wrong_ext, &body).unwrap();
+        assert!(check_onnx_file(&wrong_ext)
+            .unwrap_err()
+            .contains("not an .onnx"));
+        let small = dir.join("s.onnx");
+        std::fs::write(&small, [0x08u8; 100]).unwrap();
+        assert!(check_onnx_file(&small).unwrap_err().contains("about 67 MB"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
