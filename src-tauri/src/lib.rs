@@ -64,6 +64,7 @@ pub mod export;
 pub mod fader;
 pub mod favorites;
 pub mod file_format;
+pub mod follow_rules;
 pub mod graph;
 pub mod guide;
 pub mod host_profiles;

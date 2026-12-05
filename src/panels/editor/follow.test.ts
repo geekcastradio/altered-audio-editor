@@ -3,6 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
+import fixture from "../../../shared-fixtures/follow.json";
 import { contentOffset, contentPlan, followEffect, maxScroll, smoothScroll } from "./follow";
 
 const now = { spp: 512, scroll: 10_000 };
@@ -113,5 +114,23 @@ describe("contentPlan", () => {
     const p = contentPlan({ scroll: 0, spp: 1, width: 4000, dir: 1, dpr: 2 });
     expect(p.width * 2).toBeLessThanOrEqual(8192);
     expect(p.width).toBeGreaterThanOrEqual(4000);
+  });
+});
+
+describe("shared fixture (the Rust copy reads the same file)", () => {
+  it("followEffect", () => {
+    for (const c of fixture.followEffect) expect(followEffect(c.now, c.change)).toBe(c.want);
+  });
+  it("maxScroll", () => {
+    for (const c of fixture.maxScroll) expect(maxScroll(c)).toBe(c.want);
+  });
+  it("smoothScroll", () => {
+    for (const c of fixture.smoothScroll) expect(smoothScroll(c)).toBe(c.want);
+  });
+  it("contentOffset", () => {
+    for (const c of fixture.contentOffset) expect(Math.abs(contentOffset(c.scroll, c.contentStart, c.spp, c.dpr) - c.want)).toBeLessThan(1e-9);
+  });
+  it("contentPlan", () => {
+    for (const c of fixture.contentPlan) expect(contentPlan(c)).toEqual(c.want);
   });
 });
