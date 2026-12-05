@@ -14,6 +14,7 @@
 mod audio;
 mod mdx;
 mod onnx;
+mod resample;
 mod run;
 
 use std::path::PathBuf;

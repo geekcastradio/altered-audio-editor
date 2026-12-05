@@ -8,7 +8,7 @@
  * to ask for and builds one edit.
  */
 
-import type { RemoverFiles } from "./core";
+import type { RemoverFiles, RemoverStatus } from "./core";
 import type { ClipDoc, Op } from "../stores/session";
 
 /** Which part of the recording to keep. */
@@ -70,7 +70,26 @@ export const SEPARATOR_MODELS: readonly SeparatorModel[] = [
     page: MODEL_PAGE,
     fileName: "htdemucs.safetensors",
   },
+  {
+    id: "mdx",
+    name: "MDX-Net (Voc FT)",
+    size: "about 67 MB",
+    makes: "voice and music",
+    about: "From the Ultimate Vocal Remover project, whose code is MIT licensed. It takes the voice out of a recording and keeps the rest as the music. The editor runs it with its own code, so it needs nothing else installed.",
+    licence: "It is built into the installer. It was trained on songs, so try a short clip of your own recording first.",
+    bundled: true,
+    page: null,
+    fileName: "UVR-MDX-NET-Voc_FT.onnx",
+  },
 ];
+
+/** Which engines Remove Music can use. */
+export type Engine = "demucs" | "mdx";
+
+/** True when the model for `engine` is in place on this computer. */
+export function modelReady(status: RemoverStatus, engine: Engine): boolean {
+  return engine === "mdx" ? status.mdxModel : status.model;
+}
 
 export interface RemoverWork {
   /** Clips that can be split. */

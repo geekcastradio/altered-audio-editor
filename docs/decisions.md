@@ -2905,3 +2905,11 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 - Model: UVR-MDX-NET-Voc_FT from UVR's own release page; settings (n_fft 7680, hop 1024, 3072 bins, 256 frames, compensation 1.021) from UVR's model list, found by UVR's file hash.
 - Checked against a numpy and onnxruntime version of the same pipeline on an 8-second clip of MWIRE-Outro: the Rust voice matches to 127 dB signal-to-error (largest sample difference 7e-7). The processor-only build took 3.5 minutes for 8 seconds; the graphics-card build is the one users get.
 - Not done yet: the Remove Music window and Settings toggle between engines, resampling to 44.1 kHz before the helper (it refuses other rates), bundling the model file in the installer (about 67 MB), a listening check on the project lead's PC, and the hand test.
+
+## 2026-12-05: MDX-Net engine choice, 44.1 kHz handling and the built-in model
+
+- Settings > Music Remover lists both models with a "Use this model" choice (setting `musicRemoverEngine`, default MDX-Net). The Remove Music window has the same choice in a Model list, and says when the chosen model has no file yet. Both engines go through the same command with an `engine` argument; the helper gets `--arch`.
+- The MDX-Net model is looked for first in a `models` folder next to the editor (where the installer puts it), then in the app's own models folder (a copy the person picked). A picked file is checked (an .onnx file of a believable size).
+- The helper now takes any sample rate for MDX-Net: it converts to 44.1 kHz with rubato (the same crates the editor uses) and converts the voice and music back, so the files keep the recording's rate. The round trip is within half a sample of the original, which is the rounding of the filter delay.
+- The Windows release job fetches UVR-MDX-NET-Voc_FT.onnx from UVR's public release, checks its SHA-256, and puts it in the installer and the portable zip. If the fetch fails the release still ships and the window asks for the file like Demucs does. Decided on the licence of the program that runs the model (project lead, 2026-12-04).
+- Not done: the Linux and macOS release jobs do not ship the separator at all yet, so Remove Music is Windows only in every release so far. Listening check on voice output is the project lead's.
