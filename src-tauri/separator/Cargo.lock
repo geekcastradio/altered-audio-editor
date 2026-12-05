@@ -55,7 +55,6 @@ dependencies = [
  "demucs-core",
  "hound",
  "pollster",
- "rustfft",
  "serde_json",
 ]
 
