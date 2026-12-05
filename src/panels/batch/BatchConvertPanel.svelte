@@ -108,6 +108,8 @@
   onDestroy(unsub);
   const setRows = (next: BatchRow[]) => batchRows.set(next);
 
+  import { clickSelection } from "../files/selection";
+  import { registerBatchUi } from "./batch-ui";
   let selected = $state<Set<string>>(new Set());
   let running = $state(false);
   let root = $state<HTMLElement | null>(null);
@@ -134,6 +136,8 @@
   let userPresets = $state<ChainPreset[]>([]);
   // svelte-ignore state_referenced_locally
   void prefs.load().then(() => (userPresets = sanitizePresets(prefs.raw("voiceChain.presets"))));
+  /** Presets saved in the Voice Chain panel after this panel opened show up when the list is opened. */
+  const refreshPresets = () => void prefs.load().then(() => (userPresets = sanitizePresets(prefs.raw("voiceChain.presets"))));
   let known = $state<Set<string> | null>(null);
   void effectsCatalog()
     .then((c) => (known = new Set(c.map((e) => e.id))))
@@ -185,12 +189,25 @@
     selected = new Set();
   }
 
+  /** The row a Shift+click ranges from. */
+  let anchor: string | null = null;
   function pick(e: MouseEvent, id: string) {
-    const next = new Set(e.ctrlKey || e.metaKey ? selected : []);
-    if (next.has(id) && (e.ctrlKey || e.metaKey)) next.delete(id);
-    else next.add(id);
-    selected = next;
+    const r = clickSelection(selected, anchor, id, rows.map((x) => x.id), { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey });
+    selected = new Set(r.selected);
+    anchor = r.anchor;
   }
+
+  $effect(() =>
+    registerBatchUi({
+      selected: () => selected.size,
+      total: () => rows.length,
+      selectAll: () => (selected = new Set(rows.map((r) => r.id))),
+      deselect: () => (selected = new Set()),
+      remove: () => {
+        if (!running && selected.size > 0) remove(selected);
+      },
+    }),
+  );
 
   function patch(id: string, p: Partial<BatchRow>) {
     setRows(rows.map((r) => (r.id === id ? { ...r, ...p } : r)));
@@ -251,7 +268,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<section class="panel" class:dropping aria-label="Batch Convert" bind:this={root}>
+<section class="panel" class:dropping aria-label="Batch Convert" data-area="batch" bind:this={root}>
   <div class="toolbar">
     <button type="button" class="tool" title="Add Files" aria-label="Add Files" disabled={running} onclick={addFiles}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5h6l4 4v9H3z" fill="none" stroke="currentColor" /><path d="M8 7v5M5.5 9.5h5" stroke="currentColor" stroke-width="1.4" /></svg>
@@ -301,7 +318,7 @@
     {#if stepsOpen}
       <label class="step" title="A Voice Chain preset run on every file before it is saved">
         <span class="lbl">Process with</span>
-        <select value={s.process ?? ""} disabled={running} onchange={(e) => (s.process = e.currentTarget.value || null)}>
+        <select value={s.process ?? ""} disabled={running} onfocus={refreshPresets} onmousedown={refreshPresets} onchange={(e) => (s.process = e.currentTarget.value || null)}>
           <option value="">Nothing (convert only)</option>
           {#if userPresets.length}
             <optgroup label="Yours">

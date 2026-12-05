@@ -99,6 +99,7 @@
   import { TAGGABLE } from "./tags";
   import type { AnalysisReport, AnalysisTab } from "./analysis";
   import LoudnessMatchDialog from "./LoudnessMatchDialog.svelte";
+  import { batchUi } from "../panels/batch/batch-ui";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
   import { clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
@@ -2742,9 +2743,32 @@
     const gain = changes.length > 0 ? `Clip gain changed on ${changes.length} ${changes.length === 1 ? "clip" : "clips"}. ` : "";
     const lim = limited.length > 0 ? `Added a True Peak limiter to ${limited.join(", ")}. ` : "";
     const skipped = full.length > 0 ? `${full.join(", ")} was skipped because its Voice Chain is full. ` : "";
-    showNotice(`${gain}${lim}${skipped}Measuring again (the check reads clips without their effects).`);
-    if (lm) lm = { ...lm, rows: null };
-    await measureMatch();
+    // Quiet clips can land short of the target (blocks under the absolute gate count once they are louder), so
+    // measure again and nudge what is still off, a few times, so one press does the whole job.
+    const keys = new Set(rows.map((r) => r.key));
+    let pass = 1;
+    let left = 0;
+    while (pass < 4) {
+      showNotice(`${gain}${lim}${skipped}Measuring again${pass > 1 ? ` (pass ${pass})` : ""} (the check reads clips without their effects).`);
+      if (lm) lm = { ...lm, rows: null };
+      await measureMatch();
+      const now = lm?.rows;
+      if (!now) return;
+      const again = now.filter((r) => keys.has(r.key) && r.measurable && r.change !== 0 && (limit !== null || !r.peakWarning));
+      left = again.length;
+      const more = session.current ? matchChanges(session.current, again) : [];
+      if (more.length === 0) {
+        left = 0;
+        break;
+      }
+      pass++;
+      await session.edit(`Loudness Match (pass ${pass})`, { op: "set_clips", changes: more }, sessionHistory);
+    }
+    showNotice(
+      left > 0
+        ? `${gain}${lim}${skipped}${left} ${left === 1 ? "item" : "items"} still not within the tolerance after ${pass} passes (very quiet clips may need a higher gain than the clip limit).`
+        : `${gain}${lim}${skipped}Everything chosen is within the tolerance.`,
+    );
   }
 
   let colorFor = $state<{ ids: string[]; current: string | null } | null>(null);
@@ -3525,6 +3549,14 @@
       remove: () => {},
       selectAll: () => {},
       deselect: () => {},
+    },
+    batch: {
+      deleteLabel: "Remove from List",
+      selected: () => batchUi()?.selected() ?? 0,
+      total: () => batchUi()?.total() ?? 0,
+      remove: () => batchUi()?.remove(),
+      selectAll: () => batchUi()?.selectAll(),
+      deselect: () => batchUi()?.deselect(),
     },
     libraries: {
       deleteLabel: "Remove from Library",

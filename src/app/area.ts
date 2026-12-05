@@ -13,7 +13,7 @@
 
 import { writable, type Readable } from "svelte/store";
 
-export type Area = "files" | "libraries" | "multitrack" | "waveform" | null;
+export type Area = "files" | "libraries" | "multitrack" | "waveform" | "batch" | null;
 
 const area = writable<Area>(null);
 let value: Area = null;
@@ -35,7 +35,7 @@ export function areaOf(target: EventTarget | null): Area | undefined {
   if (target.closest("[data-area-keep]")) return undefined;
   const el = target.closest<HTMLElement>("[data-area]");
   const name = el?.dataset.area;
-  return name === "files" || name === "libraries" || name === "multitrack" || name === "waveform" ? name : null;
+  return name === "files" || name === "libraries" || name === "multitrack" || name === "waveform" || name === "batch" ? name : null;
 }
 
 /** Tracks clicks and focus inside `root`. Returns a function that stops tracking. */
