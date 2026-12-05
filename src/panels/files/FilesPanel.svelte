@@ -327,7 +327,11 @@
         {
           kind: "sub",
           label: "Insert into Multitrack",
-          items: [item("files.insert-at-playhead", "At the Playhead on the Selected Track"), item("multitrack.insert-selected-tracks", "As New Tracks")],
+          items: [
+            item("files.insert-at-playhead", "One After Another on the Selected Track"),
+            item("files.insert-each-track", "Each on Its Own Track, From the Playhead"),
+            item("multitrack.insert-selected-tracks", "As New Tracks"),
+          ],
         },
         { kind: "sep" },
         ...closeGroup,
