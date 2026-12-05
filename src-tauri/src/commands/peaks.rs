@@ -87,9 +87,101 @@ fn read_frames(path: &std::path::Path, start: u64, count: u64) -> Result<Vec<u8>
     Ok(out)
 }
 
+/// Frames in one step of the average level (RMS) overview.
+const RMS_BUCKET: usize = 256;
+
+/// The average level (RMS) of a whole file, one value per `RMS_BUCKET` frames and channel, for
+/// drawing the RMS inside the waveform. Little-endian: a u32 channel count, a u32 frames per
+/// step, then f32 values, channels interleaved. Reads the file once, so a long one takes a moment.
+#[tauri::command]
+pub async fn media_rms(path: PathBuf) -> Result<Response, String> {
+    spawn_blocking(move || rms_overview(&path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(Response::new)
+}
+
+fn rms_overview(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let probe = crate::codecs::AudioReader::open(path, 2, None).map_err(|e| e.to_string())?;
+    let channels = probe.source_channels().clamp(1, 64);
+    drop(probe);
+    let mut r =
+        crate::codecs::AudioReader::open(path, channels, None).map_err(|e| e.to_string())?;
+    let mut out: Vec<f32> = Vec::new();
+    let mut sums = vec![0f64; channels];
+    let mut in_step = 0usize;
+    let mut block = Vec::with_capacity(16384);
+    let flush = |out: &mut Vec<f32>, sums: &mut [f64], n: usize| {
+        for s in sums.iter_mut() {
+            out.push((*s / n as f64).sqrt() as f32);
+            *s = 0.0;
+        }
+    };
+    loop {
+        block.clear();
+        if !r.read_into(&mut block).map_err(|e| e.to_string())? {
+            break;
+        }
+        for frame in block.chunks_exact(channels) {
+            for (s, v) in sums.iter_mut().zip(frame) {
+                *s += f64::from(*v) * f64::from(*v);
+            }
+            in_step += 1;
+            if in_step == RMS_BUCKET {
+                flush(&mut out, &mut sums, in_step);
+                in_step = 0;
+            }
+        }
+    }
+    if in_step > 0 {
+        flush(&mut out, &mut sums, in_step);
+    }
+    let mut bytes = Vec::with_capacity(8 + out.len() * 4);
+    bytes.extend_from_slice(&(channels as u32).to_le_bytes());
+    bytes.extend_from_slice(&(RMS_BUCKET as u32).to_le_bytes());
+    for v in out {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rms_overview_has_one_value_per_step_and_channel() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("steady.wav");
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 44_100,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(&path, spec).unwrap();
+        for _ in 0..1_000 {
+            w.write_sample(16_384i16).unwrap(); // left: 0.5
+            w.write_sample(0i16).unwrap(); // right: silent
+        }
+        w.finalize().unwrap();
+        let bytes = rms_overview(&path).unwrap();
+        let channels = u32::from_le_bytes(bytes[0..4].try_into().unwrap());
+        let step = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+        assert_eq!((channels, step), (2, 256));
+        let values: Vec<f32> = bytes[8..]
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        // 1,000 frames: three full steps and a short one, two channels each.
+        assert_eq!(values.len(), 8);
+        assert!((values[0] - 0.5).abs() < 1e-3, "{values:?}");
+        assert!(values[1].abs() < 1e-6);
+        assert!(
+            (values[6] - 0.5).abs() < 1e-3,
+            "the short last step is averaged over its own length"
+        );
+    }
 
     #[test]
     fn reads_exact_frames_from_a_spot() {

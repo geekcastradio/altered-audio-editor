@@ -5218,6 +5218,14 @@
         reason: () => (waveIsOpen() ? "Needs a stereo file." : NOT_WAVE),
       }),
       actions.register({
+        id: "view.rms",
+        run: () => editor.setShowRms(!editor.current().showRms),
+        label: () => (editor.current().showRms ? "Hide Average Level (RMS)" : "Show Average Level (RMS)"),
+        checked: () => editor.current().showRms,
+        enabled: () => waveIsOpen(),
+        reason: () => NOT_WAVE,
+      }),
+      actions.register({
         id: "view.hud",
         run: () => editor.setShowHud(!editor.current().showHud),
         label: () => (editor.current().showHud ? "Hide HUD" : "Show HUD"),

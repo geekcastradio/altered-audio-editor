@@ -536,6 +536,8 @@ pub async fn wave_levels(
         let req = MixdownRequest {
             range,
             clip_only: true,
+            // The numbers describe the audio itself, not a Voice Chain still being previewed.
+            dry: true,
             ..Default::default()
         };
         crate::export::loudness::measure_channels(

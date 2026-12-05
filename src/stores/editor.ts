@@ -79,6 +79,7 @@ export interface EditorState {
   showHud: boolean;
   /** The Waveform editor draws the pitch line over the spectrum. */
   showPitch: boolean;
+  showRms: boolean;
   /** What a drag does in the Waveform editor's spectrum. */
   spectralTool: SpectralTool;
   /** Brush Select and Spot Repair size, in pixels. */
@@ -130,6 +131,7 @@ const initial: EditorState = {
   showSpectrum: false,
   showHud: true,
   showPitch: false,
+  showRms: false,
   spectralTool: "time",
   brushSize: 16,
   repairStrength: 100,
@@ -166,6 +168,7 @@ export const editor: Readable<EditorState> & {
   setFollowSmooth(on: boolean): void;
   setShowSpectrum(on: boolean): void;
   setShowPitch(on: boolean): void;
+  setShowRms(on: boolean): void;
   setShowHud(on: boolean): void;
   setSpectralTool(tool: SpectralTool): void;
   setBrushSize(px: number): void;
@@ -191,6 +194,7 @@ export const editor: Readable<EditorState> & {
   setTool: (tool) => state.update((s) => (s.tool === tool ? s : { ...s, tool })),
   togglePlayMode: (mode) => state.update((s) => ({ ...s, playMode: s.playMode === mode ? "normal" : mode })),
   setShowPitch: (on) => state.update((s) => ({ ...s, showPitch: on })),
+  setShowRms: (on) => state.update((s) => ({ ...s, showRms: on })),
   setSpectralTool: (tool) => state.update((s) => ({ ...s, spectralTool: tool })),
   setRepairStrength: (pct) => state.update((s) => ({ ...s, repairStrength: Math.max(5, Math.min(100, Math.round(pct))) })),
   setBrushSize: (px) => state.update((s) => ({ ...s, brushSize: Math.max(2, Math.min(80, Math.round(px))) })),
@@ -219,12 +223,13 @@ export interface EditorSettings {
   showSpectrum: boolean;
   showHud: boolean;
   showPitch: boolean;
+  showRms: boolean;
   brushSize: number;
   stretchHandles: boolean;
 }
 
 export function settingsOf(s: EditorState): EditorSettings {
-  return { snap: s.snap, autoCrossfade: s.autoCrossfade, snapZero: s.snapZero, timeFormat: s.timeFormat, showVolume: s.showVolume, showPan: s.showPan, playMode: s.playMode, followPlayhead: s.followPlayhead, followSmooth: s.followSmooth, showSpectrum: s.showSpectrum, showHud: s.showHud, showPitch: s.showPitch, brushSize: s.brushSize, stretchHandles: s.stretchHandles };
+  return { snap: s.snap, autoCrossfade: s.autoCrossfade, snapZero: s.snapZero, timeFormat: s.timeFormat, showVolume: s.showVolume, showPan: s.showPan, playMode: s.playMode, followPlayhead: s.followPlayhead, followSmooth: s.followSmooth, showSpectrum: s.showSpectrum, showHud: s.showHud, showPitch: s.showPitch, showRms: s.showRms, brushSize: s.brushSize, stretchHandles: s.stretchHandles };
 }
 
 /** Reads saved settings, keeping defaults for anything missing or the wrong type. */
@@ -250,6 +255,7 @@ export function parseSettings(raw: unknown, base: EditorSettings = settingsOf(in
     showSpectrum: bool(o.showSpectrum, base.showSpectrum),
     showHud: bool(o.showHud, base.showHud),
     showPitch: bool(o.showPitch, base.showPitch),
+    showRms: bool(o.showRms, base.showRms),
     stretchHandles: bool(o.stretchHandles, base.stretchHandles),
     brushSize: typeof o.brushSize === "number" && o.brushSize >= 2 && o.brushSize <= 80 ? Math.round(o.brushSize) : base.brushSize,
     playMode: o.playMode === "loop" || o.playMode === "skip" || o.playMode === "normal" ? o.playMode : base.playMode,

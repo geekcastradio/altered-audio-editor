@@ -193,6 +193,77 @@ pub async fn wave_apply_chain(
     .map_err(|e| e.to_string())?
 }
 
+/// The most audio a picture of the previewed chain is made for at once (five minutes).
+const PREVIEW_MAX_SECONDS: f64 = 300.0;
+
+/// What the previewed Voice Chain makes of `start..end` of the open file, as the lowest and
+/// highest sample of each of `columns` equal slices per channel, for drawing the waveform as it
+/// will sound. Nothing is written. Little-endian: a u32 channel count, a u32 column count, then
+/// per column and channel a lowest and a highest f32. Empty when the chain is empty or bypassed,
+/// or the stretch is longer than five minutes.
+#[tauri::command]
+pub async fn wave_preview_columns(
+    wave: State<'_, OpenWave>,
+    chain: EffectChain,
+    start: u64,
+    end: u64,
+    columns: u32,
+) -> Result<tauri::ipc::Response, String> {
+    let session = snapshot(&wave)?;
+    spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let rate = session.sample_rate;
+        let total = mixdown::session_end(&session);
+        let end = end.min(total);
+        let columns = columns.clamp(1, 8192) as usize;
+        if end <= start || (end - start) as f64 > PREVIEW_MAX_SECONDS * f64::from(rate) {
+            return Ok(Vec::new());
+        }
+        let Some(latency) = settled_latency(&chain, rate) else {
+            return Ok(Vec::new());
+        };
+        let warm = (f64::from(rate) * WARM_SECONDS) as usize;
+        let from = start as i64 - warm as i64;
+        let to = end as i64 + latency as i64;
+        let (audio, n) = render_n(&session, from, to);
+        let frames = (end - start) as usize;
+        let edge = (f64::from(rate) * EDGE_SECONDS) as usize;
+        let out = by_pairs(&audio, n, |st| {
+            let mut c = ChainProcessor::new(&chain, rate).ok_or("The Voice Chain is empty.")?;
+            process_range_with(&mut c, st, warm, frames, edge, &mut |_| true)
+                .ok_or_else(|| "Cancelled.".to_string())
+        })?;
+        Ok(preview_bytes(&out, n, columns))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map(tauri::ipc::Response::new)
+}
+
+/// Lowest and highest sample per column and channel of interleaved `audio`, as the bytes
+/// `wave_preview_columns` returns.
+fn preview_bytes(audio: &[f32], n: usize, columns: usize) -> Vec<u8> {
+    let n = n.max(1);
+    let frames = audio.len() / n;
+    let mut bytes = Vec::with_capacity(8 + columns * n * 8);
+    bytes.extend_from_slice(&(n as u32).to_le_bytes());
+    bytes.extend_from_slice(&(columns as u32).to_le_bytes());
+    for j in 0..columns {
+        let a = j * frames / columns;
+        let b = ((j + 1) * frames / columns).max(a + 1).min(frames);
+        for c in 0..n {
+            let (mut lo, mut hi) = (0f32, 0f32);
+            for f in a..b {
+                let v = audio[f * n + c];
+                lo = lo.min(v);
+                hi = hi.max(v);
+            }
+            bytes.extend_from_slice(&lo.to_le_bytes());
+            bytes.extend_from_slice(&hi.to_le_bytes());
+        }
+    }
+    bytes
+}
+
 /// Fill with Room Tone: what it made, and where the tone came from.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -745,5 +816,37 @@ mod tests {
         let out = process_range(&mut c, &audio, warm, frames, 0);
         let at = out.iter().step_by(2).position(|v| v.abs() > 0.4);
         assert_eq!(at, Some(50));
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::preview_bytes;
+
+    #[test]
+    fn columns_hold_the_lowest_and_highest_sample_of_each_slice() {
+        // Mono ramp -1..1 over 8 frames, 4 columns of 2 frames each.
+        let audio: Vec<f32> = (0..8).map(|i| -1.0 + i as f32 * (2.0 / 7.0)).collect();
+        let bytes = preview_bytes(&audio, 1, 4);
+        let head = |o: usize| u32::from_le_bytes(bytes[o..o + 4].try_into().unwrap());
+        assert_eq!((head(0), head(4)), (1, 4));
+        let v: Vec<f32> = bytes[8..]
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        assert_eq!(v.len(), 8);
+        assert!((v[0] + 1.0).abs() < 1e-6 && v[1] <= 0.0, "{v:?}");
+        assert!((v[7] - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn two_channels_are_kept_apart() {
+        let audio = [0.5f32, -0.25, 0.5, -0.25];
+        let bytes = preview_bytes(&audio, 2, 1);
+        let v: Vec<f32> = bytes[8..]
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        assert_eq!(v, vec![0.0, 0.5, -0.25, 0.0]);
     }
 }
