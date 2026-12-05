@@ -17,7 +17,7 @@
   import { Scrubber } from "./scrubber";
   import { anchorFor, edgeAt } from "./selection-edge";
   import { prepareCanvas, presentCanvas } from "./canvas-size";
-  import { contentOffset, followEffect, maxScroll as scrollLimit, smoothScroll } from "./follow";
+  import { contentOffset, contentPlan, followEffect, maxScroll as scrollLimit, smoothScroll } from "./follow";
   import type { ActionRegistry } from "../../app/actions";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
   import { editor, type EditorState } from "../../stores/editor";
@@ -288,6 +288,9 @@
   const SAMPLE_VIEW = 8;
   /** Exact samples read for drawing, per file: a stretch around what is shown. */
   let exact = $state<Record<string, { start: number; count: number; channels: number; data: Float32Array }>>({});
+  /** Changes only when a read lands that the picture was waiting for, so a read ahead of time does not redraw it. */
+  let exactTick = $state(0);
+  let exactFallback = false;
   const failed = new Set<string>();
   /** Paths with a read in flight: one at a time per file, so scrolling does not queue a read for every frame. */
   const reading = new Set<string>();
@@ -296,13 +299,17 @@
     const span = to - from;
     // Covered with room to spare on both sides: nothing to do. Near an edge, the next stretch is read ahead
     // of time, so scrolling never falls back to the coarser drawing while a read finishes.
-    if (have && from >= have.start + span / 2 && to <= have.start + have.count - span / 2) return;
+    if (have && from >= have.start + span && to <= have.start + have.count - span) return;
     if (reading.has(path)) return;
-    const start = Math.max(0, Math.floor(from - span));
-    const count = Math.ceil(span * 3) + 2;
+    // A wide stretch, mostly ahead: at a deep zoom a read every half view meant many reads a second.
+    const start = Math.max(0, Math.floor(from - span * 3));
+    const count = Math.min(Math.ceil(span * 9) + 2, Math.max(Math.ceil(span * 3) + 2, 1_500_000));
     reading.add(path);
     void mediaFrames(path, start, count)
-      .then((r) => (exact = { ...exact, [path]: { start, count: r.data.length / r.channels, channels: r.channels, data: r.data } }))
+      .then((r) => {
+        exact = { ...exact, [path]: { start, count: r.data.length / r.channels, channels: r.channels, data: r.data } };
+        if (exactFallback) exactTick += 1;
+      })
       .catch((e: unknown) => {
         // The peak drawing stays up; say why once per file.
         if (!failed.has(path)) console.warn(`Exact samples could not be read from ${path}:`, e);
@@ -348,6 +355,8 @@
   let contentCanvas = $state<HTMLCanvasElement | null>(null);
   let contentSig: unknown[] | null = null;
   let contentStart = 0;
+  let lastScroll = 0;
+  let lastDir = 1;
   let contentSpan = 0;
 
   /**
@@ -357,6 +366,7 @@
    */
   function drawContent(g: CanvasRenderingContext2D, W: number, h: number, bview: Viewport, previewAt: (pos: number) => number) {
     if (!doc) return;
+    exactFallback = false;
     g.fillStyle = css("--surface-0");
     g.fillRect(0, 0, W, h);
     const laneH = h / channels;
@@ -435,16 +445,27 @@
           const mid = top + laneH / 2;
           const half = laneH / 2 - 2;
           const hc = Math.min(ch, have.channels - 1);
-          const at = (f: number) => {
-            const rel = ((f - clip.source_in) * rate) / srcRate;
-            const v = (have.data[(f - have.start) * have.channels + hc] ?? 0) * pieceGain(clip, rel, len) * ampZoom * previewAt(clip.start + rel);
-            return [xOf(clip.start + rel, bview), mid - Math.max(-1, Math.min(1, v)) * half] as const;
+          const base = clip.start - (clip.source_in * rate) / srcRate;
+          const toRel = rate / srcRate;
+          // A piece with no envelope or fades has one constant gain, so the loop below needs no calls.
+          const plainGain = !clip.muted && pointsOf(clip, "volume").length === 0 && clip.fade_in.length === 0 && clip.fade_out.length === 0;
+          const constGain = plainGain ? 10 ** (clip.gain_db / 20) * ampZoom : 0;
+          const data = have.data;
+          const stride = have.channels;
+          const inv = 1 / bview.spp;
+          const sc = bview.scroll;
+          const xAt = (f: number) => (base + f * toRel - sc) * inv;
+          const yAt = (f: number) => {
+            const rel = (f - clip.source_in) * toRel;
+            const s = data[(f - have.start) * stride + hc] ?? 0;
+            const v = plainGain ? s * constGain * previewAt(clip.start + rel) : s * pieceGain(clip, rel, len) * ampZoom * previewAt(clip.start + rel);
+            return mid - (v > 1 ? 1 : v < -1 ? -1 : v) * half;
           };
+          const at = (f: number) => [xAt(f), yAt(f)] as const;
           g.beginPath();
           for (let f = fA; f < fB; f++) {
-            const [x, y] = at(f);
-            if (f === fA) g.moveTo(x, y);
-            else g.lineTo(x, y);
+            if (f === fA) g.moveTo(xAt(f), yAt(f));
+            else g.lineTo(xAt(f), yAt(f));
           }
           g.stroke();
           if (pxPerFrame >= 6) {
@@ -459,6 +480,7 @@
         continue;
         }
         // Not read yet (or could not be): the finest peaks below, until it is.
+        exactFallback = true;
       }
       const level = pickLevel(entry.levels, framesPerPx);
       if (!level) continue;
@@ -510,19 +532,24 @@
     // changes, or when the view runs out of it.
     const dpr = window.devicePixelRatio || 1;
     const spanSamples = w * view.spp;
-    const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc, clips, exact, previewK, previewA, previewB, ed.timeFormat, rate, dpr];
+    const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc, clips, exactTick, previewK, previewA, previewB, ed.timeFormat, rate, dpr];
     const same = contentSig !== null && contentSig.length === sig.length && sig.every((v, i) => v === contentSig?.[i]);
     const covered = same && view.scroll >= contentStart && view.scroll + spanSamples <= contentStart + contentSpan;
     if (!covered && contentCanvas) {
-      const marginSamples = 0.5 * spanSamples;
-      const bw = Math.max(1, Math.round(w * 2));
+      const dir = Math.sign(view.scroll - lastScroll);
+      const plan = contentPlan({ scroll: view.scroll, spp: view.spp, width: w, dir: dir || lastDir, dpr });
+      const bw = plan.width;
       const cg = prepareCanvas(contentCanvas, bw, h, true);
       if (cg) {
-        contentStart = view.scroll - marginSamples;
-        contentSpan = spanSamples * 2;
+        contentStart = plan.start;
+        contentSpan = bw * view.spp;
         drawContent(cg, bw, h, { ...view, scroll: contentStart }, previewAt);
         contentSig = sig;
       }
+    }
+    if (view.scroll !== lastScroll) {
+      lastDir = Math.sign(view.scroll - lastScroll) || lastDir;
+      lastScroll = view.scroll;
     }
     // Scrolling inside the picture moves its layer on the graphics card. Nothing is drawn again for it.
     if (contentCanvas && contentSig !== null) {
