@@ -493,7 +493,7 @@
    * The ops that put `paths` on a track (null makes a new track) one
    * after another from `at`. Null when none of the files can be read.
    */
-  async function placeOps(paths: string[], trackId: string | null, at: number): Promise<{ ops: Op[]; clips: { id: string }[]; target: string } | null> {
+  async function placeOps(paths: string[], trackId: string | null, at: number, many: "sequence" | "tracks" = settings.current.dropMany): Promise<{ ops: Op[]; clips: { id: string }[]; target: string } | null> {
     if (!session.current || paths.length === 0) return null;
     const imported = await mediaPool.importPaths(paths, sessionHistory);
     noteImported(imported.ids);
@@ -523,7 +523,7 @@
     };
     const start = Math.max(0, Math.round(at));
     const clips: { id: string }[] = [];
-    if (items.length > 1 && settings.current.dropMany === "tracks") {
+    if (items.length > 1 && many === "tracks") {
       // Side by side: the first on the track under the pointer, the rest on the
       // empty audio tracks below it, then on new tracks, all from the same time.
       const lengths = items.map((it) => Math.round((it!.info!.length * doc.sample_rate) / it!.info!.sampleRate));
@@ -600,9 +600,9 @@
     if (doc0.tracks.every((t) => t.clips.length === 0)) await actions.run("view.zoom-session");
   }
 
-  async function placeFiles(paths: string[], trackId: string | null, at: number) {
+  async function placeFiles(paths: string[], trackId: string | null, at: number, many?: "sequence" | "tracks") {
     if (!session.current || paths.length === 0) return;
-    const placed = await placeOps(paths, trackId, at);
+    const placed = await placeOps(paths, trackId, at, many);
     if (!placed) {
       showNotice("None of those files could be read.");
       return;
@@ -6114,7 +6114,20 @@
           const paths = mediaPool.selectedItems().filter((x) => x.status === "ready").map((x) => x.path);
           if (!paths.length) return;
           if (inWave()) editor.setMode("multitrack");
-          await placeFiles(paths, editor.current().selectedTrack, view()?.playhead ?? 0);
+          // Always one after another on one track, whatever the drop setting says.
+          await placeFiles(paths, editor.current().selectedTrack, view()?.playhead ?? 0, "sequence");
+        },
+        enabled: () => session.current !== null && mediaPool.selectedItems().some((x) => x.status === "ready"),
+        reason: () => (session.current ? "Select files in the Files panel first." : "Open or create a session first."),
+      }),
+      actions.register({
+        id: "files.insert-each-track",
+        run: async () => {
+          const paths = mediaPool.selectedItems().filter((x) => x.status === "ready").map((x) => x.path);
+          if (!paths.length) return;
+          if (inWave()) editor.setMode("multitrack");
+          // Side by side: the selected track and the empty ones below it, then new tracks, all from the playhead.
+          await placeFiles(paths, editor.current().selectedTrack, view()?.playhead ?? 0, "tracks");
         },
         enabled: () => session.current !== null && mediaPool.selectedItems().some((x) => x.status === "ready"),
         reason: () => (session.current ? "Select files in the Files panel first." : "Open or create a session first."),

@@ -7,3 +7,5 @@
 5. Apply a gain change or a fade to a stretch and play over it at the deep zoom: the line matches the edit.
 6. Record a short take with Follow on: the live take still draws and the view follows.
 7. Check that the Release page for this version has files for Windows, Linux, macOS (Apple silicon) and macOS (Intel).
+9. Select three files in the Files panel, right-click > Insert into Multitrack > One After Another on the Selected Track: they sit one after another on one track from the playhead. Undo, then choose Each on Its Own Track, From the Playhead: they start together, the first on the selected track and the rest on empty tracks below, then new ones. Change Settings > General (several files dropped) and repeat: the menu choices give the same results.
+
