@@ -2898,3 +2898,10 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 
 - The Follow Playhead rules and the waveform content-picture rules (`followEffect`, `maxScroll`, `smoothScroll`, `contentOffset`, `contentPlan`) have a Rust copy in `follow_rules.rs`, tested against `shared-fixtures/follow.json` on both sides. The fixture was made from the TypeScript functions, so the two agree by construction. The Rust test sits in `clip_gain_fixture.rs`. JavaScript's `Math.round` (halves go up) is copied exactly.
 - Project lead, 2026-12-05: every open fix must be in the next release; the other music separation model and its on/off toggle ship with it; both separators are to run natively in Rust. Issue replies and closing wait until the release is out. Not built yet: the second model and toggle, native port of both separators.
+
+## 2026-12-05: MDX-Net engine in pure Rust (second Music Remover engine, first part)
+
+- The separator has a second mode, `--arch mdx`. `onnx.rs` reads the parts of an ONNX file the model uses (operations, attributes, weights). `mdx.rs` runs the network (convolutions, batch normalisation, matrix products, transposed convolutions) on the burn backend the Demucs engine uses, with our own segmenting and Fourier transform (`rustfft`). No ONNX runtime, no Python.
+- Model: UVR-MDX-NET-Voc_FT from UVR's own release page; settings (n_fft 7680, hop 1024, 3072 bins, 256 frames, compensation 1.021) from UVR's model list, found by UVR's file hash.
+- Checked against a numpy and onnxruntime version of the same pipeline on an 8-second clip of MWIRE-Outro: the Rust voice matches to 127 dB signal-to-error (largest sample difference 7e-7). The processor-only build took 3.5 minutes for 8 seconds; the graphics-card build is the one users get.
+- Not done yet: the Remove Music window and Settings toggle between engines, resampling to 44.1 kHz before the helper (it refuses other rates), bundling the model file in the installer (about 67 MB), a listening check on the project lead's PC, and the hand test.

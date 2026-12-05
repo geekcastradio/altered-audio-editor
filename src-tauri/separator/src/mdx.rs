@@ -9,6 +9,9 @@
 //! pieces back together) are written here. UVR (MIT) trained the models, and the MDX-Net design is
 //! by Kuielab and Woosung Choi; see ATTRIBUTION.md.
 
+// The transforms and the packing index two tables by the same frame and bin numbers; plain loops read best.
+#![allow(clippy::needless_range_loop)]
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -87,10 +90,16 @@ pub struct Net<B: Backend> {
 }
 
 fn weight<'a>(g: &'a Graph, name: &str) -> Result<&'a crate::onnx::Tensor> {
-    g.weights.get(name).with_context(|| format!("The model file has no weight named {name}. Is it the right model?"))
+    g.weights.get(name).with_context(|| {
+        format!("The model file has no weight named {name}. Is it the right model?")
+    })
 }
 
-fn to_tensor<B: Backend, const D: usize>(t: &crate::onnx::Tensor, dims: [usize; D], device: &B::Device) -> Tensor<B, D> {
+fn to_tensor<B: Backend, const D: usize>(
+    t: &crate::onnx::Tensor,
+    dims: [usize; D],
+    device: &B::Device,
+) -> Tensor<B, D> {
     Tensor::from_data(TensorData::new(t.data.clone(), dims), device)
 }
 
@@ -109,8 +118,14 @@ impl<B: Backend> Net<B> {
             let p = match node.op.as_str() {
                 "Conv" | "ConvTranspose" => {
                     let w = weight(&graph, &node.inputs[1])?;
-                    let bias = weight(&graph, node.inputs.get(2).context("A convolution has no bias.")?)?;
-                    let [d0, d1, d2, d3] = <[usize; 4]>::try_from(w.dims.as_slice()).map_err(|_| anyhow::anyhow!("A convolution weight has the wrong shape."))?;
+                    let bias = weight(
+                        &graph,
+                        node.inputs.get(2).context("A convolution has no bias.")?,
+                    )?;
+                    let [d0, d1, d2, d3] =
+                        <[usize; 4]>::try_from(w.dims.as_slice()).map_err(|_| {
+                            anyhow::anyhow!("A convolution weight has the wrong shape.")
+                        })?;
                     let wt = to_tensor::<B, 4>(w, [d0, d1, d2, d3], device);
                     let bt = to_tensor::<B, 1>(bias, [bias.data.len()], device);
                     let stride = pair(node.ints.get("strides"), 1);
@@ -120,14 +135,24 @@ impl<B: Backend> Net<B> {
                         if node.ints.get("group").is_some_and(|g| g[0] != 1) {
                             bail!("This model uses grouped convolutions, which are not supported.");
                         }
-                        Prep::Conv { w: wt, b: bt, stride, pad }
+                        Prep::Conv {
+                            w: wt,
+                            b: bt,
+                            stride,
+                            pad,
+                        }
                     } else {
-                        Prep::ConvT { w: wt, b: bt, stride }
+                        Prep::ConvT {
+                            w: wt,
+                            b: bt,
+                            stride,
+                        }
                     }
                 }
                 "MatMul" => {
                     let w = weight(&graph, &node.inputs[1])?;
-                    let [k, n] = <[usize; 2]>::try_from(w.dims.as_slice()).map_err(|_| anyhow::anyhow!("A matrix weight has the wrong shape."))?;
+                    let [k, n] = <[usize; 2]>::try_from(w.dims.as_slice())
+                        .map_err(|_| anyhow::anyhow!("A matrix weight has the wrong shape."))?;
                     Prep::MatMul(to_tensor::<B, 4>(w, [1, 1, k, n], device))
                 }
                 "BatchNormalization" => {
@@ -137,8 +162,12 @@ impl<B: Backend> Net<B> {
                     let var = weight(&graph, &node.inputs[4])?;
                     let eps = node.floats.get("epsilon").copied().unwrap_or(1.0e-5);
                     let c = scale.data.len();
-                    let a: Vec<f32> = (0..c).map(|i| scale.data[i] / (var.data[i] + eps).sqrt()).collect();
-                    let b: Vec<f32> = (0..c).map(|i| shift.data[i] - mean.data[i] * a[i]).collect();
+                    let a: Vec<f32> = (0..c)
+                        .map(|i| scale.data[i] / (var.data[i] + eps).sqrt())
+                        .collect();
+                    let b: Vec<f32> = (0..c)
+                        .map(|i| shift.data[i] - mean.data[i] * a[i])
+                        .collect();
                     Prep::Affine(
                         Tensor::from_data(TensorData::new(a, [1, c, 1, 1]), device),
                         Tensor::from_data(TensorData::new(b, [1, c, 1, 1]), device),
@@ -167,15 +196,26 @@ impl<B: Backend> Net<B> {
         let mut values: HashMap<String, Tensor<B, 4>> = HashMap::new();
         values.insert("input".to_string(), input);
         let get = |values: &HashMap<String, Tensor<B, 4>>, name: &str| -> Result<Tensor<B, 4>> {
-            values.get(name).cloned().with_context(|| format!("The model's graph reads {name} before it is made."))
+            values
+                .get(name)
+                .cloned()
+                .with_context(|| format!("The model's graph reads {name} before it is made."))
         };
         for (i, (node, prep)) in self.nodes.iter().zip(&self.prep).enumerate() {
             let x = get(&values, &node.inputs[0])?;
             let y = match (node.op.as_str(), prep) {
-                ("Conv", Prep::Conv { w, b, stride, pad }) => conv2d(x, w.clone(), Some(b.clone()), ConvOptions::new(*stride, *pad, [1, 1], 1)),
-                ("ConvTranspose", Prep::ConvT { w, b, stride }) => {
-                    conv_transpose2d(x, w.clone(), Some(b.clone()), ConvTransposeOptions::new(*stride, [0, 0], [0, 0], [1, 1], 1))
-                }
+                ("Conv", Prep::Conv { w, b, stride, pad }) => conv2d(
+                    x,
+                    w.clone(),
+                    Some(b.clone()),
+                    ConvOptions::new(*stride, *pad, [1, 1], 1),
+                ),
+                ("ConvTranspose", Prep::ConvT { w, b, stride }) => conv_transpose2d(
+                    x,
+                    w.clone(),
+                    Some(b.clone()),
+                    ConvTransposeOptions::new(*stride, [0, 0], [0, 0], [1, 1], 1),
+                ),
                 ("MatMul", Prep::MatMul(w)) => x.matmul(w.clone()),
                 ("BatchNormalization", Prep::Affine(a, b)) => x * a.clone() + b.clone(),
                 ("Relu", _) => relu(x),
@@ -216,7 +256,9 @@ impl Spectra {
     pub fn new(s: Settings) -> Self {
         let mut planner = FftPlanner::<f32>::new();
         // A periodic Hann window, as the model was trained with.
-        let window = (0..s.n_fft).map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / s.n_fft as f32).cos()).collect();
+        let window = (0..s.n_fft)
+            .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / s.n_fft as f32).cos())
+            .collect();
         Spectra {
             s,
             window,
@@ -275,7 +317,12 @@ impl Spectra {
                 norm[start + i] += w * w;
             }
         }
-        out.iter().zip(&norm).skip(half).take(length).map(|(o, w)| if *w > 1.0e-11 { o / w } else { *o }).collect()
+        out.iter()
+            .zip(&norm)
+            .skip(half)
+            .take(length)
+            .map(|(o, w)| if *w > 1.0e-11 { o / w } else { *o })
+            .collect()
     }
 }
 
@@ -332,14 +379,21 @@ pub fn voice<B: Backend>(
             }
         }
         let input = Tensor::<B, 4>::from_data(TensorData::new(data, [1, 4, f, t]), device);
-        let result = net.forward(input)?.into_data().to_vec::<f32>().map_err(|e| anyhow::anyhow!("The result could not be read back: {e:?}"))?;
+        let result = net
+            .forward(input)?
+            .into_data()
+            .to_vec::<f32>()
+            .map_err(|e| anyhow::anyhow!("The result could not be read back: {e:?}"))?;
         let bins = s.n_fft / 2 + 1;
         let mut ol = vec![vec![Complex::new(0.0, 0.0); t]; bins];
         let mut or = ol.clone();
         for bin in 0..f {
             for fr in 0..t {
                 ol[bin][fr] = Complex::new(result[bin * t + fr], result[f * t + bin * t + fr]);
-                or[bin][fr] = Complex::new(result[2 * f * t + bin * t + fr], result[3 * f * t + bin * t + fr]);
+                or[bin][fr] = Complex::new(
+                    result[2 * f * t + bin * t + fr],
+                    result[3 * f * t + bin * t + fr],
+                );
             }
         }
         let wl = spectra.inverse(&ol, chunk);
@@ -383,12 +437,18 @@ mod tests {
             compensate: 1.0,
         };
         let spectra = Spectra::new(s);
-        let x: Vec<f32> = (0..s.chunk()).map(|i| ((i as f32) * 0.37).sin() + 0.25 * ((i as f32) * 1.9).cos()).collect();
+        let x: Vec<f32> = (0..s.chunk())
+            .map(|i| ((i as f32) * 0.37).sin() + 0.25 * ((i as f32) * 1.9).cos())
+            .collect();
         let spec = spectra.forward(&x);
         assert_eq!(spec.len(), 33);
         assert_eq!(spec[0].len(), s.dim_t);
         let back = spectra.inverse(&spec, x.len());
-        let worst = x.iter().zip(&back).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        let worst = x
+            .iter()
+            .zip(&back)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
         assert!(worst < 1.0e-4, "worst error {worst}");
     }
 }

@@ -148,7 +148,10 @@ mod tests {
 
     #[test]
     fn reads_the_engine_choice() {
-        let a = parse(&["--arch", "mdx", "--model", "m", "--input", "i", "--out", "o"]).unwrap();
+        let a = parse(&[
+            "--arch", "mdx", "--model", "m", "--input", "i", "--out", "o",
+        ])
+        .unwrap();
         assert_eq!(a.arch, Arch::Mdx);
         let d = parse(&["--model", "m", "--input", "i", "--out", "o"]).unwrap();
         assert_eq!(d.arch, Arch::Demucs);

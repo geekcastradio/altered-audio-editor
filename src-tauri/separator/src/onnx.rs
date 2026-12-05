@@ -51,7 +51,10 @@ impl<'a> Reader<'a> {
         let mut v = 0u64;
         let mut shift = 0;
         loop {
-            let b = *self.buf.get(self.pos).context("The model file ends too soon.")?;
+            let b = *self
+                .buf
+                .get(self.pos)
+                .context("The model file ends too soon.")?;
             self.pos += 1;
             v |= u64::from(b & 0x7f) << shift;
             if b & 0x80 == 0 {
@@ -164,7 +167,9 @@ fn read_attribute(buf: &[u8], node: &mut Node) -> Result<()> {
         let (n, v) = r.field()?;
         match (n, &v) {
             (1, _) => name = v.string(),
-            (2, Value::Bytes(b)) if b.len() == 4 => float = Some(f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+            (2, Value::Bytes(b)) if b.len() == 4 => {
+                float = Some(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            }
             (3, Value::Varint(i)) => ints.push(*i as i64),
             (8, Value::Varint(i)) => ints.push(*i as i64),
             (8, Value::Bytes(b)) => {
@@ -203,7 +208,10 @@ fn read_tensor(buf: &[u8]) -> Result<(String, Tensor)> {
                 }
             }
             (2, Value::Varint(t)) => data_type = *t,
-            (4, Value::Bytes(b)) => floats.extend(b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))),
+            (4, Value::Bytes(b)) => floats.extend(
+                b.chunks_exact(4)
+                    .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])),
+            ),
             (8, _) => name = v.string(),
             (9, Value::Bytes(b)) => raw = b,
             _ => {}
@@ -212,12 +220,20 @@ fn read_tensor(buf: &[u8]) -> Result<(String, Tensor)> {
     // Only 32-bit floats are used by this model. Other kinds (the shape lists, for example) are skipped
     // by returning an empty tensor that nothing reads.
     if data_type != 1 {
-        return Ok((name, Tensor { dims, data: Vec::new() }));
+        return Ok((
+            name,
+            Tensor {
+                dims,
+                data: Vec::new(),
+            },
+        ));
     }
     let data = if raw.is_empty() {
         floats
     } else {
-        raw.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
+        raw.chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect()
     };
     let want: usize = dims.iter().product();
     if data.len() != want {

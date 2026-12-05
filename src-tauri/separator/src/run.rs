@@ -189,21 +189,30 @@ pub fn separate_mdx(model: &Path, input: &Path, out: &Path) -> Result<Done> {
         bail!("This model needs the recording at 44.1 kHz.");
     }
     emit_status("Loading the model");
-    let bytes = std::fs::read(model).with_context(|| format!("Could not read the model file {}", model.display()))?;
-    let graph = crate::onnx::parse(&bytes).context("The model file could not be read. It must be an MDX-Net .onnx file.")?;
+    let bytes = std::fs::read(model)
+        .with_context(|| format!("Could not read the model file {}", model.display()))?;
+    let graph = crate::onnx::parse(&bytes)
+        .context("The model file could not be read. It must be an MDX-Net .onnx file.")?;
     drop(bytes);
     let device = device();
     let net = crate::mdx::Net::<B>::new(graph, &device)?;
 
     emit_status("Separating");
     let mut last = -1i64;
-    let (vl, vr) = crate::mdx::voice(&net, crate::mdx::VOC_FT, &audio.left, &audio.right, &device, |f| {
-        let pct = (f * 100.0).floor() as i64;
-        if pct != last {
-            last = pct;
-            emit_progress(f);
-        }
-    })
+    let (vl, vr) = crate::mdx::voice(
+        &net,
+        crate::mdx::VOC_FT,
+        &audio.left,
+        &audio.right,
+        &device,
+        |f| {
+            let pct = (f * 100.0).floor() as i64;
+            if pct != last {
+                last = pct;
+                emit_progress(f);
+            }
+        },
+    )
     .context("The separation failed")?;
     let mut ml = audio.left.clone();
     let mut mr = audio.right.clone();
