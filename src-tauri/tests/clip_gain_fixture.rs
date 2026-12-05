@@ -8,6 +8,7 @@
 use altered_audio_editor_lib::clip_gain::*;
 use altered_audio_editor_lib::clip_layers::{place_in_bands, row_at_y, LayerClip};
 use altered_audio_editor_lib::clip_overlap::{overlap_spans, OverlapClip};
+use altered_audio_editor_lib::follow_rules::*;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -212,5 +213,71 @@ fn layer_row_at_y_matches() {
             c["rows"].as_u64().unwrap() as usize,
         );
         assert_eq!(got as i64, c["want"].as_i64().unwrap(), "{}", c["y"]);
+    }
+}
+
+fn opt(v: &Value) -> Option<f64> {
+    v.as_f64()
+}
+
+#[test]
+fn follow_rules_match() {
+    let fx = named("follow.json");
+    for c in fx["followEffect"].as_array().unwrap() {
+        let change = ViewChange {
+            spp: opt(&c["change"]["spp"]),
+            scroll: opt(&c["change"]["scroll"]),
+            playhead: opt(&c["change"]["playhead"]),
+        };
+        let got = follow_effect(f(&c["now"]["spp"]), f(&c["now"]["scroll"]), change);
+        let want = match c["want"].as_str().unwrap() {
+            "release" => FollowEffect::Release,
+            "hold" => FollowEffect::Hold,
+            _ => FollowEffect::None,
+        };
+        assert_eq!(got, want, "{c}");
+    }
+    for c in fx["maxScroll"].as_array().unwrap() {
+        let got = max_scroll(
+            f(&c["total"]),
+            f(&c["width"]),
+            f(&c["spp"]),
+            opt(&c["liveEnd"]),
+            c["following"].as_bool().unwrap(),
+            opt(&c["lead"]),
+        );
+        assert!(close(got, f(&c["want"])), "{c}");
+    }
+    for c in fx["smoothScroll"].as_array().unwrap() {
+        let got = smooth_scroll(
+            f(&c["position"]),
+            f(&c["scroll"]),
+            f(&c["spp"]),
+            f(&c["width"]),
+            f(&c["max"]),
+        );
+        assert!(close(got, f(&c["want"])), "{c}");
+    }
+    for c in fx["contentOffset"].as_array().unwrap() {
+        let got = content_offset(
+            f(&c["scroll"]),
+            f(&c["contentStart"]),
+            f(&c["spp"]),
+            f(&c["dpr"]),
+        );
+        assert!(close(got, f(&c["want"])), "{c}");
+    }
+    for c in fx["contentPlan"].as_array().unwrap() {
+        let (s, w) = content_plan(
+            f(&c["scroll"]),
+            f(&c["spp"]),
+            f(&c["width"]),
+            f(&c["dir"]),
+            f(&c["dpr"]),
+        );
+        assert!(
+            close(s, f(&c["want"]["start"])) && close(w, f(&c["want"]["width"])),
+            "{c}"
+        );
     }
 }
