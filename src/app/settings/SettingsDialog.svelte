@@ -386,11 +386,12 @@
         {:else if page === "Session Media"}
           <p class="note">A session can keep every audio file it uses in its own folder, so the folder can be moved, backed up or handed to someone else whole. Your original files are never moved or changed.</p>
           <fieldset>
-            <legend>When importing audio into a saved session</legend>
-            <label><input type="radio" name="copy-media" value="always" bind:group={d.app.copyMedia} /> Copy it into the session folder</label>
-            <label><input type="radio" name="copy-media" value="ask" bind:group={d.app.copyMedia} /> Ask each time</label>
-            <label><input type="radio" name="copy-media" value="never" bind:group={d.app.copyMedia} /> Leave it where it is</label>
+            <legend>When I add audio files to a saved session</legend>
+            <label><input type="radio" name="copy-media" value="never" bind:group={d.app.copyMedia} /> Leave them where they are (the default)</label>
+            <label><input type="radio" name="copy-media" value="ask" bind:group={d.app.copyMedia} /> Ask me each time, so I can decide for each session</label>
+            <label><input type="radio" name="copy-media" value="always" bind:group={d.app.copyMedia} /> Copy them into the session folder</label>
           </fieldset>
+          <p class="note">"Ask me" shows a small window each time audio is added, with Copy and Leave Where They Are. The other two choices never ask.</p>
           <label class="row">Copies go into <input type="text" maxlength="60" bind:value={d.app.mediaFolder} /> in the session folder</label>
           <label class:dim={d.app.copyMedia === "never"}><input type="checkbox" bind:checked={d.app.collectOnSave} disabled={d.app.copyMedia === "never"} /> When saving, copy in audio still outside the session folder</label>
           <p class="note">This catches files imported before the session was first saved, and working files such as untitled mixdowns. Recordings already go into the session folder.</p>

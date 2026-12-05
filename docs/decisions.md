@@ -2913,3 +2913,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 - The helper now takes any sample rate for MDX-Net: it converts to 44.1 kHz with rubato (the same crates the editor uses) and converts the voice and music back, so the files keep the recording's rate. The round trip is within half a sample of the original, which is the rounding of the filter delay.
 - The Windows release job fetches UVR-MDX-NET-Voc_FT.onnx from UVR's public release, checks its SHA-256, and puts it in the installer and the portable zip. If the fetch fails the release still ships and the window asks for the file like Demucs does. Decided on the licence of the program that runs the model (project lead, 2026-12-04).
 - Not done: the Linux and macOS release jobs do not ship the separator at all yet, so Remove Music is Windows only in every release so far. Listening check on voice output is the project lead's.
+
+## 2026-12-05: Audio added to a session stays where it is by default
+
+- The "Copy into the session folder?" window no longer appears by default. Settings > Session Media now defaults to "Leave them where they are" (setting `copyMedia` is `never`). The other two choices are "Ask me each time, so I can decide for each session" and "Copy them into the session folder". Saved settings keep whatever the person chose before; only the default changed (project lead, 2026-12-05).
