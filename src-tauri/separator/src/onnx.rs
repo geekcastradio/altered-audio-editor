@@ -208,10 +208,9 @@ fn read_tensor(buf: &[u8]) -> Result<(String, Tensor)> {
                 }
             }
             (2, Value::Varint(t)) => data_type = *t,
-            (4, Value::Bytes(b)) => floats.extend(
-                b.chunks_exact(4)
-                    .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])),
-            ),
+            (4, Value::Bytes(b)) => {
+                floats.extend(b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)))
+            }
             (8, _) => name = v.string(),
             (9, Value::Bytes(b)) => raw = b,
             _ => {}
@@ -231,8 +230,10 @@ fn read_tensor(buf: &[u8]) -> Result<(String, Tensor)> {
     let data = if raw.is_empty() {
         floats
     } else {
-        raw.chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        raw.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
             .collect()
     };
     let want: usize = dims.iter().product();
