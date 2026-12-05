@@ -53,7 +53,9 @@ pub fn record_monitor(
 
 /// Stops recording and returns the takes.
 #[tauri::command]
-pub fn record_stop(recorder: State<'_, Recorder>) -> Result<Vec<Take>, String> {
+pub async fn record_stop(recorder: State<'_, Recorder>) -> Result<Vec<Take>, String> {
+    // Async, so it runs off the window's thread: finishing a long take waits for the files to be written,
+    // and a plain command here froze the whole window until it was done.
     recorder.stop()
 }
 
