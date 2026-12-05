@@ -831,8 +831,10 @@ mod preview_tests {
         let head = |o: usize| u32::from_le_bytes(bytes[o..o + 4].try_into().unwrap());
         assert_eq!((head(0), head(4)), (1, 4));
         let v: Vec<f32> = bytes[8..]
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
             .collect();
         assert_eq!(v.len(), 8);
         assert!((v[0] + 1.0).abs() < 1e-6 && v[1] <= 0.0, "{v:?}");
@@ -844,8 +846,10 @@ mod preview_tests {
         let audio = [0.5f32, -0.25, 0.5, -0.25];
         let bytes = preview_bytes(&audio, 2, 1);
         let v: Vec<f32> = bytes[8..]
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
             .collect();
         assert_eq!(v, vec![0.0, 0.5, -0.25, 0.0]);
     }

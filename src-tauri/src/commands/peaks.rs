@@ -170,8 +170,10 @@ mod tests {
         let step = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
         assert_eq!((channels, step), (2, 256));
         let values: Vec<f32> = bytes[8..]
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
             .collect();
         // 1,000 frames: three full steps and a short one, two channels each.
         assert_eq!(values.len(), 8);
