@@ -129,6 +129,11 @@
   const view = $derived<Viewport>({ spp: doc?.view.samples_per_pixel ?? 1024, scroll: doc?.view.scroll ?? 0 });
   const playhead = $derived(tp?.playing ? tp.position : (doc?.view.playhead ?? 0));
   const selection = $derived(doc?.view.selection ?? null);
+  /** Where the playhead is, in pixels from the left of the lanes, or null when out of view. Moved with a transform, not redrawn. */
+  const phX = $derived.by(() => {
+    const x = Math.round(xOf(playhead, view));
+    return x >= 0 && x <= width ? x : null;
+  });
   const channels = $derived(Math.max(1, Math.min(64, doc?.media[0]?.channels ?? 1)));
   /** Left over right, two Spectrum views, for a stereo file. */
   const stacked = $derived($spectrumView.stacked && canStack(channels));
@@ -645,11 +650,7 @@
       g.fillRect(mx, 0, 2, RULER_H);
       g.fillText(m.name, mx + 4, 11);
     }
-    const px = xOf(playhead, view);
-    if (px >= 0 && px <= w) {
-      g.fillStyle = css("--playhead");
-      g.fillRect(Math.round(px), 0, 1, h);
-    }
+    // The playhead is a moving element (see phX), so playback does not redraw this picture.
 
     // Level scale on the right.
     g.fillStyle = css("--surface-2");
@@ -708,16 +709,6 @@
         g.fillStyle = selectionFill(0.16);
         g.fillRect(a, 0, b - a, RULER_H);
       }
-    }
-    const px = xOf(playhead, view);
-    if (px >= 0 && px <= w) {
-      g.fillStyle = css("--playhead");
-      const cx = Math.round(px) + 0.5;
-      g.beginPath();
-      g.moveTo(cx - 5, RULER_H - 7);
-      g.lineTo(cx + 5, RULER_H - 7);
-      g.lineTo(cx, RULER_H);
-      g.fill();
     }
     g.fillStyle = css("--text-faint");
     g.fillText("dB", w + 8, 6);
@@ -1039,18 +1030,22 @@
 
   {#if doc && file}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <canvas
-      class="ruler"
-      bind:this={ruler}
-      onpointerdown={onRulerPointer}
-      onwheel={onWheel}
-      oncontextmenu={onRulerMenu}
-    ></canvas>
+    <div class="ruler-box">
+      <canvas
+        class="ruler"
+        bind:this={ruler}
+        onpointerdown={onRulerPointer}
+        onwheel={onWheel}
+        oncontextmenu={onRulerMenu}
+      ></canvas>
+      {#if phX !== null}<div class="ph-mark" style:transform="translate3d({phX}px, 0, 0)"></div>{/if}
+    </div>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="area" bind:this={area} bind:clientHeight={height} onwheel={onWheel} oncontextmenu={onMenu}>
       <div class="measure" bind:clientWidth={width} style:right="{SCALE_W}px"></div>
       <div class="content-clip" style:width="{width}px" style:height="{height}px"><canvas class="content-layer" bind:this={contentCanvas}></canvas></div>
       <canvas class="overlay" bind:this={canvas} onpointerdown={onPointer} onpointermove={onHover} ondblclick={selectVisible}></canvas>
+      {#if phX !== null}<div class="ph-line" style:transform="translate3d({phX}px, 0, 0)"></div>{/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       {#if ed.showHud}
         <div class="hud" class:active={levelDrag} onpointerdown={onLevelPointer} title="Drag right or up to turn the selection (or the whole file) up, left or down to turn it down. Release to apply. Shift for fine steps.">
@@ -1221,6 +1216,35 @@
   .tool:hover {
     border-color: var(--border-strong);
     color: var(--text);
+  }
+
+  .ruler-box {
+    position: relative;
+    min-width: 0;
+  }
+
+  /* The playhead: a 1 px line over the lanes and a marker on the ruler, slid with a transform while playing. */
+  .ph-line {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 100%;
+    background: var(--playhead);
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  .ph-mark {
+    position: absolute;
+    left: -5px;
+    top: 15px;
+    width: 11px;
+    height: 7px;
+    background: var(--playhead);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    pointer-events: none;
+    will-change: transform;
   }
 
   .ruler {
