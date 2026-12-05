@@ -66,3 +66,18 @@ export function contentOffset(scroll: number, contentStart: number, spp: number,
   if (!(spp > 0) || !(dpr > 0)) return 0;
   return Math.round(((scroll - contentStart) / spp) * dpr) / dpr;
 }
+
+/**
+ * The stretch of the file the content picture covers: three views wide (never past what a canvas can hold),
+ * placed so most of the extra room lies the way the view is moving. The picture is drawn again only when the
+ * view leaves it, so a wider picture placed ahead means far fewer redraws while following.
+ * `start` is in samples, `width` in CSS pixels.
+ */
+export function contentPlan(opts: { scroll: number; spp: number; width: number; dir: number; dpr: number }): { start: number; width: number } {
+  const { scroll, spp, width, dir, dpr } = opts;
+  const cap = Math.max(width, Math.floor(8192 / Math.max(1, dpr)));
+  const bw = Math.max(1, Math.min(Math.round(width * 3), cap));
+  const room = (bw - width) * spp;
+  const behind = dir > 0 ? 0.25 : dir < 0 ? 0.75 : 0.5;
+  return { start: scroll - room * behind, width: bw };
+}

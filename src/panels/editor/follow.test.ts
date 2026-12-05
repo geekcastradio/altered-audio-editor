@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { contentOffset, followEffect, maxScroll, smoothScroll } from "./follow";
+import { contentOffset, contentPlan, followEffect, maxScroll, smoothScroll } from "./follow";
 
 const now = { spp: 512, scroll: 10_000 };
 
@@ -93,5 +93,25 @@ describe("contentOffset", () => {
   it("is zero for a bad zoom or density", () => {
     expect(contentOffset(5, 0, 0, 1)).toBe(0);
     expect(contentOffset(5, 0, 1, 0)).toBe(0);
+  });
+});
+
+describe("contentPlan", () => {
+  it("is three views wide and keeps the view inside it", () => {
+    const p = contentPlan({ scroll: 100_000, spp: 10, width: 1000, dir: 0, dpr: 1 });
+    expect(p.width).toBe(3000);
+    expect(p.start).toBeLessThan(100_000);
+    expect(p.start + p.width * 10).toBeGreaterThan(100_000 + 1000 * 10);
+  });
+  it("puts most of the room ahead when moving forward and behind when moving back", () => {
+    const fwd = contentPlan({ scroll: 100_000, spp: 10, width: 1000, dir: 1, dpr: 1 });
+    const back = contentPlan({ scroll: 100_000, spp: 10, width: 1000, dir: -1, dpr: 1 });
+    expect(100_000 - fwd.start).toBe(0.25 * 2000 * 10);
+    expect(100_000 - back.start).toBe(0.75 * 2000 * 10);
+  });
+  it("stays within what a canvas can hold", () => {
+    const p = contentPlan({ scroll: 0, spp: 1, width: 4000, dir: 1, dpr: 2 });
+    expect(p.width * 2).toBeLessThanOrEqual(8192);
+    expect(p.width).toBeGreaterThanOrEqual(4000);
   });
 });
