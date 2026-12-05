@@ -318,6 +318,25 @@
       .finally(() => reading.delete(path));
   }
 
+  /**
+   * The opening stretch of a file is read as soon as the file is open, so zooming right in and scrubbing the
+   * first seconds never waits on a read. Later stretches are read as the view reaches them (needFrames).
+   */
+  const HEAD_FRAMES = 1_000_000;
+  $effect(() => {
+    const m = doc?.media[0];
+    if (!m || exact[m.path] || reading.has(m.path) || failed.has(m.path)) return;
+    const count = Math.min(HEAD_FRAMES, m.length);
+    if (count <= 0) return;
+    reading.add(m.path);
+    void mediaFrames(m.path, 0, count)
+      .then((r) => {
+        if (!exact[m.path]) exact = { ...exact, [m.path]: { start: 0, count: r.data.length / r.channels, channels: r.channels, data: r.data } };
+      })
+      .catch(() => failed.add(m.path))
+      .finally(() => reading.delete(m.path));
+  });
+
   function css(name: string): string {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }

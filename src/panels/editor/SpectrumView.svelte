@@ -15,7 +15,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { prepareCanvas, presentCanvas } from "./canvas-size";
-  import { OVERVIEW_BUDGET, OVERVIEW_ROWS, buildOrder, chunksFor, covers, overviews, planOverview, startSweeping, type Chunk, type Overview } from "./spectrum-overview";
+  import { OVERVIEW_BUDGET, OVERVIEW_ROWS, HEAD_SECONDS, buildOrder, chunksFor, covers, overviews, planOverview, startSweeping, type Chunk, type Overview } from "./spectrum-overview";
   import { wavePitch, waveSpectrogram } from "../../app/core";
   import type { SpectralTool } from "../../stores/editor";
   import type { SessionDoc } from "../../stores/session";
@@ -152,11 +152,15 @@
     try {
       for (;;) {
         if (ovWanted !== ov.key) break;
-        const order = buildOrder(ov, (range.start + range.end) / 2);
+        const headSamples = HEAD_SECONDS * rate;
+        const order = buildOrder(ov, (range.start + range.end) / 2, headSamples);
         const i = order[0];
         if (i === undefined) break;
-        // Give the view the processor while it scrolls or fetches its own strip.
-        while (ovWanted === ov.key && (inflight || performance.now() - lastMove < 250)) await sleep(80);
+        // Give the view the processor while it scrolls or fetches its own strip. The opening stretch does not
+        // wait: it is made ready first so scrubbing the start of a file never has to draw anything.
+        const inHead = i * ov.plan.chunkSamples < headSamples;
+        // (It still waits for the view's own fetch to finish, so the two never compete for the processor.)
+        while (ovWanted === ov.key && (inflight || (!inHead && performance.now() - lastMove < 250))) await sleep(80);
         if (ovWanted !== ov.key) break;
         const start = i * ov.plan.chunkSamples;
         const end = Math.min(ov.total, start + ov.plan.chunkSamples);

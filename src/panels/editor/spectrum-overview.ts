@@ -71,14 +71,24 @@ export function chunksFor(plan: Plan, total: number, start: number, end: number)
   return out;
 }
 
-/** The chunks still to build, nearest the view's centre first, so what is on screen fills in first. */
-export function buildOrder(ov: Pick<Overview, "chunks" | "plan">, centre: number): number[] {
+/** The opening stretch of a file that is made ready first and without waiting for the view to be still. */
+export const HEAD_SECONDS = 90;
+
+/**
+ * The chunks still to build. The opening stretch (`headSamples` from the start) comes first, in order, so the
+ * start of a file is drawn before anyone scrubs it; the rest follow nearest the view's centre first, so what
+ * is on screen fills in first.
+ */
+export function buildOrder(ov: Pick<Overview, "chunks" | "plan">, centre: number, headSamples = 0): number[] {
   const todo: number[] = [];
   ov.chunks.forEach((c, i) => {
     if (!c) todo.push(i);
   });
+  const isHead = (i: number) => i * ov.plan.chunkSamples < headSamples;
+  const head = todo.filter(isHead);
   const mid = (i: number) => (i + 0.5) * ov.plan.chunkSamples;
-  return todo.sort((x, y) => Math.abs(mid(x) - centre) - Math.abs(mid(y) - centre));
+  const rest = todo.filter((i) => !isHead(i)).sort((x, y) => Math.abs(mid(x) - centre) - Math.abs(mid(y) - centre));
+  return [...head, ...rest];
 }
 
 /** True when the overview has every chunk that `start..end` touches. */

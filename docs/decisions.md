@@ -2887,6 +2887,13 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 - Not built, with reasons: punch with R during a take (R is the Razor tool here and new shortcuts need the project lead's approval; the idea, arming a track mid-take so it joins the running take, needs engine work and a microphone to test); dragging a spectral selection to move it (visual work to check by eye); more separation models (Duet, Karaoke, Dereverb, Aspiration, Crowd, Guitar): they follow the Remove Music pattern of a user-picked model file, so they wait for the listening test and the model licence check; first tour page theme picker (no tour); metronome row zoom and scroll sync; fixes for a clip dragged during playback and per-frame panel redraws not checked yet.
 
 
+## 2026-12-05: First minute of a file is ready before you scrub it
+
+- Project lead, 2026-12-05: the waveform and Spectrum should be drawn instantly for the first so many seconds after a file loads, so scrubbing there never waits or draws. There is no timing reference for the lag, so this is built as a guarantee, not a measured fix.
+- Spectrum: the overview builds the opening 90 seconds (`HEAD_SECONDS`) first, in order, and those chunks no longer wait for the view to be still. The rest follows nearest the view as before (`buildOrder` takes the head length). Files under about 93 minutes already get the finest overview column width, so the head being ready means no strip fetch there.
+- Waveform editor: the first 1,000,000 frames of the file are read as soon as it opens, so zooming to samples and scrubbing the start needs no read.
+- Same day: both separators are to be pure Rust; MDX-Net is to be built in, and the licence checked is the one of the program that runs the model, not the weights (per the 2026-12-04 rule). Not built yet: needs a real MDX-Net file to test against. Translations (Slovak, from a community member) are welcome as a feature with their own settings section; not started, watch the issues.
+
 ## 2026-12-05: Rust port batch 55 (Follow and waveform content picture rules)
 
 - The Follow Playhead rules and the waveform content-picture rules (`followEffect`, `maxScroll`, `smoothScroll`, `contentOffset`, `contentPlan`) have a Rust copy in `follow_rules.rs`, tested against `shared-fixtures/follow.json` on both sides. The fixture was made from the TypeScript functions, so the two agree by construction. The Rust test sits in `clip_gain_fixture.rs`. JavaScript's `Math.round` (halves go up) is copied exactly.
