@@ -8,4 +8,5 @@
 6. Record a short take with Follow on: the live take still draws and the view follows.
 7. Check that the Release page for this version has files for Windows, Linux, macOS (Apple silicon) and macOS (Intel).
 8. Record a take of a few minutes (more than one armed track if you can), then press Stop: the window keeps responding (menus open, the timeline scrolls) while the take is finished, and the take lands on its track as before.
+9. Select three files in the Files panel, right-click > Insert into Multitrack > One After Another on the Selected Track: they sit one after another on one track from the playhead. Undo, then choose Each on Its Own Track, From the Playhead: they start together, the first on the selected track and the rest on empty tracks below, then new ones. Change Settings > General (several files dropped) and repeat: the menu choices give the same results.
 
