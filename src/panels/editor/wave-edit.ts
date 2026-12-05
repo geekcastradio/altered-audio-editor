@@ -12,6 +12,7 @@
 import { clipLength, sessionEnd, type ClipChange, type ClipDoc, type EnvelopePointDoc, type MarkerChange, type MediaRefDoc, type Op, type SessionDoc } from "../../stores/session";
 import { clipEnd, isolate, mediaOf, pieceOf, rippleDeleteRange, withCrossfades } from "./clip-edit";
 import { DB_MIN, levelAt, pointsOf } from "./envelope";
+import { mixOf } from "../properties/channel-mix";
 
 const trackIds = (doc: SessionDoc) => doc.tracks.map((t) => t.id);
 
@@ -124,6 +125,24 @@ export function silenceRange(doc: SessionDoc, a: number, b: number, newId: () =>
 export function amplifyRange(doc: SessionDoc, a: number, b: number, db: number, newId: () => string): Op | null {
   if (db === 0) return null;
   return onPieces(doc, a, b, newId, (c) => ({ id: c.id, gain_db: Math.max(-96, Math.min(24, c.gain_db + db)) }));
+}
+
+/**
+ * Raises or lowers the left and right side of a two-channel file by their own amounts. A send
+ * can only go down to silence or up to its full amount, so the larger gain goes on the clip and
+ * the other side is turned down from it. Files with another number of channels are left alone.
+ */
+export function sideGainRange(doc: SessionDoc, a: number, b: number, left: number, right: number, newId: () => string): Op | null {
+  if (left === 0 && right === 0) return null;
+  const media = mediaOf(doc);
+  const top = Math.max(left, right);
+  return onPieces(doc, a, b, newId, (c) => {
+    if ((media.get(c.media_id)?.channels ?? 0) !== 2) return null;
+    const mix = mixOf(c.channel_mix, 2);
+    const keep = (g: number) => 10 ** ((g - top) / 20);
+    const sends = [keep(left), keep(right)].map((k, i) => ({ left: mix.sends[i]!.left * k, right: mix.sends[i]!.right * k }));
+    return { id: c.id, gain_db: Math.max(-96, Math.min(24, c.gain_db + top)), channel_mix: { sends } };
+  });
 }
 
 /**

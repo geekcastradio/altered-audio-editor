@@ -222,7 +222,7 @@
     templateDelete,
     sessionDefaultFolder, sessionNextName,
     type TemplateEntry,
-    wavePeak,
+    waveLevels,
     exportCancel,
     exportPickFolder,
     waveSaveSelection,
@@ -358,6 +358,8 @@
   import ToolStrip from "./ToolStrip.svelte";
   import { effectiveTheme, notifyThemeChanged, systemIsLight, THEME_CHOICES, watchSystemTheme } from "./theme";
   import NewAudioFileDialog, { type NewAudioSettings } from "./NewAudioFileDialog.svelte";
+  import NormalizeDialog, { type NormalizeChoice } from "./NormalizeDialog.svelte";
+  import { kindInfo, normalizeLabel, planNormalize, type ChannelLevels, type NormalizeKind } from "../panels/editor/normalize";
   import NewSessionDialog, { type NewSessionSettings } from "./NewSessionDialog.svelte";
   import { offerSaveAll } from "./close-prompt";
   import { closeWaveFile, discardParked, forgetParked, parkedFiles, waveParkedChanged, newEmptyWaveFile, parkedUnsaved, newWaveFromClips, newWaveFromMix, openWaveFile, saveWaveFile, savesInPlace, spectralAudition, spectralChannel, spectralSelection, wave, waveFile, waveHistory, waveTransport, waveZoom } from "../stores/wave";
@@ -369,7 +371,7 @@
   import { waveRows, type WaveRow } from "../panels/files/wave-rows";
   import { rasterize, shapesBounds } from "../panels/editor/spectrum";
   import { inputLevels, liveTakes, LiveWave, meterInputAll, recordControl, recording } from "../stores/record";
-  import { stretchRange, amplifyRange, clampRange, copyRange, crossfadeSeams, cropTo, deleteRange, fadeRange, insertFile, mixPasteAt, pasteAt, replaceRange, silenceRange, type WaveBoard } from "../panels/editor/wave-edit";
+  import { stretchRange, amplifyRange, sideGainRange, clampRange, copyRange, crossfadeSeams, cropTo, deleteRange, fadeRange, insertFile, mixPasteAt, pasteAt, replaceRange, silenceRange, type WaveBoard } from "../panels/editor/wave-edit";
 
   let info = $state<AppInfo | null>(null);
   let coreError = $state<string | null>(null);
@@ -4902,27 +4904,41 @@
   }
   recordControl.toggle = () => void toggleRecord();
 
+  /** Effects > Normalize: the levels of the selection, then the chosen target. */
+  let normalizeAsk = $state<{ levels: ChannelLevels; stereo: boolean; range: [number, number]; initial: NormalizeChoice } | null>(null);
+  const KEY_NORMALIZE = "normalize.defaults";
+
   async function waveNormalize() {
     const r = waveAll();
     if (!r) return;
-    const v = await promptText("Normalize", "Peak level in dB (for example -1.0)", "-1.0");
-    if (v === null) return;
-    const target = Number(v);
-    if (!Number.isFinite(target) || target > 0) {
-      showNotice("Enter a level of 0 dB or below, for example -1.0.");
+    try {
+      const levels = await waveLevels(r);
+      const stereo = (wave.current?.media[0]?.channels ?? 0) === 2;
+      const last = lastUsed(KEY_NORMALIZE, { kind: "peak" as NormalizeKind, target: -1, perChannel: false });
+      const kind = last.kind === "rms" || last.kind === "lufs" ? last.kind : "peak";
+      normalizeAsk = { levels, stereo, range: r, initial: { kind, target: Number.isFinite(last.target) ? last.target : kindInfo(kind).initial, perChannel: last.perChannel === true } };
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  async function runNormalize(ask: NonNullable<typeof normalizeAsk>, c: NormalizeChoice) {
+    prefs.set(KEY_NORMALIZE, c);
+    const planned = planNormalize(ask.levels, c.kind, c.target, c.perChannel && ask.stereo);
+    if (!planned.ok) {
+      showNotice(planned.reason);
       return;
     }
-    const peak = await wavePeak(r);
-    if (peak <= 0) {
-      showNotice("The selection is silent, so there is nothing to normalize.");
+    const doc = wave.current;
+    if (!doc) return;
+    const [a, b] = ask.range;
+    const { gains, perChannel } = planned.plan;
+    const op = perChannel ? sideGainRange(doc, a, b, gains[0], gains[1], uuid) : amplifyRange(doc, a, b, gains[0], uuid);
+    if (!op) {
+      showNotice("Nothing to change.");
       return;
     }
-    const db = Math.round((target - 20 * Math.log10(peak)) * 100) / 100;
-    if (Math.abs(db) < 0.01) {
-      showNotice(`Already peaks at ${target.toFixed(1)} dB.`);
-      return;
-    }
-    await waveEdit(`Normalize to ${target.toFixed(1)} dB`, amplifyRange(wave.current!, r[0], r[1], db, uuid), r);
+    await waveEdit(normalizeLabel(c.kind, c.target, perChannel), op, ask.range);
   }
 
   // File > New Audio File.
@@ -8459,6 +8475,19 @@
     onDone={(v) => {
       newSessionReq = null;
       if (v) void makeNewSession(v);
+    }}
+  />
+{/if}
+
+{#if normalizeAsk}
+  <NormalizeDialog
+    levels={normalizeAsk.levels}
+    stereo={normalizeAsk.stereo}
+    initial={normalizeAsk.initial}
+    onDone={(c) => {
+      const ask = normalizeAsk;
+      normalizeAsk = null;
+      if (c && ask) void runNormalize(ask, c);
     }}
   />
 {/if}

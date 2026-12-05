@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { sessionEnd, type ClipDoc, type Op, type SessionDoc } from "../../stores/session";
 import { previewTracks } from "./clip-edit";
 import { pointsOf } from "./envelope";
-import { amplifyRange, clampRange, copyRange, crossfadeSeams, cropTo, deleteRange, fadeDb, fadeRange, insertFile, mixPasteAt, pasteAt, replaceRange, silenceRange, stretchRange } from "./wave-edit";
+import { amplifyRange, clampRange, copyRange, crossfadeSeams, cropTo, deleteRange, fadeDb, fadeRange, insertFile, mixPasteAt, pasteAt, replaceRange, sideGainRange, silenceRange, stretchRange } from "./wave-edit";
 
 const fade = () => ({ length: 0, shape: "linear" as const, curve: 0 });
 
@@ -131,6 +131,29 @@ describe("Waveform editor edits", () => {
     ]);
     const muted = doc.tracks[0]!.clips.filter((c) => c.muted).map((c) => c.start);
     expect(muted).toEqual([4_000]);
+  });
+
+  it("raises each side of a stereo file by its own amount", () => {
+    const stereo = file();
+    stereo.media[0]!.channels = 2;
+    const doc = apply(stereo, sideGainRange(stereo, 0, 10_000, 0, 6, id));
+    const c = doc.tracks[0]!.clips[0]!;
+    // The larger gain goes on the clip; the left side is turned down from it.
+    expect(c.gain_db).toBe(6);
+    expect(c.channel_mix!.sends[0]!.left).toBeCloseTo(0.501, 3);
+    expect(c.channel_mix!.sends[0]!.right).toBeCloseTo(0, 6);
+    expect(c.channel_mix!.sends[1]!.right).toBeCloseTo(1, 6);
+  });
+
+  it("builds on a clip's own Source Channels and leaves mono files alone", () => {
+    const stereo = file();
+    stereo.media[0]!.channels = 2;
+    stereo.tracks[0]!.clips[0]!.channel_mix = { sends: [{ left: 0.5, right: 0.5 }, { left: 0, right: 0 }] };
+    const doc = apply(stereo, sideGainRange(stereo, 0, 10_000, -6, -6, id));
+    expect(doc.tracks[0]!.clips[0]!.gain_db).toBe(-6);
+    expect(doc.tracks[0]!.clips[0]!.channel_mix!.sends[0]!.left).toBeCloseTo(0.5, 6);
+    expect(sideGainRange(file(), 0, 10_000, 3, 6, id)).toBeNull();
+    expect(sideGainRange(stereo, 0, 10_000, 0, 0, id)).toBeNull();
   });
 
   it("Amplify adds gain to the range only", () => {

@@ -7,6 +7,7 @@
  * never `invoke` directly, so the command surface stays in one place.
  */
 
+import type { ChannelLevels } from "../panels/editor/normalize";
 import { listen } from "@tauri-apps/api/event";
 import type { OutputFormat } from "./output-format";
 import { invoke } from "@tauri-apps/api/core";
@@ -412,6 +413,11 @@ export function waveSaveSelection(path: string, start: number, end: number, form
 /** Highest absolute sample of the edited file in `range` (whole file when null). */
 export function wavePeak(range: [number, number] | null): Promise<number> {
   return invoke<number>("wave_peak", { range });
+}
+
+/** Peak, average level and loudness of each side of the edited file in `range` (whole file when null). */
+export function waveLevels(range: [number, number] | null): Promise<ChannelLevels> {
+  return invoke<ChannelLevels>("wave_levels", { range });
 }
 
 export function sessionGet<T>(): Promise<T> {
