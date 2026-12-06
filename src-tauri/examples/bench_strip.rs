@@ -64,10 +64,16 @@ fn main() {
         };
         let t0 = Instant::now();
         let mut got = 0usize;
-        render_mix(&s, &req, &AtomicBool::new(false), |_, _| {}, |block| {
-            got += block.len();
-            Ok(())
-        })
+        render_mix(
+            &s,
+            &req,
+            &AtomicBool::new(false),
+            |_, _| {},
+            |block| {
+                got += block.len();
+                Ok(())
+            },
+        )
         .expect("render");
         println!(
             "at {:>5.0} s: {:>7.1} ms ({} frames)",
