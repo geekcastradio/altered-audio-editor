@@ -51,26 +51,67 @@ impl Engine {
     }
 }
 
-/// The folder the installer puts built-in models in, next to the editor's own file.
-pub fn bundled_models_dir() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    Some(exe.parent()?.join("models"))
+/// The folders the installer may have put bundled files in. Windows puts them next to the editor's own
+/// file. A macOS app keeps them in `Contents/Resources`, beside `Contents/MacOS`. A Linux package keeps
+/// them in `lib/<app name>`, beside `bin`.
+fn app_dirs_for(exe: &Path) -> Vec<PathBuf> {
+    let Some(dir) = exe.parent() else {
+        return Vec::new();
+    };
+    let mut dirs = vec![dir.to_path_buf()];
+    if let Some(up) = dir.parent() {
+        dirs.push(up.join("Resources"));
+        let lib = up.join("lib");
+        dirs.push(lib.join("Altered Audio Editor"));
+        // A package that names its folder another way: any folder under lib that holds our files.
+        if let Ok(entries) = std::fs::read_dir(&lib) {
+            for e in entries.flatten().take(200) {
+                let p = e.path();
+                if p.is_dir()
+                    && (p.join("models").is_dir() || p.join(separator_file_name()).is_file())
+                {
+                    dirs.push(p);
+                }
+            }
+        }
+    }
+    dirs
+}
+
+fn app_dirs() -> Vec<PathBuf> {
+    std::env::current_exe()
+        .map(|e| app_dirs_for(&e))
+        .unwrap_or_default()
+}
+
+fn separator_file_name() -> &'static str {
+    if cfg!(windows) {
+        "altered-separator.exe"
+    } else {
+        "altered-separator"
+    }
+}
+
+/// The built-in copy of the model for `engine`, in a `models` folder in one of the app's folders.
+fn bundled_model(engine: Engine) -> Option<PathBuf> {
+    app_dirs()
+        .into_iter()
+        .map(|d| d.join("models").join(engine.file_name()))
+        .find(|p| p.is_file())
 }
 
 /// Where the model for `engine` is: the built-in copy first, then the one in `models_dir`.
 /// None when neither is there.
 pub fn model_path(engine: Engine, models_dir: &Path) -> Option<PathBuf> {
-    let name = engine.file_name();
-    bundled_models_dir()
-        .map(|d| d.join(name))
-        .into_iter()
-        .chain(std::iter::once(models_dir.join(name)))
-        .find(|p| p.is_file())
+    bundled_model(engine).or_else(|| {
+        let p = models_dir.join(engine.file_name());
+        p.is_file().then_some(p)
+    })
 }
 
 /// True when the model for `engine` ships inside the installer.
 pub fn model_is_bundled(engine: Engine) -> bool {
-    bundled_models_dir().is_some_and(|d| d.join(engine.file_name()).is_file())
+    bundled_model(engine).is_some()
 }
 
 /// A real model file is tens of megabytes; this keeps out files that are plainly something else.
@@ -78,16 +119,12 @@ const MIN_MODEL_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_MODEL_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_HEADER_BYTES: u64 = 16 * 1024 * 1024;
 
-/// The separator program, next to the editor's own file. None when this build has none.
+/// The separator program, in one of the app's folders. None when this build has none.
 pub fn separator_path() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let name = if cfg!(windows) {
-        "altered-separator.exe"
-    } else {
-        "altered-separator"
-    };
-    let path = exe.parent()?.join(name);
-    path.is_file().then_some(path)
+    app_dirs()
+        .into_iter()
+        .map(|d| d.join(separator_file_name()))
+        .find(|p| p.is_file())
 }
 
 /// Checks that `path` looks like a model file of the kind the separator reads: a safetensors file
@@ -189,6 +226,18 @@ pub fn parse_line(line: &str) -> Option<Line> {
 
 #[cfg(test)]
 mod tests {
+    use super::app_dirs_for;
+    use std::path::Path;
+
+    #[test]
+    fn bundled_files_are_looked_for_where_each_system_keeps_them() {
+        let dirs = app_dirs_for(Path::new("/opt/app/Contents/MacOS/altered"));
+        assert!(dirs.contains(&Path::new("/opt/app/Contents/MacOS").to_path_buf()));
+        assert!(dirs.contains(&Path::new("/opt/app/Contents/Resources").to_path_buf()));
+        let dirs = app_dirs_for(Path::new("/usr/bin/altered"));
+        assert!(dirs.contains(&Path::new("/usr/lib/Altered Audio Editor").to_path_buf()));
+    }
+
     use super::*;
     use std::io::Write;
 
