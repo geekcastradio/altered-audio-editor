@@ -2954,3 +2954,7 @@ A patch for #426: the waveform picture's columns sit on a fixed grid (see the en
 ## 2026-12-06: Editor tab title follows the open file (#456)
 
 Close Audio File cleared the open file but only the edit list and the session notified the tab title, so the old name stayed until a second close. The title now also updates when the open file changes. No test: the title is set in `App.svelte`, which has no test harness; checked by type check and the existing suite.
+
+## 2026-12-06: Follow Smooth in Multitrack (#426 request)
+
+A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button now cycles Off, Follow, Follow Smooth, Off, like the Waveform editor's, and shares its setting. Follow Smooth reuses `smoothScroll` (the view stays put until the playhead reaches the middle, then scrolls with it), limited to the end of the content. No new keyboard shortcut. Not watched on a real screen here.
