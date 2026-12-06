@@ -184,6 +184,7 @@
   import { canStack, channelLabel, editTake, oneChannel, pasteTake, soloChannel, someOff, spectralReach, waveChannels, type ChannelTake } from "../panels/editor/wave-channels";
   import { spectrumView } from "../stores/spectrum-view";
   import { pathsIgnoreCase } from "../lib/platform";
+  import { recentBreakAfter } from "./recent-order";
   import { SessionFiles, displayName, isAudioFile, isVideoFile, planOpen, type Choice } from "./session-files";
   import { RECENT_SLOTS, WORKSPACE_SLOTS } from "./menus/model";
   import {
@@ -991,7 +992,7 @@
   }
 
   async function openAudio(paths: string[]): Promise<void> {
-    // One audio file opens as itself in the Waveform editor. Two or more go to the Files panel only, below.
+    // One audio file opens as itself in the Waveform editor. With two or more, the first opens there and the rest wait in the Files panel.
     if (paths.length === 1) {
       const imported = await mediaPool.importPaths(paths, sessionHistory);
       mediaPool.setSelection(imported.ids);
@@ -999,13 +1000,15 @@
       files.noteRecent(paths[0]!);
       return;
     }
-    // Two or more files opened this way (File > Open, a recent file, the file manager) only go
-    // into the Files panel. A multitrack is made when files are dropped onto the Editor together,
-    // or when they are dragged from the Files panel onto tracks.
+    // Two or more files opened this way (File > Open, the file manager): the first opens in the Waveform
+    // editor. A multitrack is made when files are dropped onto the Editor together, or when they are
+    // dragged from the Files panel onto tracks.
+    // The first one opens in the Waveform editor, and all of them are in the Files panel.
     const imported = await mediaPool.importPaths(paths, sessionHistory);
     mediaPool.setSelection(imported.ids);
-    dock.show("files");
-    showNotice(`Added ${paths.length} files to the Files panel. Drag them onto the Editor together to build a multitrack, or open one on its own.`);
+    await openInWaveform(paths[0]!);
+    for (const p of paths) files.noteRecent(p);
+    showNotice(`Opened ${paths[0]!.split(/[\\/]/).pop()} and added ${paths.length - 1} more to the Files panel. Drag them onto the Editor together to build a multitrack.`);
   }
 
   let addTracksOpen = $state(false);
@@ -7749,6 +7752,8 @@
       }),
     );
     for (let i = 0; i < RECENT_SLOTS; i++) {
+      // The divider after the last session, shown when audio files follow it.
+      offs.push(actions.register({ id: `file.recent.break.${i + 1}`, run: () => {}, visible: () => recentBreakAfter(files.recentPaths()) === i + 1 }));
       offs.push(
         actions.register({
           id: `file.recent.${i + 1}`,

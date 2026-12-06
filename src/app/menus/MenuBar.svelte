@@ -125,7 +125,7 @@
   /** Items with hidden ones (such as unused Open Recent slots) left out. */
   function shown(items: readonly MenuItem[]): readonly MenuItem[] {
     void tick;
-    return items.filter((it) => it.kind !== "item" || actions.isVisible(it.id));
+    return items.filter((it) => (it.kind === "sep" ? it.id === undefined || actions.isVisible(it.id) : it.kind !== "item" || actions.isVisible(it.id)));
   }
 
   function currentItems(): readonly MenuItem[] {

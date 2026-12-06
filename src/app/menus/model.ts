@@ -23,7 +23,8 @@ export type MenuItem =
   | { kind: "submenu"; label: string; items: MenuItem[] }
   /** A list the app builds when it opens (scanned plug-ins), nested as deep as it needs. */
   | { kind: "popup"; id: string; label: string }
-  | { kind: "sep" };
+  /** A divider. With an id it shows only while that action is visible (the break inside Open Recent). */
+  | { kind: "sep"; id?: string };
 
 export interface Menu {
   label: string;
@@ -97,11 +98,13 @@ export const MENUS: readonly Menu[] = [
       item("file.open", "Open..."),
       item("file.convert-sample-type", "Convert Sample Type..."),
       sub("Open Recent", [
-        ...Array.from({ length: RECENT_SLOTS }, (_, i) =>
+        // Sessions first, then a divider, then the audio files opened on their own.
+        ...Array.from({ length: RECENT_SLOTS }, (_, i) => [
           item(`file.recent.${i + 1}`, `Recent ${i + 1}`, {
             placeholder: true,
           }),
-        ),
+          { kind: "sep", id: `file.recent.break.${i + 1}` } as MenuItem,
+        ]).flat(),
         item("file.recent.none", "No recent files", {
           pending: "Sessions and audio files you open or save appear here.",
           placeholder: true,

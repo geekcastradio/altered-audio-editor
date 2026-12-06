@@ -621,3 +621,19 @@ Stated as behavior, not as another product's names. Check each against what is b
 - Waveform editor mixer or volume control (asked on #426, 2026-12-04): a level slider for what plays in the Waveform editor, and possibly a small mixer strip. Not planned yet; the Waveform editor plays one file, so a single volume slider is the small version.
 - Playhead stutter of 1 to 2 seconds with the waveform and Spectrum playing together (#426, Windows 10, 0.73.6): first cut is faster Spectrum coloring in 0.73.7; if it stays, profile the strip refetch and draw during playback.
 
+
+## Ideas from the AudiForm2QT performance update (2026-12-06, ideas only, no code taken)
+
+Source: the update notes the project lead pasted. We design our own versions.
+
+| Idea | What we have | Plan |
+| --- | --- | --- |
+| Save, mixdown and stem export write to a temporary file, then swap it in | Session save, backups and Batch Convert already do. Encoders in `export/encode.rs` write straight to the final path. | Do first: write to a temporary file beside the target and rename when done, so a failed export leaves the old file alone. Clean up leftovers at launch. |
+| Heavy jobs in the background with a Tasks button and Cancel | Several jobs already show progress; no one list. | A Tasks list that shows every job with progress and Cancel. |
+| Quit during a job: finish or cancel | Not handled as one rule. | Goes with the Tasks list. |
+| Model downloads resume and check disk space first | No model downloads yet (the app has no network). | Applies to the later local-AI helper; any download stays off by default and user started. |
+| Faster edits on long files, less memory | Not measured. | Measure effects, undo and redo on a 1 hour file first. |
+| Lower idle CPU on a stopped Multitrack | Playhead redraw was fixed in 0.74.3; idle not measured. | Check Show Log with playback stopped. |
+| Open several files in parallel | Files open one after another. | Small; do with the Tasks list. |
+| Playhead redraws only the strip it moved through | Done for the Multitrack in 0.74.3 (moving element). | Waveform and Spectrum next, with the Rust drawing. |
+| Visual Effects menu (Full or Lite) | Not needed: our themes are static. | Skip. |
