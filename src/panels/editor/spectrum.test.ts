@@ -131,7 +131,8 @@ describe("lasso fill", () => {
     // Cells sitting exactly on an edge can differ; nothing else may.
     expect(diff).toBeLessThanOrEqual(ref.length * 0.0005);
     expect(fast.data.some((v) => v > 0)).toBe(true);
-  });
+    // The reference tests every cell, so this takes about 3 s here and longer on a busy build machine.
+  }, 30_000);
 
   it("is quick for a large outline", () => {
     const points: [number, number][] = [];

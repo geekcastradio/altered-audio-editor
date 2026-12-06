@@ -17,6 +17,7 @@
   import { prepareCanvas, presentCanvas } from "./canvas-size";
   import { recordDraw } from "../../app/perf-log";
   import { themeVar } from "./css-cache";
+  import { sameAudio } from "./doc-content";
   import { OVERVIEW_BUDGET, OVERVIEW_ROWS, HEAD_SECONDS, buildOrder, chunksFor, covers, overviews, planOverview, startSweeping, type Chunk, type Overview } from "./spectrum-overview";
   import { wavePitch, waveSpectrogram } from "../../app/core";
   import type { SpectralTool } from "../../stores/editor";
@@ -146,7 +147,7 @@
   let ovTick = $state(0);
   let lastMove = 0;
   let docRev = 0;
-  let lastDoc: unknown = null;
+  let lastDoc: SessionDoc | null = null;
   let lastFile = "";
   $effect(() => {
     void view.scroll;
@@ -188,7 +189,8 @@
     const on = channel !== null ? paneChannels(channel, channels.length) : [...channels];
     const edges = rowEdges(OVERVIEW_ROWS, sv, nyquist);
     const file = `${doc.media[0]?.path ?? "wave"}|${channel ?? "m"}`;
-    if (doc !== lastDoc) {
+    // A new session object for a change of view is not new audio (see sameAudio).
+    if (!sameAudio(doc, lastDoc)) {
       lastDoc = doc;
       docRev += 1;
     }
@@ -196,6 +198,8 @@
     if (t <= 0) return;
     const key = [file, docRev, rate, t, on.join(","), sv.log, sv.lo, sv.hi ?? "n"].join("|");
     ovWanted = key;
+    // Already the overview in use (a scroll or zoom runs this effect too): nothing to start or wait for.
+    if (ovCur?.key === key) return;
     // A new file starts at once; a change to the same file waits for a quiet moment.
     const wait = file === lastFile && ovCur ? 1200 : 0;
     lastFile = file;
@@ -227,7 +231,7 @@
   type Strip = { data: Uint8Array; columns: number; rows: number; start: number; end: number };
   const strips = new Map<number, Strip>();
   const MAX_STRIPS = 14;
-  let stripDoc: unknown = null;
+  let stripDoc: SessionDoc | null = null;
   let stripSet = "";
   let curK = 0;
   $effect(() => {
@@ -261,7 +265,7 @@
     const G = Math.max(1, Math.round(width * view.spp));
     const k = Math.floor(start / G);
     curK = k;
-    if (doc !== stripDoc || key !== stripSet) {
+    if (!sameAudio(doc, stripDoc) || key !== stripSet) {
       stripDoc = doc;
       stripSet = key;
       strips.clear();

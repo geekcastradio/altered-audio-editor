@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import fixture from "../../../shared-fixtures/follow.json";
-import { contentOffset, contentPlan, followEffect, maxScroll, smoothScroll } from "./follow";
+import { contentOffset, contentPlan, wholeDevicePixels, followEffect, maxScroll, smoothScroll } from "./follow";
 
 const now = { spp: 512, scroll: 10_000 };
 
@@ -119,6 +119,15 @@ describe("contentPlan", () => {
           expect(Math.abs(k - Math.round(k))).toBeLessThan(1e-6);
         }
       }
+    }
+  });
+  it("moves in whole device pixels on a scaled display", () => {
+    expect([1, 1.25, 1.5, 2, 1.1, 1.75].map(wholeDevicePixels)).toEqual([1, 4, 2, 1, 10, 4]);
+    for (const dpr of [1.1, 1.25, 1.5, 1.75]) {
+      const spp = 441.5;
+      const { start } = contentPlan({ scroll: 7_654_321.5, spp, width: 1000, dir: 1, dpr });
+      const px = (start / spp) * dpr;
+      expect(Math.abs(px - Math.round(px))).toBeLessThan(1e-5);
     }
   });
   it("stays within what a canvas can hold", () => {
