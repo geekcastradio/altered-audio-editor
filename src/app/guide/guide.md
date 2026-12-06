@@ -22,7 +22,8 @@ Save often with File > Save. While there are unsaved changes the program also ke
 Opening files: one audio file opens in the Waveform Editor as itself, and two or more build a Multitrack session.
 
 - A video file opens as a picture to cut against (see Video). With two or more sessions open, a tab for each runs along the top of the Multitrack.
-- File > Open Recent keeps sessions and audio files. File > Import > Session (also reachable from File > Open) opens sessions saved by other editors: pick the file type in the dialog (`.sesx`, `.rpp`, `.aup3`, `.aup4` or `.otio`). Tracks, clips, fades, markers and regions come across; plug-ins, sends and automation are left out, and the notice says what was left behind.
+- File > Open Recent keeps sessions and audio files, with a line between the two. Opening an audio file shows it in the Waveform editor. Help > Show Log lists how long each drawing and slow moment took, which helps when reporting stutter. The Discord button by the Workspace switch (and Help > Altered Audio Editor Discord) opens the community chat.
+- File > Import > Session (also reachable from File > Open) opens sessions saved by other editors: pick the file type in the dialog (`.sesx`, `.rpp`, `.aup3`, `.aup4` or `.otio`). Tracks, clips, fades, markers and regions come across; plug-ins, sends and automation are left out, and the notice says what was left behind.
 - Favorites: right-click any menu item and choose Add to Favorites. Pinned commands show in the Favorites menu, and in a bar in the tool strip when View > Quick Actions Bar is on. The bar is off by default and not drawn at all when off. Commands that only work in the Waveform or Multitrack editor grey out in the other one.
 - Save Audio As in the Waveform editor asks for the format, bit depth or bitrate before saving. Edit > Settings > Autosave has an option to ask before Save writes over the original file.
 
@@ -38,7 +39,7 @@ If you open a session made by an older version, nothing changes until you save.
 There is no account, no sign-in, no tracking and no telemetry.
 
 - Your audio and sessions stay on your computer. The program goes online only when you choose Help > Check for Updates or open a link from the Help menu.
-- There is also an update notice that is off until you turn it on in Settings > Privacy. Pick every start or once a week. When a newer version exists, a small notice appears in the bottom right corner with a button to see what is new. You can also tick "Install it for me when the program starts": the update is then checked against the project's signing key and installed at start-up (installed copies only), after asking about any unsaved work. Otherwise nothing installs until you click Install and Restart, and with the notice off the program never goes online by itself.
+- There is also an update notice that is off until you turn it on in Settings > Privacy. Pick every start or once a week. When a newer version exists, a small notice appears in the middle of the window with a button to see what is new. The update window lists each change on the left and shows a picture and the full line for the one you pick on the right. You can also tick "Install it for me when the program starts": the update is then checked against the project's signing key and installed at start-up (installed copies only), after asking about any unsaved work. Otherwise nothing installs until you click Install and Restart, and with the notice off the program never goes online by itself.
 
 ## Recording
 
@@ -57,6 +58,8 @@ To record a call, each output device is also offered as an input named "System a
 **Marking while you record.** Three quick marks drop a numbered marker at the playhead: Add Retake Marker (F6), Add Cut This Marker (Shift+F6) and Add Great Bit Marker (Ctrl+F6). They work in the Multitrack and in the Waveform Editor, and every key can be changed in Keyboard Shortcuts. Window > Review lists your Cut this, Retake and Great bit marks in time order, with Previous and Next to step through them and a filter to show one kind.
 
 **Convert Sample Type.** File > Convert Sample Type (Shift+T) writes a converted copy of the open audio file next to it, named with "(converted)", and opens that copy in the Waveform editor. The original file is never changed, and it stays open in the background with any edits you had. The copy is made from the file on disk, so save first if you want unsaved edits included.
+
+**Themes and colors.** Dark is the default and Light is the bright-room version. Both are on the icons at the right of the tool strip and in View > Theme. Settings > Appearance also has Sync with System and Classic, a darker look from earlier versions that is chosen in Settings only. Under the theme list you can pick your own colors for the waveform, playhead, accent, selected lane, spectrogram and Phase Wheel. Export Theme saves them to a small `.altheme` file you can share, and Import Theme loads one.
 
 **Interface size.** Settings > Appearance has Interface size, from 90% to 200%. It makes all text, numbers and controls larger or smaller together, so Time Info grows with the rest. 100% is the standard size.
 
@@ -287,7 +290,7 @@ To record, set the mode, press Play, and move a fader, a pan control, or a slide
 
 Recorded moves are thinned so lanes are not flooded with points. Settings > Playback and Recording has a slider for how much. Zero keeps every point.
 
-Settings > Automation says where scripting stands. Process chains work now (Multitrack > Run Process Chain). Scripting and a local endpoint are planned after 1.0, and nothing listens on your computer.
+Process chains work now (Multitrack > Run Process Chain). Scripting and a local endpoint are planned after 1.0, and nothing listens on your computer.
 
 Buses have the same mode box. Plug-in controls and the master strip cannot be recorded yet.
 

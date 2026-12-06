@@ -22,6 +22,7 @@ pub mod export;
 pub mod generate;
 pub mod interchange;
 pub mod keymap;
+pub mod theme_file;
 pub mod library;
 pub mod links;
 pub mod media;

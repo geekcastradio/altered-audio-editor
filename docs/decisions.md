@@ -2980,3 +2980,12 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 - A synthetic 54 minute MP3 (`examples/bench_strip.rs`) reads a 6 s stretch in about 60 ms at any depth in the file (164 ms for the first seek), so reading deep into a large file is not what makes the Spectrum fill slowly.
 - The view did wait on whatever strip was already being made, and it made the strips behind the view as often as the ones ahead. Now up to two strips are made at once, the one the view is on is never held behind a strip made in advance, and the strips ahead in the direction of travel come first.
 - Show Log's note for a slow task now lists the timed drawings that ran inside it, or says none did. The 110 to 125 ms stalls every 10 s in the 0.74.3 report have no known cause yet; this tells us whether drawing is involved.
+
+## 2026-12-06: Classic theme, theme files, Settings regrouped, Update window with a picture per change
+
+- Classic is a third theme, chosen in Settings only. It is the darker look the old Panel brightness option gave, now a theme of its own. The tool strip icons and View > Theme still show Light, Sync with System and Dark. Older settings files that had the darker panels become Classic when they load. This replaces the 2026-11-20 rule of no other named themes, at the project lead's request (2026-12-06). Dark stays the default and Light stays as tuned.
+- Classic uses our own palette. It is not sampled from any other product's screen. A person who wants another look makes it with the color pickers and can share it.
+- Custom themes: the color pickers on the Appearance page already set colors on top of any theme. Export Theme and Import Theme save and load them as a small `.altheme` file (JSON, `format` `altaudio.theme`). Import keeps only plain `#rrggbb` colors, a known spectrogram scheme and a known base theme, so a hand-edited file cannot do more than set colors.
+- Settings pages: Automation (notes only) is gone, Markers and Clips are part of Multitrack, the Amp Model option sits on Effects, Time Display follows Appearance, and the explanatory notes are shorter.
+- Update window: changes are listed on the left, tagged Fixed, New, Changed or Under the hood from the release notes' headings, and the one picked shows a small drawn icon and its full line on the right. Notes with no bullets show as plain text as before.
+- Reason: the Settings pages had grown by feature, one held nothing to set, and the update window showed a wall of text.

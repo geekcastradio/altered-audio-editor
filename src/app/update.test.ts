@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { highlights, plainNotes, updateDue, WEEK_MS } from "./update";
+import { highlights, parseChanges, plainNotes, updateDue, WEEK_MS } from "./update";
 
 describe("updateDue", () => {
   it("never runs while the setting is off", () => {
@@ -52,5 +52,21 @@ describe("highlights", () => {
   it("is empty without notes", () => {
     expect(highlights(null)).toEqual([]);
     expect(highlights("")).toEqual([]);
+  });
+});
+
+describe("parseChanges", () => {
+  it("tags each bullet by its section and joins wrapped lines", () => {
+    const md = "# Version\n\nIntro.\n\n## Fixed\n\n- Scrolling is **smooth**\n  now.\n- Second fix.\n\n## Added\n\n- A `new` thing.\n\n## Inside\n\n- A crate.";
+    expect(parseChanges(md)).toEqual([
+      { kind: "fixed", text: "Scrolling is smooth now." },
+      { kind: "fixed", text: "Second fix." },
+      { kind: "added", text: "A new thing." },
+      { kind: "inside", text: "A crate." },
+    ]);
+  });
+  it("gives nothing when there are no bullets", () => {
+    expect(parseChanges("Just a sentence.")).toEqual([]);
+    expect(parseChanges(null)).toEqual([]);
   });
 });

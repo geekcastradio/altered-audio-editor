@@ -12,6 +12,8 @@
   import { cacheInfo, cacheClearPeaks, cacheSetFolder, libraryPickFolder, openSoundSettings, type CacheInfo } from "../core";
   import { audioDriver, audioInputs, audioOutputs, outputChannels, videoBuiltInAvailable, type AudioDriver, type AudioInput } from "../core";
   import { keepLast } from "./device-cache";
+  import { themeFromText, themeToText } from "./theme-file";
+  import { themeOpen, themeSave } from "../core";
   import { tick } from "svelte";
   import BackupPage from "./BackupPage.svelte";
   import MusicRemoverPage from "./MusicRemoverPage.svelte";
@@ -135,6 +137,29 @@
     }
   }
 
+  async function exportTheme() {
+    const base = d.app.theme === "light" || d.app.theme === "classic" ? d.app.theme : "dark";
+    try {
+      const at = await themeSave(themeToText(base, $state.snapshot(d.app.colors) as AppColors));
+      if (at) onNotice("Theme saved.");
+    } catch (e) {
+      onNotice(String(e));
+    }
+  }
+  async function importTheme() {
+    try {
+      const text = await themeOpen();
+      if (text === null) return;
+      const t = themeFromText(text);
+      if (!t) return onNotice("That file is not an Altered Audio theme.");
+      d.app.colors = t.colors;
+      d.app.theme = t.base;
+      onNotice("Theme loaded. Press OK to keep it.");
+    } catch (e) {
+      onNotice(String(e));
+    }
+  }
+
   const COLOR_ROWS: { key: keyof AppColors; label: string; theme: string }[] = [
     { key: "wave", label: "Waveform (Waveform editor)", theme: "#53c28b" },
     { key: "playhead", label: "Playhead", theme: "#f2c14e" },
@@ -249,6 +274,10 @@
               <input type="color" value={d.app.colors[r.key] || r.theme} oninput={(e) => (d.app.colors[r.key] = e.currentTarget.value)} aria-label={r.label} />
               <button type="button" disabled={!d.app.colors[r.key]} onclick={() => (d.app.colors[r.key] = "")}>Theme</button>
             {/each}
+          </div>
+          <div class="row">
+            <button type="button" onclick={exportTheme}>Export Theme…</button>
+            <button type="button" onclick={importTheme}>Import Theme…</button>
           </div>
           <label><select bind:value={d.app.theme}><option value="dark">Dark</option><option value="light">Light</option><option value="system">Sync with System</option><option value="classic">Classic</option></select> Theme <span class="why">Dark is the default. Classic is a darker, older look and is chosen here only.</span></label>
           <label><select bind:value={d.app.textSize}>{#each TEXT_SIZES as t}<option value={t}>{t}%</option>{/each}</select> Interface size <span class="why">Scales all text and controls. Applies when you press OK.</span></label>
