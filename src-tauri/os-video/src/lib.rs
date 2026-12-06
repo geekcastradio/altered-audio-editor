@@ -16,6 +16,7 @@
 //! Windows: Media Foundation. Other systems: [`VideoReader::open`] returns
 //! an error that says so.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -196,6 +197,68 @@ pub fn rotate(raw: RawFrame, quarters: u32) -> RawFrame {
 /// enlarging it), averaging the pixels that fall into each new one, and puts
 /// the colors in drawing order.
 pub fn scale(raw: &RawFrame, max_width: u32) -> Frame {
+    let sw = raw.width.max(1) as usize;
+    let sh = raw.height.max(1) as usize;
+    let dw = (max_width.max(1) as usize).min(sw);
+    let dh = ((sh * dw + sw / 2) / sw).max(1);
+    // The quick ways need every row to be all there. A short buffer takes the careful one.
+    if raw.stride < sw * 4 || raw.bgra.len() < (sh - 1) * raw.stride + sw * 4 {
+        return scale_checked(raw, max_width);
+    }
+    let mut rgba = Vec::with_capacity(dw * dh * 4);
+    if dw == sw && dh == sh {
+        // No shrinking: only the order of the bytes changes.
+        for y in 0..sh {
+            let row = &raw.bgra[y * raw.stride..y * raw.stride + sw * 4];
+            for px in row.as_chunks::<4>().0 {
+                rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
+            }
+        }
+    } else {
+        // Each output pixel is the average of the source pixels it covers. The rows it covers are
+        // added up per source column once, and then each output pixel adds up its columns.
+        let columns: Vec<(usize, usize)> = (0..dw)
+            .map(|x| {
+                let x0 = x * sw / dw;
+                (x0, (((x + 1) * sw).div_ceil(dw)).clamp(x0 + 1, sw))
+            })
+            .collect();
+        let mut acc = vec![[0u32; 3]; sw];
+        for y in 0..dh {
+            let y0 = y * sh / dh;
+            let y1 = (((y + 1) * sh).div_ceil(dh)).clamp(y0 + 1, sh);
+            acc.fill([0; 3]);
+            for yy in y0..y1 {
+                let row = &raw.bgra[yy * raw.stride..yy * raw.stride + sw * 4];
+                for (a, px) in acc.iter_mut().zip(row.as_chunks::<4>().0) {
+                    a[0] += u32::from(px[0]);
+                    a[1] += u32::from(px[1]);
+                    a[2] += u32::from(px[2]);
+                }
+            }
+            for &(x0, x1) in &columns {
+                let (mut b, mut g, mut r) = (0u32, 0u32, 0u32);
+                for a in &acc[x0..x1] {
+                    b += a[0];
+                    g += a[1];
+                    r += a[2];
+                }
+                let n = ((y1 - y0) * (x1 - x0)) as u32;
+                rgba.extend_from_slice(&[(r / n) as u8, (g / n) as u8, (b / n) as u8, 255]);
+            }
+        }
+    }
+    Frame {
+        width: dw as u32,
+        height: dh as u32,
+        time: raw.time,
+        rgba,
+    }
+}
+
+/// The same picture as `scale`, worked out one pixel at a time with every read checked. Slower;
+/// used for a buffer that is shorter than its size says, and as the reference in tests.
+fn scale_checked(raw: &RawFrame, max_width: u32) -> Frame {
     let sw = raw.width.max(1) as usize;
     let sh = raw.height.max(1) as usize;
     let dw = (max_width.max(1) as usize).min(sw);
@@ -420,6 +483,42 @@ fn picture_at(
     raw_at(dec, last, seconds, frame_len).map(|f| scale(&rotate(f, q), max_width))
 }
 
+/// A picture decoded ahead of its request, already scaled.
+struct Ready {
+    /// The width the request asked for, which the picture was scaled to.
+    asked: u32,
+    pic: Frame,
+}
+
+/// How many pictures to keep ready: about a second, within a size that stays small in memory.
+fn line_cap(info: &VideoInfo, width: u32) -> usize {
+    const MAX_BYTES: usize = 48 * 1024 * 1024;
+    let w = width.min(info.width.max(1)).max(1) as usize;
+    let h = (info.height.max(1) as usize * w / info.width.max(1) as usize).max(1);
+    let by_size = MAX_BYTES / (w * h * 4);
+    let by_time = if info.fps > 0.0 {
+        info.fps.ceil() as usize
+    } else {
+        25
+    };
+    by_time.min(by_size).clamp(2, 60)
+}
+
+/// Takes the picture for `seconds` out of the line, dropping the ones before it. None when it
+/// is not there (or was scaled to another width).
+fn take_ready(
+    line: &mut VecDeque<Ready>,
+    seconds: f64,
+    max_width: u32,
+    frame_len: f64,
+) -> Option<Frame> {
+    let i = line
+        .iter()
+        .position(|r| r.asked == max_width && (seconds - r.pic.time).abs() <= frame_len / 2.0)?;
+    line.drain(..i);
+    line.pop_front().map(|r| r.pic)
+}
+
 fn picture_next(dec: &mut Decoder, max_width: u32) -> Result<Option<Frame>, String> {
     let q = dec.quarter_turns();
     dec.next_frame()
@@ -455,22 +554,32 @@ impl VideoReader {
                 let frame_len = budget / 1000.0;
                 // When the last picture given sits in the video, so a request just after it can read on.
                 let mut last_time: Option<f64> = None;
-                // The picture after the last one given, decoded while nobody was waiting, so the request for
-                // it (the next frame of playback) only has to be scaled and sent.
-                let mut ahead: Option<RawFrame> = None;
+                // Pictures after the last one given, decoded and scaled while nobody was waiting, so a
+                // request for the next frame of playback only has to be taken from the line and sent.
+                let mut line: VecDeque<Ready> = VecDeque::new();
+                let mut last_width: u32 = 0;
                 let mut read_ahead = false;
+                let cap_info = info.clone();
                 let _ = ready_tx.send(Ok(info));
                 loop {
                     let cmd = match rx.try_recv() {
                         Ok(c) => c,
                         Err(mpsc::TryRecvError::Disconnected) => break,
                         Err(mpsc::TryRecvError::Empty) => {
-                            if read_ahead && ahead.is_none() {
+                            if read_ahead
+                                && last_width > 0
+                                && line.len() < line_cap(&cap_info, last_width)
+                            {
                                 match dec.next_frame() {
                                     Ok(Some(f)) => {
                                         // The decoder now sits on this picture.
                                         last_time = Some(f.time);
-                                        ahead = Some(f);
+                                        let pic =
+                                            scale(&rotate(f, dec.quarter_turns()), last_width);
+                                        line.push_back(Ready {
+                                            asked: last_width,
+                                            pic,
+                                        });
                                     }
                                     Ok(None) => read_ahead = false,
                                     Err(_) => {
@@ -493,15 +602,16 @@ impl VideoReader {
                             max_width,
                             reply,
                         } => {
-                            let near = ahead
-                                .as_ref()
-                                .is_some_and(|f| (seconds - f.time).abs() <= frame_len / 2.0);
-                            let mut r = if near {
-                                let f = ahead.take().expect("checked above");
-                                Ok(scale(&rotate(f, dec.quarter_turns()), max_width))
-                            } else {
-                                ahead = None;
-                                picture_at(&mut dec, last_time, seconds, frame_len, max_width)
+                            if last_width != max_width {
+                                line.clear();
+                            }
+                            last_width = max_width;
+                            let mut r = match take_ready(&mut line, seconds, max_width, frame_len) {
+                                Some(p) => Ok(p),
+                                None => {
+                                    line.clear();
+                                    picture_at(&mut dec, last_time, seconds, frame_len, max_width)
+                                }
                             };
                             if r.is_err() && hw {
                                 // The hardware decoder failed: go on with software.
@@ -519,10 +629,12 @@ impl VideoReader {
                             counted
                         }
                         Cmd::Next { max_width, reply } => {
-                            let mut r = match ahead.take() {
-                                Some(f) => {
-                                    Ok(Some(scale(&rotate(f, dec.quarter_turns()), max_width)))
-                                }
+                            if last_width != max_width {
+                                line.clear();
+                            }
+                            last_width = max_width;
+                            let mut r = match line.pop_front() {
+                                Some(ready) => Ok(Some(ready.pic)),
                                 None => picture_next(&mut dec, max_width),
                             };
                             if r.is_err() && hw {
@@ -631,6 +743,56 @@ pub fn probe(path: &Path) -> Result<VideoInfo, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A picture of pseudo-random bytes, with `pad` spare bytes at the end of each row.
+    fn noise(w: u32, h: u32, pad: usize) -> RawFrame {
+        let stride = w as usize * 4 + pad;
+        let mut s = 12345u32;
+        let bgra = (0..stride * h as usize)
+            .map(|_| {
+                s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (s >> 24) as u8
+            })
+            .collect();
+        RawFrame {
+            width: w,
+            height: h,
+            stride,
+            bgra,
+            time: 1.5,
+        }
+    }
+
+    #[test]
+    fn the_quick_scale_gives_exactly_the_careful_one() {
+        for (w, h, pad) in [
+            (7u32, 5u32, 0usize),
+            (64, 48, 0),
+            (65, 47, 8),
+            (320, 180, 16),
+            (1000, 563, 0),
+        ] {
+            let raw = noise(w, h, pad);
+            for max in [1u32, 3, 20, 64, 333, 640, 4096] {
+                let (a, b) = (scale(&raw, max), scale_checked(&raw, max));
+                assert_eq!(
+                    (a.width, a.height, a.time),
+                    (b.width, b.height, b.time),
+                    "{w}x{h} to {max}"
+                );
+                assert!(a.rgba == b.rgba, "{w}x{h} to {max}: pixels differ");
+            }
+        }
+    }
+
+    #[test]
+    fn a_short_buffer_is_scaled_without_panicking() {
+        let mut raw = noise(40, 30, 0);
+        raw.bgra.truncate(40 * 4 * 10);
+        let a = scale(&raw, 20);
+        let b = scale_checked(&raw, 20);
+        assert!(a.rgba == b.rgba);
+    }
 
     fn solid(w: u32, h: u32, bgr: [u8; 3]) -> RawFrame {
         let mut bgra = Vec::new();
