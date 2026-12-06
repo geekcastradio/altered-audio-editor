@@ -82,7 +82,21 @@ export function contentPlan(opts: { scroll: number; spp: number; width: number; 
   // The picture starts on a whole pixel column of the file (a multiple of spp), so each column always
   // holds the same stretch of audio, whenever the picture is drawn again. A start anywhere else gave every
   // redraw columns cut at other places, and the outline of the waveform shifted between redraws.
+  // On a display scaled to 110% or 125% a whole pixel is a fractional number of device pixels, so the start
+  // also moves in steps that are a whole number of device pixels (4 pixels at 125%): then every redraw
+  // lands its columns on the screen's pixels in the same way, and the outline does not shimmer.
   const raw = scroll - room * behind;
-  const start = spp > 0 ? Math.floor(raw / spp) * spp : raw;
+  const unit = spp * wholeDevicePixels(dpr);
+  const start = spp > 0 ? Math.floor(raw / unit) * unit : raw;
   return { start, width: bw };
+}
+
+/** The smallest number of CSS pixels that is a whole number of device pixels (1 at 100%, 4 at 125%, 10 at 110%). */
+export function wholeDevicePixels(dpr: number): number {
+  if (!(dpr > 0)) return 1;
+  for (let n = 1; n <= 20; n++) {
+    const d = n * dpr;
+    if (Math.abs(d - Math.round(d)) < 1e-6) return n;
+  }
+  return 1;
 }

@@ -683,7 +683,7 @@
     // changes, or when the view runs out of it.
     const dpr = window.devicePixelRatio || 1;
     const spanSamples = w * view.spp;
-    const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc, clips, exactTick, ed.showRms, rmsData, previewCols, previewK, previewA, previewB, ed.timeFormat, rate, dpr];
+    const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc?.tracks, doc?.media, exactTick, ed.showRms, rmsData, previewCols, previewK, previewA, previewB, ed.timeFormat, rate, dpr];
     const same = contentSig !== null && contentSig.length === sig.length && sig.every((v, i) => v === contentSig?.[i]);
     const covered = same && view.scroll >= contentStart && view.scroll + spanSamples <= contentStart + contentSpan;
     if (!covered && contentCanvas) {
