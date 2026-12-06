@@ -159,7 +159,7 @@
   function resetPage() {
     const def = DEFAULT_SETTINGS;
     if (page === "General") Object.assign(d.app, { zoomStep: def.zoomStep, wheelAnchor: def.wheelAnchor, wheelZooms: def.wheelZooms, fadeShape: def.fadeShape, dropMany: def.dropMany });
-    else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, surface: def.surface, theme: def.theme, textSize: def.textSize });
+    else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, theme: def.theme, textSize: def.textSize });
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
     else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd, videoBuiltIn: def.videoBuiltIn });
@@ -242,7 +242,7 @@
           </fieldset>
           <p class="note">The Space bar plays, and stops when playing or recording.</p>
         {:else if page === "Appearance"}
-          <p class="note">Leave a color on Theme to keep the built-in one. Changes show the next time each view redraws.</p>
+          <p class="note">Colors set to Theme use the built-in one.</p>
           <div class="colors">
             {#each COLOR_ROWS as r (r.key)}
               <span>{r.label}</span>
@@ -250,9 +250,8 @@
               <button type="button" disabled={!d.app.colors[r.key]} onclick={() => (d.app.colors[r.key] = "")}>Theme</button>
             {/each}
           </div>
-          <label><select bind:value={d.app.theme}><option value="light">Light</option><option value="system">Sync with System</option><option value="dark">Dark</option></select> Theme <span class="why">Dark is tuned for long sessions. Light is for bright rooms. Sync with System follows your computer's light or dark setting. You can also switch from View > Theme or the icons at the right of the tool strip.</span></label>
-          <label><select bind:value={d.app.textSize}>{#each TEXT_SIZES as t}<option value={t}>{t}%</option>{/each}</select> Interface size <span class="why">Makes all text, numbers and controls larger or smaller. 100% is the standard size. The change applies as soon as you press OK.</span></label>
-          <label><select bind:value={d.app.surface}><option value="standard">Standard</option><option value="classic">Classic (darker)</option></select> Panel brightness <span class="why">Standard is a mid charcoal. Classic is the darker look of earlier versions. Used by the dark theme only.</span></label>
+          <label><select bind:value={d.app.theme}><option value="dark">Dark</option><option value="light">Light</option><option value="system">Sync with System</option><option value="classic">Classic</option></select> Theme <span class="why">Dark is the default. Classic is a darker, older look and is chosen here only.</span></label>
+          <label><select bind:value={d.app.textSize}>{#each TEXT_SIZES as t}<option value={t}>{t}%</option>{/each}</select> Interface size <span class="why">Scales all text and controls. Applies when you press OK.</span></label>
         {:else if page === "Audio Devices"}
           <label class="row">
             Play through
@@ -373,12 +372,12 @@
         {:else if page === "Autosave"}
           <label><input type="checkbox" bind:checked={d.app.autosave} /> Save a recovery copy of the session</label>
           <label class="row" class:dim={!d.app.autosave}>Every <input type="number" min="1" max="60" step="1" bind:value={d.app.autosaveMinutes} disabled={!d.app.autosave} /> minutes</label>
-          <p class="note">The recovery copy is offered back if the app closes without saving. It never replaces your session file.</p>
+          <p class="note">Offered back if the app closes without saving. It never replaces your session file.</p>
           <fieldset>
             <legend>Backups of the session file</legend>
             <label><input type="checkbox" bind:checked={d.app.backups} /> Keep older copies when saving</label>
             <label class="row" class:dim={!d.app.backups}>Keep the newest <input type="number" min="1" max="50" step="1" bind:value={d.app.backupCount} disabled={!d.app.backups} /> copies</label>
-            <p class="note">Each save first copies the previous file into a Backups folder beside the session, named with the date and time.</p>
+            <p class="note">Each save first copies the old file into a Backups folder beside the session.</p>
           </fieldset>
           <label><input type="checkbox" bind:checked={d.app.askBeforeSave} /> Ask before Save writes over the original audio file</label>
           <label><input type="checkbox" bind:checked={d.app.askBeforeReencode} /> Ask before Save encodes an MP3 again (each time loses a little quality)</label>
@@ -404,9 +403,10 @@
             <label><input type="radio" bind:group={d.app.fillClickTexture} value="natural" /> Natural (matches the room around the click)</label>
             <label><input type="radio" bind:group={d.app.fillClickTexture} value="smooth" /> Smooth (no added noise)</label>
           </fieldset>
+          <label><input type="checkbox" bind:checked={d.app.ampModelAlways} /> Offer the Amp Model in the Add effect menus without Music Mode</label>
           <label><input type="checkbox" bind:checked={d.app.revealAfterExport} /> Offer to show the file when an export finishes</label>
           <label><input type="checkbox" bind:checked={d.app.realtimePlugins} /> Mix down sessions that use VST3 plug-ins in real time</label>
-          <p class="note">Some plug-ins only work while audio plays at normal speed: pitch correction, immersive panners and other tools that follow the clock. With this on, any mixdown, stem export or Mix Down to New File of a session with VST3 plug-ins runs at playback speed, so an hour takes an hour. Built-in effects never need it.</p>
+          <p class="note">For plug-ins that only work at normal speed, such as pitch correction. Mixdowns and stems of sessions with VST3 plug-ins then run at playback speed, so an hour takes an hour. Built-in effects never need it.</p>
         {:else if page === "Cache and Files"}
           {#if cache}
             <p class="note">Working files live in <code>{cache.path}</code></p>
@@ -431,19 +431,16 @@
           </div>
         {:else if page === "Backup and Restore"}
           <BackupPage />
-        {:else if page === "Markers"}
-          <label><input type="checkbox" bind:checked={d.app.ampModelAlways} /> Offer the Amp Model in the Add effect menus without Music Mode</label>
-          <label class="row">Name for new markers <input type="text" maxlength="40" bind:value={d.app.markerName} /> (numbered after it)</label>
         {:else if page === "Multitrack"}
           <fieldset>
             <legend>Solo</legend>
             <label><input type="radio" bind:group={d.app.soloExclusive} value={false} /> Several tracks can be soloed at once</label>
             <label><input type="radio" bind:group={d.app.soloExclusive} value={true} /> Soloing a track unsolos the others</label>
           </fieldset>
-          <label><input type="checkbox" bind:checked={d.app.takeLanes} /> Take lanes and comping: show the Takes panel and the Make Takes and Flatten Takes commands <span class="why">Off hides them. Sessions that already have takes still play the chosen takes.</span></label>
-        {:else if page === "Clips"}
+          <label><input type="checkbox" bind:checked={d.app.takeLanes} /> Take lanes and comping <span class="why">Shows the Takes panel and the Make Takes and Flatten Takes commands. Off hides them; sessions with takes still play the chosen ones.</span></label>
           <label><input type="checkbox" bind:checked={d.editor.autoCrossfade} /> Crossfade clips that overlap on a track</label>
-          <label><input type="checkbox" bind:checked={d.app.clipEditPart} /> When I edit a clip in the Waveform editor, open only that clip's part <span class="why">Off: the whole file opens. On: the part the clip plays opens in a copy with a second either side, kept in a Clip Parts folder next to the session, and the clip plays that copy from then on. One undo step puts it back. Clip &gt; Edit Clip Part in Waveform Editor does this one time whatever this says.</span></label>
+          <label><input type="checkbox" bind:checked={d.app.clipEditPart} /> Editing a clip in the Waveform editor opens only its part <span class="why">Off opens the whole file. On opens a copy of the part the clip plays, with a second either side, in a Clip Parts folder beside the session. One undo puts it back. Clip &gt; Edit Clip Part in Waveform Editor does this once whatever this says.</span></label>
+          <label class="row">Name for new markers <input type="text" maxlength="40" bind:value={d.app.markerName} /> (numbered after it)</label>
         {:else if page === "Playback and Recording"}
           <fieldset>
             <legend>Playback</legend>
@@ -541,9 +538,6 @@
             <label class="row">True peak at or below <input type="number" min="-10" max="0" step="0.1" bind:value={d.app.customPeak} /> dBTP</label>
           </fieldset>
           <p class="note">Podcast targets follow published podcast guidance (stereo -16 LUFS, mono -19 LUFS, true peak at or below -1 dBTP). Broadcast targets follow the region.</p>
-        {:else if page === "Automation"}
-          <p class="note">Process chains are available now. Multitrack &gt; Run Process Chain runs a saved list of steps (Auto Mic Mix, Close Dead Space, Loudness Target, a Voice Chain preset, QuickPass) on the open session as one undo step. Example chains come with the program, in the docs/chains folder.</p>
-          <p class="note">Scripting, and a local endpoint that lets other programs and AI agents drive the editor, are planned for after 1.0. They are not in this version, nothing listens for connections, and there is nothing here to turn on. When they arrive they will be off by default and will keep to this computer.</p>
         {:else if page === "Music Remover"}
           <MusicRemoverPage app={d.app} />
         {:else if page === "Privacy"}
