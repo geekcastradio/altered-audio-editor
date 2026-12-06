@@ -17,6 +17,9 @@ export interface RecordedError {
 const KEEP = 20;
 const STACK_LINES = 14;
 const errors: RecordedError[] = [];
+/** Every error since the app started, up to this many, for Help > Show Log. The bug report keeps only the newest `KEEP`. */
+const LOG_KEEP = 300;
+const logged: RecordedError[] = [];
 
 /** Home folders in text become `<user>`, so a report does not carry the user's name. */
 export function scrub(text: string): string {
@@ -27,12 +30,20 @@ export function scrub(text: string): string {
 
 export function recordError(e: unknown, now: Date = new Date()): void {
   const err = e instanceof Error ? e : null;
-  errors.push({
+  const entry = {
     at: now.toISOString(),
     message: scrub(err ? err.message : String(e)),
     stack: scrub(err?.stack?.split("\n").slice(0, STACK_LINES).join("\n") ?? ""),
-  });
+  };
+  errors.push(entry);
   if (errors.length > KEEP) errors.shift();
+  logged.push(entry);
+  if (logged.length > LOG_KEEP) logged.shift();
+}
+
+/** Every error since the app started (newest last), for the log window. */
+export function loggedErrors(): readonly RecordedError[] {
+  return logged;
 }
 
 export function recordedErrors(): readonly RecordedError[] {

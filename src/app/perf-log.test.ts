@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+import { beforeEach, describe, expect, it } from "vitest";
+import { perfEvents, perfLines, recordDraw, recordPicture, resetPerf, setPerfActive, setPerfClock } from "./perf-log";
+
+let now = 0;
+
+beforeEach(() => {
+  setPerfActive(false);
+  now = 1_000_000;
+  setPerfClock(() => now);
+  resetPerf();
+});
+
+describe("perf log", () => {
+  it("measures nothing until playing starts", () => {
+    recordPicture(500, 40);
+    recordDraw("waveform", 90);
+    expect(perfEvents()).toHaveLength(0);
+    expect(perfLines().join("\n")).toContain("Nothing to show yet");
+  });
+
+  it("counts video pictures and notes slow ones", () => {
+    setPerfActive(true);
+    recordPicture(20, 40);
+    recordPicture(60, 40);
+    recordPicture(200, 40);
+    now += 5000;
+    const text = perfLines().join("\n");
+    expect(text).toContain("Video pictures: 3, average 93 ms, worst 200 ms, over one frame: 2.");
+    expect(perfEvents().some((e) => e.text.includes("200 ms (one frame is 40 ms)"))).toBe(true);
+    setPerfActive(false);
+  });
+
+  it("notes the same kind of slowness once in a while, not every time", () => {
+    setPerfActive(true);
+    for (let i = 0; i < 20; i++) {
+      recordPicture(300, 40);
+      now += 50;
+    }
+    expect(perfEvents().filter((e) => e.text.startsWith("A video picture"))).toHaveLength(1);
+    setPerfActive(false);
+  });
+
+  it("keeps a line per kind of drawing", () => {
+    setPerfActive(true);
+    recordDraw("waveform", 5);
+    recordDraw("waveform", 25);
+    recordDraw("spectrogram", 8);
+    now += 3000;
+    const text = perfLines().join("\n");
+    expect(text).toContain("Drawing the waveform: 2 times, average 15.0 ms, worst 25 ms, over 16 ms: 1.");
+    expect(text).toContain("Drawing the spectrogram: 1 times");
+    setPerfActive(false);
+  });
+
+  it("starts over on reset", () => {
+    setPerfActive(true);
+    recordPicture(300, 40);
+    resetPerf();
+    now += 2000;
+    expect(perfEvents()).toHaveLength(0);
+    expect(perfLines().join("\n")).not.toContain("Video pictures");
+    setPerfActive(false);
+  });
+});

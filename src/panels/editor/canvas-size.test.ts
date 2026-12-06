@@ -67,6 +67,7 @@ describe("prepareCanvas", () => {
     vi.stubGlobal("window", { devicePixelRatio: 2 });
     const front = fakeCanvas();
     const back = fakeCanvas();
+    prepareCanvas(back.c, 300, 100);
     const modes: string[] = [];
     front.g.drawImage.mockImplementation(() => modes.push(front.g.globalCompositeOperation));
     presentCanvas(front.c, back.c, 300, 100);
@@ -76,5 +77,14 @@ describe("prepareCanvas", () => {
     expect(front.g.drawImage).toHaveBeenCalledTimes(2);
     expect(modes).toEqual(["copy", "copy"]);
     expect(front.g.globalCompositeOperation).toBe("source-over");
+  });
+
+  it("draws nothing when the finished picture has no size", () => {
+    vi.stubGlobal("window", { devicePixelRatio: 1 });
+    const front = fakeCanvas();
+    const back = fakeCanvas();
+    // A collapsed pane: the off-screen canvas was never given a size, and drawing it would throw.
+    presentCanvas(front.c, back.c, 0, 0);
+    expect(front.g.drawImage).not.toHaveBeenCalled();
   });
 });

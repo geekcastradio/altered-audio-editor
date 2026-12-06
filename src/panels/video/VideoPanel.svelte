@@ -14,6 +14,7 @@
   import type { TransportState, TransportStore } from "../../stores/transport";
   import { videoClose, videoFrame, videoOpen, videoPick, videoSetBuiltIn, videoSetHardware, videoStats, videoSupport } from "../../app/core";
   import { settings } from "../../stores/settings";
+  import { recordPicture } from "../../app/perf-log";
   import {
     askWidth,
     decodePicture,
@@ -207,6 +208,7 @@
           continue;
         }
         try {
+          const t0 = performance.now();
           const pic = decodePicture(await videoFrame(w.id, w.time, w.width));
           if (!pic) {
             problem = "The decoder sent a picture the panel could not read.";
@@ -219,6 +221,7 @@
             canvas.height = pic.height;
           }
           canvas.getContext("2d")?.putImageData(new ImageData(pic.rgba, pic.width, pic.height), 0, 0);
+          recordPicture(performance.now() - t0, open.meta.fps > 0 ? 1000 / open.meta.fps : 40);
           last = w.time;
           problem = null;
         } catch (e) {

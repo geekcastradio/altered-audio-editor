@@ -43,6 +43,8 @@ export function presentCanvas(visible: HTMLCanvasElement, back: HTMLCanvasElemen
   const sh = `${cssH}px`;
   if (visible.style.width !== sw) visible.style.width = sw;
   if (visible.style.height !== sh) visible.style.height = sh;
+  // A collapsed pane has no size, and drawing a canvas with no size throws.
+  if (back.width === 0 || back.height === 0) return;
   const g = visible.getContext("2d");
   if (!g) return;
   g.setTransform(1, 0, 0, 1, 0, 0);

@@ -62,6 +62,46 @@ fn a_seek_lands_on_the_right_picture() {
 }
 
 #[test]
+fn reading_ahead_while_idle_gives_the_same_pictures() {
+    set_prefer_built_in(true);
+    let r = VideoReader::open(&clip()).unwrap();
+    // The reference: each time asked for on its own, with no time to read ahead.
+    let times = [
+        0.0, 0.04, 0.08, 0.12, 0.16, 0.2, 1.5, 1.54, 1.58, 0.4, 0.44, 3.0, 3.04, 3.5,
+    ];
+    let mut want = Vec::new();
+    for &t in &times {
+        want.push(r.frame_at(t, 320).unwrap());
+    }
+    // The same times, with a pause after each so the decoder thread reads on, and a different
+    // width partway through (the picture read ahead is kept before it is scaled).
+    for (i, &t) in times.iter().enumerate() {
+        let w = if i == 5 { 160 } else { 320 };
+        let got = r.frame_at(t, w).unwrap();
+        assert!(
+            (got.time - want[i].time).abs() < 1e-6,
+            "t={t}: {} vs {}",
+            got.time,
+            want[i].time
+        );
+        if w == 320 {
+            assert_eq!(got.rgba, want[i].rgba, "t={t}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(60));
+    }
+    // Stepping forward after a read ahead does not skip or repeat a picture.
+    let a = r.frame_at(2.0, 320).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    let b = r.next_frame(320).unwrap().unwrap();
+    assert!(
+        b.time > a.time && b.time - a.time < 0.06,
+        "{} then {}",
+        a.time,
+        b.time
+    );
+}
+
+#[test]
 fn a_test_pattern_has_color() {
     set_prefer_built_in(true);
     let r = VideoReader::open(&clip()).unwrap();
