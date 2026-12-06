@@ -455,8 +455,37 @@ impl VideoReader {
                 let frame_len = budget / 1000.0;
                 // When the last picture given sits in the video, so a request just after it can read on.
                 let mut last_time: Option<f64> = None;
+                // The picture after the last one given, decoded while nobody was waiting, so the request for
+                // it (the next frame of playback) only has to be scaled and sent.
+                let mut ahead: Option<RawFrame> = None;
+                let mut read_ahead = false;
                 let _ = ready_tx.send(Ok(info));
-                while let Ok(cmd) = rx.recv() {
+                loop {
+                    let cmd = match rx.try_recv() {
+                        Ok(c) => c,
+                        Err(mpsc::TryRecvError::Disconnected) => break,
+                        Err(mpsc::TryRecvError::Empty) => {
+                            if read_ahead && ahead.is_none() {
+                                match dec.next_frame() {
+                                    Ok(Some(f)) => {
+                                        // The decoder now sits on this picture.
+                                        last_time = Some(f.time);
+                                        ahead = Some(f);
+                                    }
+                                    Ok(None) => read_ahead = false,
+                                    Err(_) => {
+                                        read_ahead = false;
+                                        last_time = None;
+                                    }
+                                }
+                                continue;
+                            }
+                            match rx.recv() {
+                                Ok(c) => c,
+                                Err(_) => break,
+                            }
+                        }
+                    };
                     let started = Instant::now();
                     let counted = match cmd {
                         Cmd::At {
@@ -464,8 +493,16 @@ impl VideoReader {
                             max_width,
                             reply,
                         } => {
-                            let mut r =
-                                picture_at(&mut dec, last_time, seconds, frame_len, max_width);
+                            let near = ahead
+                                .as_ref()
+                                .is_some_and(|f| (seconds - f.time).abs() <= frame_len / 2.0);
+                            let mut r = if near {
+                                let f = ahead.take().expect("checked above");
+                                Ok(scale(&rotate(f, dec.quarter_turns()), max_width))
+                            } else {
+                                ahead = None;
+                                picture_at(&mut dec, last_time, seconds, frame_len, max_width)
+                            };
                             if r.is_err() && hw {
                                 // The hardware decoder failed: go on with software.
                                 if let Ok((d, _)) = Decoder::open(&owned, false) {
@@ -477,11 +514,17 @@ impl VideoReader {
                             }
                             last_time = r.as_ref().ok().map(|f| f.time);
                             let counted = r.is_ok();
+                            read_ahead = counted;
                             let _ = reply.send(r);
                             counted
                         }
                         Cmd::Next { max_width, reply } => {
-                            let mut r = picture_next(&mut dec, max_width);
+                            let mut r = match ahead.take() {
+                                Some(f) => {
+                                    Ok(Some(scale(&rotate(f, dec.quarter_turns()), max_width)))
+                                }
+                                None => picture_next(&mut dec, max_width),
+                            };
                             if r.is_err() && hw {
                                 if let Ok((d, _)) = Decoder::open(&owned, false) {
                                     dec = d;
@@ -495,6 +538,7 @@ impl VideoReader {
                                 _ => None,
                             };
                             let counted = matches!(r, Ok(Some(_)));
+                            read_ahead = counted;
                             let _ = reply.send(r);
                             counted
                         }

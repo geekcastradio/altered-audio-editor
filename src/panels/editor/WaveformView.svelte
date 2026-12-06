@@ -17,6 +17,7 @@
   import { Scrubber } from "./scrubber";
   import { anchorFor, edgeAt } from "./selection-edge";
   import { prepareCanvas, presentCanvas } from "./canvas-size";
+  import { recordDraw } from "../../app/perf-log";
   import { contentOffset, contentPlan, followEffect, maxScroll as scrollLimit, smoothScroll } from "./follow";
   import type { ActionRegistry } from "../../app/actions";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
@@ -690,7 +691,9 @@
       if (cg) {
         contentStart = plan.start;
         contentSpan = bw * view.spp;
+        const t0 = performance.now();
         drawContent(cg, bw, h, { ...view, scroll: contentStart }, previewAt);
+        recordDraw("waveform picture", performance.now() - t0);
         contentSig = sig;
       }
     }

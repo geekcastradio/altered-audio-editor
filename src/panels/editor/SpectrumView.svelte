@@ -15,6 +15,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { prepareCanvas, presentCanvas } from "./canvas-size";
+  import { recordDraw } from "../../app/perf-log";
   import { OVERVIEW_BUDGET, OVERVIEW_ROWS, HEAD_SECONDS, buildOrder, chunksFor, covers, overviews, planOverview, startSweeping, type Chunk, type Overview } from "./spectrum-overview";
   import { wavePitch, waveSpectrogram } from "../../app/core";
   import type { SpectralTool } from "../../stores/editor";
@@ -505,6 +506,7 @@
     const back = (backBuffer ??= document.createElement("canvas"));
     const g = prepareCanvas(back, Math.max(1, w), Math.max(1, h), false);
     if (!g) return;
+    const t0 = performance.now();
     g.fillStyle = "#08080d";
     g.fillRect(0, 0, w, h);
 
@@ -529,7 +531,7 @@
         const pic = overviewPicture(ch);
         const x0 = xOf(ch.start, view);
         const x1 = xOf(ch.end, view);
-        g.drawImage(pic, x0, 0, x1 - x0 + 0.5, h);
+        if (pic.width > 0 && pic.height > 0) g.drawImage(pic, x0, 0, x1 - x0 + 0.5, h);
       }
       g.restore();
     }
@@ -551,7 +553,7 @@
       // With only the pitch line on, the spectrum stays as a dim backdrop.
       g.globalAlpha = showSpectrum ? 1 : 0.35;
       g.imageSmoothingEnabled = true;
-      if (picture) g.drawImage(picture, x0, 0, x1 - x0, h);
+      if (picture && picture.width > 0 && picture.height > 0) g.drawImage(picture, x0, 0, x1 - x0, h);
       g.restore();
     }
 
@@ -638,6 +640,7 @@
       g.fillText(channel === 0 ? "L" : "R", 6, 11);
     }
     presentCanvas(c, back, Math.max(1, w), Math.max(1, h));
+    recordDraw("spectrogram", performance.now() - t0);
   });
 
   const cursor = $derived(tool === "time" ? "text" : (cursorFor(overBox) ?? (tool === "brush" || tool === "spot" ? "none" : "crosshair")));

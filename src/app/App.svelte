@@ -49,6 +49,8 @@
   import ContextMenu, { type ContextItem } from "./ContextMenu.svelte";
   import { FAVORITE_SLOT_PREFIX, MAX_FAVORITES, isPinnable, menuLabels, shortLabel, toggleFavorite } from "./favorites";
   import AboutDialog from "./AboutDialog.svelte";
+  import LogDialog from "./LogDialog.svelte";
+  import { setPerfActive } from "./perf-log";
   import GuideDialog from "./GuideDialog.svelte";
   import WelcomeDialog from "./WelcomeDialog.svelte";
   import { WELCOME_REV, welcomePlan, type WelcomePlan } from "./welcome";
@@ -3378,6 +3380,7 @@
   });
 
   let aboutOpen = $state(false);
+  let logOpen = $state(false);
   let guideOpen = $state(false);
   function closeWelcome() {
     welcomeOpen = null;
@@ -4098,6 +4101,18 @@
       dropouts = t.dropouts ?? 0;
     }),
   );
+  // The window's own timing is measured only while audio plays, for Help > Show Log.
+  $effect(() => {
+    const update = () => setPerfActive(transport.current.playing || waveTransport.current.playing);
+    update();
+    const a = transport.subscribe(update);
+    const b = waveTransport.subscribe(update);
+    return () => {
+      a();
+      b();
+      setPerfActive(false);
+    };
+  });
   let wasPlaying = false;
   $effect(() =>
     transport.subscribe((t) => {
@@ -5720,6 +5735,7 @@
         },
       }),
       actions.register({ id: "help.about", run: () => void (aboutOpen = true) }),
+      actions.register({ id: "help.log", run: () => void (logOpen = true) }),
       actions.register({ id: "help.guide", run: () => void (guideOpen = true) }),
       actions.register({
         id: "file.import-files",
@@ -8561,6 +8577,18 @@
     onClose={closeWelcome}
   />
 {/if}
+{#if logOpen}
+  <LogDialog
+    onClose={() => (logOpen = false)}
+    onCopy={(text) => {
+      void navigator.clipboard.writeText(text).then(
+        () => showNotice("The log is copied. Paste it into your bug report."),
+        () => showError("Could not copy to the clipboard."),
+      );
+    }}
+  />
+{/if}
+
 {#if aboutOpen}
   <AboutDialog version={info?.version ?? null} onClose={() => (aboutOpen = false)} />
 {/if}

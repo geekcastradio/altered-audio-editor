@@ -2925,3 +2925,14 @@ Anything built for one system is built for all (project lead). The Linux, macOS 
 ## 2026-12-06: 0.74.0 content
 
 0.74.0 rolls up the unreleased 0.73.8 work and the 2026-12-05 work: the MDX-Net engine and engine choice, Remove Music in every build, Normalize to peak, RMS or loudness with per-side leveling, the RMS overlay and the Voice Chain shown in the waveform (#443), the playhead as a moving element (#426, stays open until the reporters confirm), the Batch Convert fixes (#437, #438, #439), the Insert menu (#434) and the Session Media default of leaving files where they are. Not released until the project lead says go.
+
+## 2026-12-06: Video and playback lag, measured (follow-up to #426)
+
+Reports on 0.74.0: the playhead lag is smaller but not gone, the waveform still flickers a little, a 25 fps video shows at about 5 fps while the Multitrack plays, and an error "drawImage ... canvas with a width or height of 0" shows in the status bar. What was done:
+
+- **Video read-ahead.** The decoder thread now decodes the next picture while nobody is waiting, so a request for the next frame only scales and sends it. Timed on a 1080p 25 fps clip with the built-in decoder, with 25 ms between requests (the window receiving and drawing a picture): 49 ms to answer at full size and 40 ms at 1280 wide before, 21 ms and 13 ms after. The system decoders share the same loop but were not timed, because the Media Foundation and AVFoundation paths cannot run in the Linux workspace. Cost: one raw picture held in memory (8 MB at 1080p).
+- **Fewer copies in the window.** A picture is no longer copied again when it is read out of the bytes sent by the core.
+- **Zero-size canvas.** Drawing a canvas with no width or height throws. The off-screen picture and the spectrogram pictures are now skipped when they have no size (a collapsed pane, an empty chunk).
+- **Help > Show Log.** Lists every error since the app started (the bug report still keeps the newest twenty) and, only while audio plays or records, how the window and video kept up: window stalls over 100 ms, long tasks, how long each video picture took from asking to showing, and how long the waveform and spectrogram took to draw. Memory only, nothing sent. Copy puts it on the clipboard. The point is that the next report about lag carries numbers from the machine that lags.
+
+Not done: a headless frame-capture test of the Waveform view. It needs a mocked core for the whole app and was not built. The log is the way to get real numbers instead.

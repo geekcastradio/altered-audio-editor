@@ -56,7 +56,7 @@ export function decodePicture(input: ArrayBuffer | ArrayBufferView | readonly nu
   const height = head.getUint32(4, true);
   const time = head.getFloat64(8, true);
   if (width === 0 || height === 0 || bytes.byteLength - HEADER !== width * height * 4) return null;
-  return { width, height, time, rgba: new Uint8ClampedArray(bytes.slice(HEADER)) };
+  return { width, height, time, rgba: new Uint8ClampedArray(bytes, HEADER, width * height * 4) };
 }
 
 /**
