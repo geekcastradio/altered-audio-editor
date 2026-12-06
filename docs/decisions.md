@@ -2981,6 +2981,10 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 - The view did wait on whatever strip was already being made, and it made the strips behind the view as often as the ones ahead. Now up to two strips are made at once, the one the view is on is never held behind a strip made in advance, and the strips ahead in the direction of travel come first.
 - Show Log's note for a slow task now lists the timed drawings that ran inside it, or says none did. The 110 to 125 ms stalls every 10 s in the 0.74.3 report have no known cause yet; this tells us whether drawing is involved.
 
+## 2026-12-06: 0.74.4
+
+- Content: Open Recent grouping, the first of several opened files opens in the Waveform, Spectrum strips load ahead in the direction of travel, slow-task notes in Show Log. Details are in the entries above.
+
 ## 2026-12-06: Classic theme, theme files, Settings regrouped, Update window with a picture per change
 
 - Classic is a third theme, chosen in Settings only. It is the darker look the old Panel brightness option gave, now a theme of its own. The tool strip icons and View > Theme still show Light, Sync with System and Dark. Older settings files that had the darker panels become Classic when they load. This replaces the 2026-11-20 rule of no other named themes, at the project lead's request (2026-12-06). Dark stays the default and Light stays as tuned.
