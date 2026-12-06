@@ -252,6 +252,12 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      # Remove Music: the separator program and the built-in MDX-Net model go into the package.
+      # If either fails, the build still goes on without it.
+      - name: Add the Music Remover
+        continue-on-error: true
+        uses: ./.github/actions/music-remover-bundle
+
       # The AppImage tools are AppImages themselves; extract-and-run means
       # they work without FUSE on the runner.
       - name: Build
@@ -301,6 +307,12 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      # Remove Music: the separator program and the built-in MDX-Net model go into the package.
+      # If either fails, the build still goes on without it.
+      - name: Add the Music Remover
+        continue-on-error: true
+        uses: ./.github/actions/music-remover-bundle
 
       # "-" means an ad hoc signature: no Apple account, no notarization.
       # Apple silicon needs at least this to run the app at all.
@@ -357,6 +369,14 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      # Remove Music: the separator program and the built-in MDX-Net model go into the package.
+      # If either fails, the build still goes on without it.
+      - name: Add the Music Remover
+        continue-on-error: true
+        uses: ./.github/actions/music-remover-bundle
+        with:
+          target: x86_64-apple-darwin
 
       - name: Build
         env:

@@ -1,0 +1,59 @@
+name: Bundle the Music Remover
+description: >
+  Builds the separator program and fetches the built-in MDX-Net model, then adds both to the
+  installer's resources in tauri.conf.json, so Remove Music works in the Linux and macOS builds
+  like it does in the Windows one. The model is checked against a fixed hash, so a changed or
+  damaged file never ships. If a part fails, the build still goes on without it. Run it before the
+  build step. The Windows job does the same in PowerShell.
+inputs:
+  target:
+    description: A Rust target triple to cross-compile for (the Intel Mac build). Empty builds for this machine.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Build the separator and fetch the model
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        set -u
+        sep_ok=0
+        model_ok=0
+        rel="target/release"
+        build=(cargo build --release --locked)
+        if [ -n "$TARGET" ]; then
+          rel="target/$TARGET/release"
+          build+=(--target "$TARGET")
+        fi
+        if (cd src-tauri/separator && "${build[@]}") && [ -f "src-tauri/separator/$rel/altered-separator" ]; then
+          sep_ok=1
+        else
+          echo "::warning::The separator build failed; this build has no Remove Music."
+        fi
+        mkdir -p src-tauri/separator/models
+        file="src-tauri/separator/models/UVR-MDX-NET-Voc_FT.onnx"
+        want="534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111"
+        if curl -fsSL --retry 3 --retry-delay 5 -o "$file" "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Voc_FT.onnx"; then
+          if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$file" | cut -d' ' -f1); else got=$(shasum -a 256 "$file" | cut -d' ' -f1); fi
+          if [ "$got" = "$want" ]; then
+            model_ok=1
+          else
+            echo "::warning::The model file does not match its known hash ($got); it is left out."
+            rm -f "$file"
+          fi
+        else
+          echo "::warning::The model could not be fetched; Remove Music will ask for it in Settings."
+          rm -f "$file"
+        fi
+        SEP_OK=$sep_ok MODEL_OK=$model_ok REL="$rel" node -e '
+          const fs = require("fs");
+          const p = "src-tauri/tauri.conf.json";
+          const c = JSON.parse(fs.readFileSync(p, "utf8"));
+          c.bundle.resources = c.bundle.resources || {};
+          if (process.env.SEP_OK === "1") c.bundle.resources["separator/" + process.env.REL + "/altered-separator"] = "altered-separator";
+          if (process.env.MODEL_OK === "1") c.bundle.resources["separator/models/UVR-MDX-NET-Voc_FT.onnx"] = "models/UVR-MDX-NET-Voc_FT.onnx";
+          fs.writeFileSync(p, JSON.stringify(c, null, 2));
+        '
+        echo "Separator: $sep_ok, model: $model_ok"

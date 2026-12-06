@@ -2917,3 +2917,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-05: Audio added to a session stays where it is by default
 
 - The "Copy into the session folder?" window no longer appears by default. Settings > Session Media now defaults to "Leave them where they are" (setting `copyMedia` is `never`). The other two choices are "Ask me each time, so I can decide for each session" and "Copy them into the session folder". Saved settings keep whatever the person chose before; only the default changed (project lead, 2026-12-05).
+
+## 2026-12-06: Remove Music ships on every platform
+
+Anything built for one system is built for all (project lead). The Linux, macOS Apple silicon and macOS Intel release jobs now build the separator and fetch the built-in MDX-Net model through one shared step (`.github/actions/music-remover-bundle`), with the same hash check the Windows job uses. A failed part leaves that part out and the build goes on. The editor looks for the separator and the models folder next to its own file (Windows), in `Contents/Resources` (macOS app) and in `lib/Altered Audio Editor` beside `bin` (Linux AppImage and deb). Not tried on real Linux or macOS hardware yet; those builds stay experimental.
