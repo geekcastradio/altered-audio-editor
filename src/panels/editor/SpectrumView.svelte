@@ -168,7 +168,7 @@
         // wait: it is made ready first so scrubbing the start of a file never has to draw anything.
         const inHead = i * ov.plan.chunkSamples < headSamples;
         // (It still waits for the view's own fetch to finish, so the two never compete for the processor.)
-        while (ovWanted === ov.key && (inflight || (!inHead && performance.now() - lastMove < 250))) await sleep(80);
+        while (ovWanted === ov.key && (busy.size > 0 || (!inHead && performance.now() - lastMove < 250))) await sleep(80);
         if (ovWanted !== ov.key) break;
         const start = i * ov.plan.chunkSamples;
         const end = Math.min(ov.total, start + ov.plan.chunkSamples);
@@ -225,7 +225,9 @@
   // lands, the view is checked again. (A wait that restarted on every scroll step never ran while the
   // view scrolled smoothly.)
   let strip = "";
-  let inflight = false;
+  const busy = new Set<number>();
+  let lastK = 0;
+  let lastDir = 1;
   let latestKey = "";
   let fetched = $state(0);
   type Strip = { data: Uint8Array; columns: number; rows: number; start: number; end: number };
@@ -276,53 +278,59 @@
       strip = key;
       note = null;
     }
-    if (inflight) return;
-    let target: number | null = have ? null : k;
-    if (target === null) {
-      for (const j of [k + 1, k - 1, k + 2, k - 2, k + 3, k - 3]) {
-        if (j >= 0 && j * G < total && !strips.has(j)) {
-          target = j;
+    // Which way the view is moving, so the strips ahead are made first (while playing, the ones behind are of no use).
+    const moved = Math.sign(k - lastK);
+    lastK = k;
+    if (moved !== 0) lastDir = moved;
+    const dir = lastDir;
+    const need = !have && !busy.has(k);
+    // The strip the view is on is never held up behind a strip made in advance: up to two are made at once.
+    const order = need ? [k] : [];
+    if (busy.size + order.length < 2) {
+      for (const jj of [k + dir, k + 2 * dir, k + 3 * dir, k - dir, k + 4 * dir, k - 2 * dir]) {
+        if (jj >= 0 && jj * G < total && !strips.has(jj) && !busy.has(jj) && jj !== k) {
+          order.push(jj);
           break;
         }
       }
     }
-    if (target === null) return;
-    const j = target;
-    const from = Math.max(0, (j - 1) * G);
-    const to = Math.min(total, (j + 2) * G);
-    const columns = Math.max(1, Math.min(2048, Math.round((width * (to - from)) / G)));
-    inflight = true;
-    waveSpectrogram(from, to, columns, rows, edges, fft, on)
-      .then((data) => {
-        // Settings changed while it ran: the result is for something else. Anything else is kept.
-        if (latestKey === key) {
-          strips.set(j, { data, columns, rows, start: from, end: to });
-          // Keep the strips nearest the view; the rest go.
-          while (strips.size > MAX_STRIPS) {
-            let far = -1;
-            let farD = -1;
-            for (const id of strips.keys()) {
-              const d = Math.abs(id - untrack(() => curK));
-              if (d > farD) {
-                far = id;
-                farD = d;
+    for (const j of order) {
+      const from = Math.max(0, (j - 1) * G);
+      const to = Math.min(total, (j + 2) * G);
+      const columns = Math.max(1, Math.min(2048, Math.round((width * (to - from)) / G)));
+      busy.add(j);
+      waveSpectrogram(from, to, columns, rows, edges, fft, on)
+        .then((data) => {
+          // Settings changed while it ran: the result is for something else. Anything else is kept.
+          if (latestKey === key) {
+            strips.set(j, { data, columns, rows, start: from, end: to });
+            // Keep the strips nearest the view; the rest go.
+            while (strips.size > MAX_STRIPS) {
+              let far = -1;
+              let farD = -1;
+              for (const id of strips.keys()) {
+                const d = Math.abs(id - untrack(() => curK));
+                if (d > farD) {
+                  far = id;
+                  farD = d;
+                }
               }
+              strips.delete(far);
             }
-            strips.delete(far);
           }
-        }
-      })
-      .catch((e) => {
-        if (latestKey === key && j === k) {
-          image = null;
-          strip = "";
-          note = String(e);
-        }
-      })
-      .finally(() => {
-        inflight = false;
-        fetched += 1;
-      });
+        })
+        .catch((e) => {
+          if (latestKey === key && j === k) {
+            image = null;
+            strip = "";
+            note = String(e);
+          }
+        })
+        .finally(() => {
+          busy.delete(j);
+          fetched += 1;
+        });
+    }
   });
 
   // The pitch line, when shown.
