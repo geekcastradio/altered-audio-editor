@@ -657,6 +657,8 @@
   }
 
 
+  // The last front picture drawn while nothing on it depended on the scroll (see `still`).
+  let stillKey = "";
   // Waveform.
   $effect(() => {
     void themeKey;
@@ -706,6 +708,13 @@
     if (contentCanvas && contentSig !== null) {
       contentCanvas.style.transform = `translate3d(${-contentOffset(view.scroll, contentStart, view.spp, dpr)}px, 0, 0)`;
     }
+    // With no selection, markers, take or end of file in view, the front picture holds only the level scale,
+    // which does not move with the view: a scroll alone has nothing to draw there.
+    const liveOn = !!(live && live.rate > 0 && live.waves["wave"] && (live.waves["wave"]?.blocks ?? 0) > 0);
+    const still = !selection && doc.markers.length === 0 && !liveOn && xOf(total, view) >= w;
+    const frontKey = [w, h, channels, ampZoom, themeKey, peakTick, doc].join("|");
+    if (still && stillKey === frontKey) return;
+    stillKey = still ? frontKey : "";
     const laneH = h / channels;
     const waveColor = css("--wave") || css("--clip-1") || "#53c28b";
 

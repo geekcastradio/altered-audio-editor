@@ -74,7 +74,7 @@ fn reading_ahead_while_idle_gives_the_same_pictures() {
         want.push(r.frame_at(t, 320).unwrap());
     }
     // The same times, with a pause after each so the decoder thread reads on, and a different
-    // width partway through (the picture read ahead is kept before it is scaled).
+    // width partway through (the line of pictures kept ready is dropped).
     for (i, &t) in times.iter().enumerate() {
         let w = if i == 5 { 160 } else { 320 };
         let got = r.frame_at(t, w).unwrap();
@@ -99,6 +99,26 @@ fn reading_ahead_while_idle_gives_the_same_pictures() {
         a.time,
         b.time
     );
+}
+
+#[test]
+fn a_full_line_of_ready_pictures_gives_the_same_pictures() {
+    set_prefer_built_in(true);
+    let r = VideoReader::open(&clip()).unwrap();
+    let times: Vec<f64> = (0..20).map(|i| 1.0 + f64::from(i) * 0.04).collect();
+    let want: Vec<_> = times.iter().map(|&t| r.frame_at(t, 320).unwrap()).collect();
+    // Ask for the first, wait until the line has filled, then take the rest one after another.
+    let first = r.frame_at(times[0], 320).unwrap();
+    assert_eq!(first.rgba, want[0].rgba);
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    for (i, &t) in times.iter().enumerate().skip(1) {
+        let got = r.frame_at(t, 320).unwrap();
+        assert!((got.time - want[i].time).abs() < 1e-6, "t={t}");
+        assert_eq!(got.rgba, want[i].rgba, "t={t}");
+    }
+    // A step back after that still finds the right picture.
+    let back = r.frame_at(1.0, 320).unwrap();
+    assert_eq!(back.rgba, want[0].rgba);
 }
 
 #[test]

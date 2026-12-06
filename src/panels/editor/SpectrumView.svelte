@@ -224,15 +224,17 @@
   let inflight = false;
   let latestKey = "";
   let fetched = $state(0);
+  type Strip = { data: Uint8Array; columns: number; rows: number; start: number; end: number };
+  const strips = new Map<number, Strip>();
+  const MAX_STRIPS = 14;
+  let stripDoc: unknown = null;
+  let stripSet = "";
+  let curK = 0;
   $effect(() => {
     void fetched;
     void ovTick;
     const { start, end } = range;
     const span = end - start;
-    const pad = Math.round(span / 2);
-    const from = Math.max(0, start - pad);
-    const to = Math.min(total, end + pad);
-    const columns = Math.max(1, Math.min(2048, Math.round((width * (to - from)) / Math.max(1, span))));
     const rows = Math.max(16, Math.min(512, Math.round(height)));
     const edges = rowEdges(rows, sv, nyquist);
     const fft = sv.fft;
@@ -253,22 +255,61 @@
       note = null;
       return;
     }
-    const cur = untrack(() => image);
-    const margin = span / 4;
-    if (cur && key === strip && (cur.start === 0 || cur.start <= start - margin) && (cur.end >= total || cur.end >= end + margin)) return;
+    // The strips sit on a grid one view wide, three wide each, so the ones beside the view can be made
+    // ready before they are needed: playing on or dragging the slider only swaps in a strip that is
+    // already drawn.
+    const G = Math.max(1, Math.round(width * view.spp));
+    const k = Math.floor(start / G);
+    curK = k;
+    if (doc !== stripDoc || key !== stripSet) {
+      stripDoc = doc;
+      stripSet = key;
+      strips.clear();
+    }
+    const have = strips.get(k);
+    if (have) {
+      if (untrack(() => image) !== have) image = have;
+      strip = key;
+      note = null;
+    }
     if (inflight) return;
+    let target: number | null = have ? null : k;
+    if (target === null) {
+      for (const j of [k + 1, k - 1, k + 2, k - 2, k + 3, k - 3]) {
+        if (j >= 0 && j * G < total && !strips.has(j)) {
+          target = j;
+          break;
+        }
+      }
+    }
+    if (target === null) return;
+    const j = target;
+    const from = Math.max(0, (j - 1) * G);
+    const to = Math.min(total, (j + 2) * G);
+    const columns = Math.max(1, Math.min(2048, Math.round((width * (to - from)) / G)));
     inflight = true;
     waveSpectrogram(from, to, columns, rows, edges, fft, on)
       .then((data) => {
         // Settings changed while it ran: the result is for something else. Anything else is kept.
         if (latestKey === key) {
-          image = { data, columns, rows, start: from, end: to };
-          strip = key;
-          note = null;
+          strips.set(j, { data, columns, rows, start: from, end: to });
+          // Keep the strips nearest the view; the rest go.
+          while (strips.size > MAX_STRIPS) {
+            let far = -1;
+            let farD = -1;
+            for (const id of strips.keys()) {
+              const d = Math.abs(id - untrack(() => curK));
+              if (d > farD) {
+                far = id;
+                farD = d;
+              }
+            }
+            strips.delete(far);
+          }
         }
       })
       .catch((e) => {
-        if (latestKey === key) {
+        if (latestKey === key && j === k) {
           image = null;
           strip = "";
           note = String(e);

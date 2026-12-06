@@ -16,6 +16,7 @@
 //! Windows: Media Foundation. Other systems: [`VideoReader::open`] returns
 //! an error that says so.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -482,6 +483,42 @@ fn picture_at(
     raw_at(dec, last, seconds, frame_len).map(|f| scale(&rotate(f, q), max_width))
 }
 
+/// A picture decoded ahead of its request, already scaled.
+struct Ready {
+    /// The width the request asked for, which the picture was scaled to.
+    asked: u32,
+    pic: Frame,
+}
+
+/// How many pictures to keep ready: about a second, within a size that stays small in memory.
+fn line_cap(info: &VideoInfo, width: u32) -> usize {
+    const MAX_BYTES: usize = 48 * 1024 * 1024;
+    let w = width.min(info.width.max(1)).max(1) as usize;
+    let h = (info.height.max(1) as usize * w / info.width.max(1) as usize).max(1);
+    let by_size = MAX_BYTES / (w * h * 4);
+    let by_time = if info.fps > 0.0 {
+        info.fps.ceil() as usize
+    } else {
+        25
+    };
+    by_time.min(by_size).clamp(2, 60)
+}
+
+/// Takes the picture for `seconds` out of the line, dropping the ones before it. None when it
+/// is not there (or was scaled to another width).
+fn take_ready(
+    line: &mut VecDeque<Ready>,
+    seconds: f64,
+    max_width: u32,
+    frame_len: f64,
+) -> Option<Frame> {
+    let i = line
+        .iter()
+        .position(|r| r.asked == max_width && (seconds - r.pic.time).abs() <= frame_len / 2.0)?;
+    line.drain(..i);
+    line.pop_front().map(|r| r.pic)
+}
+
 fn picture_next(dec: &mut Decoder, max_width: u32) -> Result<Option<Frame>, String> {
     let q = dec.quarter_turns();
     dec.next_frame()
@@ -517,27 +554,32 @@ impl VideoReader {
                 let frame_len = budget / 1000.0;
                 // When the last picture given sits in the video, so a request just after it can read on.
                 let mut last_time: Option<f64> = None;
-                // The picture after the last one given, decoded while nobody was waiting, so the request for
-                // it (the next frame of playback) only has to be scaled and sent.
-                let mut ahead: Option<RawFrame> = None;
-                // That picture already scaled to the width of the last request, so it can be sent at once.
-                let mut ahead_pic: Option<Frame> = None;
+                // Pictures after the last one given, decoded and scaled while nobody was waiting, so a
+                // request for the next frame of playback only has to be taken from the line and sent.
+                let mut line: VecDeque<Ready> = VecDeque::new();
                 let mut last_width: u32 = 0;
                 let mut read_ahead = false;
+                let cap_info = info.clone();
                 let _ = ready_tx.send(Ok(info));
                 loop {
                     let cmd = match rx.try_recv() {
                         Ok(c) => c,
                         Err(mpsc::TryRecvError::Disconnected) => break,
                         Err(mpsc::TryRecvError::Empty) => {
-                            if read_ahead && ahead.is_none() {
+                            if read_ahead
+                                && last_width > 0
+                                && line.len() < line_cap(&cap_info, last_width)
+                            {
                                 match dec.next_frame() {
                                     Ok(Some(f)) => {
                                         // The decoder now sits on this picture.
                                         last_time = Some(f.time);
-                                        let f = rotate(f, dec.quarter_turns());
-                                        ahead_pic = (last_width > 0).then(|| scale(&f, last_width));
-                                        ahead = Some(f);
+                                        let pic =
+                                            scale(&rotate(f, dec.quarter_turns()), last_width);
+                                        line.push_back(Ready {
+                                            asked: last_width,
+                                            pic,
+                                        });
                                     }
                                     Ok(None) => read_ahead = false,
                                     Err(_) => {
@@ -560,20 +602,16 @@ impl VideoReader {
                             max_width,
                             reply,
                         } => {
-                            let near = ahead
-                                .as_ref()
-                                .is_some_and(|f| (seconds - f.time).abs() <= frame_len / 2.0);
+                            if last_width != max_width {
+                                line.clear();
+                            }
                             last_width = max_width;
-                            let mut r = if near {
-                                let f = ahead.take().expect("checked above");
-                                match ahead_pic.take() {
-                                    Some(p) if p.width == max_width.min(f.width.max(1)) => Ok(p),
-                                    _ => Ok(scale(&f, max_width)),
+                            let mut r = match take_ready(&mut line, seconds, max_width, frame_len) {
+                                Some(p) => Ok(p),
+                                None => {
+                                    line.clear();
+                                    picture_at(&mut dec, last_time, seconds, frame_len, max_width)
                                 }
-                            } else {
-                                ahead = None;
-                                ahead_pic = None;
-                                picture_at(&mut dec, last_time, seconds, frame_len, max_width)
                             };
                             if r.is_err() && hw {
                                 // The hardware decoder failed: go on with software.
@@ -591,14 +629,12 @@ impl VideoReader {
                             counted
                         }
                         Cmd::Next { max_width, reply } => {
+                            if last_width != max_width {
+                                line.clear();
+                            }
                             last_width = max_width;
-                            let mut r = match ahead.take() {
-                                Some(f) => match ahead_pic.take() {
-                                    Some(p) if p.width == max_width.min(f.width.max(1)) => {
-                                        Ok(Some(p))
-                                    }
-                                    _ => Ok(Some(scale(&f, max_width))),
-                                },
+                            let mut r = match line.pop_front() {
+                                Some(ready) => Ok(Some(ready.pic)),
                                 None => picture_next(&mut dec, max_width),
                             };
                             if r.is_err() && hw {
