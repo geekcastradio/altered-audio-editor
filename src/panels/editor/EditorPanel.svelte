@@ -41,6 +41,7 @@
   import { shownTracks as listedTracks } from "./visibility";
   import { addPoint, chipBox, chipLabel, envChange, envName, formatValue, fxChoices, fxLaneOf, fxParam, levelAt, movePoint, movePoints, pointsOf, rangeOf, restValue, snapValue, valueToY, yToValue, type EnvKind } from "./envelope";
   import LaneCanvas from "./LaneCanvas.svelte";
+  import { recordDraw } from "../../app/perf-log";
   import ClipColorDialog from "../../app/ClipColorDialog.svelte";
   import { laneRows, moveRowOps } from "./rows";
   import { monoCheck } from "../../stores/mono-check";
@@ -670,6 +671,7 @@
     const c = ruler;
     if (!c) return;
     const w = lanesWidth;
+    const t0 = performance.now();
     const g = prepareCanvas(c, w, RULER_H);
     if (!g) return;
     const cs = getComputedStyle(document.documentElement);
@@ -728,6 +730,7 @@
       g.fillText(m.name, mx + 9, 1);
     }
     // The playhead's triangle is a moving element (see phX), so playback does not draw the ruler again.
+    recordDraw("ruler", performance.now() - t0);
   });
 
   /** The playhead's pixel column in the lanes, or null when it is out of view. */

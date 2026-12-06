@@ -2968,3 +2968,9 @@ Logs from two testers on 0.74.2 showed the waveform picture drawn 20 to 30 times
 ## 2026-12-06: Follow Smooth in Multitrack (#426 request)
 
 A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button now cycles Off, Follow, Follow Smooth, Off, like the Waveform editor's, and shares its setting. Follow Smooth reuses `smoothScroll` (the view stays put until the playhead reaches the middle, then scrolls with it), limited to the end of the content. No new keyboard shortcut. Not watched on a real screen here.
+
+## 2026-12-06: 0.74.3 diagnostics and the overview strip
+
+- The overview strip drew again on every playhead step and every view change. It now draws only when the tracks, the rate, the width or the theme change, and the playhead is a moving element.
+- Show Log gains draw timings for the lanes, ruler, overview strip and Spectrum colors, so a report of stutter says which picture is slow.
+- Reason: after 0.74.2 the Waveform and Spectrum causes were found by their timings. Multitrack and the strip had none, so a stall there could not be traced.
