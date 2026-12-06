@@ -27,6 +27,8 @@ export const LINKS = {
   discord: "https://discord.gg/yAhcfmfevd",
   /** The Altered Audio Editor forum on the same Discord, for ideas and help with the editor. */
   discordForum: "https://discord.gg/5BaEzDbCrW",
+  /** The Altered Audio Editor Discord server, for conversations about the editor. */
+  discordAae: "https://discord.gg/kamefJd4fD",
   /** The project lead's book, Altered Audio: Podcasting Demystified. */
   book: "https://www.barnesandnoble.com/w/altered-audio-steve-phillips/1147888459",
 } as const;

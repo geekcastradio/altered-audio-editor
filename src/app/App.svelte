@@ -5697,6 +5697,7 @@
       actions.register({ id: "help.update", run: () => void checkUpdate(true) }),
       actions.register({ id: "help.github", run: () => openLink(LINKS.github) }),
       actions.register({ id: "help.discussions", run: () => openLink(LINKS.discussions) }),
+      actions.register({ id: "help.discord-aae", run: () => openLink(LINKS.discordAae) }),
       actions.register({ id: "help.report", run: () => openLink(reportUrl(info?.version ?? null, navigator.userAgent)) }),
       actions.register({
         id: "help.bug-info",
@@ -8002,6 +8003,11 @@
 <div class="shell">
   <header class="top">
     <MenuBar menus={MENUS} {actions} {shortcutFor} onError={showError} onBlocked={showNotice} onItemContext={favoriteItems} popups={{ "fx.vst3": vst3Popup }} searches={{ Effects: effectsMenuSearch }} />
+    <button type="button" class="discord-btn" title="Altered Audio Editor Discord (opens in your browser)" onclick={() => void openLink(LINKS.discordAae).catch((e: unknown) => showError(e))}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8l-3 2.5v-2.5H2.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></svg>
+      <span>Discord</span>
+    </button>
+    <span class="top-divider" aria-hidden="true"></span>
     <label class="wsswitch" title="Switch workspace">
       <span>Workspace</span>
       <select value={wsView.current} onchange={(e) => void dock.switchTo(e.currentTarget.value)}>
@@ -8711,9 +8717,42 @@
     display: inline-flex;
     gap: 6px;
     align-items: center;
-    margin-left: auto;
     padding: 0 8px;
     color: var(--text-dim);
+  }
+
+  .discord-btn {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    margin-left: auto;
+    margin-right: 10px;
+    height: 20px;
+    padding: 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    background: var(--surface-3);
+    color: var(--text-dim);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .discord-btn:hover {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  .discord-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .top-divider {
+    align-self: center;
+    width: 1px;
+    height: 16px;
+    margin: 0 10px 0 0;
+    background: var(--border-strong);
   }
 
   .wsswitch select {
