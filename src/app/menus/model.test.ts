@@ -105,6 +105,7 @@ describe("menu model", () => {
       "help.update",
       "help.github",
       "help.discussions",
+      "help.discord-aae",
       "help.report",
       "help.bug-info",
       "help.about",
