@@ -18,6 +18,7 @@
   import { anchorFor, edgeAt } from "./selection-edge";
   import { prepareCanvas, presentCanvas } from "./canvas-size";
   import { recordDraw } from "../../app/perf-log";
+  import { themeVar } from "./css-cache";
   import { contentOffset, contentPlan, followEffect, maxScroll as scrollLimit, smoothScroll } from "./follow";
   import type { ActionRegistry } from "../../app/actions";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
@@ -420,7 +421,7 @@
   });
 
   function css(name: string): string {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return themeVar(name);
   }
 
   /** Light theme: the white overlays and grid lines would vanish, so they turn dark. */

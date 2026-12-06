@@ -2936,3 +2936,7 @@ Reports on 0.74.0: the playhead lag is smaller but not gone, the waveform still 
 - **Help > Show Log.** Lists every error since the app started (the bug report still keeps the newest twenty) and, only while audio plays or records, how the window and video kept up: window stalls over 100 ms, long tasks, how long each video picture took from asking to showing, and how long the waveform and spectrogram took to draw. Memory only, nothing sent. Copy puts it on the clipboard. The point is that the next report about lag carries numbers from the machine that lags.
 
 Not done: a headless frame-capture test of the Waveform view. It needs a mocked core for the whole app and was not built. The log is the way to get real numbers instead.
+
+## 2026-12-06: 0.74.1 speed work for #426
+
+Two more measured speedups after the 0.74.0 reports. The video scaler sums each source row once per column instead of once per output pixel, with a fast path when no shrinking is needed. It is tested pixel for pixel against the old careful version, which stays as the fallback for short buffers and as the test reference. Theme colors for the Waveform and Spectrum draw code are read through a one-second cache that clears on a theme change. #426 stays open until the reporters confirm on Windows, where the Media Foundation path could not be timed here. Not released until the project lead says go.

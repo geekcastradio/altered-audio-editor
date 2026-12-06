@@ -16,6 +16,7 @@
   import { untrack } from "svelte";
   import { prepareCanvas, presentCanvas } from "./canvas-size";
   import { recordDraw } from "../../app/perf-log";
+  import { themeVar } from "./css-cache";
   import { OVERVIEW_BUDGET, OVERVIEW_ROWS, HEAD_SECONDS, buildOrder, chunksFor, covers, overviews, planOverview, startSweeping, type Chunk, type Overview } from "./spectrum-overview";
   import { wavePitch, waveSpectrogram } from "../../app/core";
   import type { SpectralTool } from "../../stores/editor";
@@ -311,7 +312,7 @@
   const fracAtY = (y: number) => fracOf(viewFreq(1 - y / height, sv, nyquist), nyquist);
 
   function css(name: string): string {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
+    return themeVar(name) || "#888";
   }
 
   /** The scale's marks: frequencies in Hz, or note names at their pitches. */

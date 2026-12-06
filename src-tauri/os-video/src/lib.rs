@@ -200,6 +200,68 @@ pub fn scale(raw: &RawFrame, max_width: u32) -> Frame {
     let sh = raw.height.max(1) as usize;
     let dw = (max_width.max(1) as usize).min(sw);
     let dh = ((sh * dw + sw / 2) / sw).max(1);
+    // The quick ways need every row to be all there. A short buffer takes the careful one.
+    if raw.stride < sw * 4 || raw.bgra.len() < (sh - 1) * raw.stride + sw * 4 {
+        return scale_checked(raw, max_width);
+    }
+    let mut rgba = Vec::with_capacity(dw * dh * 4);
+    if dw == sw && dh == sh {
+        // No shrinking: only the order of the bytes changes.
+        for y in 0..sh {
+            let row = &raw.bgra[y * raw.stride..y * raw.stride + sw * 4];
+            for px in row.as_chunks::<4>().0 {
+                rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
+            }
+        }
+    } else {
+        // Each output pixel is the average of the source pixels it covers. The rows it covers are
+        // added up per source column once, and then each output pixel adds up its columns.
+        let columns: Vec<(usize, usize)> = (0..dw)
+            .map(|x| {
+                let x0 = x * sw / dw;
+                (x0, (((x + 1) * sw).div_ceil(dw)).clamp(x0 + 1, sw))
+            })
+            .collect();
+        let mut acc = vec![[0u32; 3]; sw];
+        for y in 0..dh {
+            let y0 = y * sh / dh;
+            let y1 = (((y + 1) * sh).div_ceil(dh)).clamp(y0 + 1, sh);
+            acc.fill([0; 3]);
+            for yy in y0..y1 {
+                let row = &raw.bgra[yy * raw.stride..yy * raw.stride + sw * 4];
+                for (a, px) in acc.iter_mut().zip(row.as_chunks::<4>().0) {
+                    a[0] += u32::from(px[0]);
+                    a[1] += u32::from(px[1]);
+                    a[2] += u32::from(px[2]);
+                }
+            }
+            for &(x0, x1) in &columns {
+                let (mut b, mut g, mut r) = (0u32, 0u32, 0u32);
+                for a in &acc[x0..x1] {
+                    b += a[0];
+                    g += a[1];
+                    r += a[2];
+                }
+                let n = ((y1 - y0) * (x1 - x0)) as u32;
+                rgba.extend_from_slice(&[(r / n) as u8, (g / n) as u8, (b / n) as u8, 255]);
+            }
+        }
+    }
+    Frame {
+        width: dw as u32,
+        height: dh as u32,
+        time: raw.time,
+        rgba,
+    }
+}
+
+/// The same picture as `scale`, worked out one pixel at a time with every read checked. Slower;
+/// used for a buffer that is shorter than its size says, and as the reference in tests.
+fn scale_checked(raw: &RawFrame, max_width: u32) -> Frame {
+    let sw = raw.width.max(1) as usize;
+    let sh = raw.height.max(1) as usize;
+    let dw = (max_width.max(1) as usize).min(sw);
+    let dh = ((sh * dw + sw / 2) / sw).max(1);
     let mut rgba = Vec::with_capacity(dw * dh * 4);
     for y in 0..dh {
         let y0 = y * sh / dh;
@@ -631,6 +693,56 @@ pub fn probe(path: &Path) -> Result<VideoInfo, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A picture of pseudo-random bytes, with `pad` spare bytes at the end of each row.
+    fn noise(w: u32, h: u32, pad: usize) -> RawFrame {
+        let stride = w as usize * 4 + pad;
+        let mut s = 12345u32;
+        let bgra = (0..stride * h as usize)
+            .map(|_| {
+                s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (s >> 24) as u8
+            })
+            .collect();
+        RawFrame {
+            width: w,
+            height: h,
+            stride,
+            bgra,
+            time: 1.5,
+        }
+    }
+
+    #[test]
+    fn the_quick_scale_gives_exactly_the_careful_one() {
+        for (w, h, pad) in [
+            (7u32, 5u32, 0usize),
+            (64, 48, 0),
+            (65, 47, 8),
+            (320, 180, 16),
+            (1000, 563, 0),
+        ] {
+            let raw = noise(w, h, pad);
+            for max in [1u32, 3, 20, 64, 333, 640, 4096] {
+                let (a, b) = (scale(&raw, max), scale_checked(&raw, max));
+                assert_eq!(
+                    (a.width, a.height, a.time),
+                    (b.width, b.height, b.time),
+                    "{w}x{h} to {max}"
+                );
+                assert!(a.rgba == b.rgba, "{w}x{h} to {max}: pixels differ");
+            }
+        }
+    }
+
+    #[test]
+    fn a_short_buffer_is_scaled_without_panicking() {
+        let mut raw = noise(40, 30, 0);
+        raw.bgra.truncate(40 * 4 * 10);
+        let a = scale(&raw, 20);
+        let b = scale_checked(&raw, 20);
+        assert!(a.rgba == b.rgba);
+    }
 
     fn solid(w: u32, h: u32, bgr: [u8; 3]) -> RawFrame {
         let mut bgra = Vec::new();
