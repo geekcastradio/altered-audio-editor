@@ -628,6 +628,7 @@ export const MENUS: readonly Menu[] = [
         item("view.zoom-out-vertical", "Zoom Out Vertically"),
       ]),
       item("view.hud", "Show HUD"),
+      item("view.rms", "Show Average Level (RMS)"),
       item("view.follow-playhead", "Follow Playhead"),
       sub("Waveform Channels", [
         item("wave.channel-left", "Activate Left Channel"),

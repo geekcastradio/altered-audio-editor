@@ -7,6 +7,7 @@
  * never `invoke` directly, so the command surface stays in one place.
  */
 
+import type { ChannelLevels } from "../panels/editor/normalize";
 import { listen } from "@tauri-apps/api/event";
 import type { OutputFormat } from "./output-format";
 import { invoke } from "@tauri-apps/api/core";
@@ -278,6 +279,28 @@ export async function mediaFrames(path: string, start: number, count: number): P
   return { channels, data: new Float32Array(bytes.buffer.slice(4, 4 + n * 4)) };
 }
 
+/** The average level (RMS) of a whole file, one value per `bucket` frames and channel (channels interleaved), for drawing it inside the waveform. */
+export async function mediaRms(path: string): Promise<{ channels: number; bucket: number; data: Float32Array }> {
+  const bytes = rawBytes(await invoke<unknown>("media_rms", { path }));
+  if (bytes.byteLength < 8) return { channels: 1, bucket: 256, data: new Float32Array(0) };
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const n = Math.floor((bytes.byteLength - 8) / 4);
+  return { channels: view.getUint32(0, true) || 1, bucket: view.getUint32(4, true) || 256, data: new Float32Array(bytes.buffer.slice(bytes.byteOffset + 8, bytes.byteOffset + 8 + n * 4)) };
+}
+
+/**
+ * What the previewed Voice Chain makes of `start..end` of the open file, as the lowest and highest
+ * sample of each of `columns` slices per channel (interleaved by channel, low then high). Null when the
+ * chain is empty or bypassed, or the stretch is too long to preview.
+ */
+export async function wavePreviewColumns(chain: import("../stores/session").EffectChainDoc, start: number, end: number, columns: number): Promise<{ channels: number; columns: number; data: Float32Array } | null> {
+  const bytes = rawBytes(await invoke<unknown>("wave_preview_columns", { chain, start: Math.max(0, Math.floor(start)), end: Math.max(0, Math.floor(end)), columns: Math.max(1, Math.floor(columns)) }));
+  if (bytes.byteLength < 8) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const n = Math.floor((bytes.byteLength - 8) / 4);
+  return { channels: view.getUint32(0, true) || 1, columns: view.getUint32(4, true), data: new Float32Array(bytes.buffer.slice(bytes.byteOffset + 8, bytes.byteOffset + 8 + n * 4)) };
+}
+
 /** Makes the reversed copy a reversed clip of `path` plays from (once). */
 export function clipReversePrepare(path: string): Promise<void> {
   return invoke<void>("clip_reverse_prepare", { path });
@@ -412,6 +435,11 @@ export function waveSaveSelection(path: string, start: number, end: number, form
 /** Highest absolute sample of the edited file in `range` (whole file when null). */
 export function wavePeak(range: [number, number] | null): Promise<number> {
   return invoke<number>("wave_peak", { range });
+}
+
+/** Peak, average level and loudness of each side of the edited file in `range` (whole file when null). */
+export function waveLevels(range: [number, number] | null): Promise<ChannelLevels> {
+  return invoke<ChannelLevels>("wave_levels", { range });
 }
 
 export function sessionGet<T>(): Promise<T> {

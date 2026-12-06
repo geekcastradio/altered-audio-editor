@@ -35,7 +35,8 @@
   import { levelAt, pointsOf } from "./envelope";
   import { snapToMarkers } from "./clip-edit";
   import { exactSampleLimit, fit, formatIn, peakRange, pickLevel, smoothPeakRange, rulerTicks, ticksFor, sampleAt, SAMPLE_SPP, xOf, zoomAround, type Viewport } from "./timeline";
-  import { mediaFrames, waveZeroCrossings } from "../../app/core";
+  import { mediaFrames, mediaRms, wavePreviewColumns, waveZeroCrossings } from "../../app/core";
+  import { rmsOver, type RmsOverview } from "./rms";
   import TransportBar from "./TransportBar.svelte";
   import SpectrumView from "./SpectrumView.svelte";
   import { themeTick } from "../../app/theme";
@@ -342,6 +343,81 @@
       .finally(() => reading.delete(m.path));
   });
 
+  /**
+   * The average level (RMS) of each file, read once when Show RMS is on (the whole file is read, so a
+   * long one takes a moment) and drawn inside the waveform.
+   */
+  let rmsData = $state<Record<string, RmsOverview>>({});
+  const rmsLoading = new Set<string>();
+  const rmsFailed = new Set<string>();
+  $effect(() => {
+    const m = doc?.media[0];
+    if (!ed.showRms || !m || rmsData[m.path] || rmsLoading.has(m.path) || rmsFailed.has(m.path)) return;
+    rmsLoading.add(m.path);
+    void mediaRms(m.path)
+      .then((o) => (rmsData = { ...rmsData, [m.path]: o }))
+      .catch((e: unknown) => {
+        console.warn(`The average level could not be read from ${m.path}:`, e);
+        rmsFailed.add(m.path);
+      })
+      .finally(() => rmsLoading.delete(m.path));
+  });
+
+  /**
+   * What the previewed Voice Chain makes of the audio around the view, drawn over the waveform so the
+   * picture follows what is heard. Made by the core as soon as the chain or the view changes (the old picture stays
+   * until the new one is ready), for one pixel a column.
+   */
+  interface PreviewCols {
+    from: number;
+    spp: number;
+    channels: number;
+    columns: number;
+    data: Float32Array;
+    key: string;
+  }
+  let previewCols = $state<PreviewCols | null>(null);
+  let previewSeq = 0;
+  let previewTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The longest stretch the preview is made for (the core allows five minutes). */
+  const PREVIEW_MAX_SECONDS = 300;
+  $effect(() => {
+    const d = doc;
+    const spp = view.spp;
+    const scroll = view.scroll;
+    const w = width;
+    const chain = d?.tracks[0]?.effects;
+    const active = !!d && !!chain && chain.enabled && chain.slots.length > 0 && w > 0;
+    if (!active || !chain) {
+      previewSeq += 1;
+      if (previewTimer) clearTimeout(previewTimer);
+      if (previewCols) previewCols = null;
+      return;
+    }
+    const key = JSON.stringify([chain, clips.map((c) => [c.id, c.start, c.source_in, c.source_out, c.gain_db, c.muted])]);
+    const span = w * spp;
+    const cur = previewCols;
+    if (cur && cur.key === key && cur.spp === spp && scroll >= cur.from && scroll + span <= cur.from + cur.columns * spp) return;
+    if (span > PREVIEW_MAX_SECONDS * rate) {
+      previewSeq += 1;
+      if (previewCols) previewCols = null;
+      return;
+    }
+    const seq = ++previewSeq;
+    if (previewTimer) clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => {
+      const from = Math.max(0, Math.floor((scroll - span / 2) / spp) * spp);
+      const columns = Math.max(1, Math.ceil((span * 2) / spp));
+      void wavePreviewColumns(chain, from, from + columns * spp, columns)
+        .then((r) => {
+          if (seq === previewSeq) previewCols = r && r.columns > 0 ? { ...r, from, spp, key } : null;
+        })
+        .catch(() => {
+          if (seq === previewSeq) previewCols = null;
+        });
+    }, 30);
+  });
+
   function css(name: string): string {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }
@@ -528,6 +604,53 @@
           g.fillRect(px, y0, 1, Math.max(1, y1 - y0));
         }
       }
+      // The average level (RMS), a darker bar inside the peaks.
+      const rms = ed.showRms ? rmsData[m.path] : undefined;
+      if (rms) {
+        g.fillStyle = ink(0.5);
+        for (let px = x0; px < x1; px++) {
+          const rel = bview.scroll + px * bview.spp - clip.start;
+          if (rel < 0 || rel >= len) continue;
+          let into = (rel * srcRate) / rate;
+          if (clip.looped && region > 0) into = (((into + clip.looped.phase) % region) + region) % region;
+          const s0 = clip.source_in + into;
+          const s1 = Math.min(clip.source_out, s0 + framesPerPx);
+          const k = pieceGain(clip, rel, len) * ampZoom * previewAt(clip.start + rel);
+          for (let ch = 0; ch < channels; ch++) {
+            const top = ch * laneH;
+            const mid = top + laneH / 2;
+            const half = laneH / 2 - 2;
+            const v = Math.min(1, rmsOver(rms, Math.min(ch, rms.channels - 1), s0, Math.max(s0 + 1, s1)) * k) * half;
+            if (v > 0.4) g.fillRect(px, mid - v, 1, v * 2);
+          }
+        }
+        g.fillStyle = waveColor;
+      }
+    }
+
+    // The previewed Voice Chain's result, over the original: where the chain makes the audio quieter or louder,
+    // the two differ, and where it does not, they match.
+    const pv = previewCols;
+    if (pv && pv.spp === bview.spp) {
+      g.fillStyle = css("--accent") || "#4a9eff";
+      g.globalAlpha = 0.85;
+      for (let px = 0; px < W; px++) {
+        const j = Math.round((bview.scroll + px * bview.spp - pv.from) / pv.spp);
+        if (j < 0 || j >= pv.columns) continue;
+        for (let ch = 0; ch < channels; ch++) {
+          const top = ch * laneH;
+          const mid = top + laneH / 2;
+          const half = laneH / 2 - 2;
+          const c = Math.min(ch, pv.channels - 1);
+          const lo = pv.data[(j * pv.channels + c) * 2] ?? 0;
+          const hi = pv.data[(j * pv.channels + c) * 2 + 1] ?? 0;
+          const y0 = mid - Math.min(1, hi * ampZoom) * half;
+          const y1 = mid - Math.max(-1, lo * ampZoom) * half;
+          if (y1 - y0 > 0.2) g.fillRect(px, y0, 1, Math.max(1, y1 - y0));
+        }
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = waveColor;
     }
   }
 
@@ -556,7 +679,7 @@
     // changes, or when the view runs out of it.
     const dpr = window.devicePixelRatio || 1;
     const spanSamples = w * view.spp;
-    const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc, clips, exactTick, previewK, previewA, previewB, ed.timeFormat, rate, dpr];
+    const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc, clips, exactTick, ed.showRms, rmsData, previewCols, previewK, previewA, previewB, ed.timeFormat, rate, dpr];
     const same = contentSig !== null && contentSig.length === sig.length && sig.every((v, i) => v === contentSig?.[i]);
     const covered = same && view.scroll >= contentStart && view.scroll + spanSamples <= contentStart + contentSpan;
     if (!covered && contentCanvas) {

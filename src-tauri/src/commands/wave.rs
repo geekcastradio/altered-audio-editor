@@ -518,6 +518,40 @@ pub async fn wave_new_from_clips(
     Ok(doc_of(w.as_ref().expect("just set")))
 }
 
+/// Peak, average level and loudness of each side of the open file, over `range` (the whole file
+/// when None), with clip settings applied. Used by Normalize to reach a chosen kind of level.
+#[tauri::command]
+pub async fn wave_levels(
+    wave: State<'_, OpenWave>,
+    range: Option<(u64, u64)>,
+) -> Result<crate::export::loudness::ChannelLevels, String> {
+    let session = {
+        let w = wave.0.lock().map_err(|e| e.to_string())?;
+        w.as_ref()
+            .ok_or("No file is open in the Waveform editor.")?
+            .session
+            .clone()
+    };
+    spawn_blocking(move || {
+        let req = MixdownRequest {
+            range,
+            clip_only: true,
+            // The numbers describe the audio itself, not a Voice Chain still being previewed.
+            dry: true,
+            ..Default::default()
+        };
+        crate::export::loudness::measure_channels(
+            &session,
+            &req,
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Highest absolute sample of the edited file between `from` and `to`
 /// (whole file when None), with clip settings applied. Used by Normalize.
 #[tauri::command]

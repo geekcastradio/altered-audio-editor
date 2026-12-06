@@ -109,6 +109,107 @@ impl LevelStats {
     }
 }
 
+/// Levels of each side of the stereo mix and of both together, for normalizing to a chosen
+/// kind of level. Every number is dB (LUFS for loudness); null for silence.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelLevels {
+    /// Sample peak of the left and right side, dBFS.
+    pub peak: [Option<f64>; 2],
+    /// Average level (RMS) of the left and right side, dBFS.
+    pub rms: [Option<f64>; 2],
+    /// Integrated loudness of each side on its own, LUFS.
+    pub lufs: [Option<f64>; 2],
+    pub peak_both: Option<f64>,
+    pub rms_both: Option<f64>,
+    /// Integrated loudness of the two sides together, LUFS.
+    pub lufs_both: Option<f64>,
+    pub seconds: f64,
+    pub cancelled: bool,
+}
+
+/// Collects the levels of a stereo stream block by block.
+pub(crate) struct ChannelMeter {
+    peak: [f64; 2],
+    sum: [f64; 2],
+    frames: u64,
+    rate: u32,
+    side: [EbuR128; 2],
+    both: EbuR128,
+    split: [Vec<f32>; 2],
+}
+
+fn finite(x: f64) -> Option<f64> {
+    x.is_finite().then_some(x)
+}
+
+impl ChannelMeter {
+    pub(crate) fn new(rate: u32) -> Result<Self, MixdownError> {
+        let one = || EbuR128::new(1, rate, Mode::I).map_err(meter_err);
+        Ok(Self {
+            peak: [0.0; 2],
+            sum: [0.0; 2],
+            frames: 0,
+            rate,
+            side: [one()?, one()?],
+            both: EbuR128::new(2, rate, Mode::I).map_err(meter_err)?,
+            split: [Vec::new(), Vec::new()],
+        })
+    }
+
+    /// Adds interleaved stereo frames.
+    pub(crate) fn add(&mut self, block: &[f32]) -> Result<(), MixdownError> {
+        for s in &mut self.split {
+            s.clear();
+        }
+        for f in block.as_chunks::<2>().0 {
+            for (c, s) in f.iter().enumerate() {
+                let v = f64::from(*s);
+                self.peak[c] = self.peak[c].max(v.abs());
+                self.sum[c] += v * v;
+                self.split[c].push(*s);
+            }
+        }
+        self.frames += (block.len() / 2) as u64;
+        for (meter, samples) in self.side.iter_mut().zip(&self.split) {
+            meter.add_frames_f32(samples).map_err(meter_err)?;
+        }
+        self.both.add_frames_f32(block).map_err(meter_err)?;
+        Ok(())
+    }
+
+    pub(crate) fn finish(&self, cancelled: bool) -> Result<ChannelLevels, MixdownError> {
+        let n = self.frames.max(1) as f64;
+        let rms = |sum: f64| finite(db((sum / n).sqrt()));
+        let lufs = |m: &EbuR128| -> Result<Option<f64>, MixdownError> {
+            Ok(finite(m.loudness_global().map_err(meter_err)?))
+        };
+        Ok(ChannelLevels {
+            peak: [finite(db(self.peak[0])), finite(db(self.peak[1]))],
+            rms: [rms(self.sum[0]), rms(self.sum[1])],
+            lufs: [lufs(&self.side[0])?, lufs(&self.side[1])?],
+            peak_both: finite(db(self.peak[0].max(self.peak[1]))),
+            rms_both: rms((self.sum[0] + self.sum[1]) / 2.0),
+            lufs_both: lufs(&self.both)?,
+            seconds: self.frames as f64 / f64::from(self.rate.max(1)),
+            cancelled,
+        })
+    }
+}
+
+/// Measures the requested part of the session side by side: peak, RMS and loudness of the left
+/// and right side and of both together.
+pub fn measure_channels(
+    session: &Session,
+    req: &MixdownRequest,
+    cancel: &AtomicBool,
+    progress: impl FnMut(u64, u64),
+) -> Result<ChannelLevels, MixdownError> {
+    let mut meter = ChannelMeter::new(session.sample_rate)?;
+    let r = render_mix(session, req, cancel, progress, |block| meter.add(block))?;
+    meter.finish(r.cancelled)
+}
+
 fn db(x: f64) -> f64 {
     if x <= 0.0 {
         f64::NEG_INFINITY
@@ -217,6 +318,56 @@ mod level_tests {
         let mut s = LevelStats::new(48_000);
         s.add(&tone(0.5, 12_000));
         assert_eq!(s.finish(48_000).1, None);
+    }
+}
+
+#[cfg(test)]
+mod channel_tests {
+    use super::*;
+
+    fn two_tones(left: f32, right: f32, frames: usize) -> Vec<f32> {
+        (0..frames)
+            .flat_map(|i| {
+                let s = (2.0 * std::f32::consts::PI * 997.0 * i as f32 / 48_000.0).sin();
+                [left * s, right * s]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn each_side_is_measured_on_its_own() {
+        let mut m = ChannelMeter::new(48_000).unwrap();
+        m.add(&two_tones(0.5, 0.25, 96_000)).unwrap();
+        let l = m.finish(false).unwrap();
+        assert!((l.peak[0].unwrap() + 6.02).abs() < 0.05, "{l:?}");
+        assert!((l.peak[1].unwrap() + 12.04).abs() < 0.05);
+        assert!((l.rms[0].unwrap() + 9.03).abs() < 0.05);
+        assert!((l.rms[1].unwrap() + 15.05).abs() < 0.05);
+        // A side that is half as loud is 6 LU lower.
+        assert!(
+            (l.lufs[0].unwrap() - l.lufs[1].unwrap() - 6.02).abs() < 0.1,
+            "{l:?}"
+        );
+        assert!((l.peak_both.unwrap() + 6.02).abs() < 0.05);
+    }
+
+    #[test]
+    fn silence_has_no_levels() {
+        let mut m = ChannelMeter::new(48_000).unwrap();
+        m.add(&vec![0.0; 2 * 48_000]).unwrap();
+        let l = m.finish(false).unwrap();
+        assert_eq!(l.peak, [None, None]);
+        assert_eq!(l.rms_both, None);
+        assert_eq!(l.lufs_both, None);
+    }
+
+    #[test]
+    fn one_silent_side_leaves_the_other_measured() {
+        let mut m = ChannelMeter::new(48_000).unwrap();
+        m.add(&two_tones(0.5, 0.0, 96_000)).unwrap();
+        let l = m.finish(false).unwrap();
+        assert!(l.lufs[0].is_some());
+        assert_eq!(l.lufs[1], None);
     }
 }
 

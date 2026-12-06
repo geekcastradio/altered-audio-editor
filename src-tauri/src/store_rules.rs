@@ -237,6 +237,7 @@ pub fn parse_editor_settings(raw: &Value, base: &Value) -> Value {
         "showSpectrum",
         "showHud",
         "showPitch",
+        "showRms",
         "stretchHandles",
     ] {
         out.insert(k.into(), flag(o.get(k), b(k)));
