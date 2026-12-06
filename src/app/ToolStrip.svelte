@@ -12,7 +12,7 @@
   import type { ActionRegistry } from "./actions";
   import { editor, type EditorState, type EditorTool } from "../stores/editor";
   import { settings } from "../stores/settings";
-  import { THEME_CHOICES, type ThemeChoice } from "./theme";
+  import { THEME_CHOICES, type AppTheme, type ThemeChoice } from "./theme";
   import ContextMenu, { type ContextItem } from "./ContextMenu.svelte";
   import { shortLabel } from "./favorites";
 
@@ -102,7 +102,7 @@
     }),
   );
 
-  let theme = $state<ThemeChoice>(settings.current.theme);
+  let theme = $state<AppTheme>(settings.current.theme);
   $effect(() =>
     settings.subscribe((s) => {
       theme = s.theme;

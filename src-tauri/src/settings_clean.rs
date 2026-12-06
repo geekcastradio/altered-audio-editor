@@ -21,7 +21,7 @@ pub fn default_settings() -> Value {
             "wave": "", "playhead": "", "accent": "", "laneSelected": "", "spectrumLow": "",
             "spectrumHigh": "", "spectrumScheme": "", "phaseLow": "", "phaseHigh": ""
         },
-        "surface": "standard", "theme": "dark", "textSize": 100, "videoBuiltIn": false, "output": null, "outputPair": [0, 1],
+        "theme": "dark", "textSize": 100, "videoBuiltIn": false, "output": null, "outputPair": [0, 1],
         "speakerOutputs": {}, "waveInput": null, "waveMonitor": false, "driver": "system",
         "bufferFrames": 0, "meterSpeed": "fast", "meterRangeDb": 60, "customLufs": -18, "customPeak": -1,
         "autosave": true, "autosaveMinutes": 2, "openChainOnAdd": true,
@@ -275,10 +275,11 @@ pub fn sanitize_settings(raw: &Value) -> Value {
         "wheelZooms": boolean(g("wheelZooms"), true),
         "dropMany": if g("dropMany").and_then(Value::as_str) == Some("sequence") { "sequence" } else { "tracks" },
         "fadeShape": pick(g("fadeShape"), &["linear", "logarithmic", "exponential", "equal_power"], "cosine"),
-        "surface": if g("surface").and_then(Value::as_str) == Some("classic") { "classic" } else { "standard" },
-        "theme": match g("theme").and_then(Value::as_str) {
-            Some("light") => "light",
-            Some("system") => "system",
+        // Older files kept the darker look as a panel setting; it is now a theme.
+        "theme": match (g("theme").and_then(Value::as_str), g("surface").and_then(Value::as_str)) {
+            (Some("light"), _) => "light",
+            (Some("system"), _) => "system",
+            (Some("classic"), _) | (None | Some("dark"), Some("classic")) => "classic",
             _ => "dark",
         },
         "textSize": match g("textSize").and_then(Value::as_i64) {

@@ -4579,7 +4579,6 @@
 
   function applyAppSettings(s: AppSettings, autosave: boolean) {
     if (!s.playbackSpeed && speedNow !== 100) void chooseSpeed(100).catch(() => {});
-    document.documentElement.dataset.surface = s.surface;
     void setInterfaceSize(s.textSize);
     const shown = effectiveTheme(s.theme, systemIsLight());
     if (document.documentElement.dataset.theme !== shown) {
@@ -5197,7 +5196,7 @@
           const c = selectedClipDocs()[0];
           const m = c ? session.current?.media.find((x) => x.id === c.media_id) : undefined;
           if (!m) return;
-          // Settings > Clips: open only the clip's part rather than the whole file.
+          // Settings > Multitrack: open only the clip's part rather than the whole file.
           if (settings.current.clipEditPart) return editClipPart();
           return openInWaveform(m.path);
         },
@@ -8726,25 +8725,31 @@
     color: var(--text-dim);
   }
 
+  /* Discord's own blue, centered in the header row. */
   .discord-btn {
     display: inline-flex;
     gap: 5px;
     align-items: center;
+    align-self: center;
     margin-left: auto;
     margin-right: 10px;
     height: 20px;
-    padding: 0 8px;
-    border: 1px solid var(--border-strong);
+    padding: 0 9px;
+    border: 1px solid #4752c4;
     border-radius: 2px;
-    background: var(--surface-3);
-    color: var(--text-dim);
+    background: #5865f2;
+    color: #ffffff;
     font: inherit;
     cursor: pointer;
   }
 
   .discord-btn:hover {
-    color: var(--text);
-    background: var(--surface-2);
+    background: #4752c4;
+  }
+
+  .discord-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
   .discord-btn svg {

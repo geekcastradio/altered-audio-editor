@@ -25,6 +25,10 @@ describe("app settings", () => {
     expect(sanitizeSettings({ theme: "light" }).theme).toBe("light");
     expect(sanitizeSettings({ theme: "system" }).theme).toBe("system");
     expect(sanitizeSettings({ theme: "purple" }).theme).toBe("dark");
+    expect(sanitizeSettings({ theme: "classic" }).theme).toBe("classic");
+    // Older files kept the darker look as a panel setting.
+    expect(sanitizeSettings({ theme: "dark", surface: "classic" }).theme).toBe("classic");
+    expect(sanitizeSettings({ theme: "light", surface: "classic" }).theme).toBe("light");
     expect(s.returnOnStop).toBe(true);
     expect(sanitizeSettings({ returnOnStop: false }).returnOnStop).toBe(false);
     expect(sanitizeSettings({ returnOnStop: "no" }).returnOnStop).toBe(true);
