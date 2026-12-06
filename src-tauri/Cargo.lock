@@ -59,6 +59,7 @@ name = "altered-audio-editor"
 version = "0.74.2"
 dependencies = [
  "altered-os-aac",
+ "altered-os-draw",
  "altered-os-video",
  "altered-plughost",
  "audioadapter-buffers",
@@ -107,6 +108,13 @@ name = "altered-os-aac"
 version = "0.1.0"
 dependencies = [
  "windows",
+]
+
+[[package]]
+name = "altered-os-draw"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

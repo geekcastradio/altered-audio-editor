@@ -193,6 +193,13 @@ jobs:
           AAE_REQUIRE_TOOLS: "1"
         run: cargo test --lib --features pure-aac
 
+      # The drawing crate (waveform columns and bars), checked on its own.
+      - name: cargo clippy and test for os-draw
+        working-directory: src-tauri
+        run: |
+          cargo clippy --locked -p altered-os-draw --all-targets -- -D warnings
+          cargo test --locked -p altered-os-draw
+
       # The built-in H.264 video decoder (on in release builds, tried first only when Settings
       # turns it on).
       - name: cargo clippy with pure-video
