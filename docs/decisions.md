@@ -2955,6 +2955,12 @@ A patch for #426: the waveform picture's columns sit on a fixed grid (see the en
 
 Close Audio File cleared the open file but only the edit list and the session notified the tab title, so the old name stayed until a second close. The title now also updates when the open file changes. No test: the title is set in `App.svelte`, which has no test harness; checked by type check and the existing suite.
 
+## 2026-12-06: Multitrack playback no longer redraws the lanes
+
+- The playhead in the lanes and on the ruler is now a moving element (moved by the graphics card), not part of the lane and ruler pictures. During playback nothing redraws each frame.
+- Each lane draws with its scroll rounded to a whole pixel column, so a column always holds the same stretch of audio and a sub-pixel scroll does not redraw the lane.
+- Reason: lanes and the ruler were redrawn on every playhead move, the same cost that caused the Waveform stutter. Not tested on Windows from here; the Show Log timings will show it.
+
 ## 2026-12-06: a view change is not new audio (#426, from the 0.74.2 logs)
 
 Logs from two testers on 0.74.2 showed the waveform picture drawn 20 to 30 times a second (average 12 ms each) and stalls up to 590 ms with the Spectrum open. Cause: a scroll, zoom or playhead step makes a new session object (`setView` copies it), and the Waveform's redraw signature, the Spectrum overview key and the strip cache I added in 0.74.1 all compared the session object itself. Every scroll step so looked like new audio: the picture slid by the graphics card was drawn again each frame, and the overview and strips were thrown away or restarted. They now compare the tracks and media (`sameAudio`), which every edit changes and a view change does not. Also: the picture's start moves in steps of whole device pixels (4 pixels at 125%, 10 at 110%), because the soft shimmer that testers saw at 110% and 125% came from redraws landing columns on fractional device pixels. Not watched on a real screen here. #426 stays open.
