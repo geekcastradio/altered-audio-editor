@@ -74,7 +74,7 @@
   import { KIND_COLORS, markerAt, markerCss } from "../markers/markers";
   import { markerMenuItems } from "../markers/marker-menu";
   import { Scrubber } from "./scrubber";
-  import { followEffect } from "./follow";
+  import { followEffect, smoothScroll } from "./follow";
   import { quiet, type MeterLevel, type TransportState, type TransportStore } from "../../stores/transport";
   import { channelNames } from "../space/space";
   import { defaultTrackColor, MIN_TRACK_H, trackHeight, formatIn, maxSppFor, rulerTicks, ticksFor, setDisplayTempo, sampleAt, xOf, zoomAround, edgeScrollPx, type Viewport, TRACK_GAP } from "./timeline";
@@ -527,6 +527,13 @@
     if (followHeld) {
       // Back in view and left alone for a moment: follow it again.
       if (x >= 0 && x <= lanesWidth && performance.now() - userViewAt > 400) followHeld = false;
+      return;
+    }
+    if (ed.followSmooth) {
+      // Follow Smooth: the view stays put until the playhead reaches the middle, then scrolls with it.
+      const max = Math.max(0, contentEnd - lanesWidth * view.spp);
+      const next = smoothScroll({ position: playhead, scroll: view.scroll, spp: view.spp, width: lanesWidth, max });
+      if (next !== view.scroll) setView({ scroll: next }, true);
       return;
     }
     if (x > lanesWidth * 0.92 || x < 0) setView({ scroll: playhead - lanesWidth * 0.08 * view.spp }, true);
@@ -2676,12 +2683,18 @@
           type="button"
           class="view"
           class:on={ed.followPlayhead}
-          title="Follow Playhead: keep the playhead in view during playback"
-          aria-label="Follow playhead"
+          title={ed.followPlayhead ? (ed.followSmooth ? "Follow Smooth: the view scrolls with the playhead once it reaches the middle. Click for Off." : "Follow: the view pages when the playhead reaches the edge. Click for Follow Smooth.") : "Follow is off. Click to turn it on (then again for Follow Smooth)."}
+          aria-label={ed.followPlayhead && ed.followSmooth ? "Follow smooth" : "Follow playhead"}
           aria-pressed={ed.followPlayhead}
-          onclick={() => editor.setFollowPlayhead(!ed.followPlayhead)}
+          onclick={() => {
+            // Off, then Follow (pages), then Follow Smooth, then off again.
+            if (!ed.followPlayhead) editor.setFollowSmooth(false), editor.setFollowPlayhead(true);
+            else if (!ed.followSmooth) editor.setFollowSmooth(true);
+            else editor.setFollowSmooth(false), editor.setFollowPlayhead(false);
+          }}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12" stroke="currentColor" stroke-width="1.3" /><path d="M1.5 8h4M3.5 6l2 2-2 2M14.5 8h-4M12.5 6l-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
+          {#if ed.followPlayhead && ed.followSmooth}<span aria-hidden="true" style="font-size: 9px; font-weight: 700; margin-left: 2px">S</span>{/if}
         </button>
         <button
           type="button"

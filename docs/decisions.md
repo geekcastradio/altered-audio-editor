@@ -2960,3 +2960,7 @@ Close Audio File cleared the open file but only the edit list and the session no
 - The playhead in the lanes and on the ruler is now a moving element (moved by the graphics card), not part of the lane and ruler pictures. During playback nothing redraws each frame.
 - Each lane draws with its scroll rounded to a whole pixel column, so a column always holds the same stretch of audio and a sub-pixel scroll does not redraw the lane.
 - Reason: lanes and the ruler were redrawn on every playhead move, the same cost that caused the Waveform stutter. Not tested on Windows from here; the Show Log timings will show it.
+
+## 2026-12-06: Follow Smooth in Multitrack (#426 request)
+
+A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button now cycles Off, Follow, Follow Smooth, Off, like the Waveform editor's, and shares its setting. Follow Smooth reuses `smoothScroll` (the view stays put until the playhead reaches the middle, then scrolls with it), limited to the end of the content. No new keyboard shortcut. Not watched on a real screen here.

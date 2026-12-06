@@ -706,6 +706,7 @@ export const MENUS: readonly Menu[] = [
       item("help.update", "Check for Updates..."),
       item("help.github", "Altered Audio Editor Github"),
       item("help.discussions", "Ask a Question or Share an Idea..."),
+      item("help.discord-aae", "Altered Audio Editor Discord"),
       item("help.report", "Report a Problem..."),
       item("help.bug-info", "Copy Bug Report Details"),
       item("help.log", "Show Log..."),
