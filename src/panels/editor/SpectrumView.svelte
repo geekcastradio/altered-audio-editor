@@ -501,6 +501,7 @@
   let lut32Of: unknown = null;
   /** Colors a picture of 0 to 255 values through the palette, into `into` (made when there is none). */
   function colorize(data: Uint8Array, columns: number, rows: number, into: HTMLCanvasElement | null): HTMLCanvasElement {
+    const t0 = performance.now();
     const off = new ImageData(columns, rows);
     // One 32-bit write per pixel through a table made once per palette (little-endian RGBA: alpha 255 in the top byte).
     if (lut32Of !== lut) {
@@ -515,6 +516,7 @@
     pic.width = columns;
     pic.height = rows;
     pic.getContext("2d")?.putImageData(off, 0, 0);
+    recordDraw("spectrogram colors", performance.now() - t0);
     return pic;
   }
   /** Colored pictures of the few overview chunks near the view, kept so scrolling does not color them again. */

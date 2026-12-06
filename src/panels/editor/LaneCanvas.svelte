@@ -15,6 +15,7 @@
   import { clipLength, stretchOf, type ClipDoc, type FadeDoc, type MediaRefDoc, type TrackDoc } from "../../stores/session";
   import type { LiveWave } from "../../stores/record";
   import { channelLabels } from "../properties/channel-mix";
+  import { recordDraw } from "../../app/perf-log";
   import { defaultTrackColor, trackHeight, peakRange, pickLevel, xOf, type Viewport, TRACK_GAP } from "./timeline";
   import { chipBox, chipLabel, fxLaneOf, pointsOf, rangeOf, restValue, valueToY, type EnvKind, type FxLane } from "./envelope";
   import { exactSamples, SAMPLE_VIEW } from "../../stores/exact-samples";
@@ -186,6 +187,7 @@
     void liveTake?.tick;
     const c = canvas;
     if (!c) return;
+    const t0 = performance.now();
     const dpr = window.devicePixelRatio || 1;
     const h = trackHeight(track);
     // Drawn off screen and shown in one step; the canvas is not resized while the view scrolls.
@@ -609,6 +611,7 @@
     g.fillStyle = css("--track-gap");
     g.fillRect(0, laneH, width, TRACK_GAP);
     presentCanvas(c, back, Math.max(1, width), Math.max(1, h));
+    recordDraw("lane", performance.now() - t0);
   });
 </script>
 

@@ -15,6 +15,7 @@
   import { defaultTrackColor, dragOverviewEdge, overviewWindow, zoomAround, type Viewport } from "./timeline";
   import { themeTick } from "../../app/theme";
   import { prepareCanvas } from "./canvas-size";
+  import { recordDraw } from "../../app/perf-log";
 
   interface Props {
     doc: SessionDoc | null;
@@ -46,28 +47,36 @@
   let themeKey = $state(0);
   $effect(() => themeTick.subscribe((n) => (themeKey = n)));
 
+  // Only the tracks and the rate matter to the picture. A scroll or zoom makes a new `doc` object with the
+  // same tracks, and these two do not change then, so the strip is not drawn again.
+  const stripTracks = $derived(doc?.tracks ?? []);
+  const stripRate = $derived(doc?.sample_rate ?? 1);
+
   $effect(() => {
     void themeKey;
     const c = canvas;
     if (!c || width <= 0) return;
+    const t0 = performance.now();
     const g = prepareCanvas(c, width, H, false);
     if (!g) return;
     g.fillStyle = css("--surface-0");
     g.fillRect(0, 0, width, H);
     const k = width / Math.max(1, total);
-    const tracks = doc?.tracks ?? [];
+    const tracks = stripTracks;
     const rowH = tracks.length ? Math.max(1, Math.min(4, (H - 4) / tracks.length)) : 0;
     tracks.forEach((t, i) => {
       for (const clip of t.clips) {
-        const len = clipLength(clip, media.get(clip.media_id), doc!.sample_rate);
+        const len = clipLength(clip, media.get(clip.media_id), stripRate);
         const col = clip.color ?? t.color ?? defaultTrackColor(i);
         g.fillStyle = col.startsWith("--") ? css(col) : col;
         g.fillRect(clip.start * k, 2 + i * rowH, Math.max(1, len * k), Math.max(1, rowH - 1));
       }
     });
-    g.fillStyle = css("--playhead");
-    g.fillRect(Math.round(playhead * k), 0, 1, H);
+    recordDraw("overview strip", performance.now() - t0);
   });
+
+  // The playhead is a moving element, so playback does not draw the strip each frame.
+  const headX = $derived(Math.round((playhead * width) / Math.max(1, total)));
 
   function zoneAt(x: number): "left" | "right" | "body" | null {
     if (Math.abs(x - win.x) <= EDGE) return "left";
@@ -135,6 +144,7 @@
 >
   <canvas bind:this={canvas} style:width="{width}px" style:height="{H}px" aria-hidden="true"></canvas>
   <div class="window" style:left="{win.x}px" style:width="{win.w}px"></div>
+  <span class="head" aria-hidden="true" style:transform="translate3d({headX}px, 0, 0)"></span>
 </div>
 
 <style>
@@ -160,6 +170,17 @@
 
   canvas {
     display: block;
+  }
+
+  .head {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    background: var(--playhead);
+    pointer-events: none;
+    will-change: transform;
   }
 
   .window {
