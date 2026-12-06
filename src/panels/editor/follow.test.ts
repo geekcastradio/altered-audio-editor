@@ -110,6 +110,17 @@ describe("contentPlan", () => {
     expect(100_000 - fwd.start).toBe(0.25 * 2000 * 10);
     expect(100_000 - back.start).toBe(0.75 * 2000 * 10);
   });
+  it("always starts on a whole pixel column of the file, so a redraw cuts the audio in the same places", () => {
+    for (const spp of [1, 7, 10, 441.5, 2205.25]) {
+      for (const scroll of [0, 12_345, 100_003, 7_654_321.5]) {
+        for (const dir of [-1, 0, 1]) {
+          const { start } = contentPlan({ scroll, spp, width: 1000, dir, dpr: 1 });
+          const k = start / spp;
+          expect(Math.abs(k - Math.round(k))).toBeLessThan(1e-6);
+        }
+      }
+    }
+  });
   it("stays within what a canvas can hold", () => {
     const p = contentPlan({ scroll: 0, spp: 1, width: 4000, dir: 1, dpr: 2 });
     expect(p.width * 2).toBeLessThanOrEqual(8192);

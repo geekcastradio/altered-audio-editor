@@ -79,5 +79,10 @@ export function contentPlan(opts: { scroll: number; spp: number; width: number; 
   const bw = Math.max(1, Math.min(Math.round(width * 3), cap));
   const room = (bw - width) * spp;
   const behind = dir > 0 ? 0.25 : dir < 0 ? 0.75 : 0.5;
-  return { start: scroll - room * behind, width: bw };
+  // The picture starts on a whole pixel column of the file (a multiple of spp), so each column always
+  // holds the same stretch of audio, whenever the picture is drawn again. A start anywhere else gave every
+  // redraw columns cut at other places, and the outline of the waveform shifted between redraws.
+  const raw = scroll - room * behind;
+  const start = spp > 0 ? Math.floor(raw / spp) * spp : raw;
+  return { start, width: bw };
 }
