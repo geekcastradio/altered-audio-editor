@@ -2921,3 +2921,7 @@ Not changed, on purpose: feeding the model in overlapping pieces (true streaming
 ## 2026-12-06: Remove Music ships on every platform
 
 Anything built for one system is built for all (project lead). The Linux, macOS Apple silicon and macOS Intel release jobs now build the separator and fetch the built-in MDX-Net model through one shared step (`.github/actions/music-remover-bundle`), with the same hash check the Windows job uses. A failed part leaves that part out and the build goes on. The editor looks for the separator and the models folder next to its own file (Windows), in `Contents/Resources` (macOS app) and in `lib/Altered Audio Editor` beside `bin` (Linux AppImage and deb). Not tried on real Linux or macOS hardware yet; those builds stay experimental.
+
+## 2026-12-06: 0.74.0 content
+
+0.74.0 rolls up the unreleased 0.73.8 work and the 2026-12-05 work: the MDX-Net engine and engine choice, Remove Music in every build, Normalize to peak, RMS or loudness with per-side leveling, the RMS overlay and the Voice Chain shown in the waveform (#443), the playhead as a moving element (#426, stays open until the reporters confirm), the Batch Convert fixes (#437, #438, #439), the Insert menu (#434) and the Session Media default of leaving files where they are. Not released until the project lead says go.
