@@ -520,6 +520,9 @@ impl VideoReader {
                 // The picture after the last one given, decoded while nobody was waiting, so the request for
                 // it (the next frame of playback) only has to be scaled and sent.
                 let mut ahead: Option<RawFrame> = None;
+                // That picture already scaled to the width of the last request, so it can be sent at once.
+                let mut ahead_pic: Option<Frame> = None;
+                let mut last_width: u32 = 0;
                 let mut read_ahead = false;
                 let _ = ready_tx.send(Ok(info));
                 loop {
@@ -532,6 +535,8 @@ impl VideoReader {
                                     Ok(Some(f)) => {
                                         // The decoder now sits on this picture.
                                         last_time = Some(f.time);
+                                        let f = rotate(f, dec.quarter_turns());
+                                        ahead_pic = (last_width > 0).then(|| scale(&f, last_width));
                                         ahead = Some(f);
                                     }
                                     Ok(None) => read_ahead = false,
@@ -558,11 +563,16 @@ impl VideoReader {
                             let near = ahead
                                 .as_ref()
                                 .is_some_and(|f| (seconds - f.time).abs() <= frame_len / 2.0);
+                            last_width = max_width;
                             let mut r = if near {
                                 let f = ahead.take().expect("checked above");
-                                Ok(scale(&rotate(f, dec.quarter_turns()), max_width))
+                                match ahead_pic.take() {
+                                    Some(p) if p.width == max_width.min(f.width.max(1)) => Ok(p),
+                                    _ => Ok(scale(&f, max_width)),
+                                }
                             } else {
                                 ahead = None;
+                                ahead_pic = None;
                                 picture_at(&mut dec, last_time, seconds, frame_len, max_width)
                             };
                             if r.is_err() && hw {
@@ -581,10 +591,14 @@ impl VideoReader {
                             counted
                         }
                         Cmd::Next { max_width, reply } => {
+                            last_width = max_width;
                             let mut r = match ahead.take() {
-                                Some(f) => {
-                                    Ok(Some(scale(&rotate(f, dec.quarter_turns()), max_width)))
-                                }
+                                Some(f) => match ahead_pic.take() {
+                                    Some(p) if p.width == max_width.min(f.width.max(1)) => {
+                                        Ok(Some(p))
+                                    }
+                                    _ => Ok(Some(scale(&f, max_width))),
+                                },
                                 None => picture_next(&mut dec, max_width),
                             };
                             if r.is_err() && hw {
