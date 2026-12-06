@@ -2946,3 +2946,7 @@ Two more measured speedups after the 0.74.0 reports. The video scaler sums each 
 ## 2026-12-06: waveform columns on a fixed grid (#426)
 
 A reporter showed that the waveform outline changes between frames while playing (gaps appear and vanish). Cause: the content picture started at `scroll - room * behind`, an arbitrary sample, so each redraw cut the audio into pixel columns at different places. The start is now rounded down to a multiple of the samples per pixel, so a column always holds the same stretch of audio however often the picture is drawn. Test in `follow.test.ts`. Not timed or watched on a real screen here.
+
+## 2026-12-06: 0.74.2 content
+
+A patch for #426: the waveform picture's columns sit on a fixed grid (see the entry above). #426 stays open until the reporters confirm. Not released until the project lead says go.
