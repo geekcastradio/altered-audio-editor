@@ -2950,3 +2950,7 @@ A reporter showed that the waveform outline changes between frames while playing
 ## 2026-12-06: 0.74.2 content
 
 A patch for #426: the waveform picture's columns sit on a fixed grid (see the entry above). #426 stays open until the reporters confirm. Not released until the project lead says go.
+
+## 2026-12-06: Editor tab title follows the open file (#456)
+
+Close Audio File cleared the open file but only the edit list and the session notified the tab title, so the old name stayed until a second close. The title now also updates when the open file changes. No test: the title is set in `App.svelte`, which has no test harness; checked by type check and the existing suite.

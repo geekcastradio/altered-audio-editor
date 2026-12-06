@@ -7964,6 +7964,8 @@
     offs.push(session.subscribe(() => syncMonitor()));
     offs.push(editor.subscribe(() => (updateEditorTitle(), updateSessionRow())));
     offs.push(wave.subscribe(() => updateEditorTitle()));
+    // Closing the file changes the file, not the edit list: the tab name follows it too (#456).
+    offs.push(waveFile.subscribe(() => updateEditorTitle()));
     if (isTauri()) {
       let stopClose: (() => void) | null = null;
       let gone = false;
