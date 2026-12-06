@@ -26,7 +26,6 @@
     sessionRate: number;
     view: Viewport;
     width: number;
-    playhead: number;
     selectedClips: ReadonlySet<string>;
     trackSelected: boolean;
     /** Row number, for alternating lane shades. */
@@ -55,7 +54,11 @@
   layers?: LayerRows | null;
   }
 
-  const { track, media, sessionRate, view, width, playhead, selectedClips, trackSelected, index = 0, ampZoom = 1, liveTake = null, peaks, peakTick, showVolume = false, showPan = false, showFx = false, fxLanes = {}, stretchHandles = false, silent = false, envSelected = null, layers = null }: Props = $props();
+  const { track, media, sessionRate, view: viewIn, width, selectedClips, trackSelected, index = 0, ampZoom = 1, liveTake = null, peaks, peakTick, showVolume = false, showPan = false, showFx = false, fxLanes = {}, stretchHandles = false, silent = false, envSelected = null, layers = null }: Props = $props();
+  // The lane is drawn with the scroll rounded to a whole pixel column, so each column always holds the same
+  // stretch of audio (no shimmer as the view moves) and a sub-pixel scroll does not draw the lane again.
+  const snapScroll = $derived(Math.round(viewIn.scroll / viewIn.spp) * viewIn.spp);
+  const view = $derived.by<Viewport>(() => ({ spp: viewIn.spp, scroll: snapScroll }));
 
   let canvas = $state<HTMLCanvasElement | null>(null);
   let themeKey = $state(0);
@@ -600,12 +603,7 @@
       for (let r = 1; r < layers.rows; r++) g.fillRect(0, Math.round((laneH / layers.rows) * r), width, 1);
     }
 
-    // Playhead.
-    const px = xOf(playhead, view);
-    if (px >= 0 && px <= width) {
-      g.fillStyle = css("--playhead");
-      g.fillRect(Math.round(px), 0, 1, h);
-    }
+    // The playhead is a moving element over the lanes, so playback does not draw the lane again.
 
     // Break between tracks.
     g.fillStyle = css("--track-gap");

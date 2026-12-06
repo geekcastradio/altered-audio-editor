@@ -720,17 +720,13 @@
       g.fillStyle = cs.getPropertyValue("--text");
       g.fillText(m.name, mx + 9, 1);
     }
-    const px = xOf(playhead, view);
-    if (px >= -6 && px <= w + 6) {
-      g.fillStyle = cs.getPropertyValue("--playhead");
-      // Same pixel column as the line in the lanes, which fills [round(px), round(px) + 1].
-      const cx = Math.round(px) + 0.5;
-      g.beginPath();
-      g.moveTo(cx - 5, RULER_H - 8);
-      g.lineTo(cx + 5, RULER_H - 8);
-      g.lineTo(cx, RULER_H);
-      g.fill();
-    }
+    // The playhead's triangle is a moving element (see phX), so playback does not draw the ruler again.
+  });
+
+  /** The playhead's pixel column in the lanes, or null when it is out of view. */
+  const phX = $derived.by(() => {
+    const x = Math.round(xOf(playhead, view));
+    return x >= -6 && x <= lanesWidth + 6 ? x : null;
   });
 
   /**
@@ -2718,6 +2714,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="ruler-wrap">
       <canvas class="ruler" bind:this={ruler} onpointerdown={onRulerPointer} onmousedown={(e) => e.button === 1 && e.preventDefault()} oncontextmenu={onRulerMenu} onwheel={onWheel}></canvas>
+      {#if phX !== null}<span class="ph-mark" aria-hidden="true" style:transform="translate3d({phX}px, 0, 0)"></span>{/if}
       {#if razor && ed.tool === "razor"}
         <div class="razor-mark" style:left="{razor.x}px" aria-hidden="true"></div>
       {/if}
@@ -3138,6 +3135,7 @@
       </div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="lanes" class:dropping bind:this={lanesEl} bind:clientWidth={lanesWidth} onpointerleave={() => (razor = null)}>
+        {#if phX !== null && phX >= 0 && phX <= lanesWidth}<span class="ph-line" aria-hidden="true" style:transform="translate3d({phX}px, 0, 0)"></span>{/if}
         {#if stretchHint}<div class="stretch-hint" aria-live="polite">{stretchHint}</div>{/if}
         {#if dropGhost && dropping}
           {#each dropGhost.items as g, k (k)}
@@ -3217,7 +3215,6 @@
                 sessionRate={rate}
                 {view}
                 width={lanesWidth}
-                {playhead}
                 selectedClips={ed.selectedClips}
                 trackSelected={ed.selectedTrack === track.id}
                 index={i}
@@ -3607,6 +3604,32 @@
     display: flex;
     flex: 1;
     min-width: 0;
+  }
+
+  /* The playhead: a line over the lanes and a triangle on the ruler, moved by the graphics card. */
+  .ph-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    background: var(--playhead);
+    pointer-events: none;
+    z-index: 4;
+    will-change: transform;
+  }
+
+  .ph-mark {
+    position: absolute;
+    left: -5px;
+    bottom: 0;
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 8px solid var(--playhead);
+    pointer-events: none;
+    will-change: transform;
   }
 
   .video-corner,
