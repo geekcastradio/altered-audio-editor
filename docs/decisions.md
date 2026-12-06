@@ -2980,3 +2980,7 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 - A synthetic 54 minute MP3 (`examples/bench_strip.rs`) reads a 6 s stretch in about 60 ms at any depth in the file (164 ms for the first seek), so reading deep into a large file is not what makes the Spectrum fill slowly.
 - The view did wait on whatever strip was already being made, and it made the strips behind the view as often as the ones ahead. Now up to two strips are made at once, the one the view is on is never held behind a strip made in advance, and the strips ahead in the direction of travel come first.
 - Show Log's note for a slow task now lists the timed drawings that ran inside it, or says none did. The 110 to 125 ms stalls every 10 s in the 0.74.3 report have no known cause yet; this tells us whether drawing is involved.
+
+## 2026-12-06: 0.74.4
+
+- Content: Open Recent grouping, the first of several opened files opens in the Waveform, Spectrum strips load ahead in the direction of travel, slow-task notes in Show Log. Details are in the entries above.
