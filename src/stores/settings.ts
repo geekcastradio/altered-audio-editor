@@ -9,6 +9,7 @@
  * wherever they apply, so a change takes effect on the next action.
  */
 
+import type { AppTheme } from "../app/theme";
 import { cleanBindings, type Binding } from "../app/controller/map";
 import { sanitizeFavorites } from "../app/favorites";
 
@@ -48,10 +49,8 @@ export interface AppSettings {
   dropMany: "sequence" | "tracks";
   /** What the space bar does to a playing session. */
   colors: AppColors;
-  /** How light the panels are: the standard charcoal, or the darker classic look (dark theme only). */
-  surface: "standard" | "classic";
-  /** The color theme: dark for long sessions, light, or whichever the computer is set to. */
-  theme: "dark" | "light" | "system";
+  /** The color theme: dark for long sessions, light, whichever the computer is set to, or classic (chosen in Settings only). */
+  theme: AppTheme;
   /** How large the whole interface is, in percent: one of TEXT_SIZES. Text, numbers and controls scale together. */
   textSize: number;
   /** Try the decoder built into the app before the system's for video pictures. Off by default. */
@@ -230,7 +229,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fadeShape: "cosine",
   dropMany: "tracks",
   colors: { ...NO_COLORS },
-  surface: "standard",
   theme: "dark",
   textSize: 100,
   videoBuiltIn: false,
@@ -320,8 +318,9 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       o.fadeShape === "linear" || o.fadeShape === "logarithmic" || o.fadeShape === "exponential" || o.fadeShape === "equal_power"
         ? o.fadeShape
         : "cosine",
-    surface: o.surface === "classic" ? "classic" : "standard",
-    theme: o.theme === "light" ? "light" : o.theme === "system" ? "system" : "dark",
+    // Older files kept the darker look as a panel setting; it is now the Classic theme.
+    theme:
+      o.theme === "light" ? "light" : o.theme === "system" ? "system" : o.theme === "classic" || (o.surface === "classic" && (o.theme === undefined || o.theme === "dark")) ? "classic" : "dark",
     textSize: (TEXT_SIZES as readonly number[]).includes(o.textSize as number) ? (o.textSize as number) : 100,
     videoBuiltIn: o.videoBuiltIn === true,
     colors: {

@@ -74,7 +74,8 @@
   --space-4: 12px;
 }
 
-:root[data-surface="classic"] {
+:root[data-theme="classic"] {
+  /* Classic: the darker look of earlier versions. Chosen in Settings only. */
   --surface-0: #141416;
   --surface-1: #1b1b1e;
   --surface-2: #232327;

@@ -1809,6 +1809,8 @@ export interface BackupReport {
   unchanged: string[];
 }
 
+export const themeSave = (text: string): Promise<string | null> => invoke<string | null>("theme_save", { text });
+export const themeOpen = (): Promise<string | null> => invoke<string | null>("theme_open");
 export const backupInfo = (): Promise<BackupInfo> => invoke<BackupInfo>("backup_info");
 export const backupPickSave = (): Promise<string | null> => invoke<string | null>("backup_pick_save");
 export const backupPickOpen = (): Promise<string | null> => invoke<string | null>("backup_pick_open");

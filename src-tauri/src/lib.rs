@@ -276,6 +276,8 @@ pub fn run() {
             commands::browse::preview_play,
             commands::browse::preview_stop,
             commands::browse::preview_status,
+            commands::theme_file::theme_save,
+            commands::theme_file::theme_open,
             commands::backup::backup_info,
             commands::backup::backup_pick_save,
             commands::backup::backup_pick_open,

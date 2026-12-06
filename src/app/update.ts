@@ -66,3 +66,56 @@ export function highlights(md: string | null, max = 4, width = 90): string[] {
     return `${(sp > width / 2 ? cut.slice(0, sp) : cut).trimEnd()}…`;
   });
 }
+
+export type ChangeKind = "fixed" | "added" | "changed" | "inside";
+
+export interface Change {
+  kind: ChangeKind;
+  /** One change, as plain text. */
+  text: string;
+}
+
+/** The sections release notes use, by the first word of their heading. */
+function kindOf(heading: string): ChangeKind {
+  const h = heading.toLowerCase();
+  if (h.startsWith("fix")) return "fixed";
+  if (h.startsWith("add") || h.startsWith("new")) return "added";
+  if (h.startsWith("inside") || h.startsWith("under")) return "inside";
+  return "changed";
+}
+
+/**
+ * The changes in release notes, one per bullet, each tagged by the section it sits under
+ * (Fixed, Added, Changed, Inside). A bullet's wrapped lines join into one. Notes with no
+ * bullets give an empty list, and the dialog shows the plain text instead.
+ */
+export function parseChanges(md: string | null): Change[] {
+  if (!md) return [];
+  const out: Change[] = [];
+  let kind: ChangeKind = "changed";
+  let open = false;
+  for (const raw of md.replace(/\r\n/g, "\n").split("\n")) {
+    const head = /^#{2,6}\s*(.+?)\s*$/.exec(raw);
+    if (head) {
+      kind = kindOf(head[1] ?? "");
+      open = false;
+      continue;
+    }
+    const bullet = /^\s*[-*]\s+(.*)$/.exec(raw);
+    if (bullet) {
+      out.push({ kind, text: plainNotes(bullet[1] ?? "") });
+      open = true;
+    } else if (raw.trim() === "") {
+      open = false;
+    } else if (open && /^\s+\S/.test(raw) && out.length > 0) {
+      const last = out[out.length - 1]!;
+      last.text = `${last.text} ${plainNotes(raw)}`;
+    } else {
+      open = false;
+    }
+  }
+  return out;
+}
+
+/** The label shown for each kind of change. */
+export const CHANGE_LABEL: Record<ChangeKind, string> = { fixed: "Fixed", added: "New", changed: "Changed", inside: "Under the hood" };

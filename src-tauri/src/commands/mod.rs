@@ -40,6 +40,7 @@ pub mod session_mix;
 pub mod spectral;
 pub mod template;
 pub mod template_starters;
+pub mod theme_file;
 pub mod transport;
 pub mod update;
 pub mod video;

@@ -29,6 +29,7 @@ export function ratio(a: string, b: string): number {
 
 const dark = tokens(/:root\s*\{/);
 const light = { ...dark, ...tokens(/:root\[data-theme="light"\]\s*\{/) };
+const classic = { ...dark, ...tokens(/:root\[data-theme="classic"\]\s*\{/) };
 
 // [foreground, background, minimum ratio]. 4.5 for text, 3 for large marks and control edges.
 const PAIRS: [string, string, number][] = [
@@ -55,7 +56,7 @@ const PAIRS: [string, string, number][] = [
 ];
 
 describe("theme contrast", () => {
-  for (const [name, theme] of [["dark", dark], ["light", light]] as const) {
+  for (const [name, theme] of [["dark", dark], ["light", light], ["classic", classic]] as const) {
     it(`${name} theme text and controls are readable`, () => {
       const bad: string[] = [];
       for (const [fg, bg, min] of PAIRS) {

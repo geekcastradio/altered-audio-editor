@@ -21,8 +21,11 @@ export const THEME_CHOICES: readonly { id: ThemeChoice; label: string; help: str
   { id: "dark", label: "Dark Mode", help: "Dark panels, easier on the eyes for long sessions." },
 ];
 
-/** The theme to draw: light or dark. `systemLight` is whether the computer is set to light. */
-export function effectiveTheme(choice: ThemeChoice, systemLight: boolean): "light" | "dark" {
+/** Every theme the app has. Classic is chosen in Settings only; the tool strip and View > Theme show the three above. */
+export type AppTheme = ThemeChoice | "classic";
+
+/** The theme to draw: light, dark or classic. `systemLight` is whether the computer is set to light. */
+export function effectiveTheme(choice: AppTheme, systemLight: boolean): "light" | "dark" | "classic" {
   if (choice === "system") return systemLight ? "light" : "dark";
   return choice;
 }

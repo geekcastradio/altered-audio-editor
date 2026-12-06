@@ -2984,3 +2984,12 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 ## 2026-12-06: 0.74.4
 
 - Content: Open Recent grouping, the first of several opened files opens in the Waveform, Spectrum strips load ahead in the direction of travel, slow-task notes in Show Log. Details are in the entries above.
+
+## 2026-12-06: Classic theme, theme files, Settings regrouped, Update window with a picture per change
+
+- Classic is a third theme, chosen in Settings only. It is the darker look the old Panel brightness option gave, now a theme of its own. The tool strip icons and View > Theme still show Light, Sync with System and Dark. Older settings files that had the darker panels become Classic when they load. This replaces the 2026-11-20 rule of no other named themes, at the project lead's request (2026-12-06). Dark stays the default and Light stays as tuned.
+- Classic uses our own palette. It is not sampled from any other product's screen. A person who wants another look makes it with the color pickers and can share it.
+- Custom themes: the color pickers on the Appearance page already set colors on top of any theme. Export Theme and Import Theme save and load them as a small `.altheme` file (JSON, `format` `altaudio.theme`). Import keeps only plain `#rrggbb` colors, a known spectrogram scheme and a known base theme, so a hand-edited file cannot do more than set colors.
+- Settings pages: Automation (notes only) is gone, Markers and Clips are part of Multitrack, the Amp Model option sits on Effects, Time Display follows Appearance, and the explanatory notes are shorter.
+- Update window: changes are listed on the left, tagged Fixed, New, Changed or Under the hood from the release notes' headings, and the one picked shows a small drawn icon and its full line on the right. Notes with no bullets show as plain text as before.
+- Reason: the Settings pages had grown by feature, one held nothing to set, and the update window showed a wall of text.
