@@ -717,7 +717,7 @@ export class DockController {
     }
   }
 
-  private saveNow(): void {
+  private saveNow(): Promise<void> {
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
@@ -725,7 +725,7 @@ export class DockController {
     const api = this.api;
     // Never save an empty dock. It only happens while tearing down or
     // after a failed load, and would leave the next start blank.
-    if (!api || api.panels.length === 0 || !this.current) return;
+    if (!api || api.panels.length === 0 || !this.current) return Promise.resolve();
     const ws = this.currentWorkspace;
     const preset = presetById(ws.id);
     const layout: StoredLayout = {
@@ -733,10 +733,15 @@ export class DockController {
       dockview: api.toJSON(),
       ...(this.base && !preset ? { base: this.base } : {}),
     };
-    this.options.workspaces
+    return this.options.workspaces
       .put(ws.id, ws.name, ws.builtIn, layout)
       .catch((e: unknown) => {
         this.options.onError(`Layout could not be saved: ${String(e)}`);
       });
+  }
+
+  /** Writes the arrangement now and waits for it, so closing the window right after a change keeps it. */
+  flush(): Promise<void> {
+    return this.saveNow();
   }
 }

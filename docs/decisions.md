@@ -2993,3 +2993,8 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 - Settings pages: Automation (notes only) is gone, Markers and Clips are part of Multitrack, the Amp Model option sits on Effects, Time Display follows Appearance, and the explanatory notes are shorter.
 - Update window: changes are listed on the left, tagged Fixed, New, Changed or Under the hood from the release notes' headings, and the one picked shows a small drawn icon and its full line on the right. Notes with no bullets show as plain text as before.
 - Reason: the Settings pages had grown by feature, one held nothing to set, and the update window showed a wall of text.
+
+## 2026-12-06: Layout is written before the window closes (#470)
+
+- The dock layout was saved 400 ms after a change and never on exit, so closing the window right after a change could lose it. Closing now writes the layout and waits for it, as it already did for preferences.
+- #470 (Linux Mint, AppImage, 0.74.3) says even a saved workspace comes back as Default. Reading the code found no other cause, and the Rust storage round-trips in tests. The reporter is asked for the saved workspace file, which settles whether the write or the read is failing.
