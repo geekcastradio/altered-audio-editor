@@ -60,6 +60,11 @@
   }
 
   const { doc, view, width, scaleWidth, total, playhead, selection, tool, brushSize, showSpectrum, showPitch, onSeek, onSelectTime, run, tip, onTimeWheel = () => {}, onColors = () => {}, channel = null }: Props = $props();
+  /** The playhead's x in pixels, or null when out of view. */
+  const phX = $derived.by(() => {
+    const x = Math.round(xOf(playhead, view));
+    return x >= 0 && x <= width ? x : null;
+  });
 
   let sv = $state<SpectrumViewState>({ ...FULL_VIEW, notes: false, fft: 0, stacked: false });
   $effect(() => spectrumView.subscribe((v) => (sv = v)));
@@ -601,12 +606,7 @@
       g.restore();
     }
 
-    // Playhead.
-    const px = xOf(playhead, view);
-    if (px >= 0 && px <= width) {
-      g.fillStyle = css("--playhead");
-      g.fillRect(Math.round(px), 0, 1, h);
-    }
+    // The playhead is a moving element (see phX), so playback does not redraw the picture.
 
     // Where Play Selected Area is now.
     if (audition !== null) {
@@ -796,6 +796,7 @@
     onwheel={onWheel}
     oncontextmenu={onMenu}
   ></canvas>
+  {#if phX !== null}<div class="ph-line" style:transform="translate3d({phX}px, 0, 0)"></div>{/if}
   {#if note}
     <p class="note">{note}</p>
   {/if}
@@ -839,6 +840,18 @@
 
   canvas {
     display: block;
+  }
+
+  /* The playhead, slid with a transform while playing. */
+  .ph-line {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 100%;
+    background: var(--playhead);
+    pointer-events: none;
+    will-change: transform;
   }
 
   .note {
