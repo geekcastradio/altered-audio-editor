@@ -27,6 +27,8 @@ altered-os-aac = { path = "os-aac" }
 mp4 = "0.14"
 # Video pictures through the decoders built into the OS (see os-video/).
 altered-os-video = { path = "os-video" }
+# Waveform columns and bars drawn in Rust, no window needed (see os-draw/).
+altered-os-draw = { path = "os-draw" }
 # Optional pure-Rust AAC encoder (feature `pure-aac`; MIT OR Apache-2.0, no unsafe).
 filmcraft-aac = { version = "0.9", optional = true }
 # Optional high band (SBR) for HE-AAC files (feature `pure-he-aac`): ArtCraft's clean-room AAC

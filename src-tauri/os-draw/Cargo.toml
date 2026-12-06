@@ -1,0 +1,13 @@
+[package]
+name = "altered-os-draw"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Pictures for Altered Audio Editor drawn in Rust: waveform columns from the peak cache, and bars drawn from them."
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dev-dependencies]
+serde_json = "1"

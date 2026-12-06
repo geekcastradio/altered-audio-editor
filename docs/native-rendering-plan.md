@@ -41,3 +41,7 @@ The drawing is where the lag and flicker reports come from. The web view adds co
 
 - Whether the native window replaces the Tauri window or the app ships two builds side by side during the move. The spike in step 2 decides.
 - GPU backend per system (DirectX 12 on Windows, Metal on macOS, Vulkan on Linux is the usual choice).
+
+## Progress
+
+- 2026-12-06, step 1 started: `src-tauri/os-draw` holds the peak-column math (pick level, peak range, smooth range) and a bar rasterizer that draws coverage with fractional pixels. `tests/fixtures/columns.json` is written by the interface's own code (`columns-fixture.test.ts`) and read by the Rust test, so both give the same columns. Not yet shown in the app; next is calling it from the Waveform editor's picture and timing it with Show Log.
