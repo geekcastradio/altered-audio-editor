@@ -23,6 +23,7 @@ import type { MediaRefDoc, SessionDoc, SessionStore } from "../stores/session";
 
 export const AUTOSAVE_MS = 2 * 60 * 1000;
 const MAX_RECENT = 10;
+import { orderRecent } from "./recent-order";
 
 export interface SessionFileBackend {
   create(options?: NewSessionOptions): Promise<SessionResult<SessionDoc>>;
@@ -469,8 +470,9 @@ export class SessionFiles {
     }
   }
 
+  /** Open Recent as the menu lists it: sessions first, then audio files, each newest first. */
   recentPaths(): string[] {
-    return this.d.recent.get();
+    return orderRecent(this.d.recent.get());
   }
 
   private async saveTo(path: string | null): Promise<boolean> {
