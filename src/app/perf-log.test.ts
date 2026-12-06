@@ -66,3 +66,16 @@ describe("perf log", () => {
     setPerfActive(false);
   });
 });
+
+describe("drawsInside", () => {
+  it("lists the timed drawings that ran inside a slow task", async () => {
+    const { drawsInside } = await import("./perf-log");
+    const list = [
+      { name: "lane", end: 1050, ms: 20 },
+      { name: "lane", end: 1100, ms: 20 },
+      { name: "ruler", end: 3000, ms: 5 },
+    ];
+    expect(drawsInside(1000, 150, list)).toBe("Drawing inside it: lane x2 (40 ms).");
+    expect(drawsInside(2000, 100, list)).toContain("No drawing we time ran inside it");
+  });
+});

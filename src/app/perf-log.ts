@@ -40,6 +40,24 @@ let pictureSlow = 0;
 let seconds = 0;
 let activeSince: number | null = null;
 const lastNote = new Map<string, number>();
+/** The last drawings, with when each ended (performance.now) and how long it took, to say what ran inside a slow task. */
+const recentDraws: { name: string; end: number; ms: number }[] = [];
+const RECENT_DRAWS = 80;
+
+/** Which timed drawings ran inside a task that started at `start` and lasted `duration`, as text. */
+export function drawsInside(start: number, duration: number, list: readonly { name: string; end: number; ms: number }[] = recentDraws): string {
+  const end = start + duration;
+  const inside = new Map<string, { n: number; ms: number }>();
+  for (const d of list) {
+    if (d.end - d.ms < start - 1 || d.end > end + 1) continue;
+    const s = inside.get(d.name) ?? { n: 0, ms: 0 };
+    s.n++;
+    s.ms += d.ms;
+    inside.set(d.name, s);
+  }
+  if (inside.size === 0) return "No drawing we time ran inside it, so it was something else (audio meters, a panel, the system, or memory cleanup).";
+  return "Drawing inside it: " + [...inside].map(([n, s]) => `${n} x${s.n} (${Math.round(s.ms)} ms)`).join(", ") + ".";
+}
 
 let clock: () => number = () => Date.now();
 let raf: number | null = null;
@@ -87,7 +105,7 @@ export function setPerfActive(on: boolean): void {
           for (const e of list.getEntries()) {
             longTasks++;
             worstLongTask = Math.max(worstLongTask, e.duration);
-            if (e.duration > STALL_MS) note("long", `Work on the window's thread took ${Math.round(e.duration)} ms.`);
+            if (e.duration > STALL_MS) note("long", `Work on the window's thread took ${Math.round(e.duration)} ms. ${drawsInside(e.startTime, e.duration)}`);
           }
         });
         observer.observe({ entryTypes: ["longtask"] });
@@ -118,6 +136,10 @@ export function recordPicture(ms: number, budgetMs: number): void {
 /** One redraw of a picture (a waveform, a spectrogram). */
 export function recordDraw(name: string, ms: number): void {
   if (activeSince === null) return;
+  if (typeof performance !== "undefined") {
+    recentDraws.push({ name, end: performance.now(), ms });
+    if (recentDraws.length > RECENT_DRAWS) recentDraws.shift();
+  }
   const s = draws.get(name) ?? { count: 0, total: 0, worst: 0, slow: 0 };
   s.count++;
   s.total += ms;
