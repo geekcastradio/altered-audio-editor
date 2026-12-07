@@ -3,6 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
+import fixture from "../../shared-fixtures/window-bounds.json";
 import { onAScreen, planRestore, sanitizeBounds } from "./window-bounds";
 
 const main = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -39,5 +40,18 @@ describe("window bounds", () => {
     expect(planRestore(null, [main])).toBeNull();
     expect(planRestore(good, [main])).toEqual({ size: [1400, 900], position: [100, 80], maximized: false });
     expect(planRestore({ ...good, x: 2200, maximized: true }, [main])).toEqual({ size: [1400, 900], position: null, maximized: true });
+  });
+});
+
+describe("window bounds shared fixture", () => {
+  it("gives the answers the Rust copy is tested against", () => {
+    expect(fixture.cases.length).toBeGreaterThan(100);
+    for (const c of fixture.cases) {
+      const b = sanitizeBounds(c.raw);
+      // JSON has no negative zero, so compare what the file can hold.
+      expect(JSON.parse(JSON.stringify(b))).toEqual(c.bounds);
+      expect(b ? onAScreen(b, c.screens) : null).toEqual(c.onScreen);
+      expect(JSON.parse(JSON.stringify(planRestore(b, c.screens)))).toEqual(c.plan);
+    }
   });
 });

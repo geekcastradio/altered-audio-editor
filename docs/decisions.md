@@ -3042,3 +3042,8 @@ The project lead asked whether FormWav and FormEncoder could help. FormWav is Ap
 ## 2026-12-07: serde_json updated for two new advisories
 
 RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (published 2026-12-06) hit serde_json before 1.0.157 and failed the security check on every PR. `serde_json` is updated to 1.0.157 in the app lockfile and the Music Remover separator lockfile. Patch update only, no code change. The unmaintained warnings (chrono, proc-macro-error, zbus_names) have no fix and do not fail the check.
+
+
+## 2026-12-07: Rust copy of the window position rules (port batch 57)
+
+`src-tauri/src/window_bounds.rs` mirrors `src/app/window-bounds.ts` (what a saved window size and position is worth, whether it is still on a connected screen, and what to do at start). `shared-fixtures/window-bounds.json` holds 143 cases made from the TypeScript; both languages are tested against it. JSON has no negative zero, so the TypeScript test compares through JSON. The interface still uses the TypeScript copy.

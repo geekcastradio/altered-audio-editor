@@ -149,6 +149,7 @@ pub mod voice_chain_math;
 pub mod wave_edit;
 pub mod wave_rows;
 pub mod welcome;
+pub mod window_bounds;
 
 /// Starts the desktop app.
 pub fn run() {
