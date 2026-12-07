@@ -3077,3 +3077,6 @@ RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (published 2026-12-06) hit serde_json be
 ## 2026-12-07: Rust twins for Remove Music wording and MIDI notes (batch 62)
 
 `src-tauri/src/music_midi_rules.rs` copies the progress titles, file names, summaries and progress fraction from `src/app/music-remover.ts`, and `trackNotes` and `clipLengthFor` from `src/app/midi-file.ts`. `shared-fixtures/music-midi.json` comes from the TypeScript and is read by `music-midi-fixture.test.ts` and `tests/music_midi_fixture.rs`. Which clips can be split is the same rule as Reduce Bleed, so it reuses `bleed_notice::bleed_work`. Not called from the app yet.
+## 2026-12-07: 0.74.7
+
+Fixes for #426: video calls no longer wait behind a picture decode, an unchanged view is never republished, and the waveform picture is a whole number of device pixels wide. The shimmer fix is a likely cause, not a confirmed one. The `effect_update_depth_exceeded` source is a likely cause (the follow effect) and is also not confirmed on a real machine. The periodic 100 to 450 ms stalls without video in Dean-Corso's second log are still unexplained (garbage collection is the best guess), as is the single 89 second picture. Also in this release: `.part` cleanup at launch (#479), `serde_json` update (#482) and Rust twins of small rules (batches 59 to 61).
