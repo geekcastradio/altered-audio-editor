@@ -3052,3 +3052,8 @@ RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (published 2026-12-06) hit serde_json be
 ## 2026-12-07: Rust copy of the isolated short clips check (port batch 58)
 
 `src-tauri/src/isolated_clips.rs` mirrors `src/panels/quickpass/isolated-clips.ts` (stray short clips left alone on their track after QuickPass), built on the existing Rust clip length rules. `shared-fixtures/isolated-clips.json` holds 150 generated sessions, 131 with at least one result and 62 with a clip that overlaps another track. Looped, stretched, locked, muted and unknown file rate cases are included. Ties in order compare track names as plain text, so the fixture uses plain letters. The interface still uses the TypeScript copy.
+
+
+## 2026-12-07: Rust copies of six small interface rules (port batch 59)
+
+`src-tauri/src/small_rules.rs` mirrors the level meter scale and direction rules, the Open Recent order, the session length text, the backup size and restore wording, and where imported audio lands (`tracks_with_room`, `side_by_side_targets`, built on the Rust clip length rules). `shared-fixtures/small-rules.json` holds the cases, including 120 generated sessions for the track placement. Two things came up. A first copy of the 72 dB tick list left out the -6 mark, and the fixture test caught it. A meter depth of 1e21 prints with an exponent in JavaScript, which `js_number_to_string` documents as unsupported, so that case is not in the fixture. Open Recent matches ASCII extensions only. The interface still uses the TypeScript copies.

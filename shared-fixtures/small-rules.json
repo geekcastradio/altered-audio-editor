@@ -1,0 +1,7340 @@
+{
+ "meter": [
+  {
+   "range": 24,
+   "db": -130,
+   "ticks": [
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-24 dB"
+  },
+  {
+   "range": 24,
+   "db": -96,
+   "ticks": [
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-24 dB"
+  },
+  {
+   "range": 24,
+   "db": -60.5,
+   "ticks": [
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-24 dB"
+  },
+  {
+   "range": 24,
+   "db": -24,
+   "ticks": [
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-24 dB"
+  },
+  {
+   "range": 24,
+   "db": -3,
+   "ticks": [
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 87.5,
+   "label": "-24 dB"
+  },
+  {
+   "range": 24,
+   "db": 0,
+   "ticks": [
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-24 dB"
+  },
+  {
+   "range": 24,
+   "db": 6,
+   "ticks": [
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-24 dB"
+  },
+  {
+   "range": 48,
+   "db": -130,
+   "ticks": [
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-48 dB"
+  },
+  {
+   "range": 48,
+   "db": -96,
+   "ticks": [
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-48 dB"
+  },
+  {
+   "range": 48,
+   "db": -60.5,
+   "ticks": [
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-48 dB"
+  },
+  {
+   "range": 48,
+   "db": -24,
+   "ticks": [
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 50,
+   "label": "-48 dB"
+  },
+  {
+   "range": 48,
+   "db": -3,
+   "ticks": [
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 93.75,
+   "label": "-48 dB"
+  },
+  {
+   "range": 48,
+   "db": 0,
+   "ticks": [
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-48 dB"
+  },
+  {
+   "range": 48,
+   "db": 6,
+   "ticks": [
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-48 dB"
+  },
+  {
+   "range": 72,
+   "db": -130,
+   "ticks": [
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    -6,
+    0
+   ],
+   "pos": 0,
+   "label": "-72 dB"
+  },
+  {
+   "range": 72,
+   "db": -96,
+   "ticks": [
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    -6,
+    0
+   ],
+   "pos": 0,
+   "label": "-72 dB"
+  },
+  {
+   "range": 72,
+   "db": -60.5,
+   "ticks": [
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    -6,
+    0
+   ],
+   "pos": 15.972222222222221,
+   "label": "-72 dB"
+  },
+  {
+   "range": 72,
+   "db": -24,
+   "ticks": [
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    -6,
+    0
+   ],
+   "pos": 66.66666666666666,
+   "label": "-72 dB"
+  },
+  {
+   "range": 72,
+   "db": -3,
+   "ticks": [
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    -6,
+    0
+   ],
+   "pos": 95.83333333333334,
+   "label": "-72 dB"
+  },
+  {
+   "range": 72,
+   "db": 0,
+   "ticks": [
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    -6,
+    0
+   ],
+   "pos": 100,
+   "label": "-72 dB"
+  },
+  {
+   "range": 72,
+   "db": 6,
+   "ticks": [
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    -6,
+    0
+   ],
+   "pos": 100,
+   "label": "-72 dB"
+  },
+  {
+   "range": 96,
+   "db": -130,
+   "ticks": [
+    -96,
+    -84,
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 0,
+   "label": "-96 dB"
+  },
+  {
+   "range": 96,
+   "db": -96,
+   "ticks": [
+    -96,
+    -84,
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 0,
+   "label": "-96 dB"
+  },
+  {
+   "range": 96,
+   "db": -60.5,
+   "ticks": [
+    -96,
+    -84,
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 36.97916666666667,
+   "label": "-96 dB"
+  },
+  {
+   "range": 96,
+   "db": -24,
+   "ticks": [
+    -96,
+    -84,
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 75,
+   "label": "-96 dB"
+  },
+  {
+   "range": 96,
+   "db": -3,
+   "ticks": [
+    -96,
+    -84,
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 96.875,
+   "label": "-96 dB"
+  },
+  {
+   "range": 96,
+   "db": 0,
+   "ticks": [
+    -96,
+    -84,
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 100,
+   "label": "-96 dB"
+  },
+  {
+   "range": 96,
+   "db": 6,
+   "ticks": [
+    -96,
+    -84,
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 100,
+   "label": "-96 dB"
+  },
+  {
+   "range": 120,
+   "db": -130,
+   "ticks": [
+    -120,
+    -96,
+    -72,
+    -48,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 0,
+   "label": "-120 dB"
+  },
+  {
+   "range": 120,
+   "db": -96,
+   "ticks": [
+    -120,
+    -96,
+    -72,
+    -48,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 20,
+   "label": "-120 dB"
+  },
+  {
+   "range": 120,
+   "db": -60.5,
+   "ticks": [
+    -120,
+    -96,
+    -72,
+    -48,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 49.583333333333336,
+   "label": "-120 dB"
+  },
+  {
+   "range": 120,
+   "db": -24,
+   "ticks": [
+    -120,
+    -96,
+    -72,
+    -48,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 80,
+   "label": "-120 dB"
+  },
+  {
+   "range": 120,
+   "db": -3,
+   "ticks": [
+    -120,
+    -96,
+    -72,
+    -48,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 97.5,
+   "label": "-120 dB"
+  },
+  {
+   "range": 120,
+   "db": 0,
+   "ticks": [
+    -120,
+    -96,
+    -72,
+    -48,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 100,
+   "label": "-120 dB"
+  },
+  {
+   "range": 120,
+   "db": 6,
+   "ticks": [
+    -120,
+    -96,
+    -72,
+    -48,
+    -24,
+    -12,
+    0
+   ],
+   "pos": 100,
+   "label": "-120 dB"
+  },
+  {
+   "range": 60,
+   "db": -130,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-60 dB"
+  },
+  {
+   "range": 60,
+   "db": -96,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-60 dB"
+  },
+  {
+   "range": 60,
+   "db": -60.5,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-60 dB"
+  },
+  {
+   "range": 60,
+   "db": -24,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 60,
+   "label": "-60 dB"
+  },
+  {
+   "range": 60,
+   "db": -3,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 95,
+   "label": "-60 dB"
+  },
+  {
+   "range": 60,
+   "db": 0,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-60 dB"
+  },
+  {
+   "range": 60,
+   "db": 6,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-60 dB"
+  },
+  {
+   "range": 36,
+   "db": -130,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-36 dB"
+  },
+  {
+   "range": 36,
+   "db": -96,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-36 dB"
+  },
+  {
+   "range": 36,
+   "db": -60.5,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-36 dB"
+  },
+  {
+   "range": 36,
+   "db": -24,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 33.33333333333333,
+   "label": "-36 dB"
+  },
+  {
+   "range": 36,
+   "db": -3,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 91.66666666666666,
+   "label": "-36 dB"
+  },
+  {
+   "range": 36,
+   "db": 0,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-36 dB"
+  },
+  {
+   "range": 36,
+   "db": 6,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-36 dB"
+  },
+  {
+   "range": 0.5,
+   "db": -130,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-0.5 dB"
+  },
+  {
+   "range": 0.5,
+   "db": -96,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-0.5 dB"
+  },
+  {
+   "range": 0.5,
+   "db": -60.5,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-0.5 dB"
+  },
+  {
+   "range": 0.5,
+   "db": -24,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-0.5 dB"
+  },
+  {
+   "range": 0.5,
+   "db": -3,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-0.5 dB"
+  },
+  {
+   "range": 0.5,
+   "db": 0,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-0.5 dB"
+  },
+  {
+   "range": 0.5,
+   "db": 6,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-0.5 dB"
+  },
+  {
+   "range": 100,
+   "db": -130,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 0,
+   "label": "-100 dB"
+  },
+  {
+   "range": 100,
+   "db": -96,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 4,
+   "label": "-100 dB"
+  },
+  {
+   "range": 100,
+   "db": -60.5,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 39.5,
+   "label": "-100 dB"
+  },
+  {
+   "range": 100,
+   "db": -24,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 76,
+   "label": "-100 dB"
+  },
+  {
+   "range": 100,
+   "db": -3,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 97,
+   "label": "-100 dB"
+  },
+  {
+   "range": 100,
+   "db": 0,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-100 dB"
+  },
+  {
+   "range": 100,
+   "db": 6,
+   "ticks": [
+    -60,
+    -48,
+    -36,
+    -24,
+    -18,
+    -12,
+    -9,
+    -6,
+    -3,
+    0
+   ],
+   "pos": 100,
+   "label": "-100 dB"
+  }
+ ],
+ "orient": [
+  {
+   "w": 100,
+   "h": 300,
+   "prev": "horizontal",
+   "out": "vertical"
+  },
+  {
+   "w": 100,
+   "h": 300,
+   "prev": "vertical",
+   "out": "vertical"
+  },
+  {
+   "w": 300,
+   "h": 100,
+   "prev": "horizontal",
+   "out": "horizontal"
+  },
+  {
+   "w": 300,
+   "h": 100,
+   "prev": "vertical",
+   "out": "horizontal"
+  },
+  {
+   "w": 100,
+   "h": 110,
+   "prev": "horizontal",
+   "out": "horizontal"
+  },
+  {
+   "w": 100,
+   "h": 110,
+   "prev": "vertical",
+   "out": "vertical"
+  },
+  {
+   "w": 110,
+   "h": 100,
+   "prev": "horizontal",
+   "out": "horizontal"
+  },
+  {
+   "w": 110,
+   "h": 100,
+   "prev": "vertical",
+   "out": "vertical"
+  },
+  {
+   "w": 100,
+   "h": 120,
+   "prev": "horizontal",
+   "out": "horizontal"
+  },
+  {
+   "w": 100,
+   "h": 120,
+   "prev": "vertical",
+   "out": "vertical"
+  },
+  {
+   "w": 120,
+   "h": 100,
+   "prev": "horizontal",
+   "out": "horizontal"
+  },
+  {
+   "w": 120,
+   "h": 100,
+   "prev": "vertical",
+   "out": "vertical"
+  },
+  {
+   "w": 100,
+   "h": 120.0001,
+   "prev": "horizontal",
+   "out": "vertical"
+  },
+  {
+   "w": 100,
+   "h": 120.0001,
+   "prev": "vertical",
+   "out": "vertical"
+  },
+  {
+   "w": 0,
+   "h": 100,
+   "prev": "horizontal",
+   "out": "horizontal"
+  },
+  {
+   "w": 0,
+   "h": 100,
+   "prev": "vertical",
+   "out": "vertical"
+  },
+  {
+   "w": 100,
+   "h": 0,
+   "prev": "horizontal",
+   "out": "horizontal"
+  },
+  {
+   "w": 100,
+   "h": 0,
+   "prev": "vertical",
+   "out": "vertical"
+  },
+  {
+   "w": -5,
+   "h": 100,
+   "prev": "horizontal",
+   "out": "horizontal"
+  },
+  {
+   "w": -5,
+   "h": 100,
+   "prev": "vertical",
+   "out": "vertical"
+  },
+  {
+   "w": 200,
+   "h": 200,
+   "prev": "horizontal",
+   "out": "horizontal"
+  },
+  {
+   "w": 200,
+   "h": 200,
+   "prev": "vertical",
+   "out": "vertical"
+  }
+ ],
+ "recent": [
+  {
+   "paths": [],
+   "ordered": [],
+   "brk": 0
+  },
+  {
+   "paths": [
+    "a.wav"
+   ],
+   "ordered": [
+    "a.wav"
+   ],
+   "brk": 0
+  },
+  {
+   "paths": [
+    "a.altaudio"
+   ],
+   "ordered": [
+    "a.altaudio"
+   ],
+   "brk": 0
+  },
+  {
+   "paths": [
+    "a.wav",
+    "b.SESX",
+    "c.mp3",
+    "d.Rpp",
+    "e.aup3",
+    "f.AUP4",
+    "g.otio",
+    "h.ses",
+    "i.sesx.bak",
+    "j.altaudio.wav",
+    "k.session"
+   ],
+   "ordered": [
+    "b.SESX",
+    "d.Rpp",
+    "e.aup3",
+    "f.AUP4",
+    "g.otio",
+    "h.ses",
+    "a.wav",
+    "c.mp3",
+    "i.sesx.bak",
+    "j.altaudio.wav",
+    "k.session"
+   ],
+   "brk": 6
+  },
+  {
+   "paths": [
+    "x.wav",
+    "y.mp3"
+   ],
+   "ordered": [
+    "x.wav",
+    "y.mp3"
+   ],
+   "brk": 0
+  },
+  {
+   "paths": [
+    "x.sesx",
+    "y.altaudio"
+   ],
+   "ordered": [
+    "x.sesx",
+    "y.altaudio"
+   ],
+   "brk": 0
+  },
+  {
+   "paths": [
+    "C:\\s\\A.ALTAUDIO",
+    "/home/u/a.flac"
+   ],
+   "ordered": [
+    "C:\\s\\A.ALTAUDIO",
+    "/home/u/a.flac"
+   ],
+   "brk": 1
+  }
+ ],
+ "secs": [
+  {
+   "s": 0,
+   "text": "0:00.000"
+  },
+  {
+   "s": 0.0004,
+   "text": "0:00.000"
+  },
+  {
+   "s": 0.0005,
+   "text": "0:00.001"
+  },
+  {
+   "s": 0.9995,
+   "text": "0:01.000"
+  },
+  {
+   "s": 1,
+   "text": "0:01.000"
+  },
+  {
+   "s": 59.9996,
+   "text": "1:00.000"
+  },
+  {
+   "s": 60,
+   "text": "1:00.000"
+  },
+  {
+   "s": 61.234,
+   "text": "1:01.234"
+  },
+  {
+   "s": 3599.9996,
+   "text": "1:00:00.000"
+  },
+  {
+   "s": 3600,
+   "text": "1:00:00.000"
+  },
+  {
+   "s": 3661.5,
+   "text": "1:01:01.500"
+  },
+  {
+   "s": 86399.999,
+   "text": "23:59:59.999"
+  },
+  {
+   "s": -3,
+   "text": "0:00.000"
+  },
+  {
+   "s": 12345.6789,
+   "text": "3:25:45.679"
+  }
+ ],
+ "sizes": [
+  {
+   "b": 0,
+   "text": "1 KB"
+  },
+  {
+   "b": 1,
+   "text": "1 KB"
+  },
+  {
+   "b": 511,
+   "text": "1 KB"
+  },
+  {
+   "b": 512,
+   "text": "1 KB"
+  },
+  {
+   "b": 513,
+   "text": "1 KB"
+  },
+  {
+   "b": 1024,
+   "text": "1 KB"
+  },
+  {
+   "b": 1536,
+   "text": "2 KB"
+  },
+  {
+   "b": 1048575,
+   "text": "1024 KB"
+  },
+  {
+   "b": 1048576,
+   "text": "1 MB"
+  },
+  {
+   "b": 1572864,
+   "text": "1.5 MB"
+  },
+  {
+   "b": 1625000,
+   "text": "1.5 MB"
+  },
+  {
+   "b": 10538188,
+   "text": "10 MB"
+  },
+  {
+   "b": 5000000000,
+   "text": "4768.4 MB"
+  }
+ ],
+ "warns": [
+  {
+   "name": "a.altaudio",
+   "unsaved": true,
+   "text": "The file \"a.altaudio\" is kept in the Backups folder as a \"before restore\" copy first, so nothing is lost. Changes you have not saved are not part of that copy and will be lost."
+  },
+  {
+   "name": "a.altaudio",
+   "unsaved": false,
+   "text": "The file \"a.altaudio\" is kept in the Backups folder as a \"before restore\" copy first, so nothing is lost."
+  },
+  {
+   "name": "q\"x",
+   "unsaved": true,
+   "text": "The file \"q\"x\" is kept in the Backups folder as a \"before restore\" copy first, so nothing is lost. Changes you have not saved are not part of that copy and will be lost."
+  }
+ ],
+ "place": [
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t2"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 44100,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t2",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": [
+       {
+        "id": "c10",
+        "media_id": "m2",
+        "start": 80000,
+        "source_in": 0,
+        "source_out": 48000,
+        "looped": {
+         "length": 30000
+        },
+        "stretch": {
+         "ratio": 0.5
+        }
+       }
+      ]
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t2"
+   ],
+   "side": [
+    "t2"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t2",
+    "t4"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": [
+       {
+        "id": "c20",
+        "media_id": "m3",
+        "start": 0,
+        "source_in": 2000,
+        "source_out": 102000,
+        "looped": {
+         "length": 30000
+        },
+        "stretch": null
+       }
+      ]
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t2"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t2"
+   ],
+   "side": [
+    "t2"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t2"
+   ],
+   "side": [
+    "t2"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t3"
+   ],
+   "side": [
+    "t3"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": [
+       {
+        "id": "c00",
+        "media_id": "m3",
+        "start": 240000,
+        "source_in": 1000,
+        "source_out": 101000,
+        "looped": {
+         "length": 30000
+        },
+        "stretch": null
+       }
+      ]
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t4"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t2"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t3"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": [
+       {
+        "id": "c10",
+        "media_id": "m3",
+        "start": 240000,
+        "source_in": 0,
+        "source_out": 100000,
+        "looped": {
+         "length": 30000
+        },
+        "stretch": {
+         "ratio": 0.5
+        }
+       }
+      ]
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t4"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [],
+   "side": [
+    null
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1",
+    "t2",
+    "t3"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t3",
+    "t4"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t4",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t2"
+   ],
+   "side": [
+    "t2"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "midi",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t1"
+   ],
+   "side": [
+    "t1"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t3",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1",
+    "t2"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t2",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0",
+    "t1"
+   ],
+   "side": [
+    "t0"
+   ]
+  },
+  {
+   "doc": {
+    "sample_rate": 48000,
+    "media": [
+     {
+      "id": "m1",
+      "sample_rate": 48000
+     },
+     {
+      "id": "m2",
+      "sample_rate": 44100
+     },
+     {
+      "id": "m3",
+      "sample_rate": 0
+     }
+    ],
+    "tracks": [
+     {
+      "id": "t0",
+      "kind": "audio",
+      "clips": []
+     },
+     {
+      "id": "t1",
+      "kind": "midi",
+      "clips": []
+     }
+    ]
+   },
+   "start": 0,
+   "length": 0,
+   "lengths": [
+    0
+   ],
+   "first": null,
+   "room": [
+    "t0"
+   ],
+   "side": [
+    "t0"
+   ]
+  }
+ ]
+}
