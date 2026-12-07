@@ -17,7 +17,7 @@ export interface ThemeFile {
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
-const COLOR_KEYS = ["wave", "playhead", "accent", "laneSelected", "spectrumLow", "spectrumHigh", "phaseLow", "phaseHigh"] as const;
+const COLOR_KEYS = ["wave", "playhead", "accent", "laneSelected", "editorBg", "selectionBg", "selectionWave", "spectrumLow", "spectrumHigh", "phaseLow", "phaseHigh"] as const;
 const SCHEMES = ["", "aae", "classic"];
 
 /** The text of a theme file. */

@@ -2994,6 +2994,11 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 - Update window: changes are listed on the left, tagged Fixed, New, Changed or Under the hood from the release notes' headings, and the one picked shows a small drawn icon and its full line on the right. Notes with no bullets show as plain text as before.
 - Reason: the Settings pages had grown by feature, one held nothing to set, and the update window showed a wall of text.
 
+## 2026-12-07: Three more colors in Settings (#469)
+
+- Settings > Appearance gains Waveform editor background, Selected area background and Waveform in selected area. They are settings only, empty by default, and each falls back to the theme. Export Theme and Import Theme carry them.
+- The selected stretch is drawn in the picture behind the playhead, clipped to the selection, so its own background and waveform color replace the first drawing there. With a selected area background set, the white wash over the selection is not drawn. The picture is made again when the selection moves, and only when one of these colors is set.
+
 ## 2026-12-06: Layout is written before the window closes (#470)
 
 - The dock layout was saved 400 ms after a change and never on exit, so closing the window right after a change could lose it. Closing now writes the layout and waits for it, as it already did for preferences.

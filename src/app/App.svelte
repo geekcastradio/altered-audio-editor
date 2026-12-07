@@ -4589,7 +4589,7 @@
       window.dispatchEvent(new Event("resize"));
     }
     const root = document.documentElement.style;
-    for (const k of ["--wave", "--playhead", "--accent", "--lane-selected"]) root.removeProperty(k);
+    for (const k of ["--wave", "--playhead", "--accent", "--lane-selected", "--editor-bg", "--selection-bg", "--selection-wave"]) root.removeProperty(k);
     for (const [k, v] of Object.entries(colorVars(s.colors))) root.setProperty(k, v);
     root.setProperty("--meter-yellow", `${meterPercent(s.meterYellowDb, -s.meterRangeDb)}%`);
     root.setProperty("--meter-red", `${meterPercent(s.meterRedDb, -s.meterRangeDb)}%`);

@@ -24,6 +24,12 @@ export interface AppColors {
   accent: string;
   /** The selected track's lane. */
   laneSelected: string;
+  /** The Waveform editor's background. */
+  editorBg: string;
+  /** The background of a selected stretch in the Waveform editor. */
+  selectionBg: string;
+  /** The waveform inside a selected stretch. */
+  selectionWave: string;
   /** Spectrogram: quiet and loud. Both empty uses the scheme below. */
   spectrumLow: string;
   spectrumHigh: string;
@@ -215,6 +221,9 @@ export const NO_COLORS: AppColors = {
   playhead: "",
   accent: "",
   laneSelected: "",
+  editorBg: "",
+  selectionBg: "",
+  selectionWave: "",
   spectrumLow: "",
   spectrumHigh: "",
   spectrumScheme: "",
@@ -328,6 +337,9 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       playhead: color(c.playhead),
       accent: color(c.accent),
       laneSelected: color(c.laneSelected),
+      editorBg: color(c.editorBg),
+      selectionBg: color(c.selectionBg),
+      selectionWave: color(c.selectionWave),
       spectrumLow: color(c.spectrumLow),
       spectrumHigh: color(c.spectrumHigh),
       spectrumScheme: c.spectrumScheme === "aae" || c.spectrumScheme === "classic" || c.spectrumScheme === "fire" ? c.spectrumScheme : "",
@@ -511,6 +523,9 @@ export function colorVars(c: AppColors): Record<string, string> {
   if (c.playhead) v["--playhead"] = c.playhead;
   if (c.accent) v["--accent"] = c.accent;
   if (c.laneSelected) v["--lane-selected"] = c.laneSelected;
+  if (c.editorBg) v["--editor-bg"] = c.editorBg;
+  if (c.selectionBg) v["--selection-bg"] = c.selectionBg;
+  if (c.selectionWave) v["--selection-wave"] = c.selectionWave;
   return v;
 }
 
