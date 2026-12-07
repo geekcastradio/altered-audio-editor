@@ -25,7 +25,7 @@
   const shown = $derived(changes[Math.min(picked, changes.length - 1)]);
 </script>
 
-<Dialog title="Version {info.version} is available" canClose={!busy} {onClose}>
+<Dialog title="Version {info.version} is available" width={720} canClose={!busy} {onClose}>
   <div class="text">
     <p class="version">You have version {info.current}.</p>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -102,24 +102,25 @@
   }
   .changes {
     display: grid;
-    grid-template-columns: minmax(220px, 1.3fr) minmax(150px, 1fr);
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
     gap: 10px;
-    min-width: 520px;
+    min-width: 0;
   }
   .list {
     list-style: none;
     margin: 0;
     padding: 0;
-    max-height: 240px;
-    overflow: auto;
+    max-height: 260px;
+    overflow-y: auto;
+    overflow-x: hidden;
     border: 1px solid var(--border);
     background: var(--surface-1);
   }
   .item {
     display: grid;
-    grid-template-columns: 74px 1fr;
+    grid-template-columns: 70px minmax(0, 1fr);
     gap: 8px;
-    align-items: baseline;
+    align-items: start;
     width: 100%;
     padding: 5px 8px;
     border: 0;
@@ -146,11 +147,7 @@
     color: var(--text-dim);
   }
   .line {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .detail {
     display: grid;
@@ -161,8 +158,10 @@
     border: 1px solid var(--border);
     background: var(--surface-1);
     text-align: center;
-    max-height: 240px;
-    overflow: auto;
+    max-height: 260px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-width: 0;
   }
   .icon {
     fill: none;
@@ -181,6 +180,7 @@
   }
   .full {
     text-align: left;
+    overflow-wrap: anywhere;
   }
   .fine {
     color: var(--text-dim);
