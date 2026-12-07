@@ -63,7 +63,7 @@ impl Shell {
     }
 
     pub fn show_stats(&self, line: &str) {
-        let safe = line.replace('\\', "").replace('\'', "");
+        let safe = line.replace(['\\', '\''], "");
         let _ = self.view.evaluate_script(&format!("stats('{safe}')"));
     }
 }
