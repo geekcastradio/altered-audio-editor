@@ -3024,3 +3024,8 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 Layout held while the window resizes (0.74.6, for #470): the window is put back to its saved size shortly after start, and the dock is built at the starting size. Layout changes during that resize could be saved over the person's arrangement. Saves are now held until the window is at its final size, then the saved layout is applied again. Not reproduced on a real machine, so this is a likely cause, not a confirmed one.
 
 - Carries the update window fix (#475), exports written to a temporary file first (#476) and the Rust mask box copy (#477).
+
+
+## 2026-12-07: Leftover export temp files are removed at launch
+
+Exports write to a `.part` file first (0.74.6). If the app dies mid export, that file stayed. Each open `.part` path is now noted in `export-parts.txt` in the config folder and dropped when the file is moved into place or removed. At launch the app deletes whatever the list still names. Only names ending in `.part` are touched, so a folder scan is never needed.

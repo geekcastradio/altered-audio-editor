@@ -21,6 +21,7 @@ pub mod m4a_tags;
 pub mod mixdown;
 pub mod mp4mux;
 pub mod otio;
+pub mod parts;
 pub mod region;
 pub mod tags;
 pub mod timecode;
