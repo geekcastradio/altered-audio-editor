@@ -10,3 +10,5 @@ The update window is fixed, and exports are safer.
 ## Inside
 
 - A Rust copy of the Mask to Frequency Range box rules, checked against the TypeScript with a shared test file. The app does not use it yet.
+
+- Fixed: the panel layout could revert to the default on start (the layout was saved while the window was still resizing).

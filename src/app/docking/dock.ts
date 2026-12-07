@@ -288,6 +288,9 @@ export class DockController {
   private api: DockviewApi | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private suppressSave = false;
+  /** While the window is being put back to its saved size, layout changes are the resize, not the person. */
+  private held = false;
+  private holdTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly openStore = writable<ReadonlySet<PanelId>>(new Set());
 
   /** Ids of the panels currently open, for menus. */
@@ -677,7 +680,7 @@ export class DockController {
   }
 
   private scheduleSave(): void {
-    if (this.suppressSave || !this.api) return;
+    if (this.suppressSave || this.held || !this.api) return;
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
@@ -725,7 +728,7 @@ export class DockController {
     const api = this.api;
     // Never save an empty dock. It only happens while tearing down or
     // after a failed load, and would leave the next start blank.
-    if (!api || api.panels.length === 0 || !this.current) return Promise.resolve();
+    if (this.held || !api || api.panels.length === 0 || !this.current) return Promise.resolve();
     const ws = this.currentWorkspace;
     const preset = presetById(ws.id);
     const layout: StoredLayout = {
@@ -738,6 +741,29 @@ export class DockController {
       .catch((e: unknown) => {
         this.options.onError(`Layout could not be saved: ${String(e)}`);
       });
+  }
+
+  /**
+   * Stops saving the layout until `release`. Used while the window is resized to where it was last
+   * time: the dock is built at the starting window size, and what it does while the window grows is
+   * not a choice the person made, so it must not overwrite what they saved. Releases itself after
+   * `maxMs` in case nothing calls `release`.
+   */
+  holdSaves(maxMs = 5000): void {
+    this.held = true;
+    if (this.holdTimer) clearTimeout(this.holdTimer);
+    this.holdTimer = setTimeout(() => void this.release(), maxMs);
+  }
+
+  /** Ends the hold and lays the saved arrangement out again at the window's final size. */
+  async release(): Promise<void> {
+    if (!this.held) return;
+    this.held = false;
+    if (this.holdTimer) clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+    // Let the window settle at its new size before the saved sizes are applied to it.
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    await this.restore();
   }
 
   /** Writes the arrangement now and waits for it, so closing the window right after a change keeps it. */
