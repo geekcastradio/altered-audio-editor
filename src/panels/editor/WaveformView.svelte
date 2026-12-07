@@ -444,6 +444,19 @@
     return isLight() ? `rgba(20, 20, 28, ${(a * 1.3).toFixed(2)})` : `rgba(255, 255, 255, ${a})`;
   }
 
+  /** The Waveform editor's background: the color chosen in Settings, or the theme's. */
+  function editorBg(): string {
+    return css("--editor-bg") || css("--surface-0");
+  }
+
+  /** The colors inside a selected stretch, or null when Settings sets none of them. */
+  function selLook(): { bg: string; wave: string } | null {
+    const bg = css("--selection-bg");
+    const wave = css("--selection-wave");
+    if (!bg && !wave) return null;
+    return { bg: bg || editorBg(), wave: wave || css("--wave") || css("--clip-1") || "#53c28b" };
+  }
+
   /** dB marks on the level scale. */
   const MARKS = [0, -3, -6, -9, -12, -18, -24];
 
@@ -466,14 +479,14 @@
    * time grid and the waveform itself, for the stretch of the file that `bview` shows across `W` pixels.
    * Scrolling inside that stretch only moves a picture of it; see the waveform effect.
    */
-  function drawContent(g: CanvasRenderingContext2D, W: number, h: number, bview: Viewport, previewAt: (pos: number) => number) {
+  function drawContent(g: CanvasRenderingContext2D, W: number, h: number, bview: Viewport, previewAt: (pos: number) => number, look?: { bg: string; wave: string }) {
     if (!doc) return;
     exactFallback = false;
-    g.fillStyle = css("--surface-0");
+    g.fillStyle = look?.bg ?? editorBg();
     g.fillRect(0, 0, W, h);
     const laneH = h / channels;
     const media = new Map(doc.media.map((m) => [m.id, m]));
-    const waveColor = css("--wave") || css("--clip-1") || "#53c28b";
+    const waveColor = look?.wave ?? (css("--wave") || css("--clip-1") || "#53c28b");
 
     for (let ch = 0; ch < channels; ch++) {
       const top = ch * laneH;
@@ -654,6 +667,20 @@
       g.globalAlpha = 1;
       g.fillStyle = waveColor;
     }
+    // A selected stretch with its own colors: the same picture again inside the stretch, over the first.
+    const sel = selection;
+    if (!look && sel && sel.end > sel.start && selLook()) {
+      const a = Math.max(0, Math.floor(xOf(sel.start, bview)));
+      const b = Math.min(W, Math.ceil(xOf(sel.end, bview)));
+      if (b > a) {
+        g.save();
+        g.beginPath();
+        g.rect(a, 0, b - a, h);
+        g.clip();
+        drawContent(g, W, h, bview, previewAt, selLook() ?? undefined);
+        g.restore();
+      }
+    }
   }
 
 
@@ -683,7 +710,7 @@
     // changes, or when the view runs out of it.
     const dpr = window.devicePixelRatio || 1;
     const spanSamples = w * view.spp;
-    const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc?.tracks, doc?.media, exactTick, ed.showRms, rmsData, previewCols, previewK, previewA, previewB, ed.timeFormat, rate, dpr];
+    const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc?.tracks, doc?.media, exactTick, ed.showRms, rmsData, previewCols, previewK, previewA, previewB, ed.timeFormat, rate, dpr, selLook() ? `${selection?.start}-${selection?.end}-${css("--selection-bg")}-${css("--selection-wave")}` : ""];
     const same = contentSig !== null && contentSig.length === sig.length && sig.every((v, i) => v === contentSig?.[i]);
     const covered = same && view.scroll >= contentStart && view.scroll + spanSamples <= contentStart + contentSpan;
     if (!covered && contentCanvas) {
@@ -727,7 +754,7 @@
       const x1 = Math.min(w, Math.ceil(xOf(live.at + len, view)));
       if (x1 > x0) {
         // The new take lies over what is there until Stop; hide it so the take reads alone.
-        g.fillStyle = css("--surface-0") || "#111";
+        g.fillStyle = editorBg() || "#111";
         g.fillRect(x0, 0, x1 - x0, h);
         const framesPerPx = (view.spp * srcRate) / rate;
         const level = lw.levelFor(framesPerPx);
@@ -762,8 +789,11 @@
       const a = Math.max(0, xOf(selection.start, view));
       const b = Math.min(w, xOf(selection.end, view));
       if (b > a) {
-        g.fillStyle = selectionFill(0.14);
-        g.fillRect(a, 0, b - a, h);
+        // With its own background the stretch is painted in the picture behind; no wash on top.
+        if (!css("--selection-bg")) {
+          g.fillStyle = selectionFill(0.14);
+          g.fillRect(a, 0, b - a, h);
+        }
       }
     }
 

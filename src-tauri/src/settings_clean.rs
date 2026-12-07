@@ -18,7 +18,7 @@ pub fn default_settings() -> Value {
         "zoomStep": 25, "wheelAnchor": "between", "wheelZooms": true, "fadeShape": "cosine",
         "dropMany": "tracks",
         "colors": {
-            "wave": "", "playhead": "", "accent": "", "laneSelected": "", "spectrumLow": "",
+            "wave": "", "playhead": "", "accent": "", "laneSelected": "", "editorBg": "", "selectionBg": "", "selectionWave": "", "spectrumLow": "",
             "spectrumHigh": "", "spectrumScheme": "", "phaseLow": "", "phaseHigh": ""
         },
         "theme": "dark", "textSize": 100, "videoBuiltIn": false, "output": null, "outputPair": [0, 1],
@@ -292,6 +292,9 @@ pub fn sanitize_settings(raw: &Value) -> Value {
             "playhead": color(c.get("playhead")),
             "accent": color(c.get("accent")),
             "laneSelected": color(c.get("laneSelected")),
+            "editorBg": color(c.get("editorBg")),
+            "selectionBg": color(c.get("selectionBg")),
+            "selectionWave": color(c.get("selectionWave")),
             "spectrumLow": color(c.get("spectrumLow")),
             "spectrumHigh": color(c.get("spectrumHigh")),
             "spectrumScheme": pick(c.get("spectrumScheme"), &["aae", "classic", "fire"], ""),

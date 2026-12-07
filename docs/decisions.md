@@ -2993,3 +2993,8 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 - Settings pages: Automation (notes only) is gone, Markers and Clips are part of Multitrack, the Amp Model option sits on Effects, Time Display follows Appearance, and the explanatory notes are shorter.
 - Update window: changes are listed on the left, tagged Fixed, New, Changed or Under the hood from the release notes' headings, and the one picked shows a small drawn icon and its full line on the right. Notes with no bullets show as plain text as before.
 - Reason: the Settings pages had grown by feature, one held nothing to set, and the update window showed a wall of text.
+
+## 2026-12-07: Three more colors in Settings (#469)
+
+- Settings > Appearance gains Waveform editor background, Selected area background and Waveform in selected area. They are settings only, empty by default, and each falls back to the theme. Export Theme and Import Theme carry them.
+- The selected stretch is drawn in the picture behind the playhead, clipped to the selection, so its own background and waveform color replace the first drawing there. With a selected area background set, the white wash over the selection is not drawn. The picture is made again when the selection moves, and only when one of these colors is set.
