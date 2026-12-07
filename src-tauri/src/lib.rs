@@ -13,6 +13,7 @@
 pub mod align;
 pub mod analysis;
 pub mod app_core;
+pub mod app_text;
 pub mod audio_looks;
 pub mod aup_import;
 pub mod auto_lanes;
