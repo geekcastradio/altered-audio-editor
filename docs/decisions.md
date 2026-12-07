@@ -3018,3 +3018,9 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 
 - `export::encode::Writer` now creates `name.ext.part` beside the destination and renames it over the destination in `finish`. A writer dropped before `finish` (an error, a cancelled export) removes the part file and leaves any old file alone. This covers mixdown, stems, selections and Batch Convert, which all use the writer.
 - Reason: encoders wrote straight to the final path, so a failure part way left a half file in place of a good one. Session saves, backups and Batch Convert already used a temporary name. A part file left by a crash is not cleaned up at launch yet.
+
+## 2026-12-07: 0.74.6
+
+Layout held while the window resizes (0.74.6, for #470): the window is put back to its saved size shortly after start, and the dock is built at the starting size. Layout changes during that resize could be saved over the person's arrangement. Saves are now held until the window is at its final size, then the saved layout is applied again. Not reproduced on a real machine, so this is a likely cause, not a confirmed one.
+
+- Carries the update window fix (#475), exports written to a temporary file first (#476) and the Rust mask box copy (#477).

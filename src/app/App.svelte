@@ -3162,6 +3162,8 @@
     } catch {
       // Keep the window as the app made it.
     } finally {
+      // The saved layout goes back on at the window's final size before the window is shown.
+      await dock.release().catch(() => {});
       // The window starts hidden so the resize and maximize above are never seen. It shows now, restored or not.
       await getCurrentWindow().show().catch(() => {});
     }
@@ -3381,7 +3383,9 @@
     setCurrentId: (id) => prefs.set(KEY_WORKSPACE, id),
     ready: () => prefs.load(),
     onError: showError,
-  });
+  });  // The window is put back to its saved size a moment after start; the layout waits for that (see holdSaves).
+  if (isTauri()) dock.holdSaves();
+
 
   let aboutOpen = $state(false);
   let logOpen = $state(false);
