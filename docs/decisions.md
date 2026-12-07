@@ -3007,3 +3007,8 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 ## 2026-12-07: 0.74.5
 
 - Carries the three Waveform editor colors (#469) and the layout write on close (#470). #470 stays open until the reporter confirms, since the cause of a layout that comes back as Default after a quiet close is still unknown.
+
+## 2026-12-07: Exports write to a temporary file first
+
+- `export::encode::Writer` now creates `name.ext.part` beside the destination and renames it over the destination in `finish`. A writer dropped before `finish` (an error, a cancelled export) removes the part file and leaves any old file alone. This covers mixdown, stems, selections and Batch Convert, which all use the writer.
+- Reason: encoders wrote straight to the final path, so a failure part way left a half file in place of a good one. Session saves, backups and Batch Convert already used a temporary name. A part file left by a crash is not cleaned up at launch yet.
