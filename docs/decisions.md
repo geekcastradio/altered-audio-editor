@@ -3029,3 +3029,7 @@ Layout held while the window resizes (0.74.6, for #470): the window is put back 
 ## 2026-12-07: Step 2 window spike started
 
 `native-window-spike/` is a separate program (own workspace, own workflow) with a winit window, a wgpu waveform drawn on the GPU and, on Windows, a transparent child web view strip. It answers the step 2 questions in `docs/native-rendering-plan.md`. It is not in the app build. The project lead runs it on his PC and sends back the log. Crates: winit 0.30, wgpu 24, wry 0.51, pollster, bytemuck (licences to be credited in ATTRIBUTION.md if the spike is kept).
+
+## 2026-12-07: Leftover export temp files are removed at launch
+
+Exports write to a `.part` file first (0.74.6). If the app dies mid export, that file stayed. Each open `.part` path is now noted in `export-parts.txt` in the config folder and dropped when the file is moved into place or removed. At launch the app deletes whatever the list still names. Only names ending in `.part` are touched, so a folder scan is never needed.

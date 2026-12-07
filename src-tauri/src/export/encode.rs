@@ -659,8 +659,10 @@ impl Pending {
     fn new(dest: &Path) -> Self {
         let mut name = dest.file_name().unwrap_or_default().to_os_string();
         name.push(".part");
+        let temp = dest.with_file_name(name);
+        super::parts::note(&temp);
         Self {
-            temp: dest.with_file_name(name),
+            temp,
             dest: dest.to_path_buf(),
             armed: true,
         }
@@ -670,6 +672,7 @@ impl Pending {
     fn commit(&mut self) -> Result<(), EncodeError> {
         std::fs::rename(&self.temp, &self.dest).map_err(werr)?;
         self.armed = false;
+        super::parts::forget(&self.temp);
         Ok(())
     }
 }
@@ -678,6 +681,7 @@ impl Drop for Pending {
     fn drop(&mut self) {
         if self.armed {
             let _ = std::fs::remove_file(&self.temp);
+            super::parts::forget(&self.temp);
         }
     }
 }

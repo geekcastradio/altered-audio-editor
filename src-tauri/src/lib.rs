@@ -239,6 +239,10 @@ pub fn run() {
                 startup::set_folder(&dir);
             }
             paths::migrate_settings(&sys);
+            if let Ok(dir) = paths::config_dir(&sys) {
+                export::parts::set_folder(&dir);
+                export::parts::sweep();
+            }
             // Backups and the cache move into Documents\Altered Audio with the libraries.
             paths::migrate_documents(&sys);
             if let Ok(dir) = paths::config_dir(&sys) {
