@@ -3,6 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
+import fixture from "../../../shared-fixtures/isolated-clips.json";
 import type { ClipDoc, SessionDoc, TrackDoc } from "../../stores/session";
 import { isolatedClips, removeIsolated } from "./isolated-clips";
 
@@ -79,5 +80,14 @@ describe("removeIsolated", () => {
     const doc = session([track("A", [clip("a", 0, 48_000, { locked: true })])]);
     expect(removeIsolated(doc, ["a"])).toBeNull();
     expect(removeIsolated(doc, [])).toBeNull();
+  });
+});
+
+describe("isolatedClips shared fixture", () => {
+  it("gives the answers the Rust copy is tested against", () => {
+    expect(fixture.cases.length).toBeGreaterThan(100);
+    for (const c of fixture.cases) {
+      expect(isolatedClips(c.doc as never, c.opts)).toEqual(c.want);
+    }
   });
 });
