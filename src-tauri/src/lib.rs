@@ -70,6 +70,7 @@ pub mod graph;
 pub mod guide;
 pub mod host_profiles;
 pub mod in_out;
+pub mod isolated_clips;
 pub mod js_compat;
 pub mod key_dispatch;
 pub mod knob;

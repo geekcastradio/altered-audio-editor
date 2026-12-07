@@ -3047,3 +3047,8 @@ RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (published 2026-12-06) hit serde_json be
 ## 2026-12-07: Rust copy of the window position rules (port batch 57)
 
 `src-tauri/src/window_bounds.rs` mirrors `src/app/window-bounds.ts` (what a saved window size and position is worth, whether it is still on a connected screen, and what to do at start). `shared-fixtures/window-bounds.json` holds 143 cases made from the TypeScript; both languages are tested against it. JSON has no negative zero, so the TypeScript test compares through JSON. The interface still uses the TypeScript copy.
+
+
+## 2026-12-07: Rust copy of the isolated short clips check (port batch 58)
+
+`src-tauri/src/isolated_clips.rs` mirrors `src/panels/quickpass/isolated-clips.ts` (stray short clips left alone on their track after QuickPass), built on the existing Rust clip length rules. `shared-fixtures/isolated-clips.json` holds 150 generated sessions, 131 with at least one result and 62 with a clip that overlaps another track. Looped, stretched, locked, muted and unknown file rate cases are included. Ties in order compare track names as plain text, so the fixture uses plain letters. The interface still uses the TypeScript copy.
