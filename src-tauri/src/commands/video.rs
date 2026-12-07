@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use altered_os_video::{VideoInfo, VideoReader};
 use serde::Serialize;
@@ -65,7 +65,18 @@ pub struct VideoOpened {
 #[derive(Default)]
 pub struct Videos {
     next: Mutex<u32>,
-    open: Mutex<HashMap<u32, VideoReader>>,
+    /// Readers are shared so a picture can be decoded without holding this lock. A decode
+    /// can take seconds, and the page's own calls must never wait behind it.
+    open: Mutex<HashMap<u32, Arc<VideoReader>>>,
+}
+
+/// The open reader for a handle. The lock is held only for the lookup.
+fn reader_for(app: &AppHandle, id: u32) -> Result<Arc<VideoReader>, String> {
+    let state = app.state::<Videos>();
+    let map = state.open.lock().map_err(|_| "Video: busy.".to_string())?;
+    map.get(&id)
+        .cloned()
+        .ok_or_else(|| "Video: that file is not open.".to_string())
 }
 
 /// Whether this build can show video pictures, and the reason when it can't.
@@ -125,7 +136,7 @@ pub async fn video_open(path: String, app: AppHandle) -> Result<VideoOpened, Str
             .open
             .lock()
             .map_err(|_| "Video: busy.".to_string())?
-            .insert(id, reader);
+            .insert(id, Arc::new(reader));
         Ok(VideoOpened { id, meta })
     })
     .await
@@ -143,11 +154,8 @@ pub async fn video_frame(
     app: AppHandle,
 ) -> Result<Response, String> {
     spawn_blocking(move || -> Result<Response, String> {
-        let state = app.state::<Videos>();
-        let map = state.open.lock().map_err(|_| "Video: busy.".to_string())?;
-        let reader = map.get(&id).ok_or("Video: that file is not open.")?;
+        let reader = reader_for(&app, id)?;
         let f = reader.frame_at(seconds, max_width.clamp(16, 4096))?;
-        drop(map);
         let mut out = Vec::with_capacity(16 + f.rgba.len());
         out.extend_from_slice(&f.width.to_le_bytes());
         out.extend_from_slice(&f.height.to_le_bytes());
@@ -162,9 +170,7 @@ pub async fn video_frame(
 /// How long pictures have taken for an open video.
 #[tauri::command]
 pub fn video_stats(id: u32, app: AppHandle) -> Result<VideoStats, String> {
-    let state = app.state::<Videos>();
-    let map = state.open.lock().map_err(|_| "Video: busy.".to_string())?;
-    let reader = map.get(&id).ok_or("Video: that file is not open.")?;
+    let reader = reader_for(&app, id)?;
     let s = reader.stats();
     Ok(VideoStats {
         frames: s.frames,
@@ -194,10 +200,18 @@ pub fn video_built_in_available() -> bool {
     altered_os_video::BUILT_IN
 }
 
-/// Lets go of a video.
+/// Lets go of a video. Letting go waits for the decoder's thread, so it happens off the
+/// window's thread.
 #[tauri::command]
-pub fn video_close(id: u32, app: AppHandle) {
-    if let Ok(mut map) = app.state::<Videos>().open.lock() {
-        map.remove(&id);
-    }
+pub async fn video_close(id: u32, app: AppHandle) {
+    let _ = spawn_blocking(move || {
+        let gone = app
+            .state::<Videos>()
+            .open
+            .lock()
+            .ok()
+            .and_then(|mut map| map.remove(&id));
+        drop(gone);
+    })
+    .await;
 }
