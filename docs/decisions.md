@@ -3003,3 +3003,7 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 
 - The dock layout was saved 400 ms after a change and never on exit, so closing the window right after a change could lose it. Closing now writes the layout and waits for it, as it already did for preferences.
 - #470 (Linux Mint, AppImage, 0.74.3) says even a saved workspace comes back as Default. Reading the code found no other cause, and the Rust storage round-trips in tests. The reporter is asked for the saved workspace file, which settles whether the write or the read is failing.
+
+## 2026-12-07: 0.74.5
+
+- Carries the three Waveform editor colors (#469) and the layout write on close (#470). #470 stays open until the reporter confirms, since the cause of a layout that comes back as Default after a quiet close is still unknown.
