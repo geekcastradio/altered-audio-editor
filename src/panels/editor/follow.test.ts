@@ -130,6 +130,15 @@ describe("contentPlan", () => {
       expect(Math.abs(px - Math.round(px))).toBeLessThan(1e-5);
     }
   });
+  it("is a whole number of device pixels wide, so the canvas is never stretched", () => {
+    for (const dpr of [1.1, 1.25, 1.5, 1.75]) {
+      for (const width of [640, 999, 1013.6, 1500.3]) {
+        const { width: bw } = contentPlan({ scroll: 5000, spp: 12, width, dir: 1, dpr });
+        expect(Math.abs(bw * dpr - Math.round(bw * dpr))).toBeLessThan(1e-6);
+        expect(bw).toBeGreaterThanOrEqual(width);
+      }
+    }
+  });
   it("stays within what a canvas can hold", () => {
     const p = contentPlan({ scroll: 0, spp: 1, width: 4000, dir: 1, dpr: 2 });
     expect(p.width * 2).toBeLessThanOrEqual(8192);

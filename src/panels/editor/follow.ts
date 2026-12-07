@@ -76,7 +76,12 @@ export function contentOffset(scroll: number, contentStart: number, spp: number,
 export function contentPlan(opts: { scroll: number; spp: number; width: number; dir: number; dpr: number }): { start: number; width: number } {
   const { scroll, spp, width, dir, dpr } = opts;
   const cap = Math.max(width, Math.floor(8192 / Math.max(1, dpr)));
-  const bw = Math.max(1, Math.min(Math.round(width * 3), cap));
+  const n = wholeDevicePixels(dpr);
+  let bw = Math.max(1, Math.min(Math.round(width * 3), cap));
+  // The picture is also a whole number of device pixels wide (a multiple of 4 CSS pixels at 125%). Its
+  // canvas holds a whole number of device pixels, so any other width is stretched a little to fit, which
+  // blurs the columns by a different amount along the picture, and the blur moves as the picture does.
+  if (n > 1) bw = Math.max(Math.floor(bw / n) * n, Math.ceil(width / n) * n);
   const room = (bw - width) * spp;
   const behind = dir > 0 ? 0.25 : dir < 0 ? 0.75 : 0.5;
   // The picture starts on a whole pixel column of the file (a multiple of spp), so each column always

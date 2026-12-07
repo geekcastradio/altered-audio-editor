@@ -82,12 +82,33 @@ pub fn content_offset(scroll: f64, content_start: f64, spp: f64, dpr: f64) -> f6
     js_round(((scroll - content_start) / spp) * dpr) / dpr
 }
 
+/// The smallest number of CSS pixels that is a whole number of device pixels (1 at 100%, 4 at 125%,
+/// 10 at 110%).
+pub fn whole_device_pixels(dpr: f64) -> f64 {
+    if dpr.is_nan() || dpr <= 0.0 {
+        return 1.0;
+    }
+    for n in 1..=20 {
+        let d = f64::from(n) * dpr;
+        if (d - js_round(d)).abs() < 1e-6 {
+            return f64::from(n);
+        }
+    }
+    1.0
+}
+
 /// The stretch of the file the content picture covers: three views wide (never past what a canvas can
-/// hold), with most of the extra room on the side the view is moving toward. `start` is in samples,
-/// `width` in CSS pixels.
+/// hold), with most of the extra room on the side the view is moving toward. It starts on a whole pixel
+/// column of the file, in steps of a whole number of device pixels, and is itself a whole number of
+/// device pixels wide, so each redraw lands its columns on the screen's pixels the same way and nothing
+/// is stretched. `start` is in samples, `width` in CSS pixels.
 pub fn content_plan(scroll: f64, spp: f64, width: f64, dir: f64, dpr: f64) -> (f64, f64) {
     let cap = width.max((8192.0 / dpr.max(1.0)).floor());
-    let bw = js_round(width * 3.0).min(cap).max(1.0);
+    let n = whole_device_pixels(dpr);
+    let mut bw = js_round(width * 3.0).min(cap).max(1.0);
+    if n > 1.0 {
+        bw = ((bw / n).floor() * n).max((width / n).ceil() * n);
+    }
     let room = (bw - width) * spp;
     let behind = if dir > 0.0 {
         0.25
@@ -96,5 +117,12 @@ pub fn content_plan(scroll: f64, spp: f64, width: f64, dir: f64, dpr: f64) -> (f
     } else {
         0.5
     };
-    (scroll - room * behind, bw)
+    let raw = scroll - room * behind;
+    let unit = spp * n;
+    let start = if spp > 0.0 {
+        (raw / unit).floor() * unit
+    } else {
+        raw
+    };
+    (start, bw)
 }

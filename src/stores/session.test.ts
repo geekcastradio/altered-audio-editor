@@ -67,4 +67,22 @@ describe("SessionStore", () => {
     expect(volume()).toBe(-3.5);
     expect(store.current?.tracks[0]?.volume_db).toBe(-3.5);
   });
+
+  it("says nothing when the view did not change", async () => {
+    const { store } = setup();
+    await store.load();
+    let calls = 0;
+    const off = store.subscribe(() => calls++);
+    const start = calls;
+    const v = store.current!.view;
+    store.setView({ ...v });
+    store.setView({ ...v, selection: null });
+    expect(calls).toBe(start);
+    store.setView({ ...v, scroll: 10 });
+    expect(calls).toBe(start + 1);
+    store.setView({ ...v, scroll: 10, selection: { start: 1, end: 2 } });
+    store.setView({ ...v, scroll: 10, selection: { start: 1, end: 2 } });
+    expect(calls).toBe(start + 2);
+    off();
+  });
 });

@@ -344,6 +344,61 @@
     "start": -22500,
     "width": 900
    }
+  },
+  {
+   "scroll": 7654321.5,
+   "spp": 441.5,
+   "width": 1013.6,
+   "dir": 1,
+   "dpr": 1.25,
+   "want": {
+    "start": 7429562,
+    "width": 3040
+   }
+  },
+  {
+   "scroll": 100003,
+   "spp": 10,
+   "width": 999,
+   "dir": -1,
+   "dpr": 1.25,
+   "want": {
+    "start": 85000,
+    "width": 2996
+   }
+  },
+  {
+   "scroll": 12345,
+   "spp": 7,
+   "width": 1013,
+   "dir": 0,
+   "dpr": 1.1,
+   "want": {
+    "start": 5250,
+    "width": 3030
+   }
+  },
+  {
+   "scroll": 0,
+   "spp": 1,
+   "width": 1001,
+   "dir": 1,
+   "dpr": 1.5,
+   "want": {
+    "start": -502,
+    "width": 3002
+   }
+  },
+  {
+   "scroll": 50000,
+   "spp": 100,
+   "width": 640,
+   "dir": 1,
+   "dpr": 1.75,
+   "want": {
+    "start": 18000,
+    "width": 1920
+   }
   }
  ]
 }
