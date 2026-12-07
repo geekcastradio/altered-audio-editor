@@ -89,6 +89,7 @@ pub mod midi_edit;
 pub mod midi_file;
 pub mod mix_routing;
 pub mod music_fit;
+pub mod music_midi_rules;
 pub mod music_remover;
 pub mod open_rules;
 pub mod otio_import;
