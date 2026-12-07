@@ -3013,3 +3013,8 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 - `src-tauri/src/clip_mask.rs` copies `clip-mask.ts` (typed seconds and Hz to a valid box, the box back to typed values, and the one line the dialog shows), checked against `shared-fixtures/clip-mask.json` by both test suites. The fixture has 216 cases across three sample rates and clip lengths, written from the TypeScript.
 - JavaScript rounding and `toFixed` come from `js_compat`. serde_json can read a number one step off in the last digit, so the Rust test compares derived seconds with a 1e-9 tolerance and everything else exactly.
 - Not used by the app yet, as with the other copies; the interface still calls the TypeScript.
+
+## 2026-12-07: Exports write to a temporary file first
+
+- `export::encode::Writer` now creates `name.ext.part` beside the destination and renames it over the destination in `finish`. A writer dropped before `finish` (an error, a cancelled export) removes the part file and leaves any old file alone. This covers mixdown, stems, selections and Batch Convert, which all use the writer.
+- Reason: encoders wrote straight to the final path, so a failure part way left a half file in place of a good one. Session saves, backups and Batch Convert already used a temporary name. A part file left by a crash is not cleaned up at launch yet.

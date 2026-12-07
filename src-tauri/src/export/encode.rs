@@ -18,7 +18,7 @@
 use std::fs::File;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::num::NonZeroU32;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use audioadapter_buffers::owned::InterleavedOwned;
 use rubato::{Async, FixedAsync, Resampler, SincInterpolationParameters, WindowFunction};
@@ -646,8 +646,45 @@ impl FlacOut {
     }
 }
 
+/// The file being written under a temporary name beside its final one. `finish` moves it into place;
+/// a writer dropped before that (an error, or a cancelled export) removes it, so a failed export
+/// leaves no half file and never replaces a good one.
+struct Pending {
+    temp: PathBuf,
+    dest: PathBuf,
+    armed: bool,
+}
+
+impl Pending {
+    fn new(dest: &Path) -> Self {
+        let mut name = dest.file_name().unwrap_or_default().to_os_string();
+        name.push(".part");
+        Self {
+            temp: dest.with_file_name(name),
+            dest: dest.to_path_buf(),
+            armed: true,
+        }
+    }
+
+    /// Moves the finished file over the destination.
+    fn commit(&mut self) -> Result<(), EncodeError> {
+        std::fs::rename(&self.temp, &self.dest).map_err(werr)?;
+        self.armed = false;
+        Ok(())
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = std::fs::remove_file(&self.temp);
+        }
+    }
+}
+
 /// Writes one file. Feed it interleaved floats with `write`, then `finish`.
 pub struct Writer {
+    pending: Pending,
     inner: Inner,
     in_ch: usize,
     out_ch: usize,
@@ -666,6 +703,9 @@ impl Writer {
         in_rate: u32,
         in_ch: u16,
     ) -> Result<Self, EncodeError> {
+        let pending = Pending::new(path);
+        // From here on the encoders write to the temporary name.
+        let path = pending.temp.as_path();
         let out_ch = usize::from(fmt.channels);
         let inner = match fmt.kind {
             FormatKind::M4a | FormatKind::Aac => Inner::Aac {
@@ -821,6 +861,7 @@ impl Writer {
             None
         };
         Ok(Self {
+            pending,
             inner,
             in_ch: usize::from(in_ch.max(1)),
             out_ch,
@@ -989,6 +1030,7 @@ impl Writer {
                 file.flush().map_err(werr)?;
             }
         }
+        self.pending.commit()?;
         Ok(self.frames)
     }
 }
@@ -1025,6 +1067,44 @@ mod tests {
         let mut out = Vec::new();
         while r.read_into(&mut out).unwrap() {}
         (r.out_rate(), r.out_channels(), out)
+    }
+
+    #[test]
+    fn a_finished_file_replaces_the_old_one_and_leaves_no_part_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.wav");
+        std::fs::write(&p, b"old").unwrap();
+        let data = sine(48_000, 2, 0.2);
+        let fmt = OutputFormat {
+            kind: FormatKind::Wav,
+            bit_depth: Some(16),
+            ..Default::default()
+        };
+        write(&p, fmt, 48_000, 2, &data);
+        assert!(probe(&p).is_ok(), "the new file is in place");
+        assert!(!dir.path().join("a.wav.part").exists());
+    }
+
+    #[test]
+    fn a_writer_dropped_before_finish_keeps_the_old_file_and_removes_its_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.wav");
+        std::fs::write(&p, b"old").unwrap();
+        let fmt = OutputFormat {
+            kind: FormatKind::Wav,
+            bit_depth: Some(16),
+            ..Default::default()
+        };
+        let r = fmt.resolve(48_000, 2, 16).unwrap();
+        let mut w = Writer::create(&p, &r, 48_000, 2).unwrap();
+        w.write(&sine(48_000, 2, 0.1)).unwrap();
+        assert!(
+            dir.path().join("a.wav.part").exists(),
+            "written under a temporary name"
+        );
+        drop(w);
+        assert_eq!(std::fs::read(&p).unwrap(), b"old");
+        assert!(!dir.path().join("a.wav.part").exists());
     }
 
     #[test]
