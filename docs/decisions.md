@@ -3061,3 +3061,7 @@ RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (published 2026-12-06) hit serde_json be
 ## 2026-12-07: Rust twins for small text rules (batch 60)
 
 `src-tauri/src/app_text.rs` copies six small interface rules into Rust: when the close question offers Save All, the how-to text behind an effect's (i), the changes list read from release notes, platform names, theme file text and the Amp Model summary. `shared-fixtures/app-text.json` is made from the TypeScript and read by `src/app/app-text-fixture.test.ts` and `src-tauri/tests/app_text_fixture.rs`, so both sides must agree. The release note heading and bullet patterns are hand-written to match the JavaScript ones, including the odd cases (a bare `###` heading gives the text "#"). Nothing in the app calls the Rust copies yet; they are ready for the native window. Why: pure Rust is the long-term goal, and shared fixtures keep each port honest.
+
+## 2026-12-07: Rust twin for the spectral box (batch 61)
+
+`src-tauri/src/spectrum_box.rs` copies `src/panels/editor/spectrum-box.ts`: what the pointer is on, cursors, moving and resizing, moving by view units, typed numbers, bands and the range line. `shared-fixtures/spectrum-box.json` comes from the TypeScript and is read by `spectrum-box-fixture.test.ts` and `tests/spectrum_box_fixture.rs`. Whole samples must match exactly; axis positions (which go through logs and powers) match to 1e-9. Not called from the app yet. Why: the spectrum view is on the list for the native window, and the box rules are pure.
