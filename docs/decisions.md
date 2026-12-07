@@ -3024,3 +3024,8 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 Layout held while the window resizes (0.74.6, for #470): the window is put back to its saved size shortly after start, and the dock is built at the starting size. Layout changes during that resize could be saved over the person's arrangement. Saves are now held until the window is at its final size, then the saved layout is applied again. Not reproduced on a real machine, so this is a likely cause, not a confirmed one.
 
 - Carries the update window fix (#475), exports written to a temporary file first (#476) and the Rust mask box copy (#477).
+
+
+## 2026-12-07: Step 2 window spike started
+
+`native-window-spike/` is a separate program (own workspace, own workflow) with a winit window, a wgpu waveform drawn on the GPU and, on Windows, a transparent child web view strip. It answers the step 2 questions in `docs/native-rendering-plan.md`. It is not in the app build. The project lead runs it on his PC and sends back the log. Crates: winit 0.30, wgpu 24, wry 0.51, pollster, bytemuck (licences to be credited in ATTRIBUTION.md if the spike is kept).

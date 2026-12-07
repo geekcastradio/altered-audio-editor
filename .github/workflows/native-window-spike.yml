@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) The GeekCast Radio Network, LLC.
+# This file is part of Altered Audio Editor.
+
+# Builds the Step 2 window and web view spike (native-window-spike/) on Windows and
+# keeps the program as a downloadable artifact of the run. It is not part of the
+# app build or of any release.
+name: Window spike
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "native-window-spike/**"
+      - ".github/workflows/native-window-spike.yml"
+
+concurrency:
+  group: native-window-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Window spike on Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: native-window-spike
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native-window-spike
+
+      - name: cargo clippy
+        run: cargo clippy -- -D warnings
+
+      - name: cargo build (release)
+        run: cargo build --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aae-native-window-spike-windows
+          path: native-window-spike/target/release/aae-native-window-spike.exe
+          retention-days: 30

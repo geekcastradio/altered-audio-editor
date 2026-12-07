@@ -1,0 +1,19 @@
+[package]
+name = "aae-window-spike"
+version = "0.0.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Step 2 spike: a winit window, a wgpu waveform and a child web view. Not shipped, not part of the app build."
+
+# Its own workspace, so the app's CI and releases never build it.
+[workspace]
+
+[dependencies]
+winit = "0.30"
+wgpu = "24"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+wry = "0.51"

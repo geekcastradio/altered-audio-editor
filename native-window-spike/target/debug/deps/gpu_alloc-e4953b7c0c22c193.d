@@ -1,0 +1,15 @@
+/home/claude/altered-audio-editor/native-window-spike/target/debug/deps/gpu_alloc-e4953b7c0c22c193.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/allocator.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/block.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/buddy.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/config.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/error.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/freelist.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/heap.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/slab.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/usage.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/util.rs
+
+/home/claude/altered-audio-editor/native-window-spike/target/debug/deps/libgpu_alloc-e4953b7c0c22c193.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/allocator.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/block.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/buddy.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/config.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/error.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/freelist.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/heap.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/slab.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/usage.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/util.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/allocator.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/block.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/buddy.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/config.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/error.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/freelist.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/heap.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/slab.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/usage.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpu-alloc-0.6.2/src/util.rs:
