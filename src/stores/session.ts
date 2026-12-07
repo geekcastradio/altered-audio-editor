@@ -609,6 +609,12 @@ export interface SessionBackend {
 
 type Listener = (doc: SessionDoc | null) => void;
 
+/** True when two views show the same thing: same zoom, scroll, playhead and time selection. */
+export function sameView(a: ViewDoc, b: ViewDoc): boolean {
+  const sel = a.selection === b.selection || (a.selection !== null && b.selection !== null && a.selection.start === b.selection.start && a.selection.end === b.selection.end);
+  return a.samples_per_pixel === b.samples_per_pixel && a.scroll === b.scroll && a.scroll_y === b.scroll_y && a.playhead === b.playhead && sel;
+}
+
 /** Timeline length of a clip, in session samples. */
 export function clipLength(
   clip: ClipDoc,
@@ -780,6 +786,10 @@ export class SessionStore {
   /** View changes (zoom, scroll, playhead) are not edits; sent to the core after a pause. */
   setView(view: ViewDoc): void {
     if (!this.doc) return;
+    // Nothing moved: say nothing. A panel whose follow effect asks again for a view it cannot
+    // reach would otherwise publish the same view for ever (Svelte stops it with
+    // effect_update_depth_exceeded and the window freezes).
+    if (sameView(this.doc.view, view)) return;
     this.doc = { ...this.doc, view };
     this.notify(this.doc);
     clearTimeout(this.viewTimer);
