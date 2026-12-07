@@ -3,6 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
+import fixture from "../../../shared-fixtures/clip-mask.json";
 import { describeBox, fieldsOf, maskBox } from "./clip-mask";
 
 const RATE = 48_000;
@@ -50,5 +51,16 @@ describe("clip mask box", () => {
     const b = maskBox({ startSeconds: 1, endSeconds: 2, lowHz: 0, highHz: 1500 }, LEN, RATE);
     expect(maskBox(fieldsOf(b, RATE), LEN, RATE)).toEqual(b);
     expect(describeBox(b, RATE)).toBe("1.00 to 2.00 s, 0 Hz to 1.5 kHz");
+  });
+});
+
+describe("clip mask fixture (shared with the Rust copy)", () => {
+  it("gives the same box, fields and text", () => {
+    for (const c of fixture.cases) {
+      const box = maskBox(c.f, c.len, c.rate);
+      expect(box).toEqual(c.box);
+      expect(fieldsOf(box, c.rate)).toEqual(c.fields);
+      expect(describeBox(box, c.rate)).toBe(c.text);
+    }
   });
 });
