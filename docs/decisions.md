@@ -3038,3 +3038,7 @@ Exports write to a `.part` file first (0.74.6). If the app dies mid export, that
 ## 2026-12-07: FormWav added as an ideas-only reference
 
 The project lead asked whether FormWav and FormEncoder could help. FormWav is Apache-2.0, which is compatible with GPLv3, but it is young, written with agents and claims parity with other editors, so its clean-room status is not ours to rely on. It joins AudiForm 2 as ideas only. FormEncoder is not added: it drives a pinned LGPL FFmpeg, which cuts against the pure Rust goal, and it has no public release yet.
+
+## 2026-12-07: serde_json updated for two new advisories
+
+RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (published 2026-12-06) hit serde_json before 1.0.157 and failed the security check on every PR. `serde_json` is updated to 1.0.157 in the app lockfile and the Music Remover separator lockfile. Patch update only, no code change. The unmaintained warnings (chrono, proc-macro-error, zbus_names) have no fix and do not fail the check.
