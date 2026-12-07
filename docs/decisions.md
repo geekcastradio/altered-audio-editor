@@ -2998,3 +2998,8 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 
 - Settings > Appearance gains Waveform editor background, Selected area background and Waveform in selected area. They are settings only, empty by default, and each falls back to the theme. Export Theme and Import Theme carry them.
 - The selected stretch is drawn in the picture behind the playhead, clipped to the selection, so its own background and waveform color replace the first drawing there. With a selected area background set, the white wash over the selection is not drawn. The picture is made again when the selection moves, and only when one of these colors is set.
+
+## 2026-12-06: Layout is written before the window closes (#470)
+
+- The dock layout was saved 400 ms after a change and never on exit, so closing the window right after a change could lose it. Closing now writes the layout and waits for it, as it already did for preferences.
+- #470 (Linux Mint, AppImage, 0.74.3) says even a saved workspace comes back as Default. Reading the code found no other cause, and the Rust storage round-trips in tests. The reporter is asked for the saved workspace file, which settles whether the write or the read is failing.

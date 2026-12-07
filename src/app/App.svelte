@@ -3171,6 +3171,7 @@
     if (!(await confirmCloseAll())) return;
     await saveWindowBounds();
     files.stopAutosave();
+    await dock.flush();
     await prefs.flush();
     await exitApp();
   }
