@@ -3018,3 +3018,7 @@ A reporter asked for the Follow / Follow Smooth switch in Multitrack. The button
 
 - `export::encode::Writer` now creates `name.ext.part` beside the destination and renames it over the destination in `finish`. A writer dropped before `finish` (an error, a cancelled export) removes the part file and leaves any old file alone. This covers mixdown, stems, selections and Batch Convert, which all use the writer.
 - Reason: encoders wrote straight to the final path, so a failure part way left a half file in place of a good one. Session saves, backups and Batch Convert already used a temporary name. A part file left by a crash is not cleaned up at launch yet.
+
+## 2026-12-07: 0.74.6
+
+- Carries the update window fix (#475), exports written to a temporary file first (#476) and the Rust mask box copy (#477).
