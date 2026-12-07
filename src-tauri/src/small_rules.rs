@@ -52,7 +52,8 @@ const TURN: f64 = 1.2;
 
 /// Which way the Levels meters run. A panel close to square keeps its current direction.
 pub fn levels_orientation(width: f64, height: f64, previous: Orientation) -> Orientation {
-    if !(width > 0.0) || !(height > 0.0) {
+    // Zero, negative and not-a-number sizes keep the previous direction.
+    if width.is_nan() || height.is_nan() || width <= 0.0 || height <= 0.0 {
         return previous;
     }
     if height > width * TURN {
