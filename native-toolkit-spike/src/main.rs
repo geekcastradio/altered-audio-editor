@@ -488,26 +488,32 @@ fn text_ui(s: &mut Shared, ui: &mut Ui) {
 fn collect_events(s: &mut Shared, ctx: &egui::Context) {
     let events = ctx.input(|i| i.events.clone());
     for e in events {
-        let line = match e {
-            Event::Ime(ime) => format!("IME {ime:?}"),
-            Event::Text(t) => format!("text {t:?}"),
+        // Text and input method events also go to the log, so a test of an input method
+        // leaves a record. Plain key presses stay on screen only.
+        let (line, to_log) = match e {
+            Event::Ime(ime) => (format!("IME {ime:?}"), true),
+            Event::Text(t) => (format!("text {t:?}"), true),
             Event::Key {
                 key,
                 pressed: true,
                 modifiers,
                 repeat: false,
                 ..
-            } => {
+            } => (
                 format!(
                     "key {key:?} ctrl={} shift={} alt={}",
                     modifiers.ctrl, modifiers.shift, modifiers.alt
-                )
-            }
-            Event::Copy => "copy".to_string(),
-            Event::Cut => "cut".to_string(),
-            Event::Paste(t) => format!("paste {} chars", t.chars().count()),
+                ),
+                false,
+            ),
+            Event::Copy => ("copy".to_string(), true),
+            Event::Cut => ("cut".to_string(), true),
+            Event::Paste(t) => (format!("paste {} chars", t.chars().count()), true),
             _ => continue,
         };
+        if to_log {
+            s.notes.push(format!("input: {line}"));
+        }
         if s.events.len() >= 200 {
             s.events.pop_front();
         }
