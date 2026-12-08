@@ -1,0 +1,111 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Airspace spike page</title><style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#1a2027;color:#e8eef2;font:13px "Segoe UI",sans-serif;overflow:hidden}
+#menubar{display:flex;gap:2px;height:30px;background:#222c35;border-bottom:1px solid #3a4a57;align-items:center;padding:0 6px;position:relative;z-index:10}
+.mi{padding:5px 10px;border-radius:3px;cursor:default;position:relative}
+.mi:hover,.mi.open{background:#38505f}
+.drop{position:absolute;top:28px;left:0;min-width:220px;background:#2b3742;border:1px solid #4a6070;box-shadow:0 8px 20px rgba(0,0,0,.5);display:none;z-index:50}
+.mi.open .drop{display:block}
+.drop div{padding:6px 12px}.drop div:hover{background:#3d5668}
+#main{display:flex;height:calc(100% - 30px - 150px)}
+#left{width:200px;min-width:80px;background:#1f2830;padding:8px;border-right:1px solid #3a4a57}
+#split{width:6px;background:#33434f;cursor:col-resize}
+#split:hover{background:#4f7388}
+#center{flex:1;display:flex;flex-direction:column;padding:8px;min-width:100px}
+#ph{flex:1;border:1px dashed #6a8aa0;display:flex;align-items:center;justify-content:center;color:#6a8aa0;min-height:120px}
+#bottom{height:150px;background:#1f2830;border-top:1px solid #3a4a57;padding:8px;overflow:auto}
+button{background:#2b3a46;color:#e8eef2;border:1px solid #46606f;border-radius:4px;padding:5px 9px;margin:2px}
+button:hover{background:#38505f}
+input[type=text]{background:rgba(0,0,0,.4);color:#e8eef2;border:1px solid #46606f;border-radius:4px;padding:5px 8px;width:220px}
+#float{position:absolute;left:260px;top:140px;width:260px;height:150px;background:#2b3742;border:1px solid #7aa0b8;box-shadow:0 8px 24px rgba(0,0,0,.6);display:none;z-index:40}
+#float .t{background:#3d5668;padding:5px 8px;cursor:move}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:100}
+#modal .box{background:#2b3742;border:1px solid #7aa0b8;padding:18px;width:320px}
+#tip{position:fixed;display:none;background:#f4e8b0;color:#222;padding:4px 8px;border-radius:3px;z-index:200;pointer-events:none}
+#log{white-space:pre;font:12px Consolas,monospace;color:#9fc0d4}
+</style></head><body>
+<div id="menubar">
+ <div class="mi" data-m="file">File<div class="drop"><div>New Session</div><div>Open…</div><div>Save</div><div>Export…</div></div></div>
+ <div class="mi" data-m="edit">Edit<div class="drop"><div>Undo</div><div>Redo</div><div>Cut</div><div>Copy</div><div>Paste</div></div></div>
+ <div class="mi" data-m="view">View<div class="drop"><div>Zoom in</div><div>Zoom out</div><div>Reset layout</div></div></div>
+ <span style="margin-left:auto;opacity:.8" id="stat">starting</span>
+</div>
+<div id="main">
+ <div id="left"><b>Panel</b><br><br>Drag the bar to the right of this panel to resize the box.<br><br>
+  <label><input type="checkbox" id="wk" checked> hide native view while anything overlaps</label></div>
+ <div id="split"></div>
+ <div id="center">
+  <div style="margin-bottom:6px">
+   <button id="bfloat">Floating panel</button>
+   <button id="bmodal">Dialog</button>
+   <button id="btip">Hover for tooltip</button>
+   <input type="text" id="ti" placeholder="click here and type to test keys">
+  </div>
+  <div id="ph"><span id="phtext">placeholder box: the native view goes here</span></div>
+ </div>
+</div>
+<div id="bottom"><button id="brep">Write report line</button> <button id="bgrow">Grow bottom panel</button><div id="log"></div></div>
+<div id="float"><div class="t" id="ft">Floating panel (drag me over the box)</div><div style="padding:10px">This panel floats over the box.<br><input type="text" placeholder="type here too"></div></div>
+<div id="modal"><div class="box"><b>A dialog</b><p>It covers the whole window, including the box.</p><button id="mclose">Close</button></div></div>
+<div id="tip">A tooltip over the box</div>
+<script>
+const $=id=>document.getElementById(id);
+function post(s){window.ipc.postMessage(s)}
+let overlays=new Set();
+function overlay(name,on){
+  const before=overlays.size;
+  if(on)overlays.add(name);else overlays.delete(name);
+  if((before===0)!==(overlays.size===0)){post('overlay:'+(overlays.size?1:0)+','+Date.now())}
+}
+// Rectangle of the box, sent whenever it may have moved.
+let last='';
+function sendRect(){
+  const r=$('ph').getBoundingClientRect();
+  const s=[r.left,r.top,r.width,r.height].map(v=>v.toFixed(2)).join(',');
+  if(s!==last){last=s;post('rect:'+s+','+Date.now())}
+}
+new ResizeObserver(sendRect).observe($('ph'));
+window.addEventListener('resize',sendRect);
+setInterval(sendRect,250);
+// Menus
+document.querySelectorAll('.mi').forEach(m=>{
+  m.addEventListener('click',e=>{
+    const open=m.classList.contains('open');
+    document.querySelectorAll('.mi').forEach(x=>x.classList.remove('open'));
+    if(!open)m.classList.add('open');
+    overlay('menu',!open);e.stopPropagation();
+  });
+});
+document.addEventListener('click',()=>{document.querySelectorAll('.mi').forEach(x=>x.classList.remove('open'));overlay('menu',false)});
+// Floating panel
+$('bfloat').onclick=()=>{const f=$('float');const on=f.style.display!=='block';f.style.display=on?'block':'none';overlay('float',on)};
+let drag=null;
+$('ft').addEventListener('mousedown',e=>{drag=[e.clientX-$('float').offsetLeft,e.clientY-$('float').offsetTop];e.preventDefault()});
+window.addEventListener('mousemove',e=>{if(drag){$('float').style.left=(e.clientX-drag[0])+'px';$('float').style.top=(e.clientY-drag[1])+'px'}});
+window.addEventListener('mouseup',()=>{drag=null});
+// Dialog
+$('bmodal').onclick=()=>{$('modal').style.display='flex';overlay('dialog',true)};
+$('mclose').onclick=()=>{$('modal').style.display='none';overlay('dialog',false)};
+// Tooltip
+$('btip').addEventListener('mouseenter',e=>{const b=e.target.getBoundingClientRect();const t=$('tip');t.style.left=b.left+'px';t.style.top=(b.bottom+4)+'px';t.style.display='block';overlay('tip',true)});
+$('btip').addEventListener('mouseleave',()=>{$('tip').style.display='none';overlay('tip',false)});
+// Splitter
+let sp=false;
+$('split').addEventListener('mousedown',e=>{sp=true;e.preventDefault()});
+window.addEventListener('mousemove',e=>{if(sp){$('left').style.width=Math.max(80,e.clientX-6)+'px'}});
+window.addEventListener('mouseup',()=>{sp=false});
+$('bgrow').onclick=()=>{const b=$('bottom');b.style.height=(b.offsetHeight>=300?150:b.offsetHeight+60)+'px';$('main').style.height='calc(100% - 30px - '+b.style.height+')'};
+// Workaround switch and typing
+$('wk').onchange=e=>post('workaround:'+(e.target.checked?1:0));
+$('ti').addEventListener('input',e=>post('typed:'+e.target.value.length));
+document.addEventListener('keydown',e=>post('pagekey:'+e.key));
+$('brep').onclick=()=>post('report');
+// Messages from the window
+function native(kind,text){
+  if(kind==='status')$('stat').textContent=text;
+  if(kind==='hidden')$('phtext').textContent='native view hidden while something overlaps ('+text+')';
+  if(kind==='shown')$('phtext').textContent='placeholder box: the native view goes here';
+  if(kind==='log'){const l=$('log');l.textContent=(text+'\n'+l.textContent).split('\n').slice(0,6).join('\n')}
+}
+post('ready');
+</script></body></html>
