@@ -114,7 +114,7 @@ impl Active {
         } else {
             into as f64 / f64::from(out_rate)
         };
-        let reader = AudioReader::open(&clip.path, 2, Some(read_rate))
+        let reader = AudioReader::open_stream(&clip.path, 2, Some(read_rate), clip.stream)
             .ok()
             .and_then(|mut r| {
                 if let Some(g) = &clip.mix {

@@ -29,6 +29,9 @@ use crate::session::model::{
 pub struct ClipPlan {
     pub id: Id,
     pub path: PathBuf,
+    /// The audio stream of `path` to play. None plays the file's default stream. Copies the
+    /// engine makes itself (reversed or masked) are plain audio files and leave this None.
+    pub stream: Option<u32>,
     /// Timeline start, in output frames.
     pub start: u64,
     /// Length, in output frames.
@@ -201,6 +204,7 @@ impl ClipPlan {
         Self {
             id,
             path,
+            stream: None,
             start,
             len,
             source_start,
@@ -561,8 +565,10 @@ pub fn build(session: &Session, out_rate: u32) -> Plan {
                         crate::engine::clip_mask::cached(&job)
                             .or_else(|| crate::engine::clip_mask::prepare(&job).ok())
                     });
+                    let own_copy = masked.is_some() || rev.is_some();
                     Some(ClipPlan {
                         id: c.id,
+                        stream: if own_copy { None } else { m.stream },
                         mix: crate::dsp::channels::effective(
                             c.channel_mix.as_ref(),
                             usize::from(m.channels),
@@ -1160,6 +1166,14 @@ mod tests {
         assert_eq!(c.len, 44_100);
         assert!((c.source_start - 1.0).abs() < 1e-9);
         assert_eq!(build(&s, 48_000).tracks[0].clips[0].len, 48_000);
+    }
+
+    #[test]
+    fn a_clip_plays_the_audio_stream_its_media_names() {
+        let mut s = session_with_clip(44_100);
+        assert_eq!(build(&s, 44_100).tracks[0].clips[0].stream, None);
+        s.media[0].stream = Some(2);
+        assert_eq!(build(&s, 44_100).tracks[0].clips[0].stream, Some(2));
     }
 
     #[test]
