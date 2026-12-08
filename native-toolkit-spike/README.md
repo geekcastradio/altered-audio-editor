@@ -43,3 +43,8 @@ workflow run (Actions, Toolkit spike, the run, Artifacts). It writes `toolkit-sp
 
 `toolkit-spike.log`, a screenshot of anything that looks wrong, the graphics card (it is in the
 log), the Windows display scale you tested, and the memory use and start time you saw.
+
+## Second build (2026-12-08)
+
+Text and input method events now also go to `toolkit-spike.log` (lines starting with `input:`), so a
+test with an input method leaves a record even without a screenshot. Key presses stay on screen only.
