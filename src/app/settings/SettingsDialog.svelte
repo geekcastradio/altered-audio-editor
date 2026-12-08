@@ -186,7 +186,7 @@
   }
   function resetPage() {
     const def = DEFAULT_SETTINGS;
-    if (page === "General") Object.assign(d.app, { zoomStep: def.zoomStep, wheelAnchor: def.wheelAnchor, wheelZooms: def.wheelZooms, fadeShape: def.fadeShape, dropMany: def.dropMany });
+    if (page === "General") Object.assign(d.app, { zoomStep: def.zoomStep, wheelAnchor: def.wheelAnchor, wheelZooms: def.wheelZooms, fadeShape: def.fadeShape, dropMany: def.dropMany, nativeWaveform: def.nativeWaveform });
     else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, theme: def.theme, textSize: def.textSize });
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
@@ -254,6 +254,14 @@
             <label><input type="radio" bind:group={d.app.wheelAnchor} value="mouse" /> The mouse pointer</label>
             <label><input type="radio" bind:group={d.app.wheelAnchor} value="between" /> Between the pointer and the middle of the view (drifts less)</label>
             <label><input type="radio" bind:group={d.app.wheelAnchor} value="playhead" /> The playhead</label>
+          </fieldset>
+          <fieldset>
+            <legend>Experimental</legend>
+            <label>
+              <input type="checkbox" bind:checked={d.app.nativeWaveform} />
+              Native waveform (Windows)
+              <span class="why">Draws the Waveform editor lanes on the graphics card for smoother scrolling and zoom. It covers plain files only; anything else, and every other system, keeps the usual drawing. Menus and dialogs hide it while they are open. Off by default.</span>
+            </label>
           </fieldset>
           <fieldset>
             <legend>Several files dropped on the Editor go</legend>

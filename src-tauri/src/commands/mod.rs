@@ -29,6 +29,7 @@ pub mod midi_file;
 pub mod mix;
 pub mod music_remover;
 pub mod musicfit;
+pub mod native_wave;
 pub mod peaks;
 pub mod plugins;
 pub mod preferences;

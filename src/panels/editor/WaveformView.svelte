@@ -42,6 +42,8 @@
   import TransportBar from "./TransportBar.svelte";
   import SpectrumView from "./SpectrumView.svelte";
   import { themeTick } from "../../app/theme";
+  import { boxKey, coveredBySomething, modsOf, nativeEligible, parseColor } from "./native-wave";
+  import { nativeWaveRect, nativeWaveScene, nativeWaveStart, nativeWaveVisible, type NativeWaveScene } from "../../app/core";
 
   interface Props {
     wave: SessionStore;
@@ -142,6 +144,46 @@
   const stacked = $derived($spectrumView.stacked && canStack(channels));
   const chNames = $derived(channelLabels(channels));
   const clips = $derived((doc?.tracks[0]?.clips ?? []).slice().sort((a, b) => a.start - b.start));
+
+  // The native surface (experimental, Windows): draws the lanes of a plain file on the graphics card.
+  // Everything else, and any moment a menu or dialog is over the lanes, uses the drawing below.
+  let laneBox = $state<HTMLElement | null>(null);
+  let nativeSetting = $state(false);
+  let nativeOk = $state(false);
+  let nativeFailed = $state(false);
+  let nativeCovered = $state(false);
+  $effect(() => settings.subscribe((v) => (nativeSetting = v.nativeWaveform)));
+  $effect(() => {
+    if (!nativeSetting || nativeOk || nativeFailed) return;
+    void nativeWaveStart().then(
+      (ok) => (nativeOk = ok),
+      () => (nativeFailed = true),
+    );
+  });
+  const nativeFit = $derived.by(() => {
+    void peakTick;
+    const m = doc?.media[0];
+    if (!m || !doc) return false;
+    const entry = peaks.get(m.path);
+    return nativeEligible({
+      enabled: nativeSetting && nativeOk && !nativeFailed,
+      clips,
+      mediaCount: doc.media.length,
+      rate,
+      fileRate: m.sample_rate,
+      framesPerPx: view.spp,
+      exactLimit: exactSampleLimit(entry.levels),
+      peaksReady: entry.status === "ready" && !!entry.summary,
+      hasMarkers: doc.markers.length > 0,
+      hasPreview: previewCols !== null,
+      showRms: ed.showRms,
+      recording: !!(live && live.rate > 0 && live.waves["wave"]),
+      levelDrag: levelDrag || ed.showHud,
+      allChannelsOn: $waveChannels.slice(0, channels).every((v) => v !== false),
+      customSelectionLook: selLook() !== null || !!document.documentElement.style.getPropertyValue("--lane-selected").trim(),
+    });
+  });
+  const nativeOn = $derived(nativeFit && !nativeCovered);
 
   function setView(v: Partial<{ spp: number; scroll: number; playhead: number; selection: { start: number; end: number } | null }>, auto = false) {
     if (!doc) return;
@@ -713,7 +755,7 @@
     const sig = [view.spp, w, h, channels, ampZoom, themeKey, peakTick, doc?.tracks, doc?.media, exactTick, ed.showRms, rmsData, previewCols, previewK, previewA, previewB, ed.timeFormat, rate, dpr, selLook() ? `${selection?.start}-${selection?.end}-${css("--selection-bg")}-${css("--selection-wave")}` : ""];
     const same = contentSig !== null && contentSig.length === sig.length && sig.every((v, i) => v === contentSig?.[i]);
     const covered = same && view.scroll >= contentStart && view.scroll + spanSamples <= contentStart + contentSpan;
-    if (!covered && contentCanvas) {
+    if (!covered && contentCanvas && !nativeOn) {
       const dir = Math.sign(view.scroll - lastScroll);
       const plan = contentPlan({ scroll: view.scroll, spp: view.spp, width: w, dir: dir || lastDir, dpr });
       const bw = plan.width;
@@ -843,6 +885,118 @@
       g.fillText("-∞", w + 8, mid);
     }
     presentCanvas(c, back, w + SCALE_W, h);
+  });
+
+  // Native surface: follows the lane box, hides when something is over it, and takes the pointer back to the handlers.
+  $effect(() => {
+    if (!nativeFit || !laneBox || !area) return;
+    const box = laneBox;
+    const within = area;
+    let raf = 0;
+    let alive = true;
+    let last = "";
+    const tick = () => {
+      if (!alive) return;
+      const r = box.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const b = { x: r.left, y: r.top, w: r.width, h: r.height };
+      const shown = b.w >= 2 && b.h >= 2;
+      const key = boxKey(b, dpr);
+      if (shown && key !== last) {
+        last = key;
+        void nativeWaveRect(b.x, b.y, b.w, b.h, dpr);
+      }
+      const over = !shown || coveredBySomething(b, (x, y) => document.elementFromPoint(x, y), within) || document.querySelector('[aria-modal="true"], [role="menu"]') !== null;
+      if (over !== nativeCovered) nativeCovered = over;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      nativeCovered = false;
+    };
+  });
+  $effect(() => {
+    void nativeWaveVisible(nativeOn).catch(() => {});
+  });
+  $effect(() => {
+    if (!nativeOn || !doc) return;
+    const m = doc.media[0];
+    if (!m) return;
+    void themeKey;
+    void peakTick;
+    const sel = selection && selection.end > selection.start ? ([Math.max(0, xOf(selection.start, view)), Math.min(width, xOf(selection.end, view))] as [number, number]) : null;
+    const light = isLight();
+    const ink: [number, number, number, number] = light ? [20 / 255, 20 / 255, 28 / 255, 0.18] : [1, 1, 1, 0.18];
+    const scene: NativeWaveScene = {
+      path: m.path,
+      stream: m.stream ?? null,
+      framesPerPx: view.spp,
+      scroll: view.scroll,
+      width,
+      channels,
+      amp: ampZoom,
+      selection: sel,
+      playhead: phX,
+      bg: parseColor(editorBg(), [0.07, 0.07, 0.08, 1]),
+      wave: parseColor(css("--wave") || css("--clip-1"), [0.33, 0.76, 0.55, 1]),
+      selectionColor: light ? [20 / 255, 20 / 255, 28 / 255, 0.18] : [1, 1, 1, 0.14],
+      playheadColor: parseColor(css("--playhead"), [1, 0.3, 0.3, 1]),
+      grid: ink,
+    };
+    pendingScene = scene;
+    if (!sceneRaf) {
+      sceneRaf = requestAnimationFrame(() => {
+        sceneRaf = 0;
+        const next = pendingScene;
+        pendingScene = null;
+        if (next) void nativeWaveScene(next).catch(() => {});
+      });
+    }
+  });
+  let pendingScene: NativeWaveScene | null = null;
+  let sceneRaf = 0;
+
+  // Mouse and wheel on the surface come back as client coordinates and run through the same handlers.
+  let lastDown = { t: 0, x: 0, y: 0 };
+  $effect(() => {
+    if (!nativeSetting) return;
+    const w = window as unknown as {
+      __nativeWaveInput?: (m: { k: string; x: number; y: number; b?: number; m: number; dx?: number; dy?: number }) => void;
+      __nativeWaveFailed?: (why: string) => void;
+    };
+    w.__nativeWaveFailed = (why) => {
+      console.warn("The native waveform surface could not start:", why);
+      nativeFailed = true;
+    };
+    w.__nativeWaveInput = (m) => {
+      if (!canvas || !area) return;
+      const mods = modsOf(m.m);
+      const base = { bubbles: true, cancelable: true, clientX: m.x, clientY: m.y, ...mods };
+      if (m.k === "wheel") {
+        area.dispatchEvent(new WheelEvent("wheel", { ...base, deltaX: m.dx ?? 0, deltaY: m.dy ?? 0, deltaMode: 0 }));
+        return;
+      }
+      const ptr = { ...base, pointerId: 1, pointerType: "mouse", isPrimary: true, button: m.b ?? 0 };
+      if (m.k === "down") {
+        canvas.dispatchEvent(new PointerEvent("pointerdown", { ...ptr, buttons: 1 << (m.b ?? 0) }));
+        const now = performance.now();
+        if ((m.b ?? 0) === 0 && now - lastDown.t < 400 && Math.abs(m.x - lastDown.x) < 4 && Math.abs(m.y - lastDown.y) < 4) {
+          canvas.dispatchEvent(new MouseEvent("dblclick", { ...base, button: 0, detail: 2 }));
+          lastDown = { t: 0, x: 0, y: 0 };
+        } else lastDown = { t: now, x: m.x, y: m.y };
+      } else if (m.k === "up") {
+        canvas.dispatchEvent(new PointerEvent("pointerup", { ...ptr, buttons: 0 }));
+        if (m.b === 2) area.dispatchEvent(new MouseEvent("contextmenu", { ...base, button: 2 }));
+      } else {
+        canvas.dispatchEvent(new PointerEvent("pointermove", { ...ptr, button: -1, buttons: 0 }));
+      }
+    };
+    return () => {
+      delete w.__nativeWaveInput;
+      delete w.__nativeWaveFailed;
+    };
   });
 
   // Ruler.
@@ -1209,7 +1363,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="area" bind:this={area} bind:clientHeight={height} onwheel={onWheel} oncontextmenu={onMenu}>
       <div class="measure" bind:clientWidth={width} style:right="{SCALE_W}px"></div>
-      <div class="content-clip" style:width="{width}px" style:height="{height}px"><canvas class="content-layer" bind:this={contentCanvas}></canvas></div>
+      <div class="content-clip" bind:this={laneBox} style:width="{width}px" style:height="{height}px"><canvas class="content-layer" bind:this={contentCanvas}></canvas></div>
       <canvas class="overlay" bind:this={canvas} onpointerdown={onPointer} onpointermove={onHover} ondblclick={selectVisible}></canvas>
       {#if phX !== null}<div class="ph-line" style:transform="translate3d({phX}px, 0, 0)"></div>{/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->

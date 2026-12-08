@@ -240,3 +240,7 @@ opus-decoder = { path = "vendor/opus-decoder" }
 # Linux: the window's WebKitGTK view is told to draw on the graphics card (see src/linux_graphics.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "2", features = ["v2_40"] }
+
+# The native Waveform surface (Windows only, off by default): a child window drawn on the graphics card (see os-surface/).
+[target.'cfg(windows)'.dependencies]
+altered-os-surface = { path = "os-surface" }

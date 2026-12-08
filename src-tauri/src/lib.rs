@@ -91,6 +91,7 @@ pub mod mix_routing;
 pub mod music_fit;
 pub mod music_midi_rules;
 pub mod music_remover;
+pub mod native_wave;
 pub mod open_rules;
 pub mod otio_import;
 pub mod output_format;
@@ -181,6 +182,7 @@ pub fn run() {
         .manage(commands::app::LaunchPaths(std::sync::Mutex::new(launch)))
         .manage(commands::app::LaunchTaken::default())
         .manage(controllers::Controllers::default())
+        .manage(commands::native_wave::NativeWave::default())
         .manage(engine::PreviewPlayer::default())
         .manage(engine::Transport::default())
         .manage(engine::Recorder::default())
@@ -319,6 +321,11 @@ pub fn run() {
             commands::media::media_reveal,
             commands::media::media_copy_in,
             commands::peaks::peaks_ensure,
+            commands::native_wave::native_wave_available,
+            commands::native_wave::native_wave_start,
+            commands::native_wave::native_wave_rect,
+            commands::native_wave::native_wave_scene,
+            commands::native_wave::native_wave_visible,
             commands::peaks::peaks_level,
             commands::peaks::media_frames,
             commands::peaks::media_rms,

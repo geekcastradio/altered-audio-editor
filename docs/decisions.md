@@ -3104,3 +3104,13 @@ A clip plan carries the `stream` of its media entry, and the render thread opens
 ## 2026-12-08: Peak, frame, RMS and region commands take an optional stream (issue #493, step 5)
 
 `peaks_ensure`, `peaks_level`, `media_frames`, `media_rms` and `export_region_copy` accept an optional `stream`. The interface can leave it out, so nothing changes for current callers. `copy_region_stream` is the stream-aware twin of `copy_region`. Batch Convert opens files from disk, not media entries, so it keeps the default stream. The interface passing the stream, the picker and the Files panel rows come next.
+
+## 2026-12-08: Native Waveform surface, first slice (hybrid native, step A2a)
+
+Behind Edit > Settings > General > Native waveform (Windows, off by default), the Waveform editor lanes are drawn by a winit child window with a wgpu surface, placed over the lane box. The page reports the box (CSS pixels and `devicePixelRatio`) each frame it changes; only the latest box is applied per turn, and the surface is reconfigured only after the box holds still for 120 ms (the spike showed about 70 ms per reconfigure). The graphics start on first use, and the surface draws only when told to, so the setting costs nothing while off.
+
+What it draws: the waveform columns, built in Rust from the held peaks (`native_wave.rs`, tested everywhere), the selection and the playhead. It takes only the plain case: one clip from the start of one file at the file's rate, no gain, fades, volume envelope, loop or stretch, shown as peaks (not exact samples), with no markers, preview, RMS, level knob, HUD, hidden channel or custom selection colors. Anything else, and any moment a menu, dialog or floating panel covers the lanes, uses the old drawing, which is also what shows while the surface is hidden. Covering is found by sampling the topmost page element over the box, plus any modal dialog or menu in the page.
+
+Mouse and wheel on the surface go back to the page as client coordinates and are dispatched as pointer, wheel, double-click and context-menu events on the existing elements, so the existing handlers do the editing. Keyboard focus goes back to the page after each press. Known gaps: no edge-resize cursor, and the cursor is the default arrow.
+
+New Windows-only dependencies: winit, wgpu, pollster, bytemuck (credited in ATTRIBUTION.md). Only Windows CI builds the surface, so a hand test on the work PC (three monitors, mixed scale) is the exit check.
