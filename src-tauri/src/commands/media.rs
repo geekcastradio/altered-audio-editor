@@ -11,7 +11,7 @@ use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::codecs::{self, AudioInfo, SUPPORTED_EXTENSIONS};
+use crate::codecs::{self, AudioInfo, AudioStream, SUPPORTED_EXTENSIONS};
 
 /// Expands dropped folders into the audio files inside them.
 #[tauri::command]
@@ -25,6 +25,14 @@ pub async fn media_expand(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, String> {
 #[tauri::command]
 pub async fn media_probe(path: PathBuf) -> Result<AudioInfo, String> {
     spawn_blocking(move || codecs::probe(&path).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Lists the audio streams inside one file, for a video with more than one.
+#[tauri::command]
+pub async fn media_audio_streams(path: PathBuf) -> Result<Vec<AudioStream>, String> {
+    spawn_blocking(move || codecs::audio_streams(&path).map_err(|e| e.to_string()))
         .await
         .map_err(|e| e.to_string())?
 }
