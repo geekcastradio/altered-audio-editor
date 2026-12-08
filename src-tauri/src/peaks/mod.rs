@@ -97,7 +97,7 @@ struct Slot {
 
 #[derive(Default)]
 struct Store {
-    map: HashMap<PathBuf, Slot>,
+    map: HashMap<Key, Slot>,
     tick: u64,
 }
 
@@ -106,12 +106,19 @@ fn store() -> &'static Mutex<Store> {
     STORE.get_or_init(|| Mutex::new(Store::default()))
 }
 
-fn key_of(source: &Path) -> PathBuf {
-    fs::canonicalize(source).unwrap_or_else(|_| source.to_path_buf())
+/// A held entry is for a file and, when the file has several audio streams,
+/// the one stream the peaks were built from.
+type Key = (PathBuf, Option<u32>);
+
+fn key_of(source: &Path, stream: Option<u32>) -> Key {
+    (
+        fs::canonicalize(source).unwrap_or_else(|_| source.to_path_buf()),
+        stream,
+    )
 }
 
 /// The held entry for a file, if it was built from the file as it is now.
-fn lookup(key: &Path, stamp: (u64, u64)) -> Option<Arc<Entry>> {
+fn lookup(key: &Key, stamp: (u64, u64)) -> Option<Arc<Entry>> {
     let mut guard = store().lock().ok()?;
     let s = &mut *guard;
     s.tick += 1;
@@ -127,7 +134,7 @@ fn lookup(key: &Path, stamp: (u64, u64)) -> Option<Arc<Entry>> {
 }
 
 /// Holds an entry, dropping the least recently used ones past the budget.
-fn keep(key: PathBuf, entry: Arc<Entry>) {
+fn keep(key: Key, entry: Arc<Entry>) {
     // An empty result is never held: the file may still be being written.
     if entry.summary.length == 0 || entry.levels.iter().all(|l| l.is_empty()) {
         return;
@@ -156,8 +163,13 @@ fn keep(key: PathBuf, entry: Arc<Entry>) {
 
 /// Lets go of a file's held peaks.
 pub fn release(source: &Path) {
+    release_stream(source, None);
+}
+
+/// Lets go of the held peaks of one audio stream of a file.
+pub fn release_stream(source: &Path, stream: Option<u32>) {
     if let Ok(mut s) = store().lock() {
-        s.map.remove(&key_of(source));
+        s.map.remove(&key_of(source, stream));
     }
 }
 
@@ -179,9 +191,10 @@ fn source_stamp(source: &Path) -> Result<(u64, u64), PeakError> {
 /// `progress` gets values from 0 to 1 and returns false to cancel.
 fn entry_for(
     source: &Path,
+    stream: Option<u32>,
     progress: &mut impl FnMut(f64) -> bool,
 ) -> Result<Arc<Entry>, PeakError> {
-    let key = key_of(source);
+    let key = key_of(source, stream);
     let mut last = None;
     // A file saved over while it is read is read again, a few times at most.
     for _ in 0..3 {
@@ -189,7 +202,7 @@ fn entry_for(
         if let Some(e) = lookup(&key, stamp) {
             return Ok(e);
         }
-        let entry = Arc::new(build(source, stamp, &mut *progress)?);
+        let entry = Arc::new(build(source, stream, stamp, &mut *progress)?);
         if source_stamp(source).is_ok_and(|now| now == stamp) {
             keep(key.clone(), entry.clone());
             return Ok(entry);
@@ -201,21 +214,28 @@ fn entry_for(
 
 /// The summary of a file's peaks, building them first if needed.
 /// `progress` gets values from 0 to 1 and returns false to cancel.
-pub fn ensure(
+pub fn ensure(source: &Path, progress: impl FnMut(f64) -> bool) -> Result<PeakSummary, PeakError> {
+    ensure_stream(source, None, progress)
+}
+
+/// Like `ensure`, for one audio stream of the file (None is the default stream).
+pub fn ensure_stream(
     source: &Path,
+    stream: Option<u32>,
     mut progress: impl FnMut(f64) -> bool,
 ) -> Result<PeakSummary, PeakError> {
-    Ok(entry_for(source, &mut progress)?.summary.clone())
+    Ok(entry_for(source, stream, &mut progress)?.summary.clone())
 }
 
 fn build(
     source: &Path,
+    stream: Option<u32>,
     stamp: (u64, u64),
     progress: &mut impl FnMut(f64) -> bool,
 ) -> Result<Entry, PeakError> {
-    let info = crate::codecs::probe(source)?;
+    let info = crate::codecs::probe_stream(source, stream)?;
     let channels = usize::from(info.channels).clamp(1, 64);
-    let mut reader = AudioReader::open(source, channels, None)?;
+    let mut reader = AudioReader::open_stream(source, channels, None, stream)?;
     let blocks = levels_for(info.length, info.sample_rate);
     let block0 = blocks[0] as usize;
 
@@ -327,7 +347,16 @@ fn merge(prev: &[i16], channels: usize, factor: usize) -> Vec<i16> {
 
 /// Raw bytes of one level: per block, per channel, min then max, i16 LE.
 pub fn read_level(source: &Path, level: usize) -> Result<Vec<u8>, PeakError> {
-    let entry = entry_for(source, &mut |_| true)?;
+    read_level_stream(source, None, level)
+}
+
+/// Like `read_level`, for one audio stream of the file (None is the default stream).
+pub fn read_level_stream(
+    source: &Path,
+    stream: Option<u32>,
+    level: usize,
+) -> Result<Vec<u8>, PeakError> {
+    let entry = entry_for(source, stream, &mut |_| true)?;
     let data = entry.levels.get(level).ok_or(PeakError::Corrupt)?;
     Ok(data.iter().flat_map(|v| v.to_le_bytes()).collect())
 }
@@ -467,7 +496,7 @@ mod tests {
 
     #[test]
     fn an_empty_result_is_not_held() {
-        let key = PathBuf::from("never-held-empty.wav");
+        let key: Key = (PathBuf::from("never-held-empty.wav"), None);
         let entry = Entry {
             stamp: (1, 1),
             summary: PeakSummary {
@@ -488,9 +517,9 @@ mod tests {
         let src = dir.path().join("a.wav");
         write_wav(&src, 4_800, 1_000);
         ensure(&src, |_| true).unwrap();
-        assert!(lookup(&key_of(&src), source_stamp(&src).unwrap()).is_some());
+        assert!(lookup(&key_of(&src, None), source_stamp(&src).unwrap()).is_some());
         release(&src);
-        assert!(lookup(&key_of(&src), source_stamp(&src).unwrap()).is_none());
+        assert!(lookup(&key_of(&src, None), source_stamp(&src).unwrap()).is_none());
         assert_eq!(ensure(&src, |_| true).unwrap().length, 4_800);
     }
 
@@ -525,5 +554,26 @@ mod tests {
     fn merge_takes_extremes() {
         // Two blocks, mono: (-5, 3) and (-2, 9) merge to (-5, 9).
         assert_eq!(merge(&[-5, 3, -2, 9], 1, 2), vec![-5, 9]);
+    }
+
+    #[test]
+    fn two_streams_of_one_file_keep_their_own_peaks() {
+        let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/two-audio.mp4");
+        let streams = crate::codecs::audio_streams(&file).unwrap();
+        let (a, b) = (streams[0].id, streams[1].id);
+        let first = ensure_stream(&file, Some(a), |_| true).unwrap();
+        let second = ensure_stream(&file, Some(b), |_| true).unwrap();
+        assert_eq!((first.sample_rate, first.channels), (48_000, 2));
+        assert_eq!((second.sample_rate, second.channels), (44_100, 1));
+        // Held apart: letting go of one leaves the other.
+        let stamp = source_stamp(&file).unwrap();
+        release_stream(&file, Some(a));
+        assert!(lookup(&key_of(&file, Some(a)), stamp).is_none());
+        assert!(lookup(&key_of(&file, Some(b)), stamp).is_some());
+        // None reads the default stream, the same as the first.
+        let default = ensure(&file, |_| true).unwrap();
+        assert_eq!(default.sample_rate, 48_000);
+        release_stream(&file, Some(b));
+        release(&file);
     }
 }
