@@ -227,6 +227,8 @@ impl App {
         println!("{s}");
         self.log.push_str(&s);
         self.log.push('\n');
+        // Every line goes to disk at once, so a crash still leaves the log.
+        self.flush_log();
         if let Some(v) = &self.view {
             let safe = line.replace(['\\', '\'', '\n'], " ");
             let _ = v.evaluate_script(&format!("native('log','{safe}')"));
@@ -235,8 +237,7 @@ impl App {
 
     fn flush_log(&mut self) {
         self.last_flush = Instant::now();
-        let path = std::env::temp_dir().join("aae-airspace-spike-log.txt");
-        let _ = std::fs::write(path, &self.log);
+        let _ = std::fs::write(log_path(), &self.log);
     }
 
     fn web_bounds(w: &Window) -> Rect {
@@ -328,6 +329,14 @@ impl App {
             self.place_surface();
         }
     }
+}
+
+/// The log sits next to the program, so it is easy to find. Falls back to the temp folder.
+fn log_path() -> std::path::PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("aae-airspace-spike-log.txt")))
+        .unwrap_or_else(|| std::env::temp_dir().join("aae-airspace-spike-log.txt"))
 }
 
 fn now_ms() -> f64 {
@@ -464,6 +473,20 @@ impl ApplicationHandler<UserEvent> for App {
 }
 
 pub fn run() {
+    // A crash writes its message into the log file too.
+    std::panic::set_hook(Box::new(|info| {
+        let line = format!("PANIC: {info}\n");
+        eprintln!("{line}");
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_path())
+        {
+            let _ = f.write_all(line.as_bytes());
+        }
+    }));
+    let _ = std::fs::write(log_path(), "starting\n");
     let el = EventLoop::<UserEvent>::with_user_event()
         .build()
         .expect("event loop");
