@@ -18,4 +18,4 @@ pub const AVAILABLE: bool = cfg!(windows);
 #[cfg(windows)]
 mod surface;
 #[cfg(windows)]
-pub use surface::{start, ColumnRequest, Host, Proxy, Scene};
+pub use surface::{start, ColumnBuilder, ColumnRequest, Host, Proxy, Scene};

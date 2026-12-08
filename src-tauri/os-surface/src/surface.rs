@@ -56,6 +56,9 @@ pub struct Scene {
     pub grid: [f32; 4],
 }
 
+/// Builds the waveform columns for a request.
+pub type ColumnBuilder = Box<dyn Fn(&ColumnRequest) -> Vec<[f32; 2]> + Send>;
+
 /// What the app gives the surface to work with.
 pub struct Host {
     /// The main window's handle (HWND).
@@ -65,7 +68,7 @@ pub struct Host {
     /// Gives the page the keyboard back.
     pub focus: Box<dyn Fn() + Send>,
     /// Min and max for every column and channel, column-major, as -1..1 times the level zoom.
-    pub columns: Box<dyn Fn(&ColumnRequest) -> Vec<[f32; 2]> + Send>,
+    pub columns: ColumnBuilder,
 }
 
 enum Event {
