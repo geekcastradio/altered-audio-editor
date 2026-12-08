@@ -261,6 +261,8 @@ impl Gpu {
 struct Stats {
     times: Vec<f32>,
     last: Instant,
+    /// The first frame waits for the graphics card and the web view, so it is not counted.
+    seen_first: bool,
 }
 
 impl Stats {
@@ -268,6 +270,10 @@ impl Stats {
         let now = Instant::now();
         let ms = now.duration_since(self.last).as_secs_f32() * 1000.0;
         self.last = now;
+        if !self.seen_first {
+            self.seen_first = true;
+            return;
+        }
         if self.times.len() >= 240 {
             self.times.remove(0);
         }
@@ -307,6 +313,11 @@ struct App {
     playhead: f64,
     playing: bool,
     dragging: bool,
+    /// Where the left button went down, and whether the mouse has moved far enough since
+    /// to count as a drag. A click without a drag moves the playhead; a drag scrolls.
+    press_x: f64,
+    moved: bool,
+    frame_start: Instant,
     mouse: PhysicalPosition<f64>,
     first_frame_logged: bool,
     stalled: bool,
@@ -462,6 +473,9 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 if self.dragging {
+                    if (position.x - self.press_x).abs() > 4.0 {
+                        self.moved = true;
+                    }
                     let dx = position.x - self.mouse.x;
                     self.start -= dx / self.zoom;
                     self.clamp_start();
@@ -470,10 +484,16 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 if button == MouseButton::Left {
-                    self.dragging = state == ElementState::Pressed;
-                    if self.dragging {
-                        self.playhead = self.start + self.mouse.x / self.zoom;
-                        self.note("surface click moved the playhead");
+                    if state == ElementState::Pressed {
+                        self.dragging = true;
+                        self.press_x = self.mouse.x;
+                        self.moved = false;
+                    } else {
+                        if self.dragging && !self.moved {
+                            self.playhead = self.start + self.mouse.x / self.zoom;
+                            self.note("surface click moved the playhead");
+                        }
+                        self.dragging = false;
                     }
                 }
             }
@@ -497,7 +517,14 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             WindowEvent::RedrawRequested => {
-                let dt = self.stats.last.elapsed().as_secs_f64();
+                // Time since the last frame began. Measuring from the end of the last draw
+                // left out the wait for the screen, so the playhead ran far too slowly.
+                let frame_now = Instant::now();
+                let dt = frame_now
+                    .duration_since(self.frame_start)
+                    .as_secs_f64()
+                    .min(0.25);
+                self.frame_start = frame_now;
                 if self.playing {
                     self.playhead += dt;
                     if self.playhead > Self::total_secs() {
@@ -575,6 +602,7 @@ fn main() {
         stats: Stats {
             times: Vec::new(),
             last: now,
+            seen_first: false,
         },
         log: String::new(),
         last_flush: now,
@@ -584,6 +612,9 @@ fn main() {
         playhead: 0.0,
         playing: false,
         dragging: false,
+        press_x: 0.0,
+        moved: false,
+        frame_start: now,
         mouse: PhysicalPosition::new(0.0, 0.0),
         first_frame_logged: false,
         stalled: false,
