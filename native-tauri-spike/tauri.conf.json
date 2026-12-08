@@ -3,7 +3,7 @@
   "productName": "Altered Audio Tauri spike",
   "version": "0.0.1",
   "identifier": "com.thegcrn.aae-tauri-spike",
-  "build": { "frontendDist": "./dist" },
+  "build": { "frontendDist": "./page" },
   "app": {
     "withGlobalTauri": true,
     "windows": [{ "title": "Altered Audio Tauri spike", "width": 1280, "height": 800 }],
