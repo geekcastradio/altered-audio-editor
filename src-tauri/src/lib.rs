@@ -311,6 +311,7 @@ pub fn run() {
             commands::links::open_link,
             commands::media::media_expand,
             commands::media::media_probe,
+            commands::media::media_audio_streams,
             commands::media::media_pick_files,
             commands::media::media_pick_tracks,
             commands::media::media_unzip,

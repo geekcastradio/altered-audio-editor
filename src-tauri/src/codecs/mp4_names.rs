@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Reads the language and the name of each track from an MP4 or M4A file's header.
+//! The decoder does not pass these on, and they are what tells a viewer which audio
+//! stream is which. Only the movie header box is read, never the media data.
+
+use std::collections::HashMap;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+
+/// The largest movie header box read into memory.
+const MAX_MOOV: u64 = 64 * 1024 * 1024;
+
+/// What the file's header says about one track.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrackNames {
+    /// Three-letter language code, or None when the file says "undetermined".
+    pub language: Option<String>,
+    /// The track's title when the file has one, not a generic handler name.
+    pub name: Option<String>,
+}
+
+/// Track id to names, for every track in the file's movie header. An empty map when the
+/// file is not an MP4 family file or cannot be read.
+pub fn read_track_names(path: &Path) -> HashMap<u32, TrackNames> {
+    read(path).unwrap_or_default()
+}
+
+fn read(path: &Path) -> Option<HashMap<u32, TrackNames>> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let mut pos = 0u64;
+    while pos + 8 <= len {
+        f.seek(SeekFrom::Start(pos)).ok()?;
+        let mut head = [0u8; 16];
+        let got = f.read(&mut head).ok()?;
+        if got < 8 {
+            return None;
+        }
+        let mut size = u64::from(u32::from_be_bytes(head[0..4].try_into().ok()?));
+        let kind = &head[4..8];
+        let mut header = 8u64;
+        if size == 1 {
+            if got < 16 {
+                return None;
+            }
+            size = u64::from_be_bytes(head[8..16].try_into().ok()?);
+            header = 16;
+        } else if size == 0 {
+            size = len - pos;
+        }
+        if size < header {
+            return None;
+        }
+        if kind == b"moov" {
+            let body = size - header;
+            if body > MAX_MOOV || pos + size > len {
+                return None;
+            }
+            f.seek(SeekFrom::Start(pos + header)).ok()?;
+            let mut buf = vec![0u8; body as usize];
+            f.read_exact(&mut buf).ok()?;
+            return Some(parse_moov(&buf));
+        }
+        pos += size;
+    }
+    None
+}
+
+/// The boxes directly inside `buf`, as (type, body).
+fn boxes(buf: &[u8]) -> Vec<([u8; 4], &[u8])> {
+    let mut out = Vec::new();
+    let mut at = 0usize;
+    while at + 8 <= buf.len() {
+        let size = u32::from_be_bytes([buf[at], buf[at + 1], buf[at + 2], buf[at + 3]]) as usize;
+        let kind = [buf[at + 4], buf[at + 5], buf[at + 6], buf[at + 7]];
+        let (header, size) = if size == 1 {
+            if at + 16 > buf.len() {
+                break;
+            }
+            let big = u64::from_be_bytes(buf[at + 8..at + 16].try_into().unwrap_or([0; 8]));
+            (16usize, usize::try_from(big).unwrap_or(usize::MAX))
+        } else if size == 0 {
+            (8usize, buf.len() - at)
+        } else {
+            (8usize, size)
+        };
+        if size < header || at.checked_add(size).is_none_or(|end| end > buf.len()) {
+            break;
+        }
+        out.push((kind, &buf[at + header..at + size]));
+        at += size;
+    }
+    out
+}
+
+fn find<'a>(list: &[([u8; 4], &'a [u8])], kind: &[u8; 4]) -> Option<&'a [u8]> {
+    list.iter().find(|(k, _)| k == kind).map(|(_, b)| *b)
+}
+
+fn parse_moov(moov: &[u8]) -> HashMap<u32, TrackNames> {
+    let mut out = HashMap::new();
+    for (kind, trak) in boxes(moov) {
+        if &kind != b"trak" {
+            continue;
+        }
+        let inner = boxes(trak);
+        let Some(id) = find(&inner, b"tkhd").and_then(track_id) else {
+            continue;
+        };
+        let mut names = TrackNames::default();
+        if let Some(mdia) = find(&inner, b"mdia") {
+            let m = boxes(mdia);
+            names.language = find(&m, b"mdhd").and_then(language);
+            names.name = find(&m, b"hdlr").and_then(handler_name);
+        }
+        out.insert(id, names);
+    }
+    out
+}
+
+fn track_id(tkhd: &[u8]) -> Option<u32> {
+    let version = *tkhd.first()?;
+    let at = if version == 1 { 4 + 8 + 8 } else { 4 + 4 + 4 };
+    let b = tkhd.get(at..at + 4)?;
+    Some(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+fn language(mdhd: &[u8]) -> Option<String> {
+    let version = *mdhd.first()?;
+    let at = if version == 1 {
+        4 + 8 + 8 + 4 + 8
+    } else {
+        4 + 4 + 4 + 4 + 4
+    };
+    let b = mdhd.get(at..at + 2)?;
+    let packed = u16::from_be_bytes([b[0], b[1]]);
+    let chars: Vec<u8> = (0..3)
+        .map(|i| (((packed >> (10 - 5 * i)) & 0x1f) as u8).wrapping_add(0x60))
+        .collect();
+    if !chars.iter().all(u8::is_ascii_lowercase) {
+        return None;
+    }
+    let code = String::from_utf8(chars).ok()?;
+    (code != "und").then_some(code)
+}
+
+/// Handler names that every muxer writes when the track has no title of its own.
+const GENERIC: &[&str] = &[
+    "soundhandler",
+    "soundhandle",
+    "sound media handler",
+    "sound handler",
+    "audio handler",
+    "audiohandler",
+    "core media audio",
+    "iso media file produced by google inc.",
+    "mp4 sound media handler",
+    "apple sound media handler",
+];
+
+fn handler_name(hdlr: &[u8]) -> Option<String> {
+    // Version and flags, a pre-defined field, the handler type and 12 reserved bytes.
+    let raw = hdlr.get(4 + 4 + 4 + 12..)?;
+    if raw.is_empty() {
+        return None;
+    }
+    // Older QuickTime files store a length byte first; MP4 files end the text with a zero.
+    let text: &[u8] = if usize::from(raw[0]) == raw.len() - 1 {
+        &raw[1..]
+    } else {
+        let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
+        &raw[..end]
+    };
+    let name = String::from_utf8_lossy(text).trim().to_string();
+    if name.is_empty() || GENERIC.contains(&name.to_lowercase().as_str()) {
+        None
+    } else {
+        Some(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bx(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut v = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+        v.extend_from_slice(kind);
+        v.extend_from_slice(body);
+        v
+    }
+
+    fn lang_code(code: &str) -> [u8; 2] {
+        let b = code.as_bytes();
+        let packed =
+            (u16::from(b[0] - 0x60) << 10) | (u16::from(b[1] - 0x60) << 5) | u16::from(b[2] - 0x60);
+        packed.to_be_bytes()
+    }
+
+    fn mdhd(code: &str) -> Vec<u8> {
+        let mut body = vec![0u8; 20];
+        body.extend_from_slice(&lang_code(code));
+        body.extend_from_slice(&[0, 0]);
+        bx(b"mdhd", &body)
+    }
+
+    fn hdlr(name: &[u8]) -> Vec<u8> {
+        let mut body = vec![0u8; 8];
+        body.extend_from_slice(b"soun");
+        body.extend_from_slice(&[0u8; 12]);
+        body.extend_from_slice(name);
+        bx(b"hdlr", &body)
+    }
+
+    fn tkhd(id: u32) -> Vec<u8> {
+        let mut body = vec![0u8; 8];
+        body.extend_from_slice(&[0u8; 4]);
+        body.extend_from_slice(&id.to_be_bytes());
+        body.extend_from_slice(&[0u8; 20]);
+        bx(b"tkhd", &body)
+    }
+
+    fn trak(id: u32, code: &str, name: &[u8]) -> Vec<u8> {
+        let mdia = bx(b"mdia", &[mdhd(code), hdlr(name)].concat());
+        bx(b"trak", &[tkhd(id), mdia].concat())
+    }
+
+    #[test]
+    fn reads_language_and_name_per_track() {
+        let moov = [trak(2, "eng", b"English\0"), trak(3, "deu", b"Deutsch\0")].concat();
+        let map = parse_moov(&moov);
+        assert_eq!(map[&2].language.as_deref(), Some("eng"));
+        assert_eq!(map[&2].name.as_deref(), Some("English"));
+        assert_eq!(map[&3].language.as_deref(), Some("deu"));
+        assert_eq!(map[&3].name.as_deref(), Some("Deutsch"));
+    }
+
+    #[test]
+    fn undetermined_language_and_generic_names_are_dropped() {
+        let moov = trak(1, "und", b"SoundHandler\0");
+        let map = parse_moov(&moov);
+        assert_eq!(map[&1], TrackNames::default());
+    }
+
+    #[test]
+    fn a_length_prefixed_name_is_read() {
+        let text = "Română";
+        let mut name = vec![text.len() as u8];
+        name.extend_from_slice(text.as_bytes());
+        let map = parse_moov(&trak(1, "ron", &name));
+        assert_eq!(map[&1].name.as_deref(), Some("Română"));
+    }
+
+    #[test]
+    fn damaged_boxes_do_not_panic() {
+        let mut moov = trak(1, "eng", b"x\0");
+        moov.truncate(moov.len() - 5);
+        let _ = parse_moov(&moov);
+        let _ = parse_moov(&[0, 0, 0, 1, b't', b'r', b'a', b'k']);
+        let _ = parse_moov(&[]);
+    }
+}

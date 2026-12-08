@@ -9,16 +9,19 @@ pub mod cue;
 #[cfg(feature = "pure-he-aac")]
 mod he_aac;
 mod longwav;
+mod mp4_names;
 mod opus;
 mod probe;
 mod reader;
 mod scan;
+mod streams;
 mod unzip;
 pub mod wavlong;
 
 pub use probe::{probe, AudioInfo, ProbeError};
 pub use reader::{map_channels, AudioReader};
 pub use scan::{expand_paths, is_supported};
+pub use streams::{audio_streams, AudioStream};
 pub use unzip::extract_audio;
 
 /// File extensions the Files panel accepts, lowercase, without the dot.
