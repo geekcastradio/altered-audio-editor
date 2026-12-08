@@ -72,6 +72,7 @@ fn main() {
         sample_rate: RATE,
         channels: 1,
         length: frames,
+        stream: None,
     };
     let mid = m.id;
     s.media.push(m);

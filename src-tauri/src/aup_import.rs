@@ -517,6 +517,7 @@ pub fn build(
                 sample_rate: file_rate,
                 channels: audio.len() as u16,
                 length: length as u64,
+                stream: None,
             };
             let media_id = media.id;
             session.media.push(media);

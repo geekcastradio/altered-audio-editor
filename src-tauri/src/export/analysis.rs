@@ -516,6 +516,7 @@ mod tests {
             sample_rate: 48_000,
             channels: 2,
             length: frames,
+            stream: None,
         };
         let mid = m.id;
         s.media.push(m);

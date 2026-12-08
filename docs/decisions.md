@@ -3088,3 +3088,7 @@ Fixes for #426: video calls no longer wait behind a picture decode, an unchanged
 ## 2026-12-08: The reader can open a chosen audio stream (issue #493, step 2a)
 
 `AudioReader::open_stream` takes the id of an audio stream from `audio_streams`. `open` is unchanged and calls it with None. None, or an id that is not an audio stream of the file, reads the default stream, so an old session never breaks. Nothing calls it with a stream yet. Still to do: the same choice in the file probe and the peak cache, and a stream id on the clip's source reference (a new optional field, so old files load as before), then the picker.
+
+## 2026-12-08: A media entry can name an audio stream (issue #493, step 2b)
+
+`MediaRef` has an optional `stream` (the id from `audio_streams`). None plays the file's default stream, is not written to the file, and is what every existing session has, so old files load and save unchanged. It sits on the media entry, not the clip: a video imported twice with different streams is two media entries, and clips keep pointing at a media id. Schemas regenerated; the TypeScript type has the same optional field. Nothing reads the field yet. Next: use it where media is opened (peaks, playback, export), then the picker.

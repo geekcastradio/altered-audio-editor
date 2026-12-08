@@ -106,6 +106,7 @@ pub(crate) fn media_for(
                         sample_rate: info.sample_rate,
                         channels: info.channels,
                         length: info.length,
+                        stream: None,
                     },
                     true,
                 );
@@ -120,6 +121,7 @@ pub(crate) fn media_for(
             sample_rate: rate,
             channels,
             length: min_len,
+            stream: None,
         },
         false,
     )

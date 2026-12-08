@@ -1349,6 +1349,7 @@ mod tests {
             sample_rate: RATE,
             channels: 1,
             length: u64::from(RATE),
+            stream: None,
         };
         let mid = m.id;
         s.media.push(m);

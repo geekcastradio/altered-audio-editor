@@ -31,6 +31,7 @@ fn main() {
         sample_rate: rate,
         channels: info.channels,
         length,
+        stream: None,
     };
     let mid = m.id;
     s.media.push(m);
