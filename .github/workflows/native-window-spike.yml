@@ -48,3 +48,4 @@ jobs:
           name: aae-native-window-spike-windows
           path: native-window-spike/target/release/aae-window-spike.exe
           retention-days: 30
+          if-no-files-found: error
