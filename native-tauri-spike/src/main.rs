@@ -43,9 +43,9 @@ fn main() {
                 let view = app.get_webview_window("main").expect("main window");
                 let proxy = native::start(view);
                 let link = app.state::<Link>();
-                if let Ok(mut g) = link.tx.lock() {
-                    *g = Some(proxy);
-                }
+                let mut guard = link.tx.lock().expect("link lock");
+                *guard = Some(proxy);
+                drop(guard);
             }
             #[cfg(not(windows))]
             let _ = app;
