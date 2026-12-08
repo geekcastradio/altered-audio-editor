@@ -89,10 +89,9 @@ impl Gpu {
         }))
         .expect("no graphics adapter was found");
         let info = adapter.get_info();
-        let (device, queue) = pollster::block_on(
-            adapter.request_device(&wgpu::DeviceDescriptor::default(), None),
-        )
-        .expect("the graphics device could not be opened");
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default(), None))
+                .expect("the graphics device could not be opened");
 
         let caps = surface.get_capabilities(&adapter);
         let format = caps.formats[0];
@@ -220,7 +219,8 @@ impl Gpu {
                 return false;
             }
         };
-        self.queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(u));
+        self.queue
+            .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(u));
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -309,6 +309,7 @@ struct App {
     dragging: bool,
     mouse: PhysicalPosition<f64>,
     first_frame_logged: bool,
+    stalled: bool,
 }
 
 impl App {
@@ -337,16 +338,28 @@ impl App {
 
     fn zoom_at(&mut self, factor: f64, at_px: f64) {
         let before = self.start + at_px / self.zoom;
-        self.zoom = (self.zoom * factor).clamp(0.05, 20_000.0);
+        self.zoom = (self.zoom * factor).clamp(self.min_zoom(), 20_000.0);
         self.start = before - at_px / self.zoom;
-        self.start = self.start.max(0.0);
+        self.clamp_start();
+    }
+
+    /// The smallest zoom shows the whole file across the window and no further, so the
+    /// waveform never shrinks away from the right edge.
+    fn min_zoom(&self) -> f64 {
+        self.view_width_px() / Self::total_secs()
+    }
+
+    /// Keeps the left edge inside the file and the right edge from running past its end.
+    fn clamp_start(&mut self) {
+        let visible = self.view_width_px() / self.zoom;
+        let last = (Self::total_secs() - visible).max(0.0);
+        self.start = self.start.clamp(0.0, last);
     }
 
     fn uniforms(&self) -> Uniforms {
-        let (w, h) = self
-            .gpu
-            .as_ref()
-            .map_or((1.0, 1.0), |g| (g.config.width as f32, g.config.height as f32));
+        let (w, h) = self.gpu.as_ref().map_or((1.0, 1.0), |g| {
+            (g.config.width as f32, g.config.height as f32)
+        });
         let secs_per_block = BLOCK / RATE;
         let playhead_px = ((self.playhead - self.start) * self.zoom) as f32;
         Uniforms {
@@ -443,12 +456,15 @@ impl ApplicationHandler<UserEvent> for App {
                 if let (Some(s), Some(w)) = (&self.shell, &self.window) {
                     s.resize(w);
                 }
+                self.zoom = self.zoom.max(self.min_zoom());
+                self.clamp_start();
                 self.note(&format!("resized {}x{}", size.width, size.height));
             }
             WindowEvent::CursorMoved { position, .. } => {
                 if self.dragging {
                     let dx = position.x - self.mouse.x;
-                    self.start = (self.start - dx / self.zoom).max(0.0);
+                    self.start -= dx / self.zoom;
+                    self.clamp_start();
                 }
                 self.mouse = position;
             }
@@ -495,7 +511,9 @@ impl ApplicationHandler<UserEvent> for App {
                 self.stats.tick();
                 if drawn && !self.first_frame_logged {
                     self.first_frame_logged = true;
-                    self.note(&format!("first frame drawn ({cpu:.2} ms to record and present)"));
+                    self.note(&format!(
+                        "first frame drawn ({cpu:.2} ms to record and present)"
+                    ));
                 }
                 if self.last_report.elapsed() >= Duration::from_millis(500) {
                     self.last_report = Instant::now();
@@ -509,6 +527,30 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Asks for a frame every time the event loop goes idle. Asking only at the end of a
+    /// frame let one lost redraw event stop drawing for good while the web view kept
+    /// working. This also logs when drawing had stopped, so a stall shows up in the log.
+    fn about_to_wait(&mut self, _el: &ActiveEventLoop) {
+        if self.window.is_none() {
+            return;
+        }
+        if self.stats.last.elapsed() > Duration::from_millis(500) {
+            if !self.stalled {
+                self.stalled = true;
+                self.note("no frame for half a second, asking again");
+            }
+        } else if self.stalled {
+            self.stalled = false;
+            self.note("frames running again");
+        }
+        if self.last_flush.elapsed() >= Duration::from_secs(2) {
+            self.flush_log();
+        }
+        if let Some(w) = &self.window {
+            w.request_redraw();
         }
     }
 }
@@ -544,6 +586,7 @@ fn main() {
         dragging: false,
         mouse: PhysicalPosition::new(0.0, 0.0),
         first_frame_logged: false,
+        stalled: false,
     };
     app.note("started, peaks built");
     el.run_app(&mut app).expect("event loop ended badly");

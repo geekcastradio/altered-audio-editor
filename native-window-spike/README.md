@@ -19,3 +19,10 @@ What to send back:
 3. Whether scrolling and scrubbing feel instant.
 4. Whether the strip is see-through over the waveform, whether it stays put when you resize or maximize the window, whether typing in its box works, and whether Space and the wheel still work over the waveform.
 5. Your graphics card.
+
+## Second build (2026-12-08)
+
+First tests showed drawing stopping while the web view kept working, a waveform that shrank to the left
+at full zoom out, and blocky steps when zoomed in. This build asks for a frame whenever the loop goes
+idle, stops zooming out past the whole file, and blends between blocks when zoomed in. If drawing ever
+stops, the log says `no frame for half a second` and then `frames running again` if it recovers.

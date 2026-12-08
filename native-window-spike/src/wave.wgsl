@@ -33,6 +33,20 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) col: u32) -> Out 
     // At most 256 reads per column; very zoomed out views step over blocks.
     let step = max(1.0, floor(count / 256.0));
     var b = first;
+    if (u.per_px < 1.0) {
+        // Zoomed in past one block per pixel: blend the two nearest blocks so the
+        // outline is smooth instead of stepping.
+        let i0 = max(floor(first), 0.0);
+        let f = clamp(first - i0, 0.0, 1.0);
+        let last = u.blocks - 1.0;
+        if (first >= 0.0 && i0 < last) {
+            let pa = peaks[u32(i0)];
+            let pb = peaks[u32(min(i0 + 1.0, last))];
+            lo = min(0.0, mix(pa.x, pb.x, f));
+            hi = max(0.0, mix(pa.y, pb.y, f));
+        }
+        b = first + count; // skip the block loop below
+    }
     for (var i = 0u; i < 256u; i = i + 1u) {
         if (b >= first + count || b >= u.blocks) { break; }
         if (b >= 0.0) {
