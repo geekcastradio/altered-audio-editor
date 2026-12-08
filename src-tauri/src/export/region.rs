@@ -25,12 +25,23 @@ pub enum RegionError {
 /// written. A copy that would come up short is deleted, not left half
 /// written.
 pub fn copy_region(src: &Path, from: u64, to: u64, dest: &Path) -> Result<u64, RegionError> {
+    copy_region_stream(src, None, from, to, dest)
+}
+
+/// Like `copy_region`, for one audio stream of the source (None is the default stream).
+pub fn copy_region_stream(
+    src: &Path,
+    stream: Option<u32>,
+    from: u64,
+    to: u64,
+    dest: &Path,
+) -> Result<u64, RegionError> {
     let read = |e: crate::codecs::ProbeError| RegionError::Read(e.to_string());
-    let probe = AudioReader::open(src, 1, None).map_err(read)?;
+    let probe = AudioReader::open_stream(src, 1, None, stream).map_err(read)?;
     let channels = probe.source_channels().max(1);
     let rate = probe.source_rate();
     drop(probe);
-    let mut r = AudioReader::open(src, channels, None).map_err(read)?;
+    let mut r = AudioReader::open_stream(src, channels, None, stream).map_err(read)?;
     if from > 0 {
         r.seek(from as f64 / f64::from(rate)).map_err(read)?;
     }

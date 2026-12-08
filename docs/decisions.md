@@ -3100,3 +3100,7 @@ Fixes for #426: video calls no longer wait behind a picture decode, an unchanged
 ## 2026-12-08: Playback and mixdown open the stream a media entry names (issue #493, step 4)
 
 A clip plan carries the `stream` of its media entry, and the render thread opens its reader with it. Mixdown and stems share the plan, so they follow. Copies the engine makes itself (reversed or masked clips) are plain files, so they carry no stream. Reverse and mask of a clip whose media is not on its default stream still read the default stream; that is left for the step that adds the picker, since nothing sets a stream yet. Convert, region export and the path-only peak commands come next.
+
+## 2026-12-08: Peak, frame, RMS and region commands take an optional stream (issue #493, step 5)
+
+`peaks_ensure`, `peaks_level`, `media_frames`, `media_rms` and `export_region_copy` accept an optional `stream`. The interface can leave it out, so nothing changes for current callers. `copy_region_stream` is the stream-aware twin of `copy_region`. Batch Convert opens files from disk, not media entries, so it keeps the default stream. The interface passing the stream, the picker and the Files panel rows come next.
