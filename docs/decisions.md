@@ -3096,3 +3096,7 @@ Fixes for #426: video calls no longer wait behind a picture decode, an unchanged
 ## 2026-12-08: Probe and peaks can take an audio stream (issue #493, step 3)
 
 `probe_stream(path, stream)` and the peak functions `ensure_stream`, `read_level_stream` and `release_stream` take the id of an audio stream. The old `probe`, `ensure`, `read_level` and `release` call them with None, so no caller changes. The held peaks are keyed by file and stream, so two streams of one file never share a picture and letting go of one leaves the other. None, or an id that is not an audio stream of the file, uses the default stream. Nothing passes a stream yet. Still to do: playback and export open the stream a media entry names, then the picker.
+
+## 2026-12-08: Playback and mixdown open the stream a media entry names (issue #493, step 4)
+
+A clip plan carries the `stream` of its media entry, and the render thread opens its reader with it. Mixdown and stems share the plan, so they follow. Copies the engine makes itself (reversed or masked clips) are plain files, so they carry no stream. Reverse and mask of a clip whose media is not on its default stream still read the default stream; that is left for the step that adds the picker, since nothing sets a stream yet. Convert, region export and the path-only peak commands come next.
