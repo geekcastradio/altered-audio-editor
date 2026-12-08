@@ -345,6 +345,17 @@ fn merge(prev: &[i16], channels: usize, factor: usize) -> Vec<i16> {
     out
 }
 
+/// Runs `f` on the held levels of a file (built first if they are not held).
+/// Each level is per block, per channel, min then max.
+pub fn with_levels<R>(
+    source: &Path,
+    stream: Option<u32>,
+    f: impl FnOnce(&PeakSummary, &[Vec<i16>]) -> R,
+) -> Result<R, PeakError> {
+    let entry = entry_for(source, stream, &mut |_| true)?;
+    Ok(f(&entry.summary, &entry.levels))
+}
+
 /// Raw bytes of one level: per block, per channel, min then max, i16 LE.
 pub fn read_level(source: &Path, level: usize) -> Result<Vec<u8>, PeakError> {
     read_level_stream(source, None, level)

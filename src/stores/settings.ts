@@ -61,6 +61,8 @@ export interface AppSettings {
   textSize: number;
   /** Try the decoder built into the app before the system's for video pictures. Off by default. */
   videoBuiltIn: boolean;
+  /** Experimental: the Waveform editor draws its lanes in a native surface (Windows). */
+  nativeWaveform: boolean;
   /** System name of the output; null is the system default. */
   output: string | null;
   /** Device outputs (from 0) the stereo mix plays on: left, right. */
@@ -241,6 +243,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: "dark",
   textSize: 100,
   videoBuiltIn: false,
+  nativeWaveform: false,
   output: null,
   outputPair: [0, 1],
   speakerOutputs: {},
@@ -332,6 +335,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       o.theme === "light" ? "light" : o.theme === "system" ? "system" : o.theme === "classic" || (o.surface === "classic" && (o.theme === undefined || o.theme === "dark")) ? "classic" : "dark",
     textSize: (TEXT_SIZES as readonly number[]).includes(o.textSize as number) ? (o.textSize as number) : 100,
     videoBuiltIn: o.videoBuiltIn === true,
+    nativeWaveform: o.nativeWaveform === true,
     colors: {
       wave: color(c.wave),
       playhead: color(c.playhead),

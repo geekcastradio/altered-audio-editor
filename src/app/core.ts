@@ -1900,3 +1900,28 @@ export function midiWrite(path: string, file: import("./midi-file").MidiFileData
   return invoke<void>("midi_write", { path, file });
 }
 
+
+/** Native waveform surface (experimental, Windows). Everywhere else these do nothing. */
+export const nativeWaveAvailable = (): Promise<boolean> => invoke<boolean>("native_wave_available");
+export const nativeWaveStart = (): Promise<boolean> => invoke<boolean>("native_wave_start");
+export const nativeWaveRect = (x: number, y: number, w: number, h: number, dpr: number): Promise<void> => invoke<void>("native_wave_rect", { x, y, w, h, dpr });
+export const nativeWaveVisible = (visible: boolean): Promise<void> => invoke<void>("native_wave_visible", { visible });
+
+/** What the native surface draws, in CSS pixels of the lane box. Colors are 0..1 RGBA. */
+export interface NativeWaveScene {
+  path: string;
+  stream: number | null;
+  framesPerPx: number;
+  scroll: number;
+  width: number;
+  channels: number;
+  amp: number;
+  selection: [number, number] | null;
+  playhead: number | null;
+  bg: [number, number, number, number];
+  wave: [number, number, number, number];
+  selectionColor: [number, number, number, number];
+  playheadColor: [number, number, number, number];
+  grid: [number, number, number, number];
+}
+export const nativeWaveScene = (scene: NativeWaveScene): Promise<void> => invoke<void>("native_wave_scene", { scene });
