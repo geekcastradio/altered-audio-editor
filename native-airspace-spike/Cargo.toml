@@ -1,0 +1,19 @@
+[package]
+name = "aae-airspace-spike"
+version = "0.0.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Hybrid step A1 spike: a web view page with a native child surface placed over a placeholder box. Not shipped, not part of the app build."
+
+# Its own workspace, so the app's CI and releases never build it.
+[workspace]
+
+[dependencies]
+winit = "0.30"
+wgpu = "24"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+wry = "0.51"
