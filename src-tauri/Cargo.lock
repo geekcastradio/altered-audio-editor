@@ -90,10 +90,10 @@ version = "0.74.7"
 dependencies = [
  "altered-os-aac",
  "altered-os-draw",
+ "altered-os-surface",
  "altered-os-video",
  "altered-plughost",
  "audioadapter-buffers",
- "bytemuck",
  "chrono",
  "cpal",
  "craft-audio",
@@ -110,7 +110,6 @@ dependencies = [
  "nnnoiseless",
  "opus-decoder",
  "pathdiff",
- "pollster",
  "pretty_assertions",
  "realfft",
  "roxmltree",
@@ -132,8 +131,6 @@ dependencies = [
  "url",
  "uuid",
  "webkit2gtk",
- "wgpu",
- "winit",
  "zip",
 ]
 
@@ -149,6 +146,16 @@ name = "altered-os-draw"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "altered-os-surface"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "pollster",
+ "wgpu",
+ "winit",
 ]
 
 [[package]]

@@ -92,8 +92,6 @@ pub mod music_fit;
 pub mod music_midi_rules;
 pub mod music_remover;
 pub mod native_wave;
-#[cfg(windows)]
-pub mod native_wave_surface;
 pub mod open_rules;
 pub mod otio_import;
 pub mod output_format;

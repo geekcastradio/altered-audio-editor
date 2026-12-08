@@ -51,7 +51,7 @@ impl SceneArgs {
 #[derive(Default)]
 pub struct NativeWave {
     #[cfg(windows)]
-    proxy: Mutex<Option<crate::native_wave_surface::Proxy>>,
+    proxy: Mutex<Option<altered_os_surface::Proxy>>,
     #[cfg(not(windows))]
     _none: Mutex<()>,
 }
@@ -72,7 +72,30 @@ pub fn native_wave_start(app: AppHandle, state: tauri::State<'_, NativeWave>) ->
             let Some(view) = app.get_webview_window("main") else {
                 return false;
             };
-            *guard = crate::native_wave_surface::start(view);
+            let (eval_view, focus_view) = (view.clone(), view.clone());
+            let host = altered_os_surface::Host {
+                parent: view.hwnd().map_or(0, |h| h.0 as isize),
+                eval: Box::new(move |js| {
+                    let _ = eval_view.eval(js);
+                }),
+                focus: Box::new(move || {
+                    let _ = focus_view.set_focus();
+                }),
+                columns: Box::new(|r| {
+                    let view = WaveView {
+                        frames_per_px: r.frames_per_px,
+                        scroll: r.scroll,
+                        width: r.width,
+                        channels: r.channels,
+                        amp: r.amp,
+                    };
+                    crate::peaks::with_levels(&r.source, r.stream, |sum, data| {
+                        crate::native_wave::columns(&sum.levels, data, &view)
+                    })
+                    .unwrap_or_default()
+                }),
+            };
+            *guard = altered_os_surface::start(host);
         }
         guard.is_some()
     }
@@ -106,10 +129,17 @@ pub fn native_wave_rect(
 pub fn native_wave_scene(state: tauri::State<'_, NativeWave>, scene: SceneArgs) {
     #[cfg(windows)]
     if let Some(p) = state.proxy.lock().expect("native wave lock").as_ref() {
-        p.scene(crate::native_wave_surface::Scene {
-            view: scene.view(),
-            path: scene.path,
-            stream: scene.stream,
+        let v = scene.view();
+        p.scene(altered_os_surface::Scene {
+            request: altered_os_surface::ColumnRequest {
+                source: scene.path,
+                stream: scene.stream,
+                frames_per_px: v.frames_per_px,
+                scroll: v.scroll,
+                width: v.width,
+                channels: v.channels,
+                amp: v.amp,
+            },
             selection: scene.selection,
             playhead: scene.playhead,
             bg: scene.bg,

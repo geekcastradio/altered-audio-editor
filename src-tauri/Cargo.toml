@@ -241,9 +241,6 @@ opus-decoder = { path = "vendor/opus-decoder" }
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "2", features = ["v2_40"] }
 
-# The native Waveform surface (Windows only, off by default): a child window drawn on the graphics card.
+# The native Waveform surface (Windows only, off by default): a child window drawn on the graphics card (see os-surface/).
 [target.'cfg(windows)'.dependencies]
-winit = "0.30"
-wgpu = "24"
-pollster = "0.4"
-bytemuck = { version = "1", features = ["derive"] }
+altered-os-surface = { path = "os-surface" }

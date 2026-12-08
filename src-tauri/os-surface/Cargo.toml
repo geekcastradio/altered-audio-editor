@@ -1,0 +1,13 @@
+[package]
+name = "altered-os-surface"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "A native drawing surface for Altered Audio Editor: a child window drawn on the graphics card (Windows)."
+
+[target.'cfg(windows)'.dependencies]
+winit = "0.30"
+wgpu = "24"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }

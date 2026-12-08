@@ -18,8 +18,6 @@ use std::num::NonZeroIsize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tauri::WebviewWindow;
-use wgpu::util::DeviceExt;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -28,14 +26,26 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 use winit::raw_window_handle::{RawWindowHandle, Win32WindowHandle};
 use winit::window::{Window, WindowId};
 
-use crate::native_wave::{columns, WaveView};
+/// What the waveform columns are built from. Positions are source frames of one file; widths are pixels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColumnRequest {
+    pub source: std::path::PathBuf,
+    pub stream: Option<u32>,
+    /// Frames of the file under one pixel column.
+    pub frames_per_px: f64,
+    /// The file frame at the left edge.
+    pub scroll: f64,
+    /// Columns across the lane area.
+    pub width: usize,
+    pub channels: usize,
+    /// Level zoom, 1 for full scale.
+    pub amp: f32,
+}
 
-/// What the page asks the surface to draw, all in CSS pixels of the lane box.
+/// What the page asks the surface to draw, in CSS pixels of the lane box.
 #[derive(Debug, Clone)]
 pub struct Scene {
-    pub path: std::path::PathBuf,
-    pub stream: Option<u32>,
-    pub view: WaveView,
+    pub request: ColumnRequest,
     /// Selection edges and playhead, in pixels from the left of the box (None for none).
     pub selection: Option<(f32, f32)>,
     pub playhead: Option<f32>,
@@ -44,6 +54,18 @@ pub struct Scene {
     pub selection_color: [f32; 4],
     pub playhead_color: [f32; 4],
     pub grid: [f32; 4],
+}
+
+/// What the app gives the surface to work with.
+pub struct Host {
+    /// The main window's handle (HWND).
+    pub parent: isize,
+    /// Runs script in the page.
+    pub eval: Box<dyn Fn(String) + Send>,
+    /// Gives the page the keyboard back.
+    pub focus: Box<dyn Fn() + Send>,
+    /// Min and max for every column and channel, column-major, as -1..1 times the level zoom.
+    pub columns: Box<dyn Fn(&ColumnRequest) -> Vec<[f32; 2]> + Send>,
 }
 
 enum Event {
@@ -312,15 +334,13 @@ struct Surface {
 const SETTLE: Duration = Duration::from_millis(120);
 
 struct App {
-    parent: isize,
-    view: WebviewWindow,
+    host: Host,
     surf: Option<Surface>,
     /// The latest box from the page (CSS px x, y, w, h, and the page scale), applied once per turn.
     rect: [f64; 5],
     rect_dirty: bool,
     rect_changed_at: Instant,
     visible: bool,
-    shown_once: bool,
     scene: Option<Scene>,
     scene_dirty: bool,
     cols: Vec<[f32; 2]>,
@@ -356,9 +376,6 @@ impl App {
         let want = self.visible && self.scene.is_some();
         if let Some(s) = &self.surf {
             s.window.set_visible(want);
-            if want && !self.shown_once {
-                self.shown_once = true;
-            }
         }
     }
 
@@ -375,7 +392,7 @@ impl App {
             Err(e) => {
                 self.failed = true;
                 let safe = e.replace(['\\', '\'', '\n'], " ");
-                let _ = self.view.eval(format!(
+                (self.host.eval)(format!(
                     "window.__nativeWaveFailed&&window.__nativeWaveFailed('{safe}')"
                 ));
             }
@@ -386,16 +403,13 @@ impl App {
         let Some(sc) = &self.scene else { return };
         // One column for each pixel of the surface, so a scaled display is not stretched.
         let scale = self.rect[4].max(0.25);
-        let phys = WaveView {
-            frames_per_px: sc.view.frames_per_px / scale,
-            width: (sc.view.width as f64 * scale).ceil() as usize,
-            ..sc.view.clone()
+        let phys = ColumnRequest {
+            frames_per_px: sc.request.frames_per_px / scale,
+            width: (sc.request.width as f64 * scale).ceil() as usize,
+            ..sc.request.clone()
         };
         self.col_count = phys.width;
-        let built = crate::peaks::with_levels(&sc.path, sc.stream, |sum, data| {
-            columns(&sum.levels, data, &phys)
-        });
-        self.cols = built.unwrap_or_default();
+        self.cols = (self.host.columns)(&phys);
     }
 
     fn draw(&mut self) {
@@ -418,7 +432,7 @@ impl App {
         let (sel0, sel1) = sc.selection.unwrap_or((-1.0, -1.0));
         let u = Uniforms {
             size: [g.config.width as f32, g.config.height as f32],
-            channels: sc.view.channels as f32,
+            channels: sc.request.channels as f32,
             cols: self.col_count as f32,
             sel: [sel0 * scale, sel1 * scale],
             ph: sc.playhead.map_or(-10.0, |p| p * scale),
@@ -434,7 +448,7 @@ impl App {
     }
 
     fn send_input(&self, js: String) {
-        let _ = self.view.eval(format!(
+        (self.host.eval)(format!(
             "window.__nativeWaveInput&&window.__nativeWaveInput({js})"
         ));
     }
@@ -450,7 +464,7 @@ impl ApplicationHandler<Event> for App {
         if self.surf.is_some() {
             return;
         }
-        let Some(hwnd) = NonZeroIsize::new(self.parent) else {
+        let Some(hwnd) = NonZeroIsize::new(self.host.parent) else {
             self.failed = true;
             return;
         };
@@ -488,9 +502,7 @@ impl ApplicationHandler<Event> for App {
                 }
             }
             Event::Scene(sc) => {
-                let same_source = self.scene.as_ref().is_some_and(|o| {
-                    o.path == sc.path && o.stream == sc.stream && o.view == sc.view
-                });
+                let same_source = self.scene.as_ref().is_some_and(|o| o.request == sc.request);
                 self.scene = Some(*sc);
                 if !same_source {
                     self.rebuild_columns();
@@ -513,9 +525,9 @@ impl ApplicationHandler<Event> for App {
             WindowEvent::ModifiersChanged(m) => {
                 let st = m.state();
                 self.mods = u8::from(st.shift_key())
-                    | u8::from(st.control_key()) << 1
-                    | u8::from(st.alt_key()) << 2
-                    | u8::from(st.super_key()) << 3;
+                    | (u8::from(st.control_key()) << 1)
+                    | (u8::from(st.alt_key()) << 2)
+                    | (u8::from(st.super_key()) << 3);
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.moved = Some(self.client(position));
@@ -541,7 +553,7 @@ impl ApplicationHandler<Event> for App {
                 }
                 if state == ElementState::Pressed {
                     // Keys keep going to the page, so shortcuts still work.
-                    let _ = self.view.set_focus();
+                    (self.host.focus)();
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -598,8 +610,7 @@ impl ApplicationHandler<Event> for App {
 }
 
 /// Starts the surface thread and returns the way to reach it.
-pub fn start(view: WebviewWindow) -> Option<Proxy> {
-    let parent = view.hwnd().map_or(0, |h| h.0 as isize);
+pub fn start(host: Host) -> Option<Proxy> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("native-wave".into())
@@ -614,14 +625,12 @@ pub fn start(view: WebviewWindow) -> Option<Proxy> {
             el.set_control_flow(ControlFlow::Wait);
             let _ = tx.send(Some(el.create_proxy()));
             let mut app = App {
-                parent,
-                view,
+                host,
                 surf: None,
                 rect: [0.0, 0.0, 400.0, 300.0, 1.0],
                 rect_dirty: false,
                 rect_changed_at: Instant::now(),
                 visible: true,
-                shown_once: false,
                 scene: None,
                 scene_dirty: false,
                 cols: Vec::new(),
