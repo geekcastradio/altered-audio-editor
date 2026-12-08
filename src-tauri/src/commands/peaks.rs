@@ -17,9 +17,10 @@ use crate::peaks::{self, PeakSummary};
 pub async fn peaks_ensure(
     core: tauri::State<'_, crate::app_core::AppCore>,
     path: PathBuf,
+    stream: Option<u32>,
 ) -> Result<PeakSummary, String> {
     let core = core.inner().clone();
-    spawn_blocking(move || core.peaks_ensure(&path))
+    spawn_blocking(move || core.peaks_ensure(&path, stream))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -27,11 +28,17 @@ pub async fn peaks_ensure(
 /// One level of peaks as raw little-endian i16 pairs (min, max per channel).
 /// If the file changed since the summary was made, the peaks are built again first.
 #[tauri::command]
-pub async fn peaks_level(path: PathBuf, level: usize) -> Result<Response, String> {
-    spawn_blocking(move || peaks::read_level(&path, level).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
-        .map(Response::new)
+pub async fn peaks_level(
+    path: PathBuf,
+    level: usize,
+    stream: Option<u32>,
+) -> Result<Response, String> {
+    spawn_blocking(move || {
+        peaks::read_level_stream(&path, stream, level).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map(Response::new)
 }
 
 /// The most frames [`media_frames`] reads at once.
@@ -42,24 +49,36 @@ const MAX_FRAMES: u64 = 1 << 20;
 /// rate, left and right (mono files have one channel). Little-endian: a
 /// u32 channel count, then interleaved f32 samples.
 #[tauri::command]
-pub async fn media_frames(path: PathBuf, start: u64, count: u64) -> Result<Response, String> {
-    spawn_blocking(move || read_frames(&path, start, count.min(MAX_FRAMES)))
+pub async fn media_frames(
+    path: PathBuf,
+    start: u64,
+    count: u64,
+    stream: Option<u32>,
+) -> Result<Response, String> {
+    spawn_blocking(move || read_frames(&path, stream, start, count.min(MAX_FRAMES)))
         .await
         .map_err(|e| e.to_string())?
         .map(Response::new)
 }
 
-fn read_frames(path: &std::path::Path, start: u64, count: u64) -> Result<Vec<u8>, String> {
-    let probe = crate::codecs::AudioReader::open(path, 2, None).map_err(|e| e.to_string())?;
+fn read_frames(
+    path: &std::path::Path,
+    stream: Option<u32>,
+    start: u64,
+    count: u64,
+) -> Result<Vec<u8>, String> {
+    let probe = crate::codecs::AudioReader::open_stream(path, 2, None, stream)
+        .map_err(|e| e.to_string())?;
     let channels = probe.source_channels().clamp(1, 64);
     drop(probe);
-    let mut r =
-        crate::codecs::AudioReader::open(path, channels, None).map_err(|e| e.to_string())?;
+    let mut r = crate::codecs::AudioReader::open_stream(path, channels, None, stream)
+        .map_err(|e| e.to_string())?;
     let rate = f64::from(r.source_rate().max(1));
     // Some files cannot jump to a spot; read from the start and drop what comes before it.
     let mut skip = 0usize;
     if r.seek(start as f64 / rate).is_err() {
-        r = crate::codecs::AudioReader::open(path, channels, None).map_err(|e| e.to_string())?;
+        r = crate::codecs::AudioReader::open_stream(path, channels, None, stream)
+            .map_err(|e| e.to_string())?;
         skip = start as usize * channels;
     }
     let want = count as usize * channels;
@@ -94,19 +113,20 @@ const RMS_BUCKET: usize = 256;
 /// drawing the RMS inside the waveform. Little-endian: a u32 channel count, a u32 frames per
 /// step, then f32 values, channels interleaved. Reads the file once, so a long one takes a moment.
 #[tauri::command]
-pub async fn media_rms(path: PathBuf) -> Result<Response, String> {
-    spawn_blocking(move || rms_overview(&path))
+pub async fn media_rms(path: PathBuf, stream: Option<u32>) -> Result<Response, String> {
+    spawn_blocking(move || rms_overview(&path, stream))
         .await
         .map_err(|e| e.to_string())?
         .map(Response::new)
 }
 
-fn rms_overview(path: &std::path::Path) -> Result<Vec<u8>, String> {
-    let probe = crate::codecs::AudioReader::open(path, 2, None).map_err(|e| e.to_string())?;
+fn rms_overview(path: &std::path::Path, stream: Option<u32>) -> Result<Vec<u8>, String> {
+    let probe = crate::codecs::AudioReader::open_stream(path, 2, None, stream)
+        .map_err(|e| e.to_string())?;
     let channels = probe.source_channels().clamp(1, 64);
     drop(probe);
-    let mut r =
-        crate::codecs::AudioReader::open(path, channels, None).map_err(|e| e.to_string())?;
+    let mut r = crate::codecs::AudioReader::open_stream(path, channels, None, stream)
+        .map_err(|e| e.to_string())?;
     let mut out: Vec<f32> = Vec::new();
     let mut sums = vec![0f64; channels];
     let mut in_step = 0usize;
@@ -165,7 +185,7 @@ mod tests {
             w.write_sample(0i16).unwrap(); // right: silent
         }
         w.finalize().unwrap();
-        let bytes = rms_overview(&path).unwrap();
+        let bytes = rms_overview(&path, None).unwrap();
         let channels = u32::from_le_bytes(bytes[0..4].try_into().unwrap());
         let step = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
         assert_eq!((channels, step), (2, 256));
@@ -201,13 +221,31 @@ mod tests {
             w.write_sample(-(i as f32) / 10_000.0).unwrap();
         }
         w.finalize().unwrap();
-        let b = read_frames(&path, 4_321, 3).unwrap();
+        let b = read_frames(&path, None, 4_321, 3).unwrap();
         let f = |k: usize| f32::from_le_bytes(b[4 + k * 4..8 + k * 4].try_into().unwrap());
         assert_eq!(u32::from_le_bytes(b[..4].try_into().unwrap()), 2);
         assert_eq!(b.len(), 4 + 6 * 4);
         assert_eq!((f(0), f(1), f(4)), (0.4321, -0.4321, 0.4323));
         // Past the end: what there is.
-        assert_eq!(read_frames(&path, 9_999, 10).unwrap().len(), 4 + 2 * 4);
+        assert_eq!(
+            read_frames(&path, None, 9_999, 10).unwrap().len(),
+            4 + 2 * 4
+        );
+    }
+
+    #[test]
+    fn frames_come_from_the_audio_stream_asked_for() {
+        let video =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/two-audio.mp4");
+        let streams = crate::codecs::audio_streams(&video).unwrap();
+        assert_eq!(streams.len(), 2);
+        let channels = |id: u32| {
+            let b = read_frames(&video, Some(id), 0, 100).unwrap();
+            u32::from_le_bytes(b[..4].try_into().unwrap())
+        };
+        // The first stream is stereo, the second is mono.
+        assert_eq!(channels(streams[0].id), 2);
+        assert_eq!(channels(streams[1].id), 1);
     }
 }
 

@@ -378,12 +378,13 @@ pub async fn export_region_copy(
     to: u64,
     folder: PathBuf,
     name: String,
+    stream: Option<u32>,
 ) -> Result<PathBuf, String> {
     spawn_blocking(move || {
         std::fs::create_dir_all(&folder)
             .map_err(|e| format!("Could not create {}: {e}", folder.display()))?;
         let path = mixdown::unique_path(&folder, &name, "wav");
-        region::copy_region(&source, from, to, &path).map_err(|e| e.to_string())?;
+        region::copy_region_stream(&source, stream, from, to, &path).map_err(|e| e.to_string())?;
         Ok(path)
     })
     .await

@@ -164,7 +164,11 @@ impl AppCore {
 
     /// Builds a file's waveform peaks if they are not held already and returns
     /// their summary, sending `peaks-progress` events while it works. Blocks.
-    pub fn peaks_ensure(&self, path: &std::path::Path) -> Result<PeakSummary, String> {
+    pub fn peaks_ensure(
+        &self,
+        path: &std::path::Path,
+        stream: Option<u32>,
+    ) -> Result<PeakSummary, String> {
         // Waveform files older versions kept on disk are removed once per run: peaks live in memory now.
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| {
@@ -172,7 +176,7 @@ impl AppCore {
                 let _ = std::fs::remove_dir_all(root.join("peaks"));
             }
         });
-        peaks::ensure(path, |progress| {
+        peaks::ensure_stream(path, stream, |progress| {
             let _ = self.emit(
                 "peaks-progress",
                 PeaksProgress {
