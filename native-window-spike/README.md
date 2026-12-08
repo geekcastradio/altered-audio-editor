@@ -26,3 +26,11 @@ First tests showed drawing stopping while the web view kept working, a waveform 
 at full zoom out, and blocky steps when zoomed in. This build asks for a frame whenever the loop goes
 idle, stops zooming out past the whole file, and blends between blocks when zoomed in. If drawing ever
 stops, the log says `no frame for half a second` and then `frames running again` if it recovers.
+
+## Third build (2026-12-08)
+
+The second test ran clean: no stalls after start, steady 16.67 ms frames through a maximize and fast
+zooms. The playhead ran about fifty times too slowly because its clock left out the wait for the
+screen. That is fixed. A click without a drag moves the playhead; a drag scrolls and leaves it alone.
+The first frame is no longer counted in the frame stats, since it waits for the graphics card and the
+web view; that wait made the first seconds of the stats look slow when they were not.
