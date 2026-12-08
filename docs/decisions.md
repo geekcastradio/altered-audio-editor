@@ -3092,3 +3092,7 @@ Fixes for #426: video calls no longer wait behind a picture decode, an unchanged
 ## 2026-12-08: A media entry can name an audio stream (issue #493, step 2b)
 
 `MediaRef` has an optional `stream` (the id from `audio_streams`). None plays the file's default stream, is not written to the file, and is what every existing session has, so old files load and save unchanged. It sits on the media entry, not the clip: a video imported twice with different streams is two media entries, and clips keep pointing at a media id. Schemas regenerated; the TypeScript type has the same optional field. Nothing reads the field yet. Next: use it where media is opened (peaks, playback, export), then the picker.
+
+## 2026-12-08: Probe and peaks can take an audio stream (issue #493, step 3)
+
+`probe_stream(path, stream)` and the peak functions `ensure_stream`, `read_level_stream` and `release_stream` take the id of an audio stream. The old `probe`, `ensure`, `read_level` and `release` call them with None, so no caller changes. The held peaks are keyed by file and stream, so two streams of one file never share a picture and letting go of one leaves the other. None, or an id that is not an audio stream of the file, uses the default stream. Nothing passes a stream yet. Still to do: playback and export open the stream a media entry names, then the picker.

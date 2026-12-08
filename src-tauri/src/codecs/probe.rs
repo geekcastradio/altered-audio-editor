@@ -76,6 +76,13 @@ pub enum ProbeError {
 /// its length (some MP3 files); otherwise it reads just the header and
 /// one packet.
 pub fn probe(path: &Path) -> Result<AudioInfo, ProbeError> {
+    probe_stream(path, None)
+}
+
+/// Like `probe`, but describes the audio stream with this id (see
+/// `audio_streams`). None, or an id that is not an audio stream of the file,
+/// describes the default stream.
+pub fn probe_stream(path: &Path, stream: Option<u32>) -> Result<AudioInfo, ProbeError> {
     let meta = match std::fs::metadata(path) {
         Ok(m) => m,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(ProbeError::NotFound),
@@ -116,10 +123,19 @@ pub fn probe(path: &Path) -> Result<AudioInfo, ProbeError> {
         None => container_label(format.format_info().short_name, path),
     };
 
-    let track = format
-        .default_track(TrackType::Audio)
-        .ok_or(ProbeError::NoAudio)?
-        .clone();
+    let chosen = stream.and_then(|id| {
+        format
+            .tracks()
+            .iter()
+            .find(|t| t.id == id && t.codec_params.as_ref().and_then(|p| p.audio()).is_some())
+    });
+    let track = match chosen {
+        Some(t) => t,
+        None => format
+            .default_track(TrackType::Audio)
+            .ok_or(ProbeError::NoAudio)?,
+    }
+    .clone();
     let params: AudioCodecParameters = track
         .codec_params
         .as_ref()
