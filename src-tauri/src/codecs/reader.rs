@@ -80,6 +80,18 @@ impl AudioReader {
         out_channels: usize,
         out_rate: Option<u32>,
     ) -> Result<Self, ProbeError> {
+        Self::open_stream(path, out_channels, out_rate, None)
+    }
+
+    /// Like `open`, but reads the audio stream with this id (see
+    /// `audio_streams`). None, or an id that is not an audio stream of the
+    /// file, reads the file's default audio stream.
+    pub fn open_stream(
+        path: &Path,
+        out_channels: usize,
+        out_rate: Option<u32>,
+        stream: Option<u32>,
+    ) -> Result<Self, ProbeError> {
         let opened = super::longwav::open_source(path).map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => ProbeError::NotFound,
             _ => ProbeError::Io(e),
@@ -100,9 +112,18 @@ impl AudioReader {
                 MetadataOptions::default(),
             )
             .map_err(|_| ProbeError::UnknownFormat)?;
-        let track = format
-            .default_track(TrackType::Audio)
-            .ok_or(ProbeError::NoAudio)?;
+        let chosen = stream.and_then(|id| {
+            format
+                .tracks()
+                .iter()
+                .find(|t| t.id == id && t.codec_params.as_ref().and_then(|p| p.audio()).is_some())
+        });
+        let track = match chosen {
+            Some(t) => t,
+            None => format
+                .default_track(TrackType::Audio)
+                .ok_or(ProbeError::NoAudio)?,
+        };
         let track_id = track.id;
         let params = track
             .codec_params
@@ -418,6 +439,32 @@ pub fn map_channels(input: &[f32], in_ch: usize, out_ch: usize, out: &mut Vec<f3
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn two_audio() -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/two-audio.mp4")
+    }
+
+    #[test]
+    fn opens_the_chosen_audio_stream() {
+        let streams = crate::codecs::audio_streams(&two_audio()).unwrap();
+        let (first, second) = (streams[0].id, streams[1].id);
+        let a = AudioReader::open_stream(&two_audio(), 2, None, Some(first)).unwrap();
+        let b = AudioReader::open_stream(&two_audio(), 2, None, Some(second)).unwrap();
+        assert_eq!((a.source_rate(), a.source_channels()), (48000, 2));
+        assert_eq!((b.source_rate(), b.source_channels()), (44100, 1));
+    }
+
+    #[test]
+    fn no_stream_or_a_wrong_one_reads_the_default() {
+        let streams = crate::codecs::audio_streams(&two_audio()).unwrap();
+        let default = AudioReader::open(&two_audio(), 2, None).unwrap();
+        let none = AudioReader::open_stream(&two_audio(), 2, None, None).unwrap();
+        let wrong = AudioReader::open_stream(&two_audio(), 2, None, Some(999)).unwrap();
+        let first = streams[0].sample_rate.unwrap();
+        for r in [&default, &none, &wrong] {
+            assert_eq!(r.source_rate(), first);
+        }
+    }
 
     #[test]
     fn maps_channels() {
