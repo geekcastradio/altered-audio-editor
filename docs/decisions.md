@@ -3084,3 +3084,7 @@ Fixes for #426: video calls no longer wait behind a picture decode, an unchanged
 ## 2026-12-08: List the audio streams of a file (issue #493, step 1)
 
 `codecs::audio_streams` and the `media_audio_streams` command list every audio stream in a file: a stable id, a number, codec, sample rate, channels, language, the stream's own title, and the default and commentary flags. Nothing changes for the user yet, and nothing is shown when a file has one audio stream. The decoder does not pass on the language or title of MP4 family tracks, so `codecs/mp4_names.rs` reads them from the movie header (language from the media header, title from the handler name; generic handler names such as SoundHandler are ignored). A damaged header gives no names, never an error. Later steps: choose a stream when loading, a picker only when there is more than one, and a video workspace of its own. Alternative considered: wait for the decoder to expose the tags. Rejected because the labels are what tells a viewer which stream is which.
+
+## 2026-12-08: The reader can open a chosen audio stream (issue #493, step 2a)
+
+`AudioReader::open_stream` takes the id of an audio stream from `audio_streams`. `open` is unchanged and calls it with None. None, or an id that is not an audio stream of the file, reads the default stream, so an old session never breaks. Nothing calls it with a stream yet. Still to do: the same choice in the file probe and the peak cache, and a stream id on the clip's source reference (a new optional field, so old files load as before), then the picker.
