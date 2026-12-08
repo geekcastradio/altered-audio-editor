@@ -1299,6 +1299,7 @@ fn resolve_media(
                         sample_rate: info.sample_rate,
                         channels: info.channels,
                         length: info.length,
+                        stream: None,
                     },
                     true,
                 );
@@ -1318,6 +1319,7 @@ fn resolve_media(
                 .and_then(|e| e.channels)
                 .unwrap_or(if stereo { 2 } else { 1 }),
             length: min_length,
+            stream: None,
         },
         false,
     )

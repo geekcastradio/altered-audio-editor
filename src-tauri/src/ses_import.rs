@@ -401,6 +401,7 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
                             sample_rate: info.sample_rate,
                             channels: info.channels,
                             length: info.length,
+                            stream: None,
                         },
                         None => {
                             let m = MediaRef {
@@ -410,6 +411,7 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
                                 sample_rate: rate,
                                 channels: 2,
                                 length: rec.length.max(c.length),
+                                stream: None,
                             };
                             missing.push(m.id);
                             report.missing_files.push(m.path.clone());

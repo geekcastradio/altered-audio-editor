@@ -178,6 +178,7 @@ mod tests {
             sample_rate: 48_000,
             channels: 2,
             length: 480_000,
+            stream: None,
         };
         let mut track = Track::new("Host", ChannelLayout::Mono);
         track.clips.push(Clip {

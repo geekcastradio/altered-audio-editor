@@ -1091,6 +1091,15 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "stream": {
+          "description": "The audio stream of the file this entry plays (an id from the file's\nstream list). None plays the file's default stream. Only a file with\nmore than one audio stream, such as some videos, ever sets it.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         }
       },
       "required": [

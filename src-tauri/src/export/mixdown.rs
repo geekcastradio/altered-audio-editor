@@ -602,6 +602,7 @@ mod tests {
             sample_rate: 48_000,
             channels: 1,
             length: 48_000,
+            stream: None,
         };
         let mid = m.id;
         s.media.push(m);
@@ -680,6 +681,7 @@ mod tests {
             sample_rate: 48_000,
             channels: 1,
             length: 240_000,
+            stream: None,
         };
         let mid = m.id;
         s.media.push(m);

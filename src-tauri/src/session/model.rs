@@ -452,6 +452,11 @@ pub struct MediaRef {
     pub channels: u16,
     /// Length in samples at the file's own rate.
     pub length: u64,
+    /// The audio stream of the file this entry plays (an id from the file's
+    /// stream list). None plays the file's default stream. Only a file with
+    /// more than one audio stream, such as some videos, ever sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<u32>,
 }
 
 /// How panning shares a sound between the two speakers.
@@ -1635,5 +1640,29 @@ mod tests {
         s.strip_effects();
         assert_eq!(s.tracks[0].effects, EffectChain::default());
         assert_eq!(s.master.effects, EffectChain::default());
+    }
+
+    #[test]
+    fn a_media_entry_without_a_stream_plays_the_default_and_stays_unmarked() {
+        let old = r#"{"id":"00000000-0000-0000-0000-000000000001","path":"a.mp4","relative_path":null,
+            "sample_rate":48000,"channels":2,"length":10}"#;
+        let m: MediaRef = serde_json::from_str(old).unwrap();
+        assert_eq!(m.stream, None);
+        assert!(!serde_json::to_string(&m).unwrap().contains("stream"));
+    }
+
+    #[test]
+    fn a_media_entry_keeps_its_chosen_stream() {
+        let m = MediaRef {
+            id: new_id(),
+            path: "a.mp4".into(),
+            relative_path: None,
+            sample_rate: 44_100,
+            channels: 1,
+            length: 10,
+            stream: Some(3),
+        };
+        let back: MediaRef = serde_json::from_str(&serde_json::to_string(&m).unwrap()).unwrap();
+        assert_eq!(back, m);
     }
 }

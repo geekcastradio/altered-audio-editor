@@ -21,6 +21,8 @@ export interface MediaRefDoc {
   sample_rate: number;
   channels: number;
   length: number;
+  /** The audio stream of the file this entry plays. Missing plays the default stream. */
+  stream?: number;
 }
 
 /** The reference video of a session. */
