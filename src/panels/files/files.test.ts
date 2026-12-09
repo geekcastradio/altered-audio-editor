@@ -97,3 +97,19 @@ describe("column formatting", () => {
     expect(matches(it, "mp3")).toBe(false);
   });
 });
+
+describe("sorting with audio stream items", () => {
+  const item = (id: string, path: string, name: string, stream?: number) =>
+    ({ id, path, name, status: "ready", info: null, error: null, ...(stream === undefined ? {} : { stream }) }) as MediaItem;
+
+  it("keeps a file's stream items right under it", () => {
+    const list = [item("a", "/a.mkv", "a.mkv"), item("a1", "/a.mkv", "a.mkv", 1), item("a2", "/a.mkv", "a.mkv", 2), item("b", "/b.wav", "b.wav")];
+    expect(sortItems(list, "name", true).map((it) => it.id)).toEqual(["b", "a", "a1", "a2"]);
+    expect(sortItems(list, "name", false).map((it) => it.id)).toEqual(["a", "a1", "a2", "b"]);
+  });
+
+  it("sorts a stream item alone when its file is not listed", () => {
+    const list = [item("z", "/z.wav", "z.wav"), item("a1", "/a.mkv", "a.mkv", 1)];
+    expect(sortItems(list, "name", false).map((it) => it.id)).toEqual(["a1", "z"]);
+  });
+});

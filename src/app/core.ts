@@ -88,8 +88,9 @@ export function expandMediaPaths(paths: string[]): Promise<string[]> {
 }
 
 /** Identifies and measures one audio file. Rejects with a user-facing message. */
-export function probeMedia(path: string): Promise<AudioInfo> {
-  return invoke<AudioInfo>("media_probe", { path });
+export function probeMedia(key: string): Promise<AudioInfo> {
+  const { path, stream } = splitSourceKey(key);
+  return invoke<AudioInfo>("media_probe", { path, stream });
 }
 
 /** One audio stream inside a file, as the core lists it. */

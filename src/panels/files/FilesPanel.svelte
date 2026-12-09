@@ -465,6 +465,7 @@
   });
 
   function rowTitle(it: MediaItem): string {
+    if (it.stream !== undefined) return `${it.name}\n${it.streamLabel ?? `Audio stream ${it.stream}`}\nDrag this stream to a track to use it.`;
     if (it.status === "error") return `${it.path}\n${it.error ?? "Could not read this file."}`;
     if (!it.info) return it.path;
     const i = it.info;
@@ -706,6 +707,7 @@
     {#each visible as it (it.id)}
       <div
         class="row"
+        class:stream={it.stream !== undefined}
         role="option"
         tabindex="-1"
         aria-selected={snap?.selected.has(it.id) ?? false}
@@ -717,7 +719,7 @@
         oncontextmenu={(e) => openMenu(e, "file")}
         ondblclick={() => it.status === "ready" && onOpen(it.path)}
       >
-        <span class="col name">{it.name}</span>
+        <span class="col name">{#if it.stream !== undefined}<span class="sicon" aria-hidden="true">↳</span>{it.streamLabel ?? `Stream ${it.stream}`}{:else}{it.name}{/if}</span>
         <span class="col status {it.status}">
           <span class="dot" aria-hidden="true"></span>{statusText(it)}
         </span>
@@ -806,6 +808,10 @@
 {/if}
 
 <style>
+  .row.stream .name {
+    padding-left: 14px;
+    opacity: 0.9;
+  }
   .row.session .name {
     font-weight: 600;
   }

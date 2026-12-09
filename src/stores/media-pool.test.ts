@@ -180,3 +180,74 @@ describe("MediaPool", () => {
     expect(fileName("/home/host/bumper.mp3")).toBe("bumper.mp3");
   });
 });
+
+describe("files with several audio streams", () => {
+  const stream = (id: number, number: number, name: string | null) => ({ id, number, codec: "aac", sample_rate: 48000, channels: 2, language: null, name, is_default: number === 1 });
+
+  function withStreams(table: Record<string, ReturnType<typeof stream>[]>) {
+    let n = 0;
+    const probed: string[] = [];
+    const pool = new MediaPool({
+      newId: () => `m${++n}`,
+      expand: async (p) => p,
+      probe: async (key) => {
+        probed.push(key);
+        return info(key.split("\u0001")[0]!);
+      },
+      streams: async (path) => table[path] ?? [],
+    });
+    return { pool, probed, stack: new UndoStack() };
+  }
+
+  async function settle(pool: MediaPool) {
+    for (let i = 0; i < 5; i++) {
+      await pool.whenIdle();
+      await Promise.resolve();
+    }
+  }
+
+  it("lists each stream under its file and measures it by stream", async () => {
+    const { pool, probed, stack } = withStreams({ "/v/film.mkv": [stream(1, 1, "English"), stream(2, 2, "Deutsch")] });
+    await pool.importPaths(["/v/film.mkv"], stack);
+    await settle(pool);
+    const items = pool.current.items;
+    expect(items.map((it) => it.stream)).toEqual([undefined, 1, 2]);
+    expect(items.map((it) => it.name)).toEqual(["film.mkv", "film.mkv", "film.mkv"]);
+    expect(items[1]!.streamLabel).toContain("English");
+    expect(probed).toContain("/v/film.mkv\u00011");
+    expect(items.every((it) => it.status === "ready")).toBe(true);
+  });
+
+  it("adds no stream items for a file with one stream, or for a kind that holds one", async () => {
+    const { pool, stack } = withStreams({ "/v/one.mp4": [stream(1, 1, null)], "/v/a.wav": [stream(1, 1, null), stream(2, 2, null)] });
+    await pool.importPaths(["/v/one.mp4", "/v/a.wav"], stack);
+    await settle(pool);
+    expect(pool.current.items.map((it) => it.stream)).toEqual([undefined, undefined]);
+  });
+
+  it("removes a file's stream items with it, and Undo brings them back", async () => {
+    const { pool, stack } = withStreams({ "/v/film.mkv": [stream(1, 1, null), stream(2, 2, null)] });
+    await pool.importPaths(["/v/film.mkv"], stack);
+    await settle(pool);
+    const file = pool.current.items[0]!;
+    await pool.remove([file.id], stack);
+    expect(pool.size).toBe(0);
+    await stack.undo();
+    expect(pool.current.items.map((it) => it.stream)).toEqual([undefined, 1, 2]);
+  });
+
+  it("keeps a session's stream entries apart from the file and takes them as they are", async () => {
+    const { pool, stack } = withStreams({ "/v/film.mkv": [stream(1, 1, null), stream(2, 2, null)] });
+    pool.merge([
+      { id: "s1", path: "/v/film.mkv" },
+      { id: "s2", path: "/v/film.mkv", stream: 2 },
+    ]);
+    await settle(pool);
+    const ids = pool.current.items.map((it) => it.id);
+    expect(ids).toContain("s1");
+    expect(ids).toContain("s2");
+    expect(pool.current.items.filter((it) => it.stream === 2)).toHaveLength(1);
+    expect(pool.current.items.filter((it) => it.stream === 1)).toHaveLength(1);
+    void stack;
+  });
+});

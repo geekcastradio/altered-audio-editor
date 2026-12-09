@@ -23,8 +23,8 @@ pub async fn media_expand(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, String> {
 
 /// Identifies and measures one audio file.
 #[tauri::command]
-pub async fn media_probe(path: PathBuf) -> Result<AudioInfo, String> {
-    spawn_blocking(move || codecs::probe(&path).map_err(|e| e.to_string()))
+pub async fn media_probe(path: PathBuf, stream: Option<u32>) -> Result<AudioInfo, String> {
+    spawn_blocking(move || codecs::probe_stream(&path, stream).map_err(|e| e.to_string()))
         .await
         .map_err(|e| e.to_string())?
 }

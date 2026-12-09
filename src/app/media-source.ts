@@ -27,3 +27,20 @@ export function splitSourceKey(key: string): { path: string; stream: number | un
 export function mediaKey(m: { path: string; stream?: number | null }): string {
   return sourceKey(m.path, m.stream);
 }
+
+const MANY_STREAMS = new Set(["mp4", "m4v", "mov", "mkv", "mka", "webm", "ogv", "ts", "mts", "m2ts"]);
+
+/** Whether a file of this kind can hold several audio streams, such as a video with more than one language. Other files are never asked. */
+export function mayHaveManyStreams(path: string): boolean {
+  const dot = path.lastIndexOf(".");
+  return dot >= 0 && MANY_STREAMS.has(path.slice(dot + 1).toLowerCase());
+}
+
+/** What one audio stream is, in a few words: its title, language, channels and codec. */
+export function streamLabel(s: { number: number; codec: string; channels: number | null; language: string | null; name: string | null }): string {
+  const layout = s.channels === 1 ? "mono" : s.channels === 2 ? "stereo" : s.channels ? `${s.channels} channels` : "";
+  const lang = s.language && s.language !== "und" ? s.language : "";
+  const main = s.name?.trim() || (lang ? lang : `Audio ${s.number}`);
+  const rest = [s.name?.trim() && lang ? lang : "", layout, s.codec].filter(Boolean).join(", ");
+  return rest ? `${main} (${rest})` : main;
+}
