@@ -177,6 +177,7 @@
       hasMarkers: doc.markers.length > 0,
       hasPreview: previewCols !== null,
       showRms: ed.showRms,
+      splitView: ed.showSpectrum || ed.showPitch,
       recording: !!(live && live.rate > 0 && live.waves["wave"]),
       levelDrag: levelDrag || ed.showHud,
       allChannelsOn: $waveChannels.slice(0, channels).every((v) => v !== false),
@@ -921,6 +922,8 @@
   });
   $effect(() => {
     void nativeWaveVisible(nativeOn).catch(() => {});
+    // The page did not draw while the surface did, so its picture is out of date when the surface stands down.
+    if (!nativeOn) contentSig = null;
   });
   $effect(() => {
     if (!nativeOn || !doc) return;
