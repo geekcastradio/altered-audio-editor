@@ -3150,22 +3150,28 @@
   }
   /** Puts the window back where it was. Does nothing when nothing was saved or the saved size is not sensible. */
   async function restoreWindowBounds(): Promise<void> {
+    const stage = (name: string) => void startupMark(name).catch(() => {});
+    stage("window restore started");
     try {
       const screens = (await availableMonitors()).map((m) => ({ x: m.position.x, y: m.position.y, width: m.size.width, height: m.size.height }));
       const plan = planRestore(sanitizeBounds(prefs.raw(KEY_WINDOW)), screens);
       if (!plan) return;
       const w = getCurrentWindow();
+      stage("window restore planned");
       await w.unmaximize();
       await w.setSize(new PhysicalSize(plan.size[0], plan.size[1]));
       if (plan.position) await w.setPosition(new PhysicalPosition(plan.position[0], plan.position[1]));
       if (plan.maximized) await w.maximize();
+      stage("window resized");
     } catch {
       // Keep the window as the app made it.
     } finally {
       // The saved layout goes back on at the window's final size before the window is shown.
       await dock.release().catch(() => {});
+      stage("layout released");
       // The window starts hidden so the resize and maximize above are never seen. It shows now, restored or not.
       await getCurrentWindow().show().catch(() => {});
+      stage("window shown");
     }
   }
 
