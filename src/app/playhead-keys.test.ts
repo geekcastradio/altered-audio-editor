@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { adjustSelection, headTarget, jumpTarget, type HeadContext } from "./playhead-keys";
+import { adjustSelection, headTarget, jumpTarget, stepPixels, type HeadContext } from "./playhead-keys";
 
 const ctx = (o: Partial<HeadContext> = {}): HeadContext => ({ pos: 10_000, end: 100_000, spp: 100, width: 500, sel: null, ...o });
 
@@ -12,6 +12,13 @@ describe("playhead keys", () => {
     expect(headTarget("step-left", ctx())).toBe(9_900);
     expect(headTarget("step-right", ctx())).toBe(10_100);
     expect(headTarget("step-right", ctx({ spp: 0.2 }))).toBe(10_001);
+  });
+
+  it("covers more pixels per step the longer the key is held", () => {
+    expect(headTarget("step-right", ctx({ pixels: stepPixels(0) }))).toBe(10_400);
+    expect(stepPixels(0)).toBeLessThan(stepPixels(8));
+    expect(stepPixels(8)).toBeLessThan(stepPixels(15));
+    expect(stepPixels(15)).toBeLessThan(stepPixels(30));
   });
 
   it("pages by the width of the lane", () => {

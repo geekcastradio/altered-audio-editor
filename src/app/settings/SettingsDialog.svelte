@@ -224,7 +224,7 @@
         {#if words(query).length > 0}
           {#each hits as h (h.page)}
             <button type="button" class="hit" class:on={page === h.page} aria-current={page === h.page ? "page" : undefined} onclick={() => (page = h.page)}>
-              {h.page}
+              <span>{h.page}</span>
               {#if h.snippet}<span class="snip">{h.snippet}</span>{/if}
             </button>
           {:else}
@@ -643,6 +643,8 @@
     border-right: 1px solid var(--border);
   }
   nav button {
+    /* Never squeezed: with many results the list scrolls, and the rows must keep their height. */
+    flex: none;
     padding: 4px 12px;
     border: 0;
     border-left: 2px solid transparent;
