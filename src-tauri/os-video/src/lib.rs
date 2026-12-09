@@ -437,12 +437,68 @@ fn open_best(path: &Path) -> Result<(Decoder, VideoInfo, bool), String> {
     Decoder::open(path, false).map(|(d, info)| (d, info, false))
 }
 
-/// How far past the last picture a request can be and still be reached by
-/// reading forward. A seek goes back to the key frame before the time and
-/// decodes forward from there, which on a file with far-apart key frames costs
-/// seconds per picture. During playback every request is the next picture or
-/// two, so reading on from where the decoder already is costs one decode.
+/// The least distance past the last picture that a request can be and still be reached by
+/// reading forward. During playback every request is the next picture or two, so reading on
+/// from where the decoder already is costs one decode.
 const STEP_AHEAD_SECONDS: f64 = 1.0;
+/// The most it is worth reading forward, however slow a seek has been.
+const STEP_AHEAD_MAX_SECONDS: f64 = 20.0;
+
+/// What a seek and a plain read have cost lately, so a request is served the cheaper way.
+/// A seek goes back to the key frame before the time and decodes forward from there, which on
+/// a file with far-apart key frames costs seconds. Reading forward costs a little per picture,
+/// so when the seek is the dearer, a longer way ahead is reached by reading on.
+#[derive(Clone, Copy, Debug)]
+struct Pace {
+    /// How long the last seek took, in ms. Zero until one has.
+    seek_ms: f64,
+    /// About how long one picture takes when read on from the last, in ms.
+    read_ms: f64,
+}
+
+impl Pace {
+    fn new(frame_ms: f64) -> Self {
+        Self {
+            seek_ms: 0.0,
+            read_ms: frame_ms.max(1.0),
+        }
+    }
+
+    /// How far past the last picture a request can be and still be read forward, in seconds.
+    fn ahead(&self, frame_len: f64) -> f64 {
+        if self.seek_ms <= 0.0 {
+            return STEP_AHEAD_SECONDS;
+        }
+        let pictures = self.seek_ms / self.read_ms.max(0.5);
+        (pictures * frame_len).clamp(STEP_AHEAD_SECONDS, STEP_AHEAD_MAX_SECONDS)
+    }
+
+    /// Notes that a seek took `ms`.
+    fn seeked(&mut self, ms: f64) {
+        self.seek_ms = if self.seek_ms <= 0.0 {
+            ms
+        } else {
+            self.seek_ms * 0.5 + ms * 0.5
+        };
+    }
+
+    /// Notes that reading forward `pictures` pictures took `ms`.
+    fn read_on(&mut self, pictures: usize, ms: f64) {
+        if pictures == 0 {
+            return;
+        }
+        self.read_ms = self.read_ms * 0.8 + (ms / pictures as f64) * 0.2;
+    }
+}
+
+/// True when a request for `seconds` is reached by reading on from `last` (the time of the last
+/// picture given) instead of seeking.
+fn reads_forward(last: Option<f64>, seconds: f64, frame_len: f64, ahead: f64) -> bool {
+    match last {
+        Some(t0) => seconds > t0 + frame_len / 2.0 && seconds <= t0 + ahead,
+        None => false,
+    }
+}
 
 /// The picture at `seconds`. When the last picture given was a short way
 /// before it, reads forward from there; otherwise (a jump, a step back, the
@@ -452,18 +508,17 @@ fn raw_at<B: Backend>(
     last: Option<f64>,
     seconds: f64,
     frame_len: f64,
+    ahead: f64,
 ) -> Result<RawFrame, String> {
-    if let Some(t0) = last {
+    if reads_forward(last, seconds, frame_len, ahead) {
         let half = frame_len / 2.0;
-        if seconds > t0 + half && seconds <= t0 + STEP_AHEAD_SECONDS {
-            let most = (STEP_AHEAD_SECONDS / frame_len.max(0.001)).ceil() as usize + 2;
-            for _ in 0..most {
-                match dec.next_frame()? {
-                    None => break,
-                    Some(f) => {
-                        if f.time + half >= seconds {
-                            return Ok(f);
-                        }
+        let most = (ahead / frame_len.max(0.001)).ceil() as usize + 2;
+        for _ in 0..most {
+            match dec.next_frame()? {
+                None => break,
+                Some(f) => {
+                    if f.time + half >= seconds {
+                        return Ok(f);
                     }
                 }
             }
@@ -477,10 +532,11 @@ fn picture_at(
     last: Option<f64>,
     seconds: f64,
     frame_len: f64,
+    ahead: f64,
     max_width: u32,
 ) -> Result<Frame, String> {
     let q = dec.quarter_turns();
-    raw_at(dec, last, seconds, frame_len).map(|f| scale(&rotate(f, q), max_width))
+    raw_at(dec, last, seconds, frame_len, ahead).map(|f| scale(&rotate(f, q), max_width))
 }
 
 /// A picture decoded ahead of its request, already scaled.
@@ -559,6 +615,7 @@ impl VideoReader {
                 let mut line: VecDeque<Ready> = VecDeque::new();
                 let mut last_width: u32 = 0;
                 let mut read_ahead = false;
+                let mut pace = Pace::new(budget);
                 let cap_info = info.clone();
                 let _ = ready_tx.send(Ok(info));
                 loop {
@@ -610,7 +667,27 @@ impl VideoReader {
                                 Some(p) => Ok(p),
                                 None => {
                                     line.clear();
-                                    picture_at(&mut dec, last_time, seconds, frame_len, max_width)
+                                    let ahead = pace.ahead(frame_len);
+                                    let forward =
+                                        reads_forward(last_time, seconds, frame_len, ahead);
+                                    let t0 = last_time;
+                                    let took = Instant::now();
+                                    let got = picture_at(
+                                        &mut dec, last_time, seconds, frame_len, ahead, max_width,
+                                    );
+                                    if got.is_ok() {
+                                        let ms = took.elapsed().as_secs_f64() * 1000.0;
+                                        if forward {
+                                            let n = t0.map_or(0, |t| {
+                                                ((seconds - t) / frame_len).round().max(1.0)
+                                                    as usize
+                                            });
+                                            pace.read_on(n, ms);
+                                        } else {
+                                            pace.seeked(ms);
+                                        }
+                                    }
+                                    got
                                 }
                             };
                             if r.is_err() && hw {
@@ -619,7 +696,14 @@ impl VideoReader {
                                     dec = d;
                                     hw = false;
                                     hardware_in.store(false, Ordering::Relaxed);
-                                    r = picture_at(&mut dec, None, seconds, frame_len, max_width);
+                                    r = picture_at(
+                                        &mut dec,
+                                        None,
+                                        seconds,
+                                        frame_len,
+                                        STEP_AHEAD_SECONDS,
+                                        max_width,
+                                    );
                                 }
                             }
                             last_time = r.as_ref().ok().map(|f| f.time);
@@ -1000,25 +1084,31 @@ mod tests {
         let mut d = Counting::new();
         let len = d.len;
         // The first picture has nothing before it, so it seeks.
-        let mut last = raw_at(&mut d, None, 10.0, len).unwrap().time;
+        let mut last = raw_at(&mut d, None, 10.0, len, STEP_AHEAD_SECONDS)
+            .unwrap()
+            .time;
         assert_eq!(d.seeks, 1);
         // Twenty frames of playback: one picture each, no seeks.
         for i in 1..=20 {
             let want = 10.0 + i as f64 * len;
-            last = raw_at(&mut d, Some(last), want, len).unwrap().time;
+            last = raw_at(&mut d, Some(last), want, len, STEP_AHEAD_SECONDS)
+                .unwrap()
+                .time;
             assert!((last - want).abs() < 1e-9, "frame {i} at {last}");
         }
         assert_eq!(d.seeks, 1);
         assert_eq!(d.reads, 20);
         // A request a few frames ahead steps through them without a seek.
         let want = last + 4.0 * len;
-        let got = raw_at(&mut d, Some(last), want, len).unwrap().time;
+        let got = raw_at(&mut d, Some(last), want, len, STEP_AHEAD_SECONDS)
+            .unwrap()
+            .time;
         assert!((got - want).abs() < 1e-9);
         assert_eq!(d.seeks, 1);
         // A jump far ahead, and a step back, seek.
-        raw_at(&mut d, Some(got), got + 30.0, len).unwrap();
+        raw_at(&mut d, Some(got), got + 30.0, len, STEP_AHEAD_SECONDS).unwrap();
         assert_eq!(d.seeks, 2);
-        raw_at(&mut d, Some(got + 30.0), 2.0, len).unwrap();
+        raw_at(&mut d, Some(got + 30.0), 2.0, len, STEP_AHEAD_SECONDS).unwrap();
         assert_eq!(d.seeks, 3);
     }
 
@@ -1029,8 +1119,58 @@ mod tests {
         let end = (d.count - 1) as f64 * len;
         d.at = d.count - 1;
         // Asked for a time just past the last picture: the read finds nothing, the seek returns the last picture.
-        let got = raw_at(&mut d, Some(end), end + 0.5, len).unwrap();
+        let got = raw_at(&mut d, Some(end), end + 0.5, len, STEP_AHEAD_SECONDS).unwrap();
         assert!((got.time - end).abs() < 1e-9);
         assert_eq!(d.seeks, 1);
+    }
+
+    #[test]
+    fn a_dear_seek_makes_a_longer_read_forward_worth_it() {
+        let len = 0.04;
+        let mut p = Pace::new(40.0);
+        // Nothing learned yet: the plain one second.
+        assert_eq!(p.ahead(len), STEP_AHEAD_SECONDS);
+        // A cheap seek (about as cheap as two pictures) changes nothing.
+        p.seeked(80.0);
+        assert_eq!(p.ahead(len), STEP_AHEAD_SECONDS);
+        // A seek of three seconds on a video that reads a picture in 13 ms: reading on wins for a long way.
+        let mut p = Pace::new(13.0);
+        p.seeked(3000.0);
+        let a = p.ahead(len);
+        assert!(a > 5.0 && a <= STEP_AHEAD_MAX_SECONDS, "{a}");
+        // And it never goes past the cap.
+        p.seeked(600_000.0);
+        assert_eq!(p.ahead(len), STEP_AHEAD_MAX_SECONDS);
+    }
+
+    #[test]
+    fn a_longer_reach_reads_on_instead_of_seeking() {
+        let mut d = Counting::new();
+        let len = d.len;
+        let last = raw_at(&mut d, None, 10.0, len, STEP_AHEAD_SECONDS)
+            .unwrap()
+            .time;
+        assert_eq!(d.seeks, 1);
+        // Four seconds on: a seek by the one second rule, a read forward when seeks are dear.
+        raw_at(&mut d, Some(last), last + 4.0, len, 8.0).unwrap();
+        assert_eq!(d.seeks, 1);
+        raw_at(
+            &mut d,
+            Some(last + 4.0),
+            last + 8.5,
+            len,
+            STEP_AHEAD_SECONDS,
+        )
+        .unwrap();
+        assert_eq!(d.seeks, 2);
+    }
+
+    #[test]
+    fn reading_forward_is_only_for_requests_ahead() {
+        assert!(reads_forward(Some(5.0), 5.5, 0.04, 1.0));
+        assert!(!reads_forward(Some(5.0), 5.0, 0.04, 1.0));
+        assert!(!reads_forward(Some(5.0), 4.0, 0.04, 1.0));
+        assert!(!reads_forward(Some(5.0), 7.0, 0.04, 1.0));
+        assert!(!reads_forward(None, 1.0, 0.04, 1.0));
     }
 }
