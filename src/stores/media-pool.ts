@@ -11,7 +11,8 @@
  * import brings back the finished item, not a half-probed one.
  */
 
-import type { AudioInfo } from "../app/core";
+import type { AudioInfo, AudioStreamInfo } from "../app/core";
+import { mayHaveManyStreams, sourceKey, streamLabel } from "../app/media-source";
 import type { Command } from "../commands";
 
 export type MediaStatus = "probing" | "ready" | "error";
@@ -25,6 +26,10 @@ export interface MediaItem {
   readonly info: AudioInfo | null;
   /** User-facing reason when status is "error". */
   readonly error: string | null;
+  /** The audio stream of the file this item plays. Missing plays the file's default stream. */
+  readonly stream?: number;
+  /** For a stream item, what the stream is (its title, language, channels and codec). */
+  readonly streamLabel?: string;
 }
 
 export interface MediaPoolState {
@@ -34,7 +39,10 @@ export interface MediaPoolState {
 }
 
 export interface MediaPoolDeps {
-  probe(path: string): Promise<AudioInfo>;
+  /** Measures a file. The argument is a source key: the path, or the path with a chosen stream (see media-source.ts). */
+  probe(key: string): Promise<AudioInfo>;
+  /** The audio streams of a file, for files that can hold several. Without it no stream items are made. */
+  streams?(path: string): Promise<AudioStreamInfo[]>;
   expand(paths: string[]): Promise<string[]>;
   /** Files measured at the same time. Default 4. */
   concurrency?: number;
@@ -69,8 +77,9 @@ export function fileName(path: string): string {
  * both slash styles mean the same thing too. On Linux a path is compared
  * exactly, since case and backslashes are part of the name there.
  */
-function pathKey(path: string, ignoreCase: boolean): string {
-  return ignoreCase ? path.replace(/\\/g, "/").toLowerCase() : path;
+function pathKey(path: string, ignoreCase: boolean, stream?: number): string {
+  const p = ignoreCase ? path.replace(/\\/g, "/").toLowerCase() : path;
+  return stream === undefined ? p : sourceKey(p, stream);
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -154,7 +163,7 @@ export class MediaPool {
   private async importNow(paths: readonly string[], runner: CommandRunner): Promise<ImportResult> {
     if (paths.length === 0) return { added: 0, duplicates: 0, ids: [] };
     let expanded = await this.deps.expand([...paths]);
-    const present = new Map(this.order.map((id) => [pathKey(this.known.get(id)!.path, this.ignoreCase), id]));
+    const present = new Map(this.order.map((id) => [pathKey(this.known.get(id)!.path, this.ignoreCase, this.known.get(id)!.stream), id]));
     if (this.placer) {
       const fresh = [...new Set(expanded.filter((p) => !present.has(pathKey(p, this.ignoreCase))))];
       if (fresh.length) {
@@ -208,18 +217,23 @@ export class MediaPool {
    * started. Not undoable: it resets history along with the session.
    * Every file is measured again in the background.
    */
-  replaceAll(entries: readonly { id: string; path: string }[]): void {
+  replaceAll(entries: readonly { id: string; path: string; stream?: number }[]): void {
     this.known.clear();
     this.waiting.length = 0;
     this.order = [];
     this.selection.clear();
-    for (const { id, path } of entries) {
-      this.known.set(id, { id, path, name: fileName(path), status: "probing", info: null, error: null });
+    for (const { id, path, stream } of entries) {
+      this.known.set(id, this.fresh(id, path, stream));
       this.order.push(id);
       this.waiting.push(id);
     }
     this.emit();
     this.pump();
+  }
+
+  /** A new item that is waiting to be measured. A stream item is named after its file until its stream is known. */
+  private fresh(id: string, path: string, stream?: number): MediaItem {
+    return { id, path, name: fileName(path), status: "probing", info: null, error: null, ...(stream === undefined ? {} : { stream }) };
   }
 
   /**
@@ -229,16 +243,16 @@ export class MediaPool {
    * session's id, since its clips refer to it by that. Not undoable: it
    * resets history along with the session.
    */
-  merge(entries: readonly { id: string; path: string }[]): void {
+  merge(entries: readonly { id: string; path: string; stream?: number }[]): void {
     const ignore = this.deps.ignorePathCase ?? true;
     const byPath = new Map<string, string>();
     for (const id of this.order) {
       const it = this.known.get(id);
-      if (it) byPath.set(pathKey(it.path, ignore), id);
+      if (it) byPath.set(pathKey(it.path, ignore, it.stream), id);
     }
     this.selection.clear();
-    for (const { id, path } of entries) {
-      const old = byPath.get(pathKey(path, ignore));
+    for (const { id, path, stream } of entries) {
+      const old = byPath.get(pathKey(path, ignore, stream));
       if (old === id) continue;
       if (old !== undefined) {
         const it = this.known.get(old)!;
@@ -249,17 +263,17 @@ export class MediaPool {
         if (w >= 0) this.waiting[w] = id;
         // Being measured under the old id: measure again under the new one.
         else if (it.status === "probing") this.waiting.push(id);
-        byPath.set(pathKey(path, ignore), id);
+        byPath.set(pathKey(path, ignore, stream), id);
         continue;
       }
       if (this.known.has(id)) {
         if (!this.order.includes(id)) this.order.push(id);
         continue;
       }
-      this.known.set(id, { id, path, name: fileName(path), status: "probing", info: null, error: null });
+      this.known.set(id, this.fresh(id, path, stream));
       this.order.push(id);
       this.waiting.push(id);
-      byPath.set(pathKey(path, ignore), id);
+      byPath.set(pathKey(path, ignore, stream), id);
     }
     this.emit();
     this.pump();
@@ -357,6 +371,12 @@ export class MediaPool {
   /** Takes ids out and reports where each one was. */
   detach(ids: readonly string[]): { id: string; index: number }[] {
     const drop = new Set(ids);
+    // A file takes its stream items with it.
+    const files = new Set(ids.flatMap((id) => (this.known.get(id)?.stream === undefined && this.known.has(id) ? [pathKey(this.known.get(id)!.path, this.ignoreCase)] : [])));
+    for (const id of this.order) {
+      const it = this.known.get(id);
+      if (it && it.stream !== undefined && files.has(pathKey(it.path, this.ignoreCase))) drop.add(id);
+    }
     const removed = this.order.flatMap((id, index) => (drop.has(id) ? [{ id, index }] : []));
     this.order = this.order.filter((id) => !drop.has(id));
     for (const id of ids) this.selection.delete(id);
@@ -366,6 +386,55 @@ export class MediaPool {
 
   get size(): number {
     return this.order.length;
+  }
+
+  /**
+   * Lists the audio streams of a file that can hold several. When there is more than one, each gets an
+   * item of its own just after the file, measured like any other. Streams the pool already has an item for
+   * (from an opened session) are kept as they are.
+   */
+  private async findStreams(id: string): Promise<void> {
+    const parent = this.known.get(id);
+    if (!parent || !this.deps.streams || !mayHaveManyStreams(parent.path)) return;
+    let list: AudioStreamInfo[];
+    try {
+      list = await this.deps.streams(parent.path);
+    } catch {
+      return;
+    }
+    if (list.length < 2 || !this.known.has(id) || !this.order.includes(id)) return;
+    const have = new Map<string, string>();
+    for (const oid of this.order) {
+      const it = this.known.get(oid);
+      if (it && it.stream !== undefined) have.set(pathKey(it.path, this.ignoreCase, it.stream), oid);
+    }
+    const added: string[] = [];
+    for (const s of list) {
+      const key = pathKey(parent.path, this.ignoreCase, s.id);
+      const existing = have.get(key);
+      if (existing) {
+        const it = this.known.get(existing)!;
+        this.known.set(existing, { ...it, streamLabel: streamLabel(s), name: parent.name });
+        continue;
+      }
+      const item: MediaItem = { ...this.fresh(this.newId(), parent.path, s.id), name: parent.name, streamLabel: streamLabel(s) };
+      this.known.set(item.id, item);
+      added.push(item.id);
+    }
+    if (added.length) {
+      // After the file and any stream items it already has.
+      let at = this.order.indexOf(id) + 1;
+      const pk = pathKey(parent.path, this.ignoreCase);
+      while (at < this.order.length) {
+        const it = this.known.get(this.order[at]!);
+        if (it && it.stream !== undefined && pathKey(it.path, this.ignoreCase) === pk) at++;
+        else break;
+      }
+      this.order.splice(at, 0, ...added);
+      for (const aid of added) this.waiting.push(aid);
+    }
+    this.emit();
+    this.pump();
   }
 
   private update(item: MediaItem): void {
@@ -383,7 +452,7 @@ export class MediaPool {
       if (!item) continue;
       this.running++;
       this.deps
-        .probe(item.path)
+        .probe(sourceKey(item.path, item.stream))
         .then(
           (info) => ({ ...this.known.get(id)!, status: "ready" as const, info, error: null }),
           (e: unknown) => ({
@@ -396,7 +465,10 @@ export class MediaPool {
         .then((next) => {
           this.running--;
           // Skipped when the file was given another id meanwhile (see merge).
-          if (this.known.get(id)?.id === id) this.update(next);
+          if (this.known.get(id)?.id === id) {
+            this.update(next);
+            if (next.status === "ready" && next.stream === undefined) void this.findStreams(id);
+          }
           this.pump();
         });
     }

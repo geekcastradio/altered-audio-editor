@@ -525,7 +525,7 @@
       const info = it!.info!;
       if (known.has(it!.id)) return;
       known.add(it!.id);
-      ops.push({ op: "add_media", media: { id: it!.id, path: it!.path, relative_path: null, sample_rate: info.sampleRate, channels: info.channels, length: info.length } });
+      ops.push({ op: "add_media", media: { id: it!.id, path: it!.path, relative_path: null, sample_rate: info.sampleRate, channels: info.channels, length: info.length, ...(it!.stream === undefined ? {} : { stream: it!.stream }) } });
     };
     const start = Math.max(0, Math.round(at));
     const clips: { id: string }[] = [];

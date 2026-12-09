@@ -55,9 +55,23 @@ export function statusText(item: MediaItem): string {
 
 export type SortKey = "name" | "status" | "duration" | "rate" | "channels";
 
-/** Sorts a copy. Items still being read sort after measured ones. */
+/** Sorts a copy. Items still being read sort after measured ones. A file's audio stream items stay right under it. */
 export function sortItems(items: readonly MediaItem[], key: SortKey | null, descending: boolean): MediaItem[] {
   if (key === null) return [...items];
+  if (items.some((it) => it.stream !== undefined)) {
+    const files = new Set(items.filter((it) => it.stream === undefined).map((it) => it.path));
+    const under = new Map<string, MediaItem[]>();
+    const heads: MediaItem[] = [];
+    for (const it of items) {
+      if (it.stream !== undefined && files.has(it.path)) under.set(it.path, [...(under.get(it.path) ?? []), it]);
+      else heads.push(it);
+    }
+    return sortFlat(heads, key, descending).flatMap((it) => [it, ...(it.stream === undefined ? (under.get(it.path) ?? []) : [])]);
+  }
+  return sortFlat(items, key, descending);
+}
+
+function sortFlat(items: readonly MediaItem[], key: SortKey, descending: boolean): MediaItem[] {
   const value = (it: MediaItem): string | number | null => {
     switch (key) {
       case "name":

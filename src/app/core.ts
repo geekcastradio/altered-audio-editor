@@ -7,6 +7,7 @@
  * never `invoke` directly, so the command surface stays in one place.
  */
 
+import { splitSourceKey } from "./media-source";
 import type { ChannelLevels } from "../panels/editor/normalize";
 import { listen } from "@tauri-apps/api/event";
 import type { OutputFormat } from "./output-format";
@@ -87,8 +88,26 @@ export function expandMediaPaths(paths: string[]): Promise<string[]> {
 }
 
 /** Identifies and measures one audio file. Rejects with a user-facing message. */
-export function probeMedia(path: string): Promise<AudioInfo> {
-  return invoke<AudioInfo>("media_probe", { path });
+export function probeMedia(key: string): Promise<AudioInfo> {
+  const { path, stream } = splitSourceKey(key);
+  return invoke<AudioInfo>("media_probe", { path, stream });
+}
+
+/** One audio stream inside a file, as the core lists it. */
+export interface AudioStreamInfo {
+  id: number;
+  number: number;
+  codec: string;
+  sample_rate: number | null;
+  channels: number | null;
+  language: string | null;
+  name: string | null;
+  is_default: boolean;
+}
+
+/** The audio streams inside a file. A file with one stream, or none that can be read, gives a list of at most one. */
+export function mediaAudioStreams(path: string): Promise<AudioStreamInfo[]> {
+  return invoke<AudioStreamInfo[]>("media_audio_streams", { path });
 }
 
 /** Shows the Import Files dialog. Resolves to [] on cancel. */
@@ -251,13 +270,15 @@ export interface PeakSummary {
 }
 
 /** Builds the waveform cache for a file if needed. Progress arrives as `peaks-progress` events. */
-export function peaksEnsure(path: string): Promise<PeakSummary> {
-  return invoke<PeakSummary>("peaks_ensure", { path });
+export function peaksEnsure(key: string): Promise<PeakSummary> {
+  const { path, stream } = splitSourceKey(key);
+  return invoke<PeakSummary>("peaks_ensure", { path, stream });
 }
 
 /** One cached level: little-endian i16 min/max pairs per channel per block. */
-export function peaksLevel(path: string, level: number): Promise<ArrayBuffer> {
-  return invoke<ArrayBuffer>("peaks_level", { path, level });
+export function peaksLevel(key: string, level: number): Promise<ArrayBuffer> {
+  const { path, stream } = splitSourceKey(key);
+  return invoke<ArrayBuffer>("peaks_level", { path, level, stream });
 }
 
 /**
@@ -271,8 +292,9 @@ export function rawBytes(buf: unknown): Uint8Array {
 }
 
 /** Exact samples of a file: `count` frames from frame `start` at its own rate, interleaved. */
-export async function mediaFrames(path: string, start: number, count: number): Promise<{ channels: number; data: Float32Array }> {
-  const bytes = rawBytes(await invoke<unknown>("media_frames", { path, start: Math.max(0, Math.floor(start)), count: Math.max(0, Math.ceil(count)) }));
+export async function mediaFrames(key: string, start: number, count: number): Promise<{ channels: number; data: Float32Array }> {
+  const { path, stream } = splitSourceKey(key);
+  const bytes = rawBytes(await invoke<unknown>("media_frames", { path, stream, start: Math.max(0, Math.floor(start)), count: Math.max(0, Math.ceil(count)) }));
   if (bytes.byteLength < 4) return { channels: 1, data: new Float32Array(0) };
   const channels = new DataView(bytes.buffer).getUint32(0, true) || 1;
   const n = Math.floor((bytes.byteLength - 4) / 4);
@@ -280,8 +302,9 @@ export async function mediaFrames(path: string, start: number, count: number): P
 }
 
 /** The average level (RMS) of a whole file, one value per `bucket` frames and channel (channels interleaved), for drawing it inside the waveform. */
-export async function mediaRms(path: string): Promise<{ channels: number; bucket: number; data: Float32Array }> {
-  const bytes = rawBytes(await invoke<unknown>("media_rms", { path }));
+export async function mediaRms(key: string): Promise<{ channels: number; bucket: number; data: Float32Array }> {
+  const { path, stream } = splitSourceKey(key);
+  const bytes = rawBytes(await invoke<unknown>("media_rms", { path, stream }));
   if (bytes.byteLength < 8) return { channels: 1, bucket: 256, data: new Float32Array(0) };
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const n = Math.floor((bytes.byteLength - 8) / 4);

@@ -2,7 +2,7 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-import { expandMediaPaths, probeMedia } from "../app/core";
+import { expandMediaPaths, mediaAudioStreams, probeMedia } from "../app/core";
 import { pathsIgnoreCase } from "../lib/platform";
 import { MediaPool } from "./media-pool";
 
@@ -12,6 +12,7 @@ import { MediaPool } from "./media-pool";
  */
 export const mediaPool = new MediaPool({
   probe: probeMedia,
+  streams: mediaAudioStreams,
   expand: expandMediaPaths,
   ignorePathCase: pathsIgnoreCase(),
 });

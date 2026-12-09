@@ -264,7 +264,7 @@ export class SessionFiles {
     const r = await this.d.backend.resume!(id);
     this.parked = this.parked.filter((x) => x.id !== id);
     this.d.session.set(r.session, r.path);
-    this.d.pool.merge(r.session.media.map((m) => ({ id: m.id, path: m.path })));
+    this.d.pool.merge(r.session.media.map((m) => ({ id: m.id, path: m.path, ...(m.stream === undefined ? {} : { stream: m.stream }) })));
     await this.d.stack.restore(p.history);
     this.d.onReplaced?.(r.session);
     this.d.onSessions?.();
@@ -418,7 +418,7 @@ export class SessionFiles {
       const r = await this.d.backend.resume!(next.id);
       this.parked = this.parked.filter((x) => x.id !== next.id);
       this.d.session.set(r.session, r.path);
-      this.d.pool.merge(r.session.media.map((m) => ({ id: m.id, path: m.path })));
+      this.d.pool.merge(r.session.media.map((m) => ({ id: m.id, path: m.path, ...(m.stream === undefined ? {} : { stream: m.stream }) })));
       await this.d.stack.restore(next.history);
       this.d.onReplaced?.(r.session);
       this.d.onSessions?.();
@@ -488,7 +488,7 @@ export class SessionFiles {
 
   private async replace(r: SessionResult<SessionDoc>, base: string, unsaved: boolean): Promise<void> {
     this.d.session.set(r.session, r.path);
-    this.d.pool.merge(r.session.media.map((m) => ({ id: m.id, path: m.path })));
+    this.d.pool.merge(r.session.media.map((m) => ({ id: m.id, path: m.path, ...(m.stream === undefined ? {} : { stream: m.stream }) })));
     await this.d.stack.clear(base);
     if (unsaved) await this.d.stack.markUnsaved();
     this.d.onReplaced?.(r.session);
