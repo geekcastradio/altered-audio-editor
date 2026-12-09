@@ -26,6 +26,7 @@
   import { beginPathDrag } from "../../app/pathdrag";
   import { fileManagerName, revealLabel } from "../../lib/platform";
   import { previewPlay, previewStatus, previewStop } from "../../app/core";
+  import { mediaKey, splitSourceKey } from "../../app/media-source";
   import { prefs } from "../../stores/prefs";
   import { onDestroy, untrack } from "svelte";
   import type { Readable } from "svelte/store";
@@ -384,7 +385,7 @@
 
   // Where the preview is, in seconds, for the seek bar.
   let position = $state(0);
-  const previewItem = $derived(snap && (playingPath ?? single?.path) ? snap.items.find((i) => i.path === (playingPath ?? single?.path)) : undefined);
+  const previewItem = $derived(snap && (playingPath ?? (single ? mediaKey(single) : null)) ? snap.items.find((i) => mediaKey(i) === (playingPath ?? (single ? mediaKey(single) : null))) : undefined);
   const previewLength = $derived(previewItem?.info && previewItem.info.sampleRate > 0 ? previewItem.info.length / previewItem.info.sampleRate : 0);
 
   async function startPreview(path: string, from = 0) {
@@ -399,7 +400,7 @@
     playingPath = path;
     poll = setInterval(async () => {
       const st = await previewStatus().catch(() => null);
-      if (st?.playing && st.path === playingPath) {
+      if (st?.playing && st.path === splitSourceKey(playingPath ?? "").path) {
         position = st.position;
         return;
       }
@@ -422,12 +423,12 @@
 
   function togglePreview() {
     if (playingPath) void stopPreview();
-    else if (single) void startPreview(single.path);
+    else if (single) void startPreview(mediaKey(single));
   }
 
   /** Starts the preview from the seek bar's spot, whether or not it was playing. */
   function seekPreview(seconds: number) {
-    const path = playingPath ?? single?.path;
+    const path = playingPath ?? (single ? mediaKey(single) : null);
     if (!path) return;
     void startPreview(path, Math.max(0, Math.min(seconds, previewLength)));
   }
@@ -446,7 +447,7 @@
   // Auto-Play follows the selection.
   let lastAuto: string | null = null;
   $effect(() => {
-    const path = single?.path ?? null;
+    const path = single ? mediaKey(single) : null;
     if (!autoPlay) {
       lastAuto = null;
       return;

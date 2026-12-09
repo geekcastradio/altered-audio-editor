@@ -38,10 +38,11 @@ pub async fn preview_play(
     transport: State<'_, crate::engine::Transport>,
     path: PathBuf,
     start: Option<f64>,
+    stream: Option<u32>,
 ) -> Result<(), String> {
     // One thing plays at a time.
     transport.stop();
-    player.play(&path, start.unwrap_or(0.0))
+    player.play(&path, start.unwrap_or(0.0), stream)
 }
 
 #[tauri::command]
