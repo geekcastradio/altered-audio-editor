@@ -70,7 +70,7 @@ describe("askWidth", () => {
   it("scales to the panel but stays in range", () => {
     expect(askWidth(400, 2, 3840)).toBe(800);
     expect(askWidth(50, 1, 3840)).toBe(160);
-    expect(askWidth(4000, 2, 3840)).toBe(1920);
+    expect(askWidth(4000, 2, 3840)).toBe(1280);
     expect(askWidth(400, 2, 320)).toBe(320);
   });
 });

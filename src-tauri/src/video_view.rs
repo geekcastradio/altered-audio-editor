@@ -138,7 +138,7 @@ pub fn needs_frame(last: Option<f64>, next: Option<f64>, fps: f64) -> bool {
 /// Width to ask for: the panel's width in device pixels, held to a sensible range.
 pub fn ask_width(panel_width: f64, ratio: f64, video_width: f64) -> f64 {
     let want = js_round(panel_width.max(1.0) * ratio.max(1.0));
-    want.max(160.0).min(video_width.max(160.0)).min(1920.0)
+    want.max(160.0).min(video_width.max(160.0)).min(1280.0)
 }
 
 /// A message for an error of any shape.
