@@ -1401,8 +1401,21 @@
     justify-content: space-between;
     align-items: center;
     height: 22px;
+    min-width: 0;
     padding: 0 8px;
     text-align: left;
+  }
+  .presetbtn span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* In a narrow column the picker takes a line of its own, so its text never spills onto the list below. */
+  .presets {
+    flex-wrap: wrap;
+  }
+  .presets .presetbtn {
+    flex: 1 1 96px;
   }
   .plabel {
     flex: none;
