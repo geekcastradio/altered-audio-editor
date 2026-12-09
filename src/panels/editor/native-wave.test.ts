@@ -19,6 +19,7 @@ const base: NativeCase = {
   hasMarkers: false,
   hasPreview: false,
   showRms: false,
+  splitView: false,
   recording: false,
   levelDrag: false,
   allChannelsOn: true,
@@ -50,7 +51,7 @@ describe("native waveform eligibility", () => {
     expect(nativeEligible({ ...base, framesPerPx: 32 })).toBe(false);
   });
   it("turns down what only the page can draw", () => {
-    for (const k of ["hasMarkers", "hasPreview", "showRms", "recording", "levelDrag", "customSelectionLook"] as const) {
+    for (const k of ["hasMarkers", "hasPreview", "showRms", "splitView", "recording", "levelDrag", "customSelectionLook"] as const) {
       expect(nativeEligible({ ...base, [k]: true })).toBe(false);
     }
     expect(nativeEligible({ ...base, allChannelsOn: false })).toBe(false);

@@ -29,6 +29,8 @@ export interface NativeCase {
   /** Anything drawn over the waveform that only the page can draw. */
   hasPreview: boolean;
   showRms: boolean;
+  /** The Spectrum or Pitch view is showing under the waveform. */
+  splitView: boolean;
   recording: boolean;
   levelDrag: boolean;
   allChannelsOn: boolean;
@@ -53,7 +55,7 @@ export function nativeEligible(c: NativeCase): boolean {
   if (!plain) return false;
   if (c.fileRate !== c.rate || c.fileRate <= 0) return false;
   if (c.framesPerPx <= Math.max(8, c.exactLimit)) return false;
-  return !(c.hasMarkers || c.hasPreview || c.showRms || c.recording || c.levelDrag || !c.allChannelsOn || c.customSelectionLook);
+  return !(c.hasMarkers || c.hasPreview || c.showRms || c.splitView || c.recording || c.levelDrag || !c.allChannelsOn || c.customSelectionLook);
 }
 
 /** Reads #rgb, #rrggbb, rgb() and rgba() as 0..1 floats; the fallback when it is something else. */
