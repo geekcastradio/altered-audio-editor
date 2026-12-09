@@ -3114,3 +3114,8 @@ What it draws: the waveform columns, built in Rust from the held peaks (`native_
 Mouse and wheel on the surface go back to the page as client coordinates and are dispatched as pointer, wheel, double-click and context-menu events on the existing elements, so the existing handlers do the editing. Keyboard focus goes back to the page after each press. Known gaps: no edge-resize cursor, and the cursor is the default arrow.
 
 New Windows-only dependencies: winit, wgpu, pollster, bytemuck (credited in ATTRIBUTION.md). Only Windows CI builds the surface, so a hand test on the work PC (three monitors, mixed scale) is the exit check.
+
+## 2026-12-09: 0.74.8
+
+A patch release. It carries the narrow Voice Chain fix, centered level strip, the 1280 px cap on video pictures (a mitigation for the stop-and-go in #426, not a confirmed cause: `video_stats` and the reader lock were checked and do not block), startup timing marks around the window restore (the window starts hidden, so the first-paint mark waits for `show()`, which makes the window restore the likely source of the gap), the audio stream groundwork for #493 (core only), and the native Waveform surface as an experimental Windows-only setting, off by default. Released as a patch because everything a user sees by default is a fix.
+
