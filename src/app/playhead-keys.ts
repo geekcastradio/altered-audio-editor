@@ -19,13 +19,26 @@ export interface HeadContext {
   width: number;
   /** The time selection, whose ends are the In and Out points. */
   sel: { start: number; end: number } | null;
+  /** How many pixels one step covers. One when left out. */
+  pixels?: number;
+}
+
+/**
+ * How many pixels a step covers: a tap moves a visible 4 px, and holding the key speeds up
+ * (`streak` is how many steps came in a row, each within a moment of the last).
+ */
+export function stepPixels(streak: number): number {
+  if (streak > 24) return 48;
+  if (streak > 12) return 24;
+  if (streak > 5) return 12;
+  return 4;
 }
 
 const clamp = (n: number, end: number) => Math.max(0, Math.min(Math.round(n), Math.max(0, end)));
 
 /** Where the playhead goes, or null when the move has nowhere to go (no selection for In and Out). */
 export function headTarget(move: HeadMove, c: HeadContext): number | null {
-  const step = Math.max(1, Math.round(c.spp));
+  const step = Math.max(1, Math.round(c.spp * (c.pixels ?? 1)));
   const page = Math.max(step, Math.round(Math.max(1, c.width) * c.spp));
   switch (move) {
     case "step-left":

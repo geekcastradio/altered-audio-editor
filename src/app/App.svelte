@@ -40,7 +40,7 @@
   import { DockController, type PanelContent, type WorkspaceState } from "./docking/dock";
   import { PANELS, panelDef, type PanelId } from "./docking/registry";
   import { clearIn, clearOut, markIn, markOut, type Span } from "./in-out";
-  import { adjustSelection, headTarget, jumpTarget, type EdgeMove, type HeadMove } from "./playhead-keys";
+  import { adjustSelection, headTarget, jumpTarget, stepPixels, type EdgeMove, type HeadMove } from "./playhead-keys";
   import { laneWidths } from "../panels/time-info/time-info";
   import DockShell from "./docking/DockShell.svelte";
   import { ActionRegistry } from "./actions";
@@ -3708,6 +3708,8 @@
     showNotice(at.wave ? `Added ${info.name}. Save writes it into the file; bypass the chain to save without it.` : `Added ${info.name} to ${at.name}.`);
   }
 
+  let stepStreak = 0;
+  let stepAt = 0;
   const waveIsOpen = () => inWave() && waveFile.current() !== null;
   const waveFocus = () => waveIsOpen() && currentArea() !== "files" && currentArea() !== "libraries";
   const waveSel = (): [number, number] | null => {
@@ -6259,8 +6261,14 @@
             const d = wv ? wave.current : session.current;
             if (!d) return;
             const t = wv ? waveTransport : transport;
+            // Steps in quick succession mean the key is held: each covers more.
+            const now = performance.now();
+            stepStreak = move.startsWith("step") && now - stepAt < 220 ? stepStreak + 1 : 0;
+            if (move.startsWith("step")) stepAt = now;
             const to = headTarget(move, {
-              pos: t.current.position,
+              pixels: stepPixels(stepStreak),
+              // Stopped, the playhead is the one in the view (a click sets it); the transport's own position is only live while playing.
+              pos: t.current.playing ? t.current.position : d.view.playhead,
               end: sessionEnd(d),
               spp: d.view.samples_per_pixel,
               width: get(laneWidths)[wv ? "waveform" : "multitrack"],
