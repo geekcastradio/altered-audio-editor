@@ -7,6 +7,7 @@
   the visible width. Redraws when the view, the track, or peaks change.
 -->
 <script lang="ts">
+  import { mediaKey } from "../../app/media-source";
   import { prepareCanvas, presentCanvas } from "./canvas-size";
   import { drawGainHandle, gainBox } from "./clip-gain";
   import type { LayerRows } from "./clip-layers";
@@ -171,7 +172,7 @@
     let key = "";
     for (const c of track.clips) {
       const m = media.get(c.media_id);
-      const e = m ? peaks.get(m.path) : null;
+      const e = m ? peaks.get(mediaKey(m)) : null;
       key += e ? `${e.status}${Math.round(e.progress * 20)}.${e.levels.length}|` : "-|";
     }
     return key;
@@ -262,7 +263,7 @@
 
       // Waveform.
       const body = { top: 1 + titleH, height: lh - 2 - titleH };
-      const entry = clip === liveClip ? liveEntry : m ? peaks.get(m.path) : null;
+      const entry = clip === liveClip ? liveEntry : m ? peaks.get(mediaKey(m)) : null;
       if (entry?.status === "ready" && entry.summary) {
         const ch = entry.summary.channels;
         const srcRate = m!.sample_rate || entry.summary.sampleRate;
@@ -283,7 +284,7 @@
         const exact =
           framesPerPx <= SAMPLE_VIEW && clip !== liveClip && !clip.looped && !clip.reversed && ratio === 1 && m
             ? exactSamples.get(
-                m.path,
+                mediaKey(m),
                 Math.max(clip.source_in, Math.floor(clip.source_in + ((view.scroll + left * view.spp - clip.start) * srcRate) / sessionRate) - 1),
                 Math.min(clip.source_out, Math.ceil(clip.source_in + ((view.scroll + right * view.spp - clip.start) * srcRate) / sessionRate) + 1),
               )

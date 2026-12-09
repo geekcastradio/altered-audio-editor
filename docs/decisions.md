@@ -3119,3 +3119,7 @@ New Windows-only dependencies: winit, wgpu, pollster, bytemuck (credited in ATTR
 
 A patch release. It carries the narrow Voice Chain fix, centered level strip, the 1280 px cap on video pictures (a mitigation for the stop-and-go in #426, not a confirmed cause: `video_stats` and the reader lock were checked and do not block), startup timing marks around the window restore (the window starts hidden, so the first-paint mark waits for `show()`, which makes the window restore the likely source of the gap), the audio stream groundwork for #493 (core only), and the native Waveform surface as an experimental Windows-only setting, off by default. Released as a patch because everything a user sees by default is a fix.
 
+
+## 2026-12-09: stream keys for peaks and samples (#493)
+
+Stores keyed by file path (peaks, exact samples) are now keyed by a source key: the plain path for a file with one audio stream (unchanged), the path plus the stream id for a chosen stream (`src/app/media-source.ts`). The core wrappers (`peaksEnsure`, `peaksLevel`, `mediaFrames`, `mediaRms`) take the key and pass the stream on, so the Multitrack lanes draw the stream a media entry names. The Waveform editor still reads the default stream. Nothing in the interface chooses a stream yet.
