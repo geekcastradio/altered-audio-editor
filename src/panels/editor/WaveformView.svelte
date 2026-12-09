@@ -867,6 +867,8 @@
     g.fillRect(w, 0, 1, h);
     g.font = `10px ${css("--font-mono")}`;
     g.textBaseline = "middle";
+    g.textAlign = "center";
+    const scaleX = w + 1 + (SCALE_W - 1) / 2;
     g.fillStyle = css("--text-dim");
     for (let ch = 0; ch < channels; ch++) {
       const top = ch * laneH;
@@ -879,10 +881,10 @@
         const y = mid - a * half;
         if (Math.abs(y - lastY) < 11 || y < top + 5 || mid - y < 11) continue;
         lastY = y;
-        g.fillText(db === 0 ? " 0" : String(db), w + 8, y);
-        g.fillText(db === 0 ? " 0" : String(db), w + 8, mid + a * half);
+        g.fillText(String(db), scaleX, y);
+        g.fillText(String(db), scaleX, mid + a * half);
       }
-      g.fillText("-∞", w + 8, mid);
+      g.fillText("-∞", scaleX, mid);
     }
     presentCanvas(c, back, w + SCALE_W, h);
   });
@@ -1587,7 +1589,8 @@
   }
   .chbtn {
     position: absolute;
-    right: 2px;
+    /* Centered in the 46px level strip. */
+    right: 15px;
     min-width: 16px;
     height: 16px;
     padding: 0 2px;
