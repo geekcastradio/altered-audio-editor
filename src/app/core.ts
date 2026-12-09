@@ -161,9 +161,13 @@ export interface PreviewStatus {
   position: number;
 }
 
-/** Plays a file on the default output device, stopping any other preview. */
-export function previewPlay(path: string, start = 0): Promise<void> {
-  return invoke<void>("preview_play", { path, start });
+/**
+ * Plays a file on the default output device, stopping any other preview. The first argument is a source key
+ * (see media-source.ts): a plain path, or a path with a chosen audio stream of a video.
+ */
+export function previewPlay(key: string, start = 0): Promise<void> {
+  const { path, stream } = splitSourceKey(key);
+  return invoke<void>("preview_play", { path, start, stream: stream ?? null });
 }
 
 export function previewStop(): Promise<void> {

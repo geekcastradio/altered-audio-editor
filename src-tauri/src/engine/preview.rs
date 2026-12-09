@@ -82,7 +82,7 @@ pub type MakeFill = Box<dyn FnOnce(usize, u32) -> Result<Fill, String> + Send>;
 
 /// What a preview plays.
 enum Input {
-    File(PathBuf, f64),
+    File(PathBuf, f64, Option<u32>),
     Made(MakeFill),
 }
 
@@ -94,9 +94,10 @@ pub struct PreviewPlayer {
 
 impl PreviewPlayer {
     /// Stops any preview and starts `path` at `start_seconds`.
-    pub fn play(&self, path: &Path, start_seconds: f64) -> Result<(), String> {
+    /// `stream` picks an audio stream of a video; None plays the default one.
+    pub fn play(&self, path: &Path, start_seconds: f64, stream: Option<u32>) -> Result<(), String> {
         self.start(
-            Input::File(path.to_path_buf(), start_seconds),
+            Input::File(path.to_path_buf(), start_seconds, stream),
             path,
             start_seconds,
         )
@@ -216,7 +217,7 @@ fn run(input: Input, shared: Arc<Shared>, ready: mpsc::Sender<Result<u32, String
     let channels = usize::from(config.channels);
 
     let source: Result<Fill, String> = match input {
-        Input::File(path, start) => file_fill(&path, start, channels, rate),
+        Input::File(path, start, stream) => file_fill(&path, start, stream, channels, rate),
         Input::Made(make) => make(channels, rate),
     };
     let source = match source {
@@ -269,8 +270,15 @@ fn run(input: Input, shared: Arc<Shared>, ready: mpsc::Sender<Result<u32, String
 }
 
 /// A file, read at the device's rate and channel count from `start` seconds.
-fn file_fill(path: &Path, start: f64, channels: usize, rate: u32) -> Result<Fill, String> {
-    let mut reader = AudioReader::open(path, channels, Some(rate)).map_err(|e| e.to_string())?;
+fn file_fill(
+    path: &Path,
+    start: f64,
+    stream: Option<u32>,
+    channels: usize,
+    rate: u32,
+) -> Result<Fill, String> {
+    let mut reader =
+        AudioReader::open_stream(path, channels, Some(rate), stream).map_err(|e| e.to_string())?;
     if start > 0.0 {
         reader.seek(start).map_err(|e| e.to_string())?;
     }
