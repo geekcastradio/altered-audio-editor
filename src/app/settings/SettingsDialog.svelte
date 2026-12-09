@@ -645,6 +645,7 @@
   nav button {
     /* Never squeezed: with many results the list scrolls, and the rows must keep their height. */
     flex: none;
+    height: auto;
     padding: 4px 12px;
     border: 0;
     border-left: 2px solid transparent;
@@ -663,6 +664,7 @@
     font: inherit;
   }
   nav button.hit {
+    height: auto;
     display: grid;
     gap: 2px;
   }

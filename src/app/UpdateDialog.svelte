@@ -122,8 +122,11 @@
     gap: 8px;
     align-items: start;
     width: 100%;
+    /* The shared dialog button is a fixed 26px; a row of wrapped text needs its own height. */
+    height: auto;
     padding: 5px 8px;
     border: 0;
+    border-radius: 0;
     border-left: 2px solid transparent;
     background: transparent;
     color: inherit;
