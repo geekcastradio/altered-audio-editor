@@ -474,6 +474,30 @@ export const WORKSPACE_PRESETS: readonly WorkspacePreset[] = [
     ],
   },
   {
+    id: "video",
+    name: "Video",
+    description:
+      "For editing to picture: the video beside the editor, files and markers on the left.",
+    version: 1,
+    steps: [
+      { id: "editor", placement: null },
+      {
+        id: "mixer",
+        placement: { reference: "editor", direction: "within" },
+        inactive: true,
+      },
+      { id: "video", placement: { reference: "editor", direction: "right" }, width: 380 },
+      { id: "levels", placement: { edge: "below" }, height: S.levelsHeight },
+      {
+        id: "time-info",
+        placement: { reference: "levels", direction: "right" },
+        width: S.timeInfoWidth,
+      },
+      { id: "files", placement: { edge: "left" }, width: S.leftWidth },
+      { id: "markers", placement: { reference: "files", direction: "below" } },
+    ],
+  },
+  {
     id: "review",
     name: "Review and Export",
     description:
