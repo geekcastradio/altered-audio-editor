@@ -103,10 +103,13 @@ export function needsFrame(last: number | null, next: number | null, fps: number
   return Math.abs(next - last) >= frame * 0.9;
 }
 
+/** Widest picture asked for. A 1920 wide picture is 8 MB of pixels per frame to copy and paint on the window's thread; 1280 is 3.5 MB and still sharp in a panel. */
+const MAX_ASK = 1280;
+
 /** Width to ask for: the panel's width in device pixels, held to a sensible range. */
 export function askWidth(panelWidth: number, ratio: number, videoWidth: number): number {
   const want = Math.round(Math.max(1, panelWidth) * Math.max(1, ratio));
-  return Math.min(Math.max(want, 160), Math.max(160, videoWidth), 1920);
+  return Math.min(Math.max(want, 160), Math.max(160, videoWidth), MAX_ASK);
 }
 
 /** The bytes of whatever form the bridge handed back (a buffer, a typed array or a plain array), or null. */
