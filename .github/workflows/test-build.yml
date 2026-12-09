@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) The GeekCast Radio Network, LLC.
+# This file is part of Altered Audio Editor.
+
+# A Windows build of the current main (or any branch) for hand testing. It makes
+# only the program file, as a build artifact: no release, no installer, no
+# signing, nothing published. Run it from the Actions tab or with
+# `gh workflow run test-build.yml --ref <branch>`.
+name: Test build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows program file
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run tauri build -- --no-bundle --features pure-video,pure-he-aac
+
+      - name: Stage
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "test-build"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item src-tauri/target/release/altered-audio-editor.exe (Join-Path $out "Altered Audio Editor.exe")
+          "Test build of ${{ github.sha }} (${{ github.ref_name }}). Not a release." | Set-Content (Join-Path $out "BUILD.txt")
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: aae-test-build-windows
+          path: ${{ runner.temp }}/test-build
+          retention-days: 7
