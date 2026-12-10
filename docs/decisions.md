@@ -3155,3 +3155,7 @@ Options weighed: FFmpeg (tens of MB, a per-platform build, patent questions for 
 - Files the player cannot open (some MKV, or Linux without H.264 support) fall back to the frame decoder, which is unchanged. Settings > Playback and Recording > Video player picks the frame decoder on purpose.
 - Picture sharpness while playing now defaults to Full size, since both testers disliked the automatic softening. Automatic stays a choice.
 - MP4 track titles are also read from `trak/udta/name`, where ffmpeg writes them; `two-audio.mp4` stays as it was and `titled-audio.mp4` is a new ffmpeg-made test file.
+
+## 2026-12-10: release 0.74.11, and no change for stale pictures
+
+The frame fallback asks for one picture at a time and the newest request wins, so an old picture cannot land after a newer one. A guard that skipped stale paints would starve playback when every request is slow, so none was added. The picture jumping while stopped is left to the system player; if it persists, it gets a log first.
