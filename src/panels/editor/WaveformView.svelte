@@ -1101,7 +1101,11 @@
         move(ev);
         const sel = doc?.view.selection;
         if (sel && editor.current().snapZero) void snapToZero(sel.start, sel.end);
-        else if (sel && !tp?.playing) setView({ playhead: sel.start });
+        // Stopped, the playhead goes to the selection's start. Playing, playback carries on from there, as a click does.
+        else if (sel) {
+          if (tp?.playing) void transport.seek(sel.start);
+          else setView({ playhead: sel.start });
+        }
         return;
       }
       // A click moves the playhead and clears the selection.
