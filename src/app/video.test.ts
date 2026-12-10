@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { askWidth, decodePicture, needsFrame, timecode, videoTime, videoWaiting } from "./video";
+import { askWidth, decodePicture, needsFrame, PictureScale, timecode, videoTime, videoWaiting } from "./video";
 
 function bytes(w: number, h: number, time: number, rgba: number[]): ArrayBuffer {
   const b = new ArrayBuffer(16 + rgba.length);
@@ -89,5 +89,32 @@ describe("videoWaiting", () => {
 
   it("says the video is over when the playhead is past its end", () => {
     expect(videoWaiting(100, 5, 60)).toContain("past the end");
+  });
+});
+
+describe("PictureScale", () => {
+  it("steps the picture size down when pictures arrive slower than a frame", () => {
+    const p = new PictureScale();
+    for (let i = 0; i < 6; i++) p.record(120, 40);
+    expect(p.scale).toBeLessThan(0.7);
+    for (let i = 0; i < 40; i++) p.record(120, 40);
+    expect(p.scale).toBe(PictureScale.MIN_SCALE);
+  });
+
+  it("stays at full size when pictures come with time to spare", () => {
+    const p = new PictureScale();
+    for (let i = 0; i < 50; i++) p.record(12, 40);
+    expect(p.scale).toBe(1);
+  });
+
+  it("grows back slowly once pictures are quick again, and resets to full", () => {
+    const p = new PictureScale();
+    for (let i = 0; i < 10; i++) p.record(150, 40);
+    const low = p.scale;
+    expect(low).toBeLessThan(1);
+    for (let i = 0; i < 20; i++) p.record(8, 40);
+    expect(p.scale).toBeGreaterThan(low);
+    p.reset();
+    expect(p.scale).toBe(1);
   });
 });

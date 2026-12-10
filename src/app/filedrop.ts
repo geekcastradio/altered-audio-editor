@@ -15,6 +15,8 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
+import { splitSourceKey } from "./media-source";
+
 export interface DropTarget {
   readonly element: HTMLElement;
   /**
@@ -23,6 +25,11 @@ export interface DropTarget {
    * in-app drags (a Files panel row, a library item).
    */
   onDrop(paths: string[], at: { x: number; y: number }, external?: boolean): void;
+  /**
+   * True when this panel understands source keys (a file path with a chosen audio stream, see
+   * media-source.ts). Other panels are given plain file paths.
+   */
+  readonly streams?: boolean;
   /** Highlight on or off while files hover over this panel. */
   onHover?(over: boolean): void;
   /**
@@ -40,6 +47,12 @@ export interface DropTarget {
  */
 export function dropOpensAlone(d: { external: boolean; count: number; noClips: boolean; startup: boolean }): boolean {
   return d.external && d.count === 1 && d.noClips && d.startup;
+}
+
+/** The paths a panel is given: source keys stay only for a panel that understands them. */
+function forTarget(target: DropTarget, paths: string[]): string[] {
+  if (target.streams) return paths;
+  return [...new Set(paths.map((p) => splitSourceKey(p).path))];
 }
 
 export type DropEvent =
@@ -98,7 +111,7 @@ export class FileDropRouter {
   /** In-app drags (Drive Manager rows, library items): highlight the panel under the pointer. */
   dragOver(x: number, y: number, from?: HTMLElement, paths: string[] = []): void {
     this.setHovered(this.hit(x, y, from));
-    this.hovered?.onMove?.(paths, { x, y });
+    if (this.hovered) this.hovered.onMove?.(forTarget(this.hovered, paths), { x, y });
   }
 
   /** Ends an in-app drag. Returns true when a panel took the files. No fallback. */
@@ -106,7 +119,7 @@ export class FileDropRouter {
     const target = this.hit(x, y, from);
     this.setHovered(null);
     if (!target || paths.length === 0) return false;
-    target.onDrop(paths, { x, y });
+    target.onDrop(forTarget(target, paths), { x, y });
     return true;
   }
 

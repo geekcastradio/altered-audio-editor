@@ -563,7 +563,9 @@
   $effect(() => {
     if (!lanesEl) return;
     return router.register({
-      element: lanesEl,
+      // The whole track area, headers included: a file dropped on the left edge lands at the start.
+      element: lanesEl.parentElement ?? lanesEl,
+      streams: true,
       onHover: (over) => {
         dropping = over;
         if (!over) {
