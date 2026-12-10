@@ -1624,6 +1624,11 @@ export function videoProbe(path: string): Promise<VideoMeta> {
   return invoke<VideoMeta>("video_probe", { path });
 }
 
+/** Lets the web view's own video player read this one file. Rejects for a type it does not open. */
+export function videoAllowPlayer(path: string): Promise<void> {
+  return invoke<void>("video_allow_player", { path });
+}
+
 /** Shows the Open Video dialog. Resolves to null on cancel. */
 export function videoPick(): Promise<string | null> {
   return invoke<string | null>("video_pick");

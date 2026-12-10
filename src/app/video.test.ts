@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { askWidth, decodePicture, needsFrame, PictureScale, samePath, timecode, videoTime, videoWaiting } from "./video";
+import { askWidth, decodePicture, needsFrame, PictureScale, playerRate, samePath, timecode, videoTime, videoWaiting } from "./video";
 
 function bytes(w: number, h: number, time: number, rgba: number[]): ArrayBuffer {
   const b = new ArrayBuffer(16 + rgba.length);
@@ -139,5 +139,18 @@ describe("samePath", () => {
     expect(samePath("D:\\Videos\\A.mp4", "d:/videos/a.mp4")).toBe(true);
     expect(samePath("D:\\Videos\\A.mp4", "D:\\Videos\\B.mp4")).toBe(false);
     expect(samePath(null, "a")).toBe(false);
+  });
+});
+
+describe("playerRate", () => {
+  it("plays at normal speed when in step", () => {
+    expect(playerRate(0)).toBe(1);
+    expect(playerRate(0.01)).toBe(1);
+  });
+  it("slows down when ahead and speeds up when behind, by at most 5%", () => {
+    expect(playerRate(0.04)).toBeLessThan(1);
+    expect(playerRate(-0.04)).toBeGreaterThan(1);
+    expect(playerRate(2)).toBe(0.95);
+    expect(playerRate(-2)).toBe(1.05);
   });
 });

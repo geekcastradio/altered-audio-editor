@@ -129,6 +129,31 @@ pub async fn video_probe(path: String) -> Result<VideoMeta, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// File types the web view's own video player is let open. Anything else stays with the frame decoder.
+const PLAYER_TYPES: [&str; 6] = ["mp4", "m4v", "mov", "webm", "mkv", "ogv"];
+
+/// Lets the web view's video player read this one file, so the Video panel can play it
+/// with the system's own decoder. Nothing else on disk becomes readable, and the file is
+/// read locally, never over a network.
+#[tauri::command]
+pub fn video_allow_player(path: String, app: AppHandle) -> Result<(), String> {
+    let p = Path::new(&path);
+    let kind = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if !PLAYER_TYPES.contains(&kind.as_str()) {
+        return Err("The video player does not open this type of file.".into());
+    }
+    if !p.is_file() {
+        return Err("The video file was not found.".into());
+    }
+    app.asset_protocol_scope()
+        .allow_file(p)
+        .map_err(|e| e.to_string())
+}
+
 /// Opens a video for frame requests.
 #[tauri::command]
 pub async fn video_open(path: String, app: AppHandle) -> Result<VideoOpened, String> {

@@ -3144,3 +3144,14 @@ Adds Settings > Video > Show the video picture (default on), a stopgap for video
 - New Settings > Playback and Recording > Picture sharpness while playing: Automatic (the shrink-to-keep-up rule from 0.74.9), Full size always, Half size, Quarter size. The picture returns to full size on stop. A tester's screenshot of another editor's video preferences (display scaling, reduced resolution while playing, full resolution on stop, a timecode overlay, a full screen mirror) was taken as a functional description only: a choice of picture sharpness while playing, full sharpness on stop, an on-picture timecode and a second-monitor view. Only the first two are built here. The rest stay on the list.
 - The Video panel's picture now fills the height the panel has, with its shape kept, instead of leaving the lower half empty.
 - The transport bar wraps to a second row when the panel is narrow, so the clock no longer sits on the buttons.
+
+## 2026-12-10: the Video panel plays through the web view's own video player
+
+Dean (#426) and the project lead's work PC both saw stop-and-go video on Windows with every decoder (hardware, software, built-in) and worse with a bigger panel. The cause is the frame decoder's design, not the decoder: the page asks for one picture at a time, a late picture costs a seek back to the last full picture, and each full-size picture (about 8 MB at 1080p) is copied into the page and painted there.
+
+Options weighed: FFmpeg (tens of MB, a per-platform build, patent questions for an H.264 decoder we would ship, and it would not fix the copy and paint), GStreamer (a large runtime), proxy files (fixes seeks only), our own continuous decode thread, or the web view's own `<video>` player. The player was chosen: it adds no dependency, decodes on the graphics card, plays continuously and draws straight to the screen, which is what every other video player does. Its sound is muted; the session plays the sound, and the player is kept in step with the playhead by nudging its speed (up to 5%) and seeking on jumps and while stopped.
+
+- The asset protocol is on, with an empty scope: `video_allow_player` adds only the picked video file, and only for video file types. `http://asset.localhost` is a local address; the privacy check allows that one address and no other.
+- Files the player cannot open (some MKV, or Linux without H.264 support) fall back to the frame decoder, which is unchanged. Settings > Playback and Recording > Video player picks the frame decoder on purpose.
+- Picture sharpness while playing now defaults to Full size, since both testers disliked the automatic softening. Automatic stays a choice.
+- MP4 track titles are also read from `trak/udta/name`, where ffmpeg writes them; `two-audio.mp4` stays as it was and `titled-audio.mp4` is a new ffmpeg-made test file.

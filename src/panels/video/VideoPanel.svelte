@@ -4,15 +4,18 @@
   This file is part of Altered Audio Editor.
 
   Video panel. Shows the session's reference video at the playhead, with a
-  timecode. The picture comes from the decoder built into the system and is
-  drawn on a canvas, so no web video player is involved. It follows the
-  playhead to the nearest picture, not frame for frame while playing.
+  timecode. By default the web view's own video player shows the picture: it
+  decodes on the graphics card and plays smoothly, kept in step with the
+  playhead, and its sound is muted (the session plays the sound). Files that
+  player cannot open, or the Frame decoder setting, use the app's frame
+  decoder instead, which draws one picture at a time on a canvas.
 -->
 <script lang="ts">
   import type { CommandRunner } from "../../stores/media-pool";
   import type { SessionDoc, SessionStore, VideoRefDoc } from "../../stores/session";
   import type { TransportState, TransportStore } from "../../stores/transport";
-  import { videoClose, videoFrame, videoOpen, videoPick, videoSetBuiltIn, videoSetHardware, videoStats, videoSupport } from "../../app/core";
+  import { convertFileSrc } from "@tauri-apps/api/core";
+  import { videoAllowPlayer, videoClose, videoFrame, videoOpen, videoPick, videoProbe, videoSetBuiltIn, videoSetHardware, videoStats, videoSupport } from "../../app/core";
   import { settings } from "../../stores/settings";
   import { recordDraw, recordPicture, recordPictureSize } from "../../app/perf-log";
   import {
@@ -22,6 +25,7 @@
     describeVideo,
     errorText,
     needsFrame,
+    playerRate,
     samePath,
     timecode,
     videoTime,
@@ -119,6 +123,93 @@
       : (((tp?.playing ? tp.position : (doc?.view.playhead ?? 0)) as number) / rate),
   );
   const offset = $derived(followWave ? 0 : (video?.offset ?? 0));
+  const playing = $derived(followWave ? !!wtp?.playing : !!tp?.playing);
+
+  // The system video player. `playerOk` is null while it tries the file, true when it plays it,
+  // false when it cannot (the frame decoder takes over).
+  let useFrames = $state(settings.current.videoPlayer === "frames");
+  $effect(() => settings.subscribe((s) => (useFrames = s.videoPlayer === "frames")));
+  let player = $state<HTMLVideoElement | null>(null);
+  let playerSrc = $state<string | null>(null);
+  let playerOk = $state<boolean | null>(null);
+  let playerDur = $state(0);
+  let playerMeta = $state<VideoMeta | null>(null);
+  let playerKey = "";
+  $effect(() => {
+    const path = showPicture ? (video?.path ?? null) : null;
+    const key = `${path ?? ""}|${useFrames}`;
+    if (key === playerKey) return;
+    playerKey = key;
+    playerSrc = null;
+    playerDur = 0;
+    playerMeta = null;
+    if (!path || useFrames) {
+      playerOk = false;
+      return;
+    }
+    playerOk = null;
+    void videoAllowPlayer(path)
+      .then(() => {
+        if (playerKey === key) playerSrc = convertFileSrc(path);
+      })
+      .catch(() => {
+        if (playerKey === key) playerOk = false;
+      });
+    // The frame rate and size for the timecode and details line. Not needed to play.
+    void videoProbe(path)
+      .then((m) => {
+        if (playerKey === key) playerMeta = m;
+      })
+      .catch(() => undefined);
+  });
+  function playerLoaded() {
+    if (!player) return;
+    playerDur = Number.isFinite(player.duration) ? player.duration : 0;
+    playerOk = player.videoWidth > 0;
+  }
+  function playerFailed() {
+    playerOk = false;
+  }
+  const playerTarget = $derived(playerOk && video && playerDur > 0 ? videoTime(seconds, offset, playerDur) : null);
+
+  // Keep the player in step with the playhead: it plays on its own while the session plays,
+  // with its speed nudged so it neither runs ahead nor falls behind, and it seeks when the
+  // playhead jumps or while stopped.
+  $effect(() => {
+    const el = player;
+    if (!el || playerOk !== true) return;
+    const t = playerTarget;
+    if (t === null) {
+      if (!el.paused) el.pause();
+      return;
+    }
+    const frame = 1 / (playerMeta?.fps || 30);
+    if (playing) {
+      const ahead = el.currentTime - t;
+      if (el.paused || Math.abs(ahead) > 0.5) {
+        el.currentTime = t;
+        el.playbackRate = 1;
+      } else {
+        el.playbackRate = playerRate(ahead);
+      }
+      if (el.paused) void el.play().catch(() => undefined);
+    } else {
+      if (!el.paused) el.pause();
+      el.playbackRate = 1;
+      if (Math.abs(el.currentTime - t) > frame / 2) el.currentTime = t;
+    }
+  });
+  // How smoothly the player is going, for the details line.
+  let dropped = $state<{ total: number; dropped: number } | null>(null);
+  $effect(() => {
+    const el = player;
+    if (!el || playerOk !== true) return;
+    const timer = setInterval(() => {
+      const q = el.getVideoPlaybackQuality?.();
+      if (q) dropped = { total: q.totalVideoFrames, dropped: q.droppedVideoFrames };
+    }, 1000);
+    return () => clearInterval(timer);
+  });
 
   // The open reader for the current file.
   let open = $state<{ id: number; path: string; meta: VideoMeta } | null>(null);
@@ -126,7 +217,7 @@
   let opening = 0;
 
   $effect(() => {
-    const path = showPicture ? (video?.path ?? null) : null;
+    const path = showPicture && playerOk === false ? (video?.path ?? null) : null;
     if (unsupported) return;
     if (open && open.path === path) return;
     const old = open;
@@ -334,13 +425,24 @@
     }
   }
 
-  const fps = $derived(open?.meta.fps ?? 25);
-  const shown = $derived(target ?? 0);
-  const waiting = $derived(open && video ? videoWaiting(seconds, offset, open.meta.duration) : null);
+  const usingPlayer = $derived(playerOk !== false);
+  const fps = $derived((usingPlayer ? playerMeta?.fps : open?.meta.fps) ?? 25);
+  const nowTarget = $derived(usingPlayer ? playerTarget : target);
+  const shown = $derived(nowTarget ?? 0);
+  const duration = $derived(usingPlayer ? playerDur : (open?.meta.duration ?? 0));
+  const waiting = $derived(video && duration > 0 ? videoWaiting(seconds, offset, duration) : null);
+  const playerDetails = $derived.by(() => {
+    if (playerOk !== true || !player) return null;
+    const parts = [`${player.videoWidth}x${player.videoHeight}`];
+    if (playerMeta?.fps) parts.push(`${Math.round(playerMeta.fps * 100) / 100} fps`);
+    if (dropped && dropped.total > 0) parts.push(`${dropped.dropped} of ${dropped.total} frames dropped`);
+    parts.push("system video player");
+    return parts.join(" | ");
+  });
 </script>
 
 <div class="video">
-  {#if unsupported}
+  {#if unsupported && playerOk === false && video && showPicture}
     <p class="note">{unsupported}</p>
   {:else if !showPicture && video}
     <p class="note">The video picture is off in Edit &gt; Settings &gt; Playback and Recording. The video's sound plays as usual.</p>
@@ -349,8 +451,24 @@
     <button type="button" onclick={choose} disabled={!doc}>Open Video...</button>
   {:else}
     <div class="stage" bind:this={wrap}>
-      <canvas bind:this={canvas} aria-label="Video picture"></canvas>
-      <span class="tc" aria-label="Video timecode">{target === null ? "--:--:--:--" : timecode(shown, fps)}</span>
+      {#if usingPlayer && playerSrc}
+        <!-- svelte-ignore a11y_media_has_caption -->
+        <video
+          bind:this={player}
+          src={playerSrc}
+          muted
+          playsinline
+          preload="auto"
+          disablepictureinpicture
+          aria-label="Video picture"
+          class:hidden={playerOk === true && playerTarget === null}
+          onloadedmetadata={playerLoaded}
+          onerror={playerFailed}
+        ></video>
+      {:else}
+        <canvas bind:this={canvas} aria-label="Video picture"></canvas>
+      {/if}
+      <span class="tc" aria-label="Video timecode">{nowTarget === null ? "--:--:--:--" : timecode(shown, fps)}</span>
     </div>
     {#if problem}<p class="note err">{problem}</p>{:else if waiting}<p class="note">{waiting}</p>{/if}
     <div class="row">
@@ -367,11 +485,14 @@
       <button type="button" onclick={remove}>Remove</button>
     </div>
     <p class="path" title={video.path}>{video.path}</p>
-    {#if open}<p class="path" aria-label="Video details">{describeVideo(open.meta, stats)}</p>{/if}
+    {#if playerDetails}<p class="path" aria-label="Video details">{playerDetails}</p>
+    {:else if open}<p class="path" aria-label="Video details">{describeVideo(open.meta, stats)}</p>{/if}
+    {#if !usingPlayer}
     <label class="hw" title="Asks the system for a hardware decoder. If that fails the video opens with software decoding instead.">
       <input type="checkbox" checked={hardware} onchange={(e) => void setHardware(e.currentTarget.checked)} />
       Try hardware decoding for smoother playback
     </label>
+    {/if}
   {/if}
 </div>
 
@@ -393,12 +514,16 @@
     background: #000;
     line-height: 0;
   }
-  canvas {
+  canvas,
+  video {
     width: 100%;
     height: 100%;
     display: block;
     object-fit: contain;
     background: #000;
+  }
+  video.hidden {
+    visibility: hidden;
   }
   .tc {
     position: absolute;

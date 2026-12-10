@@ -137,6 +137,15 @@ mod tests {
     }
 
     #[test]
+    fn reads_mp4_track_titles_written_by_ffmpeg() {
+        let streams = audio_streams(&fixture("titled-audio.mp4")).unwrap();
+        assert_eq!(streams.len(), 2, "{streams:?}");
+        assert_eq!(streams[0].name.as_deref(), Some("Host mic"));
+        assert_eq!(streams[0].language.as_deref(), Some("eng"));
+        assert_eq!(streams[1].name.as_deref(), Some("Guest"));
+    }
+
+    #[test]
     fn reads_matroska_track_titles() {
         let streams = audio_streams(&fixture("two-audio.mkv")).unwrap();
         assert_eq!(streams.len(), 2, "{streams:?}");

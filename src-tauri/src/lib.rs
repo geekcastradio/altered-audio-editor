@@ -366,6 +366,7 @@ pub fn run() {
             commands::video::video_pick,
             commands::video::video_probe,
             commands::video::video_open,
+            commands::video::video_allow_player,
             commands::video::video_frame,
             commands::video::video_close,
             commands::video::video_stats,
