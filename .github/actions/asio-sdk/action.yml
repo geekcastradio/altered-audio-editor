@@ -27,3 +27,7 @@ runs:
         }
         Write-Host "ASIO SDK folder: $root"
         "CPAL_ASIO_DIR=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        # Newer SDK headers include files by a path from the SDK root (host/pc/asiolist.h),
+        # and cpal only passes host and common, so the root goes on the include path too.
+        "CFLAGS=-I`"$root`"" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "CXXFLAGS=-I`"$root`"" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
