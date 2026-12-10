@@ -179,7 +179,7 @@
     // Pressing a selected row keeps the selection so the whole group can be dragged.
     if (e.button === 0 && snap.selected.has(item.id) && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       list?.focus();
-      beginPathDrag(e, drop, () => pool.selectedItems().map((it) => it.path), undefined, root ?? undefined);
+      beginPathDrag(e, drop, () => pool.selectedItems().map((it) => mediaKey(it)), undefined, root ?? undefined);
       return;
     }
     const next = clickSelection(snap.selected, anchor, item.id, visibleIds, {
@@ -193,7 +193,7 @@
       beginPathDrag(
         e,
         drop,
-        () => pool.selectedItems().map((it) => it.path),
+        () => pool.selectedItems().map((it) => mediaKey(it)),
         undefined,
         root ?? undefined,
       );

@@ -112,6 +112,45 @@ export function askWidth(panelWidth: number, ratio: number, videoWidth: number):
   return Math.min(Math.max(want, 160), Math.max(160, videoWidth), MAX_ASK);
 }
 
+/**
+ * How big a picture to ask for while the video plays. A bigger panel means bigger pictures to carry
+ * across and paint, and a machine that cannot keep up at full size falls behind and stutters. This
+ * watches how long each picture takes from asking to drawn and steps the size down when the
+ * pictures arrive slower than the video's frame time, and back up when they come with room to spare.
+ * The picture is asked for at full size again when playback stops.
+ */
+export class PictureScale {
+  /** Share of the panel's width to ask for, from MIN_SCALE to 1. */
+  scale = 1;
+  private ema = 0;
+  private calm = 0;
+  static readonly MIN_SCALE = 0.25;
+
+  /** Notes that a picture took `ms` to get and draw, where one frame of the video lasts `budget` ms. */
+  record(ms: number, budget: number): void {
+    this.ema = this.ema === 0 ? ms : this.ema * 0.7 + ms * 0.3;
+    if (this.ema > budget * 0.9) {
+      this.scale = Math.max(PictureScale.MIN_SCALE, this.scale * 0.8);
+      this.ema = 0;
+      this.calm = 0;
+    } else if (this.ema < budget * 0.35 && this.scale < 1) {
+      this.calm++;
+      if (this.calm >= 15) {
+        this.scale = Math.min(1, this.scale * 1.2);
+        this.calm = 0;
+      }
+    } else {
+      this.calm = 0;
+    }
+  }
+
+  reset(): void {
+    this.scale = 1;
+    this.ema = 0;
+    this.calm = 0;
+  }
+}
+
 /** The bytes of whatever form the bridge handed back (a buffer, a typed array or a plain array), or null. */
 function toBuffer(input: unknown): ArrayBuffer | null {
   if (input instanceof ArrayBuffer || Object.prototype.toString.call(input) === "[object ArrayBuffer]") return input as ArrayBuffer;

@@ -12,7 +12,7 @@
  */
 
 import type { AudioInfo, AudioStreamInfo } from "../app/core";
-import { mayHaveManyStreams, sourceKey, streamLabel } from "../app/media-source";
+import { mayHaveManyStreams, sourceKey, splitSourceKey, streamLabel } from "../app/media-source";
 import type { Command } from "../commands";
 
 export type MediaStatus = "probing" | "ready" | "error";
@@ -162,10 +162,22 @@ export class MediaPool {
 
   private async importNow(paths: readonly string[], runner: CommandRunner): Promise<ImportResult> {
     if (paths.length === 0) return { added: 0, duplicates: 0, ids: [] };
-    let expanded = await this.deps.expand([...paths]);
+    // A source key (a file with a chosen audio stream) names a stream item that is already in the pool.
+    // Folders are expanded for the plain paths only, keeping the order.
+    let expanded: string[] = [];
+    let run: string[] = [];
+    for (const p of paths) {
+      if (splitSourceKey(p).stream !== undefined) {
+        if (run.length) expanded.push(...(await this.deps.expand(run)));
+        run = [];
+        expanded.push(p);
+      } else run.push(p);
+    }
+    if (run.length) expanded.push(...(await this.deps.expand(run)));
     const present = new Map(this.order.map((id) => [pathKey(this.known.get(id)!.path, this.ignoreCase, this.known.get(id)!.stream), id]));
+    const isKey = (p: string) => splitSourceKey(p).stream !== undefined;
     if (this.placer) {
-      const fresh = [...new Set(expanded.filter((p) => !present.has(pathKey(p, this.ignoreCase))))];
+      const fresh = [...new Set(expanded.filter((p) => !isKey(p) && !present.has(pathKey(p, this.ignoreCase))))];
       if (fresh.length) {
         const placed = await this.placer(fresh);
         const to = new Map(fresh.map((p, i) => [p, placed[i] ?? p]));
@@ -175,9 +187,12 @@ export class MediaPool {
     const fresh: MediaItem[] = [];
     const all: string[] = [];
     let duplicates = 0;
-    for (const path of expanded) {
-      const key = pathKey(path, this.ignoreCase);
+    for (const raw of expanded) {
+      const { path, stream } = splitSourceKey(raw);
+      const key = pathKey(path, this.ignoreCase, stream);
       const existing = present.get(key);
+      // A stream that is not in the pool cannot be added from here: it is listed from its file first.
+      if (!existing && stream !== undefined) continue;
       if (existing) {
         duplicates++;
         if (!all.includes(existing)) all.push(existing);

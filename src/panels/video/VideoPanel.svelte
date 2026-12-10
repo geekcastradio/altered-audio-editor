@@ -17,6 +17,7 @@
   import { recordPicture } from "../../app/perf-log";
   import {
     askWidth,
+    PictureScale,
     decodePicture,
     describeVideo,
     errorText,
@@ -190,10 +191,27 @@
     wanted = {
       time: next,
       id: open.id,
-      width: askWidth(width, window.devicePixelRatio || 1, open.meta.width),
+      width: askWidth(width * pictureScale.scale, window.devicePixelRatio || 1, open.meta.width),
     };
+    if (sharpTimer) clearTimeout(sharpTimer);
     void pump();
   });
+
+  // While playing, the picture size follows what the machine can keep up with (see PictureScale).
+  const pictureScale = new PictureScale();
+  let sharpTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the pictures stop coming, the one on screen is asked for again at full size. */
+  function sharpenSoon() {
+    if (sharpTimer) clearTimeout(sharpTimer);
+    if (pictureScale.scale >= 1) return;
+    sharpTimer = setTimeout(() => {
+      sharpTimer = null;
+      pictureScale.reset();
+      if (!open || last === null) return;
+      wanted = { time: last, id: open.id, width: askWidth(width, window.devicePixelRatio || 1, open.meta.width) };
+      void pump();
+    }, 400);
+  }
 
   async function pump() {
     if (busy) return;
@@ -221,7 +239,10 @@
             canvas.height = pic.height;
           }
           canvas.getContext("2d")?.putImageData(new ImageData(pic.rgba, pic.width, pic.height), 0, 0);
-          recordPicture(performance.now() - t0, open.meta.fps > 0 ? 1000 / open.meta.fps : 40);
+          const took = performance.now() - t0;
+          const budget = open.meta.fps > 0 ? 1000 / open.meta.fps : 40;
+          recordPicture(took, budget);
+          pictureScale.record(took, budget);
           last = w.time;
           problem = null;
         } catch (e) {
@@ -232,6 +253,7 @@
       }
     } finally {
       busy = false;
+      sharpenSoon();
     }
   }
 

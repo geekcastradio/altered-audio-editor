@@ -250,4 +250,17 @@ describe("files with several audio streams", () => {
     expect(pool.current.items.filter((it) => it.stream === 1)).toHaveLength(1);
     void stack;
   });
+
+  it("takes a dropped source key as the stream item it names, in order with plain files", async () => {
+    const { pool, stack } = withStreams({ "/v/film.mkv": [stream(1, 1, "English"), stream(2, 2, "Deutsch")] });
+    await pool.importPaths(["/v/film.mkv"], stack);
+    await settle(pool);
+    const item2 = pool.current.items.find((it) => it.stream === 2)!;
+    const r = await pool.importPaths(["/v/film.mkv\u00012"], stack);
+    expect(r.ids).toEqual([item2.id]);
+    expect(r.added).toBe(0);
+    // A stream that is not listed is not made up.
+    const none = await pool.importPaths(["/v/film.mkv\u00019"], stack);
+    expect(none.ids).toEqual([]);
+  });
 });
