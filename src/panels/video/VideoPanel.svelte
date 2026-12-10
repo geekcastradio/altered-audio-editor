@@ -14,7 +14,7 @@
   import type { TransportState, TransportStore } from "../../stores/transport";
   import { videoClose, videoFrame, videoOpen, videoPick, videoSetBuiltIn, videoSetHardware, videoStats, videoSupport } from "../../app/core";
   import { settings } from "../../stores/settings";
-  import { recordPicture } from "../../app/perf-log";
+  import { recordDraw, recordPicture, recordPictureSize } from "../../app/perf-log";
   import {
     askWidth,
     PictureScale,
@@ -231,7 +231,10 @@
         }
         try {
           const t0 = performance.now();
-          const pic = decodePicture(await videoFrame(w.id, w.time, w.width));
+          const raw = await videoFrame(w.id, w.time, w.width);
+          const tGot = performance.now();
+          recordDraw("video picture get (decode and transfer)", tGot - t0);
+          const pic = decodePicture(raw);
           if (!pic) {
             problem = "The decoder sent a picture the panel could not read.";
             last = w.time;
@@ -242,7 +245,10 @@
             canvas.width = pic.width;
             canvas.height = pic.height;
           }
+          const tPaint = performance.now();
           canvas.getContext("2d")?.putImageData(new ImageData(pic.rgba, pic.width, pic.height), 0, 0);
+          recordDraw("video paint", performance.now() - tPaint);
+          recordPictureSize(pic.width, pic.height);
           const took = performance.now() - t0;
           const budget = open.meta.fps > 0 ? 1000 / open.meta.fps : 40;
           recordPicture(took, budget);

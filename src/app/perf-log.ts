@@ -133,6 +133,16 @@ export function recordPicture(ms: number, budgetMs: number): void {
   if (ms > budgetMs * 2) note("video", `A video picture took ${Math.round(ms)} ms (one frame is ${Math.round(budgetMs)} ms).`);
 }
 
+let pictureSize = "";
+let pictureLargest = 0;
+/** The size of the pictures the panel is getting, so a report says how big they were. */
+export function recordPictureSize(width: number, height: number): void {
+  if (activeSince === null) return;
+  const mb = (width * height * 4) / 1e6;
+  pictureLargest = Math.max(pictureLargest, mb);
+  pictureSize = `${width} x ${height} (${mb.toFixed(1)} MB each, largest ${pictureLargest.toFixed(1)} MB)`;
+}
+
 /** One redraw of a picture (a waveform, a spectrogram). */
 export function recordDraw(name: string, ms: number): void {
   if (activeSince === null) return;
@@ -163,6 +173,7 @@ export function perfLines(): string[] {
   if (pictures) {
     out.push(`Video pictures: ${pictures}, average ${(pictureTotal / pictures).toFixed(0)} ms, worst ${Math.round(pictureWorst)} ms, over one frame: ${pictureSlow}.`);
   }
+  if (pictureSize) out.push(`Video picture size, last: ${pictureSize}.`);
   for (const [name, s] of draws) {
     out.push(`Drawing the ${name}: ${s.count} times, average ${(s.total / s.count).toFixed(1)} ms, worst ${Math.round(s.worst)} ms, over 16 ms: ${s.slow}.`);
   }
@@ -174,7 +185,8 @@ export function resetPerf(): void {
   events.length = 0;
   draws = new Map();
   frames = stalls = longTasks = pictures = pictureSlow = 0;
-  worstStall = worstLongTask = pictureTotal = pictureWorst = seconds = 0;
+  worstStall = worstLongTask = pictureTotal = pictureWorst = seconds = pictureLargest = 0;
+  pictureSize = "";
   lastNote.clear();
   if (activeSince !== null) activeSince = clock();
 }
