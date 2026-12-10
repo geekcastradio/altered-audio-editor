@@ -3159,3 +3159,7 @@ Options weighed: FFmpeg (tens of MB, a per-platform build, patent questions for 
 ## 2026-12-10: release 0.74.11, and no change for stale pictures
 
 The frame fallback asks for one picture at a time and the newest request wins, so an old picture cannot land after a newer one. A guard that skipped stale paints would starve playback when every request is slow, so none was added. The picture jumping while stopped is left to the system player; if it persists, it gets a log first.
+
+## 2026-12-10: release 0.74.12
+
+A video's sound is decided by the audio reader when the system's video reader says there is none, because Media Foundation's answer was wrong for a screen recording that plays sound. The ASIO build gets the SDK root on the compiler include path (CFLAGS and CXXFLAGS), since newer SDK headers include files from the root.
