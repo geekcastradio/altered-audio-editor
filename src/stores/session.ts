@@ -742,6 +742,7 @@ export class SessionStore {
       this.filePath === null &&
       doc.id === this.launch.id &&
       doc.tracks.map((t) => t.id).join() === this.launch.tracks &&
+      !doc.video &&
       isBlank(doc)
     );
   }
