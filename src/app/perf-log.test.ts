@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { perfEvents, perfLines, recordDraw, recordPicture, resetPerf, setPerfActive, setPerfClock } from "./perf-log";
+import { perfEvents, perfLines, recordDraw, recordPicture, recordPictureSize, resetPerf, setPerfActive, setPerfClock } from "./perf-log";
 
 let now = 0;
 
@@ -54,6 +54,16 @@ describe("perf log", () => {
     expect(text).toContain("Drawing the waveform: 2 times, average 15.0 ms, worst 25 ms, over 16 ms: 1.");
     expect(text).toContain("Drawing the spectrogram: 1 times");
     setPerfActive(false);
+  });
+
+  it("says how big the video pictures were", () => {
+    setPerfActive(true);
+    now += 2000;
+    recordPictureSize(1920, 1080);
+    recordPictureSize(960, 540);
+    const line = perfLines().find((l) => l.startsWith("Video picture size"));
+    expect(line).toContain("960 x 540");
+    expect(line).toContain("largest 8.3 MB");
   });
 
   it("starts over on reset", () => {
