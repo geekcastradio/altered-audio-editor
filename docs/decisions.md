@@ -3163,3 +3163,6 @@ The frame fallback asks for one picture at a time and the newest request wins, s
 ## 2026-12-10: the Spectrum draws a whole long file
 
 The Spectrum no longer refuses a view longer than 20 minutes. The view is cut into pieces of 20 minutes or less, each drawn into its own share of the columns and joined, so zooming all the way out shows the whole file and only one piece is held in memory at a time. The frame length is chosen once from the whole view, so the pieces match. Pitch view and spectral edits keep their 20 minute limit.
+## 2026-12-10: release 0.74.12
+
+A video's sound is decided by the audio reader when the system's video reader says there is none, because Media Foundation's answer was wrong for a screen recording that plays sound. The ASIO build gets the SDK root on the compiler include path (CFLAGS and CXXFLAGS), since newer SDK headers include files from the root.
