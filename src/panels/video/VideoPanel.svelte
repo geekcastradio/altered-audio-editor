@@ -89,6 +89,10 @@
     }),
   );
 
+  // Settings > Playback and Recording can turn the picture off: nothing is decoded, the sound plays as usual.
+  let showPicture = $state(settings.current.videoPicture);
+  $effect(() => settings.subscribe((s) => (showPicture = s.videoPicture)));
+
   const video = $derived<VideoRefDoc | null>(doc?.video ?? null);
   const rate = $derived(doc?.sample_rate ?? 48000);
   const seconds = $derived(((tp?.playing ? tp.position : (doc?.view.playhead ?? 0)) as number) / rate);
@@ -99,7 +103,7 @@
   let opening = 0;
 
   $effect(() => {
-    const path = video?.path ?? null;
+    const path = showPicture ? (video?.path ?? null) : null;
     if (unsupported) return;
     if (open && open.path === path) return;
     const old = open;
@@ -305,6 +309,8 @@
 <div class="video">
   {#if unsupported}
     <p class="note">{unsupported}</p>
+  {:else if !showPicture && video}
+    <p class="note">The video picture is off in Edit &gt; Settings &gt; Playback and Recording. The video's sound plays as usual.</p>
   {:else if !video}
     <p class="note">No video yet. Pick one to line your edit up against the picture.</p>
     <button type="button" onclick={choose} disabled={!doc}>Open Video...</button>
