@@ -3159,3 +3159,7 @@ Options weighed: FFmpeg (tens of MB, a per-platform build, patent questions for 
 ## 2026-12-10: release 0.74.11, and no change for stale pictures
 
 The frame fallback asks for one picture at a time and the newest request wins, so an old picture cannot land after a newer one. A guard that skipped stale paints would starve playback when every request is slow, so none was added. The picture jumping while stopped is left to the system player; if it persists, it gets a log first.
+
+## 2026-12-10: the Spectrum draws a whole long file
+
+The Spectrum no longer refuses a view longer than 20 minutes. The view is cut into pieces of 20 minutes or less, each drawn into its own share of the columns and joined, so zooming all the way out shows the whole file and only one piece is held in memory at a time. The frame length is chosen once from the whole view, so the pieces match. Pitch view and spectral edits keep their 20 minute limit.
