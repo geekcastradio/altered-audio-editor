@@ -89,8 +89,11 @@ pub fn audio_streams(path: &Path) -> Result<Vec<AudioStream>, ProbeError> {
         )
         .map_err(|_| ProbeError::UnknownFormat)?;
 
-    // The decoder does not pass on the language or title of MP4 family tracks.
-    let names = super::mp4_names::read_track_names(path);
+    // The decoder does not pass on the language or title of MP4 family or Matroska tracks.
+    let mut names = super::mp4_names::read_track_names(path);
+    if names.is_empty() {
+        names = super::mkv_names::read_track_names(path);
+    }
     let mut out = Vec::new();
     for track in format.tracks() {
         let Some(params) = track.codec_params.as_ref().and_then(|p| p.audio()) else {
@@ -131,6 +134,15 @@ mod tests {
             .join("tests")
             .join("fixtures")
             .join(name)
+    }
+
+    #[test]
+    fn reads_matroska_track_titles() {
+        let streams = audio_streams(&fixture("two-audio.mkv")).unwrap();
+        assert_eq!(streams.len(), 2, "{streams:?}");
+        assert_eq!(streams[0].name.as_deref(), Some("Host mic"));
+        assert_eq!(streams[0].language.as_deref(), Some("eng"));
+        assert_eq!(streams[1].name.as_deref(), Some("Guest"));
     }
 
     #[test]
