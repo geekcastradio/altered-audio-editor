@@ -22,6 +22,7 @@
     describeVideo,
     errorText,
     needsFrame,
+    samePath,
     timecode,
     videoTime,
     videoWaiting,
@@ -33,10 +34,24 @@
     session: SessionStore;
     transport: TransportStore;
     runner: CommandRunner;
+    /** The Waveform editor's edit list, transport, open file and mode, so the picture follows it too. */
+    wave?: SessionStore;
+    waveTransport?: TransportStore;
+    waveFile?: { subscribe: (run: (f: { path: string } | null) => void) => () => void };
+    editorMode?: { subscribe: (run: (e: { mode: string }) => void) => () => void };
     onError?: (error: unknown) => void;
   }
 
-  const { session, transport, runner, onError = console.error }: Props = $props();
+  const { session, transport, runner, wave, waveTransport, waveFile, editorMode, onError = console.error }: Props = $props();
+
+  let wdoc = $state<SessionDoc | null>(null);
+  $effect(() => wave?.subscribe((d) => (wdoc = d)));
+  let wtp = $state<TransportState | null>(null);
+  $effect(() => waveTransport?.subscribe((t) => (wtp = t)));
+  let wpath = $state<string | null>(null);
+  $effect(() => waveFile?.subscribe((f) => (wpath = f?.path ?? null)));
+  let inWaveform = $state(false);
+  $effect(() => editorMode?.subscribe((e) => (inWaveform = e.mode === "waveform")));
 
   let doc = $state<SessionDoc | null>(null);
   $effect(() =>
@@ -96,7 +111,14 @@
 
   const video = $derived<VideoRefDoc | null>(doc?.video ?? null);
   const rate = $derived(doc?.sample_rate ?? 48000);
-  const seconds = $derived(((tp?.playing ? tp.position : (doc?.view.playhead ?? 0)) as number) / rate);
+  // In the Waveform editor, the picture follows that file's playhead when the file is the video itself.
+  const followWave = $derived(inWaveform && !!video && !!wdoc && samePath(wpath, video.path));
+  const seconds = $derived(
+    followWave && wdoc
+      ? ((wtp?.playing ? wtp.position : wdoc.view.playhead) as number) / (wdoc.sample_rate || 48000)
+      : (((tp?.playing ? tp.position : (doc?.view.playhead ?? 0)) as number) / rate),
+  );
+  const offset = $derived(followWave ? 0 : (video?.offset ?? 0));
 
   // The open reader for the current file.
   let open = $state<{ id: number; path: string; meta: VideoMeta } | null>(null);
@@ -175,7 +197,7 @@
   let wrap = $state<HTMLDivElement | null>(null);
   let width = $state(320);
 
-  const target = $derived(open && video ? videoTime(seconds, video.offset, open.meta.duration) : null);
+  const target = $derived(open && video ? videoTime(seconds, offset, open.meta.duration) : null);
   let last: number | null = null;
   let busy = false;
   let wanted: { time: number | null; id: number; width: number } | null = null;
@@ -314,7 +336,7 @@
 
   const fps = $derived(open?.meta.fps ?? 25);
   const shown = $derived(target ?? 0);
-  const waiting = $derived(open && video ? videoWaiting(seconds, video.offset, open.meta.duration) : null);
+  const waiting = $derived(open && video ? videoWaiting(seconds, offset, open.meta.duration) : null);
 </script>
 
 <div class="video">
