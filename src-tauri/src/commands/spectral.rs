@@ -261,7 +261,7 @@ pub async fn wave_spectrogram(
     let session = snapshot(&wave)?;
     let rate = session.sample_rate;
     if end.saturating_sub(start) > MAX_VIEW_SECONDS * u64::from(rate) {
-        return Err("Zoom in to see the spectrum.".into());
+        return Err(format!("The spectrum shows up to {} minutes at a time. Zoom in until the view is shorter than that.", MAX_VIEW_SECONDS / 60));
     }
     let columns = columns.clamp(1, 4096) as usize;
     let rows = rows.clamp(1, 1024) as usize;
@@ -626,7 +626,10 @@ pub async fn wave_pitch(
     let session = snapshot(&wave)?;
     let rate = session.sample_rate;
     if end.saturating_sub(start) > MAX_VIEW_SECONDS * u64::from(rate) {
-        return Err("Zoom in to see the pitch.".into());
+        return Err(format!(
+            "Pitch shows up to {} minutes at a time. Zoom in until the view is shorter than that.",
+            MAX_VIEW_SECONDS / 60
+        ));
     }
     let columns = columns.clamp(1, 2048) as usize;
     spawn_blocking(move || {
