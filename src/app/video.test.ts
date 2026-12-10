@@ -101,6 +101,21 @@ describe("PictureScale", () => {
     expect(p.scale).toBe(PictureScale.MIN_SCALE);
   });
 
+  it("keeps a size chosen in Settings, whatever the timing", () => {
+    const p = new PictureScale();
+    p.setMode("full");
+    for (let i = 0; i < 20; i++) p.record(300, 40);
+    expect(p.scale).toBe(1);
+    p.setMode("half");
+    p.record(5, 40);
+    expect(p.scale).toBe(0.5);
+    p.reset();
+    expect(p.scale).toBe(1);
+    p.setMode("auto");
+    for (let i = 0; i < 40; i++) p.record(300, 40);
+    expect(p.scale).toBe(PictureScale.MIN_SCALE);
+  });
+
   it("stays at full size when pictures come with time to spare", () => {
     const p = new PictureScale();
     for (let i = 0; i < 50; i++) p.record(12, 40);
