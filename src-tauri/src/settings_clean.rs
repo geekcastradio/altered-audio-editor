@@ -21,7 +21,7 @@ pub fn default_settings() -> Value {
             "wave": "", "playhead": "", "accent": "", "laneSelected": "", "editorBg": "", "selectionBg": "", "selectionWave": "", "spectrumLow": "",
             "spectrumHigh": "", "spectrumScheme": "", "phaseLow": "", "phaseHigh": ""
         },
-        "theme": "dark", "textSize": 100, "videoBuiltIn": false, "nativeWaveform": false, "output": null, "outputPair": [0, 1],
+        "theme": "dark", "textSize": 100, "videoBuiltIn": false, "videoPicture": true, "nativeWaveform": false, "output": null, "outputPair": [0, 1],
         "speakerOutputs": {}, "waveInput": null, "waveMonitor": false, "driver": "system",
         "bufferFrames": 0, "meterSpeed": "fast", "meterRangeDb": 60, "customLufs": -18, "customPeak": -1,
         "autosave": true, "autosaveMinutes": 2, "openChainOnAdd": true,
@@ -287,6 +287,7 @@ pub fn sanitize_settings(raw: &Value) -> Value {
             _ => 100,
         },
         "videoBuiltIn": g("videoBuiltIn").and_then(Value::as_bool) == Some(true),
+        "videoPicture": g("videoPicture").and_then(Value::as_bool) != Some(false),
         "nativeWaveform": g("nativeWaveform").and_then(Value::as_bool) == Some(true),
         "colors": {
             "wave": color(c.get("wave")),
