@@ -23,6 +23,15 @@ export interface VideoStats {
   max_ms: number;
   /** True when a hardware decoder was asked for and the system accepted it. */
   hardware: boolean;
+  /** Pictures reached by a seek, and the mean time of one. */
+  seeks?: number;
+  seek_ms?: number;
+  /** Pictures reached by reading on, the mean frames read for one, and the mean time of one. */
+  reads?: number;
+  read_frames?: number;
+  read_ms?: number;
+  /** Mean time to turn and shrink one picture. */
+  scale_ms?: number;
 }
 
 /** One line for the Video panel: what the file is and how decoding is going. */
@@ -32,6 +41,15 @@ export function describeVideo(meta: VideoMeta, stats: VideoStats | null): string
   if (stats && stats.frames > 0) {
     parts.push(`${Math.round(stats.average_ms)} ms per picture (slowest ${Math.round(stats.max_ms)})`);
     parts.push(`${stats.slow} of ${stats.frames} slower than one frame`);
+  }
+  if (stats && ((stats.seeks ?? 0) > 0 || (stats.reads ?? 0) > 0)) {
+    const how: string[] = [];
+    if (stats.seeks) how.push(`${stats.seeks} seeks (${Math.round(stats.seek_ms ?? 0)} ms each)`);
+    if (stats.reads) {
+      how.push(`${stats.reads} reads on (${(stats.read_frames ?? 0).toFixed(1)} frames, ${Math.round(stats.read_ms ?? 0)} ms each)`);
+    }
+    how.push(`scaling ${Math.round(stats.scale_ms ?? 0)} ms`);
+    parts.push(how.join(", "));
   }
   parts.push(stats?.hardware ? "hardware decoder in use" : "software decoding");
   return parts.join(" | ");
@@ -125,9 +143,21 @@ export class PictureScale {
   private ema = 0;
   private calm = 0;
   static readonly MIN_SCALE = 0.25;
+  /** A fixed share chosen in Settings, or null to follow what the machine can keep up with. */
+  private fixed: number | null = null;
+
+  /** Picks automatic sizing or a fixed share of full size ("full", "half", "quarter"). */
+  setMode(mode: "auto" | "full" | "half" | "quarter"): void {
+    this.fixed = mode === "full" ? 1 : mode === "half" ? 0.5 : mode === "quarter" ? 0.25 : null;
+    this.reset();
+  }
 
   /** Notes that a picture took `ms` to get and draw, where one frame of the video lasts `budget` ms. */
   record(ms: number, budget: number): void {
+    if (this.fixed !== null) {
+      this.scale = this.fixed;
+      return;
+    }
     this.ema = this.ema === 0 ? ms : this.ema * 0.7 + ms * 0.3;
     if (this.ema > budget * 0.9) {
       this.scale = Math.max(PictureScale.MIN_SCALE, this.scale * 0.8);

@@ -72,6 +72,15 @@ pub struct DecodeStats {
     pub slow: u64,
     pub total_ms: f64,
     pub max_ms: f64,
+    /// Pictures that needed a seek, and the time those took in all.
+    pub seeks: u64,
+    pub seek_ms: f64,
+    /// Pictures reached by reading on, the frames read for them, and the time those took in all.
+    pub reads: u64,
+    pub read_frames: u64,
+    pub read_ms: f64,
+    /// Time spent turning and shrinking pictures, in all.
+    pub scale_ms: f64,
 }
 
 impl DecodeStats {
@@ -84,6 +93,18 @@ impl DecodeStats {
         }
         if ms > budget_ms {
             self.slow += 1;
+        }
+    }
+
+    /// A picture that was reached by a seek (`forward` false) or by reading `frames` on.
+    pub fn record_path(&mut self, forward: bool, frames: usize, ms: f64) {
+        if forward {
+            self.reads += 1;
+            self.read_frames += frames as u64;
+            self.read_ms += ms;
+        } else {
+            self.seeks += 1;
+            self.seek_ms += ms;
         }
     }
 
@@ -527,6 +548,13 @@ fn raw_at<B: Backend>(
     dec.frame_at(seconds)
 }
 
+/// What one picture cost, in milliseconds: getting it from the decoder, and turning and shrinking it.
+#[derive(Default)]
+struct Cost {
+    get_ms: f64,
+    scale_ms: f64,
+}
+
 fn picture_at(
     dec: &mut Decoder,
     last: Option<f64>,
@@ -534,9 +562,16 @@ fn picture_at(
     frame_len: f64,
     ahead: f64,
     max_width: u32,
+    cost: &mut Cost,
 ) -> Result<Frame, String> {
     let q = dec.quarter_turns();
-    raw_at(dec, last, seconds, frame_len, ahead).map(|f| scale(&rotate(f, q), max_width))
+    let t = Instant::now();
+    let raw = raw_at(dec, last, seconds, frame_len, ahead)?;
+    cost.get_ms = t.elapsed().as_secs_f64() * 1000.0;
+    let t = Instant::now();
+    let pic = scale(&rotate(raw, q), max_width);
+    cost.scale_ms = t.elapsed().as_secs_f64() * 1000.0;
+    Ok(pic)
 }
 
 /// A picture decoded ahead of its request, already scaled.
@@ -671,20 +706,23 @@ impl VideoReader {
                                     let forward =
                                         reads_forward(last_time, seconds, frame_len, ahead);
                                     let t0 = last_time;
-                                    let took = Instant::now();
+                                    let mut cost = Cost::default();
                                     let got = picture_at(
                                         &mut dec, last_time, seconds, frame_len, ahead, max_width,
+                                        &mut cost,
                                     );
                                     if got.is_ok() {
-                                        let ms = took.elapsed().as_secs_f64() * 1000.0;
+                                        let n = t0.map_or(0, |t| {
+                                            ((seconds - t) / frame_len).round().max(1.0) as usize
+                                        });
                                         if forward {
-                                            let n = t0.map_or(0, |t| {
-                                                ((seconds - t) / frame_len).round().max(1.0)
-                                                    as usize
-                                            });
-                                            pace.read_on(n, ms);
+                                            pace.read_on(n, cost.get_ms);
                                         } else {
-                                            pace.seeked(ms);
+                                            pace.seeked(cost.get_ms);
+                                        }
+                                        if let Ok(mut st) = stats_in.lock() {
+                                            st.record_path(forward, n, cost.get_ms);
+                                            st.scale_ms += cost.scale_ms;
                                         }
                                     }
                                     got
@@ -696,6 +734,7 @@ impl VideoReader {
                                     dec = d;
                                     hw = false;
                                     hardware_in.store(false, Ordering::Relaxed);
+                                    let mut cost = Cost::default();
                                     r = picture_at(
                                         &mut dec,
                                         None,
@@ -703,6 +742,7 @@ impl VideoReader {
                                         frame_len,
                                         STEP_AHEAD_SECONDS,
                                         max_width,
+                                        &mut cost,
                                     );
                                 }
                             }
@@ -1004,6 +1044,16 @@ mod tests {
         assert!(explain("open", 0xC00D_5212, "x").contains("Microsoft Store"));
         assert!(explain("open", 0xC00D_36C4, "x").contains("can't read"));
         assert_eq!(explain("read", 5, "boom"), "Video (read): boom");
+    }
+
+    #[test]
+    fn stats_split_seeks_from_reads() {
+        let mut s = DecodeStats::default();
+        s.record_path(false, 0, 900.0);
+        s.record_path(true, 12, 300.0);
+        s.record_path(true, 8, 200.0);
+        assert_eq!((s.seeks, s.reads, s.read_frames), (1, 2, 20));
+        assert_eq!((s.seek_ms, s.read_ms), (900.0, 500.0));
     }
 
     #[test]

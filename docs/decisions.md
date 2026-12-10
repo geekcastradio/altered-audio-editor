@@ -3137,3 +3137,10 @@ A patch release. The video worker now times a seek against a plain read and read
 ## 2026-12-10: 0.74.10
 
 Adds Settings > Video > Show the video picture (default on), a stopgap for video stutter: off keeps audio playing without decoding pictures. Adds a small Matroska header reader (`src-tauri/src/codecs/mkv_names.rs`) so MKV and WebM stream rows carry their titles and languages like MP4 ones. MKV pictures are untested: Windows Media Foundation may refuse some MKV files, and the built-in decoder switch is the route, to be confirmed by a tester.
+
+## 2026-12-10: video details, picture sharpness setting and layout fixes
+
+- The Video panel's details line now splits each picture's cost into seeks, reads on (with the mean frames read) and scaling, so a report from a slow machine says where the time goes. The work PC showed about a second per picture on both hardware and software decoding, even for a few pictures at rest, which a decoder swap would not change.
+- New Settings > Playback and Recording > Picture sharpness while playing: Automatic (the shrink-to-keep-up rule from 0.74.9), Full size always, Half size, Quarter size. The picture returns to full size on stop. A tester's screenshot of another editor's video preferences (display scaling, reduced resolution while playing, full resolution on stop, a timecode overlay, a full screen mirror) was taken as a functional description only: a choice of picture sharpness while playing, full sharpness on stop, an on-picture timecode and a second-monitor view. Only the first two are built here. The rest stay on the list.
+- The Video panel's picture now fills the height the panel has, with its shape kept, instead of leaving the lower half empty.
+- The transport bar wraps to a second row when the panel is narrow, so the clock no longer sits on the buttons.

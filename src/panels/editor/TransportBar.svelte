@@ -289,11 +289,14 @@
 {/if}
 
 <style>
+  /* The three groups sit in one row and wrap to a second when the panel is narrow, so the
+     * clock never lands on top of the buttons. */
   .bar {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    gap: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
     align-items: center;
+    justify-content: center;
     min-height: 32px;
     padding: 2px 8px;
     border-top: 1px solid var(--border);
@@ -301,6 +304,7 @@
   }
 
   .clock {
+    flex: none;
     min-width: 128px;
     padding: 0 4px;
     border: 0;
@@ -360,20 +364,22 @@
     align-items: center;
   }
 
-  .bar > :first-child {
-    justify-self: start;
+  .transport {
+    flex: none;
   }
 
   .left {
     display: flex;
+    flex: 1 1 0;
     gap: 8px;
     align-items: center;
-    min-width: 0;
+    min-width: max-content;
   }
 
-
   .zoom {
-    justify-self: end;
+    flex: 1 1 0;
+    justify-content: flex-end;
+    min-width: max-content;
   }
 
   .sep {

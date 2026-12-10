@@ -63,6 +63,8 @@ export interface AppSettings {
   videoBuiltIn: boolean;
   /** Show the video picture in the Video panel. Off: no pictures are decoded, and the video's sound plays as usual. */
   videoPicture: boolean;
+  /** How sharp the video picture is while it plays: shrinks to keep up (auto), or a fixed share of full size. */
+  videoResolution: "auto" | "full" | "half" | "quarter";
   /** Experimental: the Waveform editor draws its lanes in a native surface (Windows). */
   nativeWaveform: boolean;
   /** System name of the output; null is the system default. */
@@ -246,6 +248,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   textSize: 100,
   videoBuiltIn: false,
   videoPicture: true,
+  videoResolution: "auto",
   nativeWaveform: false,
   output: null,
   outputPair: [0, 1],
@@ -339,6 +342,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     textSize: (TEXT_SIZES as readonly number[]).includes(o.textSize as number) ? (o.textSize as number) : 100,
     videoBuiltIn: o.videoBuiltIn === true,
     videoPicture: o.videoPicture !== false,
+    videoResolution: o.videoResolution === "full" || o.videoResolution === "half" || o.videoResolution === "quarter" ? o.videoResolution : "auto",
     nativeWaveform: o.nativeWaveform === true,
     colors: {
       wave: color(c.wave),

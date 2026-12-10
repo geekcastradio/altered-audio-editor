@@ -92,6 +92,7 @@
   // Settings > Playback and Recording can turn the picture off: nothing is decoded, the sound plays as usual.
   let showPicture = $state(settings.current.videoPicture);
   $effect(() => settings.subscribe((s) => (showPicture = s.videoPicture)));
+  $effect(() => settings.subscribe((s) => pictureScale.setMode(s.videoResolution)));
 
   const video = $derived<VideoRefDoc | null>(doc?.video ?? null);
   const rate = $derived(doc?.sample_rate ?? 48000);
@@ -271,8 +272,12 @@
   $effect(() => {
     if (!wrap) return;
     const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width;
-      if (w) width = w;
+      const r = entries[0]?.contentRect;
+      if (!r?.width) return;
+      // The picture sits inside the box with its shape kept, so a short box limits its width.
+      const m = open?.meta;
+      const byHeight = m && m.width > 0 && m.height > 0 && r.height > 0 ? (r.height * m.width) / m.height : Infinity;
+      width = Math.max(16, Math.min(r.width, byHeight));
     });
     ro.observe(wrap);
     return () => ro.disconnect();
@@ -358,15 +363,19 @@
     box-sizing: border-box;
     overflow: auto;
   }
+  /* The picture takes whatever height the panel has left over, so a tall panel is not half empty. */
   .stage {
     position: relative;
+    flex: 1 1 160px;
+    min-height: 100px;
     background: #000;
     line-height: 0;
   }
   canvas {
     width: 100%;
-    height: auto;
+    height: 100%;
     display: block;
+    object-fit: contain;
     background: #000;
   }
   .tc {

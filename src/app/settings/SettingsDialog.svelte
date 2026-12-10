@@ -190,7 +190,7 @@
     else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, theme: def.theme, textSize: def.textSize });
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
-    else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd, videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture });
+    else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd, videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution });
   }
   const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording"].includes(page));
 </script>
@@ -536,6 +536,16 @@
               <input type="checkbox" bind:checked={d.app.videoPicture} />
               Show the video picture
               <span class="why">Turn this off to play a video's sound without decoding its picture, for a slow computer or a very large video. The Video panel stays empty and nothing else changes. On by default.</span>
+            </label>
+            <label>
+              Picture sharpness while playing
+              <select bind:value={d.app.videoResolution}>
+                <option value="auto">Automatic (shrinks when the computer cannot keep up)</option>
+                <option value="full">Full size always</option>
+                <option value="half">Half size</option>
+                <option value="quarter">Quarter size</option>
+              </select>
+              <span class="why">A smaller picture is easier to keep up with. The picture returns to full size when you stop or pause. Full size always never softens the picture, but may play with stops on a slow computer.</span>
             </label>
             <label>
               <input type="checkbox" bind:checked={d.app.videoBuiltIn} disabled={videoBuiltIn === false} />

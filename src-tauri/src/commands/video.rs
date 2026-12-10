@@ -39,6 +39,15 @@ pub struct VideoStats {
     pub max_ms: f64,
     /// True when a hardware decoder was asked for and the system accepted it.
     pub hardware: bool,
+    /// Pictures reached by a seek, and the mean time of one.
+    pub seeks: u64,
+    pub seek_ms: f64,
+    /// Pictures reached by reading on, the mean frames read for one, and the mean time of one.
+    pub reads: u64,
+    pub read_frames: f64,
+    pub read_ms: f64,
+    /// Mean time to turn and shrink one picture.
+    pub scale_ms: f64,
 }
 
 impl From<&VideoInfo> for VideoMeta {
@@ -178,7 +187,21 @@ pub fn video_stats(id: u32, app: AppHandle) -> Result<VideoStats, String> {
         average_ms: s.average_ms(),
         max_ms: s.max_ms,
         hardware: reader.hardware(),
+        seeks: s.seeks,
+        seek_ms: mean(s.seek_ms, s.seeks),
+        reads: s.reads,
+        read_frames: mean(s.read_frames as f64, s.reads),
+        read_ms: mean(s.read_ms, s.reads),
+        scale_ms: mean(s.scale_ms, s.seeks + s.reads),
     })
+}
+
+fn mean(total: f64, n: u64) -> f64 {
+    if n == 0 {
+        0.0
+    } else {
+        total / n as f64
+    }
 }
 
 /// Whether videos opened from now on ask for a hardware decoder first.
