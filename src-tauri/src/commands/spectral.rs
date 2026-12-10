@@ -244,6 +244,26 @@ fn side_mix(frame: &[f32; 2], use_l: bool, use_r: bool) -> f32 {
     }
 }
 
+/// Splits a view into pieces of at most `max` samples that each cover a whole number of
+/// columns: `(start, end, columns)`. A view that fits is one piece.
+fn view_pieces(start: u64, end: u64, columns: usize, max: u64) -> Vec<(u64, u64, usize)> {
+    let span = end.saturating_sub(start);
+    if span <= max || columns <= 1 {
+        return vec![(start, end, columns)];
+    }
+    // Columns per piece, so that a piece's samples stay under the limit.
+    let per = (((max as u128) * columns as u128) / span as u128).max(1) as usize;
+    let at = |c: usize| start + ((span as u128 * c as u128) / columns as u128) as u64;
+    let mut out = Vec::new();
+    let mut c = 0;
+    while c < columns {
+        let k = per.min(columns - c);
+        out.push((at(c), at(c + k), k));
+        c += k;
+    }
+    out
+}
+
 /// The spectrogram of `start..end`: `rows` rows of `columns` bytes, top
 /// row the highest frequency, each 0 (silent) to 255 (full scale).
 #[tauri::command]
@@ -260,9 +280,6 @@ pub async fn wave_spectrogram(
 ) -> Result<Response, String> {
     let session = snapshot(&wave)?;
     let rate = session.sample_rate;
-    if end.saturating_sub(start) > MAX_VIEW_SECONDS * u64::from(rate) {
-        return Err(format!("The spectrum shows up to {} minutes at a time. Zoom in until the view is shorter than that.", MAX_VIEW_SECONDS / 60));
-    }
     let columns = columns.clamp(1, 4096) as usize;
     let rows = rows.clamp(1, 1024) as usize;
     // 0 or none: pick the frame length from the zoom, so a close-up is not smeared across time.
@@ -281,17 +298,32 @@ pub async fn wave_spectrogram(
             .collect(),
     };
     let bytes = spawn_blocking(move || {
-        let pad = n as i64;
-        let from = start as i64 - pad;
-        let stereo = render(&session, from, end as i64 + pad);
         let (use_l, use_r) = sides(channels.as_deref());
-        let mono: Vec<f32> = stereo
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|f| side_mix(f, use_l, use_r))
-            .collect();
-        spectral::spectrogram_rows(&mono, from, rate, start, end, columns, &hz, n)
+        let rows = hz.len().saturating_sub(1);
+        // A long view is drawn in pieces of at most MAX_VIEW_SECONDS, each into its own share of
+        // the columns, so the whole file fits on screen without holding all of it in memory.
+        let pieces = view_pieces(start, end, columns, u64::from(rate) * MAX_VIEW_SECONDS);
+        let mut out = vec![0u8; columns * rows];
+        let mut col = 0usize;
+        for (a, b, cols) in pieces {
+            let pad = n as i64;
+            let from = a as i64 - pad;
+            let stereo = render(&session, from, b as i64 + pad);
+            let mono: Vec<f32> = stereo
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|f| side_mix(f, use_l, use_r))
+                .collect();
+            drop(stereo);
+            let part = spectral::spectrogram_rows(&mono, from, rate, a, b, cols, &hz, n);
+            for r in 0..rows {
+                out[r * columns + col..r * columns + col + cols]
+                    .copy_from_slice(&part[r * cols..(r + 1) * cols]);
+            }
+            col += cols;
+        }
+        out
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -668,5 +700,28 @@ mod channel_tests {
         assert_eq!(side_mix(&f, true, false), 1.0);
         assert_eq!(side_mix(&f, false, true), -0.5);
         assert_eq!(side_mix(&f, true, true), 0.25);
+    }
+}
+
+#[cfg(test)]
+mod view_piece_tests {
+    use super::view_pieces;
+
+    #[test]
+    fn a_short_view_is_one_piece() {
+        assert_eq!(view_pieces(0, 100, 10, 1000), vec![(0, 100, 10)]);
+    }
+
+    #[test]
+    fn a_long_view_is_cut_into_pieces_that_cover_every_column_once() {
+        let pieces = view_pieces(1000, 1000 + 10_000, 100, 1_500);
+        assert!(pieces.len() > 1);
+        assert_eq!(pieces.iter().map(|p| p.2).sum::<usize>(), 100);
+        assert_eq!(pieces[0].0, 1000);
+        assert_eq!(pieces.last().unwrap().1, 11_000);
+        for w in pieces.windows(2) {
+            assert_eq!(w[0].1, w[1].0);
+        }
+        assert!(pieces.iter().all(|p| p.1 - p.0 <= 1_500));
     }
 }
