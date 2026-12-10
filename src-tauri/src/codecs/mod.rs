@@ -9,6 +9,7 @@ pub mod cue;
 #[cfg(feature = "pure-he-aac")]
 mod he_aac;
 mod longwav;
+mod mkv_names;
 mod mp4_names;
 mod opus;
 mod probe;

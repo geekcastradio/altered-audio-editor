@@ -133,7 +133,7 @@ pub fn explain(what: &str, code: u32, text: &str) -> String {
             .to_string(),
         // The file type is not one the system can read.
         0xC00D_36C4 => "Video: Windows can't read this kind of file. MP4 and MOV files with \
-            H.264 pictures are the safest."
+            H.264 pictures are the safest. For MKV, try Settings > Video > built-in decoder."
             .to_string(),
         _ => format!("Video ({what}): {text}"),
     }
