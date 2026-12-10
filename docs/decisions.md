@@ -3133,3 +3133,7 @@ The airspace and Tauri window spikes answered their questions (the hybrid native
 ## 2026-12-09: 0.74.9
 
 A patch release. The video worker now times a seek against a plain read and reads forward up to 20 seconds when seeks are dearer (Dean's file showed a 3.5 s slowest picture after jumps, a long key frame gap; to be confirmed on his file). It also carries the native waveform fix for the Spectrum and Pitch views, arrow-key steps of 4 pixels that speed up when held and start from the clicked spot, the fix for list rows squeezed by the shared 26 px dialog button height (update dialog, Settings search), stream rows in the Files panel with preview of the chosen stream (#493), and the removal of the finished spikes. Still open for #493: the Waveform editor reads the default stream (saving would write over the video), and reversed or masked clips on a chosen stream read the default.
+
+## 2026-12-10: 0.74.10
+
+Adds Settings > Video > Show the video picture (default on), a stopgap for video stutter: off keeps audio playing without decoding pictures. Adds a small Matroska header reader (`src-tauri/src/codecs/mkv_names.rs`) so MKV and WebM stream rows carry their titles and languages like MP4 ones. MKV pictures are untested: Windows Media Foundation may refuse some MKV files, and the built-in decoder switch is the route, to be confirmed by a tester.
