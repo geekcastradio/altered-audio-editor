@@ -29,6 +29,7 @@
     pickMediaFolder,
     revealMedia,
     saveKeymapOverrides,
+    mediaAudioStreams,
     workspacePut,
     type AppInfo,
   } from "./core";
@@ -949,6 +950,14 @@
       hasAudio = (await videoProbe(path)).has_audio;
     } catch {
       return false;
+    }
+    if (!hasAudio) {
+      // The system's video reader sometimes says no sound for a file that has some. The audio reader decides.
+      try {
+        hasAudio = (await mediaAudioStreams(path)).length > 0;
+      } catch {
+        hasAudio = false;
+      }
     }
     await session.edit("Open Video", { op: "set_video", video: { path, offset: 0 } }, sessionHistory);
     if (!openPanels.has("video")) dock.toggle("video");
