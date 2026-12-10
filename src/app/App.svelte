@@ -3221,7 +3221,7 @@
           },
         };
       case "video":
-        return { component: asComponent(VideoPanel), props: { session, transport, runner: sessionHistory, onError: showError } };
+        return { component: asComponent(VideoPanel), props: { session, transport, runner: sessionHistory, wave, waveTransport, waveFile, editorMode: editor, onError: showError } };
       case "files":
         return {
           component: asComponent(FilesPanel),

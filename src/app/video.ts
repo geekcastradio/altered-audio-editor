@@ -208,3 +208,10 @@ export function errorText(e: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+/** True when two paths name the same file, ignoring slash direction and letter case (Windows paths). */
+export function samePath(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  const n = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+  return n(a) === n(b);
+}

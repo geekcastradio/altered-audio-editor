@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { askWidth, decodePicture, needsFrame, PictureScale, timecode, videoTime, videoWaiting } from "./video";
+import { askWidth, decodePicture, needsFrame, PictureScale, samePath, timecode, videoTime, videoWaiting } from "./video";
 
 function bytes(w: number, h: number, time: number, rgba: number[]): ArrayBuffer {
   const b = new ArrayBuffer(16 + rgba.length);
@@ -131,5 +131,13 @@ describe("PictureScale", () => {
     expect(p.scale).toBeGreaterThan(low);
     p.reset();
     expect(p.scale).toBe(1);
+  });
+});
+
+describe("samePath", () => {
+  it("matches the same file however it is written", () => {
+    expect(samePath("D:\\Videos\\A.mp4", "d:/videos/a.mp4")).toBe(true);
+    expect(samePath("D:\\Videos\\A.mp4", "D:\\Videos\\B.mp4")).toBe(false);
+    expect(samePath(null, "a")).toBe(false);
   });
 });
