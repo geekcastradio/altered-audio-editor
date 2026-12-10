@@ -952,7 +952,10 @@
     }
     await session.edit("Open Video", { op: "set_video", video: { path, offset: 0 } }, sessionHistory);
     if (!openPanels.has("video")) dock.toggle("video");
-    if (!hasAudio) return true;
+    if (!hasAudio) {
+      showNotice("This video has no sound, so only the picture was added. Import an audio file to put sound under it.");
+      return true;
+    }
     if (doc.tracks.every((t) => t.clips.length === 0)) {
       try {
         await placeFiles([path], doc.tracks[0]?.id ?? null, 0);
