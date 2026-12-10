@@ -116,9 +116,25 @@ fn parse_moov(moov: &[u8]) -> HashMap<u32, TrackNames> {
             names.language = find(&m, b"mdhd").and_then(language);
             names.name = find(&m, b"hdlr").and_then(handler_name);
         }
+        // A title the muxer wrote on purpose (`trak/udta/name`) beats the handler name.
+        if let Some(title) =
+            find(&inner, b"udta").and_then(|u| find(&boxes(u), b"name").and_then(udta_title))
+        {
+            names.name = Some(title);
+        }
         out.insert(id, names);
     }
     out
+}
+
+/// The text of a track's `name` box: plain UTF-8, or a 16-bit length and a 16-bit language first.
+fn udta_title(body: &[u8]) -> Option<String> {
+    let prefixed =
+        body.len() >= 4 && usize::from(u16::from_be_bytes([body[0], body[1]])) == body.len() - 4;
+    let text = if prefixed { &body[4..] } else { body };
+    let end = text.iter().position(|&b| b == 0).unwrap_or(text.len());
+    let title = String::from_utf8_lossy(&text[..end]).trim().to_string();
+    (!title.is_empty()).then_some(title)
 }
 
 fn track_id(tkhd: &[u8]) -> Option<u32> {
@@ -243,6 +259,25 @@ mod tests {
         let moov = trak(1, "und", b"SoundHandler\0");
         let map = parse_moov(&moov);
         assert_eq!(map[&1], TrackNames::default());
+    }
+
+    #[test]
+    fn a_title_in_the_track_user_data_wins_over_the_handler_name() {
+        let udta = bx(b"udta", &bx(b"name", b"Host mic"));
+        let mdia = bx(b"mdia", &[mdhd("eng"), hdlr(b"SoundHandler\0")].concat());
+        let moov = bx(b"trak", &[tkhd(1), mdia, udta].concat());
+        let map = parse_moov(&moov);
+        assert_eq!(map[&1].name.as_deref(), Some("Host mic"));
+    }
+
+    #[test]
+    fn a_title_with_a_length_and_language_in_front_is_read() {
+        assert_eq!(
+            udta_title(&[0, 5, 0x15, 0xc7, b'G', b'u', b'e', b's', b't']).as_deref(),
+            Some("Guest")
+        );
+        assert_eq!(udta_title(b"Guest").as_deref(), Some("Guest"));
+        assert_eq!(udta_title(b"  \0"), None);
     }
 
     #[test]

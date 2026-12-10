@@ -82,7 +82,11 @@ if (updater) {
 // Tauri config: the page may only load the app's own files.
 const conf = JSON.parse(readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8"));
 const csp = conf?.app?.security?.csp ?? "";
-if (!/default-src 'self'/.test(csp) || /connect-src|https?:/.test(csp)) {
+// `http://asset.localhost` is how Windows and Linux hand a local file to the web view (the Video
+// panel's player). It never leaves the computer, so it is the one address allowed; anything else
+// with http or https is still refused.
+const cspRemote = csp.replace(/ http:\/\/asset\.localhost(?=[;\s"]|$)/g, "");
+if (!/default-src 'self'/.test(csp) || /connect-src|https?:/.test(cspRemote)) {
   problems.push("src-tauri/tauri.conf.json: the content security policy must stay default-src 'self' with no remote hosts");
 }
 

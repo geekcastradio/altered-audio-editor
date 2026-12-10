@@ -34,7 +34,7 @@ filmcraft-aac = { version = "0.9", optional = true }
 # Optional high band (SBR) for HE-AAC files (feature `pure-he-aac`): ArtCraft's clean-room AAC
 # decoder, MIT OR Apache-2.0. Same repository and revision as the video decoder in os-video/.
 craft-audio = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", default-features = false, features = ["aac-decode"], optional = true }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["protocol-asset"] }
 # VST3 plug-in hosting, run in a separate process (see plughost/).
 altered-plughost = { path = "plughost" }
 serde = { version = "1", features = ["derive"] }

@@ -190,7 +190,7 @@
     else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, theme: def.theme, textSize: def.textSize });
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
-    else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd, videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution });
+    else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd, videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution, videoPlayer: def.videoPlayer });
   }
   const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording"].includes(page));
 </script>
@@ -538,10 +538,18 @@
               <span class="why">Turn this off to play a video's sound without decoding its picture, for a slow computer or a very large video. The Video panel stays empty and nothing else changes. On by default.</span>
             </label>
             <label>
+              Video player
+              <select bind:value={d.app.videoPlayer}>
+                <option value="system">System video player (smooth)</option>
+                <option value="frames">Frame decoder (one picture at a time)</option>
+              </select>
+              <span class="why">The system video player plays the picture smoothly at any panel size. Files it cannot open, such as some MKV files, use the frame decoder anyway. The frame decoder is the older way; pick it if the system player shows a problem. The sharpness, hardware and built-in decoder choices only apply to the frame decoder.</span>
+            </label>
+            <label>
               Picture sharpness while playing
               <select bind:value={d.app.videoResolution}>
-                <option value="auto">Automatic (shrinks when the computer cannot keep up)</option>
                 <option value="full">Full size always</option>
+                <option value="auto">Automatic (shrinks when the computer cannot keep up)</option>
                 <option value="half">Half size</option>
                 <option value="quarter">Quarter size</option>
               </select>

@@ -215,3 +215,14 @@ export function samePath(a: string | null | undefined, b: string | null | undefi
   const n = (p: string) => p.replace(/\\/g, "/").toLowerCase();
   return n(a) === n(b);
 }
+
+/**
+ * The system video player's speed while the session plays, from how far it is `ahead` of the
+ * playhead in seconds (negative when behind). Small gaps are closed by running up to 5% fast or
+ * slow, so the picture never jumps; larger ones are left to a seek.
+ */
+export function playerRate(ahead: number): number {
+  if (Math.abs(ahead) < 0.02) return 1;
+  const nudge = Math.max(-0.05, Math.min(0.05, -ahead * 0.5));
+  return 1 + nudge;
+}
