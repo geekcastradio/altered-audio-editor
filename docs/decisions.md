@@ -3208,3 +3208,7 @@ Also added: Settings > Cache "Clear Everything Not In Use" (two clicks, with a p
 ## 2026-12-11: reversed and masked clips follow the chosen audio stream
 
 A reversed clip and a masked clip play from a copy made once in the cache. The copy was made from the file's default audio stream and named only from the file, so a clip set to another audio track of a video played the default track's sound, and two streams of one file would have shared a copy. `reverse::prepare`, `reverse::cached` and the mask `Job` now take the stream, read that stream, and add it to the copy's name. A file with no chosen stream keeps its old copy names, so copies already made stay valid.
+
+## 2026-12-11: a video's picture stays with an audio stream opened in the Waveform editor
+
+Opening one audio stream of a video from the Files panel copies that stream out and opens the copy. The copy is an audio file, so the Video panel dropped the picture, while opening the video's default sound kept it. The video is now attached for a stream copy too. The copy starts at the video's start, so picture and sound line up at offset 0.
