@@ -105,7 +105,7 @@
   import { batchUi } from "../panels/batch/batch-ui";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
-  import { cacheInfo, clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
+  import { cacheCompress, cacheInfo, clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
   import { sourceKey } from "./media-source";
   import StretchDialog from "./StretchDialog.svelte";
   import PitchDialog from "./PitchDialog.svelte";
@@ -180,7 +180,7 @@
   import { importOps as midiImportOps, toMidiFile } from "./midi-file";
   import { allMidiClipIds, deleteClipsOps } from "../panels/editor/midi";
   import { CompoundCommand } from "../commands/compound";
-  import { repointPlan, toCopy } from "./session-media";
+  import { insideAny, repointPlan, toCopy } from "./session-media";
   import { pluginSlots } from "./plugin-sync";
   import { exactSamples } from "../stores/exact-samples";
   import { canStack, channelLabel, editTake, oneChannel, pasteTake, soloChannel, someOff, spectralReach, waveChannels, type ChannelTake } from "../panels/editor/wave-channels";
@@ -2891,6 +2891,34 @@
     return new Set([...plan.pool.map((p) => p.path), ...plan.ops.flatMap((o) => (o.op === "set_media" ? [o.media.path] : []))]).size;
   }
 
+  /**
+   * Writes the recordings and untitled files the session uses from the cache as FLAC, and
+   * points the session and the Files panel at them as one undoable step. A file that fails
+   * its check stays a WAV. Never stops a save.
+   */
+  async function compressCacheMedia(): Promise<void> {
+    const doc = session.current;
+    if (!doc) return;
+    try {
+      const root = (await cacheInfo()).path;
+      const pool = mediaPool.current.items.map((it) => ({ id: it.id, path: it.path }));
+      const inCache = (p: string) => /\.wav$/i.test(p) && insideAny(p, [`${root}/untitled`, `${root}/recordings`, `${root}\\untitled`, `${root}\\recordings`], ignorePathCase);
+      const paths = [...new Set([...doc.media.map((m) => m.path), ...pool.map((p) => p.path)].filter(inCache))];
+      if (!paths.length) return;
+      const done = await cacheCompress(paths);
+      if (!done.length) return;
+      const moved = new Map(done.map((d) => [d.from, d.to]));
+      const plan = repointPlan(doc.media, pool, moved, ignorePathCase);
+      const label = "Compress Recordings";
+      const parts = [...(plan.ops.length ? [session.command(label, { op: "batch", ops: plan.ops })] : []), ...[mediaPool.repathCommand(plan.pool, label)].filter((c) => c !== null)];
+      if (parts.length) await sessionHistory.execute(new CompoundCommand(label, parts));
+      showNotice(`Saved ${plural(done.length, "recording")} as FLAC to save disk space.`);
+    } catch (e) {
+      // The session still saves with the WAV files it had.
+      console.warn("compress on save skipped", e);
+    }
+  }
+
   const KEY_RECENT = "sessions.recent";
   const KEY_EDITOR = "editor.settings";
 
@@ -2954,6 +2982,7 @@
     libraries: () => libraries.current.libs.map((l) => l.dir),
     beforeSave: async (target) => {
       const s = settings.current;
+      if (s.compressCache) await compressCacheMedia();
       if (!s.collectOnSave || s.copyMedia === "never") return;
       try {
         const n = await collectMedia(target, false);

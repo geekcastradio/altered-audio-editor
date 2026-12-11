@@ -1241,6 +1241,17 @@ export function cacheClearUnused(recent: string[]): Promise<number> {
   return invoke<number>("cache_clear_unused", { recent });
 }
 
+/** Working files that were written again as FLAC: the session should use `to`. */
+export interface CompressedFile {
+  from: string;
+  to: string;
+}
+
+/** Writes recordings and untitled files from the cache as checked FLAC files. Returns the ones that worked. */
+export function cacheCompress(paths: string[]): Promise<CompressedFile[]> {
+  return invoke<CompressedFile[]>("cache_compress", { paths });
+}
+
 export function cacheClearPeaks(): Promise<number> {
   return invoke<number>("cache_clear_peaks");
 }

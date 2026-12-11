@@ -483,8 +483,12 @@
               <span class="why">Edit results, untitled files and unsaved recordings stay: an open file or session may use them.</span>
             </div>
             <div class="row">
+              <label><input type="checkbox" bind:checked={d.app.compressCache} /> When saving, store recordings and untitled files as FLAC</label>
+              <span class="why">Each file is written as 24-bit FLAC (16-bit stays 16-bit), compared with the original sample by sample, and used only if it matches. Audio that goes over full scale, or files with markers, stay WAV. The WAV is removed by Clear Unused Edit Results a day later.</span>
+            </div>
+            <div class="row">
               <button type="button" disabled={busy} onclick={() => void clearUnused()} onblur={() => (confirmUnused = false)}>{confirmUnused ? "Click again to clear" : "Clear Unused Edit Results"}</button>
-              <span class="why">Deletes Spectrum and Voice Chain results over a day old that no open file or recent session uses. A session saved somewhere you have not opened lately may still need its results, so keep those sessions' files if in doubt. Untitled files and recordings are never touched.</span>
+              <span class="why">Deletes Spectrum and Voice Chain results, and WAVs already saved as FLAC, over a day old that no open file or recent session uses. A session saved somewhere you have not opened lately may still need its results, so keep those sessions' files if in doubt. Untitled files and recordings that exist only as WAV are never touched.</span>
             </div>
           {:else}
             <p class="note">Reading the cache folder…</p>
