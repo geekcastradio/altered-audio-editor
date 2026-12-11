@@ -3198,3 +3198,9 @@ Choices and why:
 ## 2026-12-11: release 0.74.16
 
 Carries the FLAC storage of recordings and untitled files (see the entry above). Hand test: `docs/hand-test-0.74.16.md`.
+
+## 2026-12-11: stream copies are made once, and the cache can be cut hard
+
+Opening a video's audio stream from the Files panel wrote a new full-length 32-bit WAV into the Untitled folder every time, with a name like "stream 2" and a counter. Dean found 6 GB of them, and Clear Unused never touched that folder. Now `cache_stream_copy` writes one WAV per stream into a `streams` folder, named after the video and the stream's title (or language, or "Audio N"). Asking again reuses it while the video is unchanged, and a copy that stops half way never looks finished (written as `.part`, then renamed). `streams` is in the folders Clear Unused and the start-up tidy-up cover, because it can be rebuilt from the video.
+
+Also added: Settings > Cache "Clear Everything Not In Use" (two clicks, with a plain warning; files from the last minute stay), and "When the app starts, remove old edit results and stream copies nothing uses", on by default, which runs 30 seconds after start and says so only when it frees over 50 MB.

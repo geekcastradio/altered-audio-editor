@@ -47,10 +47,11 @@ fn size(p: &Path) -> u64 {
 }
 
 /// Folders the app writes, with what each one holds.
-const FOLDERS: [(&str, bool); 5] = [
+const FOLDERS: [(&str, bool); 6] = [
     ("peaks", true),
     ("spectral", false),
     ("wave-fx", false),
+    ("streams", false),
     ("untitled", false),
     ("recordings", false),
 ];
@@ -122,7 +123,7 @@ pub async fn cache_clear_peaks(app: State<'_, AppCore>) -> Result<u64, String> {
 
 /// Result folders whose files a session can point at. Untitled files and recordings are
 /// never touched here: they can be work that was not saved anywhere else.
-const RESULT_FOLDERS: [&str; 2] = ["spectral", "wave-fx"];
+const RESULT_FOLDERS: [&str; 3] = ["spectral", "wave-fx", "streams"];
 
 /// Files younger than this stay, so a result made a moment ago is never taken.
 const KEEP_NEWER_THAN_SECS: u64 = 24 * 60 * 60;
@@ -197,6 +198,81 @@ fn clear_unused_in(
         }
     }
     freed
+}
+
+/// Characters a file name cannot hold, plus anything unprintable, become `_`.
+fn clean_name(name: &str) -> String {
+    let s: String = name
+        .chars()
+        .map(|c| {
+            if "<>:\"/\\|?*".contains(c) || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let s = s.trim().trim_end_matches('.');
+    if s.is_empty() {
+        "Audio".into()
+    } else {
+        s.into()
+    }
+}
+
+/// Returns `dest` if it is a finished copy newer than `source_time`; otherwise runs `write`
+/// into a `.part` file and moves it into place, so a stopped copy never looks finished.
+fn reuse_or_write(
+    dest: &Path,
+    source_time: Option<std::time::SystemTime>,
+    write: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<PathBuf, String> {
+    let fresh = std::fs::metadata(dest).ok().is_some_and(|m| {
+        m.len() > 0
+            && match (m.modified().ok(), source_time) {
+                (Some(copy), Some(src)) => copy >= src,
+                _ => true,
+            }
+    });
+    if fresh {
+        return Ok(dest.to_path_buf());
+    }
+    let part = dest.with_extension("part");
+    if let Err(e) = write(&part) {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
+    let _ = std::fs::remove_file(dest);
+    std::fs::rename(&part, dest)
+        .map_err(|e| format!("Could not finish {}: {e}", dest.display()))?;
+    Ok(dest.to_path_buf())
+}
+
+/// The sound of one audio stream of a file, copied out as a WAV in the cache's Streams folder
+/// and named `name`. Asking again for the same stream gives the same file, as long as the
+/// source has not changed, so opening a stream twice never makes a second copy.
+#[tauri::command]
+pub async fn cache_stream_copy(
+    app: State<'_, AppCore>,
+    source: PathBuf,
+    stream: u32,
+    to: u64,
+    name: String,
+) -> Result<PathBuf, String> {
+    let folder = app.cache_root()?.join("streams");
+    spawn_blocking(move || {
+        std::fs::create_dir_all(&folder)
+            .map_err(|e| format!("Could not create {}: {e}", folder.display()))?;
+        let dest = folder.join(format!("{}.wav", clean_name(&name)));
+        let src_time = std::fs::metadata(&source).and_then(|m| m.modified()).ok();
+        reuse_or_write(&dest, src_time, |part| {
+            crate::export::region::copy_whole_stream(&source, Some(stream), to, part)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// One working file that was shrunk: the session should use `to` from now on.
@@ -322,7 +398,9 @@ pub async fn cache_clear_unused(
     wave: State<'_, OpenWave>,
     parked_waves: State<'_, ParkedWaves>,
     recent: Vec<String>,
+    everything: Option<bool>,
 ) -> Result<u64, String> {
+    let everything = everything.unwrap_or(false);
     let root = app.cache_root()?;
     let mut keep = std::collections::HashSet::new();
     {
@@ -349,6 +427,16 @@ pub async fn cache_clear_unused(
         add_session_files(&mut keep, &w.session, None);
     }
     spawn_blocking(move || {
+        if everything {
+            // Everything nothing open uses, recordings and untitled files included. Files
+            // written in the last minute may still be filling, so they stay.
+            let age = std::time::Duration::from_secs(60);
+            return RESULT_FOLDERS
+                .iter()
+                .chain(["untitled", "recordings"].iter())
+                .map(|f| clear_unused_in(&root.join(f), &keep, age))
+                .sum();
+        }
         for r in recent.iter().map(PathBuf::from).filter(|p| {
             p.extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"))
@@ -492,5 +580,43 @@ mod tests {
         assert_eq!(done[0].from, wav);
         assert!(done[0].to.extension().unwrap() == "flac" && done[0].to.exists());
         assert!(wav.exists() && !outside.with_extension("flac").exists());
+    }
+
+    #[test]
+    fn a_stream_copy_is_made_once_and_remade_when_the_source_changes() {
+        let d = tempfile::tempdir().unwrap();
+        let dest = d.path().join("Video - English.wav");
+        let calls = std::cell::Cell::new(0);
+        let make = |p: &Path| {
+            calls.set(calls.get() + 1);
+            std::fs::write(p, b"audio").map_err(|e| e.to_string())
+        };
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        assert_eq!(reuse_or_write(&dest, Some(old), make).unwrap(), dest);
+        assert_eq!(calls.get(), 1);
+        assert!(!dest.with_extension("part").exists());
+        reuse_or_write(&dest, Some(old), make).unwrap();
+        assert_eq!(calls.get(), 1, "asking again reuses the file");
+        let newer = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        reuse_or_write(&dest, Some(newer), make).unwrap();
+        assert_eq!(calls.get(), 2, "a changed source is copied again");
+    }
+
+    #[test]
+    fn a_failed_stream_copy_leaves_nothing_behind() {
+        let d = tempfile::tempdir().unwrap();
+        let dest = d.path().join("x.wav");
+        let r = reuse_or_write(&dest, None, |p| {
+            std::fs::write(p, b"half").unwrap();
+            Err("stopped".into())
+        });
+        assert!(r.is_err());
+        assert!(!dest.exists() && !dest.with_extension("part").exists());
+    }
+
+    #[test]
+    fn file_names_lose_forbidden_characters() {
+        assert_eq!(clean_name("Show: Part 1/2?"), "Show_ Part 1_2_");
+        assert_eq!(clean_name("  ..  "), "Audio");
     }
 }
