@@ -31,3 +31,6 @@ runs:
         # and cpal only passes host and common, so the root goes on the include path too.
         "CFLAGS=-I$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
         "CXXFLAGS=-I$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        # The bindings step runs clang on its own: it needs the same include path, and the runner's
+        # LLVM is older than the newest Visual Studio headers expect.
+        "BINDGEN_EXTRA_CLANG_ARGS=-I$root -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
