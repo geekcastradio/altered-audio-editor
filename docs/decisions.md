@@ -3173,3 +3173,7 @@ Settings > Cache has a button that deletes Spectrum and Voice Chain results no o
 ## 2026-12-10: a chosen audio stream is kept when editing a video's sound
 
 Editing a clip's part, Make Unique Copy and Edit Original copied the file's default audio stream and swapped the clip over to it, so a clip that played another stream of a video lost it (#493). They now pass the clip's stream. A double-click on a stream row in the Files panel copies that stream to the working folder and opens the copy in the Waveform editor, so the editor holds exactly that stream.
+
+## 2026-12-10: release 0.74.14, and FLAC for cached files waits
+
+0.74.14 carries the ASIO bindings fix. Compressing recordings and untitled files as FLAC is not in it. The files change name, saved sessions point at them by name, and the session save takes its media list from the interface, so a safe version rewrites a session's references as that session is saved. That is a change to the save path that cannot be hand-tested from here, so it waits for a hand test on the project lead's PC.
