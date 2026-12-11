@@ -3208,3 +3208,7 @@ Also added: Settings > Cache "Clear Everything Not In Use" (two clicks, with a p
 ## 2026-12-11: reversed and masked clips follow the chosen audio stream
 
 A reversed clip and a masked clip play from a copy made once in the cache. The copy was made from the file's default audio stream and named only from the file, so a clip set to another audio track of a video played the default track's sound, and two streams of one file would have shared a copy. `reverse::prepare`, `reverse::cached` and the mask `Job` now take the stream, read that stream, and add it to the copy's name. A file with no chosen stream keeps its old copy names, so copies already made stay valid.
+
+## 2026-12-11: a Windows release always has ASIO
+
+Until now a failed ASIO build in the release workflow fell back to an installer without ASIO and put a warning on the draft. Releases 0.74.11 to 0.74.13 shipped that way, and the project lead asked that ASIO always be there. The fallback is gone: if the ASIO SDK step or the ASIO build fails, the release run fails and no draft is made. The MSI always builds with ASIO too. The risk is that a release is blocked by an SDK or runner problem. Every pull request already builds the same way in the "Windows ASIO build" check, so a break shows up before it can reach a release. That check caught a clippy failure on 2026-12-11, before it was merged.

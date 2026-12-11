@@ -101,10 +101,10 @@ jobs:
 
       # ASIO needs LLVM (preinstalled on the runner) and the ASIO SDK.
       # The SDK is fetched here and located by its contents, because cpal's
-      # own download assumes a folder name. If this or the build fails, the
-      # release still ships without ASIO, and the draft says so.
+      # own download assumes a folder name. ASIO is part of every Windows release:
+      # if this or the build fails, the release fails, and no draft is made without it.
+      # (Every pull request already builds it, in the "Windows ASIO build" check.)
       - name: Fetch the ASIO SDK
-        continue-on-error: true
         uses: ./.github/actions/asio-sdk
 
       # The Music Remover's separator is a program of its own, kept next to the editor in the
@@ -141,14 +141,9 @@ jobs:
 
       - name: Build installer (with ASIO)
         id: asio
-        continue-on-error: true
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
         run: npm run tauri build -- --features asio,pure-video,pure-he-aac
-
-      - name: Build installer (without ASIO)
-        if: steps.asio.outcome != 'success'
-        run: npm run tauri build -- --features pure-video,pure-he-aac
 
       - name: Package
         shell: pwsh
@@ -174,7 +169,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Join-Path $portable "licenses") | Out-Null
           Copy-Item docs/THIRD-PARTY-*.md (Join-Path $portable "licenses")
           Compress-Archive -Path (Join-Path $portable "*") -DestinationPath (Join-Path $out "Altered-Audio-Editor-$tag-portable.zip")
-          if ("${{ steps.asio.outcome }}" -ne "success") { "ASIO build failed; this installer has no ASIO." | Set-Content (Join-Path $out "NO-ASIO.txt") }
           if ("${{ steps.separator.outcome }}" -ne "success") { "The separator build failed; this release has no Remove Music." | Set-Content (Join-Path $out "NO-SEPARATOR.txt") }
 
       # An MSI for schools and managed Windows machines (installs for all users, works with
@@ -185,8 +179,7 @@ jobs:
         run: |
           $tag = "${{ env.TAG }}"
           $out = Join-Path $env:RUNNER_TEMP "release"
-          $more = @("--features", "pure-video,pure-he-aac")
-          if ("${{ steps.asio.outcome }}" -eq "success") { $more = @("--features", "asio,pure-video,pure-he-aac") }
+          $more = @("--features", "asio,pure-video,pure-he-aac")
           $env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"
           npm run tauri build -- --bundles msi @more
           if ($LASTEXITCODE -ne 0) { throw "The MSI build failed." }
@@ -423,8 +416,6 @@ jobs:
         run: |
           tag="${{ env.TAG }}"
           cd files
-          no_asio=0
-          if [ -f NO-ASIO.txt ]; then no_asio=1; echo "::warning::The ASIO build failed; the Windows installer has no ASIO."; rm NO-ASIO.txt; fi
           no_sep=0
           if [ -f NO-SEPARATOR.txt ]; then no_sep=1; echo "::warning::The separator build failed; the Windows installer has no Remove Music."; rm NO-SEPARATOR.txt; fi
           # The manifest the in-app updater reads. Windows is required; each other platform is
@@ -434,11 +425,8 @@ jobs:
           # What changed: this version's release notes from the repo, shown in the update dialog and on the release page.
           notesfile="../src/docs/release-notes-${tag#v}.md"
           if [ -f "$notesfile" ]; then cp "$notesfile" ../notes.md; else echo "See the release page for what changed." > ../notes.md; fi
-          # The release page text. It carries a plain warning when ASIO did not build; the updater notes above do not.
+          # The release page text. It carries a plain warning when the separator did not build; the updater notes above do not.
           cp ../notes.md ../body.md
-          if [ "$no_asio" = 1 ]; then
-            { echo "> **No ASIO in this build.** The ASIO build step failed, so ASIO is greyed out in the Windows installer and portable zip. Check the Release run before you publish."; echo; cat ../notes.md; } > ../body.md
-          fi
           if [ "$no_sep" = 1 ]; then
             { echo "> **No Remove Music in this build.** The separator build step failed, so Clip > Remove Music says it is not available in the Windows installer and portable zip. Check the Release run before you publish."; echo; cat ../body.md; } > ../body.tmp && mv ../body.tmp ../body.md
           fi
