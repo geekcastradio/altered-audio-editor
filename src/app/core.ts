@@ -329,8 +329,8 @@ export async function wavePreviewColumns(chain: import("../stores/session").Effe
 }
 
 /** Makes the reversed copy a reversed clip of `path` plays from (once). */
-export function clipReversePrepare(path: string): Promise<void> {
-  return invoke<void>("clip_reverse_prepare", { path });
+export function clipReversePrepare(path: string, stream?: number | null): Promise<void> {
+  return invoke<void>("clip_reverse_prepare", { path, stream: stream ?? null });
 }
 
 /** Plays one note through a MIDI track's instrument (velocity 0 to 1). False when nothing played: the session is playing, or no instrument. */

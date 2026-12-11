@@ -22,7 +22,7 @@ pub fn set_dir(dir: PathBuf) {
 }
 
 /// The reversed copy's name for `path`: changes when the file does.
-fn copy_path(path: &Path) -> Option<PathBuf> {
+fn copy_path(path: &Path, stream: Option<u32>) -> Option<PathBuf> {
     let dir = DIR.get()?;
     let meta = std::fs::metadata(path).ok()?;
     let modified = meta
@@ -36,6 +36,8 @@ fn copy_path(path: &Path) -> Option<PathBuf> {
         .bytes()
         .chain(meta.len().to_le_bytes())
         .chain(modified.to_le_bytes())
+        // Only a chosen stream changes the name, so older copies keep theirs.
+        .chain(stream.map(u32::to_le_bytes).into_iter().flatten())
     {
         h ^= u64::from(b);
         h = h.wrapping_mul(0x0100_0000_01b3);
@@ -44,25 +46,26 @@ fn copy_path(path: &Path) -> Option<PathBuf> {
 }
 
 /// The reversed copy of `path`, if it has been made.
-pub fn cached(path: &Path) -> Option<PathBuf> {
-    copy_path(path).filter(|p| p.exists())
+pub fn cached(path: &Path, stream: Option<u32>) -> Option<PathBuf> {
+    copy_path(path, stream).filter(|p| p.exists())
 }
 
 /// Makes the reversed copy of `path` (once), at the file's own rate and
 /// channels, 32-bit float. Works through the file in pieces, so long
 /// files never sit in memory whole.
-pub fn prepare(path: &Path) -> Result<PathBuf, String> {
-    let out = copy_path(path).ok_or("There is no cache folder for reversed audio.")?;
+pub fn prepare(path: &Path, stream: Option<u32>) -> Result<PathBuf, String> {
+    let out = copy_path(path, stream).ok_or("There is no cache folder for reversed audio.")?;
     if out.exists() {
         return Ok(out);
     }
     std::fs::create_dir_all(out.parent().unwrap_or(Path::new(".")))
         .map_err(|e| format!("Could not make the cache folder: {e}"))?;
-    let probe = AudioReader::open(path, 2, None).map_err(|e| e.to_string())?;
+    let probe = AudioReader::open_stream(path, 2, None, stream).map_err(|e| e.to_string())?;
     let channels = probe.source_channels().max(1);
     let rate = probe.source_rate();
     drop(probe);
-    let mut r = AudioReader::open(path, channels, None).map_err(|e| e.to_string())?;
+    let mut r =
+        AudioReader::open_stream(path, channels, None, stream).map_err(|e| e.to_string())?;
     // Forward, as raw samples, into a scratch file.
     let raw = out.with_extension("raw");
     let mut frames: u64 = 0;
@@ -126,10 +129,19 @@ pub fn prepare(path: &Path) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
+    /// The reversed-copy folder is set once per process, so every test shares one that
+    /// lives as long as the run.
+    fn shared_dir() -> &'static Path {
+        static DIR: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+        let d = DIR.get_or_init(|| tempfile::tempdir().unwrap());
+        set_dir(d.path().join("rev"));
+        d.path()
+    }
+
     #[test]
     fn makes_a_reversed_copy() {
         let dir = tempfile::tempdir().unwrap();
-        set_dir(dir.path().join("rev"));
+        shared_dir();
         let src = dir.path().join("a.wav");
         let spec = hound::WavSpec {
             channels: 2,
@@ -143,13 +155,43 @@ mod tests {
             w.write_sample(-(i as f32) / 100_000.0).unwrap();
         }
         w.finalize().unwrap();
-        let out = prepare(&src).unwrap();
-        assert_eq!(cached(&src), Some(out.clone()));
+        let out = prepare(&src, None).unwrap();
+        assert_eq!(cached(&src, None), Some(out.clone()));
         let mut r = hound::WavReader::open(&out).unwrap();
         let s: Vec<f32> = r.samples::<f32>().map(Result::unwrap).collect();
         assert_eq!(s.len(), 200_000);
         assert!((s[0] - 99_999.0 / 100_000.0).abs() < 1e-6);
         assert!((s[1] + 99_999.0 / 100_000.0).abs() < 1e-6);
         assert!(s[199_998].abs() < 1e-6);
+    }
+
+    #[test]
+    fn each_audio_stream_of_a_video_gets_its_own_reversed_copy() {
+        shared_dir();
+        let src = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/two-audio.mp4");
+        let ids: Vec<u32> = crate::codecs::audio_streams(&src)
+            .unwrap()
+            .iter()
+            .map(|s| s.id)
+            .collect();
+        assert!(ids.len() >= 2);
+        let (a, b) = (Some(ids[0]), Some(ids[1]));
+        let names = [
+            copy_path(&src, None),
+            copy_path(&src, a),
+            copy_path(&src, b),
+        ];
+        assert_ne!(names[1], names[2], "the two streams must not share a copy");
+        assert_ne!(
+            names[0], names[1],
+            "a chosen stream is not the default's copy"
+        );
+        let (pa, pb) = (prepare(&src, a).unwrap(), prepare(&src, b).unwrap());
+        assert_ne!(
+            std::fs::read(&pa).unwrap(),
+            std::fs::read(&pb).unwrap(),
+            "each copy holds its own stream's sound"
+        );
     }
 }

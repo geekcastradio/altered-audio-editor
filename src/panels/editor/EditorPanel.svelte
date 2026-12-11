@@ -1904,8 +1904,13 @@
     const reverse = async () => {
       const on = !allRev;
       if (on) {
-        const paths = [...new Set(found.map((c) => doc?.media.find((m) => m.id === c.media_id)?.path).filter((p): p is string => !!p))];
-        await Promise.all(paths.map((p) => clipReversePrepare(p)));
+        // One copy per file and chosen audio stream.
+        const files = new Map<string, { path: string; stream: number | null }>();
+        for (const c of found) {
+          const m = doc?.media.find((x) => x.id === c.media_id);
+          if (m?.path) files.set(`${m.path}\u0000${m.stream ?? ""}`, { path: m.path, stream: m.stream ?? null });
+        }
+        await Promise.all([...files.values()].map((f) => clipReversePrepare(f.path, f.stream)));
       }
       // The region flips with it: positions count from the file's end while reversed.
       const flip = (c: ClipDoc) => {
