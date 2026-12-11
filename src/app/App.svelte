@@ -105,7 +105,8 @@
   import { batchUi } from "../panels/batch/batch-ui";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
-  import { clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
+  import { cacheInfo, clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
+  import { sourceKey } from "./media-source";
   import StretchDialog from "./StretchDialog.svelte";
   import PitchDialog from "./PitchDialog.svelte";
   import { DEFAULT_CHOICES, describeReport, editFor, sanitizeChoices, type PitchChoices, type PitchMode } from "./pitch-edit";
@@ -718,7 +719,7 @@
       for (const [i, f] of found.entries()) {
         const m = doc0.media.find((x) => x.id === f.clip.media_id);
         if (!m) throw new Error(`The file for "${f.clip.name}" is missing from this session.`);
-        paths.push(await exportRegionCopy(m.path, f.clip.source_in, f.clip.source_out, folder, `${f.clip.name} Copy`));
+        paths.push(await exportRegionCopy(m.path, f.clip.source_in, f.clip.source_out, folder, `${f.clip.name} Copy`, m.stream));
         exporting = { ...exporting!, progress: (i + 1) / found.length };
       }
       const imported = await mediaPool.importPaths(paths, sessionHistory);
@@ -772,7 +773,7 @@
     }
     if (clip.locked || clip.reversed) {
       showNotice(`${clip.locked ? "The clip is locked" : "The clip plays backwards"}, so its whole file was opened. Unlock it${clip.reversed ? " and play it forwards" : ""} to edit just its part.`);
-      await openInWaveform(m.path);
+      await openInWaveform(m.path, m.stream);
       return;
     }
     const showPart = async (path: string, start: number, end: number) => {
@@ -799,7 +800,7 @@
       const margin = Math.round(PART_MARGIN_SECONDS * rate);
       from = Math.max(0, clip.source_in - margin);
       const to = Math.min(m.length > 0 ? m.length : clip.source_out + margin, clip.source_out + margin);
-      copy = await exportRegionCopy(m.path, from, to, folder, `${clip.name} Part`);
+      copy = await exportRegionCopy(m.path, from, to, folder, `${clip.name} Part`, m.stream);
       const imported = await mediaPool.importPaths([copy], sessionHistory);
       await mediaPool.whenIdle();
       const doc = session.current!;
@@ -3243,7 +3244,7 @@
             drop: fileDrop,
             shortcutFor,
             onDropPaths: (paths: string[]) => void importPaths(paths).catch(showError),
-            onOpen: (path: string) => void openInWaveform(path),
+            onOpen: (path: string, stream?: number) => void openInWaveform(path, stream),
             sessions: sessionRows,
             onOpenSession: (id: string) =>
               void files
@@ -3809,7 +3810,21 @@
   }
 
   /** Opens a file in the Waveform editor and shows it. */
-  async function openInWaveform(path: string) {
+  async function openInWaveform(path: string, stream?: number) {
+    // A chosen audio stream of a video opens as its own file: the sound is copied out of the video
+    // to the working folder, so the editor holds exactly that stream and not the default one.
+    if (stream !== undefined) {
+      try {
+        const info = await probeMedia(sourceKey(path, stream));
+        const root = (await cacheInfo()).path;
+        const sep = root.includes("\\") ? "\\" : "/";
+        const base = (path.split(/[\\/]/).pop() ?? "audio").replace(/\.[^.]+$/, "");
+        path = await exportRegionCopy(path, 0, info.length, `${root}${sep}untitled`, `${base} stream ${stream + 1}`, stream);
+      } catch (e) {
+        showError(e);
+        return;
+      }
+    }
     // The file open now is set aside with its edits, not closed.
     await transport.stop();
     // A video opened from the Files panel also shows its picture in the Video panel.
@@ -5223,7 +5238,7 @@
           if (!m) return;
           // Settings > Multitrack: open only the clip's part rather than the whole file.
           if (settings.current.clipEditPart) return editClipPart();
-          return openInWaveform(m.path);
+          return openInWaveform(m.path, m.stream);
         },
         enabled: () => selectedClipDocs().length === 1,
         reason: () => "Select one clip.",
@@ -6203,7 +6218,7 @@
         id: "files.edit",
         run: () => {
           const it = mediaPool.selectedItems().find((x) => x.status === "ready");
-          if (it) void openInWaveform(it.path);
+          if (it) void openInWaveform(it.path, it.stream);
         },
         enabled: () => mediaPool.selectedItems().some((x) => x.status === "ready"),
         reason: () => "Select a file that has finished reading.",

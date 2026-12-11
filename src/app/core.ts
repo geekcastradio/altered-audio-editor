@@ -923,8 +923,8 @@ export function exportMerge(folder: string, name: string, request: MixdownReques
 }
 
 /** Make Unique Copy: copies source frames `from..to` of `source`, untouched, to a new WAV in `folder`. Returns its path. */
-export function exportRegionCopy(source: string, from: number, to: number, folder: string, name: string): Promise<string> {
-  return invoke<string>("export_region_copy", { source, from, to, folder, name });
+export function exportRegionCopy(source: string, from: number, to: number, folder: string, name: string, stream?: number | null): Promise<string> {
+  return invoke<string>("export_region_copy", { source, from, to, folder, name, stream: stream ?? null });
 }
 
 /** Folder dialog for track stems. Null on cancel. */

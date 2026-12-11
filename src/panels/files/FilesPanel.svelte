@@ -40,7 +40,7 @@
     /** Imports dropped paths. */
     onDropPaths: (paths: string[]) => void;
     /** Double-click: open the file in the Waveform editor. */
-    onOpen?: (path: string) => void;
+    onOpen?: (path: string, stream?: number) => void;
     shortcutFor?: (id: string) => string | undefined;
     /** The open multitrack sessions, listed first: the one in front, then the ones set aside. */
     sessions?: Readable<SessionRow[]>;
@@ -718,7 +718,7 @@
         onmousedown={(e) => e.button === 1 && e.preventDefault()}
         onauxclick={(e) => onRowAux(e, it)}
         oncontextmenu={(e) => openMenu(e, "file")}
-        ondblclick={() => it.status === "ready" && onOpen(it.path)}
+        ondblclick={() => it.status === "ready" && onOpen(it.path, it.stream)}
       >
         <span class="col name">{#if it.stream !== undefined}<span class="sicon" aria-hidden="true">↳</span>{it.streamLabel ?? `Stream ${it.stream}`}{:else}{it.name}{/if}</span>
         <span class="col status {it.status}">
