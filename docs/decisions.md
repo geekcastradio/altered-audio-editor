@@ -3181,3 +3181,16 @@ Editing a clip's part, Make Unique Copy and Edit Original copied the file's defa
 ## 2026-12-10: release 0.74.15
 
 The ASIO include path goes to the compiler and to bindgen with forward slashes, because bindgen splits its arguments like a shell and ate the backslashes of the Windows path in 0.74.14.
+
+## 2026-12-11: recordings and untitled files are stored as FLAC when a session is saved
+
+Recordings are 32-bit float WAV, and untitled Waveform files are WAV too. They sit in the cache and can run to gigabytes. On Save, each WAV the session uses from the cache's Recordings or Untitled folder is written again as FLAC (`export/cache_flac.rs`), read back and compared with the WAV sample by sample, and only then does the session point at the FLAC. The interface does the repointing through the same undoable step "Collect Session Media" uses, so the save writes the FLAC names and Undo still works.
+
+Choices and why:
+- 24-bit FLAC for float and 24-bit sources, 16-bit for 16-bit sources, no dither. FLAC cannot hold float. A float take from a 16 or 24-bit converter fits in 24 bits exactly. Audio that was processed in float is rounded to the nearest 24-bit step, far below any microphone's noise. The check allows one step of difference and no more.
+- Audio over full scale fails the check and stays WAV, rather than being clipped.
+- A WAV with cue markers stays WAV, because FLAC would drop them. Only the chunk headers are read, so a long file costs a few reads.
+- Files used by an open or set-aside Waveform file or a set-aside session are left alone, as are files under 10 seconds old.
+- The WAV is not deleted by the save. Clear Unused Edit Results removes a WAV that has a FLAC beside it, is over a day old, and is not used by an open, set-aside or recent saved session. Until then Undo can still point at it.
+- Settings > Cache > "When saving, store recordings and untitled files as FLAC", on by default. It is in `settings_clean.rs` and the shared fixtures too.
+- A failure never stops a save: the session saves with the WAV it had.

@@ -10,6 +10,7 @@ pub mod aac;
 pub mod aac_pure;
 pub mod adpcm;
 pub mod analysis;
+pub mod cache_flac;
 pub mod chapters;
 pub mod convert;
 pub mod cover;

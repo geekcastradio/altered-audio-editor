@@ -116,6 +116,8 @@ export interface AppSettings {
   mediaFolder: string;
   /** When saving, copy in any audio the session uses from outside its folder. */
   collectOnSave: boolean;
+  /** When saving, write recordings and untitled files from the cache as FLAC and use those. */
+  compressCache: boolean;
   /** Leave files from libraries where they are: libraries keep their own copies. */
   leaveLibraryFiles: boolean;
   /** Seconds counted down before recording starts; 0 starts at once. */
@@ -279,6 +281,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   copyMedia: "never",
   mediaFolder: "Audio",
   collectOnSave: true,
+  compressCache: true,
   leaveLibraryFiles: true,
   countdownSec: 0,
   markerName: "Marker",
@@ -409,6 +412,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     copyMedia: o.copyMedia === "ask" || o.copyMedia === "always" ? o.copyMedia : d.copyMedia,
     mediaFolder: typeof o.mediaFolder === "string" && o.mediaFolder.replace(/[\\/:*?"<>|.]/g, "").trim() ? o.mediaFolder.replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 60) : d.mediaFolder,
     collectOnSave: bool(o.collectOnSave, d.collectOnSave),
+    compressCache: bool(o.compressCache, d.compressCache),
     leaveLibraryFiles: bool(o.leaveLibraryFiles, d.leaveLibraryFiles),
     countdownSec: Math.round(num(o.countdownSec, 0, 10, d.countdownSec)),
     markerName:

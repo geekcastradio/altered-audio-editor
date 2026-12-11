@@ -199,8 +199,121 @@ fn clear_unused_in(
     freed
 }
 
+/// One working file that was shrunk: the session should use `to` from now on.
+#[derive(Debug, Clone, Serialize)]
+pub struct Compressed {
+    pub from: PathBuf,
+    pub to: PathBuf,
+}
+
+/// Files this young may still be written to, so they are left for the next save.
+const COMPRESS_MIN_AGE_SECS: u64 = 10;
+
+/// Writes each of `paths` that is a WAV in the Recordings or Untitled folder as a
+/// checked FLAC beside it, and returns the pairs that worked. The WAVs stay where they
+/// are (Undo can still point at them); Clear Unused removes them a day later. Files an
+/// open or set-aside Waveform file or set-aside session uses are left alone.
+#[tauri::command]
+pub async fn cache_compress(
+    app: State<'_, AppCore>,
+    parked_sessions: State<'_, ParkedSessions>,
+    wave: State<'_, OpenWave>,
+    parked_waves: State<'_, ParkedWaves>,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<Compressed>, String> {
+    let root = app.cache_root()?;
+    let mut busy = std::collections::HashSet::new();
+    for o in parked_sessions.0.lock().map_err(|e| e.to_string())?.iter() {
+        add_session_files(&mut busy, &o.session, None);
+    }
+    if let Some(w) = wave.0.lock().map_err(|e| e.to_string())?.as_ref() {
+        busy.insert(key(&w.path));
+        add_session_files(&mut busy, &w.session, None);
+    }
+    for w in parked_waves.0.lock().map_err(|e| e.to_string())?.iter() {
+        busy.insert(key(&w.path));
+        add_session_files(&mut busy, &w.session, None);
+    }
+    spawn_blocking(move || compress_files(&root, &paths, &busy))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn compress_files(
+    root: &Path,
+    paths: &[PathBuf],
+    busy: &std::collections::HashSet<PathBuf>,
+) -> Vec<Compressed> {
+    let homes: Vec<PathBuf> = ["untitled", "recordings"]
+        .iter()
+        .map(|f| key(&root.join(f)))
+        .collect();
+    let min_age = std::time::Duration::from_secs(COMPRESS_MIN_AGE_SECS);
+    let mut done = Vec::new();
+    for p in paths {
+        let k = key(p);
+        let ours = homes.iter().any(|h| k.starts_with(h));
+        let settled = std::fs::metadata(&k)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|a| a >= min_age);
+        if !ours || !settled || busy.contains(&k) {
+            continue;
+        }
+        match crate::export::cache_flac::compress(&k) {
+            // Named like the path the session already uses (not the canonical form, which
+            // on Windows has a \\?\ prefix).
+            Ok(_) => done.push(Compressed {
+                from: p.clone(),
+                to: p.with_extension("flac"),
+            }),
+            Err(crate::export::cache_flac::Skip::Failed(e)) => {
+                eprintln!("cache compress skipped {}: {e}", p.display());
+            }
+            Err(_) => {}
+        }
+    }
+    done
+}
+
+/// Deletes the WAVs in `dir` that have a FLAC of the same name beside them, that no
+/// session in `keep` uses, and that are older than `min_age`. Returns the bytes freed.
+fn clear_replaced_in(
+    dir: &Path,
+    keep: &std::collections::HashSet<PathBuf>,
+    min_age: std::time::Duration,
+) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut freed = 0;
+    for e in entries.flatten() {
+        let p = e.path();
+        let Ok(meta) = e.metadata() else { continue };
+        let is_wav = p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav"));
+        if meta.is_dir() {
+            freed += clear_replaced_in(&p, keep, min_age);
+            continue;
+        }
+        let old = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|a| a >= min_age);
+        let flac = p.with_extension("flac");
+        let has_flac = std::fs::metadata(&flac).is_ok_and(|m| m.len() > 0);
+        if is_wav && old && has_flac && !keep.contains(&key(&p)) && std::fs::remove_file(&p).is_ok()
+        {
+            freed += meta.len();
+        }
+    }
+    freed
+}
+
 /// Deletes Spectrum and Voice Chain results that no open session, open or set-aside Waveform
-/// file, or recent saved session uses, and that are over a day old. Returns the bytes freed.
+/// file, or recent saved session uses, and that are over a day old. Also removes working WAVs
+/// that Save has already written as FLAC, on the same terms. Returns the bytes freed.
 #[tauri::command]
 pub async fn cache_clear_unused(
     app: State<'_, AppCore>,
@@ -243,10 +356,16 @@ pub async fn cache_clear_unused(
             saved_session_files(&r, &mut keep);
         }
         let age = std::time::Duration::from_secs(KEEP_NEWER_THAN_SECS);
-        RESULT_FOLDERS
+        let results: u64 = RESULT_FOLDERS
             .iter()
             .map(|f| clear_unused_in(&root.join(f), &keep, age))
-            .sum()
+            .sum();
+        // Working WAVs that were saved again as FLAC.
+        let replaced: u64 = ["untitled", "recordings"]
+            .iter()
+            .map(|f| clear_replaced_in(&root.join(f), &keep, age))
+            .sum();
+        results + replaced
     })
     .await
     .map_err(|e| e.to_string())
@@ -306,5 +425,72 @@ mod tests {
         let mut keep = std::collections::HashSet::new();
         saved_session_files(&s, &mut keep);
         assert!(keep.contains(&key(&f)));
+    }
+
+    #[test]
+    fn a_wav_goes_only_when_its_flac_is_there_and_nothing_uses_it() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b, c) = (
+            d.path().join("a.wav"),
+            d.path().join("b.wav"),
+            d.path().join("c.wav"),
+        );
+        for f in [&a, &b, &c] {
+            std::fs::write(f, [0u8; 8]).unwrap();
+        }
+        std::fs::write(d.path().join("a.flac"), [1u8; 2]).unwrap();
+        std::fs::write(d.path().join("c.flac"), [1u8; 2]).unwrap();
+        let mut keep = std::collections::HashSet::new();
+        keep.insert(key(&c));
+        let freed = clear_replaced_in(d.path(), &keep, std::time::Duration::ZERO);
+        assert_eq!(freed, 8);
+        assert!(!a.exists(), "has a FLAC and nobody uses it");
+        assert!(b.exists(), "no FLAC, so it is the only copy");
+        assert!(c.exists(), "a session still uses it");
+        assert!(d.path().join("a.flac").exists());
+    }
+
+    #[test]
+    fn only_settled_files_in_the_working_folders_are_shrunk() {
+        let d = tempfile::tempdir().unwrap();
+        let rec = d.path().join("recordings");
+        std::fs::create_dir_all(&rec).unwrap();
+        let outside = d.path().join("elsewhere.wav");
+        let wav = rec.join("t.wav");
+        for f in [&outside, &wav] {
+            let spec = hound::WavSpec {
+                channels: 1,
+                sample_rate: 48_000,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            };
+            let mut w = hound::WavWriter::create(f, spec).unwrap();
+            for i in 0..4800 {
+                w.write_sample((i % 100) as i16).unwrap();
+            }
+            w.finalize().unwrap();
+        }
+        let none = std::collections::HashSet::new();
+        let paths = [outside.clone(), wav.clone()];
+        // Just written: too new.
+        assert!(compress_files(d.path(), &paths, &none).is_empty());
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        for f in [&outside, &wav] {
+            std::fs::File::options()
+                .write(true)
+                .open(f)
+                .unwrap()
+                .set_modified(old)
+                .unwrap();
+        }
+        // Something else using it: left.
+        let mut busy = std::collections::HashSet::new();
+        busy.insert(key(&wav));
+        assert!(compress_files(d.path(), &paths, &busy).is_empty());
+        let done = compress_files(d.path(), &paths, &none);
+        assert_eq!(done.len(), 1, "the file outside the cache is never touched");
+        assert_eq!(done[0].from, wav);
+        assert!(done[0].to.extension().unwrap() == "flac" && done[0].to.exists());
+        assert!(wav.exists() && !outside.with_extension("flac").exists());
     }
 }
