@@ -3212,3 +3212,6 @@ A reversed clip and a masked clip play from a copy made once in the cache. The c
 ## 2026-12-11: a Windows release always has ASIO
 
 Until now a failed ASIO build in the release workflow fell back to an installer without ASIO and put a warning on the draft. Releases 0.74.11 to 0.74.13 shipped that way, and the project lead asked that ASIO always be there. The fallback is gone: if the ASIO SDK step or the ASIO build fails, the release run fails and no draft is made. The MSI always builds with ASIO too. The risk is that a release is blocked by an SDK or runner problem. Every pull request already builds the same way in the "Windows ASIO build" check, so a break shows up before it can reach a release. That check caught a clippy failure on 2026-12-11, before it was merged.
+## 2026-12-11: a video's picture stays with an audio stream opened in the Waveform editor
+
+Opening one audio stream of a video from the Files panel copies that stream out and opens the copy. The copy is an audio file, so the Video panel dropped the picture, while opening the video's default sound kept it. The video is now attached for a stream copy too. The copy starts at the video's start, so picture and sound line up at offset 0.

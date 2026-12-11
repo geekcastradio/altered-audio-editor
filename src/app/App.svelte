@@ -3846,6 +3846,8 @@
 
   /** Opens a file in the Waveform editor and shows it. */
   async function openInWaveform(path: string, stream?: number) {
+    // The video a chosen stream belongs to still shows its picture while that stream is edited.
+    const videoSource = stream !== undefined ? path : null;
     // A chosen audio stream of a video opens as its own file: the sound is copied out of the video
     // to the working folder, so the editor holds exactly that stream and not the default one.
     if (stream !== undefined) {
@@ -3865,6 +3867,7 @@
     await transport.stop();
     // A video opened from the Files panel also shows its picture in the Video panel.
     if (isVideoFile(path)) void attachVideo(path);
+    else if (videoSource && isVideoFile(videoSource)) void attachVideo(videoSource);
     try {
       await openWaveFile(path);
     } catch (e) {
