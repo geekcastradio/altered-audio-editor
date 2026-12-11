@@ -266,7 +266,7 @@ pub async fn cache_stream_copy(
         let dest = folder.join(format!("{}.wav", clean_name(&name)));
         let src_time = std::fs::metadata(&source).and_then(|m| m.modified()).ok();
         reuse_or_write(&dest, src_time, |part| {
-            crate::export::region::copy_region_stream(&source, Some(stream), 0, to, part)
+            crate::export::region::copy_whole_stream(&source, Some(stream), to, part)
                 .map(|_| ())
                 .map_err(|e| e.to_string())
         })

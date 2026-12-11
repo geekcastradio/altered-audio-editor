@@ -36,6 +36,29 @@ pub fn copy_region_stream(
     to: u64,
     dest: &Path,
 ) -> Result<u64, RegionError> {
+    copy_inner(src, stream, from, to, dest, false)
+}
+
+/// Copies a whole audio stream. The length is only a guide: a container's reported length
+/// can run a little past the sound a stream really holds, so the copy ends where the sound
+/// ends instead of failing.
+pub fn copy_whole_stream(
+    src: &Path,
+    stream: Option<u32>,
+    to: u64,
+    dest: &Path,
+) -> Result<u64, RegionError> {
+    copy_inner(src, stream, 0, to, dest, true)
+}
+
+fn copy_inner(
+    src: &Path,
+    stream: Option<u32>,
+    from: u64,
+    to: u64,
+    dest: &Path,
+    lenient: bool,
+) -> Result<u64, RegionError> {
     let read = |e: crate::codecs::ProbeError| RegionError::Read(e.to_string());
     let probe = AudioReader::open_stream(src, 1, None, stream).map_err(read)?;
     let channels = probe.source_channels().max(1);
@@ -60,6 +83,9 @@ pub fn copy_region_stream(
         while done < want {
             buf.clear();
             if !r.read_into(&mut buf).map_err(read)? {
+                if lenient && done > 0 {
+                    break;
+                }
                 return Err(RegionError::Short);
             }
             let take = buf.len().min((want - done) as usize);
@@ -124,5 +150,28 @@ mod tests {
             Err(RegionError::Short)
         ));
         assert!(!short.exists(), "a failed copy leaves nothing behind");
+    }
+
+    #[test]
+    fn a_whole_stream_copy_ends_where_the_sound_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("a.wav");
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 8_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(&src, spec).unwrap();
+        for i in 0..8_000 {
+            w.write_sample((i % 100) as i16).unwrap();
+        }
+        w.finalize().unwrap();
+        let dest = dir.path().join("b.wav");
+        // The reported length is a little longer than the sound.
+        assert!(copy_region_stream(&src, None, 0, 8_100, &dest).is_err());
+        let n = copy_whole_stream(&src, None, 8_100, &dest).unwrap();
+        assert_eq!(n, 8_000);
+        assert!(dest.exists());
     }
 }

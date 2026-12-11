@@ -962,6 +962,12 @@
     }
     await session.edit("Open Video", { op: "set_video", video: { path, offset: 0 } }, sessionHistory);
     if (!openPanels.has("video")) dock.toggle("video");
+    // The video is listed in the Files panel too, like one dragged in (File > Open Recent used to skip this).
+    try {
+      await mediaPool.importPaths([path], sessionHistory);
+    } catch (e) {
+      console.warn("video not listed in Files", e);
+    }
     if (!hasAudio) {
       showNotice("This video has no sound, so only the picture was added. Import an audio file to put sound under it.");
       return true;
