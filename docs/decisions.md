@@ -3167,6 +3167,9 @@ The Spectrum no longer refuses a view longer than 20 minutes. The view is cut in
 
 A video's sound is decided by the audio reader when the system's video reader says there is none, because Media Foundation's answer was wrong for a screen recording that plays sound. The ASIO build gets the SDK root on the compiler include path (CFLAGS and CXXFLAGS), since newer SDK headers include files from the root.
 
+## 2026-12-10: Clear Unused Edit Results
+
+Settings > Cache has a button that deletes Spectrum and Voice Chain results no open session, open or set-aside Waveform file, or recent saved session lists, and only when the file is over a day old. It asks for a second click. Untitled files and recordings are never touched, because they can be unsaved work. A session saved somewhere the app does not remember can still lose results, so the button's note says so. An automatic cleanup at start or exit was not added for that reason. Compressing finished recordings and untitled files (lossless FLAC, using the flacenc crate already in the build) is the next step and is not done.
 ## 2026-12-10: a chosen audio stream is kept when editing a video's sound
 
 Editing a clip's part, Make Unique Copy and Edit Original copied the file's default audio stream and swapped the clip over to it, so a clip that played another stream of a video lost it (#493). They now pass the clip's stream. A double-click on a stream row in the Files panel copies that stream to the working folder and opens the copy in the Waveform editor, so the editor holds exactly that stream.

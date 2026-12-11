@@ -8287,7 +8287,7 @@
 {/if}
 
 {#if settingsDraft}
-  <SettingsDialog initial={settingsDraft} page={settingsPage} onApply={applySettingsDraft} onNotice={showNotice} onClose={() => (settingsDraft = null)} />
+  <SettingsDialog initial={settingsDraft} page={settingsPage} onApply={applySettingsDraft} onNotice={showNotice} recentSessions={() => files.recentPaths()} onClose={() => (settingsDraft = null)} />
 {/if}
 
 {#if recordOptionsOpen}
