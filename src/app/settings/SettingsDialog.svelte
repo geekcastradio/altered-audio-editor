@@ -167,7 +167,7 @@
     confirmAll = false;
     busy = true;
     try {
-      const freed = await cacheClearUnused(recentSessions(), true);
+      const freed = await cacheClearUnused(recentSessions(), "everything");
       onNotice(freed > 0 ? `Cleared ${sizeText(freed)} from the cache.` : "Nothing in the cache was free to clear.");
       await refreshCache();
     } catch (e) {

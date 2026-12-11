@@ -3231,7 +3231,7 @@
     await prefs.flush();
     // Tidy the cache on the way out, but never hold the window up for more than a few seconds.
     if (isTauri() && settings.current.cleanCacheOnClose) {
-      await Promise.race([cacheClearUnused(files.recentPaths(), false, true).catch(() => 0), new Promise((r) => window.setTimeout(r, 4000))]);
+      await Promise.race([cacheClearUnused(files.recentPaths(), "fresh").catch(() => 0), new Promise((r) => window.setTimeout(r, 4000))]);
     }
     await exitApp();
   }
@@ -5772,7 +5772,7 @@
       actions.register({
         id: "edit.clear-cache",
         run: async () => {
-          const freed = await cacheClearUnused(files.recentPaths(), false, true);
+          const freed = await cacheClearUnused(files.recentPaths(), "fresh");
           showNotice(freed > 0 ? `Cleared ${(freed / 1e9).toFixed(2)} GB of cache. Settings > Cache can clear more.` : "Nothing in the cache was free to clear. Settings > Cache can clear more.");
         },
       }),
