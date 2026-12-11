@@ -120,6 +120,8 @@ export interface AppSettings {
   compressCache: boolean;
   /** When the app starts, remove old edit results and stream copies nothing uses. */
   autoCleanCache: boolean;
+  /** When the app closes, remove edit results and stream copies no recent session uses. */
+  cleanCacheOnClose: boolean;
   /** Leave files from libraries where they are: libraries keep their own copies. */
   leaveLibraryFiles: boolean;
   /** Seconds counted down before recording starts; 0 starts at once. */
@@ -285,6 +287,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   collectOnSave: true,
   compressCache: true,
   autoCleanCache: true,
+  cleanCacheOnClose: true,
   leaveLibraryFiles: true,
   countdownSec: 0,
   markerName: "Marker",
@@ -417,6 +420,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     collectOnSave: bool(o.collectOnSave, d.collectOnSave),
     compressCache: bool(o.compressCache, d.compressCache),
     autoCleanCache: bool(o.autoCleanCache, d.autoCleanCache),
+    cleanCacheOnClose: bool(o.cleanCacheOnClose, d.cleanCacheOnClose),
     leaveLibraryFiles: bool(o.leaveLibraryFiles, d.leaveLibraryFiles),
     countdownSec: Math.round(num(o.countdownSec, 0, 10, d.countdownSec)),
     markerName:

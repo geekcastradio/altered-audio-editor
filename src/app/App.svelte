@@ -3229,6 +3229,10 @@
     files.stopAutosave();
     await dock.flush();
     await prefs.flush();
+    // Tidy the cache on the way out, but never hold the window up for more than a few seconds.
+    if (isTauri() && settings.current.cleanCacheOnClose) {
+      await Promise.race([cacheClearUnused(files.recentPaths(), false, true).catch(() => 0), new Promise((r) => window.setTimeout(r, 4000))]);
+    }
     await exitApp();
   }
 
@@ -5765,6 +5769,13 @@
       actions.register({ id: "window.reset-layout", run: () => dock.resetToDefault() }),
       actions.register({ id: "window.minimize", run: () => minimizeWindow() }),
       actions.register({ id: "edit.keyboard-shortcuts", run: () => void (shortcutsOpen = true) }),
+      actions.register({
+        id: "edit.clear-cache",
+        run: async () => {
+          const freed = await cacheClearUnused(files.recentPaths(), false, true);
+          showNotice(freed > 0 ? `Cleared ${(freed / 1e9).toFixed(2)} GB of cache. Settings > Cache can clear more.` : "Nothing in the cache was free to clear. Settings > Cache can clear more.");
+        },
+      }),
       actions.register({ id: "edit.settings", run: () => openSettings() }),
       actions.register({ id: "edit.controllers", run: () => void (controllersOpen = true) }),
       actions.register({ id: "help.shortcuts", run: () => void (shortcutsOpen = true) }),
