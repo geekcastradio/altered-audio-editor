@@ -140,6 +140,7 @@
   }
 
   let confirmUnused = $state(false);
+  let confirmAll = $state(false);
   async function clearUnused() {
     if (!confirmUnused) {
       confirmUnused = true;
@@ -150,6 +151,24 @@
     try {
       const freed = await cacheClearUnused(recentSessions());
       onNotice(freed > 0 ? `Cleared ${sizeText(freed)} of unused edit results.` : "No unused edit results were found.");
+      await refreshCache();
+    } catch (e) {
+      onNotice(String(e));
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function clearEverything() {
+    if (!confirmAll) {
+      confirmAll = true;
+      return;
+    }
+    confirmAll = false;
+    busy = true;
+    try {
+      const freed = await cacheClearUnused(recentSessions(), true);
+      onNotice(freed > 0 ? `Cleared ${sizeText(freed)} from the cache.` : "Nothing in the cache was free to clear.");
       await refreshCache();
     } catch (e) {
       onNotice(String(e));
@@ -198,6 +217,7 @@
     peaks: "Waveform drawings",
     spectral: "Spectrum edit results",
     "wave-fx": "Voice Chain apply results",
+    streams: "Audio streams copied out of videos",
     untitled: "Untitled Waveform files",
     recordings: "Recordings not yet saved with a session",
   };
@@ -481,6 +501,14 @@
             <div class="row">
               <button type="button" disabled={busy} onclick={() => void clearPeaks()}>Clear Waveform Drawings</button>
               <span class="why">Edit results, untitled files and unsaved recordings stay: an open file or session may use them.</span>
+            </div>
+            <div class="row">
+              <label><input type="checkbox" bind:checked={d.app.autoCleanCache} /> When the app starts, remove old edit results and stream copies nothing uses</label>
+              <span class="why">Only files over a day old that no open file or recent session uses. They are rebuilt when needed.</span>
+            </div>
+            <div class="row">
+              <button type="button" disabled={busy} onclick={() => void clearEverything()} onblur={() => (confirmAll = false)}>{confirmAll ? "Click again to delete" : "Clear Everything Not In Use"}</button>
+              <span class="why">Deletes every cache file that no open session or Waveform file uses, including recordings and untitled files. Anything not saved into a session or exported is lost, and older saved sessions that point into the cache will show missing media. Files from the last minute stay.</span>
             </div>
             <div class="row">
               <label><input type="checkbox" bind:checked={d.app.compressCache} /> When saving, store recordings and untitled files as FLAC</label>

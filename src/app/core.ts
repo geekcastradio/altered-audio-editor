@@ -1236,9 +1236,14 @@ export function cacheInfo(): Promise<CacheInfo> {
 }
 
 /** Deletes the saved waveform drawings (rebuilt when needed). Resolves to the bytes freed. */
-/** Deletes Spectrum and Voice Chain results that no open or recent session uses. Returns the bytes freed. */
-export function cacheClearUnused(recent: string[]): Promise<number> {
-  return invoke<number>("cache_clear_unused", { recent });
+/** Deletes Spectrum and Voice Chain results and stream copies that no open or recent session uses. With `everything`, deletes every cache file nothing open uses, recordings and untitled files too. Returns the bytes freed. */
+export function cacheClearUnused(recent: string[], everything = false): Promise<number> {
+  return invoke<number>("cache_clear_unused", { recent, everything });
+}
+
+/** One audio stream of a file as a WAV in the cache. The same stream gives the same file again. */
+export function cacheStreamCopy(source: string, stream: number, to: number, name: string): Promise<string> {
+  return invoke<string>("cache_stream_copy", { source, stream, to, name });
 }
 
 /** Working files that were written again as FLAC: the session should use `to`. */

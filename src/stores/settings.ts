@@ -118,6 +118,8 @@ export interface AppSettings {
   collectOnSave: boolean;
   /** When saving, write recordings and untitled files from the cache as FLAC and use those. */
   compressCache: boolean;
+  /** When the app starts, remove old edit results and stream copies nothing uses. */
+  autoCleanCache: boolean;
   /** Leave files from libraries where they are: libraries keep their own copies. */
   leaveLibraryFiles: boolean;
   /** Seconds counted down before recording starts; 0 starts at once. */
@@ -282,6 +284,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mediaFolder: "Audio",
   collectOnSave: true,
   compressCache: true,
+  autoCleanCache: true,
   leaveLibraryFiles: true,
   countdownSec: 0,
   markerName: "Marker",
@@ -413,6 +416,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     mediaFolder: typeof o.mediaFolder === "string" && o.mediaFolder.replace(/[\\/:*?"<>|.]/g, "").trim() ? o.mediaFolder.replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 60) : d.mediaFolder,
     collectOnSave: bool(o.collectOnSave, d.collectOnSave),
     compressCache: bool(o.compressCache, d.compressCache),
+    autoCleanCache: bool(o.autoCleanCache, d.autoCleanCache),
     leaveLibraryFiles: bool(o.leaveLibraryFiles, d.leaveLibraryFiles),
     countdownSec: Math.round(num(o.countdownSec, 0, 10, d.countdownSec)),
     markerName:

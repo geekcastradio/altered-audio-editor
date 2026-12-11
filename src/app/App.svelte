@@ -105,7 +105,7 @@
   import { batchUi } from "../panels/batch/batch-ui";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
-  import { cacheCompress, cacheInfo, clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
+  import { cacheClearUnused, cacheCompress, cacheInfo, cacheStreamCopy, clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
   import { sourceKey } from "./media-source";
   import StretchDialog from "./StretchDialog.svelte";
   import PitchDialog from "./PitchDialog.svelte";
@@ -3845,10 +3845,11 @@
     if (stream !== undefined) {
       try {
         const info = await probeMedia(sourceKey(path, stream));
-        const root = (await cacheInfo()).path;
-        const sep = root.includes("\\") ? "\\" : "/";
+        const streams = await mediaAudioStreams(path).catch(() => []);
+        const meta = streams.find((x) => x.id === stream) ?? streams[stream];
         const base = (path.split(/[\\/]/).pop() ?? "audio").replace(/\.[^.]+$/, "");
-        path = await exportRegionCopy(path, 0, info.length, `${root}${sep}untitled`, `${base} stream ${stream + 1}`, stream);
+        const label = (meta?.name ?? "").trim() || (meta?.language ?? "").trim() || `Audio ${stream + 1}`;
+        path = await cacheStreamCopy(path, stream, info.length, `${base} - ${label}`);
       } catch (e) {
         showError(e);
         return;
@@ -8013,6 +8014,17 @@
       .then(() => (isTauri() ? launchPaths() : []))
       .then((paths) => (paths.length ? openPaths(paths) : undefined))
       .then(() => mark("launch files opened"))
+      // A quiet tidy-up a little after start, once nothing is being opened.
+      .then(() => {
+        if (!isTauri() || !settings.current.autoCleanCache) return;
+        window.setTimeout(() => {
+          void cacheClearUnused(files.recentPaths())
+            .then((freed) => {
+              if (freed > 50_000_000) showNotice(`Cleared ${(freed / 1e9).toFixed(1)} GB of old cache files.`);
+            })
+            .catch(() => {});
+        }, 30_000);
+      })
       .catch(showError)
       .finally(() => restartAutosave());
     if (isTauri()) {
