@@ -3194,3 +3194,7 @@ Choices and why:
 - The WAV is not deleted by the save. Clear Unused Edit Results removes a WAV that has a FLAC beside it, is over a day old, and is not used by an open, set-aside or recent saved session. Until then Undo can still point at it.
 - Settings > Cache > "When saving, store recordings and untitled files as FLAC", on by default. It is in `settings_clean.rs` and the shared fixtures too.
 - A failure never stops a save: the session saves with the WAV it had.
+
+## 2026-12-11: release 0.74.16
+
+Carries the FLAC storage of recordings and untitled files (see the entry above). Hand test: `docs/hand-test-0.74.16.md`.
