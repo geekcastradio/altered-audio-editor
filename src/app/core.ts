@@ -1236,6 +1236,11 @@ export function cacheInfo(): Promise<CacheInfo> {
 }
 
 /** Deletes the saved waveform drawings (rebuilt when needed). Resolves to the bytes freed. */
+/** Deletes Spectrum and Voice Chain results that no open or recent session uses. Returns the bytes freed. */
+export function cacheClearUnused(recent: string[]): Promise<number> {
+  return invoke<number>("cache_clear_unused", { recent });
+}
+
 export function cacheClearPeaks(): Promise<number> {
   return invoke<number>("cache_clear_peaks");
 }

@@ -9,7 +9,7 @@
   feature that uses it, never shown greyed out ahead of time.
 -->
 <script lang="ts">
-  import { cacheInfo, cacheClearPeaks, cacheSetFolder, libraryPickFolder, openSoundSettings, type CacheInfo } from "../core";
+  import { cacheInfo, cacheClearPeaks, cacheClearUnused, cacheSetFolder, libraryPickFolder, openSoundSettings, type CacheInfo } from "../core";
   import { audioDriver, audioInputs, audioOutputs, outputChannels, videoBuiltInAvailable, type AudioDriver, type AudioInput } from "../core";
   import { keepLast } from "./device-cache";
   import { themeFromText, themeToText } from "./theme-file";
@@ -29,10 +29,12 @@
     page?: Page;
     onApply: (d: SettingsDraft) => void;
     onNotice?: (m: string) => void;
+    /** Saved sessions the app remembers, so their files are never cleared. */
+    recentSessions?: () => string[];
     onClose: () => void;
   }
 
-  const { initial, page: startPage = "General", onApply, onNotice = () => {}, onClose }: Props = $props();
+  const { initial, page: startPage = "General", onApply, onNotice = () => {}, recentSessions = () => [], onClose }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   let d = $state<SettingsDraft>($state.snapshot(initial) as SettingsDraft);
@@ -132,6 +134,25 @@
       const freed = await cacheClearPeaks();
       onNotice(`Cleared ${sizeText(freed)} of waveform drawings. They are rebuilt as files are shown.`);
       await refreshCache();
+    } finally {
+      busy = false;
+    }
+  }
+
+  let confirmUnused = $state(false);
+  async function clearUnused() {
+    if (!confirmUnused) {
+      confirmUnused = true;
+      return;
+    }
+    confirmUnused = false;
+    busy = true;
+    try {
+      const freed = await cacheClearUnused(recentSessions());
+      onNotice(freed > 0 ? `Cleared ${sizeText(freed)} of unused edit results.` : "No unused edit results were found.");
+      await refreshCache();
+    } catch (e) {
+      onNotice(String(e));
     } finally {
       busy = false;
     }
@@ -460,6 +481,10 @@
             <div class="row">
               <button type="button" disabled={busy} onclick={() => void clearPeaks()}>Clear Waveform Drawings</button>
               <span class="why">Edit results, untitled files and unsaved recordings stay: an open file or session may use them.</span>
+            </div>
+            <div class="row">
+              <button type="button" disabled={busy} onclick={() => void clearUnused()} onblur={() => (confirmUnused = false)}>{confirmUnused ? "Click again to clear" : "Clear Unused Edit Results"}</button>
+              <span class="why">Deletes Spectrum and Voice Chain results over a day old that no open file or recent session uses. A session saved somewhere you have not opened lately may still need its results, so keep those sessions' files if in doubt. Untitled files and recordings are never touched.</span>
             </div>
           {:else}
             <p class="note">Reading the cache folder…</p>
