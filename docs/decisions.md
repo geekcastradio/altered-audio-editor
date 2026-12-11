@@ -3166,3 +3166,7 @@ The Spectrum no longer refuses a view longer than 20 minutes. The view is cut in
 ## 2026-12-10: release 0.74.12
 
 A video's sound is decided by the audio reader when the system's video reader says there is none, because Media Foundation's answer was wrong for a screen recording that plays sound. The ASIO build gets the SDK root on the compiler include path (CFLAGS and CXXFLAGS), since newer SDK headers include files from the root.
+
+## 2026-12-10: a chosen audio stream is kept when editing a video's sound
+
+Editing a clip's part, Make Unique Copy and Edit Original copied the file's default audio stream and swapped the clip over to it, so a clip that played another stream of a video lost it (#493). They now pass the clip's stream. A double-click on a stream row in the Files panel copies that stream to the working folder and opens the copy in the Waveform editor, so the editor holds exactly that stream.
