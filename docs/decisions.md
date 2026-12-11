@@ -3216,3 +3216,6 @@ Dean asked for an easy way to keep the cache small, and the project lead asked f
 - Edit > Clear Cache: one click, no dialog, the same clean-up, with a notice of how much was freed and a pointer to Settings > Cache for more. It has no shortcut.
 - The start-up tidy-up from the earlier entry stays.
 Cost: a video's audio stream is copied out again the next time it is opened after a close. That is the price of not keeping the 1.4 GB per hour copies around.
+## 2026-12-11: a video's picture stays with an audio stream opened in the Waveform editor
+
+Opening one audio stream of a video from the Files panel copies that stream out and opens the copy. The copy is an audio file, so the Video panel dropped the picture, while opening the video's default sound kept it. The video is now attached for a stream copy too. The copy starts at the video's start, so picture and sound line up at offset 0.
