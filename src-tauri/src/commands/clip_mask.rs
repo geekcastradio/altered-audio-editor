@@ -56,6 +56,7 @@ pub async fn clip_mask_prepare(
         }
         let job = Job {
             path: &media.path,
+            stream: media.stream,
             source_in: clip.source_in,
             source_out: clip.source_out,
             session_rate: session.sample_rate,

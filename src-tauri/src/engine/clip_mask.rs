@@ -27,6 +27,8 @@ pub fn set_dir(dir: PathBuf) {
 /// What a masked copy is made from.
 pub struct Job<'a> {
     pub path: &'a Path,
+    /// The audio stream of the file the clip plays (None is the default one).
+    pub stream: Option<u32>,
     /// First and last (exclusive) source sample of the clip, at the file's rate.
     pub source_in: u64,
     pub source_out: u64,
@@ -56,6 +58,7 @@ fn copy_path(dir: &Path, job: &Job) -> Option<PathBuf> {
         .chain(job.session_rate.to_le_bytes())
         .chain(boxes.bytes())
         .chain(chain.bytes())
+        .chain(job.stream.map(u32::to_le_bytes).into_iter().flatten())
     {
         h ^= u64::from(b);
         h = h.wrapping_mul(0x0100_0000_01b3);
@@ -82,7 +85,8 @@ pub fn prepare_in(dir: &Path, job: &Job) -> Result<PathBuf, String> {
         return Ok(out);
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("Could not make the cache folder: {e}"))?;
-    let probe = AudioReader::open(job.path, 2, None).map_err(|e| e.to_string())?;
+    let probe =
+        AudioReader::open_stream(job.path, 2, None, job.stream).map_err(|e| e.to_string())?;
     let ch = probe.source_channels().max(1);
     let rate = probe.source_rate();
     drop(probe);
@@ -93,7 +97,8 @@ pub fn prepare_in(dir: &Path, job: &Job) -> Result<PathBuf, String> {
     if frames == 0 {
         return Err("The clip is empty.".into());
     }
-    let mut r = AudioReader::open(job.path, ch, None).map_err(|e| e.to_string())?;
+    let mut r =
+        AudioReader::open_stream(job.path, ch, None, job.stream).map_err(|e| e.to_string())?;
     r.seek(job.source_in as f64 / f64::from(rate))
         .map_err(|e| e.to_string())?;
     let mut audio: Vec<f32> = Vec::with_capacity(frames * ch);
@@ -227,6 +232,7 @@ mod tests {
         let chain = gain_chain(-30.0);
         let job = Job {
             path: &src,
+            stream: None,
             source_in: 0,
             source_out: total as u64,
             session_rate: rate,
@@ -290,6 +296,7 @@ mod tests {
                 dir.path(),
                 &Job {
                     path: &src,
+                    stream: None,
                     source_in: 0,
                     source_out: 8_000,
                     session_rate: 8_000,

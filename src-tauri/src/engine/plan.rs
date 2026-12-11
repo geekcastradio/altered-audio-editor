@@ -545,8 +545,8 @@ pub fn build(session: &Session, out_rate: u32) -> Plan {
                     // Made here if it is missing (a session from another computer),
                     // since its region only makes sense in the reversed copy.
                     let rev = if c.reversed {
-                        crate::engine::reverse::cached(&m.path)
-                            .or_else(|| crate::engine::reverse::prepare(&m.path).ok())
+                        crate::engine::reverse::cached(&m.path, m.stream)
+                            .or_else(|| crate::engine::reverse::prepare(&m.path, m.stream).ok())
                     } else {
                         None
                     };
@@ -556,6 +556,7 @@ pub fn build(session: &Session, out_rate: u32) -> Plan {
                     let masked = masked_boxes(c).and_then(|boxes| {
                         let job = crate::engine::clip_mask::Job {
                             path: &m.path,
+                            stream: m.stream,
                             source_in: c.source_in,
                             source_out: c.source_out,
                             session_rate: session.sample_rate,
