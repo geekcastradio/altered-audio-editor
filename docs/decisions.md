@@ -3177,3 +3177,7 @@ Editing a clip's part, Make Unique Copy and Edit Original copied the file's defa
 ## 2026-12-10: release 0.74.14, and FLAC for cached files waits
 
 0.74.14 carries the ASIO bindings fix. Compressing recordings and untitled files as FLAC is not in it. The files change name, saved sessions point at them by name, and the session save takes its media list from the interface, so a safe version rewrites a session's references as that session is saved. That is a change to the save path that cannot be hand-tested from here, so it waits for a hand test on the project lead's PC.
+
+## 2026-12-10: release 0.74.15
+
+The ASIO include path goes to the compiler and to bindgen with forward slashes, because bindgen splits its arguments like a shell and ate the backslashes of the Windows path in 0.74.14.
