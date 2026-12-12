@@ -10,7 +10,7 @@
 :root {
   color-scheme: dark;
 
-  /* A slight rounding on menus, dialogs and fields, as Audition has. */
+  /* A slight rounding on menus, dialogs and fields. */
   --radius-sm: 3px;
   --radius: 5px;
   --radius-lg: 7px;

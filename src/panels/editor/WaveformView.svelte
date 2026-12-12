@@ -517,20 +517,9 @@
   let lastDir = 1;
   let contentSpan = 0;
 
-  /**
-   * The part of the waveform that only changes when the audio, the zoom or the look changes: level grid,
-   * time grid and the waveform itself, for the stretch of the file that `bview` shows across `W` pixels.
-   * Scrolling inside that stretch only moves a picture of it; see the waveform effect.
-   */
-  function drawContent(g: CanvasRenderingContext2D, W: number, h: number, bview: Viewport, previewAt: (pos: number) => number, look?: { bg: string; wave: string }) {
-    if (!doc) return;
-    exactFallback = false;
-    g.fillStyle = look?.bg ?? editorBg();
-    g.fillRect(0, 0, W, h);
+  /** The level grid, the centre lines, the lane dividers and the time grid, across `W` pixels. */
+  function drawGrid(g: CanvasRenderingContext2D, W: number, h: number, bview: Viewport) {
     const laneH = h / channels;
-    const media = new Map(doc.media.map((m) => [m.id, m]));
-    const waveColor = look?.wave ?? (css("--wave") || css("--clip-1") || "#53c28b");
-
     for (let ch = 0; ch < channels; ch++) {
       const top = ch * laneH;
       const mid = top + laneH / 2;
@@ -570,6 +559,23 @@
       g.lineTo(x, h);
       g.stroke();
     }
+  }
+
+  /**
+   * The part of the waveform that only changes when the audio, the zoom or the look changes: level grid,
+   * time grid and the waveform itself, for the stretch of the file that `bview` shows across `W` pixels.
+   * Scrolling inside that stretch only moves a picture of it; see the waveform effect.
+   */
+  function drawContent(g: CanvasRenderingContext2D, W: number, h: number, bview: Viewport, previewAt: (pos: number) => number, look?: { bg: string; wave: string }) {
+    if (!doc) return;
+    exactFallback = false;
+    g.fillStyle = look?.bg ?? editorBg();
+    g.fillRect(0, 0, W, h);
+    const laneH = h / channels;
+    const media = new Map(doc.media.map((m) => [m.id, m]));
+    const waveColor = look?.wave ?? (css("--wave") || css("--clip-1") || "#53c28b");
+
+    drawGrid(g, W, h, bview);
 
     // Each piece of the edit list, drawn where it now sits.
     g.fillStyle = waveColor;
@@ -797,8 +803,15 @@
       const x1 = Math.min(w, Math.ceil(xOf(live.at + len, view)));
       if (x1 > x0) {
         // The new take lies over what is there until Stop; hide it so the take reads alone.
+        // The background and grid are drawn again there, so the lane looks the same while recording.
+        g.save();
+        g.beginPath();
+        g.rect(x0, 0, x1 - x0, h);
+        g.clip();
         g.fillStyle = editorBg() || "#111";
         g.fillRect(x0, 0, x1 - x0, h);
+        drawGrid(g, w, h, view);
+        g.restore();
         const framesPerPx = (view.spp * srcRate) / rate;
         const level = lw.levelFor(framesPerPx);
         g.fillStyle = waveColor;
