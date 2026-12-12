@@ -833,11 +833,12 @@
       }
     }
 
-    // Past the end of the file.
+    // Past the end of the file: the lane looks the same as before it, grid included, with a thin line
+    // at the end. While recording the end moves with the take, so no line is drawn.
     const endX = xOf(total, view);
-    if (endX < w) {
-      g.fillStyle = "rgba(0, 0, 0, 0.35)";
-      g.fillRect(Math.max(0, endX), 0, w - Math.max(0, endX), h);
+    if (!live && endX >= 0 && endX < w) {
+      g.fillStyle = ink(0.16);
+      g.fillRect(Math.floor(endX), 0, 1, h);
     }
 
     // Selection.

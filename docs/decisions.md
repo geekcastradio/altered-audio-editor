@@ -3260,3 +3260,7 @@ A .mov (or a renamed .mp4) loaded in the video panel but not in Waveform or Mult
 ## 2026-12-12: release 0.74.18
 
 Native waveform grid and gain, recording grid fix, effect-menu search, Close Audio File clean-up, MOV and M4V as audio sources, renames of other products' names. MKV seek drift and AVI/WMV audio stay open.
+
+## 2026-12-12: lane looks the same past the end of the audio
+
+The Waveform editor no longer darkens the lane past the end of the file. That dim split the lane in two while recording, because the end moves with the take. The grid now runs across the whole lane and a thin line marks the end when not recording. Asked for by the project lead after comparing the lane with another editor's behavior (the behavior, not the colors).
