@@ -3248,3 +3248,7 @@ While a take was recording into the Waveform editor, the stretch it covered was 
 The right-click menu for an effect slot has Edit Effect and Remove Effect above its search box. The menu only searched when the search box was the first row, so typing did nothing there. Rows above the search box now stay and the matches replace the rows below it (`src/app/context-search.ts`, tested).
 
 Close Audio File (Ctrl+F4, Ctrl+W) closed the Waveform editor but left the file listed in the Files panel. It now also removes the file from the panel when no clip of the open session uses it. A file a clip uses stays. One undo puts it back. Both reported by the project lead.
+
+## 2026-12-12: native waveform draws the level and time grid
+
+The native Waveform surface now draws the same level lines (0, -3, -6, -9, -12, -18, -24 dB that fit the zoom) and the labeled time lines as the page drawing, so switching Native waveform on no longer changes the look. The page sends the line positions in the scene (`levelLines` as fractions of a lane's half height, `timeLines` as pixel columns), the surface packs them into the uniforms, and the shader draws them under the centre line and waveform. The lane half height now scales its 2 px margin by the device pixel ratio. While recording the page drawing is used (it kept its background and grid since the recording fix), so the look matches either way. Needs a look on Windows.

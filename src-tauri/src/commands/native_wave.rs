@@ -33,6 +33,10 @@ pub struct SceneArgs {
     pub selection_color: [f32; 4],
     pub playhead_color: [f32; 4],
     pub grid: [f32; 4],
+    #[serde(default)]
+    pub level_lines: Vec<f32>,
+    #[serde(default)]
+    pub time_lines: Vec<f32>,
 }
 
 impl SceneArgs {
@@ -147,6 +151,8 @@ pub fn native_wave_scene(state: tauri::State<'_, NativeWave>, scene: SceneArgs) 
             selection_color: scene.selection_color,
             playhead_color: scene.playhead_color,
             grid: scene.grid,
+            level_lines: scene.level_lines,
+            time_lines: scene.time_lines,
         });
     }
     #[cfg(not(windows))]
@@ -185,6 +191,8 @@ mod tests {
             selection_color: [0.0; 4],
             playhead_color: [0.0; 4],
             grid: [0.0; 4],
+            level_lines: vec![],
+            time_lines: vec![],
         };
         let v = s.view();
         assert_eq!(v.width, 16_384);

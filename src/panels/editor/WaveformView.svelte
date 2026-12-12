@@ -962,6 +962,8 @@
       selectionColor: light ? [20 / 255, 20 / 255, 28 / 255, 0.18] : [1, 1, 1, 0.14],
       playheadColor: parseColor(css("--playhead"), [1, 0.3, 0.3, 1]),
       grid: ink,
+      levelLines: MARKS.map((db) => 10 ** (db / 20) * ampZoom).filter((a) => a <= 1.0001),
+      timeLines: ticksFor(view, width, rate, ed.timeFormat).filter((t) => t.label).map((t) => Math.round(t.x)),
     };
     pendingScene = scene;
     if (!sceneRaf) {

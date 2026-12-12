@@ -54,6 +54,9 @@ pub struct Scene {
     pub selection_color: [f32; 4],
     pub playhead_color: [f32; 4],
     pub grid: [f32; 4],
+    /// Level lines as fractions of a lane's half height (up to 8), and time lines as pixel columns from the left (up to 64).
+    pub level_lines: Vec<f32>,
+    pub time_lines: Vec<f32>,
 }
 
 /// Builds the waveform columns for a request.
@@ -100,12 +103,23 @@ struct Uniforms {
     cols: f32,
     sel: [f32; 2],
     ph: f32,
-    pad: f32,
+    scale: f32,
     bg: [f32; 4],
     wave: [f32; 4],
     selc: [f32; 4],
     phc: [f32; 4],
     grid: [f32; 4],
+    levels: [[f32; 4]; 2],
+    times: [[f32; 4]; 16],
+}
+
+/// Packs up to `N` values into vec4 slots, the rest negative (unused).
+fn pack<const N: usize>(values: impl Iterator<Item = f32>) -> [[f32; 4]; N] {
+    let mut out = [[-1.0f32; 4]; N];
+    for (i, v) in values.take(N * 4).enumerate() {
+        out[i / 4][i % 4] = v;
+    }
+    out
 }
 
 struct Gpu {
@@ -439,12 +453,19 @@ impl App {
             cols: self.col_count as f32,
             sel: [sel0 * scale, sel1 * scale],
             ph: sc.playhead.map_or(-10.0, |p| p * scale),
-            pad: 0.0,
+            scale,
             bg: sc.bg,
             wave: sc.wave,
             selc: sc.selection_color,
             phc: sc.playhead_color,
             grid: sc.grid,
+            levels: pack::<2>(sc.level_lines.iter().copied().filter(|a| *a >= 0.0)),
+            times: pack::<16>(
+                sc.time_lines
+                    .iter()
+                    .map(|x| (x * scale).round())
+                    .filter(|x| *x >= 0.0),
+            ),
         };
         g.draw(&u);
         self.cols = cols;
