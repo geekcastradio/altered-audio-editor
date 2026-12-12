@@ -82,10 +82,10 @@ export const WELCOME_PAGES: readonly WelcomePage[] = [
   },
   {
     rev: 7,
-    title: "Shortcuts now follow Audition",
+    title: "Shortcuts now follow common editor keys",
     body: [
-      "Wherever Audition has the same command, the key is now the same. Panels: Alt+1 Editor, Alt+2 Mixer, Alt+3 Properties, Alt+5 Loudness Match, Alt+6 Time Info, Alt+7 Levels, Alt+8 Markers, Alt+9 Files, Ctrl+P Metadata. The playhead moves with Left and Right, Page Up and Page Down, Q and W (start and end of the selection), Ctrl+J (type a time to jump to), K to stop, L to play and Ctrl+L for Loop Playback in the Waveform Editor.",
-      "Panels Audition does not have take their own keys, and a few of ours moved to make room. Help > Keyboard Shortcuts lists everything. Edit > Keyboard Shortcuts changes any key or imports an Audition shortcut export.",
+      "Wherever other editors share the same command, the key is now the same. Panels: Alt+1 Editor, Alt+2 Mixer, Alt+3 Properties, Alt+5 Loudness Match, Alt+6 Time Info, Alt+7 Levels, Alt+8 Markers, Alt+9 Files, Ctrl+P Metadata. The playhead moves with Left and Right, Page Up and Page Down, Q and W (start and end of the selection), Ctrl+J (type a time to jump to), K to stop, L to play and Ctrl+L for Loop Playback in the Waveform Editor.",
+      "Panels of our own take their own keys, and a few of ours moved to make room. Help > Keyboard Shortcuts lists everything. Edit > Keyboard Shortcuts changes any key or imports a shortcut file exported from another editor.",
     ],
     image: "panel-keys",
   },

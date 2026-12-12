@@ -128,7 +128,7 @@ export class TransportStore {
   holdAtEnd = false;
   /** Stop puts the playhead back where playback started. Off: it stays where playback stopped. */
   returnOnStop = true;
-  /** Playback that starts inside the time selection stops at its end, as Audition does by default (Settings > Playback and Recording). */
+  /** Playback that starts inside the time selection stops at its end, as most editors do by default (Settings > Playback and Recording). */
   stopAtSelection = true;
 
   constructor(

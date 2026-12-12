@@ -3234,3 +3234,7 @@ A clip with a gain setting no longer sends the Waveform editor back to the page 
 ## 2026-12-12: 0.75 document review started
 
 The guide gains a video's audio tracks and cache clean-up. The review record is `docs/doc-review-0.75.0.md`. It lists what is still open, including the other-product names in the guide, which are left for the project lead to decide.
+
+## 2026-12-12: other products' names removed from the guide and Welcome dialog
+
+The user guide, the Welcome dialog and three code comments no longer name another editor. Shortcuts are described as the common editor keys. The two file-format mentions (the .sesx export and the shortcut import) use neutral wording. The keymap import code keeps its file and function names, since they describe a file format that is read as data. Project lead approved, 2026-12-12.

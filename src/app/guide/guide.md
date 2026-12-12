@@ -1,6 +1,6 @@
 ## Start here
 
-Altered Audio Editor is a free, open-source multitrack audio editor for podcasters and voiceover. It works like the editors you may know from Adobe Audition, with extras made for spoken word.
+Altered Audio Editor is a free, open-source multitrack audio editor for podcasters and voiceover. It works like other professional audio editors, with extras made for spoken word.
 
 ![The Multitrack Editor: 1 the ruler, 2 a track header, 3 a clip and 4 the playhead](editor-overview)
 
@@ -377,7 +377,7 @@ File > Export has these choices:
 - **Track Stems** writes one file per track.
 - **Markers and Chapters** writes your chapters and cues.
 - **Edit Lists** writes your cut for other editors: EDLs (one file per track), a marker list, or an OpenTimelineIO file. Choose the frame rate and starting timecode. Fades, automation and effects stay behind, and the dialog lists what could not be carried.
-- **Multitrack Session (.sesx)** writes an Audition session file. Routing and some effects may be left out, and the export tells you what.
+- **Multitrack Session (.sesx)** writes a .sesx session file, a format some other editors read. Routing and some effects may be left out, and the export tells you what.
 - **MIDI File** writes the notes of your MIDI tracks and the session tempo as a standard `.mid` file (one track per MIDI track, one channel each). Muted clips and notes past a clip's end are left out. File > Import > MIDI File does the reverse: each track of a `.mid` file becomes a new MIDI track with one clip.
 
 Very long recordings are fine: WAV exports and multichannel exports switch to RF64 by themselves past 4 GB, and RF64, BW64 and Wave64 files open.
@@ -468,11 +468,11 @@ Collect Session Media (File > Collect Session Media) copies everything a session
 
 Keyboard shortcuts are listed in Help > Keyboard Shortcuts, and you can change them in Edit > Keyboard Shortcuts.
 
-- They follow Audition's wherever the same command exists, including its panel keys (Alt+1 Editor, Alt+2 Mixer, Alt+3 Properties, Alt+5 Loudness Match, Alt+6 Time Info, Alt+7 Levels, Alt+8 Markers, Alt+9 Files, Ctrl+P Metadata) and its function keys (F1 Help, F2 and F3 repeat the last command, F4 Settings, F9 spectral view, F10 meter input, F11 Convert Sample Type, F12 swap editors).
+- They follow the common editor shortcuts wherever the same command exists, including the panel keys (Alt+1 Editor, Alt+2 Mixer, Alt+3 Properties, Alt+5 Loudness Match, Alt+6 Time Info, Alt+7 Levels, Alt+8 Markers, Alt+9 Files, Ctrl+P Metadata) and the function keys (F1 Help, F2 and F3 repeat the last command, F4 Settings, F9 spectral view, F10 meter input, F11 Convert Sample Type, F12 swap editors).
 - The playhead moves with Left and Right (one pixel at the current zoom), Page Up and Page Down (one screen), Q and W (the start and end of the time selection) and Ctrl+J (type a time to jump to); the same moves are under Multitrack > Go To.
-- K stops and L plays, as in Audition. Ctrl+Shift+Space plays and pauses like Space. Ctrl+L turns Loop Playback on and off in the Waveform Editor. Audition's J (play backward) is not built.
-- Panels that Audition does not have take their own keys: Voice Chain Alt+0, Sound Types Alt+4, Audio FX Ctrl+Alt+1, Libraries Ctrl+Alt+2 and History Ctrl+Alt+3.
-- Edit > Keyboard Shortcuts can bring in an Audition shortcut export.
+- K stops and L plays, as in most editors. Ctrl+Shift+Space plays and pauses like Space. Ctrl+L turns Loop Playback on and off in the Waveform Editor. Play backward (J) is not built.
+- Panels of our own take their own keys: Voice Chain Alt+0, Sound Types Alt+4, Audio FX Ctrl+Alt+1, Libraries Ctrl+Alt+2 and History Ctrl+Alt+3.
+- Edit > Keyboard Shortcuts can bring in a shortcut file exported from another editor.
 
 ## When something goes wrong
 
