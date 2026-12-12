@@ -98,6 +98,9 @@ export const MENUS: readonly Menu[] = [
       item("file.open", "Open..."),
       item("file.convert-sample-type", "Convert Sample Type..."),
       sub("Open Recent", [
+        popup("file.recent.find", "Find Recent File..."),
+        item("file.recent.clear", "Clear Recent Files..."),
+        { kind: "sep", id: "file.recent.find.break" } as MenuItem,
         // Sessions first, then a divider, then the audio files opened on their own.
         ...Array.from({ length: RECENT_SLOTS }, (_, i) => [
           item(`file.recent.${i + 1}`, `Recent ${i + 1}`, {
