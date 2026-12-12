@@ -3256,3 +3256,7 @@ The native Waveform surface now draws the same level lines (0, -3, -6, -9, -12, 
 ## 2026-12-12: MOV and M4V open as audio sources
 
 A .mov (or a renamed .mp4) loaded in the video panel but not in Waveform or Multitrack, and Edit File was greyed out, because .mov and .m4v were in the video list only. Both are now in the audio lists too (`SUPPORTED_EXTENSIONS`, `open_rules.rs`, `session-files.ts`, shared fixture), like .mp4 and .mkv. AVI and WMV are not added: the decoder we use cannot read audio from them, so listing them would only add files that fail. Reading the file header instead of the extension is a larger change and stays on the list (reported by Dean, #493).
+
+## 2026-12-12: release 0.74.18
+
+Native waveform grid and gain, recording grid fix, effect-menu search, Close Audio File clean-up, MOV and M4V as audio sources, renames of other products' names. MKV seek drift and AVI/WMV audio stay open.
