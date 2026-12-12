@@ -5622,7 +5622,12 @@
       ov(waveIsOpen, {
         id: "file.close",
         run: async () => {
-          if (await confirmWaveDiscard()) await closeWaveFile();
+          const open = waveFile.current();
+          if (!(await confirmWaveDiscard())) return;
+          await closeWaveFile();
+          // The file leaves the Files panel with its window, unless a clip of the session uses it.
+          const item = open ? mediaPool.current.items.find((it) => it.path.toLowerCase() === open.path.toLowerCase()) : undefined;
+          if (item && !usedMedia().has(item.id)) mediaPool.remove([item.id], sessionHistory);
         },
         label: () => "Close Audio File",
       }),

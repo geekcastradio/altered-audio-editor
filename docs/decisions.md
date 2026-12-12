@@ -3242,3 +3242,9 @@ The user guide, the Welcome dialog and three code comments no longer name anothe
 ## 2026-12-12: the lane keeps its background and grid while recording
 
 While a take was recording into the Waveform editor, the stretch it covered was painted with a flat background, which hid the level grid, the time grid and the centre lines. That stretch now gets the same background and the same grid, and only the old audio under the take is hidden. The grid drawing was pulled out of the content picture into one function that both use. Reported by the project lead with screenshots.
+
+## 2026-12-12: effect menu search works from any row, and Close Audio File clears the Files panel
+
+The right-click menu for an effect slot has Edit Effect and Remove Effect above its search box. The menu only searched when the search box was the first row, so typing did nothing there. Rows above the search box now stay and the matches replace the rows below it (`src/app/context-search.ts`, tested).
+
+Close Audio File (Ctrl+F4, Ctrl+W) closed the Waveform editor but left the file listed in the Files panel. It now also removes the file from the panel when no clip of the open session uses it. A file a clip uses stays. One undo puts it back. Both reported by the project lead.
