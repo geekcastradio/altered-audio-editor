@@ -90,6 +90,7 @@ version = "0.74.18"
 dependencies = [
  "altered-os-aac",
  "altered-os-draw",
+ "altered-os-mf-read",
  "altered-os-surface",
  "altered-os-video",
  "altered-plughost",
@@ -146,6 +147,13 @@ name = "altered-os-draw"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "altered-os-mf-read"
+version = "0.1.0"
+dependencies = [
+ "windows 0.62.2",
 ]
 
 [[package]]

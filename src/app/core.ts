@@ -1242,6 +1242,10 @@ export function cacheClearUnused(recent: string[], mode?: "fresh" | "everything"
 }
 
 /** One audio stream of a file as a WAV in the cache. The same stream gives the same file again. */
+/** The sound of an AVI, WMV or similar file, decoded by the system into a WAV in the cache. */
+export function cacheConvertVideo(source: string): Promise<string> {
+  return invoke<string>("cache_convert_video", { source });
+}
 export function cacheStreamCopy(source: string, stream: number, to: number, name: string): Promise<string> {
   return invoke<string>("cache_stream_copy", { source, stream, to, name });
 }

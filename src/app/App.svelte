@@ -105,7 +105,7 @@
   import { batchUi } from "../panels/batch/batch-ui";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
-  import { cacheClearUnused, cacheCompress, cacheInfo, cacheStreamCopy, clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
+  import { cacheClearUnused, cacheCompress, cacheInfo, cacheConvertVideo, cacheStreamCopy, clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
   import { sourceKey } from "./media-source";
   import StretchDialog from "./StretchDialog.svelte";
   import PitchDialog from "./PitchDialog.svelte";
@@ -187,7 +187,7 @@
   import { spectrumView } from "../stores/spectrum-view";
   import { pathsIgnoreCase } from "../lib/platform";
   import { recentBreakAfter } from "./recent-order";
-  import { SessionFiles, displayName, isAudioFile, isVideoFile, planOpen, type Choice } from "./session-files";
+  import { SessionFiles, displayName, isAudioFile, isConvertFile, isVideoFile, planOpen, type Choice } from "./session-files";
   import { RECENT_SLOTS, WORKSPACE_SLOTS } from "./menus/model";
   import {
     sessionAutosave,
@@ -922,7 +922,14 @@
       if (await openVideo(p)) continue;
       // No picture (an audio-only .mp4, or a system that can't show one): the old behavior.
       if (isAudioFile(p)) plan.audio.push(p);
-      else plan.skipped.push(p);
+      else if (isConvertFile(p)) {
+        // AVI and WMV: Windows decodes the sound into a WAV copy, and that is what opens.
+        try {
+          plan.audio.push(await cacheConvertVideo(p));
+        } catch (e) {
+          showNotice(`Could not read the sound of ${p.split(/[\\/]/).pop()}: ${typeof e === "string" ? e : (e as Error)?.message ?? e}`);
+        }
+      } else plan.skipped.push(p);
     }
     if (plan.audio.length > 0) await openAudio(plan.audio);
     if (plan.skipped.length > 0) {

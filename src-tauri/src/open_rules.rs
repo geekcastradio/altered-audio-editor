@@ -16,7 +16,7 @@ const AUDIO_EXTENSIONS: [&str; 21] = [
     "mkv", "mka", "webm", "w64", "rf64", "bwf", "mov", "m4v",
 ];
 /// Files that may carry a picture. An .mp4 with no picture is still opened as audio.
-const VIDEO_EXTENSIONS: [&str; 6] = ["mp4", "m4v", "mov", "wmv", "avi", "mkv"];
+const VIDEO_EXTENSIONS: [&str; 7] = ["mp4", "m4v", "mov", "wmv", "avi", "mkv", "asf"];
 
 /// The text after the last dot, lowercased (the whole name when there is no dot).
 fn ext_of(p: &str) -> String {

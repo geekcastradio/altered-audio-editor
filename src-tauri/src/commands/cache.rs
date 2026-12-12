@@ -275,6 +275,74 @@ pub async fn cache_stream_copy(
     .map_err(|e| e.to_string())?
 }
 
+/// The sound of an AVI, WMV or similar file, decoded by the system and written as a WAV in the
+/// cache's Streams folder. The name carries a short code of the source path, so two files with
+/// the same name in different folders never share a copy. Asking again gives the same file as
+/// long as the source has not changed.
+#[tauri::command]
+pub async fn cache_convert_video(
+    app: State<'_, AppCore>,
+    source: PathBuf,
+) -> Result<PathBuf, String> {
+    use std::hash::{Hash, Hasher};
+    let folder = app.cache_root()?.join("streams");
+    spawn_blocking(move || {
+        std::fs::create_dir_all(&folder)
+            .map_err(|e| format!("Could not create {}: {e}", folder.display()))?;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        key(&source).hash(&mut h);
+        let stem = source
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "video".into());
+        let dest = folder.join(format!(
+            "{} {:08x}.wav",
+            clean_name(&stem),
+            h.finish() as u32
+        ));
+        let src_time = std::fs::metadata(&source).and_then(|m| m.modified()).ok();
+        reuse_or_write(&dest, src_time, |part| decode_to_wav(&source, part))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Writes the system-decoded sound of `source` to `part` as a 16-bit WAV.
+fn decode_to_wav(source: &Path, part: &Path) -> Result<(), String> {
+    use std::cell::RefCell;
+    let writer: RefCell<Option<hound::WavWriter<std::io::BufWriter<std::fs::File>>>> =
+        RefCell::new(None);
+    let frames = altered_os_mf_read::read_audio(
+        source,
+        |f| {
+            let spec = hound::WavSpec {
+                channels: f.channels,
+                sample_rate: f.rate,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            };
+            *writer.borrow_mut() =
+                Some(hound::WavWriter::create(part, spec).map_err(|e| e.to_string())?);
+            Ok(())
+        },
+        |samples| match writer.borrow_mut().as_mut() {
+            Some(w) => samples
+                .iter()
+                .try_for_each(|s| w.write_sample(*s))
+                .map_err(|e| e.to_string()),
+            None => Err("The decoder gave sound before its format.".into()),
+        },
+    )?;
+    if frames == 0 {
+        return Err("This file has no sound the system could decode.".into());
+    }
+    writer
+        .into_inner()
+        .ok_or_else(|| "No sound was written.".to_string())?
+        .finalize()
+        .map_err(|e| e.to_string())
+}
+
 /// One working file that was shrunk: the session should use `to` from now on.
 #[derive(Debug, Clone, Serialize)]
 pub struct Compressed {

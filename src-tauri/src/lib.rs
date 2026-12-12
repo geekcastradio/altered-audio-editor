@@ -386,6 +386,7 @@ pub fn run() {
             commands::cache::cache_clear_unused,
             commands::cache::cache_compress,
             commands::cache::cache_stream_copy,
+            commands::cache::cache_convert_video,
             commands::cache::cache_set_folder,
             commands::devices::open_sound_settings,
             commands::record::record_start,
