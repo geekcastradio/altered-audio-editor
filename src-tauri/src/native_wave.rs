@@ -46,7 +46,8 @@ pub fn pick_level(levels: &[LevelInfo], frames_per_px: f64) -> usize {
     }
 }
 
-/// Min and max for every column and channel, as -1..1 times the level zoom.
+/// Min and max for every column and channel, as -1..1 times the level zoom
+/// (and clip gain), cut at full scale like the page drawing.
 /// Layout: column-major, per column per channel `[min, max]`. A column with no
 /// audio (before the start or past the end) is `[0, 0]`.
 pub fn columns(levels: &[LevelInfo], data: &[Vec<i16>], view: &WaveView) -> Vec<[f32; 2]> {
@@ -85,7 +86,10 @@ pub fn columns(levels: &[LevelInfo], data: &[Vec<i16>], view: &WaveView) -> Vec<
                 hi = hi.max(d[at + 1]);
             }
             if lo <= hi {
-                out[x * ch + c] = [f32::from(lo) * scale, f32::from(hi) * scale];
+                out[x * ch + c] = [
+                    (f32::from(lo) * scale).clamp(-1.0, 1.0),
+                    (f32::from(hi) * scale).clamp(-1.0, 1.0),
+                ];
             }
         }
     }
@@ -98,6 +102,25 @@ mod tests {
 
     fn lv(block: u32, count: u64) -> LevelInfo {
         LevelInfo { block, count }
+    }
+
+    #[test]
+    fn gain_scales_the_columns_and_stops_at_full_scale() {
+        let l = [lv(4, 2)];
+        let d = vec![vec![-8000i16, 16000, -2000, 4000]];
+        let mut v = WaveView {
+            frames_per_px: 8.0,
+            scroll: 0.0,
+            width: 1,
+            channels: 1,
+            amp: 1.0,
+        };
+        let plain = columns(&l, &d, &v)[0];
+        v.amp = 2.0;
+        let up = columns(&l, &d, &v)[0];
+        assert!((up[1] - plain[1] * 2.0).abs() < 1e-5);
+        v.amp = 10.0;
+        assert_eq!(columns(&l, &d, &v)[0], [-1.0, 1.0]);
     }
 
     #[test]

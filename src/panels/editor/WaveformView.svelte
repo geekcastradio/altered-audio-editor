@@ -941,7 +941,7 @@
       scroll: view.scroll,
       width,
       channels,
-      amp: ampZoom,
+      amp: ampZoom * 10 ** ((clips[0]?.gain_db ?? 0) / 20),
       selection: sel,
       playhead: phX,
       bg: parseColor(editorBg(), [0.07, 0.07, 0.08, 1]),
