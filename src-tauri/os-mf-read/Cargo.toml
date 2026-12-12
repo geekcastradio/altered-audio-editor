@@ -1,0 +1,10 @@
+[package]
+name = "altered-os-mf-read"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Reading the sound of AVI, WMV and similar files through the operating system's own decoders for Altered Audio Editor."
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Media_MediaFoundation", "Win32_System_Com"] }

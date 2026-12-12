@@ -532,7 +532,7 @@ export class SessionFiles {
 
 const AUDIO_EXTENSIONS = new Set(["wav", "wave", "aif", "aiff", "aifc", "mp3", "flac", "m4a", "mp4", "aac", "ogg", "oga", "opus", "mkv", "mka", "webm", "w64", "rf64", "bwf", "mov", "m4v"]);
 /** Files that may carry a picture. An .mp4 with no picture is still opened as audio. */
-const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "wmv", "avi", "mkv"]);
+const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "wmv", "avi", "mkv", "asf"]);
 
 const extOf = (p: string) => p.slice(p.lastIndexOf(".") + 1).toLowerCase();
 
@@ -543,6 +543,9 @@ export const isProjectFile = (p: string): boolean => /\.(sesx?|rpp|aup[34]|otio)
 export const isAudioFile = (p: string): boolean => AUDIO_EXTENSIONS.has(extOf(p));
 
 /** Whether the file may carry a picture (an .mp4 with no picture still opens as audio). */
+/** Files the app's own decoder cannot read but Windows can: their sound is converted to a WAV copy first. */
+const CONVERT_EXTENSIONS = new Set(["avi", "wmv", "asf"]);
+export const isConvertFile = (p: string): boolean => CONVERT_EXTENSIONS.has(extOf(p));
 export const isVideoFile = (p: string): boolean => VIDEO_EXTENSIONS.has(extOf(p));
 
 export interface OpenPlan {

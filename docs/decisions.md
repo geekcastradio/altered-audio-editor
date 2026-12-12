@@ -3264,3 +3264,7 @@ Native waveform grid and gain, recording grid fix, effect-menu search, Close Aud
 ## 2026-12-12: lane looks the same past the end of the audio
 
 The Waveform editor no longer darkens the lane past the end of the file. That dim split the lane in two while recording, because the end moves with the take. The grid now runs across the whole lane and a thin line marks the end when not recording. Asked for by the project lead after comparing the lane with another editor's behavior (the behavior, not the colors).
+
+## 2026-12-12: AVI, WMV and ASF sound through Media Foundation
+
+Our own decoder (symphonia) has no AVI or ASF reader, so these files could not open for audio. A new small crate, `src-tauri/os-mf-read` (same pattern as `os-aac`: unsafe system calls kept out of the app crate), reads the first audio stream through Windows Media Foundation as 16-bit PCM. `cache_convert_video` writes it as a WAV in the cache's Streams folder, named with a short code of the source path, and the app opens that WAV. Other systems get a clear "not available" message. Chosen over writing our own AVI reader: it covers WMV and WMA too with little code; cost is Windows only and that it opens only what Windows can decode. Written without a Windows machine, so it needs the hand test in `docs/hand-test-avi-wmv.md`. Requested by Dean (#493) and the project lead.
