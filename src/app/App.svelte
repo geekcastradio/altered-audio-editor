@@ -5124,6 +5124,58 @@
       },
     ];
   }
+  /** Open Recent > Clear Recent Files: asks first, so a stray click does not wipe the list. */
+  async function clearRecent() {
+    const n = files.recentPaths().length;
+    if (n === 0) return;
+    const ok = await ask("Clear recent files?", `This empties Open Recent (${n === 1 ? "1 entry" : `${n} entries`}). The files themselves are not touched.`, [
+      { label: "Clear", value: "yes", primary: true },
+      { label: "Cancel", value: "no" },
+    ]);
+    if (ok === "yes") for (const p of files.recentPaths()) files.forgetRecent(p);
+  }
+  /** Open Recent > Find Recent File: a search box over every entry, with the full list under it. */
+  function recentPopup(): PopupList {
+    const paths = files.recentPaths();
+    if (paths.length === 0) return { items: [], reason: "Sessions and audio files you open or save appear here." };
+    const rowFor = (p: string): ContextItem => ({
+      kind: "item",
+      label: p,
+      run: () => {
+        void openPaths([p]).catch((e) => {
+          files.forgetRecent(p);
+          showError(e);
+        });
+      },
+    });
+    return {
+      items: [
+        {
+          kind: "search",
+          placeholder: "Search recent files",
+          find: (q: string) => {
+            const needle = q.trim().toLowerCase();
+            return files
+              .recentPaths()
+              .filter((p) => p.toLowerCase().includes(needle))
+              .map(rowFor);
+          },
+        },
+        ...paths.map(rowFor),
+      ],
+    };
+  }
+  /** Right-click on an Open Recent entry: take it off the list (the file itself is not touched). */
+  function recentItemContext(id: string): ContextItem[] | null {
+    const m = /^file\.recent\.(\d+)$/.exec(id);
+    if (!m) return null;
+    const p = files.recentPaths()[Number(m[1]) - 1];
+    if (!p) return null;
+    return [{ kind: "item", label: "Remove from Recent Files", run: () => files.forgetRecent(p) }];
+  }
+  function menuItemContext(id: string): ContextItem[] | null {
+    return recentItemContext(id) ?? favoriteItems(id);
+  }
   /** Right-click on a pinned button: offers Remove from Favorites where the pointer is. */
   function openFavoriteContext(id: string, x: number, y: number) {
     const items = favoriteItems(id);
@@ -7858,6 +7910,10 @@
         reason: () => "Sessions and audio files you open or save appear here.",
       }),
     );
+    offs.push(
+      actions.register({ id: "file.recent.find.break", run: () => {}, visible: () => files.recentPaths().length > 0 }),
+      actions.register({ id: "file.recent.clear", run: () => void clearRecent(), visible: () => files.recentPaths().length > 0 }),
+    );
     for (let i = 0; i < RECENT_SLOTS; i++) {
       // The divider after the last session, shown when audio files follow it.
       offs.push(actions.register({ id: `file.recent.break.${i + 1}`, run: () => {}, visible: () => recentBreakAfter(files.recentPaths()) === i + 1 }));
@@ -8125,7 +8181,7 @@
 
 <div class="shell">
   <header class="top">
-    <MenuBar menus={MENUS} {actions} {shortcutFor} onError={showError} onBlocked={showNotice} onItemContext={favoriteItems} popups={{ "fx.vst3": vst3Popup }} searches={{ Effects: effectsMenuSearch }} />
+    <MenuBar menus={MENUS} {actions} {shortcutFor} onError={showError} onBlocked={showNotice} onItemContext={menuItemContext} popups={{ "fx.vst3": vst3Popup, "file.recent.find": recentPopup }} searches={{ Effects: effectsMenuSearch }} />
     <span class="top-divider" aria-hidden="true"></span>
     <label class="wsswitch" title="Switch workspace">
       <span>Workspace</span>

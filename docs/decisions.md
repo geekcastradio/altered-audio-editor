@@ -3268,3 +3268,7 @@ The Waveform editor no longer darkens the lane past the end of the file. That di
 ## 2026-12-12: AVI, WMV and ASF sound through Media Foundation
 
 Our own decoder (symphonia) has no AVI or ASF reader, so these files could not open for audio. A new small crate, `src-tauri/os-mf-read` (same pattern as `os-aac`: unsafe system calls kept out of the app crate), reads the first audio stream through Windows Media Foundation as 16-bit PCM. `cache_convert_video` writes it as a WAV in the cache's Streams folder, named with a short code of the source path, and the app opens that WAV. Other systems get a clear "not available" message. Chosen over writing our own AVI reader: it covers WMV and WMA too with little code; cost is Windows only and that it opens only what Windows can decode. Written without a Windows machine, so it needs the hand test in `docs/hand-test-avi-wmv.md`. Requested by Dean (#493) and the project lead.
+
+## 2026-12-12: Open Recent gets search, clear and remove
+
+Asked for by Dean (#493). File > Open Recent now has Find Recent File... (a list with a search box over every entry, reusing the menu search row), Clear Recent Files... (asks first), and a right-click on an entry offers Remove from Recent Files. Search is a popup item inside the submenu because the menu bar only supports a search box on top-level menus; making the submenu itself searchable would need a bigger change to the menu bar and costs one more click. Needs a look on Windows.
