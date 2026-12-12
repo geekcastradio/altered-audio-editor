@@ -3226,3 +3226,7 @@ Opening one audio stream of a video from the Files panel copies that stream out 
 ## 2026-12-12: release 0.74.17
 
 Cache cut, stream copies, close-time clean-up, Edit > Clear Cache, reversed and masked stream fix, picture follows stream, and ASIO always built. Release notes in `docs/release-notes-0.74.17.md`, hand test in `docs/hand-test-0.74.17.md`.
+
+## 2026-12-12: native Waveform surface takes clip gain
+
+A clip with a gain setting no longer sends the Waveform editor back to the page drawing. The surface scales the columns by the gain and cuts them at full scale, the same as the page drawing does. Start offset, fades, volume envelopes, muted clips, loops and stretch still use the page drawing. Hand test: with the native waveform setting on, change a clip's gain in the Waveform editor and check the picture matches the page drawing with the setting off.

@@ -34,11 +34,14 @@ describe("native waveform eligibility", () => {
     expect(nativeEligible({ ...base, enabled: false })).toBe(false);
     expect(nativeEligible({ ...base, peaksReady: false })).toBe(false);
   });
-  it("turns down edited, moved, gained or muted clips", () => {
-    for (const patch of [{ start: 10 }, { source_in: 5 }, { gain_db: 3 }, { muted: true }, { looped: { phase: 0 } }]) {
+  it("turns down edited, moved or muted clips", () => {
+    for (const patch of [{ start: 10 }, { source_in: 5 }, { muted: true }, { looped: { phase: 0 } }]) {
       expect(nativeEligible({ ...base, clips: [{ ...clip, ...patch } as unknown as ClipDoc] })).toBe(false);
     }
     expect(nativeEligible({ ...base, clips: [clip, clip] })).toBe(false);
+  });
+  it("accepts a clip with gain", () => {
+    expect(nativeEligible({ ...base, clips: [{ ...clip, gain_db: 6 } as unknown as ClipDoc] })).toBe(true);
   });
   it("turns down fades and a volume envelope", () => {
     expect(nativeEligible({ ...base, clips: [{ ...clip, fade_in: { length: 100 } } as unknown as ClipDoc] })).toBe(false);

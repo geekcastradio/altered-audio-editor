@@ -47,7 +47,6 @@ export function nativeEligible(c: NativeCase): boolean {
     k.source_in === 0 &&
     !k.looped &&
     !k.muted &&
-    k.gain_db === 0 &&
     (k.stretch == null || stretchOf(k) === 1) &&
     k.fade_in.length === 0 &&
     k.fade_out.length === 0 &&
