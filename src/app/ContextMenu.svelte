@@ -5,9 +5,9 @@
 
   Right-click menu. Opens at the pointer, stays on screen, closes on
   Escape, outside click, or after an item runs. Typing letters jumps to
-  the first row in the open list that starts with them. A list that
-  starts with a search row shows a search box instead: what is typed
-  there lists the matching rows from anywhere in the menu.
+  the first row in the open list that starts with them. A list with a search row shows a search box: what is typed
+  there lists the matching rows from anywhere in the menu. Rows above
+  the search row stay; the rows below it are replaced by the matches.
 -->
 <script lang="ts" module>
   export type ContextItem =
@@ -19,6 +19,7 @@
 </script>
 
 <script lang="ts">
+  import { searchRows } from "./context-search";
   import { isTypingKey, typeahead } from "./typeahead";
 
   interface Props {
@@ -43,12 +44,7 @@
   let query = $state("");
   let searchBox = $state<HTMLInputElement | null>(null);
   /** The top list: the menu's rows, or the search row and what it found. */
-  const root = $derived.by((): readonly ContextItem[] => {
-    const s = items[0];
-    if (s?.kind !== "search" || !query.trim()) return items;
-    const found = s.find(query.trim());
-    return [s, ...(found.length ? found : [{ kind: "item", label: "No matches", disabled: true, run: () => {} } as ContextItem])];
-  });
+  const root = $derived(searchRows(items, query));
 
   $effect(() => {
     if (!menu) return;
