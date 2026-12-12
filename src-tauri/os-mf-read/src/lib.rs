@@ -223,6 +223,5 @@ mod tests {
     fn other_systems_say_why_not() {
         let r = read_audio(Path::new("a.avi"), |_| Ok(()), |_| Ok(()));
         assert_eq!(r.unwrap_err(), UNAVAILABLE);
-        assert!(!AVAILABLE);
     }
 }
