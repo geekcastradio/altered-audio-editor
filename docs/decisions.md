@@ -3238,3 +3238,7 @@ The guide gains a video's audio tracks and cache clean-up. The review record is 
 ## 2026-12-12: other products' names removed from the guide and Welcome dialog
 
 The user guide, the Welcome dialog and three code comments no longer name another editor. Shortcuts are described as the common editor keys. The two file-format mentions (the .sesx export and the shortcut import) use neutral wording. The keymap import code keeps its file and function names, since they describe a file format that is read as data. Project lead approved, 2026-12-12.
+
+## 2026-12-12: the lane keeps its background and grid while recording
+
+While a take was recording into the Waveform editor, the stretch it covered was painted with a flat background, which hid the level grid, the time grid and the centre lines. That stretch now gets the same background and the same grid, and only the old audio under the take is hidden. The grid drawing was pulled out of the content picture into one function that both use. Reported by the project lead with screenshots.
