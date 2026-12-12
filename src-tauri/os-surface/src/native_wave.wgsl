@@ -11,12 +11,15 @@ struct U {
     cols: f32,
     sel: vec2<f32>,
     ph: f32,
-    pad: f32,
+    scale: f32,
     bg: vec4<f32>,
     wave: vec4<f32>,
     selc: vec4<f32>,
     phc: vec4<f32>,
     grid: vec4<f32>,
+    // Level lines as fractions of a lane's half height (a negative one is unused), then time lines as pixel columns.
+    levels: array<vec4<f32>, 2>,
+    times: array<vec4<f32>, 16>,
 }
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -37,10 +40,29 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let ch = min(u32(y / lane_h), n - 1u);
     let top = f32(ch) * lane_h;
     let mid = top + lane_h * 0.5;
-    let half_h = lane_h * 0.5 - 2.0;
+    let half_h = lane_h * 0.5 - 2.0 * u.scale;
     var c = u.bg.rgb;
     if (x >= u.sel.x && x < u.sel.y) {
         c = mix(c, u.selc.rgb, u.selc.a);
+    }
+    // Level lines above and below the middle, one pixel wide, at a third of the centre line's strength.
+    for (var i = 0u; i < 8u; i = i + 1u) {
+        let a = u.levels[i / 4u][i % 4u];
+        if (a >= 0.0) {
+            let up = floor(round(mid - a * half_h));
+            let down = floor(round(mid + a * half_h));
+            let row = floor(y);
+            if (row == up || row == down) {
+                c = mix(c, u.grid.rgb, u.grid.a * 0.33);
+            }
+        }
+    }
+    // Time lines down every lane, a little fainter.
+    for (var i = 0u; i < 64u; i = i + 1u) {
+        let t = u.times[i / 4u][i % 4u];
+        if (t >= 0.0 && floor(x) == t) {
+            c = mix(c, u.grid.rgb, u.grid.a * 0.28);
+        }
     }
     if (abs(y - mid) < 0.5) {
         c = mix(c, u.grid.rgb, u.grid.a);

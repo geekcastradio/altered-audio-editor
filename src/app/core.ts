@@ -1976,5 +1976,8 @@ export interface NativeWaveScene {
   selectionColor: [number, number, number, number];
   playheadColor: [number, number, number, number];
   grid: [number, number, number, number];
+  /** Level lines as fractions of a lane's half height, and time lines as pixels from the left of the lanes. */
+  levelLines: number[];
+  timeLines: number[];
 }
 export const nativeWaveScene = (scene: NativeWaveScene): Promise<void> => invoke<void>("native_wave_scene", { scene });
