@@ -3252,3 +3252,7 @@ Close Audio File (Ctrl+F4, Ctrl+W) closed the Waveform editor but left the file 
 ## 2026-12-12: native waveform draws the level and time grid
 
 The native Waveform surface now draws the same level lines (0, -3, -6, -9, -12, -18, -24 dB that fit the zoom) and the labeled time lines as the page drawing, so switching Native waveform on no longer changes the look. The page sends the line positions in the scene (`levelLines` as fractions of a lane's half height, `timeLines` as pixel columns), the surface packs them into the uniforms, and the shader draws them under the centre line and waveform. The lane half height now scales its 2 px margin by the device pixel ratio. While recording the page drawing is used (it kept its background and grid since the recording fix), so the look matches either way. Needs a look on Windows.
+
+## 2026-12-12: MOV and M4V open as audio sources
+
+A .mov (or a renamed .mp4) loaded in the video panel but not in Waveform or Multitrack, and Edit File was greyed out, because .mov and .m4v were in the video list only. Both are now in the audio lists too (`SUPPORTED_EXTENSIONS`, `open_rules.rs`, `session-files.ts`, shared fixture), like .mp4 and .mkv. AVI and WMV are not added: the decoder we use cannot read audio from them, so listing them would only add files that fail. Reading the file header instead of the extension is a larger change and stays on the list (reported by Dean, #493).
