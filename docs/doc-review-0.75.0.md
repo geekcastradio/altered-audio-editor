@@ -9,7 +9,7 @@ Started 2026-12-12 on 0.74.17. Covers what shipped since 0.70.0.
 - README: ASIO line is right for release builds.
 
 ## Needs the project lead
-- The guide names another product six times (shortcuts that follow its keys, its shortcut export, its panel keys). CLAUDE.md says other products' names never appear in docs or UI copy, with file-format interoperability as the only exception. Reword to "common editor shortcuts", or confirm these are allowed. Not changed here.
+- Done 2026-12-12: other products' names removed from the guide, Welcome dialog and comments (see decisions.md).
 - `docs/guide-screenshots-wanted.md`: needs new pictures for Edit > Clear Cache, Settings > Cache and a video with two audio tracks in the Files panel.
 - Pages outside the repo (thegcrn.com app pages, download page, repository description): check that they name ASIO and FLAC storage correctly.
 

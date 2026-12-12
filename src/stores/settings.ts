@@ -158,7 +158,7 @@ export interface AppSettings {
   clipEditPart: boolean;
   /** Offer the Amp Model in the Add effect menus even with Music Mode off (it is a music tool, so off by default). */
   ampModelAlways: boolean;
-  /** Playback that starts inside a selection stops at its end. On by default, as in Audition. */
+  /** Playback that starts inside a selection stops at its end. On by default, as in most editors. */
   stopAtSelectionEnd: boolean;
   /** The metronome, kept between runs. */
   metronome: MetronomePrefs;

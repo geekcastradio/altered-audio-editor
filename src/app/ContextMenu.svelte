@@ -324,7 +324,7 @@
     z-index: 6000;
     min-width: 190px;
     padding: 3px 0;
-    /* A light menu, as in Audition, so it stands out from the dark panels. */
+    /* A light menu, so it stands out from the dark panels. */
     --menu-bg: #e4e5e9;
     --menu-text: #16171a;
     --menu-dim: #4c4f57;
