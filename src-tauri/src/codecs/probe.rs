@@ -88,7 +88,9 @@ pub fn probe_stream(path: &Path, stream: Option<u32>) -> Result<AudioInfo, Probe
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(ProbeError::NotFound),
         Err(e) => return Err(e.into()),
     };
-    if !meta.is_file() || !is_supported(path) {
+    // The extension is the quick check; the header decides for files with another or no extension.
+    if !meta.is_file() || !(is_supported(path) || super::sniff(path) == Some(super::Sniffed::Audio))
+    {
         return Err(ProbeError::UnsupportedType);
     }
 

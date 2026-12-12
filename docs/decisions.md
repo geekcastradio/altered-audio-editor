@@ -3272,3 +3272,7 @@ Our own decoder (symphonia) has no AVI or ASF reader, so these files could not o
 ## 2026-12-12: Open Recent gets search, clear and remove
 
 Asked for by Dean (#493). File > Open Recent now has Find Recent File... (a list with a search box over every entry, reusing the menu search row), Clear Recent Files... (asks first), and a right-click on an entry offers Remove from Recent Files. Search is a popup item inside the submenu because the menu bar only supports a search box on top-level menus; making the submenu itself searchable would need a bigger change to the menu bar and costs one more click. Needs a look on Windows.
+
+## 2026-12-12: the file header decides when the extension does not
+
+Reported by Dean (#493): an .mp4 renamed to .mov, or a file with another or no extension, was refused. A new `codecs::sniff` reads the first 16 bytes and recognises WAV, RF64, Wave64, AIFF, FLAC, Ogg, MP3, ADTS, MP4/MOV (ftyp) and MKV/WebM as audio, and AVI and ASF as "convert" (Windows decodes the sound). `probe` accepts a file whose header is recognised even when its extension is not, and File > Open and drops run files the extension did not place through `sniff_files`. The extension lists stay as the first guess so folder scans and the Files panel stay quick and do not read every file.
