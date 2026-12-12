@@ -3209,6 +3209,13 @@ Also added: Settings > Cache "Clear Everything Not In Use" (two clicks, with a p
 
 A reversed clip and a masked clip play from a copy made once in the cache. The copy was made from the file's default audio stream and named only from the file, so a clip set to another audio track of a video played the default track's sound, and two streams of one file would have shared a copy. `reverse::prepare`, `reverse::cached` and the mask `Job` now take the stream, read that stream, and add it to the copy's name. A file with no chosen stream keeps its old copy names, so copies already made stay valid.
 
+## 2026-12-11: the cache tidies itself when the app closes, and Edit > Clear Cache
+
+Dean asked for an easy way to keep the cache small, and the project lead asked for the footprint to stay as small as the work allows. Added:
+- Settings > Cache > "When the app closes, remove edit results and stream copies", on by default. On exit the same clean-up as Clear Unused runs without the one-day grace (files under 5 seconds old stay), still keeping what any recent saved session uses. It waits at most 4 seconds, so closing is never held up. Recordings and untitled files are not touched here, because they can be unsaved work; "Clear Everything Not In Use" is the deliberate way to remove those.
+- Edit > Clear Cache: one click, no dialog, the same clean-up, with a notice of how much was freed and a pointer to Settings > Cache for more. It has no shortcut.
+- The start-up tidy-up from the earlier entry stays.
+Cost: a video's audio stream is copied out again the next time it is opened after a close. That is the price of not keeping the 1.4 GB per hour copies around.
 ## 2026-12-11: a video's picture stays with an audio stream opened in the Waveform editor
 
 Opening one audio stream of a video from the Files panel copies that stream out and opens the copy. The copy is an audio file, so the Video panel dropped the picture, while opening the video's default sound kept it. The video is now attached for a stream copy too. The copy starts at the video's start, so picture and sound line up at offset 0.

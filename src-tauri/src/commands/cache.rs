@@ -398,9 +398,12 @@ pub async fn cache_clear_unused(
     wave: State<'_, OpenWave>,
     parked_waves: State<'_, ParkedWaves>,
     recent: Vec<String>,
-    everything: Option<bool>,
+    mode: Option<String>,
 ) -> Result<u64, String> {
-    let everything = everything.unwrap_or(false);
+    // None clears what is a day old and unused; "fresh" drops the day (for when the app
+    // closes); "everything" clears all that nothing open uses.
+    let everything = mode.as_deref() == Some("everything");
+    let fresh = mode.as_deref() == Some("fresh");
     let root = app.cache_root()?;
     let mut keep = std::collections::HashSet::new();
     {
@@ -443,7 +446,9 @@ pub async fn cache_clear_unused(
         }) {
             saved_session_files(&r, &mut keep);
         }
-        let age = std::time::Duration::from_secs(KEEP_NEWER_THAN_SECS);
+        // On close, nothing is about to be used again, so the day's grace is dropped (a few
+        // seconds stay, for a file still being written). Recent sessions still keep their files.
+        let age = std::time::Duration::from_secs(if fresh { 5 } else { KEEP_NEWER_THAN_SECS });
         let results: u64 = RESULT_FOLDERS
             .iter()
             .map(|f| clear_unused_in(&root.join(f), &keep, age))

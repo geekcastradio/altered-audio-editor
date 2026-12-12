@@ -69,6 +69,7 @@ describe("menu model", () => {
       "window.minimize",
       "edit.keyboard-shortcuts",
       "edit.settings",
+      "edit.clear-cache",
       "multitrack.speaker-balance",
       "multitrack.duck-music",
       "multitrack.mic-mix",
