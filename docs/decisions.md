@@ -3230,3 +3230,7 @@ Cache cut, stream copies, close-time clean-up, Edit > Clear Cache, reversed and 
 ## 2026-12-12: native Waveform surface takes clip gain
 
 A clip with a gain setting no longer sends the Waveform editor back to the page drawing. The surface scales the columns by the gain and cuts them at full scale, the same as the page drawing does. Start offset, fades, volume envelopes, muted clips, loops and stretch still use the page drawing. Hand test: with the native waveform setting on, change a clip's gain in the Waveform editor and check the picture matches the page drawing with the setting off.
+
+## 2026-12-12: 0.75 document review started
+
+The guide gains a video's audio tracks and cache clean-up. The review record is `docs/doc-review-0.75.0.md`. It lists what is still open, including the other-product names in the guide, which are left for the project lead to decide.
