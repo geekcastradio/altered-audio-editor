@@ -356,6 +356,12 @@ File > Open takes video files (MP4, M4V, MOV, WMV, AVI, and MKV where the system
 - Drag the bar to change when the picture starts. The picture is a reference to cut against, not a frame-accurate player.
 - The session remembers which video it uses and where it starts. If the video had sound and the session is empty, the sound goes onto the first track.
 
+A video can hold more than one audio track, such as two languages or a game and a microphone track.
+
+- In the Files panel, a video lists each of its audio tracks under its name. Double-click one to open that track in the Waveform editor. Its sound is copied out once, named after the track's title (or its language), and the copy is reused the next time you open the same track. The video's picture stays with it.
+- A clip that uses the second track keeps using it when you edit it, make a unique copy, reverse it or mask it.
+- The copies live in the cache folder, in a folder called streams. See Clearing the cache below.
+
 Pictures need Windows for now. On Mac and Linux the Video panel says so, and a video's sound still imports. The video file itself is not changed or mixed in.
 
 If the picture stutters or lags, look at the details line under the file name in the Video panel. It shows the codec, the size and rate, how long each picture takes, and how many took longer than one frame. A heavy file (4K, a high bitrate, HEVC) can be more than the processor can keep up with. The checkbox **Try hardware decoding for smoother playback** asks the system to use the graphics hardware for the picture instead. If that fails, the video opens the usual way. If a picture goes wrong with it on, turn it off. When Windows has no decoder for a file's codec, the message says so and names what to install (for HEVC and AV1, the video extensions from the Microsoft Store).
@@ -440,6 +446,12 @@ Open Settings with Edit > Settings.
 - Pages cover audio hardware, playback and recording, appearance, colors and where files go.
 - Every setting you see does something. Channel Routing has a Mono option that plays both sides together on one output, for a single speaker.
 - The cache, recordings and other working files each have a place you can change.
+
+**Clearing the cache.** The cache holds waveform drawings, effect results, copies of a video's audio tracks and recordings that are not saved to a file yet. It is safe to clear, and it stays small by itself.
+
+- Edit > Clear Cache removes what nothing is using, in one click, and says how much it freed. Files in an open session or open in the Waveform editor are never touched.
+- Settings > Cache has **Clear Everything Not In Use** (click twice to confirm, and it only runs when you press it), a tick box to clean when the app closes, and a tick box for a quick tidy 30 seconds after the app starts. Both tick boxes are on by default.
+- When you save a session, recordings and untitled files are stored as FLAC. This often halves their size and loses nothing: each file is checked sample by sample before it is used. Audio over full scale and files with markers stay WAV. Turn it off in Settings > Cache.
 
 The **Libraries** panel (Window > Libraries) holds a show's reusable sounds, such as intros, ads, promos, beds and legal reads, sorted into colored bins.
 
