@@ -3222,3 +3222,7 @@ Cost: a video's audio stream is copied out again the next time it is opened afte
 ## 2026-12-11: a video's picture stays with an audio stream opened in the Waveform editor
 
 Opening one audio stream of a video from the Files panel copies that stream out and opens the copy. The copy is an audio file, so the Video panel dropped the picture, while opening the video's default sound kept it. The video is now attached for a stream copy too. The copy starts at the video's start, so picture and sound line up at offset 0.
+
+## 2026-12-12: release 0.74.17
+
+Cache cut, stream copies, close-time clean-up, Edit > Clear Cache, reversed and masked stream fix, picture follows stream, and ASIO always built. Release notes in `docs/release-notes-0.74.17.md`, hand test in `docs/hand-test-0.74.17.md`.
