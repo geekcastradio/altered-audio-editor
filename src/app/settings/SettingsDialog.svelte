@@ -167,7 +167,7 @@
     confirmAll = false;
     busy = true;
     try {
-      const freed = await cacheClearUnused(recentSessions(), true);
+      const freed = await cacheClearUnused(recentSessions(), "everything");
       onNotice(freed > 0 ? `Cleared ${sizeText(freed)} from the cache.` : "Nothing in the cache was free to clear.");
       await refreshCache();
     } catch (e) {
@@ -501,6 +501,10 @@
             <div class="row">
               <button type="button" disabled={busy} onclick={() => void clearPeaks()}>Clear Waveform Drawings</button>
               <span class="why">Edit results, untitled files and unsaved recordings stay: an open file or session may use them.</span>
+            </div>
+            <div class="row">
+              <label><input type="checkbox" bind:checked={d.app.cleanCacheOnClose} /> When the app closes, remove edit results and stream copies</label>
+              <span class="why">Everything that can be rebuilt goes, except what a recent saved session uses. Recordings and untitled files stay. Reopening a video's audio stream copies it again.</span>
             </div>
             <div class="row">
               <label><input type="checkbox" bind:checked={d.app.autoCleanCache} /> When the app starts, remove old edit results and stream copies nothing uses</label>
