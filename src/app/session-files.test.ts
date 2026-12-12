@@ -371,6 +371,8 @@ describe("planOpen with .mkv", () => {
     expect(plan.video).toEqual(["C:\\Clips\\scene.MKV"]);
     expect(plan.audio).toEqual(["C:\\Clips\\take.wav"]);
     expect(isAudioFile("scene.mkv")).toBe(true);
+    expect(isAudioFile("scene.mov")).toBe(true);
+    expect(isAudioFile("scene.m4v")).toBe(true);
   });
 });
 

@@ -11,9 +11,9 @@
 
 use serde_json::{json, Map, Value};
 
-const AUDIO_EXTENSIONS: [&str; 19] = [
+const AUDIO_EXTENSIONS: [&str; 21] = [
     "wav", "wave", "aif", "aiff", "aifc", "mp3", "flac", "m4a", "mp4", "aac", "ogg", "oga", "opus",
-    "mkv", "mka", "webm", "w64", "rf64", "bwf",
+    "mkv", "mka", "webm", "w64", "rf64", "bwf", "mov", "m4v",
 ];
 /// Files that may carry a picture. An .mp4 with no picture is still opened as audio.
 const VIDEO_EXTENSIONS: [&str; 6] = ["mp4", "m4v", "mov", "wmv", "avi", "mkv"];
