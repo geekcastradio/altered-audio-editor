@@ -192,8 +192,10 @@ mod imp {
                         let bytes = std::slice::from_raw_parts(ptr, len as usize);
                         block.extend(
                             bytes
-                                .chunks_exact(2)
-                                .map(|b| i16::from_le_bytes([b[0], b[1]])),
+                                .as_chunks::<2>()
+                                .0
+                                .iter()
+                                .map(|b| i16::from_le_bytes(*b)),
                         );
                     }
                     buf.Unlock().map_err(|e| err("buffer", e))?;
