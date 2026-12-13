@@ -3303,3 +3303,7 @@ Search boxes now match every word typed, in any order and across the fields (`sr
 ## 2026-12-13: 0.75.1
 
 A small release for the 0.75.0 reports: Video settings page, paused seek for the system player, Close with files selected, 24-bit device streams, multi-word search, and the frame decoder lag readout. The MKV frame decoder lag and the reported native waveform trouble stay open and are listed as known in the notes.
+
+## 2026-12-13: README and user guide catch up
+
+The README had not changed since 0.73.5, and the 0.75 review skipped it. It and the guide now cover Settings > Video, audio from MOV, M4V, AVI, WMV and ASF, opening files by header, the Open Recent search, Clear and Remove, multi-word search boxes, 24-bit devices, and the MKV drift with its MP4 workaround. They ship with the next release. The README and the guide are on the review list for every release that adds a user-facing feature, not only every fifth.
