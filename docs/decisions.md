@@ -3284,3 +3284,8 @@ Reported by Dean (#493): an .mp4 renamed to .mov, or a file with another or no e
 ## 2026-12-12: Close with files selected in the Files panel
 
 Reported: with the Files panel in front and a file selected, Close left the file in the panel, and the tester had to right-click and remove it. Close (Ctrl+W, File > Close) only closed the open session or the open audio file. Now, when the Files panel was the last place worked in and files are selected there, Close removes those files, the same as Delete does there (it asks first if the open file has unsaved edits). With nothing selected, or another panel in front, Close is unchanged. Close All was not changed: it already clears the panel, and the report may have been about this path. To confirm on the tester's PC.
+## 2026-12-12: Video has its own Settings page; the picture seeks paused
+
+Video settings (show the picture, Video player, sharpness, built-in decoder) moved from Playback and Recording to their own Settings > Video page, because testers had to search for them. Same keys, nothing about saved settings changed.
+
+A tester on a 10 second key frame MKV saw the picture 1 to 2 seconds off the sound (4 to 5 with the frame decoder) only after seeking while playing; stop and play was fine. With the system player, a seek while it plays can land well off in such files, and the old rule seeked again each time it was more than half a second out. Now, while the session plays and the playhead jumps, the player is paused, seeked, and played again once the seek lands, picking up the playhead as it is by then. Not tried on a real file here: needs the tester's MKV. The frame decoder case (4 to 5 seconds) is not changed yet.
