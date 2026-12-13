@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { matchesWords } from "../../app/text-match";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
   import {
     browseList,
@@ -72,7 +73,7 @@
 
   const visible = $derived.by(() => {
     const q = query.trim().toLowerCase();
-    return q ? entries.filter((e) => e.name.toLowerCase().includes(q)) : entries;
+    return q ? entries.filter((e) => matchesWords(q, e.name)) : entries;
   });
   const visiblePaths = $derived(visible.map((e) => e.path));
   const selectedEntries = $derived(visible.filter((e) => selected.has(e.path)));

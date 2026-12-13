@@ -794,6 +794,7 @@ fn run(
     let stream = match format {
         SampleFormat::F32 => build::<f32>(&dev, config, producer, shared.clone()),
         SampleFormat::I16 => build::<i16>(&dev, config, producer, shared.clone()),
+        SampleFormat::I24 => build::<cpal::I24>(&dev, config, producer, shared.clone()),
         SampleFormat::I32 => build::<i32>(&dev, config, producer, shared.clone()),
         SampleFormat::U16 => build::<u16>(&dev, config, producer, shared.clone()),
         other => Err(format!("Unsupported input sample format: {other}")),
@@ -1020,6 +1021,7 @@ fn open_monitor(
     let stream = match format {
         SampleFormat::F32 => build_out::<f32>(&dev, config, consumer),
         SampleFormat::I16 => build_out::<i16>(&dev, config, consumer),
+        SampleFormat::I24 => build_out::<cpal::I24>(&dev, config, consumer),
         SampleFormat::I32 => build_out::<i32>(&dev, config, consumer),
         SampleFormat::U16 => build_out::<u16>(&dev, config, consumer),
         other => Err(format!("Unsupported output sample format: {other}")),

@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
   import { applyAudition, parseAudition } from "../keymap/audition-import";
+  import { matchesWords } from "./text-match";
   import { chordFromEvent } from "../keymap/chord";
   import { DEFAULT_BINDINGS, type Keymap } from "../keymap/keymap";
   import { commandList, type CommandEntry } from "./menus/model";
@@ -45,11 +46,7 @@
     void tick;
     const q = query.trim().toLowerCase();
     if (!q) return commands;
-    return commands.filter(
-      (c) =>
-        c.path.toLowerCase().includes(q) ||
-        keymap.chordsFor(c.id).some((k) => k.toLowerCase().includes(q)),
-    );
+    return commands.filter((c) => matchesWords(q, c.path, ...keymap.chordsFor(c.id)));
   });
 
   function chords(id: string): readonly string[] {

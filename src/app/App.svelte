@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import { metronomeRecording, startMetronome } from "../stores/metronome";
+  import { matchesWords } from "./text-match";
   import { onMount, tick, type Component } from "svelte";
   import {
     workspaceDelete,
@@ -5180,10 +5181,9 @@
           kind: "search",
           placeholder: "Search recent files",
           find: (q: string) => {
-            const needle = q.trim().toLowerCase();
             return files
               .recentPaths()
-              .filter((p) => p.toLowerCase().includes(needle))
+              .filter((p) => matchesWords(q, p))
               .map(rowFor);
           },
         },
