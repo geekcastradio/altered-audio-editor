@@ -74,7 +74,7 @@ pub(crate) fn with_real_rate(
         .into_iter()
         .find(|&c| best.min_sample_rate() <= c && c <= best.max_sample_rate())
         .unwrap_or(best.max_sample_rate());
-    Some(best.clone().with_sample_rate(rate))
+    Some((*best).with_sample_rate(rate))
 }
 
 /// The device's settings for playback with at least `channels` outputs:
