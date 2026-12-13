@@ -305,6 +305,8 @@
 
   const target = $derived(open && video ? videoTime(seconds, offset, open.meta.duration) : null);
   let last: number | null = null;
+  // The time of the picture on screen (the decoder's own time, not the one asked for), for the lag readout.
+  let picTime = $state<number | null>(null);
   let busy = false;
   let wanted: { time: number | null; id: number; width: number } | null = null;
 
@@ -383,6 +385,7 @@
           recordPicture(took, budget);
           pictureScale.record(took, budget);
           last = w.time;
+          picTime = pic.time;
           problem = null;
         } catch (e) {
           console.error(e);
@@ -446,6 +449,12 @@
   const shown = $derived(nowTarget ?? 0);
   const duration = $derived(usingPlayer ? playerDur : (open?.meta.duration ?? 0));
   const waiting = $derived(video && duration > 0 ? videoWaiting(seconds, offset, duration) : null);
+  /** While playing with the frame decoder: how far the picture is behind (or ahead of) the playhead. */
+  const lagText = $derived.by(() => {
+    if (!playing || picTime === null || target === null) return "";
+    const lag = target - picTime;
+    return Math.abs(lag) < 0.25 ? "" : ` | picture ${Math.abs(lag).toFixed(1)} s ${lag > 0 ? "behind" : "ahead of"} the playhead`;
+  });
   const playerDetails = $derived.by(() => {
     if (playerOk !== true || !player) return null;
     const parts = [`${player.videoWidth}x${player.videoHeight}`];
@@ -501,7 +510,7 @@
     </div>
     <p class="path" title={video.path}>{video.path}</p>
     {#if playerDetails}<p class="path" aria-label="Video details">{playerDetails}</p>
-    {:else if open}<p class="path" aria-label="Video details">{describeVideo(open.meta, stats)}</p>{/if}
+    {:else if open}<p class="path" aria-label="Video details">{describeVideo(open.meta, stats)}{lagText}</p>{/if}
     {#if !usingPlayer}
     <label class="hw" title="Asks the system for a hardware decoder. If that fails the video opens with software decoding instead.">
       <input type="checkbox" checked={hardware} onchange={(e) => void setHardware(e.currentTarget.checked)} />
