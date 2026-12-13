@@ -343,6 +343,20 @@ fn decode_to_wav(source: &Path, part: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// What each file is, judged by its first bytes: "audio" (the app reads it), "convert" (Windows decodes
+/// its sound, as with AVI and WMV) or null. Used for files whose extension says nothing.
+#[tauri::command]
+pub async fn sniff_files(paths: Vec<PathBuf>) -> Vec<Option<String>> {
+    spawn_blocking(move || {
+        paths
+            .iter()
+            .map(|p| crate::codecs::sniff(p).map(|k| k.name().to_string()))
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// One working file that was shrunk: the session should use `to` from now on.
 #[derive(Debug, Clone, Serialize)]
 pub struct Compressed {

@@ -105,7 +105,7 @@
   import { batchUi } from "../panels/batch/batch-ui";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
-  import { cacheClearUnused, cacheCompress, cacheInfo, cacheConvertVideo, cacheStreamCopy, clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
+  import { cacheClearUnused, cacheCompress, cacheInfo, cacheConvertVideo, cacheStreamCopy, sniffFiles, clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
   import { sourceKey } from "./media-source";
   import StretchDialog from "./StretchDialog.svelte";
   import PitchDialog from "./PitchDialog.svelte";
@@ -930,6 +930,22 @@
           showNotice(`Could not read the sound of ${p.split(/[\\/]/).pop()}: ${typeof e === "string" ? e : (e as Error)?.message ?? e}`);
         }
       } else plan.skipped.push(p);
+    }
+    // Files the extension did not place: the header says whether they are something we can open.
+    if (plan.skipped.length > 0) {
+      const kinds = await sniffFiles(plan.skipped).catch(() => [] as (string | null)[]);
+      const left: string[] = [];
+      for (const [i, p] of plan.skipped.entries()) {
+        if (kinds[i] === "audio") plan.audio.push(p);
+        else if (kinds[i] === "convert") {
+          try {
+            plan.audio.push(await cacheConvertVideo(p));
+          } catch (e) {
+            showNotice(`Could not read the sound of ${p.split(/[\\/]/).pop()}: ${typeof e === "string" ? e : ((e as Error)?.message ?? e)}`);
+          }
+        } else left.push(p);
+      }
+      plan.skipped.splice(0, plan.skipped.length, ...left);
     }
     if (plan.audio.length > 0) await openAudio(plan.audio);
     if (plan.skipped.length > 0) {

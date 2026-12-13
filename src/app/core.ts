@@ -1246,6 +1246,10 @@ export function cacheClearUnused(recent: string[], mode?: "fresh" | "everything"
 export function cacheConvertVideo(source: string): Promise<string> {
   return invoke<string>("cache_convert_video", { source });
 }
+/** What each file is by its first bytes: "audio", "convert" or null. */
+export function sniffFiles(paths: string[]): Promise<(string | null)[]> {
+  return invoke<(string | null)[]>("sniff_files", { paths });
+}
 export function cacheStreamCopy(source: string, stream: number, to: number, name: string): Promise<string> {
   return invoke<string>("cache_stream_copy", { source, stream, to, name });
 }
