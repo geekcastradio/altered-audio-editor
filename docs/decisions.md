@@ -3299,3 +3299,7 @@ With the frame decoder, a tester saw the picture 4 to 5 seconds off the sound af
 A tester's ASIO driver reported 24-bit output and playback failed with "Unsupported output sample format: i24". Playback, preview, recording and the input side now build 24-bit streams too (the sample type cpal provides). It compiles and the conversion is cpal's own; it has not been tried on ASIO hardware, so the issue reply asks for a test.
 
 Search boxes now match every word typed, in any order and across the fields (`src/app/text-match.ts`): Open Recent, Drive Manager, Libraries, Markers, Plugin Manager, Keyboard Shortcuts and the Voice Chain effect search. "depeche silence" finds "Depeche Mode - Enjoy The Silence". Reported by a tester on #493.
+
+## 2026-12-13: 0.75.1
+
+A small release for the 0.75.0 reports: Video settings page, paused seek for the system player, Close with files selected, 24-bit device streams, multi-word search, and the frame decoder lag readout. The MKV frame decoder lag and the reported native waveform trouble stay open and are listed as known in the notes.

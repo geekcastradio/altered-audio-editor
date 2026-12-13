@@ -86,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "altered-audio-editor"
-version = "0.75.0"
+version = "0.75.1"
 dependencies = [
  "altered-os-aac",
  "altered-os-draw",
