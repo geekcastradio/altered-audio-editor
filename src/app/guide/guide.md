@@ -22,7 +22,7 @@ Save often with File > Save. While there are unsaved changes the program also ke
 Opening files: one audio file opens in the Waveform Editor as itself, and two or more build a Multitrack session.
 
 - A video file opens as a picture to cut against (see Video). With two or more sessions open, a tab for each runs along the top of the Multitrack.
-- File > Open Recent keeps sessions and audio files, with a line between the two. Opening an audio file shows it in the Waveform editor. Help > Show Log lists how long each drawing and slow moment took, which helps when reporting stutter. The Discord button by the Workspace switch (and Help > Altered Audio Editor Discord) opens the community chat.
+- File > Open Recent keeps sessions and audio files, with a line between the two. Find Recent File at the top searches the whole list (type several words, in any order), Clear Recent Files empties it after asking, and a right-click on an entry offers Remove from Recent Files. Opening an audio file shows it in the Waveform editor. Help > Show Log lists how long each drawing and slow moment took, which helps when reporting stutter. The Discord button by the Workspace switch (and Help > Altered Audio Editor Discord) opens the community chat.
 - File > Import > Session (also reachable from File > Open) opens sessions saved by other editors: pick the file type in the dialog (`.sesx`, `.rpp`, `.aup3`, `.aup4` or `.otio`). Tracks, clips, fades, markers and regions come across; plug-ins, sends and automation are left out, and the notice says what was left behind.
 - Favorites: right-click any menu item and choose Add to Favorites. Pinned commands show in the Favorites menu, and in a bar in the tool strip when View > Quick Actions Bar is on. The bar is off by default and not drawn at all when off. Commands that only work in the Waveform or Multitrack editor grey out in the other one.
 - Save Audio As in the Waveform editor asks for the format, bit depth or bitrate before saving. Edit > Settings > Autosave has an option to ask before Save writes over the original file.
@@ -350,7 +350,9 @@ New audio files you make (File > New Audio File, Paste to New File, Mix Down to 
 
 ## Video
 
-File > Open takes video files (MP4, M4V, MOV, WMV, AVI, and MKV where the system can show them).
+File > Open takes video files (MP4, M4V, MOV, WMV, AVI, and MKV where the system can show them). MOV and M4V also open as audio sources. On Windows, AVI, WMV and ASF files open for their sound through the system decoder: the sound is copied once into the cache folder (in streams), and the picture shows when the system can play it. A file with the wrong or no extension opens when its first bytes show it is audio or video the program can read.
+
+The video settings are on their own page, **Edit > Settings > Video**: whether to show the picture, the video player (System video player, the default, or the older Frame decoder), the picture sharpness and the built-in decoder. If a video's sound and picture drift apart after you jump the playhead during playback, try the other video player. With the Frame decoder, the details line under the file name shows how far the picture is behind the playhead while it plays. MKV files with far-apart key frames are the likeliest to drift; an MP4 copy of the same video is the usual workaround.
 
 - The video becomes the session's reference: the **Video** panel (Window > Video) shows the picture at the playhead with a timecode, and a Video Reference bar under the ruler follows the zoom.
 - Drag the bar to change when the picture starts. The picture is a reference to cut against, not a frame-accurate player.
@@ -441,6 +443,7 @@ View > Podcast Mode switches to the Default workspace and turns Music Mode off.
 
 Open Settings with Edit > Settings.
 
+- **Search boxes** across the program (Open Recent, Drive Manager, Libraries, Markers, Plug-in Manager, Keyboard Shortcuts and the Voice Chain effect search) match every word you type, in any order, so "depeche silence" finds "Depeche Mode - Enjoy The Silence".
 - **Search settings.** Type in the box at the top of the page list. Only the pages that have all of your words are listed, each with a line of its text, and the words are marked on the page you open. Escape clears the box; Escape again closes Settings.
 
 - Pages cover audio hardware, playback and recording, appearance, colors and where files go.

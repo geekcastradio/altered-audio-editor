@@ -27,3 +27,7 @@ Rule (Steve, 2026-11-20): the legal, security, readme and how-to documents drift
 - [ ] (full) Other products' names: search the UI copy, docs and comments for names that must not appear (see the naming map). Interoperability mentions of file formats are the only exception.
 - [ ] (full) Colorado student data privacy and "Schools and districts" page, once it exists: still true.
 - [ ] (full) Pages outside the repo that Steve keeps (thegcrn.com app pages, the download page, the GitHub repository description): Steve checks them, Claude lists what changed.
+
+## Every release that adds a feature people see
+
+- [ ] `README.md` "What it does today" and the matching guide section (`src/app/guide/guide.md`) mention it. Added 2026-12-13 after both fell behind for several releases.
