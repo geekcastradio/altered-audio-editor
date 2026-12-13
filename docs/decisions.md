@@ -3280,3 +3280,7 @@ Reported by Dean (#493): an .mp4 renamed to .mov, or a file with another or no e
 ## 2026-12-12: 0.75.0 with the light document review
 
 0.75.0 is cut with AVI/WMV sound, Open Recent search, header sniffing and the lane fixes. The light review is in `docs/doc-review-0.75.0.md`; ROADMAP and the shortcut table were left for the next release. The MKV picture and sound offset after a seek is still open: ffprobe on a sample file showed ordinary timestamps with key frames 10 seconds apart, so it points at seek handling, not the file. Needs a diagnostic on Windows.
+
+## 2026-12-12: Close with files selected in the Files panel
+
+Reported: with the Files panel in front and a file selected, Close left the file in the panel, and the tester had to right-click and remove it. Close (Ctrl+W, File > Close) only closed the open session or the open audio file. Now, when the Files panel was the last place worked in and files are selected there, Close removes those files, the same as Delete does there (it asks first if the open file has unsaved edits). With nothing selected, or another panel in front, Close is unchanged. Close All was not changed: it already clears the panel, and the report may have been about this path. To confirm on the tester's PC.

@@ -3080,6 +3080,16 @@
     await discardParked(path).catch(showError);
     return true;
   }
+  /**
+   * Close (Ctrl+W) with the Files panel in front and files selected there closes those files, as
+   * Delete does there, not the session or the open audio file. True when it took the command.
+   */
+  function closeFilesSelection(): boolean {
+    if (currentArea() !== "files" || mediaPool.current.selected.size === 0) return false;
+    const ids = [...mediaPool.current.selected];
+    void closeWaveIfRemoved(ids, () => removeFiles(ids)).catch(showError);
+    return true;
+  }
   /** File > Close All: every session, then every audio file open in the Waveform editor. Stops if one is cancelled. */
   async function closeEverything(): Promise<void> {
     if (!(await files.closeAll())) return;
@@ -5697,6 +5707,7 @@
       ov(waveIsOpen, {
         id: "file.close",
         run: async () => {
+          if (closeFilesSelection()) return;
           const open = waveFile.current();
           if (!(await confirmWaveDiscard())) return;
           await closeWaveFile();
@@ -7902,7 +7913,7 @@
         },
       }),
       actions.register({ id: "file.save-all", run: () => files.save().then(() => undefined) }),
-      actions.register({ id: "file.close", run: () => files.close().then(() => undefined) }),
+      actions.register({ id: "file.close", run: () => (closeFilesSelection() ? undefined : files.close().then(() => undefined)) }),
       actions.register({ id: "file.import-session", run: () => files.importSession().then(() => undefined) }),
       actions.register({ id: "file.import-midi", run: () => importMidiFile(), enabled: () => !!session.current, reason: () => "Open a session first." }),
       actions.register({
