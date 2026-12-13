@@ -3276,3 +3276,7 @@ Asked for by Dean (#493). File > Open Recent now has Find Recent File... (a list
 ## 2026-12-12: the file header decides when the extension does not
 
 Reported by Dean (#493): an .mp4 renamed to .mov, or a file with another or no extension, was refused. A new `codecs::sniff` reads the first 16 bytes and recognises WAV, RF64, Wave64, AIFF, FLAC, Ogg, MP3, ADTS, MP4/MOV (ftyp) and MKV/WebM as audio, and AVI and ASF as "convert" (Windows decodes the sound). `probe` accepts a file whose header is recognised even when its extension is not, and File > Open and drops run files the extension did not place through `sniff_files`. The extension lists stay as the first guess so folder scans and the Files panel stay quick and do not read every file.
+
+## 2026-12-12: 0.75.0 with the light document review
+
+0.75.0 is cut with AVI/WMV sound, Open Recent search, header sniffing and the lane fixes. The light review is in `docs/doc-review-0.75.0.md`; ROADMAP and the shortcut table were left for the next release. The MKV picture and sound offset after a seek is still open: ffprobe on a sample file showed ordinary timestamps with key frames 10 seconds apart, so it points at seek handling, not the file. Needs a diagnostic on Windows.
