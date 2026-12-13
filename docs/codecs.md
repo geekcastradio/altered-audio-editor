@@ -2,7 +2,7 @@
 
 Every audio and video codec and container the program reads or writes, who supplies it, and under what license. Written for contributors, packagers and anyone who has to answer "what is in this build, and who owns it?"
 
-Last checked against 0.41.0 plus the 0.42.0 work. If you add, remove or switch a codec, change this page in the same pull request. Third-party licenses are also listed in `ATTRIBUTION.md`.
+Last checked against 0.75.0. If you add, remove or switch a codec, change this page in the same pull request. Third-party licenses are also listed in `ATTRIBUTION.md`.
 
 ## At a glance
 
@@ -23,6 +23,9 @@ Last checked against 0.41.0 plus the 0.42.0 work. If you add, remove or switch a
 | Ogg Vorbis | Symphonia | MPL-2.0 | |
 | Opus (`.opus`, Ogg Opus) | `opus-decoder` crate, patched copy in `src-tauri/vendor/opus-decoder` | MIT or Apache-2.0 | Pure Rust. The Ogg container is read by Symphonia. |
 | Matroska and WebM audio (`.mkv`, `.mka`, `.webm`) | Symphonia | MPL-2.0 | Opus, Vorbis, FLAC, AAC and MP3 inside. These containers store no length per packet, so the length is estimated from the packet times and can be off by up to one packet. |
+| Sound from video files (`.mov`, `.m4v`, `.mp4`, `.mkv`, `.webm`) | Symphonia | MPL-2.0 | Opened as audio sources. |
+| Sound from `.avi`, `.wmv`, `.asf` | **Windows only:** the system decoder (Media Foundation), through `src-tauri/os-mf-read`, which writes a WAV into the cache folder first | Nothing bundled | Other systems say the format is not supported. Not yet tried on real files at the time of writing. |
+| Files with a wrong or missing extension | Our own header check (`codecs/sniff.rs`) reads the first 16 bytes | GPL-3.0-or-later | Used only when the extension is not recognised. |
 | Tags and cover art (ID3v2, MP4 `ilst`) | Symphonia; our own M4A tag writer (`export/m4a_tags.rs`) | MPL-2.0; GPL-3.0-or-later | |
 
 ## Audio out (encoding)

@@ -13,5 +13,10 @@ Started 2026-12-12 on 0.74.17. Covers what shipped since 0.70.0.
 - `docs/guide-screenshots-wanted.md`: needs new pictures for Edit > Clear Cache, Settings > Cache and a video with two audio tracks in the Files panel.
 - Pages outside the repo (thegcrn.com app pages, download page, repository description): check that they name ASIO and FLAC storage correctly.
 
-## Not yet checked
-- `SECURITY.md` supported versions line, `ROADMAP.md` built items, the Help menu links against `links.rs`, and the shortcut table against `src/keymap/default.json`. These are due at the start of 0.75.0 itself.
+## Checked at release (2026-12-12)
+- `SECURITY.md`: reporting steps, supported versions and scope still true. The scope line already covers the system decoders, which now include the Media Foundation reader for AVI and WMV sound.
+- Help menu links against the `links.rs` allow list: every link the menu opens is on the list, and the tests cover it.
+- `docs/codecs.md`: last-checked line moved to 0.75.0. Added sound from video files, AVI, WMV and ASF through Media Foundation (Windows only), and the header check for files with a wrong extension.
+
+## Left for the next release
+- `ROADMAP.md` built items and the shortcut table against `src/keymap/default.json` were not compared line by line. No shortcut was added since 0.70.0.
