@@ -355,7 +355,7 @@ File > Open takes video files (MP4, M4V, MOV, WMV, AVI, and MKV where the system
 The video settings are on their own page, **Edit > Settings > Video**: whether to show the picture, the video player (System video player, the default, or the older Frame decoder), the picture sharpness and the built-in decoder. If a video's sound and picture drift apart after you jump the playhead during playback, try the other video player. With the Frame decoder, the details line under the file name shows how far the picture is behind the playhead while it plays. MKV files with far-apart key frames are the likeliest to drift; an MP4 copy of the same video is the usual workaround.
 
 - The video becomes the session's reference: the **Video** panel (Window > Video) shows the picture at the playhead with a timecode, and a Video Reference bar under the ruler follows the zoom.
-- Drag the bar to change when the picture starts. The picture is a reference to cut against, not a frame-accurate player.
+- Click or drag on the bar to move the playhead, as on the ruler. Drag the small grip at the bar's left end to change when the picture starts, or type it in the Video panel's Video starts at box. The picture is a reference to cut against, not a frame-accurate player.
 - The session remembers which video it uses and where it starts. If the video had sound and the session is empty, the sound goes onto the first track.
 
 A video can hold more than one audio track, such as two languages or a game and a microphone track.

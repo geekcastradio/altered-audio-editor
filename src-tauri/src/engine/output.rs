@@ -50,11 +50,38 @@ pub fn map() -> OutputMap {
     MAP.lock().ok().and_then(|m| m.clone()).unwrap_or_default()
 }
 
+/// Some drivers (an ASIO driver with no interface behind it, for one) report a default rate of
+/// 0 Hz, which cannot be opened. Take a rate the device lists instead, the common ones first.
+pub(crate) fn with_real_rate(
+    device: &cpal::Device,
+    def: cpal::SupportedStreamConfig,
+) -> Option<cpal::SupportedStreamConfig> {
+    if def.sample_rate() > 0 {
+        return Some(def);
+    }
+    let all: Vec<_> = device
+        .supported_output_configs()
+        .ok()?
+        .filter(|r| r.max_sample_rate() > 0)
+        .collect();
+    let best = all.iter().max_by_key(|r| {
+        (
+            r.channels() >= def.channels(),
+            r.sample_format() == def.sample_format(),
+        )
+    })?;
+    let rate = [48_000, 44_100, 96_000, 88_200, 32_000]
+        .into_iter()
+        .find(|&c| best.min_sample_rate() <= c && c <= best.max_sample_rate())
+        .unwrap_or(best.max_sample_rate());
+    Some(best.clone().with_sample_rate(rate))
+}
+
 /// The device's settings for playback with at least `channels` outputs:
 /// its default when that has enough, otherwise its widest setting at the
 /// default rate (and format, when it offers one).
 pub fn config_for(device: &cpal::Device, channels: usize) -> Option<cpal::SupportedStreamConfig> {
-    let def = device.default_output_config().ok()?;
+    let def = with_real_rate(device, device.default_output_config().ok()?)?;
     if usize::from(def.channels()) >= channels {
         return Some(def);
     }
