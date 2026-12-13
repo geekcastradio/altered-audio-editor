@@ -2757,7 +2757,7 @@
     {@const ref = doc.video}
     <div class="ruler-row video-row">
       <div class="corner video-corner" style:width="{headerW}px" title="The video reference. It is part of the session, not a track.">Video Reference</div>
-      <VideoLane video={ref} {view} width={lanesWidth} {rate} onMove={(offset) => void session.edit("Move Video", { op: "set_video", video: { path: ref.path, offset } }, runner).catch(onError)} />
+      <VideoLane video={ref} {view} width={lanesWidth} {rate} onMove={(offset) => void session.edit("Move Video", { op: "set_video", video: { path: ref.path, offset } }, runner).catch(onError)} onScrub={scrubRuler} />
     </div>
   {/if}
 

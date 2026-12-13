@@ -4,8 +4,8 @@
   This file is part of Altered Audio Editor.
 
   The Video Reference bar under the Multitrack ruler: one bar with a film icon
-  and the file's name, from where the picture starts to where it ends. Drag it
-  to change when the picture starts. It belongs to the session, not to a track.
+  and the file's name, from where the picture starts to where it ends. Click or
+  drag on it to move the playhead. Drag the grip at its left end to change when the picture starts. It belongs to the session, not to a track.
 -->
 <script lang="ts">
   import type { VideoRefDoc } from "../../stores/session";
@@ -19,9 +19,11 @@
     width: number;
     rate: number;
     onMove: (offset: number) => void;
+    /** A press on the bar away from its grip: move the playhead there, as the ruler does. */
+    onScrub: (e: PointerEvent, left: number) => void;
   }
 
-  const { video, view, width, rate, onMove }: Props = $props();
+  const { video, view, width, rate, onMove, onScrub }: Props = $props();
 
   /** Length of each video seen so far, so the bar does not re-read the file on every redraw. */
   const lengths = new Map<string, number>();
@@ -51,8 +53,17 @@
   const offset = $derived(dragging ?? video.offset);
   const bar = $derived(laneBar(offset, duration, view.spp, view.scroll, rate, width));
 
+  let strip: HTMLElement | undefined = $state();
+
+  /** The bar scrubs the playhead like the ruler. Only the grip at its left end moves the picture. */
+  function onBarDown(e: PointerEvent) {
+    if (e.button !== 0 || !strip) return;
+    onScrub(e, strip.getBoundingClientRect().left);
+  }
+
   function onDown(e: PointerEvent) {
     if (e.button !== 0) return;
+    e.stopPropagation();
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const x0 = e.clientX;
@@ -77,10 +88,11 @@
   }
 </script>
 
-<div class="strip" style:width="{width}px" aria-label="Video Reference">
+<div class="strip" bind:this={strip} style:width="{width}px" aria-label="Video Reference">
   {#if bar}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="bar" class:dragging={dragging !== null} style:left="{bar.left}px" style:width="{bar.width}px" title="{video.path}. Drag to change when the picture starts." onpointerdown={onDown}>
+    <div class="bar" class:dragging={dragging !== null} style:left="{bar.left}px" style:width="{bar.width}px" title="{video.path}. Click or drag to move the playhead. Drag the grip at the left end to change when the picture starts." onpointerdown={onBarDown}>
+      <div class="grip" title="Drag to change when the picture starts" onpointerdown={onDown}></div>
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M2 6.5h12M2 9.5h12M5.5 3v10M10.5 3v10" stroke="currentColor" stroke-width="1" opacity="0.7" /></svg>
       <span>{baseName(video.path)}</span>
     </div>
@@ -112,9 +124,21 @@
     line-height: 1;
     white-space: nowrap;
     overflow: hidden;
-    cursor: ew-resize;
+    cursor: text;
     user-select: none;
     touch-action: none;
+  }
+  .grip {
+    flex: none;
+    align-self: stretch;
+    width: 7px;
+    margin: 0 2px 0 -5px;
+    cursor: ew-resize;
+    background: color-mix(in srgb, var(--text) 35%, transparent);
+    border-radius: 3px 0 0 3px;
+  }
+  .grip:hover {
+    background: color-mix(in srgb, var(--text) 60%, transparent);
   }
   .bar.dragging {
     opacity: 0.75;

@@ -203,7 +203,10 @@ fn run(input: Input, shared: Arc<Shared>, ready: mpsc::Sender<Result<u32, String
         let _ = ready.send(Err("No audio output device found.".into()));
         return;
     };
-    let supported = match device.default_output_config() {
+    let supported = match device
+        .default_output_config()
+        .map(|c| super::output::with_real_rate(&device, c).unwrap_or(c))
+    {
         Ok(c) => c,
         Err(e) => {
             let _ = ready.send(Err(format!("The audio device is not available: {e}")));

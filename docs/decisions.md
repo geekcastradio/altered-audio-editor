@@ -3307,3 +3307,11 @@ A small release for the 0.75.0 reports: Video settings page, paused seek for the
 ## 2026-12-13: README and user guide catch up
 
 The README had not changed since 0.73.5, and the 0.75 review skipped it. It and the guide now cover Settings > Video, audio from MOV, M4V, AVI, WMV and ASF, opening files by header, the Open Recent search, Clear and Remove, multi-word search boxes, 24-bit devices, and the MKV drift with its MP4 workaround. They ship with the next release. The README and the guide are on the review list for every release that adds a user-facing feature, not only every fifth.
+
+## 2026-12-13: the Video Reference bar scrubs; a grip moves the picture
+
+A tester's picture start had moved to 65.682 s without him setting it, and MKV pictures drifted 1 to 5 seconds off the sound. The Video Reference bar sits under the ruler, spans the whole video, and any drag of 3 pixels or more on it moved the picture's start. Scrubbing near the ruler could drag it by accident. Now a click or drag on the bar moves the playhead, as the ruler does, and only a small grip at its left end moves the picture (or the Video starts at box in the Video panel). The project lead picked this over a lock and over a larger drag threshold. This likely explains part of the reported drift; the MKV sync trouble with the system player may have other causes.
+
+## 2026-12-13: drivers that report 0 Hz
+
+On #426, after the 24-bit fix, an ASIO driver failed with "sample rate must be at least 1 Hz": the driver's default rate came back as 0. Output now takes a rate from the device's own list (48000, 44100, 96000, 88200 or 32000 if listed, else its highest) when the default is 0, for playback and preview. Input and recording are not changed. Not tried on hardware.
