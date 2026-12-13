@@ -246,7 +246,9 @@ fn run(input: Input, shared: Arc<Shared>, ready: mpsc::Sender<Result<u32, String
     let stream = match format {
         SampleFormat::F32 => build::<f32>(&device, config, consumer, shared.clone(), channels),
         SampleFormat::I16 => build::<i16>(&device, config, consumer, shared.clone(), channels),
-        SampleFormat::I24 => build::<cpal::I24>(&device, config, consumer, shared.clone(), channels),
+        SampleFormat::I24 => {
+            build::<cpal::I24>(&device, config, consumer, shared.clone(), channels)
+        }
         SampleFormat::I32 => build::<i32>(&device, config, consumer, shared.clone(), channels),
         SampleFormat::U16 => build::<u16>(&device, config, consumer, shared.clone(), channels),
         other => Err(format!("Unsupported output sample format: {other}")),
