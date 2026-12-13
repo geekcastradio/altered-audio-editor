@@ -28,6 +28,7 @@ export const PAGES = [
   "Audio Devices",
   "Channel Routing",
   "Playback and Recording",
+  "Video",
   "Multitrack",
   "Effects",
   "Loudness",

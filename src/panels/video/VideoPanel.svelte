@@ -92,7 +92,7 @@
     videoSetHardware(savedHardware),
     videoSetBuiltIn(settings.current.videoBuiltIn),
   ]).catch(() => undefined);
-  // Settings > Playback and Recording picks the built-in decoder. A change reopens the picture.
+  // Settings > Video picks the built-in decoder. A change reopens the picture.
   let builtIn = settings.current.videoBuiltIn;
   $effect(() =>
     settings.subscribe((s) => {
@@ -108,7 +108,7 @@
     }),
   );
 
-  // Settings > Playback and Recording can turn the picture off: nothing is decoded, the sound plays as usual.
+  // Settings > Video can turn the picture off: nothing is decoded, the sound plays as usual.
   let showPicture = $state(settings.current.videoPicture);
   $effect(() => settings.subscribe((s) => (showPicture = s.videoPicture)));
   $effect(() => settings.subscribe((s) => pictureScale.setMode(s.videoResolution)));
@@ -185,14 +185,29 @@
     }
     const frame = 1 / (playerMeta?.fps || 30);
     if (playing) {
+      // A seek is under way: leave it alone until it lands, then pick up from where the playhead is by then.
+      if (el.seeking) return;
       const ahead = el.currentTime - t;
       if (el.paused || Math.abs(ahead) > 0.5) {
-        el.currentTime = t;
+        // Seek while paused and play again once it lands, the way a stop and play does. A seek made
+        // while the picture plays can land a second or more off in a file with far-apart key frames.
         el.playbackRate = 1;
+        if (!el.paused) el.pause();
+        const resume = () => {
+          if (!playing || player !== el) return;
+          const now = playerTarget;
+          if (now !== null && Math.abs(el.currentTime - now) > 0.3) el.currentTime = now;
+          void el.play().catch(() => undefined);
+        };
+        if (Math.abs(el.currentTime - t) < frame) resume();
+        else {
+          el.addEventListener("seeked", resume, { once: true });
+          el.currentTime = t;
+        }
       } else {
         el.playbackRate = playerRate(ahead);
+        if (el.paused) void el.play().catch(() => undefined);
       }
-      if (el.paused) void el.play().catch(() => undefined);
     } else {
       if (!el.paused) el.pause();
       el.playbackRate = 1;
@@ -445,7 +460,7 @@
   {#if unsupported && playerOk === false && video && showPicture}
     <p class="note">{unsupported}</p>
   {:else if !showPicture && video}
-    <p class="note">The video picture is off in Edit &gt; Settings &gt; Playback and Recording. The video's sound plays as usual.</p>
+    <p class="note">The video picture is off in Edit &gt; Settings &gt; Video. The video's sound plays as usual.</p>
   {:else if !video}
     <p class="note">No video yet. Pick one to line your edit up against the picture.</p>
     <button type="button" onclick={choose} disabled={!doc}>Open Video...</button>

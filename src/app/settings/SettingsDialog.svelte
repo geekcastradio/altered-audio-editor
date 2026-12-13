@@ -108,7 +108,7 @@
   $effect(() => {
     if (page === "Audio Devices" && (outputs === null || inputs === null || driver === null)) void loadDevices();
     if (page === "Cache and Files" && cache === null) void refreshCache();
-    if (page === "Playback and Recording" && videoBuiltIn === null) void videoBuiltInAvailable().then((v) => (videoBuiltIn = v), () => (videoBuiltIn = false));
+    if (page === "Video" && videoBuiltIn === null) void videoBuiltInAvailable().then((v) => (videoBuiltIn = v), () => (videoBuiltIn = false));
     if (page === "Channel Routing" && outCount === null) void outputChannels().then((n) => (outCount = n), () => (outCount = 0));
   });
   async function refreshCache() {
@@ -231,9 +231,10 @@
     else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, theme: def.theme, textSize: def.textSize });
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
-    else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd, videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution, videoPlayer: def.videoPlayer });
+    else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd });
+    else if (page === "Video") Object.assign(d.app, { videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution, videoPlayer: def.videoPlayer });
   }
-  const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording"].includes(page));
+  const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording", "Video"].includes(page));
 </script>
 
 <svelte:window
@@ -591,6 +592,7 @@
               </select>
             </label>
           </fieldset>
+        {:else if page === "Video"}
           <fieldset>
             <legend>Video</legend>
             <label>
@@ -628,6 +630,7 @@
               </span>
             </label>
           </fieldset>
+
         {:else if page === "Time Display"}
           <label class="row">
             Show times as

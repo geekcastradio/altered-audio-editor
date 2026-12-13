@@ -3280,3 +3280,9 @@ Reported by Dean (#493): an .mp4 renamed to .mov, or a file with another or no e
 ## 2026-12-12: 0.75.0 with the light document review
 
 0.75.0 is cut with AVI/WMV sound, Open Recent search, header sniffing and the lane fixes. The light review is in `docs/doc-review-0.75.0.md`; ROADMAP and the shortcut table were left for the next release. The MKV picture and sound offset after a seek is still open: ffprobe on a sample file showed ordinary timestamps with key frames 10 seconds apart, so it points at seek handling, not the file. Needs a diagnostic on Windows.
+
+## 2026-12-12: Video has its own Settings page; the picture seeks paused
+
+Video settings (show the picture, Video player, sharpness, built-in decoder) moved from Playback and Recording to their own Settings > Video page, because testers had to search for them. Same keys, nothing about saved settings changed.
+
+A tester on a 10 second key frame MKV saw the picture 1 to 2 seconds off the sound (4 to 5 with the frame decoder) only after seeking while playing; stop and play was fine. With the system player, a seek while it plays can land well off in such files, and the old rule seeked again each time it was more than half a second out. Now, while the session plays and the playhead jumps, the player is paused, seeked, and played again once the seek lands, picking up the playhead as it is by then. Not tried on a real file here: needs the tester's MKV. The frame decoder case (4 to 5 seconds) is not changed yet.
