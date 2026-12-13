@@ -6,6 +6,8 @@
 
 import type { MarkerChange, MarkerDoc, MarkerKind } from "../../stores/session";
 
+import { matchesWords } from "../../app/text-match";
+
 export const KIND_LABELS: Record<MarkerKind, string> = {
   cue: "Cue",
   subclip: "Subclip",
@@ -91,7 +93,7 @@ export function markerEnd(m: Pick<MarkerDoc, "position" | "duration">): number {
 export function filterMarkers(markers: readonly MarkerDoc[], query: string): MarkerDoc[] {
   const q = query.trim().toLowerCase();
   if (!q) return [...markers];
-  return markers.filter((m) => m.name.toLowerCase().includes(q) || m.description.toLowerCase().includes(q) || KIND_LABELS[m.kind].toLowerCase().includes(q));
+  return markers.filter((m) => matchesWords(q, m.name, m.description, KIND_LABELS[m.kind]));
 }
 
 /**

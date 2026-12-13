@@ -800,6 +800,15 @@ fn run(
             channels,
             std::mem::take(&mut routing),
         ),
+        SampleFormat::I24 => build::<cpal::I24>(
+            &device,
+            config,
+            consumers,
+            click_in,
+            shared.clone(),
+            channels,
+            std::mem::take(&mut routing),
+        ),
         SampleFormat::I32 => build::<i32>(
             &device,
             config,

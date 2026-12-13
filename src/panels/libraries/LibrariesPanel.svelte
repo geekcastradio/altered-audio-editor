@@ -10,6 +10,7 @@
 -->
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { matchesWords } from "../../app/text-match";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
   import PromptDialog from "../../app/PromptDialog.svelte";
   import ClipColorDialog from "../../app/ClipColorDialog.svelte";
@@ -162,11 +163,7 @@
     const items = store.shownItems();
     const q = query.trim().toLowerCase();
     if (!q) return items;
-    return items.filter((i) =>
-      q.split(/\s+/).every(
-        (w) => i.name.toLowerCase().includes(w) || i.notes.toLowerCase().includes(w) || i.tags.some((t) => t.toLowerCase().includes(w)),
-      ),
-    );
+    return items.filter((i) => matchesWords(q, i.name, i.notes, ...i.tags));
   });
   const sections = $derived(active ? arrange(active.lib, shown, view) : []);
   /** Bins start folded; the ones opened, and every bin while searching, show their items. */

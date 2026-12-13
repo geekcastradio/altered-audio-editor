@@ -3293,3 +3293,9 @@ A tester on a 10 second key frame MKV saw the picture 1 to 2 seconds off the sou
 ## 2026-12-12: lag readout for the frame decoder
 
 With the frame decoder, a tester saw the picture 4 to 5 seconds off the sound after a seek during playback, fine again after stop and play. The panel asks for one picture at a time and the newest request wins, so after a far jump a request that takes seconds (far-apart key frames) returns a picture for a time the playhead has already passed. Whether the decoder then catches up by reading forward, or keeps asking for seeks, is not clear from the code. The Video details line now adds "picture N s behind the playhead" while playing (only past a quarter of a second), using the time the decoder reports for the picture. This is for finding the cause; it changes no decoding.
+
+## 2026-12-13: 24-bit audio devices, and search boxes match every word
+
+A tester's ASIO driver reported 24-bit output and playback failed with "Unsupported output sample format: i24". Playback, preview, recording and the input side now build 24-bit streams too (the sample type cpal provides). It compiles and the conversion is cpal's own; it has not been tried on ASIO hardware, so the issue reply asks for a test.
+
+Search boxes now match every word typed, in any order and across the fields (`src/app/text-match.ts`): Open Recent, Drive Manager, Libraries, Markers, Plugin Manager, Keyboard Shortcuts and the Voice Chain effect search. "depeche silence" finds "Depeche Mode - Enjoy The Silence". Reported by a tester on #493.

@@ -11,6 +11,7 @@
 -->
 <script lang="ts">
   import { onPluginScanProgress, pluginsRegistry, pluginsScan, pluginsScanStop, pluginsSetFolder, pluginsSetShared, type PluginRegistry, type PluginScanProgress } from "./core";
+  import { matchesWords } from "./text-match";
   import { pluginsVersion } from "../stores/plugins";
 
   interface Props {
@@ -37,7 +38,7 @@
   const shown = $derived(
     (reg?.plugins ?? []).filter((p) => {
       const q = filter.trim().toLowerCase();
-      return !q || p.name.toLowerCase().includes(q) || p.vendor.toLowerCase().includes(q) || p.kind.toLowerCase().includes(q);
+      return !q || matchesWords(q, p.name, p.vendor, p.kind);
     }),
   );
 
