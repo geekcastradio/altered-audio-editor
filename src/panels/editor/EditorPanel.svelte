@@ -77,6 +77,7 @@
   import { Scrubber } from "./scrubber";
   import { followEffect, smoothScroll } from "./follow";
   import { quiet, type MeterLevel, type TransportState, type TransportStore } from "../../stores/transport";
+  import { inputChannelLabel } from "../../app/asio-names";
   import { channelNames } from "../space/space";
   import { defaultTrackColor, MIN_TRACK_H, trackHeight, formatIn, maxSppFor, rulerTicks, ticksFor, setDisplayTempo, sampleAt, xOf, zoomAround, edgeScrollPx, type Viewport, TRACK_GAP } from "./timeline";
   import { anchorFor, edgeAt } from "./selection-edge";
@@ -2452,7 +2453,7 @@
     const stereo: ContextItem[] = [];
     for (const d of inputs) {
       const m: ContextItem[] = [];
-      for (let c = 1; c <= d.channels; c++) m.push({ ...pick(`Mono: ${d.name} ${c}`, `Channel ${c}`) });
+      for (let c = 1; c <= d.channels; c++) m.push({ ...pick(`Mono: ${d.name} ${c}`, inputChannelLabel(d.name, c)) });
       if (m.length) mono.push({ kind: "sub", label: d.name, items: m });
       const st: ContextItem[] = [];
       for (let c = 1; c + 1 <= d.channels; c += 2) st.push(pick(`Stereo: ${d.name} ${c}-${c + 1}`, `Channels ${c}-${c + 1}`));

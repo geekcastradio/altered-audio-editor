@@ -89,6 +89,7 @@ name = "altered-audio-editor"
 version = "0.75.3"
 dependencies = [
  "altered-os-aac",
+ "altered-os-asio",
  "altered-os-draw",
  "altered-os-mf-read",
  "altered-os-surface",
@@ -141,6 +142,10 @@ version = "0.1.0"
 dependencies = [
  "windows 0.62.2",
 ]
+
+[[package]]
+name = "altered-os-asio"
+version = "0.1.0"
 
 [[package]]
 name = "altered-os-draw"

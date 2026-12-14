@@ -10,7 +10,8 @@
 -->
 <script lang="ts">
   import { cacheInfo, cacheClearPeaks, cacheClearUnused, cacheSetFolder, libraryPickFolder, openSoundSettings, type CacheInfo } from "../core";
-  import { audioDriver, audioInputs, audioOutputs, outputChannels, videoBuiltInAvailable, type AudioDriver, type AudioInput } from "../core";
+  import { asioInputName, rememberAsioInputs } from "../asio-names";
+  import { asioControlPanel, asioDetails, asioSetRate, audioDriver, audioInputs, audioOutputs, outputChannels, videoBuiltInAvailable, type AsioDetails, type AudioDriver, type AudioInput } from "../core";
   import { keepLast } from "./device-cache";
   import { themeFromText, themeToText } from "./theme-file";
   import { themeOpen, themeSave } from "../core";
@@ -61,6 +62,41 @@
   let outputs = $state<{ name: string; isDefault: boolean }[] | null>(null);
   let inputs = $state<AudioInput[] | null>(null);
   let driver = $state<AudioDriver | null>(null);
+  // The driver's own details (real channel names, rates, buffer range, latency), read on request.
+  let asioPick = $state("");
+  let asioInfo = $state<(AsioDetails & { driver: string }) | null>(null);
+  let asioBusy = $state(false);
+  let asioNote = $state("");
+  const asioDriverName = () => (driver?.drivers.includes(asioPick) ? asioPick : driver?.drivers.includes(d.app.output ?? "") ? (d.app.output as string) : (driver?.drivers[0] ?? ""));
+  async function asioRun(job: (name: string) => Promise<string | void>) {
+    const name = asioDriverName();
+    if (!name || asioBusy) return;
+    asioBusy = true;
+    asioNote = "";
+    try {
+      const note = await job(name);
+      if (note) asioNote = note;
+    } catch (e) {
+      asioNote = String(e);
+    } finally {
+      asioBusy = false;
+    }
+  }
+  const readAsio = () =>
+    asioRun(async (name) => {
+      asioInfo = { ...(await asioDetails(name)), driver: name };
+      rememberAsioInputs(name, asioInfo.inputs);
+    });
+  const setAsioRate = (rate: number) =>
+    asioRun(async (name) => {
+      const got = await asioSetRate(name, rate);
+      asioInfo = { ...(await asioDetails(name)), driver: name };
+      return got === rate ? `The driver now runs at ${rate.toLocaleString("en-US")} Hz. It applies from the next playback or recording.` : `The driver reports ${got.toLocaleString("en-US")} Hz.`;
+    });
+  const openAsioPanel = () => asioRun(async (name) => { await asioControlPanel(name); return "The driver's own window should be open. If it is not, it may be behind this one."; });
+  /** A channel's own name from the driver, when it was read; otherwise its number. */
+  const asioChannel = (dev: string, c: number) => asioInputName(dev, c);
+  const asioMs = (frames: number, rate: number | null) => `${Math.round((frames / (rate ?? 48000)) * 1000 * 10) / 10} ms`;
   const systemDriverName = () => (navigator.userAgent.includes("Windows") ? "WASAPI" : navigator.userAgent.includes("Mac") ? "Core Audio" : "ALSA");
   let cache = $state<CacheInfo | null>(null);
   // Channel Routing: the device's outputs, and every speaker name a 3D Space layout uses.
@@ -342,7 +378,7 @@
               <option value="">System default input</option>
               {#each inputs ?? [] as dev, n (`${n}:${dev.name}`)}
                 <optgroup label={dev.name}>
-                  {#each Array.from({ length: dev.channels }, (_, i) => i + 1) as c (c)}<option value={`Mono: ${dev.name} ${c}`}>Mono, channel {c}</option>{/each}
+                  {#each Array.from({ length: dev.channels }, (_, i) => i + 1) as c (c)}<option value={`Mono: ${dev.name} ${c}`}>Mono, {asioChannel(dev.name, c) || `channel ${c}`}</option>{/each}
                   {#each Array.from({ length: Math.floor(dev.channels / 2) }, (_, i) => i * 2 + 1) as c (c)}<option value={`Stereo: ${dev.name} ${c}-${c + 1}`}>Stereo, channels {c}-{c + 1}</option>{/each}
                 </optgroup>
               {/each}
@@ -376,8 +412,37 @@
           {:else if d.app.driver === "asio"}
             <p class="note">
               {driver.drivers.length ? `ASIO drivers found: ${driver.drivers.join(", ")}.` : "No ASIO drivers found. Install your interface's ASIO driver."}
-              The sample rate is set in the driver's own control panel; the buffer size can be requested below. Takes effect from the next playback or recording. If the ASIO driver can't open, the system driver plays instead.
+              The sample rate can be set below after reading the driver's details, or in the driver's own control panel; the buffer size can be requested below. Takes effect from the next playback or recording. If the ASIO driver can't open, the system driver plays instead.
             </p>
+          {/if}
+          {#if d.app.driver === "asio" && driver && driver.drivers.length > 0}
+            <div class="row">
+              {#if driver.drivers.length > 1}
+                <select aria-label="ASIO driver" value={asioDriverName()} onchange={(e) => { asioPick = e.currentTarget.value; asioInfo = null; asioNote = ""; }}>
+                  {#each driver.drivers as n (n)}<option value={n}>{n}</option>{/each}
+                </select>
+              {/if}
+              <button type="button" disabled={asioBusy} onclick={() => void readAsio()} title="Asks the driver for its channel names, sample rates, buffer sizes and latency. Nothing is played or recorded. Stop playback and recording first.">{asioBusy ? "Asking the driver…" : "Read Driver Details"}</button>
+              <button type="button" disabled={asioBusy} onclick={() => void openAsioPanel()} title="Opens the driver's own settings window, where you set its clock, sync and routing.">Driver Control Panel…</button>
+            </div>
+            {#if asioInfo}
+              <p class="note">
+                {asioInfo.name || asioInfo.driver}: {asioInfo.inputs.length} in, {asioInfo.outputs.length} out.
+                {#if asioInfo.buffer}Buffer {asioInfo.buffer[0]} to {asioInfo.buffer[1]} frames (the driver prefers {asioInfo.buffer[2]}).{/if}
+                {#if asioInfo.latency}Reported delay {asioMs(asioInfo.latency[0], asioInfo.rate)} in, {asioMs(asioInfo.latency[1], asioInfo.rate)} out at {(asioInfo.rate ?? 48000).toLocaleString("en-US")} Hz. Drivers often report this fully only once a stream is open.{/if}
+              </p>
+              {#if asioInfo.inputs.length}<p class="note">Inputs: {asioInfo.inputs.join(", ")}.</p>{/if}
+              {#if asioInfo.outputs.length}<p class="note">Outputs: {asioInfo.outputs.join(", ")}.</p>{/if}
+              {#if asioInfo.rates.length}
+                <div class="row">
+                  <span>Sample rate</span>
+                  {#each asioInfo.rates as r (r)}
+                    <button type="button" class:on={asioInfo.rate === r} disabled={asioBusy || asioInfo.rate === r} onclick={() => void setAsioRate(r)}>{(r / 1000).toLocaleString("en-US")} kHz</button>
+                  {/each}
+                </div>
+              {/if}
+            {/if}
+            {#if asioNote}<p class="note">{asioNote}</p>{/if}
           {/if}
           <label class="row" title="Experimental. A request to the audio driver; it may keep its own size.">
             Buffer size (experimental)
