@@ -1132,9 +1132,44 @@
     window.addEventListener("pointerup", up, true);
   }
 
+  /** The top few pixels of the ruler are a hand: dragging there slides the view instead of moving the playhead. */
+  const HAND_H = 6;
+  function startPan(e: PointerEvent) {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const s0 = view.scroll;
+    const spp = view.spp;
+    document.body.style.cursor = "grabbing";
+    const move = (ev: PointerEvent) => setView({ scroll: Math.max(0, s0 - (ev.clientX - x0) * spp) });
+    const up = () => {
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", up, true);
+      document.body.style.cursor = "";
+    };
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", up, true);
+  }
+
+  /** The middle button slides the view sideways, over the ruler and the waveform. */
+  function onMiddleDown(e: PointerEvent) {
+    if (e.button !== 1 || !doc) return;
+    e.stopPropagation();
+    startPan(e);
+  }
+
   function onRulerPointer(e: PointerEvent) {
-    if (!doc || e.button !== 0) return;
-    const x = xIn(e, e.currentTarget as HTMLElement);
+    if (!doc) return;
+    if (e.button === 1) {
+      startPan(e);
+      return;
+    }
+    if (e.button !== 0) return;
+    const el0 = e.currentTarget as HTMLElement;
+    if (e.clientY - el0.getBoundingClientRect().top < HAND_H) {
+      startPan(e);
+      return;
+    }
+    const x = xIn(e, el0);
     if (x > width) return;
     // Click or drag: the playhead follows the mouse. While playing,
     // playback moves there when the button is let go.
@@ -1258,8 +1293,15 @@
   }
 
   // Horizontal scroll bar.
-  const thumbW = $derived(total > 0 ? Math.max(24, Math.min(width, (width * width * view.spp) / Math.max(total, width * view.spp))) : width);
+  const thumbW = $derived(total > 0 ? Math.max(48, Math.min(width, (width * width * view.spp) / Math.max(total, width * view.spp))) : width);
   const thumbX = $derived(total > 0 ? Math.min(width - thumbW, (view.scroll / Math.max(1, total)) * width) : 0);
+  /** A click on the bar beside the thumb centers the thumb there. */
+  function onBarPointer(e: PointerEvent) {
+    if (e.button !== 0 || e.target !== e.currentTarget || total <= 0) return;
+    e.preventDefault();
+    const x = e.clientX - (e.currentTarget as HTMLElement).getBoundingClientRect().left;
+    setView({ scroll: Math.max(0, ((x - thumbW / 2) / Math.max(1, width)) * total) });
+  }
   function onThumbPointer(e: PointerEvent) {
     e.preventDefault();
     const x0 = e.clientX;
@@ -1380,13 +1422,14 @@
         class="ruler"
         bind:this={ruler}
         onpointerdown={onRulerPointer}
+        onpointermove={(e) => { const c = e.currentTarget as HTMLElement; c.style.cursor = e.clientY - c.getBoundingClientRect().top < 6 ? "grab" : ""; }}
         onwheel={onWheel}
         oncontextmenu={onRulerMenu}
       ></canvas>
       {#if phX !== null}<div class="ph-mark" style:transform="translate3d({phX}px, 0, 0)"></div>{/if}
     </div>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="area" bind:this={area} bind:clientHeight={height} onwheel={onWheel} oncontextmenu={onMenu}>
+    <div class="area" bind:this={area} bind:clientHeight={height} onpointerdowncapture={onMiddleDown} onwheel={onWheel} oncontextmenu={onMenu}>
       <div class="measure" bind:clientWidth={width} style:right="{SCALE_W}px"></div>
       <div class="content-clip" bind:this={laneBox} style:width="{width}px" style:height="{height}px"><canvas class="content-layer" bind:this={contentCanvas}></canvas></div>
       <canvas class="overlay" bind:this={canvas} onpointerdown={onPointer} onpointermove={onHover} ondblclick={selectVisible}></canvas>
@@ -1450,7 +1493,8 @@
       </div>
     {/if}
     <div class="hbar">
-      <div class="track" style:margin-right="{SCALE_W}px">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="track" style:margin-right="{SCALE_W}px" onpointerdown={onBarPointer}>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="thumb" style:width="{thumbW}px" style:left="{thumbX}px" onpointerdown={onThumbPointer}></div>
       </div>
@@ -1708,7 +1752,7 @@
   }
 
   .hbar {
-    height: 10px;
+    height: 14px;
     padding: 1px 0;
     background: var(--surface-1);
   }
@@ -1723,11 +1767,11 @@
     top: 0;
     bottom: 0;
     border-radius: 4px;
-    background: var(--surface-3);
+    background: var(--border-strong);
   }
 
   .thumb:hover {
-    background: var(--border-strong);
+    background: var(--text-dim);
   }
 
   .empty {

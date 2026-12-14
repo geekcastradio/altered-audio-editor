@@ -3315,3 +3315,7 @@ A tester's picture start had moved to 65.682 s without him setting it, and MKV p
 ## 2026-12-13: drivers that report 0 Hz
 
 On #426, after the 24-bit fix, an ASIO driver failed with "sample rate must be at least 1 Hz": the driver's default rate came back as 0. Output now takes a rate from the device's own list (48000, 44100, 96000, 88200 or 32000 if listed, else its highest) when the default is 0, for playback and preview. Input and recording are not changed. Not tried on hardware.
+
+## 2026-12-13: sliding the view on both rulers, and a bigger Waveform scroll bar
+
+A request (#572) asked for dragging the ruler to scroll. Clicking the ruler to place the playhead is the common habit, so it stays. Instead both rulers get a hand strip along their top edge (6 pixels): dragging there slides the view. The middle button slides the view over both rulers, and over the Waveform editor's waveform (the Multitrack lanes already did). The Waveform editor's scroll bar is taller (14 px), its thumb has a higher contrast and a larger minimum width, and a click on the bar beside the thumb centers the thumb there. No new shortcuts.

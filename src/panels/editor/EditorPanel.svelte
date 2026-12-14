@@ -744,7 +744,7 @@
   /**
    * Drag to slide the view: left and right scroll the timeline, and with
    * `vertical` up and down scroll the tracks. A click that did not move
-   * calls `onClick`. Used by the ruler and the middle mouse button.
+   * calls `onClick`. Used by the middle mouse button and the ruler's hand strip.
    */
   /** True while the view is dragged with the middle button: the lanes show the grabbing hand. */
   let panning = $state(false);
@@ -780,7 +780,13 @@
    * Elsewhere, click moves the playhead and drag selects a time range.
    */
   function onRulerPointer(e: PointerEvent) {
-    if (e.button !== 0 || !doc) return;
+    if (!doc) return;
+    // The middle button, or the top few pixels of the ruler (a hand), slide the view instead of moving the playhead.
+    if (e.button === 1 || (e.button === 0 && e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top < 6)) {
+      startPan(e, false);
+      return;
+    }
+    if (e.button !== 0) return;
     const left = (e.currentTarget as HTMLElement).getBoundingClientRect().left;
     const hit = markerAt(doc.markers ?? [], e.clientX - left, (s) => xOf(s, view));
     if (!hit) {
@@ -2736,7 +2742,7 @@
     </div>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="ruler-wrap">
-      <canvas class="ruler" bind:this={ruler} onpointerdown={onRulerPointer} onmousedown={(e) => e.button === 1 && e.preventDefault()} oncontextmenu={onRulerMenu} onwheel={onWheel}></canvas>
+      <canvas class="ruler" bind:this={ruler} onpointerdown={onRulerPointer} onpointermove={(e) => { const c = e.currentTarget as HTMLElement; c.style.cursor = e.clientY - c.getBoundingClientRect().top < 6 ? "grab" : ""; }} onmousedown={(e) => e.button === 1 && e.preventDefault()} oncontextmenu={onRulerMenu} onwheel={onWheel}></canvas>
       {#if phX !== null}<span class="ph-mark" aria-hidden="true" style:transform="translate3d({phX}px, 0, 0)"></span>{/if}
       {#if razor && ed.tool === "razor"}
         <div class="razor-mark" style:left="{razor.x}px" aria-hidden="true"></div>
