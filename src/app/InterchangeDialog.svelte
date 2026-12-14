@@ -27,6 +27,7 @@
     { id: "marker-edl", label: "Markers as an EDL (DaVinci Resolve)", hint: "Imports as timeline markers. Check the first import in Resolve before relying on it." },
     { id: "otio", label: "OpenTimelineIO (.otio)", hint: "Keeps tracks, clip names, source files and markers in one file." },
     { id: "xmeml", label: "Final Cut Pro 7 XML (Premiere Pro, Resolve)", hint: "Premiere Pro opens it with File > Import. Stereo files go on a left and a right track. Positions are rounded to whole frames." },
+    { id: "fcpxml", label: "Final Cut Pro (.fcpxml)", hint: "Final Cut Pro opens it with File > Import > XML. Clips sit on connected lanes, one per track. Positions are rounded to whole frames." },
   ];
   const RATES = [
     { id: "23.976", label: "23.976" },
