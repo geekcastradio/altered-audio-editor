@@ -436,6 +436,8 @@ export interface MarkerChange {
   clear_contracted?: boolean;
   /** A chapter's web link; "" removes it. */
   url?: string;
+  /** A chapter picture address; "" removes it. */
+  image?: string;
 }
 
 /** Changes to one clip. Fields left out are unchanged; `track_id` moves it. */

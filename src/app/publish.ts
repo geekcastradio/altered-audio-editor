@@ -76,6 +76,7 @@ function ofKind(markers: readonly MarkerDoc[], rate: number, kind: MarkerDoc["ki
       kind: m.kind,
       description: m.description,
       url: (m.chapter as { url?: string | null } | null)?.url ?? null,
+      image: (m.chapter as { image?: string | null } | null)?.image ?? null,
     }));
 }
 
@@ -104,6 +105,7 @@ export function packageFiles(info: EpisodeInfo, audioName: string, durationMs: n
     duration_ms: c.end === null ? null : Math.round((c.end - c.start) * 1000),
     title: c.title,
     url: c.url,
+    ...(c.image ? { img: c.image } : {}),
   }));
   episode.midrolls = midrolls.map((c) => ({ start_time_ms: Math.round(c.start * 1000) }));
   episode.soundbites = clips.map((c) => ({

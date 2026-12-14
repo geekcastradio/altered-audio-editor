@@ -107,6 +107,7 @@ fn vtt_matches() {
                 kind: String::new(),
                 description: String::new(),
                 url: None,
+                image: None,
             })
             .collect();
         assert_eq!(

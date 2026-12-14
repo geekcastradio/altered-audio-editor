@@ -27,6 +27,7 @@ export interface Chapter {
   kind: string;
   description: string;
   url: string | null;
+  image?: string | null;
 }
 
 /** The markers to export, in time order: chapter markers only, or every marker. */
@@ -36,7 +37,7 @@ export function chaptersOf(markers: readonly MarkerDoc[], rate: number, which: "
     .slice()
     .sort((a, b) => a.position - b.position)
     .map((m) => {
-      const info = m.chapter as { url?: string | null } | null;
+      const info = m.chapter as { url?: string | null; image?: string | null } | null;
       return {
         title: m.name.trim() || "Untitled",
         start: m.position / rate,
@@ -44,6 +45,7 @@ export function chaptersOf(markers: readonly MarkerDoc[], rate: number, which: "
         kind: m.kind,
         description: m.description,
         url: info?.url ?? null,
+        image: info?.image ?? null,
       };
     });
 }
@@ -80,6 +82,7 @@ export function render(list: readonly Chapter[], format: ChapterFormat): string 
     const o: Record<string, unknown> = { startTime: Math.round(c.start * 1000) / 1000, title: c.title };
     if (c.end !== null) o.endTime = Math.round(c.end * 1000) / 1000;
     if (c.url) o.url = c.url;
+    if (c.image) o.img = c.image;
     return o;
   });
   return JSON.stringify({ version: "1.2.0", chapters }, null, 2) + "\n";
@@ -143,6 +146,9 @@ export function chapterUrl(m: Pick<MarkerDoc, "chapter">): string {
 }
 
 /** A link a chapter can carry: http or https, no spaces. */
+/** A chapter picture address, as typed. */
+export const chapterImage = (m: Pick<MarkerDoc, "chapter">): string => (m.chapter as { image?: string | null } | null)?.image ?? "";
+
 export const isChapterUrl = (text: string) => /^https?:\/\/[^\s]+$/i.test(text.trim());
 
 /**

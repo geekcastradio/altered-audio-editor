@@ -23,7 +23,7 @@
   import { showTime } from "../editor/show-time";
   import { markerMenuItems } from "./marker-menu";
   import { filterMarkers, KIND_LABELS, kindChange, markerCss, markerEnd, markersBetween } from "./markers";
-  import { chapterUrl, isChapterUrl, titleTips } from "./chapters";
+  import { chapterImage, chapterUrl, isChapterUrl, titleTips } from "./chapters";
 
   interface Props {
     session: SessionStore;
@@ -316,6 +316,29 @@
                     return;
                   }
                   edit("Chapter Link", m, { url: v });
+                }}
+              />
+            </div>
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="notes" onclick={(e) => e.stopPropagation()}>
+              <input
+                type="text"
+                placeholder="Picture web address (optional; chapters.json carries it as img)"
+                aria-label="Chapter picture"
+                value={chapterImage(m)}
+                onkeydown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+                onblur={(e) => {
+                  const v = e.currentTarget.value.trim();
+                  if (v === chapterImage(m)) return;
+                  if (v !== "" && !isChapterUrl(v)) {
+                    onError?.(new Error("A chapter picture address starts with http:// or https:// and has no spaces."));
+                    e.currentTarget.value = chapterImage(m);
+                    return;
+                  }
+                  edit("Chapter Picture", m, { image: v });
                 }}
               />
             </div>

@@ -143,6 +143,7 @@ fn of_kind(marks: &[Mark], rate: f64, kind: MarkerKind) -> Vec<Chapter> {
                 kind: String::new(),
                 description: m.description.clone(),
                 url: m.chapter.as_ref().and_then(|c| c.url.clone()),
+                image: m.chapter.as_ref().and_then(|c| c.image.clone()),
             }
         })
         .collect()
@@ -180,12 +181,16 @@ pub fn package_files(
         chapters
             .iter()
             .map(|c| {
-                J::Obj(vec![
+                let mut f = vec![
                     ("start_time_ms", J::Num(ms(c.start))),
                     ("duration_ms", span(c)),
                     ("title", J::Str(c.title.clone())),
                     ("url", c.url.clone().map_or(J::Null, J::Str)),
-                ])
+                ];
+                if let Some(i) = c.image.clone().filter(|i| !i.is_empty()) {
+                    f.push(("img", J::Str(i)));
+                }
+                J::Obj(f)
             })
             .collect(),
     );

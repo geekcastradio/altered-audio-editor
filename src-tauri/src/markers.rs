@@ -16,6 +16,7 @@ use std::collections::HashSet;
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct ChapterLink {
     pub url: Option<String>,
+    pub image: Option<String>,
 }
 
 /// A marker as these rules see it. Ids are plain text so the rules do not
@@ -43,10 +44,10 @@ impl From<&crate::session::model::Marker> for Mark {
             position: m.position,
             duration: m.duration,
             description: m.description.clone(),
-            chapter: m
-                .chapter
-                .as_ref()
-                .map(|c| ChapterLink { url: c.url.clone() }),
+            chapter: m.chapter.as_ref().map(|c| ChapterLink {
+                url: c.url.clone(),
+                image: c.image.clone(),
+            }),
             contracted_duration: m.contracted_duration,
             color: m.color.clone(),
         }
@@ -271,6 +272,7 @@ pub struct Chapter {
     pub kind: String,
     pub description: String,
     pub url: Option<String>,
+    pub image: Option<String>,
 }
 
 fn kind_id(k: MarkerKind) -> &'static str {
@@ -317,6 +319,7 @@ pub fn chapters_of(markers: &[Mark], rate: f64, chapters_only: bool) -> Vec<Chap
             kind: kind_id(m.kind).to_string(),
             description: m.description.clone(),
             url: m.chapter.as_ref().and_then(|c| c.url.clone()),
+            image: m.chapter.as_ref().and_then(|c| c.image.clone()),
         })
         .collect()
 }
@@ -411,6 +414,9 @@ pub fn render(list: &[Chapter], format: ChapterFormat) -> String {
                         }
                         if let Some(u) = c.url.as_deref().filter(|u| !u.is_empty()) {
                             f.push(format!("      \"url\": {}", json_str(u)));
+                        }
+                        if let Some(i) = c.image.as_deref().filter(|i| !i.is_empty()) {
+                            f.push(format!("      \"img\": {}", json_str(i)));
                         }
                         format!("    {{\n{}\n    }}", f.join(",\n"))
                     })
