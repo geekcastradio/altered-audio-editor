@@ -179,6 +179,7 @@ pub fn verify(path: &Path, expect: &Expect) -> Report {
                     start_ms: c.position * 1000 / u64::from(info.sample_rate.max(1)),
                     end_ms: None,
                     url: None,
+                    image: None,
                 })
                 .collect()
         } else {
@@ -271,6 +272,7 @@ mod tests {
             start_ms: 0,
             end_ms: None,
             url: None,
+            image: None,
         }];
         super::super::chapters::embed_wav(&p, &ch).unwrap();
         let mut e = expect(16_000);

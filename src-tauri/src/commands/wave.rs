@@ -231,9 +231,11 @@ pub async fn wave_open(
                 position: c.start_ms * rate / 1000,
                 duration: 0,
                 description: String::new(),
-                chapter: c.url.clone().map(|u| crate::session::model::ChapterInfo {
-                    url: Some(u),
-                    image: None,
+                chapter: (c.url.is_some() || c.image.is_some()).then(|| {
+                    crate::session::model::ChapterInfo {
+                        url: c.url.clone(),
+                        image: c.image.clone(),
+                    }
                 }),
                 contracted_duration: None,
                 color: None,

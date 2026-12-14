@@ -110,7 +110,7 @@ export function warnings(list: readonly Chapter[], format: ChapterFormat): strin
  * the start of the export. With a range (a time-selection export), only
  * chapters inside it go, moved so the range starts at 0.
  */
-export function embedList(markers: readonly MarkerDoc[], rate: number, range: [number, number] | null): { title: string; startMs: number; endMs: number | null; url?: string | null }[] {
+export function embedList(markers: readonly MarkerDoc[], rate: number, range: [number, number] | null): { title: string; startMs: number; endMs: number | null; url?: string | null; image?: string }[] {
   const [a, b] = range ?? [0, Number.POSITIVE_INFINITY];
   return markers
     .filter((m) => m.kind === "chapter" && m.position >= a && m.position < b)
@@ -121,6 +121,7 @@ export function embedList(markers: readonly MarkerDoc[], rate: number, range: [n
       startMs: Math.round(((m.position - a) / rate) * 1000),
       endMs: m.duration > 0 ? Math.round(((Math.min(m.position + m.duration, b) - a) / rate) * 1000) : null,
       url: chapterUrl(m) || null,
+      ...(chapterImage(m) ? { image: chapterImage(m) } : {}),
     }));
 }
 

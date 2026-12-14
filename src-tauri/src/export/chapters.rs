@@ -30,6 +30,9 @@ pub struct Chapter {
     /// A web link for the chapter (MP3 carries it; other formats have no place for one).
     #[serde(default)]
     pub url: Option<String>,
+    /// A web address of the chapter picture (MP3 carries it as a linked picture).
+    #[serde(default)]
+    pub image: Option<String>,
 }
 
 /// ID3v2 sizes are 7 bits per byte.
@@ -98,6 +101,16 @@ pub fn id3_tag(chapters: &[Chapter], total_ms: u64) -> Vec<u8> {
             let mut w = vec![0u8, 0];
             w.extend_from_slice(url.as_bytes());
             body.extend(frame(b"WXXX", &w));
+        }
+        if let Some(img) = c.image.as_deref().filter(|u| u.is_ascii() && !u.is_empty()) {
+            // APIC with the MIME type "-->": the data is a link, not picture bytes.
+            // Encoding Latin-1, the type, picture type 0 (other), an empty description.
+            let mut a = vec![0u8];
+            a.extend_from_slice(b"-->\0");
+            a.push(0);
+            a.push(0);
+            a.extend_from_slice(img.as_bytes());
+            body.extend(frame(b"APIC", &a));
         }
         frames.extend(frame(b"CHAP", &body));
     }
@@ -634,6 +647,7 @@ fn read_mp3(path: &Path) -> std::io::Result<Vec<Chapter>> {
         let mut at = 16;
         let mut name = String::new();
         let mut link = None;
+        let mut picture = None;
         while at + 10 <= rest.len() {
             let n = u32::from_be_bytes([rest[at + 4], rest[at + 5], rest[at + 6], rest[at + 7]])
                 as usize;
@@ -652,6 +666,24 @@ fn read_mp3(path: &Path) -> std::io::Result<Vec<Chapter>> {
                         }
                     }
                 }
+                // APIC: an encoding byte, the type ending in a zero, the picture type, a
+                // description ending in a zero, then the data. Only a linked picture is read.
+                b"APIC" if sub.len() > 6 => {
+                    let mime_end = sub[1..].iter().position(|&b| b == 0).map(|z| 1 + z);
+                    if let Some(m) = mime_end.filter(|&m| &sub[1..m] == b"-->") {
+                        let from = m + 2;
+                        if let Some(z) =
+                            sub.get(from..).and_then(|d| d.iter().position(|&b| b == 0))
+                        {
+                            let url: String =
+                                sub[from + z + 1..].iter().map(|&b| b as char).collect();
+                            let url = url.trim_end_matches('\0').to_string();
+                            if !url.is_empty() {
+                                picture = Some(url);
+                            }
+                        }
+                    }
+                }
                 _ => {}
             }
             at += 10 + n;
@@ -661,6 +693,7 @@ fn read_mp3(path: &Path) -> std::io::Result<Vec<Chapter>> {
             start_ms: start,
             end_ms: None,
             url: link,
+            image: picture,
         });
     }
     Ok(out)
@@ -733,6 +766,7 @@ fn read_flac(path: &Path) -> std::io::Result<Vec<Chapter>> {
                 start_ms: ms,
                 end_ms: None,
                 url: None,
+                image: None,
             }
         })
         .collect())
@@ -755,6 +789,7 @@ mod tests {
             start_ms,
             end_ms: None,
             url: None,
+            image: None,
         }
     }
 
@@ -920,6 +955,23 @@ mod tests {
         let got = read_chapters(&p);
         assert_eq!(got[0].url, None);
         assert_eq!(got[1].url.as_deref(), Some("https://example.com/talk"));
+        assert_eq!(got[1].title, "Café talk");
+    }
+
+    #[test]
+    fn an_mp3_chapter_keeps_its_picture_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.mp3");
+        fs::write(&p, [0xffu8, 0xfb, 0x90, 0x00, 1, 2, 3, 4]).unwrap();
+        let mut list = three();
+        list[1].image = Some("https://example.com/art/two.jpg".into());
+        embed_mp3(&p, &list, 4_000_000).unwrap();
+        let got = read_chapters(&p);
+        assert_eq!(got[0].image, None);
+        assert_eq!(
+            got[1].image.as_deref(),
+            Some("https://example.com/art/two.jpg")
+        );
         assert_eq!(got[1].title, "Café talk");
     }
 
