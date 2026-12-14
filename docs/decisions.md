@@ -3361,3 +3361,13 @@ A raw `.aac` file (ADTS) has no container, so it takes the same ID3v2.3 chapter 
 ## 2026-12-14: Chapter pictures inside MP3 files
 
 Each chapter's picture web address is now also written into the MP3 as a linked picture frame (APIC with the type "-->", the address as its data) under that chapter, and read back when a file is opened or converted. Podcast apps mostly read the chapters JSON, so this is for players that read the file's own tags. Other formats have no place for a chapter picture. Why: it finishes the per-chapter picture work without changing any shape the chapter list already had (the key is only sent when set).
+
+## 2026-12-14: Driver details and control panel for ASIO, beside the audio library
+
+The project lead asked to pull the most useful parts of transit's native ASIO backend (real channel names, the driver's control panel, buffer, sample rate and latency, packed 24-bit, driver reset requests, a stall watchdog) without risking what works.
+
+**Built, as a new small crate `src-tauri/os-asio`:** one worker thread per request loads the driver, reads its channel names, rates, buffer range and latency, can set the sample rate, can open its control panel, then lets it go. A watchdog stops waiting after 10 seconds, leaves a stuck driver alone and refuses further requests until the app restarts. No new dependencies: the few system calls are declared in the source, written from the published ASIO interface. Settings > Audio Devices has Read Driver Details, Driver Control Panel and sample rate buttons; the real input names then show in the track input menu and in Settings. Nothing in playback or recording uses it. It is refused while playing, and the driver may be busy while recording.
+
+**Not built, and why:** driver reset requests, packed 24-bit samples and a stall watchdog for running streams all live inside the audio callback, which the audio library owns. Having them means replacing the library's ASIO path with our own stream code, a roughly 5,000 line port that cannot be tested without a Windows machine and an interface. The project lead said not to risk working audio, so that stays a later, opt-in step (a setting beside the library path, tried by Dean first).
+
+Written without a Windows machine: the pure parts have tests; the Windows module was type-checked here and compiles on Windows CI only. Needs `docs/hand-test-asio-details.md`.

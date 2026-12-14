@@ -177,6 +177,82 @@ pub async fn audio_driver() -> Result<AudioDriver, String> {
     .map_err(|e| e.to_string())
 }
 
+/// What an ASIO driver says about itself: real channel names, rates, buffer range, latency.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AsioDetails {
+    pub name: String,
+    pub inputs: Vec<String>,
+    pub outputs: Vec<String>,
+    pub rates: Vec<u32>,
+    pub rate: Option<u32>,
+    /// Smallest, largest and preferred buffer in frames.
+    pub buffer: Option<(i32, i32, i32)>,
+    /// Input and output latency in frames, before any stream is open.
+    pub latency: Option<(i32, i32)>,
+}
+
+/// The driver has to be free, and no driver is read while sound plays.
+fn driver_free(
+    transport: &crate::engine::transport::Transport,
+    preview: &crate::engine::preview::PreviewPlayer,
+) -> Result<(), String> {
+    if transport.is_playing() || preview.status().playing {
+        return Err("Stop playback and recording first. The driver can only be used by one thing at a time.".into());
+    }
+    Ok(())
+}
+
+/// Reads one installed ASIO driver's own details. Nothing is played or recorded, and the
+/// driver is let go again right after.
+#[tauri::command]
+pub async fn asio_details(
+    transport: tauri::State<'_, crate::engine::transport::Transport>,
+    preview: tauri::State<'_, crate::engine::preview::PreviewPlayer>,
+    driver: String,
+) -> Result<AsioDetails, String> {
+    driver_free(&transport, &preview)?;
+    let d = spawn_blocking(move || altered_os_asio::details(&driver))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(AsioDetails {
+        name: d.name,
+        inputs: d.inputs,
+        outputs: d.outputs,
+        rates: d.rates,
+        rate: d.rate,
+        buffer: d.buffer,
+        latency: d.latency,
+    })
+}
+
+/// Asks an ASIO driver to run at `rate`. Returns the rate it reports afterwards.
+#[tauri::command]
+pub async fn asio_set_rate(
+    transport: tauri::State<'_, crate::engine::transport::Transport>,
+    preview: tauri::State<'_, crate::engine::preview::PreviewPlayer>,
+    driver: String,
+    rate: u32,
+) -> Result<u32, String> {
+    driver_free(&transport, &preview)?;
+    spawn_blocking(move || altered_os_asio::set_sample_rate(&driver, rate))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Opens an ASIO driver's own control panel.
+#[tauri::command]
+pub async fn asio_control_panel(
+    transport: tauri::State<'_, crate::engine::transport::Transport>,
+    preview: tauri::State<'_, crate::engine::preview::PreviewPlayer>,
+    driver: String,
+) -> Result<(), String> {
+    driver_free(&transport, &preview)?;
+    spawn_blocking(move || altered_os_asio::open_control_panel(&driver))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Uses ASIO (true) or the system driver (false) from the next time
 /// playback, recording or a preview starts.
 #[tauri::command]

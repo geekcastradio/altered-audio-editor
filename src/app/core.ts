@@ -1211,6 +1211,34 @@ export function setAudioBuffer(frames: number): Promise<void> {
   return invoke<void>("set_audio_buffer", { frames });
 }
 
+/** What an ASIO driver says about itself. */
+export interface AsioDetails {
+  name: string;
+  inputs: string[];
+  outputs: string[];
+  rates: number[];
+  rate: number | null;
+  /** Smallest, largest and preferred buffer in frames. */
+  buffer: [number, number, number] | null;
+  /** Input and output latency in frames. */
+  latency: [number, number] | null;
+}
+
+/** Reads one ASIO driver's own details (channel names, rates, buffer range, latency). */
+export function asioDetails(driver: string): Promise<AsioDetails> {
+  return invoke<AsioDetails>("asio_details", { driver });
+}
+
+/** Asks an ASIO driver to run at this rate; returns the rate it reports afterwards. */
+export function asioSetRate(driver: string, rate: number): Promise<number> {
+  return invoke<number>("asio_set_rate", { driver, rate });
+}
+
+/** Opens an ASIO driver's own control panel. */
+export function asioControlPanel(driver: string): Promise<void> {
+  return invoke<void>("asio_control_panel", { driver });
+}
+
 export function setAudioOutput(name: string | null): Promise<void> {
   return invoke<void>("set_audio_output", { name });
 }

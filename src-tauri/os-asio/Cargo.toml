@@ -1,0 +1,9 @@
+[package]
+name = "altered-os-asio"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Reads details from an ASIO driver and opens its control panel, for Altered Audio Editor. Audio itself still runs through the audio library."
+
+# No dependencies on purpose: the few system calls it needs are declared in the source.
