@@ -3335,3 +3335,7 @@ A tester asked for an Audition-to-Premiere style link with FilmCraft. FilmCraft 
 ## 2026-12-14: the built-in video decoder steps back when a seek is past the end
 
 A tester saw "Video (seek): seek error: requested seek timestamp is out-of-range for stream" after loading a video. The built-in decoder (`os-video`, `pure_impl.rs`) asks the file to seek a little before the playhead. When the playhead is past the end of the video, that time does not exist, and the whole picture request failed. Now a failed seek before the start widens the window and tries again, ending at the start of the file. Only a failure at the start is reported. Not tried on the reporter's file.
+
+## 2026-12-14: Native waveform hidden
+
+Dean reported the native Waveform editor lanes draw junk. The project lead said to hide it for now. The Experimental checkbox is gone from Settings > General, and the Waveform editor ignores a saved "on" value, so everyone gets the usual drawing. The code and the saved setting stay in place, so it can come back behind the checkbox once the native step is reworked.

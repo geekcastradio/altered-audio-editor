@@ -152,7 +152,9 @@
   let nativeOk = $state(false);
   let nativeFailed = $state(false);
   let nativeCovered = $state(false);
-  $effect(() => settings.subscribe((v) => (nativeSetting = v.nativeWaveform)));
+  // Hidden for now (2026-12-14): the setting is kept in the file but the native lanes never start.
+  const NATIVE_WAVEFORM_SHOWN = false;
+  $effect(() => settings.subscribe((v) => (nativeSetting = NATIVE_WAVEFORM_SHOWN && v.nativeWaveform)));
   $effect(() => {
     if (!nativeSetting || nativeOk || nativeFailed) return;
     void nativeWaveStart().then(
