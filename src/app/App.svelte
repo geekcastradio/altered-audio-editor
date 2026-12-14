@@ -133,7 +133,7 @@
   import PlaylistPanel from "../panels/playlist/PlaylistPanel.svelte";
   import ReviewPanel from "../panels/review/ReviewPanel.svelte";
   import { exportNames } from "../panels/playlist/playlist";
-  import { deleteLabel, newMarker, nextMarkerName, pickedMarkers } from "../panels/markers/markers";
+  import { adReadNote, deleteLabel, newMarker, nextMarkerName, pickedMarkers } from "../panels/markers/markers";
   import { listen } from "@tauri-apps/api/event";
   import {
     clipEnd,
@@ -2214,7 +2214,8 @@
         await publishWriteFiles(pack.folder, files);
         packNote = ` Package ready in ${pack.folder}.`;
       }
-      const clipped = r.peak > 1 ? ` The mix clipped (peak +${(20 * Math.log10(r.peak)).toFixed(1)} dB); turn the Master down and export again.` : "";
+      const adNote = doc ? adReadNote(doc.markers, doc.sample_rate) : "";
+      const clipped = (r.peak > 1 ? ` The mix clipped (peak +${(20 * Math.log10(r.peak)).toFixed(1)} dB); turn the Master down and export again.` : "") + adNote;
       if (target === "files-panel") {
         const imported = await mediaPool.importPaths([path], sessionHistory);
         mediaPool.setSelection(imported.ids);

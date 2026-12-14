@@ -3324,6 +3324,10 @@ A request (#572) asked for dragging the ruler to scroll. Clicking the ruler to p
 
 Video Reference bar scrubs and a grip moves the picture, drivers that report 0 Hz, sliding the view from the ruler's top edge and with the middle button, a bigger Waveform scroll bar. See the entries above and `docs/release-notes-0.75.2.md`.
 
+## 2026-12-14: ad read length warning on export
+
+Ad Slot markers stored a contracted length, but nothing compared it with the read. After a mixdown export, the notice now names any ad slot whose range is more than 5 seconds away from its contracted length ("Ad read length: Mid 1 is 42 s, contracted 30 s."). Slots that are points, or have no contracted length, are skipped. It is a note, not a block: an editor may keep a long read on purpose. Logic and tests are in `src/panels/markers/markers.ts`.
+
 ## 2026-12-14: FilmCraft compatibility starts with the file loop we already have
 
 A tester asked for an Audition-to-Premiere style link with FilmCraft. FilmCraft (ArtCraft, MIT OR Apache-2.0) reads and writes FCP7 XML, FCPXML, AAF and OTIO, and re-reads media that changes on disk. It has no command that sends a clip to an outside editor. We cannot add that half. Our half already works: a single audio file on the command line opens in the Waveform editor, and Save replaces the file through a temporary file and a rename. This is written up in the guide with `docs/hand-test-filmcraft-loop.md`. Next, only if the loop proves useful: FCP7 XML session exchange (next to `.sesx`), then a written request to the ArtCraft team for an "edit in external editor" command. The research is saved in the project as `plan-filmcraft-compat-2026-12-13.md`.
