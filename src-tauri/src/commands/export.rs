@@ -508,7 +508,7 @@ pub async fn export_verify(
         .map_err(|e| e.to_string())
 }
 
-/// Writes chapter markers into an exported MP3 (ID3 chapters), FLAC
+/// Writes chapter markers into an exported MP3 or raw AAC (ID3 chapters), FLAC
 /// (Vorbis comments), WAV (cue points) or M4A (chapter list). Other formats are left as they are.
 #[tauri::command]
 pub async fn export_embed_chapters(
@@ -523,7 +523,9 @@ pub async fn export_embed_chapters(
             .unwrap_or("")
             .to_ascii_lowercase();
         let r = match ext.as_str() {
-            "mp3" => crate::export::chapters::embed_mp3(&path, &chapters, total_ms).map(|_| true),
+            "mp3" | "aac" => {
+                crate::export::chapters::embed_mp3(&path, &chapters, total_ms).map(|_| true)
+            }
             "flac" => crate::export::chapters::embed_flac(&path, &chapters).map(|_| true),
             "wav" => crate::export::chapters::embed_wav(&path, &chapters).map(|_| true),
             "m4a" => crate::export::m4a_tags::write_m4a_chapters(&path, &chapters).map(|_| true),
