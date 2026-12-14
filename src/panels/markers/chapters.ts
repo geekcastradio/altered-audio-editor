@@ -45,7 +45,7 @@ export function chaptersOf(markers: readonly MarkerDoc[], rate: number, which: "
         kind: m.kind,
         description: m.description,
         url: info?.url ?? null,
-        image: info?.image ?? null,
+        ...(info?.image ? { image: info.image } : {}),
       };
     });
 }
