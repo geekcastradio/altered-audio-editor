@@ -454,6 +454,10 @@
             </select>
           </label>
           <p class="note">Smaller buffers lower the delay when recording and monitoring but can crackle. Larger ones are steadier. This is a request: many drivers keep their own size, and ASIO drivers may use the size from their own control panel. It takes effect from the next playback or recording. If sound stops working, set it back to Driver default. Experimental: tested on few devices.</p>
+          <label class="row off" title="Not built yet. Planned as an opt-in test: our own ASIO stream code, with the audio library's path as the fallback if it fails.">
+            <input type="checkbox" disabled checked={false} /> Native ASIO streams (experimental, not built yet)
+          </label>
+          <p class="note">Planned as an off-by-default test. If it fails it falls back to the current driver path, and it can be turned off at any time.</p>
           <p class="note">ASIO is a trademark of Steinberg Media Technologies GmbH.</p>
           {#if d.app.driver === "asio" && driver && driver.drivers.length > 0 && ((outputs?.length ?? 0) === 0 || (inputs?.length ?? 0) === 0)}
             <p class="note">The ASIO driver is installed but did not open. Another program may be using it, or the last plug-in that failed may have left it busy. Choose Refresh Devices; if it stays empty, restart the app.</p>
