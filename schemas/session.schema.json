@@ -331,6 +331,7 @@
       "type": "object",
       "properties": {
         "image": {
+          "description": "A web address of the chapter picture.",
           "type": [
             "string",
             "null"
