@@ -30,6 +30,8 @@ pub enum InterchangeKind {
     Otio,
     /// Final Cut Pro 7 XML, which Premiere Pro and Resolve also open.
     Xmeml,
+    /// Final Cut Pro's own format.
+    Fcpxml,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -247,6 +249,14 @@ pub async fn export_interchange(
                 let (text, report) = crate::export::xmeml::xmeml(&input, &opts);
                 warnings.extend(report.warnings);
                 write(base, "xml", &text)?;
+            }
+            InterchangeKind::Fcpxml => {
+                if input.clips.is_empty() {
+                    return Err("The session has no clips.".to_string());
+                }
+                let (text, report) = crate::export::fcpxml::fcpxml(&input, &opts);
+                warnings.extend(report.warnings);
+                write(base, "fcpxml", &text)?;
             }
         }
         if written.is_empty() {

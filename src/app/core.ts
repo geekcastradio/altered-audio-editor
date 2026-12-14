@@ -1938,7 +1938,7 @@ export function onOpenPaths(fn: (paths: string[]) => void): Promise<() => void> 
 }
 
 /** File > Export > Edit Lists. */
-export type InterchangeKind = "edl" | "marker-edl" | "otio" | "xmeml";
+export type InterchangeKind = "edl" | "marker-edl" | "otio" | "xmeml" | "fcpxml";
 
 export interface InterchangeRequest {
   kind: InterchangeKind;
