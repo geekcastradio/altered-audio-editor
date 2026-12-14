@@ -84,6 +84,7 @@ fn carry(job: &BatchJob, copy: bool) -> Carry {
                 start_ms: c.position * 1000 / u64::from(r.max(1)),
                 end_ms: None,
                 url: None,
+                image: None,
             })
             .collect(),
         (true, None) => Vec::new(),
@@ -312,12 +313,14 @@ mod tests {
                 start_ms: 0,
                 end_ms: None,
                 url: None,
+                image: None,
             },
             Chapter {
                 title: "Talk".into(),
                 start_ms: 12_500,
                 end_ms: None,
                 url: None,
+                image: None,
             },
         ];
         crate::export::chapters::embed_mp3(&mp3, &ch, 30_000).unwrap();

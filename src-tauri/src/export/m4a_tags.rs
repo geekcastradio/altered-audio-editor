@@ -412,6 +412,7 @@ fn parse_chpl(body: &[u8]) -> Vec<Chapter> {
             start_ms: start / 10_000,
             end_ms: None,
             url: None,
+            image: None,
         });
         at += 9 + usize::from(n);
     }
@@ -524,12 +525,14 @@ mod tests {
                 start_ms: 0,
                 end_ms: None,
                 url: None,
+                image: None,
             },
             Chapter {
                 title: "Café talk".into(),
                 start_ms: 61_500,
                 end_ms: None,
                 url: None,
+                image: None,
             },
         ];
         write_m4a_chapters(&p, &ch).unwrap();

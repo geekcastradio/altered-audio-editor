@@ -991,18 +991,21 @@ mod tests {
                 start_ms: 0,
                 end_ms: None,
                 url: None,
+                image: None,
             },
             Chapter {
                 title: "Middle part".into(),
                 start_ms: 1_500,
                 end_ms: None,
                 url: None,
+                image: None,
             },
             Chapter {
                 title: "Outro".into(),
                 start_ms: 2_700,
                 end_ms: None,
                 url: None,
+                image: None,
             },
         ];
         for kind in [
