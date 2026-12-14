@@ -3343,3 +3343,7 @@ Dean reported the native Waveform editor lanes draw junk. The project lead said 
 ## 2026-12-14: 0.75.3 release
 
 Patch release with the seek-past-end video fix, the ad read length note at export, the video editor loop section in the guide, and the native waveform hidden. Draft only; the project lead publishes it.
+
+## 2026-12-14: Per-chapter picture
+
+A chapter marker can carry a picture web address (`ChapterInfo.image`, now text instead of a file path, because hosts and players read a web address, not a file on this computer). It is set in the Markers panel under the chapter link, undoable, and written as `img` in `chapters.json` and in each chapter of `episode.json` when set. MP3 chapters inside the file do not carry it yet. Uploading the picture to RSS.com (their upload id) stays after 1.0 with the other upload work, because it makes outside calls.

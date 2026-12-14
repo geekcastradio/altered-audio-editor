@@ -324,6 +324,9 @@ pub struct MarkerChange {
     /// A chapter's web link, or an empty string to remove it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// A chapter's picture address, or an empty string to remove it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 /// Whose Voice Chain an edit changes.
@@ -1025,6 +1028,20 @@ fn apply_one(s: &mut Session, op: &Op) -> Result<Op, OpError> {
                         m.chapter = None;
                     }
                     inv.url = Some(old);
+                }
+                if let Some(v) = &ch.image {
+                    let old = m
+                        .chapter
+                        .as_ref()
+                        .and_then(|c| c.image.clone())
+                        .unwrap_or_default();
+                    let new = v.trim();
+                    let info = m.chapter.get_or_insert_with(ChapterInfo::default);
+                    info.image = (!new.is_empty()).then(|| new.to_string());
+                    if info.url.is_none() && info.image.is_none() {
+                        m.chapter = None;
+                    }
+                    inv.image = Some(old);
                 }
                 if ch.contracted_duration.is_some() || ch.clear_contracted == Some(true) {
                     let new = if ch.clear_contracted == Some(true) {
@@ -3296,6 +3313,50 @@ mod tests {
         assert_eq!(
             s.markers[0].chapter.as_ref().and_then(|c| c.url.as_deref()),
             Some("https://example.com/a")
+        );
+        let clear = apply(&mut s, &set("")).unwrap();
+        assert!(s.markers[0].chapter.is_none());
+        apply(&mut s, &clear).unwrap();
+        assert!(s.markers[0].chapter.is_some());
+        apply(&mut s, &undo).unwrap();
+        assert!(s.markers[0].chapter.is_none());
+    }
+
+    #[test]
+    fn a_chapter_picture_is_set_cleared_and_undone() {
+        let mut s = Session::new("t", 48_000);
+        let id = new_id();
+        apply(
+            &mut s,
+            &Op::AddMarkers {
+                markers: vec![Marker {
+                    id,
+                    name: "Intro".into(),
+                    kind: MarkerKind::Chapter,
+                    position: 0,
+                    duration: 0,
+                    description: String::new(),
+                    chapter: None,
+                    contracted_duration: None,
+                    color: None,
+                }],
+            },
+        )
+        .unwrap();
+        let set = |image: &str| Op::SetMarkers {
+            changes: vec![MarkerChange {
+                id,
+                image: Some(image.into()),
+                ..MarkerChange::default()
+            }],
+        };
+        let undo = apply(&mut s, &set(" https://example.com/a.jpg ")).unwrap();
+        assert_eq!(
+            s.markers[0]
+                .chapter
+                .as_ref()
+                .and_then(|c| c.image.as_deref()),
+            Some("https://example.com/a.jpg")
         );
         let clear = apply(&mut s, &set("")).unwrap();
         assert!(s.markers[0].chapter.is_none());

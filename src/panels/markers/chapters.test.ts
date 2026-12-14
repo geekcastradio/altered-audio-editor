@@ -27,6 +27,12 @@ describe("chapter export", () => {
   it("writes a timestamp list", () => {
     expect(render(chaptersOf(marks, R, "chapters"), "timestamps")).toBe('0:00 Intro\n1:35 Main topic\n1:02:05 Ad, "midroll"\n');
   });
+  it("writes a chapter picture as img in the chapters file", () => {
+    const withImg = marks.map((m) => (m.name === "Intro" ? { ...m, chapter: { url: null, image: "https://x.test/a.jpg" } } : m));
+    const j = JSON.parse(render(chaptersOf(withImg, R, "chapters"), "podcast-json"));
+    expect(j.chapters[0].img).toBe("https://x.test/a.jpg");
+    expect(j.chapters[1].img).toBeUndefined();
+  });
   it("writes CSV with quoting", () => {
     const csv = render(chaptersOf(marks, R, "chapters"), "csv").split("\r\n");
     expect(csv[0]).toBe("Name,Start,End,Duration,Type,Description");

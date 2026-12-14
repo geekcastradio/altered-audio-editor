@@ -1322,7 +1322,8 @@ pub enum MarkerKind {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ChapterInfo {
     pub url: Option<String>,
-    pub image: Option<PathBuf>,
+    /// A web address of the chapter picture.
+    pub image: Option<String>,
 }
 
 /// A point or range marker on the session timeline.
