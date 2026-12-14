@@ -3339,3 +3339,7 @@ A tester saw "Video (seek): seek error: requested seek timestamp is out-of-range
 ## 2026-12-14: Native waveform hidden
 
 Dean reported the native Waveform editor lanes draw junk. The project lead said to hide it for now. The Experimental checkbox is gone from Settings > General, and the Waveform editor ignores a saved "on" value, so everyone gets the usual drawing. The code and the saved setting stay in place, so it can come back behind the checkbox once the native step is reworked.
+
+## 2026-12-14: 0.75.3 release
+
+Patch release with the seek-past-end video fix, the ad read length note at export, the video editor loop section in the guide, and the native waveform hidden. Draft only; the project lead publishes it.
