@@ -3323,3 +3323,7 @@ A request (#572) asked for dragging the ruler to scroll. Clicking the ruler to p
 ## 2026-12-14: 0.75.2
 
 Video Reference bar scrubs and a grip moves the picture, drivers that report 0 Hz, sliding the view from the ruler's top edge and with the middle button, a bigger Waveform scroll bar. See the entries above and `docs/release-notes-0.75.2.md`.
+
+## 2026-12-14: ad read length warning on export
+
+Ad Slot markers stored a contracted length, but nothing compared it with the read. After a mixdown export, the notice now names any ad slot whose range is more than 5 seconds away from its contracted length ("Ad read length: Mid 1 is 42 s, contracted 30 s."). Slots that are points, or have no contracted length, are skipped. It is a note, not a block: an editor may keep a long read on purpose. Logic and tests are in `src/panels/markers/markers.ts`.

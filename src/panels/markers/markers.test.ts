@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { deleteLabel, filterMarkers, kindChange, markerAt, markerEnd, markersBetween, newMarker, nextMarkerName, pickedMarkers, rangeLengthFor, togglePlaylist } from "./markers";
+import { adReadIssues, adReadNote, deleteLabel, filterMarkers, kindChange, markerAt, markerEnd, markersBetween, newMarker, nextMarkerName, pickedMarkers, rangeLengthFor, togglePlaylist } from "./markers";
 
 describe("markers", () => {
   const ms = [newMarker("a", "Marker 1", 100), newMarker("b", "Marker 3", 140, 50, "chapter")];
@@ -73,5 +73,24 @@ describe("markers", () => {
   it("labels the undo step for one or several markers", () => {
     expect(deleteLabel(1)).toBe("Delete Marker");
     expect(deleteLabel(3)).toBe("Delete 3 Markers");
+  });
+});
+
+describe("adReadIssues", () => {
+  const ad = (name: string, seconds: number, contracted: number | null) => ({ name, kind: "ad_slot" as const, duration: seconds * 100, contracted_duration: contracted === null ? null : contracted * 100 });
+  it("passes reads within five seconds", () => {
+    expect(adReadIssues([ad("A", 31, 30), ad("B", 25, 30)], 100)).toEqual([]);
+  });
+  it("flags reads further off", () => {
+    const r = adReadIssues([ad("A", 40, 30), ad("B", 20, 30)], 100);
+    expect(r.map((i) => i.name)).toEqual(["A", "B"]);
+  });
+  it("skips points, other kinds and slots with no contracted length", () => {
+    const m = [ad("P", 0, 30), ad("N", 50, null), { name: "C", kind: "chapter" as const, duration: 9000, contracted_duration: null }];
+    expect(adReadIssues(m, 100)).toEqual([]);
+  });
+  it("words the note", () => {
+    expect(adReadNote([ad("Mid 1", 42, 30)], 100)).toBe(" Ad read length: Mid 1 is 42 s, contracted 30 s.");
+    expect(adReadNote([], 100)).toBe("");
   });
 });

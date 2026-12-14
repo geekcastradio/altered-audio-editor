@@ -136,3 +136,41 @@ export function markerAt(
   }
   return best;
 }
+
+/** How far an ad read may be from its contracted length before an export says so, in seconds. */
+export const AD_READ_TOLERANCE_S = 5;
+
+export interface AdReadIssue {
+  name: string;
+  /** Contracted and actual length, in seconds. */
+  contracted: number;
+  actual: number;
+}
+
+/**
+ * Ad slots whose range is more than the tolerance away from the contracted length.
+ * A slot with no contracted length, or with no range yet (a point), is skipped.
+ */
+export function adReadIssues(
+  markers: readonly Pick<MarkerDoc, "name" | "kind" | "duration" | "contracted_duration">[],
+  rate: number,
+): AdReadIssue[] {
+  if (!(rate > 0)) return [];
+  const out: AdReadIssue[] = [];
+  for (const m of markers) {
+    if (m.kind !== "ad_slot" || m.contracted_duration === null || m.duration <= 0) continue;
+    const contracted = m.contracted_duration / rate;
+    const actual = m.duration / rate;
+    if (Math.abs(actual - contracted) > AD_READ_TOLERANCE_S) out.push({ name: m.name, contracted, actual });
+  }
+  return out;
+}
+
+/** One sentence for the export notice; empty when every read is close enough. */
+export function adReadNote(markers: Parameters<typeof adReadIssues>[0], rate: number): string {
+  const issues = adReadIssues(markers, rate);
+  if (issues.length === 0) return "";
+  const fmt = (n: number) => `${Math.round(n)} s`;
+  const list = issues.slice(0, 3).map((i) => `${i.name || "Ad slot"} is ${fmt(i.actual)}, contracted ${fmt(i.contracted)}`).join("; ");
+  return ` Ad read length: ${list}${issues.length > 3 ? ` and ${issues.length - 3} more` : ""}.`;
+}
