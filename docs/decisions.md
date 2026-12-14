@@ -3319,3 +3319,7 @@ On #426, after the 24-bit fix, an ASIO driver failed with "sample rate must be a
 ## 2026-12-13: sliding the view on both rulers, and a bigger Waveform scroll bar
 
 A request (#572) asked for dragging the ruler to scroll. Clicking the ruler to place the playhead is the common habit, so it stays. Instead both rulers get a hand strip along their top edge (6 pixels): dragging there slides the view. The middle button slides the view over both rulers, and over the Waveform editor's waveform (the Multitrack lanes already did). The Waveform editor's scroll bar is taller (14 px), its thumb has a higher contrast and a larger minimum width, and a click on the bar beside the thumb centers the thumb there. No new shortcuts.
+
+## 2026-12-14: 0.75.2
+
+Video Reference bar scrubs and a grip moves the picture, drivers that report 0 Hz, sliding the view from the ruler's top edge and with the middle button, a bigger Waveform scroll bar. See the entries above and `docs/release-notes-0.75.2.md`.
