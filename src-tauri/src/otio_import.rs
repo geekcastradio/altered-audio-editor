@@ -86,7 +86,7 @@ fn span(v: Option<&Value>) -> Option<Span> {
     Some(Span { start, dur, rate })
 }
 
-fn samples(seconds: f64, rate: u32) -> u64 {
+pub(crate) fn samples(seconds: f64, rate: u32) -> u64 {
     if seconds.is_finite() && seconds > 0.0 {
         (seconds * f64::from(rate)).round() as u64
     } else {
@@ -115,7 +115,7 @@ fn percent_decode(s: &str) -> String {
 
 /// The file path a `target_url` names. `file:///C:/a/b.wav` gives `C:/a/b.wav`,
 /// `file:///home/a.wav` gives `/home/a.wav`, and a plain path is returned as written.
-fn url_to_path(url: &str) -> String {
+pub(crate) fn url_to_path(url: &str) -> String {
     let rest = url
         .strip_prefix("file://localhost")
         .or_else(|| url.strip_prefix("file://"))
@@ -144,7 +144,7 @@ fn media_ref(clip: &Value) -> Option<&Value> {
     clip.get("media_reference")
 }
 
-fn note(list: &mut Vec<String>, what: &str) {
+pub(crate) fn note(list: &mut Vec<String>, what: &str) {
     if !list.iter().any(|x| x == what) {
         list.push(what.to_string());
     }
@@ -581,6 +581,7 @@ mod tests {
                     length: 44_100,
                     media_length: Some(441_000),
                     stretch: 1.0,
+                    channels: 2,
                 },
                 InClip {
                     track: 1,
@@ -591,6 +592,7 @@ mod tests {
                     length: 22_050,
                     media_length: Some(441_000),
                     stretch: 1.0,
+                    channels: 2,
                 },
             ],
             markers: vec![InMarker {

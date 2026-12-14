@@ -195,6 +195,7 @@ mod tests {
             length: len,
             media_length: None,
             stretch: 1.0,
+            channels: 2,
         }
     }
 

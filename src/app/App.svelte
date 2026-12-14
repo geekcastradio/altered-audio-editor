@@ -1926,7 +1926,7 @@
   let interchangeOpen = $state(false);
   function interchangeInitial() {
     const s = prefs.raw(KEY_INTERCHANGE) as { kind?: unknown; rate?: unknown; start?: unknown; color?: unknown } | null;
-    const kinds = ["edl", "marker-edl", "otio"];
+    const kinds = ["edl", "marker-edl", "otio", "xmeml"];
     return {
       kind: (kinds.includes(s?.kind as string) ? s?.kind : "edl") as InterchangeKind,
       rate: typeof s?.rate === "string" ? s.rate : "29.97",

@@ -23,6 +23,8 @@ pub struct InClip {
     pub media_length: Option<u64>,
     /// 1.0 for an unstretched clip. Anything else is reported, not carried.
     pub stretch: f64,
+    /// Channels in the media file (1 or 2 in practice).
+    pub channels: u16,
 }
 
 #[derive(Debug, Clone, PartialEq)]

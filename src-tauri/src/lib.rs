@@ -156,6 +156,7 @@ pub mod wave_edit;
 pub mod wave_rows;
 pub mod welcome;
 pub mod window_bounds;
+pub mod xmeml_import;
 
 /// Starts the desktop app.
 pub fn run() {

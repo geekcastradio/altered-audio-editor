@@ -671,13 +671,14 @@ pub async fn session_pick_import(app: AppHandle) -> Result<Option<PathBuf>, Stri
             .set_title("Import Session")
             .add_filter(
                 "All session and project files",
-                &["sesx", "ses", "rpp", "aup3", "aup4", "otio"],
+                &["sesx", "ses", "rpp", "aup3", "aup4", "otio", "xml"],
             )
             .add_filter("Multitrack session (.sesx)", &["sesx"])
             .add_filter("Older multitrack session (.ses)", &["ses"])
             .add_filter("Project (.rpp)", &["rpp"])
             .add_filter("Project (.aup3, .aup4)", &["aup3", "aup4"])
-            .add_filter("OpenTimelineIO (.otio)", &["otio"]);
+            .add_filter("OpenTimelineIO (.otio)", &["otio"])
+            .add_filter("Final Cut Pro 7 / Premiere XML (.xml)", &["xml"]);
         if let Some(w) = parent.as_ref() {
             d = d.set_parent(w);
         }
@@ -901,16 +902,25 @@ pub struct OtioImportedResult {
     pub report: crate::otio_import::OtioReport,
 }
 
-/// Imports an `.otio` timeline as a new, unsaved session.
+/// Imports an `.otio` timeline or a Final Cut Pro 7 / Premiere `.xml` as a new, unsaved session.
 #[tauri::command]
 pub async fn session_import_otio(
     app: AppHandle,
     path: PathBuf,
 ) -> Result<OtioImportedResult, String> {
-    let imported = spawn_blocking(move || crate::otio_import::import(&path))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
+    let imported = spawn_blocking(move || {
+        if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("xml"))
+        {
+            crate::xmeml_import::import(&path)
+        } else {
+            crate::otio_import::import(&path)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
     app.state::<crate::engine::Transport>().stop();
     let open = app.state::<OpenSession>();
     let mut s = open.0.lock().map_err(|e| e.to_string())?;
