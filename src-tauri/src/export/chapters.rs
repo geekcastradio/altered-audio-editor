@@ -525,7 +525,7 @@ pub fn embed_wav_markers(path: &Path, markers: &[Marker]) -> std::io::Result<()>
 }
 
 /// Embeds `chapters` in an exported file of any format that holds them
-/// (WAV, FLAC, MP3, M4A). False for other formats; they are left as they are.
+/// (WAV, FLAC, MP3, raw AAC, M4A). False for other formats; they are left as they are.
 pub fn embed_chapters(path: &Path, chapters: &[Chapter]) -> std::io::Result<bool> {
     if chapters.is_empty() {
         return Ok(false);
@@ -536,7 +536,9 @@ pub fn embed_chapters(path: &Path, chapters: &[Chapter]) -> std::io::Result<bool
         .unwrap_or("")
         .to_ascii_lowercase();
     match ext.as_str() {
-        "mp3" => {
+        // A raw AAC file (ADTS) has no container, so it takes the same ID3 tag at
+        // the front that an MP3 does, which podcast apps read.
+        "mp3" | "aac" => {
             let total_ms = crate::codecs::probe(path)
                 .map(|i| (i.duration_seconds() * 1000.0) as u64)
                 .unwrap_or_else(|_| chapters.last().map_or(0, |c| c.start_ms));
@@ -549,7 +551,7 @@ pub fn embed_chapters(path: &Path, chapters: &[Chapter]) -> std::io::Result<bool
     }
 }
 
-/// Chapters in an audio file: MP3 (ID3 chapters), FLAC (`CHAPTERnnn`
+/// Chapters in an audio file: MP3 and raw AAC (ID3 chapters), FLAC (`CHAPTERnnn`
 /// comments) and M4A (`chpl`). Empty for other files or when there are none.
 pub fn read_chapters(path: &Path) -> Vec<Chapter> {
     let ext = path
@@ -558,7 +560,7 @@ pub fn read_chapters(path: &Path) -> Vec<Chapter> {
         .unwrap_or("")
         .to_ascii_lowercase();
     let mut list = match ext.as_str() {
-        "mp3" => read_mp3(path).unwrap_or_default(),
+        "mp3" | "aac" => read_mp3(path).unwrap_or_default(),
         "flac" => read_flac(path).unwrap_or_default(),
         "m4a" | "mp4" => super::m4a_tags::read_m4a_chapters(path),
         _ => Vec::new(),
@@ -815,6 +817,24 @@ mod tests {
             ch("Café talk", 61_500),
             ch("Wrap up", 3_723_004),
         ]
+    }
+
+    #[test]
+    fn raw_aac_chapters_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.aac");
+        // The start of an ADTS frame header, then a few bytes.
+        fs::write(&p, [0xffu8, 0xf1, 0x50, 0x80, 1, 2, 3, 4]).unwrap();
+        assert!(embed_chapters(&p, &three()).unwrap());
+        let got = read_chapters(&p);
+        assert_eq!(got.len(), 3);
+        assert_eq!(got[1].title, "Café talk");
+        let data = fs::read(&p).unwrap();
+        assert_eq!(&data[..3], b"ID3");
+        assert_eq!(
+            &data[data.len() - 8..],
+            &[0xffu8, 0xf1, 0x50, 0x80, 1, 2, 3, 4]
+        );
     }
 
     #[test]

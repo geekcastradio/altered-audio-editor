@@ -90,7 +90,7 @@
   });
   const targets = targetsFor();
   const ext = $derived(extensionOf(s.format.kind));
-  const canChapter = $derived(["wav", "flac", "mp3", "m4a"].includes(s.format.kind));
+  const canChapter = $derived(["wav", "flac", "mp3", "aac", "m4a"].includes(s.format.kind));
   const summary = $derived(describeFormat(s.format, source));
   const sampleType = $derived(describeSampleType(s.format, source));
   const settingsText = $derived(describeSettings(s.format));

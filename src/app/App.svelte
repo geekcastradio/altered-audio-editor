@@ -2169,7 +2169,7 @@
           }
         }
       }
-      if (!markersAsCues && chapters && doc && (format?.kind === "mp3" || format?.kind === "flac" || format?.kind === "wav" || format?.kind === "m4a")) {
+      if (!markersAsCues && chapters && doc && (format?.kind === "mp3" || format?.kind === "flac" || format?.kind === "wav" || format?.kind === "m4a" || format?.kind === "aac")) {
         const list = embedList(doc.markers, doc.sample_rate, what.range ?? null);
         if (list.length) {
           try {
@@ -4108,10 +4108,10 @@
       const markerCount = wave.current?.markers.length ?? 0;
       await saveWaveFile(path, null, choice?.format ?? null);
       const saved = waveFile.current()?.path ?? f.path;
-      // MP3, FLAC and M4A carry chapters inside the file (WAV keeps its markers as cue points). Written before the peaks and the
+      // MP3, AAC, FLAC and M4A carry chapters inside the file (WAV keeps its markers as cue points). Written before the peaks and the
       // session read the file again, so they see the finished file.
       const saveDoc = wave.current;
-      const chapters = saveDoc && /\.(mp3|flac|m4a)$/i.test(saved) ? embedList(saveDoc.markers, saveDoc.sample_rate, null) : [];
+      const chapters = saveDoc && /\.(mp3|aac|flac|m4a)$/i.test(saved) ? embedList(saveDoc.markers, saveDoc.sample_rate, null) : [];
       let added = chapters.length;
       if (saveDoc && added > 0) {
         const totalMs = Math.round((sessionEnd(saveDoc) / saveDoc.sample_rate) * 1000);

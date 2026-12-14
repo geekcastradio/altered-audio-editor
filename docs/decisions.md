@@ -3347,3 +3347,7 @@ Patch release with the seek-past-end video fix, the ad read length note at expor
 ## 2026-12-14: Per-chapter picture
 
 A chapter marker can carry a picture web address (`ChapterInfo.image`, now text instead of a file path, because hosts and players read a web address, not a file on this computer). It is set in the Markers panel under the chapter link, undoable, and written as `img` in `chapters.json` and in each chapter of `episode.json` when set. MP3 chapters inside the file do not carry it yet. Uploading the picture to RSS.com (their upload id) stays after 1.0 with the other upload work, because it makes outside calls.
+
+## 2026-12-14: Chapters in raw AAC files
+
+A raw `.aac` file (ADTS) has no container, so it takes the same ID3v2.3 chapter tag at the front that an MP3 does; podcast apps that read ID3 chapters read it there. Export Mixdown, the Waveform editor Save, Batch Convert and Publish Package now write and read chapters for MP3, AAC (raw and in M4A), FLAC and WAV. M4A uses the chapter list box as before. The guide and the export dialog list AAC with the others.
