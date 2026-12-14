@@ -3327,3 +3327,7 @@ Video Reference bar scrubs and a grip moves the picture, drivers that report 0 H
 ## 2026-12-14: FilmCraft compatibility starts with the file loop we already have
 
 A tester asked for an Audition-to-Premiere style link with FilmCraft. FilmCraft (ArtCraft, MIT OR Apache-2.0) reads and writes FCP7 XML, FCPXML, AAF and OTIO, and re-reads media that changes on disk. It has no command that sends a clip to an outside editor. We cannot add that half. Our half already works: a single audio file on the command line opens in the Waveform editor, and Save replaces the file through a temporary file and a rename. This is written up in the guide with `docs/hand-test-filmcraft-loop.md`. Next, only if the loop proves useful: FCP7 XML session exchange (next to `.sesx`), then a written request to the ArtCraft team for an "edit in external editor" command. The research is saved in the project as `plan-filmcraft-compat-2026-12-13.md`.
+
+## 2026-12-14: the built-in video decoder steps back when a seek is past the end
+
+A tester saw "Video (seek): seek error: requested seek timestamp is out-of-range for stream" after loading a video. The built-in decoder (`os-video`, `pure_impl.rs`) asks the file to seek a little before the playhead. When the playhead is past the end of the video, that time does not exist, and the whole picture request failed. Now a failed seek before the start widens the window and tries again, ending at the start of the file. Only a failure at the start is reported. Not tried on the reporter's file.
