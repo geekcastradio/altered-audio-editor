@@ -164,6 +164,7 @@ mod tests {
             length: len,
             media_length: Some(480_000),
             stretch: 1.0,
+            channels: 2,
         }
     }
 

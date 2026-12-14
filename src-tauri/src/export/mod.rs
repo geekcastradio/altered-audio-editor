@@ -28,3 +28,4 @@ pub mod tags;
 pub mod timecode;
 pub mod verify;
 pub mod wav_multi;
+pub mod xmeml;

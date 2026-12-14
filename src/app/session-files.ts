@@ -285,7 +285,7 @@ export class SessionFiles {
     if (/\.sesx?$/i.test(target)) return this.importSesx(target);
     if (/\.rpp$/i.test(target)) return this.importRpp(target);
     if (/\.aup[34]$/i.test(target)) return this.importAup(target);
-    if (/\.otio$/i.test(target)) return this.importOtio(target);
+    if (/\.(otio|xml)$/i.test(target)) return this.importOtio(target);
     // Already open: bring it to the front.
     const key = (p: string | null) => (p ?? "").replace(/\\/g, "/").toLowerCase();
     if (key(this.d.session.path) === key(target)) return true;

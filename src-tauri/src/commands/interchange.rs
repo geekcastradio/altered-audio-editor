@@ -28,6 +28,8 @@ pub enum InterchangeKind {
     MarkerEdl,
     /// OpenTimelineIO JSON.
     Otio,
+    /// Final Cut Pro 7 XML, which Premiere Pro and Resolve also open.
+    Xmeml,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -148,6 +150,7 @@ pub fn build_in_session(session: &Session) -> (InSession, Vec<String>) {
                 length: clip.timeline_length(src_rate, rate),
                 media_length: Some(to_session(media.length)),
                 stretch: clip.stretch_ratio(),
+                channels: media.channels,
             });
         }
     }
@@ -236,6 +239,14 @@ pub async fn export_interchange(
                     return Err("The session has no clips.".to_string());
                 }
                 write(base, "otio", &otio::otio_string(&input))?;
+            }
+            InterchangeKind::Xmeml => {
+                if input.clips.is_empty() {
+                    return Err("The session has no clips.".to_string());
+                }
+                let (text, report) = crate::export::xmeml::xmeml(&input, &opts);
+                warnings.extend(report.warnings);
+                write(base, "xml", &text)?;
             }
         }
         if written.is_empty() {
