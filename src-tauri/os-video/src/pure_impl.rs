@@ -206,15 +206,22 @@ impl PureDecoder {
         let mut window = 2.0f64;
         loop {
             let start = (seconds - window).max(0.0);
-            self.format
-                .seek(
-                    SeekMode::Accurate,
-                    SeekTo::Timestamp {
-                        ts: Timestamp::new(self.ticks(start)),
-                        track_id: self.track_id,
-                    },
-                )
-                .map_err(err("seek"))?;
+            let sought = self.format.seek(
+                SeekMode::Accurate,
+                SeekTo::Timestamp {
+                    ts: Timestamp::new(self.ticks(start)),
+                    track_id: self.track_id,
+                },
+            );
+            if let Err(e) = sought {
+                // A playhead past the end of the video asks for a time the file does not have.
+                // Step back toward the start until a seek works; only a failure at the start is real.
+                if start > 0.0 {
+                    window *= 2.0;
+                    continue;
+                }
+                return Err(err("seek")(e));
+            }
             let mut run: VecDeque<(i64, Vec<u8>)> = VecDeque::new();
             let mut has_key = false;
             while let Ok(Some(p)) = self.format.next_packet() {

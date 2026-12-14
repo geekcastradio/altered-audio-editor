@@ -366,6 +366,15 @@ A video can hold more than one audio track, such as two languages or a game and 
 - A clip that uses the second track keeps using it when you edit it, make a unique copy, reverse it or mask it.
 - The copies live in the cache folder, in a folder called streams. See Clearing the cache below.
 
+**Fixing the sound of a clip from a video editor.** The editor can open a single audio file from the command line, and Save in the Waveform editor replaces the file safely (it writes a temporary file, then swaps it in). Video editors that re-read changed files, such as FilmCraft, pick the fixed sound up on their own. A way that works today:
+
+1. In the video editor, export the clip's sound as a WAV, with a little extra at both ends.
+2. Open that file here (File > Open, drag it in, or "Open with" in Explorer). It opens in the Waveform editor.
+3. Fix it, for example with the Spectrum view and Remove, Repair or Spot Repair.
+4. Save. The file is replaced in place. Switch back to the video editor and it shows the new sound.
+
+This is a manual loop, not a link between the two programs. A "send this clip to my audio editor and bring it back" command would need support in the video editor too. If the video editor still shows the old sound, close and reopen it, and tell us which one and what happened. If Save says the file is in use, the video editor is holding it: close the clip there first.
+
 Pictures need Windows for now. On Mac and Linux the Video panel says so, and a video's sound still imports. The video file itself is not changed or mixed in.
 
 If the picture stutters or lags, look at the details line under the file name in the Video panel. It shows the codec, the size and rate, how long each picture takes, and how many took longer than one frame. A heavy file (4K, a high bitrate, HEVC) can be more than the processor can keep up with. The checkbox **Try hardware decoding for smoother playback** asks the system to use the graphics hardware for the picture instead. If that fails, the video opens the usual way. If a picture goes wrong with it on, turn it off. When Windows has no decoder for a file's codec, the message says so and names what to install (for HEVC and AV1, the video extensions from the Microsoft Store).
