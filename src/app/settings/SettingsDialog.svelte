@@ -298,14 +298,6 @@
             <label><input type="radio" bind:group={d.app.wheelAnchor} value="playhead" /> The playhead</label>
           </fieldset>
           <fieldset>
-            <legend>Experimental</legend>
-            <label>
-              <input type="checkbox" bind:checked={d.app.nativeWaveform} />
-              Native waveform (Windows)
-              <span class="why">Draws the Waveform editor lanes on the graphics card for smoother scrolling and zoom. It covers plain files only; anything else, and every other system, keeps the usual drawing. Menus and dialogs hide it while they are open. Off by default.</span>
-            </label>
-          </fieldset>
-          <fieldset>
             <legend>Several files dropped on the Editor go</legend>
             <label><input type="radio" bind:group={d.app.dropMany} value="sequence" /> One after another on one track</label>
             <label><input type="radio" bind:group={d.app.dropMany} value="tracks" /> Side by side, each on its own track from the same time</label>
