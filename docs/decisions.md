@@ -3487,3 +3487,10 @@ The release workflow builds `altered-audio-mcp` with `continue-on-error`, adds i
 ## 2026-12-15: Setup lines for assistants in Settings
 
 Settings > MCP and Tools shows where the companion program is (next to the editor's own file) and, for Claude Desktop, Claude Code, Gemini CLI and local programs such as LM Studio, the exact lines to paste, each with a Copy button. When the build has no companion (a development build, or a failed release step) the page says so instead of showing lines. The lines come from `src/app/assistant/setup-lines.ts` and none has been tried against the real program yet; the page says that.
+## 2026-12-15: Find Music and Identify Music, royalty-free replacement
+
+Decision (project lead, same day): add a local Find Music scan before 1.0 and an optional Identify Music lookup after 1.0, with royalty-free replacement as the way to make a region usable.
+
+Reasons and limits. Find Music is local and fits the privacy rules. Identify Music makes outside calls, so it is after 1.0, off by default and sends fingerprints only. Neither is a safety promise: a match is not a verdict, and removing vocals or altering a song does not make it licensed.
+
+Correction (project lead, same day): the editor never bundles anyone's tracks, royalty-free or not, and has no easy hot swap that pulls or replaces music from another library. The user places their own track by the usual means (drag, Music Fit on that clip). Licensing is the user's responsibility. The Help menu may recommend outside sources of royalty-free music, as links that open in the browser through the allow list; the editor itself fetches nothing. The tool says nothing like "safe".
