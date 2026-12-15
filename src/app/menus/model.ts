@@ -101,6 +101,7 @@ export const SETTINGS_PAGES: readonly string[] = [
   "Effects",
   "Loudness",
   "Music Remover",
+  "Network Library",
   "Autosave",
   "Session Media",
   "Cache and Files",

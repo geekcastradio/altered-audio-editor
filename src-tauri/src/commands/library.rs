@@ -12,6 +12,7 @@ use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::library::network;
 use crate::library::store::{self, Skipped};
 use crate::library::{Library, LibraryItem};
 
@@ -139,4 +140,21 @@ pub async fn library_pick_pictures(app: AppHandle) -> Result<Vec<PathBuf>, Strin
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// Creates a network library in a shared folder (an external drive, a NAS, or a folder a sync program carries).
+#[tauri::command]
+pub async fn network_library_create(dir: PathBuf, name: String) -> Result<Library, String> {
+    spawn_blocking(move || network::create(&dir, &name).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Reads the shared folder: the library, and anything in it that could not be used.
+/// A folder that is not there gives an error the panel shows as "Not connected".
+#[tauri::command]
+pub async fn network_library_scan(dir: PathBuf) -> Result<network::Scan, String> {
+    spawn_blocking(move || network::scan(&dir).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }

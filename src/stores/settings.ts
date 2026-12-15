@@ -88,6 +88,12 @@ export interface AppSettings {
   assistantRead: boolean;
   /** Assistant bridge: let a connected assistant make changes (each one undoable). Off until turned on. */
   assistantChange: boolean;
+  /** The shared Network Library folder on this computer. Empty when not connected. Saved per machine. */
+  networkLibraryPath: string;
+  /** Open the Network Library read-only, so nothing in the shared folder is changed from this computer. */
+  networkLibraryReadOnly: boolean;
+  /** When a session opens, say if its Network Library items have newer versions. Off by default. */
+  networkLibraryCheckOnOpen: boolean;
   /** Audio driver: the system's own, or ASIO (Windows release builds). */
   driver: "system" | "asio";
   /** Experimental: frames per audio buffer asked of the driver. 0 leaves it to the driver. */
@@ -279,6 +285,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   exportScan: "ask",
   assistantRead: false,
   assistantChange: false,
+  networkLibraryPath: "",
+  networkLibraryReadOnly: true,
+  networkLibraryCheckOnOpen: false,
   autosave: true,
   autosaveMinutes: 2,
   openChainOnAdd: true,
@@ -399,6 +408,9 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     meterRangeDb: METER_RANGES.includes(o.meterRangeDb as number) ? (o.meterRangeDb as number) : d.meterRangeDb,
     assistantRead: o.assistantRead === true,
     assistantChange: o.assistantChange === true,
+    networkLibraryPath: typeof o.networkLibraryPath === "string" ? o.networkLibraryPath.trim().slice(0, 1000) : "",
+    networkLibraryReadOnly: o.networkLibraryReadOnly !== false,
+    networkLibraryCheckOnOpen: o.networkLibraryCheckOnOpen === true,
     exportScan: o.exportScan === "always" || o.exportScan === "quick" || o.exportScan === "never" ? o.exportScan : "ask",
     customLufs: Math.round(num(o.customLufs, -40, -5, d.customLufs) * 10) / 10,
     customPeak: Math.round(num(o.customPeak, -10, 0, d.customPeak) * 10) / 10,
