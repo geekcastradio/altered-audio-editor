@@ -298,6 +298,7 @@ pub fn run() {
             commands::assistant::assistant_status,
             commands::assistant::assistant_ready,
             commands::assistant::assistant_answer,
+            commands::assistant::assistant_companion,
             commands::app::startup_timing,
             commands::app::disk_free,
             commands::app::app_exit,

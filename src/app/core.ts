@@ -1946,6 +1946,11 @@ export function assistantStatus(): Promise<AssistantStatus> {
   return invoke<AssistantStatus>("assistant_status");
 }
 
+/** The full path of the companion program, or null when this build has none. */
+export function assistantCompanion(): Promise<string | null> {
+  return invoke<string | null>("assistant_companion");
+}
+
 /** The interface says whether it has a handler for assistant tool calls. */
 export function assistantReady(ready: boolean): Promise<void> {
   return invoke("assistant_ready", { ready });

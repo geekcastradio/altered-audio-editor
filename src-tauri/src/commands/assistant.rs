@@ -50,3 +50,41 @@ pub fn assistant_answer(
     };
     bridge.forward().answer(id, answer)
 }
+
+/// Where the companion program sits: next to the editor's own file. None when
+/// this build has no companion (a development build, or a failed release step).
+#[tauri::command]
+pub fn assistant_companion() -> Option<String> {
+    companion_beside(&std::env::current_exe().ok()?)
+}
+
+fn companion_beside(exe: &std::path::Path) -> Option<String> {
+    let name = if cfg!(windows) {
+        "altered-audio-mcp.exe"
+    } else {
+        "altered-audio-mcp"
+    };
+    let path = exe.parent()?.join(name);
+    path.is_file().then(|| path.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_companion_is_found_only_when_it_sits_beside_the_editor() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("Altered Audio Editor.exe");
+        std::fs::write(&exe, b"").unwrap();
+        assert_eq!(companion_beside(&exe), None);
+        let name = if cfg!(windows) {
+            "altered-audio-mcp.exe"
+        } else {
+            "altered-audio-mcp"
+        };
+        std::fs::write(dir.path().join(name), b"").unwrap();
+        let found = companion_beside(&exe).unwrap();
+        assert!(found.ends_with(name));
+    }
+}

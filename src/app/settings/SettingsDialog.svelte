@@ -16,7 +16,8 @@
   import { themeFromText, themeToText } from "./theme-file";
   import { themeOpen, themeSave } from "../core";
   import { tick } from "svelte";
-  import { assistantStatus, type AssistantStatus } from "../core";
+  import { assistantCompanion, assistantStatus, type AssistantStatus } from "../core";
+  import { setupLines } from "../assistant/setup-lines";
   import BackupPage from "./BackupPage.svelte";
   import MusicRemoverPage from "./MusicRemoverPage.svelte";
   import { SETTINGS_INDEX } from "./search-index";
@@ -292,6 +293,13 @@
       clearInterval(t);
     };
   });
+  /** Where the companion program is, once this page has been opened. Undefined while asking, null when this build has none. */
+  let companion = $state<string | null | undefined>(undefined);
+  $effect(() => {
+    if (page !== "MCP and Tools" || companion !== undefined) return;
+    void assistantCompanion().then((p) => (companion = p), () => (companion = null));
+  });
+  const lines = $derived(companion ? setupLines(companion) : []);
   const bridgeText = $derived(
     !bridge || !bridge.running
       ? "Nothing is connected: the pipe is closed."
@@ -781,6 +789,19 @@
           <label><input type="checkbox" bind:checked={d.app.assistantChange} /> Let an assistant make changes <span class="why">Each change is one step in History labelled Assistant, so Undo takes it back. Changes are refused while recording.</span></label>
           <p class="note">Both are off until you turn them on. Turning both off closes the pipe.</p>
           <p class="note">{bridgeText} Changes made here apply when you press OK.</p>
+          {#if companion === null}
+            <p class="note">The companion program is not part of this build, so there is nothing to connect yet.</p>
+          {:else if companion}
+            <p class="note">The companion program is at <code>{companion}</code>. Point your assistant at it with the lines below. These lines have not been tried with each program yet, so tell the project if one does not work.</p>
+            {#each lines as l (l.client)}
+              <details>
+                <summary>{l.client}</summary>
+                <p class="note">{l.where}</p>
+                <pre>{l.text}</pre>
+                <button type="button" onclick={() => void navigator.clipboard?.writeText(l.text)}>Copy</button>
+              </details>
+            {/each}
+          {/if}
         {/if}
       </section>
     </div>
@@ -991,6 +1012,17 @@
   td.num {
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  pre {
+    margin: 4px 0;
+    padding: 6px 8px;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    font-size: 11px;
+  }
+  details {
+    margin: 4px 0;
   }
   code {
     font-family: var(--font-mono);

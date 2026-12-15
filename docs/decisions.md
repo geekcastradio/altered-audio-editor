@@ -3483,3 +3483,7 @@ One new dependency: `interprocess` 2.4 (0BSD or Apache-2.0) and its small helper
 ## 2026-12-15: The companion ships with the Windows installer and portable zip
 
 The release workflow builds `altered-audio-mcp` with `continue-on-error`, adds it to the installer resources and copies it into the portable zip, the same way as the separator. A failed build ships a release without it. The release draft does not yet warn when it is missing; the Settings page will say so once the setup lines (step 4) show where the program is. Untried until a release is dispatched. Linux and macOS builds do not include it yet.
+
+## 2026-12-15: Setup lines for assistants in Settings
+
+Settings > MCP and Tools shows where the companion program is (next to the editor's own file) and, for Claude Desktop, Claude Code, Gemini CLI and local programs such as LM Studio, the exact lines to paste, each with a Copy button. When the build has no companion (a development build, or a failed release step) the page says so instead of showing lines. The lines come from `src/app/assistant/setup-lines.ts` and none has been tried against the real program yet; the page says that.
