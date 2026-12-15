@@ -16,7 +16,7 @@ Before 1.0: the network library, all remaining audio plug-in work, the podcast t
 
 ## Pre-1.0: bugs
 
-- Issue 493 (video, Dean): the seek fix is merged (0.75.6 plus later). Still to ask Dean for the Video panel details line after the next build. Open until he says it plays.
+- Issue 493 (video, Dean): the seek fix is merged (0.75.6 plus later). 0.75.7 is out; still to ask Dean for the Video panel details line. Open until he says it plays.
 - Issue 311 (.ses import): waiting on a session file. The zip is attached on GitHub but this workspace cannot download it. It needs to be attached some other way, or tried on the project lead's PC.
 - Any new report from the issue list is looked at before the features below.
 
@@ -100,7 +100,7 @@ In progress. Plan in `docs/plan-network-library.md`. A shared folder on a drive 
 
 ### The assistant connection (MCP)
 
-Built, not tried with a real assistant: the local pipe, token file and two off-by-default switches, the companion program (`altered-audio-mcp`, MCP over stdio), nine read tools, the Settings page with paste-in setup lines, and release packaging (untried until a release is dispatched). Open: change tools, one group at a time, each one labelled undo step.
+Built, not tried with a real assistant: the local pipe, token file and two off-by-default switches, the companion program (`altered-audio-mcp`, MCP over stdio), nine read tools, the Settings page with paste-in setup lines, and release packaging (built and bundled in the 0.75.7 Windows installer and portable zip; still not tried with a real assistant). Open: change tools, one group at a time, each one labelled undo step.
 
 ### Language
 
