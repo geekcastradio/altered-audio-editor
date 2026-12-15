@@ -130,6 +130,7 @@
       <button type="button" class="dlg-x" aria-label="Close" title="Close" onclick={close}>×</button>
     </header>
 
+    <div class="body">
     <section>
       <h2>Folders searched</h2>
       <ul class="folders">
@@ -216,6 +217,7 @@
       listed anyway, and hover it to see where it stopped. Each runs in a process of its own (or its maker's, when set to run together), so one that crashes is
       bypassed and the editor carries on. VST2 plug-ins are not supported.
     </p>
+    </div>
     <footer>
       <button type="button" onclick={close} title={scanning ? "Stops the scan and closes. What was read so far is kept." : undefined}>Close</button>
     </footer>
@@ -231,16 +233,26 @@
     place-items: center;
     background: rgba(0, 0, 0, 0.5);
   }
+  /* The same frame as Settings: title bar, a scrolling body between two lines, then the buttons. */
   .dialog {
     display: grid;
-    gap: 12px;
-    width: min(760px, 94vw);
-    max-height: 88vh;
-    padding: 14px;
-    overflow: auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(820px, 96vw);
+    height: min(600px, 92vh);
     border: 1px solid var(--border-strong);
     background: var(--surface-2);
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+    font-size: 12px;
+  }
+  .body {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px 16px 14px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
   }
   h1 {
     margin: 0;
@@ -325,7 +337,7 @@
   }
   .table {
     display: grid;
-    max-height: 260px;
+    max-height: 320px;
     overflow: auto;
     border: 1px solid var(--border);
   }
@@ -388,6 +400,11 @@
   }
   footer {
     display: flex;
+    gap: 8px;
     justify-content: flex-end;
+    padding: 10px 14px;
+  }
+  footer button {
+    min-width: 72px;
   }
 </style>

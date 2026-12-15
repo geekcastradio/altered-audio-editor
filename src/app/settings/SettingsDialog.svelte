@@ -910,8 +910,8 @@
   .dialog {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
-    width: min(780px, 96vw);
-    height: min(560px, 92vh);
+    width: min(860px, 96vw);
+    height: min(680px, 94vh);
     border: 1px solid var(--border-strong);
     background: var(--surface-2);
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
