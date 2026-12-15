@@ -10,7 +10,7 @@
   - Right-click in a show library: Update from Network Library. It lists copies that have a newer version, and replaces only the ones you tick. One Undo puts them back.
   - Export Network Library writes every version of every item to one `.aaelib` file with a checked manifest. Restore from it in Settings.
 - Assistant connection (MCP), beta. A small companion program, `altered-audio-mcp`, lets an assistant such as Claude, Gemini or a local model read the open session over a pipe on this computer. Nine read tools: status, session, tracks, clips, markers, selection and playhead, loudness, history and the list of actions. Settings > MCP and Tools has the two off-by-default switches and paste-in setup lines for Claude Desktop, Claude Code, Gemini CLI and LM Studio. Assistants cannot change anything yet.
-- Settings has a Loudness Check page entry for the quick scan before export.
+- A setting for the loudness check before export, with a quick scan.
 - The built-in video decoder says why it cannot play 4:4:4 or 10-bit H.264, instead of showing a blank picture.
 
 ## Changed
