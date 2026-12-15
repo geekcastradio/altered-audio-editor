@@ -82,6 +82,8 @@ export interface AppSettings {
   /** The custom loudness target: integrated LUFS and true peak ceiling. */
   customLufs: number;
   customPeak: number;
+  /** The loudness card in the export dialogs: scan when asked, or on its own (whole mix or a quick sample), or leave the card out. It never blocks an export. */
+  exportScan: "ask" | "always" | "quick" | "never";
   /** Audio driver: the system's own, or ASIO (Windows release builds). */
   driver: "system" | "asio";
   /** Experimental: frames per audio buffer asked of the driver. 0 leaves it to the driver. */
@@ -270,6 +272,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   meterRangeDb: 60,
   customLufs: -18,
   customPeak: -1,
+  exportScan: "ask",
   autosave: true,
   autosaveMinutes: 2,
   openChainOnAdd: true,
@@ -388,6 +391,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
         ? o.meterSpeed
         : "fast",
     meterRangeDb: METER_RANGES.includes(o.meterRangeDb as number) ? (o.meterRangeDb as number) : d.meterRangeDb,
+    exportScan: o.exportScan === "always" || o.exportScan === "quick" || o.exportScan === "never" ? o.exportScan : "ask",
     customLufs: Math.round(num(o.customLufs, -40, -5, d.customLufs) * 10) / 10,
     customPeak: Math.round(num(o.customPeak, -10, 0, d.customPeak) * 10) / 10,
     waveInput:

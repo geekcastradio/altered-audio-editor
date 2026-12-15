@@ -3439,3 +3439,11 @@ The guide already said the built-in decoder reads H.264 in MOV. A 3 second MOV (
 ## 2026-12-15: Settings back to Edit only
 
 The project lead showed another editor's Edit menu where Preferences is one submenu with a page list, and suggested the separate Settings menu next to Help could go. Removed it. Edit > Settings stays as the one place: Settings... first, then one entry per page. This frees the menu bar and keeps the menu count the same as before 0.75.6. Cost: one more click than the short-lived menu. The page list is still checked by a test against the dialog's own list. A Favorite that pointed at an old Settings menu id will no longer resolve; the menu shipped for one release only.
+
+## 2026-12-15: Loudness check setting, and a quick scan
+
+The project lead asked that the loudness card stay optional but be there, with a setting to check always, never or quickly. Settings > Loudness has Loudness check in the export windows: only when asked (the default), quick scan on its own, full scan on its own, or never show it. Nothing blocks an export. A scan that finds a problem says so in plain words and the export still goes ahead.
+
+The quick scan reads eight 30-second slices spread across the mix and feeds one meter, so a long episode takes seconds. It is an estimate: a peak between the slices is not seen, and the card says so. A mix under six minutes is read whole. Pros: fast on a long show. Cons: the number can be a little off, so a mix that is close to the line should get a full scan.
+
+The card now shows room tone and length, and it also shows when the file is left as mixed. As mixed it grades only the peaks, because there is no goal: over -1 dBTP is close, over full scale is fail. The same rule is in the Rust port and the shared fixture.

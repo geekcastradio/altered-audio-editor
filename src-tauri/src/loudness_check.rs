@@ -344,6 +344,9 @@ pub struct Prediction {
     pub summary: String,
 }
 
+/// The true peak ceiling podcast delivery asks for, dBTP.
+const PEAK_CEILING: f64 = -1.0;
+
 /// What an export will come out as, from a scan of the mix. `mono` is true when
 /// the file is written as mono.
 pub fn predict_export(r: Report, t: Option<&Target>, mono: bool) -> Prediction {
@@ -364,15 +367,30 @@ pub fn predict_export(r: Report, t: Option<&Target>, mono: bool) -> Prediction {
         };
     }
     let Some(t) = t else {
+        // As mixed there is no loudness goal, but peaks over the usual
+        // ceiling can still clip in a player.
+        let (grade, note) = if r.true_peak > 0.0 {
+            (
+                Grade::Fail,
+                " The peaks go over full scale and will clip.".to_string(),
+            )
+        } else if r.true_peak > PEAK_CEILING {
+            (
+                Grade::Close,
+                format!(" The peaks are over the usual {PEAK_CEILING} dBTP ceiling."),
+            )
+        } else {
+            (Grade::Pass, String::new())
+        };
         return Prediction {
             gain: 0.0,
             loudness: measured,
             true_peak: r.true_peak,
             limited_by_peak: false,
             offset: None,
-            grade: Grade::Pass,
+            grade,
             summary: format!(
-                "Exports as mixed: {} LUFS, peaks {} dBTP.",
+                "Exports as mixed: {} LUFS, peaks {} dBTP.{note}",
                 fixed1(measured),
                 fixed1(r.true_peak)
             ),
