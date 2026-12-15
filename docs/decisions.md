@@ -3427,3 +3427,7 @@ The tester's details line showed 22 to 26 seeks during playback, which should be
 ## 2026-12-15: MCP control goes ahead, for any agent
 
 The project lead said yes to MCP control and to letting people connect the AI agent of their choice. Plan in `docs/plan-mcp.md`: one small companion program speaking the open protocol over standard input and output, which any client can start; a local pipe or socket to the running editor with a per-user token, never a network port; interface-side handlers so every change is an ordinary undoable action labelled as the assistant's; two separate off-by-default switches (read, change). This moves the item from Later to P5 work after 0.75.6. Nothing is built yet.
+
+## 2026-12-15: MCP clients are Claude, Gemini and local models, over stdio only
+
+The project lead chose Claude, Gemini and local models as the supported clients. They all start a local program over standard input and output, so no HTTP mode is built. ChatGPT is left out because it only connects to remote servers, which would mean a tunnel and sending editor data over the internet. Recorded in `docs/plan-mcp.md`.

@@ -4,7 +4,9 @@ Project lead decision: build it, and let people connect the AI agent of their ch
 
 ## What "their choice of agent" means
 
-The Model Context Protocol is an open standard. Any client that can start a local program and talk to it over standard input and output can use the editor: Claude Desktop and Claude Code, Cursor, Codex, VS Code, Gemini CLI, and local-model apps such as LM Studio. We ship one small program, `altered-audio-mcp`, and the Help guide gives a copy-paste setup line for each common client. We do not build in any one vendor. The editor itself never talks to an agent, never holds a key and never makes a network call.
+The Model Context Protocol is an open standard. Any client that can start a local program and talk to it over standard input and output can use the editor: Claude Desktop and Claude Code, Cursor, Codex, VS Code, Gemini CLI, and local-model apps such as LM Studio. We ship one small program, `altered-audio-mcp`, and the Help guide gives a copy-paste setup line for each common client. We do not build in any one vendor.
+
+Supported clients (decided 2026-12-15): Claude (Desktop and Claude Code), Gemini (Gemini CLI) and local models (LM Studio and similar apps that start stdio servers). All three start a local program over stdio, so one transport covers them. ChatGPT is not a target: its custom connectors take remote HTTPS servers only, so it would need a tunnel that sends editor data over the internet. There is no HTTP mode and no tunnel support. Each client is marked tried or untried in the guide, and none is tried yet. The editor itself never talks to an agent, never holds a key and never makes a network call.
 
 ## Parts
 
