@@ -3514,3 +3514,7 @@ CLAUDE.md's "Current phase" paragraph still told the 0.1.6 story. It now points 
 ## 2026-12-15: Network Library settings page
 
 Edit > Settings > Network Library connects the shared folder (Connect, Create a new one, Disconnect), shows what it holds and anything in it that could not be used, and has two switches: open it read-only on this computer (on by default; a guard against slips, since only the folder's own permissions stop another program) and tell me on session open when items have newer versions (off by default, never replaces anything without asking). The page says plainly that browsing and copying items comes next. The two switches are mirrored in the settings store, the Rust cleaner and both fixtures. The Settings page for the assistant connection no longer says the companion is missing.
+
+## 2026-12-15: Network Library in the Libraries panel (step 1, read only)
+
+The Libraries panel list has "Open Network Library". It reads the folder set in Settings > Network Library and shows it as a library, read only. It is never added to the known list and never reopened at start, since the Settings page holds the folder. Adding, removing or editing items there is refused with a plain message until the add and update steps are built.

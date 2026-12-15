@@ -2069,7 +2069,7 @@ export interface NativeWaveScene {
 export const nativeWaveScene = (scene: NativeWaveScene): Promise<void> => invoke<void>("native_wave_scene", { scene });
 
 export interface NetworkLibraryScan {
-  library: { id: string; name: string; items: { id: string; name: string }[]; collections: { id: string; name: string }[] };
+  library: Library;
   problems: { path: string; message: string }[];
 }
 

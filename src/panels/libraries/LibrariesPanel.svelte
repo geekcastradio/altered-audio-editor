@@ -24,6 +24,7 @@
     libraryCleanUp,
     libraryImageData,
     libraryOpen,
+    networkLibraryScan,
     libraryPickFolder,
     libraryPickPictures,
     pathsExist,
@@ -43,6 +44,7 @@
   import { clickSelection, stepSelection } from "../files/selection";
   import { formatChannels } from "../files/format";
   import { prefs } from "../../stores/prefs";
+  import { settings } from "../../stores/settings";
   import { arrange, DEFAULT_VIEW, flatIds, foldedIds, sanitizeView, toggleSection, type ViewState } from "./arrange";
 
   interface Props {
@@ -264,6 +266,22 @@
 
   function ask(title: string, label: string, value: string, confirm: string, done: (v: string) => void) {
     prompt = { title, label, value, confirm, done };
+  }
+
+  /** Reads the connected Network Library folder and shows it, read only. */
+  async function openNetworkLibrary() {
+    const dir = settings.current.networkLibraryPath;
+    if (!dir) {
+      onNotice("No Network Library folder is connected yet. Connect one in Settings > Network Library.");
+      return;
+    }
+    try {
+      const scan = await networkLibraryScan(dir);
+      store.openNetwork(dir, scan.library);
+      if (scan.problems.length > 0) onNotice(`Opened the Network Library. ${scan.problems.length} ${scan.problems.length === 1 ? "file was" : "files were"} skipped: ${scan.problems[0]!.message}`);
+    } catch (e) {
+      fail(e);
+    }
   }
 
   function newLibrary() {
@@ -507,6 +525,7 @@
       { kind: "sep" },
       { kind: "item", label: "New Show Library...", run: newLibrary },
       { kind: "item", label: "Open Library...", run: () => void openLibrary() },
+      { kind: "item", label: "Open Network Library", run: () => void openNetworkLibrary() },
       { kind: "item", label: "Find Libraries in Folder...", run: () => void findLibraries() },
       { kind: "sep" },
       { kind: "item", label: "Export Library List...", run: () => void exportList() },
