@@ -25,4 +25,4 @@ objc2-core-video = { version = "0.3", optional = true }
 [dependencies]
 # ArtCraft's clean-room pure-Rust codecs (MIT OR Apache-2.0), pinned to one commit.
 craft-video = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", default-features = false, features = ["h264-decode"], optional = true }
-symphonia = { version = "0.6.1", default-features = false, features = ["isomp4"], optional = true }
+symphonia = { version = "0.6.1", default-features = false, features = ["isomp4", "mkv"], optional = true }

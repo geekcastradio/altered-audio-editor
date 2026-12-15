@@ -381,6 +381,20 @@ If the picture stutters or lags, look at the details line under the file name in
 
 **Mixdown Into Video** (File > Export > Mixdown Into Video) mixes your session from the video's first picture on and writes a copy of the video with that mix as its sound. The picture is copied without re-encoding, so it is fast and loses nothing. It works for H.264 files in MP4, M4V and MOV, on Windows.
 
+## Supported formats
+
+**Audio you can open:** WAV (also W64, RF64, BWF), AIFF, MP3, FLAC, Ogg Vorbis, Opus, AAC and M4A (HE-AAC plays at its core rate, so sound above about 12 kHz is missing), and the sound of MP4, M4V, MOV, MKV, MKA and WebM files. AVI, WMV and ASF sound opens on Windows through the system decoder.
+
+**Video you can open:** MP4, M4V, MOV, MKV, WMV, AVI and ASF.
+
+- The **built-in decoder** (Edit > Settings > Video) reads H.264 in MP4, MOV and MKV, 8-bit 4:2:0 only. It needs nothing from the system.
+- The **system player** shows whatever Windows can. H.265 (HEVC), VP9 and AV1 need Microsoft's codec extensions from the Microsoft Store, and without them the picture stays blank while the sound still plays. The built-in decoder does not read them yet.
+- A video with an unsupported picture still opens for its sound, so you can edit audio from any of them.
+
+**Export:** WAV, FLAC, MP3, AAC (on Windows) and chapters in MP3, AAC, M4A, FLAC and WAV. For video editors: EDL, OpenTimelineIO, Final Cut Pro 7 XML (Premiere Pro, Resolve) and Final Cut Pro (.fcpxml).
+
+**Sessions you can import:** `.sesx`, `.rpp`, `.aup3`, `.aup4`, `.otio`, `.xml` (Final Cut Pro 7 XML) and `.fcpxml`.
+
 ## Exporting
 
 File > Export has these choices:

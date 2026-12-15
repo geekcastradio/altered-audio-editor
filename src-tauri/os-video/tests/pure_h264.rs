@@ -130,3 +130,20 @@ fn a_test_pattern_has_color() {
         f.rgba.chunks(4).map(|p| [p[0], p[1], p[2]]).collect();
     assert!(distinct.len() > 8, "{}", distinct.len());
 }
+
+/// A Matroska file whose first picture is at half a second. Asking for a time before it, or for a
+/// time past the end, used to fail with "seek timestamp is out-of-range".
+#[test]
+fn a_file_that_starts_late_can_be_asked_for_any_time() {
+    set_prefer_built_in(true);
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/h264-offset.mkv");
+    let r = VideoReader::open(&p).unwrap();
+    let first = r.frame_at(0.0, 160).unwrap();
+    assert!((0.5..0.7).contains(&first.time), "{}", first.time);
+    let early = r.frame_at(0.2, 160).unwrap();
+    assert!((early.time - first.time).abs() < 1e-6);
+    let mid = r.frame_at(1.5, 160).unwrap();
+    assert!((mid.time - 1.5).abs() < 0.05, "{}", mid.time);
+    let past = r.frame_at(100.0, 160).unwrap();
+    assert!(past.time > 2.3, "{}", past.time);
+}
