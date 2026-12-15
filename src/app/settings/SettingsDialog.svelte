@@ -16,7 +16,7 @@
   import { themeFromText, themeToText } from "./theme-file";
   import { themeOpen, themeSave } from "../core";
   import { tick } from "svelte";
-  import { assistantCompanion, assistantStatus, networkLibraryCreate, networkLibraryScan, type AssistantStatus, type NetworkLibraryScan } from "../core";
+  import { assistantCompanion, assistantStatus, networkLibraryCreate, networkLibraryImport, networkLibraryPickExport, networkLibraryScan, type AssistantStatus, type NetworkLibraryScan } from "../core";
   import { setupLines } from "../assistant/setup-lines";
   import BackupPage from "./BackupPage.svelte";
   import MusicRemoverPage from "./MusicRemoverPage.svelte";
@@ -309,6 +309,24 @@
       d.app.networkLibraryPath = dir;
     } catch (e) {
       net = { scan: null, error: typeof e === "string" ? e : e instanceof Error ? e.message : "The folder could not be used.", busy: false };
+    }
+  }
+
+  let netRestoreNote = $state<string | null>(null);
+  /** Restores an export file into a folder the person picks, then connects that folder. Nothing existing is overwritten. */
+  async function netRestore() {
+    netRestoreNote = null;
+    try {
+      const file = await networkLibraryPickExport();
+      if (!file) return;
+      const dir = await libraryPickFolder("Choose an empty folder to restore the Network Library into");
+      if (!dir) return;
+      netRestoreNote = "Restoring...";
+      const r = await networkLibraryImport(file, dir);
+      d.app.networkLibraryPath = dir;
+      netRestoreNote = `Restored ${r.written} ${r.written === 1 ? "file" : "files"}${r.kept > 0 ? `, ${r.kept} already there were kept` : ""}. The folder is connected.`;
+    } catch (e) {
+      netRestoreNote = typeof e === "string" ? e : e instanceof Error ? e.message : "The export could not be restored.";
     }
   }
 
@@ -831,6 +849,10 @@
             <label>New library name <input type="text" bind:value={netName} maxlength="80" /></label>
             <button type="button" onclick={() => void netCreate()}>Create a new one in a folder...</button>
           </div>
+          <div class="row">
+            <button type="button" onclick={() => void netRestore()}>Restore from an export (.aaelib)...</button>
+          </div>
+          {#if netRestoreNote}<p class="note">{netRestoreNote}</p>{/if}
           {#if d.app.networkLibraryPath}
             <p class="note"><code>{d.app.networkLibraryPath}</code></p>
             {#if net.busy}<p class="note">Reading the folder...</p>

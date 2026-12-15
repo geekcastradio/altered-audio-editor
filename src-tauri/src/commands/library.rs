@@ -194,3 +194,48 @@ pub async fn network_library_export(
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// Restores a Network Library export (`.aaelib`) into an empty folder, or merges it into the same
+/// library's folder. Nothing existing is overwritten. Progress arrives as `export-progress` events.
+#[tauri::command]
+pub async fn network_library_import(
+    app: tauri::AppHandle,
+    file: PathBuf,
+    dest: PathBuf,
+) -> Result<network::Imported, String> {
+    use tauri::Emitter;
+    #[derive(Clone, serde::Serialize)]
+    struct Progress {
+        done: u64,
+        total: u64,
+    }
+    spawn_blocking(move || {
+        network::import(&file, &dest, |done, total| {
+            let _ = app.emit("export-progress", Progress { done, total });
+        })
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Asks for a Network Library export file (`.aaelib`). None on cancel.
+#[tauri::command]
+pub async fn network_library_pick_export(app: AppHandle) -> Result<Option<PathBuf>, String> {
+    let parent = app.get_webview_window("main");
+    spawn_blocking(move || {
+        let mut dialog = app
+            .dialog()
+            .file()
+            .set_title("Choose a Network Library export")
+            .add_filter("Network Library export", &["aaelib"]);
+        if let Some(w) = parent.as_ref() {
+            dialog = dialog.set_parent(w);
+        }
+        dialog
+            .blocking_pick_file()
+            .and_then(|f| f.as_path().map(|p| p.to_path_buf()))
+    })
+    .await
+    .map_err(|e| e.to_string())
+}

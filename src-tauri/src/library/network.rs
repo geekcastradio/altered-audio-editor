@@ -576,6 +576,161 @@ pub fn export(
     })
 }
 
+/// What an import did.
+#[derive(Debug, Serialize)]
+pub struct Imported {
+    /// Files written to the folder.
+    pub written: usize,
+    /// Files left alone because the folder already had them.
+    pub kept: usize,
+}
+
+#[derive(Deserialize)]
+struct ImportEntry {
+    path: String,
+    bytes: u64,
+    fingerprint: String,
+}
+
+#[derive(Deserialize)]
+struct ImportManifest {
+    format: String,
+    id: Id,
+    files: Vec<ImportEntry>,
+}
+
+/// A path from inside an export, or None when it is not a plain relative path
+/// under `items/` or `collections/` (or the index file). Stops a crafted file
+/// from writing outside the folder.
+fn safe_entry(name: &str) -> Option<PathBuf> {
+    if name == INDEX_FILE {
+        return Some(PathBuf::from(name));
+    }
+    let parts: Vec<&str> = name.split('/').collect();
+    let ok_root = matches!(parts.first(), Some(&ITEMS_DIR) | Some(&COLLECTIONS_DIR));
+    if !ok_root
+        || parts.len() < 2
+        || parts
+            .iter()
+            .any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains('\\') || p.contains(':'))
+    {
+        return None;
+    }
+    Some(parts.iter().collect())
+}
+
+/// Restores an `.aaelib` export into `dest`. The folder may be empty (a new
+/// copy of the library) or may already hold the same library (a merge). Files
+/// the folder already has are never overwritten. Every file's size and
+/// fingerprint are checked against the manifest as it is written; a mismatch
+/// stops the import and removes the half-written file.
+pub fn import(
+    file: &Path,
+    dest: &Path,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<Imported, NetworkError> {
+    use std::io::{Read, Write};
+    let reader = fs::File::open(file).map_err(io(file))?;
+    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(reader))
+        .map_err(|_| NetworkError::Unreadable("This is not a Network Library export.".into()))?;
+    let manifest: ImportManifest = {
+        let mut m = zip.by_name("export-manifest.json").map_err(|_| {
+            NetworkError::Unreadable(
+                "This file has no export manifest, so it is not a Network Library export.".into(),
+            )
+        })?;
+        let mut text = String::new();
+        m.read_to_string(&mut text)
+            .map_err(|e| NetworkError::Unreadable(e.to_string()))?;
+        serde_json::from_str(&text).map_err(|e| NetworkError::Unreadable(e.to_string()))?
+    };
+    if manifest.format != "altaudio.network-library-export" {
+        return Err(NetworkError::Unreadable(
+            "This file is not a Network Library export.".into(),
+        ));
+    }
+    if dest.join(INDEX_FILE).is_file() {
+        let have: Index = read_json(&dest.join(INDEX_FILE)).map_err(NetworkError::Unreadable)?;
+        if have.id != manifest.id {
+            return Err(NetworkError::Unreadable(
+                "That folder holds a different Network Library. Choose an empty folder, or the folder of the same library.".into(),
+            ));
+        }
+    } else if dest.is_dir()
+        && sorted_entries(dest)
+            .iter()
+            .any(|e| !is_stray(&e.file_name().to_string_lossy()))
+    {
+        return Err(NetworkError::Unreadable(
+            "Choose an empty folder to restore into.".into(),
+        ));
+    }
+    let total: u64 = manifest.files.iter().map(|f| f.bytes).sum();
+    let mut done = 0u64;
+    let mut out = Imported {
+        written: 0,
+        kept: 0,
+    };
+    let mut buf = vec![0u8; 256 * 1024];
+    // Index last, so a folder with an index is always a complete one.
+    let mut order: Vec<&ImportEntry> = manifest
+        .files
+        .iter()
+        .filter(|f| f.path != INDEX_FILE)
+        .collect();
+    order.extend(manifest.files.iter().filter(|f| f.path == INDEX_FILE));
+    for entry in order {
+        let rel = safe_entry(&entry.path).ok_or_else(|| {
+            NetworkError::Unreadable(format!(
+                "The export holds an unsafe path ({}), so nothing was restored.",
+                entry.path
+            ))
+        })?;
+        let target = dest.join(&rel);
+        if target.exists() {
+            out.kept += 1;
+            done += entry.bytes;
+            progress(done, total);
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(io(parent))?;
+        }
+        let tmp = target.with_extension("part");
+        let mut src = zip.by_name(&entry.path).map_err(|_| {
+            NetworkError::Unreadable(format!("{} is missing from the export.", entry.path))
+        })?;
+        let mut w = fs::File::create(&tmp).map_err(io(&tmp))?;
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut bytes = 0u64;
+        loop {
+            let n = src.read(&mut buf).map_err(io(&tmp))?;
+            if n == 0 {
+                break;
+            }
+            for b in &buf[..n] {
+                h ^= u64::from(*b);
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+            w.write_all(&buf[..n]).map_err(io(&tmp))?;
+            bytes += n as u64;
+            done += n as u64;
+            progress(done, total);
+        }
+        drop(w);
+        if bytes != entry.bytes || format!("{h:016x}") != entry.fingerprint {
+            let _ = fs::remove_file(&tmp);
+            return Err(NetworkError::Unreadable(format!(
+                "{} did not match the export's checksum, so the import stopped. Nothing was overwritten.",
+                entry.path
+            )));
+        }
+        fs::rename(&tmp, &target).map_err(io(&target))?;
+        out.written += 1;
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -818,5 +973,53 @@ mod tests {
         assert!(!names.iter().any(|n| n.contains("conflicted")));
         assert!(!out.path().join("Shared Network Library.zip.part").exists());
         assert_eq!(scan(dir.path()).unwrap().library.items.len(), 2);
+    }
+
+    #[test]
+    fn an_export_restores_into_an_empty_folder_and_a_merge_overwrites_nothing() {
+        let src = tempfile::tempdir().unwrap();
+        create(src.path(), "Shared").unwrap();
+        add_item(src.path(), "Bumper", 1);
+        let zip_dir = tempfile::tempdir().unwrap();
+        let file = zip_dir.path().join("Shared.aaelib");
+        export(src.path(), &file, |_, _| {}).unwrap();
+
+        let dest = tempfile::tempdir().unwrap();
+        let r = import(&file, dest.path(), |_, _| {}).unwrap();
+        assert_eq!((r.written, r.kept), (3, 0));
+        let a = scan(src.path()).unwrap().library;
+        let b = scan(dest.path()).unwrap().library;
+        assert_eq!(a.id, b.id);
+        assert_eq!(b.items.len(), 1);
+        assert!(super::super::store::item_path(dest.path(), &b.items[0]).is_file());
+
+        // Merge into the same library: everything is already there.
+        let again = import(&file, dest.path(), |_, _| {}).unwrap();
+        assert_eq!((again.written, again.kept), (0, 3));
+
+        // A different library, or a folder with other things in it, is refused.
+        let other = tempfile::tempdir().unwrap();
+        create(other.path(), "Other").unwrap();
+        assert!(import(&file, other.path(), |_, _| {}).is_err());
+        let busy = tempfile::tempdir().unwrap();
+        fs::write(busy.path().join("notes.txt"), b"x").unwrap();
+        assert!(import(&file, busy.path(), |_, _| {}).is_err());
+    }
+
+    #[test]
+    fn unsafe_paths_in_an_export_are_refused() {
+        assert!(safe_entry("items/abc/v1.wav").is_some());
+        assert!(safe_entry("network-library.json").is_some());
+        for bad in [
+            "../x",
+            "items/../../x",
+            "/etc/passwd",
+            "items//x",
+            "other/x.wav",
+            "items/a\\b",
+            "C:/x",
+        ] {
+            assert!(safe_entry(bad).is_none(), "{bad}");
+        }
     }
 }
