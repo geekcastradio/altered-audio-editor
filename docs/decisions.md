@@ -3498,3 +3498,8 @@ Correction (project lead, same day): the editor never bundles anyone's tracks, r
 ## 2026-12-15: Video panel keeps one picture size for both decoders (issue 493)
 
 Dean found the picture shrinks by about 24 px in height when he switches from the system player to the Frame Decoder. The cause I found by reading the panel: the "Try hardware decoding" row appears only for the Frame Decoder, and the picture takes whatever height is left, so that row took 24 px from it. The row now always keeps its place and is hidden and disabled with the system player. Cost: system player users get a picture 24 px shorter than before. Not run here; Dean is asked to confirm.
+## 2026-12-15: Network library answers, and the folder reader
+
+Answers to the three open questions in `docs/plan-network-library.md`: the team can write with no lock (additions only, versions never overwritten), old versions are kept, and the UI name is Network Library. Reason for no lock: a lock file on a synced folder is unreliable, and additive writes cannot collide. Known limit: a shared folder cannot stop a deletion.
+
+`library/network.rs` reads such a folder into an ordinary `Library` (scope Network) with item paths relative to the folder, so the existing panels and `item_path` work unchanged. A bad item, a missing audio file or a sync program's leftover is reported and left out, and never hides the rest. No commands, panel or Settings row yet. The JSON Schemas for the three file types (`network-library.json`, `item.json`, collection files) are not published yet; that comes with the commands step.
