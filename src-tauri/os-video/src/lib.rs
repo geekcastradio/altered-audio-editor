@@ -644,7 +644,9 @@ impl VideoReader {
                 };
                 let frame_len = budget / 1000.0;
                 // When the last picture given sits in the video, so a request just after it can read on.
-                let mut last_time: Option<f64> = None;
+                let mut dec_time: Option<f64> = None;
+                // The last picture handed out, so a request for the same picture again costs nothing.
+                let mut shown: Option<(u32, Frame)> = None;
                 // Pictures after the last one given, decoded and scaled while nobody was waiting, so a
                 // request for the next frame of playback only has to be taken from the line and sent.
                 let mut line: VecDeque<Ready> = VecDeque::new();
@@ -665,7 +667,7 @@ impl VideoReader {
                                 match dec.next_frame() {
                                     Ok(Some(f)) => {
                                         // The decoder now sits on this picture.
-                                        last_time = Some(f.time);
+                                        dec_time = Some(f.time);
                                         let pic =
                                             scale(&rotate(f, dec.quarter_turns()), last_width);
                                         line.push_back(Ready {
@@ -676,7 +678,7 @@ impl VideoReader {
                                     Ok(None) => read_ahead = false,
                                     Err(_) => {
                                         read_ahead = false;
-                                        last_time = None;
+                                        dec_time = None;
                                     }
                                 }
                                 continue;
@@ -698,17 +700,27 @@ impl VideoReader {
                                 line.clear();
                             }
                             last_width = max_width;
+                            let again = shown.as_ref().and_then(|(w, f)| {
+                                (*w == max_width && (seconds - f.time).abs() <= frame_len / 2.0)
+                                    .then(|| f.clone())
+                            });
+                            if let Some(f) = again {
+                                let _ = reply.send(Ok(f));
+                                continue;
+                            }
+                            let mut hit = true;
                             let mut r = match take_ready(&mut line, seconds, max_width, frame_len) {
                                 Some(p) => Ok(p),
                                 None => {
+                                    hit = false;
                                     line.clear();
                                     let ahead = pace.ahead(frame_len);
                                     let forward =
-                                        reads_forward(last_time, seconds, frame_len, ahead);
-                                    let t0 = last_time;
+                                        reads_forward(dec_time, seconds, frame_len, ahead);
+                                    let t0 = dec_time;
                                     let mut cost = Cost::default();
                                     let got = picture_at(
-                                        &mut dec, last_time, seconds, frame_len, ahead, max_width,
+                                        &mut dec, dec_time, seconds, frame_len, ahead, max_width,
                                         &mut cost,
                                     );
                                     if got.is_ok() {
@@ -746,7 +758,10 @@ impl VideoReader {
                                     );
                                 }
                             }
-                            last_time = r.as_ref().ok().map(|f| f.time);
+                            if !hit {
+                                dec_time = r.as_ref().ok().map(|f| f.time);
+                            }
+                            shown = r.as_ref().ok().map(|f| (max_width, f.clone()));
                             let counted = r.is_ok();
                             read_ahead = counted;
                             let _ = reply.send(r);
@@ -757,9 +772,13 @@ impl VideoReader {
                                 line.clear();
                             }
                             last_width = max_width;
+                            let mut from_line = true;
                             let mut r = match line.pop_front() {
                                 Some(ready) => Ok(Some(ready.pic)),
-                                None => picture_next(&mut dec, max_width),
+                                None => {
+                                    from_line = false;
+                                    picture_next(&mut dec, max_width)
+                                }
                             };
                             if r.is_err() && hw {
                                 if let Ok((d, _)) = Decoder::open(&owned, false) {
@@ -769,8 +788,14 @@ impl VideoReader {
                                     r = picture_next(&mut dec, max_width);
                                 }
                             }
-                            last_time = match &r {
-                                Ok(Some(f)) => Some(f.time),
+                            if !from_line {
+                                dec_time = match &r {
+                                    Ok(Some(f)) => Some(f.time),
+                                    _ => None,
+                                };
+                            }
+                            shown = match &r {
+                                Ok(Some(f)) => Some((max_width, f.clone())),
                                 _ => None,
                             };
                             let counted = matches!(r, Ok(Some(_)));
