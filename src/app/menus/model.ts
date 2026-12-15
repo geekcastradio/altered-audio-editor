@@ -106,6 +106,7 @@ export const SETTINGS_PAGES: readonly string[] = [
   "Cache and Files",
   "Backup and Restore",
   "Privacy",
+  "MCP and Tools",
 ];
 
 /** `Audio Devices` becomes `audio-devices`, for menu item ids. */

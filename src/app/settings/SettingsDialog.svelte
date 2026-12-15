@@ -16,6 +16,7 @@
   import { themeFromText, themeToText } from "./theme-file";
   import { themeOpen, themeSave } from "../core";
   import { tick } from "svelte";
+  import { assistantStatus, type AssistantStatus } from "../core";
   import BackupPage from "./BackupPage.svelte";
   import MusicRemoverPage from "./MusicRemoverPage.svelte";
   import { SETTINGS_INDEX } from "./search-index";
@@ -268,10 +269,36 @@
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
     else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd });
-    else if (page === "Loudness") Object.assign(d.app, { exportScan: def.exportScan, customLufs: def.customLufs, customPeak: def.customPeak });
+    else if (page === "MCP and Tools") Object.assign(d.app, { assistantRead: def.assistantRead, assistantChange: def.assistantChange });
     else if (page === "Video") Object.assign(d.app, { videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution, videoPlayer: def.videoPlayer });
   }
-  const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording", "Video"].includes(page));
+  const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording", "Video", "MCP and Tools"].includes(page));
+
+  /** What the assistant bridge is doing, read every two seconds while its page is open. */
+  let bridge = $state<AssistantStatus | null>(null);
+  $effect(() => {
+    if (page !== "MCP and Tools") return;
+    let on = true;
+    const poll = () =>
+      assistantStatus()
+        .then((st) => {
+          if (on) bridge = st;
+        })
+        .catch(() => {});
+    poll();
+    const t = setInterval(poll, 2000);
+    return () => {
+      on = false;
+      clearInterval(t);
+    };
+  });
+  const bridgeText = $derived(
+    !bridge || !bridge.running
+      ? "Nothing is connected: the pipe is closed."
+      : bridge.connections === 0
+        ? "The pipe is open. No program is connected."
+        : `${bridge.connections} ${bridge.connections === 1 ? "program is" : "programs are"} connected.`,
+  );
 </script>
 
 <svelte:window
@@ -748,6 +775,12 @@
             <label><input type="checkbox" bind:checked={d.app.updateAutoInstall} /> Install it for me when the program starts <span class="why">Off: you are asked first (the corner notice, then the update dialog). On: a newer version is downloaded, checked against the project's signing key and installed at start-up, then the program restarts. It asks first about unsaved work, and installed copies only; the portable zip and the Linux package still get the notice.</span></label>
           </fieldset>
           <p class="note">Off unless you turn it on, so the program stays fully offline by default. When on, it reads one small file from this project's GitHub releases at the times above and shows a small notice in the corner when a newer version exists. It sends nothing about you or your audio and never installs anything without your click. Help > Check for Updates works either way.</p>
+        {:else if page === "MCP and Tools"}
+          <p class="note">An assistant such as Claude, Gemini or a local model can connect to this editor through a small companion program. The connection is a pipe on this computer, never a network port. The editor does not hold a key and never contacts an assistant itself.</p>
+          <label><input type="checkbox" bind:checked={d.app.assistantRead} /> Let an assistant read this session <span class="why">Names, tracks, clips, markers, the playhead and loudness numbers. An assistant may send what it reads to its own service. That is up to the assistant you connect, and this program cannot stop it.</span></label>
+          <label><input type="checkbox" bind:checked={d.app.assistantChange} /> Let an assistant make changes <span class="why">Each change is one step in History labelled Assistant, so Undo takes it back. Changes are refused while recording.</span></label>
+          <p class="note">Both are off until you turn them on. Turning both off closes the pipe.</p>
+          <p class="note">{bridgeText} Changes made here apply when you press OK.</p>
         {/if}
       </section>
     </div>

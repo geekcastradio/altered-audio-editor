@@ -36,3 +36,7 @@ VST3 plug-ins you load are made by other companies and may behave differently. C
 ## For contributors
 
 Changes that add network access, telemetry, accounts or tracking of any kind will not be accepted. If a future feature truly needs the network (for example, an optional sync with a podcast host you choose), it must be off by default, clearly labeled, and never required to use the app.
+
+## Assistant bridge (off by default)
+
+Settings > MCP and Tools has two switches, both off. When one is on, the editor opens a pipe on this computer (a named pipe on Windows, a Unix socket in the settings folder on Linux and macOS, readable only by you). It is not a network port, and the editor makes no network request for it. A small companion program, started by an assistant such as Claude, Gemini or a local model app, talks to that pipe with a token that is new each time the pipe opens. What an assistant reads from the session may be sent by that assistant to its own service. That is the assistant's own behavior, and this program cannot stop it, so the switches stay off until you turn them on.

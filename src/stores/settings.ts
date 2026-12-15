@@ -84,6 +84,10 @@ export interface AppSettings {
   customPeak: number;
   /** The loudness card in the export dialogs: scan when asked, or on its own (whole mix or a quick sample), or leave the card out. It never blocks an export. */
   exportScan: "ask" | "always" | "quick" | "never";
+  /** Assistant bridge: let a connected assistant read the session. Off until turned on. */
+  assistantRead: boolean;
+  /** Assistant bridge: let a connected assistant make changes (each one undoable). Off until turned on. */
+  assistantChange: boolean;
   /** Audio driver: the system's own, or ASIO (Windows release builds). */
   driver: "system" | "asio";
   /** Experimental: frames per audio buffer asked of the driver. 0 leaves it to the driver. */
@@ -273,6 +277,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customLufs: -18,
   customPeak: -1,
   exportScan: "ask",
+  assistantRead: false,
+  assistantChange: false,
   autosave: true,
   autosaveMinutes: 2,
   openChainOnAdd: true,
@@ -391,6 +397,8 @@ export function sanitizeSettings(raw: unknown): AppSettings {
         ? o.meterSpeed
         : "fast",
     meterRangeDb: METER_RANGES.includes(o.meterRangeDb as number) ? (o.meterRangeDb as number) : d.meterRangeDb,
+    assistantRead: o.assistantRead === true,
+    assistantChange: o.assistantChange === true,
     exportScan: o.exportScan === "always" || o.exportScan === "quick" || o.exportScan === "never" ? o.exportScan : "ask",
     customLufs: Math.round(num(o.customLufs, -40, -5, d.customLufs) * 10) / 10,
     customPeak: Math.round(num(o.customPeak, -10, 0, d.customPeak) * 10) / 10,

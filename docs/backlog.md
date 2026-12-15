@@ -1,5 +1,8 @@
 # Backlog
 
+> Status of every pre-1.0 item, and the post-1.0 list, is in `docs/roadmap-1.0.md` (checked 2026-12-15). Some "not started" notes below are out of date: Duck Music Under Voice, Sync Tracks, Reduce Bleed and Auto Mic Mix are built.
+
+
 Planned work, roughly in the order it will be picked up. Entries say what is built and what is not; the table under "Roadmap audit" is the current status. Controls for unbuilt features show as disabled with the reason.
 
 ## Multitrack: right-click menu on an empty track (built)

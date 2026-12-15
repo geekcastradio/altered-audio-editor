@@ -106,6 +106,7 @@ dependencies = [
  "flacenc",
  "fs4",
  "hound",
+ "interprocess",
  "midir",
  "mp3lame-encoder",
  "mp4",

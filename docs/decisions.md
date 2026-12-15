@@ -3432,6 +3432,9 @@ The project lead said yes to MCP control and to letting people connect the AI ag
 
 The project lead chose Claude, Gemini and local models as the supported clients. They all start a local program over standard input and output, so no HTTP mode is built. ChatGPT is left out because it only connects to remote servers, which would mean a tunnel and sending editor data over the internet. Recorded in `docs/plan-mcp.md`.
 
+## 2026-12-15: the built-in decoder says why it cannot read a picture
+
+H.264 that is not 8-bit 4:2:0 (4:4:4, 4:2:2, 10-bit) used to open and show a blank picture with no message. The decoder settings in the file now say what it is, and opening is refused with the reason, so the system decoder is tried instead. Tests with a 4:4:4 file and a 10-bit file.
 ## 2026-12-15: queue after 0.75.6
 
 The project lead queued MCP read-only, the pre-export loudness card, one-setting auto-ducking, MOV, AVI and the other video codecs, and a dependencies list in About. Filler-word review is held until later because it needs Whisper; its review panel will dock beside Levels. See `docs/backlog.md`.
@@ -3443,6 +3446,11 @@ An AVI reader of our own would only help for H.264 in AVI, which is rare. Most A
 
 The guide already said the built-in decoder reads H.264 in MOV. A 3 second MOV (H.264 and AAC) now has a test that opens it and seeks; it passed with no code change. AVI does not open in the built-in decoder: the reader library has no AVI support, so it needs our own small reader (next step, with test files). H.265 in MOV is the same case as H.265 in MP4: not read yet.
 
+## 2026-12-15: Road to 1.0 list, and the network library plan
+
+The project lead asked for the slated work to be checked against what is built, a pre-1.0 list and a post-1.0 list, bugs first and the Rust conversion second. Wrote `docs/roadmap-1.0.md`. Checking it found the old backlog was behind: Duck Music Under Voice, Sync Tracks, Reduce Bleed, Auto Mic Mix, .mid import and export, tempo changes, controller mapping and the soundboard pads are all built. Items found open: quantize and keyboard note recording, free stretch of MIDI clips, sidechain inputs and live monitoring through plug-ins, plug-in windows on Linux and macOS, ADR cues and a visual pre-roll, writing the mix back into a video file, H.265, VP9 and AV1, the smarter breath detector, the Music Remover window merge and Settings page, localization, the network library, the MCP bridge and the release work. Two items could not be confirmed from the code and are marked Not checked.
+
+The network library plan is `docs/plan-network-library.md`: a shared folder (drive or cloud-synced), one small file per item and versions that are never overwritten so sync conflicts cannot happen, copy-in by default with an origin tag and an Update from Network Library step. It differs from the older note that linked items propagate by themselves; the plan explains why and leaves that as a later choice.
 ## 2026-12-15: Settings back to Edit only
 
 The project lead showed another editor's Edit menu where Preferences is one submenu with a page list, and suggested the separate Settings menu next to Help could go. Removed it. Edit > Settings stays as the one place: Settings... first, then one entry per page. This frees the menu bar and keeps the menu count the same as before 0.75.6. Cost: one more click than the short-lived menu. The page list is still checked by a test against the dialog's own list. A Favorite that pointed at an old Settings menu id will no longer resolve; the menu shipped for one release only.
@@ -3462,3 +3470,8 @@ The card now shows room tone and length, and it also shows when the file is left
 Why a separate console program and not the editor with a flag: the editor's Windows build is a windowed program, and a windowed program has no standard input or output for a client to talk to. Cost: one more file to ship, built in the release workflow with `continue-on-error` like the separator, so a failure there never blocks a release.
 
 This step offers read tools only (`editor_status`, `get_session`, `get_tracks`, `get_clips`, `get_markers`, `get_selection_and_playhead`, `get_loudness`, `get_history`, `list_actions`). Every one is marked read only. Change tools come later, one group at a time, each as one labelled undo step. Not tried with a real assistant yet; the tests use a scripted client and a fake pipe.
+## 2026-12-15: Assistant bridge, step one (MCP)
+
+Built the core half of `docs/plan-mcp.md`: `src-tauri/src/mcp_bridge.rs`, four commands (`assistant_configure`, `assistant_status`, `assistant_ready`, `assistant_answer`) and Settings > MCP and Tools with the two off-by-default switches (`assistantRead`, `assistantChange`, mirrored in `settings_clean.rs` and the shared fixtures). Turning either switch on opens a local pipe and writes `assistant-bridge.json` (endpoint and a new random token) in the settings folder, mode 0600 on Unix. Both off closes the pipe and removes the files. A request without the token is dropped and the connection closed. `ping` answers with both switches off so the companion can say why a tool is refused. Read tools (`get_*`, `list_actions`) need the read switch; every other name, including unknown ones, needs the change switch. Tool calls are forwarded to the interface as an `assistant-request` event and answered through `assistant_answer`; with no handler ready (as in this step) they answer "cannot answer that yet", and a silent interface times out after 8 seconds with a plain "busy" message.
+
+One new dependency: `interprocess` 2.4 (0BSD or Apache-2.0) and its small helpers, credited in `ATTRIBUTION.md`. It is a local pipe, not a network crate, and the privacy guard still bans `std::net`. The pipe is in the core and tested on Linux with a real socket; the Windows named pipe uses the same code and is compiled by CI only. Nothing here is tried with a real assistant. The companion program and the read tools in the interface are the next two steps.
