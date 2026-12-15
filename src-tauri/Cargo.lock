@@ -88,6 +88,7 @@ dependencies = [
 name = "altered-audio-editor"
 version = "0.75.6"
 dependencies = [
+ "altered-audio-mcp",
  "altered-os-aac",
  "altered-os-asio",
  "altered-os-draw",
@@ -135,6 +136,14 @@ dependencies = [
  "uuid",
  "webkit2gtk",
  "zip",
+]
+
+[[package]]
+name = "altered-audio-mcp"
+version = "0.1.0"
+dependencies = [
+ "interprocess",
+ "serde_json",
 ]
 
 [[package]]

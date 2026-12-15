@@ -3463,6 +3463,13 @@ The quick scan reads eight 30-second slices spread across the mix and feeds one 
 
 The card now shows room tone and length, and it also shows when the file is left as mixed. As mixed it grades only the peaks, because there is no goal: over -1 dBTP is close, over full scale is fail. The same rule is in the Rust port and the shared fixture.
 
+## 2026-12-15: The assistant companion is a separate console program
+
+`altered-audio-mcp` (crate `src-tauri/mcp`) is the program an assistant starts. It speaks the Model Context Protocol over standard input and output and passes each tool call to the running editor through the local pipe from the assistant bridge. It reads `assistant-bridge.json` from the editor's settings folder, so it follows a portable install, and it reconnects after the editor restarts because the token changes on every start.
+
+Why a separate console program and not the editor with a flag: the editor's Windows build is a windowed program, and a windowed program has no standard input or output for a client to talk to. Cost: one more file to ship, built in the release workflow with `continue-on-error` like the separator, so a failure there never blocks a release.
+
+This step offers read tools only (`editor_status`, `get_session`, `get_tracks`, `get_clips`, `get_markers`, `get_selection_and_playhead`, `get_loudness`, `get_history`, `list_actions`). Every one is marked read only. Change tools come later, one group at a time, each as one labelled undo step. Not tried with a real assistant yet; the tests use a scripted client and a fake pipe.
 ## 2026-12-15: Assistant bridge, step one (MCP)
 
 Built the core half of `docs/plan-mcp.md`: `src-tauri/src/mcp_bridge.rs`, four commands (`assistant_configure`, `assistant_status`, `assistant_ready`, `assistant_answer`) and Settings > MCP and Tools with the two off-by-default switches (`assistantRead`, `assistantChange`, mirrored in `settings_clean.rs` and the shared fixtures). Turning either switch on opens a local pipe and writes `assistant-bridge.json` (endpoint and a new random token) in the settings folder, mode 0600 on Unix. Both off closes the pipe and removes the files. A request without the token is dropped and the connection closed. `ping` answers with both switches off so the companion can say why a tool is refused. Read tools (`get_*`, `list_actions`) need the read switch; every other name, including unknown ones, needs the change switch. Tool calls are forwarded to the interface as an `assistant-request` event and answered through `assistant_answer`; with no handler ready (as in this step) they answer "cannot answer that yet", and a silent interface times out after 8 seconds with a plain "busy" message.

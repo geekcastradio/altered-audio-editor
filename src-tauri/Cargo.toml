@@ -82,12 +82,14 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 [dev-dependencies]
 pretty_assertions = "1"
 tempfile = "3"
+# The assistant companion, run against the real bridge in tests/assistant_bridge.rs.
+altered-audio-mcp = { path = "mcp" }
 
 # The plug-in host is its own crate (it needs unsafe code, forbidden
 # here). The test plug-in under plughost/testplug stays out: it is built
 # by the plug-in tests only.
 [workspace]
-members = ["plughost"]
+members = ["plughost", "mcp"]
 # The Music Remover separator has its own workspace: its graphics libraries are large, and the
 # editor and its checks never need to build them.
 exclude = ["separator"]
