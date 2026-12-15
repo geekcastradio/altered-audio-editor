@@ -17,6 +17,9 @@
     startupMark,
     splashClose,
     assistantConfigure,
+    assistantReady,
+    assistantAnswer,
+    onAssistantRequest,
     startupTiming,
     loadKeymapOverrides,
     workspaceGet,
@@ -48,7 +51,8 @@
   import { laneWidths } from "../panels/time-info/time-info";
   import DockShell from "./docking/DockShell.svelte";
   import { ActionRegistry } from "./actions";
-  import { MENUS, settingsSlug } from "./menus/model";
+  import { MENUS, commandList, settingsSlug } from "./menus/model";
+  import { answerRead } from "./assistant/read-tools";
   import { PAGES } from "./settings/pages";
   import MenuBar, { type PopupList } from "./menus/MenuBar.svelte";
   import ContextMenu, { type ContextItem } from "./ContextMenu.svelte";
@@ -4237,6 +4241,51 @@
       if (read || change) settings.set({ ...settings.current, assistantRead: false, assistantChange: false });
       showNotice(`The assistant bridge could not start: ${String(e)}`);
     });
+  });
+  // Tool calls from an assistant. The core has already checked the switches and the token; this answers reads only.
+  $effect(() => {
+    if (!isTauri()) return;
+    let stop: (() => void) | null = null;
+    let gone = false;
+    const view = {
+      session: () => session.current,
+      playhead: () => transport.current.position,
+      selectedClips: () => [...get(editor).selectedClips],
+      selectedTrack: () => get(editor).selectedTrack,
+      selectedMarkers: () => [...get(editor).selectedMarkers],
+      history: () => sessionHistory.current,
+      actions: () => commandList(),
+      loudness: async (r: { clipId: string | undefined }) => {
+        const doc = session.current;
+        const track = r.clipId ? doc?.tracks.find((t) => t.clips.some((c) => c.id === r.clipId)) : null;
+        const rep = await loudnessCheck(track ? { track: track.id, clips: [r.clipId as string], clipOnly: true, dry: true } : {});
+        return {
+          integrated: rep.integrated,
+          range: rep.range,
+          truePeak: rep.truePeak,
+          samplePeak: rep.samplePeak,
+          noiseFloor: rep.noiseFloor,
+          seconds: rep.seconds,
+        };
+      },
+    };
+    void onAssistantRequest((req) => {
+      answerRead(req.method, req.params ?? {}, view).then(
+        (result) => void assistantAnswer(req.id, true, result, null),
+        (e: unknown) => void assistantAnswer(req.id, false, null, e instanceof Error ? e.message : String(e)),
+      );
+    }).then((un) => {
+      if (gone) un();
+      else {
+        stop = un;
+        void assistantReady(true);
+      }
+    });
+    return () => {
+      gone = true;
+      stop?.();
+      void assistantReady(false);
+    };
   });
   // The window's own timing is measured only while audio plays, for Help > Show Log.
   $effect(() => {

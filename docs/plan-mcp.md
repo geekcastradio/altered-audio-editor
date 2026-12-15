@@ -34,7 +34,7 @@ Changes (second switch, later PRs): `add_marker`, `move_playhead`, `select`, `sp
 
 1. This plan and the decision entry (this PR).
 2. Bridge in the core with the pipe, token and the two switches, plus a ping tool. Tests run on Linux with the Unix socket. Built 2026-12-15 (`src-tauri/src/mcp_bridge.rs`, Settings > MCP and Tools). The pipe uses the `interprocess` crate on both platforms (0BSD or Apache-2.0; the plan said MIT or Apache-2.0, which was wrong). The Windows pipe is compiled by CI only and not tried.
-3. `altered-audio-mcp` with the stdio framing and the read-only tools; interface handler for them.
+3. `altered-audio-mcp` with the stdio framing and the read-only tools; interface handler for them. Built 2026-12-15: the companion (`src-tauri/mcp`), an end-to-end test against the real bridge, and the interface handler (`src/app/assistant/read-tools.ts`). Release packaging of the companion is the last part of this step.
 4. Setup lines in the guide and the connected indicator.
 5. Change tools one group at a time, each with an undo test.
 
