@@ -16,7 +16,7 @@
   import { themeFromText, themeToText } from "./theme-file";
   import { themeOpen, themeSave } from "../core";
   import { tick } from "svelte";
-  import { assistantCompanion, assistantStatus, type AssistantStatus } from "../core";
+  import { assistantCompanion, assistantStatus, networkLibraryCreate, networkLibraryScan, type AssistantStatus, type NetworkLibraryScan } from "../core";
   import { setupLines } from "../assistant/setup-lines";
   import BackupPage from "./BackupPage.svelte";
   import MusicRemoverPage from "./MusicRemoverPage.svelte";
@@ -270,10 +270,47 @@
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
     else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd });
+    else if (page === "Network Library") Object.assign(d.app, { networkLibraryReadOnly: def.networkLibraryReadOnly, networkLibraryCheckOnOpen: def.networkLibraryCheckOnOpen });
     else if (page === "MCP and Tools") Object.assign(d.app, { assistantRead: def.assistantRead, assistantChange: def.assistantChange });
     else if (page === "Video") Object.assign(d.app, { videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution, videoPlayer: def.videoPlayer });
   }
-  const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording", "Video", "MCP and Tools"].includes(page));
+  const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording", "Video", "Network Library", "MCP and Tools"].includes(page));
+
+  /** What the shared Network Library folder holds, read when its page opens or the folder changes. */
+  let net = $state<{ scan: NetworkLibraryScan | null; error: string | null; busy: boolean }>({ scan: null, error: null, busy: false });
+  let netName = $state("Network Library");
+  async function netRefresh() {
+    const dir = d.app.networkLibraryPath;
+    if (!dir) {
+      net = { scan: null, error: null, busy: false };
+      return;
+    }
+    net = { scan: null, error: null, busy: true };
+    try {
+      net = { scan: await networkLibraryScan(dir), error: null, busy: false };
+    } catch (e) {
+      net = { scan: null, error: typeof e === "string" ? e : e instanceof Error ? e.message : "The folder could not be read.", busy: false };
+    }
+  }
+  $effect(() => {
+    if (page !== "Network Library") return;
+    void d.app.networkLibraryPath;
+    void netRefresh();
+  });
+  async function netConnect() {
+    const dir = await libraryPickFolder("Choose the Network Library folder");
+    if (dir) d.app.networkLibraryPath = dir;
+  }
+  async function netCreate() {
+    const dir = await libraryPickFolder("Choose an empty folder for a new Network Library");
+    if (!dir) return;
+    try {
+      await networkLibraryCreate(dir, netName.trim() || "Network Library");
+      d.app.networkLibraryPath = dir;
+    } catch (e) {
+      net = { scan: null, error: typeof e === "string" ? e : e instanceof Error ? e.message : "The folder could not be used.", busy: false };
+    }
+  }
 
   /** What the assistant bridge is doing, read every two seconds while its page is open. */
   let bridge = $state<AssistantStatus | null>(null);
@@ -783,6 +820,32 @@
             <label><input type="checkbox" bind:checked={d.app.updateAutoInstall} /> Install it for me when the program starts <span class="why">Off: you are asked first (the corner notice, then the update dialog). On: a newer version is downloaded, checked against the project's signing key and installed at start-up, then the program restarts. It asks first about unsaved work, and installed copies only; the portable zip and the Linux package still get the notice.</span></label>
           </fieldset>
           <p class="note">Off unless you turn it on, so the program stays fully offline by default. When on, it reads one small file from this project's GitHub releases at the times above and shows a small notice in the corner when a newer version exists. It sends nothing about you or your audio and never installs anything without your click. Help > Check for Updates works either way.</p>
+        {:else if page === "Network Library"}
+          <p class="note">A folder of bumpers, promos, legal reads and beds shared by every show. It can be on an external drive, a network drive, or a folder that OneDrive, Dropbox or Google Drive keeps in step. This program only reads and writes the folder. It never goes online itself.</p>
+          <p class="note">The folder you choose is saved on this computer only, because the same drive can have a different path on another one.</p>
+          <div class="row">
+            <button type="button" onclick={() => void netConnect()}>Connect to a folder...</button>
+            <button type="button" disabled={!d.app.networkLibraryPath} onclick={() => (d.app.networkLibraryPath = "")}>Disconnect</button>
+          </div>
+          <div class="row">
+            <label>New library name <input type="text" bind:value={netName} maxlength="80" /></label>
+            <button type="button" onclick={() => void netCreate()}>Create a new one in a folder...</button>
+          </div>
+          {#if d.app.networkLibraryPath}
+            <p class="note"><code>{d.app.networkLibraryPath}</code></p>
+            {#if net.busy}<p class="note">Reading the folder...</p>
+            {:else if net.error}<p class="note err">Not connected: {net.error}</p>
+            {:else if net.scan}
+              <p class="note">{net.scan.library.name}: {net.scan.library.items.length} {net.scan.library.items.length === 1 ? "item" : "items"}, {net.scan.library.collections.length} {net.scan.library.collections.length === 1 ? "collection" : "collections"}.</p>
+              {#each net.scan.problems.slice(0, 5) as p (p.path)}<p class="note err">{p.message}</p>{/each}
+              {#if net.scan.problems.length > 5}<p class="note err">And {net.scan.problems.length - 5} more things that could not be used.</p>{/if}
+            {/if}
+          {:else}
+            <p class="note">Not connected.</p>
+          {/if}
+          <label><input type="checkbox" bind:checked={d.app.networkLibraryReadOnly} /> Open it read-only on this computer <span class="why">Nothing in the shared folder is added, changed or removed from here. Items can still be copied into your sessions. This is a guard against slips. Only the folder's own permissions stop another program from changing it.</span></label>
+          <label><input type="checkbox" bind:checked={d.app.networkLibraryCheckOnOpen} /> When a session opens, tell me if its Network Library items have newer versions <span class="why">Off: nothing changes or nags until you choose Update from Network Library. On: you get a notice. It never replaces anything without asking.</span></label>
+          <p class="note">Browsing and copying items into sessions comes in the next update. For now this page connects the folder and checks it.</p>
         {:else if page === "MCP and Tools"}
           <p class="note">An assistant such as Claude, Gemini or a local model can connect to this editor through a small companion program. The connection is a pipe on this computer, never a network port. The editor does not hold a key and never contacts an assistant itself.</p>
           <label><input type="checkbox" bind:checked={d.app.assistantRead} /> Let an assistant read this session <span class="why">Names, tracks, clips, markers, the playhead and loudness numbers. An assistant may send what it reads to its own service. That is up to the assistant you connect, and this program cannot stop it.</span></label>

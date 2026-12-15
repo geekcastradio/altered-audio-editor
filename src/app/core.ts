@@ -2067,3 +2067,18 @@ export interface NativeWaveScene {
   timeLines: number[];
 }
 export const nativeWaveScene = (scene: NativeWaveScene): Promise<void> => invoke<void>("native_wave_scene", { scene });
+
+export interface NetworkLibraryScan {
+  library: { id: string; name: string; items: { id: string; name: string }[]; collections: { id: string; name: string }[] };
+  problems: { path: string; message: string }[];
+}
+
+/** Reads the shared Network Library folder. Rejects with a plain sentence when the folder is missing or is not one. */
+export function networkLibraryScan(dir: string): Promise<NetworkLibraryScan> {
+  return invoke<NetworkLibraryScan>("network_library_scan", { dir });
+}
+
+/** Makes a new, empty Network Library in a folder. */
+export function networkLibraryCreate(dir: string, name: string): Promise<unknown> {
+  return invoke("network_library_create", { dir, name });
+}

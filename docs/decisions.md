@@ -3503,3 +3503,11 @@ Dean found the picture shrinks by about 24 px in height when he switches from th
 Answers to the three open questions in `docs/plan-network-library.md`: the team can write with no lock (additions only, versions never overwritten), old versions are kept, and the UI name is Network Library. Reason for no lock: a lock file on a synced folder is unreliable, and additive writes cannot collide. Known limit: a shared folder cannot stop a deletion.
 
 `library/network.rs` reads such a folder into an ordinary `Library` (scope Network) with item paths relative to the folder, so the existing panels and `item_path` work unchanged. A bad item, a missing audio file or a sync program's leftover is reported and left out, and never hides the rest. No commands, panel or Settings row yet. The JSON Schemas for the three file types (`network-library.json`, `item.json`, collection files) are not published yet; that comes with the commands step.
+
+## 2026-12-15: Network library commands and the per-machine folder setting
+
+`network_library_create` and `network_library_scan` expose the folder reader to the interface. The folder path is the new setting `networkLibraryPath` (empty when not connected), saved on that machine only because the same drive has a different path on each computer. It is mirrored in `settings.ts`, `settings_clean.rs` and both settings fixtures. No panel or Settings row uses it yet.
+
+## 2026-12-15: Network Library settings page
+
+Edit > Settings > Network Library connects the shared folder (Connect, Create a new one, Disconnect), shows what it holds and anything in it that could not be used, and has two switches: open it read-only on this computer (on by default; a guard against slips, since only the folder's own permissions stop another program) and tell me on session open when items have newer versions (off by default, never replaces anything without asking). The page says plainly that browsing and copying items comes next. The two switches are mirrored in the settings store, the Rust cleaner and both fixtures. The Settings page for the assistant connection no longer says the companion is missing.
