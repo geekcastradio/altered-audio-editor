@@ -3435,3 +3435,9 @@ The project lead chose Claude, Gemini and local models as the supported clients.
 ## 2026-12-15: MOV checked in the built-in decoder
 
 The guide already said the built-in decoder reads H.264 in MOV. A 3 second MOV (H.264 and AAC) now has a test that opens it and seeks; it passed with no code change. AVI does not open in the built-in decoder: the reader library has no AVI support, so it needs our own small reader (next step, with test files). H.265 in MOV is the same case as H.265 in MP4: not read yet.
+
+## 2026-12-15: Road to 1.0 list, and the network library plan
+
+The project lead asked for the slated work to be checked against what is built, a pre-1.0 list and a post-1.0 list, bugs first and the Rust conversion second. Wrote `docs/roadmap-1.0.md`. Checking it found the old backlog was behind: Duck Music Under Voice, Sync Tracks, Reduce Bleed, Auto Mic Mix, .mid import and export, tempo changes, controller mapping and the soundboard pads are all built. Items found open: quantize and keyboard note recording, free stretch of MIDI clips, sidechain inputs and live monitoring through plug-ins, plug-in windows on Linux and macOS, ADR cues and a visual pre-roll, writing the mix back into a video file, H.265, VP9 and AV1, the smarter breath detector, the Music Remover window merge and Settings page, localization, the network library, the MCP bridge and the release work. Two items could not be confirmed from the code and are marked Not checked.
+
+The network library plan is `docs/plan-network-library.md`: a shared folder (drive or cloud-synced), one small file per item and versions that are never overwritten so sync conflicts cannot happen, copy-in by default with an origin tag and an Update from Network Library step. It differs from the older note that linked items propagate by themselves; the plan explains why and leaves that as a later choice.
