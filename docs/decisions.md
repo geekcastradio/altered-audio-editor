@@ -3432,6 +3432,13 @@ The project lead said yes to MCP control and to letting people connect the AI ag
 
 The project lead chose Claude, Gemini and local models as the supported clients. They all start a local program over standard input and output, so no HTTP mode is built. ChatGPT is left out because it only connects to remote servers, which would mean a tunnel and sending editor data over the internet. Recorded in `docs/plan-mcp.md`.
 
+## 2026-12-15: queue after 0.75.6
+
+The project lead queued MCP read-only, the pre-export loudness card, one-setting auto-ducking, MOV, AVI and the other video codecs, and a dependencies list in About. Filler-word review is held until later because it needs Whisper; its review panel will dock beside Levels. See `docs/backlog.md`.
+
+## 2026-12-15: no AVI reader for the built-in decoder
+
+An AVI reader of our own would only help for H.264 in AVI, which is rare. Most AVI files hold DivX, Xvid or MJPEG pictures. Those are not read by the built-in decoder, and adding them is a bigger job than the container. AVI stays with the system player for pictures and with the system decoder for sound.
 ## 2026-12-15: MOV checked in the built-in decoder
 
 The guide already said the built-in decoder reads H.264 in MOV. A 3 second MOV (H.264 and AAC) now has a test that opens it and seeks; it passed with no code change. AVI does not open in the built-in decoder: the reader library has no AVI support, so it needs our own small reader (next step, with test files). H.265 in MOV is the same case as H.265 in MP4: not read yet.

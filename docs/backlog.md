@@ -637,3 +637,23 @@ Source: the update notes the project lead pasted. We design our own versions.
 | Open several files in parallel | Files open one after another. | Small; do with the Tasks list. |
 | Playhead redraws only the strip it moved through | Done for the Multitrack in 0.74.3 (moving element). | Waveform and Spectrum next, with the Rust drawing. |
 | Visual Effects menu (Full or Lite) | Not needed: our themes are static. | Skip. |
+
+## Queued 2026-12-15 (project lead, after 0.75.6)
+
+In this order. Each is its own small PR set. Nothing here is built yet.
+
+1. **MCP control, read-only first.** Plan in `docs/plan-mcp.md`. Clients: Claude, Gemini and local models, over stdio only.
+2. **Check Loudness card before export.** Pass or fail card with integrated loudness, true peak, noise floor and duration. Export needs an acknowledgement.
+3. **Auto-ducking, one setting.** Music tracks lower while chosen speech tracks are active, with attack, release and depth. First version writes visible, editable volume envelopes from the speech detection QuickPass already has. The live sidechain version is built.
+4. **Video formats in the built-in decoder.** MOV (checked 2026-12-15: already works for H.264), then VP9, H.265 and AV1 from craft-libs. AVI is dropped from the built-in decoder: the reader library has no AVI support, and most AVI files hold DivX, Xvid or MJPEG pictures, which the built-in decoder does not read, so a reader of our own would open very few files. AVI keeps working through the system player and its sound opens as before. Software decoding of H.265 and AV1 may be too slow for smooth playback at 1080p, so each needs a speed check on a real PC and falls back to the system player.
+5. **Dependencies list in About.** The window is already 500 px wide. The list itself is a small follow-up; wording to be settled.
+
+Held until later: **filler-word review**, because it needs a local Whisper model. It also needs its own panel, docked in the same area as Levels, that shows the transcript, follows the playing audio, and lets the editor remove marked words quickly (still reviewed item by item, never automatic, one undoable step each). This panel is Podcast mode only, like Chapters and Transcript.
+
+Startup: the loading window was reported 1 to 2 seconds too long in 0.75.6, with about 2 seconds before it appeared. Waiting for the startup timing lines from Help > Report a Problem before changing anything.
+
+## Scope change (project lead, 2026-12-15)
+
+Before 1.0, on top of the queue above: the network library (a GCRN-scope layer above per-show libraries, linked items that update everywhere), all remaining audio plug-in work (VST3 windows on Linux and macOS, sidechain inputs, live monitoring through plug-ins), the podcast tools (ducking, loudness card, multi-mic alignment and bleed reduction, smarter breath detector), the cleanup list, MIDI, and video with ADR.
+
+Already built, so not on the list: Music Remover (Demucs as an optional model file; bundling a smaller model waits on the listening test) and the speech denoiser (DeepFilterNet3 High Quality and RNNoise, shipping since 0.36.0; no language model needed). Still open on Music Remover: one merged window, a Settings page for the model cards, and the timeline panel. Transcription, text-based editing and filler-word review stay after 1.0 because they need Whisper.
