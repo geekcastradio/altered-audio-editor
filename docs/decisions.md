@@ -3383,3 +3383,7 @@ The project lead wants to move a cut between this editor and Premiere. Premiere'
 ## 2026-12-14: Final Cut Pro export (FCPXML 1.9)
 
 Added File > Export > Edit Lists > Final Cut Pro (.fcpxml) (`export/fcpxml.rs`), so Final Cut users get a native file and not only the older XML. One project, one gap spine, one connected lane per session track, exact fractional times on whole frames, markers on the gap. A stereo file is one clip. Same limits as the Premiere XML: no fades, volume, effects or speed changes, and positions are rounded to frames. Checked by reading our file with FilmCraft's FCPXML reader (no warnings, clip places and source offsets match). Not yet opened in Final Cut: `docs/hand-test-final-cut-xml.md`. Importing FCPXML back is not built. The honest scope for video hand-off: timelines go both ways through interchange files, finished sound goes as rendered mixdown or stems, and there is no live link between programs.
+
+## 2026-12-15: 0.75.4
+
+Release 0.75.4 bundles the chapter picture link, AAC chapters, ASIO driver details, the Premiere and Final Cut hand-off files, and the greyed native ASIO entry. Cut before the answers on issues 493 and 311 arrived, at the project lead's call. Anything from those goes into 0.75.6.
