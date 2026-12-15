@@ -179,3 +179,15 @@ fn playing_with_repeats_and_jitter_seeks_once() {
     let seeks = r.stats().seeks;
     assert!(seeks <= 1, "{seeks} seeks while playing");
 }
+
+#[test]
+fn a_mov_file_with_h264_opens_and_seeks() {
+    set_prefer_built_in(true);
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/h264-testsrc.mov");
+    let r = VideoReader::open(&p).unwrap();
+    let i = r.info();
+    assert_eq!((i.width, i.height, i.codec.as_str()), (320, 240, "H.264"));
+    assert!((i.duration - 3.0).abs() < 0.1, "{}", i.duration);
+    let f = r.frame_at(1.0, 320).unwrap();
+    assert!((f.time - 1.0).abs() < 0.05, "{}", f.time);
+}
