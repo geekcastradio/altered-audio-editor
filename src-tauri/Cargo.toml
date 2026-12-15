@@ -85,7 +85,7 @@ tempfile = "3"
 # here). The test plug-in under plughost/testplug stays out: it is built
 # by the plug-in tests only.
 [workspace]
-members = ["plughost"]
+members = ["plughost", "mcp"]
 # The Music Remover separator has its own workspace: its graphics libraries are large, and the
 # editor and its checks never need to build them.
 exclude = ["separator"]

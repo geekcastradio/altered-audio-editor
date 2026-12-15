@@ -3454,3 +3454,11 @@ The project lead asked that the loudness card stay optional but be there, with a
 The quick scan reads eight 30-second slices spread across the mix and feeds one meter, so a long episode takes seconds. It is an estimate: a peak between the slices is not seen, and the card says so. A mix under six minutes is read whole. Pros: fast on a long show. Cons: the number can be a little off, so a mix that is close to the line should get a full scan.
 
 The card now shows room tone and length, and it also shows when the file is left as mixed. As mixed it grades only the peaks, because there is no goal: over -1 dBTP is close, over full scale is fail. The same rule is in the Rust port and the shared fixture.
+
+## 2026-12-15: The assistant companion is a separate console program
+
+`altered-audio-mcp` (crate `src-tauri/mcp`) is the program an assistant starts. It speaks the Model Context Protocol over standard input and output and passes each tool call to the running editor through the local pipe from the assistant bridge. It reads `assistant-bridge.json` from the editor's settings folder, so it follows a portable install, and it reconnects after the editor restarts because the token changes on every start.
+
+Why a separate console program and not the editor with a flag: the editor's Windows build is a windowed program, and a windowed program has no standard input or output for a client to talk to. Cost: one more file to ship, built in the release workflow with `continue-on-error` like the separator, so a failure there never blocks a release.
+
+This step offers read tools only (`editor_status`, `get_session`, `get_tracks`, `get_clips`, `get_markers`, `get_selection_and_playhead`, `get_loudness`, `get_history`, `list_actions`). Every one is marked read only. Change tools come later, one group at a time, each as one labelled undo step. Not tried with a real assistant yet; the tests use a scripted client and a fake pipe.
