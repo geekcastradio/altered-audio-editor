@@ -25,6 +25,7 @@
     libraryImageData,
     libraryOpen,
     networkLibraryAdd,
+    networkLibraryExport,
     networkLibraryScan,
     libraryPickFolder,
     libraryPickPictures,
@@ -46,6 +47,7 @@
   import { formatChannels } from "../files/format";
   import { prefs } from "../../stores/prefs";
   import { settings } from "../../stores/settings";
+  import { listen } from "@tauri-apps/api/event";
   import { arrange, DEFAULT_VIEW, flatIds, foldedIds, sanitizeView, toggleSection, type ViewState } from "./arrange";
 
   interface Props {
@@ -85,6 +87,8 @@
   let anchor = $state<string | null>(null);
   let dropping = $state(false);
   let busy = $state(false);
+  /** Percent done while the Network Library is being exported, or null. */
+  let exportPct = $state<number | null>(null);
   let menu = $state<{ x: number; y: number } | null>(null);
   let prompt = $state<{ title: string; label: string; value: string; confirm: string; done: (v: string) => void } | null>(
     null,
@@ -306,6 +310,44 @@
       fail(e);
     } finally {
       busy = false;
+    }
+  }
+
+  /** Writes the whole Network Library to one `.aaelib` file in a folder the user picks. */
+  async function exportNetwork() {
+    const dir = settings.current.networkLibraryPath;
+    if (!dir) {
+      onNotice("No Network Library folder is connected yet. Connect one in Settings > Network Library.");
+      return;
+    }
+    let off: (() => void) | null = null;
+    try {
+      const to = await libraryPickFolder("Choose where to save the Network Library export");
+      if (!to) return;
+      const name = (store.current.libs.find((l) => store.isNetwork(l.dir))?.lib.name ?? "Network Library").replace(/[^\p{L}\p{N} ._-]/gu, "").trim() || "Network Library";
+      exportPct = 0;
+      off = await listen<{ done: number; total: number }>("export-progress", (e) => (exportPct = e.payload.total > 0 ? Math.min(100, Math.round((e.payload.done / e.payload.total) * 100)) : 100));
+      const r = await networkLibraryExport(dir, joinPath(to, `${name}.aaelib`));
+      onNotice(`Exported the Network Library: ${r.files} files to ${name}.aaelib. Every version of every item is in it.`);
+    } catch (e) {
+      fail(e);
+    } finally {
+      off?.();
+      exportPct = null;
+    }
+  }
+
+  /** Opens the shared folder in the system file manager, to share it from a drive's own Share menu. */
+  async function showNetworkFolder() {
+    const dir = settings.current.networkLibraryPath;
+    if (!dir) {
+      onNotice("No Network Library folder is connected yet. Connect one in Settings > Network Library.");
+      return;
+    }
+    try {
+      await revealMedia(joinPath(dir, "network-library.json"));
+    } catch (e) {
+      fail(e);
     }
   }
 
@@ -559,6 +601,8 @@
       { kind: "item", label: "New Show Library...", run: newLibrary },
       { kind: "item", label: "Open Library...", run: () => void openLibrary() },
       { kind: "item", label: "Open Network Library", run: () => void openNetworkLibrary() },
+      { kind: "item", label: "Export Network Library...", disabled: !settings.current.networkLibraryPath || exportPct !== null, reason: settings.current.networkLibraryPath ? null : "Connect a folder in Settings > Network Library first.", run: () => void exportNetwork() },
+      { kind: "item", label: "Show Network Library Folder", disabled: !settings.current.networkLibraryPath, reason: settings.current.networkLibraryPath ? null : "Connect a folder in Settings > Network Library first.", run: () => void showNetworkFolder() },
       { kind: "item", label: "Find Libraries in Folder...", run: () => void findLibraries() },
       { kind: "sep" },
       { kind: "item", label: "Export Library List...", run: () => void exportList() },
@@ -831,6 +875,9 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <section class="panel" class:dropping aria-label="Libraries" data-area="libraries" bind:this={root} oncontextmenu={openMenu}>
+  {#if exportPct !== null}
+    <div class="net-progress" role="status">Exporting Network Library... {exportPct}%</div>
+  {/if}
   {#if !snap || snap.libs.length === 0}
     <div class="start">
       <p>Keep intros, beds, promos and legal reads in a library and reuse them in every episode.</p>
@@ -1716,6 +1763,12 @@
 
   .binchip.on i {
     opacity: 1;
+  }
+
+  .net-progress {
+    padding: 4px 8px;
+    font-size: 12px;
+    color: var(--text-dim, #aaa);
   }
 
   .empty {

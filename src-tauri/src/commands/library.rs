@@ -170,3 +170,27 @@ pub async fn network_library_add(
         .await
         .map_err(|e| e.to_string())?
 }
+
+/// Writes the whole Network Library, every version of every item, to one zip file.
+/// Progress arrives as `export-progress` events.
+#[tauri::command]
+pub async fn network_library_export(
+    app: tauri::AppHandle,
+    dir: PathBuf,
+    dest: PathBuf,
+) -> Result<network::Exported, String> {
+    use tauri::Emitter;
+    #[derive(Clone, serde::Serialize)]
+    struct Progress {
+        done: u64,
+        total: u64,
+    }
+    spawn_blocking(move || {
+        network::export(&dir, &dest, |done, total| {
+            let _ = app.emit("export-progress", Progress { done, total });
+        })
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

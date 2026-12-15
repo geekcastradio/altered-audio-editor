@@ -2088,6 +2088,11 @@ export function networkLibraryAdd(dir: string, files: [string, LibraryItem][]): 
   return invoke<NetworkLibraryAdded>("network_library_add", { dir, files });
 }
 
+/** Writes the whole Network Library (every version of every item) to one file. Progress arrives as `export-progress` events. */
+export function networkLibraryExport(dir: string, dest: string): Promise<{ files: number; bytes: number }> {
+  return invoke("network_library_export", { dir, dest });
+}
+
 /** Makes a new, empty Network Library in a folder. */
 export function networkLibraryCreate(dir: string, name: string): Promise<unknown> {
   return invoke("network_library_create", { dir, name });
