@@ -35,7 +35,7 @@
     chapterCount: number;
     adCount: number;
     onBrowse: (from: string) => Promise<string | null>;
-    onScan: () => Promise<LoudnessReport | null>;
+    onScan: (quick: boolean) => Promise<LoudnessReport | null>;
     onDone: (value: PublishSettings | null) => void;
   }
 

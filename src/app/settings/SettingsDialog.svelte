@@ -268,6 +268,7 @@
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
     else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd });
+    else if (page === "Loudness") Object.assign(d.app, { exportScan: def.exportScan, customLufs: def.customLufs, customPeak: def.customPeak });
     else if (page === "Video") Object.assign(d.app, { videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution, videoPlayer: def.videoPlayer });
   }
   const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording", "Video"].includes(page));
@@ -725,6 +726,14 @@
             <label class="row">Loudness <input type="number" min="-40" max="-5" step="0.5" bind:value={d.app.customLufs} /> LUFS</label>
             <label class="row">True peak at or below <input type="number" min="-10" max="0" step="0.1" bind:value={d.app.customPeak} /> dBTP</label>
           </fieldset>
+          <fieldset>
+            <legend>Loudness check in the export windows</legend>
+            <label><input type="radio" name="exportScan" value="ask" bind:group={d.app.exportScan} /> Only when I press Scan loudness</label>
+            <label><input type="radio" name="exportScan" value="quick" bind:group={d.app.exportScan} /> Quick scan on its own <span class="why">Reads eight short slices of a long mix, so it is fast. It is an estimate and can miss a peak between the slices. A mix under six minutes is read whole.</span></label>
+            <label><input type="radio" name="exportScan" value="always" bind:group={d.app.exportScan} /> Full scan on its own <span class="why">Reads the whole mix each time the window opens or the choices change. Exact, and slower on a long episode.</span></label>
+            <label><input type="radio" name="exportScan" value="never" bind:group={d.app.exportScan} /> Never show it</label>
+          </fieldset>
+          <p class="note">The check never stops an export. When it finds a problem it says so, and you decide.</p>
           <p class="note">Podcast targets follow published podcast guidance (stereo -16 LUFS, mono -19 LUFS, true peak at or below -1 dBTP). Broadcast targets follow the region.</p>
         {:else if page === "Music Remover"}
           <MusicRemoverPage app={d.app} />

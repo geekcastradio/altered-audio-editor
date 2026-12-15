@@ -723,12 +723,6 @@ export const MENUS: readonly Menu[] = [
     ],
   },
   {
-    label: "Settings",
-    mnemonic: "S",
-    // One entry per Settings page, opening the dialog on that page. Kept in step with PAGES.
-    items: SETTINGS_PAGES.map((p) => item(`settings.page.${settingsSlug(p)}`, p)),
-  },
-  {
     label: "Help",
     mnemonic: "H",
     items: [

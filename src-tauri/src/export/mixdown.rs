@@ -65,6 +65,11 @@ pub struct MixdownRequest {
     /// panners and other tools that follow the clock).
     #[serde(default)]
     pub realtime: bool,
+    /// Loudness check only: measures a handful of short slices spread
+    /// across the span instead of all of it. Quick, and a close estimate
+    /// on speech; the peak can be missed between the slices.
+    #[serde(default)]
+    pub quick: bool,
     /// 3D Space sessions: the speaker layout to write (None uses the
     /// session's). 2.0 writes stereo.
     #[serde(default)]
@@ -788,6 +793,7 @@ mod tests {
             channels: None,
             format: None,
             realtime: false,
+            quick: false,
             space_layout: None,
             binaural: false,
             normalize: None,
@@ -910,6 +916,7 @@ mod tests {
             channels: Some(1),
             format: None,
             realtime: false,
+            quick: false,
             space_layout: None,
             binaural: false,
             normalize: None,
