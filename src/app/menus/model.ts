@@ -293,7 +293,11 @@ export const MENUS: readonly Menu[] = [
       item("edit.keyboard-shortcuts", "Keyboard Shortcuts..."),
       item("edit.controllers", "Controllers..."),
       item("edit.clear-cache", "Clear Cache"),
-      item("edit.settings", "Settings..."),
+      sub("Settings", [
+        item("edit.settings", "Settings..."),
+        sep,
+        ...SETTINGS_PAGES.map((p) => item(`edit.settings.page.${settingsSlug(p)}`, p)),
+      ]),
     ],
   },
   {

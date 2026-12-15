@@ -5873,7 +5873,10 @@
         },
       }),
       actions.register({ id: "edit.settings", run: () => openSettings() }),
-      ...PAGES.map((page) => actions.register({ id: `settings.page.${settingsSlug(page)}`, run: () => openSettings(page) })),
+      ...PAGES.flatMap((page) => [
+        actions.register({ id: `settings.page.${settingsSlug(page)}`, run: () => openSettings(page) }),
+        actions.register({ id: `edit.settings.page.${settingsSlug(page)}`, run: () => openSettings(page) }),
+      ]),
       actions.register({ id: "edit.controllers", run: () => void (controllersOpen = true) }),
       actions.register({ id: "help.shortcuts", run: () => void (shortcutsOpen = true) }),
       actions.register({ id: "help.website", run: () => openLink(LINKS.website) }),
