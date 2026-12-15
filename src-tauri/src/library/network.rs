@@ -430,6 +430,138 @@ pub fn add_items(dir: &Path, sources: &[(PathBuf, LibraryItem)]) -> Result<Added
     Ok(out)
 }
 
+/// What an export wrote.
+#[derive(Debug, Serialize)]
+pub struct Exported {
+    pub files: usize,
+    pub bytes: u64,
+}
+
+#[derive(Serialize)]
+struct ExportEntry {
+    path: String,
+    bytes: u64,
+    fingerprint: String,
+}
+
+#[derive(Serialize)]
+struct ExportManifest {
+    format: &'static str,
+    schema_version: u32,
+    id: Id,
+    name: String,
+    created: DateTime<Utc>,
+    files: Vec<ExportEntry>,
+}
+
+fn export_files(dir: &Path) -> Vec<(PathBuf, String)> {
+    let mut out = vec![(dir.join(INDEX_FILE), INDEX_FILE.to_string())];
+    for sub in [ITEMS_DIR, COLLECTIONS_DIR] {
+        for entry in sorted_entries(&dir.join(sub)) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = entry.path();
+            if is_stray(&name) {
+                continue;
+            }
+            if path.is_dir() {
+                for inner in sorted_entries(&path) {
+                    let n = inner.file_name().to_string_lossy().into_owned();
+                    if !is_stray(&n) && inner.path().is_file() {
+                        out.push((inner.path(), format!("{sub}/{name}/{n}")));
+                    }
+                }
+            } else if path.is_file() {
+                out.push((path, format!("{sub}/{name}")));
+            }
+        }
+    }
+    out
+}
+
+/// Writes the whole shared folder, every version of every item, into one zip
+/// file at `dest`, with a manifest that lists each file and its size and
+/// fingerprint. `progress` is told (bytes done, bytes total) as it goes.
+/// Nothing in the shared folder changes.
+pub fn export(
+    dir: &Path,
+    dest: &Path,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<Exported, NetworkError> {
+    use std::io::{Read, Write};
+    use zip::write::SimpleFileOptions;
+    use zip::{CompressionMethod, ZipWriter};
+
+    let index: Index = {
+        let p = dir.join(INDEX_FILE);
+        if !p.is_file() {
+            return Err(NetworkError::NotANetworkLibrary);
+        }
+        read_json(&p).map_err(NetworkError::Unreadable)?
+    };
+    let files = export_files(dir);
+    let total: u64 = files
+        .iter()
+        .map(|(p, _)| fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+        .sum();
+    let tmp = dest.with_extension("zip.part");
+    let out = fs::File::create(&tmp).map_err(io(&tmp))?;
+    let mut zip = ZipWriter::new(std::io::BufWriter::new(out));
+    // Audio is already compressed or close to it; storing keeps export fast and the zip simple to read anywhere.
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let mut entries = Vec::new();
+    let mut done = 0u64;
+    let mut buf = vec![0u8; 256 * 1024];
+    for (path, name) in &files {
+        zip.start_file(name.as_str(), opts)
+            .map_err(|e| NetworkError::Unreadable(e.to_string()))?;
+        let mut f = fs::File::open(path).map_err(io(path))?;
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut bytes = 0u64;
+        loop {
+            let n = f.read(&mut buf).map_err(io(path))?;
+            if n == 0 {
+                break;
+            }
+            for b in &buf[..n] {
+                h ^= u64::from(*b);
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+            zip.write_all(&buf[..n]).map_err(io(&tmp))?;
+            bytes += n as u64;
+            done += n as u64;
+            progress(done, total);
+        }
+        entries.push(ExportEntry {
+            path: name.clone(),
+            bytes,
+            fingerprint: format!("{h:016x}"),
+        });
+    }
+    let manifest = ExportManifest {
+        format: "altaudio.network-library-export",
+        schema_version: 1,
+        id: index.id,
+        name: index.name,
+        created: Utc::now(),
+        files: entries,
+    };
+    let text = serde_json::to_string_pretty(&manifest)
+        .map_err(|e| NetworkError::Unreadable(e.to_string()))?;
+    zip.start_file("export-manifest.json", opts)
+        .map_err(|e| NetworkError::Unreadable(e.to_string()))?;
+    zip.write_all(text.as_bytes()).map_err(io(&tmp))?;
+    let mut w = zip
+        .finish()
+        .map_err(|e| NetworkError::Unreadable(e.to_string()))?;
+    w.flush().map_err(io(&tmp))?;
+    drop(w);
+    fs::rename(&tmp, dest).map_err(io(dest))?;
+    Ok(Exported {
+        files: files.len(),
+        bytes: done,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -633,5 +765,40 @@ mod tests {
         assert_eq!(scanned.library.items.len(), 2);
         assert!(scanned.problems.is_empty());
         assert_eq!(scanned.library.items[0].tags, ["promo"]);
+    }
+
+    #[test]
+    fn export_writes_every_file_and_a_manifest_and_leaves_the_folder_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        create(dir.path(), "Shared").unwrap();
+        add_item(dir.path(), "Bumper", 1);
+        let id = add_item(dir.path(), "Promo", 2);
+        // a second version beside the newest, and a sync leftover that must not travel
+        let folder = dir.path().join(ITEMS_DIR).join(id.to_string());
+        fs::write(folder.join("v1.wav"), b"RIFF old").unwrap();
+        fs::write(folder.join("v2 (conflicted copy).wav"), b"x").unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let dest = out.path().join("Shared Network Library.zip");
+        let mut last = (0, 0);
+        let r = export(dir.path(), &dest, |d, t| last = (d, t)).unwrap();
+        assert_eq!(last.0, last.1);
+        // index + 2 item.json + 3 audio files
+        assert_eq!(r.files, 6);
+        let mut zip = zip::ZipArchive::new(fs::File::open(&dest).unwrap()).unwrap();
+        let names: Vec<String> = (0..zip.len())
+            .map(|i| {
+                zip.by_index(i)
+                    .unwrap()
+                    .name_raw()
+                    .iter()
+                    .map(|b| *b as char)
+                    .collect::<String>()
+            })
+            .collect();
+        assert!(names.iter().any(|n| n == "export-manifest.json"));
+        assert!(names.iter().any(|n| n.ends_with("/v1.wav")));
+        assert!(!names.iter().any(|n| n.contains("conflicted")));
+        assert!(!out.path().join("Shared Network Library.zip.part").exists());
+        assert_eq!(scan(dir.path()).unwrap().library.items.len(), 2);
     }
 }
