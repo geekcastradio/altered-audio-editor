@@ -72,6 +72,43 @@ fn open_format(path: &Path) -> Result<Box<dyn FormatReader>, String> {
         .map_err(err("read"))
 }
 
+/// Says why the built-in decoder cannot read this H.264 stream, from its decoder settings
+/// (the avcC record). It reads 8-bit 4:2:0 only; anything else would show a blank picture.
+fn unsupported_picture_format(config: &[u8]) -> Option<String> {
+    let profile = *config.get(1)?;
+    if !matches!(profile, 100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128) {
+        return None;
+    }
+    let mut at = 5;
+    let sps = usize::from(*config.get(at)? & 0x1f);
+    at += 1;
+    for _ in 0..sps {
+        let n = usize::from(u16::from_be_bytes([*config.get(at)?, *config.get(at + 1)?]));
+        at += 2 + n;
+    }
+    let pps = usize::from(*config.get(at)?);
+    at += 1;
+    for _ in 0..pps {
+        let n = usize::from(u16::from_be_bytes([*config.get(at)?, *config.get(at + 1)?]));
+        at += 2 + n;
+    }
+    let chroma = *config.get(at)? & 3;
+    let depth = (*config.get(at + 1)? & 7) + 8;
+    let kind = match chroma {
+        0 => "4:0:0",
+        1 => "4:2:0",
+        2 => "4:2:2",
+        _ => "4:4:4",
+    };
+    if chroma != 1 || depth != 8 {
+        Some(format!(
+            "Video: the built-in decoder reads 8-bit 4:2:0 H.264 only, and this file is {depth}-bit {kind}"
+        ))
+    } else {
+        None
+    }
+}
+
 impl PureDecoder {
     fn fresh_decoder(config: &[u8]) -> Result<(H264, usize), String> {
         let dec = H264::from_avcc(config).map_err(|e| format!("Video (setup): {e}"))?;
@@ -331,6 +368,9 @@ impl Backend for PureDecoder {
             .find(|e| e.id == VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG)
             .map(|e| e.data.to_vec())
             .ok_or("Video: this H.264 file has no decoder settings")?;
+        if let Some(why) = unsupported_picture_format(&config) {
+            return Err(why);
+        }
         let time_base = track.time_base.ok_or("Video: the file has no timing")?;
         let has_audio = tracks
             .iter()

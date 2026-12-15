@@ -179,3 +179,17 @@ fn playing_with_repeats_and_jitter_seeks_once() {
     let seeks = r.stats().seeks;
     assert!(seeks <= 1, "{seeks} seeks while playing");
 }
+
+#[test]
+fn pictures_it_cannot_read_are_refused_with_the_reason() {
+    set_prefer_built_in(true);
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let e = VideoReader::open(&dir.join("h264-444.mp4"))
+        .err()
+        .expect("4:4:4 refused");
+    assert!(e.contains("4:4:4"), "{e}");
+    let e = VideoReader::open(&dir.join("h264-10bit.mp4"))
+        .err()
+        .expect("10-bit refused");
+    assert!(e.contains("10-bit"), "{e}");
+}

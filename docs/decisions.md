@@ -3431,3 +3431,7 @@ The project lead said yes to MCP control and to letting people connect the AI ag
 ## 2026-12-15: MCP clients are Claude, Gemini and local models, over stdio only
 
 The project lead chose Claude, Gemini and local models as the supported clients. They all start a local program over standard input and output, so no HTTP mode is built. ChatGPT is left out because it only connects to remote servers, which would mean a tunnel and sending editor data over the internet. Recorded in `docs/plan-mcp.md`.
+
+## 2026-12-15: the built-in decoder says why it cannot read a picture
+
+H.264 that is not 8-bit 4:2:0 (4:4:4, 4:2:2, 10-bit) used to open and show a blank picture with no message. The decoder settings in the file now say what it is, and opening is refused with the reason, so the system decoder is tried instead. Tests with a 4:4:4 file and a 10-bit file.
