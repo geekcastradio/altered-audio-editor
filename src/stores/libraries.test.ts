@@ -259,4 +259,18 @@ describe("bulk tags", () => {
     expect(retag(["intro", "music"], [], ["MUSIC"])).toEqual(["intro"]);
     expect(retag([], ["a"], ["a"])).toEqual([]);
   });
+
+  it("shows a network library read only and keeps it off the saved list", async () => {
+    const { store, stack, prefs } = setup();
+    const own = await store.create("Show");
+    const lib = emptyLib("Net");
+    lib.items.push(item("n1"));
+    store.openNetwork("Z:\\Shared", lib);
+    expect(store.isNetwork("Z:\\Shared")).toBe(true);
+    expect(store.current.active?.lib.name).toBe("Net");
+    expect(prefs().open).toEqual([own.dir]);
+    await expect(store.removeItems(["n1"], stack)).rejects.toThrow(/read only/);
+    store.close("Z:\\Shared");
+    expect(store.isNetwork("Z:\\Shared")).toBe(false);
+  });
 });

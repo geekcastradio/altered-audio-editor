@@ -122,6 +122,8 @@ export class LibraryStore {
   private collection: string | null = null;
   private selection = new Set<string>();
   private restored = false;
+  /** Folders opened from the Network Library setting. They are read only here and never remembered. */
+  private networkDirs = new Set<string>();
   private known: KnownLibrary[] = [];
   private readonly listeners = new Set<Listener>();
   private state: LibrariesState = { libs: [], active: null, collection: null, selected: new Set(), known: [] };
@@ -193,7 +195,29 @@ export class LibraryStore {
     return this.add({ dir, lib });
   }
 
+  /**
+   * Shows a scanned network library. It is read only for now, stays off the list of
+   * known libraries and is not reopened at start (the Settings page holds the folder).
+   */
+  openNetwork(dir: string, lib: Library): OpenLibrary {
+    this.libs = this.libs.filter((l) => !samePath(l.dir, dir));
+    this.networkDirs.add(dir);
+    const open = { dir, lib };
+    this.libs.push(open);
+    this.activeDir = dir;
+    this.collection = null;
+    this.selection.clear();
+    this.emit();
+    return open;
+  }
+
+  /** Whether a library is a network library shown read only. */
+  isNetwork(dir: string): boolean {
+    return [...this.networkDirs].some((d) => samePath(d, dir));
+  }
+
   close(dir: string): void {
+    this.networkDirs = new Set([...this.networkDirs].filter((d) => !samePath(d, dir)));
     this.libs = this.libs.filter((l) => !samePath(l.dir, dir));
     if (this.activeDir && samePath(this.activeDir, dir)) {
       this.activeDir = this.libs[0]?.dir ?? null;
@@ -289,6 +313,7 @@ export class LibraryStore {
   async importPaths(paths: string[], runner: CommandRunner, copy = true): Promise<LibraryImportResult> {
     const target = this.activeLib();
     if (!target) throw new Error("Open or create a library first.");
+    if (this.isNetwork(target.dir)) throw new Error("The Network Library is read only here. Adding items comes in a later update.");
     const result = await this.backend.import(target.dir, paths, copy);
     if (result.items.length > 0) {
       const ids = result.items.map((i) => i.id);
@@ -447,6 +472,7 @@ export class LibraryStore {
   async edit(label: string, mutate: (lib: Library) => void, runner: CommandRunner, dir?: string): Promise<void> {
     const target = dir ? this.libs.find((l) => l.dir === dir) : this.activeLib();
     if (!target) throw new Error("Open or create a library first.");
+    if (this.isNetwork(target.dir)) throw new Error("The Network Library is read only here. Adding items comes in a later update.");
     const before = target.lib;
     const after = structuredClone(before);
     mutate(after);
@@ -508,7 +534,10 @@ export class LibraryStore {
       selected: new Set(this.selection),
       known: [...this.known],
     };
-    if (persist) this.prefs.set(this.libs.map((l) => l.dir), this.activeDir);
+    if (persist) {
+      const own = this.libs.filter((l) => !this.isNetwork(l.dir)).map((l) => l.dir);
+      this.prefs.set(own, this.activeDir && this.isNetwork(this.activeDir) ? (own[0] ?? null) : this.activeDir);
+    }
     for (const fn of this.listeners) fn(this.state);
   }
 }
