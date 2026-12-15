@@ -671,14 +671,17 @@ pub async fn session_pick_import(app: AppHandle) -> Result<Option<PathBuf>, Stri
             .set_title("Import Session")
             .add_filter(
                 "All session and project files",
-                &["sesx", "ses", "rpp", "aup3", "aup4", "otio", "xml"],
+                &[
+                    "sesx", "ses", "rpp", "aup3", "aup4", "otio", "xml", "fcpxml",
+                ],
             )
             .add_filter("Multitrack session (.sesx)", &["sesx"])
             .add_filter("Older multitrack session (.ses)", &["ses"])
             .add_filter("Project (.rpp)", &["rpp"])
             .add_filter("Project (.aup3, .aup4)", &["aup3", "aup4"])
             .add_filter("OpenTimelineIO (.otio)", &["otio"])
-            .add_filter("Final Cut Pro 7 / Premiere XML (.xml)", &["xml"]);
+            .add_filter("Final Cut Pro 7 / Premiere XML (.xml)", &["xml"])
+            .add_filter("Final Cut Pro (.fcpxml)", &["fcpxml"]);
         if let Some(w) = parent.as_ref() {
             d = d.set_parent(w);
         }
@@ -909,10 +912,12 @@ pub async fn session_import_otio(
     path: PathBuf,
 ) -> Result<OtioImportedResult, String> {
     let imported = spawn_blocking(move || {
-        if path
+        let ext = path
             .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("xml"))
-        {
+            .map(|e| e.to_string_lossy().to_ascii_lowercase());
+        if ext.as_deref() == Some("fcpxml") {
+            crate::fcpxml_import::import(&path)
+        } else if ext.as_deref() == Some("xml") {
             crate::xmeml_import::import(&path)
         } else {
             crate::otio_import::import(&path)

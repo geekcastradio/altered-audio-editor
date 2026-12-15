@@ -3387,3 +3387,7 @@ Added File > Export > Edit Lists > Final Cut Pro (.fcpxml) (`export/fcpxml.rs`),
 ## 2026-12-15: 0.75.4
 
 Release 0.75.4 bundles the chapter picture link, AAC chapters, ASIO driver details, the Premiere and Final Cut hand-off files, and the greyed native ASIO entry. Cut before the answers on issues 493 and 311 arrived, at the project lead's call. Anything from those goes into 0.75.6.
+
+## 2026-12-15: FCPXML import
+
+File > Import Session opens `.fcpxml` (`fcpxml_import.rs`). The first project is read: main storyline clips become a track, connected lanes become a track each, markers and chapter markers come across as cue markers. Times are read as exact fractions of a second. Video-only clips, compound and multicam clips, titles, effects and volume are left out and named in the report. `.fcpxmld` bundles are not read yet (the folder form of the format). Checked by round trip with our own export. Not yet tried with a file saved by Final Cut.
