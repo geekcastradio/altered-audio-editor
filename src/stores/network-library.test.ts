@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Library, LibraryItem } from "../app/core";
-import { networkUpdates } from "./network-library";
+import { networkUpdateCounts, networkUpdateNotice, networkUpdates } from "./network-library";
 
 function item(id: string, origin?: LibraryItem["origin"]): LibraryItem {
   return {
@@ -43,5 +43,14 @@ describe("networkUpdates", () => {
   it("ignores items with no origin, from another network library, or gone from the shared folder", () => {
     const mine = lib("show", [item("plain"), item("other", o("n1", 1, "aa", "elsewhere")), item("gone", o("missing", 1, "aa"))]);
     expect(networkUpdates(mine, net)).toEqual([]);
+  });
+
+  it("counts per library and words one notice, or none", () => {
+    const a = lib("A", [item("a", o("n1", 1, "aa")), item("b", o("n3", 1, "xx"))]);
+    const b = lib("B", [item("c", o("n2", 1, "cc"))]);
+    const counts = networkUpdateCounts([a, b], net);
+    expect(counts).toEqual([{ name: "A", count: 2 }]);
+    expect(networkUpdateNotice(counts)).toMatch(/^2 items in A have a newer version/);
+    expect(networkUpdateNotice(networkUpdateCounts([b], net))).toBeNull();
   });
 });

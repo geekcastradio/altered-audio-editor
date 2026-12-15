@@ -113,7 +113,8 @@
   import { batchUi } from "../panels/batch/batch-ui";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
-  import { cacheClearUnused, cacheCompress, cacheInfo, cacheConvertVideo, cacheStreamCopy, sniffFiles, clipMaskPrepare, exportInterchange, type InterchangeKind } from "./core";
+  import { cacheClearUnused, cacheCompress, cacheInfo, cacheConvertVideo, cacheStreamCopy, sniffFiles, clipMaskPrepare, exportInterchange, networkLibraryScan, type InterchangeKind } from "./core";
+  import { networkUpdateCounts, networkUpdateNotice } from "../stores/network-library";
   import { sourceKey } from "./media-source";
   import StretchDialog from "./StretchDialog.svelte";
   import PitchDialog from "./PitchDialog.svelte";
@@ -8097,6 +8098,23 @@
     };
   });
 
+  /** The start-up check for newer Network Library versions runs once, after settings and libraries are both loaded. */
+  const netNotice = { settings: false, libs: false, done: false };
+  function maybeNetworkNotice() {
+    if (netNotice.done || !netNotice.settings || !netNotice.libs) return;
+    netNotice.done = true;
+    const c = settings.current;
+    if (!c.networkLibraryCheckOnOpen || !c.networkLibraryPath) return;
+    const mine = libraries.current.libs.filter((l) => !libraries.isNetwork(l.dir)).map((l) => l.lib);
+    if (mine.length === 0) return;
+    networkLibraryScan(c.networkLibraryPath)
+      .then((scan) => {
+        const text = networkUpdateNotice(networkUpdateCounts(mine, scan.library));
+        if (text) showNotice(text);
+      })
+      .catch(() => {});
+  }
+
   onMount(() => {
     if (isTauri()) {
       void startupMark("main window mounted").catch(() => {});
@@ -8110,6 +8128,8 @@
       .then(() => (mark("settings loaded"), libraries.restore()))
       .then((missing) => {
         mark("libraries restored");
+        netNotice.libs = true;
+        maybeNetworkNotice();
         if (missing.length) showNotice(`Could not open ${missing.length === 1 ? "a library" : `${missing.length} libraries`}: ${missing.join(", ")}`);
       })
       .catch(showError);
@@ -8153,6 +8173,8 @@
         restoreSettings(prefs.raw(KEY_EDITOR));
         const savedSettings = prefs.raw(KEY_SETTINGS);
         settings.set(sanitizeSettings(savedSettings));
+        netNotice.settings = true;
+        maybeNetworkNotice();
         soundboard.set(sanitizePads(prefs.raw(KEY_PADS)));
         let lastPads = JSON.stringify(soundboard.current);
         offs.push(
