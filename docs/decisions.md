@@ -3435,3 +3435,6 @@ The project lead chose Claude, Gemini and local models as the supported clients.
 ## 2026-12-15: the built-in decoder says why it cannot read a picture
 
 H.264 that is not 8-bit 4:2:0 (4:4:4, 4:2:2, 10-bit) used to open and show a blank picture with no message. The decoder settings in the file now say what it is, and opening is refused with the reason, so the system decoder is tried instead. Tests with a 4:4:4 file and a 10-bit file.
+## 2026-12-15: MOV checked in the built-in decoder
+
+The guide already said the built-in decoder reads H.264 in MOV. A 3 second MOV (H.264 and AAC) now has a test that opens it and seeks; it passed with no code change. AVI does not open in the built-in decoder: the reader library has no AVI support, so it needs our own small reader (next step, with test files). H.265 in MOV is the same case as H.265 in MP4: not read yet.
