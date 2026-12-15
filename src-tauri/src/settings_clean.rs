@@ -23,7 +23,7 @@ pub fn default_settings() -> Value {
         },
         "theme": "dark", "textSize": 100, "videoBuiltIn": false, "videoPicture": true, "videoResolution": "full", "videoPlayer": "system", "nativeWaveform": false, "output": null, "outputPair": [0, 1],
         "speakerOutputs": {}, "waveInput": null, "waveMonitor": false, "driver": "system",
-        "bufferFrames": 0, "meterSpeed": "fast", "meterRangeDb": 60, "customLufs": -18, "customPeak": -1, "exportScan": "ask", "assistantRead": false, "assistantChange": false, "networkLibraryPath": "",
+        "bufferFrames": 0, "meterSpeed": "fast", "meterRangeDb": 60, "customLufs": -18, "customPeak": -1, "exportScan": "ask", "assistantRead": false, "assistantChange": false, "networkLibraryPath": "", "networkLibraryReadOnly": true, "networkLibraryCheckOnOpen": false,
         "autosave": true, "autosaveMinutes": 2, "openChainOnAdd": true,
         "fillClickTexture": "natural", "realtimePlugins": false, "soloExclusive": false,
         "autoThinPercent": 0.3, "meterYellowDb": -12, "meterRedDb": -3, "backups": false,
@@ -321,6 +321,8 @@ pub fn sanitize_settings(raw: &Value) -> Value {
             .and_then(Value::as_str)
             .map(|t| t.trim().chars().take(1000).collect::<String>())
             .unwrap_or_default(),
+        "networkLibraryReadOnly": boolean(g("networkLibraryReadOnly"), true),
+        "networkLibraryCheckOnOpen": boolean(g("networkLibraryCheckOnOpen"), false),
         "waveInput": match g("waveInput").and_then(Value::as_str) { Some(s) if s.starts_with("Mono: ") || s.starts_with("Stereo: ") => json!(s), _ => Value::Null },
         "waveMonitor": boolean(g("waveMonitor"), false),
         "autosave": boolean(g("autosave"), true),

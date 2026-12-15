@@ -3504,3 +3504,7 @@ Answers to the three open questions in `docs/plan-network-library.md`: the team 
 ## 2026-12-15: Network library commands and the per-machine folder setting
 
 `network_library_create` and `network_library_scan` expose the folder reader to the interface. The folder path is the new setting `networkLibraryPath` (empty when not connected), saved on that machine only because the same drive has a different path on each computer. It is mirrored in `settings.ts`, `settings_clean.rs` and both settings fixtures. No panel or Settings row uses it yet.
+
+## 2026-12-15: Network Library settings page
+
+Edit > Settings > Network Library connects the shared folder (Connect, Create a new one, Disconnect), shows what it holds and anything in it that could not be used, and has two switches: open it read-only on this computer (on by default; a guard against slips, since only the folder's own permissions stop another program) and tell me on session open when items have newer versions (off by default, never replaces anything without asking). The page says plainly that browsing and copying items comes next. The two switches are mirrored in the settings store, the Rust cleaner and both fixtures. The Settings page for the assistant connection no longer says the companion is missing.
