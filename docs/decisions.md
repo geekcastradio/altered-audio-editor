@@ -3534,3 +3534,7 @@ Library items gain an optional `origin` (network library id, item id, version, f
 ## 2026-12-15: Restore from a Network Library export
 
 Settings > Network Library has "Restore from an export (.aaelib)...". Pick the file, pick an empty folder (or the folder of the same library), and the folder is connected. Files already in the folder are never overwritten (a merge keeps them). Each file's size and fingerprint are checked against the manifest as it is written; a mismatch stops the import and removes the half-written file. Only plain relative paths under `items/` and `collections/` are accepted, so a crafted file cannot write elsewhere. The index file is written last, so a folder that has one is complete. A folder holding a different library, or other files, is refused.
+
+## 2026-12-15: 0.75.7 prepared
+
+Version files bumped to 0.75.7, with release notes and a hand test. The release draft is dispatched only after this merges and CI is green; the project lead publishes it. The MCP companion packaging step has not run in a release yet, so the first run is also its first test (`continue-on-error`, so it cannot block the release).
