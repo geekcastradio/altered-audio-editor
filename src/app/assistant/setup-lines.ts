@@ -28,7 +28,7 @@ function quoted(path: string): string {
 export function setupLines(path: string): SetupLine[] {
   return [
     { client: "Claude Desktop", where: "Add to claude_desktop_config.json (Settings > Developer > Edit Config), then restart it.", text: json(path) },
-    { client: "Claude Code", where: "Needs Claude Code installed (the claude command). Run once in a terminal.", text: `claude mcp add ${NAME} -- ${quoted(path)}` },
+    { client: "Claude Code", where: "Run once in a terminal. Needs the claude command: the Claude Code desktop app does not add it. Install it with: irm https://claude.ai/install.ps1 | iex (PowerShell), then open a new terminal.", text: `claude mcp add ${NAME} -- ${quoted(path)}` },
     { client: "Gemini CLI", where: "Add to settings.json in your .gemini folder.", text: json(path) },
     { client: "LM Studio and other local programs", where: "Add to the program's MCP settings file (mcp.json in LM Studio).", text: json(path) },
   ];
