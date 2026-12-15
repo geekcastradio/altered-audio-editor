@@ -1946,6 +1946,27 @@ export function assistantStatus(): Promise<AssistantStatus> {
   return invoke<AssistantStatus>("assistant_status");
 }
 
+/** The interface says whether it has a handler for assistant tool calls. */
+export function assistantReady(ready: boolean): Promise<void> {
+  return invoke("assistant_ready", { ready });
+}
+
+/** The interface's answer to one assistant tool call. */
+export function assistantAnswer(id: number, ok: boolean, result: unknown, error: string | null): Promise<boolean> {
+  return invoke("assistant_answer", { id, ok, result: ok ? (result ?? null) : null, error });
+}
+
+export interface AssistantRequest {
+  id: number;
+  method: string;
+  params: Record<string, unknown>;
+}
+
+/** Tool calls from an assistant, forwarded by the bridge. Answer each with `assistantAnswer`. */
+export function onAssistantRequest(fn: (r: AssistantRequest) => void): Promise<() => void> {
+  return listen<AssistantRequest>("assistant-request", (e) => fn(e.payload));
+}
+
 /** Closes the loading window (the core waits out its minimum time first). */
 export function splashClose(): Promise<void> {
   return invoke<void>("splash_close");
