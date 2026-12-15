@@ -32,7 +32,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::{Collection, Library, LibraryItem, LibraryItemKind, LibraryScope};
+use super::{Collection, Library, LibraryItem, LibraryItemKind, LibraryScope, NetworkOrigin};
 use crate::session::model::{new_id, Id};
 
 pub const INDEX_FILE: &str = "network-library.json";
@@ -269,6 +269,12 @@ pub fn scan(dir: &Path) -> Result<Scan, NetworkError> {
             added: item.added,
             width: item.width,
             height: item.height,
+            origin: Some(NetworkOrigin {
+                library: index.id,
+                item: item.id,
+                version: item.version,
+                hash: item.hash.clone(),
+            }),
         });
     }
     scan.library.items.sort_by_key(|i| i.name.to_lowercase());
@@ -345,9 +351,11 @@ pub struct Added {
 /// folder is skipped, so adding the same bumper twice does not make two.
 /// `sources` pairs each item with the absolute path of its audio file.
 pub fn add_items(dir: &Path, sources: &[(PathBuf, LibraryItem)]) -> Result<Added, NetworkError> {
-    if !dir.join(INDEX_FILE).is_file() {
+    let index_path = dir.join(INDEX_FILE);
+    if !index_path.is_file() {
         return Err(NetworkError::NotANetworkLibrary);
     }
+    let index: Index = read_json(&index_path).map_err(NetworkError::Unreadable)?;
     let items_dir = dir.join(ITEMS_DIR);
     fs::create_dir_all(&items_dir).map_err(io(&items_dir))?;
     let mut known: Vec<String> = sorted_entries(&items_dir)
@@ -425,6 +433,12 @@ pub fn add_items(dir: &Path, sources: &[(PathBuf, LibraryItem)]) -> Result<Added
             added,
             width: record.width,
             height: record.height,
+            origin: Some(NetworkOrigin {
+                library: index.id,
+                item: id,
+                version: 1,
+                hash: record.hash.clone(),
+            }),
         });
     }
     Ok(out)
@@ -641,6 +655,9 @@ mod tests {
         );
         assert!(super::super::store::item_path(dir.path(), item).is_file());
         assert!(scan.library.items.iter().any(|i| i.id == a));
+        let origin = item.origin.as_ref().unwrap();
+        assert_eq!((origin.version, origin.item), (2, b));
+        assert_eq!(origin.library, scan.library.id);
         assert!(scan.problems.is_empty());
     }
 
@@ -750,6 +767,7 @@ mod tests {
             added: Utc::now(),
             width: 0,
             height: 0,
+            origin: None,
         };
         let first = add_items(
             dir.path(),

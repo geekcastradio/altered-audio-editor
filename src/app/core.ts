@@ -221,6 +221,16 @@ export interface LibraryItem {
   /** Pixels, for a picture. */
   width?: number;
   height?: number;
+  /** Set on items copied from a Network Library, and on the items of the Network Library itself. */
+  origin?: NetworkOrigin;
+}
+
+/** Which Network Library item and version an item came from. */
+export interface NetworkOrigin {
+  library: string;
+  item: string;
+  version: number;
+  hash: string;
 }
 
 /** A bin: a named group of library items. An item can be in several. */

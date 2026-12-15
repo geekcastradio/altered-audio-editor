@@ -155,6 +155,17 @@
         "notes": {
           "type": "string"
         },
+        "origin": {
+          "description": "Set when this item was copied from a Network Library: which item and\nversion, so Update from Network Library can tell when it has changed.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NetworkOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "original_path": {
           "description": "Where the file came from before it was copied in.",
           "type": [
@@ -224,6 +235,38 @@
           "type": "string",
           "const": "network"
         }
+      ]
+    },
+    "NetworkOrigin": {
+      "description": "Where a copied item came from in a Network Library.",
+      "type": "object",
+      "properties": {
+        "hash": {
+          "description": "Fingerprint of that version's audio file.",
+          "type": "string"
+        },
+        "item": {
+          "description": "Id of the item in it.",
+          "type": "string",
+          "format": "uuid"
+        },
+        "library": {
+          "description": "Id of the Network Library.",
+          "type": "string",
+          "format": "uuid"
+        },
+        "version": {
+          "description": "The version number that was copied.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "library",
+        "item",
+        "version",
+        "hash"
       ]
     }
   }

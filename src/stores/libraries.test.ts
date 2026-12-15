@@ -273,4 +273,24 @@ describe("bulk tags", () => {
     store.close("Z:\\Shared");
     expect(store.isNetwork("Z:\\Shared")).toBe(false);
   });
+
+  it("copies network items in with their origin, and updates only the chosen ones in one undo step", async () => {
+    const { store, stack } = setup();
+    await store.create("Show");
+    const o = (item: string, version: number, hash: string) => ({ library: "net", item, version, hash });
+    const src = { ...item("n1", "items/n1/v1.wav"), name: "Bumper", origin: o("n1", 1, "aa") };
+    await store.importFromNetwork([src], "Z:\\Shared", stack);
+    const mine = store.current.active!.lib.items[0]!;
+    expect(mine.origin).toEqual(o("n1", 1, "aa"));
+    mine.tags.push("kept");
+    const latest = { ...src, origin: o("n1", 2, "bb") };
+    await store.updateFromNetwork([{ item: mine, latest }], "Z:\\Shared", stack);
+    const after = store.current.active!.lib.items[0]!;
+    expect(after.id).toBe(mine.id);
+    expect(after.name).toBe(mine.name);
+    expect(after.origin).toEqual(o("n1", 2, "bb"));
+    expect(after.file).not.toBe(mine.file);
+    await stack.undo();
+    expect(store.current.active!.lib.items[0]!.origin).toEqual(o("n1", 1, "aa"));
+  });
 });

@@ -164,6 +164,7 @@ pub fn import(
             added: Utc::now(),
             width: 0,
             height: 0,
+            origin: None,
         });
     }
     Ok((items, skipped))
@@ -264,6 +265,7 @@ fn import_image(
         added: Utc::now(),
         width,
         height,
+        origin: None,
     })
 }
 

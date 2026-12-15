@@ -151,6 +151,23 @@ pub struct LibraryItem {
     pub width: u32,
     #[serde(default)]
     pub height: u32,
+    /// Set when this item was copied from a Network Library: which item and
+    /// version, so Update from Network Library can tell when it has changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<NetworkOrigin>,
+}
+
+/// Where a copied item came from in a Network Library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NetworkOrigin {
+    /// Id of the Network Library.
+    pub library: Id,
+    /// Id of the item in it.
+    pub item: Id,
+    /// The version number that was copied.
+    pub version: u32,
+    /// Fingerprint of that version's audio file.
+    pub hash: String,
 }
 
 #[cfg(test)]
@@ -174,6 +191,7 @@ mod tests {
             added: Utc::now(),
             width: 0,
             height: 0,
+            origin: None,
         }
     }
 

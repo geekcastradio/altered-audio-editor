@@ -20,6 +20,7 @@ import type { Library, LibraryCollection, LibraryImportResult, LibraryItem } fro
 import type { Command } from "../commands";
 import { lastSegment, sameDir, type KnownLibrary } from "./library-list";
 import type { CommandRunner } from "./media-pool";
+import type { NetworkUpdate } from "./network-library";
 
 export interface LibraryBackend {
   defaultRoot(): Promise<string>;
@@ -57,6 +58,14 @@ type Listener = (s: LibrariesState) => void;
 /** Path separator style of a folder path. */
 function sepOf(dir: string): string {
   return dir.includes("\\") ? "\\" : "/";
+}
+
+/** Whether two paths name the same file, ignoring slash direction and, on Windows-style paths, case. */
+function sameFile(a: string, b: string): boolean {
+  const norm = (p: string) => p.replace(/\\/g, "/");
+  const x = norm(a);
+  const y = norm(b);
+  return x === y || (/^[A-Za-z]:/.test(x) && x.toLowerCase() === y.toLowerCase());
 }
 
 export function isAbsolutePath(p: string): boolean {
@@ -329,6 +338,79 @@ export class LibraryStore {
         target.dir,
       );
       this.setSelection(ids);
+    }
+    return result;
+  }
+
+  /**
+   * Pairs imported items with the items they were copied from, by the path
+   * they came from (or by order when every file was imported).
+   */
+  private pairImported(result: LibraryImportResult, sources: readonly LibraryItem[], netDir: string): [LibraryItem, LibraryItem][] {
+    const pairs: [LibraryItem, LibraryItem][] = [];
+    result.items.forEach((made, i) => {
+      const src =
+        sources.find((s) => made.original_path !== null && sameFile(itemPath(netDir, s), made.original_path)) ??
+        (result.skipped.length === 0 ? sources[i] : undefined);
+      if (src) pairs.push([made, src]);
+    });
+    return pairs;
+  }
+
+  /** Copies Network Library items into the active show library, remembering where they came from. One undo step. */
+  async importFromNetwork(sources: readonly LibraryItem[], netDir: string, runner: CommandRunner): Promise<LibraryImportResult> {
+    const target = this.activeLib();
+    if (!target) throw new Error("Open or create a library first.");
+    if (this.isNetwork(target.dir)) throw new Error("Choose a show library to copy into.");
+    const result = await this.backend.import(
+      target.dir,
+      sources.map((s) => itemPath(netDir, s)),
+      true,
+    );
+    const pairs = this.pairImported(result, sources, netDir);
+    for (const [made, src] of pairs) if (src.origin) made.origin = src.origin;
+    if (result.items.length > 0) {
+      const ids = result.items.map((i) => i.id);
+      await this.edit(
+        result.items.length === 1 ? "Copy from Network Library" : `Copy ${result.items.length} from Network Library`,
+        (lib) => lib.items.push(...result.items),
+        runner,
+        target.dir,
+      );
+      this.setSelection(ids);
+    }
+    return result;
+  }
+
+  /**
+   * Replaces the chosen items with the Network Library's newer versions.
+   * Names, tags, notes and bins stay. One undo step.
+   */
+  async updateFromNetwork(chosen: readonly NetworkUpdate[], netDir: string, runner: CommandRunner): Promise<LibraryImportResult> {
+    const target = this.activeLib();
+    if (!target) throw new Error("Open or create a library first.");
+    if (this.isNetwork(target.dir)) throw new Error("Choose a show library to update.");
+    const latest = chosen.map((c) => c.latest);
+    const result = await this.backend.import(
+      target.dir,
+      latest.map((l) => itemPath(netDir, l)),
+      true,
+    );
+    const pairs = this.pairImported(result, latest, netDir);
+    if (pairs.length > 0) {
+      await this.edit(
+        pairs.length === 1 ? "Update from Network Library" : `Update ${pairs.length} from Network Library`,
+        (lib) => {
+          for (const [made, src] of pairs) {
+            const mine = chosen.find((c) => c.latest === src)?.item;
+            const it = mine && lib.items.find((i) => i.id === mine.id);
+            if (!it) continue;
+            Object.assign(it, { file: made.file, copied: true, original_path: made.original_path, sample_rate: made.sample_rate, channels: made.channels, length: made.length, origin: src.origin });
+          }
+        },
+        runner,
+        target.dir,
+      );
     }
     return result;
   }
