@@ -237,10 +237,13 @@ pub fn run() {
             }
             // The window starts hidden and the interface shows it once it has put the window back where it
             // was. If the interface never gets that far, this shows it anyway so it cannot stay hidden.
+            commands::app::open_splash(app.handle());
             if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+                let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(5));
                     let _ = w.show();
+                    commands::app::splash_close_now(&handle);
                 });
             }
             // Settings from older versions are moved to the Altered Audio folder first.
@@ -280,6 +283,7 @@ pub fn run() {
             commands::app::app_info,
             commands::app::launch_paths,
             commands::app::startup_mark,
+            commands::app::splash_close,
             commands::app::startup_timing,
             commands::app::disk_free,
             commands::app::app_exit,

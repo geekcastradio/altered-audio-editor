@@ -15,6 +15,7 @@
     diskFree,
     getAppInfo,
     startupMark,
+    splashClose,
     startupTiming,
     loadKeymapOverrides,
     workspaceGet,
@@ -3256,6 +3257,8 @@
       // The window starts hidden so the resize and maximize above are never seen. It shows now, restored or not.
       await getCurrentWindow().show().catch(() => {});
       stage("window shown");
+      // The loading window goes after its minimum time.
+      await splashClose().catch(() => {});
     }
   }
 

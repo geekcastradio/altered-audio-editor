@@ -195,3 +195,57 @@ pub fn app_set_title(app: tauri::AppHandle, title: String) -> Result<(), String>
         None => Ok(()),
     }
 }
+
+/// How long the splash window stays up at least, so a fast start does not flash it.
+const SPLASH_MIN_MS: u64 = 900;
+
+static SPLASH_OPENED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Opens the small loading window. The main window starts hidden while it loads and puts
+/// itself back where it was, so without this the person sees nothing for a moment.
+pub fn open_splash(app: &tauri::AppHandle) {
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+    let _ = SPLASH_OPENED.set(std::time::Instant::now());
+    let built = WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("splash.html".into()))
+        .title("Altered Audio Editor")
+        .inner_size(480.0, 260.0)
+        .decorations(false)
+        .resizable(false)
+        .center()
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .background_color(tauri::window::Color(20, 20, 22, 255))
+        .build();
+    if built.is_err() {
+        crate::startup::mark("splash window could not open");
+    }
+}
+
+/// Closes the loading window once the main window is showing, after the minimum time.
+fn close_splash_after_minimum(app: tauri::AppHandle) {
+    use tauri::Manager;
+    let shown = SPLASH_OPENED
+        .get()
+        .map_or(0, |t| t.elapsed().as_millis() as u64);
+    let wait = SPLASH_MIN_MS.saturating_sub(shown);
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(wait));
+        if let Some(w) = app.get_webview_window("splash") {
+            let _ = w.close();
+        }
+    });
+}
+
+/// The interface calls this right after it shows the main window.
+#[tauri::command]
+pub fn splash_close(app: tauri::AppHandle) {
+    close_splash_after_minimum(app);
+}
+
+/// Closes the splash on the same timer the main window uses to show itself if the interface never does.
+pub fn splash_close_now(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if let Some(w) = app.get_webview_window("splash") {
+        let _ = w.close();
+    }
+}

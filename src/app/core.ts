@@ -1927,6 +1927,11 @@ export function startupMark(stage: string): Promise<void> {
   return invoke<void>("startup_mark", { stage });
 }
 
+/** Closes the loading window (the core waits out its minimum time first). */
+export function splashClose(): Promise<void> {
+  return invoke<void>("splash_close");
+}
+
 /** The startup timing log so far (one line per stage). */
 export function startupTiming(): Promise<string> {
   return invoke<string>("startup_timing");

@@ -3411,3 +3411,7 @@ The same tester saw the frame decoder report 12.5 frames a second for a 25 fps f
 ## 2026-12-15: Settings pages in the Edit menu too
 
 The project lead wanted the page list in Edit as well as in the new Settings menu. Edit > Settings is now a submenu: Settings... first (same shortcut, same as before), then one entry per page. Both menus open the same dialog; each entry has its own id so the shortcut list and Favorites keep working.
+
+## 2026-12-15: a loading window at start, and a wider About
+
+The main window starts hidden while it loads and puts itself back where it was, so after launch the person saw nothing for a moment. A small plain loading window (logo, a thin moving bar, the word Loading) now opens first from the core and closes after the main window shows, never sooner than 0.9 seconds after it opened so a fast start does not flash it. If the interface never shows the main window, the existing 5 second fallback shows it and closes the loading window too. It has no access to the core (its own page, no commands) and sends nothing anywhere. It is dark only, since the main window starts dark. Not run on Windows here; the look and the timing are for the project lead to judge. A setting to turn it off is not built. About is 500 px wide (was 420) in case a list of dependencies goes in; the list itself is not decided.
