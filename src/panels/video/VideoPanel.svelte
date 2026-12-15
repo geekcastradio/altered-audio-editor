@@ -511,12 +511,11 @@
     <p class="path" title={video.path}>{video.path}</p>
     {#if playerDetails}<p class="path" aria-label="Video details">{playerDetails}</p>
     {:else if open}<p class="path" aria-label="Video details">{describeVideo(open.meta, stats)}{lagText}</p>{/if}
-    {#if !usingPlayer}
-    <label class="hw" title="Asks the system for a hardware decoder. If that fails the video opens with software decoding instead.">
-      <input type="checkbox" checked={hardware} onchange={(e) => void setHardware(e.currentTarget.checked)} />
+    <!-- Always takes its row, hidden for the system player, so the picture is the same size with either decoder. -->
+    <label class="hw" class:hidden-row={usingPlayer} title="Asks the system for a hardware decoder. If that fails the video opens with software decoding instead.">
+      <input type="checkbox" checked={hardware} disabled={usingPlayer} onchange={(e) => void setHardware(e.currentTarget.checked)} />
       Try hardware decoding for smoother playback
     </label>
-    {/if}
   {/if}
 </div>
 
@@ -545,6 +544,9 @@
     display: block;
     object-fit: contain;
     background: #000;
+  }
+  .hidden-row {
+    visibility: hidden;
   }
   video.hidden {
     visibility: hidden;
