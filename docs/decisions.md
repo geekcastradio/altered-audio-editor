@@ -3435,3 +3435,7 @@ The project lead chose Claude, Gemini and local models as the supported clients.
 ## 2026-12-15: queue after 0.75.6
 
 The project lead queued MCP read-only, the pre-export loudness card, one-setting auto-ducking, MOV, AVI and the other video codecs, and a dependencies list in About. Filler-word review is held until later because it needs Whisper; its review panel will dock beside Levels. See `docs/backlog.md`.
+
+## 2026-12-15: no AVI reader for the built-in decoder
+
+An AVI reader of our own would only help for H.264 in AVI, which is rare. Most AVI files hold DivX, Xvid or MJPEG pictures. Those are not read by the built-in decoder, and adding them is a bigger job than the container. AVI stays with the system player for pictures and with the system decoder for sound.
