@@ -3415,3 +3415,7 @@ The project lead wanted the page list in Edit as well as in the new Settings men
 ## 2026-12-15: 0.75.6 release
 
 Cut from main with the video editor round trip (FCPXML import, gain and fades), the Settings menu, the late-start Matroska fix and the video reader seek fix and the loading window. 0.75.5 was skipped on purpose. Nothing here is checked in the real video editors or on the tester's PC.
+
+## 2026-12-15: the video reader reuses a picture it just gave, and keeps track of where the decoder sits (issue 493)
+
+The tester's details line showed 22 to 26 seeks during playback, which should be nearly none. Two causes in the reader thread. A request for the picture just handed out again (a player that asks twice for one picture, or a little early) was not in the line of ready pictures, so it cleared the line and seeked back to a key picture. And the "time of the last picture" used to decide whether to read on was the one handed out, not where the decoder had actually got to while reading ahead, so a request that missed the line could read from the wrong place or seek. The reader now keeps the last picture it gave and returns it for any request within half a picture of it, and tracks the decoder's own position separately. A test plays with repeats and jitter and allows one seek; it failed with 15 seeks before. Not tried on the tester's PC. The system decoder shares this code, so it gets the same change, but the 12.5 fps report and the lag with the frame decoder may have other causes.

@@ -147,3 +147,35 @@ fn a_file_that_starts_late_can_be_asked_for_any_time() {
     let past = r.frame_at(100.0, 160).unwrap();
     assert!(past.time > 2.3, "{}", past.time);
 }
+
+#[test]
+fn playing_with_repeats_and_jitter_seeks_once() {
+    set_prefer_built_in(true);
+    let r = VideoReader::open(&clip()).unwrap();
+    // A player asks on its own clock: the same picture twice, then a little early or late.
+    let mut t = 1.0;
+    let mut times = Vec::new();
+    for i in 0..40 {
+        times.push(t);
+        if i % 3 == 0 {
+            times.push(t + 0.005);
+        }
+        t += 0.04 + if i % 2 == 0 { 0.006 } else { -0.006 };
+    }
+    let mut last = -1.0;
+    for (i, &t) in times.iter().enumerate() {
+        let f = r.frame_at(t, 320).unwrap();
+        assert!(
+            f.time + 0.0001 >= last,
+            "went back at request {i}: {} after {last}",
+            f.time
+        );
+        assert!((f.time - t).abs() < 0.05, "t={t} got {}", f.time);
+        last = f.time;
+        if i % 4 == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+    }
+    let seeks = r.stats().seeks;
+    assert!(seeks <= 1, "{seeks} seeks while playing");
+}
