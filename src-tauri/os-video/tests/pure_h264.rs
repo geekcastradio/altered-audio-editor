@@ -192,6 +192,9 @@ fn pictures_it_cannot_read_are_refused_with_the_reason() {
         .err()
         .expect("10-bit refused");
     assert!(e.contains("10-bit"), "{e}");
+}
+
+#[test]
 fn a_mov_file_with_h264_opens_and_seeks() {
     set_prefer_built_in(true);
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/h264-testsrc.mov");
