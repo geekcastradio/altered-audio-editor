@@ -2103,6 +2103,16 @@ export function networkLibraryExport(dir: string, dest: string): Promise<{ files
   return invoke("network_library_export", { dir, dest });
 }
 
+/** Asks for an `.aaelib` export file. Null when cancelled. */
+export function networkLibraryPickExport(): Promise<string | null> {
+  return invoke<string | null>("network_library_pick_export");
+}
+
+/** Restores an export into an empty folder (or the same library's folder). Nothing existing is overwritten. Progress arrives as `export-progress` events. */
+export function networkLibraryImport(file: string, dest: string): Promise<{ written: number; kept: number }> {
+  return invoke("network_library_import", { file, dest });
+}
+
 /** Makes a new, empty Network Library in a folder. */
 export function networkLibraryCreate(dir: string, name: string): Promise<unknown> {
   return invoke("network_library_create", { dir, name });
