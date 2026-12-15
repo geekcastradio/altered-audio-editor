@@ -95,6 +95,8 @@ Open. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cl
 | Remove Music from a panel on the timeline | Open, after the two above. |
 | A smaller built-in separator | Waits on the listening test. |
 | Voice restoration | Planned, not tested. |
+| Find Music: a local scan that marks regions with music under or between speech, as markers with the Music audio type, then offers Remove Music, mute, duck or replace with a track from the user's own library | Open. New, 2026-12-15. No internet. Every region is reviewed; nothing is removed automatically. |
+| Replace with royalty-free music (Music Fit to the region's length) | Open, with Find Music. The editor ships no third-party tracks until each licence is checked and credited. The Help menu can list sources of royalty-free music, each with its own terms. |
 
 ### The assistant connection (MCP)
 
@@ -152,6 +154,7 @@ Small and sure first, big and hardware-bound last.
 - Social clip extractor (needs transcript snippets).
 - Podcast Manager sync, RSS.com upload and the upload part of Publish Package.
 - A network library that needs a server. The folder version is pre-1.0.
+- Identify Music: look up the marked regions by fingerprint (AcoustID first, or a service the user holds a key for) and list title and artist per region, with a report. Off by default, labeled, sends fingerprints only, never audio. A match is not a verdict: it cannot know about licences, and a clean scan promises nothing. Check the lookup service's terms for commercial use before choosing one.
 - Any plug-in store or hub (not planned).
 
 ## Things that need the project lead's hands
