@@ -3439,3 +3439,6 @@ The project lead queued MCP read-only, the pre-export loudness card, one-setting
 ## 2026-12-15: no AVI reader for the built-in decoder
 
 An AVI reader of our own would only help for H.264 in AVI, which is rare. Most AVI files hold DivX, Xvid or MJPEG pictures. Those are not read by the built-in decoder, and adding them is a bigger job than the container. AVI stays with the system player for pictures and with the system decoder for sound.
+## 2026-12-15: MOV checked in the built-in decoder
+
+The guide already said the built-in decoder reads H.264 in MOV. A 3 second MOV (H.264 and AAC) now has a test that opens it and seeks; it passed with no code change. AVI does not open in the built-in decoder: the reader library has no AVI support, so it needs our own small reader (next step, with test files). H.265 in MOV is the same case as H.265 in MP4: not read yet.
