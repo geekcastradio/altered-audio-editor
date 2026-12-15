@@ -3538,3 +3538,7 @@ Settings > Network Library has "Restore from an export (.aaelib)...". Pick the f
 ## 2026-12-15: 0.75.7 prepared
 
 Version files bumped to 0.75.7, with release notes and a hand test. The release draft is dispatched only after this merges and CI is green; the project lead publishes it. The MCP companion packaging step has not run in a release yet, so the first run is also its first test (`continue-on-error`, so it cannot block the release).
+
+## 2026-12-15: 0.75.7 published
+
+Published by the project lead. The release run built the assistant companion and added it to the Windows installer and portable zip (both steps succeeded). It has not been tried with a real assistant. The Network Library has not been tried on a real shared or synced folder. Docs updated to say so.
