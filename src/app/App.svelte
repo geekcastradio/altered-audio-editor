@@ -5877,7 +5877,6 @@
       }),
       actions.register({ id: "edit.settings", run: () => openSettings() }),
       ...PAGES.flatMap((page) => [
-        actions.register({ id: `settings.page.${settingsSlug(page)}`, run: () => openSettings(page) }),
         actions.register({ id: `edit.settings.page.${settingsSlug(page)}`, run: () => openSettings(page) }),
       ]),
       actions.register({ id: "edit.controllers", run: () => void (controllersOpen = true) }),
