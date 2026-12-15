@@ -651,3 +651,9 @@ In this order. Each is its own small PR set. Nothing here is built yet.
 Held until later: **filler-word review**, because it needs a local Whisper model. It also needs its own panel, docked in the same area as Levels, that shows the transcript, follows the playing audio, and lets the editor remove marked words quickly (still reviewed item by item, never automatic, one undoable step each). This panel is Podcast mode only, like Chapters and Transcript.
 
 Startup: the loading window was reported 1 to 2 seconds too long in 0.75.6, with about 2 seconds before it appeared. Waiting for the startup timing lines from Help > Report a Problem before changing anything.
+
+## Scope change (project lead, 2026-12-15)
+
+Before 1.0, on top of the queue above: the network library (a GCRN-scope layer above per-show libraries, linked items that update everywhere), all remaining audio plug-in work (VST3 windows on Linux and macOS, sidechain inputs, live monitoring through plug-ins), the podcast tools (ducking, loudness card, multi-mic alignment and bleed reduction, smarter breath detector), the cleanup list, MIDI, and video with ADR.
+
+Already built, so not on the list: Music Remover (Demucs as an optional model file; bundling a smaller model waits on the listening test) and the speech denoiser (DeepFilterNet3 High Quality and RNNoise, shipping since 0.36.0; no language model needed). Still open on Music Remover: one merged window, a Settings page for the model cards, and the timeline panel. Transcription, text-based editing and filler-word review stay after 1.0 because they need Whisper.
