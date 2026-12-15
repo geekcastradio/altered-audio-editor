@@ -3431,3 +3431,7 @@ The project lead said yes to MCP control and to letting people connect the AI ag
 ## 2026-12-15: MCP clients are Claude, Gemini and local models, over stdio only
 
 The project lead chose Claude, Gemini and local models as the supported clients. They all start a local program over standard input and output, so no HTTP mode is built. ChatGPT is left out because it only connects to remote servers, which would mean a tunnel and sending editor data over the internet. Recorded in `docs/plan-mcp.md`.
+
+## 2026-12-15: queue after 0.75.6
+
+The project lead queued MCP read-only, the pre-export loudness card, one-setting auto-ducking, MOV, AVI and the other video codecs, and a dependencies list in About. Filler-word review is held until later because it needs Whisper; its review panel will dock beside Levels. See `docs/backlog.md`.
