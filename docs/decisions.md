@@ -3483,3 +3483,11 @@ One new dependency: `interprocess` 2.4 (0BSD or Apache-2.0) and its small helper
 ## 2026-12-15: The companion ships with the Windows installer and portable zip
 
 The release workflow builds `altered-audio-mcp` with `continue-on-error`, adds it to the installer resources and copies it into the portable zip, the same way as the separator. A failed build ships a release without it. The release draft does not yet warn when it is missing; the Settings page will say so once the setup lines (step 4) show where the program is. Untried until a release is dispatched. Linux and macOS builds do not include it yet.
+
+## 2026-12-15: Find Music and Identify Music, royalty-free replacement
+
+Decision (project lead, same day): add a local Find Music scan before 1.0 and an optional Identify Music lookup after 1.0, with royalty-free replacement as the way to make a region usable.
+
+Reasons and limits. Find Music is local and fits the privacy rules. Identify Music makes outside calls, so it is after 1.0, off by default and sends fingerprints only. Neither is a safety promise: a match is not a verdict, and removing vocals or altering a song does not make it licensed.
+
+Correction (project lead, same day): the editor never bundles anyone's tracks, royalty-free or not, and has no easy hot swap that pulls or replaces music from another library. The user places their own track by the usual means (drag, Music Fit on that clip). Licensing is the user's responsibility. The Help menu may recommend outside sources of royalty-free music, as links that open in the browser through the allow list; the editor itself fetches nothing. The tool says nothing like "safe".
