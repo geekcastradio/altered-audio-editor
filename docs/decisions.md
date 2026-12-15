@@ -3490,4 +3490,4 @@ Decision (project lead, same day): add a local Find Music scan before 1.0 and an
 
 Reasons and limits. Find Music is local and fits the privacy rules. Identify Music makes outside calls, so it is after 1.0, off by default and sends fingerprints only. Neither is a safety promise: a match is not a verdict, and removing vocals or altering a song does not make it licensed.
 
-Correction (project lead, same day): the editor never bundles anyone's tracks, royalty-free or not. Replacement music comes from the user's own library, and the licence is the user's responsibility. The tool says nothing like "safe" and does not list or recommend music sources.
+Correction (project lead, same day): the editor never bundles anyone's tracks, royalty-free or not, and has no easy hot swap that pulls or replaces music from another library. The user places their own track by the usual means (drag, Music Fit on that clip). Licensing is the user's responsibility. The Help menu may recommend outside sources of royalty-free music, as links that open in the browser through the allow list; the editor itself fetches nothing. The tool says nothing like "safe".
