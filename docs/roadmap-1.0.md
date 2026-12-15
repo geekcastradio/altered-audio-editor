@@ -1,0 +1,163 @@
+# Road to 1.0: what is built, what is open, what waits
+
+Checked against the code and `docs/decisions.md` on 2026-12-15, for the project lead. This list replaces the old "Roadmap audit" in `docs/backlog.md` as the place to look. The backlog keeps the history and the detail of each idea; this file says what is left.
+
+Rules for the work, in order (project lead, 2026-12-15):
+
+1. Bugs first. Fix and close them before anything else.
+2. Rust conversion second, around the bugs and the planned additions.
+3. Then the pre-1.0 features below, small and sure ones first.
+
+How to read the status: **Built** means it is in main and tested here. **Needs a PC** means it is built or half built but nobody has tried it on real hardware. **Open** means not started. **Not checked** means I could not find it in the code and did not look further.
+
+## Scope (project lead, 2026-12-15, widening the 2026-11-20 and 2026-12-04 decisions)
+
+Before 1.0: the network library, all remaining audio plug-in work, the podcast tools, the cleanup list, MIDI, video and ADR, soundboard live play, localization and the full Rust interface. Local AI may come before 1.0 when it fills a need and runs on this computer with no network and no account. Anything that makes outside calls stays after 1.0.
+
+## Pre-1.0: bugs
+
+- Issue 493 (video, Dean): the seek fix is merged (0.75.6 plus later). Still to ask Dean for the Video panel details line after the next build. Open until he says it plays.
+- Issue 311 (.ses import): waiting on a session file. The zip is attached on GitHub but this workspace cannot download it. It needs to be attached some other way, or tried on the project lead's PC.
+- Any new report from the issue list is looked at before the features below.
+
+## Pre-1.0: features
+
+### Podcast tools
+
+| Item | Status |
+| --- | --- |
+| Duck Music Under Voice (keyed Dynamics on the music track) | Built. The old backlog still lists it as not started. |
+| Sync Tracks (mic alignment) | Built, rules in Rust. |
+| Auto Mic Mix and Talk Time | Built. |
+| Reduce Bleed | Built. |
+| Loudness Match, region targets | Built. |
+| Loudness card in the export windows | Built in PR 603: ask, quick, full or never; never blocks export. Room tone and length are shown. |
+| Marker keys (previous and next marker) | Built (`transport.prev-marker`, `transport.next-marker` in the keymap). |
+| Smarter breath detector (tells a breath from quiet speech) | Open. Needs spectral analysis. |
+| Markers move with their clip | Not checked. |
+
+### Network library
+
+Open. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cloud-synced folder; the app never uses the network itself.
+
+### Audio plug-ins
+
+| Item | Status |
+| --- | --- |
+| VST3 hosting in its own process, Plug-in Manager, plug-in windows on Windows | Built. Needs a PC for more plug-ins than the ones tried. |
+| Plug-in windows on Linux and macOS | Open. Cannot be tested in the cloud. |
+| Sidechain inputs on plug-ins | Open. |
+| Monitoring a live input through a plug-in | Open. Needs its own low-latency path. |
+| Effects while monitoring (built-in effects only) | Built. |
+| VST2 | Not planned, on purpose (the menu item says why). |
+| CLAP | Open, optional. |
+
+### MIDI
+
+| Item | Status |
+| --- | --- |
+| MIDI tracks, piano roll, VST3 instruments, tempo map, tempo and time signature changes | Built. |
+| Import and export of .mid files | Built. |
+| Controller mapping (transport, faders, pads) | Built, needs a controller to try. |
+| Quantize | Open. |
+| Recording notes from a keyboard | Open. Needs a keyboard to test. |
+| Free stretch of MIDI clips | Open. |
+
+### Video and ADR
+
+| Item | Status |
+| --- | --- |
+| Video panel, reference track, frame decoder, built-in H.264 reader (MP4, MKV, MOV) | Built. Speed on a real PC is the open question in issue 493. |
+| H.265, VP9 and AV1 in the built-in decoder | Open. Large. The decoders exist in the craft libraries; wiring them in is its own project. |
+| AVI | Stays with the system player. A reader would help only for the rare H.264 AVI. |
+| Count-in beeps for recording | Built. |
+| Visual pre-roll cue, ADR cues, loop regions for re-recording | Open. |
+| Write the finished mix back into the video file without re-encoding the picture | Open. No muxer yet. |
+| Interchange with video editors (xmeml, FCPXML export and import) | Built. Only checked against one tool, not against the real editors. |
+
+### Soundboard and recording
+
+| Item | Status |
+| --- | --- |
+| Soundboard pads and panel | Built. |
+| Live play from a controller while recording | Not checked. |
+| ASIO | Needs a PC with an ASIO interface. The project lead has none. A tester is needed. |
+| Buffer, latency and sample rate controls | Open (the small "Next" list in CLAUDE.md). |
+
+### Music Remover and speech cleanup
+
+| Item | Status |
+| --- | --- |
+| Music Remover with the Demucs model file the user picks | Built. |
+| Speech noise reducers (RNNoise, DeepFilterNet3) | Built. No language model. |
+| One Remove Music window with a switch for selected clips or files | Open. |
+| Settings page holding the model cards | Open. |
+| Remove Music from a panel on the timeline | Open, after the two above. |
+| A smaller built-in separator | Waits on the listening test. |
+| Voice restoration | Planned, not tested. |
+
+### The assistant connection (MCP)
+
+Plan done (`docs/plan-mcp.md`). Not started in code. First PR is the local pipe, the token file and the two off-by-default switches; read tools follow. Settings gets a page called MCP and Tools.
+
+### Language
+
+Localization: open. There is no string table yet, so the first step is moving text into one place. It is cheaper after the full Rust interface exists than before, but a string table in the current interface would carry over.
+
+### Cleanup and release work
+
+| Item | Status |
+| --- | --- |
+| Menu items that read "Not built yet" | Done. Only the VST2 item stays, by design. |
+| Schools and districts page, SECURITY.md | Exist. |
+| About: list of dependencies | Open. Wording not decided. |
+| Document review (legal, security, readme, how-to) | Due at 0.80, full review with licence checks. |
+| Linux AppImage and deb, macOS dmg | Experimental builds exist. Installers, signing and testers still open. |
+| Soak (two clean weeks, fixes only), format freeze | Open, last. |
+
+### Full Rust interface
+
+The 1.0 basis (decided 2026-11-19). Today the core is Rust and the panels, menus, dialogs and drawing are web. Order from the ranked note of 2026-12-12:
+
+1. Waveform editor drawing on the native surface (offset, fades, selection tools, markers), then default for one release.
+2. Spectrum and pitch views.
+3. Meters, Levels, time display.
+4. Video picture, after a decoder decision.
+5. Multitrack lanes, last.
+6. Revisit the full interface when 1 to 5 have shipped.
+
+Each step needs the project lead's PC to judge the look. Menus, dialogs, settings and forms stay web until the drawing steps are done.
+
+## Suggested order for the features
+
+Small and sure first, big and hardware-bound last.
+
+1. Loudness card setting (done, PR 603).
+2. MCP bridge, then read-only tools.
+3. Network library, phases 1 to 4 in its plan.
+4. MIDI: quantize, free stretch.
+5. Music Remover: one window, Settings page.
+6. Smarter breath detector.
+7. Plug-ins: sidechain inputs, then live monitoring.
+8. Video: ADR cues and the visual pre-roll, then writing the mix back.
+9. Video: H.265, VP9, AV1.
+10. Localization string table.
+11. Release work: 0.80 review, installers, signing, soak.
+12. The Rust interface steps run beside all of this, one at a time, whenever a bug-free stretch allows.
+
+## After 1.0 (outside calls, or not worth holding 1.0 for)
+
+- Filler word review. Held until Whisper is in. It needs its own panel beside Levels (Podcast mode only) that shows the transcript, follows the playing audio and lets the editor remove marked words quickly. Reviewed item by item, never automatic, one undoable step each.
+- Transcription (Whisper), the Transcript panel, text-based editing, auto-captions, show notes.
+- Social clip extractor (needs transcript snippets).
+- Podcast Manager sync, RSS.com upload and the upload part of Publish Package.
+- A network library that needs a server. The folder version is pre-1.0.
+- Any plug-in store or hub (not planned).
+
+## Things that need the project lead's hands
+
+- Premiere, Resolve and Final Cut files (`docs/hand-test-premiere-xml.md`, `docs/hand-test-final-cut-xml.md`).
+- The hand test list for each release.
+- Startup timing lines from Help > Report a Problem right after launch (the loading window timing).
+- A recording and a PC for each native drawing step.
+- ASIO, a MIDI keyboard and a controller, if any are available. Otherwise a tester.
