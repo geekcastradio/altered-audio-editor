@@ -3414,4 +3414,4 @@ The project lead wanted the page list in Edit as well as in the new Settings men
 
 ## 2026-12-15: 0.75.6 release
 
-Cut from main with the video editor round trip (FCPXML import, gain and fades), the Settings menu, the late-start Matroska fix and the video reader seek fix. 0.75.5 was skipped on purpose. Nothing here is checked in the real video editors or on the tester's PC.
+Cut from main with the video editor round trip (FCPXML import, gain and fades), the Settings menu, the late-start Matroska fix and the video reader seek fix and the loading window. 0.75.5 was skipped on purpose. Nothing here is checked in the real video editors or on the tester's PC.

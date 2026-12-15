@@ -6,6 +6,8 @@
 - Volume and fades now travel with the video editor files. Clip gain and fades are written to the Premiere Pro, Resolve and Final Cut Pro files and read back. A fade comes back as a plain linear fade.
 - A Settings menu sits next to Help, with one entry per page. Edit > Settings also lists the pages.
 - A list of supported video formats is in the User Guide.
+- A small loading window shows while the editor starts, so there is no blank wait. It closes once the main window is up, after at least a second.
+- The About window is a little wider.
 
 ## Fixed
 
