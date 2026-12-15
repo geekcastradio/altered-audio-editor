@@ -21,6 +21,8 @@ export interface LoudnessReport {
   samplePeak: number;
   seconds: number;
   cancelled: boolean;
+  /** True for a quick check: only slices of the mix were read, so the numbers are an estimate. */
+  sampled?: boolean;
   /** Average level (RMS) of the mix, dBFS. Missing in reports from older cores. */
   rms?: number | null;
   /** The room tone: quietest half second that is not digital silence, dBFS. */
@@ -127,6 +129,9 @@ export function targetById(id: string, regionId: string = DEFAULT_REGION): Loudn
   return list.find((t) => t.id === id) ?? list[0]!;
 }
 
+/** The true peak ceiling podcast delivery asks for, dBTP. */
+const PEAK_CEILING = -1;
+
 /** Within this many LU of the target passes; within twice it is close. */
 export const TOLERANCE_LU = 1;
 
@@ -195,7 +200,10 @@ export function predictExport(r: LoudnessReport, t: LoudnessTarget | null, mono 
     return { gain: 0, loudness: measured, truePeak: r.truePeak, limitedByPeak: false, offset: null, grade: "fail", summary: "The mix is silent or too short to measure." };
   }
   if (!t) {
-    return { gain: 0, loudness: measured, truePeak: r.truePeak, limitedByPeak: false, offset: null, grade: "pass", summary: `Exports as mixed: ${measured.toFixed(1)} LUFS, peaks ${r.truePeak.toFixed(1)} dBTP.` };
+    // As mixed there is no loudness goal, but peaks over the usual ceiling can still clip in a player.
+    const grade: Grade = r.truePeak > 0 ? "fail" : r.truePeak > PEAK_CEILING ? "close" : "pass";
+    const peakNote = grade === "fail" ? " The peaks go over full scale and will clip." : grade === "close" ? ` The peaks are over the usual ${PEAK_CEILING} dBTP ceiling.` : "";
+    return { gain: 0, loudness: measured, truePeak: r.truePeak, limitedByPeak: false, offset: null, grade, summary: `Exports as mixed: ${measured.toFixed(1)} LUFS, peaks ${r.truePeak.toFixed(1)} dBTP.${peakNote}` };
   }
   const want = t.lufs - measured;
   const room = t.peak - r.truePeak;

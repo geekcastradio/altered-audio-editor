@@ -827,6 +827,8 @@ export interface MixdownRequest {
   format?: OutputFormat;
   /** Only what belongs to the clips: track volume, pan and the Master are left out. */
   clipOnly?: boolean;
+  /** Loudness check only: read a few slices of the mix instead of all of it. */
+  quick?: boolean;
   /** Leave every Voice Chain out (measuring the raw audio). */
   dry?: boolean;
   /** Render at playback speed, for plug-ins that only work in real time. */
@@ -978,7 +980,7 @@ export function sessionNextName(folder: string, base: string): Promise<string> {
 /** Measures the mix's loudness. Progress arrives as `export-progress`; `exportCancel` stops it. */
 export function loudnessCheck(request: MixdownRequest): Promise<import("./loudness").LoudnessReport> {
   return invoke("loudness_check", {
-    request: { range: request.range ?? null, clips: request.clips ?? null, bit_depth: null, track: request.track ?? null, clip_only: request.clipOnly ?? false, dry: request.dry ?? false },
+    request: { range: request.range ?? null, clips: request.clips ?? null, bit_depth: null, track: request.track ?? null, clip_only: request.clipOnly ?? false, dry: request.dry ?? false, quick: request.quick ?? false },
   });
 }
 

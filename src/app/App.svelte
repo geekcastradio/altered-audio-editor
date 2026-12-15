@@ -2068,13 +2068,14 @@
   }
 
   /** Measures the mix for an export dialog without writing anything. */
-  async function scanForExport(source: MixSource): Promise<LoudnessReport | null> {
+  async function scanForExport(source: MixSource, quick = false): Promise<LoudnessReport | null> {
     const what = mixRange(source);
     if (!what) return null;
     try {
       return await loudnessCheck({
         ...(what.range ? { range: what.range } : {}),
         ...(what.clips ? { clips: what.clips } : {}),
+        ...(quick ? { quick: true } : {}),
       });
     } catch (e) {
       showError(e);
@@ -8652,7 +8653,7 @@
     markerCount={session.current?.markers.length ?? 0}
     spaceLayout={session.current?.space?.layout ?? null}
     onBrowse={(from) => exportPickFolder(from || null, "Export To")}
-    onScan={(scope) => scanForExport(scope)}
+    onScan={(scope, quick) => scanForExport(scope, quick)}
     onDone={(v) => void finishExportDialog(v)}
   />
 {/if}
@@ -8689,7 +8690,7 @@
     chapterCount={session.current?.markers.filter((m) => m.kind === "chapter").length ?? 0}
     adCount={session.current?.markers.filter((m) => m.kind === "ad_slot").length ?? 0}
     onBrowse={(from) => exportPickFolder(from || null, "Publish To")}
-    onScan={() => scanForExport("all")}
+    onScan={(quick) => scanForExport("all", quick)}
     onDone={(v) => void finishPublishDialog(v)}
   />
 {/if}
