@@ -132,6 +132,19 @@ jobs:
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
           if ($hash -ne "534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111") { Remove-Item $file; throw "The model file does not match its known hash ($hash)." }
 
+      # The assistant companion (MCP over stdio) is a small console program kept next to the
+      # editor. If it fails to build, the release still ships without it.
+      - name: Build the assistant companion
+        id: companion
+        continue-on-error: true
+        working-directory: src-tauri
+        run: cargo build --release --locked -p altered-audio-mcp
+
+      - name: Add the companion to the installer
+        if: steps.companion.outcome == 'success'
+        run: >-
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.resources['target/release/altered-audio-mcp.exe']='altered-audio-mcp.exe';fs.writeFileSync(p,JSON.stringify(c,null,2))"
+
       - name: Add the separator to the installer
         if: steps.separator.outcome == 'success'
         env:
@@ -164,6 +177,7 @@ jobs:
           Copy-Item src-tauri/target/release/altered-audio-editor.exe (Join-Path $portable "Altered Audio Editor.exe")
           # The separator is found next to the editor's own file, whatever that file is called.
           if ("${{ steps.separator.outcome }}" -eq "success") { Copy-Item src-tauri/separator/target/release/altered-separator.exe $portable }
+          if ("${{ steps.companion.outcome }}" -eq "success") { Copy-Item src-tauri/target/release/altered-audio-mcp.exe $portable }
           if ("${{ steps.mdxmodel.outcome }}" -eq "success") { New-Item -ItemType Directory -Force -Path (Join-Path $portable "models") | Out-Null; Copy-Item src-tauri/separator/models/UVR-MDX-NET-Voc_FT.onnx (Join-Path $portable "models") }
           Copy-Item LICENSE, README.md, ATTRIBUTION.md $portable
           New-Item -ItemType Directory -Force -Path (Join-Path $portable "licenses") | Out-Null

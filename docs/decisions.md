@@ -3479,3 +3479,7 @@ One new dependency: `interprocess` 2.4 (0BSD or Apache-2.0) and its small helper
 ## 2026-12-15: The interface answers the assistant's read tools
 
 `src/app/assistant/read-tools.ts` turns the open session into plain JSON for the nine read tools. Times go out in seconds, lists stop at 500 rows and say `truncated`, a missing session gives a plain sentence, and an unknown tool name is refused. App.svelte listens for `assistant-request`, answers through `assistant_answer` and tells the core it is ready only after the listener is in place (and not ready again when it goes away). The core still decides whether reading is allowed; this code never looks at the switches. Loudness for the session or one clip runs the same check as Check Loudness, so it can take a few seconds on a long session. Nothing here changes the session.
+
+## 2026-12-15: The companion ships with the Windows installer and portable zip
+
+The release workflow builds `altered-audio-mcp` with `continue-on-error`, adds it to the installer resources and copies it into the portable zip, the same way as the separator. A failed build ships a release without it. The release draft does not yet warn when it is missing; the Settings page will say so once the setup lines (step 4) show where the program is. Untried until a release is dispatched. Linux and macOS builds do not include it yet.
