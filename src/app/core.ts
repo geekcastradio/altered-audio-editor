@@ -1929,6 +1929,23 @@ export function startupMark(stage: string): Promise<void> {
   return invoke<void>("startup_mark", { stage });
 }
 
+/** What the assistant bridge is doing: the two switches, whether the pipe is open, and how many programs are connected. */
+export interface AssistantStatus {
+  read: boolean;
+  change: boolean;
+  running: boolean;
+  connections: number;
+}
+
+/** Applies the two assistant switches. Both off closes the pipe. Rejects with the reason when the pipe cannot open. */
+export function assistantConfigure(read: boolean, change: boolean): Promise<AssistantStatus> {
+  return invoke<AssistantStatus>("assistant_configure", { read, change });
+}
+
+export function assistantStatus(): Promise<AssistantStatus> {
+  return invoke<AssistantStatus>("assistant_status");
+}
+
 /** Closes the loading window (the core waits out its minimum time first). */
 export function splashClose(): Promise<void> {
   return invoke<void>("splash_close");

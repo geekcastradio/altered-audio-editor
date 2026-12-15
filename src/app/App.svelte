@@ -16,6 +16,7 @@
     getAppInfo,
     startupMark,
     splashClose,
+    assistantConfigure,
     startupTiming,
     loadKeymapOverrides,
     workspaceGet,
@@ -4227,6 +4228,16 @@
       dropouts = t.dropouts ?? 0;
     }),
   );
+  // The assistant bridge follows its two switches. If the pipe cannot open, both go back off and the reason is shown.
+  $effect(() => {
+    const read = settings.current.assistantRead;
+    const change = settings.current.assistantChange;
+    if (!isTauri()) return;
+    void assistantConfigure(read, change).catch((e: unknown) => {
+      if (read || change) settings.set({ ...settings.current, assistantRead: false, assistantChange: false });
+      showNotice(`The assistant bridge could not start: ${String(e)}`);
+    });
+  });
   // The window's own timing is measured only while audio plays, for Help > Show Log.
   $effect(() => {
     const update = () => setPerfActive(transport.current.playing || waveTransport.current.playing);

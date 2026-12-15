@@ -45,6 +45,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = { version = "1", features = ["uuid1", "chrono04"] }
 uuid = { version = "1", features = ["v4", "serde"] }
+# A local pipe (Windows) or Unix socket for the assistant bridge. Never a network port. 0BSD or Apache-2.0.
+interprocess = "2"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 thiserror = "2"
 tauri-plugin-opener = "2"
