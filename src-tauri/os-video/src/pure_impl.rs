@@ -213,14 +213,16 @@ impl PureDecoder {
                     track_id: self.track_id,
                 },
             );
-            if let Err(e) = sought {
+            if sought.is_err() {
                 // A playhead past the end of the video asks for a time the file does not have.
-                // Step back toward the start until a seek works; only a failure at the start is real.
+                // Step back toward the start until a seek works.
                 if start > 0.0 {
                     window *= 2.0;
                     continue;
                 }
-                return Err(err("seek")(e));
+                // Even the start is refused when the first picture comes later than zero (common
+                // in Matroska files). Read the file from its first packet instead.
+                self.format = open_format(&self.path)?;
             }
             let mut run: VecDeque<(i64, Vec<u8>)> = VecDeque::new();
             let mut has_key = false;
@@ -236,7 +238,11 @@ impl PureDecoder {
                     }
                     break;
                 }
-                if ts <= target && Self::is_key(&p.data, self.length_size) {
+                // Reading from the very start, the first key picture counts even when it is later
+                // than the target (a file whose first picture comes after time zero).
+                if (ts <= target || (start <= 0.0 && !has_key))
+                    && Self::is_key(&p.data, self.length_size)
+                {
                     run.clear();
                     has_key = true;
                 }
@@ -389,12 +395,15 @@ impl Backend for PureDecoder {
                 if ts <= target {
                     last = Some((f, ts));
                 } else {
-                    // First picture after the target: the one before it shows now.
-                    self.ready.push_front((f, ts));
-                    return match last {
-                        Some((f, ts)) => Ok(to_bgra(&f, self.secs(ts))),
-                        None => Err("Video: no picture at this time".into()),
-                    };
+                    // First picture after the target: the one before it shows now. With nothing
+                    // before it (the target is earlier than the first picture), this one shows.
+                    return Ok(match last {
+                        Some((shown, shown_ts)) => {
+                            self.ready.push_front((f, ts));
+                            to_bgra(&shown, self.secs(shown_ts))
+                        }
+                        None => to_bgra(&f, self.secs(ts)),
+                    });
                 }
             }
             if !self.feed_next_packet()? {
