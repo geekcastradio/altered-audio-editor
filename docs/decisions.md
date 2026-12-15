@@ -3488,4 +3488,6 @@ The release workflow builds `altered-audio-mcp` with `continue-on-error`, adds i
 
 Decision (project lead, same day): add a local Find Music scan before 1.0 and an optional Identify Music lookup after 1.0, with royalty-free replacement as the way to make a region usable.
 
-Reasons and limits. Find Music is local and fits the privacy rules. Identify Music makes outside calls, so it is after 1.0, off by default and sends fingerprints only. Neither is a safety promise: a match is not a verdict, and removing vocals or altering a song does not make it licensed. The honest routes are remove, replace with music the user has rights to, or keep it with a licence. Royalty-free is not the same as free of terms, so the editor bundles no third-party tracks until each licence is checked and credited in `ATTRIBUTION.md`, and the tool says nothing like "safe".
+Reasons and limits. Find Music is local and fits the privacy rules. Identify Music makes outside calls, so it is after 1.0, off by default and sends fingerprints only. Neither is a safety promise: a match is not a verdict, and removing vocals or altering a song does not make it licensed.
+
+Correction (project lead, same day): the editor never bundles anyone's tracks, royalty-free or not. Replacement music comes from the user's own library, and the licence is the user's responsibility. The tool says nothing like "safe" and does not list or recommend music sources.

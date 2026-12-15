@@ -96,7 +96,7 @@ Open. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cl
 | A smaller built-in separator | Waits on the listening test. |
 | Voice restoration | Planned, not tested. |
 | Find Music: a local scan that marks regions with music under or between speech, as markers with the Music audio type, then offers Remove Music, mute, duck or replace with a track from the user's own library | Open. New, 2026-12-15. No internet. Every region is reviewed; nothing is removed automatically. |
-| Replace with royalty-free music (Music Fit to the region's length) | Open, with Find Music. The editor ships no third-party tracks until each licence is checked and credited. The Help menu can list sources of royalty-free music, each with its own terms. |
+| Replace with music from the user's own library (Music Fit to the region's length) | Open, with Find Music. The editor never bundles anyone's tracks. Where the music comes from and whether it is licensed is the user's responsibility. |
 
 ### The assistant connection (MCP)
 
