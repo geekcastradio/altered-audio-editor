@@ -2,7 +2,7 @@
 
 Written 2026-12-15 after the project lead's answer: the shared library is a folder that works like a cloud library. It can sit on an external drive, a NAS, or a folder kept in step by OneDrive, Dropbox or Google Drive, so every machine, on the network or away from it, sees the same items.
 
-Status: plan only. Nothing is built. The data model already has `scope: Show | Network` on `Library`, and nothing else uses it.
+Status: step 1 started (the folder reader, `src-tauri/src/library/network.rs`). The panel, Settings row and commands are next. The data model already has `scope: Show | Network` on `Library`, and nothing else uses it.
 
 ## What it is
 
@@ -62,11 +62,11 @@ This differs from the older note in CLAUDE.md that says linked items propagate u
 4. Placeholder and offline handling, read-only handling, Download now.
 5. Show libraries can pull items from the network library by collection (a show's standard bumpers).
 
-## Open questions for the project lead
+## Decisions (2026-12-15)
 
-- Who writes to it: only you, or the team? That decides whether step 2 needs a lock or just careful versions.
-- Should old versions be kept forever? The plan keeps them. It costs disk space but makes Update safe and reversible.
-- Name in the UI: Network Library is the current name and fits the project. Shared Library would read more plainly to a stranger.
+- Who writes: the team can. There is no lock. Every add creates a new item folder or a new version file, and nothing is overwritten, so two machines adding at once cannot collide. Deleting is the weak point: a folder cannot stop one person removing an item, only the folder's own permissions can. A read-only connection is supported for machines that should not write.
+- Old versions are kept. They make Update safe and reversible. A cleanup command to remove old versions can come later.
+- The name in the UI is Network Library. It matches the data model and the docs.
 
 ## What would change this plan
 
