@@ -69,7 +69,6 @@ describe("menu model", () => {
       "window.minimize",
       "edit.keyboard-shortcuts",
       "edit.settings",
-      ...SETTINGS_PAGES.map((p) => `settings.page.${settingsSlug(p)}`),
       ...SETTINGS_PAGES.map((p) => `edit.settings.page.${settingsSlug(p)}`),
       "edit.clear-cache",
       "multitrack.speaker-balance",
@@ -493,12 +492,16 @@ describe("menu model", () => {
   });
 });
 
-describe("Settings menu", () => {
-  it("has one entry per Settings page, in the dialog's order", async () => {
+describe("Settings in the Edit menu", () => {
+  it("has one entry per Settings page, in the dialog's order, and no menu of its own", async () => {
     const { PAGES } = await import("../settings/pages");
     expect([...SETTINGS_PAGES]).toEqual([...PAGES]);
-    const menu = MENUS.find((m) => m.label === "Settings");
-    const labels = (menu?.items ?? []).filter((i) => i.kind === "item").map((i) => (i as { label: string }).label);
-    expect(labels).toEqual([...PAGES]);
+    expect(MENUS.find((m) => m.label === "Settings")).toBeUndefined();
+    const edit = MENUS.find((m) => m.label === "Edit");
+    const sub = (edit?.items ?? []).find((i) => i.kind === "submenu" && (i as { label: string }).label === "Settings") as
+      | { items: MenuItem[] }
+      | undefined;
+    const labels = (sub?.items ?? []).filter((i) => i.kind === "item").map((i) => (i as { label: string }).label);
+    expect(labels).toEqual(["Settings...", ...PAGES]);
   });
 });

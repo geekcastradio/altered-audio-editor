@@ -3435,3 +3435,7 @@ The project lead chose Claude, Gemini and local models as the supported clients.
 ## 2026-12-15: MOV checked in the built-in decoder
 
 The guide already said the built-in decoder reads H.264 in MOV. A 3 second MOV (H.264 and AAC) now has a test that opens it and seeks; it passed with no code change. AVI does not open in the built-in decoder: the reader library has no AVI support, so it needs our own small reader (next step, with test files). H.265 in MOV is the same case as H.265 in MP4: not read yet.
+
+## 2026-12-15: Settings back to Edit only
+
+The project lead showed another editor's Edit menu where Preferences is one submenu with a page list, and suggested the separate Settings menu next to Help could go. Removed it. Edit > Settings stays as the one place: Settings... first, then one entry per page. This frees the menu bar and keeps the menu count the same as before 0.75.6. Cost: one more click than the short-lived menu. The page list is still checked by a test against the dialog's own list. Favorites that pointed at the old menu ids (shipped for one release) fall back to the Edit entries by name.
