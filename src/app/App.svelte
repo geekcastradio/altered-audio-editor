@@ -46,7 +46,8 @@
   import { laneWidths } from "../panels/time-info/time-info";
   import DockShell from "./docking/DockShell.svelte";
   import { ActionRegistry } from "./actions";
-  import { MENUS } from "./menus/model";
+  import { MENUS, settingsSlug } from "./menus/model";
+  import { PAGES } from "./settings/pages";
   import MenuBar, { type PopupList } from "./menus/MenuBar.svelte";
   import ContextMenu, { type ContextItem } from "./ContextMenu.svelte";
   import { FAVORITE_SLOT_PREFIX, MAX_FAVORITES, isPinnable, menuLabels, shortLabel, toggleFavorite } from "./favorites";
@@ -5872,6 +5873,7 @@
         },
       }),
       actions.register({ id: "edit.settings", run: () => openSettings() }),
+      ...PAGES.map((page) => actions.register({ id: `settings.page.${settingsSlug(page)}`, run: () => openSettings(page) })),
       actions.register({ id: "edit.controllers", run: () => void (controllersOpen = true) }),
       actions.register({ id: "help.shortcuts", run: () => void (shortcutsOpen = true) }),
       actions.register({ id: "help.website", run: () => openLink(LINKS.website) }),

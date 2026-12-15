@@ -213,7 +213,17 @@ impl Backend for Decoder {
             if width == 0 || height == 0 {
                 return Err("Video: the picture has no size.".into());
             }
-            let rate = g.GetUINT64(&MF_MT_FRAME_RATE).unwrap_or(0);
+            // The file's own frame rate first: the converted type can carry a different one for
+            // some files (a tester saw 12.5 where the file is 25). Both are fractions in a u64.
+            let native_rate = reader
+                .GetNativeMediaType(FIRST_VIDEO, 0)
+                .ok()
+                .and_then(|n| {
+                    let a: &IMFAttributes = &n;
+                    a.GetUINT64(&MF_MT_FRAME_RATE).ok()
+                })
+                .filter(|r| (*r as u32) > 0 && (*r >> 32) > 0);
+            let rate = native_rate.unwrap_or_else(|| g.GetUINT64(&MF_MT_FRAME_RATE).unwrap_or(0));
             let fps = if (rate as u32) > 0 {
                 f64::from((rate >> 32) as u32) / f64::from(rate as u32)
             } else {

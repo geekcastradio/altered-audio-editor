@@ -88,6 +88,29 @@ export const RECENT_SLOTS = 20;
 /** Menu slots for workspaces: the built-in ones plus the user's own. */
 export const WORKSPACE_SLOTS = 20;
 
+/** The Settings pages, in the dialog's order. A test checks this matches the dialog. */
+export const SETTINGS_PAGES: readonly string[] = [
+  "General",
+  "Appearance",
+  "Time Display",
+  "Audio Devices",
+  "Channel Routing",
+  "Playback and Recording",
+  "Video",
+  "Multitrack",
+  "Effects",
+  "Loudness",
+  "Music Remover",
+  "Autosave",
+  "Session Media",
+  "Cache and Files",
+  "Backup and Restore",
+  "Privacy",
+];
+
+/** `Audio Devices` becomes `audio-devices`, for menu item ids. */
+export const settingsSlug = (page: string): string => page.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
 export const MENUS: readonly Menu[] = [
   {
     label: "File",
@@ -694,6 +717,12 @@ export const MENUS: readonly Menu[] = [
       item("window.reset-layout", "Reset to Default Layout"),
       item("window.minimize", "Minimize"),
     ],
+  },
+  {
+    label: "Settings",
+    mnemonic: "S",
+    // One entry per Settings page, opening the dialog on that page. Kept in step with PAGES.
+    items: SETTINGS_PAGES.map((p) => item(`settings.page.${settingsSlug(p)}`, p)),
   },
   {
     label: "Help",

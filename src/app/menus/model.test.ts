@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { MENUS, commandList, menuActionIds, type MenuItem } from "./model";
+import { MENUS, SETTINGS_PAGES, settingsSlug, commandList, menuActionIds, type MenuItem } from "./model";
 
 function allItems(items: readonly MenuItem[]): MenuItem[] {
   return items.flatMap((it) =>
@@ -69,6 +69,7 @@ describe("menu model", () => {
       "window.minimize",
       "edit.keyboard-shortcuts",
       "edit.settings",
+      ...SETTINGS_PAGES.map((p) => `settings.page.${settingsSlug(p)}`),
       "edit.clear-cache",
       "multitrack.speaker-balance",
       "multitrack.duck-music",
@@ -488,5 +489,15 @@ describe("menu model", () => {
     const ids = menuActionIds();
     expect(ids).toContain("edit.undo");
     expect(ids).toContain("window.panel.libraries");
+  });
+});
+
+describe("Settings menu", () => {
+  it("has one entry per Settings page, in the dialog's order", async () => {
+    const { PAGES } = await import("../settings/pages");
+    expect([...SETTINGS_PAGES]).toEqual([...PAGES]);
+    const menu = MENUS.find((m) => m.label === "Settings");
+    const labels = (menu?.items ?? []).filter((i) => i.kind === "item").map((i) => (i as { label: string }).label);
+    expect(labels).toEqual([...PAGES]);
   });
 });
