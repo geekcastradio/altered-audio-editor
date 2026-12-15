@@ -271,9 +271,7 @@ pub fn scan(dir: &Path) -> Result<Scan, NetworkError> {
             height: item.height,
         });
     }
-    scan.library
-        .items
-        .sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    scan.library.items.sort_by_key(|i| i.name.to_lowercase());
 
     for entry in sorted_entries(&dir.join(COLLECTIONS_DIR)) {
         let path = entry.path();
