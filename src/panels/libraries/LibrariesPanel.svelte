@@ -13,6 +13,8 @@
   import { matchesWords } from "../../app/text-match";
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
   import PromptDialog from "../../app/PromptDialog.svelte";
+  import NetworkUpdateDialog from "../../app/NetworkUpdateDialog.svelte";
+  import { networkUpdates, type NetworkUpdate } from "../../stores/network-library";
   import ClipColorDialog from "../../app/ClipColorDialog.svelte";
   import ChoiceDialog from "../../app/ChoiceDialog.svelte";
   import type { PeakStore } from "../../stores/peaks";
@@ -306,6 +308,54 @@
       onNotice(
         `${n === 0 ? "Nothing new was added" : n === 1 ? "Added 1 item" : `Added ${n} items`} to the Network Library.${skip > 0 ? ` ${skip} skipped: ${r.skipped[0]!.message}` : ""} Items added to the shared folder cannot be undone here.`,
       );
+    } catch (e) {
+      fail(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Items copied from the Network Library that have a newer version there, waiting for the person to choose. */
+  let updateAsk = $state<NetworkUpdate[] | null>(null);
+
+  /** Looks for newer versions of the active library's network copies and opens the choice dialog. */
+  async function checkNetworkUpdates() {
+    const dir = settings.current.networkLibraryPath;
+    const mine = active?.lib;
+    if (!dir || !mine) return;
+    try {
+      const scan = await networkLibraryScan(dir);
+      updateAsk = networkUpdates(mine, scan.library);
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  async function applyNetworkUpdates(chosen: NetworkUpdate[] | null) {
+    updateAsk = null;
+    const dir = settings.current.networkLibraryPath;
+    if (!chosen || chosen.length === 0 || !dir) return;
+    busy = true;
+    try {
+      const r = await store.updateFromNetwork(chosen, dir, runner);
+      onNotice(`Updated ${r.items.length === 1 ? "1 item" : `${r.items.length} items`} from the Network Library. Undo puts the old versions back.`);
+      if (r.skipped.length > 0) onNotice(`${r.skipped.length} could not be copied: ${r.skipped[0]!.reason}`);
+    } catch (e) {
+      fail(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Copies network items into a show library, keeping where they came from. */
+  async function copyFromNetwork(items: LibraryItem[], targetDir: string) {
+    const dir = settings.current.networkLibraryPath;
+    if (!dir || items.length === 0) return;
+    busy = true;
+    try {
+      store.show(targetDir);
+      const r = await store.importFromNetwork(items, dir, runner);
+      onNotice(`Copied ${r.items.length === 1 ? "1 item" : `${r.items.length} items`} into ${store.current.active?.lib.name ?? "the library"}. Your copy is yours: removing it never touches the Network Library.`);
     } catch (e) {
       fail(e);
     } finally {
@@ -812,6 +862,19 @@
       out.push(
         { kind: "item", label: "Remove from Library", disabled: sel.length === 0, shortcut: shortcutFor("edit.delete"), run: () => void store.removeItems(ids, runner).catch(fail) },
         { kind: "item", label: "Add to Network Library", disabled: sel.length === 0 || networkAddBlock() !== null, reason: networkAddBlock(), run: () => void addToNetwork(sel) },
+        ...(active && store.isNetwork(active.dir)
+          ? (snap?.libs ?? [])
+              .filter((l) => !store.isNetwork(l.dir))
+              .map((l) => ({ kind: "item" as const, label: `Copy to ${l.lib.name}`, disabled: sel.length === 0, run: () => void copyFromNetwork(sel, l.dir) }))
+          : [
+              {
+                kind: "item" as const,
+                label: "Update from Network Library...",
+                disabled: !settings.current.networkLibraryPath,
+                reason: settings.current.networkLibraryPath ? null : "Connect a folder in Settings > Network Library first.",
+                run: () => void checkNetworkUpdates(),
+              },
+            ]),
         { kind: "item", label: revealLabel(), disabled: !single, run: () => single && void revealMedia(pathOf(single)).catch(fail) },
         { kind: "sep" },
         { kind: "item", label: "Add Files to Library...", run: () => void pickMediaFiles().then((p) => (p.length ? addFiles(p) : undefined)).catch(fail) },
@@ -1245,6 +1308,10 @@
       else void store.setLibraryColor(value, runner).catch(fail);
     }}
   />
+{/if}
+
+{#if updateAsk}
+  <NetworkUpdateDialog updates={updateAsk} onDone={(c) => void applyNetworkUpdates(c)} />
 {/if}
 
 {#if prompt}
