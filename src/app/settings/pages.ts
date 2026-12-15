@@ -38,12 +38,15 @@ export const PAGES = [
   "Cache and Files",
   "Backup and Restore",
   "Privacy",
+  "MCP and Tools",
 ] as const;
 
 export type Page = (typeof PAGES)[number];
 
 /** Pages with nothing that works yet: shown, but marked as later. */
-export const LATER_PAGES: Partial<Record<Page, string>> = {};
+export const LATER_PAGES: Partial<Record<Page, string>> = {
+  "MCP and Tools": "Beta. The companion program that connects an assistant is not in this build yet. The switches below open the local pipe it will use.",
+};
 
 /** The draft as it should be saved: every value checked and in range. */
 export function cleanDraft(d: SettingsDraft): SettingsDraft {

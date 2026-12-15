@@ -85,6 +85,7 @@ pub mod loudness_check;
 pub mod loudness_match;
 pub mod markers;
 pub mod match_eq;
+pub mod mcp_bridge;
 pub mod metadata_rules;
 pub mod midi_edit;
 pub mod midi_file;
@@ -200,6 +201,15 @@ pub fn run() {
         .manage(commands::video::Videos::default())
         .setup(|app| {
             let sys = paths::SystemDirs::from_tauri(app.handle());
+            // The assistant bridge: closed until Settings turns a switch on.
+            tauri::Manager::manage(
+                &*app,
+                mcp_bridge::Bridge::new(
+                    paths::config_dir(&sys),
+                    std::sync::Arc::new(app.handle().clone()),
+                    env!("CARGO_PKG_VERSION"),
+                ),
+            );
             // The handle core logic uses to reach the interface (Phase 0 of the native move).
             tauri::Manager::manage(
                 &*app,
@@ -284,6 +294,10 @@ pub fn run() {
             commands::app::launch_paths,
             commands::app::startup_mark,
             commands::app::splash_close,
+            commands::assistant::assistant_configure,
+            commands::assistant::assistant_status,
+            commands::assistant::assistant_ready,
+            commands::assistant::assistant_answer,
             commands::app::startup_timing,
             commands::app::disk_free,
             commands::app::app_exit,
