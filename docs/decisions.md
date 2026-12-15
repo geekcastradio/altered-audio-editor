@@ -3435,6 +3435,25 @@ The project lead chose Claude, Gemini and local models as the supported clients.
 ## 2026-12-15: the built-in decoder says why it cannot read a picture
 
 H.264 that is not 8-bit 4:2:0 (4:4:4, 4:2:2, 10-bit) used to open and show a blank picture with no message. The decoder settings in the file now say what it is, and opening is refused with the reason, so the system decoder is tried instead. Tests with a 4:4:4 file and a 10-bit file.
+## 2026-12-15: queue after 0.75.6
+
+The project lead queued MCP read-only, the pre-export loudness card, one-setting auto-ducking, MOV, AVI and the other video codecs, and a dependencies list in About. Filler-word review is held until later because it needs Whisper; its review panel will dock beside Levels. See `docs/backlog.md`.
+
+## 2026-12-15: no AVI reader for the built-in decoder
+
+An AVI reader of our own would only help for H.264 in AVI, which is rare. Most AVI files hold DivX, Xvid or MJPEG pictures. Those are not read by the built-in decoder, and adding them is a bigger job than the container. AVI stays with the system player for pictures and with the system decoder for sound.
 ## 2026-12-15: MOV checked in the built-in decoder
 
 The guide already said the built-in decoder reads H.264 in MOV. A 3 second MOV (H.264 and AAC) now has a test that opens it and seeks; it passed with no code change. AVI does not open in the built-in decoder: the reader library has no AVI support, so it needs our own small reader (next step, with test files). H.265 in MOV is the same case as H.265 in MP4: not read yet.
+
+## 2026-12-15: Settings back to Edit only
+
+The project lead showed another editor's Edit menu where Preferences is one submenu with a page list, and suggested the separate Settings menu next to Help could go. Removed it. Edit > Settings stays as the one place: Settings... first, then one entry per page. This frees the menu bar and keeps the menu count the same as before 0.75.6. Cost: one more click than the short-lived menu. The page list is still checked by a test against the dialog's own list. A Favorite that pointed at an old Settings menu id will no longer resolve; the menu shipped for one release only.
+
+## 2026-12-15: Loudness check setting, and a quick scan
+
+The project lead asked that the loudness card stay optional but be there, with a setting to check always, never or quickly. Settings > Loudness has Loudness check in the export windows: only when asked (the default), quick scan on its own, full scan on its own, or never show it. Nothing blocks an export. A scan that finds a problem says so in plain words and the export still goes ahead.
+
+The quick scan reads eight 30-second slices spread across the mix and feeds one meter, so a long episode takes seconds. It is an estimate: a peak between the slices is not seen, and the card says so. A mix under six minutes is read whole. Pros: fast on a long show. Cons: the number can be a little off, so a mix that is close to the line should get a full scan.
+
+The card now shows room tone and length, and it also shows when the file is left as mixed. As mixed it grades only the peaks, because there is no goal: over -1 dBTP is close, over full scale is fail. The same rule is in the Rust port and the shared fixture.
