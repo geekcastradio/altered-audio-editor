@@ -3504,6 +3504,9 @@ Answers to the three open questions in `docs/plan-network-library.md`: the team 
 
 `library/network.rs` reads such a folder into an ordinary `Library` (scope Network) with item paths relative to the folder, so the existing panels and `item_path` work unchanged. A bad item, a missing audio file or a sync program's leftover is reported and left out, and never hides the rest. No commands, panel or Settings row yet. The JSON Schemas for the three file types (`network-library.json`, `item.json`, collection files) are not published yet; that comes with the commands step.
 
+## 2026-12-15: Clean-up of stale status text
+
+CLAUDE.md's "Current phase" paragraph still told the 0.1.6 story. It now points to `docs/roadmap-1.0.md` for what is built and open, and `docs/decisions.md` for history. The roadmap's network library and assistant connection rows and its suggested order now match the code (reader, commands and Settings page built; companion and nine read tools built).
 ## 2026-12-15: Network library commands and the per-machine folder setting
 
 `network_library_create` and `network_library_scan` expose the folder reader to the interface. The folder path is the new setting `networkLibraryPath` (empty when not connected), saved on that machine only because the same drive has a different path on each computer. It is mirrored in `settings.ts`, `settings_clean.rs` and both settings fixtures. No panel or Settings row uses it yet.

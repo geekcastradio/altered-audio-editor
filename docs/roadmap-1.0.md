@@ -38,7 +38,7 @@ Before 1.0: the network library, all remaining audio plug-in work, the podcast t
 
 ### Network library
 
-Open. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cloud-synced folder; the app never uses the network itself.
+In progress. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cloud-synced folder; the app never uses the network itself. Built: the folder reader, the create and scan commands, the per-machine folder setting and the Settings page (connect, read-only and update-notice switches). Open: the Libraries panel section, adding items, origin tags with Update from Network Library, offline and placeholder handling.
 
 ### Audio plug-ins
 
@@ -100,7 +100,7 @@ Open. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cl
 
 ### The assistant connection (MCP)
 
-Plan done (`docs/plan-mcp.md`). Not started in code. First PR is the local pipe, the token file and the two off-by-default switches; read tools follow. Settings gets a page called MCP and Tools.
+Built, not tried with a real assistant: the local pipe, token file and two off-by-default switches, the companion program (`altered-audio-mcp`, MCP over stdio), nine read tools, the Settings page with paste-in setup lines, and release packaging (untried until a release is dispatched). Open: change tools, one group at a time, each one labelled undo step.
 
 ### Language
 
@@ -135,8 +135,8 @@ Each step needs the project lead's PC to judge the look. Menus, dialogs, setting
 Small and sure first, big and hardware-bound last.
 
 1. Loudness card setting (done, PR 603).
-2. MCP bridge, then read-only tools.
-3. Network library, phases 1 to 4 in its plan.
+2. MCP change tools (the bridge and read tools are built).
+3. Network library, the panel and adding items (the reader and Settings page are built).
 4. MIDI: quantize, free stretch.
 5. Music Remover: one window, Settings page.
 6. Smarter breath detector.
