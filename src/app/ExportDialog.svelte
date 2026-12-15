@@ -61,7 +61,7 @@
     source: { sampleRate: number; channels: number; bitDepth: number };
     onBrowse: (from: string) => Promise<string | null>;
     /** Measures the chosen part of the mix without writing a file. */
-    onScan?: (scope: ExportScope) => Promise<LoudnessReport | null>;
+    onScan?: (scope: ExportScope, quick: boolean) => Promise<LoudnessReport | null>;
     /** Chapter markers in the session. */
     chapterCount?: number;
     /** Markers of every type in the session. */
@@ -236,9 +236,11 @@
           <select bind:value={s.normalize} aria-label="Loudness target">
             {#each targets as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
           </select>
-          {#if onScan}
-            <LoudnessScan target={s.normalize} mono={s.format.channels === 1 || (s.format.channels === null && source.channels === 1)} stamp={`${s.scope}|${s.format.channels}`} scan={() => onScan(s.scope)} />
-          {/if}
+        </div>
+      {/if}
+      {#if onScan && !multi}
+        <div class="indent">
+          <LoudnessScan target={s.normalize} mono={s.format.channels === 1 || (s.format.channels === null && source.channels === 1)} stamp={`${s.scope}|${s.format.channels}|${s.normalize}`} scan={(quick) => onScan(s.scope, quick)} />
         </div>
       {/if}
       {/if}

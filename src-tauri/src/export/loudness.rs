@@ -31,6 +31,9 @@ pub struct LoudnessReport {
     pub sample_peak: f64,
     pub seconds: f64,
     pub cancelled: bool,
+    /// True when a quick check read only slices of the mix: the numbers are
+    /// an estimate and a peak between the slices is not seen.
+    pub sampled: bool,
     /// Average level (RMS) of the stereo mix, dBFS. Null for silence.
     pub rms: Option<f64>,
     /// Quietest half second that is not digital silence, dBFS RMS: the room tone. Null when the file has no such gap.
@@ -222,12 +225,32 @@ fn meter_err(e: ebur128::Error) -> MixdownError {
     MixdownError::Write(format!("Loudness meter: {e:?}"))
 }
 
+/// How many slices a quick check reads, and how long each is.
+const QUICK_SLICES: u64 = 8;
+const QUICK_SLICE_SECONDS: u64 = 30;
+
+/// The parts a quick check reads: evenly spaced slices over `start..end`.
+/// A span short enough that the slices would cover most of it is read whole.
+pub(crate) fn quick_slices(start: u64, end: u64, rate: u32) -> Vec<(u64, u64)> {
+    let len = end.saturating_sub(start);
+    let slice = QUICK_SLICE_SECONDS * u64::from(rate);
+    if len <= slice * QUICK_SLICES * 3 / 2 {
+        return vec![(start, end)];
+    }
+    (0..QUICK_SLICES)
+        .map(|i| {
+            let from = start + i * (len - slice) / (QUICK_SLICES - 1);
+            (from, from + slice)
+        })
+        .collect()
+}
+
 /// Measures the requested part of the session.
 pub fn measure(
     session: &Session,
     req: &MixdownRequest,
     cancel: &AtomicBool,
-    progress: impl FnMut(u64, u64),
+    mut progress: impl FnMut(u64, u64),
 ) -> Result<LoudnessReport, MixdownError> {
     let rate = session.sample_rate;
     let mut stereo = EbuR128::new(
@@ -239,14 +262,42 @@ pub fn measure(
     let mut mono = EbuR128::new(1, rate, Mode::I).map_err(meter_err)?;
     let mut folded: Vec<f32> = Vec::new();
     let mut levels = LevelStats::new(rate);
-    let r = render_mix(session, req, cancel, progress, |block| {
-        stereo.add_frames_f32(block).map_err(meter_err)?;
-        levels.add(block);
-        folded.clear();
-        folded.extend(block.as_chunks::<2>().0.iter().map(|f| (f[0] + f[1]) * 0.5));
-        mono.add_frames_f32(&folded).map_err(meter_err)?;
-        Ok(())
-    })?;
+    let (from, to) = req
+        .range
+        .unwrap_or((0, super::mixdown::session_end(session)));
+    let slices = if req.quick {
+        quick_slices(from, to, rate)
+    } else {
+        vec![(from, to)]
+    };
+    let sampled = slices.len() > 1;
+    let all: u64 = slices.iter().map(|(a, b)| b - a).sum();
+    let mut frames = 0u64;
+    let mut cancelled = false;
+    for (a, b) in slices {
+        let mut part = req.clone();
+        part.range = Some((a, b));
+        let base = frames;
+        let r = render_mix(
+            session,
+            &part,
+            cancel,
+            |d, _| progress(base + d, all),
+            |block| {
+                stereo.add_frames_f32(block).map_err(meter_err)?;
+                levels.add(block);
+                folded.clear();
+                folded.extend(block.as_chunks::<2>().0.iter().map(|f| (f[0] + f[1]) * 0.5));
+                mono.add_frames_f32(&folded).map_err(meter_err)?;
+                Ok(())
+            },
+        )?;
+        frames += r.frames;
+        if r.cancelled {
+            cancelled = true;
+            break;
+        }
+    }
     let peak = |f: &dyn Fn(u32) -> Result<f64, ebur128::Error>| -> Result<f64, MixdownError> {
         Ok(db((0..2)
             .map(f)
@@ -262,8 +313,9 @@ pub fn measure(
         range: stereo.loudness_range().map_err(meter_err)?,
         true_peak: peak(&|c| stereo.true_peak(c))?,
         sample_peak: peak(&|c| stereo.sample_peak(c))?,
-        seconds: r.frames as f64 / f64::from(rate.max(1)),
-        cancelled: r.cancelled,
+        seconds: frames as f64 / f64::from(rate.max(1)),
+        cancelled,
+        sampled,
         rms,
         noise_floor,
         silent_seconds,
@@ -451,5 +503,23 @@ mod tests {
         assert!((r.seconds - 10.0).abs() < 1e-6);
         // The same tone: RMS is 3 dB under the -6 dBFS peak.
         assert!((r.rms.unwrap() + 9.0).abs() < 0.1, "rms {:?}", r.rms);
+    }
+
+    #[test]
+    fn a_short_span_is_read_whole_and_a_long_one_in_slices() {
+        let rate = 48_000u32;
+        assert_eq!(
+            quick_slices(0, 60 * u64::from(rate), rate),
+            vec![(0, 60 * u64::from(rate))]
+        );
+        let end = 3600 * u64::from(rate);
+        let v = quick_slices(0, end, rate);
+        assert_eq!(v.len() as u64, QUICK_SLICES);
+        assert_eq!(v[0].0, 0);
+        assert_eq!(v[v.len() - 1].1, end);
+        assert!(v.windows(2).all(|w| w[0].1 <= w[1].0));
+        assert!(v
+            .iter()
+            .all(|(a, b)| b - a == QUICK_SLICE_SECONDS * u64::from(rate)));
     }
 }
