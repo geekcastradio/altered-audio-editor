@@ -582,6 +582,8 @@ mod tests {
                     media_length: Some(441_000),
                     stretch: 1.0,
                     channels: 2,
+                    gain_db: 0.0,
+                    level_points: Vec::new(),
                 },
                 InClip {
                     track: 1,
@@ -593,6 +595,8 @@ mod tests {
                     media_length: Some(441_000),
                     stretch: 1.0,
                     channels: 2,
+                    gain_db: 0.0,
+                    level_points: Vec::new(),
                 },
             ],
             markers: vec![InMarker {

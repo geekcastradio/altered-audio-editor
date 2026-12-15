@@ -6,7 +6,7 @@
 //! that calls them builds these from the session model, so the writers stay easy to test.
 
 /// One clip on one track, positions in session samples.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct InClip {
     /// Zero-based index of the audio track the clip sits on.
     pub track: usize,
@@ -25,6 +25,21 @@ pub struct InClip {
     pub stretch: f64,
     /// Channels in the media file (1 or 2 in practice).
     pub channels: u16,
+    /// Clip gain in dB (0.0 for none).
+    pub gain_db: f64,
+    /// When the level changes over the clip (fades): offset from the clip's start in session
+    /// samples, and the level in dB, which already includes `gain_db`. Empty when the level is
+    /// steady.
+    pub level_points: Vec<(u64, f64)>,
+}
+
+/// The level in dB for a linear gain, floored at -96 dB (silence).
+pub fn to_db(gain: f64) -> f64 {
+    if gain <= 1e-5 {
+        -96.0
+    } else {
+        20.0 * gain.log10()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -42,4 +57,41 @@ pub struct InSession {
     pub track_names: Vec<String>,
     pub clips: Vec<InClip>,
     pub markers: Vec<InMarker>,
+}
+
+/// What a run of level points says about a clip: the steady level (linear, 1.0 is no change) and
+/// the length of a fade in and a fade out, in seconds. Points are `(seconds from the clip's start,
+/// linear level)`. Returns `None` when they are not just fades: more than a fade up at the start
+/// and a fade down at the end.
+pub fn fades_from_points(points: &[(f64, f64)], length: f64) -> Option<(f64, f64, f64)> {
+    let mut p: Vec<(f64, f64)> = points.to_vec();
+    p.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let top = p.iter().map(|x| x.1).fold(0.0f64, f64::max);
+    if top <= 0.0 || p.len() < 2 {
+        return None;
+    }
+    let near = |v: f64| v >= top * 0.98;
+    let low = |v: f64| v <= top * 0.03;
+    let mut fade_in = 0.0;
+    let mut fade_out = 0.0;
+    let first_full = p.iter().position(|x| near(x.1))?;
+    if first_full > 0 {
+        if !low(p[0].1) {
+            return None;
+        }
+        fade_in = p[first_full].0 - p[0].0;
+    }
+    let last_full = p.iter().rposition(|x| near(x.1))?;
+    if last_full + 1 < p.len() {
+        let end = p[p.len() - 1];
+        if !low(end.1) {
+            return None;
+        }
+        fade_out = end.0 - p[last_full].0;
+    }
+    // Anything between the two full-level ends must stay at full level.
+    if p[first_full..=last_full].iter().any(|x| !near(x.1)) {
+        return None;
+    }
+    Some((top, fade_in.clamp(0.0, length), fade_out.clamp(0.0, length)))
 }

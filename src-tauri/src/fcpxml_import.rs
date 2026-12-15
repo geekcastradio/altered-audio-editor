@@ -14,6 +14,7 @@ use std::path::Path;
 
 use roxmltree::{Document, Node, ParsingOptions};
 
+use crate::export::interchange::fades_from_points;
 use crate::otio_import::{note, samples, url_to_path, OtioError, OtioImported, OtioReport};
 use crate::rpp_import::media_for;
 use crate::session::model::{
@@ -53,6 +54,41 @@ struct Item {
     source_start: f64,
     length: f64,
     enabled: bool,
+    gain_db: f64,
+    fade_in: f64,
+    fade_out: f64,
+}
+
+fn db(text: &str) -> Option<f64> {
+    text.trim().strip_suffix("dB")?.trim().parse().ok()
+}
+
+/// A clip's volume: gain in dB and the length of a fade in and a fade out in seconds. Level
+/// changes that are not just fades are left out and named in the report.
+fn volume(n: Node, start: f64, length: f64, report: &mut OtioReport) -> (f64, f64, f64) {
+    let Some(v) = n.children().find(|c| c.has_tag_name("adjust-volume")) else {
+        return (0.0, 0.0, 0.0);
+    };
+    let gain = v.attribute("amount").and_then(db).unwrap_or(0.0);
+    let points: Vec<(f64, f64)> = v
+        .descendants()
+        .filter(|k| k.has_tag_name("keyframe"))
+        .filter_map(|k| {
+            let t = secs(k.attribute("time"))? - start;
+            let d = db(k.attribute("value")?)?;
+            Some((t, 10f64.powf(d / 20.0)))
+        })
+        .collect();
+    if points.is_empty() {
+        return (gain, 0.0, 0.0);
+    }
+    match fades_from_points(&points, length) {
+        Some((top, fi, fo)) => (20.0 * top.log10(), fi, fo),
+        None => {
+            note(&mut report.left_out, "volume changes over time");
+            (gain, 0.0, 0.0)
+        }
+    }
 }
 
 /// Walks one level. `abs` is where the parent starts on the timeline and `local` is the parent's
@@ -92,6 +128,8 @@ fn walk<'a>(parent: Node<'a, '_>, abs: f64, local: f64, lane_of_parent: i64, ctx
                                 .filter(|s| !s.is_empty())
                                 .unwrap_or(&a.name)
                                 .to_string();
+                            let (gain_db, fade_in, fade_out) =
+                                volume(n, start, dur, &mut ctx.report);
                             ctx.lanes.entry(lane).or_default().push(Item {
                                 name,
                                 asset: asset.to_string(),
@@ -99,6 +137,9 @@ fn walk<'a>(parent: Node<'a, '_>, abs: f64, local: f64, lane_of_parent: i64, ctx
                                 source_start: (start - a.start).max(0.0),
                                 length: dur,
                                 enabled: n.attribute("enabled") != Some("0"),
+                                gain_db,
+                                fade_in,
+                                fade_out,
                             });
                         }
                         Some(_) => note(&mut ctx.report.left_out, "video-only clips"),
@@ -120,7 +161,7 @@ fn walk<'a>(parent: Node<'a, '_>, abs: f64, local: f64, lane_of_parent: i64, ctx
                         )
                 }) && tag == "asset-clip"
                 {
-                    note(&mut ctx.report.left_out, "clip effects and volume");
+                    note(&mut ctx.report.left_out, "clip effects");
                 }
                 walk(n, at, start, lane, ctx);
             }
@@ -252,12 +293,18 @@ pub fn build(text_in: &str, name: &str, base: &Path) -> Result<OtioImported, Oti
                 start: samples(it.at.max(0.0), rate),
                 source_in,
                 source_out,
-                gain_db: 0.0,
+                gain_db: it.gain_db,
                 muted: !it.enabled,
                 locked: false,
                 color: None,
-                fade_in: Fade::default(),
-                fade_out: Fade::default(),
+                fade_in: Fade {
+                    length: samples(it.fade_in, rate),
+                    ..Fade::default()
+                },
+                fade_out: Fade {
+                    length: samples(it.fade_out, rate),
+                    ..Fade::default()
+                },
                 envelopes: Vec::new(),
                 effects: Default::default(),
                 group: None,
@@ -348,6 +395,8 @@ mod tests {
             media_length: Some(48_000 * 60),
             stretch: 1.0,
             channels: 2,
+            gain_db: 0.0,
+            level_points: Vec::new(),
         }
     }
 
@@ -385,5 +434,46 @@ mod tests {
     fn other_xml_is_refused_with_a_hint() {
         let e = build("<xmeml/>", "x", Path::new("")).expect_err("refused");
         assert!(e.to_string().contains("Final Cut Pro"));
+    }
+
+    #[test]
+    fn gain_and_fades_come_back() {
+        let mut c = clip(0, "a", 0, 0, 48_000 * 5);
+        c.gain_db = -3.0;
+        c.level_points = vec![
+            (0, -99.0),
+            (12_000, -15.0),
+            (24_000, -9.0),
+            (36_000, -5.5),
+            (48_000, -3.0),
+            (192_000, -3.0),
+            (204_000, -5.5),
+            (216_000, -9.0),
+            (228_000, -15.0),
+            (240_000, -99.0),
+        ];
+        let s = InSession {
+            title: "Ep".into(),
+            sample_rate: 48_000,
+            track_names: vec!["A".into()],
+            clips: vec![c],
+            markers: vec![],
+        };
+        let r = {
+            let (text, _) = fcpxml(&s, &EdlOptions::new(FrameRate::F25));
+            build(&text, "Ep", Path::new("")).expect("imports")
+        };
+        let k = &r.session.tracks[0].clips[0];
+        assert!((k.gain_db + 3.0).abs() < 0.2, "{}", k.gain_db);
+        assert!(
+            (k.fade_in.length as f64 - 48_000.0).abs() < 1_000.0,
+            "{}",
+            k.fade_in.length
+        );
+        assert!(
+            (k.fade_out.length as f64 - 48_000.0).abs() < 1_000.0,
+            "{}",
+            k.fade_out.length
+        );
     }
 }

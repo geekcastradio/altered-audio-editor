@@ -153,6 +153,8 @@ pub fn build_in_session(session: &Session) -> (InSession, Vec<String>) {
                 media_length: Some(to_session(media.length)),
                 stretch: clip.stretch_ratio(),
                 channels: media.channels,
+                gain_db: clip.gain_db,
+                level_points: level_points(clip, src_rate, rate),
             });
         }
     }
@@ -269,6 +271,35 @@ pub async fn export_interchange(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Level changes over a clip from its fades, as `(offset in session samples, dB)`. Empty when it
+/// has no fades. A fade is written as five points along its curve.
+fn level_points(clip: &crate::session::model::Clip, src_rate: u32, rate: u32) -> Vec<(u64, f64)> {
+    use crate::engine::plan::fade_curve;
+    use crate::export::interchange::to_db;
+    let gain = clip.gain_db;
+    let total = clip.timeline_length(src_rate, rate);
+    let fi = clip.fade_in.length.min(total);
+    let fo = clip.fade_out.length.min(total.saturating_sub(fi));
+    let mut points: Vec<(u64, f64)> = Vec::new();
+    if fi > 0 {
+        let look = (clip.fade_in.shape, clip.fade_in.curve as f32);
+        for k in 0..=4u64 {
+            let g = f64::from(fade_curve(look, k as f32 / 4.0));
+            points.push((fi * k / 4, gain + to_db(g)));
+        }
+    }
+    if fo > 0 {
+        let look = (clip.fade_out.shape, clip.fade_out.curve as f32);
+        for k in 0..=4u64 {
+            let g = f64::from(fade_curve(look, 1.0 - k as f32 / 4.0));
+            points.push((total - fo + fo * k / 4, gain + to_db(g)));
+        }
+    }
+    points.sort_by_key(|p| p.0);
+    points.dedup_by_key(|p| p.0);
+    points
 }
 
 #[cfg(test)]

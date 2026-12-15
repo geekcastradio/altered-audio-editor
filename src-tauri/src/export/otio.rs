@@ -165,6 +165,8 @@ mod tests {
             media_length: Some(480_000),
             stretch: 1.0,
             channels: 2,
+            gain_db: 0.0,
+            level_points: Vec::new(),
         }
     }
 
