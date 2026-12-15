@@ -338,6 +338,7 @@ pub fn library_item() -> LibraryItem {
         added: date(),
         width: 0,
         height: 0,
+        origin: None,
     }
 }
 
