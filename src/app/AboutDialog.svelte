@@ -17,7 +17,7 @@
   const { version, onClose }: Props = $props();
 </script>
 
-<Dialog title="About Altered Audio Editor" width={420} {onClose}>
+<Dialog title="About Altered Audio Editor" width={500} {onClose}>
   <div class="text">
     <img class="logo" src={logo} alt="" width="372" height="134" />
     <p class="version">Version {version ?? "unknown"}</p>
