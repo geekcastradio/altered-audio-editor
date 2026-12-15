@@ -17,6 +17,7 @@ use std::path::Path;
 
 use roxmltree::{Document, Node, ParsingOptions};
 
+use crate::export::interchange::fades_from_points;
 use crate::otio_import::{note, samples, url_to_path, OtioError, OtioImported, OtioReport};
 use crate::rpp_import::media_for;
 use crate::session::model::{
@@ -44,6 +45,66 @@ fn fps(n: Node) -> Option<f64> {
     }
     let ntsc = text(r, "ntsc").is_some_and(|t| t.eq_ignore_ascii_case("true"));
     Some(if ntsc { base * 1000.0 / 1001.0 } else { base })
+}
+
+/// A clip's level from its Audio Levels filter: gain in dB and the length of a fade in and a fade
+/// out in seconds. Level changes that are not just fades, and other effects, are left out and
+/// named in the report.
+fn levels(
+    item: Node,
+    fps: f64,
+    offset_s: f64,
+    length_s: f64,
+    report: &mut OtioReport,
+) -> (f64, f64, f64) {
+    let mut gain = 0.0f64;
+    let (mut fade_in, mut fade_out) = (0.0, 0.0);
+    for filter in item.children().filter(|n| n.has_tag_name("filter")) {
+        let Some(effect) = child(filter, "effect") else {
+            continue;
+        };
+        if text(effect, "effectid") != Some("audiolevels") {
+            note(&mut report.left_out, "clip effects");
+            continue;
+        }
+        let Some(level) = effect
+            .children()
+            .find(|p| p.has_tag_name("parameter") && text(*p, "parameterid") == Some("level"))
+        else {
+            continue;
+        };
+        let value: f64 = text(level, "value")
+            .and_then(|t| t.parse().ok())
+            .unwrap_or(1.0);
+        let points: Vec<(f64, f64)> = level
+            .children()
+            .filter(|k| k.has_tag_name("keyframe"))
+            .filter_map(|k| {
+                let when = int(k, "when")? as f64 / fps - offset_s;
+                let v: f64 = text(k, "value")?.parse().ok()?;
+                Some((when, v))
+            })
+            .collect();
+        if points.is_empty() {
+            gain = to_gain_db(value);
+        } else if let Some((top, fi, fo)) = fades_from_points(&points, length_s) {
+            gain = to_gain_db(top);
+            fade_in = fi;
+            fade_out = fo;
+        } else {
+            gain = to_gain_db(value);
+            note(&mut report.left_out, "volume changes over time");
+        }
+    }
+    (gain, fade_in, fade_out)
+}
+
+fn to_gain_db(linear: f64) -> f64 {
+    if linear <= 1e-5 {
+        0.0
+    } else {
+        20.0 * linear.log10()
+    }
 }
 
 /// What a `<file>` says about itself; later references carry only the id.
@@ -127,9 +188,6 @@ pub fn build(text_in: &str, name: &str, base: &Path) -> Result<OtioImported, Oti
         let mut clips: Vec<Clip> = Vec::new();
         let mut lanes: Vec<i64> = Vec::new();
         for item in xml_track.children().filter(|n| n.has_tag_name("clipitem")) {
-            if item.descendants().any(|n| n.has_tag_name("filter")) {
-                note(&mut report.left_out, "clip effects and volume");
-            }
             let (Some(start), Some(end)) = (int(item, "start"), int(item, "end")) else {
                 continue;
             };
@@ -163,6 +221,11 @@ pub fn build(text_in: &str, name: &str, base: &Path) -> Result<OtioImported, Oti
                 end,
                 src: src_in,
             });
+            let (gain_db, fade_in_s, fade_out_s) = {
+                let length_s = (end - start) as f64 / seq_fps;
+                let offset_s = src_in as f64 / item_fps;
+                levels(item, item_fps, offset_s, length_s, &mut report)
+            };
             let file = url_to_path(&info.url);
             let position = start as f64 / seq_fps;
             let length = (end - start) as f64 / seq_fps;
@@ -212,12 +275,18 @@ pub fn build(text_in: &str, name: &str, base: &Path) -> Result<OtioImported, Oti
                 start: samples(position, rate),
                 source_in,
                 source_out,
-                gain_db: 0.0,
+                gain_db,
                 muted: text(item, "enabled").is_some_and(|t| t.eq_ignore_ascii_case("false")),
                 locked: false,
                 color: None,
-                fade_in: Fade::default(),
-                fade_out: Fade::default(),
+                fade_in: Fade {
+                    length: samples(fade_in_s, rate),
+                    ..Fade::default()
+                },
+                fade_out: Fade {
+                    length: samples(fade_out_s, rate),
+                    ..Fade::default()
+                },
                 envelopes: Vec::new(),
                 effects: Default::default(),
                 group: None,
@@ -325,6 +394,8 @@ mod tests {
             media_length: Some(48_000 * 60),
             stretch: 1.0,
             channels: ch,
+            gain_db: 0.0,
+            level_points: Vec::new(),
         }
     }
 
@@ -364,5 +435,46 @@ mod tests {
     fn other_xml_is_refused_with_a_hint() {
         let e = build("<a/>", "x", Path::new("")).expect_err("refused");
         assert!(e.to_string().contains("Final Cut Pro XML"));
+    }
+
+    #[test]
+    fn gain_and_fades_come_back() {
+        let mut c = clip(0, "a", 0, 0, 48_000 * 5, 2);
+        c.gain_db = -3.0;
+        c.level_points = vec![
+            (0, -99.0),
+            (12_000, -15.0),
+            (24_000, -9.0),
+            (36_000, -5.5),
+            (48_000, -3.0),
+            (192_000, -3.0),
+            (204_000, -5.5),
+            (216_000, -9.0),
+            (228_000, -15.0),
+            (240_000, -99.0),
+        ];
+        let s = InSession {
+            title: "Ep".into(),
+            sample_rate: 48_000,
+            track_names: vec!["A".into()],
+            clips: vec![c],
+            markers: vec![],
+        };
+        let r = {
+            let (text, _) = xmeml(&s, &EdlOptions::new(FrameRate::F25));
+            build(&text, "Ep", Path::new("")).expect("imports")
+        };
+        let k = &r.session.tracks[0].clips[0];
+        assert!((k.gain_db + 3.0).abs() < 0.2, "{}", k.gain_db);
+        assert!(
+            (k.fade_in.length as f64 - 48_000.0).abs() < 1_000.0,
+            "{}",
+            k.fade_in.length
+        );
+        assert!(
+            (k.fade_out.length as f64 - 48_000.0).abs() < 1_000.0,
+            "{}",
+            k.fade_out.length
+        );
     }
 }

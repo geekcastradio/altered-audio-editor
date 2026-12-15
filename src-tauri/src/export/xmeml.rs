@@ -7,7 +7,8 @@
 //! audio tracks: each clip keeps its place, the part of its file that plays and its media link;
 //! markers go on the sequence. A stereo file is placed on a left and a right track, as these
 //! editors lay out stereo audio. Positions are whole frames at the chosen rate, so they are
-//! rounded; fades, volume, pan, effects and speed changes are not carried.
+//! rounded; clip gain and fades are written as an Audio Levels filter (level keyframes); pan, effects and
+//! speed changes are not carried.
 
 use std::collections::HashMap;
 
@@ -49,6 +50,27 @@ fn rate_xml(rate: FrameRate) -> String {
 
 fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// The Audio Levels filter for a clip's gain and fades, or nothing when the level is plain.
+/// Levels are linear, 1.0 is no change. Keyframe times are frames of the media file.
+fn levels_xml(c: &InClip, rate: FrameRate, sr: u32) -> String {
+    if c.level_points.is_empty() && c.gain_db.abs() < 0.005 {
+        return String::new();
+    }
+    let lin = |db: f64| (10f64.powf(db / 20.0)).clamp(0.0, 3.98109);
+    let mut keys = String::new();
+    for (off, db) in &c.level_points {
+        let when = samples_to_frames(c.source_start + off, sr, rate);
+        keys.push_str(&format!(
+            "<keyframe><when>{when}</when><value>{:.5}</value></keyframe>\n",
+            lin(*db)
+        ));
+    }
+    format!(
+        "<filter>\n<effect>\n<name>Audio Levels</name>\n<effectid>audiolevels</effectid>\n<effectcategory>audiolevels</effectcategory>\n<effecttype>audiolevels</effecttype>\n<mediatype>audio</mediatype>\n<parameter>\n<parameterid>level</parameterid>\n<name>Level</name>\n<valuemin>0</valuemin>\n<valuemax>3.98109</valuemax>\n<value>{:.5}</value>\n{keys}</parameter>\n</effect>\n</filter>\n",
+        lin(c.gain_db)
+    )
 }
 
 /// The sequence file, and what it could not carry.
@@ -116,9 +138,11 @@ pub fn xmeml(session: &InSession, opts: &EdlOptions) -> (String, Report) {
                     ));
                 }
                 tracks_xml.push_str(&format!(
-                    "<sourcetrack><mediatype>audio</mediatype><trackindex>{}</trackindex></sourcetrack>\n</clipitem>\n",
+                    "<sourcetrack><mediatype>audio</mediatype><trackindex>{}</trackindex></sourcetrack>\n",
                     lane + 1
                 ));
+                tracks_xml.push_str(&levels_xml(c, rate, sr));
+                tracks_xml.push_str("</clipitem>\n");
             }
             tracks_xml.push_str("</track>\n");
         }
@@ -174,6 +198,8 @@ mod tests {
             media_length: Some(48_000 * 60),
             stretch: 1.0,
             channels: ch,
+            gain_db: 0.0,
+            level_points: Vec::new(),
         }
     }
 

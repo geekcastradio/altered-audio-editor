@@ -6,7 +6,7 @@
 //! format description. One project with a single gap as the spine and every clip connected to it
 //! on a lane per session track. A stereo file is one clip (Final Cut keeps its channels
 //! together). Times are exact fractions of a second on whole frames of the chosen rate, so
-//! positions are rounded to frames. Markers go on the gap. Fades, volume, pan, effects and speed
+//! positions are rounded to frames. Markers go on the gap. Clip gain is written as the clip's volume and fades as volume keyframes. Pan, effects and speed
 //! changes are not carried.
 
 use std::collections::HashMap;
@@ -88,14 +88,38 @@ pub fn fcpxml(session: &InSession, opts: &EdlOptions) -> (String, Report) {
     for c in &session.clips {
         let id = ids[&c.path] + 1;
         let role = "dialogue";
-        inner.push_str(&format!(
-            "<asset-clip ref=\"a{id}\" lane=\"{}\" offset=\"{}\" name=\"{}\" start=\"{}\" duration=\"{}\" audioRole=\"{role}\"/>\n",
+        let level = if c.level_points.is_empty() && c.gain_db.abs() < 0.005 {
+            String::new()
+        } else {
+            let mut keys = String::new();
+            if !c.level_points.is_empty() {
+                keys.push_str("<param name=\"amount\">\n<keyframeAnimation>\n");
+                for (off, db) in &c.level_points {
+                    keys.push_str(&format!(
+                        "<keyframe time=\"{}\" value=\"{db:.2}dB\"/>\n",
+                        time(f(c.source_start) + f(*off), rate)
+                    ));
+                }
+                keys.push_str("</keyframeAnimation>\n</param>\n");
+            }
+            format!(
+                "<adjust-volume amount=\"{:.2}dB\">\n{keys}</adjust-volume>\n",
+                c.gain_db
+            )
+        };
+        let head = format!(
+            "<asset-clip ref=\"a{id}\" lane=\"{}\" offset=\"{}\" name=\"{}\" start=\"{}\" duration=\"{}\" audioRole=\"{role}\"",
             c.track + 1,
             time(f(c.start), rate),
             esc(&c.name),
             time(f(c.source_start), rate),
             time(f(c.length).max(1), rate)
-        ));
+        );
+        if level.is_empty() {
+            inner.push_str(&format!("{head}/>\n"));
+        } else {
+            inner.push_str(&format!("{head}>\n{level}</asset-clip>\n"));
+        }
     }
     for m in &session.markers {
         let dur = if m.length > 0 {
@@ -138,6 +162,8 @@ mod tests {
             media_length: Some(48_000 * 60),
             stretch: 1.0,
             channels: ch,
+            gain_db: 0.0,
+            level_points: Vec::new(),
         };
         InSession {
             title: "Ep & 1".into(),
