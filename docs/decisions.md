@@ -3494,3 +3494,9 @@ Decision (project lead, same day): add a local Find Music scan before 1.0 and an
 Reasons and limits. Find Music is local and fits the privacy rules. Identify Music makes outside calls, so it is after 1.0, off by default and sends fingerprints only. Neither is a safety promise: a match is not a verdict, and removing vocals or altering a song does not make it licensed.
 
 Correction (project lead, same day): the editor never bundles anyone's tracks, royalty-free or not, and has no easy hot swap that pulls or replaces music from another library. The user places their own track by the usual means (drag, Music Fit on that clip). Licensing is the user's responsibility. The Help menu may recommend outside sources of royalty-free music, as links that open in the browser through the allow list; the editor itself fetches nothing. The tool says nothing like "safe".
+
+## 2026-12-15: Network library answers, and the folder reader
+
+Answers to the three open questions in `docs/plan-network-library.md`: the team can write with no lock (additions only, versions never overwritten), old versions are kept, and the UI name is Network Library. Reason for no lock: a lock file on a synced folder is unreliable, and additive writes cannot collide. Known limit: a shared folder cannot stop a deletion.
+
+`library/network.rs` reads such a folder into an ordinary `Library` (scope Network) with item paths relative to the folder, so the existing panels and `item_path` work unchanged. A bad item, a missing audio file or a sync program's leftover is reported and left out, and never hides the rest. No commands, panel or Settings row yet. The JSON Schemas for the three file types (`network-library.json`, `item.json`, collection files) are not published yet; that comes with the commands step.

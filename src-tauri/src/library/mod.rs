@@ -8,6 +8,7 @@
 //! files it owns. Items are copied into the folder by default so a
 //! library stays whole when it moves or syncs.
 
+pub mod network;
 pub mod store;
 pub mod template;
 
