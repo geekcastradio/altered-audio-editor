@@ -3503,3 +3503,7 @@ Dean found the picture shrinks by about 24 px in height when he switches from th
 Answers to the three open questions in `docs/plan-network-library.md`: the team can write with no lock (additions only, versions never overwritten), old versions are kept, and the UI name is Network Library. Reason for no lock: a lock file on a synced folder is unreliable, and additive writes cannot collide. Known limit: a shared folder cannot stop a deletion.
 
 `library/network.rs` reads such a folder into an ordinary `Library` (scope Network) with item paths relative to the folder, so the existing panels and `item_path` work unchanged. A bad item, a missing audio file or a sync program's leftover is reported and left out, and never hides the rest. No commands, panel or Settings row yet. The JSON Schemas for the three file types (`network-library.json`, `item.json`, collection files) are not published yet; that comes with the commands step.
+
+## 2026-12-15: Clean-up of stale status text
+
+CLAUDE.md's "Current phase" paragraph still told the 0.1.6 story. It now points to `docs/roadmap-1.0.md` for what is built and open, and `docs/decisions.md` for history. The roadmap's network library and assistant connection rows and its suggested order now match the code (reader, commands and Settings page built; companion and nine read tools built).
