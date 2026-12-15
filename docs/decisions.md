@@ -3411,3 +3411,7 @@ The same tester saw the frame decoder report 12.5 frames a second for a 25 fps f
 ## 2026-12-15: Settings pages in the Edit menu too
 
 The project lead wanted the page list in Edit as well as in the new Settings menu. Edit > Settings is now a submenu: Settings... first (same shortcut, same as before), then one entry per page. Both menus open the same dialog; each entry has its own id so the shortcut list and Favorites keep working.
+
+## 2026-12-15: 0.75.6 release
+
+Cut from main with the video editor round trip (FCPXML import, gain and fades), the Settings menu, the late-start Matroska fix and the video reader seek fix. 0.75.5 was skipped on purpose. Nothing here is checked in the real video editors or on the tester's PC.
