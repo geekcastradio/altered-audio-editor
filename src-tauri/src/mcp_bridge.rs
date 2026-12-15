@@ -336,8 +336,13 @@ impl Bridge {
 
     fn start(&self) -> Result<Running, String> {
         let dir = self.dir.clone()?;
-        std::fs::create_dir_all(&dir).map_err(|e| format!("Could not open the settings folder: {e}"))?;
-        let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("Could not open the settings folder: {e}"))?;
+        let token = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
         let (endpoint, files) = endpoint_in(&dir);
         for f in &files {
             let _ = std::fs::remove_file(f);
@@ -535,12 +540,16 @@ mod tests {
     #[test]
     fn a_wrong_or_missing_token_or_bad_json_is_dropped() {
         let h = handler(true, true);
-        assert!(h.handle(r#"{"token":"nope","id":1,"method":"ping"}"#).is_none());
+        assert!(h
+            .handle(r#"{"token":"nope","id":1,"method":"ping"}"#)
+            .is_none());
         assert!(h.handle(r#"{"id":1,"method":"ping"}"#).is_none());
         assert!(h.handle("not json").is_none());
         assert!(h.handle("").is_none());
         // Same length, one character off.
-        assert!(h.handle(r#"{"token":"secreT","id":1,"method":"ping"}"#).is_none());
+        assert!(h
+            .handle(r#"{"token":"secreT","id":1,"method":"ping"}"#)
+            .is_none());
     }
 
     #[test]
@@ -558,7 +567,10 @@ mod tests {
     #[test]
     fn read_tools_need_the_read_switch_and_change_tools_the_change_switch() {
         let off = handler(false, false);
-        let r = reply(&off, r#"{"token":"secret","id":"a","method":"get_session"}"#);
+        let r = reply(
+            &off,
+            r#"{"token":"secret","id":"a","method":"get_session"}"#,
+        );
         assert_eq!(r["ok"], false);
         assert!(r["error"].as_str().unwrap().contains("Reading is off"));
         let r = reply(&off, r#"{"token":"secret","id":"b","method":"add_marker"}"#);
@@ -566,13 +578,37 @@ mod tests {
 
         // Reading on does not allow changing.
         let read = handler(true, false);
-        assert_eq!(reply(&read, r#"{"token":"secret","id":1,"method":"get_tracks"}"#)["ok"], true);
-        assert_eq!(reply(&read, r#"{"token":"secret","id":2,"method":"list_actions"}"#)["ok"], true);
-        assert_eq!(reply(&read, r#"{"token":"secret","id":3,"method":"delete_clips"}"#)["ok"], false);
+        assert_eq!(
+            reply(&read, r#"{"token":"secret","id":1,"method":"get_tracks"}"#)["ok"],
+            true
+        );
+        assert_eq!(
+            reply(
+                &read,
+                r#"{"token":"secret","id":2,"method":"list_actions"}"#
+            )["ok"],
+            true
+        );
+        assert_eq!(
+            reply(
+                &read,
+                r#"{"token":"secret","id":3,"method":"delete_clips"}"#
+            )["ok"],
+            false
+        );
         // Changing on does not allow reading.
         let change = handler(false, true);
-        assert_eq!(reply(&change, r#"{"token":"secret","id":4,"method":"get_clips"}"#)["ok"], false);
-        assert_eq!(reply(&change, r#"{"token":"secret","id":5,"method":"split_at_playhead"}"#)["ok"], true);
+        assert_eq!(
+            reply(&change, r#"{"token":"secret","id":4,"method":"get_clips"}"#)["ok"],
+            false
+        );
+        assert_eq!(
+            reply(
+                &change,
+                r#"{"token":"secret","id":5,"method":"split_at_playhead"}"#
+            )["ok"],
+            true
+        );
     }
 
     #[test]
@@ -581,13 +617,22 @@ mod tests {
         assert_eq!(need_of("get_loudness"), Need::Read);
         assert_eq!(need_of("ping"), Need::Nothing);
         let read = handler(true, false);
-        assert_eq!(reply(&read, r#"{"token":"secret","id":1,"method":"run_anything"}"#)["ok"], false);
+        assert_eq!(
+            reply(
+                &read,
+                r#"{"token":"secret","id":1,"method":"run_anything"}"#
+            )["ok"],
+            false
+        );
     }
 
     #[test]
     fn params_reach_the_forwarder_and_a_missing_one_is_an_empty_object() {
         let h = handler(true, false);
-        let r = reply(&h, r#"{"token":"secret","id":1,"method":"get_clips","params":{"track":"t1"}}"#);
+        let r = reply(
+            &h,
+            r#"{"token":"secret","id":1,"method":"get_clips","params":{"track":"t1"}}"#,
+        );
         assert_eq!(r["result"]["params"]["track"], "t1");
         let r = reply(&h, r#"{"token":"secret","id":2,"method":"get_clips"}"#);
         assert_eq!(r["result"]["params"], json!({}));
@@ -596,7 +641,10 @@ mod tests {
     #[test]
     fn the_interface_answers_through_the_pending_map() {
         let sink = Arc::new(MemorySink::default());
-        let f = Arc::new(InterfaceForward::with_wait(sink.clone(), Duration::from_secs(5)));
+        let f = Arc::new(InterfaceForward::with_wait(
+            sink.clone(),
+            Duration::from_secs(5),
+        ));
         // Not ready: refused at once.
         assert!(f.ask("get_session", json!({})).is_err());
         f.set_ready(true);
@@ -666,7 +714,8 @@ mod tests {
 
             // The info file holds the endpoint and the token, for this user only.
             let info_path = dir.path().join(INFO_FILE);
-            let info: Value = serde_json::from_str(&std::fs::read_to_string(&info_path).unwrap()).unwrap();
+            let info: Value =
+                serde_json::from_str(&std::fs::read_to_string(&info_path).unwrap()).unwrap();
             let endpoint = info["endpoint"].as_str().unwrap().to_string();
             let token = info["token"].as_str().unwrap().to_string();
             assert!(token.len() >= 64);
@@ -675,12 +724,18 @@ mod tests {
             assert_eq!(mode(Path::new(&endpoint)), 0o600);
 
             let s = connect(&endpoint);
-            let r = ask(&s, &format!(r#"{{"token":"{token}","id":1,"method":"ping"}}"#));
+            let r = ask(
+                &s,
+                &format!(r#"{{"token":"{token}","id":1,"method":"ping"}}"#),
+            );
             assert_eq!(r["result"]["version"], "9.9");
             assert_eq!(r["result"]["read"], true);
             assert_eq!(r["result"]["change"], false);
             // Reading is on, but no interface is ready to answer: a plain refusal.
-            let r = ask(&s, &format!(r#"{{"token":"{token}","id":2,"method":"get_session"}}"#));
+            let r = ask(
+                &s,
+                &format!(r#"{{"token":"{token}","id":2,"method":"get_session"}}"#),
+            );
             assert_eq!(r["ok"], false);
             assert!(r["error"].as_str().unwrap().contains("cannot answer"));
             assert_eq!(b.status().connections, 1);
@@ -704,10 +759,17 @@ mod tests {
         #[test]
         fn each_start_gets_a_new_token() {
             let dir = tempfile::tempdir().unwrap();
-            let b = Bridge::new(Ok(dir.path().to_path_buf()), Arc::new(MemorySink::default()), "1");
+            let b = Bridge::new(
+                Ok(dir.path().to_path_buf()),
+                Arc::new(MemorySink::default()),
+                "1",
+            );
             let read = || {
                 let t = std::fs::read_to_string(dir.path().join(INFO_FILE)).unwrap();
-                serde_json::from_str::<Value>(&t).unwrap()["token"].as_str().unwrap().to_string()
+                serde_json::from_str::<Value>(&t).unwrap()["token"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
             };
             b.configure(true, true).unwrap();
             let first = read();
@@ -718,7 +780,11 @@ mod tests {
 
         #[test]
         fn a_missing_settings_folder_keeps_both_switches_off() {
-            let b = Bridge::new(Err("no folder".into()), Arc::new(MemorySink::default()), "1");
+            let b = Bridge::new(
+                Err("no folder".into()),
+                Arc::new(MemorySink::default()),
+                "1",
+            );
             assert!(b.configure(true, true).is_err());
             let st = b.status();
             assert!(!st.read && !st.change && !st.running);
