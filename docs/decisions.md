@@ -3411,3 +3411,7 @@ The same tester saw the frame decoder report 12.5 frames a second for a 25 fps f
 ## 2026-12-15: Settings pages in the Edit menu too
 
 The project lead wanted the page list in Edit as well as in the new Settings menu. Edit > Settings is now a submenu: Settings... first (same shortcut, same as before), then one entry per page. Both menus open the same dialog; each entry has its own id so the shortcut list and Favorites keep working.
+
+## 2026-12-15: the video reader reuses a picture it just gave, and keeps track of where the decoder sits (issue 493)
+
+The tester's details line showed 22 to 26 seeks during playback, which should be nearly none. Two causes in the reader thread. A request for the picture just handed out again (a player that asks twice for one picture, or a little early) was not in the line of ready pictures, so it cleared the line and seeked back to a key picture. And the "time of the last picture" used to decide whether to read on was the one handed out, not where the decoder had actually got to while reading ahead, so a request that missed the line could read from the wrong place or seek. The reader now keeps the last picture it gave and returns it for any request within half a picture of it, and tracks the decoder's own position separately. A test plays with repeats and jitter and allows one seek; it failed with 15 seeks before. Not tried on the tester's PC. The system decoder shares this code, so it gets the same change, but the 12.5 fps report and the lag with the frame decoder may have other causes.
