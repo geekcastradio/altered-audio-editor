@@ -328,6 +328,7 @@ pub fn run() {
             commands::library::library_save,
             commands::library::network_library_create,
             commands::library::network_library_scan,
+            commands::library::network_library_add,
             commands::library::library_import,
             commands::library::library_image_data,
             commands::library::library_pick_pictures,

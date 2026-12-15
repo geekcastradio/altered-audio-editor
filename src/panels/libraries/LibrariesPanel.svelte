@@ -24,6 +24,7 @@
     libraryCleanUp,
     libraryImageData,
     libraryOpen,
+    networkLibraryAdd,
     networkLibraryScan,
     libraryPickFolder,
     libraryPickPictures,
@@ -282,6 +283,38 @@
     } catch (e) {
       fail(e);
     }
+  }
+
+  /** Copies library items into the shared Network Library folder. Additions only, so this is not an undo step. */
+  async function addToNetwork(items: LibraryItem[]) {
+    const from = active;
+    const dir = settings.current.networkLibraryPath;
+    if (!from || items.length === 0 || !dir) return;
+    busy = true;
+    try {
+      const r = await networkLibraryAdd(dir, items.map((i): [string, LibraryItem] => [itemPath(from.dir, i), i]));
+      if (store.isNetwork(dir)) {
+        const scan = await networkLibraryScan(dir);
+        store.openNetwork(dir, scan.library);
+      }
+      const n = r.items.length;
+      const skip = r.skipped.length;
+      onNotice(
+        `${n === 0 ? "Nothing new was added" : n === 1 ? "Added 1 item" : `Added ${n} items`} to the Network Library.${skip > 0 ? ` ${skip} skipped: ${r.skipped[0]!.message}` : ""} Items added to the shared folder cannot be undone here.`,
+      );
+    } catch (e) {
+      fail(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Why Add to Network Library is unavailable, or null when it works. */
+  function networkAddBlock(): string | null {
+    if (!settings.current.networkLibraryPath) return "Connect a folder in Settings > Network Library first.";
+    if (settings.current.networkLibraryReadOnly) return "Turn off read only in Settings > Network Library first.";
+    if (active && store.isNetwork(active.dir)) return "These items are already in the Network Library.";
+    return null;
   }
 
   function newLibrary() {
@@ -734,6 +767,7 @@
       }
       out.push(
         { kind: "item", label: "Remove from Library", disabled: sel.length === 0, shortcut: shortcutFor("edit.delete"), run: () => void store.removeItems(ids, runner).catch(fail) },
+        { kind: "item", label: "Add to Network Library", disabled: sel.length === 0 || networkAddBlock() !== null, reason: networkAddBlock(), run: () => void addToNetwork(sel) },
         { kind: "item", label: revealLabel(), disabled: !single, run: () => single && void revealMedia(pathOf(single)).catch(fail) },
         { kind: "sep" },
         { kind: "item", label: "Add Files to Library...", run: () => void pickMediaFiles().then((p) => (p.length ? addFiles(p) : undefined)).catch(fail) },

@@ -158,3 +158,15 @@ pub async fn network_library_scan(dir: PathBuf) -> Result<network::Scan, String>
         .await
         .map_err(|e| e.to_string())?
 }
+
+/// Copies items into the shared folder as new items. `files` pairs each item with the
+/// absolute path of its audio. Items whose audio is already there are skipped and named.
+#[tauri::command]
+pub async fn network_library_add(
+    dir: PathBuf,
+    files: Vec<(PathBuf, crate::library::LibraryItem)>,
+) -> Result<network::Added, String> {
+    spawn_blocking(move || network::add_items(&dir, &files).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}

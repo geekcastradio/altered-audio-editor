@@ -2078,6 +2078,16 @@ export function networkLibraryScan(dir: string): Promise<NetworkLibraryScan> {
   return invoke<NetworkLibraryScan>("network_library_scan", { dir });
 }
 
+export interface NetworkLibraryAdded {
+  items: LibraryItem[];
+  skipped: { path: string; message: string }[];
+}
+
+/** Copies items into the shared folder as new items. Each entry is the audio file path and its item. Nothing there is overwritten. */
+export function networkLibraryAdd(dir: string, files: [string, LibraryItem][]): Promise<NetworkLibraryAdded> {
+  return invoke<NetworkLibraryAdded>("network_library_add", { dir, files });
+}
+
 /** Makes a new, empty Network Library in a folder. */
 export function networkLibraryCreate(dir: string, name: string): Promise<unknown> {
   return invoke("network_library_create", { dir, name });
