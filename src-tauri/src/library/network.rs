@@ -311,6 +311,125 @@ pub fn scan(dir: &Path) -> Result<Scan, NetworkError> {
     Ok(scan)
 }
 
+/// A fingerprint of a file's bytes (FNV-1a, 64 bit), as lower-case hex. It only
+/// has to tell "same file" from "changed file"; it is not a security hash.
+fn fingerprint(path: &Path) -> Result<String, NetworkError> {
+    use std::io::Read;
+    let mut f = fs::File::open(path).map_err(io(path))?;
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = f.read(&mut buf).map_err(io(path))?;
+        if n == 0 {
+            break;
+        }
+        for b in &buf[..n] {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    Ok(format!("{h:016x}"))
+}
+
+/// What `add_items` did with each file it was given.
+#[derive(Debug, Default, Serialize)]
+pub struct Added {
+    /// The new items, with paths relative to the folder like `scan` gives.
+    pub items: Vec<LibraryItem>,
+    /// Items left out, with the reason.
+    pub skipped: Vec<Problem>,
+}
+
+/// Copies items into the shared folder as new items, version 1. Nothing that
+/// is already there is touched. An item whose bytes match one already in the
+/// folder is skipped, so adding the same bumper twice does not make two.
+/// `sources` pairs each item with the absolute path of its audio file.
+pub fn add_items(dir: &Path, sources: &[(PathBuf, LibraryItem)]) -> Result<Added, NetworkError> {
+    if !dir.join(INDEX_FILE).is_file() {
+        return Err(NetworkError::NotANetworkLibrary);
+    }
+    let items_dir = dir.join(ITEMS_DIR);
+    fs::create_dir_all(&items_dir).map_err(io(&items_dir))?;
+    let mut known: Vec<String> = sorted_entries(&items_dir)
+        .into_iter()
+        .filter_map(|e| read_json::<ItemFile>(&e.path().join(ITEM_FILE)).ok())
+        .map(|i| i.hash)
+        .filter(|h| !h.is_empty())
+        .collect();
+    let mut out = Added::default();
+    for (src, item) in sources {
+        let hash = match fingerprint(src) {
+            Ok(h) => h,
+            Err(e) => {
+                out.skipped.push(Problem {
+                    path: src.clone(),
+                    message: format!("{} could not be read ({e}).", item.name),
+                });
+                continue;
+            }
+        };
+        if known.contains(&hash) {
+            out.skipped.push(Problem {
+                path: src.clone(),
+                message: format!("{} is already in the Network Library.", item.name),
+            });
+            continue;
+        }
+        let id = new_id();
+        let ext = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("wav")
+            .to_lowercase();
+        let file = format!("v1.{ext}");
+        let folder = items_dir.join(id.to_string());
+        fs::create_dir_all(&folder).map_err(io(&folder))?;
+        let tmp = folder.join(format!("{file}.part"));
+        fs::copy(src, &tmp).map_err(io(&tmp))?;
+        let dest = folder.join(&file);
+        fs::rename(&tmp, &dest).map_err(io(&dest))?;
+        let added = Utc::now();
+        let record = ItemFile {
+            schema_version: SCHEMA_VERSION,
+            id,
+            name: item.name.clone(),
+            kind: item.kind,
+            version: 1,
+            file: file.clone(),
+            hash,
+            sample_rate: item.sample_rate,
+            channels: item.channels,
+            length: item.length,
+            tags: item.tags.clone(),
+            notes: item.notes.clone(),
+            color: item.color.clone(),
+            added,
+            width: item.width,
+            height: item.height,
+        };
+        write_json(&folder.join(ITEM_FILE), &record)?;
+        known.push(record.hash.clone());
+        out.items.push(LibraryItem {
+            id,
+            name: record.name,
+            kind: record.kind,
+            file: PathBuf::from(ITEMS_DIR).join(id.to_string()).join(file),
+            copied: true,
+            original_path: None,
+            sample_rate: record.sample_rate,
+            channels: record.channels,
+            length: record.length,
+            tags: record.tags,
+            notes: record.notes,
+            color: record.color,
+            added,
+            width: record.width,
+            height: record.height,
+        });
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -472,5 +591,47 @@ mod tests {
         assert_eq!(scan.library.collections.len(), 1);
         assert_eq!(scan.library.collections[0].items, vec![a]);
         assert_eq!(scan.problems.len(), 1);
+    }
+
+    #[test]
+    fn added_items_show_up_in_a_scan_and_the_same_audio_is_not_added_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        create(dir.path(), "Shared").unwrap();
+        let src_dir = tempfile::tempdir().unwrap();
+        let a = src_dir.path().join("a.wav");
+        let b = src_dir.path().join("b.wav");
+        fs::write(&a, b"RIFF one").unwrap();
+        fs::write(&b, b"RIFF two").unwrap();
+        let item = |name: &str| LibraryItem {
+            id: new_id(),
+            name: name.into(),
+            kind: LibraryItemKind::Audio,
+            file: PathBuf::from("x.wav"),
+            copied: true,
+            original_path: None,
+            sample_rate: 48_000,
+            channels: 2,
+            length: 10,
+            tags: vec!["promo".into()],
+            notes: String::new(),
+            color: None,
+            added: Utc::now(),
+            width: 0,
+            height: 0,
+        };
+        let first = add_items(
+            dir.path(),
+            &[(a.clone(), item("Promo A")), (b.clone(), item("Promo B"))],
+        )
+        .unwrap();
+        assert_eq!(first.items.len(), 2);
+        assert!(super::super::store::item_path(dir.path(), &first.items[0]).is_file());
+        let again = add_items(dir.path(), &[(a, item("Promo A copy"))]).unwrap();
+        assert!(again.items.is_empty());
+        assert_eq!(again.skipped.len(), 1);
+        let scanned = scan(dir.path()).unwrap();
+        assert_eq!(scanned.library.items.len(), 2);
+        assert!(scanned.problems.is_empty());
+        assert_eq!(scanned.library.items[0].tags, ["promo"]);
     }
 }

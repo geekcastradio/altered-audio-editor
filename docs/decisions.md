@@ -3518,3 +3518,7 @@ Edit > Settings > Network Library connects the shared folder (Connect, Create a 
 ## 2026-12-15: Network Library in the Libraries panel (step 1, read only)
 
 The Libraries panel list has "Open Network Library". It reads the folder set in Settings > Network Library and shows it as a library, read only. It is never added to the known list and never reopened at start, since the Settings page holds the folder. Adding, removing or editing items there is refused with a plain message until the add and update steps are built.
+
+## 2026-12-15: Add to Network Library (step 2)
+
+Right-click items in a show library: Add to Network Library. Each item is copied into the shared folder as a new item at version 1 (`items/<id>/v1.<ext>`, audio first, `item.json` last, temp name then rename). Nothing already in the folder is touched. Audio whose fingerprint (FNV-1a 64 bit, a change check and not a security hash) matches an item already there is skipped and named, so adding the same bumper twice makes one item. It is greyed out with the reason when no folder is connected, when read only is on (the default), or when the items are already network items. Adding to the shared folder is not an undo step: it only adds, and the app has no way to delete from the shared folder. Project lead decision 2026-12-15: manage the Network Library in the Libraries panel, with small dialogs only where a choice from a list is needed (Update, Export). Dropping files straight onto an open Network Library, origin tags, Update and Export come next.
