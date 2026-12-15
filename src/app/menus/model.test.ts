@@ -70,6 +70,7 @@ describe("menu model", () => {
       "edit.keyboard-shortcuts",
       "edit.settings",
       ...SETTINGS_PAGES.map((p) => `settings.page.${settingsSlug(p)}`),
+      ...SETTINGS_PAGES.map((p) => `edit.settings.page.${settingsSlug(p)}`),
       "edit.clear-cache",
       "multitrack.speaker-balance",
       "multitrack.duck-music",

@@ -3407,3 +3407,7 @@ Edit lists for Premiere, Resolve and Final Cut now carry a clip's gain and fades
 A tester opens Settings often while trying video options and asked for quicker access. Added a Settings menu next to Help with one entry per Settings page; each opens the dialog on that page. Edit > Settings stays. The page list in the menu is checked by a test against the dialog's own list so they cannot drift. A toolbar button or a customisable toolbar is not built; this covers the need with one click and one more.
 
 The same tester saw the frame decoder report 12.5 frames a second for a 25 fps file when the built-in decoder was off. The system decoder read the rate from the converted picture type. It now reads the file's own type first and falls back to the converted one. This is written from the documentation and cannot be built or run here (Windows only), so it is a guess at the cause until he tries it. Playback stutter with the frame decoder is not addressed; it needs a log from his PC.
+
+## 2026-12-15: Settings pages in the Edit menu too
+
+The project lead wanted the page list in Edit as well as in the new Settings menu. Edit > Settings is now a submenu: Settings... first (same shortcut, same as before), then one entry per page. Both menus open the same dialog; each entry has its own id so the shortcut list and Favorites keep working.
