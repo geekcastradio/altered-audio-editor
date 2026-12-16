@@ -3578,6 +3578,9 @@ Start a release with the new Mac only box ticked to build just the two Mac files
 
 The project lead approved adapting original SoundCraft code and concepts that we lack. Both its licence files (MIT and Apache-2.0) were read; the code is dual licensed and GPLv3 can include it with the notices kept. AAF import there is a thin layer over the shared `craft-aaf` crate (about 430 lines of mapping in the app), so the plan is the craft-libs rules (pin, credit, optional until tested on a real file) plus a read of that mapping, and not a copy of their interface. OMF import and export and AAF export are not built there yet, so they are not available to adapt. The project lead does not want more VST3 hosting work: what exists stays, and new plug-in work is about compatibility. A public plug-in directory is used as a list of plug-ins to try against our host.
 
+## 2026-12-16: Stale planning docs corrected, check before planning
+
+The project lead pointed out that time and tokens were lost because older docs listed built work as not started. `docs/backlog.md` now opens with a warning and its stale headings and status rows are corrected (assistant connection, MIDI controllers, video, podcast tools, `.aup3` and `.aup4` import). `CLAUDE.md` now says to search decisions.md and the code before planning or saying something is missing, and to fix any stale note found in the same change. The roadmap and the format plan are the status documents.
 ## 2026-12-16: File format compatibility plan
 
 The project lead asked for the other project, video and audio formats to be brought in alongside the other features, moving to Rust where it makes sense as each piece is built. `docs/plan-format-compatibility.md` lists what is built and what is open (AAF and OMF import on craft-aaf, `.aup3`, DAWproject, CAF and MP2 decode, Ogg and Opus export, odd-format import, H.265, VP9 and AV1, writing the mix back into video) with the rules each item follows.
@@ -3588,3 +3591,13 @@ Video ADR (ADR cues, the visual pre-roll cue and loop regions for re-recording) 
 ## 2026-12-16: CAF and MP2 files open
 
 Turned on the `caf` and `mp2` features of symphonia (both MPL-2.0, the same licence as the rest of it, credited in `ATTRIBUTION.md`). CAF and MP2 files now open in the Files panel, the open dialogs and by drag and drop, and a renamed CAF is recognised from its first bytes. Tests open a quarter second tone of each (`src-tauri/tests/fixtures/tone.caf` and `tone.mp2`, made from a generated sine, no outside audio). Checked on Linux only; other CAF codecs (for example Apple lossless inside CAF) depend on what symphonia supports and are not promised. `docs/plan-format-compatibility.md` lists these as done.
+## 2026-12-16: Vite updated to 8.3.7 (security alert 17)
+
+Vite before 8.3.7 let a request to its dev server run code when the dev server is opened to the network. Our config binds the dev server to this computer only unless `TAURI_DEV_HOST` is set (phone testing), and the shipped app has no dev server, so it was not reachable in normal use. Updated anyway to the patched 8.3.7 line: package.json range `^8.3.7`, lock file pinned to 8.3.7. The lock file also gains the optional WebAssembly packages the new bundler lists. Do not set `TAURI_DEV_HOST` on an untrusted network.
+## 2026-12-16: Backlog status check, first pass
+
+Checked the October 2026 sections of `docs/backlog.md` against decisions.md and the repo. Confirmed built and marked: the Devices page crash fix, the macOS microphone files, the default working folder in Documents, Mono buttons, Channel Routing. Items that could not be confirmed quickly are marked not re-checked instead of being guessed. A full item by item pass of the rest is still open.
+
+## 2026-12-16: The Mac-only run works on a draft, not on a published release
+
+The first Mac-only run for 0.75.8 built both Mac files on the macos-26 image (the runner arrived within 10 minutes) and merged the Mac entries into the manifest and checksum list, then the upload failed with "Cannot upload assets to an immutable release". GitHub does not allow adding files to a release once it is published. Nothing on the published 0.75.8 changed. So the Mac-only option is for a release that is still a draft: start it before publishing. For a release that is already out, the Mac files go in the next version. The Mac build itself, on macos-26 with the project's current scripts, is confirmed to work.
