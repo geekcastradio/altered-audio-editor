@@ -4234,13 +4234,21 @@
     }),
   );
   // The assistant bridge follows its two switches. If the pipe cannot open, both go back off and the reason is shown.
+  // `settings` is a plain store, not reactive state, so this listens to it: an $effect over settings.current
+  // would run once at start, before the saved switches load, and never again.
   $effect(() => {
-    const read = settings.current.assistantRead;
-    const change = settings.current.assistantChange;
     if (!isTauri()) return;
-    void assistantConfigure(read, change).catch((e: unknown) => {
-      if (read || change) settings.set({ ...settings.current, assistantRead: false, assistantChange: false });
-      showNotice(`The assistant bridge could not start: ${String(e)}`);
+    let last = "";
+    return settings.subscribe((s) => {
+      const read = s.assistantRead;
+      const change = s.assistantChange;
+      const key = `${read}/${change}`;
+      if (key === last) return;
+      last = key;
+      void assistantConfigure(read, change).catch((e: unknown) => {
+        if (read || change) settings.set({ ...settings.current, assistantRead: false, assistantChange: false });
+        showNotice(`The assistant bridge could not start: ${String(e)}`);
+      });
     });
   });
   // The video playback log follows its Settings switch (same reason as above: listen to the store).
