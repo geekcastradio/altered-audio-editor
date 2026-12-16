@@ -28,6 +28,7 @@ Project lead, 2026-12-16: bring in the other project, video and audio formats, w
 | Item | Notes |
 | --- | --- |
 | CAF and MP2 decode | Built 2026-12-16 (symphonia features `caf` and `mp2`). |
+| CAF and MP2 decode | Built 2026-12-16 (symphonia features, tested on a generated tone of each). |
 | Ogg and Opus export | Needs an encoder with a checked licence. |
 | MP2 export | Low priority. |
 | Phone video and odd-format audio import | Variable frame rate containers, odd rates and channel counts. Show what was read and what was skipped. |

@@ -3592,6 +3592,9 @@ Video ADR (ADR cues, the visual pre-roll cue and loop regions for re-recording) 
 
 Version bumped to 0.75.9 in the five version files. Release notes and hand test written. The release carries the Mac builds (missing from 0.75.7 and 0.75.8 because no Mac machine was free; now on the macos-26 image), the frame line fix for issue 493, DAWproject import, CAF and MP2 decode, piano roll Quantize, the marker change tools for the assistant, and the vite security update. The 0.75.8 release is immutable, so its Mac files could not be added afterwards; the Mac only option of the release workflow is for a draft that is not yet published.
 
+## 2026-12-16: CAF and MP2 files open
+
+Turned on the `caf` and `mp2` features of symphonia (both MPL-2.0, the same licence as the rest of it, credited in `ATTRIBUTION.md`). CAF and MP2 files now open in the Files panel, the open dialogs and by drag and drop, and a renamed CAF is recognised from its first bytes. Tests open a quarter second tone of each (`src-tauri/tests/fixtures/tone.caf` and `tone.mp2`, made from a generated sine, no outside audio). Checked on Linux only; other CAF codecs (for example Apple lossless inside CAF) depend on what symphonia supports and are not promised. `docs/plan-format-compatibility.md` lists these as done.
 ## 2026-12-16: Vite updated to 8.3.7 (security alert 17)
 
 Vite before 8.3.7 let a request to its dev server run code when the dev server is opened to the network. Our config binds the dev server to this computer only unless `TAURI_DEV_HOST` is set (phone testing), and the shipped app has no dev server, so it was not reachable in normal use. Updated anyway to the patched 8.3.7 line: package.json range `^8.3.7`, lock file pinned to 8.3.7. The lock file also gains the optional WebAssembly packages the new bundler lists. Do not set `TAURI_DEV_HOST` on an untrusted network.

@@ -47,6 +47,10 @@ pub fn sniff_bytes(b: &[u8]) -> Option<Sniffed> {
     if starts(b"FORM") && b.len() >= 12 && (&b[8..12] == b"AIFF" || &b[8..12] == b"AIFC") {
         return Some(Sniffed::Audio);
     }
+    // Core Audio Format.
+    if starts(b"caff") {
+        return Some(Sniffed::Audio);
+    }
     if starts(b"fLaC") || starts(b"OggS") || starts(b"ID3") {
         return Some(Sniffed::Audio);
     }
@@ -97,6 +101,7 @@ mod tests {
         assert_eq!(sniff_bytes(b"RIFF\x24\0\0\0WEBPVP8 "), None);
         assert_eq!(sniff_bytes(b"FORM\0\0\0\0AIFFCOMM"), Some(Sniffed::Audio));
         assert_eq!(sniff_bytes(b"fLaC\0\0\0\x22"), Some(Sniffed::Audio));
+        assert_eq!(sniff_bytes(b"caff\0\x01\0\0"), Some(Sniffed::Audio));
         assert_eq!(sniff_bytes(b"OggS\0\x02"), Some(Sniffed::Audio));
         assert_eq!(sniff_bytes(b"ID3\x03\0\0"), Some(Sniffed::Audio));
         assert_eq!(sniff_bytes(b"\0\0\0\x20ftypmp42"), Some(Sniffed::Audio));
