@@ -3587,3 +3587,11 @@ The project lead asked for the other project, video and audio formats to be brou
 ## 2026-12-16: Video ADR after 1.0, Mac builds keep retrying
 
 Video ADR (ADR cues, the visual pre-roll cue and loop regions for re-recording) moves to after 1.0 (project lead). Writing the mix back into the video file and the extra video codecs stay before 1.0. Mac builds: the Mac jobs get a runner only some of the time, so the project lead wants them retried until they build. If a release goes out without Mac files, the Mac-only run is repeated, and if it keeps failing the Mac files are held for the next release.
+
+## 2026-12-16: Backlog status check, first pass
+
+Checked the October 2026 sections of `docs/backlog.md` against decisions.md and the repo. Confirmed built and marked: the Devices page crash fix, the macOS microphone files, the default working folder in Documents, Mono buttons, Channel Routing. Items that could not be confirmed quickly are marked not re-checked instead of being guessed. A full item by item pass of the rest is still open.
+
+## 2026-12-16: The Mac-only run works on a draft, not on a published release
+
+The first Mac-only run for 0.75.8 built both Mac files on the macos-26 image (the runner arrived within 10 minutes) and merged the Mac entries into the manifest and checksum list, then the upload failed with "Cannot upload assets to an immutable release". GitHub does not allow adding files to a release once it is published. Nothing on the published 0.75.8 changed. So the Mac-only option is for a release that is still a draft: start it before publishing. For a release that is already out, the Mac files go in the next version. The Mac build itself, on macos-26 with the project's current scripts, is confirmed to work.
