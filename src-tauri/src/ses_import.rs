@@ -37,7 +37,10 @@
 use std::path::{Path, PathBuf};
 
 use crate::codecs::probe;
-use crate::session::model::{new_id, ChannelLayout, Clip, Fade, Id, MediaRef, Session, Track};
+use crate::session::model::{
+    new_id, ChannelLayout, Clip, Envelope, EnvelopeCurve, EnvelopePoint, EnvelopeTarget, Fade, Id,
+    MediaRef, Session, Track,
+};
 use crate::sesx::{ImportReport, Imported, SesxError};
 
 const MAGIC: &[u8; 8] = b"COOLNESS";
@@ -171,6 +174,8 @@ struct ClipRec {
     length: u64,
     track_id: u32,
     file: usize,
+    /// Place in the session's clip list: the number of its entry in `envp`.
+    index: usize,
 }
 
 /// The 1-based place of the file whose handle is `handle`, when exactly one
@@ -207,6 +212,7 @@ fn clip_records(bk: &[u8], files: &[FileRec]) -> Vec<ClipRec> {
             track_id: u32_at(r, 40).unwrap_or(0),
             file: file_by_handle(files, u32_at(r, 4).unwrap_or(0))
                 .unwrap_or_else(|| u32_at(r, 100).unwrap_or(0) as usize),
+            index: i,
         });
     }
     out
@@ -307,9 +313,120 @@ fn old_clip_records(blk: &[u8], handles: &[u32]) -> Vec<ClipRec> {
                     .iter()
                     .position(|&h| h == handle)
                     .map_or(0, |p| p + 1),
+                index: i,
             }
         })
         .collect()
+}
+
+/// One clip's volume and pan lines from `envp`: (position in the file in
+/// samples, raw value).
+#[derive(Default, Clone)]
+struct ClipLines {
+    volume: Vec<(u64, f64)>,
+    pan: Vec<(u64, f64)>,
+}
+
+fn f64_at(b: &[u8], at: usize) -> Option<f64> {
+    let v = f64::from_le_bytes(b.get(at..at + 8)?.try_into().ok()?);
+    v.is_finite().then_some(v)
+}
+
+// `envp` of the old layout, read from ten real Cool Edit Pro 1.2 sessions
+// (every entry parsed to the exact end of the chunk): u32 count (one entry
+// per clip, in the order of `blk `), then per entry a 16-byte header of four
+// u32 (16, a number, volume point count, pan point count) and the points, 24
+// bytes each: u32 position in samples from the start of the file, u32 zero,
+// f64 value, 8 zero bytes. The volume points come first. Volume values run
+// 0 to 1 and are taken as linear gain; pan values run 0 to 1 and are taken
+// as 0.5 in the middle. Neither meaning has been checked against the
+// original program, so the import says so.
+fn old_envelopes(envp: &[u8], clips: usize) -> Vec<ClipLines> {
+    let mut out = vec![ClipLines::default(); clips];
+    let Some(n) = u32_at(envp, 0).map(|n| n as usize) else {
+        return out;
+    };
+    if n != clips {
+        return out;
+    }
+    let mut o = 4usize;
+    for line in out.iter_mut() {
+        let (Some(0x10), Some(nv), Some(np)) =
+            (u32_at(envp, o), u32_at(envp, o + 8), u32_at(envp, o + 12))
+        else {
+            return vec![ClipLines::default(); clips];
+        };
+        let (nv, np) = (nv as usize, np as usize);
+        if nv + np > 100_000 {
+            return vec![ClipLines::default(); clips];
+        }
+        o += 16;
+        let mut one = ClipLines::default();
+        for j in 0..nv + np {
+            let (Some(t), Some(v)) = (u32_at(envp, o), f64_at(envp, o + 8)) else {
+                return vec![ClipLines::default(); clips];
+            };
+            o += 24;
+            let target = if j < nv {
+                &mut one.volume
+            } else {
+                &mut one.pan
+            };
+            target.push((u64::from(t), v));
+        }
+        *line = one;
+    }
+    out
+}
+
+fn linear_to_db(g: f64) -> f64 {
+    if g <= 0.000_015_8 {
+        -96.0
+    } else {
+        ((20.0 * g.log10()) * 10.0).round() / 10.0
+    }
+}
+
+/// Points moved into the clip and cut at its length. A clip shorter than its
+/// line gets a point on the cut so the line does not jump.
+fn clip_envelope(
+    target: EnvelopeTarget,
+    pts: &[(u64, f64)],
+    length: u64,
+    flat: f64,
+) -> Option<Envelope> {
+    if pts.is_empty() || pts.iter().all(|&(_, v)| (v - flat).abs() < 1e-9) {
+        return None;
+    }
+    let mut out: Vec<EnvelopePoint> = Vec::new();
+    for (i, &(t, v)) in pts.iter().enumerate() {
+        if t <= length {
+            out.push(EnvelopePoint {
+                position: t,
+                value: v,
+                curve: EnvelopeCurve::Linear,
+            });
+        } else {
+            if let Some(&(pt, pv)) = i.checked_sub(1).and_then(|k| pts.get(k)) {
+                if pt < length && t > pt {
+                    let f = (length - pt) as f64 / (t - pt) as f64;
+                    out.push(EnvelopePoint {
+                        position: length,
+                        value: pv + (v - pv) * f,
+                        curve: EnvelopeCurve::Linear,
+                    });
+                }
+            }
+            break;
+        }
+    }
+    (!out.is_empty()).then(|| Envelope {
+        id: new_id(),
+        target,
+        enabled: true,
+        points: out,
+        height: None,
+    })
 }
 
 /// Finds a file next to the session, or where the session says it was.
@@ -354,10 +471,13 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
     let mut session = Session::new(name, rate);
     let mut report = ImportReport::default();
 
+    let mut lines: Vec<ClipLines> = Vec::new();
+    let mut envelopes_read = 0usize;
     let (files, tracks, clips) = if old_layout {
         let listed = find("LISTFILE").map(old_file_list).unwrap_or_default();
         let handles: Vec<u32> = listed.iter().map(|(h, _)| *h).collect();
         let clips = old_clip_records(bk, &handles);
+        lines = find("envp").map_or_else(Vec::new, |e| old_envelopes(e, clips.len()));
         let files: Vec<FileRec> = listed.into_iter().map(|(_, f)| f).collect();
         (files, old_track_records(trks), clips)
     } else {
@@ -449,6 +569,23 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "Clip".into());
+            let mut envs = Vec::new();
+            if let Some(l) = lines.get(c.index) {
+                let vol: Vec<(u64, f64)> = l
+                    .volume
+                    .iter()
+                    .map(|&(t, v)| (t, linear_to_db(v)))
+                    .collect();
+                let pan: Vec<(u64, f64)> = l
+                    .pan
+                    .iter()
+                    .map(|&(t, v)| (t, ((v - 0.5) * 2.0).clamp(-1.0, 1.0)))
+                    .collect();
+                // A line at the flat value (0 dB, centre) is the default and brings nothing.
+                envs.extend(clip_envelope(EnvelopeTarget::Volume, &vol, c.length, 0.0));
+                envs.extend(clip_envelope(EnvelopeTarget::Pan, &pan, c.length, 0.0));
+            }
+            envelopes_read += envs.len();
             track.clips.push(Clip {
                 extra: Default::default(),
                 id: new_id(),
@@ -463,7 +600,7 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
                 color: None,
                 fade_in: Fade::default(),
                 fade_out: Fade::default(),
-                envelopes: Vec::new(),
+                envelopes: envs,
                 effects: Default::default(),
                 group: None,
                 looped: None,
@@ -482,9 +619,16 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
     }
 
     // Said once in the notice, so nothing looks like it came across when it did not.
-    report
-        .skipped_names
-        .push("track volume, pan, effects, EQ and envelopes".to_string());
+    report.skipped_names.push(if envelopes_read > 0 {
+        "track volume, pan, effects and EQ".to_string()
+    } else {
+        "track volume, pan, effects, EQ and envelopes".to_string()
+    });
+    if envelopes_read > 0 {
+        report.skipped_names.push(format!(
+            "(Experimental) {envelopes_read} clip volume and pan lines were read from the file's data and have not been checked against the original program. Look over them before you rely on them"
+        ));
+    }
     if old_layout {
         report.skipped_names.push(
             "where a clip starts inside its file (clips start at the beginning of the file)"
@@ -820,6 +964,78 @@ mod tests {
             .iter()
             .any(|n| n.contains("starts inside its file")));
         assert!(!i.report.skipped_names.iter().any(|n| n.contains("trimmed")));
+    }
+
+    /// An `envp` chunk body: one entry per clip of (volume points, pan points).
+    type Line<'a> = &'a [(u32, f64)];
+
+    fn envp(entries: &[(Line, Line)]) -> Vec<u8> {
+        let mut b = (entries.len() as u32).to_le_bytes().to_vec();
+        for (v, p) in entries {
+            for x in [16u32, 1, v.len() as u32, p.len() as u32] {
+                b.extend(x.to_le_bytes());
+            }
+            for &(t, val) in v.iter().chain(p.iter()) {
+                b.extend(t.to_le_bytes());
+                b.extend(0u32.to_le_bytes());
+                b.extend(val.to_le_bytes());
+                b.extend([0u8; 8]);
+            }
+        }
+        b
+    }
+
+    fn with_envp(mut f: Vec<u8>, e: &[u8]) -> Vec<u8> {
+        f.extend(chunk(b"envp", e));
+        let n = (f.len() - 12) as u32;
+        f[8..12].copy_from_slice(&n.to_le_bytes());
+        f
+    }
+
+    #[test]
+    fn the_old_layout_reads_volume_and_pan_lines() {
+        let f = old_sample(&[(0, 1_000_000, 5, 1), (0, 1_000_000, 3, 2)]);
+        let e = envp(&[
+            (&[(0, 1.0), (100, 0.5), (200, 1.0)], &[(0, 0.5), (200, 0.5)]),
+            (&[(0, 1.0), (500, 1.0)], &[(0, 0.5), (500, 1.0)]),
+        ]);
+        let i = run(&with_envp(f, &e)).unwrap();
+        let a = &i.session.tracks[0].clips[0].envelopes;
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].target, EnvelopeTarget::Volume);
+        let v: Vec<_> = a[0].points.iter().map(|p| (p.position, p.value)).collect();
+        assert_eq!(v, [(0, 0.0), (100, -6.0), (200, 0.0)]);
+        let b = &i.session.tracks[1].clips[0].envelopes;
+        assert_eq!(b.len(), 1);
+        assert_eq!(b[0].target, EnvelopeTarget::Pan);
+        assert_eq!(b[0].points[1].value, 1.0);
+        assert!(i
+            .report
+            .skipped_names
+            .iter()
+            .any(|n| n.contains("Experimental")));
+    }
+
+    #[test]
+    fn flat_or_damaged_envelope_data_adds_nothing() {
+        let f = old_sample(&[(0, 100, 5, 1)]);
+        let flat = envp(&[(&[(0, 1.0), (50, 1.0)], &[(0, 0.5)])]);
+        let i = run(&with_envp(f.clone(), &flat)).unwrap();
+        assert!(i.session.tracks[0].clips[0].envelopes.is_empty());
+        let mut cut = flat.clone();
+        cut.truncate(cut.len() - 10);
+        let j = run(&with_envp(f, &cut)).unwrap();
+        assert!(j.session.tracks[0].clips[0].envelopes.is_empty());
+    }
+
+    #[test]
+    fn a_line_longer_than_its_clip_is_cut_on_the_clip_end() {
+        let f = old_sample(&[(0, 100, 5, 1)]);
+        let e = envp(&[(&[(0, 1.0), (200, 0.0)], &[])]);
+        let i = run(&with_envp(f, &e)).unwrap();
+        let p = &i.session.tracks[0].clips[0].envelopes[0].points;
+        // The line runs in dB, so halfway from 0 dB to the floor is -48 dB.
+        assert_eq!((p[1].position, p[1].value), (100, -48.0));
     }
 
     #[test]
