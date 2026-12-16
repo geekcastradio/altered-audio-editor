@@ -3584,3 +3584,7 @@ The project lead asked for the other project, video and audio formats to be brou
 ## 2026-12-16: Video ADR after 1.0, Mac builds keep retrying
 
 Video ADR (ADR cues, the visual pre-roll cue and loop regions for re-recording) moves to after 1.0 (project lead). Writing the mix back into the video file and the extra video codecs stay before 1.0. Mac builds: the Mac jobs get a runner only some of the time, so the project lead wants them retried until they build. If a release goes out without Mac files, the Mac-only run is repeated, and if it keeps failing the Mac files are held for the next release.
+
+## 2026-12-16: CAF and MP2 files open
+
+Turned on the `caf` and `mp2` features of symphonia (both MPL-2.0, the same licence as the rest of it, credited in `ATTRIBUTION.md`). CAF and MP2 files now open in the Files panel, the open dialogs and by drag and drop, and a renamed CAF is recognised from its first bytes. Tests open a quarter second tone of each (`src-tauri/tests/fixtures/tone.caf` and `tone.mp2`, made from a generated sine, no outside audio). Checked on Linux only; other CAF codecs (for example Apple lossless inside CAF) depend on what symphonia supports and are not promised. `docs/plan-format-compatibility.md` lists these as done.
