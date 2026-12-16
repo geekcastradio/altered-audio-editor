@@ -71,7 +71,7 @@ In progress. Plan in `docs/plan-network-library.md`. A shared folder on a drive 
 | H.265, VP9 and AV1 in the built-in decoder | Open. Large. The decoders exist in the craft libraries; wiring them in is its own project. |
 | AVI | Stays with the system player. A reader would help only for the rare H.264 AVI. |
 | Count-in beeps for recording | Built. |
-| Visual pre-roll cue, ADR cues, loop regions for re-recording | Open. |
+| Visual pre-roll cue, ADR cues, loop regions for re-recording | After 1.0 (project lead, 2026-12-16). |
 | Write the finished mix back into the video file without re-encoding the picture | Open. No muxer yet. |
 | Interchange with video editors (xmeml, FCPXML export and import) | Built. Only checked against one tool, not against the real editors. |
 
@@ -141,7 +141,7 @@ Small and sure first, big and hardware-bound last.
 5. Music Remover: one window, Settings page.
 6. Smarter breath detector.
 7. Plug-ins: sidechain inputs, then live monitoring.
-8. Video: ADR cues and the visual pre-roll, then writing the mix back.
+8. Video: writing the mix back (ADR cues and the visual pre-roll moved to after 1.0 on 2026-12-16).
 9. Video: H.265, VP9, AV1.
 10. Localization string table.
 11. Release work: 0.80 review, installers, signing, soak.
@@ -149,6 +149,7 @@ Small and sure first, big and hardware-bound last.
 
 ## After 1.0 (outside calls, or not worth holding 1.0 for)
 
+- Video ADR: ADR cues, the visual pre-roll cue and loop regions for re-recording (moved here 2026-12-16 by the project lead).
 - Filler word review. Held until Whisper is in. It needs its own panel beside Levels (Podcast mode only) that shows the transcript, follows the playing audio and lets the editor remove marked words quickly. Reviewed item by item, never automatic, one undoable step each.
 - Transcription (Whisper), the Transcript panel, text-based editing, auto-captions, show notes.
 - Social clip extractor (needs transcript snippets).
