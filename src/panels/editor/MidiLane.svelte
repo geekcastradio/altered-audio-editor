@@ -14,7 +14,7 @@
 <script lang="ts">
   import { dragGain, gainText } from "./clip-gain";
   import type { MidiClipDoc, TempoDoc, TrackDoc } from "../../stores/session";
-  import { beatsToSamples, clipAtBeat, moveClips, newClip, pitchRange, resizeClip, samplesToBeats, snap, sorted } from "./midi";
+  import { beatsToSamples, clipAtBeat, moveClips, newClip, pitchRange, resizeClip, samplesToBeats, snap, sorted, stretchClip } from "./midi";
   import { gridLines, xOf, type Viewport } from "./timeline";
 
   interface Props {
@@ -57,7 +57,7 @@
 
   /** A drag in progress: clips moving by `delta` beats, or one clip's new length. */
   let drag = $state<{ ids: Set<string>; delta: number } | null>(null);
-  let sizing = $state<{ id: string; length: number } | null>(null);
+  let sizing = $state<{ id: string; length: number; free: boolean } | null>(null);
   /** The level handle being dragged: the clip and its new level. */
   let leveling = $state<{ id: string; db: number } | null>(null);
   const levelOf = (c: MidiClipDoc) => (leveling?.id === c.id ? leveling.db : (c.gain_db ?? 0));
@@ -110,7 +110,8 @@
     const right = xOfBeat(hit.start + hit.length);
     const startX = e.clientX;
     if (right - x <= EDGE) {
-      sizing = { id: hit.id, length: hit.length };
+      // Alt on the edge stretches the clip and its notes together, without snapping.
+      sizing = { id: hit.id, length: hit.length, free: e.altKey };
     } else {
       const ids = e.shiftKey || e.ctrlKey || e.metaKey ? new Set([...selected, hit.id]) : selected.has(hit.id) ? new Set(selected) : new Set([hit.id]);
       onSelect([...ids]);
@@ -119,7 +120,7 @@
     let over: string | null = null;
     const move = (ev: PointerEvent) => {
       const beats = (ev.clientX - startX) / Math.max(1e-9, pxPerBeat);
-      if (sizing) sizing = { ...sizing, length: Math.max(0.25, snap(hit.length + beats, 1) || 1) };
+      if (sizing) sizing = { ...sizing, length: sizing.free ? Math.max(0.25, hit.length + beats) : Math.max(0.25, snap(hit.length + beats, 1) || 1) };
       if (drag) {
         drag = { ...drag, delta: snap(beats, 1) };
         // Over another MIDI track: it lights up as the place the clips land.
@@ -134,7 +135,10 @@
     const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("pointerup", up, true);
-      if (sizing && sizing.length !== hit.length) onSetClips(resizeClip(clips, sizing.id, sizing.length), "Clip Length");
+      if (sizing && sizing.length !== hit.length) {
+        if (sizing.free) onSetClips(stretchClip(clips, sizing.id, sizing.length), "Stretch Clip");
+        else onSetClips(resizeClip(clips, sizing.id, sizing.length), "Clip Length");
+      }
       if (drag && over) onTransfer([...drag.ids], drag.delta, over, ev.altKey);
       else if (drag && drag.delta !== 0) onSetClips(moveClips(clips, drag.ids, drag.delta), drag.ids.size > 1 ? "Move Clips" : "Move Clip");
       if (over) onDragOver(null);

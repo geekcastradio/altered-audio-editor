@@ -120,6 +120,12 @@ describe("keys, tempo and MIDI fixture", () => {
     }
   });
 
+  it("MIDI clip stretch", () => {
+    for (const c of fx.stretchCases) {
+      expect(J(M.stretchClip(clips(c.clips), c.id, c.length))).toEqual(c.stretched);
+    }
+  });
+
   it("MIDI notes", () => {
     for (const c of fx.noteCases) {
       const ns = notes(c.notes);

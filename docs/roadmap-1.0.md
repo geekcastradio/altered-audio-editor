@@ -61,7 +61,7 @@ In progress. Plan in `docs/plan-network-library.md`. A shared folder on a drive 
 | Controller mapping (transport, faders, pads) | Built, needs a controller to try. |
 | Quantize | Open. |
 | Recording notes from a keyboard | Open. Needs a keyboard to test. |
-| Free stretch of MIDI clips | Open. |
+| Free stretch of MIDI clips | Built 2026-12-16 (Alt+drag the clip edge; the look is unchecked). |
 
 ### Video and ADR
 
