@@ -111,6 +111,9 @@ fn utf16_z(b: &[u8], at: usize) -> String {
 struct TrackRec {
     id: u32,
     name: String,
+    /// Fader in dB and balance (-1 left to 1 right). Only the old layout carries them.
+    volume_db: f64,
+    pan: f64,
 }
 
 /// The tracks in file order, master bus first.
@@ -124,6 +127,8 @@ fn track_records(trks: &[u8]) -> Vec<TrackRec> {
                 out.push(TrackRec {
                     id,
                     name: utf16_z(trks, i + 34),
+                    volume_db: 0.0,
+                    pan: 0.0,
                 });
             }
             i += needle.len();
@@ -174,6 +179,8 @@ struct ClipRec {
     length: u64,
     track_id: u32,
     file: usize,
+    /// Where the clip starts inside its file, in samples (old layout only).
+    source_start: u64,
     /// Place in the session's clip list: the number of its entry in `envp`.
     index: usize,
 }
@@ -212,6 +219,7 @@ fn clip_records(bk: &[u8], files: &[FileRec]) -> Vec<ClipRec> {
             track_id: u32_at(r, 40).unwrap_or(0),
             file: file_by_handle(files, u32_at(r, 4).unwrap_or(0))
                 .unwrap_or_else(|| u32_at(r, 100).unwrap_or(0) as usize),
+            source_start: 0,
             index: i,
         });
     }
@@ -255,12 +263,34 @@ fn old_track_records(trks: &[u8]) -> Vec<TrackRec> {
     (0..n)
         .map(|i| {
             let rec = &trks[4 + i * size..4 + (i + 1) * size];
+            let (volume_db, pan) = old_fader(rec);
             TrackRec {
                 id: i as u32 + 1,
                 name: ansi_z(rec, 20, size - 20),
+                volume_db,
+                pan,
             }
         })
         .collect()
+}
+
+// A track record of the old layout starts with two f64 gains, left then
+// right. The louder side is the fader (the values sit on whole dB steps such
+// as -11 and -12) and the quieter side is the balance: (R - L) / louder, so
+// 0 is the middle and 1 is all the way right. The meaning is read from the
+// numbers, not checked against the original program.
+fn old_fader(rec: &[u8]) -> (f64, f64) {
+    let (Some(l), Some(r)) = (f64_at(rec, 0), f64_at(rec, 8)) else {
+        return (0.0, 0.0);
+    };
+    let top = l.max(r);
+    if top.is_nan() || top <= 0.0 || l < 0.0 || r < 0.0 {
+        return (0.0, 0.0);
+    }
+    (
+        linear_to_db(top).clamp(-96.0, 12.0),
+        ((r - l) / top).clamp(-1.0, 1.0),
+    )
 }
 
 /// The file list of the old layout: each file with its handle.
@@ -313,6 +343,7 @@ fn old_clip_records(blk: &[u8], handles: &[u32]) -> Vec<ClipRec> {
                     .iter()
                     .position(|&h| h == handle)
                     .map_or(0, |p| p + 1),
+                source_start: u64::from(u32_at(r, 64).unwrap_or(0)),
                 index: i,
             }
         })
@@ -375,6 +406,27 @@ fn old_envelopes(envp: &[u8], clips: usize) -> Vec<ClipLines> {
             target.push((u64::from(t), v));
         }
         *line = one;
+    }
+    out
+}
+
+/// Line points moved so they count from `shift`: earlier points go, and a
+/// point is put on the start where the line crosses it.
+fn from_clip_start(pts: &[(u64, f64)], shift: u64) -> Vec<(u64, f64)> {
+    if shift == 0 {
+        return pts.to_vec();
+    }
+    let mut out = Vec::new();
+    for (i, &(t, v)) in pts.iter().enumerate() {
+        if t >= shift {
+            if out.is_empty() && t > shift {
+                if let Some(&(pt, pv)) = i.checked_sub(1).and_then(|k| pts.get(k)) {
+                    let f = (shift - pt) as f64 / (t - pt) as f64;
+                    out.push((0, pv + (v - pv) * f));
+                }
+            }
+            out.push((t - shift, v));
+        }
     }
     out
 }
@@ -495,9 +547,15 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
     let mut media: Vec<Option<Id>> = vec![None; files.len()];
     let mut missing = Vec::new();
     let mut trimmed = 0usize;
+    let mut levels_read = 0usize;
 
     for t in &tracks {
         let mut track = Track::new(t.name.clone(), ChannelLayout::Stereo);
+        track.volume_db = t.volume_db;
+        track.pan = t.pan;
+        if t.volume_db != 0.0 || t.pan != 0.0 {
+            levels_read += 1;
+        }
         let mut mine: Vec<&ClipRec> = clips.iter().filter(|c| c.track_id == t.id).collect();
         mine.sort_by_key(|c| c.start);
         for c in mine {
@@ -553,6 +611,8 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
             // trimmed, and where it starts inside the file is not read yet,
             // so it starts at the beginning of the file.
             let whole = rec.length > 0 && c.length == rec.length;
+            let source_in =
+                (c.source_start as f64 * f64::from(file_rate) / f64::from(rate)).round() as u64;
             let source_out = if whole {
                 rec.length
             } else {
@@ -560,7 +620,8 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
                 if rec.length > 0 {
                     trimmed += 1;
                 }
-                (c.length as f64 * f64::from(file_rate) / f64::from(rate)).round() as u64
+                source_in
+                    + (c.length as f64 * f64::from(file_rate) / f64::from(rate)).round() as u64
             };
             if source_out == 0 {
                 continue;
@@ -571,13 +632,12 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
                 .unwrap_or_else(|| "Clip".into());
             let mut envs = Vec::new();
             if let Some(l) = lines.get(c.index) {
-                let vol: Vec<(u64, f64)> = l
-                    .volume
+                // The lines count from the start of the file, the clip from where it starts inside it.
+                let vol: Vec<(u64, f64)> = from_clip_start(&l.volume, c.source_start)
                     .iter()
                     .map(|&(t, v)| (t, linear_to_db(v)))
                     .collect();
-                let pan: Vec<(u64, f64)> = l
-                    .pan
+                let pan: Vec<(u64, f64)> = from_clip_start(&l.pan, c.source_start)
                     .iter()
                     .map(|&(t, v)| (t, ((v - 0.5) * 2.0).clamp(-1.0, 1.0)))
                     .collect();
@@ -592,7 +652,7 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
                 name: stem,
                 media_id,
                 start: c.start,
-                source_in: 0,
+                source_in,
                 source_out,
                 gain_db: 0.0,
                 muted: false,
@@ -620,20 +680,14 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
 
     // Said once in the notice, so nothing looks like it came across when it did not.
     report.skipped_names.push(if envelopes_read > 0 {
-        "track volume, pan, effects and EQ".to_string()
+        "effects and EQ".to_string()
     } else {
         "track volume, pan, effects, EQ and envelopes".to_string()
     });
-    if envelopes_read > 0 {
+    if envelopes_read > 0 || levels_read > 0 {
         report.skipped_names.push(format!(
-            "(Experimental) {envelopes_read} clip volume and pan lines were read from the file's data and have not been checked against the original program. Look over them before you rely on them"
+            "(Experimental) {levels_read} track levels and {envelopes_read} clip volume and pan lines were read from the file's data and have not been checked against the original program. Look over them before you rely on them"
         ));
-    }
-    if old_layout {
-        report.skipped_names.push(
-            "where a clip starts inside its file (clips start at the beginning of the file)"
-                .to_string(),
-        );
     }
     report.skipped_effects = 1;
     if trimmed > 0 {
@@ -958,11 +1012,6 @@ mod tests {
         assert_eq!((b[0].name.as_str(), b[0].start), ("Kick", 1_525_877));
         assert_eq!(i.session.media.len(), 2);
         assert_eq!(i.report.clips, 2);
-        assert!(i
-            .report
-            .skipped_names
-            .iter()
-            .any(|n| n.contains("starts inside its file")));
         assert!(!i.report.skipped_names.iter().any(|n| n.contains("trimmed")));
     }
 
@@ -990,6 +1039,32 @@ mod tests {
         let n = (f.len() - 12) as u32;
         f[8..12].copy_from_slice(&n.to_le_bytes());
         f
+    }
+
+    fn pos(f: &[u8], tag: &[u8]) -> usize {
+        f.windows(tag.len()).position(|w| w == tag).unwrap()
+    }
+
+    #[test]
+    fn the_old_layout_reads_track_levels_and_where_a_clip_starts_in_its_file() {
+        let mut f = old_sample(&[(1_000, 5_000, 5, 1)]);
+        // First track: left 10^(-11/20), right 10^(-12/20): the fader is the louder side.
+        let t = pos(&f, b"trks") + 8 + 4;
+        f[t..t + 8].copy_from_slice(&10f64.powf(-11.0 / 20.0).to_le_bytes());
+        f[t + 8..t + 16].copy_from_slice(&10f64.powf(-12.0 / 20.0).to_le_bytes());
+        // The clip starts 300 samples into its file.
+        let b = pos(&f, b"blk ") + 8 + 4;
+        f[b + 64..b + 68].copy_from_slice(&300u32.to_le_bytes());
+        // Its volume line: 1.0 at 100, then 0.5 at 500, counted from the file start.
+        let e = envp(&[(&[(100, 1.0), (500, 0.5)], &[])]);
+        let i = run(&with_envp(f, &e)).unwrap();
+        let tr = &i.session.tracks[0];
+        assert!((tr.volume_db + 11.0).abs() < 0.11);
+        assert!(tr.pan < 0.0);
+        let c = &tr.clips[0];
+        assert_eq!((c.source_in, c.source_out), (300, 5_300));
+        let p: Vec<_> = c.envelopes[0].points.iter().map(|p| p.position).collect();
+        assert_eq!(p, [0, 200]);
     }
 
     #[test]

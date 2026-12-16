@@ -3556,3 +3556,9 @@ The old Cool Edit sessions carry a line chunk (`envp`) with one entry per clip: 
 ## 2026-12-16: Ripple Delete on all tracks closes up the markers
 
 Insert Time already moved markers with the audio, and the Waveform editor's Delete did too, but Ripple Delete of a time selection on all tracks in the Multitrack view left them where they were, so markers drifted off their audio. It now uses the same marker rule as the Waveform editor (later markers move left, markers inside land at the cut, ranges shrink). One undo step. Ripple on a single track or on selected clips still leaves markers alone, since the other tracks keep their audio in place.
+
+## 2026-12-16: old session files bring in track levels and where a clip starts in its file
+
+Reading how a public converter lays out the old session records (ideas only, no code taken; the repo has no licence file) showed two fields we were not using. Each track record starts with a left and a right gain. The values in ten real sessions sit on whole dB steps (-11, -12 and so on), so the louder side is taken as the fader and the quieter side as the balance. Each clip record holds the sample where the clip starts inside its file, and the volume and pan lines count from the start of the file, so a line is now moved by that amount and points before the clip are dropped. A clip that starts inside its file now gets that start instead of the beginning of the file. The balance law and the fader meaning are read from the numbers and not checked against the original program, so the import notice marks track levels and lines as experimental.
+
+The project lead approved two more ideas-only reference sources on 2026-12-16: ses2als (old session records, no licence file, nothing copied) and mpv (seek, pacing and hardware decode for the video work). Both are listed in CLAUDE.md under Reference sources.
