@@ -345,6 +345,35 @@ pub fn move_notes(notes: &[Note], idx: &BTreeSet<usize>, beats: f64, semitones: 
         .collect()
 }
 
+/// Pulls the starts of the notes at `indexes` toward the grid. `strength` is 0 to 1: 1 puts each
+/// note on the nearest grid line, less moves it that fraction of the way. Lengths are kept, and
+/// a note never starts before the clip. A grid of 0 or less changes nothing.
+pub fn quantize_notes(
+    notes: &[Note],
+    idx: &BTreeSet<usize>,
+    grid: f64,
+    strength: f64,
+) -> Vec<Note> {
+    if grid <= 0.0 {
+        return notes.to_vec();
+    }
+    let k = strength.clamp(0.0, 1.0);
+    notes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            if idx.contains(&i) {
+                Note {
+                    start: (n.start + (snap(n.start, grid) - n.start) * k).max(0.0),
+                    ..n.clone()
+                }
+            } else {
+                n.clone()
+            }
+        })
+        .collect()
+}
+
 /// Changes the length of the notes at `indexes` by `beats` (each at least MIN_NOTE).
 pub fn resize_notes(notes: &[Note], idx: &BTreeSet<usize>, beats: f64) -> Vec<Note> {
     notes

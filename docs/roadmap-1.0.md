@@ -59,7 +59,7 @@ In progress. Plan in `docs/plan-network-library.md`. A shared folder on a drive 
 | MIDI tracks, piano roll, VST3 instruments, tempo map, tempo and time signature changes | Built. |
 | Import and export of .mid files | Built. |
 | Controller mapping (transport, faders, pads) | Built, needs a controller to try. |
-| Quantize | Open. |
+| Quantize | Built 2026-12-16 (piano roll button and strength; the look is unchecked). |
 | Recording notes from a keyboard | Open. Needs a keyboard to test. |
 | Free stretch of MIDI clips | Open. |
 
