@@ -3567,6 +3567,13 @@ The project lead approved two more ideas-only reference sources on 2026-12-16: s
 
 Version files bumped to 0.75.8, with release notes and a hand test. The first dispatch of the release workflow failed on purpose at the version check because the files still said 0.75.7. The draft is dispatched only after this merges and CI is green; the project lead publishes it.
 
+## 2026-12-16: macOS builds pinned to the macos-26 image
+
+The last Mac builds were in 0.75.6. In 0.75.7 and 0.75.8 the two Mac release jobs and the Mac CI check waited 15 minutes for a runner that never came, then were cancelled with no steps run. Windows and Linux were not affected. The project lead wants Mac builds and every compatibility built up to 0.75.6 to keep shipping. A test on 2026-12-16 tried four images at once: macos-26 got a runner at once and passed, macos-15-intel started, while macos-15 (what the latest label points to) and macos-14 got none. The Mac jobs now name macos-26. If it stops getting runners later, try macos-15-intel for the Intel build.
+
+## 2026-12-16: Release workflow gets a Mac-only option
+
+Start a release with the new Mac only box ticked to build just the two Mac files and add them to the release that already exists for that version. It does not rebuild Windows or Linux, so the published installers and their signatures stay as they were. The manifest the updater reads and the checksum list are read back from the release and extended with the Mac entries, never rebuilt. Reason: 0.75.8 went out without Mac files because no Mac runner was available, and the project lead wants them attached to 0.75.8 instead of waiting for 0.75.9. The Mac files are built from main at the time of the run, which for 0.75.8 differs from the release only in docs and CI files.
 ## 2026-12-16: SoundCraft concepts may be adapted, plug-in hosting stays as it is
 
 The project lead approved adapting original SoundCraft code and concepts that we lack. Both its licence files (MIT and Apache-2.0) were read; the code is dual licensed and GPLv3 can include it with the notices kept. AAF import there is a thin layer over the shared `craft-aaf` crate (about 430 lines of mapping in the app), so the plan is the craft-libs rules (pin, credit, optional until tested on a real file) plus a read of that mapping, and not a copy of their interface. OMF import and export and AAF export are not built there yet, so they are not available to adapt. The project lead does not want more VST3 hosting work: what exists stays, and new plug-in work is about compatibility. A public plug-in directory is used as a list of plug-ins to try against our host.
@@ -3574,3 +3581,6 @@ The project lead approved adapting original SoundCraft code and concepts that we
 ## 2026-12-16: File format compatibility plan
 
 The project lead asked for the other project, video and audio formats to be brought in alongside the other features, moving to Rust where it makes sense as each piece is built. `docs/plan-format-compatibility.md` lists what is built and what is open (AAF and OMF import on craft-aaf, `.aup3`, DAWproject, CAF and MP2 decode, Ogg and Opus export, odd-format import, H.265, VP9 and AV1, writing the mix back into video) with the rules each item follows.
+## 2026-12-16: Video ADR after 1.0, Mac builds keep retrying
+
+Video ADR (ADR cues, the visual pre-roll cue and loop regions for re-recording) moves to after 1.0 (project lead). Writing the mix back into the video file and the extra video codecs stay before 1.0. Mac builds: the Mac jobs get a runner only some of the time, so the project lead wants them retried until they build. If a release goes out without Mac files, the Mac-only run is repeated, and if it keeps failing the Mac files are held for the next release.

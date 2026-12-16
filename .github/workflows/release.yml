@@ -29,6 +29,11 @@ on:
         description: "Version to release, for example 0.44.0 (must match the version files on main)"
         required: true
         type: string
+      mac_only:
+        description: "Build only the two Mac files and add them to the existing release of this version (leaves the Windows and Linux files alone)"
+        required: false
+        default: false
+        type: boolean
 
 env:
   TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
@@ -77,7 +82,7 @@ jobs:
   windows:
     name: Windows installer and portable zip
     needs: verify
-    if: needs.verify.outputs.proceed == 'true'
+    if: needs.verify.outputs.proceed == 'true' && inputs.mac_only != true
     runs-on: windows-latest
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -211,7 +216,7 @@ jobs:
   linux:
     name: Linux AppImage and deb (experimental)
     needs: verify
-    if: needs.verify.outputs.proceed == 'true'
+    if: needs.verify.outputs.proceed == 'true' && inputs.mac_only != true
     # The oldest Ubuntu LTS still supported: an AppImage can only run on systems with at least the
     # glibc it was built against, so building on the newest runner locks out older distributions.
     runs-on: ubuntu-22.04
@@ -293,7 +298,7 @@ jobs:
     name: macOS Apple silicon (experimental, unsigned)
     needs: verify
     if: needs.verify.outputs.proceed == 'true'
-    runs-on: macos-latest
+    runs-on: macos-26
     continue-on-error: true
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -351,7 +356,7 @@ jobs:
     name: macOS Intel (experimental, unsigned)
     needs: verify
     if: needs.verify.outputs.proceed == 'true'
-    runs-on: macos-latest
+    runs-on: macos-26
     continue-on-error: true
     timeout-minutes: 60
     env:
@@ -409,7 +414,7 @@ jobs:
     name: Draft release
     needs: [verify, windows, linux, macos, macos-intel]
     # Runs when Windows built, whatever happened to Linux and macOS.
-    if: always() && needs.verify.outputs.proceed == 'true' && needs.windows.result == 'success'
+    if: always() && needs.verify.outputs.proceed == 'true' && (needs.windows.result == 'success' || inputs.mac_only == true)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -430,6 +435,25 @@ jobs:
         run: |
           tag="${{ env.TAG }}"
           cd files
+          if [ "${{ inputs.mac_only }}" = "true" ]; then
+            # Mac files only: add them to the release that already exists. Its manifest and
+            # checksum list are read back and extended, never rebuilt, so the Windows and
+            # Linux entries stay exactly as they were published.
+            gh release download "$tag" --pattern latest.json --pattern SHA256SUMS.txt --dir ../old
+            platforms=$(jq '.platforms' ../old/latest.json)
+            for pair in "darwin-aarch64:Altered-Audio-Editor-$tag-macos-arm64.app.tar.gz" "darwin-x86_64:Altered-Audio-Editor-$tag-macos-intel.app.tar.gz"; do
+              key="${pair%%:*}"; file="${pair#*:}"
+              if [ -f "$file" ] && [ -f "$file.sig" ]; then
+                platforms=$(jq --arg k "$key" --arg sig "$(cat "$file.sig")" --arg url "https://github.com/$GH_REPO/releases/download/$tag/$file" '. + {($k): {signature: $sig, url: $url}}' <<< "$platforms")
+              fi
+            done
+            jq --argjson p "$platforms" '.platforms = $p' ../old/latest.json > latest.json
+            grep -v -e '-macos-' -e ' latest.json$' ../old/SHA256SUMS.txt > SHA256SUMS.txt || true
+            sha256sum latest.json Altered-Audio-Editor-* >> SHA256SUMS.txt
+            jq '.platforms | keys' latest.json
+            gh release upload "$tag" --clobber ./*
+            exit 0
+          fi
           no_sep=0
           if [ -f NO-SEPARATOR.txt ]; then no_sep=1; echo "::warning::The separator build failed; the Windows installer has no Remove Music."; rm NO-SEPARATOR.txt; fi
           # The manifest the in-app updater reads. Windows is required; each other platform is
