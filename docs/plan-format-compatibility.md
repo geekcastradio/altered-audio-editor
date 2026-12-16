@@ -16,11 +16,13 @@ Project lead, 2026-12-16: bring in the other project, video and audio formats, w
 
 | Item | Notes | Where it comes from |
 | --- | --- | --- |
-| AAF import | Strict external-media files first. Built on the `craft-aaf` crate under the craft-libs rules. Needs a real AAF file from a DAW to test. | SoundCraft concepts, approved 2026-12-16 |
+| AAF import | Strict external-media files first. Built on the `craft-aaf` crate under the craft-libs rules. Plan in `docs/plan-aaf-import.md` (2026-12-16). Needs a real AAF file from a DAW to turn on by default. | SoundCraft concepts, approved 2026-12-16 |
 | Avid-style media databases | After AAF. | SoundCraft concepts |
 | OMF import | After AAF, if a real file turns up. | |
 | AAF export | Not built in SoundCraft either. Ours, after import works. | |
 | DAWproject import | Built 2026-12-16 (`src-tauri/src/dawproject_import.rs`): audio tracks, clips, fades, markers; audio in the zip is unpacked next to the project. Export is still open. | docs/backlog.md |
+| AAF export | The crate has a writer for AAF and OMF, so this is mostly our mapping. After import works. | |
+| DAWproject import and export | Music Mode only, low priority. | docs/backlog.md |
 | Pro Tools sessions | Idea only. Licence of any reference must be checked before anything is read. | |
 
 ### Audio formats

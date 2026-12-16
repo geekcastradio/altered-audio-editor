@@ -3617,3 +3617,6 @@ File > Import Session and Open now read `.dawproject` files (an open exchange fo
 ## 2026-12-16: roadmap lines checked against decisions.md again
 
 The roadmap still said the Network Library panel, adding items, origin tags and Update were open. All of them were built on 2026-12-15 (see the entries from that day). The roadmap paragraph now lists what is built and what is open (placeholder handling, Download now, pulling by collection). The backlog's Analysis line said Not built; Frequency Analysis, Amplitude Statistics, Histogram and Find Problems are built, and only the Frequency Band Splitter is unchecked.
+## 2026-12-16: AAF import plan written, no code
+
+Read `craft-aaf` in craft-libs (MIT or Apache-2.0). It already reads and writes AAF and OMF 2.0 and has a strict turnover reader for external audio, so AAF import is a thin mapping and AAF export is cheaper than the older note said. Plan, build order and risks are in `docs/plan-aaf-import.md`. First step is the dependency behind a Cargo feature that is off by default, measured for compile time and size. A real AAF file from the project lead is needed before it is on by default, because the crate was tested only against Premiere layouts.
