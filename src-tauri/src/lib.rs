@@ -48,6 +48,7 @@ pub mod commands;
 pub mod controller_map;
 pub mod controllers;
 pub mod curve_presets;
+pub mod dawproject_import;
 pub mod dead_space;
 pub mod delivery;
 pub mod dial_input;

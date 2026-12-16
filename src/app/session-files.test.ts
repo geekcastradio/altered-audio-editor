@@ -275,7 +275,7 @@ describe("Import Session", () => {
   });
 
   it("knows which files are sessions or projects from other editors", () => {
-    for (const f of ["a.sesx", "B.RPP", "c.aup3", "d.AUP4", "e.otio"]) expect(isProjectFile(f)).toBe(true);
+    for (const f of ["a.sesx", "B.RPP", "c.aup3", "d.AUP4", "e.otio", "f.dawproject"]) expect(isProjectFile(f)).toBe(true);
     for (const f of ["a.altaudio", "b.wav", "c.aup", "d.otio.txt"]) expect(isProjectFile(f)).toBe(false);
   });
 });

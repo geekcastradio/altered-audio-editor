@@ -285,7 +285,7 @@ export class SessionFiles {
     if (/\.sesx?$/i.test(target)) return this.importSesx(target);
     if (/\.rpp$/i.test(target)) return this.importRpp(target);
     if (/\.aup[34]$/i.test(target)) return this.importAup(target);
-    if (/\.(otio|xml|fcpxml)$/i.test(target)) return this.importOtio(target);
+    if (/\.(otio|xml|fcpxml|dawproject)$/i.test(target)) return this.importOtio(target);
     // Already open: bring it to the front.
     const key = (p: string | null) => (p ?? "").replace(/\\/g, "/").toLowerCase();
     if (key(this.d.session.path) === key(target)) return true;
@@ -536,8 +536,8 @@ const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "wmv", "avi", "mkv", "asf
 
 const extOf = (p: string) => p.slice(p.lastIndexOf(".") + 1).toLowerCase();
 
-/** Whether this is a session or project from another editor (.sesx, .rpp, .aup3, .aup4, .otio). */
-export const isProjectFile = (p: string): boolean => /\.(sesx?|rpp|aup[34]|otio|fcpxml)$/i.test(p);
+/** Whether this is a session or project from another editor (.sesx, .rpp, .aup3, .aup4, .otio, .dawproject). */
+export const isProjectFile = (p: string): boolean => /\.(sesx?|rpp|aup[34]|otio|fcpxml|dawproject)$/i.test(p);
 
 /** Whether the importer reads this file as audio. */
 export const isAudioFile = (p: string): boolean => AUDIO_EXTENSIONS.has(extOf(p));
