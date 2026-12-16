@@ -3641,3 +3641,7 @@ The project lead showed a long list of formats another program saves and asked f
 ## 2026-12-16: first real AAF file
 
 The project lead supplied a Premiere Pro AAF with external audio. The crate's strict reader refuses it because the descriptor length is in video frames, not samples (details in `docs/plan-aaf-import.md`). The fixture is kept in `src-tauri/tests/fixtures`. AAF import stays off until a reader accepts this file. Nothing in 0.75.9 depends on it.
+
+## 2026-12-16: swing for quantize
+
+Quantize in the piano roll (Edit Notes) gets a Swing choice: None, Light (10%), Medium (25%) and Heavy (50% of a grid step). Every second grid line is pushed later by that amount, and strength still decides how far each note moves. The TypeScript and Rust versions (`quantizeNotes`, `quantize_notes`) are tested against the same fixture cases. No shortcut or menu entry (dialog only). The idea came from reading a list of what a free music program offers (ideas only, no code).

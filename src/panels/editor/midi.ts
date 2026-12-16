@@ -180,15 +180,22 @@ export function moveNotes(notes: NoteDoc[], indexes: ReadonlySet<number>, beats:
 
 /**
  * Pulls the starts of the notes at `indexes` toward the grid. `strength` is 0 to 1: 1 puts
- * each note on the nearest grid line, less moves it that fraction of the way. Lengths are
- * kept, and a note never starts before the clip. A grid of 0 or less changes nothing.
+ * each note on the nearest grid line, less moves it that fraction of the way. `swing` is 0 to
+ * 0.5 of a grid step: every second grid line (the off-beats) is pushed later by that much, so
+ * 0 is straight and 0.25 is a light shuffle. Lengths are kept, and a note never starts before
+ * the clip. A grid of 0 or less changes nothing.
  */
-export function quantizeNotes(notes: NoteDoc[], indexes: ReadonlySet<number>, grid: number, strength = 1): NoteDoc[] {
+export function quantizeNotes(notes: NoteDoc[], indexes: ReadonlySet<number>, grid: number, strength = 1, swing = 0): NoteDoc[] {
   if (grid <= 0) return notes;
   const k = Math.min(1, Math.max(0, strength));
+  const w = Math.min(0.5, Math.max(0, swing));
+  const target = (v: number): number => {
+    const line = Math.round(v / grid);
+    return (line + (Math.abs(line % 2) === 1 ? w : 0)) * grid;
+  };
   return notes.map((n, i) => {
     if (!indexes.has(i)) return n;
-    const start = Math.max(0, n.start + (snap(n.start, grid) - n.start) * k);
+    const start = Math.max(0, n.start + (target(n.start) - n.start) * k);
     return start === n.start ? n : { ...n, start };
   });
 }

@@ -122,7 +122,7 @@ describe("keys, tempo and MIDI fixture", () => {
 
   it("MIDI quantize", () => {
     for (const c of fx.quantizeCases) {
-      expect(J(M.quantizeNotes(notes(c.notes), idx(c.idx), c.grid, c.strength))).toEqual(c.quantized);
+      expect(J(M.quantizeNotes(notes(c.notes), idx(c.idx), c.grid, c.strength, c.swing))).toEqual(c.quantized);
     }
   });
 
