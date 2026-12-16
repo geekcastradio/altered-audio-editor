@@ -3584,3 +3584,7 @@ The project lead asked for the other project, video and audio formats to be brou
 ## 2026-12-16: Video ADR after 1.0, Mac builds keep retrying
 
 Video ADR (ADR cues, the visual pre-roll cue and loop regions for re-recording) moves to after 1.0 (project lead). Writing the mix back into the video file and the extra video codecs stay before 1.0. Mac builds: the Mac jobs get a runner only some of the time, so the project lead wants them retried until they build. If a release goes out without Mac files, the Mac-only run is repeated, and if it keeps failing the Mac files are held for the next release.
+
+## 2026-12-16: Vite updated to 8.3.7 (security alert 17)
+
+Vite before 8.3.7 let a request to its dev server run code when the dev server is opened to the network. Our config binds the dev server to this computer only unless `TAURI_DEV_HOST` is set (phone testing), and the shipped app has no dev server, so it was not reachable in normal use. Updated anyway to the patched 8.3.7 line: package.json range `^8.3.7`, lock file pinned to 8.3.7. The lock file also gains the optional WebAssembly packages the new bundler lists. Do not set `TAURI_DEV_HOST` on an untrusted network.
