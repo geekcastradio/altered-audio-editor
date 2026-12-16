@@ -164,6 +164,21 @@ export function moveNotes(notes: NoteDoc[], indexes: ReadonlySet<number>, beats:
   return notes.map((n, i) => (indexes.has(i) ? { ...n, start: n.start + db, pitch: n.pitch + ds } : n));
 }
 
+/**
+ * Pulls the starts of the notes at `indexes` toward the grid. `strength` is 0 to 1: 1 puts
+ * each note on the nearest grid line, less moves it that fraction of the way. Lengths are
+ * kept, and a note never starts before the clip. A grid of 0 or less changes nothing.
+ */
+export function quantizeNotes(notes: NoteDoc[], indexes: ReadonlySet<number>, grid: number, strength = 1): NoteDoc[] {
+  if (grid <= 0) return notes;
+  const k = Math.min(1, Math.max(0, strength));
+  return notes.map((n, i) => {
+    if (!indexes.has(i)) return n;
+    const start = Math.max(0, n.start + (snap(n.start, grid) - n.start) * k);
+    return start === n.start ? n : { ...n, start };
+  });
+}
+
 /** Changes the length of the notes at `indexes` by `beats` (each at least MIN_NOTE). */
 export function resizeNotes(notes: NoteDoc[], indexes: ReadonlySet<number>, beats: number): NoteDoc[] {
   return notes.map((n, i) => (indexes.has(i) ? { ...n, length: Math.max(MIN_NOTE, n.length + beats) } : n));

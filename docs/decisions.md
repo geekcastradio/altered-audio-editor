@@ -3601,3 +3601,7 @@ Checked the October 2026 sections of `docs/backlog.md` against decisions.md and 
 ## 2026-12-16: The Mac-only run works on a draft, not on a published release
 
 The first Mac-only run for 0.75.8 built both Mac files on the macos-26 image (the runner arrived within 10 minutes) and merged the Mac entries into the manifest and checksum list, then the upload failed with "Cannot upload assets to an immutable release". GitHub does not allow adding files to a release once it is published. Nothing on the published 0.75.8 changed. So the Mac-only option is for a release that is still a draft: start it before publishing. For a release that is already out, the Mac files go in the next version. The Mac build itself, on macos-26 with the project's current scripts, is confirmed to work.
+
+## 2026-12-16: MIDI quantize in the piano roll
+
+Edit Notes has a Strength choice (100, 75, 50, 25 percent) and a Quantize button. It pulls the starts of the picked notes (all notes when none is picked) toward the current grid by that fraction, keeps lengths, and never starts a note before the clip. It needs Snap on and a grid, because the grid is what it rounds to. The button is inside the dialog, so it has no menu entry and no shortcut (none approved). The sums live in `quantizeNotes` (`midi.ts`) and `quantize_notes` (`midi_edit.rs`), tested against the same cases in `shared-fixtures/keys-tempo-midi.json`. Look and placement of the toolbar controls have not been seen by the project lead.

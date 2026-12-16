@@ -33,7 +33,7 @@
   import type { MidiClipDoc, NoteDoc, TempoDoc } from "../../stores/session";
   import { barAt, barBeats, segmentAtBeat } from "../../stores/tempo";
   import { tick } from "svelte";
-  import { GRIDS, MIN_NOTE, addNote, copyNotes, gridBeats, isBlackKey, moveNotes, noteName, pasteNotes, pitchRange, removeNotes, resizeNotes, resizeNotesStart, setVelocity, snap, snapDown, spanOf } from "./midi";
+  import { GRIDS, MIN_NOTE, addNote, copyNotes, gridBeats, isBlackKey, moveNotes, noteName, pasteNotes, pitchRange, quantizeNotes, removeNotes, resizeNotes, resizeNotesStart, setVelocity, snap, snapDown, spanOf } from "./midi";
 
   interface Props {
     clip: MidiClipDoc;
@@ -410,6 +410,16 @@
     if (i >= 0) setNotes(removeNotes(clip.notes, new Set([i])));
   }
 
+  let quantizeStrength = $state(1);
+
+  /** Pulls the picked notes (all of them when none is picked) toward the grid, as one step. */
+  function quantizePicked() {
+    if (step <= 0 || !clip.notes.length) return;
+    const which = picked.size ? picked : new Set(clip.notes.keys());
+    const next = quantizeNotes(clip.notes, which, step, quantizeStrength);
+    setNotes(next, picked.size ? [...picked].map((i) => next[i]!) : []);
+  }
+
   function deletePicked() {
     if (picked.size) setNotes(removeNotes(clip.notes, picked));
   }
@@ -545,6 +555,20 @@
       <button type="button" disabled={!picked.size} title="Copy the picked notes (Ctrl+C)" onclick={() => copyPicked()}>Copy</button>
       <button type="button" disabled={!hasCopy} title="Paste at the last spot clicked (Ctrl+V)" onclick={paste}>Paste</button>
       <button type="button" disabled={!picked.size} title="Delete the picked notes (Delete)" onclick={deletePicked}>Delete</button>
+      <label title="How far quantize pulls each start toward the grid">
+        Strength
+        <select bind:value={quantizeStrength}>
+          <option value={1}>100%</option>
+          <option value={0.75}>75%</option>
+          <option value={0.5}>50%</option>
+          <option value={0.25}>25%</option>
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={!snapOn || step <= 0 || !clip.notes.length}
+        title={snapOn ? "Pull the starts of the picked notes (all notes when none is picked) toward the grid. Note lengths stay." : "Turn Snap on and pick a grid first"}
+        onclick={quantizePicked}>Quantize</button>
     </div>
 
     <!-- svelte-ignore a11y_no_static_element_interactions -->
