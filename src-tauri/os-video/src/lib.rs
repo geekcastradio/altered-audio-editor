@@ -652,19 +652,36 @@ fn take_ready(
     max_width: u32,
     frame_len: f64,
 ) -> Option<Frame> {
-    // The picture that covers `seconds` is the last one at or before it, give or take half a
-    // frame. A request that lands exactly between two pictures (playback drifts onto that
-    // spot) takes the later one; a plain "within half a frame" test missed it both ways on a
-    // rounding error and sent the decoder on a slow seek about once a second. A picture the
-    // decoder never delivered (a gap in the line) is covered by the one before it.
+    // The nearest picture within half a frame, and when two are equally near (a request that
+    // lands exactly between them, which playback drifts onto) the earlier one, the same
+    // picture a seek to that time gives. A plain "within half a frame" test missed such a
+    // request both ways on a rounding error and sent the decoder on a slow seek about once a
+    // second. A picture the decoder never delivered (a gap in the line) is covered by the one
+    // before it.
     let half = frame_len / 2.0 + 1e-6;
-    let i = line
-        .iter()
-        .rposition(|r| r.asked == max_width && r.pic.time <= seconds + half)?;
-    let has_later = line.iter().skip(i + 1).any(|r| r.asked == max_width);
-    if !has_later && seconds - line[i].pic.time > half {
-        return None;
+    let mut best: Option<(usize, f64)> = None;
+    for (k, r) in line.iter().enumerate() {
+        if r.asked != max_width {
+            continue;
+        }
+        let d = (seconds - r.pic.time).abs();
+        if best.is_none_or(|(_, bd)| d < bd - 1e-6) {
+            best = Some((k, d));
+        }
     }
+    let i = match best {
+        Some((k, d)) if d <= half => k,
+        _ => {
+            let k = line
+                .iter()
+                .rposition(|r| r.asked == max_width && r.pic.time <= seconds)?;
+            let has_later = line.iter().skip(k + 1).any(|r| r.asked == max_width);
+            if !has_later {
+                return None;
+            }
+            k
+        }
+    };
     line.drain(..i);
     line.pop_front().map(|r| r.pic)
 }
@@ -1020,9 +1037,10 @@ mod tests {
         // Frames 40 ms apart; the request sits exactly between 0.662 and 0.702.
         let mut line = line_of(&[0.622, 0.662, 0.702, 0.742]);
         let got = take_ready(&mut line, 0.682, 640, 0.04).expect("a hit, not a seek");
-        assert!((got.time - 0.702).abs() < 1e-9);
+        // The earlier of the two, as a seek to that time would give.
+        assert!((got.time - 0.662).abs() < 1e-9);
         // The pictures before it are dropped, the ones after stay.
-        assert_eq!(line.len(), 1);
+        assert_eq!(line.len(), 2);
     }
 
     #[test]
@@ -1037,9 +1055,13 @@ mod tests {
     fn a_gap_in_the_line_is_covered_by_the_picture_before_it() {
         // 1.422 never came from the decoder.
         let mut line = line_of(&[1.342, 1.382, 1.462, 1.502]);
-        let got = take_ready(&mut line, 1.44, 640, 0.04).unwrap();
+        let got = take_ready(&mut line, 1.42, 640, 0.04).unwrap();
         assert!((got.time - 1.382).abs() < 1e-9);
         assert_eq!(line.len(), 2);
+        // Closer to the later picture, it takes that one.
+        let mut line = line_of(&[1.342, 1.382, 1.462, 1.502]);
+        let got = take_ready(&mut line, 1.45, 640, 0.04).unwrap();
+        assert!((got.time - 1.462).abs() < 1e-9);
     }
 
     #[test]
