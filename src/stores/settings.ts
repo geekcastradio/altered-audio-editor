@@ -94,6 +94,10 @@ export interface AppSettings {
   networkLibraryReadOnly: boolean;
   /** When a session opens, say if its Network Library items have newer versions. Off by default. */
   networkLibraryCheckOnOpen: boolean;
+  /** Show Settings as a menu of its own next to Help, as well as under Edit. Off by default. */
+  showSettingsMenu: boolean;
+  /** Write a log of video playback timings to a file on this computer, for finding why playback stutters. Off by default. */
+  videoLog: boolean;
   /** Audio driver: the system's own, or ASIO (Windows release builds). */
   driver: "system" | "asio";
   /** Experimental: frames per audio buffer asked of the driver. 0 leaves it to the driver. */
@@ -288,6 +292,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   networkLibraryPath: "",
   networkLibraryReadOnly: true,
   networkLibraryCheckOnOpen: false,
+  showSettingsMenu: false,
+  videoLog: false,
   autosave: true,
   autosaveMinutes: 2,
   openChainOnAdd: true,
@@ -411,6 +417,8 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     networkLibraryPath: typeof o.networkLibraryPath === "string" ? o.networkLibraryPath.trim().slice(0, 1000) : "",
     networkLibraryReadOnly: o.networkLibraryReadOnly !== false,
     networkLibraryCheckOnOpen: o.networkLibraryCheckOnOpen === true,
+    showSettingsMenu: o.showSettingsMenu === true,
+    videoLog: o.videoLog === true,
     exportScan: o.exportScan === "always" || o.exportScan === "quick" || o.exportScan === "never" ? o.exportScan : "ask",
     customLufs: Math.round(num(o.customLufs, -40, -5, d.customLufs) * 10) / 10,
     customPeak: Math.round(num(o.customPeak, -10, 0, d.customPeak) * 10) / 10,

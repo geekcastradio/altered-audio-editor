@@ -51,7 +51,7 @@
   import { laneWidths } from "../panels/time-info/time-info";
   import DockShell from "./docking/DockShell.svelte";
   import { ActionRegistry } from "./actions";
-  import { MENUS, commandList, settingsSlug } from "./menus/model";
+  import { MENUS, MENUS_WITH_SETTINGS, commandList, settingsSlug } from "./menus/model";
   import { answerRead } from "./assistant/read-tools";
   import { PAGES } from "./settings/pages";
   import MenuBar, { type PopupList } from "./menus/MenuBar.svelte";
@@ -113,7 +113,7 @@
   import { batchUi } from "../panels/batch/batch-ui";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
-  import { cacheClearUnused, cacheCompress, cacheInfo, cacheConvertVideo, cacheStreamCopy, sniffFiles, clipMaskPrepare, exportInterchange, networkLibraryScan, type InterchangeKind } from "./core";
+  import { cacheClearUnused, cacheCompress, cacheInfo, cacheConvertVideo, cacheStreamCopy, sniffFiles, clipMaskPrepare, exportInterchange, networkLibraryScan, videoSetLog, type InterchangeKind } from "./core";
   import { networkUpdateCounts, networkUpdateNotice } from "../stores/network-library";
   import { sourceKey } from "./media-source";
   import StretchDialog from "./StretchDialog.svelte";
@@ -4251,6 +4251,20 @@
       });
     });
   });
+  // The video playback log follows its Settings switch (same reason as above: listen to the store).
+  $effect(() => {
+    if (!isTauri()) return;
+    let last: boolean | null = null;
+    return settings.subscribe((s) => {
+      if (s.videoLog === last) return;
+      if (last === null && !s.videoLog) {
+        last = false;
+        return;
+      }
+      last = s.videoLog;
+      void videoSetLog(s.videoLog).catch((e: unknown) => showNotice(`The video log could not change: ${String(e)}`));
+    });
+  });
   // Tool calls from an assistant. The core has already checked the switches and the token; this answers reads only.
   $effect(() => {
     if (!isTauri()) return;
@@ -5946,6 +5960,8 @@
         },
       }),
       actions.register({ id: "edit.settings", run: () => openSettings() }),
+      actions.register({ id: "settingsbar.open", run: () => openSettings() }),
+      ...PAGES.map((page) => actions.register({ id: `settingsbar.page.${settingsSlug(page)}`, run: () => openSettings(page) })),
       ...PAGES.flatMap((page) => [
         actions.register({ id: `edit.settings.page.${settingsSlug(page)}`, run: () => openSettings(page) }),
       ]),
@@ -8307,7 +8323,7 @@
 
 <div class="shell">
   <header class="top">
-    <MenuBar menus={MENUS} {actions} {shortcutFor} onError={showError} onBlocked={showNotice} onItemContext={menuItemContext} popups={{ "fx.vst3": vst3Popup, "file.recent.find": recentPopup }} searches={{ Effects: effectsMenuSearch }} />
+    <MenuBar menus={settingsView.showSettingsMenu ? MENUS_WITH_SETTINGS : MENUS} {actions} {shortcutFor} onError={showError} onBlocked={showNotice} onItemContext={menuItemContext} popups={{ "fx.vst3": vst3Popup, "file.recent.find": recentPopup }} searches={{ Effects: effectsMenuSearch }} />
     <span class="top-divider" aria-hidden="true"></span>
     <label class="wsswitch" title="Switch workspace">
       <span>Workspace</span>

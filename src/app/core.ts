@@ -1723,6 +1723,16 @@ export function videoStats(id: number): Promise<VideoStats> {
   return invoke<VideoStats>("video_stats", { id });
 }
 
+/** Turns the video playback log on or off. It is a file on this computer and starts fresh each time it is turned on. */
+export function videoSetLog(on: boolean): Promise<void> {
+  return invoke<void>("video_set_log", { on });
+}
+
+/** Where the video playback log is written. */
+export function videoLogPath(): Promise<string> {
+  return invoke<string>("video_log_path");
+}
+
 /** Whether videos opened from now on ask for a hardware decoder first (software if that fails). */
 export function videoSetHardware(on: boolean): Promise<void> {
   return invoke<void>("video_set_hardware", { on });
