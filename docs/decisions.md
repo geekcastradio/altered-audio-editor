@@ -3584,3 +3584,7 @@ The project lead asked for the other project, video and audio formats to be brou
 ## 2026-12-16: Video ADR after 1.0, Mac builds keep retrying
 
 Video ADR (ADR cues, the visual pre-roll cue and loop regions for re-recording) moves to after 1.0 (project lead). Writing the mix back into the video file and the extra video codecs stay before 1.0. Mac builds: the Mac jobs get a runner only some of the time, so the project lead wants them retried until they build. If a release goes out without Mac files, the Mac-only run is repeated, and if it keeps failing the Mac files are held for the next release.
+
+## 2026-12-16: 0.75.9 release prep
+
+Version bumped to 0.75.9 in the five version files. Release notes and hand test added. The release carries the Mac builds (missing from 0.75.7 and 0.75.8 because no Mac machine was free; now on the macos-26 image), CAF and MP2 decode, and the vite security update. The 0.75.8 release is immutable, so its Mac files could not be added afterwards; the Mac only option of the release workflow is for a draft that is not yet published.
