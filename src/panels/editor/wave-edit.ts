@@ -77,6 +77,11 @@ export function markersAfterCrop(doc: SessionDoc, a: number, b: number): Op[] {
   return out;
 }
 
+/** Ripple delete of `a..b` on every track in the Multitrack view: the markers close up with the audio, as they do in the Waveform editor. */
+export function rippleDeleteAllTracks(doc: SessionDoc, a: number, b: number, newId: () => string): Op | null {
+  return withMarkers(rippleDeleteRange(doc, trackIds(doc), a, b, newId), markersAfterCut(doc, a, b));
+}
+
 /** Delete: removes the range and closes the gap. */
 export function deleteRange(doc: SessionDoc, a: number, b: number, newId: () => string): Op | null {
   return withMarkers(rippleDeleteRange(doc, trackIds(doc), a, b, newId), markersAfterCut(doc, a, b));
