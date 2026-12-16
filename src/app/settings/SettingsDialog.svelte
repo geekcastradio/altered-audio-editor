@@ -14,7 +14,7 @@
   import { asioControlPanel, asioDetails, asioSetRate, audioDriver, audioInputs, audioOutputs, outputChannels, videoBuiltInAvailable, type AsioDetails, type AudioDriver, type AudioInput } from "../core";
   import { keepLast } from "./device-cache";
   import { themeFromText, themeToText } from "./theme-file";
-  import { themeOpen, themeSave } from "../core";
+  import { themeOpen, themeSave, revealMedia, videoLogPath } from "../core";
   import { tick } from "svelte";
   import { assistantCompanion, assistantStatus, networkLibraryCreate, networkLibraryImport, networkLibraryPickExport, networkLibraryScan, type AssistantStatus, type NetworkLibraryScan } from "../core";
   import { setupLines } from "../assistant/setup-lines";
@@ -265,14 +265,21 @@
   }
   function resetPage() {
     const def = DEFAULT_SETTINGS;
-    if (page === "General") Object.assign(d.app, { zoomStep: def.zoomStep, wheelAnchor: def.wheelAnchor, wheelZooms: def.wheelZooms, fadeShape: def.fadeShape, dropMany: def.dropMany, nativeWaveform: def.nativeWaveform });
+    if (page === "General") Object.assign(d.app, { zoomStep: def.zoomStep, wheelAnchor: def.wheelAnchor, wheelZooms: def.wheelZooms, fadeShape: def.fadeShape, dropMany: def.dropMany, nativeWaveform: def.nativeWaveform, showSettingsMenu: def.showSettingsMenu });
     else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, theme: def.theme, textSize: def.textSize });
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
     else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd });
     else if (page === "Network Library") Object.assign(d.app, { networkLibraryReadOnly: def.networkLibraryReadOnly, networkLibraryCheckOnOpen: def.networkLibraryCheckOnOpen });
     else if (page === "MCP and Tools") Object.assign(d.app, { assistantRead: def.assistantRead, assistantChange: def.assistantChange });
-    else if (page === "Video") Object.assign(d.app, { videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution, videoPlayer: def.videoPlayer });
+    else if (page === "Video") Object.assign(d.app, { videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution, videoPlayer: def.videoPlayer, videoLog: def.videoLog });
+  }
+  async function showVideoLog() {
+    try {
+      await revealMedia(await videoLogPath());
+    } catch {
+      onNotice("The log file is made when a video first plays with the log on. Play a video, then try again.");
+    }
   }
   const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording", "Video", "Network Library", "MCP and Tools"].includes(page));
 
@@ -414,6 +421,11 @@
         {/if}
 
         {#if page === "General"}
+          <label>
+            <input type="checkbox" bind:checked={d.app.showSettingsMenu} />
+            Show Settings as its own menu next to Help
+            <span class="why">Settings is always under Edit. This adds a second way in, one click from the menu bar. Off by default.</span>
+          </label>
           <label class="row" title="Off: the wheel scrolls the tracks or the file, and Ctrl+wheel zooms. Over the track headers the wheel always makes the tracks taller or shorter.">
             <input type="checkbox" bind:checked={d.app.wheelZooms} /> The mouse wheel over the waveform zooms in time (Waveform editor; in the Multitrack the wheel zooms over the ruler and scrolls over the tracks)
           </label>
@@ -781,6 +793,16 @@
                 {/if}
               </span>
             </label>
+            <label>
+              <input type="checkbox" bind:checked={d.app.videoLog} />
+              Write a playback log
+              <span class="why">For finding out why a video plays badly. Notes how long each picture took and whether the decoder had to jump. It stays in a file on this computer and starts fresh each time it is turned on. Leave it off otherwise, because it adds a little work.</span>
+            </label>
+            {#if d.app.videoLog}
+              <div class="row">
+                <button type="button" onclick={() => void showVideoLog()}>Show the log file</button>
+              </div>
+            {/if}
           </fieldset>
 
         {:else if page === "Time Display"}

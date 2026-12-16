@@ -3542,3 +3542,7 @@ Version files bumped to 0.75.7, with release notes and a hand test. The release 
 ## 2026-12-15: 0.75.7 published
 
 Published by the project lead. The release run built the assistant companion and added it to the Windows installer and portable zip (both steps succeeded). It has not been tried with a real assistant. The Network Library has not been tried on a real shared or synced folder. Docs updated to say so.
+
+## 2026-12-16: Settings next to Help as an option, and a video playback log
+
+Both come from issue #493 (Dean). (1) Settings > General: "Show Settings as its own menu next to Help" (off by default). It adds a Settings menu before Help with the same pages as Edit > Settings. Edit > Settings stays. (2) Settings > Video: "Write a playback log" (off by default). It writes one line per picture request to `video-playback.log` in the settings folder, on this computer only, fresh each time it is turned on: the time asked for, whether the picture came from the read-ahead line, was read on, or needed a seek, what each cost, and the pace estimates the decoder uses. Why: Dean's numbers show many seeks (340 ms each) during playback and pictures at 42 ms against a 40 ms budget, but we cannot reproduce it here, so one run of his files will show where the time goes. The log makes no network call and holds no file names.
