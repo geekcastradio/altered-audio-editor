@@ -3570,3 +3570,7 @@ Version files bumped to 0.75.8, with release notes and a hand test. The first di
 ## 2026-12-16: macOS builds pinned to the macos-26 image
 
 The last Mac builds were in 0.75.6. In 0.75.7 and 0.75.8 the two Mac release jobs and the Mac CI check waited 15 minutes for a runner that never came, then were cancelled with no steps run. Windows and Linux were not affected. The project lead wants Mac builds and every compatibility built up to 0.75.6 to keep shipping. A test on 2026-12-16 tried four images at once: macos-26 got a runner at once and passed, macos-15-intel started, while macos-15 (what the latest label points to) and macos-14 got none. The Mac jobs now name macos-26. If it stops getting runners later, try macos-15-intel for the Intel build.
+
+## 2026-12-16: Release workflow gets a Mac-only option
+
+Start a release with the new Mac only box ticked to build just the two Mac files and add them to the release that already exists for that version. It does not rebuild Windows or Linux, so the published installers and their signatures stay as they were. The manifest the updater reads and the checksum list are read back from the release and extended with the Mac entries, never rebuilt. Reason: 0.75.8 went out without Mac files because no Mac runner was available, and the project lead wants them attached to 0.75.8 instead of waiting for 0.75.9. The Mac files are built from main at the time of the run, which for 0.75.8 differs from the release only in docs and CI files.
