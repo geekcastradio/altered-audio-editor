@@ -722,7 +722,7 @@ pub async fn wave_save(
             kind,
             bit_depth: match kind {
                 FormatKind::Wav => Some(depth),
-                FormatKind::Flac => Some(depth.min(24)),
+                FormatKind::Flac | FormatKind::Aiff | FormatKind::Caf => Some(depth.min(24)),
                 FormatKind::Mp3 | FormatKind::M4a | FormatKind::Aac => None,
             },
             channels: Some(channels),

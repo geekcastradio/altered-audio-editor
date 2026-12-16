@@ -38,7 +38,7 @@ Before 1.0: the network library, all remaining audio plug-in work, the podcast t
 
 ### Network library
 
-In progress. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cloud-synced folder; the app never uses the network itself. Built: the folder reader, the create and scan commands, the per-machine folder setting and the Settings page (connect, read-only and update-notice switches). Open: the Libraries panel section, adding items, origin tags with Update from Network Library, offline and placeholder handling.
+Built, but not tried on a real shared or synced folder. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cloud-synced folder; the app never uses the network itself. Built: the folder reader, create and scan, the per-machine folder setting and Settings page (connect, read-only and update-notice switches), the Libraries panel section (read only, with Show Network Library Folder), Add to Network Library, origin tags with Copy to a show library and Update from Network Library, Export to a `.aaelib` file and Restore from one. Open: offline and cloud placeholder handling (a file that is listed but not downloaded yet), Download now, and letting show libraries pull items by collection.
 
 ### Audio plug-ins
 
@@ -59,9 +59,9 @@ In progress. Plan in `docs/plan-network-library.md`. A shared folder on a drive 
 | MIDI tracks, piano roll, VST3 instruments, tempo map, tempo and time signature changes | Built. |
 | Import and export of .mid files | Built. |
 | Controller mapping (transport, faders, pads) | Built, needs a controller to try. |
-| Quantize | Open. |
+| Quantize | Built 2026-12-16 (piano roll button and strength; the look is unchecked). |
 | Recording notes from a keyboard | Open. Needs a keyboard to test. |
-| Free stretch of MIDI clips | Open. |
+| Free stretch of MIDI clips | Built 2026-12-16 (Alt+drag the clip edge; the look is unchecked). |
 
 ### Video and ADR
 
@@ -100,7 +100,7 @@ In progress. Plan in `docs/plan-network-library.md`. A shared folder on a drive 
 
 ### The assistant connection (MCP)
 
-Built, not tried with a real assistant: the local pipe, token file and two off-by-default switches, the companion program (`altered-audio-mcp`, MCP over stdio), nine read tools, the Settings page with paste-in setup lines, and release packaging (built and bundled in the 0.75.7 Windows installer and portable zip; still not tried with a real assistant). Open: change tools, one group at a time, each one labelled undo step.
+Built, not tried with a real assistant: the local pipe, token file and two off-by-default switches, the companion program (`altered-audio-mcp`, MCP over stdio), nine read tools, the Settings page with paste-in setup lines, and release packaging (built and bundled in the 0.75.7 Windows installer and portable zip; still not tried with a real assistant). Marker change tools built 2026-12-16 (add, update, remove; one labelled undo step each; not tried with a real assistant). Open: further change tool groups, one at a time, each one labelled undo step.
 
 ### Language
 
@@ -138,7 +138,7 @@ Small and sure first, big and hardware-bound last.
 
 1. Loudness card setting (done, PR 603).
 2. MCP change tools (the bridge and read tools are built).
-3. Network library, the panel and adding items (the reader and Settings page are built).
+3. Network library: placeholder handling and pulling by collection (the rest is built).
 4. MIDI: quantize, free stretch.
 5. Music Remover: one window, Settings page.
 6. Smarter breath detector.

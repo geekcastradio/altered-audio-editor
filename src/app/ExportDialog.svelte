@@ -133,7 +133,7 @@
   function done() {
     if (!ok) return;
     const formats = { ...(s.formats ?? {}), [s.format.kind]: { ...s.format } };
-    onDone({ ...s, formats, name: s.name.trim().replace(/\.(wav|wave|flac|mp3|m4a|aac)$/i, "") });
+    onDone({ ...s, formats, name: s.name.trim().replace(/\.(wav|wave|flac|aiff?|caf|mp3|m4a|aac)$/i, "") });
   }
 
   async function browse() {

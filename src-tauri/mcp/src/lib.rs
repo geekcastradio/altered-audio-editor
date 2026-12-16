@@ -46,6 +46,20 @@ pub fn tools() -> Vec<Value> {
             "annotations": read_only,
         })
     };
+    let change = |name: &str,
+                  title: &str,
+                  text: &str,
+                  props: Value,
+                  required: &[&str],
+                  destructive: bool| {
+        json!({
+            "name": name,
+            "title": title,
+            "description": text,
+            "inputSchema": { "type": "object", "properties": props, "required": required, "additionalProperties": false },
+            "annotations": { "readOnlyHint": false, "destructiveHint": destructive, "idempotentHint": false, "openWorldHint": false },
+        })
+    };
     vec![
         tool(
             "editor_status",
@@ -104,6 +118,57 @@ pub fn tools() -> Vec<Value> {
             "Menu actions",
             "The names of menu actions the editor can run.",
             json!({}),
+        ),
+        change(
+            "add_marker",
+            "Add a marker",
+            "Adds a marker. Needs Let an assistant make changes. It is one step in the undo history, labelled Assistant: Add Marker. Without a time it goes at the playhead.",
+            json!({
+                "name": { "type": "string", "description": "The marker's name." },
+                "timeSeconds": { "type": "number", "description": "Where it goes, in seconds. Leave out for the playhead." },
+                "lengthSeconds": { "type": "number", "description": "A length in seconds makes it a region. Leave out for a point." },
+                "kind": { "type": "string", "enum": ["cue", "chapter"], "description": "A cue (the default) or a chapter." },
+                "notes": { "type": "string", "description": "A note kept with the marker." }
+            }),
+            &[],
+            false,
+        ),
+        change(
+            "update_marker",
+            "Change a marker",
+            "Renames or moves a marker, or changes its length or notes. Needs Let an assistant make changes. One undo step, labelled Assistant: Edit Marker. Get ids from get_markers.",
+            json!({
+                "id": { "type": "string", "description": "The marker id." },
+                "name": { "type": "string" },
+                "timeSeconds": { "type": "number" },
+                "lengthSeconds": { "type": "number" },
+                "notes": { "type": "string" }
+            }),
+            &["id"],
+            false,
+        ),
+        change(
+            "remove_markers",
+            "Remove markers",
+            "Removes markers by id. Needs Let an assistant make changes. One undo step, which brings them back.",
+            json!({ "ids": { "type": "array", "items": { "type": "string" }, "description": "Marker ids from get_markers." } }),
+            &["ids"],
+            true,
+        ),
+        change(
+            "update_track",
+            "Change a track's mix",
+            "Changes a track's name, mute, solo, level or pan. Needs Let an assistant make changes. One undo step, labelled Assistant: Edit Track. Get ids from get_tracks.",
+            json!({
+                "id": { "type": "string", "description": "The track id." },
+                "name": { "type": "string" },
+                "muted": { "type": "boolean" },
+                "solo": { "type": "boolean" },
+                "volumeDb": { "type": "number", "description": "Level in dB, from -60 to 12." },
+                "pan": { "type": "number", "description": "From -1 (left) to 1 (right)." }
+            }),
+            &["id"],
+            false,
         ),
     ]
 }
@@ -367,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tool_list_has_read_tools_only_and_each_has_a_schema() {
+    fn the_tool_list_has_read_and_marker_tools_and_each_has_a_schema() {
         let mut f = Fake::default();
         let r = talk(
             &[r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#],
@@ -388,14 +453,30 @@ mod tests {
         ] {
             assert!(names.contains(&want), "{want}");
         }
+        for want in [
+            "add_marker",
+            "update_marker",
+            "remove_markers",
+            "update_track",
+        ] {
+            assert!(names.contains(&want), "{want}");
+        }
         for t in list {
             assert_eq!(t["inputSchema"]["type"], "object");
-            assert_eq!(t["annotations"]["readOnlyHint"], true);
+            let changes = [
+                "add_marker",
+                "update_marker",
+                "remove_markers",
+                "update_track",
+            ]
+            .contains(&t["name"].as_str().unwrap());
+            assert_eq!(t["annotations"]["readOnlyHint"], !changes);
             assert!(!t["description"].as_str().unwrap().is_empty());
         }
+        // Only the marker and track mix groups change anything so far; nothing deletes clips or tracks.
         assert!(!names
             .iter()
-            .any(|n| n.contains("delete") || n.contains("add_") || n.contains("set_")));
+            .any(|n| n.contains("delete") || n.contains("set_")));
     }
 
     #[test]

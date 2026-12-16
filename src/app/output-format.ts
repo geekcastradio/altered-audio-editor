@@ -8,7 +8,7 @@
  * names match the core's `OutputFormat`, so a value goes over as is.
  */
 
-export type FormatKind = "wav" | "flac" | "mp3" | "m4a" | "aac";
+export type FormatKind = "wav" | "flac" | "aiff" | "caf" | "mp3" | "m4a" | "aac";
 export type Mp3Mode = "cbr" | "vbr";
 export type DitherKind = "rectangular" | "triangular" | "gaussian";
 export type NoiseShaping = "none" | "light" | "strong";
@@ -59,6 +59,8 @@ export const FORMAT_KINDS: {
     group: "main",
   },
   { value: "mp3", label: "MP3", lossy: true, group: "main" },
+  { value: "aiff", label: "AIFF", lossy: false, group: "other" },
+  { value: "caf", label: "CAF", lossy: false, group: "other" },
   { value: "m4a", label: "M4A (AAC)", lossy: true, group: "main" },
   { value: "aac", label: "AAC (raw .aac stream)", lossy: true, group: "other" },
 ];
@@ -67,6 +69,8 @@ export const FORMAT_KINDS: {
 export const FORMAT_INFO: Record<FormatKind, string> = {
   wav: "Uncompressed and exact. The best choice for a master you will keep editing, and what most editors and broadcast systems expect. Files are large.",
   flac: "Lossless compression: it sounds identical to WAV and takes about half the space. Good for archives and masters. Not every podcast host accepts it.",
+  aiff: "Uncompressed like WAV, in the form Apple software and many studios use. 16 or 24 bit, up to 4 GB. It carries no chapters or tags here. Pick WAV unless a system asks for AIFF.",
+  caf: "Apple's Core Audio Format: uncompressed 16 or 24 bit PCM with no 4 GB limit. It carries no chapters or tags here. Pick WAV unless a system asks for CAF.",
   mp3: "The format podcast hosts and players all accept. Lossy, so keep a WAV or FLAC master. 128 kbps is plenty for speech, 192 for music.",
   m4a: "AAC in an M4A file. Sounds better than MP3 at the same size and works in Apple Podcasts and most players. Lossy. Chapters and artwork are supported.",
   aac: "A bare AAC stream with no wrapper (.aac). Few podcast tools want this: it has no tags or chapters. Pick M4A unless a system asks for .aac.",
@@ -236,6 +240,8 @@ export function kindOfPath(path: string): FormatKind | null {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
   if (ext === "wav" || ext === "wave") return "wav";
   if (ext === "flac") return "flac";
+  if (ext === "aif" || ext === "aiff") return "aiff";
+  if (ext === "caf") return "caf";
   if (ext === "mp3") return "mp3";
   if (ext === "m4a") return "m4a";
   if (ext === "aac") return "aac";
@@ -249,6 +255,8 @@ export function sanitizeFormat(raw: unknown): OutputFormat {
   >;
   const kind: FormatKind =
     v.kind === "flac" ||
+    v.kind === "aiff" ||
+    v.kind === "caf" ||
     v.kind === "mp3" ||
     v.kind === "m4a" ||
     v.kind === "aac"
@@ -349,7 +357,7 @@ export function describeFormat(
       : null;
   const bits =
     picked ??
-    (f.kind === "flac"
+    ((f.kind === "flac" || f.kind === "aiff" || f.kind === "caf")
       ? want <= 16
         ? 16
         : 24
@@ -423,7 +431,7 @@ export function describeSampleType(f: OutputFormat, src: Src): string {
         : null;
     const bits =
       picked ??
-      (f.kind === "flac"
+      (f.kind === "flac" || f.kind === "aiff" || f.kind === "caf"
         ? want <= 16
           ? 16
           : 24
@@ -462,7 +470,7 @@ export type FormatMemory = Partial<Record<FormatKind, OutputFormat>>;
 export function sanitizeMemory(raw: unknown): FormatMemory {
   const out: FormatMemory = {};
   if (!raw || typeof raw !== "object") return out;
-  for (const kind of ["wav", "flac", "mp3", "m4a", "aac"] as const) {
+  for (const kind of ["wav", "flac", "aiff", "caf", "mp3", "m4a", "aac"] as const) {
     const v = (raw as Record<string, unknown>)[kind];
     if (v && typeof v === "object") out[kind] = { ...sanitizeFormat(v), kind };
   }

@@ -466,6 +466,52 @@ mod tests {
         }
     }
 
+    fn fixture(name: &str) -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name)
+    }
+
+    /// Reads a whole file at its own rate and returns the samples and the peak level.
+    fn read_all(path: &std::path::Path) -> (AudioReader, Vec<f32>) {
+        let mut r = AudioReader::open(path, 1, None).unwrap();
+        let mut all = Vec::new();
+        let mut block = Vec::new();
+        while r.read_into(&mut block).unwrap() {
+            all.extend_from_slice(&block);
+            block.clear();
+        }
+        (r, all)
+    }
+
+    #[test]
+    fn opens_a_caf_file() {
+        let (r, all) = read_all(&fixture("tone.caf"));
+        assert_eq!((r.source_rate(), r.source_channels()), (8000, 1));
+        // A quarter of a second of a 440 Hz tone.
+        assert!(
+            (all.len() as i64 - 2000).abs() <= 64,
+            "{} samples",
+            all.len()
+        );
+        let peak = all.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak > 0.1, "peak {peak}");
+    }
+
+    #[test]
+    fn opens_an_mp2_file() {
+        let (r, all) = read_all(&fixture("tone.mp2"));
+        assert_eq!((r.source_rate(), r.source_channels()), (24000, 1));
+        // The encoder pads the end, so allow a few frames of slack.
+        assert!(
+            all.len() >= 5_800 && all.len() <= 7_600,
+            "{} samples",
+            all.len()
+        );
+        let peak = all.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak > 0.1, "peak {peak}");
+    }
+
     #[test]
     fn maps_channels() {
         let mut out = Vec::new();
