@@ -3624,3 +3624,7 @@ Read `craft-aaf` in craft-libs (MIT or Apache-2.0). It already reads and writes 
 ## 2026-12-16: free stretch of MIDI clips
 
 In a MIDI lane, Alt+drag on a clip's right edge stretches the clip and its notes together, without snapping: every note's start and length scale by the same factor, so the clip plays slower or faster. A plain drag on the edge still changes only the length, snapped to a beat, and leaves notes where they are. This is the same Alt+drag the audio clips use for time stretch, so no new shortcut. It is one undo step, labelled Stretch Clip. The sums are `stretchClip` (`midi.ts`) and `stretch_clip` (`midi_edit.rs`), tested against the same cases in `shared-fixtures/keys-tempo-midi.json`. While dragging, the notes inside the clip are not redrawn at the new scale until you let go. Request from a tester; the look has not been seen by the project lead.
+
+## 2026-12-16: assistant tool to change a track's mix
+
+`update_track` joins the change tools. It sets a track's name, mute, solo, level (-60 to 12 dB, the fader range) and pan (-1 to 1) in one undoable step labelled `Assistant: Edit Track`. It needs the Let an assistant make changes switch, waits while recording, and checks the id and every value first. It cannot delete or add tracks. Not tried with a real assistant yet.
