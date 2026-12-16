@@ -1,6 +1,6 @@
 # Backlog
 
-> Status of every pre-1.0 item, and the post-1.0 list, is in `docs/roadmap-1.0.md` (checked 2026-12-15). Some "not started" notes below are out of date: Duck Music Under Voice, Sync Tracks, Reduce Bleed and Auto Mic Mix are built.
+> **This file is a wish list from October 2026 and many of its status notes are out of date.** The current status of every pre-1.0 item, and the post-1.0 list, is in `docs/roadmap-1.0.md`; the file formats are in `docs/plan-format-compatibility.md`. Before planning or estimating anything, search `docs/decisions.md` and the code for it first: much of what reads "not started" below is built (checked 2026-12-16: Duck Music Under Voice, Sync Tracks, Reduce Bleed, Auto Mic Mix, MIDI controller mapping, the Video panel and frame decoder, the assistant connection, `.aup3` and `.aup4` import).
 
 
 Planned work, roughly in the order it will be picked up. Entries say what is built and what is not; the table under "Roadmap audit" is the current status. Controls for unbuilt features show as disabled with the reason.
@@ -72,7 +72,7 @@ The app has zero network calls today, and the CI privacy guard enforces that. Do
 
 - Batch Convert: tags for M4A output.
 - AAC encoder priming trim; HE-AAC.
-- `.aup3` import (parked; see below).
+- `.aup3` import (built 2026-11-24; see below).
 - Automatic latency measurement.
 - Automatic release signing.
 - Effects, VST3, automation.
@@ -85,9 +85,9 @@ The app has zero network calls today, and the CI privacy guard enforces that. Do
 
 ## Community requests (October 2026)
 
-Collected from the project's Discord group. Each entry says what we will build, where it fits, and the catch to settle before building. Nothing here is started. Order of work is at the end.
+Collected from the project's Discord group. Each entry says what we will build, where it fits, and the catch to settle before building. Nothing here was started when it was collected (October 2026); see the note at the top. Order of work is at the end.
 
-### 1. Scripting, schemas and an AI-assistant endpoint (schemas built; scripting and endpoint not started)
+### 1. Scripting, schemas and an AI-assistant endpoint (schemas and the local assistant connection built; sandboxed scripting not started)
 
 - **Scripting.** User macros and batch transforms in a sandboxed script engine. Plan: JavaScript run by an engine embedded in the Rust core (QuickJS through the `rquickjs` crate), with no file, network or process access and only a small, versioned API that calls the same actions the menus use. Every script edit goes through the undo stack as one step. Lua is the alternative; JavaScript wins because the interface and users already know it.
 - **Schemas and types.** Schemas for every file format stay in `/schemas`, generated from the Rust types so they cannot drift. Add generated TypeScript definitions for the script API and the file formats. We will not publish an OpenAPI spec: there is no HTTP API, and adding one would break the no-network rule. Our real file names are `.altaudio` (session), `.altemplate`, `.alworkspace`, `.alhost`, `.alkeys`, `.alprefs` and `library.json`; the request's `.altaudio.session` style names are not used.
@@ -117,13 +117,13 @@ Collected from the project's Discord group. Each entry says what we will build, 
 - Per-channel input and output routing so each track can take its own channel from a multi-microphone interface, plus loopback channels for system audio.
 - **Phase:** P4 recording. Needs real hardware to test. Latency compensation and punch-in already sit in that phase.
 
-### 5. MIDI and virtual instruments (tracks, piano roll and VST3 instruments proposed 2026-10-24; controllers not started)
+### 5. MIDI and virtual instruments (tracks, piano roll, VST3 instruments and controller mapping built; quantize and free stretch open)
 
 - A MIDI track type with clips, playback and a piano roll, virtual instruments on those tracks (depends on plugin hosting), and external controller mapping to transport, faders, pan and trigger pads.
 - **Phase:** its own phase after Podcast mode, as already planned. The soundboard-trigger use (pads that fire clips) is small and could ship earlier without the piano roll.
 - **Catch:** the piano roll and instrument hosting are a second product. Controller mapping for transport and faders is cheap and could come first.
 
-### 6. Markers, playlist and video (markers, Playlist and chapter export built; video and ADR not started)
+### 6. Markers, playlist and video (markers, Playlist, chapter export, the Video panel, reference track, frame decoder and count-in built; ADR cues after 1.0)
 
 - **Markers:** point, range, chapter and cue markers with labels, colors and notes in both editors. Most exist already. Add colors, notes and the Waveform editor.
 - **Playlist panel:** sequence marked ranges, preview the arrangement without changing the clips, and export each segment as its own file.
@@ -132,7 +132,7 @@ Collected from the project's Discord group. Each entry says what we will build, 
 - **Catch:** a web view's video element cannot step exact frames. Frame-accurate preview needs our own decoder path, probably FFmpeg (LGPL build, dynamically linked, licence noted). Writing audio back without touching the video is a stream copy, which is the easy half. Check which containers to support.
 - **Phase:** markers, playlist and chapter export in P3 to P7 as listed. Video and ADR as their own phase, tied to Voiceover mode.
 
-### 7. Podcast tools (loudness and silence handling built; ducking, alignment and bleed not started)
+### 7. Podcast tools (loudness, silence handling, ducking, alignment, bleed and mic mix built; breath detector and filler words open)
 
 - **Auto-ducking:** one setting that lowers music tracks while chosen speech tracks are active. Fits the effects engine (P5). A simple version needs only volume envelopes and QuickPass's speech detection, so a first release can come before the full compressor-style version.
 - **One-click loudness:** built 2026-10-17 as Effects > Loudness Match, with broadcast targets by region (US -24 by default).
@@ -161,7 +161,7 @@ Still open from editing and recording: Paste to New File and Mix Paste checks, C
 
 Silence over a time selection, audio types and Select Clips of Audio Type, Add Tracks, ad slot and social clip markers, chapters embedded in MP3 and FLAC, the Playlist panel.
 
-Next in editing and recording: markers in the Waveform editor (saved as WAV cue points), input monitoring through the speakers, automatic latency measurement, ASIO and per-channel routing. Formats: Batch Convert metadata (copy tags across, set title and artist), AAC encoder-delay trim, `.aup3` import, AAC on macOS and Linux, HE-AAC (needs a bundled encoder).
+Next in editing and recording: markers in the Waveform editor (saved as WAV cue points), input monitoring through the speakers, automatic latency measurement, ASIO and per-channel routing. Formats: Batch Convert metadata (copy tags across, set title and artist), AAC encoder-delay trim, `.aup3` import (built 2026-11-24), AAC on macOS and Linux, HE-AAC (needs a bundled encoder).
 
 ## Built 2026-10-18 (second batch)
 
@@ -169,9 +169,9 @@ Markers in the Waveform editor (saved in the WAV as cue points, moved by cuts, p
 
 Next: the effects phase (P5). Still open: ASIO and per-channel routing (needs the project lead's interface to test and an SDK licence check), automatic latency measurement, M4A tags, AAC on macOS and Linux, HE-AAC.
 
-## Parked: `.aup3` import
+## Built: `.aup3` import
 
-Parked by the project lead on 2026-10-18 as a possible later feature. What it would take: an `.aup3` file is an SQLite database holding the project layout and the audio in compressed blocks. Import would read the track and clip layout and rebuild each clip's audio into WAV files beside the session, then open it like a `.sesx` import. Needs real sample projects to test against, an SQLite reader (a bundled build of the SQLite library, public domain), and our own parser written from the file's observable structure. Effects in the project would be skipped with a notice, as with `.sesx`.
+Parked on 2026-10-18, then built on 2026-11-24 for `.aup3` and `.aup4` (`src-tauri/src/aup_import.rs`). The note below is the original plan. What it would take: an `.aup3` file is an SQLite database holding the project layout and the audio in compressed blocks. Import would read the track and clip layout and rebuild each clip's audio into WAV files beside the session, then open it like a `.sesx` import. Needs real sample projects to test against, an SQLite reader (a bundled build of the SQLite library, public domain), and our own parser written from the file's observable structure. Effects in the project would be skipped with a notice, as with `.sesx`.
 
 ## Effects (P5), first batch built 2026-10-18
 
@@ -227,10 +227,10 @@ Built: adding an effect, clicking its name or its gear button opens its controls
 
 Spitballed by the project lead: off by default, never required. Local first (a local language model, local text-to-speech, local speech-to-speech), and cloud services only with the user's own key. Needs a decision entry, a privacy review and a privacy-check change before any code. See docs/design-principles.md.
 
-## From the 0.1.6 tester reports (not built yet)
+## From the 0.1.6 tester reports (October 2026; much of this is built since, search decisions.md before acting)
 
 - Master track in the multitrack view, and bus lanes in the Editor. Buses, sends, outputs, the master chain and sidechain keys are built (2026-10-24); buses live in the Mixer for now.
-- A per-track Mono button (hear and meter a track summed to mono).
+- A per-track Mono button (hear and meter a track summed to mono). **Built** (Mono buttons on tracks and buses, decisions.md 2026-10-24; Mute Left, Mute Right and Mono on the transport bar, 2026-11-27).
 - Crossfade options for overlapping clips (how the fade weighs each clip) and more fade shapes with adjustable curve in the clip's fade handles.
 - Clip Properties dialog.
 - Wheel over the track headers: today it scrolls the tracks; a tester wanted it to zoom.
@@ -239,6 +239,8 @@ Spitballed by the project lead: off by default, never required. Local first (a l
 - Pitch Shift needs a short how-to (its controls and what Semitones and Cents do).
 
 ## Next round, in order (set 2026-10-20)
+
+> Status check 2026-12-16 against decisions.md and the repo: item 1 (Devices crash) is fixed (registry driver list, lookups one after another; see decisions.md 2026-10-20 and 2026-10-21). Item 1b (macOS microphone): `src-tauri/Info.plist` and `src-tauri/Entitlements.plist` exist. Item 2 (cache and files in Documents) is built (decisions.md 2026-10-20). Channel Routing is built (2026-10-26) but untested on multi-output hardware. Items 3 to 3f below were not individually re-checked; search decisions.md before treating any of them as open.
 
 1. **Crash when opening Settings > Devices (top priority, confirmed by two testers and the project lead, with and without an audio interface).** The app closes at once, no error. One tester's interface (a Focusrite Vocaster Two) made it worse: with it unplugged the crash stopped; plugged back in it crashed again on the second visit. Reproduce on the same page: Edit > Settings > Devices.
    - **What the page does when it opens:** three device lookups at the same time (outputs, inputs, and the list of installed ASIO drivers). The ASIO lookup asks every installed ASIO driver to load itself so it can report its channels. A buggy or busy driver (interface drivers are the usual suspects) can take the whole process down with a native crash that no error handler can catch, which matches "closes instantly". Release builds include ASIO since 0.1.5. The crash also happened on 0.1.6 for the project lead. The first tester is probably not on 0.1.3 (Settings does not open there) and may be on 0.1.4, which has no ASIO, so there are two suspects: the ASIO driver list (0.1.5 and later) and the plain system device lookup that every version runs when the page opens. If both versions crash, the plain lookup (or the page itself) is the common cause.
@@ -274,8 +276,8 @@ Spitballed by the project lead: off by default, never required. Local first (a l
    - **Done:** after a recording on an ASIO driver, playback said "No audio output device found" and Settings showed no devices. ASIO drivers open for one program at a time, so a second lookup found nothing. Playback and previews now fall back to the system output when the chosen driver has none, and Settings and the track input menu keep the last known device lists (with a note) instead of going empty. Unverified on hardware; to test: pick ASIO, record, then play, then open Settings > Audio Devices.
    - **Done:** mouse wheel. Over the lanes it scrolls the tracks; over the ruler it zooms the timeline; over a track header it makes that track taller or shorter (Shift: all tracks). Ctrl + wheel zooms the timeline, Alt + wheel scales waveforms, Shift + wheel scrolls sideways. The old "wheel over the timeline zooms" setting was removed.
    - **Done:** start screen. A session with nothing in it shows "Nothing open" with New Session, Open, Import Files and Use an Empty Session, and hides the six empty tracks and the Files panel row, instead of an "Untitled Session". Remaining for backlog 3e: File > Close to close a session instead of starting a blank one.
-   - **Open: real channel names for ASIO inputs and outputs** (for example "Host Microphone L", "Loopback 1 L" from the interface driver). The system driver already shows friendly names; ASIO shows "Mono, channel 1". Needs the driver's channel info call, which the audio library does not expose, so it needs a small extension and a real interface to test. Names should appear in Settings and in each track's input menu, falling back to numbers when the driver gives none.
-   - **Open: Channel Routing and Audio Hardware settings pages** with the controls a tester sketched: a table mapping file channels to device channels for inputs and outputs, driver class, default input and output, clock, latency, sample rate and a driver control panel button. The page is greyed out today; it needs ASIO channel info (above) and hardware to test.
+   - **Open as of 2026-10-22, not re-checked: real channel names for ASIO inputs and outputs** (for example "Host Microphone L", "Loopback 1 L" from the interface driver). The system driver already shows friendly names; ASIO shows "Mono, channel 1". Needs the driver's channel info call, which the audio library does not expose, so it needs a small extension and a real interface to test. Names should appear in Settings and in each track's input menu, falling back to numbers when the driver gives none.
+   - **Channel Routing page built 2026-10-26 (see decisions.md); the Audio Hardware page was open as of 2026-10-22, not re-checked:** Channel Routing and Audio Hardware settings pages with the controls a tester sketched: a table mapping file channels to device channels for inputs and outputs, driver class, default input and output, clock, latency, sample rate and a driver control panel button. The page is greyed out today; it needs ASIO channel info (above) and hardware to test.
    - **Unclear, to confirm: "Apply to Whole File across files should also be tracks".** Likely wanting Apply to work on selected tracks or clips in the multitrack, not only on the open file in the Waveform editor. Confirm what is wanted before building.
 ## Built in 0.1.9 (cloud-checked, not yet tried on hardware)
 
@@ -333,13 +335,13 @@ Checked against the code. "Built" means it is in the repo and tested in the sand
 
 | Area | Status | What is left |
 | --- | --- | --- |
-| Scripting, schemas, assistant endpoint | Schemas built (`/schemas`, with a test that keeps them current). Scripting and endpoint not started. | Generated TypeScript definitions. QuickJS script engine. Local stdio and pipe endpoint, off by default, read-only first. No OpenAPI (no HTTP API, no network). |
+| Scripting, schemas, assistant endpoint | Schemas built (`/schemas`, with a test that keeps them current). The local assistant connection (pipe, token file, companion program, read tools) is built; see `docs/roadmap-1.0.md`. Sandboxed scripting (QuickJS) is not started. | Generated TypeScript definitions. QuickJS script engine. Local stdio and pipe endpoint, off by default, read-only first. No OpenAPI (no HTTP API, no network). |
 | Time stretch and varispeed | Built: Clip > Time Stretch, Alt+drag on a clip edge, pitch kept (WSOLA) or tape-style, about 25 percent either way, exact-length stretch in the Waveform editor (0.1.6). | Formant keeping, a higher quality engine (Rubber Band is GPL, needs a note in `ATTRIBUTION.md`, decide by listening tests on speech). |
 | Plugin hosting (VST3) | Built (proposed 2026-10-24, see decisions.md). | Separate host process per plug-in (pipes, not shared memory), Plug-in Manager with user folders, plug-in windows on Windows, settings saved in the session. Still open: windows on Linux and macOS, macOS bundles, live input monitoring through plug-ins, plug-in sidechain inputs. VST2 stays out. |
 | ASIO and channel routing | ASIO built (Cargo feature, on in release builds, falls back to the normal driver). Per-channel input picking built. | Hardware testing. Buffer size, sample rate and latency controls. Output routing and a routing matrix. Loopback channels. |
 | MIDI and instruments | MIDI tracks, MIDI clips, a piano roll, session tempo and VST3 instruments built (proposed 2026-10-24, see decisions.md). | Free (non-snapping) stretch of MIDI clips when clip stretching reaches them (tester request: MIDI clips should get a free stretch, not only one that snaps), hearing notes while drawing them, recording from a MIDI keyboard, `.mid` import and export, tempo changes along the timeline, moving MIDI clips between tracks with Alt+Up and Alt+Down, copy and paste of MIDI clips, quantize, controllers and sustain pedal, and the controller mapping in the MIDI plan below. |
 | Markers, Playlist, chapters | Built: point, range, chapter, cue, ad slot and social clip markers with colors and notes, Playlist panel, chapter export (files and embedded), Waveform editor cue points. | Clip markers that move with their clip (check), marker keyboard navigation (needs shortcut approval). |
-| Video and ADR | Not started. | See the video plan below. |
+| Video and ADR | Video panel, reference track, frame decoder (H.264 in MP4, MKV, MOV), count-in and xmeml and FCPXML interchange built. ADR cues, pre-roll cue and loop regions are after 1.0. | See the video plan below and `docs/roadmap-1.0.md`. |
 | Podcast tools | One-click loudness built (Loudness Match, targets by region and custom). Silence and breath handling built non-destructively (QuickPass Turn Down, Breath Gate). Phase Align and Phase Rotate built. | Auto-ducking. Multi-mic alignment and bleed reduction. A smarter breath detector. |
 
 ### Plan and catches for the unbuilt parts
@@ -452,7 +454,7 @@ Every effect family with the controls testers expect, then multitrack, clips, au
 - Automation modes: Read, Write, Latch, Touch (record fader moves while playing, with keyframe thinning settings to avoid too many points), plus Off. Volume and pan built in 0.10.0; effect settings and master pending.
 - Spline (curved) segments, per keyframe or for a whole envelope, and numeric keyframe entry. Not built.
 
-### Video and surround (not started, one later phase)
+### Video and surround (video built, see the roadmap; surround not planned)
 - Insert video, spot-frame preview while adjusting a clip, video preferences (see the video plan above). Surround output and 5.1 panning are not planned.
 
 ### Export
