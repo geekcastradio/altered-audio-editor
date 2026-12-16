@@ -411,12 +411,13 @@
   }
 
   let quantizeStrength = $state(1);
+  let quantizeSwing = $state(0);
 
   /** Pulls the picked notes (all of them when none is picked) toward the grid, as one step. */
   function quantizePicked() {
     if (step <= 0 || !clip.notes.length) return;
     const which = picked.size ? picked : new Set(clip.notes.keys());
-    const next = quantizeNotes(clip.notes, which, step, quantizeStrength);
+    const next = quantizeNotes(clip.notes, which, step, quantizeStrength, quantizeSwing);
     setNotes(next, picked.size ? [...picked].map((i) => next[i]!) : []);
   }
 
@@ -562,6 +563,15 @@
           <option value={0.75}>75%</option>
           <option value={0.5}>50%</option>
           <option value={0.25}>25%</option>
+        </select>
+      </label>
+      <label title="Pushes every second grid line later, for a shuffle feel">
+        Swing
+        <select bind:value={quantizeSwing}>
+          <option value={0}>None</option>
+          <option value={0.1}>Light</option>
+          <option value={0.25}>Medium</option>
+          <option value={0.5}>Heavy</option>
         </select>
       </label>
       <button

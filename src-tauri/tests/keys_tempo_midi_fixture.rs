@@ -392,6 +392,7 @@ fn midi_quantize() {
                 &set,
                 f(&c["grid"]),
                 f(&c["strength"]),
+                f(&c["swing"]),
             )),
             &c["quantized"],
             "quantized",

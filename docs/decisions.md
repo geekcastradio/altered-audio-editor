@@ -3645,3 +3645,6 @@ The project lead supplied a Premiere Pro AAF with external audio. The crate's st
 ## 2026-12-16: CAF export
 
 CAF joins AIFF as a written format: whole-number PCM, 16 or 24 bit, little-endian samples, eight-byte sizes (`src-tauri/src/export/caf.rs`, no new dependency). Same lists and limits as AIFF (no tags or chapters), tested by writing and decoding at both depths. AU is left out: our decoder cannot read AU, so every export check that decodes the result would fail.
+## 2026-12-16: swing for quantize
+
+Quantize in the piano roll (Edit Notes) gets a Swing choice: None, Light (10%), Medium (25%) and Heavy (50% of a grid step). Every second grid line is pushed later by that amount, and strength still decides how far each note moves. The TypeScript and Rust versions (`quantizeNotes`, `quantize_notes`) are tested against the same fixture cases. No shortcut or menu entry (dialog only). The idea came from reading a list of what a free music program offers (ideas only, no code).

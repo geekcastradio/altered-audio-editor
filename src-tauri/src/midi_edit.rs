@@ -375,25 +375,33 @@ pub fn move_notes(notes: &[Note], idx: &BTreeSet<usize>, beats: f64, semitones: 
 }
 
 /// Pulls the starts of the notes at `indexes` toward the grid. `strength` is 0 to 1: 1 puts each
-/// note on the nearest grid line, less moves it that fraction of the way. Lengths are kept, and
-/// a note never starts before the clip. A grid of 0 or less changes nothing.
+/// note on the nearest grid line, less moves it that fraction of the way. `swing` is 0 to 0.5 of
+/// a grid step: every second grid line (the off-beats) is pushed later by that much, so 0 is
+/// straight and 0.25 is a light shuffle. Lengths are kept, and a note never starts before the
+/// clip. A grid of 0 or less changes nothing.
 pub fn quantize_notes(
     notes: &[Note],
     idx: &BTreeSet<usize>,
     grid: f64,
     strength: f64,
+    swing: f64,
 ) -> Vec<Note> {
     if grid <= 0.0 {
         return notes.to_vec();
     }
     let k = strength.clamp(0.0, 1.0);
+    let w = swing.clamp(0.0, 0.5);
+    let target = |v: f64| {
+        let line = js_round(v / grid);
+        (line + if (line % 2.0).abs() == 1.0 { w } else { 0.0 }) * grid
+    };
     notes
         .iter()
         .enumerate()
         .map(|(i, n)| {
             if idx.contains(&i) {
                 Note {
-                    start: (n.start + (snap(n.start, grid) - n.start) * k).max(0.0),
+                    start: (n.start + (target(n.start) - n.start) * k).max(0.0),
                     ..n.clone()
                 }
             } else {
