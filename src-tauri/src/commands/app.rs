@@ -208,7 +208,7 @@ pub fn open_splash(app: &tauri::AppHandle) {
     let _ = SPLASH_OPENED.set(std::time::Instant::now());
     let built = WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("splash.html".into()))
         .title("Altered Audio Editor")
-        .inner_size(480.0, 260.0)
+        .inner_size(720.0, 380.0)
         .decorations(false)
         .resizable(false)
         .center()

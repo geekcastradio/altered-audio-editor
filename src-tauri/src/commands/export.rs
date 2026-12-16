@@ -51,6 +51,7 @@ pub async fn export_pick_path(
     let label = |k: FormatKind| match k {
         FormatKind::Wav => "WAV audio",
         FormatKind::Flac => "FLAC audio",
+        FormatKind::Aiff => "AIFF audio",
         FormatKind::Mp3 => "MP3 audio",
         FormatKind::M4a => "AAC audio (M4A)",
         FormatKind::Aac => "Raw AAC audio",
