@@ -307,8 +307,15 @@
     const room = window.innerHeight - margin * 2;
     node.style.maxHeight = `${room}px`;
     const rect = node.getBoundingClientRect();
-    const over = rect.top + rect.height - (window.innerHeight - margin);
-    if (over > 0) node.style.top = `${-5 - over}px`;
+    const bottom = window.innerHeight - margin;
+    if (rect.top + rect.height <= bottom) return;
+    // Too low: fold upward from the row that opened it, so the menu's bottom lines up with that row
+    // instead of being pushed against the edge of the screen. Then keep it inside the window.
+    const row = node.parentElement?.getBoundingClientRect();
+    let shift = row ? rect.top + rect.height - (row.bottom + 5) : rect.top + rect.height - bottom;
+    shift = Math.max(shift, rect.top + rect.height - bottom);
+    shift = Math.min(shift, rect.top - margin);
+    node.style.top = `${-5 - shift}px`;
   }
 
   /** Brings the row the arrow keys are on into view in a scrolling submenu. */

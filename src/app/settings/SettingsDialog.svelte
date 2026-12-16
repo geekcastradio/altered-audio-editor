@@ -910,8 +910,8 @@
   .dialog {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
-    width: min(780px, 96vw);
-    height: min(560px, 92vh);
+    width: min(860px, 96vw);
+    height: min(680px, 94vh);
     border: 1px solid var(--border-strong);
     background: var(--surface-2);
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
@@ -1142,5 +1142,55 @@
     margin-top: 6px;
     color: var(--text);
     font-weight: 600;
+  }
+
+  /* One tidy rhythm across every page: checkboxes and radios hang to the left of their text,
+     the short "why" line sits under its label, notes are small and easy to skim. */
+  .page {
+    gap: 12px;
+    padding: 12px 20px 18px;
+  }
+  h2 {
+    margin: 0 0 4px;
+    padding-bottom: 6px;
+    font-size: 14px;
+  }
+  fieldset {
+    gap: 8px;
+    padding: 8px 12px 12px;
+    background: var(--surface-1);
+  }
+  legend {
+    font-weight: 600;
+  }
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]) {
+    display: block;
+    padding-left: 24px;
+    line-height: 1.4;
+  }
+  label > input[type="checkbox"],
+  label > input[type="radio"] {
+    float: left;
+    margin: 2px 0 0 -24px;
+  }
+  label .why {
+    display: block;
+    margin-top: 2px;
+    font-style: normal;
+    font-size: 11px;
+  }
+  .note {
+    max-width: 64ch;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--text-faint);
+  }
+  label.row,
+  .row {
+    flex-wrap: wrap;
+  }
+  input[type="number"] {
+    width: 64px;
   }
 </style>
