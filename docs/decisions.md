@@ -3549,3 +3549,7 @@ Both come from issue #493 (Dean). (1) Settings > General: "Show Settings as its 
 ## 2026-12-16: the assistant switches now reach the bridge
 
 Turning on "Let an assistant read this session" did nothing: the code that opens the pipe watched `settings.current` inside a Svelte effect, and the settings store is not reactive state, so it ran once at start (switches still off) and never again. No pipe and no `assistant-bridge.json` were made, so the companion program had nothing to connect to. Found on Steve's PC by listing the settings folder. The bridge now listens to the settings store and applies a change only when a switch really changes, so saved switches also apply at start.
+
+## 2026-12-16: Ripple Delete on all tracks closes up the markers
+
+Insert Time already moved markers with the audio, and the Waveform editor's Delete did too, but Ripple Delete of a time selection on all tracks in the Multitrack view left them where they were, so markers drifted off their audio. It now uses the same marker rule as the Waveform editor (later markers move left, markers inside land at the cut, ranges shrink). One undo step. Ripple on a single track or on selected clips still leaves markers alone, since the other tracks keep their audio in place.

@@ -250,7 +250,7 @@ describe("Waveform editor edits", () => {
   });
 });
 
-import { markersAfterCrop, markersAfterCut, markersAfterInsert } from "./wave-edit";
+import { markersAfterCrop, markersAfterCut, markersAfterInsert, rippleDeleteAllTracks } from "./wave-edit";
 import { newMarker } from "../markers/markers";
 
 describe("markers follow Waveform edits", () => {
@@ -280,6 +280,17 @@ describe("markers follow Waveform edits", () => {
     expect(ops[1]!.changes).toEqual([
       { id: "inside", position: 500, duration: 0 },
       { id: "range", position: 0, duration: 1_500 },
+    ]);
+  });
+  it("a Multitrack ripple delete on every track closes up the markers too", () => {
+    const doc = withMarks(file());
+    const op = rippleDeleteAllTracks(doc, 1_000, 2_000, id);
+    const ops = op && op.op === "batch" ? op.ops : [];
+    const mk = ops.find((o) => o.op === "set_markers") as unknown as { changes: { id: string; position: number }[] };
+    expect(mk.changes.map((c) => [c.id, c.position])).toEqual([
+      ["inside", 1_000],
+      ["after", 4_000],
+      ["range", 500],
     ]);
   });
 });

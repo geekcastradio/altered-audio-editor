@@ -385,7 +385,7 @@
   import { waveRows, type WaveRow } from "../panels/files/wave-rows";
   import { rasterize, shapesBounds } from "../panels/editor/spectrum";
   import { inputLevels, liveTakes, LiveWave, meterInputAll, recordControl, recording } from "../stores/record";
-  import { stretchRange, amplifyRange, sideGainRange, clampRange, copyRange, crossfadeSeams, cropTo, deleteRange, fadeRange, insertFile, mixPasteAt, pasteAt, replaceRange, silenceRange, type WaveBoard } from "../panels/editor/wave-edit";
+  import { stretchRange, amplifyRange, sideGainRange, clampRange, copyRange, crossfadeSeams, cropTo, deleteRange, rippleDeleteAllTracks, fadeRange, insertFile, mixPasteAt, pasteAt, replaceRange, silenceRange, type WaveBoard } from "../panels/editor/wave-edit";
 
   let info = $state<AppInfo | null>(null);
   let coreError = $state<string | null>(null);
@@ -7307,7 +7307,7 @@
           if (!r || !doc) return;
           return guarded(
             "Ripple Delete",
-            () => rippleDeleteRange(doc, doc.tracks.map((t) => t.id), r.start, r.end, uuid),
+            () => rippleDeleteAllTracks(doc, r.start, r.end, uuid),
             "Nothing to delete in that range.",
           ).then(() => {
             const cur = session.current;
