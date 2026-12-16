@@ -11,3 +11,6 @@ Check once, in this order:
 8. On a Mac, if one is at hand: open the dmg, drag the app out, right click and Open, then open a WAV and play it. Note the Mac model and system version, and send what happened.
 
 - MIDI clip stretch: in a session with a MIDI clip, hold Alt and drag its right edge. The clip and its notes should stretch smoothly with no snapping. A plain drag should still snap to a beat. Undo should bring it back in one step. Notes are not redrawn at the new scale while you drag, only after you let go, so say if that looks wrong.
+
+- AIFF: Export a short session as AIFF at 16 and at 24 bit. Open the files in another player or editor. Try a file name ending in .aif too. They should play with no hiss or clicks.
+- Start window: launch the app and read the logo. The title should be easy to read, with no box around the picture.
