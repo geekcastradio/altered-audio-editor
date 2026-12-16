@@ -61,7 +61,9 @@
         ? `${s.format.kind === "aac" ? "Raw AAC" : "AAC"} ${s.format.aacBitrate} kbps`
         : s.format.kind === "flac"
           ? "FLAC, lossless"
-          : "WAV, uncompressed",
+          : s.format.kind === "aiff"
+            ? "AIFF, uncompressed"
+            : "WAV, uncompressed",
   );
 
   function insertToken(token: string) {
