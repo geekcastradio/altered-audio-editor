@@ -652,9 +652,36 @@ fn take_ready(
     max_width: u32,
     frame_len: f64,
 ) -> Option<Frame> {
-    let i = line
-        .iter()
-        .position(|r| r.asked == max_width && (seconds - r.pic.time).abs() <= frame_len / 2.0)?;
+    // The nearest picture within half a frame, and when two are equally near (a request that
+    // lands exactly between them, which playback drifts onto) the earlier one, the same
+    // picture a seek to that time gives. A plain "within half a frame" test missed such a
+    // request both ways on a rounding error and sent the decoder on a slow seek about once a
+    // second. A picture the decoder never delivered (a gap in the line) is covered by the one
+    // before it.
+    let half = frame_len / 2.0 + 1e-6;
+    let mut best: Option<(usize, f64)> = None;
+    for (k, r) in line.iter().enumerate() {
+        if r.asked != max_width {
+            continue;
+        }
+        let d = (seconds - r.pic.time).abs();
+        if best.is_none_or(|(_, bd)| d < bd - 1e-6) {
+            best = Some((k, d));
+        }
+    }
+    let i = match best {
+        Some((k, d)) if d <= half => k,
+        _ => {
+            let k = line
+                .iter()
+                .rposition(|r| r.asked == max_width && r.pic.time <= seconds)?;
+            let has_later = line.iter().skip(k + 1).any(|r| r.asked == max_width);
+            if !has_later {
+                return None;
+            }
+            k
+        }
+    };
     line.drain(..i);
     line.pop_front().map(|r| r.pic)
 }
@@ -759,7 +786,7 @@ impl VideoReader {
                             }
                             last_width = max_width;
                             let again = shown.as_ref().and_then(|(w, f)| {
-                                (*w == max_width && (seconds - f.time).abs() <= frame_len / 2.0)
+                                (*w == max_width && (seconds - f.time).abs() <= frame_len / 2.0 + 1e-6)
                                     .then(|| f.clone())
                             });
                             if let Some(f) = again {
@@ -987,6 +1014,68 @@ mod tests {
             bgra,
             time: 1.5,
         }
+    }
+
+    fn ready(time: f64, asked: u32) -> Ready {
+        Ready {
+            asked,
+            pic: Frame {
+                width: 1,
+                height: 1,
+                time,
+                rgba: vec![0; 4],
+            },
+        }
+    }
+
+    fn line_of(times: &[f64]) -> VecDeque<Ready> {
+        times.iter().map(|t| ready(*t, 640)).collect()
+    }
+
+    #[test]
+    fn a_request_between_two_pictures_is_taken_from_the_line() {
+        // Frames 40 ms apart; the request sits exactly between 0.662 and 0.702.
+        let mut line = line_of(&[0.622, 0.662, 0.702, 0.742]);
+        let got = take_ready(&mut line, 0.682, 640, 0.04).expect("a hit, not a seek");
+        // The earlier of the two, as a seek to that time would give.
+        assert!((got.time - 0.662).abs() < 1e-9);
+        // The pictures before it are dropped, the ones after stay.
+        assert_eq!(line.len(), 2);
+    }
+
+    #[test]
+    fn a_request_near_a_picture_takes_that_picture() {
+        let mut line = line_of(&[0.622, 0.662, 0.702]);
+        let got = take_ready(&mut line, 0.665, 640, 0.04).unwrap();
+        assert!((got.time - 0.662).abs() < 1e-9);
+        assert_eq!(line.len(), 1);
+    }
+
+    #[test]
+    fn a_gap_in_the_line_is_covered_by_the_picture_before_it() {
+        // 1.422 never came from the decoder.
+        let mut line = line_of(&[1.342, 1.382, 1.462, 1.502]);
+        let got = take_ready(&mut line, 1.42, 640, 0.04).unwrap();
+        assert!((got.time - 1.382).abs() < 1e-9);
+        assert_eq!(line.len(), 2);
+        // Closer to the later picture, it takes that one.
+        let mut line = line_of(&[1.342, 1.382, 1.462, 1.502]);
+        let got = take_ready(&mut line, 1.45, 640, 0.04).unwrap();
+        assert!((got.time - 1.462).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_request_the_line_cannot_cover_is_a_miss() {
+        // Behind the line (a jump back).
+        let mut line = line_of(&[2.0, 2.04, 2.08]);
+        assert!(take_ready(&mut line, 1.5, 640, 0.04).is_none());
+        assert_eq!(line.len(), 3);
+        // Past the end of the line (a jump forward).
+        assert!(take_ready(&mut line, 3.0, 640, 0.04).is_none());
+        // A different width asks for a new scale.
+        assert!(take_ready(&mut line, 2.04, 320, 0.04).is_none());
+        // Just past the last picture, within half a frame, is still a hit.
+        assert!(take_ready(&mut line, 2.09, 640, 0.04).is_some());
     }
 
     #[test]

@@ -207,6 +207,35 @@ pub fn transfer_clips(
     (rest, sorted(&all))
 }
 
+/// Stretches a clip to `length` beats and scales its notes with it: every note's start and
+/// length grow or shrink by the same factor, so the clip plays slower or faster. Nothing snaps.
+/// A note keeps at least MIN_NOTE. The clip is at least `min` beats long.
+pub fn stretch_clip(clips: &[Clip], id: &str, length: f64, min: f64) -> Vec<Clip> {
+    clips
+        .iter()
+        .map(|c| {
+            if c.id != id || c.length <= 0.0 {
+                return c.clone();
+            }
+            let to = length.max(min);
+            let k = to / c.length;
+            Clip {
+                length: to,
+                notes: c
+                    .notes
+                    .iter()
+                    .map(|n| Note {
+                        start: n.start * k,
+                        length: (n.length * k).max(MIN_NOTE),
+                        ..n.clone()
+                    })
+                    .collect(),
+                ..c.clone()
+            }
+        })
+        .collect()
+}
+
 /// Sets a clip's length (at least `min` beats). Notes past the end stay, unheard.
 pub fn resize_clip(clips: &[Clip], id: &str, length: f64, min: f64) -> Vec<Clip> {
     clips
@@ -336,6 +365,43 @@ pub fn move_notes(notes: &[Note], idx: &BTreeSet<usize>, beats: f64, semitones: 
                 Note {
                     start: n.start + db,
                     pitch: n.pitch + ds,
+                    ..n.clone()
+                }
+            } else {
+                n.clone()
+            }
+        })
+        .collect()
+}
+
+/// Pulls the starts of the notes at `indexes` toward the grid. `strength` is 0 to 1: 1 puts each
+/// note on the nearest grid line, less moves it that fraction of the way. `swing` is 0 to 0.5 of
+/// a grid step: every second grid line (the off-beats) is pushed later by that much, so 0 is
+/// straight and 0.25 is a light shuffle. Lengths are kept, and a note never starts before the
+/// clip. A grid of 0 or less changes nothing.
+pub fn quantize_notes(
+    notes: &[Note],
+    idx: &BTreeSet<usize>,
+    grid: f64,
+    strength: f64,
+    swing: f64,
+) -> Vec<Note> {
+    if grid <= 0.0 {
+        return notes.to_vec();
+    }
+    let k = strength.clamp(0.0, 1.0);
+    let w = swing.clamp(0.0, 0.5);
+    let target = |v: f64| {
+        let line = js_round(v / grid);
+        (line + if (line % 2.0).abs() == 1.0 { w } else { 0.0 }) * grid
+    };
+    notes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            if idx.contains(&i) {
+                Note {
+                    start: (n.start + (target(n.start) - n.start) * k).max(0.0),
                     ..n.clone()
                 }
             } else {

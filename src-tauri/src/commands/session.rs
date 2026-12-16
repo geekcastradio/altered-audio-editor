@@ -672,7 +672,15 @@ pub async fn session_pick_import(app: AppHandle) -> Result<Option<PathBuf>, Stri
             .add_filter(
                 "All session and project files",
                 &[
-                    "sesx", "ses", "rpp", "aup3", "aup4", "otio", "xml", "fcpxml",
+                    "sesx",
+                    "ses",
+                    "rpp",
+                    "aup3",
+                    "aup4",
+                    "otio",
+                    "xml",
+                    "fcpxml",
+                    "dawproject",
                 ],
             )
             .add_filter("Multitrack session (.sesx)", &["sesx"])
@@ -681,7 +689,8 @@ pub async fn session_pick_import(app: AppHandle) -> Result<Option<PathBuf>, Stri
             .add_filter("Project (.aup3, .aup4)", &["aup3", "aup4"])
             .add_filter("OpenTimelineIO (.otio)", &["otio"])
             .add_filter("Final Cut Pro 7 / Premiere XML (.xml)", &["xml"])
-            .add_filter("Final Cut Pro (.fcpxml)", &["fcpxml"]);
+            .add_filter("Final Cut Pro (.fcpxml)", &["fcpxml"])
+            .add_filter("DAWproject (.dawproject)", &["dawproject"]);
         if let Some(w) = parent.as_ref() {
             d = d.set_parent(w);
         }
@@ -698,7 +707,16 @@ pub async fn session_pick_import(app: AppHandle) -> Result<Option<PathBuf>, Stri
 pub async fn file_pick_open(app: AppHandle) -> Result<Vec<PathBuf>, String> {
     let parent = app.get_webview_window("main");
     spawn_blocking(move || {
-        let mut all: Vec<&str> = vec![EXTENSION, "sesx", "ses", "rpp", "aup3", "aup4", "otio"];
+        let mut all: Vec<&str> = vec![
+            EXTENSION,
+            "sesx",
+            "ses",
+            "rpp",
+            "aup3",
+            "aup4",
+            "otio",
+            "dawproject",
+        ];
         all.extend_from_slice(crate::codecs::SUPPORTED_EXTENSIONS);
         // Video files open as a reference picture (and their sound, when there is some).
         let video = ["mp4", "m4v", "mov", "wmv", "avi", "mkv"];
@@ -718,6 +736,7 @@ pub async fn file_pick_open(app: AppHandle) -> Result<Vec<PathBuf>, String> {
             .add_filter("Project (.rpp)", &["rpp"])
             .add_filter("Project (.aup3, .aup4)", &["aup3", "aup4"])
             .add_filter("OpenTimelineIO (.otio)", &["otio"])
+            .add_filter("DAWproject (.dawproject)", &["dawproject"])
             .add_filter("Audio files", crate::codecs::SUPPORTED_EXTENSIONS)
             .add_filter("Video files", &video);
         if let Some(w) = parent.as_ref() {
@@ -915,7 +934,9 @@ pub async fn session_import_otio(
         let ext = path
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase());
-        if ext.as_deref() == Some("fcpxml") {
+        if ext.as_deref() == Some("dawproject") {
+            crate::dawproject_import::import(&path)
+        } else if ext.as_deref() == Some("fcpxml") {
             crate::fcpxml_import::import(&path)
         } else if ext.as_deref() == Some("xml") {
             crate::xmeml_import::import(&path)

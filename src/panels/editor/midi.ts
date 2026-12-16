@@ -120,6 +120,20 @@ export function resizeClip(clips: MidiClipDoc[], id: string, length: number, min
   return clips.map((c) => (c.id === id ? { ...c, length: Math.max(min, length) } : c));
 }
 
+/**
+ * Stretches a clip to `length` beats and scales its notes with it: every note's start and
+ * length grow or shrink by the same factor, so the clip plays slower or faster. Nothing snaps.
+ * A note keeps at least MIN_NOTE. The clip is at least `min` beats long.
+ */
+export function stretchClip(clips: MidiClipDoc[], id: string, length: number, min = 0.25): MidiClipDoc[] {
+  return clips.map((c) => {
+    if (c.id !== id || c.length <= 0) return c;
+    const to = Math.max(min, length);
+    const k = to / c.length;
+    return { ...c, length: to, notes: c.notes.map((n) => ({ ...n, start: n.start * k, length: Math.max(MIN_NOTE, n.length * k) })) };
+  });
+}
+
 export function removeClips(clips: MidiClipDoc[], ids: ReadonlySet<string>): MidiClipDoc[] {
   return clips.filter((c) => !ids.has(c.id));
 }
@@ -162,6 +176,28 @@ export function moveNotes(notes: NoteDoc[], indexes: ReadonlySet<number>, beats:
   const db = Math.max(-earliest, beats);
   const ds = Math.min(127 - high, Math.max(-low, Math.round(semitones)));
   return notes.map((n, i) => (indexes.has(i) ? { ...n, start: n.start + db, pitch: n.pitch + ds } : n));
+}
+
+/**
+ * Pulls the starts of the notes at `indexes` toward the grid. `strength` is 0 to 1: 1 puts
+ * each note on the nearest grid line, less moves it that fraction of the way. `swing` is 0 to
+ * 0.5 of a grid step: every second grid line (the off-beats) is pushed later by that much, so
+ * 0 is straight and 0.25 is a light shuffle. Lengths are kept, and a note never starts before
+ * the clip. A grid of 0 or less changes nothing.
+ */
+export function quantizeNotes(notes: NoteDoc[], indexes: ReadonlySet<number>, grid: number, strength = 1, swing = 0): NoteDoc[] {
+  if (grid <= 0) return notes;
+  const k = Math.min(1, Math.max(0, strength));
+  const w = Math.min(0.5, Math.max(0, swing));
+  const target = (v: number): number => {
+    const line = Math.round(v / grid);
+    return (line + (Math.abs(line % 2) === 1 ? w : 0)) * grid;
+  };
+  return notes.map((n, i) => {
+    if (!indexes.has(i)) return n;
+    const start = Math.max(0, n.start + (target(n.start) - n.start) * k);
+    return start === n.start ? n : { ...n, start };
+  });
 }
 
 /** Changes the length of the notes at `indexes` by `beats` (each at least MIN_NOTE). */

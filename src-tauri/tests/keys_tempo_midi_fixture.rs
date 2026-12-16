@@ -381,6 +381,44 @@ fn midi_clips() {
 }
 
 #[test]
+fn midi_quantize() {
+    let fx = fixture();
+    for c in fx["quantizeCases"].as_array().unwrap() {
+        let ns = notes(&c["notes"]);
+        let set = idx(&c["idx"]);
+        same(
+            &val(&m::quantize_notes(
+                &ns,
+                &set,
+                f(&c["grid"]),
+                f(&c["strength"]),
+                f(&c["swing"]),
+            )),
+            &c["quantized"],
+            "quantized",
+        );
+    }
+}
+
+#[test]
+fn midi_clip_stretch() {
+    let fx = fixture();
+    for c in fx["stretchCases"].as_array().unwrap() {
+        let cl = clips(&c["clips"]);
+        same(
+            &val(&m::stretch_clip(
+                &cl,
+                c["id"].as_str().unwrap(),
+                f(&c["length"]),
+                0.25,
+            )),
+            &c["stretched"],
+            "stretched",
+        );
+    }
+}
+
+#[test]
 fn midi_notes() {
     let fx = fixture();
     for c in fx["noteCases"].as_array().unwrap() {
