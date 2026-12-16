@@ -3628,3 +3628,6 @@ In a MIDI lane, Alt+drag on a clip's right edge stretches the clip and its notes
 ## 2026-12-16: assistant tool to change a track's mix
 
 `update_track` joins the change tools. It sets a track's name, mute, solo, level (-60 to 12 dB, the fader range) and pan (-1 to 1) in one undoable step labelled `Assistant: Edit Track`. It needs the Let an assistant make changes switch, waits while recording, and checks the id and every value first. It cannot delete or add tracks. Not tried with a real assistant yet.
+## 2026-12-16: second backlog check
+
+Checked more backlog lines against decisions.md and the code, because the project lead keeps losing time to lines that say Not built about built things. Corrected: chapters inside MP3 and FLAC exports, the blank start window, Snap to Zero Crossings, Channel Mixer, Multiband Compressor and Expander, Delete Empty Tracks, track hiding, and the Quick Actions bar and Favorites menu. Each line says what was checked and what was not. About forty other open claims in the backlog and the 157 project notes are still unchecked, and the backlog keeps its banner saying it is a wish list, not status.
