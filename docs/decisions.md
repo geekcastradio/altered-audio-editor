@@ -3599,3 +3599,7 @@ The first Mac-only run for 0.75.8 built both Mac files on the macos-26 image (th
 ## 2026-12-16: AAF import plan written, no code
 
 Read `craft-aaf` in craft-libs (MIT or Apache-2.0). It already reads and writes AAF and OMF 2.0 and has a strict turnover reader for external audio, so AAF import is a thin mapping and AAF export is cheaper than the older note said. Plan, build order and risks are in `docs/plan-aaf-import.md`. First step is the dependency behind a Cargo feature that is off by default, measured for compile time and size. A real AAF file from the project lead is needed before it is on by default, because the crate was tested only against Premiere layouts.
+
+## 2026-12-16: first real AAF file
+
+The project lead supplied a Premiere Pro AAF with external audio. The crate's strict reader refuses it because the descriptor length is in video frames, not samples (details in `docs/plan-aaf-import.md`). The fixture is kept in `src-tauri/tests/fixtures`. AAF import stays off until a reader accepts this file. Nothing in 0.75.9 depends on it.

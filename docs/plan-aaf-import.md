@@ -36,3 +36,13 @@ Written 2026-12-16 after reading the `craft-aaf` crate in `storytold/craft-libs`
 ## What the interface says
 
 The notice names what was skipped (video, effects other than gain and fades, speed changes) and which files are missing, as the other importers do. The name in the UI is the plain file type (AAF), never another product's feature name.
+
+## First real file (2026-12-16)
+
+The project lead exported an AAF from Premiere Pro: three staggered clips of one phone video (VP9 video, which Premiere cannot use, so only its audio came across), with the audio written beside it as an AIFF (2 channels, 48 kHz, 16 bit, 38.5 seconds). The AAF is kept as `src-tauri/tests/fixtures/premiere-external-audio.aaf` (the 7 MB AIFF is not kept).
+
+What the strict turnover reader of the crate does with it: it refuses the file with "SourceClip exceeds file length". The file descriptor says the audio is 616 long at 44100 Hz, which the reader takes as 616 samples. 616 is 20.55 seconds at 29.97 pictures per second, so Premiere wrote the length in video frames, not samples. The cut itself is 20.55 seconds, which fits that reading. The real AIFF holds 1,848,247 samples at 48000 Hz.
+
+So the layout is the one the crate says it was tested on, and the crate still fails on it. The answer is not to loosen our own checks. Either the crate reads an audio file's length from the file itself when the descriptor length does not agree with its own sample rate, or we probe the AIFF and pass the true length in. Next steps, in order: (1) take this to the crate's owner as a failing real-file example; (2) when it reads, build `aaf_import.rs` on top; (3) keep a test that opens this fixture and checks track and cut counts.
+
+The file also shows Premiere uses a 44100 Hz rate in the descriptor while the exported media is 48000 Hz, so the importer must trust the media file, not the descriptor, for rate and length.
