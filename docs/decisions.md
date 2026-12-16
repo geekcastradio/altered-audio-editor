@@ -3595,3 +3595,7 @@ Checked the October 2026 sections of `docs/backlog.md` against decisions.md and 
 ## 2026-12-16: The Mac-only run works on a draft, not on a published release
 
 The first Mac-only run for 0.75.8 built both Mac files on the macos-26 image (the runner arrived within 10 minutes) and merged the Mac entries into the manifest and checksum list, then the upload failed with "Cannot upload assets to an immutable release". GitHub does not allow adding files to a release once it is published. Nothing on the published 0.75.8 changed. So the Mac-only option is for a release that is still a draft: start it before publishing. For a release that is already out, the Mac files go in the next version. The Mac build itself, on macos-26 with the project's current scripts, is confirmed to work.
+
+## 2026-12-16: AAF import plan written, no code
+
+Read `craft-aaf` in craft-libs (MIT or Apache-2.0). It already reads and writes AAF and OMF 2.0 and has a strict turnover reader for external audio, so AAF import is a thin mapping and AAF export is cheaper than the older note said. Plan, build order and risks are in `docs/plan-aaf-import.md`. First step is the dependency behind a Cargo feature that is off by default, measured for compile time and size. A real AAF file from the project lead is needed before it is on by default, because the crate was tested only against Premiere layouts.
