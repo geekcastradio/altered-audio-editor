@@ -29,6 +29,7 @@ Written 2026-12-16 after reading the `craft-aaf` crate in `storytold/craft-libs`
 
 ## What would stop this
 
+- craft-libs wants every crate in one dependency graph on the same commit (their `versioning.md`). Taking `craft-aaf` may therefore move the pin of `craft-audio` and `craft-video` as well, which is its own PR with a check of the video path (Dean's files) before it goes in. Step 1 finds out whether the current pin already has `craft-aaf` in a compatible shape.
 - A compile or size problem from the extra codecs `craft-audio` pulls in with `decode-native`. Step 1 measures it before anything else is written. If it is too heavy, a thinner feature set or reading only the turnover path is the fallback.
 - A real file that the crate reads wrongly. The crate was tested against Premiere layouts only, so other exporters are the real risk.
 
