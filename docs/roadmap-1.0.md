@@ -100,7 +100,7 @@ In progress. Plan in `docs/plan-network-library.md`. A shared folder on a drive 
 
 ### The assistant connection (MCP)
 
-Built, not tried with a real assistant: the local pipe, token file and two off-by-default switches, the companion program (`altered-audio-mcp`, MCP over stdio), nine read tools, the Settings page with paste-in setup lines, and release packaging (built and bundled in the 0.75.7 Windows installer and portable zip; still not tried with a real assistant). Open: change tools, one group at a time, each one labelled undo step.
+Built, not tried with a real assistant: the local pipe, token file and two off-by-default switches, the companion program (`altered-audio-mcp`, MCP over stdio), nine read tools, the Settings page with paste-in setup lines, and release packaging (built and bundled in the 0.75.7 Windows installer and portable zip; still not tried with a real assistant). Marker change tools built 2026-12-16 (add, update, remove; one labelled undo step each; not tried with a real assistant). Open: further change tool groups, one at a time, each one labelled undo step.
 
 ### Language
 
