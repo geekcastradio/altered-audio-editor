@@ -303,9 +303,12 @@ jobs:
         run: cargo audit
 
   # The macOS video decoder is written but has not been built on a Mac yet, so
-  # this job only reports. It does not hold up a pull request.
+  # this job only reports. It runs on pushes to main, not on pull requests:
+  # GitHub often has no Mac machine free, and a cancelled job turns a whole
+  # pull request run red even when this job cannot block anything.
   macos-video:
     name: macOS video (informational)
+    if: github.event_name == 'push'
     runs-on: macos-26
     timeout-minutes: 30
     continue-on-error: true

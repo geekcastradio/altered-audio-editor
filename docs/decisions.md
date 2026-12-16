@@ -3598,3 +3598,7 @@ Checked the October 2026 sections of `docs/backlog.md` against decisions.md and 
 ## 2026-12-16: The Mac-only run works on a draft, not on a published release
 
 The first Mac-only run for 0.75.8 built both Mac files on the macos-26 image (the runner arrived within 10 minutes) and merged the Mac entries into the manifest and checksum list, then the upload failed with "Cannot upload assets to an immutable release". GitHub does not allow adding files to a release once it is published. Nothing on the published 0.75.8 changed. So the Mac-only option is for a release that is still a draft: start it before publishing. For a release that is already out, the Mac files go in the next version. The Mac build itself, on macos-26 with the project's current scripts, is confirmed to work.
+
+## 2026-12-16: the macOS check no longer runs on pull requests
+
+The informational macOS video job could not get a Mac machine from GitHub on many pull requests ("The job was not acquired by Runner of type hosted even after multiple attempts"). It never ran a step, but a cancelled job marked the whole run as failed, so green pull requests showed a red X. It now runs only on pushes to main. Pull requests still run Windows, Linux, the ASIO build, the privacy check and the separator check. The cost: a Mac-only break in the video code shows up after a merge, not before. The release workflow is unchanged and still builds the Mac files.
