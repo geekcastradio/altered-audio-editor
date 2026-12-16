@@ -791,3 +791,17 @@ export function commandList(menus: readonly Menu[] = MENUS): CommandEntry[] {
   for (const m of menus) walk(m.items, [m.label]);
   return out;
 }
+
+/** Settings as a menu of its own, next to Help. Shown only when Settings > General asks for it. */
+export const SETTINGS_BAR_MENU: Menu = {
+  label: "Settings",
+  mnemonic: "S",
+  items: [
+    item("settingsbar.open", "Settings..."),
+    sep,
+    ...SETTINGS_PAGES.map((p) => item(`settingsbar.page.${settingsSlug(p)}`, p)),
+  ],
+};
+
+/** The menus with Settings placed before Help. */
+export const MENUS_WITH_SETTINGS: readonly Menu[] = MENUS.flatMap((m) => (m.label === "Help" ? [SETTINGS_BAR_MENU, m] : [m]));

@@ -237,6 +237,32 @@ pub fn video_set_hardware(on: bool) {
 
 /// Whether videos opened from now on try the built-in decoder first. Off unless Settings turns it
 /// on; a file it cannot read still opens with the system decoder.
+/// The file the playback log is written to, in the settings folder.
+fn video_log_file(app: &AppHandle) -> Result<PathBuf, String> {
+    let sys = crate::paths::SystemDirs::from_tauri(app);
+    Ok(crate::paths::config_dir(&sys)?.join("video-playback.log"))
+}
+
+/// Where the playback log is (it may not exist yet).
+#[tauri::command]
+pub fn video_log_path(app: AppHandle) -> Result<String, String> {
+    Ok(video_log_file(&app)?.to_string_lossy().into_owned())
+}
+
+/// Turns the playback log on or off. Turning it on starts a fresh file. The log stays on this computer.
+#[tauri::command]
+pub fn video_set_log(on: bool, app: AppHandle) -> Result<(), String> {
+    if !on {
+        return altered_os_video::set_log(None);
+    }
+    let path = video_log_file(&app)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let _ = std::fs::remove_file(&path);
+    altered_os_video::set_log(Some(&path))
+}
+
 #[tauri::command]
 pub fn video_set_built_in(on: bool) {
     altered_os_video::set_prefer_built_in(on);

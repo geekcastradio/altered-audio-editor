@@ -398,6 +398,8 @@ pub fn run() {
             commands::video::video_close,
             commands::video::video_stats,
             commands::video::video_set_hardware,
+            commands::video::video_set_log,
+            commands::video::video_log_path,
             commands::video::video_set_built_in,
             commands::video::video_built_in_available,
             commands::devices::audio_inputs,

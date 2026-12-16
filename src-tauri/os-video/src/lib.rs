@@ -52,6 +52,55 @@ pub struct VideoInfo {
 /// opened after it is set.
 static PREFER_HARDWARE: AtomicBool = AtomicBool::new(false);
 
+static LOG_ON: AtomicBool = AtomicBool::new(false);
+static LOG_FILE: Mutex<Option<std::fs::File>> = Mutex::new(None);
+static LOG_START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+/// Starts or stops the playback log. With a path, timing lines for each picture request are
+/// appended to that file on this computer (nothing is sent anywhere); with None the file is closed.
+/// For finding out why playback stutters.
+pub fn set_log(path: Option<&Path>) -> Result<(), String> {
+    let mut file = LOG_FILE
+        .lock()
+        .map_err(|_| "Video log: busy.".to_string())?;
+    match path {
+        Some(p) => {
+            let f = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(p)
+                .map_err(|e| format!("Could not open the video log: {e}"))?;
+            *file = Some(f);
+            LOG_ON.store(true, Ordering::Relaxed);
+            drop(file);
+            log_line("log started");
+        }
+        None => {
+            LOG_ON.store(false, Ordering::Relaxed);
+            *file = None;
+        }
+    }
+    Ok(())
+}
+
+/// Adds one line to the playback log, when it is on. The time is milliseconds since the log began.
+pub(crate) fn log_line(text: &str) {
+    if !LOG_ON.load(Ordering::Relaxed) {
+        return;
+    }
+    use std::io::Write;
+    let ms = LOG_START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0;
+    if let Ok(mut f) = LOG_FILE.lock() {
+        if let Some(f) = f.as_mut() {
+            let _ = writeln!(f, "{ms:10.1}  {text}");
+        }
+    }
+}
+
+fn logging() -> bool {
+    LOG_ON.load(Ordering::Relaxed)
+}
+
 /// Sets whether videos opened from now on ask for hardware decoding first.
 /// If that fails the video opens with software decoding instead.
 pub fn set_prefer_hardware(on: bool) {
@@ -664,6 +713,7 @@ impl VideoReader {
                                 && last_width > 0
                                 && line.len() < line_cap(&cap_info, last_width)
                             {
+                                let ra_start = Instant::now();
                                 match dec.next_frame() {
                                     Ok(Some(f)) => {
                                         // The decoder now sits on this picture.
@@ -674,6 +724,14 @@ impl VideoReader {
                                             asked: last_width,
                                             pic,
                                         });
+                                        if logging() {
+                                            log_line(&format!(
+                                                "read-ahead  pic={:.3}  took={:.1}ms  line={}",
+                                                dec_time.unwrap_or(0.0),
+                                                ra_start.elapsed().as_secs_f64() * 1000.0,
+                                                line.len()
+                                            ));
+                                        }
                                     }
                                     Ok(None) => read_ahead = false,
                                     Err(_) => {
@@ -710,7 +768,15 @@ impl VideoReader {
                             }
                             let mut hit = true;
                             let mut r = match take_ready(&mut line, seconds, max_width, frame_len) {
-                                Some(p) => Ok(p),
+                                Some(p) => {
+                                    if logging() {
+                                        log_line(&format!(
+                                            "request  at={seconds:.3}  from-line  line-left={}",
+                                            line.len()
+                                        ));
+                                    }
+                                    Ok(p)
+                                }
                                 None => {
                                     hit = false;
                                     line.clear();
@@ -735,6 +801,17 @@ impl VideoReader {
                                         if let Ok(mut st) = stats_in.lock() {
                                             st.record_path(forward, n, cost.get_ms);
                                             st.scale_ms += cost.scale_ms;
+                                        }
+                                        if logging() {
+                                            log_line(&format!(
+                                                "request  at={seconds:.3}  {}  frames={n}  get={:.1}ms  scale={:.1}ms  decoder-was={}  look-ahead={ahead:.2}s  seek-est={:.0}ms  read-est={:.1}ms  budget={budget:.1}ms",
+                                                if forward { "read-on" } else { "SEEK" },
+                                                cost.get_ms,
+                                                cost.scale_ms,
+                                                t0.map_or("none".to_string(), |t| format!("{t:.3}")),
+                                                pace.seek_ms,
+                                                pace.read_ms
+                                            ));
                                         }
                                     }
                                     got
