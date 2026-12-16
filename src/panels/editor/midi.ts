@@ -120,6 +120,20 @@ export function resizeClip(clips: MidiClipDoc[], id: string, length: number, min
   return clips.map((c) => (c.id === id ? { ...c, length: Math.max(min, length) } : c));
 }
 
+/**
+ * Stretches a clip to `length` beats and scales its notes with it: every note's start and
+ * length grow or shrink by the same factor, so the clip plays slower or faster. Nothing snaps.
+ * A note keeps at least MIN_NOTE. The clip is at least `min` beats long.
+ */
+export function stretchClip(clips: MidiClipDoc[], id: string, length: number, min = 0.25): MidiClipDoc[] {
+  return clips.map((c) => {
+    if (c.id !== id || c.length <= 0) return c;
+    const to = Math.max(min, length);
+    const k = to / c.length;
+    return { ...c, length: to, notes: c.notes.map((n) => ({ ...n, start: n.start * k, length: Math.max(MIN_NOTE, n.length * k) })) };
+  });
+}
+
 export function removeClips(clips: MidiClipDoc[], ids: ReadonlySet<string>): MidiClipDoc[] {
   return clips.filter((c) => !ids.has(c.id));
 }

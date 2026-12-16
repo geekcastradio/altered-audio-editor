@@ -207,6 +207,35 @@ pub fn transfer_clips(
     (rest, sorted(&all))
 }
 
+/// Stretches a clip to `length` beats and scales its notes with it: every note's start and
+/// length grow or shrink by the same factor, so the clip plays slower or faster. Nothing snaps.
+/// A note keeps at least MIN_NOTE. The clip is at least `min` beats long.
+pub fn stretch_clip(clips: &[Clip], id: &str, length: f64, min: f64) -> Vec<Clip> {
+    clips
+        .iter()
+        .map(|c| {
+            if c.id != id || c.length <= 0.0 {
+                return c.clone();
+            }
+            let to = length.max(min);
+            let k = to / c.length;
+            Clip {
+                length: to,
+                notes: c
+                    .notes
+                    .iter()
+                    .map(|n| Note {
+                        start: n.start * k,
+                        length: (n.length * k).max(MIN_NOTE),
+                        ..n.clone()
+                    })
+                    .collect(),
+                ..c.clone()
+            }
+        })
+        .collect()
+}
+
 /// Sets a clip's length (at least `min` beats). Notes past the end stay, unheard.
 pub fn resize_clip(clips: &[Clip], id: &str, length: f64, min: f64) -> Vec<Clip> {
     clips
