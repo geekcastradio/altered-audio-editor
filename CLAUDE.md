@@ -10,11 +10,13 @@ It ships internally to The GCRN first, then free from thegcrn.com once battle-te
 
 Source of truth for scope and phases: this file, with the reasons behind each choice in `docs/decisions.md`. There is no separate spec doc. Ask before deviating.
 
+**Check before you plan, estimate or say something is missing.** Much of the older planning text says "not started" for work that has since been built. The current status is `docs/roadmap-1.0.md` (and `docs/plan-format-compatibility.md` for file formats). Before proposing or sizing any feature, search `docs/decisions.md` and the code for it (`grep` in `src-tauri/src` and `src`) and report what already exists. Treat `docs/backlog.md` as a wish list, not as status. When you find a stale note, fix it in the same change.
+
 Also read CLAUDE.local.md if present: it holds private notes and the naming map. It is never committed (see `.gitignore`). Never copy its contents into tracked files.
 
 ## Current phase: 0.75 line, working toward 1.0
 
-P1 to P5 are built and in releases (0.75.7 is the latest published). What is built, what is open and what waits is in `docs/roadmap-1.0.md`, checked against the code on 2026-12-15; that file is the place to look, not this paragraph. The history of each build is in `docs/decisions.md`. Rules for the work (project lead, 2026-12-15): bugs first, the Rust conversion second, then the pre-1.0 features, small and sure ones first.
+P1 to P5 are built and in releases (0.75.8 is the latest published). What is built, what is open and what waits is in `docs/roadmap-1.0.md`, checked against the code on 2026-12-15; that file is the place to look, not this paragraph. The history of each build is in `docs/decisions.md`. Rules for the work (project lead, 2026-12-15): bugs first, the Rust conversion second, then the pre-1.0 features, small and sure ones first.
 
 `docs/decisions.md` records what was built and why. Later-phase features get data model fields (scaffolding) before their code. If a task pulls toward a later phase, say so before building it.
 
