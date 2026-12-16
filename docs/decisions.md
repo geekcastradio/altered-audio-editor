@@ -3595,3 +3595,7 @@ Checked the October 2026 sections of `docs/backlog.md` against decisions.md and 
 ## 2026-12-16: The Mac-only run works on a draft, not on a published release
 
 The first Mac-only run for 0.75.8 built both Mac files on the macos-26 image (the runner arrived within 10 minutes) and merged the Mac entries into the manifest and checksum list, then the upload failed with "Cannot upload assets to an immutable release". GitHub does not allow adding files to a release once it is published. Nothing on the published 0.75.8 changed. So the Mac-only option is for a release that is still a draft: start it before publishing. For a release that is already out, the Mac files go in the next version. The Mac build itself, on macos-26 with the project's current scripts, is confirmed to work.
+
+## 2026-12-16: roadmap lines checked against decisions.md again
+
+The roadmap still said the Network Library panel, adding items, origin tags and Update were open. All of them were built on 2026-12-15 (see the entries from that day). The roadmap paragraph now lists what is built and what is open (placeholder handling, Download now, pulling by collection). The backlog's Analysis line said Not built; Frequency Analysis, Amplitude Statistics, Histogram and Find Problems are built, and only the Frequency Band Splitter is unchecked.
