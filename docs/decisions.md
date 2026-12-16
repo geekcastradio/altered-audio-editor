@@ -3588,6 +3588,9 @@ The project lead asked for the other project, video and audio formats to be brou
 
 Video ADR (ADR cues, the visual pre-roll cue and loop regions for re-recording) moves to after 1.0 (project lead). Writing the mix back into the video file and the extra video codecs stay before 1.0. Mac builds: the Mac jobs get a runner only some of the time, so the project lead wants them retried until they build. If a release goes out without Mac files, the Mac-only run is repeated, and if it keeps failing the Mac files are held for the next release.
 
+## 2026-12-16: Vite updated to 8.3.7 (security alert 17)
+
+Vite before 8.3.7 let a request to its dev server run code when the dev server is opened to the network. Our config binds the dev server to this computer only unless `TAURI_DEV_HOST` is set (phone testing), and the shipped app has no dev server, so it was not reachable in normal use. Updated anyway to the patched 8.3.7 line: package.json range `^8.3.7`, lock file pinned to 8.3.7. The lock file also gains the optional WebAssembly packages the new bundler lists. Do not set `TAURI_DEV_HOST` on an untrusted network.
 ## 2026-12-16: Backlog status check, first pass
 
 Checked the October 2026 sections of `docs/backlog.md` against decisions.md and the repo. Confirmed built and marked: the Devices page crash fix, the macOS microphone files, the default working folder in Documents, Mono buttons, Channel Routing. Items that could not be confirmed quickly are marked not re-checked instead of being guessed. A full item by item pass of the rest is still open.
