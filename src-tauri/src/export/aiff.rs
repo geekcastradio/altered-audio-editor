@@ -38,7 +38,7 @@ pub fn extended(rate: u32) -> [u8; 10] {
 }
 
 fn header(channels: u16, rate: u32, bits: u16, frames: u32, data_bytes: u32) -> Vec<u8> {
-    let pad = (data_bytes & 1) as u32;
+    let pad = data_bytes & 1;
     let ssnd = data_bytes + 8;
     let form = 4 + (8 + 18) + (8 + ssnd) + pad;
     let mut h = Vec::with_capacity(54);
