@@ -356,7 +356,7 @@ The editing model follows common professional practice (two editors, non-destruc
 Four open-source projects may be studied for specific technical problems:
 
 - **Audacity** (GPL): effects and processing, especially noise reduction, silence trimming, click removal, loudness normalization.
-- **SoundCraft / ArtCraft** (MIT or Apache-2.0): Rust audio engine patterns, playback, file handling.
+- **SoundCraft / ArtCraft** (MIT or Apache-2.0, both licence files checked 2026-12-16): Rust audio engine patterns, playback, file handling. The project lead approved adapting its original code and concepts where we lack them (2026-12-16), for example AAF import and Avid-style media databases. Adapted code keeps its licence notice, is credited in `ATTRIBUTION.md`, and goes in one feature at a time with its own tests. Its shared libraries (craft-libs) follow the rules in the project note on craft-libs.
 - **transit** (transit-audio.com, MIT or Apache-2.0, added 2026-11-22): an open-source Rust music workstation. Study it for interchange (DAWproject import and export), plug-in hosting (CLAP and VST3) and take recording. Code is studied and rewritten, never copied; credit any ported algorithm in `ATTRIBUTION.md`.
 - **Kdenlive** (GPL-3.0-or-later overall, added 2026-11-20): file-format handling and interchange (OpenTimelineIO and similar), clip alignment and other single algorithms. It is C++ with Qt and MLT, so code is studied and rewritten in Rust, not copied across. Check the SPDX header of every file read: only files that allow GPL-3.0 may inform ported code, and a file that is GPL-2.0-only is read for ideas, never ported.
 
