@@ -53,6 +53,7 @@
   import { ActionRegistry } from "./actions";
   import { MENUS, MENUS_WITH_SETTINGS, commandList, settingsSlug } from "./menus/model";
   import { answerRead } from "./assistant/read-tools";
+  import { answerChange, CHANGE_TOOLS, type ChangeView } from "./assistant/change-tools";
   import { PAGES } from "./settings/pages";
   import MenuBar, { type PopupList } from "./menus/MenuBar.svelte";
   import ContextMenu, { type ContextItem } from "./ContextMenu.svelte";
@@ -4265,7 +4266,7 @@
       void videoSetLog(s.videoLog).catch((e: unknown) => showNotice(`The video log could not change: ${String(e)}`));
     });
   });
-  // Tool calls from an assistant. The core has already checked the switches and the token; this answers reads only.
+  // Tool calls from an assistant. The core has already checked the switches and the token; this answers reads, and changes when that switch is on.
   $effect(() => {
     if (!isTauri()) return;
     let stop: (() => void) | null = null;
@@ -4292,8 +4293,20 @@
         };
       },
     };
+    const changeView: ChangeView = {
+      session: () => session.current,
+      playhead: () => transport.current.position,
+      recording: () => get(recording).active,
+      newId: () => uuid(),
+      edit: async (label, op) => {
+        await session.edit(label, op, sessionHistory);
+      },
+    };
     void onAssistantRequest((req) => {
-      answerRead(req.method, req.params ?? {}, view).then(
+      const run = (CHANGE_TOOLS as readonly string[]).includes(req.method)
+        ? answerChange(req.method, req.params ?? {}, changeView)
+        : answerRead(req.method, req.params ?? {}, view);
+      run.then(
         (result) => void assistantAnswer(req.id, true, result, null),
         (e: unknown) => void assistantAnswer(req.id, false, null, e instanceof Error ? e.message : String(e)),
       );

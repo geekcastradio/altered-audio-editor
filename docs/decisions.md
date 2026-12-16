@@ -3595,3 +3595,7 @@ Checked the October 2026 sections of `docs/backlog.md` against decisions.md and 
 ## 2026-12-16: The Mac-only run works on a draft, not on a published release
 
 The first Mac-only run for 0.75.8 built both Mac files on the macos-26 image (the runner arrived within 10 minutes) and merged the Mac entries into the manifest and checksum list, then the upload failed with "Cannot upload assets to an immutable release". GitHub does not allow adding files to a release once it is published. Nothing on the published 0.75.8 changed. So the Mac-only option is for a release that is still a draft: start it before publishing. For a release that is already out, the Mac files go in the next version. The Mac build itself, on macos-26 with the project's current scripts, is confirmed to work.
+
+## 2026-12-16: Assistant change tools, markers first
+
+The first group of change tools is markers: `add_marker`, `update_marker`, `remove_markers`. They answer only when Let an assistant make changes is on (the bridge already holds every non-read method to that switch). Each call is one edit labelled `Assistant: ...` in History, so one Undo takes it back. They are refused while a recording runs, check each id and length before editing, cap names at 200 and notes at 2000 characters, and offer cue and chapter kinds only. The companion lists them with `readOnlyHint` false and `destructiveHint` true for removal. The handler is `src/app/assistant/change-tools.ts`, tested with a stub view. Not tried with a real assistant yet. Next groups: playhead and selection, then clip edits.
