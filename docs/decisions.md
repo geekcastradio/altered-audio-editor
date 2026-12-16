@@ -3566,3 +3566,7 @@ The project lead approved two more ideas-only reference sources on 2026-12-16: s
 ## 2026-12-16: 0.75.8 prepared
 
 Version files bumped to 0.75.8, with release notes and a hand test. The first dispatch of the release workflow failed on purpose at the version check because the files still said 0.75.7. The draft is dispatched only after this merges and CI is green; the project lead publishes it.
+
+## 2026-12-16: SoundCraft concepts may be adapted, plug-in hosting stays as it is
+
+The project lead approved adapting original SoundCraft code and concepts that we lack. Both its licence files (MIT and Apache-2.0) were read; the code is dual licensed and GPLv3 can include it with the notices kept. AAF import there is a thin layer over the shared `craft-aaf` crate (about 430 lines of mapping in the app), so the plan is the craft-libs rules (pin, credit, optional until tested on a real file) plus a read of that mapping, and not a copy of their interface. OMF import and export and AAF export are not built there yet, so they are not available to adapt. The project lead does not want more VST3 hosting work: what exists stays, and new plug-in work is about compatibility. A public plug-in directory is used as a list of plug-ins to try against our host.
