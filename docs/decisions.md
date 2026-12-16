@@ -3599,3 +3599,7 @@ The first Mac-only run for 0.75.8 built both Mac files on the macos-26 image (th
 ## 2026-12-16: Assistant change tools, markers first
 
 The first group of change tools is markers: `add_marker`, `update_marker`, `remove_markers`. They answer only when Let an assistant make changes is on (the bridge already holds every non-read method to that switch). Each call is one edit labelled `Assistant: ...` in History, so one Undo takes it back. They are refused while a recording runs, check each id and length before editing, cap names at 200 and notes at 2000 characters, and offer cue and chapter kinds only. The companion lists them with `readOnlyHint` false and `destructiveHint` true for removal. The handler is `src/app/assistant/change-tools.ts`, tested with a stub view. Not tried with a real assistant yet. Next groups: playhead and selection, then clip edits.
+
+## 2026-12-16: assistant tool to change a track's mix
+
+`update_track` joins the change tools. It sets a track's name, mute, solo, level (-60 to 12 dB, the fader range) and pan (-1 to 1) in one undoable step labelled `Assistant: Edit Track`. It needs the Let an assistant make changes switch, waits while recording, and checks the id and every value first. It cannot delete or add tracks. Not tried with a real assistant yet.

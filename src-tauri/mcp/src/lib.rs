@@ -155,6 +155,21 @@ pub fn tools() -> Vec<Value> {
             &["ids"],
             true,
         ),
+        change(
+            "update_track",
+            "Change a track's mix",
+            "Changes a track's name, mute, solo, level or pan. Needs Let an assistant make changes. One undo step, labelled Assistant: Edit Track. Get ids from get_tracks.",
+            json!({
+                "id": { "type": "string", "description": "The track id." },
+                "name": { "type": "string" },
+                "muted": { "type": "boolean" },
+                "solo": { "type": "boolean" },
+                "volumeDb": { "type": "number", "description": "Level in dB, from -60 to 12." },
+                "pan": { "type": "number", "description": "From -1 (left) to 1 (right)." }
+            }),
+            &["id"],
+            false,
+        ),
     ]
 }
 
@@ -438,17 +453,17 @@ mod tests {
         ] {
             assert!(names.contains(&want), "{want}");
         }
-        for want in ["add_marker", "update_marker", "remove_markers"] {
+        for want in ["add_marker", "update_marker", "remove_markers", "update_track"] {
             assert!(names.contains(&want), "{want}");
         }
         for t in list {
             assert_eq!(t["inputSchema"]["type"], "object");
-            let changes = ["add_marker", "update_marker", "remove_markers"]
+            let changes = ["add_marker", "update_marker", "remove_markers", "update_track"]
                 .contains(&t["name"].as_str().unwrap());
             assert_eq!(t["annotations"]["readOnlyHint"], !changes);
             assert!(!t["description"].as_str().unwrap().is_empty());
         }
-        // Only the marker group changes anything so far; nothing deletes clips or tracks.
+        // Only the marker and track mix groups change anything so far; nothing deletes clips or tracks.
         assert!(!names
             .iter()
             .any(|n| n.contains("delete") || n.contains("set_")));

@@ -83,3 +83,33 @@ describe("assistant change tools: markers", () => {
     expect(rec.edits.length + none.edits.length).toBe(0);
   });
 });
+
+describe("assistant change tools: tracks", () => {
+  const withTracks = () =>
+    make({ session: () => ({ ...doc(), tracks: [{ id: "t1", name: "Host" }] }) as unknown as SessionDoc });
+
+  it("changes mute, solo, level and pan as one labelled edit", async () => {
+    const { v, edits } = withTracks();
+    const r = (await answerChange("update_track", { id: "t1", muted: true, volumeDb: -6, pan: -0.5, name: "Steve" }, v)) as { changed: string[] };
+    expect(r.changed.sort()).toEqual(["muted", "name", "pan", "volume_db"]);
+    expect(edits).toHaveLength(1);
+    expect(edits[0]!.label).toBe("Assistant: Edit Track");
+    expect(edits[0]!.op).toEqual({ op: "set_track", id: "t1", changes: { name: "Steve", muted: true, volume_db: -6, pan: -0.5 } });
+  });
+
+  it("refuses bad input without editing", async () => {
+    const { v, edits } = withTracks();
+    await expect(answerChange("update_track", {}, v)).rejects.toThrow(/track id/);
+    await expect(answerChange("update_track", { id: "nope", muted: true }, v)).rejects.toThrow(/No track/);
+    await expect(answerChange("update_track", { id: "t1" }, v)).rejects.toThrow(/Nothing to change/);
+    await expect(answerChange("update_track", { id: "t1", volumeDb: 40 }, v)).rejects.toThrow(/volumeDb/);
+    await expect(answerChange("update_track", { id: "t1", pan: 2 }, v)).rejects.toThrow(/pan/);
+    await expect(answerChange("update_track", { id: "t1", muted: "yes" }, v)).rejects.toThrow(/true or false/);
+    expect(edits).toHaveLength(0);
+  });
+
+  it("waits while recording", async () => {
+    const { v } = make({ recording: () => true, session: () => ({ ...doc(), tracks: [{ id: "t1", name: "Host" }] }) as unknown as SessionDoc });
+    await expect(answerChange("update_track", { id: "t1", muted: true }, v)).rejects.toThrow(/recording/);
+  });
+});

@@ -4,12 +4,12 @@
 
 /**
  * What an assistant may change, once the person turns changes on in Settings,
- * MCP and Tools. This first group is markers only. Every call is one edit
+ * MCP and Tools. The groups so far are markers and track mix controls. Every call is one edit
  * labelled "Assistant: ..." in History, so one Undo takes it back. Nothing
  * here runs while a recording is going. Times are in seconds.
  */
 
-import type { MarkerChange, MarkerDoc, MarkerKind, Op, SessionDoc } from "../../stores/session";
+import type { MarkerChange, MarkerDoc, MarkerKind, Op, SessionDoc, TrackChanges } from "../../stores/session";
 import { newMarker } from "../../panels/markers/markers";
 
 /** What the change tools need from the app. The app fills it from its stores. */
@@ -24,12 +24,15 @@ export interface ChangeView {
 }
 
 /** The names the companion offers, in the order it lists them. */
-export const CHANGE_TOOLS = ["add_marker", "update_marker", "remove_markers"] as const;
+export const CHANGE_TOOLS = ["add_marker", "update_marker", "remove_markers", "update_track"] as const;
 
 const KINDS: readonly MarkerKind[] = ["cue", "chapter"];
 const NAME_MAX = 200;
 const NOTES_MAX = 2000;
 const IDS_MAX = 100;
+/** The mixer fader range, so an assistant cannot set a gain the fader cannot show. */
+const DB_MIN = -60;
+const DB_MAX = 12;
 
 function seconds(v: unknown, what: string): number {
   if (typeof v !== "number" || !Number.isFinite(v) || v < 0) throw new Error(`${what} must be a number of seconds, zero or more.`);
@@ -39,6 +42,11 @@ function seconds(v: unknown, what: string): number {
 function text(v: unknown, what: string, max: number): string {
   if (typeof v !== "string") throw new Error(`${what} must be text.`);
   if (v.length > max) throw new Error(`${what} can be at most ${max} characters.`);
+  return v;
+}
+
+function flag(v: unknown, what: string): boolean {
+  if (typeof v !== "boolean") throw new Error(`${what} must be true or false.`);
   return v;
 }
 
@@ -81,6 +89,29 @@ export async function answerChange(method: string, params: Record<string, unknow
       if (Object.keys(change).length === 1) throw new Error("Nothing to change. Give a name, timeSeconds, lengthSeconds or notes.");
       await view.edit("Assistant: Edit Marker", { op: "set_markers", changes: [change] });
       return { id: m.id, changed: Object.keys(change).filter((k) => k !== "id") };
+    }
+    case "update_track": {
+      if (typeof params.id !== "string") throw new Error("A track id is needed. Use get_tracks to see them.");
+      const t = doc.tracks.find((k) => k.id === params.id);
+      if (!t) throw new Error(`No track has the id ${params.id}.`);
+      const change: TrackChanges = {};
+      if (params.name !== undefined) change.name = text(params.name, "name", NAME_MAX);
+      if (params.muted !== undefined) change.muted = flag(params.muted, "muted");
+      if (params.solo !== undefined) change.solo = flag(params.solo, "solo");
+      if (params.volumeDb !== undefined) {
+        const db = params.volumeDb;
+        if (typeof db !== "number" || !Number.isFinite(db) || db < DB_MIN || db > DB_MAX) throw new Error(`volumeDb must be a number from ${DB_MIN} to ${DB_MAX}.`);
+        change.volume_db = db;
+      }
+      if (params.pan !== undefined) {
+        const pan = params.pan;
+        if (typeof pan !== "number" || !Number.isFinite(pan) || pan < -1 || pan > 1) throw new Error("pan must be a number from -1 (left) to 1 (right).");
+        change.pan = pan;
+      }
+      const keys = Object.keys(change);
+      if (keys.length === 0) throw new Error("Nothing to change. Give a name, muted, solo, volumeDb or pan.");
+      await view.edit("Assistant: Edit Track", { op: "set_track", id: t.id, changes: change });
+      return { id: t.id, changed: keys };
     }
     default: {
       const ids = params.ids;
