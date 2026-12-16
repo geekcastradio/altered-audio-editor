@@ -3581,3 +3581,7 @@ The project lead approved adapting original SoundCraft code and concepts that we
 ## 2026-12-16: Video ADR after 1.0, Mac builds keep retrying
 
 Video ADR (ADR cues, the visual pre-roll cue and loop regions for re-recording) moves to after 1.0 (project lead). Writing the mix back into the video file and the extra video codecs stay before 1.0. Mac builds: the Mac jobs get a runner only some of the time, so the project lead wants them retried until they build. If a release goes out without Mac files, the Mac-only run is repeated, and if it keeps failing the Mac files are held for the next release.
+
+## 2026-12-16: Backlog status check, first pass
+
+Checked the October 2026 sections of `docs/backlog.md` against decisions.md and the repo. Confirmed built and marked: the Devices page crash fix, the macOS microphone files, the default working folder in Documents, Mono buttons, Channel Routing. Items that could not be confirmed quickly are marked not re-checked instead of being guessed. A full item by item pass of the rest is still open.
