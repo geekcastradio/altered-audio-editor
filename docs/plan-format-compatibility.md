@@ -7,7 +7,7 @@ Project lead, 2026-12-16: bring in the other project, video and audio formats, w
 - Project files in: `.dawproject` (2026-12-16), `.sesx`, old `.ses` (experimental), Audacity `.aup3` and `.aup4` (built 2026-11-24), Reaper `.rpp`, xmeml, FCPXML, OpenTimelineIO, MIDI files, rack files.
 - Project files out: `.sesx` copy, xmeml, FCPXML, OpenTimelineIO, EDL, MIDI files.
 - Audio in: WAV (BWF, RF64, W64), AIFF, FLAC, MP3, M4A and AAC (including ALAC), Ogg, Opus, and the audio of MKV and MP4.
-- Audio out: WAV, FLAC, MP3 with chapters, M4A and AAC, and AIFF (16 and 24 bit, no tags or chapters, up to 4 GB; 2026-12-16).
+- Audio out: WAV, FLAC, MP3 with chapters, M4A and AAC, AIFF (16 and 24 bit, no tags or chapters, up to 4 GB) and CAF (16 and 24 bit, no tags or chapters; 2026-12-16).
 - Video: H.264 in MP4, MKV and MOV through the built-in reader.
 
 ## Open, by group
@@ -30,7 +30,7 @@ Project lead, 2026-12-16: bring in the other project, video and audio formats, w
 | CAF and MP2 decode | Built 2026-12-16 (symphonia features `caf` and `mp2`). |
 | CAF and MP2 decode | Built 2026-12-16 (symphonia features, tested on a generated tone of each). |
 | Ogg and Opus export | Needs an encoder with a checked licence. |
-| AU and CAF export | Same size of job as AIFF (whole-number PCM in a simple container). Asked for 2026-12-16. |
+| AU export | Same size of job as AIFF, but the decoder we use does not read AU, so we could not check what we write. Left out until that is solved. |
 | MP2 export | Low priority. |
 | Phone video and odd-format audio import | Variable frame rate containers, odd rates and channel counts. Show what was read and what was skipped. |
 | Monkey's Audio and Windows Media | Not planned. The format menu says why. |

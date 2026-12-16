@@ -12,7 +12,7 @@
 - CAF and MP2 audio files now open in the Files panel, from the open dialogs and by drag and drop.
 - Edit Notes (piano roll): a Quantize button with a Strength choice pulls the picked notes (all notes when none is picked) toward the grid. Note lengths stay. It needs Snap on and a grid. There is no keyboard shortcut.
 - MIDI clips: Alt+drag the right edge of a MIDI clip stretches it freely, and the notes inside scale with it. A plain drag still snaps to a beat.
-- Save and export AIFF files (16 and 24 bit, up to 4 GB, no tags or chapters). It is in the Export, Batch Convert and Save As format lists under the less common formats.
+- Save and export AIFF and CAF files (16 and 24 bit, no tags or chapters; AIFF stops at 4 GB). It is in the Export, Batch Convert and Save As format lists under the less common formats.
 - The start window shows the logo larger: the picture was cropped to the artwork and its background removed, at the same window size.
 - Assistant connection: marker tools (add, change, remove) for an assistant, behind the Let an assistant make changes switch. Each one is a single step in the undo history, labelled Assistant, and none runs while recording. Not tried with a real assistant yet. A track tool changes a name, mute, solo, level (-60 to 12 dB) and pan, also as one undoable step.
 

@@ -52,6 +52,7 @@ pub async fn export_pick_path(
         FormatKind::Wav => "WAV audio",
         FormatKind::Flac => "FLAC audio",
         FormatKind::Aiff => "AIFF audio",
+        FormatKind::Caf => "CAF audio",
         FormatKind::Mp3 => "MP3 audio",
         FormatKind::M4a => "AAC audio (M4A)",
         FormatKind::Aac => "Raw AAC audio",

@@ -3641,3 +3641,7 @@ The project lead showed a long list of formats another program saves and asked f
 ## 2026-12-16: first real AAF file
 
 The project lead supplied a Premiere Pro AAF with external audio. The crate's strict reader refuses it because the descriptor length is in video frames, not samples (details in `docs/plan-aaf-import.md`). The fixture is kept in `src-tauri/tests/fixtures`. AAF import stays off until a reader accepts this file. Nothing in 0.75.9 depends on it.
+
+## 2026-12-16: CAF export
+
+CAF joins AIFF as a written format: whole-number PCM, 16 or 24 bit, little-endian samples, eight-byte sizes (`src-tauri/src/export/caf.rs`, no new dependency). Same lists and limits as AIFF (no tags or chapters), tested by writing and decoding at both depths. AU is left out: our decoder cannot read AU, so every export check that decodes the result would fail.

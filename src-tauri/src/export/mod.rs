@@ -12,6 +12,7 @@ pub mod adpcm;
 pub mod aiff;
 pub mod analysis;
 pub mod cache_flac;
+pub mod caf;
 pub mod chapters;
 pub mod convert;
 pub mod cover;

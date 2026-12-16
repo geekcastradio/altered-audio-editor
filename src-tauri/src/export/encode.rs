@@ -36,6 +36,8 @@ pub enum FormatKind {
     Mp3,
     /// AIFF: whole-number PCM at 16 or 24 bits, up to 4 GB.
     Aiff,
+    /// CAF: whole-number PCM at 16 or 24 bits, little-endian.
+    Caf,
     /// AAC in an M4A file.
     M4a,
     /// Raw AAC (ADTS), a `.aac` file with no container.
@@ -48,6 +50,7 @@ impl FormatKind {
             FormatKind::Wav => "wav",
             FormatKind::Flac => "flac",
             FormatKind::Aiff => "aiff",
+            FormatKind::Caf => "caf",
             FormatKind::Mp3 => "mp3",
             FormatKind::M4a => "m4a",
             FormatKind::Aac => "aac",
@@ -60,6 +63,7 @@ impl FormatKind {
             "wav" | "wave" => Some(FormatKind::Wav),
             "flac" => Some(FormatKind::Flac),
             "aif" | "aiff" => Some(FormatKind::Aiff),
+            "caf" => Some(FormatKind::Caf),
             "mp3" => Some(FormatKind::Mp3),
             "m4a" => Some(FormatKind::M4a),
             "aac" => Some(FormatKind::Aac),
@@ -270,16 +274,18 @@ impl OutputFormat {
                     _ => 32,
                 },
             },
-            FormatKind::Flac | FormatKind::Aiff => match self.bit_depth.unwrap_or(src_bits) {
-                0..=16 => 16,
-                _ => 24,
-            },
+            FormatKind::Flac | FormatKind::Aiff | FormatKind::Caf => {
+                match self.bit_depth.unwrap_or(src_bits) {
+                    0..=16 => 16,
+                    _ => 24,
+                }
+            }
             FormatKind::Mp3 | FormatKind::M4a | FormatKind::Aac => 16,
         };
         if let Some(b) = self.bit_depth {
             let ok = match self.kind {
                 FormatKind::Wav => [4, 8, 16, 24, 32].contains(&b),
-                FormatKind::Flac | FormatKind::Aiff => [16, 24].contains(&b),
+                FormatKind::Flac | FormatKind::Aiff | FormatKind::Caf => [16, 24].contains(&b),
                 FormatKind::Mp3 | FormatKind::M4a | FormatKind::Aac => true,
             };
             if !ok {
@@ -376,6 +382,7 @@ impl Resolved {
             FormatKind::Wav => format!("WAV {}-bit, {} Hz {ch}", self.bits, self.rate),
             FormatKind::Flac => format!("FLAC {}-bit, {} Hz {ch}", self.bits, self.rate),
             FormatKind::Aiff => format!("AIFF {}-bit, {} Hz {ch}", self.bits, self.rate),
+            FormatKind::Caf => format!("CAF {}-bit, {} Hz {ch}", self.bits, self.rate),
             FormatKind::M4a => format!("AAC {} kbps, {} Hz {ch}", self.aac_bitrate, self.rate),
             FormatKind::Aac => {
                 format!("AAC (raw) {} kbps, {} Hz {ch}", self.aac_bitrate, self.rate)
@@ -575,6 +582,11 @@ enum Inner {
         bits: u16,
         dither: Dither,
     },
+    Caf {
+        w: super::caf::CafWriter,
+        bits: u16,
+        dither: Dither,
+    },
     Mp3 {
         enc: mp3lame_encoder::Encoder,
         file: BufWriter<File>,
@@ -757,6 +769,12 @@ impl Writer {
                     dither: Dither::for_format(fmt, fmt.bits),
                 }
             }
+            FormatKind::Caf => Inner::Caf {
+                w: super::caf::CafWriter::create(path, fmt.channels, fmt.rate, fmt.bits)
+                    .map_err(werr)?,
+                bits: fmt.bits,
+                dither: Dither::for_format(fmt, fmt.bits),
+            },
             FormatKind::Aiff => Inner::Aiff {
                 w: super::aiff::AiffWriter::create(path, fmt.channels, fmt.rate, fmt.bits)
                     .map_err(werr)?,
@@ -961,6 +979,16 @@ impl Writer {
                     }
                 }
             }
+            Inner::Caf { w, bits, dither } => {
+                for v in data {
+                    let x = dither.int(*v, *bits);
+                    if *bits == 16 {
+                        w.put_i16(x as i16).map_err(werr)?;
+                    } else {
+                        w.put_i24(x).map_err(werr)?;
+                    }
+                }
+            }
             Inner::Aiff { w, bits, dither } => {
                 for v in data {
                     let x = dither.int(*v, *bits);
@@ -1021,6 +1049,9 @@ impl Writer {
                 w.finish().map_err(werr)?;
             }
             Inner::Aiff { w, .. } => {
+                w.finish().map_err(werr)?;
+            }
+            Inner::Caf { w, .. } => {
                 w.finish().map_err(werr)?;
             }
             Inner::Flac(mut f) => {
@@ -1171,6 +1202,30 @@ mod tests {
             let data = sine(44_100, 2, 0.7);
             let fmt = OutputFormat {
                 kind: FormatKind::Aiff,
+                bit_depth: Some(bits),
+                ..Default::default()
+            };
+            assert_eq!(write(&p, fmt, 44_100, 2, &data), (data.len() / 2) as u64);
+            let (rate, ch, back) = read_all(&p);
+            assert_eq!((rate, ch, back.len()), (44_100, 2, data.len()));
+            let tol = if bits == 16 { 1e-3 } else { 1e-5 };
+            let err = data
+                .iter()
+                .zip(&back)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0f32, f32::max);
+            assert!(err < tol, "{bits}-bit max error {err}");
+        }
+    }
+
+    #[test]
+    fn caf_round_trips_at_16_and_24_bits() {
+        for bits in [16u16, 24] {
+            let dir = tempfile::tempdir().unwrap();
+            let p = dir.path().join("a.caf");
+            let data = sine(44_100, 2, 0.7);
+            let fmt = OutputFormat {
+                kind: FormatKind::Caf,
                 bit_depth: Some(bits),
                 ..Default::default()
             };

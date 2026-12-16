@@ -63,7 +63,9 @@
           ? "FLAC, lossless"
           : s.format.kind === "aiff"
             ? "AIFF, uncompressed"
-            : "WAV, uncompressed",
+            : s.format.kind === "caf"
+              ? "CAF, uncompressed"
+              : "WAV, uncompressed",
   );
 
   function insertToken(token: string) {
