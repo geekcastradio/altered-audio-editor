@@ -3542,3 +3542,7 @@ Version files bumped to 0.75.7, with release notes and a hand test. The release 
 ## 2026-12-15: 0.75.7 published
 
 Published by the project lead. The release run built the assistant companion and added it to the Windows installer and portable zip (both steps succeeded). It has not been tried with a real assistant. The Network Library has not been tried on a real shared or synced folder. Docs updated to say so.
+
+## 2026-12-16: the assistant switches now reach the bridge
+
+Turning on "Let an assistant read this session" did nothing: the code that opens the pipe watched `settings.current` inside a Svelte effect, and the settings store is not reactive state, so it ran once at start (switches still off) and never again. No pipe and no `assistant-bridge.json` were made, so the companion program had nothing to connect to. Found on Steve's PC by listing the settings folder. The bridge now listens to the settings store and applies a change only when a switch really changes, so saved switches also apply at start.
