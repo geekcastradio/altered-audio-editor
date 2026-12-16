@@ -130,6 +130,8 @@ The 1.0 basis (decided 2026-11-19). Today the core is Rust and the panels, menus
 
 Each step needs the project lead's PC to judge the look. Menus, dialogs, settings and forms stay web until the drawing steps are done.
 
+File format compatibility has its own list in `docs/plan-format-compatibility.md` (added 2026-12-16).
+
 ## Suggested order for the features
 
 Small and sure first, big and hardware-bound last.
