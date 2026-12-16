@@ -1,0 +1,56 @@
+# Plan: file format compatibility
+
+Project lead, 2026-12-16: bring in the other project, video and audio formats, with the other planned features, and move to Rust where it makes sense as each piece is built. This list is checked against the code on that date. Order inside each group is small and sure first.
+
+## Built today
+
+- Project files in: `.sesx`, old `.ses` (experimental), Audacity `.aup3` and `.aup4` (built 2026-11-24), Reaper `.rpp`, xmeml, FCPXML, OpenTimelineIO, MIDI files, rack files.
+- Project files out: `.sesx` copy, xmeml, FCPXML, OpenTimelineIO, EDL, MIDI files.
+- Audio in: WAV (BWF, RF64, W64), AIFF, FLAC, MP3, M4A and AAC (including ALAC), Ogg, Opus, and the audio of MKV and MP4.
+- Audio out: WAV, FLAC, MP3 with chapters, M4A and AAC.
+- Video: H.264 in MP4, MKV and MOV through the built-in reader.
+
+## Open, by group
+
+### Project interchange
+
+| Item | Notes | Where it comes from |
+| --- | --- | --- |
+| AAF import | Strict external-media files first. Built on the `craft-aaf` crate under the craft-libs rules. Needs a real AAF file from a DAW to test. | SoundCraft concepts, approved 2026-12-16 |
+| Avid-style media databases | After AAF. | SoundCraft concepts |
+| OMF import | After AAF, if a real file turns up. | |
+| AAF export | Not built in SoundCraft either. Ours, after import works. | |
+| DAWproject import and export | Music Mode only, low priority. | docs/backlog.md |
+| Pro Tools sessions | Idea only. Licence of any reference must be checked before anything is read. | |
+
+### Audio formats
+
+| Item | Notes |
+| --- | --- |
+| CAF and MP2 decode | Likely a symphonia feature switch. Verify first. |
+| Ogg and Opus export | Needs an encoder with a checked licence. |
+| MP2 export | Low priority. |
+| Phone video and odd-format audio import | Variable frame rate containers, odd rates and channel counts. Show what was read and what was skipped. |
+| Monkey's Audio and Windows Media | Not planned. The format menu says why. |
+
+### Video
+
+| Item | Notes |
+| --- | --- |
+| H.265, VP9, AV1 in the built-in decoder | Large. The decoders exist in the craft libraries. |
+| Write the mix back into the video file | Needs a muxer. |
+| Proxy copy for smooth playback | Plan in the project notes. Waits for the playback log from issue 493. |
+| AVI | Stays with the system player. |
+| Video ADR | After 1.0. |
+
+## Rust where it fits
+
+Each item above is a Rust reader or writer in `src-tauri/src` first, with the interface only showing the result. The drawing steps of the full Rust interface stay on their own list in `docs/roadmap-1.0.md` because they need the project lead's PC to judge.
+
+## Rules for every item
+
+- A new dependency has its licence checked and credited in `ATTRIBUTION.md` first.
+- Code adapted from SoundCraft keeps its notice, goes in one feature at a time and has its own tests.
+- Ideas-only sources (ses2als, mpv, AudiForm 2, FormWav) give no code.
+- Import runs off the UI thread with progress, and anything skipped is listed in a visible notice.
+- Format names appear in the interface as plain file types, never as another product's feature names.
