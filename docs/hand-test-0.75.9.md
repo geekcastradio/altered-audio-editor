@@ -9,3 +9,5 @@ Check once, in this order:
 6. Settings > MCP and Tools: turn on Let an assistant make changes. In Claude Code ask it to add a marker named Test at 10 seconds, then to rename it, then to remove it. History shows each as a step labelled Assistant, and Undo brings each back.
 7. Help > Check for Updates reports that 0.75.9 is current.
 8. On a Mac, if one is at hand: open the dmg, drag the app out, right click and Open, then open a WAV and play it. Note the Mac model and system version, and send what happened.
+
+- MIDI clip stretch: in a session with a MIDI clip, hold Alt and drag its right edge. The clip and its notes should stretch smoothly with no snapping. A plain drag should still snap to a beat. Undo should bring it back in one step. Notes are not redrawn at the new scale while you drag, only after you let go, so say if that looks wrong.
