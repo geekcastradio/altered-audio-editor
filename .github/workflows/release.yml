@@ -293,7 +293,7 @@ jobs:
     name: macOS Apple silicon (experimental, unsigned)
     needs: verify
     if: needs.verify.outputs.proceed == 'true'
-    runs-on: macos-latest
+    runs-on: macos-15
     continue-on-error: true
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -351,7 +351,7 @@ jobs:
     name: macOS Intel (experimental, unsigned)
     needs: verify
     if: needs.verify.outputs.proceed == 'true'
-    runs-on: macos-latest
+    runs-on: macos-15
     continue-on-error: true
     timeout-minutes: 60
     env:

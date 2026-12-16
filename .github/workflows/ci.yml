@@ -306,7 +306,7 @@ jobs:
   # this job only reports. It does not hold up a pull request.
   macos-video:
     name: macOS video (informational)
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 30
     continue-on-error: true
     steps:

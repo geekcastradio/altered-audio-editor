@@ -3566,3 +3566,7 @@ The project lead approved two more ideas-only reference sources on 2026-12-16: s
 ## 2026-12-16: 0.75.8 prepared
 
 Version files bumped to 0.75.8, with release notes and a hand test. The first dispatch of the release workflow failed on purpose at the version check because the files still said 0.75.7. The draft is dispatched only after this merges and CI is green; the project lead publishes it.
+
+## 2026-12-16: macOS builds pinned to the macos-15 image
+
+The last Mac builds were in 0.75.6. In 0.75.7 and 0.75.8 the two Mac release jobs and the Mac CI check waited 15 minutes for a runner that never came, then were cancelled with no steps run. Windows and Linux were not affected. The project lead wants Mac builds and every compatibility built up to 0.75.6 to keep shipping. The Mac jobs now name the macos-15 image instead of macos-latest, so a change in what the latest label points to cannot leave them waiting. If the pinned jobs still get no runner, the cause is on the GitHub side and the next step is a retry of only the Mac jobs.
