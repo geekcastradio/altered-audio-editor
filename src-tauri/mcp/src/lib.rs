@@ -453,13 +453,23 @@ mod tests {
         ] {
             assert!(names.contains(&want), "{want}");
         }
-        for want in ["add_marker", "update_marker", "remove_markers", "update_track"] {
+        for want in [
+            "add_marker",
+            "update_marker",
+            "remove_markers",
+            "update_track",
+        ] {
             assert!(names.contains(&want), "{want}");
         }
         for t in list {
             assert_eq!(t["inputSchema"]["type"], "object");
-            let changes = ["add_marker", "update_marker", "remove_markers", "update_track"]
-                .contains(&t["name"].as_str().unwrap());
+            let changes = [
+                "add_marker",
+                "update_marker",
+                "remove_markers",
+                "update_track",
+            ]
+            .contains(&t["name"].as_str().unwrap());
             assert_eq!(t["annotations"]["readOnlyHint"], !changes);
             assert!(!t["description"].as_str().unwrap().is_empty());
         }
