@@ -4,9 +4,9 @@ Project lead, 2026-12-16: bring in the other project, video and audio formats, w
 
 ## Built today
 
-- Project files in: `.sesx`, old `.ses` (experimental), Audacity `.aup`, Reaper `.rpp`, xmeml, FCPXML, OpenTimelineIO, MIDI files, rack files.
+- Project files in: `.sesx`, old `.ses` (experimental), Audacity `.aup3` and `.aup4` (built 2026-11-24), Reaper `.rpp`, xmeml, FCPXML, OpenTimelineIO, MIDI files, rack files.
 - Project files out: `.sesx` copy, xmeml, FCPXML, OpenTimelineIO, EDL, MIDI files.
-- Audio in: WAV (BWF, RF64, W64), AIFF, FLAC, MP3, M4A and AAC, Ogg, Opus, and the audio of MKV and MP4.
+- Audio in: WAV (BWF, RF64, W64), AIFF, FLAC, MP3, M4A and AAC (including ALAC), Ogg, Opus, and the audio of MKV and MP4.
 - Audio out: WAV, FLAC, MP3 with chapters, M4A and AAC.
 - Video: H.264 in MP4, MKV and MOV through the built-in reader.
 
@@ -20,7 +20,6 @@ Project lead, 2026-12-16: bring in the other project, video and audio formats, w
 | Avid-style media databases | After AAF. | SoundCraft concepts |
 | OMF import | After AAF, if a real file turns up. | |
 | AAF export | Not built in SoundCraft either. Ours, after import works. | |
-| Audacity `.aup3` | Parked 2026-10-18. SQLite reader and real sample projects needed. | docs/backlog.md |
 | DAWproject import and export | Music Mode only, low priority. | docs/backlog.md |
 | Pro Tools sessions | Idea only. Licence of any reference must be checked before anything is read. | |
 
