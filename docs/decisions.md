@@ -3595,3 +3595,7 @@ Checked the October 2026 sections of `docs/backlog.md` against decisions.md and 
 ## 2026-12-16: The Mac-only run works on a draft, not on a published release
 
 The first Mac-only run for 0.75.8 built both Mac files on the macos-26 image (the runner arrived within 10 minutes) and merged the Mac entries into the manifest and checksum list, then the upload failed with "Cannot upload assets to an immutable release". GitHub does not allow adding files to a release once it is published. Nothing on the published 0.75.8 changed. So the Mac-only option is for a release that is still a draft: start it before publishing. For a release that is already out, the Mac files go in the next version. The Mac build itself, on macos-26 with the project's current scripts, is confirmed to work.
+
+## 2026-12-16: second backlog check
+
+Checked more backlog lines against decisions.md and the code, because the project lead keeps losing time to lines that say Not built about built things. Corrected: chapters inside MP3 and FLAC exports, the blank start window, Snap to Zero Crossings, Channel Mixer, Multiband Compressor and Expander, Delete Empty Tracks, track hiding, and the Quick Actions bar and Favorites menu. Each line says what was checked and what was not. About forty other open claims in the backlog and the 157 project notes are still unchecked, and the backlog keeps its banner saying it is a wish list, not status.

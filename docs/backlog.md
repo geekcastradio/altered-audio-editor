@@ -127,7 +127,7 @@ Collected from the project's Discord group. Each entry says what we will build, 
 
 - **Markers:** point, range, chapter and cue markers with labels, colors and notes in both editors. Most exist already. Add colors, notes and the Waveform editor.
 - **Playlist panel:** sequence marked ranges, preview the arrangement without changing the clips, and export each segment as its own file.
-- **Chapter export:** a timestamp list, CSV and podcast chapters JSON are built (2026-10-17). Still to do: chapters embedded in the file itself (ID3v2 in MP3, Vorbis comments in FLAC and Ogg).
+- **Chapter export:** a timestamp list, CSV and podcast chapters JSON are built (2026-10-17). Chapters inside the exported file are built too (MP3 ID3v2 CHAP and CTOC frames, FLAC Vorbis comment tags, 2026-10-18; checked 2026-12-16). Not checked: Ogg.
 - **Video track and ADR:** import video as a reference track in sync with the audio, a resizable preview, count-in beeps and a visual pre-roll for re-recording, loop regions, audio extraction on import, and writing the finished mix back into the original video file without re-encoding the picture.
 - **Catch:** a web view's video element cannot step exact frames. Frame-accurate preview needs our own decoder path, probably FFmpeg (LGPL build, dynamically linked, licence noted). Writing audio back without touching the video is a stream copy, which is the easy half. Check which containers to support.
 - **Phase:** markers, playlist and chapter export in P3 to P7 as listed. Video and ADR as their own phase, tied to Voiceover mode.
@@ -363,7 +363,7 @@ Feature checks and requests from testers, grouped by area, with status. Behavior
 - The new links go on the allow list in `src-tauri/src/commands/links.rs`. Not built.
 
 ### Opening the app
-- A clean empty window on launch, not a multitrack session with six tracks. Approved 2026-10-20: the default is an empty window. A setting can pick last session or new session instead. Not built.
+- A clean empty window on launch, not a multitrack session with six tracks. Approved 2026-10-20: the default is an empty window. Built in part: the app opens to a blank start session (decisions, 2026-10-20 and the isScratch fix). Not checked 2026-12-16: the setting for last session or new session.
 
 ### Voice Chain: slot menu and effect families
 - Clicking an empty slot opens a menu: Edit Effect, Remove Effect, then a submenu per family, then Plug-ins (VST3 when it exists). Our families today are Amplitude, Dynamics, Filter and EQ, Restoration, Time and Pitch. Target families: Amplitude and Compression, Delay and Echo, Filter and EQ, Modulation, Noise Reduction and Restoration, Reverb, Special, Stereo Imagery, Time and Pitch. Not built; the effects already exist and only need regrouping.
@@ -403,7 +403,7 @@ Feature checks and requests from testers, grouped by area, with status. Behavior
 ### Recording and editing behavior
 - Punch-in with pre-roll and post-roll lengths, overwrite and insert modes while recording, take files named after the track. Punch-in and recording offset are built; the pre-roll length setting and insert mode are not.
 - Audio FX by clip type (dialogue, music, sound effects, ambience), each with its own options; saved presets; limits on each control that a preset author can set; auto-ducking with Monitor Clip Changes and Reanalyze. Types and a basic panel are built; the rest is not.
-- Paste with a crossfade at the seams, adjust a selection to zero crossings, more fade shapes. Not built.
+- Paste with a crossfade at the seams and more fade shapes: not checked. Snap Selection to Zero Crossings is built (action 2026-10-29, as a mode 2026-10-30).
 - Sample rate and bit depth conversion with dither and noise shaping choices, and saved conversion presets. Dither exists on export; the choices and presets do not.
 - Control surfaces: see MIDI above.
 
@@ -419,7 +419,7 @@ Feature checks and requests from testers, grouped by area, with status. Behavior
 Every effect family with the controls testers expect, then multitrack, clips, automation, stretch, video, export and metadata. Behavior only. Status by area:
 
 ### Effects, family by family (each written fresh, our own names)
-- **Amplitude and Compression.** Built: Gain, Dynamics, Limiter, Speech Leveler, De-Esser, DC Offset Fix. To do: Channel Mixer (swap, mix or invert channels), a multiband compressor (crossover markers, per-band bypass, solo, input spectrum), a hard-limit preset set, a tube-style compressor (a saturation stage in front of Dynamics), Normalize as an effect with DC offset and per-channel equalizing, and an expander and downward gate mode in Dynamics (graph editing with invert, spline curves, a separate level detector section).
+- **Amplitude and Compression.** Built: Gain, Dynamics, Limiter, Speech Leveler, De-Esser, DC Offset Fix. Channel Mixer, a three-band Multiband Compressor and Expander / Gate are built (2026-10-28 and 29, checked 2026-12-16). Still to do or not checked: crossover markers and an input spectrum on the multiband, a hard-limit preset set, a tube-style compressor (a saturation stage in front of Dynamics), Normalize as an effect with DC offset and per-channel equalizing, and an expander and downward gate mode in Dynamics (graph editing with invert, spline curves, a separate level detector section).
 - **Delay and Echo.** None built. Delay (time in ms, beats or samples, feedback, mix), Echo (decay, repeats, left and right delay) and an analog-style delay (filtered, wobbling repeats).
 - **Filter and EQ.** Built. Check each against the manual: the Notch Filter should take up to six bands, Band EQ needs a range setting and a spline option, the Parametric EQ needs Q or bandwidth entry, and the Precision Filter should offer the common filter families (Butterworth, Bessel, Chebyshev, elliptic) with order, cutoff and ripple. Elliptic is done; the rest of the families are not.
 - **Modulation.** None built. Chorus (voices, delay, rate, depth, spread, feedback, quality), flanger (initial and final delay, stereo phase, sweep mode) and phaser (stages, depth, resonance, phase difference).
@@ -433,8 +433,8 @@ Every effect family with the controls testers expect, then multitrack, clips, au
 
 ### Multitrack and tracks
 - Track types: audio, bus, and a video track (video not planned yet). Mono, stereo and 5.1 on tracks (5.1 not planned).
-- Delete Empty Tracks (a Multitrack menu command). Not built.
-- Track visibility: a Tracks panel that lists tracks, hides and shows them, and saves visibility presets. Not built.
+- Delete Empty Tracks (a Multitrack menu command). Built (`multitrack.delete-empty`, Shift+E; checked 2026-12-16).
+- Track visibility: tracks have a `hidden` field and Multitrack > Visibility actions (Hide Selected Tracks, Alt+H) exist, with the rules in Rust (2026-11-22). Not checked: the Tracks panel and visibility presets.
 - Wheel over the track headers zooms the track heights; Shift+wheel resizes widths. We currently scroll there. Approved to change (matches the tester ask).
 - Shift-click (with Ctrl) on an input, output, mute, solo, record or monitor button applies it to all tracks. Not built.
 - Routing: buses, sends with pre- or post-fader switch, the Mix track, track EQ on every track, effects pre- or post-fader, outputs to hardware ports. Buses, sends (pre or post) and outputs to the master or a bus are built (2026-10-24); outputs to hardware ports and effects after the fader are not. Bus tracks cannot take inputs directly and output only to hardware or other buses.
@@ -442,7 +442,7 @@ Every effect family with the controls testers expect, then multitrack, clips, au
 
 ### Clips
 - Move, Slip and Razor are built. Overlapping clips without a crossfade play only the top clip; crossfades appear where clips overlap (check our behavior matches).
-- Collapse a gap (ripple delete) is built. Loop clips are built. Snap to zero crossings while editing is not built.
+- Collapse a gap (ripple delete) is built. Loop clips are built. Snap to zero crossings is built for Waveform editor selections (2026-10-30).
 - Match clip volume (peak, loudness, or average RMS) across clips: partly built (Loudness Match). Add a peak and RMS choice.
 - Fades: more shapes and symmetrical or independent crossfade curves. Not built.
 - Create one clip from many: Merge Clips built. Edit a bus or Mix track as a clip: Bounce to New Track built.
@@ -613,7 +613,7 @@ Stated as behavior, not as another product's names. Check each against what is b
 
 - **Old `.ses` import (Cool Edit, Cool Edit Pro, early Audition; issue 311, decided 2026-11-24).** Steve is fine adding it, but only once a user sends sample `.ses` files to analyze, because there is no way to test without them. Until then nothing is built. The earlier answer (convert to `.sesx` outside the app) stays as the workaround. Reporter asked for samples on the issue.
 
-- **Quick Actions bar and Favorites menu (diego_au's request, design agreed 2026-11-24, not built).** Waiting on Diego's answer about which commands he would pin first.
+- **Quick Actions bar and Favorites menu (diego_au's request, design agreed 2026-11-24; the Favorites menu and the optional bar are in the code, checked 2026-12-16 only by search, not by use).** Waiting on Diego's answer about which commands he would pin first.
   - The bar is a toggle (View menu). Off means it is not drawn at all. Default is off.
   - Placement: after a divider in the empty part of the tool strip, icon plus short label when wide, icon only when narrow, `»` overflow when full. A second row below the strip is only worth building if people pin more than about eight or ten items.
   - It starts empty. People pin any menu command or saved effect chain from a right-click. We ship no fixed set.
