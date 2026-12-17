@@ -434,6 +434,7 @@ pub fn split_clips(
     let rate = num(doc, "sample_rate");
     let mut changes = vec![];
     let mut added = vec![];
+    let mut marker_moves: Vec<Value> = vec![];
     for Located { clip, track, .. } in find_clips(doc, ids) {
         if truthy(&clip, "locked") {
             continue;
@@ -463,7 +464,8 @@ pub fn split_clips(
         change.extend(slice_of(&clip, 0.0, left_len));
         changes.push(Value::Object(change));
         let mut extra = cut_left(&clip, m, rate, left_len);
-        extra.insert("id".into(), json!(new_id()));
+        let right_id = new_id();
+        extra.insert("id".into(), json!(right_id));
         extra.insert("start".into(), json!(at));
         extra.insert("fade_in".into(), with_fade(&clip, "fade_in", 0.0));
         extra.insert(
@@ -479,13 +481,24 @@ pub fn split_clips(
             track["id"],
             with_slices(&right, &slice_of(&clip, left_len, left_len + right_len))
         ]));
+        // A marker attached to this clip that now sits in the right part follows that part.
+        for mk in doc["markers"].as_array().into_iter().flatten() {
+            if mk["clip_id"] == clip["id"] && num(mk, "position") >= at {
+                marker_moves.push(json!({ "id": mk["id"], "clip_id": right_id }));
+            }
+        }
     }
     if changes.is_empty() {
         return None;
     }
-    Some(
-        json!({ "op": "batch", "ops": [{ "op": "set_clips", "changes": changes }, { "op": "restore_clips", "clips": added }] }),
-    )
+    let mut ops = vec![
+        json!({ "op": "set_clips", "changes": changes }),
+        json!({ "op": "restore_clips", "clips": added }),
+    ];
+    if !marker_moves.is_empty() {
+        ops.push(json!({ "op": "set_markers", "changes": marker_moves }));
+    }
+    Some(json!({ "op": "batch", "ops": ops }))
 }
 
 /// Clip > Loop Clip for the given clips (locked ones are skipped). Turns

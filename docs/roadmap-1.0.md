@@ -34,7 +34,7 @@ Before 1.0: the network library, all remaining audio plug-in work, the podcast t
 | Loudness card in the export windows | Built in PR 603: ask, quick, full or never; never blocks export. Room tone and length are shown. |
 | Marker keys (previous and next marker) | Built (`transport.prev-marker`, `transport.next-marker` in the keymap). |
 | Smarter breath detector (tells a breath from quiet speech) | Open. Needs spectral analysis. |
-| Markers move with their clip | Not checked. |
+| Markers move with their clip | Built 2026-12-17 (Attach to Clip in the marker menu; attached markers show a solid line and a clip tag; a split hands the marker to the right piece). |
 
 ### Network library
 
@@ -82,7 +82,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Soundboard pads and panel | Built. |
 | Live play from a controller while recording | Not checked. |
 | ASIO | Needs a PC with an ASIO interface. The project lead has none. A tester is needed. |
-| Buffer, latency and sample rate controls | Open (the small "Next" list in CLAUDE.md). |
+| Buffer, latency and sample rate controls | Built: buffer request in Settings > Audio Devices, ASIO sample rate and reported delay, recording offset. Real drivers untested (no ASIO interface). The "Next" list in CLAUDE.md is stale on this. |
 
 ### Music Remover and speech cleanup
 

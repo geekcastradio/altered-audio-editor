@@ -252,7 +252,7 @@
           {:else}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <span class="name" title="Double-click to rename" ondblclick={() => (renaming = m.id)}>
-              {m.name}
+              {#if doc && attachedClip(doc, m)}<span class="att" title="Moves with its clip. Right-click to detach.">clip</span>{/if}{m.name}
             </span>
           {/if}
           <span class="num">{t(m.position)}</span>
@@ -446,6 +446,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .att {
+    margin-right: 5px;
+    padding: 0 4px;
+    border: 1px solid var(--border, #555);
+    border-radius: 3px;
+    font-size: 10px;
+    opacity: 0.8;
   }
 
   .swatch {
