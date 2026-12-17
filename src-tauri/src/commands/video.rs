@@ -187,18 +187,72 @@ pub async fn video_frame(
     max_width: u32,
     app: AppHandle,
 ) -> Result<Response, String> {
-    spawn_blocking(move || -> Result<Response, String> {
-        let reader = reader_for(&app, id)?;
-        let f = reader.frame_at(seconds, max_width.clamp(16, 4096))?;
-        let mut out = Vec::with_capacity(16 + f.rgba.len());
-        out.extend_from_slice(&f.width.to_le_bytes());
-        out.extend_from_slice(&f.height.to_le_bytes());
-        out.extend_from_slice(&f.time.to_le_bytes());
-        out.extend_from_slice(&f.rgba);
-        Ok(Response::new(out))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    spawn_blocking(move || frame_bytes(&app, id, seconds, max_width).map(Response::new))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The picture bytes both routes send (see `video_frame`).
+fn frame_bytes(app: &AppHandle, id: u32, seconds: f64, max_width: u32) -> Result<Vec<u8>, String> {
+    let reader = reader_for(app, id)?;
+    let f = reader.frame_at(seconds, max_width.clamp(16, 4096))?;
+    let mut out = Vec::with_capacity(16 + f.rgba.len());
+    out.extend_from_slice(&f.width.to_le_bytes());
+    out.extend_from_slice(&f.height.to_le_bytes());
+    out.extend_from_slice(&f.time.to_le_bytes());
+    out.extend_from_slice(&f.rgba);
+    Ok(out)
+}
+
+/// Name of the picture route that skips the command layer (`altvideo` in the web view).
+pub const FRAME_SCHEME: &str = "altvideo";
+
+/// Reads `id`, `t` and `w` from a picture request's query: `altvideo://localhost/frame?id=1&t=2.5&w=640`.
+pub fn parse_frame_query(query: &str) -> Option<(u32, f64, u32)> {
+    let (mut id, mut t, mut w) = (None, None, None);
+    for pair in query.split('&') {
+        let (k, v) = pair.split_once('=')?;
+        match k {
+            "id" => id = v.parse::<u32>().ok(),
+            "t" => t = v.parse::<f64>().ok().filter(|t| t.is_finite()),
+            "w" => w = v.parse::<u32>().ok(),
+            _ => {}
+        }
+    }
+    Some((id?, t?, w?))
+}
+
+/// Answers one picture request on the `altvideo` scheme. Same bytes as `video_frame`, but the web
+/// view fetches them directly, without the command routing and permission layer. Nothing leaves
+/// the computer: the request is answered inside the app.
+pub fn serve_frame(
+    app: AppHandle,
+    request: tauri::http::Request<Vec<u8>>,
+    responder: tauri::UriSchemeResponder,
+) {
+    let query = request.uri().query().unwrap_or("").to_string();
+    // The work runs on its own; the handle is not needed.
+    drop(spawn_blocking(move || {
+        let built = parse_frame_query(&query)
+            .ok_or_else(|| "Bad picture request.".to_string())
+            .and_then(|(id, t, w)| frame_bytes(&app, id, t, w));
+        let response = match built {
+            Ok(bytes) => tauri::http::Response::builder()
+                .status(200)
+                .header("Content-Type", "application/octet-stream")
+                .header("Access-Control-Allow-Origin", "*")
+                .header("Cache-Control", "no-store")
+                .body(bytes),
+            Err(e) => tauri::http::Response::builder()
+                .status(500)
+                .header("Content-Type", "text/plain; charset=utf-8")
+                .header("Access-Control-Allow-Origin", "*")
+                .body(e.into_bytes()),
+        };
+        responder.respond(
+            response.unwrap_or_else(|_| tauri::http::Response::new(b"Could not answer.".to_vec())),
+        );
+    }));
 }
 
 /// How long pictures have taken for an open video.
@@ -294,4 +348,24 @@ pub async fn video_close(id: u32, app: AppHandle) {
         drop(gone);
     })
     .await;
+}
+
+#[cfg(test)]
+mod frame_query_tests {
+    use super::parse_frame_query;
+
+    #[test]
+    fn reads_a_picture_request() {
+        assert_eq!(parse_frame_query("id=3&t=12.5&w=640"), Some((3, 12.5, 640)));
+        assert_eq!(parse_frame_query("w=320&id=1&t=0"), Some((1, 0.0, 320)));
+    }
+
+    #[test]
+    fn refuses_a_broken_one() {
+        assert_eq!(parse_frame_query(""), None);
+        assert_eq!(parse_frame_query("id=1&t=abc&w=3"), None);
+        assert_eq!(parse_frame_query("id=1&t=NaN&w=3"), None);
+        assert_eq!(parse_frame_query("id=1&w=3"), None);
+        assert_eq!(parse_frame_query("id=x&t=1&w=3"), None);
+    }
 }

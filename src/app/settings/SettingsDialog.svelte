@@ -272,7 +272,7 @@
     else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd });
     else if (page === "Network Library") Object.assign(d.app, { networkLibraryReadOnly: def.networkLibraryReadOnly, networkLibraryCheckOnOpen: def.networkLibraryCheckOnOpen });
     else if (page === "MCP and Tools") Object.assign(d.app, { assistantRead: def.assistantRead, assistantChange: def.assistantChange });
-    else if (page === "Video") Object.assign(d.app, { videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution, videoPlayer: def.videoPlayer, videoLog: def.videoLog });
+    else if (page === "Video") Object.assign(d.app, { videoBuiltIn: def.videoBuiltIn, videoPicture: def.videoPicture, videoResolution: def.videoResolution, videoPlayer: def.videoPlayer, videoLog: def.videoLog, videoFastRoute: def.videoFastRoute });
   }
   async function showVideoLog() {
     try {
@@ -793,6 +793,11 @@
                   Decodes H.264 pictures in MP4 and MOV files inside the app, so the picture does not depend on what your system has installed. Any file it cannot read opens with the system decoder instead. Off by default; the open picture reloads when you press OK.
                 {/if}
               </span>
+            </label>
+            <label>
+              <input type="checkbox" bind:checked={d.app.videoFastRoute} />
+              Fetch pictures straight from the program (Frame Decoder)
+              <span class="why">The panel asks for each picture over a shorter path than the usual one. It stays inside the program. On by default; if pictures fail it switches itself back. Turn it off to compare.</span>
             </label>
             <label>
               <input type="checkbox" bind:checked={d.app.videoLog} />

@@ -289,6 +289,13 @@ pub fn run() {
             startup::mark("setup done");
             Ok(())
         })
+        // Video pictures can be fetched straight from the app, without the command layer.
+        .register_asynchronous_uri_scheme_protocol(
+            commands::video::FRAME_SCHEME,
+            |ctx, request, responder| {
+                commands::video::serve_frame(ctx.app_handle().clone(), request, responder);
+            },
+        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
