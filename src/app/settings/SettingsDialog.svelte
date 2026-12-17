@@ -706,6 +706,7 @@
           <label><input type="checkbox" bind:checked={d.app.takeLanes} /> Take lanes and comping <span class="why">Shows the Takes panel and the Make Takes and Flatten Takes commands. Off hides them; sessions with takes still play the chosen ones.</span></label>
           <label><input type="checkbox" bind:checked={d.editor.autoCrossfade} /> Crossfade clips that overlap on a track</label>
           <label><input type="checkbox" bind:checked={d.app.clipEditPart} /> Editing a clip in the Waveform editor opens only its part <span class="why">Off opens the whole file. On opens a copy of the part the clip plays, with a second either side, in a Clip Parts folder beside the session. One undo puts it back. Clip &gt; Edit Clip Part in Waveform Editor does this once whatever this says.</span></label>
+          <label><input type="checkbox" bind:checked={d.app.attachMarkersToClips} /> Attach new markers to the clip under them <span class="why">A marker added over a clip moves with that clip. Off keeps new markers fixed on the timeline; you can still attach one from its right-click menu.</span></label>
           <label class="row">Name for new markers <input type="text" maxlength="40" bind:value={d.app.markerName} /> (numbered after it)</label>
         {:else if page === "Playback and Recording"}
           <fieldset>

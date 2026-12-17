@@ -144,6 +144,8 @@ export interface AppSettings {
   countdownSec: number;
   /** Name new markers start with, numbered after it. */
   markerName: string;
+  /** New markers join the clip under them and move with it. Off keeps markers on the timeline until attached from the menu. */
+  attachMarkersToClips: boolean;
   /** Frames per second for timecode. */
   timecodeFps: number;
   /** The Phase Wheel's choices, kept for every file and session. */
@@ -318,6 +320,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   timecodeFps: 30,
   phaseWheel: { size: 4096, fps: 60, a: "left", b: "right" },
   musicMode: false,
+  attachMarkersToClips: false,
   musicRemoverEngine: "mdx",
   askBeforeSave: false,
   askBeforeReencode: true,
@@ -464,6 +467,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       : d.timecodeFps,
     phaseWheel: phasePrefs(o.phaseWheel),
     musicMode: bool(o.musicMode, d.musicMode),
+    attachMarkersToClips: bool(o.attachMarkersToClips, d.attachMarkersToClips),
     musicRemoverEngine: o.musicRemoverEngine === "demucs" ? "demucs" : d.musicRemoverEngine,
     askBeforeSave: bool(o.askBeforeSave, d.askBeforeSave),
     askBeforeReencode: bool(o.askBeforeReencode, d.askBeforeReencode),

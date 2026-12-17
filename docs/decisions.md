@@ -3665,3 +3665,7 @@ Help > About gets an "Open source notices" button that opens a searchable list o
 
 The rule that the audio thread never allocates, locks or does I/O was only a comment. `the_audio_callback_never_allocates` in `engine/transport.rs` now runs the real output mix several times (including a run that ends in an underrun) and fails if it allocates even once. It uses the dev dependency `allocation-counter` (MIT or Apache-2.0, licence checked, credited in ATTRIBUTION.md, never shipped). We cannot write our own counter because the project forbids unsafe code. The test also proves the counter sees a known allocation. Idea taken from reading ProWave (ideas only, no code). Not covered yet: the recording callback and the plug-in host path.
 
+
+## 2026-12-17: a setting to attach new markers to clips
+
+Attaching a marker to a clip stays a menu choice by default, because a marker pinned to the timeline is just as common a wish. Settings > Editing now has "Attach new markers to the clip under them" (`attachMarkersToClips`, off by default, project lead's call). When on, any `add_markers` op (also inside a batch) gives each marker that has no clip the clip under its position, a selected clip first, as part of the same undo step. Markers over no clip stay free. The rule lives in one place, `attachNewMarkers` in `marker-attach.ts`, called by the session store next to `followMarkers`, so every way of adding a marker is covered. The setting is in the Rust settings cleaner and the shared fixture too.
