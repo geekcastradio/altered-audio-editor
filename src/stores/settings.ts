@@ -65,6 +65,8 @@ export interface AppSettings {
   videoPicture: boolean;
   /** How sharp the video picture is while it plays: shrinks to keep up (auto), or a fixed share of full size. */
   videoResolution: "auto" | "full" | "half" | "quarter";
+  /** 1 once the sharpness choice was moved to Automatic for everyone (0.75.11); a stored "full" without it is the old default, not a choice. */
+  videoAutoRev: number;
   /** Who draws the video: the system's video player (smooth), or the app's own frame decoder. */
   videoPlayer: "system" | "frames";
   /** Experimental: the Waveform editor draws its lanes in a native surface (Windows). */
@@ -274,7 +276,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   textSize: 100,
   videoBuiltIn: false,
   videoPicture: true,
-  videoResolution: "full",
+  videoResolution: "auto",
+  videoAutoRev: 1,
   videoPlayer: "system",
   nativeWaveform: false,
   output: null,
@@ -381,7 +384,13 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     textSize: (TEXT_SIZES as readonly number[]).includes(o.textSize as number) ? (o.textSize as number) : 100,
     videoBuiltIn: o.videoBuiltIn === true,
     videoPicture: o.videoPicture !== false,
-    videoResolution: o.videoResolution === "auto" || o.videoResolution === "half" || o.videoResolution === "quarter" ? o.videoResolution : "full",
+    videoResolution:
+      o.videoResolution === "half" || o.videoResolution === "quarter"
+        ? o.videoResolution
+        : o.videoResolution === "full" && o.videoAutoRev === 1
+          ? "full"
+          : "auto",
+    videoAutoRev: 1,
     videoPlayer: o.videoPlayer === "frames" ? "frames" : "system",
     nativeWaveform: o.nativeWaveform === true,
     colors: {

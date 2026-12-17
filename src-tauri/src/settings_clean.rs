@@ -21,7 +21,7 @@ pub fn default_settings() -> Value {
             "wave": "", "playhead": "", "accent": "", "laneSelected": "", "editorBg": "", "selectionBg": "", "selectionWave": "", "spectrumLow": "",
             "spectrumHigh": "", "spectrumScheme": "", "phaseLow": "", "phaseHigh": ""
         },
-        "theme": "dark", "textSize": 100, "videoBuiltIn": false, "videoPicture": true, "videoResolution": "full", "videoPlayer": "system", "nativeWaveform": false, "output": null, "outputPair": [0, 1],
+        "theme": "dark", "textSize": 100, "videoBuiltIn": false, "videoPicture": true, "videoResolution": "auto", "videoAutoRev": 1, "videoPlayer": "system", "nativeWaveform": false, "output": null, "outputPair": [0, 1],
         "speakerOutputs": {}, "waveInput": null, "waveMonitor": false, "driver": "system",
         "bufferFrames": 0, "meterSpeed": "fast", "meterRangeDb": 60, "customLufs": -18, "customPeak": -1, "exportScan": "ask", "assistantRead": false, "assistantChange": false, "networkLibraryPath": "", "networkLibraryReadOnly": true, "networkLibraryCheckOnOpen": false, "showSettingsMenu": false, "videoLog": false,
         "autosave": true, "autosaveMinutes": 2, "openChainOnAdd": true,
@@ -288,7 +288,14 @@ pub fn sanitize_settings(raw: &Value) -> Value {
         },
         "videoBuiltIn": g("videoBuiltIn").and_then(Value::as_bool) == Some(true),
         "videoPicture": g("videoPicture").and_then(Value::as_bool) != Some(false),
-        "videoResolution": pick(g("videoResolution"), &["auto", "half", "quarter"], "full"),
+        "videoResolution": if g("videoResolution").and_then(Value::as_str) == Some("full")
+            && g("videoAutoRev").and_then(Value::as_i64) == Some(1)
+        {
+            Value::from("full")
+        } else {
+            pick(g("videoResolution"), &["half", "quarter"], "auto")
+        },
+        "videoAutoRev": 1,
         "videoPlayer": pick(g("videoPlayer"), &["frames"], "system"),
         "nativeWaveform": g("nativeWaveform").and_then(Value::as_bool) == Some(true),
         "colors": {
