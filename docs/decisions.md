@@ -3676,3 +3676,13 @@ Attaching a marker to a clip stays a menu choice by default, because a marker pi
 ## 2026-12-17: picture sharpness while playing starts at Automatic (issue 493)
 
 Dean's log shows the decoder is quick (about 15 ms a picture) and the time goes on carrying a full-size picture into the page and painting it; the playhead updates wait behind that work, so pictures are asked for only about 13 times a second. A smaller picture is the cheapest cut in that cost, and Automatic only shrinks when the computer cannot keep up and returns to full size when playback stops. Full size had been the default since 0.75.x because two testers disliked the softening; the project lead asked for the fix to come first (2026-12-17). The default is now Automatic. A saved "Full size always" cannot be told from the old default, so a new `videoAutoRev` setting moves everyone to Automatic once; anyone who then picks Full size again keeps it. Both the TypeScript and Rust cleaners and the shared fixtures carry the rule. Not done: sending the picture as YUV. Every decoder (system, built-in, macOS) hands back converted RGBA today, so that would change three decode paths and could not be tried here; it waits for the page timing lines in the playback log (PR 660) to show the carry and paint split.
+
+## 2026-12-17: craft-sf2 added (SoundFont reader, nothing plays it yet)
+
+Project lead: "Take whatever we don't already have and build it in now if it's working. Add craft-i18n, craft-captions, craft-sf2." This is the first of the three, one crate per change under the craft-libs rules of 2026-11-29.
+
+- **What.** `craft-sf2` from the pinned craft-libs revision (0ebc591), MIT OR Apache-2.0, 510 lines, one dependency (`thiserror`, already ours). `src-tauri/src/soundfont.rs` wraps it: `describe_file` and `describe_bytes` return the font name, the sample count and the presets (name, bank, program, zones), and refuse files over 512 MB or damaged files.
+- **Test.** A real SoundFont file is written with the crate's own test writer into a temp folder, read back and described; a cut-off file and junk bytes are refused.
+- **What it does not do.** There is no sampler, so a MIDI track without a VST3 instrument still makes no sound. The reader is the first half of that; the second half (playing zones, loops and envelopes on the render thread) is its own piece of work and is not started. No menu entry, setting or shortcut was added.
+- **Privacy and size.** The crate has no network code; the privacy guard passes.
+

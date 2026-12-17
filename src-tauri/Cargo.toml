@@ -38,6 +38,9 @@ filmcraft-aac = { version = "0.9", optional = true }
 # Optional high band (SBR) for HE-AAC files (feature `pure-he-aac`): ArtCraft's clean-room AAC
 # decoder, MIT OR Apache-2.0. Same repository and revision as the video decoder in os-video/.
 craft-audio = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", default-features = false, features = ["aac-decode"], optional = true }
+# SoundFont 2 reader (ArtCraft craft-libs, MIT OR Apache-2.0, same pinned revision as craft-audio).
+# Used through src/soundfont.rs only; see docs/decisions.md (2026-12-17).
+craft-sf2 = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5" }
 tauri = { version = "2", features = ["protocol-asset"] }
 # VST3 plug-in hosting, run in a separate process (see plughost/).
 altered-plughost = { path = "plughost" }
@@ -81,6 +84,8 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 
 [dev-dependencies]
 pretty_assertions = "1"
+# Writes small valid SoundFont files for the tests of src/soundfont.rs.
+craft-sf2 = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", features = ["test-support"] }
 tempfile = "3"
 # Counts heap allocations on the calling thread; proves the audio callback never allocates.
 allocation-counter = "0.8"
