@@ -11,6 +11,7 @@
  */
 
 import { followMarkers } from "../panels/markers/marker-follow";
+import { attachNewMarkers } from "../panels/markers/marker-attach";
 import { DEFAULT_TEMPO, beatsToSeconds, type TempoDoc } from "./tempo";
 import type { Command } from "../commands";
 import type { CommandRunner } from "./media-pool";
@@ -779,12 +780,20 @@ export class SessionStore {
   /** Runs an op as one undoable step. */
   /** An op as a command not run yet, to combine with others into one undo step. */
   command(label: string, op: Op): Command {
-    return new OpCommand(this, followMarkers(this.doc, op), label);
+    return new OpCommand(this, this.prepare(op), label);
   }
 
   edit(label: string, op: Op, runner: CommandRunner): Promise<void> {
     // Markers attached to a clip that moves go with it, in the same undo step.
-    return runner.execute(new OpCommand(this, followMarkers(this.doc, op), label));
+    return runner.execute(new OpCommand(this, this.prepare(op), label));
+  }
+
+  /** Set from Settings: new markers join the clip under them. */
+  autoAttachMarkers = false;
+
+  /** The op with marker follow and auto attach applied. */
+  private prepare(op: Op): Op {
+    return followMarkers(this.doc, attachNewMarkers(this.doc, op, this.autoAttachMarkers));
   }
 
   /** Applies an op directly. For commands only. */

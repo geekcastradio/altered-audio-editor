@@ -4196,6 +4196,10 @@
       offSession();
     };
   });
+  // Settings > Editing: new markers join the clip under them.
+  $effect(() => {
+    session.autoAttachMarkers = settings.current.attachMarkersToClips;
+  });
   // Listen to the chosen devices, and look at what they sent many times a second while any are open.
   $effect(() => {
     let names: string[] = [];
