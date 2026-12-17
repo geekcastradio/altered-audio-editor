@@ -3686,3 +3686,12 @@ Project lead: "Take whatever we don't already have and build it in now if it's w
 - **What it does not do.** There is no sampler, so a MIDI track without a VST3 instrument still makes no sound. The reader is the first half of that; the second half (playing zones, loops and envelopes on the render thread) is its own piece of work and is not started. No menu entry, setting or shortcut was added.
 - **Privacy and size.** The crate has no network code; the privacy guard passes.
 
+## 2026-12-17: craft-captions added (caption files, no transcript yet)
+
+Second of the three crates the project lead asked for on 2026-12-17.
+
+- **What.** `craft-captions` from the pinned craft-libs revision (0ebc591), MIT OR Apache-2.0. It pulls in `craft-time`, `craft-timeline`, `craft-xml` (same revision and licence) and `quick-xml` (MIT). `src-tauri/src/captions.rs` wraps it: `read` takes SRT, WebVTT, SCC, MCC, EBU STL, TTML, ASS and others and returns plain cues in seconds with the reader's warnings; `write` writes SRT, WebVTT or TTML; `chapter_cues` turns chapters into cues by the same rule as the Publish Package's chapter file. Files over 64 MB are refused.
+- **Tests (real output).** The chapter WebVTT that the Publish Package writes today is read back by the crate and matches the chapters; every written kind reads back with the same times and text; an SRT with a missing index, dot milliseconds and inline tags reads correctly; junk and bad numbers are refused or handled without a panic.
+- **Not changed.** `chapters_vtt` in `publish.rs` still writes the chapter file; it works, and replacing it needs a measured gain (rule 7 of 2026-11-29). No menu entry, setting or shortcut was added.
+- **Why it waits.** Transcription is not built, so there is no transcript to export or caption yet. When it exists, its export (SRT, WebVTT, plain text) goes through this module and Publish Package gets a transcript file.
+
