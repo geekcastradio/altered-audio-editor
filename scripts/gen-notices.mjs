@@ -38,7 +38,7 @@ function crates() {
   const seen = new Set();
   const stack = [...own];
   while (stack.length) {
-    const id = stack.pop();
+    const id = /** @type {string} */ (stack.pop());
     if (seen.has(id)) continue;
     seen.add(id);
     for (const d of nodes.get(id)?.deps ?? []) {
