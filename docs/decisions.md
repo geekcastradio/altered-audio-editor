@@ -3694,3 +3694,16 @@ Dean's 0.75.11 playback log (350 `page` lines, Frame Decoder, a 500x281 panel) f
 - **Change.** `VideoPanel.svelte` keeps up to 3 requests out at once while the playhead moves forward in small steps (the same video, less than half a second ahead of the last request). Any other request (a jump, a new file) still waits for the ones in flight, so a stale request cannot cause a wasted seek. The decoder already queues requests in order on its worker thread, so nothing changed in Rust. A picture that arrives after a newer one is on screen is dropped.
 - **Picture size control.** While pictures overlap, the Automatic sharpness measure uses the time between pictures, not one round trip, so it does not step the size down for a delay that is now hidden.
 - **Not verified here.** The workspace has no Windows web view, so the gain is untested. The playback log's `page` lines will show it: `gap` should fall toward the decoder's 14 to 25 ms. If the round trip itself turns out to cost per byte (about 40 ms for 560 KB), the next step is sending less (a YUV picture is 3/8 the size) or drawing from Rust.
+## 2026-12-17: craft-captions added (caption files, no transcript yet)
+
+Second of the three crates the project lead asked for on 2026-12-17.
+
+- **What.** `craft-captions` from the pinned craft-libs revision (0ebc591), MIT OR Apache-2.0. It pulls in `craft-time`, `craft-timeline`, `craft-xml` (same revision and licence) and `quick-xml` (MIT). `src-tauri/src/captions.rs` wraps it: `read` takes SRT, WebVTT, SCC, MCC, EBU STL, TTML, ASS and others and returns plain cues in seconds with the reader's warnings; `write` writes SRT, WebVTT or TTML; `chapter_cues` turns chapters into cues by the same rule as the Publish Package's chapter file. Files over 64 MB are refused.
+- **Tests (real output).** The chapter WebVTT that the Publish Package writes today is read back by the crate and matches the chapters; every written kind reads back with the same times and text; an SRT with a missing index, dot milliseconds and inline tags reads correctly; junk and bad numbers are refused or handled without a panic.
+- **Not changed.** `chapters_vtt` in `publish.rs` still writes the chapter file; it works, and replacing it needs a measured gain (rule 7 of 2026-11-29). No menu entry, setting or shortcut was added.
+- **Why it waits.** Transcription is not built, so there is no transcript to export or caption yet. When it exists, its export (SRT, WebVTT, plain text) goes through this module and Publish Package gets a transcript file.
+
+
+## 2026-12-17: craft-i18n held for a later date
+
+Project lead asked for craft-i18n with the other two crates, then chose to hold it. Reasons recorded: the interface is Svelte in the web view, which already has plural rules, number and date formats, language names and right-to-left handling (`Intl`); the crate targets Rust-drawn interfaces and adds about 85 crates; and the real work (pulling English strings out of the Svelte files) is the same either way. When localization starts: a small TypeScript layer with one JSON catalog per language, fallback from region to language to English, menus and Settings first. If the interface moves to Rust drawing, look at craft-i18n again and keep the catalog format close to its own. Plan: `claude/plan-localization-2026-11-19.md` in the Project.
