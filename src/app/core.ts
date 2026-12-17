@@ -7,6 +7,7 @@
  * never `invoke` directly, so the command surface stays in one place.
  */
 
+import { fetchFrame } from "./video-fast";
 import { splitSourceKey } from "./media-source";
 import type { ChannelLevels } from "../panels/editor/normalize";
 import { listen } from "@tauri-apps/api/event";
@@ -1709,8 +1710,25 @@ export function videoOpen(path: string): Promise<{ id: number; meta: VideoMeta }
 }
 
 /** The picture at `seconds` in the video, at most `maxWidth` wide, as the raw bytes `decodePicture` reads. */
-export function videoFrame(id: number, seconds: number, maxWidth: number): Promise<ArrayBuffer> {
+export async function videoFrame(id: number, seconds: number, maxWidth: number, fast = false): Promise<ArrayBuffer> {
+  if (fast && !fastRouteBroken) {
+    try {
+      return await fetchFrame(id, seconds, maxWidth);
+    } catch (e) {
+      // The core answered with an error of its own: that is the same error the command route gives.
+      if (!(e instanceof TypeError)) throw e;
+      // The web view refused the direct route: use the command route from now on.
+      fastRouteBroken = true;
+    }
+  }
   return invoke<ArrayBuffer>("video_frame", { id, seconds, maxWidth });
+}
+
+let fastRouteBroken = false;
+
+/** Which route the next picture takes: "fast" (straight from the program) or "standard" (the command). */
+export function videoRoute(fast: boolean): "fast" | "standard" {
+  return fast && !fastRouteBroken ? "fast" : "standard";
 }
 
 /** Lets go of an open video. */

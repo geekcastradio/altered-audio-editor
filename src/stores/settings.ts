@@ -100,6 +100,8 @@ export interface AppSettings {
   showSettingsMenu: boolean;
   /** Write a log of video playback timings to a file on this computer, for finding why playback stutters. Off by default. */
   videoLog: boolean;
+  /** Fetch video pictures from the app directly, without the command layer (falls back by itself). */
+  videoFastRoute: boolean;
   /** Audio driver: the system's own, or ASIO (Windows release builds). */
   driver: "system" | "asio";
   /** Experimental: frames per audio buffer asked of the driver. 0 leaves it to the driver. */
@@ -299,6 +301,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   networkLibraryCheckOnOpen: false,
   showSettingsMenu: false,
   videoLog: false,
+  videoFastRoute: true,
   autosave: true,
   autosaveMinutes: 2,
   openChainOnAdd: true,
@@ -431,6 +434,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     networkLibraryCheckOnOpen: o.networkLibraryCheckOnOpen === true,
     showSettingsMenu: o.showSettingsMenu === true,
     videoLog: o.videoLog === true,
+    videoFastRoute: o.videoFastRoute !== false,
     exportScan: o.exportScan === "always" || o.exportScan === "quick" || o.exportScan === "never" ? o.exportScan : "ask",
     customLufs: Math.round(num(o.customLufs, -40, -5, d.customLufs) * 10) / 10,
     customPeak: Math.round(num(o.customPeak, -10, 0, d.customPeak) * 10) / 10,

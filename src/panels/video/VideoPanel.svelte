@@ -15,7 +15,7 @@
   import type { SessionDoc, SessionStore, VideoRefDoc } from "../../stores/session";
   import type { TransportState, TransportStore } from "../../stores/transport";
   import { convertFileSrc } from "@tauri-apps/api/core";
-  import { videoAllowPlayer, videoClose, videoFrame, videoLogPage, videoOpen, videoPick, videoProbe, videoSetBuiltIn, videoSetHardware, videoStats, videoSupport } from "../../app/core";
+  import { videoAllowPlayer, videoClose, videoFrame, videoLogPage, videoOpen, videoPick, videoProbe, videoRoute, videoSetBuiltIn, videoSetHardware, videoStats, videoSupport } from "../../app/core";
   import { settings } from "../../stores/settings";
   import { recordDraw, recordPicture, recordPictureSize } from "../../app/perf-log";
   import {
@@ -222,6 +222,12 @@
     const timer = setInterval(() => {
       const q = el.getVideoPlaybackQuality?.();
       if (q) dropped = { total: q.totalVideoFrames, dropped: q.droppedVideoFrames };
+      // For the playback log: how far the system player is from the playhead while the session plays.
+      const t = playerTarget;
+      if (settings.current.videoLog && playing && t !== null) {
+        const line = `player  ahead=${((el.currentTime - t) * 1000).toFixed(0)}ms  rate=${el.playbackRate.toFixed(3)}  seeking=${el.seeking}  dropped=${q?.droppedVideoFrames ?? "?"}/${q?.totalVideoFrames ?? "?"}`;
+        void videoLogPage([line]).catch(() => undefined);
+      }
     }, 1000);
     return () => clearInterval(timer);
   });
@@ -351,11 +357,11 @@
   // The playback log gets what only this page can measure: how long a picture takes to arrive and paint.
   let pageLog: string[] = [];
   let lastDone = 0;
-  function logPicture(at: number, get: number, paint: number, p: { width: number; height: number }) {
+  function logPicture(at: number, get: number, paint: number, p: { width: number; height: number }, route: string) {
     if (!settings.current.videoLog) return;
     const now = performance.now();
     pageLog.push(
-      `at=${at.toFixed(3)}  get=${get.toFixed(1)}ms  paint=${paint.toFixed(1)}ms  gap=${lastDone ? (now - lastDone).toFixed(1) : "0"}ms  size=${p.width}x${p.height}`,
+      `at=${at.toFixed(3)}  get=${get.toFixed(1)}ms  paint=${paint.toFixed(1)}ms  gap=${lastDone ? (now - lastDone).toFixed(1) : "0"}ms  size=${p.width}x${p.height}  route=${route}`,
     );
     lastDone = now;
     if (pageLog.length >= 25) {
@@ -405,7 +411,9 @@
     lastAsked = w.time;
     try {
       const t0 = performance.now();
-      const raw = await videoFrame(w.id, w.time, w.width);
+      const fast = settings.current.videoFastRoute;
+      const route = videoRoute(fast);
+      const raw = await videoFrame(w.id, w.time, w.width, fast);
       const tGot = performance.now();
       recordDraw("video picture get (decode and transfer)", tGot - t0);
       if (mine < paintedSeq) return; // a newer picture is already on screen
@@ -424,7 +432,7 @@
       canvas.getContext("2d")?.putImageData(new ImageData(pic.rgba, pic.width, pic.height), 0, 0);
       const paintMs = performance.now() - tPaint;
       recordDraw("video paint", paintMs);
-      logPicture(w.time, tGot - t0, paintMs, pic);
+      logPicture(w.time, tGot - t0, paintMs, pic, route);
       recordPictureSize(pic.width, pic.height);
       const now = performance.now();
       // With pictures overlapping, one round trip is longer than the time between pictures.

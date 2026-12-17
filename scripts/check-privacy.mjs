@@ -45,10 +45,21 @@ const webBanned = [
   [/from\s+["'][^"']*(sentry|posthog|mixpanel|amplitude|segment|analytics|telemetry)[^"']*["']/i, "a tracking or analytics library"],
   [/\bgtag\s*\(/, "Google Analytics"],
 ];
+// One file may call fetch(): the Video panel's fast picture route. It fetches from the app's own
+// `altvideo` address (answered inside the program, nothing leaves the computer). The file must
+// build its address only through convertFileSrc(..., "altvideo") and hold no other address.
+const FAST_ROUTE_FILE = "src/app/video-fast.ts";
 for (const f of walk(join(root, "src"), [".ts", ".svelte"])) {
   const text = readFileSync(f, "utf8");
+  const rel = relative(root, f).split("\\").join("/");
   for (const [re, what] of webBanned) {
-    if (re.test(text)) problems.push(`${relative(root, f)}: uses ${what}`);
+    if (what === "fetch()" && rel === FAST_ROUTE_FILE) {
+      if (!/convertFileSrc\(\s*"frame"\s*,\s*"altvideo"\s*\)/.test(text) || /https?:\/\/|wss?:\/\//.test(text.replace(/^\s*(\/\/|\*|\/\*).*$/gm, ""))) {
+        problems.push(`${rel}: fetch() is allowed here only for the app's own altvideo address`);
+      }
+      continue;
+    }
+    if (re.test(text)) problems.push(`${rel}: uses ${what}`);
   }
 }
 
@@ -86,7 +97,12 @@ const csp = conf?.app?.security?.csp ?? "";
 // panel's player). It never leaves the computer, so it is the one address allowed; anything else
 // with http or https is still refused.
 const cspRemote = csp.replace(/ http:\/\/asset\.localhost(?=[;\s"]|$)/g, "");
-if (!/default-src 'self'/.test(csp) || /connect-src|https?:/.test(cspRemote)) {
+// connect-src may name only the program's own addresses: the command route and the picture route.
+const OWN_CONNECT = new Set(["'self'", "ipc:", "http://ipc.localhost", "altvideo:", "http://altvideo.localhost"]);
+const connect = (csp.match(/connect-src([^;]*)/)?.[1] ?? "").split(/\s+/).filter(Boolean);
+const connectOk = connect.every((/** @type {string} */ t) => OWN_CONNECT.has(t));
+const cspNoConnect = cspRemote.replace(/connect-src[^;]*;?/, "");
+if (!/default-src 'self'/.test(csp) || !connectOk || /https?:/.test(cspNoConnect)) {
   problems.push("src-tauri/tauri.conf.json: the content security policy must stay default-src 'self' with no remote hosts");
 }
 
