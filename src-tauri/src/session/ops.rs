@@ -321,6 +321,9 @@ pub struct MarkerChange {
     /// Removes the contracted length (when a marker stops being an ad slot).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear_contracted: Option<bool>,
+    /// Attaches the marker to a clip, or an empty string detaches it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_id: Option<String>,
     /// A chapter's web link, or an empty string to remove it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
@@ -984,6 +987,11 @@ fn apply_one(s: &mut Session, op: &Op) -> Result<Op, OpError> {
                 if !s.markers.iter().any(|m| m.id == ch.id) {
                     return Err(OpError::NoMarker(ch.id));
                 }
+                if let Some(v) = &ch.clip_id {
+                    if !v.is_empty() && v.parse::<Id>().is_err() {
+                        return Err(OpError::NoClip(Id::nil()));
+                    }
+                }
             }
             let mut inverses = Vec::with_capacity(changes.len());
             for ch in changes {
@@ -1014,6 +1022,18 @@ fn apply_one(s: &mut Session, op: &Op) -> Result<Op, OpError> {
                 if let Some(v) = &ch.color {
                     let new = if v.is_empty() { None } else { Some(v.clone()) };
                     inv.color = Some(std::mem::replace(&mut m.color, new).unwrap_or_default());
+                }
+                if let Some(v) = &ch.clip_id {
+                    let new = if v.is_empty() {
+                        None
+                    } else {
+                        v.parse::<Id>().ok()
+                    };
+                    inv.clip_id = Some(
+                        std::mem::replace(&mut m.clip_id, new)
+                            .map(|id| id.to_string())
+                            .unwrap_or_default(),
+                    );
                 }
                 if let Some(v) = &ch.url {
                     let old = m
@@ -2706,6 +2726,7 @@ mod tests {
             chapter: None,
             contracted_duration: None,
             color: None,
+            clip_id: None,
         };
         roundtrip(
             &mut s,
@@ -3298,6 +3319,7 @@ mod tests {
                     chapter: None,
                     contracted_duration: None,
                     color: None,
+                    clip_id: None,
                 }],
             },
         )
@@ -3323,6 +3345,47 @@ mod tests {
     }
 
     #[test]
+    fn a_marker_is_attached_to_a_clip_and_detached_with_undo() {
+        let mut s = Session::new("t", 48_000);
+        let id = new_id();
+        let clip = new_id();
+        apply(
+            &mut s,
+            &Op::AddMarkers {
+                markers: vec![Marker {
+                    id,
+                    name: "m".into(),
+                    kind: MarkerKind::Cue,
+                    position: 100,
+                    duration: 0,
+                    description: String::new(),
+                    chapter: None,
+                    contracted_duration: None,
+                    color: None,
+                    clip_id: None,
+                }],
+            },
+        )
+        .unwrap();
+        let set = |v: String| Op::SetMarkers {
+            changes: vec![MarkerChange {
+                id,
+                clip_id: Some(v),
+                ..MarkerChange::default()
+            }],
+        };
+        let undo = apply(&mut s, &set(clip.to_string())).unwrap();
+        assert_eq!(s.markers[0].clip_id, Some(clip));
+        let detach = apply(&mut s, &set(String::new())).unwrap();
+        assert_eq!(s.markers[0].clip_id, None);
+        apply(&mut s, &detach).unwrap();
+        assert_eq!(s.markers[0].clip_id, Some(clip));
+        apply(&mut s, &undo).unwrap();
+        assert_eq!(s.markers[0].clip_id, None);
+        assert!(apply(&mut s, &set("not an id".into())).is_err());
+    }
+
+    #[test]
     fn a_chapter_picture_is_set_cleared_and_undone() {
         let mut s = Session::new("t", 48_000);
         let id = new_id();
@@ -3339,6 +3402,7 @@ mod tests {
                     chapter: None,
                     contracted_duration: None,
                     color: None,
+                    clip_id: None,
                 }],
             },
         )

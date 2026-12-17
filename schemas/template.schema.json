@@ -903,6 +903,14 @@
             }
           ]
         },
+        "clip_id": {
+          "description": "The clip this marker is attached to. When that clip moves, the\nmarker moves by the same amount. None leaves it on the session\ntimeline. A clip that no longer exists is ignored.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
         "color": {
           "description": "`#rrggbb`. None uses the color of the marker's type.",
           "type": [

@@ -199,6 +199,7 @@ fn markers_of(v: &Value, rate: u32, out: &mut Vec<Marker>) {
             chapter: None,
             contracted_duration: None,
             color: None,
+            clip_id: None,
         });
     }
 }

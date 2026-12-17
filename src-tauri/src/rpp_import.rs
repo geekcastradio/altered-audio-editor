@@ -255,6 +255,7 @@ pub fn build(project: &rpp::Project, name: &str, base: &Path) -> RppImported {
             chapter: None,
             contracted_duration: None,
             color: None,
+            clip_id: None,
         });
     }
     session.markers.sort_by_key(|m| m.position);

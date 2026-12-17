@@ -170,6 +170,7 @@ fn markers_from_cues(cues: &[codecs::cue::Cue]) -> Vec<Marker> {
             chapter: None,
             contracted_duration: None,
             color: None,
+            clip_id: None,
         })
         .collect()
 }
@@ -239,6 +240,7 @@ pub async fn wave_open(
                 }),
                 contracted_duration: None,
                 color: None,
+                clip_id: None,
             })
             .collect();
     }
