@@ -25,6 +25,10 @@ describe("clip edit fixture", () => {
   });
   it("splitting and pieces", () => {
     for (const c of [...fx.split, ...fx.splitAll]) expect(J(E.splitClips(doc, c.ids, c.at, counter()))).toEqual(c.out);
+    for (const c of (fx as unknown as { splitMarkers: { markers: unknown[]; ids: string[]; at: number; out: unknown }[] }).splitMarkers) {
+      const withMarkers = { ...(fx.doc as object), markers: c.markers } as never;
+      expect(J(E.splitClips(withMarkers, c.ids, c.at, counter()))).toEqual(c.out);
+    }
     for (const c of fx.pieces) {
       const k = clipOf(c.id) as { media_id: string };
       const m = fx.doc.media.find((x) => x.id === k.media_id) as never;

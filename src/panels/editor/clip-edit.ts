@@ -12,7 +12,7 @@
  */
 
 import { settings } from "../../stores/settings";
-import { clipLength, stretchOf, type ClipChange, type ClipDoc, type EnvelopePointDoc, type MediaRefDoc, type MidiClipDoc, type Op, type SessionDoc, type TrackDoc } from "../../stores/session";
+import { clipLength, stretchOf, type ClipChange, type ClipDoc, type EnvelopePointDoc, type MarkerChange, type MediaRefDoc, type MidiClipDoc, type Op, type SessionDoc, type TrackDoc } from "../../stores/session";
 import { pointsOf, sliceVolume, type EnvKind } from "./envelope";
 import { DEFAULT_TEMPO, beatsToSeconds, type TempoDoc } from "../../stores/tempo";
 
@@ -310,6 +310,7 @@ export function splitClips(doc: SessionDoc, ids: Iterable<string>, at: number, n
   const rate = doc.sample_rate;
   const changes: ClipChange[] = [];
   const added: [string, ClipDoc][] = [];
+  const markerMoves: MarkerChange[] = [];
   for (const { clip, track } of findClips(doc, ids)) {
     if (clip.locked) continue;
     const end = clipEnd(clip, media, rate);
@@ -337,9 +338,13 @@ export function splitClips(doc: SessionDoc, ids: Iterable<string>, at: number, n
       fade_out: { ...clip.fade_out, length: Math.min(clip.fade_out.length, rightLen) },
     };
     added.push([track.id, withSlices(right, sliceOf(clip, leftLen, leftLen + rightLen))]);
+    // A marker attached to this clip that now sits in the right part follows that part.
+    for (const mk of doc.markers ?? []) if (mk.clip_id === clip.id && mk.position >= at) markerMoves.push({ id: mk.id, clip_id: right.id });
   }
   if (changes.length === 0) return null;
-  return { op: "batch", ops: [{ op: "set_clips", changes }, { op: "restore_clips", clips: added }] };
+  const ops: Op[] = [{ op: "set_clips", changes }, { op: "restore_clips", clips: added }];
+  if (markerMoves.length > 0) ops.push({ op: "set_markers", changes: markerMoves });
+  return { op: "batch", ops };
 }
 
 /**

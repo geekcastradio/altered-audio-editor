@@ -3291,7 +3291,7 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
           {#each shownMarkers as m (m.id)}
             {@const mx = xOf(m.position, view)}
             {#if mx >= 0 && mx <= lanesWidth}
-              <div class="marker-line" style:left="{mx}px" style:border-color={markerCss(m)}></div>
+              <div class="marker-line" class:attached={attachedClip(doc, m)} style:left="{mx}px" style:border-color={markerCss(m)}></div>
             {/if}
           {/each}
           {#if doc.view.selection}
@@ -4361,6 +4361,12 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
     border-left: 1px dashed;
     opacity: 0.6;
     pointer-events: none;
+  }
+
+  /* A marker that moves with its clip: a solid, slightly heavier line. */
+  .marker-line.attached {
+    border-left: 2px solid;
+    opacity: 0.85;
   }
 
   .range {

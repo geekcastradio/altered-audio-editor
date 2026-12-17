@@ -106,6 +106,17 @@ fn splitting_and_pieces() {
             &format!("split {} {}", c["ids"], c["at"]),
         );
     }
+    for c in fx["splitMarkers"].as_array().unwrap() {
+        let mut with_markers = doc.clone();
+        with_markers["markers"] = c["markers"].clone();
+        let got = split_clips(
+            &with_markers,
+            &strings(&c["ids"]),
+            f(&c["at"]),
+            &mut counter(),
+        );
+        ok(&opt(got), &c["out"], "split with attached markers");
+    }
     for c in fx["pieces"].as_array().unwrap() {
         let k = clip(doc, c["id"].as_str().unwrap());
         let m = doc["media"]
