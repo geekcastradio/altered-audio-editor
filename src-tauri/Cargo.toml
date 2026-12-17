@@ -82,6 +82,8 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 [dev-dependencies]
 pretty_assertions = "1"
 tempfile = "3"
+# Counts heap allocations on the calling thread; proves the audio callback never allocates.
+allocation-counter = "0.8"
 # The assistant companion, run against the real bridge in tests/assistant_bridge.rs.
 altered-audio-mcp = { path = "mcp" }
 
