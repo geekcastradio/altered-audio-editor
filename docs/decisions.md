@@ -3695,3 +3695,7 @@ Second of the three crates the project lead asked for on 2026-12-17.
 - **Not changed.** `chapters_vtt` in `publish.rs` still writes the chapter file; it works, and replacing it needs a measured gain (rule 7 of 2026-11-29). No menu entry, setting or shortcut was added.
 - **Why it waits.** Transcription is not built, so there is no transcript to export or caption yet. When it exists, its export (SRT, WebVTT, plain text) goes through this module and Publish Package gets a transcript file.
 
+
+## 2026-12-17: craft-i18n held for a later date
+
+Project lead asked for craft-i18n with the other two crates, then chose to hold it. Reasons recorded: the interface is Svelte in the web view, which already has plural rules, number and date formats, language names and right-to-left handling (`Intl`); the crate targets Rust-drawn interfaces and adds about 85 crates; and the real work (pulling English strings out of the Svelte files) is the same either way. When localization starts: a small TypeScript layer with one JSON catalog per language, fallback from region to language to English, menus and Settings first. If the interface moves to Rust drawing, look at craft-i18n again and keep the catalog format close to its own. Plan: `claude/plan-localization-2026-11-19.md` in the Project.
