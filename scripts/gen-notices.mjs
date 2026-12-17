@@ -16,16 +16,25 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Rust crates reached from the workspace through normal (not dev or build) dependencies. */
+/** @typedef {{ name: string, version: string, license: string, kind: "rust" | "npm" }} Entry */
+
+/**
+ * Rust crates reached from the workspace through normal (not dev or build) dependencies.
+ * @returns {Entry[]}
+ */
 function crates() {
   const raw = execFileSync("cargo", ["metadata", "--format-version", "1", "--locked"], {
     cwd: join(root, "src-tauri"),
     maxBuffer: 512 * 1024 * 1024,
   });
   const meta = JSON.parse(raw.toString());
-  const byId = new Map(meta.packages.map((p) => [p.id, p]));
-  const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
+  /** @type {Map<string, any>} */
+  const byId = new Map(meta.packages.map((/** @type {any} */ p) => [p.id, p]));
+  /** @type {Map<string, any>} */
+  const nodes = new Map(meta.resolve.nodes.map((/** @type {any} */ n) => [n.id, n]));
+  /** @type {Set<string>} */
   const own = new Set(meta.workspace_members);
+  /** @type {Set<string>} */
   const seen = new Set();
   const stack = [...own];
   while (stack.length) {
@@ -33,7 +42,7 @@ function crates() {
     if (seen.has(id)) continue;
     seen.add(id);
     for (const d of nodes.get(id)?.deps ?? []) {
-      if (d.dep_kinds.some((k) => k.kind === null)) stack.push(d.pkg);
+      if (d.dep_kinds.some((/** @type {any} */ k) => k.kind === null)) stack.push(d.pkg);
     }
   }
   return [...seen]
@@ -42,11 +51,16 @@ function crates() {
     .map((p) => ({ name: p.name, version: p.version, license: p.license ?? p.license_file ?? "see crate", kind: "rust" }));
 }
 
-/** npm packages reached from package.json "dependencies" (the ones bundled into the app). */
+/**
+ * npm packages reached from package.json "dependencies" (the ones bundled into the app).
+ * @returns {Entry[]}
+ */
 function packages() {
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8")).packages;
+  /** @type {Map<string, Entry>} */
   const out = new Map();
+  /** @type {(name: string, from: string) => void} */
   const walk = (name, from) => {
     // Node resolution: nearest node_modules up the path, then the top level.
     let base = from;
@@ -58,6 +72,7 @@ function packages() {
       if (base && !base.endsWith("node_modules/")) base = "";
     }
   };
+  /** @type {(key: string) => void} */
   const visit = (key) => {
     if (out.has(key)) return;
     const p = lock[key];
