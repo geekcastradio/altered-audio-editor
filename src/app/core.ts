@@ -1723,6 +1723,11 @@ export function videoStats(id: number): Promise<VideoStats> {
   return invoke<VideoStats>("video_stats", { id });
 }
 
+/** Adds lines the panel measured (time to get a picture, to paint it, gap since the last) to the playback log. */
+export function videoLogPage(lines: string[]): Promise<void> {
+  return invoke<void>("video_log_page", { lines });
+}
+
 /** Turns the video playback log on or off. It is a file on this computer and starts fresh each time it is turned on. */
 export function videoSetLog(on: boolean): Promise<void> {
   return invoke<void>("video_set_log", { on });
