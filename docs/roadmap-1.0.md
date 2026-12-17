@@ -38,7 +38,7 @@ Before 1.0: the network library, all remaining audio plug-in work, the podcast t
 
 ### Network library
 
-Built, but not tried on a real shared or synced folder. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cloud-synced folder; the app never uses the network itself. Built: the folder reader, create and scan, the per-machine folder setting and Settings page (connect, read-only and update-notice switches), the Libraries panel section (read only, with Show Network Library Folder), Add to Network Library, origin tags with Copy to a show library and Update from Network Library, Export to a `.aaelib` file and Restore from one. Open: offline and cloud placeholder handling (a file that is listed but not downloaded yet), Download now, and letting show libraries pull items by collection.
+Built, but not tried on a real shared or synced folder. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cloud-synced folder; the app never uses the network itself. Built: the folder reader, create and scan, the per-machine folder setting and Settings page (connect, read-only and update-notice switches), the Libraries panel section (read only, with Show Network Library Folder), Add to Network Library, origin tags with Copy to a show library and Update from Network Library, Export to a `.aaelib` file and Restore from one. Built 2026-12-17: a listed but not downloaded file (cloud placeholder) is noticed on Windows and reported in the scan; needs a OneDrive folder to try. Open: a Download now button and letting show libraries pull items by collection.
 
 ### Audio plug-ins
 

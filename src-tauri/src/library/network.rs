@@ -189,6 +189,32 @@ fn is_stray(name: &str) -> bool {
         || n.contains("-conflict")
 }
 
+/// Windows file attribute bits a cloud sync program sets on a file whose bytes
+/// are not on the disk yet: offline, recall on open, recall on data access.
+#[cfg_attr(not(windows), allow(dead_code))]
+const PLACEHOLDER_ATTRS: u32 = 0x0000_1000 | 0x0004_0000 | 0x0040_0000;
+
+/// True when these Windows attribute bits mark a not-yet-downloaded file.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn attrs_are_placeholder(attrs: u32) -> bool {
+    attrs & PLACEHOLDER_ATTRS != 0
+}
+
+/// True when the file is listed but its bytes are still in the cloud (OneDrive
+/// Files On-Demand and similar). Only Windows reports this; elsewhere it is false.
+fn is_placeholder(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        fs::metadata(path).is_ok_and(|m| attrs_are_placeholder(m.file_attributes()))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 fn sorted_entries(dir: &Path) -> Vec<fs::DirEntry> {
     let mut v: Vec<_> = fs::read_dir(dir)
         .map(|rd| rd.filter_map(Result::ok).collect())
@@ -252,6 +278,12 @@ pub fn scan(dir: &Path) -> Result<Scan, NetworkError> {
                     .into(),
             });
             continue;
+        }
+        if is_placeholder(&path.join(&item.file)) {
+            scan.problems.push(Problem {
+                path: path.join(&item.file),
+                message: "This file has not been downloaded yet. It is listed, and your sync program fetches it the first time it is used.".into(),
+            });
         }
         scan.library.items.push(LibraryItem {
             id: item.id,
@@ -733,6 +765,24 @@ pub fn import(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn placeholder_attribute_bits() {
+        assert!(super::attrs_are_placeholder(0x0040_0000));
+        assert!(super::attrs_are_placeholder(0x0000_1000 | 0x20));
+        assert!(super::attrs_are_placeholder(0x0004_0000));
+        assert!(!super::attrs_are_placeholder(0x20));
+        assert!(!super::attrs_are_placeholder(0));
+    }
+
+    #[test]
+    fn normal_file_is_not_a_placeholder() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("a.wav");
+        std::fs::write(&f, b"x").unwrap();
+        assert!(!super::is_placeholder(&f));
+        assert!(!super::is_placeholder(&dir.path().join("missing.wav")));
+    }
+
     use super::*;
 
     fn add_item(dir: &Path, name: &str, version: u32) -> Id {
