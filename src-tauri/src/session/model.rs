@@ -1344,6 +1344,11 @@ pub struct Marker {
     /// `#rrggbb`. None uses the color of the marker's type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// The clip this marker is attached to. When that clip moves, the
+    /// marker moves by the same amount. None leaves it on the session
+    /// timeline. A clip that no longer exists is ignored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_id: Option<Id>,
 }
 
 /// A Voice Chain: an ordered list of effect slots on a clip, track,

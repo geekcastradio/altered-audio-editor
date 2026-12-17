@@ -591,6 +591,7 @@ pub fn build(
                 chapter: None,
                 contracted_duration: None,
                 color: None,
+                clip_id: None,
             });
         }
     }

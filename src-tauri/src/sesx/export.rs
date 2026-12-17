@@ -716,6 +716,7 @@ mod tests {
             chapter: None,
             contracted_duration: None,
             color: None,
+            clip_id: None,
         });
         let (_, r) = to_sesx(&s, dir.path());
         assert_eq!((r.chains_left_out, r.markers_left_out), (1, 1));

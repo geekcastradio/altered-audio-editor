@@ -286,6 +286,7 @@ mod tests {
             chapter: None,
             contracted_duration: Some(48_000),
             color: None,
+            clip_id: None,
         });
         assert_eq!(validate(&s).len(), 1);
         s.markers[0].kind = MarkerKind::AdSlot;

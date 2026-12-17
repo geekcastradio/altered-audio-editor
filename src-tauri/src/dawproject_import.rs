@@ -387,6 +387,7 @@ pub(crate) fn build(
             chapter: None,
             contracted_duration: None,
             color: None,
+            clip_id: None,
         })
         .collect();
     out.sort_by_key(|m| m.position);

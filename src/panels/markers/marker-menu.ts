@@ -23,6 +23,11 @@ export interface MarkerMenuDeps {
   /** Left out where there is no playlist (the Waveform editor), which drops the playlist item. */
   setPlaylist?: (ids: string[]) => void;
   remove(m: MarkerDoc): void;
+  /**
+   * Clip attachment, left out where markers do not sit on a timeline of clips. `id` is the clip
+   * under the marker (a selected clip first), `attached` is whether the marker already follows one.
+   */
+  clip?: { id: string | null; attached: boolean };
 }
 
 export function markerMenuItems(m: MarkerDoc, d: MarkerMenuDeps): ContextItem[] {
@@ -53,6 +58,19 @@ export function markerMenuItems(m: MarkerDoc, d: MarkerMenuDeps): ContextItem[] 
       label: "Change Marker Type",
       items: KINDS.map((k): ContextItem => ({ kind: "item", label: KIND_LABELS[k], checked: m.kind === k, run: () => { if (m.kind !== k) d.change("Marker Type", m, kindChange(m, k, d.rate)); } })),
     },
+    ...(d.clip
+      ? [
+          d.clip.attached
+            ? ({ kind: "item", label: "Detach from Clip", run: () => d.change("Detach Marker from Clip", m, { clip_id: "" }) } as ContextItem)
+            : ({
+                kind: "item",
+                label: "Attach to Clip",
+                disabled: !d.clip.id,
+                reason: "Put the marker over a clip first. It then moves with that clip.",
+                run: () => d.clip?.id && d.change("Attach Marker to Clip", m, { clip_id: d.clip.id }),
+              } as ContextItem),
+        ]
+      : []),
     { kind: "sep" },
     { kind: "item", label: "Delete Marker", run: () => d.remove(m) },
   );

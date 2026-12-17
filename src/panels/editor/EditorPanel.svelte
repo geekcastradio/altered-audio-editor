@@ -74,6 +74,7 @@
   import OverviewStrip from "./OverviewStrip.svelte";
   import { KIND_COLORS, markerAt, markerCss } from "../markers/markers";
   import { markerMenuItems } from "../markers/marker-menu";
+import { attachedClip, clipForMarker } from "../markers/marker-attach";
   import { Scrubber } from "./scrubber";
   import { followEffect, smoothScroll } from "./follow";
   import { quiet, type MeterLevel, type TransportState, type TransportStore } from "../../stores/transport";
@@ -897,6 +898,7 @@
           change: (label, m, change) => void session.edit(label, { op: "set_markers", changes: [{ id: m.id, ...change }] }, runner).catch(onError),
           setPlaylist: (ids) => void session.edit("Edit Playlist", { op: "set_playlist", ids }, runner).catch(onError),
           remove: (m) => void session.edit("Delete Marker", { op: "remove_markers", ids: [m.id] }, runner).catch(onError),
+          clip: { id: clipForMarker(doc, hit, ed.selectedClips), attached: attachedClip(doc, hit) },
         })
       : [
           {

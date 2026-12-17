@@ -205,6 +205,7 @@ pub fn marker() -> Marker {
         }),
         contracted_duration: None,
         color: None,
+        clip_id: None,
     }
 }
 
@@ -266,6 +267,7 @@ pub fn session() -> Session {
                 chapter: None,
                 contracted_duration: None,
                 color: None,
+                clip_id: None,
             },
             Marker {
                 id: id(502),
@@ -277,6 +279,7 @@ pub fn session() -> Session {
                 chapter: None,
                 contracted_duration: Some(2_880_000),
                 color: None,
+                clip_id: None,
             },
             Marker {
                 id: id(503),
@@ -288,6 +291,7 @@ pub fn session() -> Session {
                 chapter: None,
                 contracted_duration: None,
                 color: None,
+                clip_id: None,
             },
         ],
         playlist: Vec::new(),

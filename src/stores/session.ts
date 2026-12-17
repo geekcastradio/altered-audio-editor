@@ -10,6 +10,7 @@
  * Field names match the `.altaudio` file format (snake_case).
  */
 
+import { followMarkers } from "../panels/markers/marker-follow";
 import { DEFAULT_TEMPO, beatsToSeconds, type TempoDoc } from "./tempo";
 import type { Command } from "../commands";
 import type { CommandRunner } from "./media-pool";
@@ -419,6 +420,8 @@ export interface MarkerDoc {
   contracted_duration: number | null;
   /** `#rrggbb`. Null or missing uses the type's color. */
   color?: string | null;
+  /** The clip this marker follows. When the clip moves, the marker moves with it. */
+  clip_id?: string | null;
 }
 
 export interface MarkerChange {
@@ -438,6 +441,8 @@ export interface MarkerChange {
   url?: string;
   /** A chapter picture address; "" removes it. */
   image?: string;
+  /** Attaches the marker to a clip; "" detaches it. */
+  clip_id?: string;
 }
 
 /** Changes to one clip. Fields left out are unchanged; `track_id` moves it. */
@@ -774,11 +779,12 @@ export class SessionStore {
   /** Runs an op as one undoable step. */
   /** An op as a command not run yet, to combine with others into one undo step. */
   command(label: string, op: Op): Command {
-    return new OpCommand(this, op, label);
+    return new OpCommand(this, followMarkers(this.doc, op), label);
   }
 
   edit(label: string, op: Op, runner: CommandRunner): Promise<void> {
-    return runner.execute(new OpCommand(this, op, label));
+    // Markers attached to a clip that moves go with it, in the same undo step.
+    return runner.execute(new OpCommand(this, followMarkers(this.doc, op), label));
   }
 
   /** Applies an op directly. For commands only. */

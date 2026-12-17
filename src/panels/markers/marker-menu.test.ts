@@ -63,4 +63,21 @@ describe("marker menu", () => {
     if (chapter?.kind === "item") chapter.run();
     expect(d.change).toHaveBeenCalledWith("Marker Type", m, { kind: "chapter" });
   });
+
+  it("attaches a marker to the clip under it and detaches it again", () => {
+    const m = newMarker("a", "A", 200);
+    const d = deps({ clip: { id: "c1", attached: false } });
+    const attach = find(markerMenuItems(m, d), "Attach to Clip");
+    if (attach?.kind !== "item") throw new Error("missing");
+    attach.run();
+    expect(d.change).toHaveBeenCalledWith("Attach Marker to Clip", m, { clip_id: "c1" });
+    const none = find(markerMenuItems(m, deps({ clip: { id: null, attached: false } })), "Attach to Clip");
+    expect(none?.kind === "item" && none.disabled).toBe(true);
+    const d2 = deps({ clip: { id: "c1", attached: true } });
+    const detach = find(markerMenuItems(m, d2), "Detach from Clip");
+    if (detach?.kind !== "item") throw new Error("missing");
+    detach.run();
+    expect(d2.change).toHaveBeenCalledWith("Detach Marker from Clip", m, { clip_id: "" });
+    expect(labels(markerMenuItems(m, deps()))).not.toContain("Attach to Clip");
+  });
 });

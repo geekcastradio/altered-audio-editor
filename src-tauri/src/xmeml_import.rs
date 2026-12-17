@@ -351,6 +351,7 @@ pub fn build(text_in: &str, name: &str, base: &Path) -> Result<OtioImported, Oti
             chapter: None,
             contracted_duration: None,
             color: None,
+            clip_id: None,
         });
     }
     markers.sort_by_key(|m| m.position);

@@ -22,6 +22,7 @@
   import { formatIn } from "../editor/timeline";
   import { showTime } from "../editor/show-time";
   import { markerMenuItems } from "./marker-menu";
+  import { attachedClip, clipForMarker } from "./marker-attach";
   import { filterMarkers, KIND_LABELS, kindChange, markerCss, markerEnd, markersBetween } from "./markers";
   import { chapterImage, chapterUrl, isChapterUrl, titleTips } from "./chapters";
 
@@ -198,6 +199,7 @@
       change: (label, x, change) => edit(label, x, change),
       setPlaylist: (ids) => void store.edit("Edit Playlist", { op: "set_playlist", ids }, run).catch(onError),
       remove: (x) => void store.edit("Delete Marker", { op: "remove_markers", ids: [x.id] }, run).catch(onError),
+      clip: { id: clipForMarker(doc, m, ed.selectedClips), attached: attachedClip(doc, m) },
     });
     menu = { x: e.clientX, y: e.clientY, items };
   }

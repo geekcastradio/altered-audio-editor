@@ -3651,3 +3651,10 @@ CAF joins AIFF as a written format: whole-number PCM, 16 or 24 bit, little-endia
 ## 2026-12-16: swing for quantize
 
 Quantize in the piano roll (Edit Notes) gets a Swing choice: None, Light (10%), Medium (25%) and Heavy (50% of a grid step). Every second grid line is pushed later by that amount, and strength still decides how far each note moves. The TypeScript and Rust versions (`quantizeNotes`, `quantize_notes`) are tested against the same fixture cases. No shortcut or menu entry (dialog only). The idea came from reading a list of what a free music program offers (ideas only, no code).
+
+## 2026-12-17: markers that follow a clip
+
+Decided by the project lead: markers move with clips. A marker can now be attached to one clip (`clip_id` on the marker, optional, saved in the session; old files load unchanged). When any edit changes that clip's start, the marker moves by the same amount in the same undo step. This covers drags, nudges, ripple deletes, pastes and the assistant's edits, because the store adds the marker move in one place (`followMarkers`, `src/panels/markers/marker-follow.ts`). Attach and detach are in the marker right-click menu (ruler flag and Markers panel): Attach to Clip picks the clip under the marker, a selected clip first. A marker is never moved twice: an edit that already moves the marker itself is left alone. Dragging the marker itself keeps it attached and changes its offset. Deleting the clip leaves the marker where it was, and the stale link is ignored. Not done: a visible mark on attached markers, and splitting a clip does not re-attach to the right piece. No new shortcuts.
+
+ProWave added to the CLAUDE.md reference list as ideas only (project lead, 2026-12-17).
+

@@ -1223,6 +1223,7 @@ fn read_xmp_markers(session_node: roxmltree::Node<'_, '_>, sample_rate: u32) -> 
                 chapter: None,
                 contracted_duration: None,
                 color: None,
+                clip_id: None,
             });
         }
     }
@@ -1258,6 +1259,7 @@ fn read_listed_markers(session_node: roxmltree::Node<'_, '_>, sample_rate: u32) 
                 chapter: None,
                 contracted_duration: None,
                 color: None,
+                clip_id: None,
             }
         })
         .collect();
