@@ -263,6 +263,12 @@ pub fn video_set_log(on: bool, app: AppHandle) -> Result<(), String> {
     altered_os_video::set_log(Some(&path))
 }
 
+/// Lines the page measured for pictures (get, paint, gap), added to the playback log when it is on.
+#[tauri::command]
+pub fn video_log_page(lines: Vec<String>) {
+    altered_os_video::log_page(&lines);
+}
+
 #[tauri::command]
 pub fn video_set_built_in(on: bool) {
     altered_os_video::set_prefer_built_in(on);

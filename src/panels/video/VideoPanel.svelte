@@ -15,7 +15,7 @@
   import type { SessionDoc, SessionStore, VideoRefDoc } from "../../stores/session";
   import type { TransportState, TransportStore } from "../../stores/transport";
   import { convertFileSrc } from "@tauri-apps/api/core";
-  import { videoAllowPlayer, videoClose, videoFrame, videoOpen, videoPick, videoProbe, videoSetBuiltIn, videoSetHardware, videoStats, videoSupport } from "../../app/core";
+  import { videoAllowPlayer, videoClose, videoFrame, videoLogPage, videoOpen, videoPick, videoProbe, videoSetBuiltIn, videoSetHardware, videoStats, videoSupport } from "../../app/core";
   import { settings } from "../../stores/settings";
   import { recordDraw, recordPicture, recordPictureSize } from "../../app/perf-log";
   import {
@@ -348,6 +348,23 @@
     }, 400);
   }
 
+  // The playback log gets what only this page can measure: how long a picture takes to arrive and paint.
+  let pageLog: string[] = [];
+  let lastDone = 0;
+  function logPicture(at: number, get: number, paint: number, p: { width: number; height: number }) {
+    if (!settings.current.videoLog) return;
+    const now = performance.now();
+    pageLog.push(
+      `at=${at.toFixed(3)}  get=${get.toFixed(1)}ms  paint=${paint.toFixed(1)}ms  gap=${lastDone ? (now - lastDone).toFixed(1) : "0"}ms  size=${p.width}x${p.height}`,
+    );
+    lastDone = now;
+    if (pageLog.length >= 25) {
+      const out = pageLog;
+      pageLog = [];
+      void videoLogPage(out).catch(() => {});
+    }
+  }
+
   async function pump() {
     if (busy) return;
     busy = true;
@@ -378,7 +395,9 @@
           }
           const tPaint = performance.now();
           canvas.getContext("2d")?.putImageData(new ImageData(pic.rgba, pic.width, pic.height), 0, 0);
-          recordDraw("video paint", performance.now() - tPaint);
+          const paintMs = performance.now() - tPaint;
+          recordDraw("video paint", paintMs);
+          logPicture(w.time, tGot - t0, paintMs, pic);
           recordPictureSize(pic.width, pic.height);
           const took = performance.now() - t0;
           const budget = open.meta.fps > 0 ? 1000 / open.meta.fps : 40;

@@ -97,6 +97,17 @@ pub(crate) fn log_line(text: &str) {
     }
 }
 
+/// Adds lines the page measured (it alone sees how long a picture takes to arrive and paint) to
+/// the playback log, when it is on. Each line is one picture; the text is the page's own.
+pub fn log_page(lines: &[String]) {
+    for l in lines.iter().take(200) {
+        log_line(&format!(
+            "page  {}",
+            l.chars().take(200).collect::<String>()
+        ));
+    }
+}
+
 fn logging() -> bool {
     LOG_ON.load(Ordering::Relaxed)
 }
