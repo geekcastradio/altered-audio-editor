@@ -3686,3 +3686,11 @@ Project lead: "Take whatever we don't already have and build it in now if it's w
 - **What it does not do.** There is no sampler, so a MIDI track without a VST3 instrument still makes no sound. The reader is the first half of that; the second half (playing zones, loops and envelopes on the render thread) is its own piece of work and is not started. No menu entry, setting or shortcut was added.
 - **Privacy and size.** The crate has no network code; the privacy guard passes.
 
+
+## 2026-12-17: video pictures asked for several at a time (#493)
+
+Dean's 0.75.11 playback log (350 `page` lines, Frame Decoder, a 500x281 panel) found where the time goes. The decoder reads a picture in about 14 ms and painting takes 0.1 ms, but the page waited about 63 ms per picture (median) and asked for them strictly one at a time, so playback topped out near 16 pictures a second. That is the half-speed look, and it is why a smaller panel and Automatic sharpness changed nothing: the cost is the round trip between the page and the decoder, not the picture size or the paint. The earlier guess (carrying and painting a full-size picture) was wrong and is withdrawn.
+
+- **Change.** `VideoPanel.svelte` keeps up to 3 requests out at once while the playhead moves forward in small steps (the same video, less than half a second ahead of the last request). Any other request (a jump, a new file) still waits for the ones in flight, so a stale request cannot cause a wasted seek. The decoder already queues requests in order on its worker thread, so nothing changed in Rust. A picture that arrives after a newer one is on screen is dropped.
+- **Picture size control.** While pictures overlap, the Automatic sharpness measure uses the time between pictures, not one round trip, so it does not step the size down for a delay that is now hidden.
+- **Not verified here.** The workspace has no Windows web view, so the gain is untested. The playback log's `page` lines will show it: `gap` should fall toward the decoder's 14 to 25 ms. If the round trip itself turns out to cost per byte (about 40 ms for 560 KB), the next step is sending less (a YUV picture is 3/8 the size) or drawing from Rust.

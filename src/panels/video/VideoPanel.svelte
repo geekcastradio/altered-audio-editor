@@ -329,7 +329,7 @@
       width: askWidth(width * pictureScale.scale, window.devicePixelRatio || 1, open.meta.width),
     };
     if (sharpTimer) clearTimeout(sharpTimer);
-    void pump();
+    pump();
   });
 
   // While playing, the picture size follows what the machine can keep up with (see PictureScale).
@@ -344,7 +344,7 @@
       pictureScale.reset();
       if (!open || last === null) return;
       wanted = { time: last, id: open.id, width: askWidth(width, window.devicePixelRatio || 1, open.meta.width) };
-      void pump();
+      pump();
     }, 400);
   }
 
@@ -365,56 +365,87 @@
     }
   }
 
-  async function pump() {
-    if (busy) return;
-    busy = true;
-    try {
-      while (wanted) {
-        const w = wanted;
+  // Pictures in flight. One at a time capped playback near 16 pictures a second, because each
+  // round trip between the page and the decoder took about 60 ms while the decoder itself needed
+  // about 14 (playback logs, 2026-12-17). Close behind the last request, several go at once.
+  const MAX_IN_FLIGHT = 3;
+  let inFlight = 0;
+  let seq = 0;
+  let paintedSeq = 0;
+  let lastAsked: number | null = null;
+  let lastPaintAt = 0;
+
+  /** Whether this request may go while others are still out: the same video, a little ahead. */
+  function mayOverlap(w: { time: number | null; id: number }): boolean {
+    return w.time !== null && lastAsked !== null && open?.id === w.id && w.time > lastAsked && w.time - lastAsked < 0.5;
+  }
+
+  function pump() {
+    while (wanted) {
+      const w = wanted;
+      if (w.time === null) {
         wanted = null;
-        if (w.time === null) {
-          last = null;
-          clear();
-          continue;
-        }
-        try {
-          const t0 = performance.now();
-          const raw = await videoFrame(w.id, w.time, w.width);
-          const tGot = performance.now();
-          recordDraw("video picture get (decode and transfer)", tGot - t0);
-          const pic = decodePicture(raw);
-          if (!pic) {
-            problem = "The decoder sent a picture the panel could not read.";
-            last = w.time;
-            continue;
-          }
-          if (!canvas || open?.id !== w.id) continue;
-          if (canvas.width !== pic.width || canvas.height !== pic.height) {
-            canvas.width = pic.width;
-            canvas.height = pic.height;
-          }
-          const tPaint = performance.now();
-          canvas.getContext("2d")?.putImageData(new ImageData(pic.rgba, pic.width, pic.height), 0, 0);
-          const paintMs = performance.now() - tPaint;
-          recordDraw("video paint", paintMs);
-          logPicture(w.time, tGot - t0, paintMs, pic);
-          recordPictureSize(pic.width, pic.height);
-          const took = performance.now() - t0;
-          const budget = open.meta.fps > 0 ? 1000 / open.meta.fps : 40;
-          recordPicture(took, budget);
-          pictureScale.record(took, budget);
-          last = w.time;
-          picTime = pic.time;
-          problem = null;
-        } catch (e) {
-          console.error(e);
-          problem = errorText(e, "Could not read a picture.");
-          last = w.time;
-        }
+        last = null;
+        lastAsked = null;
+        paintedSeq = ++seq;
+        clear();
+        continue;
       }
+      if (inFlight >= MAX_IN_FLIGHT || (inFlight > 0 && !mayOverlap(w))) return;
+      wanted = null;
+      void fetchOne(w);
+    }
+  }
+
+  async function fetchOne(w: { time: number | null; id: number; width: number }) {
+    if (w.time === null) return;
+    const mine = ++seq;
+    const overlapped = inFlight > 0;
+    inFlight++;
+    lastAsked = w.time;
+    try {
+      const t0 = performance.now();
+      const raw = await videoFrame(w.id, w.time, w.width);
+      const tGot = performance.now();
+      recordDraw("video picture get (decode and transfer)", tGot - t0);
+      if (mine < paintedSeq) return; // a newer picture is already on screen
+      const pic = decodePicture(raw);
+      if (!pic) {
+        problem = "The decoder sent a picture the panel could not read.";
+        last = w.time;
+        return;
+      }
+      if (!canvas || open?.id !== w.id) return;
+      if (canvas.width !== pic.width || canvas.height !== pic.height) {
+        canvas.width = pic.width;
+        canvas.height = pic.height;
+      }
+      const tPaint = performance.now();
+      canvas.getContext("2d")?.putImageData(new ImageData(pic.rgba, pic.width, pic.height), 0, 0);
+      const paintMs = performance.now() - tPaint;
+      recordDraw("video paint", paintMs);
+      logPicture(w.time, tGot - t0, paintMs, pic);
+      recordPictureSize(pic.width, pic.height);
+      const now = performance.now();
+      // With pictures overlapping, one round trip is longer than the time between pictures.
+      let took = now - t0;
+      if (overlapped && lastPaintAt > 0) took = Math.min(took, now - lastPaintAt);
+      lastPaintAt = now;
+      const budget = open.meta.fps > 0 ? 1000 / open.meta.fps : 40;
+      recordPicture(took, budget);
+      pictureScale.record(took, budget);
+      paintedSeq = mine;
+      last = w.time;
+      picTime = pic.time;
+      problem = null;
+    } catch (e) {
+      console.error(e);
+      problem = errorText(e, "Could not read a picture.");
+      last = w.time;
     } finally {
-      busy = false;
-      sharpenSoon();
+      inFlight--;
+      if (wanted) pump();
+      if (inFlight === 0 && !wanted) sharpenSoon();
     }
   }
 
