@@ -19,6 +19,7 @@ Rule (Steve, 2026-11-20): the legal, security, readme and how-to documents drift
 - [ ] The keyboard shortcut table in `CLAUDE.md` and `src/keymap/default.json` agree.
 
 ## Full review (every 10th release)
+- [ ] (every 5th release) Run `node scripts/gen-notices.mjs` and commit `src/assets/third-party.json`, the list behind Help > About > Open source notices.
 - [ ] (full) `ATTRIBUTION.md` and `docs/THIRD-PARTY-*.md`: every ported algorithm and every added dependency since the last review is credited, with its licence text where one is required.
 - [ ] (full) Dependency licences: run the licence audit over the Rust crates and the npm packages. Nothing GPL-2.0-only, no unknown licence, vendored copies under `src-tauri/vendor` carry their licence files.
 - [ ] (full) Reference sources: anything studied from Audacity, SoundCraft or ArtCraft, or Kdenlive is logged, and any port was cleared with Steve first.

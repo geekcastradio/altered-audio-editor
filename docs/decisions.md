@@ -3658,3 +3658,7 @@ Decided by the project lead: markers move with clips. A marker can now be attach
 
 ProWave added to the CLAUDE.md reference list as ideas only (project lead, 2026-12-17).
 
+## 2026-12-17: Open source notices in About
+
+Help > About gets an "Open source notices" button that opens a searchable list of every Rust crate and npm package that ships in the app, with its version and licence. The list is a saved file, `src/assets/third-party.json`, built by `scripts/gen-notices.mjs` from `cargo metadata` (normal dependencies only) and `package-lock.json` (runtime dependencies only), so the app never reads the network to show it. It includes crates used only on some systems, and the dialog says so. Why: MIT, Apache and BSD licences ask for their notices to travel with the program, and ATTRIBUTION.md covers adapted code, not every dependency. The file is regenerated at every 5th release (added to `docs/doc-review-checklist.md`). A test checks the file's shape. No new shortcut.
+

@@ -8,6 +8,8 @@
 <script lang="ts">
   import Dialog from "./Dialog.svelte";
   import logo from "../assets/logo-dark.png";
+  import notices from "../assets/third-party.json";
+  import { filterNotices, type Notice } from "./notices";
 
   interface Props {
     version: string | null;
@@ -15,6 +17,11 @@
   }
 
   const { version, onClose }: Props = $props();
+
+  let showNotices = $state(false);
+  let query = $state("");
+  const all = notices as Notice[];
+  const shown = $derived(filterNotices(all, query));
 </script>
 
 <Dialog title="About Altered Audio Editor" width={500} {onClose}>
@@ -32,8 +39,25 @@
       You may redistribute it under the terms of that license.
     </p>
     <p class="fine">Not affiliated with or endorsed by Adobe.</p>
+    {#if showNotices}
+      <div class="notices">
+        <p class="fine">
+          Altered Audio Editor is built on these open-source libraries, each under its own licence. {all.length} are listed, including
+          some used only on certain systems. Credit for code we adapted is in ATTRIBUTION.md in the source.
+        </p>
+        <input type="search" placeholder="Search by name or licence" aria-label="Search notices" bind:value={query} onkeydown={(e) => e.stopPropagation()} />
+        <div class="list" role="list">
+          {#each shown as n (n.kind + n.name + n.version)}
+            <div class="item" role="listitem"><span class="nm">{n.name} {n.version}</span><span class="lic">{n.license}</span></div>
+          {:else}
+            <p class="fine">Nothing matches.</p>
+          {/each}
+        </div>
+      </div>
+    {/if}
   </div>
   {#snippet footer()}
+    <button type="button" onclick={() => (showNotices = !showNotices)}>{showNotices ? "Hide open source notices" : "Open source notices"}</button>
     <button type="button" class="primary" onclick={onClose}>OK</button>
   {/snippet}
 </Dialog>
@@ -67,5 +91,26 @@
   .fine {
     color: var(--text-dim);
     font-size: var(--font-size-small);
+  }
+  .notices {
+    display: grid;
+    gap: 6px;
+  }
+  .list {
+    max-height: 220px;
+    overflow: auto;
+    border: 1px solid var(--border, #444);
+    border-radius: 4px;
+  }
+  .item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 8px;
+    font-size: var(--font-size-small);
+  }
+  .lic {
+    color: var(--text-dim);
+    text-align: right;
   }
 </style>
