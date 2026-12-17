@@ -1319,6 +1319,51 @@ mod tests {
     }
 
     #[test]
+    fn the_audio_callback_never_allocates() {
+        let _guard = MUTE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        let shared = Shared::new(2, &[[1.0, 0.8], [0.7, 1.0]], 0.9);
+        let (mut p0, c0) = RingBuffer::<f32>::new(2048);
+        let (mut p1, c1) = RingBuffer::<f32>::new(2048);
+        for i in 0..1024 {
+            let v = (i as f32 * 0.01).sin() * 0.5;
+            p0.push(v).unwrap();
+            p1.push(-v).unwrap();
+        }
+        let mut consumers = vec![c0, c1];
+        let mut click = quiet();
+        let mut gains = vec![[0.0; 2]; 2];
+        let mut peaks = vec![[0.0; 2]; 2];
+        let mut routing = Routing::stereo();
+        let mut out = vec![0f32; 1024];
+        // Several callbacks, the last ones running the rings dry (an underrun).
+        // The counter itself works: an allocation in the closure is seen.
+        let seen = allocation_counter::measure(|| {
+            std::hint::black_box(vec![0u8; 64]);
+        });
+        assert!(seen.count_total > 0, "the allocation counter saw nothing");
+        let info = allocation_counter::measure(|| {
+            for _ in 0..4 {
+                mix(
+                    &mut out,
+                    2,
+                    &mut consumers,
+                    &mut click,
+                    &shared,
+                    &mut gains,
+                    &mut peaks,
+                    &mut routing,
+                );
+            }
+        });
+        assert_eq!(
+            info.count_total, 0,
+            "the audio callback allocated {} times",
+            info.count_total
+        );
+        assert!(shared.played.load(Ordering::Relaxed) > 0);
+    }
+
+    #[test]
     fn the_click_plays_after_the_master_fader_and_meters() {
         let _guard = MUTE_TEST.lock().unwrap_or_else(|e| e.into_inner());
         let shared = Shared::new(1, &[[1.0, 1.0]], 0.5);

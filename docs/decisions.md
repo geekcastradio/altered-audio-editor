@@ -3658,3 +3658,7 @@ Decided by the project lead: markers move with clips. A marker can now be attach
 
 ProWave added to the CLAUDE.md reference list as ideas only (project lead, 2026-12-17).
 
+## 2026-12-17: a test that the audio callback never allocates
+
+The rule that the audio thread never allocates, locks or does I/O was only a comment. `the_audio_callback_never_allocates` in `engine/transport.rs` now runs the real output mix several times (including a run that ends in an underrun) and fails if it allocates even once. It uses the dev dependency `allocation-counter` (MIT or Apache-2.0, licence checked, credited in ATTRIBUTION.md, never shipped). We cannot write our own counter because the project forbids unsafe code. The test also proves the counter sees a known allocation. Idea taken from reading ProWave (ideas only, no code). Not covered yet: the recording callback and the plug-in host path.
+
