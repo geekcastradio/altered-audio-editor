@@ -112,7 +112,7 @@ Localization: open. There is no string table yet, so the first step is moving te
 | --- | --- |
 | Menu items that read "Not built yet" | Done. Only the VST2 item stays, by design. |
 | Schools and districts page, SECURITY.md | Exist. |
-| About: list of dependencies | Open. Wording not decided. |
+| About: list of dependencies | Built (0.75.10): Help > About > Open source notices, a searchable list made by `scripts/gen-notices.mjs`. |
 | Document review (legal, security, readme, how-to) | Due at 0.80, full review with licence checks. |
 | Linux AppImage and deb, macOS dmg | Experimental builds exist. Installers, signing and testers still open. |
 | Soak (two clean weeks, fixes only), format freeze | Open, last. |
