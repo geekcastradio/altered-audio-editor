@@ -776,12 +776,12 @@
             <label>
               Picture sharpness while playing
               <select bind:value={d.app.videoResolution}>
-                <option value="full">Full size always</option>
                 <option value="auto">Automatic (shrinks when the computer cannot keep up)</option>
+                <option value="full">Full size always</option>
                 <option value="half">Half size</option>
                 <option value="quarter">Quarter size</option>
               </select>
-              <span class="why">A smaller picture is easier to keep up with. The picture returns to full size when you stop or pause. Full size always never softens the picture, but may play with stops on a slow computer.</span>
+              <span class="why">A smaller picture is easier to keep up with. The picture returns to full size when you stop or pause. Full size always never softens the picture, but may play with stops on a slow computer. Automatic is the default.</span>
             </label>
             <label>
               <input type="checkbox" bind:checked={d.app.videoBuiltIn} disabled={videoBuiltIn === false} />
