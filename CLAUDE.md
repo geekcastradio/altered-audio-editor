@@ -154,7 +154,7 @@ Build the Hum Cut, Rumble Cut and Subsonic Cut presets from scratch with our own
 Not in Default: Markers, History. (A saved-commands panel was dropped.) History and Markers stay available from the Window menu.
 
 **Excluded from Default workspace (not shown, available via the Window menu):**
-- Video panel (not planned)
+- Video panel (built; Window menu and the Video workspace, not in Default)
 - Playlist (built 2026-10-18, Window menu); CD layout (not planned)
 - Surround Panner, Basic Adjustments, Phase Analysis, Phase Scope (available in the Window menu, not in Default)
 - Podcast mode panels: Chapters, Transcript, Podcast Publish (View > Podcast Mode toggle)
