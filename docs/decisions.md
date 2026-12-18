@@ -3720,3 +3720,7 @@ Next step after the page timing: the round trip for one picture is about 60 ms a
 ## 2026-12-17: network library notices a file that is still in the cloud
 
 Reason: a cloud-synced library folder can list an item whose audio bytes are not on the disk yet. The scan now checks the Windows offline and recall attributes. Such an item stays in the list and the scan adds a plain notice that the sync program fetches it on first use. Other systems report nothing, because they have no reliable flag. Not built: a Download now button (reading the file already makes the sync program fetch it), and pulling items by collection. Tests cover the attribute bits and an ordinary file; the real placeholder case needs a OneDrive folder on a PC.
+
+## 2026-12-17: backlog lines 3l to 3w marked built
+
+Checked nine backlog lines that still said Not built (3l fade handles, 3m waveform contrast, 3n ruler and 4 hour cap, 3o drag auto-scroll, 3p Alt+wheel track height, 3t fade bending, 3u panel tabs, 3v QuickPass Fix by, 3w tab order) against decisions.md (2026-10-22 entries for the 0.1.9 batch and the fade bend) and the code (`fadeGain` takes the curve in `LaneCanvas.svelte`, the edge scroll in `timeline.ts` and `EditorPanel.svelte`, the tab order in `docking/registry.ts`). Each now says Built. Not re-checked: 3r (effect editor layouts), 3s (the effects exist: reverb, echo, modulation and stereo files are in `dsp/effects`, but the preset list was not compared) and 3y (clip menu audit). The backlog still stands as a wish list, not status.
