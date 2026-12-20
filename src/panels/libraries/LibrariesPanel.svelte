@@ -14,7 +14,8 @@
   import ContextMenu, { type ContextItem } from "../../app/ContextMenu.svelte";
   import PromptDialog from "../../app/PromptDialog.svelte";
   import NetworkUpdateDialog from "../../app/NetworkUpdateDialog.svelte";
-  import { networkUpdates, type NetworkUpdate } from "../../stores/network-library";
+  import NetworkPullDialog from "../../app/NetworkPullDialog.svelte";
+  import { networkUpdates, pullChoices, type NetworkUpdate, type PullChoice } from "../../stores/network-library";
   import ClipColorDialog from "../../app/ClipColorDialog.svelte";
   import ChoiceDialog from "../../app/ChoiceDialog.svelte";
   import type { PeakStore } from "../../stores/peaks";
@@ -317,6 +318,22 @@
 
   /** Items copied from the Network Library that have a newer version there, waiting for the person to choose. */
   let updateAsk = $state<NetworkUpdate[] | null>(null);
+
+  /** The Network Library's bins, waiting for the person to choose which to pull into the active library. */
+  let pullAsk = $state<PullChoice[] | null>(null);
+
+  /** Reads the Network Library and opens the bin choice dialog. */
+  async function openPull() {
+    const dir = settings.current.networkLibraryPath;
+    const mine = active?.lib;
+    if (!dir || !mine) return;
+    try {
+      const scan = await networkLibraryScan(dir);
+      pullAsk = pullChoices(mine, scan.library);
+    } catch (e) {
+      fail(e);
+    }
+  }
 
   /** Looks for newer versions of the active library's network copies and opens the choice dialog. */
   async function checkNetworkUpdates() {
@@ -869,6 +886,13 @@
           : [
               {
                 kind: "item" as const,
+                label: "Pull from Network Library...",
+                disabled: !settings.current.networkLibraryPath,
+                reason: settings.current.networkLibraryPath ? null : "Connect a folder in Settings > Network Library first.",
+                run: () => void openPull(),
+              },
+              {
+                kind: "item" as const,
                 label: "Update from Network Library...",
                 disabled: !settings.current.networkLibraryPath,
                 reason: settings.current.networkLibraryPath ? null : "Connect a folder in Settings > Network Library first.",
@@ -1312,6 +1336,18 @@
 
 {#if updateAsk}
   <NetworkUpdateDialog updates={updateAsk} onDone={(c) => void applyNetworkUpdates(c)} />
+{/if}
+
+{#if pullAsk && active}
+  <NetworkPullDialog
+    choices={pullAsk}
+    into={active.lib.name}
+    onDone={(items) => {
+      const into = active?.dir;
+      pullAsk = null;
+      if (items && into) void copyFromNetwork(items, into);
+    }}
+  />
 {/if}
 
 {#if prompt}
