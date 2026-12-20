@@ -89,6 +89,7 @@ pub mod linux_graphics;
 pub mod loudness_check;
 pub mod loudness_match;
 pub mod marker_attach;
+pub mod marker_follow;
 pub mod markers;
 pub mod match_eq;
 pub mod mcp_bridge;
