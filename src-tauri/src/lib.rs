@@ -10,6 +10,7 @@
 // The settings sanitizer builds one large JSON object literal.
 #![recursion_limit = "512"]
 
+pub mod action_registry;
 pub mod align;
 pub mod analysis;
 pub mod app_core;
