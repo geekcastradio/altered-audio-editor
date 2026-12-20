@@ -181,6 +181,19 @@ jobs:
           AAE_REQUIRE_TOOLS: "1"
         run: cargo test --workspace
 
+      # Pictures of what the native Waveform surface draws, made on the processor, so they can
+      # be opened on any computer. Download them from the run's Artifacts.
+      - name: native waveform preview pictures
+        working-directory: src-tauri
+        run: cargo run --example native_wave_preview -- ../native-wave-preview
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-wave-preview
+          path: native-wave-preview/*.png
+          retention-days: 14
+          if-no-files-found: error
+
       # The optional pure-Rust AAC encoder (off in release builds). Same checks, with
       # ffmpeg in the tests as the independent decoder.
       - name: cargo clippy with pure-aac

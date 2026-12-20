@@ -98,6 +98,7 @@ pub mod music_fit;
 pub mod music_midi_rules;
 pub mod music_remover;
 pub mod native_wave;
+pub mod native_wave_preview;
 pub mod network_updates;
 pub mod normalize;
 pub mod open_rules;
