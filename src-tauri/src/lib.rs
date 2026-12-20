@@ -85,6 +85,7 @@ pub mod library_view;
 pub mod linux_graphics;
 pub mod loudness_check;
 pub mod loudness_match;
+pub mod marker_attach;
 pub mod markers;
 pub mod match_eq;
 pub mod mcp_bridge;
