@@ -13,6 +13,8 @@
   interface Props {
     hasClips: boolean;
     hasMarkers: boolean;
+    /** True when a clip or track has Voice Chain effects. The bake box then starts ticked. */
+    hasEffects?: boolean;
     initial: { kind: InterchangeKind; rate: string; start: string; color: string };
     /** Asks for a folder, writes the files and gives back what was written. Null when cancelled. */
     run: (request: InterchangeRequest) => Promise<InterchangeResult | null>;
@@ -20,7 +22,7 @@
     onClose: () => void;
   }
 
-  const { hasClips, hasMarkers, initial, run, onRemember, onClose }: Props = $props();
+  const { hasClips, hasMarkers, hasEffects = false, initial, run, onRemember, onClose }: Props = $props();
 
   const KINDS: { id: InterchangeKind; label: string; hint: string }[] = [
     { id: "edl", label: "EDL, one file per track (CMX3600)", hint: "Opens in most editors. An EDL holds one clip at a time, so each track gets its own file." },
@@ -47,7 +49,8 @@
   let start = $state(initial.start);
   // svelte-ignore state_referenced_locally
   let color = $state(initial.color);
-  let bake = $state(false);
+  // svelte-ignore state_referenced_locally
+  let bake = $state(hasEffects);
   let busy = $state(false);
   let error = $state("");
   let done = $state<InterchangeResult | null>(null);

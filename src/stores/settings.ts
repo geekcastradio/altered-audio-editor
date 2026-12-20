@@ -142,6 +142,8 @@ export interface AppSettings {
   autoCleanCache: boolean;
   /** When the app closes, remove edit results and stream copies no recent session uses. */
   cleanCacheOnClose: boolean;
+  /** Cache size limit in megabytes. 0 means no limit. Over it, rebuildable files go first, then a notice asks what to do. */
+  cacheLimitMb: number;
   /** Leave files from libraries where they are: libraries keep their own copies. */
   leaveLibraryFiles: boolean;
   /** Seconds counted down before recording starts; 0 starts at once. */
@@ -320,6 +322,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   compressCache: true,
   autoCleanCache: true,
   cleanCacheOnClose: true,
+  cacheLimitMb: 0,
   leaveLibraryFiles: true,
   countdownSec: 0,
   markerName: "Marker",
@@ -469,6 +472,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     compressCache: bool(o.compressCache, d.compressCache),
     autoCleanCache: bool(o.autoCleanCache, d.autoCleanCache),
     cleanCacheOnClose: bool(o.cleanCacheOnClose, d.cleanCacheOnClose),
+    cacheLimitMb: Math.round(num(o.cacheLimitMb, 0, 1_000_000, d.cacheLimitMb)),
     leaveLibraryFiles: bool(o.leaveLibraryFiles, d.leaveLibraryFiles),
     countdownSec: Math.round(num(o.countdownSec, 0, 10, d.countdownSec)),
     markerName:

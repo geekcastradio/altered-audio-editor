@@ -14,7 +14,7 @@
   import { asioControlPanel, asioDetails, asioSetRate, audioDriver, audioInputs, audioOutputs, outputChannels, videoBuiltInAvailable, type AsioDetails, type AudioDriver, type AudioInput } from "../core";
   import { keepLast } from "./device-cache";
   import { themeFromText, themeToText } from "./theme-file";
-  import { themeOpen, themeSave, revealMedia, videoLogPath } from "../core";
+  import { themeOpen, themeSave, revealMedia, videoLogPath, videoSetLog } from "../core";
   import { tick } from "svelte";
   import { assistantCompanion, assistantStatus, networkLibraryCreate, networkLibraryImport, networkLibraryPickExport, networkLibraryScan, type AssistantStatus, type NetworkLibraryScan } from "../core";
   import { setupLines } from "../assistant/setup-lines";
@@ -279,6 +279,14 @@
       await revealMedia(await videoLogPath());
     } catch {
       onNotice("The log file is made when a video first plays with the log on. Play a video, then try again.");
+    }
+  }
+  async function restartVideoLog() {
+    try {
+      await videoSetLog(true);
+      onNotice("Started a new playback log. The old one is gone.");
+    } catch (e) {
+      onNotice(`The log could not be restarted: ${String(e)}`);
     }
   }
   const resettable = $derived(["General", "Appearance", "Autosave", "Session Media", "Playback and Recording", "Video", "Network Library", "MCP and Tools"].includes(page));
@@ -668,6 +676,21 @@
               <span class="why">Edit results, untitled files and unsaved recordings stay: an open file or session may use them.</span>
             </div>
             <div class="row">
+              <label>
+                Limit the cache to
+                <select bind:value={d.app.cacheLimitMb}>
+                  <option value={0}>No limit</option>
+                  <option value={500}>500 MB</option>
+                  <option value={1024}>1 GB</option>
+                  <option value={2048}>2 GB</option>
+                  <option value={5120}>5 GB</option>
+                  <option value={10240}>10 GB</option>
+                  <option value={20480}>20 GB</option>
+                </select>
+              </label>
+              <span class="why">When the working files grow past this, the program first clears the ones it can rebuild. If that is not enough it asks you, and never deletes recordings or untitled files on its own.</span>
+            </div>
+            <div class="row">
               <label><input type="checkbox" bind:checked={d.app.cleanCacheOnClose} /> When the app closes, remove edit results and stream copies</label>
               <span class="why">Everything that can be rebuilt goes, except what a recent saved session uses. Recordings and untitled files stay. Reopening a video's audio stream copies it again.</span>
             </div>
@@ -802,11 +825,12 @@
             <label>
               <input type="checkbox" bind:checked={d.app.videoLog} />
               Write a playback log
-              <span class="why">For finding out why a video plays badly. Notes how long each picture took and whether the decoder had to jump. It stays in a file on this computer and starts fresh each time it is turned on. Leave it off otherwise, because it adds a little work.</span>
+              <span class="why">For finding out why a video plays badly. Notes how long each picture took and whether the decoder had to jump. It stays in a file on this computer. It starts fresh each time it is turned on or the program starts, and loading another video does not clear it, so use Start a new log before each test. Leave it off otherwise, because it adds a little work.</span>
             </label>
             {#if d.app.videoLog}
               <div class="row">
                 <button type="button" onclick={() => void showVideoLog()}>Show the log file</button>
+                <button type="button" onclick={() => void restartVideoLog()}>Start a new log</button>
               </div>
             {/if}
           </fieldset>

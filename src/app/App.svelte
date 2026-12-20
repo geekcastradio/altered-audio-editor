@@ -2939,6 +2939,32 @@
    * points the session and the Files panel at them as one undoable step. A file that fails
    * its check stays a WAV. Never stops a save.
    */
+  // The cache size limit (Settings > Cache and Files). Over it, files the program can rebuild go
+  // first; if the cache is still too big, one notice asks the person what to do. Recordings and
+  // untitled files are never deleted here.
+  let cacheLimitWarned = false;
+  async function enforceCacheLimit(tidy: boolean): Promise<void> {
+    const limit = settings.current.cacheLimitMb * 1_000_000;
+    if (!isTauri() || limit <= 0) return;
+    try {
+      let total = (await cacheInfo()).folders.reduce((n, f) => n + f.bytes, 0);
+      if (total <= limit) {
+        cacheLimitWarned = false;
+        return;
+      }
+      if (tidy) await cacheClearUnused(files.recentPaths());
+      total = (await cacheInfo()).folders.reduce((n, f) => n + f.bytes, 0);
+      if (total > limit && !cacheLimitWarned) {
+        cacheLimitWarned = true;
+        showNotice(
+          `The cache is ${(total / 1e9).toFixed(1)} GB, over your ${(limit / 1e9).toFixed(1)} GB limit. Open Settings > Cache and Files to clear space or raise the limit.`,
+        );
+      }
+    } catch {
+      /* the cache is not critical */
+    }
+  }
+
   async function compressCacheMedia(): Promise<void> {
     const doc = session.current;
     if (!doc) return;
@@ -8299,8 +8325,15 @@
             .then((freed) => {
               if (freed > 50_000_000) showNotice(`Cleared ${(freed / 1e9).toFixed(1)} GB of old cache files.`);
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => void enforceCacheLimit(false));
         }, 30_000);
+      })
+      .then(() => {
+        // The cache size limit, checked every ten minutes while the app runs.
+        if (!isTauri()) return;
+        const timer = window.setInterval(() => void enforceCacheLimit(true), 600_000);
+        offs.push(() => window.clearInterval(timer));
       })
       .catch(showError)
       .finally(() => restartAutosave());
@@ -8701,6 +8734,9 @@
   <InterchangeDialog
     hasClips={session.current.tracks.some((t) => t.clips.length > 0)}
     hasMarkers={session.current.markers.length > 0}
+    hasEffects={session.current.tracks.some(
+      (t) => (t.effects?.slots.length ?? 0) > 0 || t.clips.some((c) => (c.effects?.slots.length ?? 0) > 0),
+    )}
     initial={interchangeInitial()}
     run={async (req) => {
       const folder = await exportPickFolder(sessionFolder(), "Export Edit Lists To");
