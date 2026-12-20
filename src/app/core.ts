@@ -2046,6 +2046,8 @@ export interface InterchangeRequest {
   start: string;
   /** Resolve marker color name. */
   color: string;
+  /** Renders each clip with its Voice Chains, fades and gain to its own audio file, and points the edit list at those files. */
+  bake?: boolean;
 }
 
 export interface InterchangeResult {
