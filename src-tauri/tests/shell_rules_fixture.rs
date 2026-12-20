@@ -50,6 +50,27 @@ fn rules_match() {
         assert_eq!(solo_side(m), want, "{c}");
     }
 
+    assert_eq!(FRESH_MS, fx["freshMs"].as_f64().unwrap());
+    for c in fx["fresh"].as_array().unwrap() {
+        assert_eq!(
+            is_fresh(c["at"].as_f64(), c["now"].as_f64().unwrap()),
+            c["out"].as_bool().unwrap(),
+            "{c}"
+        );
+    }
+    for c in fx["boxes"].as_array().unwrap() {
+        let f = |k: &str| c[k].as_f64().unwrap();
+        let got = clamp_box(f("x"), f("y"), f("w"), f("h"), f("vw"), f("vh"));
+        assert_eq!(
+            got,
+            (
+                c["out"]["x"].as_f64().unwrap(),
+                c["out"]["y"].as_f64().unwrap()
+            ),
+            "{c}"
+        );
+    }
+
     let mut names = AsioNames::default();
     for (driver, list) in fx["asioNames"].as_object().unwrap() {
         let inputs: Vec<String> = list

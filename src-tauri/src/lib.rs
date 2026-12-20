@@ -119,6 +119,7 @@ pub mod playhead_keys;
 pub mod playlist;
 pub mod plugin_sync;
 pub mod plugins;
+pub mod preset_menu;
 pub mod preset_pack;
 pub mod preset_picker;
 pub mod publish;

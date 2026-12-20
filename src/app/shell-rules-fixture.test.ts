@@ -10,6 +10,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { get } from "svelte/store";
 import { asioInputName, inputChannelLabel, rememberAsioInputs } from "./asio-names";
 import { effectiveTheme, THEME_CHOICES, type AppTheme } from "./theme";
+import { clampBox } from "../panels/voice-chain/effect-window";
+import { FRESH_MS, isFresh } from "../panels/properties/focus";
 
 vi.mock("./core", () => ({ setListenMute: vi.fn(async () => undefined), setMonoCheck: vi.fn(async () => undefined) }));
 const { listenMute, soloSide } = await import("../stores/mono-check");
@@ -36,7 +38,9 @@ async function build() {
     name: asioInputName(d as string, c as number),
     label: inputChannelLabel(d as string, c as number),
   }));
-  return JSON.parse(JSON.stringify({ choices: THEME_CHOICES, themes, listen, asioNames: { "Driver A": ["Mic 1", "Mic 2", ""], "Driver B": [] }, asio }));
+  const fresh = [null, { section: "stretch", at: 1000 }].flatMap((r) => [-5, 0, 1, 1999, 2000, 2001, 5000].map((dt) => ({ at: r ? r.at : null, now: (r ? r.at : 1000) + dt, out: isFresh(r as never, (r ? r.at : 1000) + dt) })));
+  const boxes = [[-10, -10], [0, 0], [50.4, 60.6], [5000, 5000], [900, 700], [1200.5, 10], [10, 5000], [-1, 3000]].flatMap(([x, y]) => [[300, 200, 1280, 720], [2000, 900, 1280, 720], [300, 200, 100, 40], [300, 200, 0, 0]].map(([w, h, vw, vh]) => ({ x, y, w, h, vw, vh, out: clampBox({ x: x!, y: y! }, w!, h!, vw!, vh!) })));
+  return JSON.parse(JSON.stringify({ freshMs: FRESH_MS, fresh, boxes, choices: THEME_CHOICES, themes, listen, asioNames: { "Driver A": ["Mic 1", "Mic 2", ""], "Driver B": [] }, asio }));
 }
 
 describe("shell rules shared fixture", () => {

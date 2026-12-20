@@ -8,6 +8,7 @@
 //! `src/stores/mono-check.ts` and `src/app/asio-names.ts`, tested against
 //! `shared-fixtures/shell-rules.json`.
 
+use crate::js_compat::js_round;
 use std::collections::HashMap;
 
 /// The theme choices, in the order the tool strip shows them, with their hover text.
@@ -110,4 +111,20 @@ impl AsioNames {
             format!("{n} ({c})")
         }
     }
+}
+
+/// How long a request to open a Properties section stays valid, in milliseconds.
+pub const FRESH_MS: f64 = 2000.0;
+
+/// True when a section request made at `at` (ms) is still valid at `now`. A request made
+/// before now by less than `FRESH_MS` counts; one from the future never does.
+pub fn is_fresh(at: Option<f64>, now: f64) -> bool {
+    at.is_some_and(|at| now - at >= 0.0 && now - at < FRESH_MS)
+}
+
+/// Keeps a floating window of `w` x `h` with its title bar on screen in a view of `vw` x `vh`.
+pub fn clamp_box(x: f64, y: f64, w: f64, _h: f64, vw: f64, vh: f64) -> (f64, f64) {
+    let cx = x.max(0.0).min((vw - w.min(vw)).max(0.0));
+    let cy = y.max(0.0).min((vh - 32.0).max(0.0));
+    (js_round(cx), js_round(cy))
 }
