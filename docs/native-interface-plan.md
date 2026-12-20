@@ -26,6 +26,17 @@ what has to be decided before more panels are drawn.
    panel, never a change to the web one.
 3. Behaviour is compared on the project lead's PC, because it needs a window and a graphics card.
 
+## Decided 2026-12-20: hybrid
+
+The project lead chose **hybrid**: menus, dialogs and forms keep a web view for now, and the native
+work comes first on the drawing surfaces. That matches the window spike (a native wgpu surface in
+the window with the web interface around it) and the native Waveform surface that already exists
+(`src-tauri/os-surface`, hidden since 0.75.3 until it is reworked), and not a full egui interface.
+The earlier suggestion of egui with egui_dock was made for a full native interface; under hybrid it
+is not needed yet and is **not started**. Source Sans 3 is only needed if the native surfaces draw
+their own text (the time and level labels are drawn by the page today). Both stay provisional until
+the project lead says otherwise. See `docs/decisions.md`, 2026-12-20.
+
 ## What must be decided before more panels are drawn
 
 These are the project lead's to decide. Each is also a "not decided" item in `docs/decisions.md`.
