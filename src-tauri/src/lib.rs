@@ -136,6 +136,7 @@ pub mod soundfont;
 pub mod space_ui;
 pub mod speaker_balance;
 pub mod spectrum_box;
+pub mod spectrum_overview;
 pub mod spectrum_view;
 pub mod split_channels;
 pub mod startup;
