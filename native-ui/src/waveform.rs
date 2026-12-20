@@ -176,15 +176,21 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
 
     // The lanes: two of the same size with a divider.
     let lane_top = ry + 22.0;
-    let lane_bottom = rect.max.y - 47.0; // above the scroll bar row
+    let lane_bottom = rect.max.y - 46.0; // above the scroll bar row
     p.rect(r(x0, lane_top, x1, lane_bottom), SURFACE_0);
     p.rect(r(x1 - 46.0, lane_top, x1, lane_bottom), SURFACE_2);
-    let lane_h = ((lane_bottom - lane_top - 1.0) / 2.0).floor();
-    let half = (lane_h / 2.0).floor() - 2.0;
+    // The first lane is one pixel taller than the second, with the divider between them.
+    let lane2_h = ((lane_bottom - lane_top - 1.0) / 2.0).floor();
+    let lane1_h = lane_bottom - lane_top - 1.0 - lane2_h;
+    let half = (lane2_h / 2.0).floor() - 2.0;
     let strip_x = x1 - 46.0;
     for ch in 0..d.channels {
-        let top = lane_top + ch as f32 * (lane_h + 1.0);
-        let mid_y = top + (lane_h / 2.0).floor() + if ch == 0 { 0.5 } else { 0.0 };
+        let (top, lane_h) = if ch == 0 {
+            (lane_top, lane1_h)
+        } else {
+            (lane_top + lane1_h + 1.0, lane2_h)
+        };
+        let mid_y = top + (lane_h / 2.0).floor() + 0.5 * if ch == 0 { 1.0 } else { 0.0 };
         // Level lines, then the centre line.
         for db in [0.0f32, -3.0, -6.0, -9.0, -12.0, -18.0] {
             let f = 10f32.powf(db / 20.0);
