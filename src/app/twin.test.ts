@@ -16,6 +16,7 @@ import { normalizeLabel, planNormalize } from "../panels/editor/normalize";
 import { followMarkers } from "../panels/markers/marker-follow";
 import { clipForMarker } from "../panels/markers/marker-attach";
 import { effectiveTheme } from "./theme";
+import { answerRead, type ReadView } from "./assistant/read-tools";
 import type { MarkerDoc, Op, SessionDoc } from "../stores/session";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -156,5 +157,37 @@ describe("swap seam, the hooks send what the core needs", () => {
     clipForMarker(doc, { id: "m", position: 1500 } as MarkerDoc);
     await flush();
     expect(core.twinCompare).not.toHaveBeenCalled();
+  });
+});
+
+describe("swap seam, the assistant read hook", () => {
+  const view = (session: unknown): ReadView => ({
+    session: () => session as never,
+    playhead: () => 48_000,
+    selectedClips: () => ["c1"],
+    selectedTrack: () => null,
+    selectedMarkers: () => [],
+    history: () => ({ baseLabel: "Open", entries: [{ label: "Split" }], position: 1 }),
+    actions: () => [],
+    loudness: async () => ({}),
+  });
+  beforeEach(() => {
+    inApp(true);
+    core.twinMode.mockResolvedValue("shadow");
+  });
+  it("sends the answer or the error, and leaves get_loudness to the TypeScript", async () => {
+    await answerRead("get_history", {}, view(null));
+    await vi.waitFor(() => expect(twinModeNow()).toBe("shadow"));
+    const out = await answerRead("get_history", {}, view(null));
+    await vi.waitFor(() => expect(core.twinCompare).toHaveBeenCalledTimes(1));
+    const [name, input, ts] = core.twinCompare.mock.calls[0] as unknown as [string, { method: string; playhead: number; selectedClips: string[] }, unknown];
+    expect(name).toBe("assistant.read");
+    expect(input).toMatchObject({ method: "get_history", playhead: 48_000, selectedClips: ["c1"] });
+    expect(ts).toEqual({ ok: out });
+    await expect(answerRead("get_tracks", {}, view(null))).rejects.toThrow("No session is open.");
+    await vi.waitFor(() => expect(core.twinCompare).toHaveBeenCalledTimes(2));
+    expect((core.twinCompare.mock.calls[1] as unknown as unknown[])[2]).toEqual({ error: "No session is open." });
+    await answerRead("get_loudness", {}, view(null)).catch(() => {});
+    expect(core.twinCompare).toHaveBeenCalledTimes(2);
   });
 });

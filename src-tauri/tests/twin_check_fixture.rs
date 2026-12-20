@@ -129,6 +129,33 @@ fn an_unknown_rule_is_an_error_and_the_log_line_is_short() {
 }
 
 #[test]
+fn assistant_read_agrees_with_the_typescript() {
+    let fx = fixture("assistant-read.json");
+    for c in fx["cases"].as_array().unwrap() {
+        // The measurement answers get_loudness, so the seam leaves it to the TypeScript.
+        if c["method"] == "get_loudness" {
+            continue;
+        }
+        let session = if c["session"] == "none" {
+            Value::Null
+        } else {
+            fx["docs"][c["session"].as_str().unwrap()].clone()
+        };
+        agree(
+            "assistant.read",
+            json!({
+                "method": c["method"], "params": c["params"], "session": session,
+                "playhead": 100000, "selectedClips": ["c1", "c3"], "selectedTrack": "t2",
+                "selectedMarkers": ["k1"],
+                "history": { "baseLabel": "Open", "entries": [{"label": "Add Track"}, {"label": "Split"}, {"label": "Delete"}], "position": 2 },
+                "actions": [{"id": "file.save", "path": "File > Save"}, {"id": "edit.undo", "path": "Edit > Undo"}],
+            }),
+            &c["out"],
+        );
+    }
+}
+
+#[test]
 fn marker_and_theme_rules_agree_with_the_typescript() {
     for c in fixture("marker-follow.json")["cases"].as_array().unwrap() {
         agree(

@@ -15,6 +15,7 @@
 //! comparison is plain JSON against JSON. The shapes are checked against the shared fixtures in
 //! `tests/twin_check_fixture.rs`.
 
+use crate::assistant_read::{answer_read, History, ReadView};
 use crate::marker_attach::{clip_for_marker, AttachClip};
 use crate::marker_follow::{follow_markers, FollowMarker, FollowOp};
 use crate::network_updates::network_update_notice;
@@ -58,7 +59,7 @@ pub fn mode() -> Mode {
 }
 
 /// The rules the seam can answer.
-pub const NAMES: [&str; 8] = [
+pub const NAMES: [&str; 9] = [
     "normalize.plan",
     "normalize.label",
     "settings.search",
@@ -67,6 +68,7 @@ pub const NAMES: [&str; 8] = [
     "marker.follow",
     "marker.attach",
     "theme.effective",
+    "assistant.read",
 ];
 
 fn num_pair(v: &Value) -> [Option<f64>; 2] {
@@ -267,6 +269,59 @@ pub fn rust_output(name: &str, input: &Value) -> Result<Value, String> {
                 .unwrap_or_default();
             let position = input["position"].as_f64().ok_or("Missing position")?;
             Ok(clip_for_marker(&clips, position, &preferred).map_or(Value::Null, Value::String))
+        }
+        "assistant.read" => {
+            let strings = |v: &Value| -> Vec<String> {
+                v.as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|s| s.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let session = input["session"].is_object().then_some(&input["session"]);
+            let view = ReadView {
+                session,
+                playhead: input["playhead"].as_f64().unwrap_or(0.0),
+                selected_clips: strings(&input["selectedClips"]),
+                selected_track: input["selectedTrack"].as_str().map(str::to_string),
+                selected_markers: strings(&input["selectedMarkers"]),
+                history: History {
+                    base_label: input["history"]["baseLabel"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string(),
+                    entries: input["history"]["entries"]
+                        .as_array()
+                        .map(|a| {
+                            a.iter()
+                                .map(|e| e["label"].as_str().unwrap_or("").to_string())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    position: input["history"]["position"].as_u64().unwrap_or(0) as usize,
+                },
+                actions: input["actions"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .map(|x| {
+                                (
+                                    x["id"].as_str().unwrap_or("").to_string(),
+                                    x["path"].as_str().unwrap_or("").to_string(),
+                                )
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+            };
+            Ok(
+                match answer_read(&text(&input["method"], "method")?, &input["params"], &view) {
+                    Ok(v) => json!({ "ok": v }),
+                    Err(e) => json!({ "error": e }),
+                },
+            )
         }
         "theme.effective" => Ok(json!(effective_theme(
             &text(&input["choice"], "choice")?,

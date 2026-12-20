@@ -47,6 +47,7 @@ Rules in `src-tauri/src/twin_check.rs`, each hooked in the TypeScript where it i
 | `marker.follow` | `followMarkers` | Any edit that moves a clip that has a marker attached |
 | `marker.attach` | `clipForMarker` | Adding a marker, and the marker menu's Attach to Clip |
 | `theme.effective` | `effectiveTheme` | Whenever the theme is applied |
+| `assistant.read` | `answerRead` | An assistant reads the session through the MCP bridge (not `get_loudness`, which needs a measurement) |
 
 ## Adding a rule
 
