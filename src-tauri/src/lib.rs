@@ -170,6 +170,7 @@ pub mod track_names;
 pub mod twin_check;
 pub mod typeahead;
 pub mod undo_history;
+pub mod undo_stack;
 pub mod update_notes;
 pub mod video_view;
 pub mod view_helpers;
