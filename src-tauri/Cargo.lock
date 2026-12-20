@@ -92,7 +92,7 @@ dependencies = [
 
 [[package]]
 name = "altered-audio-editor"
-version = "0.75.13"
+version = "0.75.14"
 dependencies = [
  "allocation-counter",
  "altered-audio-mcp",
