@@ -5,7 +5,7 @@
 //! The native default workspace draws, at the sizes the web pictures use, with the regions and
 //! colours measured from the web interface's picture at 1600 x 900.
 
-use aae_native_ui::render;
+use aae_native_ui::{render, shell::Scene};
 
 fn px(c: &aae_native_ui::raster::Canvas, x: usize, y: usize) -> [u8; 3] {
     let p = c.pixels[y * c.width + x];
@@ -14,7 +14,7 @@ fn px(c: &aae_native_ui::raster::Canvas, x: usize, y: usize) -> [u8; 3] {
 
 #[test]
 fn regions_have_the_web_colours() {
-    let c = render(1600, 900, 1.6);
+    let c = render(1600, 900, 1.6, Scene::Empty);
     assert_eq!(px(&c, 800, 10), [0x31, 0x31, 0x37], "menu bar");
     assert_eq!(px(&c, 800, 23), [0x46, 0x46, 0x4e], "menu bar border");
     assert_eq!(px(&c, 800, 40), [0x29, 0x29, 0x2e], "tool strip");
@@ -31,7 +31,7 @@ fn regions_have_the_web_colours() {
 
 #[test]
 fn text_is_drawn() {
-    let c = render(1600, 900, 1.6);
+    let c = render(1600, 900, 1.6, Scene::Empty);
     // The status line has red text somewhere in its first 400 pixels.
     let red = (0..400).any(|x| {
         let p = px(&c, x, 889);
@@ -46,9 +46,38 @@ fn text_is_drawn() {
 #[test]
 fn every_picture_size_draws() {
     for (w, h) in [(1600, 900), (1366, 768), (1280, 720)] {
-        let c = render(w, h, 1.6);
+        let c = render(w, h, 1.6, Scene::Empty);
         assert_eq!(c.pixels.len(), w * h);
         // Nothing is left as the plain gutter colour in the middle of the editor.
         assert_ne!(px(&c, w / 2, h / 2), [0x15, 0x15, 0x18]);
     }
+}
+
+#[test]
+fn the_waveform_editor_draws_like_the_web_one() {
+    let c = render(1600, 900, 1.6, Scene::Waveform);
+    assert_eq!(
+        px(&c, 300, 260),
+        [0x3d, 0x8f, 0x6a],
+        "waveform in the first lane"
+    );
+    assert_eq!(
+        px(&c, 300, 560),
+        [0x3d, 0x8f, 0x6a],
+        "waveform in the second lane"
+    );
+    assert_eq!(px(&c, 1300, 200), [0x31, 0x31, 0x37], "level strip");
+    assert_eq!(px(&c, 272, 300), [0xf2, 0xc1, 0x4e], "playhead");
+    assert_eq!(
+        px(&c, 500, 415),
+        [0x58, 0x58, 0x61],
+        "divider between the lanes"
+    );
+    assert_eq!(px(&c, 600, 709), [0x58, 0x58, 0x61], "scroll bar thumb");
+    // A quiet stretch (about 3.2 s in) draws a thin line at the centre, not nothing.
+    assert_ne!(
+        px(&c, 273 + 270, 272),
+        [0x1f, 0x1f, 0x23],
+        "centre line in a quiet stretch"
+    );
 }

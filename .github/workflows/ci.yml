@@ -346,11 +346,12 @@ jobs:
         run: cargo test -p altered-os-video --features apple
 
 
-  # Pictures of the web interface as it draws today, with no core behind it (an empty session and
-  # a "Core not connected" line at the bottom), so a native panel can be compared with the real
-  # thing on any computer. Download them from the run's Artifacts. It uses the browser the runner
-  # already has and adds no program to the project. It only reports: a failure here never fails
-  # the run.
+  # Pictures of the web interface as it draws today, so a native panel can be compared with the
+  # real thing on any computer. Download them from the run's Artifacts. Two states: the empty
+  # default workspace with no core behind it (a "Core not connected" line at the bottom), and the
+  # Waveform editor with one synthetic stereo file, drawn with a pretend core that lives in
+  # `native-ui/reference/` (the app is not changed). Playwright is installed here for the job only;
+  # it is not a dependency of the project. It only reports: a failure here never fails the run.
   web-ui-pictures:
     name: Web UI pictures
     runs-on: ubuntu-24.04
@@ -370,17 +371,16 @@ jobs:
       - name: build the interface
         run: npm run build
 
+      - name: install the browser for the pictures
+        run: |
+          npm install -g playwright@1.63.0
+          playwright install --with-deps chromium
+
       - name: take the pictures
         run: |
-          mkdir -p web-ui-pictures
           npx vite preview --port 4173 --host 127.0.0.1 > preview.log 2>&1 &
           sleep 5
-          BROWSER="$(command -v google-chrome || command -v chromium-browser || command -v chromium)"
-          for size in 1600,900 1366,768 1280,720; do
-            "$BROWSER" --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
-              --window-size=$size --virtual-time-budget=8000 \
-              --screenshot="web-ui-pictures/default-${size/,/x}.png" http://127.0.0.1:4173/
-          done
+          NODE_PATH="$(npm root -g)" node native-ui/reference/web-reference.cjs http://127.0.0.1:4173/ web-ui-pictures
           ls -la web-ui-pictures
 
       - uses: actions/upload-artifact@v4

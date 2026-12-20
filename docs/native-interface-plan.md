@@ -8,8 +8,10 @@ what has to be decided before more panels are drawn.
 ## What exists
 
 - **Web reference pictures.** The CI job "Web UI pictures" builds the web interface, serves it, and
-  takes pictures with the browser the runner already has (`default-1600x900.png`,
-  `default-1366x768.png`, `default-1280x720.png`). The core is not behind it, so the session is empty
+  takes pictures with Playwright's browser (`default-` and `waveform-` at 1600x900, 1366x768 and
+  1280x720). The `waveform-` pictures show the Waveform editor with one synthetic stereo file, drawn
+  with a pretend core (`native-ui/reference/mock-core.js`) that answers only what the editor needs;
+  the app is not changed. The core is not behind it, so the session is empty
   and the bottom line says "Core not connected". Download `web-ui-pictures` from the run's
   Artifacts. A laptop-sized picture is in the set on purpose.
 - **Native interface pictures (new).** `native-ui/` is the native interface's own small program
@@ -29,6 +31,22 @@ what has to be decided before more panels are drawn.
 - **Logic in Rust.** The rules behind the panels (menus, keymap, actions, edit stack, automation
   recording, controller, markers, Normalize and the rest) are in Rust with shared fixtures. See
   `docs/swap-removal.md`.
+
+## The Waveform editor (first panel, 2026-12-20)
+
+`native-ui/src/waveform.rs` draws the Editor panel in the Waveform editor with one stereo file:
+the tab strip, the file line (name, rate, channels, depth, "Not saved yet", Follow, Spectrum, Save
+and Close), the ruler with its ticks and labels, one lane per channel with the level lines, the time
+grid and the waveform drawn from peak levels the way the page draws it, the channel badges and
+level labels, the gain badge, the scroll bar and the time readout. Against the web picture of the
+same state at 1600 x 900, the Editor panel agrees on about 92% of pixels exactly (the lanes 93%).
+**Not matched yet:** the transport and toolbar icons, the monospace time font, the gain badge's
+clock and its font, the edge shading of the waveform, text weight, and the other panels in this
+state (Files shows the open file, Audio FX shows its controls, Voice Chain shows its slots; they are
+drawn empty). Layout is calibrated at 1600 x 900; at the smaller sizes the web interface's panels
+take different proportions and the native picture does not follow them yet. Still to do for this
+panel: selections and the selection tools, fades and envelopes on the clip, markers, zoom and
+scroll, the Spectrum view, and the editor's own context menus.
 
 ## What compares a native panel with the web one
 

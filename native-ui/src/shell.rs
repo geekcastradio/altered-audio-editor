@@ -11,7 +11,7 @@
 use crate::theme::*;
 use egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Stroke};
 
-fn r(x0: f32, y0: f32, x1: f32, y1: f32) -> Rect {
+pub(crate) fn r(x0: f32, y0: f32, x1: f32, y1: f32) -> Rect {
     Rect::from_min_max(pos2(x0, y0), pos2(x1, y1))
 }
 
@@ -40,9 +40,9 @@ pub fn layout(w: f32, h: f32) -> Layout {
     let center_r = w - 272.0;
     // Left column: Files takes the top, Voice Chain the bottom 409 px.
     let voice_top = bottom - 409.0;
-    // Center: the Levels panel is 139 px tall under the editor.
-    let levels_top = bottom - 139.0;
-    // Right column: Audio FX above, Libraries, then Time Info (139 px).
+    // Center: the Levels panel is 124 px tall under the editor.
+    let levels_top = bottom - 124.0;
+    // Right column: Audio FX above, Libraries, then Time Info (124 px).
     let time_top = levels_top;
     let libs_top = top + 340.0;
     Layout {
@@ -59,25 +59,25 @@ pub fn layout(w: f32, h: f32) -> Layout {
     }
 }
 
-struct P<'a> {
-    p: &'a egui::Painter,
+pub(crate) struct P<'a> {
+    pub(crate) p: &'a egui::Painter,
 }
 
 impl P<'_> {
-    fn rect(&self, rect: Rect, fill: Color32) {
+    pub(crate) fn rect(&self, rect: Rect, fill: Color32) {
         self.p.rect_filled(rect, 0.0, fill);
     }
 
-    fn hline(&self, y: f32, x0: f32, x1: f32, c: Color32) {
+    pub(crate) fn hline(&self, y: f32, x0: f32, x1: f32, c: Color32) {
         self.p.rect_filled(r(x0, y, x1, y + 1.0), 0.0, c);
     }
 
-    fn vline(&self, x: f32, y0: f32, y1: f32, c: Color32) {
+    pub(crate) fn vline(&self, x: f32, y0: f32, y1: f32, c: Color32) {
         self.p.rect_filled(r(x, y0, x + 1.0, y1), 0.0, c);
     }
 
     /// Text with its left edge at `x` and its vertical middle at `y`.
-    fn text(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) -> f32 {
+    pub(crate) fn text(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) -> f32 {
         let rect = self.p.text(
             pos2(x, y),
             Align2::LEFT_CENTER,
@@ -88,7 +88,7 @@ impl P<'_> {
         rect.width()
     }
 
-    fn text_right(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+    pub(crate) fn text_right(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
         self.p.text(
             pos2(x, y),
             Align2::RIGHT_CENTER,
@@ -98,7 +98,7 @@ impl P<'_> {
         );
     }
 
-    fn text_center(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+    pub(crate) fn text_center(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
         self.p.text(
             pos2(x, y),
             Align2::CENTER_CENTER,
@@ -108,7 +108,7 @@ impl P<'_> {
         );
     }
 
-    fn width(&self, s: &str, size: f32) -> f32 {
+    pub(crate) fn width(&self, s: &str, size: f32) -> f32 {
         self.p
             .layout_no_wrap(s.to_string(), FontId::proportional(size), TEXT)
             .size()
@@ -116,7 +116,7 @@ impl P<'_> {
     }
 
     /// The three vertical dots of a panel menu, with the middle one at (x, y).
-    fn dots(&self, x: f32, y: f32, c: Color32) {
+    pub(crate) fn dots(&self, x: f32, y: f32, c: Color32) {
         for dy in [-4.0, 0.0, 4.0] {
             self.p
                 .rect_filled(r(x - 1.0, y + dy - 1.0, x + 1.0, y + dy + 1.0), 0.0, c);
@@ -124,7 +124,7 @@ impl P<'_> {
     }
 
     /// A small downward chevron centred at (x, y).
-    fn chevron(&self, x: f32, y: f32, c: Color32) {
+    pub(crate) fn chevron(&self, x: f32, y: f32, c: Color32) {
         let s = Stroke::new(1.3, c);
         self.p
             .line_segment([pos2(x - 4.0, y - 2.0), pos2(x, y + 2.0)], s);
@@ -132,14 +132,46 @@ impl P<'_> {
             .line_segment([pos2(x, y + 2.0), pos2(x + 4.0, y - 2.0)], s);
     }
 
-    fn outline(&self, rect: Rect, c: Color32) {
+    /// Text in the semibold family, left edge at `x`, vertical middle at `y`; the width.
+    pub(crate) fn text_family(
+        &self,
+        x: f32,
+        y: f32,
+        s: &str,
+        size: f32,
+        c: Color32,
+        bold: bool,
+    ) -> f32 {
+        let family = if bold {
+            semibold()
+        } else {
+            egui::FontFamily::Proportional
+        };
+        self.p
+            .text(
+                pos2(x, y),
+                Align2::LEFT_CENTER,
+                s,
+                FontId::new(size, family),
+                c,
+            )
+            .width()
+    }
+
+    /// A one pixel outline with rounded corners.
+    pub(crate) fn outline_round(&self, rect: Rect, c: Color32, radius: f32) {
+        self.p
+            .rect_stroke(rect, radius, Stroke::new(1.0, c), egui::StrokeKind::Inside);
+    }
+
+    pub(crate) fn outline(&self, rect: Rect, c: Color32) {
         self.p
             .rect_stroke(rect, 0.0, Stroke::new(1.0, c), egui::StrokeKind::Inside);
     }
 }
 
 /// A panel's tab strip: a title, the menu dots, and the underline under the active tab.
-fn tab_strip(p: &P, rect: Rect, tabs: &[&str], focused: bool) -> f32 {
+pub(crate) fn tab_strip(p: &P, rect: Rect, tabs: &[&str], focused: bool) -> f32 {
     p.rect(
         r(rect.min.x, rect.min.y, rect.max.x, rect.min.y + 24.0),
         SURFACE_0,
@@ -165,8 +197,17 @@ fn tab_strip(p: &P, rect: Rect, tabs: &[&str], focused: bool) -> f32 {
     first_end
 }
 
+/// Which state of the interface a picture shows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Scene {
+    /// The default workspace with an empty session.
+    Empty,
+    /// The Waveform editor with one stereo file open.
+    Waveform,
+}
+
 /// The whole picture.
-pub fn draw(ctx: &egui::Context, w: f32, h: f32) {
+pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
     let l = layout(w, h);
     let painter = ctx.layer_painter(egui::LayerId::background());
     let p = P { p: &painter };
@@ -178,7 +219,10 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32) {
     tool_strip(&p, &l, w);
     files_panel(&p, l.files);
     voice_panel(&p, l.voice);
-    editor_panel(&p, l.editor);
+    match scene {
+        Scene::Empty => editor_panel(&p, l.editor),
+        Scene::Waveform => crate::waveform::editor(&p, l.editor, &crate::waveform::demo()),
+    }
     levels_panel(&p, l.levels);
     fx_panel(&p, l.fx);
     libs_panel(&p, l.libs);
@@ -452,7 +496,7 @@ fn levels_panel(p: &P, rect: Rect) {
     tab_strip(p, rect, &["Levels"], false);
     let (x0, x1) = (rect.min.x, rect.max.x);
     for (i, ch) in ["L", "R"].iter().enumerate() {
-        let y = rect.min.y + 63.5 + i as f32 * 21.0;
+        let y = rect.min.y + 55.5 + i as f32 * 21.0;
         p.text(x0 + 10.0, y, ch, FONT_SIZE_SMALL, TEXT_DIM);
         let bar = r(x0 + 44.0, y - 5.0, x1 - 80.0, y + 5.0);
         p.rect(bar, SURFACE_0);
@@ -460,7 +504,7 @@ fn levels_panel(p: &P, rect: Rect) {
         p.outline(clip, BORDER_STRONG);
         p.text_right(x1 - 12.0, y, "-inf", FONT_SIZE_SMALL, VALUE);
     }
-    let sy = rect.min.y + 103.0;
+    let sy = rect.min.y + 95.0;
     for (i, label) in [
         "-60", "-48", "-36", "-24", "-18", "-12", "-9", "-6", "-3", "0",
     ]
@@ -497,14 +541,14 @@ fn libs_panel(p: &P, rect: Rect) {
     tab_strip(p, rect, &["Libraries"], false);
     p.text_center(
         rect.center().x,
-        rect.min.y + 46.0,
+        rect.min.y + 54.0,
         "Keep intros, beds, promos and legal reads in a",
         FONT_SIZE,
         TEXT_DIM,
     );
     p.text_center(
         rect.center().x,
-        rect.min.y + 63.0,
+        rect.min.y + 71.0,
         "library and reuse them in every episode.",
         FONT_SIZE,
         TEXT_DIM,
@@ -518,7 +562,7 @@ fn libs_panel(p: &P, rect: Rect) {
     .iter()
     .enumerate()
     {
-        let y = rect.min.y + 84.0 + i as f32 * 30.0;
+        let y = rect.min.y + 92.0 + i as f32 * 30.0;
         let b = r(rect.min.x + 10.0, y, rect.max.x - 10.0, y + 22.0);
         p.rect(b, SURFACE_2);
         p.outline(b, BORDER_STRONG);

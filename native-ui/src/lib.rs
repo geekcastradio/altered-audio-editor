@@ -9,6 +9,7 @@
 pub mod raster;
 pub mod shell;
 pub mod theme;
+pub mod waveform;
 
 /// The PNG writer shared with the main program's preview pictures.
 #[path = "../../src-tauri/src/native_wave_preview.rs"]
@@ -20,7 +21,7 @@ use raster::Canvas;
 
 /// One picture of the default workspace at this window size: runs egui for two frames (the first
 /// makes the fonts) and paints the second, on the processor.
-pub fn render(w: usize, h: usize, text_gamma: f32) -> Canvas {
+pub fn render(w: usize, h: usize, text_gamma: f32, scene: shell::Scene) -> Canvas {
     let ctx = egui::Context::default();
     theme::install_fonts(&ctx);
     let mut canvas = Canvas::new(w, h, [0x15, 0x15, 0x18]);
@@ -33,7 +34,7 @@ pub fn render(w: usize, h: usize, text_gamma: f32) -> Canvas {
             )),
             ..Default::default()
         };
-        let out = ctx.run_ui(input, |ui| shell::draw(ui.ctx(), w as f32, h as f32));
+        let out = ctx.run_ui(input, |ui| shell::draw(ui.ctx(), w as f32, h as f32, scene));
         canvas.update_textures(&out.textures_delta);
         if frame == 1 {
             let prims = ctx.tessellate(out.shapes, out.pixels_per_point);
