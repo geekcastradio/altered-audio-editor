@@ -367,8 +367,10 @@ pub async fn find_breaths(
             }
             match render_clip(&session, id, &cancel) {
                 Ok(Some((start, audio))) => {
-                    let mono: Vec<f32> =
-                        audio.chunks_exact(2).map(|f| (f[0] + f[1]) * 0.5).collect();
+                    let mono: Vec<f32> = audio
+                        .chunks(2)
+                        .map(|f| f.iter().sum::<f32>() / f.len() as f32)
+                        .collect();
                     let spans: Vec<[u64; 2]> =
                         crate::breath_detect::find_breaths(&mono, rate, &Default::default())
                             .into_iter()
