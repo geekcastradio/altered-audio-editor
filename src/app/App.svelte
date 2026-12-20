@@ -115,6 +115,7 @@
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
   import { findBreaths } from "./core";
+  import { twinCall } from "./twin";
   import { cacheClearUnused, cacheCompress, cacheInfo, cacheConvertVideo, cacheStreamCopy, sniffFiles, clipMaskPrepare, exportInterchange, networkLibraryScan, videoSetLog, type InterchangeKind } from "./core";
   import { networkUpdateCounts, networkUpdateNotice } from "../stores/network-library";
   import { sourceKey } from "./media-source";
@@ -5165,7 +5166,9 @@
 
   async function runNormalize(ask: NonNullable<typeof normalizeAsk>, c: NormalizeChoice) {
     prefs.set(KEY_NORMALIZE, c);
-    const planned = planNormalize(ask.levels, c.kind, c.target, c.perChannel && ask.stereo);
+    // The swap seam: the Rust plan drives this when AAE_TWIN_CHECK=swap, else the TypeScript one (see docs/swap-seam.md).
+    const pc = c.perChannel && ask.stereo;
+    const planned = await twinCall("normalize.plan", { l: ask.levels, kind: c.kind, target: c.target, pc }, () => planNormalize(ask.levels, c.kind, c.target, pc));
     if (!planned.ok) {
       showNotice(planned.reason);
       return;
@@ -5179,7 +5182,8 @@
       showNotice("Nothing to change.");
       return;
     }
-    await waveEdit(normalizeLabel(c.kind, c.target, perChannel), op, ask.range);
+    const label = await twinCall("normalize.label", { kind: c.kind, target: c.target, pc: perChannel }, () => normalizeLabel(c.kind, c.target, perChannel));
+    await waveEdit(label, op, ask.range);
   }
 
   // File > New Audio File.
@@ -8174,8 +8178,9 @@
     const mine = libraries.current.libs.filter((l) => !libraries.isNetwork(l.dir)).map((l) => l.lib);
     if (mine.length === 0) return;
     networkLibraryScan(c.networkLibraryPath)
-      .then((scan) => {
-        const text = networkUpdateNotice(networkUpdateCounts(mine, scan.library));
+      .then(async (scan) => {
+        const counts = networkUpdateCounts(mine, scan.library);
+        const text = await twinCall("network.notice", { counts }, () => networkUpdateNotice(counts));
         if (text) showNotice(text);
       })
       .catch(() => {});

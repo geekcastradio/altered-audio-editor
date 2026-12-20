@@ -49,6 +49,10 @@ Rules in `src-tauri/src/twin_check.rs`, each hooked in the TypeScript where it i
 | `theme.effective` | `effectiveTheme` | Whenever the theme is applied |
 | `assistant.read` | `answerRead` | An assistant reads the session through the MCP bridge (not `get_loudness`, which needs a measurement) |
 
+## What can swap today
+
+Only a call site that is already asynchronous can take the Rust answer without changing when the screen updates. Four are wired (`assistant.read`, `normalize.plan`, `normalize.label`, `network.notice`). The rest are shadow only. See `docs/swap-removal.md` for the list and what to delete after sign-off.
+
 ## Adding a rule
 
 1. The Rust rule has a shared fixture test (see `docs/decisions.md`, port batches).

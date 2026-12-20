@@ -191,3 +191,48 @@ describe("swap seam, the assistant read hook", () => {
     expect(core.twinCompare).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("swap seam, the assistant read swap", () => {
+  const view = (session: unknown): ReadView => ({
+    session: () => session as never,
+    playhead: () => 0,
+    selectedClips: () => [],
+    selectedTrack: () => null,
+    selectedMarkers: () => [],
+    history: () => ({ baseLabel: "Open", entries: [], position: 0 }),
+    actions: () => [],
+    loudness: async () => ({}),
+  });
+  beforeEach(() => {
+    inApp(true);
+    core.twinMode.mockResolvedValue("swap");
+  });
+  const warm = async () => {
+    await answerRead("get_history", {}, view(null)).catch(() => {});
+    await vi.waitFor(() => expect(twinModeNow()).toBe("swap"));
+    core.twinRun.mockClear();
+  };
+  it("uses the Rust answer", async () => {
+    await warm();
+    core.twinRun.mockResolvedValueOnce({ ok: { from: "rust" } });
+    expect(await answerRead("get_tracks", {}, view(null))).toEqual({ from: "rust" });
+    expect(core.twinRun).toHaveBeenCalledTimes(1);
+  });
+  it("passes on an error the Rust side gives, as the TypeScript would", async () => {
+    await warm();
+    core.twinRun.mockResolvedValueOnce({ error: "No session is open." });
+    await expect(answerRead("get_tracks", {}, view(null))).rejects.toThrow("No session is open.");
+  });
+  it("falls back to the TypeScript when the core cannot be asked", async () => {
+    await warm();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    core.twinRun.mockRejectedValueOnce(new Error("no core"));
+    await expect(answerRead("get_tracks", {}, view(null))).rejects.toThrow("No session is open.");
+    warn.mockRestore();
+  });
+  it("leaves get_loudness to the TypeScript", async () => {
+    await warm();
+    await answerRead("get_loudness", {}, view({ tracks: [], sample_rate: 48000 })).catch(() => {});
+    expect(core.twinRun).not.toHaveBeenCalled();
+  });
+});
