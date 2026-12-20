@@ -14,10 +14,11 @@ import { presetMenu } from "./preset-menu";
 const FILE = new URL("../../../shared-fixtures/preset-menu.json", import.meta.url);
 
 /** The tree as plain data, with what each row does named instead of run. */
-function describeMenu(items: ContextItem[], last: { v: string }): unknown[] {
+function describeMenu(items: readonly ContextItem[], last: { v: string }): unknown[] {
   return items.map((it) => {
     if (it.kind === "sep") return { kind: "sep" };
     if (it.kind === "sub") return { kind: "sub", label: it.label, items: describeMenu(it.items, last) };
+    if (it.kind !== "item") throw new Error("The Presets menu has no search row.");
     it.run();
     return { kind: "item", label: it.label, hint: it.shortcut ?? null, action: last.v };
   });
