@@ -93,6 +93,7 @@ pub mod marker_follow;
 pub mod markers;
 pub mod match_eq;
 pub mod mcp_bridge;
+pub mod menu_model;
 pub mod metadata_rules;
 pub mod midi_edit;
 pub mod midi_file;

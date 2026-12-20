@@ -97,3 +97,28 @@ fn keymap_matches() {
         }
     }
 }
+
+#[test]
+fn shipped_defaults_are_read_from_the_file() {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../shared-fixtures/keymap.json");
+    let fx: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let shipped = fx["scenarios"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "shipped")
+        .unwrap();
+    // The fixture holds the defaults as the TypeScript reads them, keys in the file's order.
+    // The Rust reader sorts keys (serde_json's default), so compare as sets of pairs.
+    let mut want = pairs(&shipped["defaults"]);
+    let mut got = default_bindings();
+    want.sort();
+    got.sort();
+    assert_eq!(got, want);
+    // With no chord held twice, key order cannot change who holds it.
+    let mut all: Vec<&String> = got.iter().flat_map(|(_, c)| c).collect();
+    let n = all.len();
+    all.sort();
+    all.dedup();
+    assert_eq!(all.len(), n, "a shipped chord is bound twice");
+}

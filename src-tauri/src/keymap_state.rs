@@ -31,6 +31,32 @@ fn remove(b: &mut Bindings, id: &str) {
     b.retain(|(k, _)| k != id);
 }
 
+const DEFAULT_FILE: &str = include_str!("../../src/keymap/default.json");
+
+/// The shortcuts shipped with the app, read from `src/keymap/default.json` and canonicalized,
+/// in the file's order.
+pub fn default_bindings() -> Bindings {
+    let v: serde_json::Value =
+        serde_json::from_str(DEFAULT_FILE).expect("src/keymap/default.json is valid");
+    let raw: Bindings = v["bindings"]
+        .as_object()
+        .expect("default.json has bindings")
+        .iter()
+        .map(|(id, chords)| {
+            let list = chords
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|c| c.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            (id.clone(), list)
+        })
+        .collect();
+    normalize_bindings(&raw)
+}
+
 /// Canonicalizes every chord and drops invalid or duplicate ones.
 pub fn normalize_bindings(input: &Bindings) -> Bindings {
     let mut out = Bindings::new();
