@@ -15,7 +15,7 @@ type Leaf = { name: string; key?: string; failDo?: boolean; failUndo?: boolean }
 type Spec = { label: string; time: number; leaf?: Leaf; children?: Leaf[] };
 type Step = { op: string; spec?: Spec; to?: number; base?: string };
 
-type Keyed = Command & { key?: string };
+type Keyed = Command & { key?: string | undefined };
 
 function build(spec: Spec, log: string[]): Command {
   const leaf = (l: Leaf, label: string): Keyed => ({
