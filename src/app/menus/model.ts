@@ -599,6 +599,7 @@ export const MENUS: readonly Menu[] = [
         item("fx.pitch-curve", "Pitch Curve (bend over time)..."),
       ]),
       item("fx.quickpass", "QuickPass (find and fix silence, noise, clicks)"),
+      item("fx.mark-breaths", "Mark Breaths (experimental)"),
       sortedSub("Stereo and Channels", [
         item("fx.add.center_remover", "Center Remover (remove vocals)"),
         item("fx.add.center_extract", "Center Channel Extractor (keep or remove the middle)"),
