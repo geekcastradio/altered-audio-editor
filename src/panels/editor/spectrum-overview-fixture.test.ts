@@ -18,6 +18,16 @@ function overview(file: string, key: string, total: number, filled: number[]): O
   return { file, key, plan, total, rows: 256, chunks, version: 0, lastUsed: 0, building: false };
 }
 
+interface Step {
+  op: string;
+  file?: string;
+  key?: string;
+  total?: number;
+  filled?: number[];
+  now?: number;
+  active?: string | null;
+}
+
 describe("Spectrum overview shared fixture", () => {
   it("plans", () => {
     for (const c of fx.plan) expect(planOverview(c.total, c.budget, c.rows, c.share)).toEqual(c.out);
@@ -38,11 +48,10 @@ describe("Spectrum overview shared fixture", () => {
     for (const sc of fx.scenarios) {
       const cache = new OverviewCache(sc.budget, sc.idle);
       const outs = [...sc.out] as unknown[];
-      for (const st of sc.steps as Record<string, never>[]) {
-        const op = st.op as string;
-        if (op === "put") cache.put(overview(st.file, st.key, st.total, st.filled), st.now);
-        else if (op === "get") expect(cache.get(st.key, st.now) ? "hit" : "miss").toBe(outs.shift());
-        else if (op === "sweep") expect(cache.sweep(st.now, (st.active as string | undefined) ?? null)).toEqual(outs.shift());
+      for (const st of sc.steps as unknown as Step[]) {
+        if (st.op === "put") cache.put(overview(st.file ?? "", st.key ?? "", st.total ?? 0, st.filled ?? []), st.now ?? 0);
+        else if (st.op === "get") expect(cache.get(st.key ?? "", st.now ?? 0) ? "hit" : "miss").toBe(outs.shift());
+        else if (st.op === "sweep") expect(cache.sweep(st.now ?? 0, st.active ?? null)).toEqual(outs.shift());
         else cache.clear();
         expect({ bytes: cache.bytes(), size: cache.size() }).toEqual(outs.shift());
       }
