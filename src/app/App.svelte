@@ -114,6 +114,7 @@
   import { batchUi } from "../panels/batch/batch-ui";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
+  import { findBreaths } from "./core";
   import { cacheClearUnused, cacheCompress, cacheInfo, cacheConvertVideo, cacheStreamCopy, sniffFiles, clipMaskPrepare, exportInterchange, networkLibraryScan, videoSetLog, type InterchangeKind } from "./core";
   import { networkUpdateCounts, networkUpdateNotice } from "../stores/network-library";
   import { sourceKey } from "./media-source";
@@ -8092,6 +8093,30 @@
     );
     // The marker menu's Show in Markers Panel: opens the panel or brings it to the front.
     offs.push(actions.register({ id: "markers.show", run: () => dock.show("markers") }));
+    // Effects > Mark Breaths (experimental): adds a marker over each breath found in the selected clips. One undo step.
+    offs.push(
+      actions.register({
+        id: "fx.mark-breaths",
+        run: async () => {
+          const doc = session.current;
+          if (!doc) return;
+          const found = findClips(doc, editor.current().selectedClips);
+          if (found.length === 0) return showNotice("Select one or more clips first. Mark Breaths looks only at the clips you select.");
+          try {
+            const res = await findBreaths(found.map((f) => f.clip.id));
+            const spans = res.flatMap((r) => r.spans).sort((a, b) => a[0] - b[0]);
+            if (spans.length === 0) return showNotice("No breaths found in the selected clips.");
+            const base = "Breath";
+            const taken = doc.markers.filter((m) => /^Breath \d+$/.test(m.name)).length;
+            const markers = spans.map((sp, i) => newMarker(uuid(), `${base} ${taken + i + 1}`, sp[0], sp[1] - sp[0]));
+            await session.edit(`Mark ${spans.length} Breath${spans.length === 1 ? "" : "es"}`, { op: "add_markers", markers }, sessionHistory);
+            showNotice(`Marked ${spans.length} breath${spans.length === 1 ? "" : "es"}. This finder is new, so check them by ear before you cut anything.`);
+          } catch (e) {
+            showError(e);
+          }
+        },
+      }),
+    );
     // Effects > QuickPass shows the panel (without closing it when already open).
     offs.push(
       actions.register({

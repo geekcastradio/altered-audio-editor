@@ -3724,3 +3724,7 @@ Reason: a cloud-synced library folder can list an item whose audio bytes are not
 ## 2026-12-17: backlog lines 3l to 3w marked built
 
 Checked nine backlog lines that still said Not built (3l fade handles, 3m waveform contrast, 3n ruler and 4 hour cap, 3o drag auto-scroll, 3p Alt+wheel track height, 3t fade bending, 3u panel tabs, 3v QuickPass Fix by, 3w tab order) against decisions.md (2026-10-22 entries for the 0.1.9 batch and the fade bend) and the code (`fadeGain` takes the curve in `LaneCanvas.svelte`, the edge scroll in `timeline.ts` and `EditorPanel.svelte`, the tab order in `docking/registry.ts`). Each now says Built. Not re-checked: 3r (effect editor layouts), 3s (the effects exist: reverb, echo, modulation and stereo files are in `dsp/effects`, but the preset list was not compared) and 3y (clip menu audit). The backlog still stands as a wish list, not status.
+
+## 2026-12-19: Mark Breaths (experimental)
+
+Effects > Mark Breaths (experimental) adds a marker over each breath found in the selected clips, as one undoable step. The finder (`src-tauri/src/breath_detect.rs`) tells a breath from quiet speech by the sound, not only the level: a breath is airy (energy above 2 kHz), has no steady pitch, sits 12 to 40 dB under the speaker's usual level, lasts 0.15 to 1.5 seconds and is next to speech. Quiet voiced speech has a pitch, so it is left alone. The numbers are starting values to be tuned by ear. It only marks; it never cuts. No new shortcut. QuickPass is unchanged; joining the two is a later step once the finder has been judged by ear.

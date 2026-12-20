@@ -438,6 +438,7 @@ describe("menu model", () => {
       "fx.capture-noise-print",
       "fx.add.echo",
       "fx.quickpass",
+      "fx.mark-breaths",
       "fx.hide-windows",
       "help.guide",
       "edit.controllers",
