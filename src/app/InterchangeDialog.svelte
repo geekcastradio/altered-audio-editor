@@ -47,6 +47,7 @@
   let start = $state(initial.start);
   // svelte-ignore state_referenced_locally
   let color = $state(initial.color);
+  let bake = $state(false);
   let busy = $state(false);
   let error = $state("");
   let done = $state<InterchangeResult | null>(null);
@@ -62,7 +63,7 @@
     busy = true;
     error = "";
     done = null;
-    const request: InterchangeRequest = { kind, rate, start: start.trim().replace(/;/g, ":"), color };
+    const request: InterchangeRequest = { kind, rate, start: start.trim().replace(/;/g, ":"), color, bake: bake && kind !== "marker-edl" };
     try {
       const r = await run(request);
       if (r) {
@@ -105,7 +106,19 @@
       </select>
     </label>
   {/if}
-  <p class="hint">Fades, volume automation and effects stay behind: these formats do not carry them.</p>
+  {#if kind !== "marker-edl"}
+    <label class="row">
+      <span></span>
+      <span class="check"><input type="checkbox" bind:checked={bake} /> Bake in Voice Chain effects</span>
+    </label>
+  {/if}
+  <p class="hint">
+    {#if bake && kind !== "marker-edl"}
+      Each clip is rendered with its Voice Chains, gain and fades to its own audio file, in a media folder beside the edit list. The edit list points at those files, so the other editor plays the processed sound. This can take a while. Track volume and pan stay behind.
+    {:else}
+      Fades, volume automation and effects stay behind: these formats do not carry them. Tick the box to bake them into the audio instead.
+    {/if}
+  </p>
   {#if !startOk}<p class="warn">Start time looks like 01:00:00:00.</p>{/if}
   {#if blocked}<p class="warn">{blocked}</p>{/if}
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
@@ -119,12 +132,17 @@
   {#snippet footer()}
     <button type="button" onclick={onClose} disabled={busy}>{done ? "Close" : "Cancel"}</button>
     <button type="button" class="primary" disabled={busy || !!blocked || !startOk} onclick={() => void go()}>
-      {busy ? "Writing..." : "Choose Folder and Export..."}
+      {busy ? (bake ? "Rendering and writing..." : "Writing...") : "Choose Folder and Export..."}
     </button>
   {/snippet}
 </Dialog>
 
 <style>
+  .check {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
   .hint {
     margin: 0;
     color: var(--text-dim);
