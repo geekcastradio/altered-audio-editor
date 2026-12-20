@@ -165,6 +165,7 @@ pub mod time_entry;
 pub mod time_input;
 pub mod timeline;
 pub mod track_names;
+pub mod twin_check;
 pub mod typeahead;
 pub mod undo_history;
 pub mod update_notes;
@@ -346,6 +347,9 @@ pub fn run() {
             commands::backup::backup_import,
             commands::backup::backup_snapshot_now,
             commands::backup::backup_set_options,
+            commands::twins::twin_mode,
+            commands::twins::twin_compare,
+            commands::twins::twin_run,
             commands::keymap::keymap_load,
             commands::keymap::keymap_save,
             commands::library::library_default_root,

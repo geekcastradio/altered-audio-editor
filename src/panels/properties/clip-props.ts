@@ -9,6 +9,7 @@
  */
 
 import { naturalLength, stretchTo, unstretch } from "../editor/stretch";
+import { twinShadow } from "../../app/twin";
 import { PITCH_MAX, PITCH_MIN, STRETCH_MAX, STRETCH_MIN, type ClipChange, type ClipDoc, type MediaRefDoc, type StretchAdvancedDoc, type StretchDoc } from "../../stores/session";
 
 /** Off: plays at its natural speed and pitch. Live and Rendered sound the same here. */
@@ -35,6 +36,12 @@ export const DEFAULT_ADVANCED: StretchAdvancedDoc = {
 
 /** The settings a clip has now. */
 export function settingsOf(clip: ClipDoc): StretchSettings {
+  const out = settingsOfTs(clip);
+  twinShadow("stretch.settings", { looped: !!clip.looped, stretch: clip.stretch ?? null }, out);
+  return out;
+}
+
+function settingsOfTs(clip: ClipDoc): StretchSettings {
   const s = clip.looped ? null : clip.stretch;
   if (!s) return { mode: "off", type: "mono", percent: 100, pitch: 0, advanced: { ...DEFAULT_ADVANCED } };
   return {

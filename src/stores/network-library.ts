@@ -3,6 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import type { Library, LibraryItem } from "../app/core";
+import { twinShadow } from "../app/twin";
 
 /** One copied item whose Network Library original has changed. */
 export interface NetworkUpdate {
@@ -41,6 +42,12 @@ export function networkUpdateCounts(libs: readonly Library[], net: Library): { n
 
 /** The one-line notice for those counts, or null when nothing has changed. */
 export function networkUpdateNotice(counts: readonly { name: string; count: number }[]): string | null {
+  const out = noticeTs(counts);
+  twinShadow("network.notice", { counts }, out);
+  return out;
+}
+
+function noticeTs(counts: readonly { name: string; count: number }[]): string | null {
   if (counts.length === 0) return null;
   const total = counts.reduce((n, c) => n + c.count, 0);
   const where = counts.length === 1 ? counts[0]!.name : `${counts.length} libraries`;
