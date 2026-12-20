@@ -26,6 +26,7 @@ pub mod batch_recipes;
 pub mod batch_rules;
 pub mod bleed_copy;
 pub mod bleed_notice;
+pub mod breath_detect;
 pub mod browse;
 pub mod bug_info;
 pub mod bug_report_link;
@@ -445,6 +446,7 @@ pub fn run() {
             commands::record::record_status,
             commands::record::record_monitor,
             commands::quickpass::quickpass_levels,
+            commands::quickpass::find_breaths,
             commands::clip_mask::clip_mask_prepare,
             commands::quickpass::quickpass_spots,
             commands::quickpass::quickpass_repair_copy,

@@ -3744,3 +3744,7 @@ Checked nine backlog lines that still said Not built (3l fade handles, 3m wavefo
 ## 2026-12-20: Rust twin for the Network Library update rules (batch 66)
 
 `src-tauri/src/network_updates.rs` copies `src/stores/network-library.ts`: which copied library items have a newer version or different audio in the Network Library (items from another network library, items gone from it and items already current are left out), the per-library counts, and the one-line notice with its singular and plural wording. It reads only the item ids and origin fields, so any library shape can be passed. `shared-fixtures/network-updates.json` is made from the TypeScript and read by `network-updates-fixture.test.ts` and `tests/network_updates_fixture.rs`. Not called from the app yet.
+
+## 2026-12-19: Mark Breaths (experimental)
+
+Effects > Mark Breaths (experimental) adds a marker over each breath found in the selected clips, as one undoable step. The finder (`src-tauri/src/breath_detect.rs`) tells a breath from quiet speech by the sound, not only the level: a breath is airy (energy above 2 kHz), has no steady pitch, sits 12 to 40 dB under the speaker's usual level, lasts 0.15 to 1.5 seconds and is next to speech. Quiet voiced speech has a pitch, so it is left alone. The numbers are starting values to be tuned by ear. It only marks; it never cuts. No new shortcut. QuickPass is unchanged; joining the two is a later step once the finder has been judged by ear.

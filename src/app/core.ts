@@ -1402,6 +1402,11 @@ export function quickpassLevels(clipIds: string[], windowMs: number, wave = fals
   return invoke("quickpass_levels", { clipIds, windowMs, wave });
 }
 
+/** Breaths found in the given clips, as [first, last] timeline samples per clip. Experimental. */
+export function findBreaths(clipIds: string[]): Promise<{ clipId: string; spans: [number, number][] }[]> {
+  return invoke("find_breaths", { clipIds });
+}
+
 /** Stops a QuickPass scan that is running. Safe to call when none is. */
 export function quickpassCancel(): Promise<void> {
   return invoke("quickpass_cancel");

@@ -336,6 +336,72 @@ pub async fn quickpass_repair_copy(
     .map_err(|e| e.to_string())?
 }
 
+/// Finds breaths in the given clips, as they play. Experimental: the finder is tuned by ear.
+#[tauri::command]
+pub async fn find_breaths(
+    app: State<'_, AppCore>,
+    open: State<'_, OpenSession>,
+    wave_doc: State<'_, super::wave::OpenWave>,
+    wave: Option<bool>,
+    clip_ids: Vec<Id>,
+) -> Result<Vec<ClipSpots>, String> {
+    let app = app.inner().clone();
+    let session = pick_session(&open, &wave_doc, wave.unwrap_or(false))?;
+    let wanted: HashSet<Id> = clip_ids.into_iter().collect();
+    let cancel = begin_scan();
+    spawn_blocking(move || {
+        let rate = f64::from(session.sample_rate);
+        let mut ids: Vec<Id> = session
+            .tracks
+            .iter()
+            .flat_map(|t| t.clips.iter().map(|c| c.id))
+            .filter(|id| wanted.contains(id))
+            .collect();
+        ids.sort();
+        let total = ids.len();
+        let mut out: Vec<ClipSpots> = Vec::new();
+        let mut failed = Failures::default();
+        for (n, id) in ids.into_iter().enumerate() {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(STOPPED.to_string());
+            }
+            match render_clip(&session, id, &cancel) {
+                Ok(Some((start, audio))) => {
+                    let mono: Vec<f32> = audio
+                        .chunks(2)
+                        .map(|f| f.iter().sum::<f32>() / f.len() as f32)
+                        .collect();
+                    let spans: Vec<[u64; 2]> =
+                        crate::breath_detect::find_breaths(&mono, rate, &Default::default())
+                            .into_iter()
+                            .map(|(a, b)| [start + (a * rate) as u64, start + (b * rate) as u64])
+                            .collect();
+                    out.push(ClipSpots { clip_id: id, spans });
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    if cancel.load(Ordering::Relaxed) {
+                        return Err(STOPPED.to_string());
+                    }
+                    failed.note(e);
+                }
+            }
+            let _ = app.emit(
+                "quickpass-progress",
+                ScanProgress {
+                    done: n + 1,
+                    total,
+                    found: None,
+                },
+            );
+        }
+        failed.verdict(out.len())?;
+        Ok(out)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Measures the given clips as they play (gain and Voice Chain included).
 #[tauri::command]
 pub async fn quickpass_levels(
