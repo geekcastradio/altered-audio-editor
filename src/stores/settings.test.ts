@@ -115,3 +115,13 @@ describe("reveal after export setting", () => {
     expect(sanitizeSettings({ revealAfterExport: "no" }).revealAfterExport).toBe(true);
   });
 });
+
+describe("cache size limit setting", () => {
+  it("is off by default and keeps whole megabytes between 0 and the cap", () => {
+    expect(DEFAULT_SETTINGS.cacheLimitMb).toBe(0);
+    expect(sanitizeSettings({ cacheLimitMb: 2048 }).cacheLimitMb).toBe(2048);
+    expect(sanitizeSettings({ cacheLimitMb: -5 }).cacheLimitMb).toBe(0);
+    expect(sanitizeSettings({ cacheLimitMb: "2048" }).cacheLimitMb).toBe(0);
+    expect(sanitizeSettings({ cacheLimitMb: 512.4 }).cacheLimitMb).toBe(512);
+  });
+});
