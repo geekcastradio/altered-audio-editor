@@ -95,7 +95,8 @@ impl Canvas {
             } else {
                 1.0
             };
-            for tri in mesh.indices.chunks_exact(3) {
+            for t in 0..mesh.indices.len() / 3 {
+                let tri = &mesh.indices[t * 3..t * 3 + 3];
                 let v = [
                     &mesh.vertices[tri[0] as usize],
                     &mesh.vertices[tri[1] as usize],
