@@ -58,3 +58,40 @@ Earlier port batches (before 2026-12-20) are listed in `docs/decisions.md` under
 2. An empty log and the same behaviour means the Rust answer is right for that rule.
 3. Then delete the TypeScript named in the third column, keep the call that asks the core, and
    remove the rule's `twinShadow` hook with it. Run `npm run check` and `npm test`.
+
+## The changeover plan (2026-12-20, from the project lead)
+
+The project lead's rule: when the switch to the native interface happens, the old web code stays
+**embedded and selectable** until it is verified 1:1, and is removed permanently only on his word.
+Nothing below is built yet except where marked; it is the design the work is shaped to.
+
+### Three stages
+
+| Stage | Which interface starts | The old one | What the project lead does |
+| --- | --- | --- | --- |
+| 1. Testing (now) | The web interface, as today. The native pictures and the swap seam are for checking only. | Is the app. | Compares pictures, runs with `AAE_TWIN_CHECK=1` or `swap`, reads `twin-parity.log`. |
+| 2. Switched | The native interface. | Stays embedded in the program (its built files ship inside it) and can be chosen with a setting and a start-up switch, for example Help > Use the Previous Interface, and a command line flag. Choosing it restarts into the web interface with the same session. | Uses the native one for real work. Anything that is not 1:1 is reported, and he flips back while it is fixed. |
+| 3. Removed | The native interface only. | Is deleted, in the list in this file, one feature at a time, on his word. | Signs off per feature. |
+
+### How the pieces fit
+
+- **Per feature, the Rust answer** is already selectable with `AAE_TWIN_CHECK=swap` for the four wired
+  rules (section 1). Each stays selectable until its TypeScript is deleted in stage 3.
+- **Per interface, native or web** is a start-up choice. The web interface's built files are part of
+  the program today (Tauri embeds them), so keeping them embedded needs no extra work; what is not
+  built is the native window that would start instead of them, and the setting and flag that pick
+  between the two. The core (commands, session, audio) is shared by both, so a session opened in one
+  opens in the other.
+- **Hybrid** (decided 2026-12-20): the native drawing surfaces sit inside the same window as the web
+  interface, panel by panel, each behind its own switch with the web version as the fallback, until
+  the last panel moves and the web view is no longer needed.
+- **Nothing is deleted** at stage 2. The deletion list above is only acted on at stage 3, and a
+  feature leaves the list only when the project lead says it is 1:1.
+
+### What is still needed before stage 2
+
+1. A runnable native window (the `native-ui/` crate draws pictures today; it opens no window).
+2. Panels with data and interaction, not only their empty look (the Waveform editor's drawing is the
+   first; see `docs/native-interface-plan.md`).
+3. The setting and start-up switch that choose the interface, and the "previous interface" command.
+4. The project lead's side-by-side checks per panel, on his computer.
