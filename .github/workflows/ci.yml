@@ -345,3 +345,47 @@ jobs:
         working-directory: src-tauri
         run: cargo test -p altered-os-video --features apple
 
+
+  # Pictures of the web interface as it draws today, with no core behind it (an empty session and
+  # a "Core not connected" line at the bottom), so a native panel can be compared with the real
+  # thing on any computer. Download them from the run's Artifacts. It uses the browser the runner
+  # already has and adds no program to the project. It only reports: a failure here never fails
+  # the run.
+  web-ui-pictures:
+    name: Web UI pictures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: npm ci
+        run: npm ci
+
+      - name: build the interface
+        run: npm run build
+
+      - name: take the pictures
+        run: |
+          mkdir -p web-ui-pictures
+          npx vite preview --port 4173 --host 127.0.0.1 > preview.log 2>&1 &
+          sleep 5
+          BROWSER="$(command -v google-chrome || command -v chromium-browser || command -v chromium)"
+          for size in 1600,900 1366,768 1280,720; do
+            "$BROWSER" --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
+              --window-size=$size --virtual-time-budget=8000 \
+              --screenshot="web-ui-pictures/default-${size/,/x}.png" http://127.0.0.1:4173/
+          done
+          ls -la web-ui-pictures
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-ui-pictures
+          path: web-ui-pictures/*.png
+          retention-days: 14
+          if-no-files-found: error
