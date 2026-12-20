@@ -3728,3 +3728,7 @@ Checked nine backlog lines that still said Not built (3l fade handles, 3m wavefo
 ## 2026-12-19: Mark Breaths (experimental)
 
 Effects > Mark Breaths (experimental) adds a marker over each breath found in the selected clips, as one undoable step. The finder (`src-tauri/src/breath_detect.rs`) tells a breath from quiet speech by the sound, not only the level: a breath is airy (energy above 2 kHz), has no steady pitch, sits 12 to 40 dB under the speaker's usual level, lasts 0.15 to 1.5 seconds and is next to speech. Quiet voiced speech has a pitch, so it is left alone. The numbers are starting values to be tuned by ear. It only marks; it never cuts. No new shortcut. QuickPass is unchanged; joining the two is a later step once the finder has been judged by ear.
+
+## 2026-12-19: Pull from Network Library (by bin)
+
+The Libraries panel right-click menu has Pull from Network Library..., which lists the Network Library's bins with how many items in each the open library does not have yet. Ticked bins are copied with the same origin tags as a single copy. It adds only. A copy already held, of any version, is never replaced (Update from Network Library does that), and nothing in a session changes. Chosen by the project lead as the default (add-new-only, button in the panel).
