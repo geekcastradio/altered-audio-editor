@@ -141,6 +141,7 @@ pub mod sesx;
 pub mod settings_clean;
 pub mod settings_draft;
 pub mod settings_search;
+pub mod shell_rules;
 pub mod shortcut_import;
 pub mod small_rules;
 pub mod sound_types;
