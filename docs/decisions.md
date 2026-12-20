@@ -3736,3 +3736,7 @@ File > Export > Edit Lists has a new box, Bake in Voice Chain effects. Ticked, e
 ## 2026-12-19: Pull from Network Library (by bin)
 
 The Libraries panel right-click menu has Pull from Network Library..., which lists the Network Library's bins with how many items in each the open library does not have yet. Ticked bins are copied with the same origin tags as a single copy. It adds only. A copy already held, of any version, is never replaced (Update from Network Library does that), and nothing in a session changes. Chosen by the project lead as the default (add-new-only, button in the panel).
+
+## 2026-12-20: Cache size limit, Start a new log, bake on by default (from issue 493 and 311)
+
+Settings > Cache and Files has Limit the cache to (No limit, 500 MB, 1, 2, 5, 10, 20 GB), off by default. Over the limit, the program first runs the same tidy as Clear Unused Edit Results (files it can rebuild, over a day old, nothing open uses), then, if still over, shows one notice per session that points at Settings. It never deletes recordings or untitled files by itself; Clear Everything Not In Use stays a click the person makes. Checked 30 seconds after start and every 10 minutes. Settings > Video has Start a new log: the playback log started fresh only when turned on or at program start, and loading another video did not clear it, so Dean could not tell where a test began. Edit Lists: the Bake in Voice Chain effects box now starts ticked when any clip or track has effects, since another editor cannot replay them. Requested by Dean (493) and the project lead.
