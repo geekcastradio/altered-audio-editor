@@ -3757,6 +3757,10 @@ Found while writing it: the shader draws the lane centre line only where `abs(y 
 
 Next step, not done: render the real shader offscreen on a Windows CI runner with the software adapter (WARP) and upload that picture beside this one, so the GPU path itself is compared, not only its logic.
 
+## 2026-12-20: Edit Lists can bake in Voice Chain effects
+
+File > Export > Edit Lists has a new box, Bake in Voice Chain effects. Ticked, each playing clip is rendered with its own and its track's Voice Chains, gain, fades and automation to its own 24-bit WAV in a "<session> Media" folder beside the edit list, and the EDL, OTIO, Premiere XML or FCPXML points at those files, so another editor plays the processed sound at the same cuts. It reuses the Merge Clips render (`clip_only`), so track volume, pan, buses and the Master are not applied, and a note says so when they are set. The session itself is never changed: the writers get a flattened copy. Existing files are never overwritten. The marker EDL ignores the box. Chosen by the project lead as the answer to "can I open my session in another editor" (issue 311). A full-project export for other DAWs (DAWproject) stays open.
+
 ## 2026-12-19: Pull from Network Library (by bin)
 
 The Libraries panel right-click menu has Pull from Network Library..., which lists the Network Library's bins with how many items in each the open library does not have yet. Ticked bins are copied with the same origin tags as a single copy. It adds only. A copy already held, of any version, is never replaced (Update from Network Library does that), and nothing in a session changes. Chosen by the project lead as the default (add-new-only, button in the panel).
