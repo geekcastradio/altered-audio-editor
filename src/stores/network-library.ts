@@ -46,3 +46,42 @@ export function networkUpdateNotice(counts: readonly { name: string; count: numb
   const where = counts.length === 1 ? counts[0]!.name : `${counts.length} libraries`;
   return `${total} ${total === 1 ? "item" : "items"} in ${where} ${total === 1 ? "has" : "have"} a newer version in the Network Library. Nothing changes until you choose Update from Network Library in the Libraries panel.`;
 }
+
+/** One Network Library bin, with the items in it that the library does not hold a copy of yet. */
+export interface PullChoice {
+  collection: { id: string; name: string };
+  /** Items in the bin, in bin order. */
+  total: number;
+  /** Items in the bin that `lib` has no copy of. Pulling adds only these. */
+  fresh: LibraryItem[];
+}
+
+/**
+ * What pulling each Network Library bin into `lib` would add. An item counts as
+ * already there when `lib` holds a copy that came from it, whatever its version:
+ * pulling never replaces a copy (Update from Network Library does that).
+ */
+export function pullChoices(lib: Library, net: Library): PullChoice[] {
+  const have = new Set<string>();
+  for (const it of lib.items) if (it.origin?.library === net.id) have.add(it.origin.item);
+  const byId = new Map(net.items.map((i) => [i.id, i]));
+  return net.collections.map((c) => {
+    const items = c.items.map((id) => byId.get(id)).filter((i): i is LibraryItem => !!i);
+    return {
+      collection: { id: c.id, name: c.name },
+      total: items.length,
+      fresh: items.filter((i) => !have.has(i.origin?.item ?? i.id)),
+    };
+  });
+}
+
+/** The items to copy for the ticked bins, each once even if it sits in several. */
+export function pullItems(choices: readonly PullChoice[], picked: ReadonlySet<string>): LibraryItem[] {
+  const seen = new Set<string>();
+  const out: LibraryItem[] = [];
+  for (const c of choices) {
+    if (!picked.has(c.collection.id)) continue;
+    for (const it of c.fresh) if (!seen.has(it.id)) (seen.add(it.id), out.push(it));
+  }
+  return out;
+}

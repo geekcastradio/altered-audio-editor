@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Library, LibraryItem } from "../app/core";
-import { networkUpdateCounts, networkUpdateNotice, networkUpdates } from "./network-library";
+import { networkUpdateCounts, networkUpdateNotice, networkUpdates, pullChoices, pullItems } from "./network-library";
 
 function item(id: string, origin?: LibraryItem["origin"]): LibraryItem {
   return {
@@ -52,5 +52,37 @@ describe("networkUpdates", () => {
     expect(counts).toEqual([{ name: "A", count: 2 }]);
     expect(networkUpdateNotice(counts)).toMatch(/^2 items in A have a newer version/);
     expect(networkUpdateNotice(networkUpdateCounts([b], net))).toBeNull();
+  });
+});
+
+describe("pullChoices and pullItems", () => {
+  const net: Library = {
+    ...lib("net", [item("n1", o("n1", 2, "bb")), item("n2", o("n2", 1, "cc")), item("n3", o("n3", 1, "dd"))]),
+    collections: [
+      { id: "bump", name: "Bumpers", items: ["n1", "n2"] },
+      { id: "promo", name: "Promos", items: ["n2", "n3"] },
+      { id: "empty", name: "Empty", items: [] },
+    ],
+  };
+
+  it("counts only items the library has no copy of, whatever version the copy is", () => {
+    const mine = lib("show", [item("a", o("n1", 1, "aa"))]);
+    const c = pullChoices(mine, net);
+    expect(c.map((x) => [x.collection.id, x.total, x.fresh.map((i) => i.id)])).toEqual([
+      ["bump", 2, ["n2"]],
+      ["promo", 2, ["n2", "n3"]],
+      ["empty", 0, []],
+    ]);
+  });
+
+  it("ignores copies that came from another network library", () => {
+    const mine = lib("show", [item("a", o("n1", 1, "aa", "other"))]);
+    expect(pullChoices(mine, net)[0]!.fresh.map((i) => i.id)).toEqual(["n1", "n2"]);
+  });
+
+  it("copies each ticked item once even when it sits in two bins", () => {
+    const c = pullChoices(lib("show", []), net);
+    expect(pullItems(c, new Set(["bump", "promo"])).map((i) => i.id)).toEqual(["n1", "n2", "n3"]);
+    expect(pullItems(c, new Set())).toEqual([]);
   });
 });

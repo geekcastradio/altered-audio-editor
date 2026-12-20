@@ -3756,3 +3756,7 @@ Project lead: build the native work so it can be checked visually from a laptop,
 Found while writing it: the shader draws the lane centre line only where `abs(y - mid) < 0.5` at the pixel centre. With an even lane height the middle sits between two pixel rows, each exactly 0.5 away, so no row is drawn. An odd height draws it. The test `centre_line_follows_the_shader_rule` pins today's behaviour. Not changed here: whether the page drawing shows the line at even heights needs a look on the PC before the shader is touched.
 
 Next step, not done: render the real shader offscreen on a Windows CI runner with the software adapter (WARP) and upload that picture beside this one, so the GPU path itself is compared, not only its logic.
+
+## 2026-12-19: Pull from Network Library (by bin)
+
+The Libraries panel right-click menu has Pull from Network Library..., which lists the Network Library's bins with how many items in each the open library does not have yet. Ticked bins are copied with the same origin tags as a single copy. It adds only. A copy already held, of any version, is never replaced (Update from Network Library does that), and nothing in a session changes. Chosen by the project lead as the default (add-new-only, button in the panel).
