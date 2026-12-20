@@ -13,6 +13,10 @@ vi.mock("./core", () => core);
 
 import { resetTwinForTests, twinCall, twinModeNow, twinShadow } from "./twin";
 import { normalizeLabel, planNormalize } from "../panels/editor/normalize";
+import { followMarkers } from "../panels/markers/marker-follow";
+import { clipForMarker } from "../panels/markers/marker-attach";
+import { effectiveTheme } from "./theme";
+import type { MarkerDoc, Op, SessionDoc } from "../stores/session";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const inApp = (on: boolean) => {
@@ -110,5 +114,47 @@ describe("swap seam, swap", () => {
     core.twinMode.mockResolvedValue("banana");
     expect(await twinCall("a", {}, () => "ts")).toBe("ts");
     expect(twinModeNow()).toBe("off");
+  });
+});
+
+describe("swap seam, the hooks send what the core needs", () => {
+  const doc = {
+    sample_rate: 1000,
+    media: [],
+    tracks: [{ id: "t", clips: [{ id: "a", start: 1000, source_in: 0, source_out: 2000, media_id: "x" }] }],
+    markers: [{ id: "m1", clip_id: "a", position: 1500 }],
+  } as unknown as SessionDoc;
+  beforeEach(() => {
+    inApp(true);
+    core.twinMode.mockResolvedValue("shadow");
+  });
+  it("marker follow, marker attach and theme", async () => {
+    effectiveTheme("light", true);
+    await flush();
+    const op = { op: "set_clips", changes: [{ id: "a", start: 1200 }] } as unknown as Op;
+    // One at a time: the test runner loads the mocked module slowly the first time.
+    followMarkers(doc, op);
+    await vi.waitFor(() => expect(core.twinCompare).toHaveBeenCalledTimes(1));
+    clipForMarker(doc, { id: "m", position: 1500 } as MarkerDoc, new Set(["a"]));
+    await vi.waitFor(() => expect(core.twinCompare).toHaveBeenCalledTimes(2));
+    effectiveTheme("system", false);
+    await vi.waitFor(() => expect(core.twinCompare).toHaveBeenCalledTimes(3));
+    const calls = core.twinCompare.mock.calls as unknown as [string, unknown, unknown][];
+    const byName = Object.fromEntries(calls.map((c) => [c[0], c]));
+    expect(byName["marker.follow"]![1]).toEqual({ starts: [["a", 1000]], markers: [{ id: "m1", clip_id: "a", position: 1500 }], op });
+    expect(byName["marker.follow"]![2]).toEqual([{ id: "m1", position: 1700 }]);
+    expect(byName["marker.attach"]![1]).toEqual({ clips: [{ id: "a", start: 1000, end: 3000 }], position: 1500, preferred: ["a"] });
+    expect(byName["marker.attach"]![2]).toBe("a");
+    expect(byName["theme.effective"]![1]).toEqual({ choice: "system", light: false });
+    expect(byName["theme.effective"]![2]).toBe("dark");
+  });
+  it("builds nothing when the seam is off", async () => {
+    core.twinMode.mockResolvedValue("off");
+    effectiveTheme("light", true);
+    await flush();
+    followMarkers(doc, { op: "set_clips", changes: [{ id: "a", start: 1200 }] } as unknown as Op);
+    clipForMarker(doc, { id: "m", position: 1500 } as MarkerDoc);
+    await flush();
+    expect(core.twinCompare).not.toHaveBeenCalled();
   });
 });

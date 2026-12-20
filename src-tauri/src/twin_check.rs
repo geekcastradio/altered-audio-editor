@@ -15,11 +15,15 @@
 //! comparison is plain JSON against JSON. The shapes are checked against the shared fixtures in
 //! `tests/twin_check_fixture.rs`.
 
+use crate::marker_attach::{clip_for_marker, AttachClip};
+use crate::marker_follow::{follow_markers, FollowMarker, FollowOp};
 use crate::network_updates::network_update_notice;
 use crate::normalize::{normalize_label, plan_normalize, ChannelLevels, NormalizeKind};
 use crate::settings_search::{search_settings, PageText};
+use crate::shell_rules::effective_theme;
 use crate::stretch_settings::{settings_of, AdvancedIn, StretchIn};
 use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
 
 /// How the swap seam runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,12 +58,15 @@ pub fn mode() -> Mode {
 }
 
 /// The rules the seam can answer.
-pub const NAMES: [&str; 5] = [
+pub const NAMES: [&str; 8] = [
     "normalize.plan",
     "normalize.label",
     "settings.search",
     "network.notice",
     "stretch.settings",
+    "marker.follow",
+    "marker.attach",
+    "theme.effective",
 ];
 
 fn num_pair(v: &Value) -> [Option<f64>; 2] {
@@ -106,6 +113,31 @@ fn stretch(v: &Value) -> Option<StretchIn> {
             }),
         }
     })
+}
+
+/// The parts of an edit the marker follow rule reads, from the edit as the interface holds it.
+fn follow_op(v: &Value) -> FollowOp {
+    let changes = |key: &str| -> Vec<(String, Option<f64>)> {
+        v["changes"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|c| Some((c["id"].as_str()?.to_string(), c[key].as_f64())))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    match v["op"].as_str() {
+        Some("set_clips") => FollowOp::SetClips(changes("start")),
+        Some("set_markers") => FollowOp::SetMarkers(changes("position")),
+        Some("batch") => FollowOp::Batch(
+            v["ops"]
+                .as_array()
+                .map(|a| a.iter().map(follow_op).collect())
+                .unwrap_or_default(),
+        ),
+        _ => FollowOp::Other,
+    }
 }
 
 /// What the Rust rule `name` gives for `input`, as the JSON the TypeScript returns.
@@ -179,6 +211,67 @@ pub fn rust_output(name: &str, input: &Value) -> Result<Value, String> {
                 }
             }))
         }
+        "marker.follow" => {
+            let starts: HashMap<String, f64> = input["starts"]
+                .as_array()
+                .ok_or("Missing starts")?
+                .iter()
+                .filter_map(|p| Some((p[0].as_str()?.to_string(), p[1].as_f64()?)))
+                .collect();
+            let markers: Vec<FollowMarker> = input["markers"]
+                .as_array()
+                .ok_or("Missing markers")?
+                .iter()
+                .map(|m| {
+                    Ok(FollowMarker {
+                        id: text(&m["id"], "marker id")?,
+                        clip_id: m["clip_id"].as_str().map(str::to_string),
+                        position: m["position"].as_f64().ok_or("Missing position")?,
+                    })
+                })
+                .collect::<Result<_, String>>()?;
+            Ok(
+                follow_markers(&starts, &markers, &follow_op(&input["op"])).map_or(
+                    Value::Null,
+                    |moves| {
+                        Value::Array(
+                            moves
+                                .into_iter()
+                                .map(|m| json!({ "id": m.id, "position": m.position }))
+                                .collect(),
+                        )
+                    },
+                ),
+            )
+        }
+        "marker.attach" => {
+            let clips: Vec<AttachClip> = input["clips"]
+                .as_array()
+                .ok_or("Missing clips")?
+                .iter()
+                .map(|c| {
+                    Ok(AttachClip {
+                        id: text(&c["id"], "clip id")?,
+                        start: c["start"].as_f64().ok_or("Missing start")?,
+                        end: c["end"].as_f64().ok_or("Missing end")?,
+                    })
+                })
+                .collect::<Result<_, String>>()?;
+            let preferred: HashSet<String> = input["preferred"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|p| p.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let position = input["position"].as_f64().ok_or("Missing position")?;
+            Ok(clip_for_marker(&clips, position, &preferred).map_or(Value::Null, Value::String))
+        }
+        "theme.effective" => Ok(json!(effective_theme(
+            &text(&input["choice"], "choice")?,
+            input["light"].as_bool().unwrap_or(false),
+        ))),
         _ => Err(format!("No Rust copy named {name}")),
     }
 }

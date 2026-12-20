@@ -6,9 +6,20 @@
 
 import { clipEnd, mediaOf } from "../editor/clip-edit";
 import type { MarkerDoc, Op, SessionDoc } from "../../stores/session";
+import { twinOn, twinShadow } from "../../app/twin";
 
 /** The clip a marker can attach to: the one under its position, a selected clip first. */
 export function clipForMarker(doc: SessionDoc, m: MarkerDoc, preferred: ReadonlySet<string> = new Set()): string | null {
+  const out = clipForMarkerTs(doc, m, preferred);
+  if (twinOn()) {
+    const media = mediaOf(doc);
+    const clips = doc.tracks.flatMap((t) => t.clips.map((c) => ({ id: c.id, start: c.start, end: clipEnd(c, media, doc.sample_rate) })));
+    twinShadow("marker.attach", { clips, position: m.position, preferred: [...preferred] }, out);
+  }
+  return out;
+}
+
+function clipForMarkerTs(doc: SessionDoc, m: MarkerDoc, preferred: ReadonlySet<string>): string | null {
   const media = mediaOf(doc);
   let found: string | null = null;
   for (const t of doc.tracks) {

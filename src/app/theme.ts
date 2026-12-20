@@ -3,6 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { writable } from "svelte/store";
+import { twinShadow } from "./twin";
 
 /** Counts theme changes. Canvases read it in their draw effects so they repaint in the same frame as a switch. */
 export const themeTick = writable(0);
@@ -26,8 +27,9 @@ export type AppTheme = ThemeChoice | "classic";
 
 /** The theme to draw: light, dark or classic. `systemLight` is whether the computer is set to light. */
 export function effectiveTheme(choice: AppTheme, systemLight: boolean): "light" | "dark" | "classic" {
-  if (choice === "system") return systemLight ? "light" : "dark";
-  return choice;
+  const out = choice === "system" ? (systemLight ? "light" : "dark") : choice;
+  twinShadow("theme.effective", { choice, light: systemLight }, out);
+  return out;
 }
 
 /** Whether the computer is set to a light theme. Read locally; nothing is sent anywhere. */

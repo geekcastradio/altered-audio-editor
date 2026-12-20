@@ -44,12 +44,17 @@ Rules in `src-tauri/src/twin_check.rs`, each hooked in the TypeScript where it i
 | `settings.search` | `searchSettings` | Typing in the Settings search box |
 | `network.notice` | `networkUpdateNotice` | The Network Library update notice |
 | `stretch.settings` | `settingsOf` | Properties panel, stretch section |
+| `marker.follow` | `followMarkers` | Any edit that moves a clip that has a marker attached |
+| `marker.attach` | `clipForMarker` | Adding a marker, and the marker menu's Attach to Clip |
+| `theme.effective` | `effectiveTheme` | Whenever the theme is applied |
 
 ## Adding a rule
 
 1. The Rust rule has a shared fixture test (see `docs/decisions.md`, port batches).
 2. Add a case to `rust_output` in `src-tauri/src/twin_check.rs` that returns the same JSON the
    TypeScript returns, and a line in `tests/twin_check_fixture.rs` that runs the fixture through it.
+   A rule whose input is big to build (a whole session) should build it only when `twinOn()` says
+   the seam is on.
 3. In the TypeScript, rename the rule to `...Ts` and make the old name call it, then
    `twinShadow("rule.name", input, out)` (see `normalize.ts`). Async callers use `twinCall`.
 

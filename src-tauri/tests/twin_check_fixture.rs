@@ -127,3 +127,31 @@ fn an_unknown_rule_is_an_error_and_the_log_line_is_short() {
         assert!(!name.is_empty());
     }
 }
+
+#[test]
+fn marker_and_theme_rules_agree_with_the_typescript() {
+    for c in fixture("marker-follow.json")["cases"].as_array().unwrap() {
+        agree(
+            "marker.follow",
+            json!({ "starts": c["clips"], "markers": c["markers"], "op": c["op"] }),
+            &c["out"],
+        );
+    }
+    for c in fixture("marker-attach.json")["cases"].as_array().unwrap() {
+        let positions = c["positions"].as_array().unwrap();
+        for (i, p) in positions.iter().enumerate() {
+            agree(
+                "marker.attach",
+                json!({ "clips": c["clips"], "position": p, "preferred": c["preferred"] }),
+                &c["clipFor"][i],
+            );
+        }
+    }
+    for c in fixture("shell-rules.json")["themes"].as_array().unwrap() {
+        agree(
+            "theme.effective",
+            json!({ "choice": c["choice"], "light": c["light"] }),
+            &c["out"],
+        );
+    }
+}

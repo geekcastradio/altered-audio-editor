@@ -62,6 +62,18 @@ async function compareLater(name: string, input: unknown, ts: unknown): Promise<
 }
 
 /**
+ * True when the seam is on, so a caller can skip building a big input when it is off. The first
+ * call of a run starts the question and answers false.
+ */
+export function twinOn(): boolean {
+  if (mode === null) {
+    if (!inApp()) mode = "off";
+    else asking ??= ask();
+  }
+  return mode === "shadow" || mode === "swap";
+}
+
+/**
  * Call right after a rule has worked out `ts` from `input`. Off, it returns at once and the rule is
  * unchanged. In shadow and swap mode it hands both to the core in the background and never changes
  * or delays the answer. The first calls of a run, before the mode is known, are not compared.
