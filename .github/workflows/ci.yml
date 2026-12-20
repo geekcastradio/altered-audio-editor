@@ -389,3 +389,45 @@ jobs:
           path: web-ui-pictures/*.png
           retention-days: 14
           if-no-files-found: error
+
+  # The native interface in progress (`native-ui/`, its own workspace): built, tested, and its
+  # pictures made on the processor, so they can be compared with the web interface's pictures
+  # (`web-ui-pictures`). Not part of the app build; it only reports.
+  native-ui:
+    name: Native interface pictures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native-ui
+
+      - name: cargo fmt
+        working-directory: native-ui
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        working-directory: native-ui
+        run: cargo clippy --release --all-targets -- -D warnings
+
+      - name: cargo test
+        working-directory: native-ui
+        run: cargo test --release
+
+      - name: pictures
+        working-directory: native-ui
+        run: cargo run --release --bin preview -- ../native-ui-pictures
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-ui-pictures
+          path: native-ui-pictures/*.png
+          retention-days: 14
+          if-no-files-found: error

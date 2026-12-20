@@ -12,6 +12,17 @@ what has to be decided before more panels are drawn.
   `default-1366x768.png`, `default-1280x720.png`). The core is not behind it, so the session is empty
   and the bottom line says "Core not connected". Download `web-ui-pictures` from the run's
   Artifacts. A laptop-sized picture is in the set on purpose.
+- **Native interface pictures (new).** `native-ui/` is the native interface's own small program
+  (its own workspace, not in the app build). It draws the default workspace with egui, in Source
+  Sans 3, and a processor-only renderer turns the result into pictures at the same three sizes as
+  the web pictures (artifact `native-ui-pictures`). Measured against the web picture at 1600 x 900,
+  about 93% of pixels agree within a small tolerance. Drawn: the menu bar, the tool strip's frames,
+  every panel's tab strip, the Files, Voice Chain, Editor (ruler, lanes, playhead, scroll bar,
+  time readout), Levels, Audio FX, Libraries and Time Info panels in their empty state, and the
+  status line. **Not matched yet:** the icons (tool buttons, toolbars, transport), the monospace
+  time font (the web uses the system's), text anti-aliasing (egui's text is a little heavier; the
+  picture lightens it, which is a tuning, not an exact match), and everything that needs data
+  (clips, waveforms, meters moving).
 - **Native preview pictures.** The Linux job's `native-wave-preview` artifact draws what the native
   Waveform surface draws, on the processor, from the same uniforms as the shader
   (`src-tauri/src/native_wave_preview.rs`).

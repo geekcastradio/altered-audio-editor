@@ -1,0 +1,594 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The default workspace with an empty session, drawn at a given window size: menu bar, tool
+//! strip, the panels of the Default layout with their tab strips, the Multitrack editor's
+//! ruler, lanes and transport, the Levels and Time Info panels, and the status line. The
+//! geometry is measured from the web interface's picture at 1600 x 900 and scaled in the
+//! panels that stretch (see `layout`).
+
+use crate::theme::*;
+use egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Stroke};
+
+fn r(x0: f32, y0: f32, x1: f32, y1: f32) -> Rect {
+    Rect::from_min_max(pos2(x0, y0), pos2(x1, y1))
+}
+
+/// Where each region sits, for a window `w` x `h`. The fixed parts (menu bar, tool strip, tab
+/// strips, the side columns' width and the status line) keep their size; the middle stretches.
+pub struct Layout {
+    pub menu: Rect,
+    pub tools: Rect,
+    pub files: Rect,
+    pub voice: Rect,
+    pub editor: Rect,
+    pub levels: Rect,
+    pub fx: Rect,
+    pub libs: Rect,
+    pub time: Rect,
+    pub status: Rect,
+}
+
+pub fn layout(w: f32, h: f32) -> Layout {
+    let top = 56.0;
+    let status_top = h - 22.0;
+    let bottom = status_top - 2.0;
+    let left_w = 266.0;
+    let right_x = w - 268.0;
+    let center_l = 272.0;
+    let center_r = w - 272.0;
+    // Left column: Files takes the top, Voice Chain the bottom 409 px.
+    let voice_top = bottom - 409.0;
+    // Center: the Levels panel is 139 px tall under the editor.
+    let levels_top = bottom - 139.0;
+    // Right column: Audio FX above, Libraries, then Time Info (139 px).
+    let time_top = levels_top;
+    let libs_top = top + 340.0;
+    Layout {
+        menu: r(0.0, 0.0, w, 24.0),
+        tools: r(0.0, 24.0, w, 54.0),
+        files: r(2.0, top, 2.0 + left_w, voice_top - 4.0),
+        voice: r(2.0, voice_top, 2.0 + left_w, bottom),
+        editor: r(center_l, top, center_r, levels_top - 4.0),
+        levels: r(center_l, levels_top, center_r, bottom),
+        fx: r(right_x, top, w - 2.0, libs_top - 4.0),
+        libs: r(right_x, libs_top, w - 2.0, time_top - 4.0),
+        time: r(right_x, time_top, w - 2.0, bottom),
+        status: r(0.0, status_top, w, h),
+    }
+}
+
+struct P<'a> {
+    p: &'a egui::Painter,
+}
+
+impl P<'_> {
+    fn rect(&self, rect: Rect, fill: Color32) {
+        self.p.rect_filled(rect, 0.0, fill);
+    }
+
+    fn hline(&self, y: f32, x0: f32, x1: f32, c: Color32) {
+        self.p.rect_filled(r(x0, y, x1, y + 1.0), 0.0, c);
+    }
+
+    fn vline(&self, x: f32, y0: f32, y1: f32, c: Color32) {
+        self.p.rect_filled(r(x, y0, x + 1.0, y1), 0.0, c);
+    }
+
+    /// Text with its left edge at `x` and its vertical middle at `y`.
+    fn text(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) -> f32 {
+        let rect = self.p.text(
+            pos2(x, y),
+            Align2::LEFT_CENTER,
+            s,
+            FontId::proportional(size),
+            c,
+        );
+        rect.width()
+    }
+
+    fn text_right(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+        self.p.text(
+            pos2(x, y),
+            Align2::RIGHT_CENTER,
+            s,
+            FontId::proportional(size),
+            c,
+        );
+    }
+
+    fn text_center(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+        self.p.text(
+            pos2(x, y),
+            Align2::CENTER_CENTER,
+            s,
+            FontId::proportional(size),
+            c,
+        );
+    }
+
+    fn width(&self, s: &str, size: f32) -> f32 {
+        self.p
+            .layout_no_wrap(s.to_string(), FontId::proportional(size), TEXT)
+            .size()
+            .x
+    }
+
+    /// The three vertical dots of a panel menu, with the middle one at (x, y).
+    fn dots(&self, x: f32, y: f32, c: Color32) {
+        for dy in [-4.0, 0.0, 4.0] {
+            self.p
+                .rect_filled(r(x - 1.0, y + dy - 1.0, x + 1.0, y + dy + 1.0), 0.0, c);
+        }
+    }
+
+    /// A small downward chevron centred at (x, y).
+    fn chevron(&self, x: f32, y: f32, c: Color32) {
+        let s = Stroke::new(1.3, c);
+        self.p
+            .line_segment([pos2(x - 4.0, y - 2.0), pos2(x, y + 2.0)], s);
+        self.p
+            .line_segment([pos2(x, y + 2.0), pos2(x + 4.0, y - 2.0)], s);
+    }
+
+    fn outline(&self, rect: Rect, c: Color32) {
+        self.p
+            .rect_stroke(rect, 0.0, Stroke::new(1.0, c), egui::StrokeKind::Inside);
+    }
+}
+
+/// A panel's tab strip: a title, the menu dots, and the underline under the active tab.
+fn tab_strip(p: &P, rect: Rect, tabs: &[&str], focused: bool) -> f32 {
+    p.rect(
+        r(rect.min.x, rect.min.y, rect.max.x, rect.min.y + 24.0),
+        SURFACE_0,
+    );
+    let mut x = rect.min.x + 5.0;
+    let mut first_end = x;
+    for (i, t) in tabs.iter().enumerate() {
+        let w = p.width(t, FONT_SIZE);
+        let active = i == 0;
+        let c = if active && focused { TEXT } else { TEXT_DIM };
+        p.text(x, rect.min.y + 12.0, t, FONT_SIZE, c);
+        if active {
+            // The menu dots sit just after the title.
+            p.dots(x + w + 10.0, rect.min.y + 12.0, TEXT_DIM);
+            p.rect(
+                r(x - 1.0, rect.min.y + 22.0, x + w + 14.0, rect.min.y + 24.0),
+                if focused { ACCENT } else { BORDER_STRONG },
+            );
+            first_end = x + w + 24.0;
+        }
+        x += w + if active { 28.0 } else { 14.0 };
+    }
+    first_end
+}
+
+/// The whole picture.
+pub fn draw(ctx: &egui::Context, w: f32, h: f32) {
+    let l = layout(w, h);
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    let p = P { p: &painter };
+
+    // Gutter between everything.
+    p.rect(r(0.0, 0.0, w, h), GUTTER);
+
+    menu_bar(&p, &l, w);
+    tool_strip(&p, &l, w);
+    files_panel(&p, l.files);
+    voice_panel(&p, l.voice);
+    editor_panel(&p, l.editor);
+    levels_panel(&p, l.levels);
+    fx_panel(&p, l.fx);
+    libs_panel(&p, l.libs);
+    time_panel(&p, l.time);
+    status_line(&p, l.status);
+}
+
+fn menu_bar(p: &P, l: &Layout, w: f32) {
+    p.rect(l.menu, SURFACE_2);
+    p.hline(23.0, 0.0, w, BORDER);
+    let mut x = 0.0;
+    for m in [
+        "File",
+        "Edit",
+        "Multitrack",
+        "Clip",
+        "Effects",
+        "Analysis",
+        "Favorites",
+        "View",
+        "Window",
+        "Help",
+    ] {
+        let tw = p.width(m, FONT_SIZE);
+        p.text(x + 9.5, 11.0, m, FONT_SIZE, TEXT);
+        x += tw + 19.0;
+    }
+    // The workspace picker at the right end.
+    p.text(w - 197.0, 12.0, "Workspace", FONT_SIZE_SMALL, TEXT_DIM);
+    let sel = r(w - 130.0, 2.0, w - 10.0, 21.0);
+    p.rect(sel, SURFACE_1);
+    p.outline(sel, BORDER);
+    p.text(sel.min.x + 4.0, 11.5, "Default", FONT_SIZE_SMALL, TEXT);
+    p.chevron(sel.max.x - 8.0, 11.5, TEXT);
+}
+
+fn tool_strip(p: &P, l: &Layout, w: f32) {
+    p.rect(l.tools, SURFACE_1);
+    p.hline(53.0, 0.0, w, BORDER);
+    // The editor switch: Waveform | Multitrack, the second one chosen.
+    let wf = r(8.0, 27.0, 100.0, 51.0);
+    let mt = r(100.0, 27.0, 193.0, 51.0);
+    p.rect(wf, SURFACE_1);
+    p.rect(mt, SURFACE_3);
+    p.outline(wf, BORDER_STRONG);
+    p.outline(mt, ACCENT);
+    p.text_center(
+        wf.center().x + 8.0,
+        wf.center().y,
+        "Waveform",
+        FONT_SIZE_SMALL,
+        TEXT_DIM,
+    );
+    p.text_center(
+        mt.center().x + 8.0,
+        mt.center().y,
+        "Multitrack",
+        FONT_SIZE_SMALL,
+        TEXT,
+    );
+    // The tool buttons: boxes only (their icons are not drawn yet).
+    for (i, x) in [
+        211.0, 241.0, 285.0, 316.0, 347.0, 376.0, 415.0, 446.0, 476.0, 505.0,
+    ]
+    .iter()
+    .enumerate()
+    {
+        let b = r(*x, 27.0, *x + 28.0, 51.0);
+        if i == 2 {
+            p.rect(b, SURFACE_3);
+            p.outline(b, ACCENT);
+        } else {
+            p.outline(b, SURFACE_1);
+        }
+    }
+    // The theme switch at the right end: three boxes, the last one chosen.
+    for (i, x) in [w - 95.0, w - 66.0, w - 36.0].iter().enumerate() {
+        let b = r(*x, 27.0, *x + 27.0, 51.0);
+        if i == 2 {
+            p.rect(b, SURFACE_3);
+            p.outline(b, ACCENT);
+        } else {
+            p.outline(b, SURFACE_1);
+        }
+    }
+}
+
+fn files_panel(p: &P, rect: Rect) {
+    p.rect(rect, SURFACE_1);
+    tab_strip(p, rect, &["Files"], false);
+    let x0 = rect.min.x;
+    let x1 = rect.max.x;
+    // The toolbar row.
+    p.rect(r(x0, rect.min.y + 24.0, x1, rect.min.y + 50.0), SURFACE_1);
+    let search = r(x0 + 128.0, rect.min.y + 29.0, x1 - 4.0, rect.min.y + 47.0);
+    p.rect(search, SURFACE_0);
+    p.outline(search, BORDER);
+    p.text(
+        search.min.x + 6.0,
+        search.center().y,
+        "Search",
+        FONT_SIZE_SMALL,
+        TEXT_FAINT,
+    );
+    // The column header: Name | Status.
+    let hy = rect.min.y + 50.0;
+    p.hline(hy, x0, x1, BORDER);
+    p.rect(r(x0, hy + 1.0, x1, hy + 21.0), SURFACE_2);
+    p.text(x0 + 6.0, hy + 11.0, "Name", FONT_SIZE_SMALL, TEXT);
+    p.vline(x0 + 200.0, hy + 1.0, hy + 21.0, BORDER);
+    p.text(x0 + 208.0, hy + 11.0, "Status", FONT_SIZE_SMALL, TEXT_DIM);
+    p.hline(hy + 21.0, x0, x1, BORDER);
+    // The empty message.
+    p.text_center(
+        x0 + 133.0,
+        hy + 46.0,
+        "Drag audio files or folders here from your file",
+        FONT_SIZE,
+        TEXT_FAINT,
+    );
+    p.text_center(
+        x0 + 133.0,
+        hy + 64.0,
+        "manager, or use Import.",
+        FONT_SIZE,
+        TEXT_FAINT,
+    );
+    // The preview strip and the count at the bottom.
+    p.hline(rect.max.y - 45.0, x0, x1, BORDER);
+    p.hline(rect.max.y - 20.0, x0, x1, BORDER);
+    p.text(
+        x0 + 6.0,
+        rect.max.y - 10.0,
+        "0 files",
+        FONT_SIZE_SMALL,
+        TEXT_DIM,
+    );
+}
+
+fn voice_panel(p: &P, rect: Rect) {
+    p.rect(rect, SURFACE_1);
+    tab_strip(
+        p,
+        rect,
+        &["Voice Chain", "Batch Convert", "QuickPass"],
+        false,
+    );
+    let y = rect.min.y + 31.0;
+    let clip = r(rect.min.x + 37.0, y, rect.min.x + 133.0, y + 25.0);
+    let track = r(rect.min.x + 133.0, y, rect.min.x + 229.0, y + 25.0);
+    p.rect(clip, SURFACE_1);
+    p.outline(clip, BORDER);
+    p.rect(track, SURFACE_1);
+    p.outline(track, BORDER_STRONG);
+    p.text_center(
+        clip.center().x,
+        clip.center().y,
+        "Clip Effects",
+        FONT_SIZE_SMALL,
+        TEXT,
+    );
+    p.text_center(
+        track.center().x,
+        track.center().y,
+        "Track Effects",
+        FONT_SIZE_SMALL,
+        VALUE,
+    );
+    p.text(
+        rect.min.x + 10.0,
+        y + 54.0,
+        "Effects could not load: TypeError: Cannot read",
+        FONT_SIZE_SMALL,
+        TEXT_FAINT,
+    );
+    p.text(
+        rect.min.x + 10.0,
+        y + 71.0,
+        "properties of undefined (reading 'invoke')",
+        FONT_SIZE_SMALL,
+        TEXT_FAINT,
+    );
+}
+
+fn editor_panel(p: &P, rect: Rect) {
+    let (x0, x1) = (rect.min.x, rect.max.x);
+    p.rect(rect, SURFACE_1);
+    tab_strip(p, rect, &["Editor - Untitled Session", "Mixer"], true);
+    // The add-track row.
+    let ay = rect.min.y + 24.0;
+    p.rect(r(x0, ay, x1, ay + 26.0), SURFACE_1);
+    let mut x = x0 + 11.0;
+    for t in ["+ Mono", "+ Stereo", "+ MIDI", "+ Bus"] {
+        x += p.width(t, FONT_SIZE_SMALL) + 12.0;
+        p.text(
+            x - p.width(t, FONT_SIZE_SMALL) - 12.0 + 0.0,
+            ay + 13.0,
+            t,
+            FONT_SIZE_SMALL,
+            TEXT_DIM,
+        );
+    }
+    p.hline(rect.min.y + 50.0, x0, x1, BORDER);
+    // The overview strip.
+    p.rect(r(x0, rect.min.y + 51.0, x1, rect.min.y + 73.0), SURFACE_0);
+    let view = r(x0 + 2.0, rect.min.y + 53.0, x0 + 300.0, rect.min.y + 70.0);
+    p.outline(view, BORDER_STRONG);
+    p.hline(rect.min.y + 73.0, x0, x1, BORDER);
+    // The ruler row.
+    let ry = rect.min.y + 74.0;
+    p.rect(r(x0, ry, x1, ry + 21.0), SURFACE_2);
+    let header_w = 214.0;
+    for i in 0..9 {
+        let x = x0 + header_w + i as f32 * 93.8;
+        p.vline(x, ry + 8.0, ry + 21.0, BORDER_STRONG);
+        p.text(
+            x + 3.0,
+            ry + 8.0,
+            &format!("0:{:02}", i * 2),
+            11.0,
+            TEXT_DIM,
+        );
+        for k in 1..5 {
+            p.vline(x + k as f32 * 18.76, ry + 15.0, ry + 21.0, BORDER);
+        }
+    }
+    p.hline(ry + 21.0, x0, x1, BORDER);
+    // The lanes area with its header column darker.
+    let ly = ry + 22.0;
+    let lb = rect.max.y - 32.0;
+    p.rect(r(x0, ly, x1, lb), SURFACE_0);
+    p.rect(r(x0, ly, x0 + header_w, lb), hex_dark());
+    // The playhead.
+    p.vline(x0 + header_w, ry + 8.0, lb, PLAYHEAD);
+    // The scroll bar on the right.
+    p.vline(x1 - 14.0, ly, lb, BORDER);
+    p.rect(
+        r(x1 - 13.0, ly + 3.0, x1 - 1.0, lb - 3.0),
+        Color32::from_rgb(0x35, 0x35, 0x39),
+    );
+    p.vline(
+        x1 - 13.0,
+        ly + 3.0,
+        lb - 3.0,
+        Color32::from_rgb(0xb4, 0xb4, 0xbc),
+    );
+    p.vline(
+        x1 - 1.0,
+        ly + 3.0,
+        lb - 3.0,
+        Color32::from_rgb(0xb4, 0xb4, 0xbc),
+    );
+    p.hline(lb, x0, x1, BORDER);
+    // The transport bar with the time readout.
+    p.rect(r(x0, lb + 1.0, x1, rect.max.y), SURFACE_1);
+    p.p.text(
+        pos2(x0 + 12.0, lb + 16.0),
+        Align2::LEFT_CENTER,
+        "0:00.000",
+        FontId::new(19.0, egui::FontFamily::Monospace),
+        VALUE,
+    );
+}
+
+fn hex_dark() -> Color32 {
+    Color32::from_rgb(0x14, 0x14, 0x17)
+}
+
+fn levels_panel(p: &P, rect: Rect) {
+    p.rect(rect, SURFACE_1);
+    tab_strip(p, rect, &["Levels"], false);
+    let (x0, x1) = (rect.min.x, rect.max.x);
+    for (i, ch) in ["L", "R"].iter().enumerate() {
+        let y = rect.min.y + 63.5 + i as f32 * 21.0;
+        p.text(x0 + 10.0, y, ch, FONT_SIZE_SMALL, TEXT_DIM);
+        let bar = r(x0 + 44.0, y - 5.0, x1 - 80.0, y + 5.0);
+        p.rect(bar, SURFACE_0);
+        let clip = r(x1 - 74.0, y - 5.0, x1 - 63.0, y + 4.0);
+        p.outline(clip, BORDER_STRONG);
+        p.text_right(x1 - 12.0, y, "-inf", FONT_SIZE_SMALL, VALUE);
+    }
+    let sy = rect.min.y + 103.0;
+    for (i, label) in [
+        "-60", "-48", "-36", "-24", "-18", "-12", "-9", "-6", "-3", "0",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let f = [0.0, 0.2, 0.4, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1.0][i];
+        let x = x0 + 44.0 + f * (x1 - 80.0 - (x0 + 44.0));
+        p.text_center(x, sy, label, 9.0, TEXT_FAINT);
+    }
+}
+
+fn fx_panel(p: &P, rect: Rect) {
+    p.rect(rect, SURFACE_1);
+    tab_strip(p, rect, &["Audio FX"], false);
+    p.text(
+        rect.min.x + 5.0,
+        rect.min.y + 41.0,
+        "Select a track or a clip, or open a file in the",
+        FONT_SIZE,
+        TEXT_DIM,
+    );
+    p.text(
+        rect.min.x + 5.0,
+        rect.min.y + 59.0,
+        "Waveform editor, to shape a voice.",
+        FONT_SIZE,
+        TEXT_DIM,
+    );
+}
+
+fn libs_panel(p: &P, rect: Rect) {
+    p.rect(rect, SURFACE_1);
+    tab_strip(p, rect, &["Libraries"], false);
+    p.text_center(
+        rect.center().x,
+        rect.min.y + 46.0,
+        "Keep intros, beds, promos and legal reads in a",
+        FONT_SIZE,
+        TEXT_DIM,
+    );
+    p.text_center(
+        rect.center().x,
+        rect.min.y + 63.0,
+        "library and reuse them in every episode.",
+        FONT_SIZE,
+        TEXT_DIM,
+    );
+    for (i, t) in [
+        "New Library...",
+        "Open Library...",
+        "Find Libraries...",
+        "Import Library List...",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = rect.min.y + 84.0 + i as f32 * 30.0;
+        let b = r(rect.min.x + 10.0, y, rect.max.x - 10.0, y + 22.0);
+        p.rect(b, SURFACE_2);
+        p.outline(b, BORDER_STRONG);
+        p.text_center(b.center().x, b.center().y, t, FONT_SIZE, TEXT);
+    }
+}
+
+fn time_panel(p: &P, rect: Rect) {
+    p.rect(rect, SURFACE_1);
+    tab_strip(p, rect, &["Time Info"], false);
+    let (x0, x1) = (rect.min.x, rect.max.x);
+    p.text(
+        x0 + 10.0,
+        rect.min.y + 38.0,
+        "Playhead",
+        FONT_SIZE_SMALL,
+        TEXT_DIM,
+    );
+    p.p.text(
+        pos2(x1 - 12.0, rect.min.y + 38.0),
+        Align2::RIGHT_CENTER,
+        "0:00.000",
+        FontId::new(14.0, egui::FontFamily::Monospace),
+        VALUE,
+    );
+    p.text_right(
+        x1 - 56.0,
+        rect.min.y + 57.0,
+        "Selection",
+        FONT_SIZE_SMALL,
+        TEXT_DIM,
+    );
+    p.text_right(
+        x1 - 12.0,
+        rect.min.y + 57.0,
+        "View",
+        FONT_SIZE_SMALL,
+        TEXT_DIM,
+    );
+    for (i, t) in ["Start", "End", "Duration"].iter().enumerate() {
+        let y = rect.min.y + 75.0 + i as f32 * 18.0;
+        p.text(x0 + 10.0, y, t, 10.0, TEXT_FAINT);
+        p.text_right(x1 - 60.0, y, "-", 10.0, TEXT_FAINT);
+        p.text_right(x1 - 14.0, y, "-", 10.0, TEXT_FAINT);
+    }
+    p.text(
+        x0 + 10.0,
+        rect.min.y + 132.0,
+        "0:00.000   48,000 Hz   32-bit   0 B",
+        9.0,
+        TEXT_FAINT,
+    );
+}
+
+fn status_line(p: &P, rect: Rect) {
+    p.hline(rect.min.y, rect.min.x, rect.max.x, BORDER);
+    p.rect(
+        r(rect.min.x, rect.min.y + 1.0, rect.max.x, rect.max.y),
+        SURFACE_2,
+    );
+    p.text(
+        8.0,
+        rect.min.y + 11.0,
+        "Core not connected: Cannot read properties of undefined (reading 'invoke')",
+        FONT_SIZE_SMALL,
+        DANGER,
+    );
+}
+
+#[allow(dead_code)]
+fn unused(_: Pos2) -> egui::Vec2 {
+    vec2(0.0, 0.0)
+}

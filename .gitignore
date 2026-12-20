@@ -39,3 +39,5 @@ src-tauri/separator/models/
 native-wave-preview/
 web-ui-pictures/
 preview.log
+native-ui/target/
+native-ui-pictures/

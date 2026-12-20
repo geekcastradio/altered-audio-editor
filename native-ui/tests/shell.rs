@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The native default workspace draws, at the sizes the web pictures use, with the regions and
+//! colours measured from the web interface's picture at 1600 x 900.
+
+use aae_native_ui::render;
+
+fn px(c: &aae_native_ui::raster::Canvas, x: usize, y: usize) -> [u8; 3] {
+    let p = c.pixels[y * c.width + x];
+    [p[0], p[1], p[2]]
+}
+
+#[test]
+fn regions_have_the_web_colours() {
+    let c = render(1600, 900, 1.6);
+    assert_eq!(px(&c, 800, 10), [0x31, 0x31, 0x37], "menu bar");
+    assert_eq!(px(&c, 800, 23), [0x46, 0x46, 0x4e], "menu bar border");
+    assert_eq!(px(&c, 800, 40), [0x29, 0x29, 0x2e], "tool strip");
+    assert_eq!(
+        px(&c, 270, 300),
+        [0x15, 0x15, 0x18],
+        "gutter between panels"
+    );
+    assert_eq!(px(&c, 800, 300), [0x1f, 0x1f, 0x23], "editor lanes");
+    assert_eq!(px(&c, 100, 200), [0x29, 0x29, 0x2e], "Files panel");
+    assert_eq!(px(&c, 486, 300), [0xf2, 0xc1, 0x4e], "playhead");
+    assert_eq!(px(&c, 400, 300), [0x14, 0x14, 0x17], "track header column");
+}
+
+#[test]
+fn text_is_drawn() {
+    let c = render(1600, 900, 1.6);
+    // The status line has red text somewhere in its first 400 pixels.
+    let red = (0..400).any(|x| {
+        let p = px(&c, x, 889);
+        p[0] > 0xa0 && p[1] < 0x70
+    });
+    assert!(red, "the status line text");
+    // The menu bar has light text.
+    let light = (0..60).any(|x| px(&c, x, 12)[0] > 0xa0);
+    assert!(light, "the menu text");
+}
+
+#[test]
+fn every_picture_size_draws() {
+    for (w, h) in [(1600, 900), (1366, 768), (1280, 720)] {
+        let c = render(w, h, 1.6);
+        assert_eq!(c.pixels.len(), w * h);
+        // Nothing is left as the plain gutter colour in the middle of the editor.
+        assert_ne!(px(&c, w / 2, h / 2), [0x15, 0x15, 0x18]);
+    }
+}

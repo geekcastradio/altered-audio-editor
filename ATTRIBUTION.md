@@ -23,12 +23,15 @@ Code ported or adapted from other projects is credited here. Each entry lists th
 | --- | --- | --- | --- |
 | Source Sans 3 (regular, semibold; Latin) | npm package `@fontsource/source-sans-3` | SIL Open Font License 1.1 | Interface font, bundled into the app build. The license travels with the package. |
 
+The native interface in progress (`native-ui/`, its own workspace, not part of the app build) also carries Source Sans 3 as TrueType files from github.com/adobe-fonts/source-sans (SIL Open Font License 1.1, copy and notice in `native-ui/fonts/`), the same typeface as above.
+
 ## Libraries with notable licenses
 
 Most dependencies are MIT or Apache-2.0 and are listed in `Cargo.lock` and `package-lock.json`. These are called out because of their license or what they do:
 
 | Library | License | Use |
 | --- | --- | --- |
+| egui 0.38 and its dependencies (emilk/egui; `native-ui/`, in progress, not part of the app build) | MIT or Apache-2.0 (79 packages, all permissive; where a package offers a choice such as `Apache-2.0 OR GPL-2.0-only` or `MIT OR Apache-2.0 OR LGPL-2.1-or-later`, the MIT or Apache-2.0 option is used) | Drawing the native interface's panels, and a processor-only renderer that makes the comparison pictures. |
 | LAME 3.100 (via `mp3lame-sys` and `mp3lame-encoder`) | LGPL-2.0-or-later (LAME); LGPL-3.0 (the two Rust binding crates, as their `Cargo.toml` declares) | MP3 encoding. Built from source and linked into the app; LGPL-2.0-or-later and LGPL-3.0 are both compatible with the app's GPL-3.0-or-later. The app's source is public, which meets the relinking terms. |
 | `flacenc` | Apache-2.0 | FLAC encoding. |
 | `allocation-counter` (fornwall/allocation-counter) | MIT or Apache-2.0 | Test-only (a dev dependency, never shipped): counts heap allocations so a test can prove the audio callback never allocates. |
