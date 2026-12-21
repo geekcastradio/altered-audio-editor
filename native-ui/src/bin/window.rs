@@ -30,6 +30,14 @@ impl eframe::App for App {
         if ctx.input(|i| i.key_pressed(egui::Key::E)) {
             self.view.scene = Scene::Empty;
         }
+        if ctx.input(|i| i.key_pressed(egui::Key::Space)) {
+            self.view.press(shell::Transport::Play);
+        }
+        let dt = ctx.input(|i| i.stable_dt);
+        self.view.tick(dt);
+        if self.view.playing {
+            ctx.request_repaint();
+        }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }

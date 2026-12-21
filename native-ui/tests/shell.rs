@@ -181,3 +181,46 @@ fn menus_open_switch_open_submenus_and_choose_items() {
     v.click(1600.0, 900.0, egui::pos2(900.0, 500.0));
     assert!(v.open.is_none());
 }
+
+#[test]
+fn the_transport_buttons_play_stop_and_loop() {
+    use aae_native_ui::shell::{Transport, View};
+    let mut v = View::demo(Scene::Multitrack);
+    let (w, h) = (1600.0, 900.0);
+    let editor_left = 272.0;
+    v.press(Transport::Play);
+    assert!(v.playing);
+    v.tick(1.0);
+    assert!((v.playhead - 4.2).abs() < 1e-4);
+    v.press(Transport::Stop);
+    assert!(!v.playing);
+    v.tick(5.0);
+    assert!((v.playhead - 4.2).abs() < 1e-4, "stopped, so it stays");
+    // To the end, then playing again starts from the beginning and stops at the end.
+    v.press(Transport::ToEnd);
+    assert!((v.playhead - v.end).abs() < 1e-4);
+    v.press(Transport::Play);
+    assert_eq!(v.playhead, 0.0);
+    v.tick(100.0);
+    assert!(!v.playing);
+    assert!((v.playhead - v.end).abs() < 1e-4);
+    // Looping keeps going from the start.
+    v.press(Transport::Loop);
+    v.press(Transport::ToStart);
+    v.press(Transport::Play);
+    v.tick(v.end + 1.0);
+    assert!(v.playing);
+    assert!(v.playhead < 2.0);
+    // A click on the bar's play button toggles it too.
+    v.press(Transport::Stop);
+    let bar_y = {
+        // The bar lies in the last 31 pixels of the Editor panel; its middle is a safe place to click.
+        let l = aae_native_ui::shell::layout(w, h);
+        l.editor.max.y - 15.0
+    };
+    v.click(w, h, egui::pos2(editor_left + 375.0, bar_y));
+    assert!(v.playing);
+    // The readout shows the playhead.
+    let c = render(1600, 900, 1.6, Scene::Multitrack);
+    assert_ne!(px(&c, 300, 734), [0x29, 0x29, 0x2e], "the readout is drawn");
+}

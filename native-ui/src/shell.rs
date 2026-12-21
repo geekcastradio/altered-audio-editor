@@ -223,6 +223,10 @@ pub struct View {
     pub end: f32,
     /// The tool chosen on the strip (an index into its buttons).
     pub tool: usize,
+    /// Whether the transport is playing, recording or looping.
+    pub playing: bool,
+    pub recording: bool,
+    pub looping: bool,
     /// The menu that is open, if any.
     pub open: Option<crate::menus::Open>,
     /// The menu item chosen last, for the status line to show.
@@ -241,8 +245,61 @@ impl View {
             playhead: 3.2,
             end: 17.664,
             tool: default_tool(scene),
+            playing: false,
+            recording: false,
+            looping: false,
             open: None,
             chosen: None,
+        }
+    }
+
+    pub(crate) fn transport(&self) -> TransportState {
+        TransportState {
+            time: clock(self.playhead),
+            playing: self.playing,
+            looping: self.looping,
+        }
+    }
+
+    /// A transport button was pressed.
+    pub fn press(&mut self, button: Transport) {
+        match button {
+            Transport::Stop => {
+                self.playing = false;
+                self.recording = false;
+            }
+            Transport::Play => {
+                if !self.playing && self.playhead >= self.end {
+                    self.playhead = 0.0;
+                }
+                self.playing = !self.playing;
+            }
+            Transport::ToStart => self.playhead = 0.0,
+            Transport::Rewind => self.playhead = (self.playhead - 5.0).max(0.0),
+            Transport::Forward => self.playhead = (self.playhead + 5.0).min(self.end),
+            Transport::ToEnd => self.playhead = self.end,
+            Transport::Record => {
+                self.recording = !self.recording;
+                self.playing = self.recording || self.playing;
+            }
+            Transport::Loop => self.looping = !self.looping,
+        }
+    }
+
+    /// Time passed while the window was shown: moves the playhead while playing. No sound is made.
+    pub fn tick(&mut self, seconds: f32) {
+        if !self.playing {
+            return;
+        }
+        self.playhead += seconds;
+        if self.playhead >= self.end {
+            if self.looping {
+                self.playhead = 0.0;
+            } else {
+                self.playhead = self.end;
+                self.playing = false;
+                self.recording = false;
+            }
         }
     }
 
@@ -279,6 +336,17 @@ impl View {
                 return;
             }
             None => {}
+        }
+        if matches!(self.scene, Scene::Multitrack | Scene::Empty) {
+            let l = layout(w, h);
+            let bar_top = l.editor.max.y - 31.0;
+            if at.y >= bar_top && at.y < l.editor.max.y {
+                let dx = at.x - l.editor.min.x;
+                if let Some(b) = TRANSPORT_BUTTONS.iter().find(|b| (dx - b.dx).abs() <= 13.0) {
+                    self.press(b.action);
+                    return;
+                }
+            }
         }
         if self.scene != Scene::Multitrack {
             return;
@@ -327,10 +395,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             .map_or("", |t| t.name.as_str()),
     );
     match scene {
-        Scene::Empty => editor_frame(&p, l.editor),
+        Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
         Scene::Mixer => crate::panels::mixer(&p, l.editor, &view.tracks),
         Scene::Multitrack => {
-            editor_frame(&p, l.editor);
+            editor_frame(&p, l.editor, &view.transport());
             crate::multitrack::tracks(
                 &p,
                 l.editor,
@@ -620,7 +688,7 @@ fn voice_panel(p: &P, rect: Rect, session: bool, track_name: &str) {
     );
 }
 
-pub(crate) fn editor_frame(p: &P, rect: Rect) {
+pub(crate) fn editor_frame(p: &P, rect: Rect, t: &TransportState) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Editor - Untitled Session", "Mixer"], true);
@@ -714,19 +782,22 @@ pub(crate) fn editor_frame(p: &P, rect: Rect) {
     // The transport bar with the time readout.
     p.rect(r(x0, lb + 1.0, x1, rect.max.y), SURFACE_1);
     let ty = (lb + 1.0 + rect.max.y) / 2.0 + 0.5;
-    for (name, dx, col) in [
-        ("tp0", 347.0, TEXT_DIM),
-        ("tp2", 375.0, TEXT_DIM),
-        ("tp3", 414.0, TEXT_DIM),
-        ("tp4", 442.0, TEXT_DIM),
-        ("tp5", 470.0, TEXT_DIM),
-        ("tp6", 498.0, TEXT_DIM),
-        ("tp7", 537.0, DANGER),
-        ("tp8", 565.0, TEXT_DIM),
-        ("tp9", 593.0, TEXT_DIM),
-    ] {
+    for (name, dx, col) in TRANSPORT_BUTTONS.iter().map(|b| {
+        let name = match b.action {
+            Transport::Play if t.playing => "tp1",
+            _ => b.icon,
+        };
+        let col = match b.action {
+            Transport::Record => DANGER,
+            Transport::Loop if t.looping => ACCENT,
+            Transport::Play if t.playing => TEXT,
+            _ => TEXT_DIM,
+        };
+        (name, b.dx, col)
+    }) {
         crate::icons::draw(p, name, x0 + dx + 1.0, ty - 1.0, 14.0, col);
     }
+    crate::icons::draw(p, "tp9", x0 + 594.0, ty - 1.0, 14.0, TEXT_DIM);
     for (name, x) in [
         ("tp10", 899.0),
         ("tp11", 1089.0),
@@ -750,11 +821,81 @@ pub(crate) fn editor_frame(p: &P, rect: Rect) {
     p.p.text(
         pos2(x0 + 12.0, lb + 16.0),
         Align2::LEFT_CENTER,
-        "0:00.000",
+        &t.time,
         FontId::new(19.0, egui::FontFamily::Monospace),
         VALUE,
     );
 }
+
+/// What the transport bar shows.
+pub(crate) struct TransportState {
+    pub(crate) time: String,
+    pub(crate) playing: bool,
+    pub(crate) looping: bool,
+}
+
+/// The transport buttons that do something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transport {
+    Stop,
+    Play,
+    ToStart,
+    Rewind,
+    Forward,
+    ToEnd,
+    Record,
+    Loop,
+}
+
+pub(crate) struct TransportButton {
+    pub(crate) action: Transport,
+    pub(crate) icon: &'static str,
+    /// Centre, in pixels from the Editor panel's left edge.
+    pub(crate) dx: f32,
+}
+
+pub(crate) const TRANSPORT_BUTTONS: [TransportButton; 8] = [
+    TransportButton {
+        action: Transport::Stop,
+        icon: "tp0",
+        dx: 347.0,
+    },
+    TransportButton {
+        action: Transport::Play,
+        icon: "tp2",
+        dx: 375.0,
+    },
+    TransportButton {
+        action: Transport::ToStart,
+        icon: "tp3",
+        dx: 414.0,
+    },
+    TransportButton {
+        action: Transport::Rewind,
+        icon: "tp4",
+        dx: 442.0,
+    },
+    TransportButton {
+        action: Transport::Forward,
+        icon: "tp5",
+        dx: 470.0,
+    },
+    TransportButton {
+        action: Transport::ToEnd,
+        icon: "tp6",
+        dx: 498.0,
+    },
+    TransportButton {
+        action: Transport::Record,
+        icon: "tp7",
+        dx: 537.0,
+    },
+    TransportButton {
+        action: Transport::Loop,
+        icon: "tp8",
+        dx: 565.0,
+    },
+];
 
 fn hex_dark() -> Color32 {
     Color32::from_rgb(0x14, 0x14, 0x17)
