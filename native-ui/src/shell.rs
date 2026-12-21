@@ -257,7 +257,7 @@ pub struct ExportRequest {
 #[derive(Clone, Debug)]
 pub enum ExportWhat {
     /// Audio that is already rendered (the open file).
-    Audio(std::sync::Arc<Vec<f32>>),
+    Audio(crate::audio::Audio),
     /// Sources mixed as they are written (the session), so a long session needs no big buffer.
     Mix(Vec<crate::sound::Source>),
 }
@@ -330,7 +330,7 @@ pub struct View {
     pub recorder: Option<Box<dyn crate::sound::Recorder>>,
     pub takes: u32,
     /// What Copy or Cut took from the open file, and the audio it came from.
-    pub clipboard: Option<(serde_json::Value, std::sync::Arc<Vec<f32>>)>,
+    pub clipboard: Option<(serde_json::Value, crate::audio::Audio)>,
     /// A file the window has been asked to write (File > Save Audio As), taken by the window program.
     pub export: Option<ExportRequest>,
     /// The open file in the Waveform editor as a session of clips, when its audio is decoded.
@@ -339,7 +339,7 @@ pub struct View {
     pub sink: Option<Box<dyn crate::sound::Sink>>,
     pub pcm: Vec<(
         std::sync::Arc<crate::waveform::WaveData>,
-        std::sync::Arc<Vec<f32>>,
+        crate::audio::Audio,
     )>,
     /// The tab at the front of the left bottom group: 0 Voice Chain, 1 Batch Convert, 2 QuickPass, 3 History.
     pub voice_tab: usize,
@@ -575,12 +575,7 @@ impl View {
         // In the Multitrack editor a take lands on the first armed track, where recording began.
         if self.scene == Scene::Multitrack {
             if let Some(track) = self.tracks.iter().position(|t| t.armed) {
-                self.add_clip(
-                    track,
-                    self.record_from,
-                    wave,
-                    Some((std::sync::Arc::new(pcm), rate)),
-                );
+                self.add_clip(track, self.record_from, wave, Some((pcm.into(), rate)));
                 self.playing = false;
                 self.sync_sound();
                 self.chosen = Some(format!("Recorded {name} on {}", self.tracks[track].name));
@@ -603,7 +598,7 @@ impl View {
         h: f32,
         at: Pos2,
         wave: crate::waveform::WaveData,
-        pcm: Option<(std::sync::Arc<Vec<f32>>, u32)>,
+        pcm: Option<(crate::audio::Audio, u32)>,
     ) -> bool {
         if self.scene != Scene::Multitrack || self.tracks.is_empty() {
             return false;
@@ -631,7 +626,7 @@ impl View {
         &mut self,
         as_track: bool,
         wave: crate::waveform::WaveData,
-        pcm: Option<(std::sync::Arc<Vec<f32>>, u32)>,
+        pcm: Option<(crate::audio::Audio, u32)>,
     ) -> bool {
         if self.scene != Scene::Multitrack {
             return false;
@@ -654,7 +649,7 @@ impl View {
         track: usize,
         start: f32,
         wave: crate::waveform::WaveData,
-        pcm: Option<(std::sync::Arc<Vec<f32>>, u32)>,
+        pcm: Option<(crate::audio::Audio, u32)>,
     ) {
         let length = wave.length as f32 / wave.rate.max(1) as f32;
         let name = wave.name.clone();
@@ -681,16 +676,16 @@ impl View {
     pub fn set_pcm(
         &mut self,
         wave: &std::sync::Arc<crate::waveform::WaveData>,
-        pcm: std::sync::Arc<Vec<f32>>,
+        pcm: impl Into<crate::audio::Audio>,
     ) {
         self.pcm.retain(|(w, _)| !std::sync::Arc::ptr_eq(w, wave));
-        self.pcm.push((wave.clone(), pcm));
+        self.pcm.push((wave.clone(), pcm.into()));
     }
 
     fn pcm_of(
         &self,
         wave: &std::sync::Arc<crate::waveform::WaveData>,
-    ) -> Option<std::sync::Arc<Vec<f32>>> {
+    ) -> Option<crate::audio::Audio> {
         self.pcm
             .iter()
             .find(|(w, _)| std::sync::Arc::ptr_eq(w, wave))
@@ -703,16 +698,16 @@ impl View {
     pub fn sources(&self, rate: u32) -> Vec<crate::sound::Source> {
         let rate_f = f64::from(rate);
         if self.scene == Scene::Waveform {
+            // An edited file plays from its clips over the decoded audio; one with no edits yet
+            // (no session) plays its audio from the start.
+            if let Some(doc) = self.wave_doc.as_ref() {
+                return doc.clip_sources();
+            }
             return self
                 .pcm_of(&self.wave)
                 .map(|pcm| {
-                    vec![crate::sound::Source {
-                        frames: (pcm.len() / 2) as u64,
-                        pcm,
-                        start: 0,
-                        offset: 0,
-                        gain: 1.0,
-                    }]
+                    let frames = pcm.frames();
+                    vec![crate::sound::Source::plain(pcm, 0, 0, frames, 1.0)]
                 })
                 .unwrap_or_default();
         }
@@ -732,16 +727,15 @@ impl View {
                 else {
                     continue;
                 };
-                let have = (pcm.len() / 2) as u64;
+                let have = pcm.frames();
                 let offset = (f64::from(c.offset) * rate_f) as u64;
-                out.push(crate::sound::Source {
-                    start: (f64::from(c.start) * rate_f) as u64,
-                    frames: ((f64::from(c.length) * rate_f) as u64)
-                        .min(have.saturating_sub(offset)),
-                    offset,
+                out.push(crate::sound::Source::plain(
                     pcm,
+                    (f64::from(c.start) * rate_f) as u64,
+                    offset,
+                    ((f64::from(c.length) * rate_f) as u64).min(have.saturating_sub(offset)),
                     gain,
-                });
+                ));
             }
         }
         out
@@ -925,9 +919,10 @@ impl View {
     pub fn open_audio(
         &mut self,
         wave: &std::sync::Arc<crate::waveform::WaveData>,
-        pcm: std::sync::Arc<Vec<f32>>,
+        pcm: impl Into<crate::audio::Audio>,
         rate: u32,
     ) {
+        let pcm = pcm.into();
         self.set_pcm(wave, pcm.clone());
         let doc = crate::waveedit::WaveDoc::new(&wave.name, pcm, rate, wave.channels);
         if let Some(f) = self
@@ -977,16 +972,34 @@ impl View {
         true
     }
 
-    /// An edit of the audio itself over the selection (the whole file without one).
-    fn bake_range(&mut self, label: &'static str, f: impl FnOnce(&mut [f32])) -> bool {
+    /// An edit of the audio itself over the selection (the whole file without one): the audio is
+    /// read a piece at a time, `f` changes each piece (see `WaveDoc::bake`), and the result is a
+    /// new audio file under the file's clip. `backwards` reads the range from its end.
+    fn bake_range(
+        &mut self,
+        label: &'static str,
+        backwards: bool,
+        f: &mut dyn FnMut(&[f32], bool) -> Vec<f32>,
+    ) -> bool {
         let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
         let Some((a, b)) = self.doc_range().or(whole) else {
             return false;
         };
+        self.bake_between(label, a, b, backwards, f)
+    }
+
+    fn bake_between(
+        &mut self,
+        label: &'static str,
+        a: u64,
+        b: u64,
+        backwards: bool,
+        f: &mut dyn FnMut(&[f32], bool) -> Vec<f32>,
+    ) -> bool {
         let Some(doc) = self.wave_doc.as_mut() else {
             return false;
         };
-        let Some((before, src_before)) = doc.bake(a, b, f) else {
+        let Some((before, src_before)) = doc.bake(a, b, backwards, f) else {
             return false;
         };
         let (after, src_after) = (doc.doc.clone(), doc.source.clone());
@@ -1038,9 +1051,7 @@ impl View {
         };
         let whole = (0, doc.length());
         let (a, b) = self.doc_range().unwrap_or(whole);
-        let pcm = doc.render();
-        let part = &pcm[(a as usize * 2).min(pcm.len())..(b as usize * 2).min(pcm.len())];
-        let l = crate::loudness::measure(part, doc.rate);
+        let l = crate::loudness::measure_sources(&doc.clip_sources(), a, b, doc.rate);
         let Some(d) = crate::dialogs::dialog_for(self.scene, path) else {
             return;
         };
@@ -1181,23 +1192,9 @@ impl View {
                 Some("A stretch can make the file between 1/8 and 8 times as long".into());
             return false;
         }
-        let (ratio, rate) = (seconds / have, doc.rate);
-        let Some((before, src_before)) =
-            doc.replace_all(|p| crate::waveedit::stretched(p, rate, ratio))
-        else {
-            return false;
-        };
-        let (after, src_after) = (doc.doc.clone(), doc.source.clone());
-        self.refresh_wave();
-        self.record(crate::edits::Edit::Doc {
-            before,
-            after,
-            src_before: Some(src_before),
-            src_after: Some(src_after),
-            label: "Stretch",
-        });
-        self.chosen = Some("Stretch".into());
-        true
+        let (ratio, rate, total) = (seconds / have, doc.rate, doc.length());
+        let mut f = crate::waveedit::stretching(ratio, rate);
+        self.bake_between("Stretch", 0, total, false, &mut f)
     }
 
     /// An Effects menu item that names one of the app's built-in effects: runs it with its default
@@ -1239,16 +1236,13 @@ impl View {
         if multitrack {
             return self.process_clip(id, &Default::default(), rate);
         }
-        let mut failed = None;
-        let done = self.bake_range(name, |audio| {
-            if let Err(e) = crate::chain::apply(id, audio, rate) {
-                failed = Some(e);
+        match crate::chain::running(id, &Default::default(), rate) {
+            Ok(mut f) => self.bake_range(name, false, &mut f),
+            Err(e) => {
+                self.chosen = Some(format!("{name}: {e}"));
+                false
             }
-        });
-        if let Some(e) = failed {
-            self.chosen = Some(format!("{name}: {e}"));
         }
-        done
     }
 
     /// Runs an effect over the selected clip of the Multitrack editor: the clip's audio is
@@ -1284,22 +1278,37 @@ impl View {
             self.chosen = Some(format!("{name}: this clip has no audio that plays"));
             return false;
         };
-        let (a, b) = (
-            (f64::from(clip.offset) * f64::from(rate)) as usize,
-            ((f64::from(clip.offset) + f64::from(clip.length)) * f64::from(rate)) as usize,
-        );
-        let (a, b) = ((a * 2).min(pcm.len()), (b * 2).min(pcm.len()));
-        let mut part = pcm[a..b].to_vec();
-        if let Err(e) = crate::chain::apply_with(id, settings, &mut part, rate) {
-            self.chosen = Some(format!("{name}: {e}"));
+        // The part of the file the clip plays, run through the effect a piece at a time into a new
+        // audio file; the clip then plays that.
+        let first = (f64::from(clip.offset) * f64::from(rate)) as u64;
+        let last = (((f64::from(clip.offset) + f64::from(clip.length)) * f64::from(rate)) as u64)
+            .min(pcm.frames());
+        let mut run = match crate::chain::running(id, settings, rate) {
+            Ok(r) => r,
+            Err(e) => {
+                self.chosen = Some(format!("{name}: {e}"));
+                return false;
+            }
+        };
+        let Some(new) = crate::waveedit::bake_stream(
+            last,
+            rate,
+            &mut |at, out| pcm.read(at, out),
+            first,
+            last,
+            false,
+            &mut run,
+        ) else {
+            self.chosen = Some(format!("{name}: nothing to process"));
             return false;
-        }
-        let wave = std::sync::Arc::new(crate::waveedit::wave_data(&clip.name, &part, rate, 2));
+        };
+        // The new file holds the whole source up to the clip's end; the clip starts where it did.
+        let wave = std::sync::Arc::new(crate::waveedit::wave_data_audio(&clip.name, &new, rate, 2));
         self.media.push(Some(wave.clone()));
-        self.set_pcm(&wave, std::sync::Arc::new(part));
+        self.set_pcm(&wave, new);
         let after = crate::multitrack::DemoClip {
             media: Some(self.media.len() - 1),
-            offset: 0.0,
+            offset: clip.offset,
             ..clip.clone()
         };
         self.edit(crate::edits::Edit::SwapClip {
@@ -1373,39 +1382,30 @@ impl View {
         let Some(rate) = self.wave_doc.as_ref().map(|d| d.rate) else {
             return;
         };
-        let mut failed = None;
-        self.bake_range(name, |audio| {
-            if let Err(e) = crate::chain::apply_with(&id, &settings, audio, rate) {
-                failed = Some(e);
+        match crate::chain::running(&id, &settings, rate) {
+            Ok(mut f) => {
+                self.bake_range(name, false, &mut f);
             }
-        });
-        if let Some(e) = failed {
-            self.chosen = Some(format!("{name}: {e}"));
+            Err(e) => self.chosen = Some(format!("{name}: {e}")),
         }
     }
 
     /// Invert: flips the sign of every sample of the selection.
     pub fn invert_range(&mut self) -> bool {
-        self.bake_range("Invert", |s| s.iter_mut().for_each(|x| *x = -*x))
+        self.bake_range("Invert", false, &mut |p, _| p.iter().map(|x| -x).collect())
     }
 
     /// Reverse: plays the selection backwards.
     pub fn reverse_range(&mut self) -> bool {
-        self.bake_range("Reverse", |s| {
-            let n = s.len() / 2;
-            for i in 0..n / 2 {
-                let j = n - 1 - i;
-                s.swap(i * 2, j * 2);
-                s.swap(i * 2 + 1, j * 2 + 1);
-            }
-        })
+        // The range is read from its end and each piece is turned round.
+        self.bake_range("Reverse", true, &mut |p, _| p.to_vec())
     }
 
     /// Puts a session back (undo and redo of an edit of the open file).
     fn set_doc(
         &mut self,
         doc: std::sync::Arc<serde_json::Value>,
-        source: Option<std::sync::Arc<Vec<f32>>>,
+        source: Option<crate::audio::Audio>,
     ) {
         if let Some(d) = self.wave_doc.as_mut() {
             d.doc = doc;
@@ -1421,8 +1421,7 @@ impl View {
         let Some(doc) = self.wave_doc.clone() else {
             return;
         };
-        let pcm = doc.render();
-        let wave = std::sync::Arc::new(doc.wave_data(&pcm));
+        let wave = std::sync::Arc::new(doc.wave_data());
         let old = std::mem::replace(&mut self.wave, wave.clone());
         if let Some(f) = self
             .files
@@ -1433,7 +1432,7 @@ impl View {
             f.doc = Some(doc.clone());
         }
         self.pcm.retain(|(w, _)| !std::sync::Arc::ptr_eq(w, &old));
-        self.pcm.push((wave.clone(), std::sync::Arc::new(pcm)));
+        self.pcm.push((wave.clone(), doc.source.clone()));
         self.end = wave.length as f32 / wave.rate.max(1) as f32;
         self.playhead = self.playhead.min(self.end);
         self.selection = None;
@@ -1491,9 +1490,7 @@ impl View {
         let rate = doc.rate;
         let whole = (0, doc.length());
         let (a, b) = self.doc_range().unwrap_or(whole);
-        let pcm = doc.render();
-        let part = &pcm[(a as usize * 2).min(pcm.len())..(b as usize * 2).min(pcm.len())];
-        let levels = crate::loudness::measure(part, rate);
+        let levels = crate::loudness::measure_sources(&doc.clip_sources(), a, b, rate);
         let kind = [NormalizeKind::Peak, NormalizeKind::Rms, NormalizeKind::Lufs]
             .get(kind)
             .copied()
@@ -1607,7 +1604,7 @@ impl View {
         let Some(doc) = self.wave_doc.as_ref() else {
             return false;
         };
-        if !std::sync::Arc::ptr_eq(&from, &doc.source) {
+        if !from.same(&doc.source) {
             self.chosen =
                 Some("Paste only works inside the file it was copied from for now".into());
             return false;
@@ -2196,7 +2193,7 @@ impl View {
                                     .unwrap_or_default()
                             };
                             let (name, place) = (text(0), text(1));
-                            let pcm = self.pcm_of(&self.wave);
+                            let pcm = self.wave_doc.as_ref().map(|d| d.clip_sources());
                             let rate = self.wave_doc.as_ref().map(|d| d.rate);
                             self.dialog = None;
                             if let (Some(pcm), Some(rate)) = (pcm, rate) {
@@ -2216,7 +2213,7 @@ impl View {
                                 }
                                 self.export = Some(ExportRequest {
                                     path: target,
-                                    what: ExportWhat::Audio(pcm),
+                                    what: ExportWhat::Mix(pcm),
                                     rate,
                                 });
                             } else {

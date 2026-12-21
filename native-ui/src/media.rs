@@ -55,21 +55,29 @@ pub fn write_export(req: &crate::shell::ExportRequest) -> Result<(), String> {
     let resolved = fmt.resolve(req.rate, 2, 32).map_err(|e| e.to_string())?;
     let mut w = Writer::create(&req.path, &resolved, req.rate, 2).map_err(|e| e.to_string())?;
     match &req.what {
-        ExportWhat::Audio(pcm) => {
-            for block in pcm.chunks(req.rate.max(1) as usize * 2) {
-                w.write(block).map_err(|e| e.to_string())?;
+        ExportWhat::Audio(audio) => {
+            let total = audio.frames();
+            let step = u64::from(req.rate.max(1));
+            let mut block = vec![0.0f32; step as usize * 2];
+            let mut at = 0;
+            while at < total {
+                let n = step.min(total - at) as usize;
+                audio.read(at, &mut block[..n * 2]);
+                w.write(&block[..n * 2]).map_err(|e| e.to_string())?;
+                at += n as u64;
             }
         }
         ExportWhat::Mix(sources) => {
             let end = crate::sound::end_frame(sources);
             let chunk = u64::from(req.rate.max(1));
             let mut buf = vec![0.0f32; chunk as usize * 2];
+            let mut read = Vec::new();
             let mut at = 0;
             while at < end {
                 let frames = chunk.min(end - at) as usize;
                 let buf = &mut buf[..frames * 2];
                 buf.fill(0.0);
-                crate::sound::mix_into(sources, at, buf);
+                crate::sound::mix_into(sources, at, buf, &mut read, false);
                 for s in buf.iter_mut() {
                     *s = s.clamp(-1.0, 1.0);
                 }

@@ -978,7 +978,8 @@ fn waveform_edits_go_through_the_apps_wave_edit_and_undo() {
     assert!((v.end - (before_len as f32 / rate as f32 - 2.0)).abs() < 1e-3);
     assert!(v.history.snapshot().undo_label.as_deref() == Some("Delete Selection"));
     // The playable audio is the edited one.
-    assert_eq!(v.sources(rate)[0].frames, v.wave.length);
+    let played: u64 = v.sources(rate).iter().map(|s| s.frames).sum();
+    assert_eq!(played, v.wave.length);
     // Undo and redo go back and forth.
     v.undo();
     assert_eq!(v.wave.length, before_len);
@@ -1077,11 +1078,10 @@ fn normalize_raises_the_file_to_the_target_peak() {
         Some("Normalize")
     );
     let peak = v
-        .pcm
-        .iter()
-        .find(|(w, _)| Arc::ptr_eq(w, &v.wave))
+        .wave_doc
+        .as_ref()
         .unwrap()
-        .1
+        .render_all()
         .iter()
         .fold(0f32, |m, x| m.max(x.abs()));
     assert!((peak - 0.8913).abs() < 0.005, "{peak}");
@@ -1151,13 +1151,7 @@ fn invert_and_reverse_change_the_audio_and_undo_brings_it_back() {
     let wave = v.wave.clone();
     let ramp: Vec<f32> = (0..1000).flat_map(|i| [i as f32 / 1000.0; 2]).collect();
     v.open_audio(&wave, Arc::new(ramp), 1000);
-    let heard = |v: &View| {
-        v.pcm
-            .iter()
-            .find(|(w, _)| Arc::ptr_eq(w, &v.wave))
-            .map(|(_, p)| p.clone())
-            .unwrap()
-    };
+    let heard = |v: &View| v.wave_doc.as_ref().unwrap().render_all();
     // Whole file without a selection: reverse puts the loud end first.
     assert!(v.reverse_range());
     let p = heard(&v);
@@ -1314,7 +1308,7 @@ fn an_audio_file_dropped_on_a_track_becomes_a_playing_clip() {
         l.editor.min.x + 214.0 + 3.0 * 46.875,
         l.editor.min.y + 96.0 + 96.0 + 40.0,
     );
-    assert!(v.drop_audio(w, h, at, wave, Some((pcm, rate))));
+    assert!(v.drop_audio(w, h, at, wave, Some((pcm.into(), rate))));
     assert_eq!(v.tracks[1].clips.len(), clips[1] + 1);
     let c = v.tracks[1].clips.last().unwrap();
     assert!(
@@ -1352,7 +1346,7 @@ fn export_session_mixdown_asks_for_the_mix_of_the_playing_clips() {
         l.editor.min.y + 96.0 + 40.0,
     )
     .max(at);
-    assert!(v.drop_audio(w, h, at, wave, Some((Arc::new(vec![0.1; 600]), 100))));
+    assert!(v.drop_audio(w, h, at, wave, Some((Arc::new(vec![0.1; 600]).into(), 100))));
     v.choose("File > Export > Session Mixdown...", w, h);
     let d = aae_native_ui::dialogs::dialog_for(Scene::Multitrack, v.dialog.as_deref().unwrap())
         .unwrap();
@@ -1406,7 +1400,7 @@ fn check_loudness_measures_the_mix_and_keeps_the_dialog_open() {
         l.editor.min.x + 214.0 + 46.875,
         l.editor.min.y + 96.0 + 40.0,
     );
-    assert!(v.drop_audio(w, h, at, wave, Some((pcm, rate))));
+    assert!(v.drop_audio(w, h, at, wave, Some((pcm.into(), rate))));
     v.choose("File > Check Loudness...", w, h);
     let d = aae_native_ui::dialogs::dialog_for(Scene::Multitrack, v.dialog.as_deref().unwrap())
         .unwrap();
@@ -1680,7 +1674,7 @@ fn insert_files_puts_a_clip_at_the_playhead_or_on_a_new_track() {
     v.playhead = 6.0;
     let n = v.tracks[1].clips.len();
     let wave = aae_native_ui::media_less_wave("a.wav", rate, 1000);
-    assert!(v.insert_audio(false, wave, Some((Arc::new(vec![0.1; 2000]), rate))));
+    assert!(v.insert_audio(false, wave, Some((Arc::new(vec![0.1; 2000]).into(), rate))));
     let c = v.tracks[1].clips.last().unwrap();
     assert_eq!(v.tracks[1].clips.len(), n + 1);
     assert!((c.start - 6.0).abs() < 1e-6);

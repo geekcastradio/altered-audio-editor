@@ -62,7 +62,7 @@ enum Job {
 /// A decoded audio file: its peaks and, with a sound output, its sound at the output's rate.
 type Decoded = (
     aae_native_ui::waveform::WaveData,
-    Option<std::sync::Arc<Vec<f32>>>,
+    Option<aae_native_ui::audio::Audio>,
 );
 
 enum Done {

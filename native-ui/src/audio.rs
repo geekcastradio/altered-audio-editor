@@ -1,0 +1,384 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The decoded audio under the clips: stereo, interleaved 32-bit float at the sound output's rate.
+//! A short file lives in memory. A long one is decoded once into a temporary file and read back
+//! in pieces, so a 22 minute episode takes a few megabytes of memory instead of half a gigabyte.
+//!
+//! Two ways to read: `read` is for work off the sound thread (peaks, effects, export) and reads the
+//! file directly. `read_rt` is for the sound thread: it never waits and never reads the disk. It
+//! copies from a window of a few seconds around the playhead that a helper thread keeps filled, and
+//! gives silence (and counts a dropout) if the window is not ready.
+
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// Files shorter than this many frames' worth of seconds stay in memory.
+pub const MEMORY_SECONDS: u64 = 120;
+/// How much the sound thread's window holds, in seconds, and how far behind the playhead it starts.
+const WINDOW_SECONDS: u64 = 10;
+const BEHIND_SECONDS: u64 = 2;
+
+#[derive(Clone, Debug)]
+pub enum Audio {
+    Mem(Arc<Vec<f32>>),
+    File(Arc<FileAudio>),
+}
+
+impl From<Arc<Vec<f32>>> for Audio {
+    fn from(v: Arc<Vec<f32>>) -> Self {
+        Audio::Mem(v)
+    }
+}
+
+impl From<Vec<f32>> for Audio {
+    fn from(v: Vec<f32>) -> Self {
+        Audio::Mem(Arc::new(v))
+    }
+}
+
+impl Audio {
+    /// Length in frames.
+    pub fn frames(&self) -> u64 {
+        match self {
+            Audio::Mem(v) => (v.len() / 2) as u64,
+            Audio::File(f) => f.frames,
+        }
+    }
+
+    /// Whether two handles are the same audio.
+    pub fn same(&self, other: &Audio) -> bool {
+        match (self, other) {
+            (Audio::Mem(a), Audio::Mem(b)) => Arc::ptr_eq(a, b),
+            (Audio::File(a), Audio::File(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    /// Reads `out.len() / 2` frames starting at `frame` (silence past the end). For work off the
+    /// sound thread.
+    pub fn read(&self, frame: u64, out: &mut [f32]) {
+        match self {
+            Audio::Mem(v) => {
+                let from = (frame as usize * 2).min(v.len());
+                let n = out.len().min(v.len() - from);
+                out[..n].copy_from_slice(&v[from..from + n]);
+                out[n..].fill(0.0);
+            }
+            Audio::File(f) => f.read_sync(frame, out),
+        }
+    }
+
+    /// Reads for the sound thread: no waiting, no disk. False when the window was not ready (the
+    /// part that could not be read is silence).
+    pub fn read_rt(&self, frame: u64, out: &mut [f32]) -> bool {
+        match self {
+            Audio::Mem(_) => {
+                self.read(frame, out);
+                true
+            }
+            Audio::File(f) => f.read_window(frame, out),
+        }
+    }
+
+    /// Everything, in memory. For tests and small files.
+    pub fn to_vec(&self) -> Vec<f32> {
+        let mut out = vec![0.0; self.frames() as usize * 2];
+        self.read(0, &mut out);
+        out
+    }
+
+    /// Dropouts the sound thread has had on this audio (windows that were not ready).
+    pub fn dropouts(&self) -> u64 {
+        match self {
+            Audio::Mem(_) => 0,
+            Audio::File(f) => f.dropouts.load(Ordering::Relaxed),
+        }
+    }
+}
+
+struct Window {
+    start: u64,
+    data: Vec<f32>,
+}
+
+/// Audio in a temporary file, with the window the sound thread reads from.
+#[derive(Debug)]
+pub struct FileAudio {
+    path: PathBuf,
+    pub frames: u64,
+    file: Mutex<std::fs::File>,
+    window: Mutex<Window>,
+    /// Where the sound thread last read, so the helper thread knows where to keep the window.
+    hint: AtomicU64,
+    dropouts: AtomicU64,
+}
+
+impl std::fmt::Debug for Window {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Window({}, {} floats)", self.start, self.data.len())
+    }
+}
+
+impl Drop for FileAudio {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+impl FileAudio {
+    fn read_sync(&self, frame: u64, out: &mut [f32]) {
+        let bytes = out.len() * 4;
+        let want_end = frame + (out.len() / 2) as u64;
+        let have = self
+            .frames
+            .min(want_end)
+            .saturating_sub(frame.min(self.frames));
+        let n = have as usize * 2;
+        if n > 0 {
+            if let Ok(mut f) = self.file.lock() {
+                let mut buf = vec![0u8; n * 4];
+                if f.seek(SeekFrom::Start(frame * 8)).is_ok() && f.read_exact(&mut buf).is_ok() {
+                    for (o, c) in out[..n].iter_mut().zip(buf.as_chunks::<4>().0) {
+                        *o = f32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+                    }
+                } else {
+                    out[..n].fill(0.0);
+                }
+            }
+        }
+        let _ = bytes;
+        out[n..].fill(0.0);
+    }
+
+    fn read_window(&self, frame: u64, out: &mut [f32]) -> bool {
+        self.hint.store(frame, Ordering::Relaxed);
+        let frames = (out.len() / 2) as u64;
+        let Ok(w) = self.window.try_lock() else {
+            out.fill(0.0);
+            self.dropouts.fetch_add(1, Ordering::Relaxed);
+            return false;
+        };
+        let end = w.start + (w.data.len() / 2) as u64;
+        if frame >= w.start && frame + frames <= end.min(self.frames.max(end)) {
+            let a = (frame - w.start) as usize * 2;
+            out.copy_from_slice(&w.data[a..a + out.len()]);
+            return true;
+        }
+        // Past the end of the file is silence, not a dropout.
+        if frame >= self.frames {
+            out.fill(0.0);
+            return true;
+        }
+        out.fill(0.0);
+        self.dropouts.fetch_add(1, Ordering::Relaxed);
+        false
+    }
+
+    /// Fills the window around where the sound thread is, if it has moved out of it.
+    fn refill(&self, rate: u64) {
+        let at = self.hint.load(Ordering::Relaxed);
+        let (start, len) = {
+            let Ok(w) = self.window.lock() else { return };
+            let end = w.start + (w.data.len() / 2) as u64;
+            // Keep a second of room ahead; refill as the playhead nears the end of the window.
+            if !w.data.is_empty() && at >= w.start && at + rate <= end {
+                return;
+            }
+            (
+                at.saturating_sub(BEHIND_SECONDS * rate),
+                WINDOW_SECONDS * rate,
+            )
+        };
+        let len = len.min(self.frames.saturating_sub(start));
+        let mut data = vec![0.0f32; len as usize * 2];
+        self.read_sync(start, &mut data);
+        if let Ok(mut w) = self.window.lock() {
+            *w = Window { start, data };
+        }
+    }
+}
+
+/// Starts a helper thread that keeps `audio`'s window filled; it ends when the audio is dropped.
+fn keep_filled(audio: &Arc<FileAudio>, rate: u32) {
+    let weak = Arc::downgrade(audio);
+    std::thread::spawn(move || {
+        while let Some(a) = weak.upgrade() {
+            a.refill(u64::from(rate.max(1)));
+            drop(a);
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+    });
+}
+
+/// Writes audio into a temporary file as it arrives, then becomes `Audio`: memory when it stayed
+/// short, the file when it did not.
+pub struct Sink {
+    rate: u32,
+    mem: Vec<f32>,
+    file: Option<(PathBuf, std::io::BufWriter<std::fs::File>)>,
+    frames: u64,
+}
+
+fn temp_path() -> PathBuf {
+    use std::sync::atomic::AtomicUsize;
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("aae-native-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join(format!("audio-{}.f32", N.fetch_add(1, Ordering::Relaxed)))
+}
+
+impl Sink {
+    pub fn new(rate: u32) -> Self {
+        Self {
+            rate,
+            mem: Vec::new(),
+            file: None,
+            frames: 0,
+        }
+    }
+
+    /// Adds interleaved stereo samples.
+    pub fn push(&mut self, samples: &[f32]) -> std::io::Result<()> {
+        self.frames += (samples.len() / 2) as u64;
+        if let Some((_, w)) = self.file.as_mut() {
+            return Self::write(w, samples);
+        }
+        self.mem.extend_from_slice(samples);
+        if self.frames > MEMORY_SECONDS * u64::from(self.rate) {
+            let path = temp_path();
+            let mut w = std::io::BufWriter::new(std::fs::File::create(&path)?);
+            Self::write(&mut w, &self.mem)?;
+            self.mem = Vec::new();
+            self.file = Some((path, w));
+        }
+        Ok(())
+    }
+
+    fn write(w: &mut impl Write, samples: &[f32]) -> std::io::Result<()> {
+        let mut bytes = Vec::with_capacity(samples.len() * 4);
+        for s in samples {
+            bytes.extend_from_slice(&s.to_le_bytes());
+        }
+        w.write_all(&bytes)
+    }
+
+    /// Frames written so far.
+    pub fn frames(&self) -> u64 {
+        self.frames
+    }
+
+    pub fn finish(self) -> std::io::Result<Audio> {
+        match self.file {
+            None => Ok(Audio::Mem(Arc::new(self.mem))),
+            Some((path, mut w)) => {
+                w.flush()?;
+                drop(w);
+                let file = std::fs::File::open(&path)?;
+                let audio = Arc::new(FileAudio {
+                    path,
+                    frames: self.frames,
+                    file: Mutex::new(file),
+                    window: Mutex::new(Window {
+                        start: 0,
+                        data: Vec::new(),
+                    }),
+                    hint: AtomicU64::new(0),
+                    dropouts: AtomicU64::new(0),
+                });
+                keep_filled(&audio, self.rate);
+                Ok(Audio::File(audio))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn long(rate: u32, seconds: u64) -> Audio {
+        let mut s = Sink::new(rate);
+        // A ramp over the whole length, written in pieces.
+        let total = seconds * u64::from(rate);
+        let mut at = 0u64;
+        while at < total {
+            let n = 10_000u64.min(total - at);
+            let block: Vec<f32> = (at..at + n)
+                .flat_map(|i| [i as f32 / total as f32, -(i as f32) / total as f32])
+                .collect();
+            s.push(&block).unwrap();
+            at += n;
+        }
+        s.finish().unwrap()
+    }
+
+    #[test]
+    fn short_audio_stays_in_memory_and_long_audio_goes_to_a_file() {
+        let rate = 1000;
+        assert!(matches!(long(rate, 10), Audio::Mem(_)));
+        let big = long(rate, MEMORY_SECONDS + 30);
+        assert!(matches!(big, Audio::File(_)));
+        assert_eq!(big.frames(), (MEMORY_SECONDS + 30) * 1000);
+    }
+
+    #[test]
+    fn a_file_reads_back_exactly_and_past_the_end_is_silence() {
+        let rate = 1000;
+        let a = long(rate, MEMORY_SECONDS + 5);
+        let total = a.frames();
+        let mut out = vec![9.0f32; 8];
+        a.read(1234, &mut out);
+        assert!((out[0] - 1234.0 / total as f32).abs() < 1e-6);
+        assert!((out[1] + 1234.0 / total as f32).abs() < 1e-6);
+        let mut tail = vec![9.0f32; 6];
+        a.read(total - 1, &mut tail);
+        assert!(tail[0] != 0.0 && tail[2..].iter().all(|x| *x == 0.0));
+    }
+
+    #[test]
+    fn the_sound_thread_reads_from_a_window_the_helper_keeps_filled() {
+        let rate = 1000;
+        let a = long(rate, MEMORY_SECONDS + 5);
+        let total = a.frames();
+        let mut out = vec![0.0f32; 200];
+        // Tell the helper where we are, give it a moment, and the window follows.
+        for _ in 0..50 {
+            if a.read_rt(60_000, &mut out) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(
+            (out[0] - 60_000.0 / total as f32).abs() < 1e-6,
+            "{}",
+            out[0]
+        );
+        // Playing on within the window never misses.
+        let before = a.dropouts();
+        for k in 1..20u64 {
+            assert!(a.read_rt(60_000 + k * 100, &mut out));
+        }
+        assert_eq!(a.dropouts(), before);
+    }
+
+    #[test]
+    fn the_temporary_file_goes_when_the_audio_does() {
+        let a = long(1000, MEMORY_SECONDS + 1);
+        let Audio::File(f) = &a else { panic!() };
+        let path = f.path.clone();
+        assert!(path.exists());
+        drop(a);
+        // The helper thread may hold the last handle for a moment.
+        for _ in 0..50 {
+            if !path.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(!path.exists());
+    }
+}

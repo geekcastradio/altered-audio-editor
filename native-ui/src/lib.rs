@@ -6,6 +6,7 @@
 //! interface by pictures made on the processor (`raster`), so they can be compared on any
 //! computer. Nothing here is part of the app build, and nothing in the app calls it.
 
+pub mod audio;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chain;
 pub mod context;

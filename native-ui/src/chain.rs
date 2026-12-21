@@ -27,9 +27,66 @@ pub fn effect_name(id: &str) -> Option<&'static str> {
     catalog().iter().find(|e| e.id == id).map(|e| e.name)
 }
 
+/// An effect running over audio that arrives a piece at a time, with its delay lined up again (the
+/// first frames it gives back are its delay, and are dropped; at the end it is fed silence to let
+/// the delayed sound out). One that rings on (a reverb) is cut at the end of the stretch.
+pub struct Run {
+    fx: Box<dyn crate::dsp::effects::Processor>,
+    delay: usize,
+    skip: usize,
+}
+
+impl Run {
+    pub fn new(
+        id: &str,
+        params: &std::collections::BTreeMap<String, f64>,
+        rate: u32,
+    ) -> Result<Self, String> {
+        let slot: EffectSlot = serde_json::from_value(serde_json::json!({
+            "id": uuid::Uuid::new_v4().to_string(),
+            "effect": id,
+            "enabled": true,
+            "params": params,
+            "preset": null,
+        }))
+        .map_err(|e| e.to_string())?;
+        let fx = build(&slot, rate).ok_or("This effect cannot run here")?;
+        let delay = fx.latency();
+        Ok(Self {
+            fx,
+            delay,
+            skip: delay * 2,
+        })
+    }
+
+    /// Feeds a piece (stereo, interleaved) and gives back what comes out of it; `last` ends the run.
+    pub fn feed(&mut self, piece: &[f32], last: bool) -> Vec<f32> {
+        let mut work = piece.to_vec();
+        if last {
+            work.resize(work.len() + self.delay * 2, 0.0);
+        }
+        for block in work.chunks_mut(4096 * 2) {
+            self.fx.process(block);
+        }
+        let drop = self.skip.min(work.len());
+        self.skip -= drop;
+        work.drain(..drop);
+        work
+    }
+}
+
+/// The effect as the piece-by-piece changer `WaveDoc::bake` takes.
+pub fn running(
+    id: &str,
+    params: &std::collections::BTreeMap<String, f64>,
+    rate: u32,
+) -> Result<impl FnMut(&[f32], bool) -> Vec<f32>, String> {
+    let mut run = Run::new(id, params, rate)?;
+    Ok(move |piece: &[f32], last: bool| run.feed(piece, last))
+}
+
 /// Runs the effect `id` with its default settings over stereo, interleaved `audio` at `rate`, in
-/// place. An effect that delays its sound is lined up again, and one that rings on (a reverb)
-/// is cut at the end of the stretch.
+/// place.
 pub fn apply(id: &str, audio: &mut [f32], rate: u32) -> Result<(), String> {
     apply_with(id, &Default::default(), audio, rate)
 }
@@ -41,30 +98,12 @@ pub fn apply_with(
     audio: &mut [f32],
     rate: u32,
 ) -> Result<(), String> {
-    let slot: EffectSlot = serde_json::from_value(serde_json::json!({
-        "id": uuid::Uuid::new_v4().to_string(),
-        "effect": id,
-        "enabled": true,
-        "params": params,
-        "preset": null,
-    }))
-    .map_err(|e| e.to_string())?;
-    let mut fx = build(&slot, rate).ok_or("This effect cannot run here")?;
-    let delay = fx.latency();
-    // Run a little past the end so the delayed sound comes out, then drop the delay at the start.
-    let mut work = Vec::with_capacity(audio.len() + delay * 2);
-    work.extend_from_slice(audio);
-    work.resize(audio.len() + delay * 2, 0.0);
-    for block in work.chunks_mut(4096 * 2) {
-        fx.process(block);
-    }
-    audio.copy_from_slice(&work[delay * 2..delay * 2 + audio.len()]);
+    let mut run = Run::new(id, params, rate)?;
+    let mut out = run.feed(audio, false);
+    out.extend(run.feed(&[], true));
+    out.resize(audio.len(), 0.0);
+    audio.copy_from_slice(&out);
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    // The effects are built only outside unit tests (see lib.rs); the checks are in tests/chain.rs.
 }
 
 /// How one setting is drawn in an effect's dialog and where its control sits in the dialog's steps.

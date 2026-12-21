@@ -60,8 +60,8 @@ pub enum Edit {
         after: std::sync::Arc<serde_json::Value>,
         /// The audio under the clips before and after, when the edit changed the audio itself
         /// (Invert, Reverse): it then starts the file over as one clip.
-        src_before: Option<std::sync::Arc<Vec<f32>>>,
-        src_after: Option<std::sync::Arc<Vec<f32>>>,
+        src_before: Option<crate::audio::Audio>,
+        src_after: Option<crate::audio::Audio>,
         label: &'static str,
     },
 }

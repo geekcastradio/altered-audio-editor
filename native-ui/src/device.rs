@@ -52,6 +52,7 @@ impl Output {
             at: 0,
             playing: false,
             scratch: vec![0.0; CHUNK * 2],
+            read: vec![0.0; CHUNK * 2],
             frame: frame.clone(),
             flag: playing.clone(),
         };
@@ -82,6 +83,8 @@ struct State {
     at: u64,
     playing: bool,
     scratch: Vec<f32>,
+    /// What a source reads into, sized once so the sound thread never allocates.
+    read: Vec<f32>,
     frame: Arc<AtomicU64>,
     flag: Arc<AtomicBool>,
 }
@@ -128,7 +131,7 @@ where
         let buf = &mut st.scratch[..frames * 2];
         buf.fill(0.0);
         if st.playing {
-            mix_into(&st.sources, st.at, buf);
+            mix_into(&st.sources, st.at, buf, &mut st.read, true);
             st.at += frames as u64;
         }
         for (f, frame) in chunk.chunks_mut(channels).enumerate() {

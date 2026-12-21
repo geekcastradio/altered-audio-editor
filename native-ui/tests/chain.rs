@@ -68,13 +68,7 @@ fn an_effects_menu_item_runs_the_effect_on_the_open_file_and_undo_takes_it_back(
     let mut v = View::demo(Scene::Waveform);
     let wave = v.wave.clone();
     v.open_audio(&wave, Arc::new(tone(rate, 3.0, 60.0, 0.5)), rate);
-    let heard = |v: &View| {
-        v.pcm
-            .iter()
-            .find(|(w, _)| Arc::ptr_eq(w, &v.wave))
-            .map(|(_, p)| p.clone())
-            .unwrap()
-    };
+    let heard = |v: &View| v.wave_doc.as_ref().unwrap().render_all();
     let before = rms(&heard(&v)[rate as usize * 2..]);
     v.choose("Effects > EQ and Filters > Hum Cut", 1600.0, 900.0);
     // The effect's settings come up first; Apply runs it with them.
@@ -149,15 +143,9 @@ fn an_effects_settings_are_set_in_its_dialog_and_used() {
     let wave = v.wave.clone();
     v.open_audio(&wave, Arc::new(tone(rate, 3.0, 440.0, 0.9)), rate);
     let peak = |v: &View| {
-        v.pcm
+        v.wave_doc.as_ref().unwrap().render_all()[rate as usize * 2..]
             .iter()
-            .find(|(w, _)| Arc::ptr_eq(w, &v.wave))
-            .map(|(_, p)| {
-                p[rate as usize * 2..]
-                    .iter()
-                    .fold(0f32, |m, x| m.max(x.abs()))
-            })
-            .unwrap()
+            .fold(0f32, |m, x| m.max(x.abs()))
     };
     v.choose("Effects > Dynamics > Limiter", 1600.0, 900.0);
     let key = v.dialog.clone().unwrap();
@@ -222,7 +210,7 @@ fn an_effect_on_a_selected_clip_swaps_it_for_processed_audio_and_undo_swaps_back
         h,
         at,
         wave,
-        Some((Arc::new(tone(rate, 3.0, 60.0, 0.5)), rate))
+        Some((Arc::new(tone(rate, 3.0, 60.0, 0.5)).into(), rate))
     ));
     let (track, index) = (1, v.tracks[1].clips.len() - 1);
     v.selected_clip = Some((track, index));
@@ -233,7 +221,7 @@ fn an_effect_on_a_selected_clip_swaps_it_for_processed_audio_and_undo_swaps_back
             .iter()
             .find(|s| s.start == (c.start * rate as f32) as u64)
             .unwrap();
-        rms(&src.pcm[rate as usize * 2..])
+        rms(&src.pcm.to_vec()[rate as usize * 2..])
     };
     let before = level(&v);
     v.choose("Effects > EQ and Filters > Hum Cut", w, h);

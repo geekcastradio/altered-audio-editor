@@ -118,6 +118,7 @@ fn decodes_a_wav_for_playback_at_the_device_rate() {
     write_wav(&path);
     // The file is 8 kHz; the device asks for 16 kHz: twice the frames, left half, right silent.
     let pcm = aae_native_ui::sound::decode(&path, 16_000).unwrap();
+    let pcm = pcm.to_vec();
     let frames = pcm.len() / 2;
     assert!((frames as i64 - 32_000).abs() < 200, "{frames}");
     assert!((pcm[10_000 * 2] - 0.5).abs() < 0.02);
@@ -134,17 +135,10 @@ fn decodes_a_wav_for_playback_at_the_device_rate() {
 fn a_session_mix_is_written_as_a_float_wav() {
     use aae_native_ui::shell::{ExportRequest, ExportWhat};
     use aae_native_ui::sound::Source;
-    use std::sync::Arc;
     let dir = std::env::temp_dir().join(format!("aae-native-mix-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("mix.wav");
-    let src = |start: u64, v: f32| Source {
-        pcm: Arc::new(vec![v; 2 * 3000]),
-        start,
-        offset: 0,
-        frames: 3000,
-        gain: 1.0,
-    };
+    let src = |start: u64, v: f32| Source::plain(vec![v; 2 * 3000].into(), start, 0, 3000, 1.0);
     // Two sources of 3 s at 1000 Hz, the second starting at 2 s: they add where they overlap.
     let req = ExportRequest {
         path: path.clone(),
@@ -164,7 +158,6 @@ fn a_session_mix_is_written_as_a_float_wav() {
 #[test]
 fn exports_are_written_in_the_chosen_format_and_read_back() {
     use aae_native_ui::shell::{ExportRequest, ExportWhat};
-    use std::sync::Arc;
     let dir = std::env::temp_dir().join(format!("aae-native-fmt-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let rate = 44_100u32;
@@ -178,13 +171,14 @@ fn exports_are_written_in_the_chosen_format_and_read_back() {
         let path = dir.join(format!("out.{ext}"));
         let req = ExportRequest {
             path: path.clone(),
-            what: ExportWhat::Audio(Arc::new(pcm.clone())),
+            what: ExportWhat::Audio(pcm.clone().into()),
             rate,
         };
         aae_native_ui::media::write_export(&req).unwrap_or_else(|e| panic!("{ext}: {e}"));
         // Read it back with the app's own decoder: two seconds, a tone of about the right level.
         let back =
             aae_native_ui::sound::decode(&path, rate).unwrap_or_else(|e| panic!("{ext}: {e}"));
+        let back = back.to_vec();
         let frames = back.len() / 2;
         assert!(
             (frames as i64 - 2 * i64::from(rate)).abs() < 3000,
@@ -197,7 +191,7 @@ fn exports_are_written_in_the_chosen_format_and_read_back() {
     // A type it does not write says so.
     let bad = ExportRequest {
         path: dir.join("x.xyz"),
-        what: ExportWhat::Audio(Arc::new(vec![0.0; 100])),
+        what: ExportWhat::Audio(vec![0.0f32; 100].into()),
         rate,
     };
     assert!(aae_native_ui::media::write_export(&bad).is_err());

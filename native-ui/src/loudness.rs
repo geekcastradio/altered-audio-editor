@@ -14,35 +14,100 @@ fn db(x: f64) -> Option<f64> {
         .filter(|v| v.is_finite())
 }
 
-fn lufs(frames: &[f32], channels: u32, rate: u32) -> Option<f64> {
-    let mut m = ebur128::EbuR128::new(channels, rate, ebur128::Mode::I).ok()?;
-    m.add_frames_f32(frames).ok()?;
-    m.loudness_global().ok().filter(|v| v.is_finite())
+/// Measures audio that arrives a piece at a time: peak, average (RMS) and loudness (LUFS) of each
+/// side and of both.
+pub struct Measurer {
+    peak: [f64; 2],
+    sum: [f64; 2],
+    frames: u64,
+    left: Option<ebur128::EbuR128>,
+    right: Option<ebur128::EbuR128>,
+    both: Option<ebur128::EbuR128>,
+}
+
+impl Measurer {
+    pub fn new(rate: u32) -> Self {
+        use ebur128::{EbuR128, Mode};
+        Self {
+            peak: [0.0; 2],
+            sum: [0.0; 2],
+            frames: 0,
+            left: EbuR128::new(1, rate, Mode::I).ok(),
+            right: EbuR128::new(1, rate, Mode::I).ok(),
+            both: EbuR128::new(2, rate, Mode::I).ok(),
+        }
+    }
+
+    /// Adds interleaved stereo audio.
+    pub fn add(&mut self, pcm: &[f32]) {
+        let pairs = pcm.as_chunks::<2>().0;
+        for f in pairs {
+            for c in 0..2 {
+                let v = f64::from(f[c]);
+                self.peak[c] = self.peak[c].max(v.abs());
+                self.sum[c] += v * v;
+            }
+        }
+        self.frames += pairs.len() as u64;
+        let side = |c: usize| -> Vec<f32> { pairs.iter().map(|f| f[c]).collect() };
+        if let Some(m) = self.left.as_mut() {
+            let _ = m.add_frames_f32(&side(0));
+        }
+        if let Some(m) = self.right.as_mut() {
+            let _ = m.add_frames_f32(&side(1));
+        }
+        if let Some(m) = self.both.as_mut() {
+            let _ = m.add_frames_f32(pcm);
+        }
+    }
+
+    pub fn finish(self) -> ChannelLevels {
+        let n = self.frames.max(1) as f64;
+        let rms = [(self.sum[0] / n).sqrt(), (self.sum[1] / n).sqrt()];
+        let both_rms = ((self.sum[0] + self.sum[1]) / (2.0 * n)).sqrt();
+        let lufs = |m: Option<ebur128::EbuR128>| {
+            m.and_then(|m| m.loudness_global().ok())
+                .filter(|v| v.is_finite())
+        };
+        ChannelLevels {
+            peak: [db(self.peak[0]), db(self.peak[1])],
+            rms: [db(rms[0]), db(rms[1])],
+            lufs: [lufs(self.left), lufs(self.right)],
+            peak_both: db(self.peak[0].max(self.peak[1])),
+            rms_both: db(both_rms),
+            lufs_both: lufs(self.both),
+        }
+    }
 }
 
 /// Levels of stereo, interleaved audio.
 pub fn measure(pcm: &[f32], rate: u32) -> ChannelLevels {
-    let mut peak = [0f64; 2];
-    let mut sum = [0f64; 2];
-    for f in pcm.as_chunks::<2>().0 {
-        for c in 0..2 {
-            let v = f64::from(f[c]);
-            peak[c] = peak[c].max(v.abs());
-            sum[c] += v * v;
-        }
+    let mut m = Measurer::new(rate);
+    m.add(pcm);
+    m.finish()
+}
+
+/// Levels of a stretch of the mix of `sources` (frames `a` to `b`), a second at a time.
+pub fn measure_sources(
+    sources: &[crate::sound::Source],
+    a: u64,
+    b: u64,
+    rate: u32,
+) -> ChannelLevels {
+    let mut m = Measurer::new(rate);
+    let step = u64::from(rate.max(1));
+    let mut buf = vec![0.0f32; step as usize * 2];
+    let mut read = Vec::new();
+    let mut at = a;
+    while at < b {
+        let n = step.min(b - at) as usize;
+        let piece = &mut buf[..n * 2];
+        piece.fill(0.0);
+        crate::sound::mix_into(sources, at, piece, &mut read, false);
+        m.add(piece);
+        at += n as u64;
     }
-    let n = (pcm.len() / 2).max(1) as f64;
-    let rms = [(sum[0] / n).sqrt(), (sum[1] / n).sqrt()];
-    let both_rms = ((sum[0] + sum[1]) / (2.0 * n)).sqrt();
-    let side = |c: usize| -> Vec<f32> { pcm.as_chunks::<2>().0.iter().map(|f| f[c]).collect() };
-    ChannelLevels {
-        peak: [db(peak[0]), db(peak[1])],
-        rms: [db(rms[0]), db(rms[1])],
-        lufs: [lufs(&side(0), 1, rate), lufs(&side(1), 1, rate)],
-        peak_both: db(peak[0].max(peak[1])),
-        rms_both: db(both_rms),
-        lufs_both: lufs(pcm, 2, rate),
-    }
+    m.finish()
 }
 
 /// Measures the mix of `sources` from the start to the end of the last one, a second at a time:
@@ -61,12 +126,13 @@ pub fn check_mix(
     let mut mono = EbuR128::new(1, rate, Mode::I).ok()?;
     let chunk = u64::from(rate.max(1));
     let mut buf = vec![0.0f32; chunk as usize * 2];
+    let mut read = Vec::new();
     let mut at = 0;
     while at < end {
         let frames = chunk.min(end - at) as usize;
         let buf = &mut buf[..frames * 2];
         buf.fill(0.0);
-        crate::sound::mix_into(sources, at, buf);
+        crate::sound::mix_into(sources, at, buf, &mut read, false);
         stereo.add_frames_f32(buf).ok()?;
         let folded: Vec<f32> = buf
             .as_chunks::<2>()
@@ -102,13 +168,8 @@ mod tests {
                 [v, v]
             })
             .collect();
-        let s = crate::sound::Source {
-            frames: (sine.len() / 2) as u64,
-            pcm: std::sync::Arc::new(sine),
-            start: 0,
-            offset: 0,
-            gain: 1.0,
-        };
+        let s =
+            crate::sound::Source::plain(sine.clone().into(), 0, 0, (sine.len() / 2) as u64, 1.0);
         let r = check_mix(&[s], rate).unwrap();
         // A full-scale-halved 1 kHz sine in both channels: about -6 dBTP peak, -6 LUFS-ish loudness.
         assert!((r.true_peak + 6.0).abs() < 0.3, "{}", r.true_peak);

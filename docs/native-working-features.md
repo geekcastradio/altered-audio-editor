@@ -35,4 +35,6 @@ How the estimate is made: the podcast editing workflow in CLAUDE.md, step by ste
 
 Counted: 12.5 of 29 rows, but the rows are not equal weight. The Voice Chain rows are most of a podcast editor's work, so a weighted guess is lower: about 30 of 100 for a podcast editor's whole job (about 5 at the start of playback work, 15 after the editing was wired, 30 once the app's effects were included). The rows that move the number most now: the Voice Chain panel with settings and per-track chains, sessions the app can reopen, MP3 export and Publish Package, markers and chapters, transcription.
 
-Known limits that apply everywhere: the sound and recording code was type checked for Windows but never run on a real sound device (check by ear before trusting it); the app's own audio engine (`src-tauri/src/engine`) is not used, only its decoder and its effects; whole files are held in memory when opened.
+Long files stream (a 25 minute file takes tens of MB, not about a gigabyte), so the earlier memory caveat is gone.
+
+Known limits that apply everywhere: the sound and recording code was type checked for Windows but never run on a real sound device (check by ear before trusting it); the app's own audio engine (`src-tauri/src/engine`) is not used, only its decoder and its effects.
