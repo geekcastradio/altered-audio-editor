@@ -389,21 +389,38 @@
     }, 400);
   }
 
-  // The playback log gets what only this page can measure: how long a picture takes to arrive and paint.
-  let pageLog: string[] = [];
+  // The playback log gets what only this page can measure: how long a picture takes to arrive and
+  // paint, and the gaps between pictures. One summary line a second keeps the log small enough to
+  // post (a line per picture made logs too long to attach).
   let lastDone = 0;
-  function logPicture(at: number, get: number, paint: number, p: { width: number; height: number }, route: string) {
+  let win = { start: 0, n: 0, get: 0, getMax: 0, paintMax: 0, gap: 0, gapMax: 0, mid: 0, late: 0, at: 0, route: "" };
+  function flushPictureLog(now: number) {
+    if (win.n === 0) return;
+    const line =
+      `${win.n} pictures  get avg=${(win.get / win.n).toFixed(1)}ms max=${win.getMax.toFixed(1)}ms  ` +
+      `paint max=${win.paintMax.toFixed(1)}ms  gap avg=${(win.gap / win.n).toFixed(1)}ms max=${win.gapMax.toFixed(0)}ms  ` +
+      `gaps 45-100ms=${win.mid}  over 100ms=${win.late}  at=${win.at.toFixed(2)}  route=${win.route}  lead=${leadMs.toFixed(0)}ms`;
+    win = { start: now, n: 0, get: 0, getMax: 0, paintMax: 0, gap: 0, gapMax: 0, mid: 0, late: 0, at: 0, route: "" };
+    void videoLogPage([line]).catch(() => {});
+  }
+  function logPicture(at: number, get: number, paint: number, _p: { width: number; height: number }, route: string) {
     if (!settings.current.videoLog) return;
     const now = performance.now();
-    pageLog.push(
-      `at=${at.toFixed(3)}  get=${get.toFixed(1)}ms  paint=${paint.toFixed(1)}ms  gap=${lastDone ? (now - lastDone).toFixed(1) : "0"}ms  size=${p.width}x${p.height}  route=${route}  lead=${leadMs.toFixed(0)}ms`,
-    );
+    // A long pause (a jump, a stop) is not a gap between pictures.
+    const gap = lastDone && now - lastDone < 2000 ? now - lastDone : 0;
     lastDone = now;
-    if (pageLog.length >= 25) {
-      const out = pageLog;
-      pageLog = [];
-      void videoLogPage(out).catch(() => {});
-    }
+    if (win.n === 0) win.start = now;
+    win.n++;
+    win.get += get;
+    win.getMax = Math.max(win.getMax, get);
+    win.paintMax = Math.max(win.paintMax, paint);
+    win.gap += gap;
+    win.gapMax = Math.max(win.gapMax, gap);
+    if (gap > 100) win.late++;
+    else if (gap > 45) win.mid++;
+    win.at = at;
+    win.route = route;
+    if (now - win.start >= 1000) flushPictureLog(now);
   }
 
   // Pictures in flight. One at a time capped playback near 16 pictures a second, because each
