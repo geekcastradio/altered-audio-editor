@@ -72,10 +72,6 @@ enum Done {
         rate: u32,
         drop: Place,
     },
-    Bake {
-        key: shell::BakeKey,
-        audio: Option<aae_native_ui::audio::Audio>,
-    },
     Session {
         path: std::path::PathBuf,
         text: Option<String>,
@@ -147,24 +143,6 @@ impl App {
         self.jobs.push(rx);
     }
 
-    /// Starts running the clips the view queued through their track's Voice Chain, one worker
-    /// thread each.
-    fn start_bakes(&mut self, ctx: &egui::Context) {
-        for job in std::mem::take(&mut self.view.bake_jobs) {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let ctx = ctx.clone();
-            std::thread::spawn(move || {
-                let audio = aae_native_ui::chain::run_bake(&job);
-                let _ = tx.send(Done::Bake {
-                    key: job.key,
-                    audio,
-                });
-                ctx.request_repaint();
-            });
-            self.jobs.push(rx);
-        }
-    }
-
     /// Opens what a file is: a session, or an audio file.
     fn open_by_kind(&mut self, path: &std::path::Path, drop: Place, ctx: &egui::Context) {
         let job = if path
@@ -193,7 +171,6 @@ impl App {
         let view = &mut self.view;
         for done in finished {
             match done {
-                Done::Bake { key, audio } => view.baked_clip(key, audio),
                 Done::Audio {
                     path,
                     file,
@@ -260,8 +237,6 @@ impl App {
                             }
                         }
                         view.chosen = Some(format!("Opened {}", path.display()));
-                        // Tracks with a Voice Chain have their clips run through it.
-                        view.plan_bakes();
                     }
                 },
             }
@@ -381,7 +356,7 @@ impl eframe::App for App {
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             if self.view.dialog.is_some() || self.view.open.is_some() || self.view.context.is_some()
             {
-                self.view.dialog = None;
+                self.view.close_dialog();
                 self.view.open = None;
                 self.view.context = None;
             } else {
@@ -436,7 +411,6 @@ impl eframe::App for App {
             }
         }
         self.finish_jobs(&ctx);
-        self.start_bakes(&ctx);
         if !self.jobs.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }

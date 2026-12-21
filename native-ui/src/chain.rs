@@ -626,19 +626,3 @@ pub fn chain_running(
         out
     }
 }
-
-/// Runs one clip's audio through its track's Voice Chain (on a worker thread): the part of the file
-/// the clip plays, as a new audio file the clip then plays from its start.
-pub fn run_bake(job: &crate::shell::BakeJob) -> Option<crate::audio::Audio> {
-    let mut f = chain_running(&job.slots, job.rate);
-    let total = job.last.saturating_sub(job.first);
-    crate::waveedit::bake_stream(
-        total,
-        job.rate,
-        &mut |at, out| job.audio.read(job.first + at, out),
-        0,
-        total,
-        false,
-        &mut f,
-    )
-}

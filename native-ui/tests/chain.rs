@@ -275,20 +275,12 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
             l.voice.min.y + 122.0 + 1.0 + 24.0 * n as f32 + 12.0,
         )
     };
+    // How loud the mix is between 2 s and 3 s (only this clip has audio that plays).
     let level = |v: &View| {
-        let c = v.tracks[track].clips.last().unwrap();
-        let s = v.sources(rate);
-        let src = s
-            .iter()
-            .find(|s| {
-                s.start == (c.start * rate as f32) as u64
-                    && s.frames == (c.length * rate as f32) as u64
-            })
-            .unwrap();
         let mut out = vec![0.0f32; rate as usize * 2];
         aae_native_ui::sound::mix_into(
-            std::slice::from_ref(src),
-            src.start + rate as u64,
+            &v.sources(rate),
+            2 * u64::from(rate),
             &mut out,
             &mut Vec::new(),
             false,
@@ -315,13 +307,7 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
     press(&mut v, "Apply");
     assert_eq!(v.tracks[track].chain.len(), 1);
     assert_eq!(v.tracks[track].chain[0].effect, "altaudio.hum_cut");
-    // The clip is queued for processing; until that is done it plays as it was.
-    assert_eq!(v.bake_jobs.len(), 1);
-    assert!((level(&v) / before - 1.0).abs() < 1e-3);
-    for job in std::mem::take(&mut v.bake_jobs) {
-        let audio = aae_native_ui::chain::run_bake(&job);
-        v.baked_clip(job.key, audio);
-    }
+    // The track now plays through its chain, as it goes.
     assert!(
         level(&v) < before * 0.2,
         "the processed clip is quiet: {} -> {}",
@@ -334,7 +320,7 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
     assert!(!v.tracks[track].chain[0].enabled);
     assert!((level(&v) / before - 1.0).abs() < 1e-3);
     v.click(w, h, number);
-    assert!(level(&v) < before * 0.2, "back on, already processed");
+    assert!(level(&v) < before * 0.2, "back on");
     // Undo takes the chain edits back one at a time.
     v.undo();
     v.undo();
@@ -349,4 +335,58 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
     assert_eq!(v.chain_slot, Some(0));
     v.delete_selected();
     assert!(v.tracks[track].chain.is_empty());
+}
+
+#[test]
+fn a_live_track_plays_through_its_chain_and_follows_a_change_while_it_plays() {
+    use aae_native_ui::audio::LiveSource;
+    use aae_native_ui::live::LiveTrack;
+    use aae_native_ui::multitrack::Slot;
+    use aae_native_ui::sound::Source;
+    let rate = 48_000u32;
+    let hum = tone(rate, 12.0, 60.0, 0.5);
+    let frames = (hum.len() / 2) as u64;
+    let source = Source::plain(hum.into(), 0, 0, frames, 1.0);
+    let on = vec![Slot {
+        effect: "altaudio.hum_cut".into(),
+        enabled: true,
+        params: Default::default(),
+    }];
+    let track = LiveTrack::new(vec![source], on, rate);
+    // Play from the start, as the sound thread would: a block at a time, a bit faster than real time.
+    let mut played = Vec::new();
+    let mut at = 0u64;
+    let mut block = vec![0.0f32; 2048 * 2];
+    let mut changed = false;
+    while at < 10 * u64::from(rate) {
+        if !track.read_rt(at, &mut block) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            continue;
+        }
+        played.push((at, rms(&block)));
+        at += 2048;
+        if !changed && at > 4 * u64::from(rate) {
+            // The chain is turned off while it plays.
+            track.set_chain(&[]);
+            changed = true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let mean = |from: f32, to: f32| {
+        let v: Vec<f32> = played
+            .iter()
+            .filter(|(a, _)| (*a as f32) >= from * rate as f32 && (*a as f32) < to * rate as f32)
+            .map(|(_, l)| *l)
+            .collect();
+        v.iter().sum::<f32>() / v.len().max(1) as f32
+    };
+    let early = mean(2.0, 3.0);
+    let late = mean(8.0, 9.5);
+    assert!(early < 0.1, "the chain takes the hum out at first: {early}");
+    assert!(
+        late > 0.3,
+        "after the chain is turned off the hum plays again: {late}"
+    );
+    // Only the first reads, before the render thread has made anything, may miss.
+    assert!(track.dropouts() <= 5, "blocks missed: {}", track.dropouts());
 }

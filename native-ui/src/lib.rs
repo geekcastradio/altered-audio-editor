@@ -17,6 +17,8 @@ pub mod edits;
 mod icon_data;
 pub mod icons;
 pub mod keys;
+#[cfg(all(feature = "media", not(test)))]
+pub mod live;
 pub mod loudness;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;

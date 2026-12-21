@@ -31,10 +31,24 @@ pub enum MediaSrc {
     Audio(Audio, String),
 }
 
+/// Audio that is made as it is played (a track run through its Voice Chain): it reads like a file
+/// but is produced by a helper thread a few seconds ahead of the playhead.
+pub trait LiveSource: Send + Sync + std::fmt::Debug {
+    fn frames(&self) -> u64;
+    /// For work off the sound thread: in order, one stretch after another.
+    fn read(&self, frame: u64, out: &mut [f32]);
+    /// For the sound thread: no waiting; silence when not ready.
+    fn read_rt(&self, frame: u64, out: &mut [f32]) -> bool;
+    fn dropouts(&self) -> u64;
+    /// Gives it the chain to run (settings can change while it plays).
+    fn set_chain(&self, _slots: &[crate::multitrack::Slot]) {}
+}
+
 #[derive(Clone, Debug)]
 pub enum Audio {
     Mem(Arc<Vec<f32>>),
     File(Arc<FileAudio>),
+    Live(Arc<dyn LiveSource>),
 }
 
 impl From<Arc<Vec<f32>>> for Audio {
@@ -55,6 +69,7 @@ impl Audio {
         match self {
             Audio::Mem(v) => (v.len() / 2) as u64,
             Audio::File(f) => f.frames,
+            Audio::Live(l) => l.frames(),
         }
     }
 
@@ -63,6 +78,7 @@ impl Audio {
         match (self, other) {
             (Audio::Mem(a), Audio::Mem(b)) => Arc::ptr_eq(a, b),
             (Audio::File(a), Audio::File(b)) => Arc::ptr_eq(a, b),
+            (Audio::Live(a), Audio::Live(b)) => std::ptr::addr_eq(Arc::as_ptr(a), Arc::as_ptr(b)),
             _ => false,
         }
     }
@@ -78,6 +94,7 @@ impl Audio {
                 out[n..].fill(0.0);
             }
             Audio::File(f) => f.read_sync(frame, out),
+            Audio::Live(l) => l.read(frame, out),
         }
     }
 
@@ -90,6 +107,7 @@ impl Audio {
                 true
             }
             Audio::File(f) => f.read_window(frame, out),
+            Audio::Live(l) => l.read_rt(frame, out),
         }
     }
 
@@ -105,6 +123,7 @@ impl Audio {
         match self {
             Audio::Mem(_) => 0,
             Audio::File(f) => f.dropouts.load(Ordering::Relaxed),
+            Audio::Live(l) => l.dropouts(),
         }
     }
 }
