@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it, vi } from "vitest";
-import { prepareCanvas, presentCanvas } from "./canvas-size";
+import { deviceColumn, prepareCanvas, presentCanvas } from "./canvas-size";
 
 function fakeCanvas() {
   const sets = { width: 0, height: 0 };
@@ -86,5 +86,34 @@ describe("prepareCanvas", () => {
     // A collapsed pane: the off-screen canvas was never given a size, and drawing it would throw.
     presentCanvas(front.c, back.c, 0, 0);
     expect(front.g.drawImage).not.toHaveBeenCalled();
+  });
+});
+
+describe("deviceColumn", () => {
+  it("is the column itself at a whole-number scale", () => {
+    expect(deviceColumn(7, 1)).toEqual([7, 1]);
+    expect(deviceColumn(7, 2)).toEqual([7, 1]);
+  });
+
+  it("lies on whole device pixels and the columns share their edges at 125%", () => {
+    const dpr = 1.25;
+    let edge = 0;
+    for (let px = 0; px < 40; px++) {
+      const [x, w] = deviceColumn(px, dpr);
+      // Left and right edges, in device pixels, are whole numbers.
+      expect(Math.abs(x * dpr - Math.round(x * dpr))).toBeLessThan(1e-9);
+      expect(Math.abs((x + w) * dpr - Math.round((x + w) * dpr))).toBeLessThan(1e-9);
+      // Each column starts where the one before ended: no gap and no overlap.
+      expect(Math.round(x * dpr)).toBe(edge);
+      edge = Math.round((x + w) * dpr);
+    }
+    // 40 CSS pixels are 50 device pixels.
+    expect(edge).toBe(50);
+  });
+
+  it("is never narrower than one device pixel", () => {
+    for (const dpr of [1.1, 1.25, 1.5, 1.75]) {
+      for (let px = 0; px < 60; px++) expect(deviceColumn(px, dpr)[1] * dpr).toBeGreaterThanOrEqual(1 - 1e-9);
+    }
   });
 });

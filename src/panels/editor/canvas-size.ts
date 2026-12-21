@@ -52,3 +52,18 @@ export function presentCanvas(visible: HTMLCanvasElement, back: HTMLCanvasElemen
   g.drawImage(back, 0, 0);
   g.globalCompositeOperation = "source-over";
 }
+
+/**
+ * Where to draw the one-pixel column `px` so it lies on whole device pixels. On a screen scaled to a
+ * fraction (110%, 125%, 150%) a column one CSS pixel wide is 1.25 device pixels wide and starts between
+ * two of them; the canvas blends the two edges, and next to each other the blended edges do not add up
+ * to a solid fill. A waveform drawn from such columns then shows thin gaps between them, like a comb.
+ * Columns on whole device pixels share their edges exactly, so they join. Returns the left edge and
+ * the width in CSS pixels. At a whole-number scale it is `[px, 1]`.
+ */
+export function deviceColumn(px: number, dpr: number): [number, number] {
+  if (!(dpr > 0) || Number.isInteger(dpr)) return [px, 1];
+  const a = Math.round(px * dpr);
+  const b = Math.round((px + 1) * dpr);
+  return [a / dpr, Math.max(1, b - a) / dpr];
+}

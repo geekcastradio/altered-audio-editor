@@ -10,10 +10,13 @@
   // `window.__AAE_LONG__` pretends the file is a 22 minute, 44.1 kHz recording with the real core's
   // peak levels, to look at the zoomed out waveform.
   const LONG = !!window.__AAE_LONG__;
-  const RATE = LONG ? 44100 : 48000;
-  const SECONDS = LONG ? 1320 : 12;
-  const LENGTH = RATE * SECONDS;
-  const BLOCKS = LONG ? [256, 4096, 65536] : [256, 1024, 4096, 16384];
+  // `window.__AAE_PEAKS__` carries the real peak levels of a real file ({ rate, length, levels: [{ block, b64 }] }),
+  // made by the core's own peak builder, so the waveform can be drawn from real data.
+  const REAL = window.__AAE_PEAKS__ || null;
+  const RATE = REAL ? REAL.rate : LONG ? 44100 : 48000;
+  const SECONDS = REAL ? REAL.length / REAL.rate : LONG ? 1320 : 12;
+  const LENGTH = REAL ? REAL.length : RATE * SECONDS;
+  const BLOCKS = REAL ? REAL.levels.map((l) => l.block) : LONG ? [256, 4096, 65536] : [256, 1024, 4096, 16384];
   const PATH = "C:\\Reference\\synthetic.wav";
 
   // A speech-like envelope: bursts of voice with quiet gaps, slightly different per channel.
@@ -27,6 +30,12 @@
   };
 
   const levelBytes = (block) => {
+    if (REAL) {
+      const bin = atob(REAL.levels.find((l) => l.block === block).b64);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return u.buffer;
+    }
     const count = Math.ceil(LENGTH / block);
     const out = new Int16Array(count * 2 * 2);
     for (let b = 0; b < count; b++) {
@@ -64,7 +73,7 @@
     buses: [],
     markers: [],
     playlist: [],
-    view: { samples_per_pixel: 512, scroll: 0, scroll_y: 0, playhead: 0, selection: null },
+    view: { samples_per_pixel: (window.__AAE_VIEW__ || {}).spp || 512, scroll: (window.__AAE_VIEW__ || {}).scroll || 0, scroll_y: 0, playhead: 0, selection: null },
     libraries: [],
     master: { volume_db: 0, channels: "stereo", height: 60 },
   };

@@ -16,7 +16,7 @@
   import { markerMenuItems } from "../markers/marker-menu";
   import { Scrubber } from "./scrubber";
   import { anchorFor, edgeAt } from "./selection-edge";
-  import { prepareCanvas, presentCanvas } from "./canvas-size";
+  import { deviceColumn, prepareCanvas, presentCanvas } from "./canvas-size";
   import { recordDraw } from "../../app/perf-log";
   import { themeVar } from "./css-cache";
   import { contentOffset, contentPlan, followEffect, maxScroll as scrollLimit, smoothScroll } from "./follow";
@@ -571,6 +571,8 @@
   function drawContent(g: CanvasRenderingContext2D, W: number, h: number, bview: Viewport, previewAt: (pos: number) => number, look?: { bg: string; wave: string }) {
     if (!doc) return;
     exactFallback = false;
+    // Columns are drawn on whole device pixels (see deviceColumn), so they join on a screen scaled to a fraction.
+    const dprNow = window.devicePixelRatio || 1;
     g.fillStyle = look?.bg ?? editorBg();
     g.fillRect(0, 0, W, h);
     const laneH = h / channels;
@@ -660,6 +662,7 @@
         const s0 = clip.source_in + into;
         const s1 = Math.min(clip.source_out, s0 + framesPerPx);
         const k = pieceGain(clip, rel, len) * ampZoom * previewAt(clip.start + rel);
+        const [cx, cw] = deviceColumn(px, dprNow);
         for (let ch = 0; ch < channels; ch++) {
           const top = ch * laneH;
           const mid = top + laneH / 2;
@@ -667,7 +670,7 @@
           const [lo, hi] = smoothPeakRange(level, pch, Math.min(ch, pch - 1), s0, Math.max(s0 + 1, s1));
           const y0 = mid - Math.min(1, hi * k) * half;
           const y1 = mid - Math.max(-1, lo * k) * half;
-          g.fillRect(px, y0, 1, Math.max(1, y1 - y0));
+          g.fillRect(cx, y0, cw, Math.max(1, y1 - y0));
         }
       }
       // The average level (RMS), a darker bar inside the peaks.
@@ -682,12 +685,13 @@
           const s0 = clip.source_in + into;
           const s1 = Math.min(clip.source_out, s0 + framesPerPx);
           const k = pieceGain(clip, rel, len) * ampZoom * previewAt(clip.start + rel);
+          const [rx, rw] = deviceColumn(px, dprNow);
           for (let ch = 0; ch < channels; ch++) {
             const top = ch * laneH;
             const mid = top + laneH / 2;
             const half = laneH / 2 - 2;
             const v = Math.min(1, rmsOver(rms, Math.min(ch, rms.channels - 1), s0, Math.max(s0 + 1, s1)) * k) * half;
-            if (v > 0.4) g.fillRect(px, mid - v, 1, v * 2);
+            if (v > 0.4) g.fillRect(rx, mid - v, rw, v * 2);
           }
         }
         g.fillStyle = waveColor;
@@ -703,6 +707,7 @@
       for (let px = 0; px < W; px++) {
         const j = Math.round((bview.scroll + px * bview.spp - pv.from) / pv.spp);
         if (j < 0 || j >= pv.columns) continue;
+        const [pvX, pvW] = deviceColumn(px, dprNow);
         for (let ch = 0; ch < channels; ch++) {
           const top = ch * laneH;
           const mid = top + laneH / 2;
@@ -712,7 +717,7 @@
           const hi = pv.data[(j * pv.channels + c) * 2 + 1] ?? 0;
           const y0 = mid - Math.min(1, hi * ampZoom) * half;
           const y1 = mid - Math.max(-1, lo * ampZoom) * half;
-          if (y1 - y0 > 0.2) g.fillRect(px, y0, 1, Math.max(1, y1 - y0));
+          if (y1 - y0 > 0.2) g.fillRect(pvX, y0, pvW, Math.max(1, y1 - y0));
         }
       }
       g.globalAlpha = 1;
