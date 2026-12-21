@@ -58,6 +58,9 @@ impl Output {
         let stream = match format {
             SampleFormat::F32 => build::<f32>(&device, config, state),
             SampleFormat::I16 => build::<i16>(&device, config, state),
+            SampleFormat::I32 => build::<i32>(&device, config, state),
+            SampleFormat::U16 => build::<u16>(&device, config, state),
+            SampleFormat::F64 => build::<f64>(&device, config, state),
             other => Err(format!("sound format {other:?} is not supported yet")),
         }?;
         stream.play().map_err(|e| e.to_string())?;
@@ -244,6 +247,9 @@ impl Recorder for Input {
         let stream = match supported.sample_format() {
             SampleFormat::F32 => build_in::<f32>(&device, config, producer),
             SampleFormat::I16 => build_in::<i16>(&device, config, producer),
+            SampleFormat::I32 => build_in::<i32>(&device, config, producer),
+            SampleFormat::U16 => build_in::<u16>(&device, config, producer),
+            SampleFormat::F64 => build_in::<f64>(&device, config, producer),
             other => Err(format!("sound format {other:?} is not supported yet")),
         }?;
         stream.play().map_err(|e| e.to_string())?;
