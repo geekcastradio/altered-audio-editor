@@ -1166,6 +1166,8 @@ impl View {
             self.dialog_texts.clear();
             self.text_focus = None;
         }
+        // A handler that says something in the status line keeps it; otherwise the choice is shown.
+        let said = self.chosen.clone();
         // The Undo and Redo rows carry the edit's name once there is one.
         let path = if path.starts_with("Edit > Undo") {
             "Edit > Undo"
@@ -1257,7 +1259,9 @@ impl View {
             "Edit > Tool > Time Selection" => self.pick_tool(5),
             _ => {}
         }
-        self.chosen = Some(path.to_string());
+        if self.chosen == said {
+            self.chosen = Some(path.to_string());
+        }
     }
 
     fn pick_tool(&mut self, i: usize) {
