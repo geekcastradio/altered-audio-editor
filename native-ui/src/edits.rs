@@ -45,6 +45,8 @@ pub enum Edit {
     /// A track's Voice Chain changed: the slots before and after.
     Chain {
         track: usize,
+        /// A clip's chain (its place on the track) instead of the track's.
+        clip: Option<usize>,
         before: Vec<crate::multitrack::Slot>,
         after: Vec<crate::multitrack::Slot>,
         levels_before: crate::multitrack::Levels,
@@ -161,13 +163,22 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, e: &Edit) {
         }
         Edit::Chain {
             track,
+            clip,
             after,
             levels_after,
             ..
         } => {
             if let Some(t) = tracks.get_mut(*track) {
-                t.chain = after.clone();
-                t.levels = *levels_after;
+                match clip.and_then(|c| t.clips.get_mut(c)) {
+                    Some(c) => {
+                        c.chain = after.clone();
+                        c.levels = *levels_after;
+                    }
+                    None => {
+                        t.chain = after.clone();
+                        t.levels = *levels_after;
+                    }
+                }
             }
         }
         Edit::AddTrack { index, track } => {
@@ -237,13 +248,22 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, e: &Edit) {
         }
         Edit::Chain {
             track,
+            clip,
             before,
             levels_before,
             ..
         } => {
             if let Some(t) = tracks.get_mut(*track) {
-                t.chain = before.clone();
-                t.levels = *levels_before;
+                match clip.and_then(|c| t.clips.get_mut(c)) {
+                    Some(c) => {
+                        c.chain = before.clone();
+                        c.levels = *levels_before;
+                    }
+                    None => {
+                        t.chain = before.clone();
+                        t.levels = *levels_before;
+                    }
+                }
             }
         }
         Edit::AddTrack { index, .. } => {

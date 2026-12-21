@@ -38,3 +38,6 @@ Counted: 12.5 of 29 rows, but the rows are not equal weight. The Voice Chain row
 Long files stream (a 25 minute file takes tens of MB, not about a gigabyte), so the earlier memory caveat is gone.
 
 Known limits that apply everywhere: the sound and recording code was type checked for Windows but never run on a real sound device (check by ear before trusting it); the app's own audio engine (`src-tauri/src/engine`) is not used, only its decoder and its effects.
+
+
+Update 2026-12-21: Clip Effects tab built (per-clip chain and levels, live, saved, undoable). Estimate now about 55%. Not yet listened to by a person.

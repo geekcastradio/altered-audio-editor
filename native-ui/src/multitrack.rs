@@ -25,6 +25,9 @@ pub struct DemoClip {
     /// Where the clip came from in the session file that was opened: its track and its place in
     /// that track's clips. None for a clip made in the window. A clip cut in two keeps it on both.
     pub origin: Option<(usize, usize)>,
+    /// The clip's own Voice Chain (Clip Effects), run before its track's.
+    pub chain: Vec<Slot>,
+    pub levels: Levels,
 }
 
 /// The levels around a Voice Chain: gain into it, gain out of it (both in dB) and how much of what
@@ -130,6 +133,8 @@ pub fn demo() -> Vec<DemoTrack> {
                     offset: 0.0,
                     media: None,
                     origin: None,
+                    chain: Vec::new(),
+                    levels: Levels::default(),
                 },
                 DemoClip {
                     start: 8.0,
@@ -138,6 +143,8 @@ pub fn demo() -> Vec<DemoTrack> {
                     offset: 2.0,
                     media: None,
                     origin: None,
+                    chain: Vec::new(),
+                    levels: Levels::default(),
                 },
             ],
         },
@@ -161,6 +168,8 @@ pub fn demo() -> Vec<DemoTrack> {
                 offset: 1.0,
                 media: None,
                 origin: None,
+                chain: Vec::new(),
+                levels: Levels::default(),
             }],
         },
         DemoTrack {
@@ -183,6 +192,8 @@ pub fn demo() -> Vec<DemoTrack> {
                 offset: 0.0,
                 media: None,
                 origin: None,
+                chain: Vec::new(),
+                levels: Levels::default(),
             }],
         },
     ]

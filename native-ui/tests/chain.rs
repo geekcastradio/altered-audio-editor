@@ -511,3 +511,52 @@ fn the_mix_and_gain_around_a_chain_change_what_a_live_track_plays() {
         "gain in: {boosted} against {dry}"
     );
 }
+
+#[test]
+fn the_clip_effects_tab_gives_one_clip_its_own_chain_apart_from_the_track() {
+    use aae_native_ui::shell::{layout, Scene, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    v.selected_track = Some(0);
+    let (x0, top) = (l.voice.min.x, l.voice.min.y);
+    let clip_tab = egui::pos2(x0 + 80.0, top + 43.0);
+    let track_tab = egui::pos2(x0 + 180.0, top + 43.0);
+    let track_before = v.tracks[0].chain.len();
+    // With no clip picked the Clip Effects tab shows nothing to edit and presses change nothing.
+    v.selected_clip = None;
+    v.click(w, h, clip_tab);
+    assert!(v.clip_scope);
+    v.click(w, h, egui::pos2(x0 + 100.0, top + 75.0));
+    assert!(v.dialog.is_none());
+    // A picked clip takes a preset as its own chain; the track keeps what it had.
+    v.selected_clip = Some((0, 0));
+    v.click(w, h, egui::pos2(x0 + 100.0, top + 75.0));
+    assert_eq!(v.dialog.as_deref(), Some(aae_native_ui::presets::PICKER));
+    let d = aae_native_ui::dialogs::dialog_for(v.scene, v.dialog.as_deref().unwrap()).unwrap();
+    let pick = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            aae_native_ui::dialogs::Op::Button {
+                x, y, w, h, label, ..
+            } if label == "Podcast Voice" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, pick);
+    let preset = aae_native_ui::presets::named("Podcast Voice").unwrap();
+    assert_eq!(v.tracks[0].clips[0].chain.len(), preset.slots.len());
+    assert_eq!(v.tracks[0].chain.len(), track_before);
+    // Levels go to the clip too, and undo takes the chain back.
+    let input = egui::pos2(x0 + 110.0, top + 302.0);
+    v.wheel(w, h, input, 1.0);
+    assert!((v.tracks[0].clips[0].levels.input_db - 0.5).abs() < 1e-6);
+    assert_eq!(v.tracks[0].levels.input_db, 0.0);
+    v.undo();
+    v.undo();
+    assert!(v.tracks[0].clips[0].chain.is_empty());
+    // The Track Effects tab goes back to the track's own chain.
+    v.click(w, h, track_tab);
+    assert!(!v.clip_scope);
+}

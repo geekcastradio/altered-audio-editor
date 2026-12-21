@@ -4079,3 +4079,7 @@ Project lead: "Finish Voice Chain". In the Track Effects tab of the native Voice
 - Tests: a preset becomes the chain and levels and shows its name; the wheel, press and Mix drag change the levels with the right undo steps; a slot dragged to another row moves and undoes; a live track with Mix 0, 50 and 100 % and with gain in and out plays the right levels; a saved session returns the levels through the app's own loader.
 
 **Not done:** the Clip Effects tab (a chain on a single clip, run before the track's; the tab is still a picture), saving and deleting presets of your own, typing a level, the master and bus chains. The design for a clip's chain is the same live audio per clip placed under the track's chain, which is a day of work, not a part of this one.
+
+## 2026-12-21: native Clip Effects tab
+
+The Clip Effects tab of the native Voice Chain panel now works. A clip carries its own chain and levels (read from and saved to the clip's `effects` in the `.altaudio`). The tab pair switches `clip_scope`; with no clip picked the panel says "Select a clip to give it effects." and presses do nothing. Edits go through the same `Edit::Chain`, now with an optional clip, so undo covers them. In playback a clip with an enabled chain gets its own live source (key track*100000+clip+1) that runs before the track's chain and fader. Web stays the default; native stays behind its flag.

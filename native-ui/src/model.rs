@@ -105,6 +105,8 @@ struct FileClip {
     source_out: f64,
     #[serde(default)]
     media_id: String,
+    #[serde(default)]
+    effects: Option<FileChain>,
 }
 
 /// A session ready to draw.
@@ -216,6 +218,29 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                         offset: secs(c.source_in),
                         media: f.media.iter().position(|m| m.id == c.media_id),
                         origin: Some((i, j)),
+                        chain: c
+                            .effects
+                            .as_ref()
+                            .map(|e| {
+                                e.slots
+                                    .iter()
+                                    .map(|s| crate::multitrack::Slot {
+                                        effect: s.effect.clone(),
+                                        enabled: s.enabled,
+                                        params: s.params.clone(),
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                        levels: c
+                            .effects
+                            .as_ref()
+                            .map(|e| crate::multitrack::Levels {
+                                input_db: e.input_gain_db as f32,
+                                output_db: e.output_gain_db as f32,
+                                mix: e.mix as f32,
+                            })
+                            .unwrap_or_default(),
                     }
                 })
                 .collect();

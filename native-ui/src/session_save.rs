@@ -70,6 +70,45 @@ fn write_wav(audio: &Audio, rate: u32, path: &Path) -> Result<(), String> {
     crate::media::write_export(&req)
 }
 
+/// Puts a Voice Chain into the app's own chain type: a slot that was in the file keeps everything
+/// else it had (sidechain, plug-in state, position) and takes the settings shown; a new one is made.
+fn write_chain(
+    effects: &mut crate::session::model::EffectChain,
+    chain: &[crate::multitrack::Slot],
+    levels: crate::multitrack::Levels,
+) -> Result<(), String> {
+    effects.input_gain_db = f64::from(levels.input_db);
+    effects.output_gain_db = f64::from(levels.output_db);
+    effects.mix = f64::from(levels.mix);
+    let was = std::mem::take(&mut effects.slots);
+    let mut taken = vec![false; was.len()];
+    for slot in chain {
+        let found = was
+            .iter()
+            .enumerate()
+            .find(|(i, o)| !taken[*i] && o.effect == slot.effect)
+            .map(|(i, o)| {
+                taken[i] = true;
+                o.clone()
+            });
+        let mut e = match found {
+            Some(e) => e,
+            None => serde_json::from_value(serde_json::json!({
+                "id": crate::session::model::new_id(),
+                "effect": slot.effect,
+                "enabled": true,
+                "params": {},
+                "preset": null,
+            }))
+            .map_err(|e| format!("could not make an effect slot: {e}"))?,
+        };
+        e.enabled = slot.enabled;
+        e.params = slot.params.clone();
+        effects.slots.push(e);
+    }
+    Ok(())
+}
+
 /// Saves. `original` is the session file that was opened and `target` the new file (never the
 /// same). Returns the problems the app's own checks find in the result (none when it is sound).
 pub fn save(
@@ -151,37 +190,7 @@ pub fn save(
         t.solo = shown.solo;
         t.record_armed = shown.armed;
         t.volume_db = f64::from(shown.volume_db);
-        // The Voice Chain: a slot that was in the file keeps everything else it had (sidechain,
-        // plug-in state, position) and takes the settings shown; a new one is made.
-        t.effects.input_gain_db = f64::from(shown.levels.input_db);
-        t.effects.output_gain_db = f64::from(shown.levels.output_db);
-        t.effects.mix = f64::from(shown.levels.mix);
-        let was = std::mem::take(&mut t.effects.slots);
-        let mut taken = vec![false; was.len()];
-        for slot in &shown.chain {
-            let found = was
-                .iter()
-                .enumerate()
-                .find(|(i, o)| !taken[*i] && o.effect == slot.effect)
-                .map(|(i, o)| {
-                    taken[i] = true;
-                    o.clone()
-                });
-            let mut e = match found {
-                Some(e) => e,
-                None => serde_json::from_value(serde_json::json!({
-                    "id": crate::session::model::new_id(),
-                    "effect": slot.effect,
-                    "enabled": true,
-                    "params": {},
-                    "preset": null,
-                }))
-                .map_err(|e| format!("could not make an effect slot: {e}"))?,
-            };
-            e.enabled = slot.enabled;
-            e.params = slot.params.clone();
-            t.effects.slots.push(e);
-        }
+        write_chain(&mut t.effects, &shown.chain, shown.levels)?;
         let mut used = std::collections::HashSet::new();
         for c in &shown.clips {
             let media_id = c
@@ -203,6 +212,7 @@ pub fn save(
                 None => new_clip(media_id, &c.name)?,
             };
             let rate = f64::from(rate_of(media_id));
+            write_chain(&mut clip.effects, &c.chain, c.levels)?;
             clip.media_id = media_id;
             clip.start = (f64::from(c.start) * session_rate).round().max(0.0) as u64;
             clip.source_in = (f64::from(c.offset) * rate).round().max(0.0) as u64;
