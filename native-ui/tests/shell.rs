@@ -32,12 +32,14 @@ fn regions_have_the_web_colours() {
 #[test]
 fn text_is_drawn() {
     let c = render(1600, 900, 1.6, Scene::Empty);
-    // The status line has red text somewhere in its first 400 pixels.
+    // The status line has light text, and none of it is the red warning colour.
+    let light = (0..120).any(|x| px(&c, x, 889)[0] > 0x90);
+    assert!(light, "the status line text");
     let red = (0..400).any(|x| {
         let p = px(&c, x, 889);
         p[0] > 0xa0 && p[1] < 0x70
     });
-    assert!(red, "the status line text");
+    assert!(!red, "no warning in the status line");
     // The menu bar has light text.
     let light = (0..60).any(|x| px(&c, x, 12)[0] > 0xa0);
     assert!(light, "the menu text");

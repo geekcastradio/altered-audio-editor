@@ -237,7 +237,7 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
     fx_panel(&p, l.fx);
     libs_panel(&p, l.libs, session);
     time_panel(&p, l.time, session);
-    status_line(&p, l.status);
+    status_line(&p, l.status, session);
 }
 
 fn menu_bar(p: &P, l: &Layout, w: f32) {
@@ -437,14 +437,7 @@ fn voice_panel(p: &P, rect: Rect, session: bool) {
     p.text(
         rect.min.x + 10.0,
         y + 54.0,
-        "Effects could not load: TypeError: Cannot read",
-        FONT_SIZE_SMALL,
-        TEXT_FAINT,
-    );
-    p.text(
-        rect.min.x + 10.0,
-        y + 71.0,
-        "properties of undefined (reading 'invoke')",
+        "Add a track to the session to give it effects.",
         FONT_SIZE_SMALL,
         TEXT_FAINT,
     );
@@ -727,19 +720,39 @@ fn time_panel(p: &P, rect: Rect, session: bool) {
     );
 }
 
-fn status_line(p: &P, rect: Rect) {
+fn status_line(p: &P, rect: Rect, session: bool) {
     p.hline(rect.min.y, rect.min.x, rect.max.x, BORDER);
     p.rect(
         r(rect.min.x, rect.min.y + 1.0, rect.max.x, rect.max.y),
         SURFACE_2,
     );
+    // The core's version and the session format, as the web interface shows them once the core
+    // answers. The numbers stand in until this interface talks to the real core.
+    let end = rect.min.x
+        + 8.0
+        + p.text(
+            rect.min.x + 8.0,
+            rect.min.y + 11.0,
+            "Core 0.75.12",
+            FONT_SIZE_SMALL,
+            TEXT_DIM,
+        );
     p.text(
-        8.0,
+        end + 14.0,
         rect.min.y + 11.0,
-        "Core not connected: Cannot read properties of undefined (reading 'invoke')",
+        "Session format v1",
         FONT_SIZE_SMALL,
-        DANGER,
+        TEXT_DIM,
     );
+    if session {
+        p.text_right(
+            rect.max.x - 8.0,
+            rect.min.y + 11.0,
+            "48 kHz, 32-bit",
+            FONT_SIZE_SMALL,
+            TEXT_DIM,
+        );
+    }
 }
 
 #[allow(dead_code)]
