@@ -233,9 +233,13 @@ impl FileAudio {
         let len = len.min(self.frames.saturating_sub(start));
         let mut data = vec![0.0f32; len as usize * 2];
         self.read_sync(start, &mut data);
-        if let Ok(mut w) = self.window.lock() {
-            *w = Window { start, data };
-        }
+        // The old window is let go after the lock is, so the sound thread never waits for a free.
+        let old = self
+            .window
+            .lock()
+            .ok()
+            .map(|mut w| std::mem::replace(&mut *w, Window { start, data }));
+        drop(old);
     }
 }
 

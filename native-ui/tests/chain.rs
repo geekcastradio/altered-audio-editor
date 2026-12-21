@@ -393,13 +393,10 @@ fn a_live_track_plays_through_its_chain_and_follows_a_change_while_it_plays() {
         late > 0.3,
         "after the chain is turned off the hum plays again: {late}"
     );
-    // Only the first reads, before the render thread has made anything, may miss (a busy machine
-    // can make that a second of blocks).
-    assert!(
-        track.dropouts() <= 24,
-        "blocks missed: {}",
-        track.dropouts()
-    );
+    // The first half second is made before the track is handed out and the window is read without
+    // a lock, so a read only misses when the render thread truly falls behind. Five is slack for
+    // a machine that is stalled; a run on an idle or busy machine measured none.
+    assert!(track.dropouts() <= 5, "blocks missed: {}", track.dropouts());
 }
 
 #[test]
@@ -711,4 +708,57 @@ fn markers_are_added_at_the_playhead_picked_deleted_and_undone() {
     assert!(v.master.markers.is_empty());
     v.undo();
     assert_eq!(v.master.markers.len(), 3);
+}
+
+#[test]
+fn a_live_track_read_while_the_render_thread_works_is_never_torn() {
+    use aae_native_ui::audio::LiveSource;
+    use aae_native_ui::live::LiveTrack;
+    use aae_native_ui::sound::Source;
+    let rate = 48_000u32;
+    // A ramp: every frame holds its own number, so a block read from the wrong place, or half
+    // old and half new, is seen at once.
+    let seconds = 40usize;
+    let ramp: Vec<f32> = (0..rate as usize * seconds)
+        .flat_map(|i| {
+            let v = (i % 1_000_000) as f32 / 1_000_000.0;
+            [v, v]
+        })
+        .collect();
+    let frames = (ramp.len() / 2) as u64;
+    let track = LiveTrack::new(
+        vec![Source::plain(ramp.into(), 0, 0, frames, 1.0)],
+        Vec::new(),
+        aae_native_ui::multitrack::Levels::default(),
+        rate,
+    );
+    let mut block = vec![0.0f32; 2048 * 2];
+    let (mut ok, mut missed) = (0u64, 0u64);
+    let mut at = 0u64;
+    let mut seed = 12345u64;
+    for step in 0..6000u64 {
+        // Mostly forward, now and then a jump (a seek).
+        if step % 400 == 399 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            at = (seed >> 33) % (frames - 4096);
+        }
+        if track.read_rt(at, &mut block) {
+            ok += 1;
+            for (i, pair) in block.as_chunks::<2>().0.iter().enumerate() {
+                let want = ((at + i as u64) % 1_000_000) as f32 / 1_000_000.0;
+                assert_eq!(pair[0], want, "frame {}", at + i as u64);
+            }
+            at += 2048;
+        } else {
+            missed += 1;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        if at + 4096 >= frames {
+            at = 0;
+        }
+        std::thread::sleep(std::time::Duration::from_micros(200));
+    }
+    assert!(ok > 5000, "{ok} good reads, {missed} missed");
 }

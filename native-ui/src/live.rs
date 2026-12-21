@@ -14,6 +14,7 @@ use crate::audio::{Audio, LiveSource};
 use crate::chain::Run;
 use crate::multitrack::{Levels, Slot};
 use crate::sound::{end_frame, mix_into, Source};
+use std::sync::atomic::{fence, AtomicU32};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -115,9 +116,117 @@ impl Stream {
     }
 }
 
+/// The audio made so far, in a ring of fixed size. The helper thread is the only writer: it adds
+/// to the end and moves the start up. The sound thread reads without taking a lock: it copies,
+/// then checks that the writer did not move the start past what it copied, or start again
+/// somewhere else, while it was copying (a read that fails that check counts as a dropout).
 struct Window {
-    start: u64,
-    data: Vec<f32>,
+    /// Room for this many frames.
+    cap: u64,
+    /// Interleaved stereo samples as bits, so a copy racing a write is never undefined.
+    data: Vec<AtomicU32>,
+    /// The frame of the oldest audio kept.
+    start: AtomicU64,
+    /// The frame after the newest audio kept.
+    end: AtomicU64,
+    /// Counts the times the writer started again or cut back (those rewrite audio that was there).
+    generation: AtomicU64,
+}
+
+impl Window {
+    fn new(cap: u64) -> Self {
+        Window {
+            cap,
+            data: (0..cap as usize * 2).map(|_| AtomicU32::new(0)).collect(),
+            start: AtomicU64::new(0),
+            end: AtomicU64::new(0),
+            generation: AtomicU64::new(0),
+        }
+    }
+
+    fn start(&self) -> u64 {
+        self.start.load(Ordering::Acquire)
+    }
+
+    fn end(&self) -> u64 {
+        self.end.load(Ordering::Acquire)
+    }
+
+    /// Starts again at `at` with nothing kept (writer only).
+    fn reset(&self, at: u64) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        self.end.store(at, Ordering::Release);
+        self.start.store(at, Ordering::Release);
+        fence(Ordering::Release);
+    }
+
+    /// Keeps nothing from `frame` on (writer only).
+    fn cut(&self, frame: u64) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        let frame = frame.max(self.start());
+        if frame < self.end() {
+            self.end.store(frame, Ordering::Release);
+        }
+        fence(Ordering::Release);
+    }
+
+    /// Forgets what is before `frame` (writer only).
+    fn forget_before(&self, frame: u64) {
+        if frame > self.start() {
+            if frame > self.end() {
+                self.end.store(frame, Ordering::Release);
+            }
+            self.start.store(frame, Ordering::Release);
+        }
+    }
+
+    /// Adds audio (interleaved stereo) at the end, dropping the oldest when it does not fit
+    /// (writer only).
+    fn push(&self, piece: &[f32]) {
+        let n = ((piece.len() / 2) as u64).min(self.cap);
+        let piece = &piece[piece.len() - n as usize * 2..];
+        let end = self.end();
+        if end + n - self.start() > self.cap {
+            self.forget_before(end + n - self.cap);
+        }
+        // The start moves before the slots it frees are written.
+        fence(Ordering::Release);
+        let at = (end % self.cap) as usize * 2;
+        let first = piece.len().min(self.data.len() - at);
+        for (slot, v) in self.data[at..at + first].iter().zip(&piece[..first]) {
+            slot.store(v.to_bits(), Ordering::Relaxed);
+        }
+        for (slot, v) in self.data.iter().zip(&piece[first..]) {
+            slot.store(v.to_bits(), Ordering::Relaxed);
+        }
+        self.end.store(end + n, Ordering::Release);
+    }
+
+    /// Copies up to `out.len() / 2` frames from `frame` on into `out` without waiting for the
+    /// writer. Some(frames copied), or None when the writer moved under the copy.
+    fn copy_out(&self, frame: u64, out: &mut [f32]) -> Option<u64> {
+        let generation = self.generation.load(Ordering::Acquire);
+        let (start, end) = (self.start(), self.end());
+        if frame < start || frame >= end {
+            return Some(0);
+        }
+        let n = (end - frame).min((out.len() / 2) as u64) as usize;
+        let at = (frame % self.cap) as usize * 2;
+        let first = (n * 2).min(self.data.len() - at);
+        for (o, slot) in out[..first].iter_mut().zip(&self.data[at..at + first]) {
+            *o = f32::from_bits(slot.load(Ordering::Relaxed));
+        }
+        for (o, slot) in out[first..n * 2].iter_mut().zip(&self.data) {
+            *o = f32::from_bits(slot.load(Ordering::Relaxed));
+        }
+        fence(Ordering::Acquire);
+        if self.generation.load(Ordering::Relaxed) != generation
+            || self.start.load(Ordering::Relaxed) > frame
+        {
+            return None;
+        }
+        Some(n as u64)
+    }
 }
 
 /// The state the helper thread works with.
@@ -132,7 +241,7 @@ pub struct LiveTrack {
     total: u64,
     rate: u32,
     chain: Mutex<(u64, Vec<Slot>, Levels)>,
-    window: Mutex<Window>,
+    window: Window,
     maker: Mutex<Maker>,
     hint: AtomicU64,
     dropouts: AtomicU64,
@@ -154,10 +263,7 @@ impl LiveTrack {
             sources,
             rate,
             chain: Mutex::new((0, slots, levels)),
-            window: Mutex::new(Window {
-                start: 0,
-                data: Vec::new(),
-            }),
+            window: Window::new((AHEAD + BEHIND + 2) * u64::from(rate.max(1))),
             maker: Mutex::new(Maker {
                 stream: None,
                 scratch: Vec::new(),
@@ -166,6 +272,9 @@ impl LiveTrack {
             dropouts: AtomicU64::new(0),
             offline: Mutex::new(None),
         });
+        // The first half second is made before the track is handed out, so playing from the start
+        // does not wait for the helper thread to be scheduled.
+        t.fill_to(u64::from(t.rate.max(1)) / 2);
         let weak = Arc::downgrade(&t);
         std::thread::spawn(move || {
             while let Some(t) = weak.upgrade() {
@@ -179,6 +288,11 @@ impl LiveTrack {
 
     /// Makes the window cover the playhead and what comes after it.
     fn fill(&self) {
+        self.fill_to(AHEAD * u64::from(self.rate.max(1)));
+    }
+
+    /// The same, but only `ahead` frames past the playhead.
+    fn fill_to(&self, ahead: u64) {
         let rate = u64::from(self.rate.max(1));
         let at = self.hint.load(Ordering::Relaxed).min(self.total);
         let (version, slots, levels) = match self.chain.lock() {
@@ -186,20 +300,12 @@ impl LiveTrack {
             Err(_) => return,
         };
         let Ok(mut m) = self.maker.lock() else { return };
-        let (wstart, wend) = match self.window.lock() {
-            Ok(w) => (w.start, w.start + (w.data.len() / 2) as u64),
-            Err(_) => return,
-        };
+        let (wstart, wend) = (self.window.start(), self.window.end());
         let continuing = m.stream.as_ref().is_some_and(|s| s.out_pos == wend) && wend > wstart;
         let near = at >= wstart && at <= wend + rate;
         if !continuing || !near {
             // The playhead jumped (or this is the start): begin again at it.
-            if let Ok(mut w) = self.window.lock() {
-                *w = Window {
-                    start: at,
-                    data: Vec::new(),
-                };
-            }
+            self.window.reset(at);
             m.stream = Some(Stream::new(
                 &self.sources,
                 &slots,
@@ -211,10 +317,7 @@ impl LiveTrack {
         } else if m.stream.as_ref().is_some_and(|s| s.version != version) {
             // The chain changed: keep what is about to be heard, make the rest again.
             let cut = (at + rate / 2).clamp(wstart, wend);
-            if let Ok(mut w) = self.window.lock() {
-                let keep = ((cut - wstart) * 2) as usize;
-                w.data.truncate(keep);
-            }
+            self.window.cut(cut);
             m.stream = Some(Stream::new(
                 &self.sources,
                 &slots,
@@ -229,26 +332,15 @@ impl LiveTrack {
             return;
         };
         loop {
-            let end = match self.window.lock() {
-                Ok(w) => w.start + (w.data.len() / 2) as u64,
-                Err(_) => return,
-            };
-            if end >= (at + AHEAD * rate).min(self.total) {
+            let end = self.window.end();
+            if end >= (at + ahead).min(self.total) {
                 break;
             }
             let n = STEP.min(self.total - end) as usize;
             let piece = stream.pull(&self.sources, n, scratch);
-            if let Ok(mut w) = self.window.lock() {
-                w.data.extend_from_slice(&piece);
-                // Keep a little behind the playhead, not everything.
-                let behind = at.saturating_sub(BEHIND * rate);
-                if behind > w.start {
-                    let drop = ((behind - w.start) * 2) as usize;
-                    let drop = drop.min(w.data.len());
-                    w.data.drain(..drop);
-                    w.start += (drop / 2) as u64;
-                }
-            }
+            self.window.push(&piece);
+            // Keep a little behind the playhead, not everything.
+            self.window.forget_before(at.saturating_sub(BEHIND * rate));
         }
     }
 }
@@ -292,23 +384,17 @@ impl LiveSource for LiveTrack {
             out.fill(0.0);
             return true;
         }
-        let Ok(w) = self.window.try_lock() else {
+        let Some(got) = self.window.copy_out(frame, out) else {
             out.fill(0.0);
             self.dropouts.fetch_add(1, Ordering::Relaxed);
             return false;
         };
-        let end = w.start + (w.data.len() / 2) as u64;
-        if frame >= w.start && frame + frames <= end {
-            let a = (frame - w.start) as usize * 2;
-            out.copy_from_slice(&w.data[a..a + out.len()]);
+        if got == frames {
             return true;
         }
         // The last piece of the track may be shorter than the read.
-        if frame >= w.start && end >= self.total && frame < end {
-            let a = (frame - w.start) as usize * 2;
-            let n = w.data.len() - a;
-            out[..n].copy_from_slice(&w.data[a..]);
-            out[n..].fill(0.0);
+        if got > 0 && self.window.end() >= self.total {
+            out[got as usize * 2..].fill(0.0);
             return true;
         }
         out.fill(0.0);
