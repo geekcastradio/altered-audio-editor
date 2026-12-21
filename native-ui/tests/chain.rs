@@ -77,6 +77,10 @@ fn an_effects_menu_item_runs_the_effect_on_the_open_file_and_undo_takes_it_back(
     };
     let before = rms(&heard(&v)[rate as usize * 2..]);
     v.choose("Effects > EQ and Filters > Hum Cut", 1600.0, 900.0);
+    // The effect's settings come up first; Apply runs it with them.
+    assert_eq!(v.dialog.as_deref(), Some("effect:altaudio.hum_cut"));
+    press(&mut v, "Apply");
+    assert!(v.dialog.is_none());
     assert_eq!(v.history.snapshot().undo_label.as_deref(), Some("Hum Cut"));
     let after = rms(&heard(&v)[rate as usize * 2..]);
     assert!(after < before * 0.2, "{before} -> {after}");
@@ -111,4 +115,79 @@ fn every_effect_in_the_catalog_runs_or_says_why_not() {
     }
     eprintln!("ran {ran}, said no to {}: {said:?}", said.len());
     assert!(ran >= 30, "only {ran} effects ran");
+}
+
+/// Presses a button of the open dialog by its label.
+fn press(v: &mut aae_native_ui::shell::View, label: &str) {
+    use aae_native_ui::dialogs::{dialog_for, Op};
+    let d = dialog_for(v.scene, v.dialog.as_deref().unwrap()).unwrap();
+    let at = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            Op::Button {
+                x,
+                y,
+                w,
+                h,
+                label: l,
+                ..
+            } if l == label => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    v.click(1600.0, 900.0, at);
+}
+
+#[test]
+fn an_effects_settings_are_set_in_its_dialog_and_used() {
+    use aae_native_ui::dialogs::{dialog_for, Op};
+    use aae_native_ui::shell::{Scene, View};
+    use std::sync::Arc;
+    let rate = 48_000u32;
+    let mut v = View::demo(Scene::Waveform);
+    let wave = v.wave.clone();
+    v.open_audio(&wave, Arc::new(tone(rate, 3.0, 440.0, 0.9)), rate);
+    let peak = |v: &View| {
+        v.pcm
+            .iter()
+            .find(|(w, _)| Arc::ptr_eq(w, &v.wave))
+            .map(|(_, p)| {
+                p[rate as usize * 2..]
+                    .iter()
+                    .fold(0f32, |m, x| m.max(x.abs()))
+            })
+            .unwrap()
+    };
+    v.choose("Effects > Dynamics > Limiter", 1600.0, 900.0);
+    let key = v.dialog.clone().unwrap();
+    let d = dialog_for(Scene::Waveform, &key).unwrap();
+    let bindings = aae_native_ui::chain::bindings(&key).unwrap();
+    // The ceiling setting is a range; push it all the way up (0 dB) and the limiter lets 0.9 pass.
+    let ceiling = bindings
+        .iter()
+        .find(|b| b.key.contains("ceiling"))
+        .expect("a ceiling");
+    let Op::Range { x, y, w, h, .. } = d.ops[ceiling.control] else {
+        panic!("not a range")
+    };
+    v.click(1600.0, 900.0, egui::pos2(x + w - 6.0, y + h / 2.0));
+    assert!(
+        v.dialog_texts.values().any(|t| t.contains("dB")),
+        "the value text follows"
+    );
+    press(&mut v, "Apply");
+    let high = peak(&v);
+    v.undo();
+    // Defaults: -6 dB ceiling.
+    v.choose("Effects > Dynamics > Limiter", 1600.0, 900.0);
+    press(&mut v, "Apply");
+    let low = peak(&v);
+    assert!(high > 0.7 && low < 0.6, "ceiling up {high}, default {low}");
+    // Cancel closes without changing anything.
+    v.undo();
+    v.choose("Effects > Dynamics > Limiter", 1600.0, 900.0);
+    press(&mut v, "Cancel");
+    assert!(v.dialog.is_none());
+    assert!(v.history.snapshot().undo_label.is_none());
 }

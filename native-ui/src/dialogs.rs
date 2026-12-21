@@ -141,8 +141,22 @@ fn table(scene: Scene) -> &'static HashMap<String, Snapshot> {
     }
 }
 
+static DYNAMIC: OnceLock<std::sync::Mutex<HashMap<String, &'static Snapshot>>> = OnceLock::new();
+
+/// Keeps a dialog made at run time (an effect's settings) under `key`, for `dialog_for`. A dialog is
+/// kept for the rest of the run, so one is made once per effect.
+pub fn register(key: &str, snapshot: Snapshot) -> &'static Snapshot {
+    let map = DYNAMIC.get_or_init(Default::default);
+    let mut map = map.lock().expect("dialog registry");
+    map.entry(key.to_string())
+        .or_insert_with(|| Box::leak(Box::new(snapshot)))
+}
+
 /// The dialog a menu choice (such as `Effects > Amplitude > Normalize...`) opens in a scene.
 pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
+    if choice.starts_with("effect:") {
+        return DYNAMIC.get()?.lock().ok()?.get(choice).copied();
+    }
     // Edit > Keyboard Shortcuts and Help > Keyboard Shortcuts open the same dialog (kept once).
     let choice = if choice == "Edit > Keyboard Shortcuts..." {
         "Help > Keyboard Shortcuts"

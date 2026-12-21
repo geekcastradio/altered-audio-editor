@@ -1118,6 +1118,14 @@ impl View {
             self.chosen = Some(format!("{name} works in the Waveform editor for now"));
             return false;
         }
+        if let Some(key) = crate::chain::open(id) {
+            self.dialog = Some(key);
+            self.dialog_fields.clear();
+            self.select_open = None;
+            self.dialog_texts.clear();
+            self.text_focus = None;
+            return true;
+        }
         let mut failed = None;
         let done = self.bake_range(name, |audio| {
             if let Err(e) = crate::chain::apply(id, audio, rate) {
@@ -1128,6 +1136,71 @@ impl View {
             self.chosen = Some(format!("{name}: {e}"));
         }
         done
+    }
+
+    /// The settings of the open effect dialog as the person set them: by key, in the effect's units.
+    #[cfg(all(feature = "media", not(test)))]
+    fn effect_settings(&self, key: &str) -> std::collections::BTreeMap<String, f64> {
+        let mut out = std::collections::BTreeMap::new();
+        for b in crate::chain::bindings(key).iter().flat_map(|v| v.iter()) {
+            let set = self.dialog_fields.get(&b.control).copied();
+            let v = match set {
+                None => b.default,
+                Some(x) if b.toggle => {
+                    if x > 0.5 {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                Some(x) if b.choice => b.min + f64::from(x.round()),
+                Some(x) => crate::chain::value_at(b, f64::from(x)),
+            };
+            out.insert(b.key.to_string(), v);
+        }
+        out
+    }
+
+    /// Keeps the numbers shown beside an effect dialog's controls in step with them.
+    #[cfg(all(feature = "media", not(test)))]
+    fn refresh_effect_texts(&mut self, key: &str) {
+        if !key.starts_with("effect:") {
+            return;
+        }
+        let settings = self.effect_settings(key);
+        for b in crate::chain::bindings(key).iter().flat_map(|v| v.iter()) {
+            let (Some(at), Some(v)) = (b.value, settings.get(b.key)) else {
+                continue;
+            };
+            let text = if b.toggle {
+                if *v >= 0.5 { "On" } else { "Off" }.to_string()
+            } else {
+                crate::chain::show(*v, b.step, b.unit)
+            };
+            self.dialog_texts.insert(at, text);
+        }
+    }
+
+    /// The effect dialog's Apply: runs the effect with those settings as one undoable edit.
+    #[cfg(all(feature = "media", not(test)))]
+    fn apply_effect_dialog(&mut self, key: &str) {
+        let id = key.trim_start_matches("effect:").to_string();
+        let Some(name) = crate::chain::effect_name(&id) else {
+            return;
+        };
+        let Some(rate) = self.wave_doc.as_ref().map(|d| d.rate) else {
+            return;
+        };
+        let settings = self.effect_settings(key);
+        let mut failed = None;
+        self.bake_range(name, |audio| {
+            if let Err(e) = crate::chain::apply_with(&id, &settings, audio, rate) {
+                failed = Some(e);
+            }
+        });
+        if let Some(e) = failed {
+            self.chosen = Some(format!("{name}: {e}"));
+        }
     }
 
     /// Invert: flips the sign of every sample of the selection.
@@ -1537,7 +1610,7 @@ impl View {
                 }
             }
         }
-        if self.chosen == said {
+        if self.chosen == said && self.dialog.is_none() {
             self.chosen = Some(path.to_string());
         }
     }
@@ -1651,6 +1724,10 @@ impl View {
         {
             // A range follows the pointer while the button is down.
             crate::dialogs::drag_range(d, &mut self.dialog_fields, at);
+            #[cfg(all(feature = "media", not(test)))]
+            if let Some(key) = self.dialog.clone() {
+                self.refresh_effect_texts(&key);
+            }
             return;
         }
         if let Some((i, j, _, grab)) = self.clip_drag {
@@ -1784,6 +1861,14 @@ impl View {
                             self.select_open = None;
                             self.dialog_texts.clear();
                             self.text_focus = None;
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with("effect:") {
+                            self.dialog = None;
+                            if label == "Apply" {
+                                self.apply_effect_dialog(&key);
+                            }
                             return;
                         }
                         if key == "File > Check Loudness..." && label == "Measure" {
@@ -1984,6 +2069,8 @@ impl View {
                     }
                     crate::dialogs::Outcome::Kept => {
                         crate::dialogs::edit_field(d, &mut self.dialog_fields, at);
+                        #[cfg(all(feature = "media", not(test)))]
+                        self.refresh_effect_texts(&key);
                     }
                 }
                 return;
@@ -2949,6 +3036,24 @@ fn time_panel(p: &P, rect: Rect, info: Option<&TimeInfo>) {
     );
 }
 
+/// Whether the text is a menu choice that nothing ran behind (as opposed to a message).
+fn is_menu_path(text: &str) -> bool {
+    [
+        "File",
+        "Edit",
+        "Multitrack",
+        "Clip",
+        "Effects",
+        "Analysis",
+        "Favorites",
+        "View",
+        "Window",
+        "Help",
+    ]
+    .iter()
+    .any(|m| text.starts_with(&format!("{m} > ")))
+}
+
 fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
     p.hline(rect.min.y, rect.min.x, rect.max.x, BORDER);
     p.rect(
@@ -2978,7 +3083,11 @@ fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
         p.text(
             end + 190.0,
             rect.min.y + 11.0,
-            &format!("{c} (only noted here)"),
+            &if is_menu_path(c) {
+                format!("{c} (only noted here)")
+            } else {
+                c.to_string()
+            },
             FONT_SIZE_SMALL,
             TEXT_FAINT,
         );

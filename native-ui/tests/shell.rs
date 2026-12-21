@@ -162,8 +162,9 @@ fn menus_open_switch_open_submenus_and_choose_items() {
     v.pointer_moved(at);
     v.click(1600.0, 900.0, at);
     assert!(v.open.is_none());
+    // The choice opened its dialog, so nothing is noted in the status line.
     assert_eq!(
-        v.chosen.as_deref(),
+        v.dialog.as_deref(),
         Some("Effects > Amplitude > Normalize...")
     );
     // The same item is off with no session.
@@ -524,7 +525,6 @@ fn shortcuts_and_menu_choices_do_what_the_window_can() {
     let mut v = View::demo(Scene::Waveform);
     v.key_pressed(&press(true, false, true, "N"), w, h);
     assert_eq!(v.dialog.as_deref(), Some("File > New Audio File..."));
-    assert_eq!(v.chosen.as_deref(), Some("File > New Audio File..."));
     // While a dialog is open the keys do nothing else.
     v.key_pressed(&press(true, false, false, "A"), w, h);
     assert!(v.selection.is_none());
