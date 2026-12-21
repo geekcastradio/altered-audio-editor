@@ -70,3 +70,9 @@ data and PowerShell shows why.
 Drag an audio file onto the native window: it is added to the Files list and opens in the Waveform editor. Click a row to select it, double-click to open it.
 
 In any dialog, click a check box or radio button to change it, and click or drag a range. The values are not applied or saved yet.
+
+In a dialog, click a drop-down to open its list and click an option. Click a text box and type; Backspace removes a letter. Nothing is applied or saved yet.
+
+## History panel
+
+Choose Window > History. A History tab joins the left bottom group. Make an edit (delete a clip with Delete, or drag one), then click a row to jump back or forward to that point. Choose Window > History again to hide the tab.
