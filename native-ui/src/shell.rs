@@ -644,7 +644,7 @@ pub(crate) fn tool_enabled(scene: Scene, i: usize) -> bool {
 }
 
 /// The tool that is chosen when a scene is entered.
-pub(crate) fn default_tool(scene: Scene) -> usize {
+pub fn default_tool(scene: Scene) -> usize {
     if is_waveform(scene) {
         5
     } else {
