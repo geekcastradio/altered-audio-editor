@@ -91,6 +91,25 @@ fn main() -> std::io::Result<()> {
         std::fs::write(dir.join("states-waveform-selection.png"), png)?;
         return Ok(());
     }
+    if std::env::var_os("DIALOG_PICTURES").is_some() {
+        // Every dialog of the web interface's dump, drawn over the matching scene.
+        for (name, scene) in [
+            ("waveform", Scene::Waveform),
+            ("multitrack", Scene::Multitrack),
+        ] {
+            for key in aae_native_ui::dialogs::choices(scene) {
+                let mut v = View::demo(scene);
+                v.dialog = Some(key.to_string());
+                let slug: String = key
+                    .chars()
+                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                    .collect();
+                let png = encode_png(1600, 900, &render_view(1600, 900, 1.6, &v).to_rgba());
+                std::fs::write(dir.join(format!("dialog-{name}-{slug}.png")), png)?;
+            }
+        }
+        return Ok(());
+    }
     if std::env::var_os("CONTEXT_PICTURES").is_some() {
         // Every right-click menu of the web interface's dump, opened where the web one opened,
         // with the pointer resting on each submenu's row.

@@ -61,7 +61,9 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            if self.view.open.is_some() || self.view.context.is_some() {
+            if self.view.dialog.is_some() || self.view.open.is_some() || self.view.context.is_some()
+            {
+                self.view.dialog = None;
                 self.view.open = None;
                 self.view.context = None;
             } else {

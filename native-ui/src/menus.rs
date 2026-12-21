@@ -205,7 +205,10 @@ pub fn pressed(menus: &[Menu], open: &mut Option<Open>, at: Pos2) -> Outcome {
                 let row = &sd.rows[i];
                 if row.kind == Kind::Item && !row.disabled {
                     *open = None;
-                    return Outcome::Chose(format!("{} > {}", m.label, row.label));
+                    return Outcome::Chose(format!(
+                        "{} > {} > {}",
+                        m.label, m.dropdown.rows[si].label, row.label
+                    ));
                 }
                 return Outcome::Handled;
             }

@@ -7,6 +7,7 @@
 //! computer. Nothing here is part of the app build, and nothing in the app calls it.
 
 pub mod context;
+pub mod dialogs;
 mod icon_data;
 pub mod icons;
 #[cfg(all(feature = "media", not(test)))]

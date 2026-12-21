@@ -162,7 +162,10 @@ fn menus_open_switch_open_submenus_and_choose_items() {
     v.pointer_moved(at);
     v.click(1600.0, 900.0, at);
     assert!(v.open.is_none());
-    assert_eq!(v.chosen.as_deref(), Some("Effects > Normalize..."));
+    assert_eq!(
+        v.chosen.as_deref(),
+        Some("Effects > Amplitude > Normalize...")
+    );
     // The same item is off with no session.
     let empty = menus_for(Scene::Empty);
     let fx_e = &empty[fx];
@@ -175,7 +178,9 @@ fn menus_open_switch_open_submenus_and_choose_items() {
             .unwrap()
             .disabled
     );
-    // A press elsewhere closes an open menu.
+    // Normalize opened its dialog; close it, then a press elsewhere closes an open menu.
+    assert!(v.dialog.is_some());
+    v.dialog = None;
     v.click(1600.0, 900.0, label);
     assert!(v.open.is_some());
     v.click(1600.0, 900.0, egui::pos2(900.0, 500.0));
@@ -410,4 +415,72 @@ fn right_click_menus_open_where_the_web_ones_do_and_choose_items() {
         [0xe4, 0xe5, 0xe9],
         "the menu is drawn light"
     );
+}
+
+#[test]
+fn choosing_a_menu_item_that_opens_a_dialog_shows_the_web_dialog_and_its_buttons_close_it() {
+    use aae_native_ui::dialogs::{dialog_for, pressed, Outcome};
+    use aae_native_ui::menus::menus_for;
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let _ = layout(w, h);
+    let mut v = View::demo(Scene::Waveform);
+    let menus = menus_for(Scene::Waveform);
+    let fx = menus.iter().position(|m| m.label == "Effects").unwrap();
+    let m = &menus[fx];
+    v.click(w, h, egui::pos2(m.bar.x + 5.0, 12.0));
+    let amp = m
+        .dropdown
+        .rows
+        .iter()
+        .position(|r| r.label == "Amplitude")
+        .unwrap();
+    let row = &m.dropdown.rows[amp];
+    v.pointer_moved(egui::pos2(
+        m.dropdown.x + row.x + 40.0,
+        m.dropdown.y + row.y + 10.0,
+    ));
+    let sub = &m.subs[&amp.to_string()];
+    let norm = sub.rows.iter().find(|r| r.label == "Normalize...").unwrap();
+    let at = egui::pos2(sub.x + norm.x + 30.0, sub.y + norm.y + 10.0);
+    v.pointer_moved(at);
+    v.click(w, h, at);
+    assert_eq!(
+        v.dialog.as_deref(),
+        Some("Effects > Amplitude > Normalize...")
+    );
+    let d = dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
+    assert!(d.title.starts_with("Normalize"), "{}", d.title);
+    // The picture shows the dialog's panel colour in its middle.
+    let c = render_view_pixels(&v);
+    // Inside the panel, below its title bar (the panel is 520 x 363 and centred).
+    assert_eq!(
+        px(&c, 552, 330),
+        [0x31, 0x31, 0x37],
+        "the dialog panel is drawn"
+    );
+    // A press on the dialog's text does nothing; the Cancel button closes it and is noted.
+    v.click(w, h, egui::pos2(800.0, 300.0));
+    assert!(v.dialog.is_some());
+    let cancel = d
+        .ops
+        .iter()
+        .find_map(|op| match op {
+            aae_native_ui::dialogs::Op::Button {
+                x, y, w, h, label, ..
+            } if label == "Cancel" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(pressed(d, cancel), Outcome::Button("Cancel".into()));
+    v.click(w, h, cancel);
+    assert!(v.dialog.is_none());
+    assert_eq!(
+        v.chosen.as_deref(),
+        Some("Effects > Amplitude > Normalize... > Cancel")
+    );
+    // A press outside closes it too.
+    v.dialog = Some("Effects > Amplitude > Amplify...".into());
+    v.click(w, h, egui::pos2(30.0, 700.0));
+    assert!(v.dialog.is_none());
 }

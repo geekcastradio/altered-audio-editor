@@ -242,6 +242,8 @@ pub struct View {
     pub dragging: Option<usize>,
     /// The window's size, set by the window each frame (the pictures are 1600 x 900).
     pub size: (f32, f32),
+    /// The dialog that is open: the menu choice that opened it.
+    pub dialog: Option<String>,
     /// The right-click menu that is open, if any.
     pub context: Option<crate::context::OpenContext>,
     /// The menu that is open, if any.
@@ -278,6 +280,7 @@ impl View {
             anchor: None,
             dragging: None,
             size: (1600.0, 900.0),
+            dialog: None,
             context: None,
             open: None,
             chosen: None,
@@ -489,6 +492,20 @@ impl View {
 
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
+        if let Some(key) = self.dialog.clone() {
+            if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
+                match crate::dialogs::pressed(d, at) {
+                    crate::dialogs::Outcome::Button(label) => {
+                        self.chosen = Some(format!("{key} > {label}"));
+                        self.dialog = None;
+                    }
+                    crate::dialogs::Outcome::Outside => self.dialog = None,
+                    crate::dialogs::Outcome::Kept => {}
+                }
+                return;
+            }
+            self.dialog = None;
+        }
         if self.context.is_some() {
             match crate::context::pressed(&mut self.context, at, w, h) {
                 crate::context::Outcome::Chose(what) => self.chosen = Some(what),
@@ -499,6 +516,9 @@ impl View {
         match crate::menus::pressed(crate::menus::menus_for(self.scene), &mut self.open, at) {
             crate::menus::Outcome::Handled => return,
             crate::menus::Outcome::Chose(what) => {
+                if crate::dialogs::dialog_for(self.scene, &what).is_some() {
+                    self.dialog = Some(what.clone());
+                }
                 self.chosen = Some(what);
                 return;
             }
@@ -667,6 +687,11 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     libs_panel(&p, l.libs, session);
     time_panel(&p, l.time, view.time_info(w).as_ref());
     status_line(&p, l.status, session);
+    if let Some(key) = &view.dialog {
+        if let Some(d) = crate::dialogs::dialog_for(scene, key) {
+            crate::dialogs::draw(&p, d);
+        }
+    }
     if let Some(c) = &view.context {
         crate::context::draw(&p, c, w, h);
     }
