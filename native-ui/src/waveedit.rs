@@ -135,6 +135,23 @@ impl WaveDoc {
         Some(before)
     }
 
+    /// Replaces the whole file's audio with what `f` makes of the rendered file (stretch): the
+    /// result starts again as one clip. Returns the session and audio from before.
+    pub fn replace_all(
+        &mut self,
+        f: impl FnOnce(&[f32]) -> Vec<f32>,
+    ) -> Option<(Arc<Value>, Arc<Vec<f32>>)> {
+        let pcm = f(&self.render());
+        if pcm.len() < 2 {
+            return None;
+        }
+        let fresh = WaveDoc::new(&self.name, Arc::new(pcm), self.rate, self.channels);
+        let before = (self.doc.clone(), self.source.clone());
+        self.doc = fresh.doc;
+        self.source = fresh.source;
+        Some(before)
+    }
+
     /// A fade over the range: "in" or "out", with the equal-power shape.
     pub fn fade(&mut self, a: u64, b: u64, dir: &str, linear: bool) -> Option<Arc<Value>> {
         let shape = if linear { "linear" } else { "power" };
@@ -458,5 +475,58 @@ mod tests {
         // Block 0 of the left channel: 0 up to 31/64.
         assert_eq!(w.levels[0].1[0], 0);
         assert_eq!(w.levels[0].1[1], to_i16(31.0 / 64.0));
+    }
+}
+
+/// The audio made `ratio` times as long with its pitch kept (the app's own stretcher).
+pub fn stretched(pcm: &[f32], rate: u32, ratio: f64) -> Vec<f32> {
+    let mut s = crate::stretch::Stretcher::new(ratio, rate);
+    s.push(pcm);
+    s.finish();
+    let mut out = Vec::new();
+    s.pull(&mut out);
+    out
+}
+
+/// A length typed as seconds ("90", "12.5") or minutes and seconds ("1:30.5"), in seconds.
+pub fn parse_length(text: &str) -> Option<f64> {
+    let t = text.trim();
+    let secs = match t.split_once(':') {
+        Some((m, s)) => m.trim().parse::<f64>().ok()? * 60.0 + s.trim().parse::<f64>().ok()?,
+        None => t.parse::<f64>().ok()?,
+    };
+    (secs.is_finite() && secs > 0.0).then_some(secs)
+}
+
+#[cfg(test)]
+mod length_tests {
+    use super::*;
+
+    #[test]
+    fn lengths_read_as_seconds_or_minutes() {
+        assert_eq!(parse_length("90"), Some(90.0));
+        assert_eq!(parse_length(" 1:30.5 "), Some(90.5));
+        assert_eq!(parse_length("0"), None);
+        assert_eq!(parse_length("x"), None);
+    }
+
+    #[test]
+    fn stretching_changes_the_length_and_keeps_a_tone() {
+        let rate = 8000u32;
+        let pcm: Vec<f32> = (0..rate as usize * 2)
+            .flat_map(|i| {
+                let v = (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 0.5;
+                [v, v]
+            })
+            .collect();
+        let out = stretched(&pcm, rate, 1.5);
+        let frames = out.len() / 2;
+        assert!(
+            (frames as f64 - 24_000.0).abs() < 1_000.0,
+            "about 1.5 times as long: {frames}"
+        );
+        // Still a tone: loud, not silence.
+        let peak = out.iter().fold(0f32, |m, x| m.max(x.abs()));
+        assert!(peak > 0.3 && peak < 0.8, "{peak}");
     }
 }

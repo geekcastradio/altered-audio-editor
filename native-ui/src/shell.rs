@@ -867,6 +867,80 @@ impl View {
         true
     }
 
+    /// Fills a dialog's numbers from the open file where the web dialog shows them: the Normalize
+    /// dialog's table of peak, average and loudness for the left, right and both sides.
+    fn prepare_dialog(&mut self, path: &str) {
+        if path != "Effects > Amplitude > Normalize..." {
+            return;
+        }
+        let Some(doc) = self.wave_doc.as_ref() else {
+            return;
+        };
+        let whole = (0, doc.length());
+        let (a, b) = self.doc_range().unwrap_or(whole);
+        let pcm = doc.render();
+        let part = &pcm[(a as usize * 2).min(pcm.len())..(b as usize * 2).min(pcm.len())];
+        let l = crate::loudness::measure(part, doc.rate);
+        let Some(d) = crate::dialogs::dialog_for(self.scene, path) else {
+            return;
+        };
+        // After each row's label come the numbers for the left side, the right side and both.
+        let rows = [
+            ("Peak (dB)", [l.peak[0], l.peak[1], l.peak_both]),
+            ("Average (RMS) (dB)", [l.rms[0], l.rms[1], l.rms_both]),
+            ("Loudness (LUFS)", [l.lufs[0], l.lufs[1], l.lufs_both]),
+        ];
+        for (label, values) in rows {
+            let Some(at) = d
+                .ops
+                .iter()
+                .position(|o| matches!(o, crate::dialogs::Op::Text { text, .. } if text == label))
+            else {
+                continue;
+            };
+            let slots = d.ops[at + 1..]
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| matches!(o, crate::dialogs::Op::Text { .. }))
+                .take(3);
+            for ((k, _), v) in slots.zip(values) {
+                self.dialog_texts
+                    .insert(at + 1 + k, crate::normalize::show(v));
+            }
+        }
+    }
+
+    /// Stretch: makes the whole file `seconds` long with its pitch kept (the app's stretcher).
+    pub fn stretch_to(&mut self, seconds: f64) -> bool {
+        let Some(doc) = self.wave_doc.as_mut() else {
+            self.chosen = Some("Nothing to stretch: open an audio file first".into());
+            return false;
+        };
+        let have = doc.length() as f64 / f64::from(doc.rate.max(1));
+        if have <= 0.0 || !(0.125..=8.0).contains(&(seconds / have)) {
+            self.chosen =
+                Some("A stretch can make the file between 1/8 and 8 times as long".into());
+            return false;
+        }
+        let (ratio, rate) = (seconds / have, doc.rate);
+        let Some((before, src_before)) =
+            doc.replace_all(|p| crate::waveedit::stretched(p, rate, ratio))
+        else {
+            return false;
+        };
+        let (after, src_after) = (doc.doc.clone(), doc.source.clone());
+        self.refresh_wave();
+        self.record(crate::edits::Edit::Doc {
+            before,
+            after,
+            src_before: Some(src_before),
+            src_after: Some(src_after),
+            label: "Stretch",
+        });
+        self.chosen = Some("Stretch".into());
+        true
+    }
+
     /// Invert: flips the sign of every sample of the selection.
     pub fn invert_range(&mut self) -> bool {
         self.bake_range("Invert", |s| s.iter_mut().for_each(|x| *x = -*x))
@@ -1168,6 +1242,9 @@ impl View {
             self.select_open = None;
             self.dialog_texts.clear();
             self.text_focus = None;
+        }
+        if self.dialog.as_deref() == Some(path) {
+            self.prepare_dialog(path);
         }
         // A handler that says something in the status line keeps it; otherwise the choice is shown.
         let said = self.chosen.clone();
@@ -1592,6 +1669,37 @@ impl View {
                                 .unwrap_or(false);
                             self.dialog = None;
                             self.normalize(kind, target, per_side);
+                            return;
+                        }
+                        if key == "Effects > Pitch and Time > Stretch Selection or File..."
+                            && label == "OK"
+                        {
+                            let seconds = d
+                                .ops
+                                .iter()
+                                .enumerate()
+                                .find_map(|(i, o)| match o {
+                                    crate::dialogs::Op::Text {
+                                        input: true, text, ..
+                                    } => Some(
+                                        self.dialog_texts
+                                            .get(&i)
+                                            .cloned()
+                                            .unwrap_or_else(|| text.clone()),
+                                    ),
+                                    _ => None,
+                                })
+                                .and_then(|t| crate::waveedit::parse_length(&t));
+                            self.dialog = None;
+                            match seconds {
+                                Some(s) => {
+                                    self.stretch_to(s);
+                                }
+                                None => {
+                                    self.chosen =
+                                        Some("Enter a new length, such as 90 or 1:30".into())
+                                }
+                            }
                             return;
                         }
                         if key == "Effects > Amplitude > Amplify..." && label == "OK" {

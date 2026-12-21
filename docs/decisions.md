@@ -3996,3 +3996,7 @@ File > Save (and Ctrl+S) in the Multitrack editor writes the session with the ch
 ### 2026-12-21: native File > Open
 
 File > Open... (Ctrl+O) in the native window shows the system's Open window (the `rfd` crate, MIT, checked and credited in `ATTRIBUTION.md`, built only in the Windows `sound` feature of `native-ui`) and opens the file picked: a `.altaudio` session in the Multitrack editor, anything else as an audio file in the Waveform editor. Drops and the start options use the same code. A failure shows in the status line. Not done: Open Recent, Import, opening several files, remembering the last folder.
+
+### 2026-12-21: native Stretch and the Normalize table
+
+Effects > Pitch and Time > Stretch Selection or File... in the Waveform editor makes the whole file the length typed (seconds, or minutes:seconds) with the app's own pitch-keeping stretcher (`dsp/stretch.rs`, included as source; one edit, one Undo). A stretch can change the length between 1/8 and 8 times; the status line says when it cannot. The Normalize dialog now shows this file's measured peak, average and loudness for the left side, right side and both (for the selection, or the whole file) in place of the picture's example numbers. Not done: the two result lines under the target ("+0.20 dB", "Highest peak afterwards") still show the picture's text; stretching a selection only, and the Multitrack Stretch dialog.

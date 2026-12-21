@@ -13,6 +13,7 @@ dependencies = [
  "egui",
  "hound",
  "opus-decoder",
+ "realfft",
  "rfd",
  "rtrb",
  "rubato",

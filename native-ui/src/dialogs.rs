@@ -444,12 +444,12 @@ pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields, texts: &Texts, focus: O
                 empty,
                 ..
             } => {
-                let typed = texts.get(&i).filter(|_| *input);
+                let typed = texts.get(&i);
                 let text = &typed
                     .cloned()
                     .or_else(|| chosen_text(d, fields, i))
                     .unwrap_or_else(|| text.clone());
-                let c = &if typed.is_some_and(|t| !t.is_empty()) && *empty {
+                let c = &if *input && typed.is_some_and(|t| !t.is_empty()) && *empty {
                     [c[0], c[1], c[2], 255]
                 } else {
                     *c

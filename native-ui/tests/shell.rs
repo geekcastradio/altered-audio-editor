@@ -1251,3 +1251,46 @@ fn file_open_asks_the_window_for_the_system_open_window() {
     v.choose("File > Open...", 1600.0, 900.0);
     assert!(v.want_open);
 }
+
+#[test]
+fn stretch_sets_the_length_and_normalize_shows_this_files_levels() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    let wave = v.wave.clone();
+    let rate = 8000u32;
+    let pcm: Vec<f32> = (0..rate as usize * 2)
+        .flat_map(|i| {
+            let s = (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 0.25;
+            [s, s]
+        })
+        .collect();
+    v.open_audio(&wave, Arc::new(pcm), rate);
+    // The Normalize table shows this file's peak (0.25 is -12.0 dB), not the picture's example.
+    v.choose("Effects > Amplitude > Normalize...", w, h);
+    let d =
+        aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
+    let at = d
+        .ops
+        .iter()
+        .position(
+            |o| matches!(o, aae_native_ui::dialogs::Op::Text { text, .. } if text == "Peak (dB)"),
+        )
+        .unwrap();
+    let shown: Vec<&String> = (at + 1..d.ops.len())
+        .filter(|i| matches!(d.ops[*i], aae_native_ui::dialogs::Op::Text { .. }))
+        .take(3)
+        .filter_map(|i| v.dialog_texts.get(&i))
+        .collect();
+    assert_eq!(shown, ["-12.0", "-12.0", "-12.0"]);
+    v.dialog = None;
+    // Stretch the 2 s file to 3 s.
+    assert!(v.stretch_to(3.0));
+    let len = v.wave_doc.as_ref().unwrap().length() as f64 / f64::from(rate);
+    assert!((len - 3.0).abs() < 0.2, "{len}");
+    v.undo();
+    let len = v.wave_doc.as_ref().unwrap().length() as f64 / f64::from(rate);
+    assert!((len - 2.0).abs() < 1e-6, "{len}");
+    assert!(!v.stretch_to(100.0), "too long a stretch is refused");
+}

@@ -138,3 +138,8 @@ pub mod wave_edit;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/normalize.rs"]
 pub mod normalize;
+
+// The app's pitch-keeping time stretch, from its source.
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/dsp/stretch.rs"]
+pub mod stretch;
