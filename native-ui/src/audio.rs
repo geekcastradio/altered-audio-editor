@@ -41,7 +41,7 @@ pub trait LiveSource: Send + Sync + std::fmt::Debug {
     fn read_rt(&self, frame: u64, out: &mut [f32]) -> bool;
     fn dropouts(&self) -> u64;
     /// Gives it the chain to run (settings can change while it plays).
-    fn set_chain(&self, _slots: &[crate::multitrack::Slot]) {}
+    fn set_chain(&self, _slots: &[crate::multitrack::Slot], _levels: crate::multitrack::Levels) {}
 }
 
 #[derive(Clone, Debug)]

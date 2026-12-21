@@ -67,6 +67,16 @@ struct FileTrack {
 struct FileChain {
     #[serde(default)]
     slots: Vec<FileSlot>,
+    #[serde(default)]
+    input_gain_db: f64,
+    #[serde(default)]
+    output_gain_db: f64,
+    #[serde(default = "one")]
+    mix: f64,
+}
+
+fn one() -> f64 {
+    1.0
 }
 
 #[derive(Deserialize, Default)]
@@ -159,6 +169,7 @@ pub fn new_track(index: usize, name: &str) -> DemoTrack {
         volume_db: 0.0,
         origin: None,
         chain: Vec::new(),
+        levels: crate::multitrack::Levels::default(),
     }
 }
 
@@ -232,6 +243,15 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                 params: s.params.clone(),
                             })
                             .collect()
+                    })
+                    .unwrap_or_default(),
+                levels: t
+                    .effects
+                    .as_ref()
+                    .map(|e| crate::multitrack::Levels {
+                        input_db: e.input_gain_db as f32,
+                        output_db: e.output_gain_db as f32,
+                        mix: e.mix as f32,
                     })
                     .unwrap_or_default(),
             }

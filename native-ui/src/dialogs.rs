@@ -154,7 +154,7 @@ pub fn register(key: &str, snapshot: Snapshot) -> &'static Snapshot {
 
 /// The dialog a menu choice (such as `Effects > Amplitude > Normalize...`) opens in a scene.
 pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
-    if choice.starts_with("effect:") || choice == "effect-picker" {
+    if choice.starts_with("effect:") || choice == "effect-picker" || choice == "preset-picker" {
         return DYNAMIC.get()?.lock().ok()?.get(choice).copied();
     }
     // Edit > Keyboard Shortcuts and Help > Keyboard Shortcuts open the same dialog (kept once).

@@ -263,6 +263,15 @@ pub struct SaveRequest {
     pub rate: u32,
 }
 
+/// What a press in the Voice Chain panel landed on, apart from the slot rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PanelHit {
+    Presets,
+    Input,
+    Output,
+    Mix,
+}
+
 /// The part of a Voice Chain slot row a press landed on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SlotPart {
@@ -338,6 +347,11 @@ pub struct View {
     /// The slot picked in the Voice Chain panel (for Delete), and the chain slot whose settings
     /// dialog is open: its track, its place (None for a new one) and the effect.
     pub chain_slot: Option<usize>,
+    /// The preset last loaded on each track (shown in the panel until the chain changes).
+    pub preset_of: std::collections::HashMap<usize, String>,
+    /// A slot being dragged to another place (from, to), and the levels being dragged (track, before).
+    pub slot_drag: Option<(usize, usize)>,
+    pub levels_drag: Option<(usize, crate::multitrack::Levels)>,
     pub chain_edit: Option<(usize, Option<usize>, String)>,
     /// The tracks with a Voice Chain on, played through it as they go: the track, a stamp of its
     /// clips, and the live audio. Kept so the chain's state lasts while the clips stay as they are.
@@ -428,6 +442,9 @@ impl View {
             dialog_texts: Default::default(),
             history_panel: false,
             chain_slot: None,
+            preset_of: Default::default(),
+            slot_drag: None,
+            levels_drag: None,
             chain_edit: None,
             live: Default::default(),
             chain_preview: None,
@@ -505,6 +522,27 @@ impl View {
 
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
+        // Over the level boxes of the Voice Chain panel the wheel changes the gain by half a dB.
+        if self.scene == Scene::Multitrack && self.voice_tab == 0 && lines != 0.0 {
+            if let (Some(track), Some(hit)) = (
+                self.selected_track.filter(|t| *t < self.tracks.len()),
+                self.panel_hit(layout(w, h).voice, at),
+            ) {
+                let mut levels = self.tracks[track].levels;
+                let step = if lines > 0.0 { 0.5 } else { -0.5 };
+                match hit {
+                    PanelHit::Input => {
+                        levels.input_db = (levels.input_db + step).clamp(-24.0, 24.0)
+                    }
+                    PanelHit::Output => {
+                        levels.output_db = (levels.output_db + step).clamp(-24.0, 24.0)
+                    }
+                    _ => return,
+                }
+                self.set_levels(track, levels);
+                return;
+            }
+        }
         if self.scene != Scene::Waveform || lines == 0.0 {
             return;
         }
@@ -797,7 +835,7 @@ impl View {
                 ));
             }
             if chained {
-                if let Some(live) = self.live_track(ti, own.clone(), chain, rate) {
+                if let Some(live) = self.live_track(ti, own.clone(), chain, t.levels, rate) {
                     let total = live.frames();
                     out.push(crate::sound::Source::plain(
                         crate::audio::Audio::Live(live),
@@ -816,6 +854,79 @@ impl View {
             out.extend(own);
         }
         out
+    }
+
+    /// What is under `at` in the Voice Chain panel `rect` besides the slot rows.
+    fn panel_hit(&self, rect: Rect, at: Pos2) -> Option<PanelHit> {
+        self.selected_track?;
+        let (x0, top) = (rect.min.x, rect.min.y);
+        if r(x0 + 56.0, top + 65.0, x0 + 175.0, top + 86.0).contains(at) {
+            Some(PanelHit::Presets)
+        } else if r(x0 + 84.0, top + 293.0, x0 + 139.0, top + 312.0).contains(at) {
+            Some(PanelHit::Input)
+        } else if r(x0 + 84.0, top + 316.0, x0 + 139.0, top + 335.0).contains(at) {
+            Some(PanelHit::Output)
+        } else if r(x0 + 76.0, top + 355.0, x0 + 180.0, top + 375.0).contains(at) {
+            Some(PanelHit::Mix)
+        } else {
+            None
+        }
+    }
+
+    /// A press in the panel: the preset list, a level back to 0 dB, or the Mix slider (which then
+    /// follows the pointer until it is let go).
+    fn panel_pressed(&mut self, hit: PanelHit, rect: Rect, at: Pos2) {
+        let Some(track) = self.selected_track.filter(|t| *t < self.tracks.len()) else {
+            return;
+        };
+        let mut levels = self.tracks[track].levels;
+        match hit {
+            PanelHit::Presets => {
+                self.dialog = Some(crate::presets::picker().to_string());
+                self.dialog_fields.clear();
+                self.select_open = None;
+                self.dialog_texts.clear();
+                self.text_focus = None;
+            }
+            PanelHit::Input => {
+                levels.input_db = 0.0;
+                self.set_levels(track, levels);
+            }
+            PanelHit::Output => {
+                levels.output_db = 0.0;
+                self.set_levels(track, levels);
+            }
+            PanelHit::Mix => {
+                self.levels_drag = Some((track, levels));
+                self.drag_mix(rect, at);
+            }
+        }
+    }
+
+    /// The Mix slider follows the pointer.
+    fn drag_mix(&mut self, rect: Rect, at: Pos2) {
+        let Some((track, _)) = self.levels_drag else {
+            return;
+        };
+        let mix = ((at.x - (rect.min.x + 80.0)) / 95.0).clamp(0.0, 1.0);
+        if let Some(t) = self.tracks.get_mut(track) {
+            t.levels.mix = (mix * 100.0).round() / 100.0;
+        }
+        self.preset_of.remove(&track);
+        self.push_chain(track);
+    }
+
+    /// A preset picked from the list: the track's chain and levels become the preset's. One undo step.
+    fn pick_preset(&mut self, name: &str) {
+        let (Some(track), Some(p)) = (self.selected_track, crate::presets::named(name)) else {
+            return;
+        };
+        if track >= self.tracks.len() {
+            return;
+        }
+        self.change_chain(track, p.slots.clone(), p.levels);
+        self.preset_of.insert(track, p.name.clone());
+        self.chain_slot = None;
     }
 
     /// The Voice Chain slot row under `at` in the panel `rect`, and which part of it.
@@ -863,9 +974,10 @@ impl View {
                     self.set_chain(track, next);
                 }
                 SlotPart::Name => {
+                    // A press picks the slot; letting go on the same row opens its settings, on
+                    // another row moves it there.
                     self.chain_slot = Some(row);
-                    #[cfg(all(feature = "media", not(test)))]
-                    self.open_slot_settings(track, row);
+                    self.slot_drag = Some((row, row));
                 }
             }
         } else if row == chain.len() {
@@ -957,6 +1069,7 @@ impl View {
         track: usize,
         clips: Vec<crate::sound::Source>,
         chain: &[crate::multitrack::Slot],
+        levels: crate::multitrack::Levels,
         rate: u32,
     ) -> Option<std::sync::Arc<dyn crate::audio::LiveSource>> {
         let stamp = format!(
@@ -969,12 +1082,12 @@ impl View {
         let mut live = self.live.borrow_mut();
         if let Some((s, l)) = live.get(&track) {
             if *s == stamp {
-                l.set_chain(chain);
+                l.set_chain(chain, levels);
                 return Some(l.clone());
             }
         }
         let l: std::sync::Arc<dyn crate::audio::LiveSource> =
-            crate::live::LiveTrack::new(clips, chain.to_vec(), rate);
+            crate::live::LiveTrack::new(clips, chain.to_vec(), levels, rate);
         live.insert(track, (stamp, l.clone()));
         Some(l)
     }
@@ -985,6 +1098,7 @@ impl View {
         _track: usize,
         _clips: Vec<crate::sound::Source>,
         _chain: &[crate::multitrack::Slot],
+        _levels: crate::multitrack::Levels,
         _rate: u32,
     ) -> Option<std::sync::Arc<dyn crate::audio::LiveSource>> {
         None
@@ -1002,8 +1116,9 @@ impl View {
                 .unwrap_or_default(),
         };
         let has_live = self.live.borrow().contains_key(&track);
+        let levels = self.tracks.get(track).map(|t| t.levels).unwrap_or_default();
         if let Some((_, l)) = self.live.borrow().get(&track) {
-            l.set_chain(&chain);
+            l.set_chain(&chain, levels);
         }
         let chained = chain.iter().any(|s| s.enabled);
         if self.playing && chained != has_live {
@@ -1013,17 +1128,40 @@ impl View {
 
     /// Changes a track's Voice Chain as one undoable edit and starts the processing it needs.
     pub fn set_chain(&mut self, track: usize, after: Vec<crate::multitrack::Slot>) {
+        self.preset_of.remove(&track);
+        let levels = self.tracks.get(track).map(|t| t.levels).unwrap_or_default();
+        self.change_chain(track, after, levels);
+    }
+
+    /// Changes the levels around a track's Voice Chain (gain in, gain out, mix) as one undo step.
+    pub fn set_levels(&mut self, track: usize, levels: crate::multitrack::Levels) {
+        let slots = self
+            .tracks
+            .get(track)
+            .map(|t| t.chain.clone())
+            .unwrap_or_default();
+        self.change_chain(track, slots, levels);
+    }
+
+    fn change_chain(
+        &mut self,
+        track: usize,
+        after: Vec<crate::multitrack::Slot>,
+        levels_after: crate::multitrack::Levels,
+    ) {
         let Some(t) = self.tracks.get(track) else {
             return;
         };
-        let before = t.chain.clone();
-        if before == after {
+        let (before, levels_before) = (t.chain.clone(), t.levels);
+        if before == after && levels_before == levels_after {
             return;
         }
         self.edit(crate::edits::Edit::Chain {
             track,
             before,
             after,
+            levels_before,
+            levels_after,
         });
         self.push_chain(track);
     }
@@ -2315,6 +2453,22 @@ impl View {
 
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.levels_drag.is_some() {
+            self.drag_mix(layout(w, h).voice, at);
+            return;
+        }
+        if let Some((from, _)) = self.slot_drag {
+            let rect = layout(w, h).voice;
+            let last = self
+                .selected_track
+                .and_then(|t| self.tracks.get(t))
+                .map_or(0, |t| t.chain.len().saturating_sub(1));
+            let row = ((at.y - (rect.min.y + 122.0 + 1.0)) / 24.0)
+                .floor()
+                .max(0.0) as usize;
+            self.slot_drag = Some((from, row.min(last).min(6)));
+            return;
+        }
         if let Some(d) = self
             .dialog
             .as_deref()
@@ -2393,6 +2547,34 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        if let Some((track, before)) = self.levels_drag.take() {
+            if let Some(t) = self.tracks.get(track) {
+                if t.levels != before {
+                    let (slots, after) = (t.chain.clone(), t.levels);
+                    self.record(crate::edits::Edit::Chain {
+                        track,
+                        before: slots.clone(),
+                        after: slots,
+                        levels_before: before,
+                        levels_after: after,
+                    });
+                }
+            }
+        }
+        if let Some((from, to)) = self.slot_drag.take() {
+            if let Some(track) = self.selected_track.filter(|t| *t < self.tracks.len()) {
+                if from != to && from < self.tracks[track].chain.len() {
+                    let mut chain = self.tracks[track].chain.clone();
+                    let slot = chain.remove(from);
+                    chain.insert(to.min(chain.len()), slot);
+                    self.chain_slot = Some(to);
+                    self.set_chain(track, chain);
+                } else {
+                    #[cfg(all(feature = "media", not(test)))]
+                    self.open_slot_settings(track, from);
+                }
+            }
+        }
         // A fader or a clip dragged live becomes one history entry when it is let go.
         if let Some((i, from)) = self.fader_from.take() {
             if let Some(t) = self.tracks.get(i) {
@@ -2460,6 +2642,13 @@ impl View {
                             self.select_open = None;
                             self.dialog_texts.clear();
                             self.text_focus = None;
+                            return;
+                        }
+                        if key == crate::presets::PICKER {
+                            self.dialog = None;
+                            if label != "Cancel" {
+                                self.pick_preset(&label);
+                            }
                             return;
                         }
                         #[cfg(all(feature = "media", not(test)))]
@@ -2737,6 +2926,10 @@ impl View {
         }
         if self.scene == Scene::Multitrack && self.voice_tab == 0 {
             let l = layout(w, h);
+            if let Some(hit) = self.panel_hit(l.voice, at) {
+                self.panel_pressed(hit, l.voice, at);
+                return;
+            }
             if let Some((row, part)) = self.slot_row_at(l.voice, at) {
                 self.slot_clicked(row, part);
                 return;
@@ -2929,6 +3122,12 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             .and_then(|i| view.tracks.get(i))
             .map_or(&[][..], |t| &t.chain[..]),
         view.chain_slot,
+        view.selected_track
+            .and_then(|i| view.tracks.get(i))
+            .map_or_else(Default::default, |t| t.levels),
+        view.selected_track
+            .and_then(|t| view.preset_of.get(&t))
+            .map(String::as_str),
     );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -3241,6 +3440,8 @@ fn voice_panel(
     tabs_out: &std::cell::RefCell<Vec<Rect>>,
     chain: &[crate::multitrack::Slot],
     selected_slot: Option<usize>,
+    levels: crate::multitrack::Levels,
+    preset: Option<&str>,
 ) {
     p.rect(rect, SURFACE_1);
     let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
@@ -3288,7 +3489,7 @@ fn voice_panel(
         VALUE,
     );
     if session {
-        crate::panels::voice_session(p, rect, track_name, chain, selected_slot);
+        crate::panels::voice_session(p, rect, track_name, chain, selected_slot, levels, preset);
         return;
     }
     p.text(

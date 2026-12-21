@@ -27,6 +27,25 @@ pub struct DemoClip {
     pub origin: Option<(usize, usize)>,
 }
 
+/// The levels around a Voice Chain: gain into it, gain out of it (both in dB) and how much of what
+/// comes out is the effect (1 is all effect, 0 all dry).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Levels {
+    pub input_db: f32,
+    pub output_db: f32,
+    pub mix: f32,
+}
+
+impl Default for Levels {
+    fn default() -> Self {
+        Self {
+            input_db: 0.0,
+            output_db: 0.0,
+            mix: 1.0,
+        }
+    }
+}
+
 /// One effect in a track's Voice Chain: which effect, whether it is on, and its settings by key.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot {
@@ -68,6 +87,7 @@ pub struct DemoTrack {
     pub origin: Option<usize>,
     /// The track's Voice Chain, first effect first.
     pub chain: Vec<Slot>,
+    pub levels: Levels,
 }
 
 /// The text for a volume: one decimal, and a plus in front of a gain.
@@ -101,6 +121,7 @@ pub fn demo() -> Vec<DemoTrack> {
             volume_db: 0.0,
             origin: None,
             chain: Vec::new(),
+            levels: Levels::default(),
             clips: vec![
                 DemoClip {
                     start: 0.5,
@@ -132,6 +153,7 @@ pub fn demo() -> Vec<DemoTrack> {
             volume_db: 0.0,
             origin: None,
             chain: Vec::new(),
+            levels: Levels::default(),
             clips: vec![DemoClip {
                 start: 5.0,
                 length: 9.0,
@@ -153,6 +175,7 @@ pub fn demo() -> Vec<DemoTrack> {
             volume_db: 0.0,
             origin: None,
             chain: Vec::new(),
+            levels: Levels::default(),
             clips: vec![DemoClip {
                 start: 0.0,
                 length: 12.0,

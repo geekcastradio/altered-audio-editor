@@ -26,7 +26,7 @@ pub(crate) fn files_session_row(p: &P, rect: Rect, name: &str) {
     p.text(x0 + 220.0, y + 10.0, "Session", FONT_SIZE_SMALL, TEXT);
 }
 
-fn level_box(p: &P, x0: f32, y: f32, label: &str) {
+fn level_box(p: &P, x0: f32, y: f32, label: &str, db: f32) {
     p.text(x0 + 10.0, y + 9.0, label, FONT_SIZE_SMALL, TEXT_DIM);
     p.p.circle_stroke(
         pos2(x0 + 70.0, y + 9.0),
@@ -36,7 +36,13 @@ fn level_box(p: &P, x0: f32, y: f32, label: &str) {
     let b = r(x0 + 84.0, y, x0 + 139.0, y + 19.0);
     p.rect(b, Color32::from_rgb(0x1a, 0x1a, 0x1e));
     p.outline(b, BORDER_STRONG);
-    p.text_center(b.center().x, b.center().y, "0.0 dB", FONT_SIZE_SMALL, VALUE);
+    p.text_center(
+        b.center().x,
+        b.center().y,
+        &format!("{db:.1} dB"),
+        FONT_SIZE_SMALL,
+        VALUE,
+    );
     let m = r(x0 + 143.0, y + 2.0, x0 + 257.0, y + 17.0);
     p.rect(m, Color32::from_rgb(0x1f, 0x1f, 0x23));
 }
@@ -48,6 +54,8 @@ pub(crate) fn voice_session(
     track: &str,
     chain: &[crate::multitrack::Slot],
     selected: Option<usize>,
+    levels: crate::multitrack::Levels,
+    preset: Option<&str>,
 ) {
     let x0 = rect.min.x;
     let top = rect.min.y;
@@ -59,7 +67,7 @@ pub(crate) fn voice_session(
     p.text(
         dd.min.x + 7.0,
         dd.center().y,
-        "(Choose a preset)",
+        preset.unwrap_or("(Choose a preset)"),
         FONT_SIZE_SMALL,
         TEXT,
     );
@@ -115,8 +123,8 @@ pub(crate) fn voice_session(
     p.outline(list, BORDER_STRONG);
     // Level boxes.
     p.hline(top + 287.0, rect.min.x, rect.max.x, BORDER);
-    level_box(p, x0, top + 293.0, "Input:");
-    level_box(p, x0, top + 316.0, "Output:");
+    level_box(p, x0, top + 293.0, "Input:", levels.input_db);
+    level_box(p, x0, top + 316.0, "Output:", levels.output_db);
     p.text(x0 + 90.0, top + 343.0, "dB", FONT_SIZE_SMALL, TEXT_DIM);
     for (v, x) in [
         ("-48", 168.0),
@@ -132,7 +140,7 @@ pub(crate) fn voice_session(
     p.text(x0 + 60.0, top + 365.0, "Dry", FONT_SIZE_SMALL, TEXT_FAINT);
     p.hline(top + 365.0, x0 + 80.0, x0 + 175.0, BORDER_STRONG);
     p.p.circle_filled(
-        pos2(x0 + 175.0, top + 365.0),
+        pos2(x0 + 80.0 + 95.0 * levels.mix.clamp(0.0, 1.0), top + 365.0),
         5.0,
         Color32::from_rgb(0xb4, 0xb4, 0xbc),
     );
@@ -143,7 +151,7 @@ pub(crate) fn voice_session(
     p.p.text(
         pct.center(),
         Align2::CENTER_CENTER,
-        "100 %",
+        format!("{:.0} %", levels.mix * 100.0),
         FontId::proportional(FONT_SIZE_SMALL),
         VALUE,
     );
@@ -444,8 +452,8 @@ pub(crate) fn voice_wave(p: &P, rect: Rect, selection: bool) {
     }
     p.outline(list, BORDER_STRONG);
     p.hline(top + 204.0, rect.min.x, rect.max.x, BORDER);
-    level_box(p, x0, top + 209.0, "Input:");
-    level_box(p, x0, top + 231.0, "Output:");
+    level_box(p, x0, top + 209.0, "Input:", 0.0);
+    level_box(p, x0, top + 231.0, "Output:", 0.0);
     p.text(x0 + 90.0, top + 262.0, "dB", FONT_SIZE_SMALL, TEXT_DIM);
     for (v, x) in [
         ("-48", 160.0),

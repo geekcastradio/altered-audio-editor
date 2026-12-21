@@ -138,6 +138,12 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
         },
     ];
 
+    v.tracks[0].levels = aae_native_ui::multitrack::Levels {
+        input_db: 2.0,
+        output_db: -3.0,
+        mix: 0.8,
+    };
+
     // Save, then read it back with the app's own loader and checks.
     v.save_session();
     let req = v.session_save.take().expect("a save request");
@@ -208,6 +214,10 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
     assert_eq!(slots[0].effect, "altaudio.hum_cut");
     assert_eq!(slots[0].params.get("frequency"), Some(&50.0));
     assert!(!slots[1].enabled);
+    assert_eq!(s2.tracks[0].effects.input_gain_db, 2.0);
+    assert_eq!(s2.tracks[0].effects.output_gain_db, -3.0);
+    assert!((s2.tracks[0].effects.mix - 0.8).abs() < 1e-6);
+    assert_eq!(again.tracks[0].levels.output_db, -3.0);
     assert_eq!(again.tracks[0].chain.len(), 2);
     assert_eq!(again.tracks[0].chain[0].effect, "altaudio.hum_cut");
     assert!(!again.tracks[0].chain[1].enabled);

@@ -12,7 +12,7 @@
 
 use crate::audio::{Audio, LiveSource};
 use crate::chain::Run;
-use crate::multitrack::Slot;
+use crate::multitrack::{Levels, Slot};
 use crate::sound::{end_frame, mix_into, Source};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -32,12 +32,22 @@ struct Stream {
     out_pos: u64,
     /// What came out and has not been taken.
     fifo: Vec<f32>,
+    /// The input as fed (after the input gain), for the dry part of the mix.
+    dry: Vec<f32>,
+    levels: Levels,
     version: u64,
 }
 
 impl Stream {
     /// A chain started at `pos`, warmed up on the half second before it.
-    fn new(sources: &[Source], slots: &[Slot], version: u64, rate: u32, pos: u64) -> Self {
+    fn new(
+        sources: &[Source],
+        slots: &[Slot],
+        levels: Levels,
+        version: u64,
+        rate: u32,
+        pos: u64,
+    ) -> Self {
         let runs = slots
             .iter()
             .filter(|s| s.enabled)
@@ -54,6 +64,8 @@ impl Stream {
             next_in: start,
             out_pos: start,
             fifo: Vec::new(),
+            dry: Vec::new(),
+            levels,
             version,
         };
         // Run the warm-up through and drop what it makes.
@@ -73,14 +85,33 @@ impl Stream {
             let mut buf = vec![0.0f32; STEP as usize * 2];
             mix_into(sources, self.next_in, &mut buf, scratch, false);
             self.next_in += STEP;
+            let gain_in = 10f32.powf(self.levels.input_db / 20.0);
             let mut out = buf;
+            if gain_in != 1.0 {
+                out.iter_mut().for_each(|x| *x *= gain_in);
+            }
+            if self.levels.mix < 1.0 {
+                self.dry.extend_from_slice(&out);
+            }
             for r in &mut self.runs {
                 out = r.feed(&out, false);
             }
             self.fifo.extend(out);
         }
         self.out_pos += n as u64;
-        self.fifo.drain(..n * 2).collect()
+        let mut out: Vec<f32> = self.fifo.drain(..n * 2).collect();
+        let wet = self.levels.mix.clamp(0.0, 1.0);
+        if wet < 1.0 {
+            let dry: Vec<f32> = self.dry.drain(..(n * 2).min(self.dry.len())).collect();
+            for (o, d) in out.iter_mut().zip(dry) {
+                *o = *o * wet + d * (1.0 - wet);
+            }
+        }
+        let gain_out = 10f32.powf(self.levels.output_db / 20.0);
+        if gain_out != 1.0 {
+            out.iter_mut().for_each(|x| *x *= gain_out);
+        }
+        out
     }
 }
 
@@ -100,7 +131,7 @@ pub struct LiveTrack {
     sources: Vec<Source>,
     total: u64,
     rate: u32,
-    chain: Mutex<(u64, Vec<Slot>)>,
+    chain: Mutex<(u64, Vec<Slot>, Levels)>,
     window: Mutex<Window>,
     maker: Mutex<Maker>,
     hint: AtomicU64,
@@ -117,12 +148,12 @@ impl std::fmt::Debug for LiveTrack {
 
 impl LiveTrack {
     /// The track's clips (as sources at the output's rate) with a chain; starts its helper thread.
-    pub fn new(sources: Vec<Source>, slots: Vec<Slot>, rate: u32) -> Arc<Self> {
+    pub fn new(sources: Vec<Source>, slots: Vec<Slot>, levels: Levels, rate: u32) -> Arc<Self> {
         let t = Arc::new(Self {
             total: end_frame(&sources),
             sources,
             rate,
-            chain: Mutex::new((0, slots)),
+            chain: Mutex::new((0, slots, levels)),
             window: Mutex::new(Window {
                 start: 0,
                 data: Vec::new(),
@@ -150,7 +181,7 @@ impl LiveTrack {
     fn fill(&self) {
         let rate = u64::from(self.rate.max(1));
         let at = self.hint.load(Ordering::Relaxed).min(self.total);
-        let (version, slots) = match self.chain.lock() {
+        let (version, slots, levels) = match self.chain.lock() {
             Ok(c) => c.clone(),
             Err(_) => return,
         };
@@ -169,7 +200,14 @@ impl LiveTrack {
                     data: Vec::new(),
                 };
             }
-            m.stream = Some(Stream::new(&self.sources, &slots, version, self.rate, at));
+            m.stream = Some(Stream::new(
+                &self.sources,
+                &slots,
+                levels,
+                version,
+                self.rate,
+                at,
+            ));
         } else if m.stream.as_ref().is_some_and(|s| s.version != version) {
             // The chain changed: keep what is about to be heard, make the rest again.
             let cut = (at + rate / 2).clamp(wstart, wend);
@@ -177,7 +215,14 @@ impl LiveTrack {
                 let keep = ((cut - wstart) * 2) as usize;
                 w.data.truncate(keep);
             }
-            m.stream = Some(Stream::new(&self.sources, &slots, version, self.rate, cut));
+            m.stream = Some(Stream::new(
+                &self.sources,
+                &slots,
+                levels,
+                version,
+                self.rate,
+                cut,
+            ));
         }
         let Maker { stream, scratch } = &mut *m;
         let Some(stream) = stream.as_mut() else {
@@ -216,7 +261,7 @@ impl LiveSource for LiveTrack {
     fn read(&self, frame: u64, out: &mut [f32]) {
         out.fill(0.0);
         let n = out.len() / 2;
-        let (version, slots) = match self.chain.lock() {
+        let (version, slots, levels) = match self.chain.lock() {
             Ok(c) => c.clone(),
             Err(_) => return,
         };
@@ -228,7 +273,7 @@ impl LiveSource for LiveTrack {
         if fresh {
             *off = Some((
                 frame,
-                Stream::new(&self.sources, &slots, version, self.rate, frame),
+                Stream::new(&self.sources, &slots, levels, version, self.rate, frame),
             ));
         }
         if let Some((pos, stream)) = off.as_mut() {
@@ -275,11 +320,12 @@ impl LiveSource for LiveTrack {
         self.dropouts.load(Ordering::Relaxed)
     }
 
-    fn set_chain(&self, slots: &[Slot]) {
+    fn set_chain(&self, slots: &[Slot], levels: Levels) {
         if let Ok(mut c) = self.chain.lock() {
-            if c.1 != slots {
+            if c.1 != slots || c.2 != levels {
                 c.0 += 1;
                 c.1 = slots.to_vec();
+                c.2 = levels;
             }
         }
     }

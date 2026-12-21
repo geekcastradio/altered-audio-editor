@@ -153,6 +153,9 @@ pub fn save(
         t.volume_db = f64::from(shown.volume_db);
         // The Voice Chain: a slot that was in the file keeps everything else it had (sidechain,
         // plug-in state, position) and takes the settings shown; a new one is made.
+        t.effects.input_gain_db = f64::from(shown.levels.input_db);
+        t.effects.output_gain_db = f64::from(shown.levels.output_db);
+        t.effects.mix = f64::from(shown.levels.mix);
         let was = std::mem::take(&mut t.effects.slots);
         let mut taken = vec![false; was.len()];
         for slot in &shown.chain {

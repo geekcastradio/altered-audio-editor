@@ -330,6 +330,7 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
     // A slot picked and Delete takes it out.
     v.redo();
     v.click(w, h, row(0));
+    v.released();
     assert!(v.dialog.is_some(), "its settings open");
     press(&mut v, "Cancel");
     assert_eq!(v.chain_slot, Some(0));
@@ -352,7 +353,12 @@ fn a_live_track_plays_through_its_chain_and_follows_a_change_while_it_plays() {
         enabled: true,
         params: Default::default(),
     }];
-    let track = LiveTrack::new(vec![source], on, rate);
+    let track = LiveTrack::new(
+        vec![source],
+        on,
+        aae_native_ui::multitrack::Levels::default(),
+        rate,
+    );
     // Play from the start, as the sound thread would: a block at a time, a bit faster than real time.
     let mut played = Vec::new();
     let mut at = 0u64;
@@ -367,7 +373,7 @@ fn a_live_track_plays_through_its_chain_and_follows_a_change_while_it_plays() {
         at += 2048;
         if !changed && at > 4 * u64::from(rate) {
             // The chain is turned off while it plays.
-            track.set_chain(&[]);
+            track.set_chain(&[], aae_native_ui::multitrack::Levels::default());
             changed = true;
         }
         std::thread::sleep(std::time::Duration::from_millis(1));
@@ -389,4 +395,119 @@ fn a_live_track_plays_through_its_chain_and_follows_a_change_while_it_plays() {
     );
     // Only the first reads, before the render thread has made anything, may miss.
     assert!(track.dropouts() <= 5, "blocks missed: {}", track.dropouts());
+}
+
+#[test]
+fn presets_levels_and_slot_order_work_in_the_voice_chain_panel() {
+    use aae_native_ui::shell::{layout, Scene, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    v.selected_track = Some(0);
+    let x0 = l.voice.min.x;
+    let top = l.voice.min.y;
+    // The Presets box opens the list; a preset becomes the track's chain and levels.
+    v.click(w, h, egui::pos2(x0 + 100.0, top + 75.0));
+    assert_eq!(v.dialog.as_deref(), Some(aae_native_ui::presets::PICKER));
+    let d = aae_native_ui::dialogs::dialog_for(v.scene, v.dialog.as_deref().unwrap()).unwrap();
+    let pick = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            aae_native_ui::dialogs::Op::Button {
+                x, y, w, h, label, ..
+            } if label == "Podcast Voice" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, pick);
+    let preset = aae_native_ui::presets::named("Podcast Voice").unwrap();
+    assert_eq!(v.tracks[0].chain.len(), preset.slots.len());
+    assert_eq!(v.tracks[0].chain[0].params, preset.slots[0].params);
+    assert_eq!(
+        v.preset_of.get(&0).map(String::as_str),
+        Some("Podcast Voice")
+    );
+    // The wheel over the Input box moves the gain half a dB at a time; a press puts it back.
+    let input = egui::pos2(x0 + 110.0, top + 302.0);
+    v.wheel(w, h, input, 1.0);
+    v.wheel(w, h, input, 1.0);
+    assert!((v.tracks[0].levels.input_db - 1.0).abs() < 1e-6);
+    v.click(w, h, input);
+    assert_eq!(v.tracks[0].levels.input_db, 0.0);
+    // The Mix slider follows a drag and is one undo step.
+    let before = v.history.snapshot().entries.len();
+    v.click(w, h, egui::pos2(x0 + 80.0 + 95.0, top + 365.0));
+    v.pointer_dragged(w, h, egui::pos2(x0 + 80.0 + 47.5, top + 365.0));
+    v.released();
+    assert!(
+        (v.tracks[0].levels.mix - 0.5).abs() < 0.02,
+        "{}",
+        v.tracks[0].levels.mix
+    );
+    assert_eq!(v.history.snapshot().entries.len(), before + 1);
+    v.undo();
+    assert!((v.tracks[0].levels.mix - 1.0).abs() < 1e-6);
+    // Dragging a slot to another row moves it.
+    let names: Vec<String> = v.tracks[0].chain.iter().map(|s| s.effect.clone()).collect();
+    let row = |n: usize| egui::pos2(x0 + 100.0, top + 122.0 + 1.0 + 24.0 * n as f32 + 12.0);
+    v.click(w, h, row(0));
+    v.pointer_dragged(w, h, row(2));
+    v.released();
+    let after: Vec<String> = v.tracks[0].chain.iter().map(|s| s.effect.clone()).collect();
+    assert_eq!(after[2], names[0]);
+    assert_eq!(after[0], names[1]);
+    assert!(v.dialog.is_none(), "a drag does not open the settings");
+    v.undo();
+    let back: Vec<String> = v.tracks[0].chain.iter().map(|s| s.effect.clone()).collect();
+    assert_eq!(back, names);
+}
+
+#[test]
+fn the_mix_and_gain_around_a_chain_change_what_a_live_track_plays() {
+    use aae_native_ui::audio::LiveSource;
+    use aae_native_ui::live::LiveTrack;
+    use aae_native_ui::multitrack::{Levels, Slot};
+    use aae_native_ui::sound::Source;
+    let rate = 48_000u32;
+    let hum = tone(rate, 6.0, 60.0, 0.5);
+    let frames = (hum.len() / 2) as u64;
+    let src = || Source::plain(hum.clone().into(), 0, 0, frames, 1.0);
+    let cut = vec![Slot {
+        effect: "altaudio.hum_cut".into(),
+        enabled: true,
+        params: Default::default(),
+    }];
+    let level = |levels: Levels| {
+        let t = LiveTrack::new(vec![src()], cut.clone(), levels, rate);
+        let mut out = vec![0.0f32; rate as usize * 2];
+        t.read(2 * u64::from(rate), &mut out);
+        rms(&out)
+    };
+    let wet = level(Levels::default());
+    let dry = level(Levels {
+        mix: 0.0,
+        ..Levels::default()
+    });
+    let half = level(Levels {
+        mix: 0.5,
+        ..Levels::default()
+    });
+    let loud = level(Levels {
+        output_db: 6.0,
+        ..Levels::default()
+    });
+    assert!(wet < 0.1, "all effect: the hum is cut ({wet})");
+    assert!(dry > 0.3, "all dry: the hum stays ({dry})");
+    assert!(half > wet && half < dry, "half and half: {half}");
+    assert!(loud > wet || wet < 0.001, "gain out follows the chain");
+    let boosted = level(Levels {
+        input_db: 6.0,
+        mix: 0.0,
+        ..Levels::default()
+    });
+    assert!(
+        (boosted / dry - 2.0).abs() < 0.1,
+        "gain in: {boosted} against {dry}"
+    );
 }

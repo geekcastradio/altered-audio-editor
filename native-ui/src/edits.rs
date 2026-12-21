@@ -47,6 +47,8 @@ pub enum Edit {
         track: usize,
         before: Vec<crate::multitrack::Slot>,
         after: Vec<crate::multitrack::Slot>,
+        levels_before: crate::multitrack::Levels,
+        levels_after: crate::multitrack::Levels,
     },
     /// A track added at a place in the list.
     AddTrack { index: usize, track: DemoTrack },
@@ -157,9 +159,15 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, e: &Edit) {
                 *c = after.clone();
             }
         }
-        Edit::Chain { track, after, .. } => {
+        Edit::Chain {
+            track,
+            after,
+            levels_after,
+            ..
+        } => {
             if let Some(t) = tracks.get_mut(*track) {
                 t.chain = after.clone();
+                t.levels = *levels_after;
             }
         }
         Edit::AddTrack { index, track } => {
@@ -227,9 +235,15 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, e: &Edit) {
                 *c = before.clone();
             }
         }
-        Edit::Chain { track, before, .. } => {
+        Edit::Chain {
+            track,
+            before,
+            levels_before,
+            ..
+        } => {
             if let Some(t) = tracks.get_mut(*track) {
                 t.chain = before.clone();
+                t.levels = *levels_before;
             }
         }
         Edit::AddTrack { index, .. } => {
