@@ -484,3 +484,27 @@ fn choosing_a_menu_item_that_opens_a_dialog_shows_the_web_dialog_and_its_buttons
     v.click(w, h, egui::pos2(30.0, 700.0));
     assert!(v.dialog.is_none());
 }
+
+#[test]
+fn the_settings_dialog_switches_pages_from_its_page_list() {
+    use aae_native_ui::dialogs::{dialog_for, Op};
+    use aae_native_ui::shell::View;
+    let mut v = View::demo(Scene::Multitrack);
+    v.dialog = Some("Edit > Settings > General".into());
+    let d = dialog_for(Scene::Multitrack, "Edit > Settings > General").unwrap();
+    let appearance = d
+        .ops
+        .iter()
+        .find_map(|op| match op {
+            Op::Button {
+                x, y, w, h, label, ..
+            } if label == "Appearance" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .expect("the page list has Appearance");
+    v.click(1600.0, 900.0, appearance);
+    assert_eq!(v.dialog.as_deref(), Some("Edit > Settings > Appearance"));
+    // Both ways to the Keyboard Shortcuts dialog open the same one.
+    assert!(dialog_for(Scene::Waveform, "Edit > Keyboard Shortcuts...").is_some());
+    assert!(dialog_for(Scene::Waveform, "Help > Keyboard Shortcuts").is_some());
+}

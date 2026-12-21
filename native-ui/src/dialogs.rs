@@ -129,6 +129,12 @@ fn table(scene: Scene) -> &'static HashMap<String, Snapshot> {
 
 /// The dialog a menu choice (such as `Effects > Amplitude > Normalize...`) opens in a scene.
 pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
+    // Edit > Keyboard Shortcuts and Help > Keyboard Shortcuts open the same dialog (kept once).
+    let choice = if choice == "Edit > Keyboard Shortcuts..." {
+        "Help > Keyboard Shortcuts"
+    } else {
+        choice
+    };
     // A dialog the dump found in one editor only (the other had no way to open it) is shown in both.
     table(scene).get(choice).or_else(|| {
         let other = if scene == Scene::Waveform {
