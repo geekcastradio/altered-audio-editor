@@ -276,3 +276,55 @@ fn track_buttons_and_the_mixer_fader_change_the_tracks() {
 fn render_view_pixels(v: &aae_native_ui::shell::View) -> aae_native_ui::raster::Canvas {
     aae_native_ui::render_view(1600, 900, 1.6, v)
 }
+
+#[test]
+fn the_waveform_editor_selects_zooms_and_scrolls() {
+    use aae_native_ui::shell::{layout, View, WaveKey};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Waveform);
+    let y = l.editor.min.y + 200.0;
+    // Press at 2 s, drag to 5 s: the demo file is 12 s over about 1010 pixels.
+    let px_per_s = 1010.0 / 12.0;
+    let x = |s: f32| l.editor.min.x + 1.0 + s * px_per_s;
+    v.click(w, h, egui::pos2(x(2.0), y));
+    assert!(
+        (v.playhead - 2.0).abs() < 0.05,
+        "a press puts the playhead there: {}",
+        v.playhead
+    );
+    assert!(v.selection.is_none());
+    v.pointer_dragged(w, h, egui::pos2(x(5.0), y));
+    let (a, b) = v.selection.expect("dragging makes a selection");
+    assert!(
+        (a / 48000.0 - 2.0).abs() < 0.05 && (b / 48000.0 - 5.0).abs() < 0.05,
+        "{a} {b}"
+    );
+    v.released();
+    v.pointer_dragged(w, h, egui::pos2(x(9.0), y));
+    assert!(
+        (v.selection.unwrap().1 / 48000.0 - 5.0).abs() < 0.05,
+        "let go, so no more change"
+    );
+    // A small movement is only a click: the old selection goes and no new one starts.
+    v.click(w, h, egui::pos2(x(7.0), y));
+    v.pointer_dragged(w, h, egui::pos2(x(7.0) + 1.0, y));
+    v.released();
+    assert!(v.selection.is_none());
+    // Zooming in keeps the frame under the pointer, and the keys scroll.
+    assert!(v.zoom.is_none());
+    v.wheel(w, h, egui::pos2(x(6.0), y), 1.0);
+    let (scroll, spp) = v.zoom.expect("zoomed");
+    assert!(spp < 12.0 * 48000.0 / 1010.0 && scroll > 0.0);
+    let under = scroll + (x(6.0) - l.editor.min.x - 1.0) as f64 * spp;
+    assert!((under / 48000.0 - 6.0).abs() < 0.1, "{under}");
+    v.wave_key(w, h, WaveKey::Right);
+    assert!(v.zoom.unwrap().0 > scroll);
+    v.wave_key(w, h, WaveKey::Start);
+    assert_eq!(v.zoom.unwrap().0, 0.0);
+    // Zooming all the way out shows the whole file again.
+    for _ in 0..30 {
+        v.wave_key(w, h, WaveKey::ZoomOut);
+    }
+    assert!(v.zoom.is_none());
+}

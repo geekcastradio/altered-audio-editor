@@ -31,6 +31,27 @@ impl eframe::App for App {
         if ctx.input(|i| i.key_pressed(egui::Key::E)) {
             self.view.scene = Scene::Empty;
         }
+        let (size_now, pos_now) = (
+            ctx.content_rect().size(),
+            ctx.input(|i| i.pointer.hover_pos()),
+        );
+        let scroll = ctx.input(|i| i.smooth_scroll_delta.y);
+        if let Some(at) = pos_now {
+            self.view.wheel(size_now.x, size_now.y, at, scroll);
+        }
+        for (key, what) in [
+            (egui::Key::Equals, shell::WaveKey::ZoomIn),
+            (egui::Key::Plus, shell::WaveKey::ZoomIn),
+            (egui::Key::Minus, shell::WaveKey::ZoomOut),
+            (egui::Key::ArrowLeft, shell::WaveKey::Left),
+            (egui::Key::ArrowRight, shell::WaveKey::Right),
+            (egui::Key::Home, shell::WaveKey::Start),
+            (egui::Key::End, shell::WaveKey::End),
+        ] {
+            if ctx.input(|i| i.key_pressed(key)) {
+                self.view.wave_key(size_now.x, size_now.y, what);
+            }
+        }
         if ctx.input(|i| i.key_pressed(egui::Key::Space)) {
             self.view.press(shell::Transport::Play);
         }

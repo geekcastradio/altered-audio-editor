@@ -230,6 +230,10 @@ pub struct View {
     /// The file the Waveform editor shows, and the files the clips of a session play.
     pub wave: std::sync::Arc<crate::waveform::WaveData>,
     pub media: Vec<Option<std::sync::Arc<crate::waveform::WaveData>>>,
+    /// The Waveform editor's zoom, selection and a press that may become a selection.
+    pub zoom: Option<(f64, f64)>,
+    pub selection: Option<(f64, f64)>,
+    pub anchor: Option<f64>,
     /// The made up file the demo clips play, when no real media is opened for them.
     pub synthetic: std::sync::Arc<crate::waveform::WaveData>,
     /// A fader of the Mixer being dragged: the track.
@@ -249,8 +253,12 @@ impl View {
             tracks: crate::multitrack::demo(),
             selected_track: Some(0),
             selected_clip: None,
-            playhead: 3.2,
-            end: 17.664,
+            playhead: if scene == Scene::Waveform { 0.0 } else { 3.2 },
+            end: if scene == Scene::Waveform {
+                12.0
+            } else {
+                17.664
+            },
             tool: default_tool(scene),
             playing: false,
             recording: false,
@@ -258,10 +266,96 @@ impl View {
             wave: std::sync::Arc::new(crate::waveform::demo()),
             media: Vec::new(),
             synthetic: std::sync::Arc::new(crate::waveform::demo()),
+            zoom: None,
+            selection: None,
+            anchor: None,
             dragging: None,
             open: None,
             chosen: None,
         }
+    }
+
+    pub(crate) fn wave_view(&self) -> crate::waveform::WaveView {
+        crate::waveform::WaveView {
+            zoom: self.zoom,
+            selection: self.selection,
+            playhead: f64::from(self.playhead) * f64::from(self.wave.rate),
+        }
+    }
+
+    /// What Time Info shows; nothing with no session or file open.
+    pub(crate) fn time_info(&self, w: f32) -> Option<TimeInfo> {
+        match self.scene {
+            Scene::Empty => None,
+            Scene::Multitrack | Scene::Mixer => Some(TimeInfo {
+                playhead: self.playhead,
+                selection: None,
+                view: (0.0, self.end),
+            }),
+            Scene::Waveform => {
+                let d = &self.wave;
+                let rate = f64::from(d.rate.max(1));
+                let l = layout(w, 900.0);
+                let (_, width, _, _) = crate::waveform::lane_box(l.editor);
+                let (scroll, spp) = self.wave_view().resolved(d.length, width);
+                let secs = |f: f64| (f / rate) as f32;
+                Some(TimeInfo {
+                    playhead: self.playhead,
+                    selection: self.selection.map(|(a, b)| (secs(a), secs(b))),
+                    view: (
+                        secs(scroll),
+                        secs((scroll + width as f64 * spp).min(d.length as f64)),
+                    ),
+                })
+            }
+        }
+    }
+
+    /// The Waveform editor's pixel width, left edge and lane area for a window `w` x `h`.
+    fn wave_box(&self, w: f32, h: f32) -> (f32, usize, f32, f32) {
+        crate::waveform::lane_box(layout(w, h).editor)
+    }
+
+    /// The frame under pixel `x` of the Waveform editor.
+    fn wave_frame(&self, w: f32, h: f32, x: f32) -> f64 {
+        let (x0, width, _, _) = self.wave_box(w, h);
+        let (scroll, spp) = self.wave_view().resolved(self.wave.length, width);
+        (scroll + f64::from(x - x0) * spp).clamp(0.0, self.wave.length as f64)
+    }
+
+    /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
+    pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
+        if self.scene != Scene::Waveform || lines == 0.0 {
+            return;
+        }
+        let (x0, width, top, bottom) = self.wave_box(w, h);
+        if at.y < top || at.y >= bottom || at.x < x0 || at.x >= x0 + width as f32 {
+            return;
+        }
+        let factor = if lines > 0.0 { 0.8 } else { 1.25 };
+        let v = self
+            .wave_view()
+            .zoomed(&self.wave, width, factor, f64::from(at.x - x0));
+        self.zoom = v.zoom;
+    }
+
+    /// Zooms the Waveform editor around its middle (keys), or moves the view by a part of its width.
+    pub fn wave_key(&mut self, w: f32, h: f32, key: WaveKey) {
+        if self.scene != Scene::Waveform {
+            return;
+        }
+        let (_, width, _, _) = self.wave_box(w, h);
+        let v = self.wave_view();
+        let d = &self.wave;
+        let next = match key {
+            WaveKey::ZoomIn => v.zoomed(d, width, 0.5, width as f64 / 2.0),
+            WaveKey::ZoomOut => v.zoomed(d, width, 2.0, width as f64 / 2.0),
+            WaveKey::Left => v.scrolled(d, width, -(width as f64) / 8.0),
+            WaveKey::Right => v.scrolled(d, width, width as f64 / 8.0),
+            WaveKey::Start => v.scrolled(d, width, -1e12),
+            WaveKey::End => v.scrolled(d, width, 1e12),
+        };
+        self.zoom = next.zoom;
     }
 
     pub(crate) fn transport(&self) -> TransportState {
@@ -316,6 +410,14 @@ impl View {
 
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
+        if let Some(a) = self.anchor {
+            let (_, width, _, _) = self.wave_box(w, h);
+            let (_, spp) = self.wave_view().resolved(self.wave.length, width);
+            let f = self.wave_frame(w, h, at.x);
+            if (f - a).abs() / spp >= 3.0 {
+                self.selection = Some((a.min(f), a.max(f)));
+            }
+        }
         if let Some(i) = self.dragging {
             let l = layout(w, h);
             if let Some(t) = self.tracks.get_mut(i) {
@@ -327,6 +429,7 @@ impl View {
     /// The button was let go.
     pub fn released(&mut self) {
         self.dragging = None;
+        self.anchor = None;
     }
 
     /// The pointer moved to `at`: tracks the open menu.
@@ -393,6 +496,16 @@ impl View {
                     self.dragging = Some(i);
                 }
                 None => {}
+            }
+            return;
+        }
+        if self.scene == Scene::Waveform {
+            let (x0, width, top, bottom) = self.wave_box(w, h);
+            if at.y >= top && at.y < bottom && at.x >= x0 && at.x < x0 + width as f32 {
+                let f = self.wave_frame(w, h, at.x);
+                self.anchor = Some(f);
+                self.selection = None;
+                self.playhead = (f / f64::from(self.wave.rate.max(1))) as f32;
             }
             return;
         }
@@ -468,12 +581,12 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 view.selected_clip,
             );
         }
-        Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave),
+        Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view()),
     }
     levels_panel(&p, l.levels);
     fx_panel(&p, l.fx);
     libs_panel(&p, l.libs, session);
-    time_panel(&p, l.time, session, view.playhead, view.end);
+    time_panel(&p, l.time, view.time_info(w).as_ref());
     status_line(&p, l.status, session);
     if let Some(open) = &view.open {
         crate::menus::draw(&p, crate::menus::menus_for(scene), open);
@@ -1040,7 +1153,25 @@ fn libs_panel(p: &P, rect: Rect, session: bool) {
     }
 }
 
-fn time_panel(p: &P, rect: Rect, session: bool, playhead: f32, end: f32) {
+/// Keys the Waveform editor answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaveKey {
+    ZoomIn,
+    ZoomOut,
+    Left,
+    Right,
+    Start,
+    End,
+}
+
+/// What the Time Info panel shows, in seconds.
+pub(crate) struct TimeInfo {
+    pub(crate) playhead: f32,
+    pub(crate) selection: Option<(f32, f32)>,
+    pub(crate) view: (f32, f32),
+}
+
+fn time_panel(p: &P, rect: Rect, info: Option<&TimeInfo>) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Time Info"], false);
     let (x0, x1) = (rect.min.x, rect.max.x);
@@ -1054,11 +1185,7 @@ fn time_panel(p: &P, rect: Rect, session: bool, playhead: f32, end: f32) {
     p.p.text(
         pos2(x1 - 12.0, rect.min.y + 38.0),
         Align2::RIGHT_CENTER,
-        &if session {
-            clock(playhead)
-        } else {
-            "0:00.000".to_string()
-        },
+        clock(info.map_or(0.0, |i| i.playhead)),
         FontId::new(14.0, egui::FontFamily::Monospace),
         VALUE,
     );
@@ -1076,21 +1203,29 @@ fn time_panel(p: &P, rect: Rect, session: bool, playhead: f32, end: f32) {
         FONT_SIZE_SMALL,
         TEXT_DIM,
     );
+    let mono = |x: f32, y: f32, text: &str| {
+        p.p.text(
+            pos2(x, y),
+            Align2::RIGHT_CENTER,
+            text,
+            FontId::new(12.0, egui::FontFamily::Monospace),
+            VALUE,
+        );
+    };
     for (i, t) in ["Start", "End", "Duration"].iter().enumerate() {
         let y = rect.min.y + 75.0 + i as f32 * 18.0;
         p.text(x0 + 10.0, y, t, 10.0, TEXT_FAINT);
-        p.text_right(x1 - 60.0, y, "-", 10.0, TEXT_FAINT);
-        if session {
-            let v = [clock(0.0), clock(end), clock(end)][i].clone();
-            p.p.text(
-                pos2(x1 - 12.0, y),
-                Align2::RIGHT_CENTER,
-                &v,
-                FontId::new(12.0, egui::FontFamily::Monospace),
-                VALUE,
-            );
-        } else {
-            p.text_right(x1 - 14.0, y, "-", 10.0, TEXT_FAINT);
+        match info.and_then(|n| n.selection) {
+            Some((a, b)) => mono(x1 - 119.0, y, &clock([a, b, b - a][i])),
+            None => p.text_right(x1 - 60.0, y, "-", 10.0, TEXT_FAINT),
+        }
+        match info {
+            Some(n) => mono(
+                x1 - 12.0,
+                y,
+                &clock([n.view.0, n.view.1, n.view.1 - n.view.0][i]),
+            ),
+            None => p.text_right(x1 - 14.0, y, "-", 10.0, TEXT_FAINT),
         }
     }
     p.text(

@@ -85,6 +85,10 @@ fn main() -> std::io::Result<()> {
             let png = encode_png(1600, 900, &render_view(1600, 900, 1.6, &v).to_rgba());
             std::fs::write(dir.join(format!("states-{name}.png")), png)?;
         }
+        let mut v = View::demo(Scene::Waveform);
+        v.selection = Some((96_000.0, 240_000.0));
+        let png = encode_png(1600, 900, &render_view(1600, 900, 1.6, &v).to_rgba());
+        std::fs::write(dir.join("states-waveform-selection.png"), png)?;
         return Ok(());
     }
     if std::env::var_os("MENU_PICTURES").is_some() {

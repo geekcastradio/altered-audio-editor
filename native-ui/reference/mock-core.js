@@ -73,7 +73,7 @@
     buses: [],
     markers: [],
     playlist: [],
-    view: { samples_per_pixel: (window.__AAE_VIEW__ || {}).spp || 512, scroll: (window.__AAE_VIEW__ || {}).scroll || 0, scroll_y: 0, playhead: 0, selection: null },
+    view: { samples_per_pixel: (window.__AAE_VIEW__ || {}).spp || 512, scroll: (window.__AAE_VIEW__ || {}).scroll || 0, scroll_y: 0, playhead: 0, selection: (window.__AAE_VIEW__ || {}).selection || null },
     libraries: [],
     master: { volume_db: 0, channels: "stereo", height: 60 },
   };

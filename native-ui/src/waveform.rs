@@ -145,7 +145,67 @@ const PILL: Color32 = Color32::from_rgb(0x2e, 0x2e, 0x34);
 const LABEL: Color32 = Color32::from_rgb(0x9a, 0x9a, 0xa2);
 
 /// The whole Editor panel in the Waveform editor.
-pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
+/// What the Waveform editor shows of a file: the zoom (the left edge and frames per pixel; none
+/// shows the whole file), the selection and the playhead, all in frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct WaveView {
+    pub zoom: Option<(f64, f64)>,
+    pub selection: Option<(f64, f64)>,
+    pub playhead: f64,
+}
+
+/// Where the lanes are in an Editor panel `rect`: the left edge and width of the waveform columns,
+/// and the top and bottom of the lanes.
+pub fn lane_box(rect: Rect) -> (f32, usize, f32, f32) {
+    let wave_x0 = rect.min.x + 1.0;
+    let wave_w = (rect.max.x - 46.0 - wave_x0) as usize;
+    let lane_top = rect.min.y + 24.0 + 26.0 + 22.0;
+    (wave_x0, wave_w, lane_top, rect.max.y - 46.0)
+}
+
+impl WaveView {
+    /// The left edge (frames) and frames per pixel for a file shown `width` pixels wide.
+    pub fn resolved(&self, length: u64, width: usize) -> (f64, f64) {
+        self.zoom
+            .unwrap_or((0.0, length as f64 / width.max(1) as f64))
+    }
+
+    /// Zooms by `factor` (above 1 shows more) keeping the frame under pixel `x` where it is.
+    pub fn zoomed(&self, d: &WaveData, width: usize, factor: f64, x: f64) -> WaveView {
+        let (scroll, spp) = self.resolved(d.length, width);
+        let fit = d.length as f64 / width.max(1) as f64;
+        let new_spp = (spp * factor).clamp(1.0 / 16.0, fit.max(1.0 / 16.0));
+        let under = scroll + x * spp;
+        let new_scroll =
+            (under - x * new_spp).clamp(0.0, (d.length as f64 - width as f64 * new_spp).max(0.0));
+        let whole = (new_spp - fit).abs() < 1e-9;
+        WaveView {
+            zoom: if whole {
+                None
+            } else {
+                Some((new_scroll, new_spp))
+            },
+            ..*self
+        }
+    }
+
+    /// Moves the view by `pixels` (positive goes later in the file).
+    pub fn scrolled(&self, d: &WaveData, width: usize, pixels: f64) -> WaveView {
+        let (scroll, spp) = self.resolved(d.length, width);
+        let max = (d.length as f64 - width as f64 * spp).max(0.0);
+        let new_scroll = (scroll + pixels * spp).clamp(0.0, max);
+        WaveView {
+            zoom: if self.zoom.is_none() {
+                None
+            } else {
+                Some((new_scroll, spp))
+            },
+            ..*self
+        }
+    }
+}
+
+pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData, vw: &WaveView) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y0 = rect.min.y;
     p.rect(rect, SURFACE_1);
@@ -193,8 +253,9 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
     p.hline(ry + 21.0, x0, x1, BORDER);
     let wave_x0 = x0 + 1.0;
     let wave_w = (x1 - 46.0 - wave_x0) as usize; // up to the border before the level strip
-    let spp = d.length as f64 / wave_w as f64;
+    let (scroll, spp) = vw.resolved(d.length, wave_w);
     let px_per_s = f64::from(d.rate) / spp;
+    let t0 = scroll / f64::from(d.rate);
     // The ruler's major step: the first of these, in seconds, that is at least 120 pixels wide.
     let major = RULER_STEPS
         .iter()
@@ -234,10 +295,10 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
         }
         p.hline(mid_y.round(), wave_x0, strip_x - 1.0, LINE);
         // Time grid lines at every major step of the ruler.
-        let mut s = major;
-        while (s * px_per_s) < wave_w as f64 {
+        let mut s = (t0 / major).ceil() * major;
+        while ((s - t0) * px_per_s) < wave_w as f64 {
             p.vline(
-                (wave_x0 as f64 + s * px_per_s).floor() as f32,
+                (wave_x0 as f64 + (s - t0) * px_per_s).floor() as f32,
                 top,
                 top + lane_h,
                 LINE,
@@ -245,7 +306,7 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
             s += major;
         }
         // The waveform.
-        let cols = columns(d, ch, 0.0, spp, wave_w);
+        let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, wave_w);
         for (i, (lo, hi)) in cols.iter().enumerate() {
             let xx = wave_x0 + i as f32;
             let y_hi = (mid_y - hi * half).floor();
@@ -295,11 +356,11 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
 
     // The ruler's ticks and labels over the time axis: a long tick and a label at each major step,
     // a short tick at each quarter of it.
-    let mut tick = 0.0;
     let minor = major / 4.0;
-    while tick * px_per_s < wave_w as f64 + 1.0 {
+    let mut tick = (t0 / minor).ceil() * minor;
+    while (tick - t0) * px_per_s < wave_w as f64 + 1.0 {
         let is_major = ((tick / minor).round() as i64) % 4 == 0;
-        let tx = (wave_x0 as f64 + tick * px_per_s).floor() as f32;
+        let tx = (wave_x0 as f64 + (tick - t0) * px_per_s).floor() as f32;
         p.vline(
             tx,
             ry + if is_major { 5.0 } else { 15.0 },
@@ -311,8 +372,35 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
         }
         tick += minor;
     }
-    // The playhead at the start.
-    p.vline(x0, ry + 14.0, lane_bottom, PLAYHEAD);
+    // The selection: a light wash over the ruler and the lanes.
+    if let Some((a, b)) = vw.selection {
+        let xa = (wave_x0 as f64 + (a - scroll) / spp)
+            .clamp(wave_x0 as f64, (wave_x0 as f64) + wave_w as f64) as f32;
+        let xb = (wave_x0 as f64 + (b - scroll) / spp)
+            .clamp(wave_x0 as f64, (wave_x0 as f64) + wave_w as f64) as f32;
+        if xb > xa {
+            p.rect(r(xa, ry, xb, ry + 21.0), Color32::from_white_alpha(41));
+            p.rect(
+                r(xa, lane_top, xb, lane_bottom),
+                Color32::from_white_alpha(35),
+            );
+        }
+    }
+    // The playhead.
+    let px = wave_x0 as f64 - 1.0 + (vw.playhead - scroll) / spp;
+    if px >= wave_x0 as f64 - 1.0 && px < (wave_x0 + wave_w as f32) as f64 {
+        p.vline(px.floor() as f32, ry + 14.0, lane_bottom, PLAYHEAD);
+        let tx = px.floor() as f32 + 0.5;
+        p.p.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(tx - 4.5, ry + 9.0),
+                pos2(tx + 4.5, ry + 9.0),
+                pos2(tx, ry + 17.0),
+            ],
+            PLAYHEAD,
+            Stroke::NONE,
+        ));
+    }
 
     // The gain badge floating over the first lane.
     let pill = r(x0 + 481.0, lane_top + 11.0, x0 + 575.0, lane_top + 34.0);
@@ -339,13 +427,24 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
     // The scroll bar and the transport.
     let sy = lane_bottom;
     p.rect(r(x0, sy, x1, sy + 14.0), SURFACE_1);
-    p.rect(r(x0 + 1.0, sy + 1.0, x1 - 46.0, sy + 13.0), BORDER_STRONG);
+    let whole = d.length.max(1) as f64;
+    let thumb_x0 = wave_x0 + (scroll / whole * wave_w as f64) as f32;
+    let thumb_x1 = wave_x0 + ((scroll + wave_w as f64 * spp) / whole * wave_w as f64) as f32;
+    p.rect(
+        r(
+            thumb_x0.max(x0 + 1.0),
+            sy + 1.0,
+            thumb_x1.min(x1 - 46.0).max(thumb_x0 + 8.0),
+            sy + 13.0,
+        ),
+        BORDER_STRONG,
+    );
     p.hline(sy + 14.0, x0, x1, BORDER);
     p.rect(r(x0, sy + 15.0, x1, rect.max.y), SURFACE_1);
     p.p.text(
         pos2(x0 + 12.0, sy + 31.0),
         Align2::LEFT_CENTER,
-        "0:00.000",
+        crate::shell::clock((vw.playhead / f64::from(d.rate.max(1))) as f32),
         FontId::new(19.0, egui::FontFamily::Monospace),
         VALUE,
     );
