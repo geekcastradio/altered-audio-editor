@@ -7,6 +7,7 @@
 //! computer. Nothing here is part of the app build, and nothing in the app calls it.
 
 pub mod multitrack;
+pub mod panels;
 pub mod raster;
 pub mod shell;
 pub mod theme;

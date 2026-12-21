@@ -219,8 +219,9 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
 
     menu_bar(&p, &l, w);
     tool_strip(&p, &l, w);
-    files_panel(&p, l.files);
-    voice_panel(&p, l.voice);
+    let session = scene == Scene::Multitrack;
+    files_panel(&p, l.files, session);
+    voice_panel(&p, l.voice, session);
     match scene {
         Scene::Empty => editor_frame(&p, l.editor),
         Scene::Multitrack => {
@@ -232,7 +233,7 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
     levels_panel(&p, l.levels);
     fx_panel(&p, l.fx);
     libs_panel(&p, l.libs);
-    time_panel(&p, l.time);
+    time_panel(&p, l.time, session);
     status_line(&p, l.status);
 }
 
@@ -316,7 +317,7 @@ fn tool_strip(p: &P, l: &Layout, w: f32) {
     }
 }
 
-fn files_panel(p: &P, rect: Rect) {
+fn files_panel(p: &P, rect: Rect, session: bool) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Files"], false);
     let x0 = rect.min.x;
@@ -356,6 +357,9 @@ fn files_panel(p: &P, rect: Rect) {
         FONT_SIZE,
         TEXT_FAINT,
     );
+    if session {
+        crate::panels::files_session_row(p, rect);
+    }
     // The preview strip and the count at the bottom.
     p.hline(rect.max.y - 45.0, x0, x1, BORDER);
     p.hline(rect.max.y - 20.0, x0, x1, BORDER);
@@ -368,7 +372,7 @@ fn files_panel(p: &P, rect: Rect) {
     );
 }
 
-fn voice_panel(p: &P, rect: Rect) {
+fn voice_panel(p: &P, rect: Rect, session: bool) {
     p.rect(rect, SURFACE_1);
     tab_strip(
         p,
@@ -397,6 +401,10 @@ fn voice_panel(p: &P, rect: Rect) {
         FONT_SIZE_SMALL,
         VALUE,
     );
+    if session {
+        crate::panels::voice_session(p, rect);
+        return;
+    }
     p.text(
         rect.min.x + 10.0,
         y + 54.0,
@@ -576,7 +584,7 @@ fn libs_panel(p: &P, rect: Rect) {
     }
 }
 
-fn time_panel(p: &P, rect: Rect) {
+fn time_panel(p: &P, rect: Rect, session: bool) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Time Info"], false);
     let (x0, x1) = (rect.min.x, rect.max.x);
@@ -590,7 +598,7 @@ fn time_panel(p: &P, rect: Rect) {
     p.p.text(
         pos2(x1 - 12.0, rect.min.y + 38.0),
         Align2::RIGHT_CENTER,
-        "0:00.000",
+        if session { "0:03.200" } else { "0:00.000" },
         FontId::new(14.0, egui::FontFamily::Monospace),
         VALUE,
     );
@@ -612,7 +620,18 @@ fn time_panel(p: &P, rect: Rect) {
         let y = rect.min.y + 75.0 + i as f32 * 18.0;
         p.text(x0 + 10.0, y, t, 10.0, TEXT_FAINT);
         p.text_right(x1 - 60.0, y, "-", 10.0, TEXT_FAINT);
-        p.text_right(x1 - 14.0, y, "-", 10.0, TEXT_FAINT);
+        if session {
+            let v = ["0:00.000", "0:17.664", "0:17.664"][i];
+            p.p.text(
+                pos2(x1 - 12.0, y),
+                Align2::RIGHT_CENTER,
+                v,
+                FontId::new(12.0, egui::FontFamily::Monospace),
+                VALUE,
+            );
+        } else {
+            p.text_right(x1 - 14.0, y, "-", 10.0, TEXT_FAINT);
+        }
     }
     p.text(
         x0 + 10.0,
