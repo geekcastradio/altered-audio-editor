@@ -588,3 +588,79 @@ fn the_clip_effects_tab_gives_one_clip_its_own_chain_apart_from_the_track() {
     v.click(w, h, track_tab);
     assert!(!v.clip_scope);
 }
+
+#[test]
+fn the_master_strip_picks_the_master_and_its_chain_runs_on_the_whole_mix() {
+    use aae_native_ui::multitrack::MASTER;
+    use aae_native_ui::shell::{layout, Scene, View};
+    struct Out;
+    impl aae_native_ui::sound::Sink for Out {
+        fn rate(&self) -> u32 {
+            48_000
+        }
+        fn play(&mut self, _: Vec<aae_native_ui::sound::Source>, _: u64) {}
+        fn stop(&mut self) {}
+        fn position(&self) -> Option<u64> {
+            None
+        }
+    }
+    let (w, h) = (1600.0, 900.0);
+    let rate = 48_000u32;
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    v.sink = Some(Box::new(Out));
+    let wave = aae_native_ui::media_less_wave("hum.wav", rate, rate as u64 * 3);
+    let at = egui::pos2(
+        l.editor.min.x + 214.0 + 46.875,
+        l.editor.min.y + 96.0 + 96.0 + 40.0,
+    );
+    assert!(v.drop_audio(
+        w,
+        h,
+        at,
+        wave,
+        Some((std::sync::Arc::new(tone(rate, 3.0, 60.0, 0.5)).into(), rate))
+    ));
+    let level = |v: &View| {
+        let mut out = vec![0.0f32; rate as usize * 2];
+        aae_native_ui::sound::mix_into(
+            &v.sources(rate),
+            2 * u64::from(rate),
+            &mut out,
+            &mut Vec::new(),
+            false,
+        );
+        rms(&out)
+    };
+    let before = level(&v);
+    // A press on the Master strip in the Mixer picks it for the Voice Chain panel.
+    v.scene = Scene::Mixer;
+    v.click(
+        w,
+        h,
+        egui::pos2(l.editor.max.x - 56.0, l.editor.min.y + 28.0 + 20.0),
+    );
+    assert_eq!(v.selected_track, Some(MASTER));
+    // The Hum Cut preset on the master takes the hum out of the whole mix; undo puts it back.
+    let hum = aae_native_ui::presets::named("Hum Cut 60 Hz (US)").expect("a hum cut preset");
+    v.set_chain(MASTER, hum.slots.clone());
+    assert_eq!(v.master.chain.len(), hum.slots.len());
+    assert!(
+        level(&v) < before * 0.2,
+        "the master chain quiets the mix: {} -> {}",
+        before,
+        level(&v)
+    );
+    // Its Input gain can be typed like a track's.
+    v.scene = Scene::Multitrack;
+    let (x0, top) = (l.voice.min.x, l.voice.min.y);
+    v.click(w, h, egui::pos2(x0 + 110.0, top + 302.0));
+    v.type_text("3");
+    v.commit_level_edit();
+    assert!((v.master.levels.input_db - 3.0).abs() < 1e-6);
+    v.undo();
+    v.undo();
+    assert!(v.master.chain.is_empty());
+    assert!((level(&v) / before - 1.0).abs() < 1e-3);
+    assert!(v.tracks.iter().all(|t| t.chain.is_empty()));
+}

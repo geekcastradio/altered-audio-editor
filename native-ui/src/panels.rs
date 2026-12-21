@@ -261,6 +261,10 @@ pub enum MixerHit {
     Button(usize, usize),
     /// A strip's fader, with the volume the press points at.
     Fader(usize, f32),
+    /// The name area of a track's strip: picks the track for the Voice Chain panel.
+    Pick(usize),
+    /// The name area of the Master strip.
+    Master,
 }
 
 /// What is under `at` on the Mixer tab of the Editor panel `rect`.
@@ -286,6 +290,13 @@ pub fn mixer_hit(rect: Rect, count: usize, at: Pos2) -> Option<MixerHit> {
         if (x + 26.0..x + 58.0).contains(&at.x) && (ft..fb).contains(&at.y) {
             return Some(MixerHit::Fader(i, db_at(ft, fb, at.y - 5.0)));
         }
+        if (x..x + 92.0).contains(&at.x) && (top..top + 60.0).contains(&at.y) {
+            return Some(MixerHit::Pick(i));
+        }
+    }
+    let mx = rect.max.x - 102.0;
+    if (mx..mx + 92.0).contains(&at.x) && (top..top + 60.0).contains(&at.y) {
+        return Some(MixerHit::Master);
     }
     None
 }

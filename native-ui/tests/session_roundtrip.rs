@@ -144,6 +144,18 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
         mix: 0.8,
     };
 
+    // The master gets a Voice Chain too.
+    let preset = aae_native_ui::presets::named("Podcast Voice").unwrap();
+    v.set_chain(aae_native_ui::multitrack::MASTER, preset.slots.clone());
+    v.set_levels(
+        aae_native_ui::multitrack::MASTER,
+        aae_native_ui::multitrack::Levels {
+            input_db: 1.0,
+            output_db: -2.0,
+            mix: 0.9,
+        },
+    );
+
     // Save, then read it back with the app's own loader and checks.
     v.save_session();
     let req = v.session_save.take().expect("a save request");
@@ -151,8 +163,14 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
         added: &req.added,
         rate: req.rate,
     };
-    let problems =
-        aae_native_ui::session_save::save(&req.original, &req.target, &req.tracks, &used).unwrap();
+    let problems = aae_native_ui::session_save::save(
+        &req.original,
+        &req.target,
+        &req.tracks,
+        &req.master,
+        &used,
+    )
+    .unwrap();
     assert!(problems.is_empty(), "the app's check found: {problems:?}");
     let back = file::open(&req.target).unwrap();
     assert!(
@@ -161,6 +179,11 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
         back.missing
     );
     let s2 = back.session;
+    assert_eq!(s2.master.effects.slots.len(), preset.slots.len());
+    assert!((s2.master.effects.output_gain_db + 2.0).abs() < 1e-6);
+    let reread = aae_native_ui::model::load(&req.target).unwrap();
+    assert_eq!(reread.master.chain.len(), preset.slots.len());
+    assert!((reread.master.levels.mix - 0.9).abs() < 1e-6);
     assert_eq!(s2.tracks.len(), 2, "the new track is there");
     let host = &s2.tracks[0];
     assert_eq!(host.clips.len(), 3, "two halves and the take");

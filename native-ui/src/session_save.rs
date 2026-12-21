@@ -115,6 +115,7 @@ pub fn save(
     original: &Path,
     target: &Path,
     tracks: &[DemoTrack],
+    master: &crate::multitrack::Master,
     media: &MediaUse,
 ) -> Result<Vec<String>, String> {
     if original == target {
@@ -176,6 +177,7 @@ pub fn save(
             .map_or(media.rate, |m| m.sample_rate)
     };
     let session_rate = f64::from(base.sample_rate);
+    write_chain(&mut s.master.effects, &master.chain, master.levels)?;
     let mut out_tracks: Vec<Track> = Vec::new();
     for shown in tracks {
         let mut t = match shown.origin.and_then(|i| base.tracks.get(i)) {

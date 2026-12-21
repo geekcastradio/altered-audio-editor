@@ -64,6 +64,15 @@ impl From<Vec<f32>> for Audio {
 }
 
 impl Audio {
+    /// Which audio this is: the same number while it is the same buffer, file or live source.
+    pub fn ident(&self) -> usize {
+        match self {
+            Audio::Mem(a) => Arc::as_ptr(a) as usize,
+            Audio::File(a) => Arc::as_ptr(a) as usize,
+            Audio::Live(a) => Arc::as_ptr(a).cast::<()>() as usize,
+        }
+    }
+
     /// Length in frames.
     pub fn frames(&self) -> u64 {
         match self {

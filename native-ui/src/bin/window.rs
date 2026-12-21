@@ -219,6 +219,7 @@ impl App {
                         view.name = s.name;
                         view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
                         view.tracks = s.tracks;
+                        view.master = s.master;
                         view.playhead = s.playhead;
                         view.end = s.end;
                         view.history.clear(Some("Open"));
@@ -470,8 +471,13 @@ fn save_session(req: &shell::SaveRequest) -> Result<String, String> {
         added: &req.added,
         rate: req.rate,
     };
-    let problems =
-        aae_native_ui::session_save::save(&req.original, &req.target, &req.tracks, &used)?;
+    let problems = aae_native_ui::session_save::save(
+        &req.original,
+        &req.target,
+        &req.tracks,
+        &req.master,
+        &used,
+    )?;
     if problems.is_empty() {
         Ok(format!("Saved {}", req.target.display()))
     } else {

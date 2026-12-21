@@ -106,7 +106,7 @@ fn toggle(t: &mut DemoTrack, which: usize) {
 }
 
 /// Does the edit.
-pub fn apply(tracks: &mut Vec<DemoTrack>, e: &Edit) {
+pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master, e: &Edit) {
     match e {
         Edit::Toggle { track, which } => {
             if let Some(t) = tracks.get_mut(*track) {
@@ -168,7 +168,10 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, e: &Edit) {
             levels_after,
             ..
         } => {
-            if let Some(t) = tracks.get_mut(*track) {
+            if *track == crate::multitrack::MASTER {
+                master.chain = after.clone();
+                master.levels = *levels_after;
+            } else if let Some(t) = tracks.get_mut(*track) {
                 match clip.and_then(|c| t.clips.get_mut(c)) {
                     Some(c) => {
                         c.chain = after.clone();
@@ -195,7 +198,7 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, e: &Edit) {
 }
 
 /// Takes the edit back.
-pub fn revert(tracks: &mut Vec<DemoTrack>, e: &Edit) {
+pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master, e: &Edit) {
     match e {
         Edit::Toggle { track, which } => {
             if let Some(t) = tracks.get_mut(*track) {
@@ -253,7 +256,10 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, e: &Edit) {
             levels_before,
             ..
         } => {
-            if let Some(t) = tracks.get_mut(*track) {
+            if *track == crate::multitrack::MASTER {
+                master.chain = before.clone();
+                master.levels = *levels_before;
+            } else if let Some(t) = tracks.get_mut(*track) {
                 match clip.and_then(|c| t.clips.get_mut(c)) {
                     Some(c) => {
                         c.chain = before.clone();

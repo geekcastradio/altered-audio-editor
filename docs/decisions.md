@@ -4087,3 +4087,7 @@ The Clip Effects tab of the native Voice Chain panel now works. A clip carries i
 ## 2026-12-21: typing level values in the native Voice Chain panel
 
 A press on the Input or Output box now lets a number be typed (web: click the value to type). The first key replaces the old text; Enter or a click elsewhere sets it, held to plus or minus 24 dB, as one undo step; Escape or text that is not a number keeps the old value. Only digits, minus, plus and the point are taken. A double click on the dial beside the box resets it to 0 dB (before, a single press on the box reset it). The wheel still moves it half a dB. Works on the track chain and, with the Clip Effects tab in front, on the picked clip.
+
+## 2026-12-21: native master chain
+
+The native window has a Voice Chain on the master. A press on the Master strip in the Mixer picks it (the panel label reads "Master"; the Clip Effects tab does not apply to it). It uses the same slots, presets, levels, typing and undo as a track, through `Edit::Chain` with the target `MASTER`. In playback the master chain runs on the whole mix after the track faders, as one live source on a helper thread, so a track fader move is heard about half a second late while a master chain is on (decided 2026-10-20; the master has no fader of its own in the native window yet). A fader move rebuilds the master's live source, so it can gap briefly. It is saved to `master.effects` in the `.altaudio` through the app's own saver and read back on open. Bus chains are not built: the native model has no bus tracks or routing yet.

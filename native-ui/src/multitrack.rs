@@ -30,6 +30,16 @@ pub struct DemoClip {
     pub levels: Levels,
 }
 
+/// The master's Voice Chain: runs on the whole mix, after every track.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Master {
+    pub chain: Vec<Slot>,
+    pub levels: Levels,
+}
+
+/// Stands for the master where a track number is expected (a Voice Chain target).
+pub const MASTER: usize = usize::MAX;
+
 /// The levels around a Voice Chain: gain into it, gain out of it (both in dB) and how much of what
 /// comes out is the effect (1 is all effect, 0 all dry).
 #[derive(Clone, Copy, Debug, PartialEq)]

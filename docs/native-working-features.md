@@ -43,3 +43,5 @@ Known limits that apply everywhere: the sound and recording code was type checke
 Update 2026-12-21: Clip Effects tab built (per-clip chain and levels, live, saved, undoable). Estimate now about 55%. Not yet listened to by a person.
 
 Update 2026-12-21: typing level values built (Input and Output boxes). Estimate about 56%.
+
+Update 2026-12-21: master chain built (pick in Mixer, live, saved, undo). Bus chains still open (no bus tracks in the native model). Estimate about 58%.

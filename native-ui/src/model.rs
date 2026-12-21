@@ -23,6 +23,14 @@ struct FileSession {
     media: Vec<FileMedia>,
     #[serde(default)]
     view: FileView,
+    #[serde(default)]
+    master: Option<FileMaster>,
+}
+
+#[derive(Deserialize, Default)]
+struct FileMaster {
+    #[serde(default)]
+    effects: Option<FileChain>,
 }
 
 #[derive(Deserialize, Default)]
@@ -114,6 +122,8 @@ pub struct Loaded {
     pub name: String,
     pub tracks: Vec<DemoTrack>,
     pub playhead: f32,
+    /// The master's Voice Chain.
+    pub master: crate::multitrack::Master,
     /// Seconds from the start to the end of the last clip.
     pub end: f32,
     /// The audio files the clips play, by the index a clip's `media` holds.
@@ -282,6 +292,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
             }
         })
         .collect();
+    let master_effects = f.master.as_ref().and_then(|m| m.effects.as_ref());
     Ok(Loaded {
         name: if f.name.is_empty() {
             "Untitled Session".into()
@@ -289,6 +300,27 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
             f.name
         },
         tracks,
+        master: crate::multitrack::Master {
+            chain: master_effects
+                .map(|e| {
+                    e.slots
+                        .iter()
+                        .map(|s| crate::multitrack::Slot {
+                            effect: s.effect.clone(),
+                            enabled: s.enabled,
+                            params: s.params.clone(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            levels: master_effects
+                .map(|e| crate::multitrack::Levels {
+                    input_db: e.input_gain_db as f32,
+                    output_db: e.output_gain_db as f32,
+                    mix: e.mix as f32,
+                })
+                .unwrap_or_default(),
+        },
         playhead: secs(f.view.playhead),
         end,
         media_paths: f.media.iter().map(|m| m.path.clone()).collect(),
