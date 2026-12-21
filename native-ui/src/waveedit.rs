@@ -110,6 +110,31 @@ impl WaveDoc {
         })
     }
 
+    /// Changes the audio itself over a range (Invert, Reverse): the file is rendered as it is
+    /// now, `f` changes the part, and the result becomes the audio under a fresh single clip.
+    /// Returns the session and audio from before.
+    pub fn bake(
+        &mut self,
+        a: u64,
+        b: u64,
+        f: impl FnOnce(&mut [f32]),
+    ) -> Option<(Arc<Value>, Arc<Vec<f32>>)> {
+        let mut pcm = self.render();
+        let (lo, hi) = (
+            (a as usize * 2).min(pcm.len()),
+            (b as usize * 2).min(pcm.len()),
+        );
+        if hi <= lo {
+            return None;
+        }
+        f(&mut pcm[lo..hi]);
+        let fresh = WaveDoc::new(&self.name, Arc::new(pcm), self.rate, self.channels);
+        let before = (self.doc.clone(), self.source.clone());
+        self.doc = fresh.doc;
+        self.source = fresh.source;
+        Some(before)
+    }
+
     /// A fade over the range: "in" or "out", with the equal-power shape.
     pub fn fade(&mut self, a: u64, b: u64, dir: &str, linear: bool) -> Option<Arc<Value>> {
         let shape = if linear { "linear" } else { "power" };

@@ -641,13 +641,15 @@ impl View {
         let mut doc_back = None;
         let done = self.history.step(crate::undo_history::Step::Undo, |e| {
             match e {
-                crate::edits::Edit::Doc { before, .. } => doc_back = Some(before.clone()),
+                crate::edits::Edit::Doc {
+                    before, src_before, ..
+                } => doc_back = Some((before.clone(), src_before.clone())),
                 _ => crate::edits::revert(tracks, e),
             }
             Ok::<(), ()>(())
         });
-        if let Some(d) = doc_back {
-            self.set_doc(d);
+        if let Some((d, src)) = doc_back {
+            self.set_doc(d, src);
         }
         if done == Ok(true) {
             self.selected_clip = None;
@@ -664,13 +666,15 @@ impl View {
         let mut doc_back = None;
         let done = self.history.step(crate::undo_history::Step::Redo, |e| {
             match e {
-                crate::edits::Edit::Doc { after, .. } => doc_back = Some(after.clone()),
+                crate::edits::Edit::Doc {
+                    after, src_after, ..
+                } => doc_back = Some((after.clone(), src_after.clone())),
                 _ => crate::edits::apply(tracks, e),
             }
             Ok::<(), ()>(())
         });
-        if let Some(d) = doc_back {
-            self.set_doc(d);
+        if let Some((d, src)) = doc_back {
+            self.set_doc(d, src);
         }
         if done == Ok(true) {
             self.selected_clip = None;
@@ -686,19 +690,25 @@ impl View {
         let mut doc_back = None;
         let _ = self.history.jump_to(position, |step, e| {
             match (step, e) {
-                (crate::undo_history::Step::Undo, crate::edits::Edit::Doc { before, .. }) => {
-                    doc_back = Some(before.clone())
-                }
-                (crate::undo_history::Step::Redo, crate::edits::Edit::Doc { after, .. }) => {
-                    doc_back = Some(after.clone())
-                }
+                (
+                    crate::undo_history::Step::Undo,
+                    crate::edits::Edit::Doc {
+                        before, src_before, ..
+                    },
+                ) => doc_back = Some((before.clone(), src_before.clone())),
+                (
+                    crate::undo_history::Step::Redo,
+                    crate::edits::Edit::Doc {
+                        after, src_after, ..
+                    },
+                ) => doc_back = Some((after.clone(), src_after.clone())),
                 (crate::undo_history::Step::Undo, e) => crate::edits::revert(tracks, e),
                 (crate::undo_history::Step::Redo, e) => crate::edits::apply(tracks, e),
             }
             Ok::<(), ()>(())
         });
-        if let Some(d) = doc_back {
-            self.set_doc(d);
+        if let Some((d, src)) = doc_back {
+            self.set_doc(d, src);
         }
         self.selected_clip = None;
     }
@@ -751,6 +761,8 @@ impl View {
         self.record(crate::edits::Edit::Doc {
             before,
             after,
+            src_before: None,
+            src_after: None,
             label,
         });
         self.selection = None;
@@ -758,10 +770,59 @@ impl View {
         true
     }
 
+    /// An edit of the audio itself over the selection (the whole file without one).
+    fn bake_range(&mut self, label: &'static str, f: impl FnOnce(&mut [f32])) -> bool {
+        let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
+        let Some((a, b)) = self.doc_range().or(whole) else {
+            return false;
+        };
+        let Some(doc) = self.wave_doc.as_mut() else {
+            return false;
+        };
+        let Some((before, src_before)) = doc.bake(a, b, f) else {
+            return false;
+        };
+        let (after, src_after) = (doc.doc.clone(), doc.source.clone());
+        self.refresh_wave();
+        self.record(crate::edits::Edit::Doc {
+            before,
+            after,
+            src_before: Some(src_before),
+            src_after: Some(src_after),
+            label,
+        });
+        self.chosen = Some(label.to_string());
+        true
+    }
+
+    /// Invert: flips the sign of every sample of the selection.
+    pub fn invert_range(&mut self) -> bool {
+        self.bake_range("Invert", |s| s.iter_mut().for_each(|x| *x = -*x))
+    }
+
+    /// Reverse: plays the selection backwards.
+    pub fn reverse_range(&mut self) -> bool {
+        self.bake_range("Reverse", |s| {
+            let n = s.len() / 2;
+            for i in 0..n / 2 {
+                let j = n - 1 - i;
+                s.swap(i * 2, j * 2);
+                s.swap(i * 2 + 1, j * 2 + 1);
+            }
+        })
+    }
+
     /// Puts a session back (undo and redo of an edit of the open file).
-    fn set_doc(&mut self, doc: std::sync::Arc<serde_json::Value>) {
+    fn set_doc(
+        &mut self,
+        doc: std::sync::Arc<serde_json::Value>,
+        source: Option<std::sync::Arc<Vec<f32>>>,
+    ) {
         if let Some(d) = self.wave_doc.as_mut() {
             d.doc = doc;
+            if let Some(s) = source {
+                d.source = s;
+            }
         }
         self.refresh_wave();
     }
@@ -1051,6 +1112,12 @@ impl View {
                 self.selected_clip = None;
             }
             "Edit > Delete" | "Edit > Ripple Delete > Selected Clips" => self.delete_selected(),
+            "Effects > Invert" => {
+                self.invert_range();
+            }
+            "Effects > Reverse" => {
+                self.reverse_range();
+            }
             "Edit > Cut" => {
                 self.cut_selection();
             }

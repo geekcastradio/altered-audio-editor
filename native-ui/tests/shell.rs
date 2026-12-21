@@ -1139,3 +1139,35 @@ fn cut_copy_and_paste_work_inside_the_open_file() {
     assert!(!paste.disabled);
     let _ = (w, h);
 }
+
+#[test]
+fn invert_and_reverse_change_the_audio_and_undo_brings_it_back() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let mut v = View::demo(Scene::Waveform);
+    let wave = v.wave.clone();
+    let ramp: Vec<f32> = (0..1000).flat_map(|i| [i as f32 / 1000.0; 2]).collect();
+    v.open_audio(&wave, Arc::new(ramp), 1000);
+    let heard = |v: &View| {
+        v.pcm
+            .iter()
+            .find(|(w, _)| Arc::ptr_eq(w, &v.wave))
+            .map(|(_, p)| p.clone())
+            .unwrap()
+    };
+    // Whole file without a selection: reverse puts the loud end first.
+    assert!(v.reverse_range());
+    let p = heard(&v);
+    assert!((p[0] - 0.999).abs() < 1e-6 && p[p.len() - 2].abs() < 1e-6);
+    assert!(v.invert_range());
+    assert!((heard(&v)[0] + 0.999).abs() < 1e-6);
+    v.undo();
+    v.undo();
+    let p = heard(&v);
+    assert!(
+        p[0].abs() < 1e-6 && (p[p.len() - 2] - 0.999).abs() < 1e-6,
+        "back to the original"
+    );
+    v.redo();
+    assert!((heard(&v)[0] - 0.999).abs() < 1e-6);
+}
