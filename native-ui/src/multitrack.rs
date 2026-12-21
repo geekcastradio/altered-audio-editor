@@ -22,6 +22,9 @@ pub struct DemoClip {
     pub offset: f32,
     /// Which opened file the clip plays (an index into the view's media), or none for the demo file.
     pub media: Option<usize>,
+    /// Where the clip came from in the session file that was opened: its track and its place in
+    /// that track's clips. None for a clip made in the window. A clip cut in two keeps it on both.
+    pub origin: Option<(usize, usize)>,
 }
 
 /// One track, with the colours the page derives from the track colour.
@@ -42,6 +45,8 @@ pub struct DemoTrack {
     pub solo: bool,
     pub armed: bool,
     pub volume_db: f32,
+    /// This track's place in the session file that was opened; None for one made in the window.
+    pub origin: Option<usize>,
 }
 
 /// The text for a volume: one decimal, and a plus in front of a gain.
@@ -73,6 +78,7 @@ pub fn demo() -> Vec<DemoTrack> {
             solo: false,
             armed: false,
             volume_db: 0.0,
+            origin: None,
             clips: vec![
                 DemoClip {
                     start: 0.5,
@@ -80,6 +86,7 @@ pub fn demo() -> Vec<DemoTrack> {
                     name: "host-intro".into(),
                     offset: 0.0,
                     media: None,
+                    origin: None,
                 },
                 DemoClip {
                     start: 8.0,
@@ -87,6 +94,7 @@ pub fn demo() -> Vec<DemoTrack> {
                     name: "host-main".into(),
                     offset: 2.0,
                     media: None,
+                    origin: None,
                 },
             ],
         },
@@ -100,12 +108,14 @@ pub fn demo() -> Vec<DemoTrack> {
             solo: false,
             armed: false,
             volume_db: 0.0,
+            origin: None,
             clips: vec![DemoClip {
                 start: 5.0,
                 length: 9.0,
                 name: "guest-answer".into(),
                 offset: 1.0,
                 media: None,
+                origin: None,
             }],
         },
         DemoTrack {
@@ -118,12 +128,14 @@ pub fn demo() -> Vec<DemoTrack> {
             solo: false,
             armed: false,
             volume_db: 0.0,
+            origin: None,
             clips: vec![DemoClip {
                 start: 0.0,
                 length: 12.0,
                 name: "theme-bed".into(),
                 offset: 0.0,
                 media: None,
+                origin: None,
             }],
         },
     ]

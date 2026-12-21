@@ -1231,13 +1231,19 @@ fn save_writes_a_copy_beside_the_session_never_over_it() {
         text.to_string(),
     ));
     v.tracks[0].muted = true;
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    v.sink = Some(Box::new(FakeSink { log, at: None }));
     v.choose("File > Save", w, h);
-    let (path, json) = v.session_save.take().expect("a file to write");
+    let req = v.session_save.take().expect("a file to write");
     assert_eq!(
-        path,
+        req.target,
         std::path::PathBuf::from("/shows/ep1 (native edit).altaudio")
     );
-    assert!(json.contains("\"muted\": true"));
+    assert_eq!(
+        req.original,
+        std::path::PathBuf::from("/shows/ep1.altaudio")
+    );
+    assert!(req.tracks[0].muted);
 }
 
 #[test]

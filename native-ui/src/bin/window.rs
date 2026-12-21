@@ -183,9 +183,13 @@ impl App {
                         let name = wave.name.clone();
                         match drop {
                             Place::Pointer(at) => {
+                                view.pending_src =
+                                    Some(aae_native_ui::audio::MediaSrc::File(path.clone()));
                                 view.drop_audio(size.x, size.y, at, wave, pcm.map(|p| (p, rate)));
                             }
                             Place::Insert { as_track } => {
+                                view.pending_src =
+                                    Some(aae_native_ui::audio::MediaSrc::File(path.clone()));
                                 view.insert_audio(as_track, wave, pcm.map(|p| (p, rate)));
                             }
                             Place::Window => {
@@ -332,10 +336,10 @@ impl eframe::App for App {
                 }
             }
         }
-        if let Some((path, text)) = self.view.session_save.take() {
-            self.view.chosen = Some(match std::fs::write(&path, text) {
-                Ok(()) => format!("Saved {}", path.display()),
-                Err(e) => format!("Could not save {}: {e}", path.display()),
+        if let Some(req) = self.view.session_save.take() {
+            self.view.chosen = Some(match save_session(&req) {
+                Ok(note) => note,
+                Err(e) => format!("Could not save {}: {e}", req.target.display()),
             });
         }
         if let Some(req) = self.view.export.take() {
@@ -443,6 +447,25 @@ fn pick_file() -> Option<std::path::PathBuf> {
 #[cfg(not(feature = "sound"))]
 fn pick_file() -> Option<std::path::PathBuf> {
     None
+}
+
+/// Writes the session with the app's own saver and says how it went.
+fn save_session(req: &shell::SaveRequest) -> Result<String, String> {
+    let used = aae_native_ui::session_save::MediaUse {
+        added: &req.added,
+        rate: req.rate,
+    };
+    let problems =
+        aae_native_ui::session_save::save(&req.original, &req.target, &req.tracks, &used)?;
+    if problems.is_empty() {
+        Ok(format!("Saved {}", req.target.display()))
+    } else {
+        Ok(format!(
+            "Saved {} but the app's check found: {}",
+            req.target.display(),
+            problems.join("; ")
+        ))
+    }
 }
 
 fn main() -> eframe::Result {

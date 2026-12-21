@@ -253,6 +253,16 @@ pub struct ExportRequest {
     pub rate: u32,
 }
 
+/// A session file to write: the window's tracks and the audio of what it made.
+#[derive(Clone, Debug)]
+pub struct SaveRequest {
+    pub original: std::path::PathBuf,
+    pub target: std::path::PathBuf,
+    pub tracks: Vec<crate::multitrack::DemoTrack>,
+    pub added: Vec<(usize, crate::audio::MediaSrc)>,
+    pub rate: u32,
+}
+
 /// What an export writes.
 #[derive(Clone, Debug)]
 pub enum ExportWhat {
@@ -325,7 +335,11 @@ pub struct View {
     /// The session file that was opened (its path and text), so a save can keep the rest of it.
     pub session_source: Option<(std::path::PathBuf, String)>,
     /// A session file to write, taken by the window program: path and text.
-    pub session_save: Option<(std::path::PathBuf, String)>,
+    pub session_save: Option<SaveRequest>,
+    /// The audio of the clips made in the window, by media number, for saving them.
+    pub media_src: Vec<(usize, crate::audio::MediaSrc)>,
+    /// Where the next clip's audio came from, when it is a file (set by the window program).
+    pub pending_src: Option<crate::audio::MediaSrc>,
     /// The sound input, when the window has one, and how many recordings have been made.
     pub recorder: Option<Box<dyn crate::sound::Recorder>>,
     pub takes: u32,
@@ -398,6 +412,8 @@ impl View {
             want_open: false,
             session_source: None,
             session_save: None,
+            media_src: Vec::new(),
+            pending_src: None,
             recorder: None,
             takes: 0,
             clipboard: None,
@@ -655,16 +671,23 @@ impl View {
         let name = wave.name.clone();
         let wave = std::sync::Arc::new(wave);
         self.media.push(Some(wave.clone()));
-        if let Some((pcm, rate)) = pcm {
-            let _ = rate;
-            self.set_pcm(&wave, pcm);
+        let number = self.media.len() - 1;
+        let from_file = self.pending_src.take();
+        if let Some((pcm, _)) = pcm {
+            self.set_pcm(&wave, pcm.clone());
+            // A dropped file is saved as a pointer to it; anything else as a file of its own.
+            let src = from_file.unwrap_or_else(|| crate::audio::MediaSrc::Audio(pcm, name.clone()));
+            self.media_src.push((number, src));
+        } else if let Some(src) = from_file {
+            self.media_src.push((number, src));
         }
         let clip = crate::multitrack::DemoClip {
             start,
             length,
             name,
             offset: 0.0,
-            media: Some(self.media.len() - 1),
+            media: Some(number),
+            origin: None,
         };
         let index = self.tracks[track].clips.len();
         self.edit(crate::edits::Edit::AddClip { track, index, clip });
@@ -1305,6 +1328,10 @@ impl View {
         // The new file holds the whole source up to the clip's end; the clip starts where it did.
         let wave = std::sync::Arc::new(crate::waveedit::wave_data_audio(&clip.name, &new, rate, 2));
         self.media.push(Some(wave.clone()));
+        self.media_src.push((
+            self.media.len() - 1,
+            crate::audio::MediaSrc::Audio(new.clone(), format!("{} ({name})", clip.name)),
+        ));
         self.set_pcm(&wave, new);
         let after = crate::multitrack::DemoClip {
             media: Some(self.media.len() - 1),
@@ -1548,25 +1575,27 @@ impl View {
     /// Save (Multitrack): asks the window to write the session with the changes made here. It is
     /// written beside the opened file as "<name> (native edit).altaudio" and never over it.
     pub fn save_session(&mut self) -> bool {
-        let Some((path, text)) = self.session_source.clone() else {
+        let Some((path, _)) = self.session_source.clone() else {
             self.chosen = Some("Nothing to save: open a session with --session first".into());
             return false;
         };
-        match crate::model::edited_json(&text, &self.tracks) {
-            Ok(json) => {
-                let stem = path.file_stem().map_or_else(
-                    || "session".to_string(),
-                    |s| s.to_string_lossy().into_owned(),
-                );
-                let target = path.with_file_name(format!("{stem} (native edit).altaudio"));
-                self.session_save = Some((target, json));
-                true
-            }
-            Err(e) => {
-                self.chosen = Some(format!("Could not save: {e}"));
-                false
-            }
-        }
+        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
+            self.chosen = Some("Nothing to save: no sound output to work at".into());
+            return false;
+        };
+        let stem = path.file_stem().map_or_else(
+            || "session".to_string(),
+            |s| s.to_string_lossy().into_owned(),
+        );
+        let target = path.with_file_name(format!("{stem} (native edit).altaudio"));
+        self.session_save = Some(SaveRequest {
+            original: path,
+            target,
+            tracks: self.tracks.clone(),
+            added: self.media_src.clone(),
+            rate,
+        });
+        true
     }
 
     /// Copy: keeps the selected part of the open file for Paste.

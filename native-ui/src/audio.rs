@@ -22,6 +22,15 @@ pub const MEMORY_SECONDS: u64 = 120;
 const WINDOW_SECONDS: u64 = 10;
 const BEHIND_SECONDS: u64 = 2;
 
+/// Where the audio of a clip made in the window comes from, for saving the session.
+#[derive(Clone, Debug)]
+pub enum MediaSrc {
+    /// A file on disk (a dropped or inserted file).
+    File(PathBuf),
+    /// Audio in memory or in a temporary file (a recording, an effect's result), with its name.
+    Audio(Audio, String),
+}
+
 #[derive(Clone, Debug)]
 pub enum Audio {
     Mem(Arc<Vec<f32>>),

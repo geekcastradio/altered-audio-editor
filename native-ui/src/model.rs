@@ -135,6 +135,7 @@ pub fn new_track(index: usize, name: &str) -> DemoTrack {
         solo: false,
         armed: false,
         volume_db: 0.0,
+        origin: None,
     }
 }
 
@@ -170,7 +171,8 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
             let clips = t
                 .clips
                 .iter()
-                .map(|c| {
+                .enumerate()
+                .map(|(j, c)| {
                     let length = secs((c.source_out - c.source_in).max(0.0));
                     end = end.max(secs(c.start) + length);
                     DemoClip {
@@ -179,6 +181,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                         name: c.name.clone(),
                         offset: secs(c.source_in),
                         media: f.media.iter().position(|m| m.id == c.media_id),
+                        origin: Some((i, j)),
                     }
                 })
                 .collect();
@@ -193,6 +196,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 solo: t.solo,
                 armed: t.record_armed,
                 volume_db: t.volume_db as f32,
+                origin: Some(i),
             }
         })
         .collect();

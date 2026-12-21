@@ -25,6 +25,8 @@ pub mod model;
 pub mod multitrack;
 pub mod panels;
 pub mod raster;
+#[cfg(all(feature = "media", not(test)))]
+pub mod session_save;
 pub mod shell;
 pub mod sound;
 pub mod theme;
@@ -130,8 +132,12 @@ pub mod dsp {
 pub mod session {
     #[path = "../../../src-tauri/src/session/document.rs"]
     pub mod document;
+    #[path = "../../../src-tauri/src/session/file.rs"]
+    pub mod file;
     #[path = "../../../src-tauri/src/session/model.rs"]
     pub mod model;
+    #[path = "../../../src-tauri/src/session/validate.rs"]
+    pub mod validate;
 }
 
 // The undo history's bookkeeping, from the app's own source: the entries, where we are in them,

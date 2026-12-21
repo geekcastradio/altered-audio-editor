@@ -22,6 +22,7 @@ sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd"]
 pure-he-aac = []
 
 [dependencies]
+pathdiff = "0.2"
 altered-os-aac = { path = "../src-tauri/os-aac" }
 flacenc = { version = "0.5.1", default-features = false }
 mp3lame-encoder = "0.2.5"

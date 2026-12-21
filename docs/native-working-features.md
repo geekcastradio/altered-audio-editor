@@ -17,7 +17,7 @@ How the estimate is made: the podcast editing workflow in CLAUDE.md, step by ste
 | Undo, redo, History panel | Works | 1 |
 | Save the edited audio (WAV, FLAC, MP3, AIFF, CAF; M4A on Windows) | Works with the app's own writers, fixed settings (WAV 32-bit float, FLAC and AIFF 24-bit, MP3 192 kbps); no sample type or tag choices | 1 |
 | Move, split, delete clips on tracks; drop a file on a track | Works | 1 |
-| Save a session | Writes a copy beside the original; dropped and recorded clips are lost; not opened by the app yet | 0.5 |
+| Save a session | Writes a copy beside the original with the app's own session types and saver, including dropped, recorded and processed clips and new tracks; read back and checked with the app's loader and validator in a test; not yet opened in the real app | 1 |
 | Record from the microphone | Works for the default input, unheard here | 0.5 |
 | Mixdown of the session (same formats) | Works, no master chain or sends | 0.5 |
 | Check Loudness of the mix | Works for the US, podcast, platform and custom targets | 0.5 |
