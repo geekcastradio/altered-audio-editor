@@ -62,12 +62,18 @@
     const id = slot.id;
     let alive = true;
     let busy = false;
+    // After a second with no change the core is asked every eighth tick (about four times a second).
+    let still = 0;
+    let skip = 0;
     const timer = setInterval(() => {
       if (busy || !alive) return;
+      if (still > 30 && ++skip % 8 !== 0) return;
       busy = true;
       effectMeter(id)
         .then((m) => {
           if (!m || !alive) return;
+          const same = gr === m[0] && out === m[1] && ds === (m[2] ?? 0);
+          still = same ? still + 1 : 0;
           gr = m[0];
           out = m[1];
           ds = m[2] ?? 0;
