@@ -673,6 +673,10 @@ impl View {
         self.history.record(label, Self::now_ms(), e, |top| {
             crate::edits::merge(top, &next)
         });
+        // What is playing follows an edit at once.
+        if self.playing {
+            self.sync_sound();
+        }
     }
 
     /// Does an edit and records it.
@@ -706,6 +710,9 @@ impl View {
         }
         if done == Ok(true) {
             self.selected_clip = None;
+            if self.playing {
+                self.sync_sound();
+            }
             self.chosen = Some(format!("Undo {label}"));
             return Some(label);
         }
@@ -731,6 +738,9 @@ impl View {
         }
         if done == Ok(true) {
             self.selected_clip = None;
+            if self.playing {
+                self.sync_sound();
+            }
             self.chosen = Some(format!("Redo {label}"));
             return Some(label);
         }
@@ -1707,6 +1717,9 @@ impl View {
                 self.anchor = Some(f);
                 self.selection = None;
                 self.playhead = (f / f64::from(self.wave.rate.max(1))) as f32;
+                if self.playing {
+                    self.sync_sound();
+                }
             }
             return;
         }
@@ -1731,7 +1744,12 @@ impl View {
                 self.selected_track = Some(i);
                 self.edit(crate::edits::Edit::Toggle { track: i, which: k });
             }
-            crate::multitrack::Hit::Ruler(t) => self.playhead = t,
+            crate::multitrack::Hit::Ruler(t) => {
+                self.playhead = t;
+                if self.playing {
+                    self.sync_sound();
+                }
+            }
             crate::multitrack::Hit::Nothing => {}
         }
     }
