@@ -91,6 +91,40 @@ fn main() -> std::io::Result<()> {
         std::fs::write(dir.join("states-waveform-selection.png"), png)?;
         return Ok(());
     }
+    if std::env::var_os("CONTEXT_PICTURES").is_some() {
+        // Every right-click menu of the web interface's dump, opened where the web one opened,
+        // with the pointer resting on each submenu's row.
+        let dump: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string("data/context-dump.json").unwrap())
+                .unwrap();
+        for (name, entry) in dump.as_object().unwrap() {
+            let at = entry["at"].as_array().unwrap();
+            let at = egui::pos2(
+                at[0].as_f64().unwrap() as f32,
+                at[1].as_f64().unwrap() as f32,
+            );
+            let mut shots = vec![(format!("context-{name}.png"), None)];
+            if let Some(subs) = entry["subs"].as_object() {
+                for k in subs.keys() {
+                    shots.push((
+                        format!("context-{name}-sub{k}.png"),
+                        k.parse::<usize>().ok(),
+                    ));
+                }
+            }
+            for (file, sub) in shots {
+                let mut v = View::demo(Scene::Multitrack);
+                v.context = aae_native_ui::context::open(name, at);
+                if let (Some(c), Some(i)) = (v.context.as_mut(), sub) {
+                    c.sub = Some(i);
+                    c.hover = Some((false, i));
+                }
+                let png = encode_png(1600, 900, &render_view(1600, 900, 1.6, &v).to_rgba());
+                std::fs::write(dir.join(file), png)?;
+            }
+        }
+        return Ok(());
+    }
     if std::env::var_os("MENU_PICTURES").is_some() {
         return menu_pictures(&dir);
     }

@@ -364,3 +364,50 @@ fn the_audio_fx_panel_in_the_waveform_editor_sets_strengths() {
     let y = (l.fx.min.y + 94.0 + 49.0 + 3.0) as usize;
     assert_eq!(px(&c, x, y), [0x3f, 0xa9, 0xf5], "Medium of Level is lit");
 }
+
+#[test]
+fn right_click_menus_open_where_the_web_ones_do_and_choose_items() {
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    // On the Host clip: its menu opens, the clip and its track get selected.
+    let on_clip = egui::pos2(
+        l.editor.min.x + 214.0 + 3.0 * 46.875,
+        l.editor.min.y + 96.0 + 40.0,
+    );
+    v.right_click(w, h, on_clip);
+    assert_eq!(v.context.as_ref().map(|c| c.target.as_str()), Some("clip"));
+    assert_eq!(v.selected_clip, Some((0, 0)));
+    // The menu keeps inside the window: the clip menu is taller than room below the pointer.
+    // Its first row is "Split at Playhead" and sits near the top of the menu box.
+    let at = egui::pos2(640.0 + 20.0, 159.0 + 4.0 + 11.0);
+    v.pointer_moved(at);
+    assert_eq!(v.context.as_ref().unwrap().hover, Some((false, 0)));
+    v.click(w, h, at);
+    assert!(v.context.is_none());
+    assert_eq!(v.chosen.as_deref(), Some("clip > Split at Playhead"));
+    // On a track header: the track menu; a press outside closes it and does nothing else.
+    v.right_click(w, h, egui::pos2(320.0, 268.0));
+    assert_eq!(
+        v.context.as_ref().map(|c| c.target.as_str()),
+        Some("track-header")
+    );
+    v.click(w, h, egui::pos2(900.0, 120.0));
+    assert!(v.context.is_none());
+    // On the ruler, and on nothing (the Files panel's empty area opens nothing).
+    v.right_click(w, h, egui::pos2(700.0, 140.0));
+    assert_eq!(v.context.as_ref().map(|c| c.target.as_str()), Some("ruler"));
+    v.click(w, h, egui::pos2(900.0, 120.0));
+    v.right_click(w, h, egui::pos2(100.0, 300.0));
+    assert!(v.context.is_none());
+    // A drawn menu shows the light menu colour.
+    let mut open = View::demo(Scene::Multitrack);
+    open.right_click(w, h, on_clip);
+    let c = render_view_pixels(&open);
+    assert_eq!(
+        px(&c, 750, 400),
+        [0xe4, 0xe5, 0xe9],
+        "the menu is drawn light"
+    );
+}

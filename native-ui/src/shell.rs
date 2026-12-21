@@ -240,6 +240,10 @@ pub struct View {
     pub synthetic: std::sync::Arc<crate::waveform::WaveData>,
     /// A fader of the Mixer being dragged: the track.
     pub dragging: Option<usize>,
+    /// The window's size, set by the window each frame (the pictures are 1600 x 900).
+    pub size: (f32, f32),
+    /// The right-click menu that is open, if any.
+    pub context: Option<crate::context::OpenContext>,
     /// The menu that is open, if any.
     pub open: Option<crate::menus::Open>,
     /// The menu item chosen last, for the status line to show.
@@ -273,6 +277,8 @@ impl View {
             selection: None,
             anchor: None,
             dragging: None,
+            size: (1600.0, 900.0),
+            context: None,
             open: None,
             chosen: None,
         }
@@ -429,6 +435,46 @@ impl View {
         }
     }
 
+    /// A right press at `at`: opens the right-click menu of what is there, if it has one.
+    pub fn right_click(&mut self, w: f32, h: f32, at: Pos2) {
+        self.open = None;
+        self.context = None;
+        let l = layout(w, h);
+        let target = if self.scene == Scene::Multitrack {
+            match crate::multitrack::hit(l.editor, &self.tracks, at) {
+                crate::multitrack::Hit::Clip(i, j) => {
+                    self.selected_track = Some(i);
+                    self.selected_clip = Some((i, j));
+                    Some("clip")
+                }
+                crate::multitrack::Hit::Header(i) | crate::multitrack::Hit::Button(i, _) => {
+                    self.selected_track = Some(i);
+                    Some("track-header")
+                }
+                crate::multitrack::Hit::Lane(i) => {
+                    self.selected_track = Some(i);
+                    Some("lane")
+                }
+                crate::multitrack::Hit::Ruler(_) => Some("ruler"),
+                crate::multitrack::Hit::Nothing => None,
+            }
+        } else {
+            None
+        };
+        let target = target.or_else(|| {
+            let row = r(
+                l.files.min.x,
+                l.files.min.y + 72.0,
+                l.files.max.x,
+                l.files.min.y + 92.0,
+            );
+            (self.scene != Scene::Empty && row.contains(at)).then_some("files")
+        });
+        if let Some(t) = target {
+            self.context = crate::context::open(t, at);
+        }
+    }
+
     /// The button was let go.
     pub fn released(&mut self) {
         self.dragging = None;
@@ -437,11 +483,19 @@ impl View {
 
     /// The pointer moved to `at`: tracks the open menu.
     pub fn pointer_moved(&mut self, at: Pos2) {
+        crate::context::pointer_moved(&mut self.context, at, self.size.0, self.size.1);
         crate::menus::pointer_moved(crate::menus::menus_for(self.scene), &mut self.open, at);
     }
 
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.context.is_some() {
+            match crate::context::pressed(&mut self.context, at, w, h) {
+                crate::context::Outcome::Chose(what) => self.chosen = Some(what),
+                crate::context::Outcome::Kept | crate::context::Outcome::Closed => {}
+            }
+            return;
+        }
         match crate::menus::pressed(crate::menus::menus_for(self.scene), &mut self.open, at) {
             crate::menus::Outcome::Handled => return,
             crate::menus::Outcome::Chose(what) => {
@@ -613,6 +667,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     libs_panel(&p, l.libs, session);
     time_panel(&p, l.time, view.time_info(w).as_ref());
     status_line(&p, l.status, session);
+    if let Some(c) = &view.context {
+        crate::context::draw(&p, c, w, h);
+    }
     if let Some(open) = &view.open {
         crate::menus::draw(&p, crate::menus::menus_for(scene), open);
     }

@@ -6,6 +6,7 @@
 //! interface by pictures made on the processor (`raster`), so they can be compared on any
 //! computer. Nothing here is part of the app build, and nothing in the app calls it.
 
+pub mod context;
 mod icon_data;
 pub mod icons;
 #[cfg(all(feature = "media", not(test)))]

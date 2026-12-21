@@ -61,11 +61,22 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            if self.view.open.is_some() || self.view.context.is_some() {
+                self.view.open = None;
+                self.view.context = None;
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         }
         let size = ctx.content_rect().size();
+        self.view.size = (size.x, size.y);
         if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) {
             self.view.pointer_moved(at);
+        }
+        if ctx.input(|i| i.pointer.secondary_pressed()) {
+            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+                self.view.right_click(size.x, size.y, at);
+            }
         }
         if ctx.input(|i| i.pointer.primary_down()) {
             if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
