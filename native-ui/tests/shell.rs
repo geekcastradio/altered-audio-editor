@@ -86,9 +86,9 @@ fn the_waveform_editor_draws_like_the_web_one() {
 fn the_multitrack_editor_draws_tracks_clips_and_playhead() {
     let c = render(1600, 900, 1.6, Scene::Multitrack);
     // The first track's colour bar sits at the left of its header.
-    assert_eq!(px(&c, 273, 200), [0x3d, 0x8f, 0x6a], "host header bar");
+    assert_eq!(px(&c, 273, 200), [0x38, 0x6b, 0x56], "host header bar");
     // The second track's bar has its own colour.
-    assert_eq!(px(&c, 273, 300), [0x4a, 0x7f, 0xc4], "guest header bar");
+    assert_eq!(px(&c, 273, 300), [0x40, 0x61, 0x8e], "guest header bar");
     // The playhead crosses the lanes at 3.2 s.
     assert_eq!(px(&c, 636, 250), [0xf2, 0xc1, 0x4e], "playhead");
     // A clip's body is tinted, not the plain lane colour.

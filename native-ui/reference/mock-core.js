@@ -62,12 +62,35 @@
     master: { volume_db: 0, channels: "stereo", height: 60 },
   };
 
+
+  // With `window.__AAE_MULTITRACK__` set, the session in front is a small three-track one (the
+  // native interface's demo session), so the Multitrack editor can be photographed with data.
+  const sec = (n) => Math.round(n * RATE);
+  const clip = (id, name, start, seconds, offset) => ({
+    id, name, media_id: "m1", start: sec(start), source_in: sec(offset), source_out: sec(offset + seconds),
+    gain_db: 0, muted: false, locked: false, color: null,
+    fade_in: { length: 0, shape: "linear", curve: 0 }, fade_out: { length: 0, shape: "linear", curve: 0 },
+  });
+  const track = (id, name, color, clips) => ({
+    ...session.tracks[0], id, name, color, height: 96, clips,
+  });
+  const multi = {
+    ...session,
+    name: "Untitled Session",
+    view: { ...session.view, samples_per_pixel: 1024, playhead: sec(3.2) },
+    tracks: [
+      track("t1", "Host", "#3d8f6a", [clip("c1", "host-intro", 0.5, 6, 0), clip("c2", "host-main", 8, 7.5, 2)]),
+      track("t2", "Guest", "#4a7fc4", [clip("c3", "guest-answer", 5, 9, 1)]),
+      track("t3", "Music", "#b07a3a", [clip("c4", "theme-bed", 0, 12, 0)]),
+    ],
+  };
+
   const answers = {
     app_info: () => ({ version: "0.75.12", sessionSchemaVersion: 1 }),
     preferences_load: () => ({}),
     effects_catalog: () => [],
     plugins_registry: () => ({ folders: [], plugins: [], failed: [], shared: [] }),
-    session_get: () => null,
+    session_get: () => (window.__AAE_MULTITRACK__ ? { session: multi, path: null } : null),
     keymap_load: () => ({}),
     workspace_list: () => [],
     workspace_get: () => null,

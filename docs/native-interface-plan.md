@@ -40,7 +40,7 @@ and Close), the ruler with its ticks and labels, one lane per channel with the l
 grid and the waveform drawn from peak levels the way the page draws it, the channel badges and
 level labels, the gain badge, the scroll bar and the time readout. Against the web picture of the
 same state at 1600 x 900, the Editor panel agrees on about 92% of pixels exactly (the lanes 93%, the scroll bar 93%).
-**Not matched yet:** the Multitrack scene (demo tracks only, no web picture to compare),  the transport and toolbar icons, the monospace time font, the gain badge's
+**Not matched yet:** the Multitrack scene's icons, knobs and toolbar row (about 84% of the tracks area matches the web picture),  the transport and toolbar icons, the monospace time font, the gain badge's
 clock and its font, the edge shading of the waveform, text weight, and the other panels in this
 state (Files shows the open file, Audio FX shows its controls, Voice Chain shows its slots; they are
 drawn empty). Layout is calibrated at 1600 x 900; at the smaller sizes the web interface's panels

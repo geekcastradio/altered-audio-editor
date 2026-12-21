@@ -2,136 +2,260 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! The Multitrack editor with a small demo session: track headers (name, M, S, R), lanes with
-//! clips and their waveforms, and the playhead. It draws over the empty editor frame
-//! (`shell::editor_frame`). The geometry follows the web page's CSS (header column 214 px, 3 px
-//! gaps between tracks); it has not been compared with a web picture yet, because the pretend
-//! core does not serve a session. See `docs/native-interface-plan.md` for what is not matched.
+//! The Multitrack editor with a small demo session: track headers (name, M, S, R, volume, pan,
+//! input and a level meter), lanes with stereo clips drawn from the same synthetic file the
+//! Waveform editor shows, the Master row and the playhead. It draws over the empty editor frame
+//! (`shell::editor_frame`). Geometry and colours are measured from the web page's picture of the
+//! same session (`reference/mock-core.js` with `__AAE_MULTITRACK__`, picture `multitrack-*.png`).
 
 use crate::shell::{r, P};
 use crate::theme::*;
-use egui::{pos2, Color32, Rect, Stroke};
+use crate::waveform::{columns, demo as wave_demo, WaveData};
+use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
 
-/// One clip: start and length in seconds, a name and a seed for its drawn waveform.
+/// One clip: start and length in seconds, a name and where in the source file it begins.
 pub struct DemoClip {
     pub start: f32,
     pub length: f32,
     pub name: &'static str,
-    pub seed: f32,
+    pub offset: f32,
 }
 
-/// One track.
+/// One track, with the colours the page derives from the track colour.
 pub struct DemoTrack {
     pub name: &'static str,
+    /// The clip outline.
     pub colour: Color32,
+    /// The header's colour bar.
+    pub bar: Color32,
+    /// The clip body.
+    pub fill: Color32,
+    /// The waveform.
+    pub wave: Color32,
     pub clips: Vec<DemoClip>,
 }
 
-/// Three tracks of voice with a music bed, enough to see headers, lanes, clips and the playhead.
+const fn c(r: u8, g: u8, b: u8) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
+/// Three tracks over the synthetic file; the same session `mock-core.js` serves the web page.
 pub fn demo() -> Vec<DemoTrack> {
     vec![
         DemoTrack {
             name: "Host",
-            colour: Color32::from_rgb(0x3d, 0x8f, 0x6a),
+            colour: c(0x3d, 0x8f, 0x6a),
+            bar: c(0x38, 0x6b, 0x56),
+            fill: c(0x28, 0x39, 0x35),
+            wave: c(0xa8, 0xcd, 0xbc),
             clips: vec![
                 DemoClip {
                     start: 0.5,
                     length: 6.0,
                     name: "host-intro",
-                    seed: 1.0,
+                    offset: 0.0,
                 },
                 DemoClip {
                     start: 8.0,
                     length: 7.5,
                     name: "host-main",
-                    seed: 2.0,
+                    offset: 2.0,
                 },
             ],
         },
         DemoTrack {
             name: "Guest",
-            colour: Color32::from_rgb(0x4a, 0x7f, 0xc4),
+            colour: c(0x4a, 0x7f, 0xc4),
+            bar: c(0x40, 0x61, 0x8e),
+            fill: c(0x31, 0x3b, 0x4e),
+            wave: c(0xae, 0xc5, 0xe4),
             clips: vec![DemoClip {
                 start: 5.0,
                 length: 9.0,
                 name: "guest-answer",
-                seed: 3.0,
+                offset: 1.0,
             }],
         },
         DemoTrack {
             name: "Music",
-            colour: Color32::from_rgb(0xb0, 0x7a, 0x3a),
+            colour: c(0xb0, 0x7a, 0x3a),
+            bar: c(0x7f, 0x5e, 0x38),
+            fill: c(0x3f, 0x34, 0x2c),
+            wave: c(0xdb, 0xc3, 0xa6),
             clips: vec![DemoClip {
                 start: 0.0,
-                length: 16.0,
+                length: 12.0,
                 name: "theme-bed",
-                seed: 4.0,
+                offset: 0.0,
             }],
         },
     ]
 }
 
 const HEADER_W: f32 = 214.0;
-const TRACK_H: f32 = 96.0;
-const GAP: f32 = 3.0;
-const PX_PER_SECOND: f32 = 46.9;
+const HEAD_INNER: f32 = 211.0;
+const TRACK_H: f32 = 93.0;
+const PITCH: f32 = 96.0;
+const PX_PER_SECOND: f32 = 46.875;
+const HEAD_ODD: Color32 = c(0x30, 0x30, 0x36);
+const HEAD_EVEN: Color32 = c(0x37, 0x37, 0x3e);
+const LANE_ODD: Color32 = c(0x23, 0x23, 0x28);
+const LANE_EVEN: Color32 = c(0x2b, 0x2b, 0x31);
+const BELOW: Color32 = c(0x14, 0x14, 0x17);
+const LEVEL_LINE: Color32 = c(0xf5, 0xd2, 0x6e);
+const MASTER_HEAD: Color32 = c(0x33, 0x48, 0x5c);
+const MASTER_LANE: Color32 = c(0x20, 0x26, 0x2d);
 
-fn tint(c: Color32, k: f32) -> Color32 {
-    let m = |v: u8| (f32::from(v) * k).round().clamp(0.0, 255.0) as u8;
-    Color32::from_rgb(m(c.r()), m(c.g()), m(c.b()))
+fn button(p: &P, x: f32, y: f32, w: f32, h: f32, label: &str) {
+    let b = r(x, y, x + w, y + h);
+    p.rect(b, SURFACE_3);
+    p.outline(b, BORDER_STRONG);
+    p.text_center(x + w / 2.0, y + h / 2.0, label, FONT_SIZE_SMALL, TEXT_DIM);
+}
+
+fn knob(p: &P, cx: f32, cy: f32) {
+    p.p.circle_filled(pos2(cx, cy), 8.0, c(0x2a, 0x2a, 0x2e));
+    p.p.circle_stroke(pos2(cx, cy), 8.0, Stroke::new(1.5, c(0x6d, 0x6d, 0x71)));
+    p.p.line_segment([pos2(cx, cy), pos2(cx, cy - 6.0)], Stroke::new(1.5, TEXT));
+}
+
+fn meter(p: &P, x: f32, y: f32, h: f32) {
+    p.rect(r(x, y, x + 14.0, y + h), c(0x1f, 0x1f, 0x23));
+    p.outline(r(x, y, x + 14.0, y + h), BORDER_STRONG);
+    p.outline(r(x - 1.0, y - 17.0, x + 6.0, y - 11.0), BORDER_STRONG);
+    p.outline(r(x + 7.0, y - 17.0, x + 14.0, y - 11.0), BORDER_STRONG);
+}
+
+fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
+    let rect = r(x0, y0, x0 + HEAD_INNER, y0 + TRACK_H);
+    p.rect(rect, if odd { HEAD_ODD } else { HEAD_EVEN });
+    p.rect(r(x0, y0, x0 + 8.0, y0 + TRACK_H), t.bar);
+    if selected {
+        p.outline(rect, ACCENT);
+    }
+    p.chevron(x0 + 20.0, y0 + 12.0, TEXT_DIM);
+    p.text(x0 + 31.0, y0 + 12.0, t.name, FONT_SIZE + 1.0, TEXT);
+    for (k, label) in ["M", "S", "R", "(•)", "∞"].iter().enumerate() {
+        button(p, x0 + 75.0 + k as f32 * 23.5, y0 + 4.0, 20.0, 17.0, label);
+    }
+    knob(p, x0 + 37.0, y0 + 35.0);
+    p.text(x0 + 50.0, y0 + 35.0, "0.0", FONT_SIZE, VALUE);
+    knob(p, x0 + 113.0, y0 + 35.0);
+    p.text(x0 + 126.0, y0 + 35.0, "C", FONT_SIZE, VALUE);
+    button(p, x0 + 166.0, y0 + 26.0, 20.0, 17.0, "MO");
+    let sel = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
+    p.rect(sel, c(0x29, 0x29, 0x2e));
+    p.outline(sel, BORDER_STRONG);
+    p.text(
+        x0 + 35.0,
+        y0 + 57.0,
+        "Default Stereo Input",
+        FONT_SIZE,
+        TEXT,
+    );
+    p.text(x0 + 22.0, y0 + 57.0, "→", FONT_SIZE_SMALL, TEXT_DIM);
+    meter(p, x0 + 192.0, y0 + 14.0, 71.0 - 3.0);
+}
+
+fn clip(p: &P, lane_x: f32, x1: f32, y0: f32, t: &DemoTrack, k: &DemoClip, file: &WaveData) {
+    let cx0 = lane_x + k.start * PX_PER_SECOND;
+    let cx1 = (cx0 + k.length * PX_PER_SECOND).min(x1);
+    if cx0 >= x1 {
+        return;
+    }
+    let top = y0 + 1.0;
+    let body = r(cx0, top, cx1, y0 + TRACK_H - 1.0);
+    p.rect(body, t.fill);
+    // Two channels, each centred at 28 and 72 px under the clip's top edge.
+    let width = (cx1 - cx0).floor() as usize;
+    let frames_per_px = 1024.0;
+    let scroll = f64::from(k.offset) * f64::from(file.rate);
+    for (ch, centre) in [28.0_f32, 72.0].iter().enumerate() {
+        let cols = columns(file, ch, scroll, frames_per_px, width);
+        let mid = top + centre;
+        for (i, (lo, hi)) in cols.iter().enumerate() {
+            let x = cx0 + i as f32 + 0.5;
+            let a = mid - hi * 20.0;
+            let b = mid - lo * 20.0;
+            let b = if b - a < 1.0 { a + 1.0 } else { b };
+            p.p.line_segment([pos2(x, a), pos2(x, b)], Stroke::new(1.0, t.wave));
+        }
+    }
+    p.hline(top + 28.5, cx0, cx1, LEVEL_LINE);
+    p.outline(body, t.colour);
+    // Name, fade handles and the lane tag.
+    p.text(cx0 + 6.0, top + 10.0, k.name, FONT_SIZE, TEXT);
+    let handle = c(0xa9, 0xaf, 0xb5);
+    p.p.add(egui::Shape::convex_polygon(
+        vec![
+            pos2(cx0 + 4.0, top + 15.0),
+            pos2(cx0 + 4.0, top + 27.0),
+            pos2(cx0 + 16.0, top + 27.0),
+        ],
+        handle,
+        Stroke::NONE,
+    ));
+    p.p.add(egui::Shape::convex_polygon(
+        vec![
+            pos2(cx1 - 4.0, top + 15.0),
+            pos2(cx1 - 4.0, top + 27.0),
+            pos2(cx1 - 16.0, top + 27.0),
+        ],
+        handle,
+        Stroke::NONE,
+    ));
+    let tag = r(cx1 - 82.0, top + 2.0, cx1 - 6.0, top + 16.0);
+    p.rect(tag, c(0x2c, 0x2c, 0x30));
+    p.text_center(
+        tag.center().x,
+        tag.center().y,
+        "Volume ▾",
+        FONT_SIZE_SMALL,
+        TEXT,
+    );
 }
 
 /// Draws the tracks into the lanes area of the Editor panel `rect`.
-pub(crate) fn tracks(p: &P, rect: Rect, tracks: &[DemoTrack], playhead_seconds: f32) {
+pub(crate) fn tracks(p: &P, rect: Rect, list: &[DemoTrack], playhead_seconds: f32) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
-    let top = rect.min.y + 74.0 + 22.0;
+    let top = rect.min.y + 96.0;
     let bottom = rect.max.y - 32.0;
     let lane_x = x0 + HEADER_W;
-    for (i, t) in tracks.iter().enumerate() {
-        let y0 = top + i as f32 * (TRACK_H + GAP);
-        let y1 = (y0 + TRACK_H).min(bottom);
-        if y0 >= bottom {
-            break;
-        }
-        // Header: name, then the M S R buttons.
-        p.rect(r(x0, y0, lane_x, y1), SURFACE_1);
-        p.rect(r(x0, y0, x0 + 4.0, y1), t.colour);
-        p.text(x0 + 14.0, y0 + 10.0, t.name, FONT_SIZE, TEXT);
-        for (k, label) in ["M", "S", "R"].iter().enumerate() {
-            let bx = x0 + 14.0 + k as f32 * 23.0;
-            let b = r(bx, y0 + 28.0, bx + 20.0, y0 + 46.0);
-            p.rect(b, SURFACE_3);
-            p.outline(b, BORDER_STRONG);
-            p.text_center(bx + 10.0, y0 + 37.0, label, FONT_SIZE_SMALL, TEXT_DIM);
-        }
-        // Lane.
-        p.rect(r(lane_x, y0, x1, y1), SURFACE_0);
-        let mid = (y0 + y1) / 2.0;
-        p.hline(mid, lane_x, x1, BORDER);
-        for c in &t.clips {
-            let cx0 = lane_x + c.start * PX_PER_SECOND;
-            let cx1 = (cx0 + c.length * PX_PER_SECOND).min(x1);
-            if cx0 >= x1 {
-                continue;
-            }
-            p.rect(r(cx0, y0 + 2.0, cx1, y1 - 2.0), tint(t.colour, 0.38));
-            p.outline(r(cx0, y0 + 2.0, cx1, y1 - 2.0), t.colour);
-            p.text(cx0 + 5.0, y0 + 5.0, c.name, FONT_SIZE_SMALL, TEXT);
-            let half = (y1 - y0) / 2.0 - 18.0;
-            let mut x = cx0 + 1.0;
-            while x < cx1 - 1.0 {
-                let s = (x - cx0) / PX_PER_SECOND;
-                let a = (((s * 5.3 + c.seed).sin() * 0.5 + 0.5).powf(1.5) * 0.7
-                    + ((s * 41.0 + c.seed * 3.0).sin() * 0.5 + 0.5) * 0.3)
-                    .clamp(0.04, 1.0);
-                p.p.line_segment(
-                    [pos2(x, mid - a * half), pos2(x, mid + a * half)],
-                    Stroke::new(1.0, t.colour),
-                );
-                x += 1.0;
-            }
+    let file = wave_demo();
+    // The area under the tracks: header column darker, lanes plain.
+    p.rect(r(x0, top, lane_x, bottom), BELOW);
+    p.rect(r(lane_x, top, x1 + 14.0, bottom), SURFACE_0);
+    for (i, t) in list.iter().enumerate() {
+        let y0 = top + i as f32 * PITCH;
+        let odd = i % 2 == 0;
+        header(p, x0, y0, t, odd, i == 0);
+        p.rect(
+            r(lane_x, y0, x1, y0 + TRACK_H),
+            if odd { LANE_ODD } else { LANE_EVEN },
+        );
+        for k in &t.clips {
+            clip(p, lane_x, x1, y0, t, k, &file);
         }
     }
+    // The Master row.
+    let my = top + list.len() as f32 * PITCH;
+    p.rect(r(x0, my, x0 + HEAD_INNER, my + 69.0), MASTER_HEAD);
+    p.rect(r(x0, my, x0 + 10.0, my + 69.0), ACCENT);
+    p.outline(r(x0 + 17.0, my + 6.0, x0 + 51.0, my + 18.0), BORDER_STRONG);
+    p.text_center(x0 + 34.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
+    p.text(x0 + 57.0, my + 11.0, "Master", FONT_SIZE + 1.0, TEXT);
+    knob(p, x0 + 37.0, my + 35.0);
+    p.text(x0 + 50.0, my + 35.0, "0.0", FONT_SIZE, VALUE);
+    button(p, x0 + 90.0, my + 26.0, 40.0, 17.0, "MONO");
+    meter(p, x0 + 192.0, my + 24.0, 51.0);
+    p.rect(r(lane_x, my, x1, my + 69.0), MASTER_LANE);
+    p.p.text(
+        pos2(lane_x + 12.0, my + 35.0),
+        Align2::LEFT_CENTER,
+        "Master: the whole mix, after every track and bus. Its fader and effects",
+        FontId::proportional(FONT_SIZE),
+        TEXT_FAINT,
+    );
     // The playhead over the lanes.
     let px = lane_x + playhead_seconds * PX_PER_SECOND;
     if px < x1 {

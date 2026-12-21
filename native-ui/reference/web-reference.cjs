@@ -11,18 +11,23 @@ const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 
-async function shoot(browser, url, w, h, withMock, file) {
+async function shoot(browser, url, w, h, withMock, file, multitrack = false) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  if (multitrack) await page.addInitScript(() => { window.__AAE_MULTITRACK__ = true; });
   if (withMock) await page.addInitScript({ path: path.join(__dirname, "mock-core.js") });
   page.on("pageerror", (e) => console.log("pageerror:", String(e).slice(0, 200)));
   await page.goto(url, { waitUntil: "networkidle", timeout: 60000 });
   await page.waitForTimeout(2000);
-  if (withMock) {
+  if (withMock && !multitrack) {
     // Waveform editor: the toggle opens the New Audio File dialog; OK opens the (pretend) file.
     await page.getByText("Waveform", { exact: true }).first().click();
     await page.waitForTimeout(800);
     await page.getByRole("button", { name: "OK" }).click();
     await page.waitForTimeout(2500);
+  }
+  if (multitrack) {
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(500);
   }
   await page.screenshot({ path: file });
   await page.close();
@@ -37,6 +42,7 @@ async function shoot(browser, url, w, h, withMock, file) {
   for (const [w, h] of list) {
     await shoot(browser, url, w, h, false, path.join(out, `default-${w}x${h}.png`));
     await shoot(browser, url, w, h, true, path.join(out, `waveform-${w}x${h}.png`));
+    await shoot(browser, url, w, h, true, path.join(out, `multitrack-${w}x${h}.png`), true);
   }
   await browser.close();
 })();
