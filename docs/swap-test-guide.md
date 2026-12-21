@@ -84,7 +84,8 @@ Do them in this order. Close the program between tests 3 and 4.
 1. Open any audio file in the Waveform editor (File > Open, or drag one in).
 2. Make sure you are in the **Waveform** editor (the Waveform button at the top left), not Multitrack.
    Normalize only appears for a file open in the Waveform editor. Then choose Effects > Amplitude >
-   Normalize... (it is inside the Amplitude submenu, next to Amplify and Fade In). If the item is
+   Normalize... (Amplitude is a submenu: rest the pointer on it, or click it, and its list opens to the side;
+   Normalize... is the fourth item, under Amplify...). If the item is
    greyed out, open a file first.
 3. Change the target a few times: type -1, -6, -16, and switch between Peak, Average level (RMS)
    and Loudness (LUFS). Tick and untick the per-side option.
