@@ -6,6 +6,8 @@
 //! interface by pictures made on the processor (`raster`), so they can be compared on any
 //! computer. Nothing here is part of the app build, and nothing in the app calls it.
 
+#[cfg(all(feature = "media", not(test)))]
+pub mod chain;
 pub mod context;
 #[cfg(feature = "sound")]
 pub mod device;
@@ -102,6 +104,33 @@ pub mod dsp {
             }
         }
     }
+    // The Voice Chain's effects, the app's own source.
+    #[path = "../../../src-tauri/src/dsp/biquad.rs"]
+    pub mod biquad;
+    #[path = "../../../src-tauri/src/dsp/convolve.rs"]
+    pub mod convolve;
+    #[path = "../../../src-tauri/src/dsp/effects/mod.rs"]
+    pub mod effects;
+    #[path = "../../../src-tauri/src/dsp/elliptic.rs"]
+    pub mod elliptic;
+    #[path = "../../../src-tauri/src/dsp/meters.rs"]
+    pub mod meters;
+    #[path = "../../../src-tauri/src/dsp/nam.rs"]
+    pub mod nam;
+    #[path = "../../../src-tauri/src/dsp/stft.rs"]
+    pub mod stft;
+    #[path = "../../../src-tauri/src/dsp/stretch.rs"]
+    pub mod stretch;
+}
+
+/// The session data model the effects read their settings from, the app's own source.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+pub mod session {
+    #[path = "../../../src-tauri/src/session/document.rs"]
+    pub mod document;
+    #[path = "../../../src-tauri/src/session/model.rs"]
+    pub mod model;
 }
 
 // The undo history's bookkeeping, from the app's own source: the entries, where we are in them,
@@ -153,3 +182,35 @@ pub fn media_less_wave(name: &str, rate: u32, length: u64) -> waveform::WaveData
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/loudness_check.rs"]
 pub mod loudness_check;
+
+/// Stand-in for the app's VST3 plug-in host, which the native window does not have: there are no
+/// plug-ins, so every effect id is a built-in one.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+pub mod plugins {
+    pub fn is_plugin(_id: &str) -> bool {
+        false
+    }
+    pub fn find(_id: &str) -> Option<()> {
+        None
+    }
+    pub fn effect_info(_f: &()) -> crate::dsp::effects::EffectInfo {
+        unreachable!("no plug-ins in the native window")
+    }
+    pub fn catalog() -> Vec<crate::dsp::effects::EffectInfo> {
+        Vec::new()
+    }
+    pub mod instance {
+        pub fn latency(_s: &crate::session::model::EffectSlot) -> usize {
+            0
+        }
+        pub struct Plugin;
+        impl crate::dsp::effects::Processor for Plugin {
+            fn process(&mut self, _buf: &mut [f32]) {}
+            fn reset(&mut self) {}
+        }
+        pub fn processor(_s: &crate::session::model::EffectSlot, _rate: u32) -> Option<Plugin> {
+            None
+        }
+    }
+}

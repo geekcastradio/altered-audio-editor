@@ -1096,6 +1096,40 @@ impl View {
         true
     }
 
+    /// An Effects menu item that names one of the app's built-in effects: runs it with its default
+    /// settings over the selection (the whole file without one) in the Waveform editor, as one
+    /// undoable edit. Items that are not effects (or have no effect in the app) are left alone.
+    #[cfg(all(feature = "media", not(test)))]
+    fn run_effect(&mut self, path: &str) -> bool {
+        let label = path.rsplit(" > ").next().unwrap_or(path);
+        let Some(id) = crate::chain::effect_id(label) else {
+            return false;
+        };
+        let Some(name) = crate::chain::effect_name(id) else {
+            return false;
+        };
+        let Some(rate) = self.wave_doc.as_ref().map(|d| d.rate) else {
+            self.chosen = Some(format!(
+                "{name}: open an audio file in the Waveform editor first"
+            ));
+            return false;
+        };
+        if self.scene != Scene::Waveform {
+            self.chosen = Some(format!("{name} works in the Waveform editor for now"));
+            return false;
+        }
+        let mut failed = None;
+        let done = self.bake_range(name, |audio| {
+            if let Err(e) = crate::chain::apply(id, audio, rate) {
+                failed = Some(e);
+            }
+        });
+        if let Some(e) = failed {
+            self.chosen = Some(format!("{name}: {e}"));
+        }
+        done
+    }
+
     /// Invert: flips the sign of every sample of the selection.
     pub fn invert_range(&mut self) -> bool {
         self.bake_range("Invert", |s| s.iter_mut().for_each(|x| *x = -*x))
@@ -1495,7 +1529,13 @@ impl View {
             "Edit > Tool > Razor" => self.pick_tool(3),
             "Edit > Tool > Slip" => self.pick_tool(4),
             "Edit > Tool > Time Selection" => self.pick_tool(5),
-            _ => {}
+            _ =>
+            {
+                #[cfg(all(feature = "media", not(test)))]
+                if self.dialog.is_none() && path.starts_with("Effects > ") {
+                    self.run_effect(path);
+                }
+            }
         }
         if self.chosen == said {
             self.chosen = Some(path.to_string());

@@ -22,8 +22,13 @@ sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd"]
 pure-he-aac = []
 
 [dependencies]
+nnnoiseless = { version = "0.5.2", default-features = false }
+deep-filter-rt = "0.2.0"
+ndarray = "0.17"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+schemars = { version = "1", features = ["uuid1", "chrono04"] }
 realfft = "3"
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 ebur128 = "0.1.10"
 egui = { version = "0.38", default-features = false }
 serde = { version = "1", features = ["derive"] }
