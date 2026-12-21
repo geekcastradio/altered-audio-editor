@@ -100,6 +100,15 @@
       track("t3", "Music", "#b07a3a", [clip("c4", "theme-bed", 0, 12, 0)]),
     ],
   };
+  // `window.__AAE_STATES__`: the first track muted, the second soloed, the third armed, with other levels.
+  if (window.__AAE_STATES__) {
+    multi.tracks[0].muted = true;
+    multi.tracks[1].solo = true;
+    multi.tracks[2].record_armed = true;
+    multi.tracks[0].volume_db = -6;
+    multi.tracks[1].pan = -0.5;
+    multi.tracks[2].volume_db = 3.5;
+  }
 
   const answers = {
     app_info: () => ({ version: "0.75.12", sessionSchemaVersion: 1 }),

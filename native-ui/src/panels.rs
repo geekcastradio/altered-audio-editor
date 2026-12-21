@@ -8,7 +8,7 @@
 
 use crate::shell::{r, P};
 use crate::theme::*;
-use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
+use egui::{pos2, Align2, Color32, FontId, Pos2, Rect, Stroke};
 
 /// The row for the open session in the Files panel.
 pub(crate) fn files_session_row(p: &P, rect: Rect, name: &str) {
@@ -161,12 +161,95 @@ pub(crate) fn mixer(p: &P, rect: Rect, tracks: &[crate::multitrack::DemoTrack]) 
     let top = rect.min.y + 28.0;
     let bottom = rect.max.y - 4.0 - 4.0;
     for (i, t) in tracks.iter().take(8).enumerate() {
-        strip(p, x0 + 4.0 + i as f32 * 94.0, top, bottom, &t.name, false);
+        strip(
+            p,
+            x0 + 4.0 + i as f32 * 94.0,
+            top,
+            bottom,
+            &t.name,
+            false,
+            Some(t),
+        );
     }
-    strip(p, x1 - 102.0, top, bottom, "Master", true);
+    strip(p, x1 - 102.0, top, bottom, "Master", true, None);
 }
 
-fn strip(p: &P, x: f32, top: f32, bottom: f32, name: &str, master: bool) {
+/// Where the fader of a track sits for a volume: 0 dB is 120 px under the top of its slot and a
+/// decibel is 10 px down to -12 dB, below that the rest of the slot is shared out to -60 dB.
+fn fader_y(ft: f32, fb: f32, db: f32) -> f32 {
+    let db = db.clamp(-60.0, 12.0);
+    if db >= -12.0 {
+        ft + 120.0 - 10.0 * db
+    } else {
+        let start = ft + 240.0;
+        start + (-12.0 - db) / 48.0 * (fb - 10.0 - start)
+    }
+}
+
+/// The volume a fader height stands for: the other way round from `fader_y`.
+fn db_at(ft: f32, fb: f32, y: f32) -> f32 {
+    let y = y.clamp(ft, fb - 10.0);
+    if y <= ft + 240.0 {
+        ((ft + 120.0 - y) / 10.0).clamp(-12.0, 12.0)
+    } else {
+        let start = ft + 240.0;
+        -12.0 - (y - start) / (fb - 10.0 - start) * 48.0
+    }
+}
+
+/// What a press on the Mixer landed on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MixerHit {
+    /// A strip's button: the track, then 0 for M, 1 for S, 2 for R.
+    Button(usize, usize),
+    /// A strip's fader, with the volume the press points at.
+    Fader(usize, f32),
+}
+
+/// What is under `at` on the Mixer tab of the Editor panel `rect`.
+pub fn mixer_hit(rect: Rect, count: usize, at: Pos2) -> Option<MixerHit> {
+    let top = rect.min.y + 28.0;
+    let bottom = rect.max.y - 8.0;
+    let ft = top + 122.0;
+    let fb = bottom - 24.0;
+    for i in 0..count.min(8) {
+        let x = rect.min.x + 4.0 + i as f32 * 94.0;
+        let by = (top + 99.0)..(top + 115.0);
+        if by.contains(&at.y) {
+            // M, S, MO, R: the third has no state yet.
+            for (k, which) in [(0, Some(0)), (1, Some(1)), (3, Some(2))] {
+                let bx = x + 6.0 + k as f32 * 23.5;
+                if let Some(w) = which {
+                    if (bx..bx + 20.0).contains(&at.x) {
+                        return Some(MixerHit::Button(i, w));
+                    }
+                }
+            }
+        }
+        if (x + 26.0..x + 58.0).contains(&at.x) && (ft..fb).contains(&at.y) {
+            return Some(MixerHit::Fader(i, db_at(ft, fb, at.y - 5.0)));
+        }
+    }
+    None
+}
+
+/// The volume for a pointer height while a fader of the Mixer is dragged.
+pub fn mixer_drag_db(rect: Rect, at: Pos2) -> f32 {
+    let top = rect.min.y + 28.0;
+    let ft = top + 122.0;
+    let fb = rect.max.y - 8.0 - 24.0;
+    db_at(ft, fb, at.y - 5.0)
+}
+
+fn strip(
+    p: &P,
+    x: f32,
+    top: f32,
+    bottom: f32,
+    name: &str,
+    master: bool,
+    track: Option<&crate::multitrack::DemoTrack>,
+) {
     let card = r(x, top, x + 92.0, bottom);
     p.rect(card, SURFACE_1);
     p.outline(card, BORDER);
@@ -199,15 +282,23 @@ fn strip(p: &P, x: f32, top: f32, bottom: f32, name: &str, master: bool) {
         p.text_center(x + 50.0, top + 86.0, "C", 9.0, TEXT_DIM);
         for (k, l) in ["M", "S", "MO", "R"].iter().enumerate() {
             let bx = x + 6.0 + k as f32 * 23.5;
-            let b = r(
+            let on = track.is_some_and(|t| match k {
+                0 => t.muted,
+                1 => t.solo,
+                3 => t.armed,
+                _ => false,
+            });
+            let kind = [0, 1, 9, 2][k];
+            crate::multitrack::toggle(
+                p,
                 bx,
                 top + 99.0,
-                bx + if k == 2 { 22.0 } else { 20.0 },
-                top + 115.0,
+                if k == 2 { 22.0 } else { 20.0 },
+                16.0,
+                l,
+                kind,
+                on,
             );
-            p.rect(b, SURFACE_3);
-            p.outline(b, BORDER_STRONG);
-            p.text_center(b.center().x, b.center().y, l, 8.0, TEXT_DIM);
         }
     }
     // Fader and meter.
@@ -230,7 +321,11 @@ fn strip(p: &P, x: f32, top: f32, bottom: f32, name: &str, master: bool) {
         r(mx0 + 6.0, ft, mx0 + 11.0, fb),
         Color32::from_rgb(0x1f, 0x1f, 0x23),
     );
-    let hy = if master { top + 183.0 } else { top + 237.0 };
+    let hy = if master {
+        top + 183.0
+    } else {
+        fader_y(ft, fb, track.map_or(0.0, |t| t.volume_db)) - 5.0
+    };
     let h = r(fx - 12.0, hy, fx + 10.0, hy + 10.0);
     p.rect(h, Color32::from_rgb(0x35, 0x35, 0x3c));
     p.outline(h, BORDER_STRONG);
@@ -243,7 +338,7 @@ fn strip(p: &P, x: f32, top: f32, bottom: f32, name: &str, master: bool) {
     p.p.text(
         pos2(x + 46.0, bottom - 12.0),
         Align2::CENTER_CENTER,
-        "0.0",
+        crate::multitrack::volume_text(track.map_or(0.0, |t| t.volume_db)),
         FontId::new(10.0, egui::FontFamily::Monospace),
         VALUE,
     );

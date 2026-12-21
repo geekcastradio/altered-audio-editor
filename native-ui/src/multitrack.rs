@@ -33,6 +33,23 @@ pub struct DemoTrack {
     /// The waveform.
     pub wave: Color32,
     pub clips: Vec<DemoClip>,
+    /// The M, S and R buttons and the volume in dB.
+    pub muted: bool,
+    pub solo: bool,
+    pub armed: bool,
+    pub volume_db: f32,
+}
+
+/// The text for a volume: one decimal, and a plus in front of a gain.
+pub fn volume_text(db: f32) -> String {
+    let t = format!("{db:.1}");
+    if db > 0.05 {
+        format!("+{t}")
+    } else if t == "-0.0" {
+        "0.0".to_string()
+    } else {
+        t
+    }
 }
 
 const fn c(r: u8, g: u8, b: u8) -> Color32 {
@@ -48,6 +65,10 @@ pub fn demo() -> Vec<DemoTrack> {
             bar: c(0x38, 0x6b, 0x56),
             fill: c(0x28, 0x39, 0x35),
             wave: c(0xa8, 0xcd, 0xbc),
+            muted: false,
+            solo: false,
+            armed: false,
+            volume_db: 0.0,
             clips: vec![
                 DemoClip {
                     start: 0.5,
@@ -69,6 +90,10 @@ pub fn demo() -> Vec<DemoTrack> {
             bar: c(0x40, 0x61, 0x8e),
             fill: c(0x31, 0x3b, 0x4e),
             wave: c(0xae, 0xc5, 0xe4),
+            muted: false,
+            solo: false,
+            armed: false,
+            volume_db: 0.0,
             clips: vec![DemoClip {
                 start: 5.0,
                 length: 9.0,
@@ -82,6 +107,10 @@ pub fn demo() -> Vec<DemoTrack> {
             bar: c(0x7f, 0x5e, 0x38),
             fill: c(0x3f, 0x34, 0x2c),
             wave: c(0xdb, 0xc3, 0xa6),
+            muted: false,
+            solo: false,
+            armed: false,
+            volume_db: 0.0,
             clips: vec![DemoClip {
                 start: 0.0,
                 length: 12.0,
@@ -113,10 +142,36 @@ fn button(p: &P, x: f32, y: f32, w: f32, h: f32, label: &str) {
     p.text_center(x + w / 2.0, y + h / 2.0, label, FONT_SIZE_SMALL, TEXT_DIM);
 }
 
-fn knob(p: &P, cx: f32, cy: f32) {
+/// The knob; its pointer turns with the value (up at 0 dB, further for a bigger change).
+fn knob(p: &P, cx: f32, cy: f32, db: f32) {
     p.p.circle_filled(pos2(cx, cy), 8.0, c(0x2a, 0x2a, 0x2e));
     p.p.circle_stroke(pos2(cx, cy), 8.0, Stroke::new(1.5, c(0x6d, 0x6d, 0x71)));
-    p.p.line_segment([pos2(cx, cy), pos2(cx, cy - 6.0)], Stroke::new(1.5, TEXT));
+    let deg = if db >= 0.0 { db * 9.0 } else { db * 4.0 }.clamp(-135.0, 135.0);
+    let a = deg.to_radians();
+    p.p.line_segment(
+        [pos2(cx, cy), pos2(cx + 6.0 * a.sin(), cy - 6.0 * a.cos())],
+        Stroke::new(1.5, TEXT),
+    );
+}
+
+/// A mute, solo or arm button: when on, mute is blue, solo yellow and arm red, with a white letter.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn toggle(p: &P, x: f32, y: f32, w: f32, h: f32, label: &str, kind: usize, on: bool) {
+    let b = r(x, y, x + w, y + h);
+    let fill = match (on, kind) {
+        (false, _) => SURFACE_3,
+        (true, 0) => ACCENT_DIM,
+        (true, 1) => c(0xb8, 0xa2, 0x3f),
+        (true, _) => DANGER,
+    };
+    p.rect(b, fill);
+    p.outline(b, BORDER_STRONG);
+    let ink = match (on, kind) {
+        (false, _) => TEXT_DIM,
+        (true, 1) => c(0x1a, 0x1a, 0x1e),
+        (true, _) => Color32::WHITE,
+    };
+    p.text_center(x + w / 2.0, y + h / 2.0, label, FONT_SIZE_SMALL, ink);
 }
 
 fn meter(p: &P, x: f32, y: f32, h: f32) {
@@ -137,16 +192,23 @@ fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
     p.text(x0 + 31.0, y0 + 12.0, &t.name, FONT_SIZE + 1.0, TEXT);
     for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
         let bx = x0 + 75.0 + k as f32 * 23.5;
-        button(p, bx, y0 + 4.0, 20.0, 17.0, label);
+        let on = [t.muted, t.solo, t.armed, false, false][k];
+        toggle(p, bx, y0 + 4.0, 20.0, 17.0, label, k, on);
         match k {
             3 => crate::icons::draw(p, "ep11", bx + 10.0, y0 + 12.5, 13.0, TEXT_DIM),
             4 => crate::icons::draw(p, "ep17", bx + 10.0, y0 + 12.5, 13.0, TEXT_DIM),
             _ => {}
         }
     }
-    knob(p, x0 + 37.0, y0 + 35.0);
-    p.text(x0 + 50.0, y0 + 35.0, "0.0", FONT_SIZE, VALUE);
-    knob(p, x0 + 113.0, y0 + 35.0);
+    knob(p, x0 + 37.0, y0 + 35.0, t.volume_db);
+    p.text(
+        x0 + 50.0,
+        y0 + 35.0,
+        &volume_text(t.volume_db),
+        FONT_SIZE,
+        VALUE,
+    );
+    knob(p, x0 + 113.0, y0 + 35.0, 0.0);
     p.text(x0 + 126.0, y0 + 35.0, "C", FONT_SIZE, VALUE);
     button(p, x0 + 166.0, y0 + 26.0, 20.0, 17.0, "MO");
     let sel = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
@@ -161,6 +223,12 @@ fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
     );
     p.text(x0 + 22.0, y0 + 57.0, "→", FONT_SIZE_SMALL, TEXT_DIM);
     meter(p, x0 + 192.0, y0 + 14.0, 71.0 - 3.0);
+    if t.armed {
+        p.outline(
+            r(x0 + 192.0, y0 + 14.0, x0 + 206.0, y0 + 82.0),
+            c(0xad, 0x55, 0x54),
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -276,7 +344,7 @@ pub(crate) fn tracks(
     p.outline(r(x0 + 17.0, my + 6.0, x0 + 51.0, my + 18.0), BORDER_STRONG);
     p.text_center(x0 + 34.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
     p.text(x0 + 57.0, my + 11.0, "Master", FONT_SIZE + 1.0, TEXT);
-    knob(p, x0 + 37.0, my + 35.0);
+    knob(p, x0 + 37.0, my + 35.0, 0.0);
     p.text(x0 + 50.0, my + 35.0, "0.0", FONT_SIZE, VALUE);
     button(p, x0 + 90.0, my + 26.0, 40.0, 17.0, "MONO");
     meter(p, x0 + 192.0, my + 24.0, 51.0);
@@ -304,6 +372,8 @@ pub enum Hit {
     Clip(usize, usize),
     /// Empty lane space of a track.
     Lane(usize),
+    /// A header button: the track and 0 for M, 1 for S, 2 for R.
+    Button(usize, usize),
     /// The ruler, at this time in seconds.
     Ruler(f32),
     Nothing,
@@ -333,6 +403,15 @@ pub fn hit(rect: Rect, list: &[DemoTrack], at: egui::Pos2) -> Hit {
         return Hit::Nothing;
     }
     if at.x < lane_x {
+        let bx = rect.min.x + 75.0;
+        if (4.0..21.0).contains(&y_in) {
+            for k in 0..3 {
+                let x = bx + k as f32 * 23.5;
+                if (x..x + 20.0).contains(&at.x) {
+                    return Hit::Button(i, k);
+                }
+            }
+        }
         return Hit::Header(i);
     }
     let s = (at.x - lane_x) / PX_PER_SECOND;

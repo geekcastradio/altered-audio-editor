@@ -227,6 +227,8 @@ pub struct View {
     pub playing: bool,
     pub recording: bool,
     pub looping: bool,
+    /// A fader of the Mixer being dragged: the track.
+    pub dragging: Option<usize>,
     /// The menu that is open, if any.
     pub open: Option<crate::menus::Open>,
     /// The menu item chosen last, for the status line to show.
@@ -248,6 +250,7 @@ impl View {
             playing: false,
             recording: false,
             looping: false,
+            dragging: None,
             open: None,
             chosen: None,
         }
@@ -303,6 +306,21 @@ impl View {
         }
     }
 
+    /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
+    pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
+        if let Some(i) = self.dragging {
+            let l = layout(w, h);
+            if let Some(t) = self.tracks.get_mut(i) {
+                t.volume_db = crate::panels::mixer_drag_db(l.editor, at);
+            }
+        }
+    }
+
+    /// The button was let go.
+    pub fn released(&mut self) {
+        self.dragging = None;
+    }
+
     /// The pointer moved to `at`: tracks the open menu.
     pub fn pointer_moved(&mut self, at: Pos2) {
         crate::menus::pointer_moved(crate::menus::menus_for(self.scene), &mut self.open, at);
@@ -348,6 +366,28 @@ impl View {
                 }
             }
         }
+        if self.scene == Scene::Mixer {
+            let l = layout(w, h);
+            match crate::panels::mixer_hit(l.editor, self.tracks.len(), at) {
+                Some(crate::panels::MixerHit::Button(i, k)) => {
+                    if let Some(t) = self.tracks.get_mut(i) {
+                        match k {
+                            0 => t.muted = !t.muted,
+                            1 => t.solo = !t.solo,
+                            _ => t.armed = !t.armed,
+                        }
+                    }
+                }
+                Some(crate::panels::MixerHit::Fader(i, db)) => {
+                    if let Some(t) = self.tracks.get_mut(i) {
+                        t.volume_db = db;
+                    }
+                    self.dragging = Some(i);
+                }
+                None => {}
+            }
+            return;
+        }
         if self.scene != Scene::Multitrack {
             return;
         }
@@ -360,6 +400,16 @@ impl View {
             crate::multitrack::Hit::Clip(i, j) => {
                 self.selected_track = Some(i);
                 self.selected_clip = Some((i, j));
+            }
+            crate::multitrack::Hit::Button(i, k) => {
+                self.selected_track = Some(i);
+                if let Some(t) = self.tracks.get_mut(i) {
+                    match k {
+                        0 => t.muted = !t.muted,
+                        1 => t.solo = !t.solo,
+                        _ => t.armed = !t.armed,
+                    }
+                }
             }
             crate::multitrack::Hit::Ruler(t) => self.playhead = t,
             crate::multitrack::Hit::Nothing => {}

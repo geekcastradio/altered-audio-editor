@@ -37,6 +37,14 @@ struct FileTrack {
     color: Option<String>,
     #[serde(default)]
     clips: Vec<FileClip>,
+    #[serde(default)]
+    muted: bool,
+    #[serde(default)]
+    solo: bool,
+    #[serde(default)]
+    record_armed: bool,
+    #[serde(default)]
+    volume_db: f64,
 }
 
 #[derive(Deserialize, Default)]
@@ -132,6 +140,10 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 fill: mix(lane, colour, 0.2),
                 wave: mix(colour, Color32::WHITE, 0.55),
                 clips,
+                muted: t.muted,
+                solo: t.solo,
+                armed: t.record_armed,
+                volume_db: t.volume_db as f32,
             }
         })
         .collect();

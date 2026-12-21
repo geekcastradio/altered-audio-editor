@@ -73,6 +73,20 @@ fn main() -> std::io::Result<()> {
             .unwrap_or_else(|| "native-ui-pictures".into()),
     );
     std::fs::create_dir_all(&dir)?;
+    if std::env::var_os("STATES_PICTURES").is_some() {
+        // The demo session with the first track muted, the second soloed, the third armed.
+        for (name, scene) in [("multitrack", Scene::Multitrack), ("mixer", Scene::Mixer)] {
+            let mut v = View::demo(scene);
+            v.tracks[0].muted = true;
+            v.tracks[0].volume_db = -6.0;
+            v.tracks[1].solo = true;
+            v.tracks[2].armed = true;
+            v.tracks[2].volume_db = 3.5;
+            let png = encode_png(1600, 900, &render_view(1600, 900, 1.6, &v).to_rgba());
+            std::fs::write(dir.join(format!("states-{name}.png")), png)?;
+        }
+        return Ok(());
+    }
     if std::env::var_os("MENU_PICTURES").is_some() {
         return menu_pictures(&dir);
     }

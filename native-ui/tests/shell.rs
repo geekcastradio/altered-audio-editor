@@ -224,3 +224,55 @@ fn the_transport_buttons_play_stop_and_loop() {
     let c = render(1600, 900, 1.6, Scene::Multitrack);
     assert_ne!(px(&c, 300, 734), [0x29, 0x29, 0x2e], "the readout is drawn");
 }
+
+#[test]
+fn track_buttons_and_the_mixer_fader_change_the_tracks() {
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    // The Guest track's solo button in its header: second button, second track.
+    let (x, y) = (
+        l.editor.min.x + 75.0 + 23.5 + 10.0,
+        l.editor.min.y + 96.0 + 96.0 + 12.0,
+    );
+    v.click(w, h, egui::pos2(x, y));
+    assert!(v.tracks[1].solo && !v.tracks[1].muted);
+    v.click(w, h, egui::pos2(x - 23.5, y));
+    assert!(v.tracks[1].muted);
+    // The picture shows the yellow solo button.
+    let c = render_view_pixels(&v);
+    assert_eq!(
+        px(&c, x as usize - 6, y as usize),
+        [0xb8, 0xa2, 0x3f],
+        "solo is lit"
+    );
+    // On the Mixer, pressing and dragging a fader changes the volume.
+    let mut m = View::demo(Scene::Mixer);
+    let top = l.editor.min.y + 28.0;
+    let ft = top + 122.0;
+    let strip_x = l.editor.min.x + 4.0;
+    m.click(w, h, egui::pos2(strip_x + 42.0, ft + 125.0));
+    assert!(m.dragging.is_some());
+    assert!(
+        m.tracks[0].volume_db.abs() < 0.6,
+        "near 0 dB: {}",
+        m.tracks[0].volume_db
+    );
+    m.pointer_dragged(w, h, egui::pos2(strip_x + 42.0, ft + 60.0 + 5.0));
+    assert!(
+        (m.tracks[0].volume_db - 6.0).abs() < 0.6,
+        "{}",
+        m.tracks[0].volume_db
+    );
+    m.released();
+    m.pointer_dragged(w, h, egui::pos2(strip_x + 42.0, ft + 20.0));
+    assert!(
+        (m.tracks[0].volume_db - 6.0).abs() < 0.6,
+        "no longer dragging"
+    );
+}
+
+fn render_view_pixels(v: &aae_native_ui::shell::View) -> aae_native_ui::raster::Canvas {
+    aae_native_ui::render_view(1600, 900, 1.6, v)
+}

@@ -45,6 +45,14 @@ impl eframe::App for App {
         if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) {
             self.view.pointer_moved(at);
         }
+        if ctx.input(|i| i.pointer.primary_down()) {
+            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+                self.view.pointer_dragged(size.x, size.y, at);
+            }
+        }
+        if ctx.input(|i| i.pointer.primary_released()) {
+            self.view.released();
+        }
         if ctx.input(|i| i.pointer.primary_pressed()) {
             if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
                 self.view.click(size.x, size.y, at);
