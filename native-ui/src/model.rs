@@ -31,6 +31,10 @@ struct FileMedia {
     id: String,
     #[serde(default)]
     path: String,
+    /// Where the file is from the session file's folder: tried first, as the app does, so a
+    /// session folder can move between drives and machines.
+    #[serde(default)]
+    relative_path: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -80,6 +84,8 @@ pub struct Loaded {
     pub end: f32,
     /// The audio files the clips play, by the index a clip's `media` holds.
     pub media_paths: Vec<String>,
+    /// Each file's path from the session's folder, when the file says one.
+    pub relative_paths: Vec<Option<String>>,
 }
 
 /// The colours the web page gives a track of base colour `c`, on a header or lane of `bg`.
@@ -172,13 +178,23 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         playhead: secs(f.view.playhead),
         end,
         media_paths: f.media.iter().map(|m| m.path.clone()).collect(),
+        relative_paths: f.media.iter().map(|m| m.relative_path.clone()).collect(),
     })
 }
 
 /// Reads a session file from disk.
 pub fn load(path: &std::path::Path) -> Result<Loaded, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    parse(&text)
+    let mut s = parse(&text)?;
+    // The path from the session's folder comes first when the file is there, then the saved path.
+    if let Some(dir) = path.parent() {
+        for (p, rel) in s.media_paths.iter_mut().zip(&s.relative_paths) {
+            if let Some(found) = rel.as_ref().map(|r| dir.join(r)).filter(|f| f.exists()) {
+                *p = found.display().to_string();
+            }
+        }
+    }
+    Ok(s)
 }
 
 /// The session file's text with the changes made in the window: each track's mute, solo, arm
@@ -310,6 +326,28 @@ mod tests {
             err.contains("cannot be saved yet") && err.contains("Host"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn a_media_file_is_found_by_its_path_from_the_session_folder_first() {
+        let dir = std::env::temp_dir().join(format!("aae-native-rel-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("media")).unwrap();
+        std::fs::write(dir.join("media/a.wav"), b"x").unwrap();
+        let session = dir.join("ep.altaudio");
+        std::fs::write(
+            &session,
+            r##"{"name":"Ep","media":[{"id":"m","path":"/gone/a.wav","relative_path":"media/a.wav"},
+                 {"id":"n","path":"/gone/b.wav","relative_path":"media/b.wav"}],"tracks":[]}"##,
+        )
+        .unwrap();
+        let s = load(&session).unwrap();
+        assert_eq!(
+            s.media_paths[0],
+            dir.join("media/a.wav").display().to_string()
+        );
+        // A relative path that is not there leaves the saved one.
+        assert_eq!(s.media_paths[1], "/gone/b.wav");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
