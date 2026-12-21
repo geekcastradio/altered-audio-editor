@@ -47,6 +47,13 @@ impl Nums<'_> {
         self.skip();
         self.i < self.s.len() && !self.s[self.i].is_ascii_alphabetic()
     }
+    /// An arc flag: one character, 0 or 1, with no separator needed after it.
+    fn flag(&mut self) -> bool {
+        self.skip();
+        let on = self.s.get(self.i) == Some(&b'1');
+        self.i += 1;
+        on
+    }
     fn next(&mut self) -> f32 {
         self.skip();
         let start = self.i;
@@ -210,7 +217,7 @@ fn parse_path(d: &str) -> Vec<Sub> {
             }
             b'A' => {
                 let (rx, ry, rot) = (n.next(), n.next(), n.next());
-                let (large, sweep) = (n.next() != 0.0, n.next() != 0.0);
+                let (large, sweep) = (n.flag(), n.flag());
                 let p = off(pos2(n.next(), n.next()), cur);
                 if let Some(s) = subs.last_mut() {
                     arc(cur, rx, ry, rot, large, sweep, p, &mut s.pts);
@@ -321,10 +328,10 @@ fn fill(pts: &[Pos2], colour: Color32) -> Option<Shape> {
 
 /// Draws icon `name` centred at (`cx`, `cy`), `size` pixels square, in `colour`.
 pub(crate) fn draw(p: &P, name: &str, cx: f32, cy: f32, size: f32, colour: Color32) {
-    let Some((_, markup)) = ICONS.iter().find(|(n, _)| *n == name) else {
+    let Some((_, view, markup)) = ICONS.iter().find(|(n, _, _)| *n == name) else {
         return;
     };
-    let k = size / 16.0;
+    let k = size / view;
     let (ox, oy) = (cx - size / 2.0, cy - size / 2.0);
     for el in markup.split('<').skip(1) {
         let tag = format!(" {}", el.trim_end());

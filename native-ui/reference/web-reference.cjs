@@ -30,6 +30,12 @@ async function shoot(browser, url, w, h, withMock, file, multitrack = false) {
     await page.waitForTimeout(500);
   }
   await page.screenshot({ path: file });
+  if (multitrack) {
+    // The Mixer tab of the same session.
+    await page.getByText("Mixer", { exact: true }).first().click();
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: file.replace("multitrack-", "mixer-") });
+  }
   await page.close();
   console.log("wrote", file);
 }

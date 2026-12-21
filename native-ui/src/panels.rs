@@ -130,3 +130,134 @@ pub(crate) fn voice_session(p: &P, rect: Rect) {
         p.outline(b, if *on { ACCENT } else { BORDER });
     }
 }
+
+/// The Mixer tab of the Editor panel with three track strips and the Master strip. The
+/// geometry is measured from the web picture of the demo session (`mixer-*.png`).
+pub(crate) fn mixer(p: &P, rect: Rect) {
+    let (x0, x1) = (rect.min.x, rect.max.x);
+    p.rect(rect, SURFACE_0);
+    p.rect(r(x0, rect.min.y, x1, rect.min.y + 24.0), SURFACE_0);
+    let w1 = p.width("Editor - Untitled Session", FONT_SIZE);
+    p.text(
+        x0 + 5.0,
+        rect.min.y + 12.0,
+        "Editor - Untitled Session",
+        FONT_SIZE,
+        TEXT_DIM,
+    );
+    let mx = x0 + 5.0 + w1 + 10.0;
+    let mw = p.width("Mixer", FONT_SIZE);
+    p.text(mx, rect.min.y + 12.0, "Mixer", FONT_SIZE, TEXT);
+    p.dots(mx + mw + 10.0, rect.min.y + 12.0, TEXT_DIM);
+    p.rect(
+        r(
+            mx - 1.0,
+            rect.min.y + 22.0,
+            mx + mw + 14.0,
+            rect.min.y + 24.0,
+        ),
+        ACCENT,
+    );
+    let top = rect.min.y + 28.0;
+    let bottom = rect.max.y - 4.0 - 4.0;
+    for (i, name) in ["Host", "Guest", "Music"].iter().enumerate() {
+        strip(p, x0 + 4.0 + i as f32 * 94.0, top, bottom, name, false);
+    }
+    strip(p, x1 - 102.0, top, bottom, "Master", true);
+}
+
+fn strip(p: &P, x: f32, top: f32, bottom: f32, name: &str, master: bool) {
+    let card = r(x, top, x + 92.0, bottom);
+    p.rect(card, SURFACE_1);
+    p.outline(card, BORDER);
+    p.text_center(x + 46.0, top + 15.0, name, FONT_SIZE_SMALL, TEXT);
+    let sel = r(x + 6.0, top + 31.0, x + 88.0, top + 47.0);
+    p.rect(
+        sel,
+        if master {
+            SURFACE_3
+        } else {
+            Color32::from_rgb(0x6b, 0x6b, 0x6b)
+        },
+    );
+    p.outline(
+        sel,
+        if master {
+            BORDER_STRONG
+        } else {
+            Color32::from_rgb(0x85, 0x85, 0x85)
+        },
+    );
+    if master {
+        p.text_center(sel.center().x, sel.center().y, "MONO", 9.0, TEXT_DIM);
+    } else {
+        p.text(sel.min.x + 6.0, sel.center().y, "To Master", 9.0, TEXT);
+        p.chevron(sel.max.x - 8.0, sel.center().y, TEXT);
+        p.text(x + 6.0, top + 57.0, "No buses yet", 9.0, TEXT_DIM);
+        p.hline(top + 76.0, x + 10.0, x + 82.0, BORDER_STRONG);
+        p.p.circle_filled(pos2(x + 50.0, top + 77.0), 3.5, ACCENT);
+        p.text_center(x + 50.0, top + 86.0, "C", 9.0, TEXT_DIM);
+        for (k, l) in ["M", "S", "MO", "R"].iter().enumerate() {
+            let bx = x + 6.0 + k as f32 * 23.5;
+            let b = r(
+                bx,
+                top + 99.0,
+                bx + if k == 2 { 22.0 } else { 20.0 },
+                top + 115.0,
+            );
+            p.rect(b, SURFACE_3);
+            p.outline(b, BORDER_STRONG);
+            p.text_center(b.center().x, b.center().y, l, 8.0, TEXT_DIM);
+        }
+    }
+    // Fader and meter.
+    let ft = top + 122.0;
+    let fb = bottom - 24.0;
+    let (fx, mx0) = if master {
+        (x + 42.0, x + 56.0)
+    } else {
+        (x + 42.0, x + 59.0)
+    };
+    p.rect(
+        r(fx - 3.0, ft, fx + 4.0, fb),
+        Color32::from_rgb(0x1f, 0x1f, 0x23),
+    );
+    p.rect(
+        r(mx0, ft, mx0 + 5.0, fb),
+        Color32::from_rgb(0x1f, 0x1f, 0x23),
+    );
+    p.rect(
+        r(mx0 + 6.0, ft, mx0 + 11.0, fb),
+        Color32::from_rgb(0x1f, 0x1f, 0x23),
+    );
+    let hy = if master { top + 183.0 } else { top + 237.0 };
+    let h = r(fx - 12.0, hy, fx + 10.0, hy + 10.0);
+    p.rect(h, Color32::from_rgb(0x35, 0x35, 0x3c));
+    p.outline(h, BORDER_STRONG);
+    p.hline(
+        hy + 5.0,
+        fx - 6.0,
+        fx + 4.0,
+        Color32::from_rgb(0xa6, 0xa6, 0xae),
+    );
+    p.p.text(
+        pos2(x + 46.0, bottom - 12.0),
+        Align2::CENTER_CENTER,
+        "0.0",
+        FontId::new(10.0, egui::FontFamily::Monospace),
+        VALUE,
+    );
+    if master {
+        for (l, dy) in [
+            ("+12", 54.0),
+            ("+6", 121.0),
+            ("0", 188.0),
+            ("-6", 256.0),
+            ("-12", 323.0),
+            ("-24", 457.0),
+            ("-48", 572.0),
+        ] {
+            p.text_center(x + 27.0, top + dy, l, 8.0, TEXT_FAINT);
+        }
+    }
+}

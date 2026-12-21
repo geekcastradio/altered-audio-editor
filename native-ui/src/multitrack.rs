@@ -122,8 +122,8 @@ fn knob(p: &P, cx: f32, cy: f32) {
 fn meter(p: &P, x: f32, y: f32, h: f32) {
     p.rect(r(x, y, x + 14.0, y + h), c(0x1f, 0x1f, 0x23));
     p.outline(r(x, y, x + 14.0, y + h), BORDER_STRONG);
-    p.outline(r(x - 1.0, y - 17.0, x + 6.0, y - 11.0), BORDER_STRONG);
-    p.outline(r(x + 7.0, y - 17.0, x + 14.0, y - 11.0), BORDER_STRONG);
+    p.outline(r(x - 1.0, y - 9.0, x + 6.0, y - 3.0), BORDER_STRONG);
+    p.outline(r(x + 7.0, y - 9.0, x + 14.0, y - 3.0), BORDER_STRONG);
 }
 
 fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
@@ -133,10 +133,16 @@ fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
     if selected {
         p.outline(rect, ACCENT);
     }
-    p.chevron(x0 + 20.0, y0 + 12.0, TEXT_DIM);
+    crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
     p.text(x0 + 31.0, y0 + 12.0, t.name, FONT_SIZE + 1.0, TEXT);
-    for (k, label) in ["M", "S", "R", "(•)", "∞"].iter().enumerate() {
-        button(p, x0 + 75.0 + k as f32 * 23.5, y0 + 4.0, 20.0, 17.0, label);
+    for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
+        let bx = x0 + 75.0 + k as f32 * 23.5;
+        button(p, bx, y0 + 4.0, 20.0, 17.0, label);
+        match k {
+            3 => crate::icons::draw(p, "ep11", bx + 10.0, y0 + 12.5, 13.0, TEXT_DIM),
+            4 => crate::icons::draw(p, "ep17", bx + 10.0, y0 + 12.5, 13.0, TEXT_DIM),
+            _ => {}
+        }
     }
     knob(p, x0 + 37.0, y0 + 35.0);
     p.text(x0 + 50.0, y0 + 35.0, "0.0", FONT_SIZE, VALUE);

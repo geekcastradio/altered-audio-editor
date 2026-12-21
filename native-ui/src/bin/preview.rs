@@ -31,6 +31,7 @@ fn main() -> std::io::Result<()> {
         ("default", Scene::Empty),
         ("waveform", Scene::Waveform),
         ("multitrack", Scene::Multitrack),
+        ("mixer", Scene::Mixer),
     ] {
         for (w, h) in [(1600, 900), (1366, 768), (1280, 720)] {
             let path = dir.join(format!("{name}-{w}x{h}.png"));

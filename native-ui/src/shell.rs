@@ -206,6 +206,8 @@ pub enum Scene {
     Waveform,
     /// The Multitrack editor with a small demo session (not yet compared with the web page).
     Multitrack,
+    /// The Mixer tab of the Editor panel with the demo session.
+    Mixer,
 }
 
 /// The whole picture.
@@ -219,11 +221,12 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
 
     menu_bar(&p, &l, w);
     tool_strip(&p, &l, w);
-    let session = scene == Scene::Multitrack;
+    let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
     files_panel(&p, l.files, session);
     voice_panel(&p, l.voice, session);
     match scene {
         Scene::Empty => editor_frame(&p, l.editor),
+        Scene::Mixer => crate::panels::mixer(&p, l.editor),
         Scene::Multitrack => {
             editor_frame(&p, l.editor);
             crate::multitrack::tracks(&p, l.editor, &crate::multitrack::demo(), 3.2);
@@ -232,7 +235,7 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
     }
     levels_panel(&p, l.levels);
     fx_panel(&p, l.fx);
-    libs_panel(&p, l.libs);
+    libs_panel(&p, l.libs, session);
     time_panel(&p, l.time, session);
     status_line(&p, l.status);
 }
@@ -490,6 +493,28 @@ pub(crate) fn editor_frame(p: &P, rect: Rect) {
         }
     }
     p.hline(ry + 21.0, x0, x1, BORDER);
+    // The view buttons in the ruler row's header cell.
+    for (bx, bw, on) in [
+        (4.0_f32, 22.0_f32, true),
+        (118.0, 21.5, true),
+        (164.0, 22.0, true),
+    ] {
+        if on {
+            p.outline_round(r(x0 + bx, ry + 2.0, x0 + bx + bw, ry + 19.5), ACCENT, 3.0);
+        }
+    }
+    for (name, dx, col) in [
+        ("ep1", 15.0, TEXT),
+        ("ep2", 37.0, TEXT_FAINT),
+        ("ep4", 84.0, TEXT_FAINT),
+        ("ep6", 129.0, TEXT),
+        ("ep7", 152.0, TEXT_DIM),
+        ("ep8", 175.0, TEXT),
+        ("ep9", 198.0, TEXT_DIM),
+    ] {
+        crate::icons::draw(p, name, x0 + dx, ry + 11.0, 14.0, col);
+    }
+    p.text_center(x0 + 59.0, ry + 12.0, "fx", FONT_SIZE_SMALL, TEXT_FAINT);
     // The lanes area with its header column darker.
     let ly = ry + 22.0;
     let lb = rect.max.y - 32.0;
@@ -531,6 +556,26 @@ pub(crate) fn editor_frame(p: &P, rect: Rect) {
         ("tp9", 593.0, TEXT_DIM),
     ] {
         crate::icons::draw(p, name, x0 + dx + 1.0, ty - 1.0, 14.0, col);
+    }
+    for (name, x) in [
+        ("tp10", 899.0),
+        ("tp11", 1089.0),
+        ("tp12", 1118.0),
+        ("tp13", 1157.0),
+        ("tp14", 1185.0),
+        ("tp15", 1224.0),
+        ("tp16", 1252.0),
+        ("tp17", 1280.0),
+        ("tp18", 1308.0),
+    ] {
+        let col = if name == "tp17" { TEXT_FAINT } else { TEXT_DIM };
+        crate::icons::draw(p, name, x - 272.0 + x0 + 1.0, ty - 1.0, 14.0, col);
+    }
+    for (t, x) in [("L", 923.0), ("R", 951.0), ("M", 979.0)] {
+        p.text_center(x - 272.0 + x0, ty - 1.0, t, FONT_SIZE_SMALL, TEXT_DIM);
+    }
+    for x in [666.0, 789.0, 883.0, 1136.0, 1203.0] {
+        p.vline(x - 272.0 + x0, ty - 11.0, ty + 11.0, BORDER);
     }
     p.p.text(
         pos2(x0 + 12.0, lb + 16.0),
@@ -590,7 +635,7 @@ fn fx_panel(p: &P, rect: Rect) {
     );
 }
 
-fn libs_panel(p: &P, rect: Rect) {
+fn libs_panel(p: &P, rect: Rect, session: bool) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Libraries"], false);
     p.text_center(
@@ -618,7 +663,7 @@ fn libs_panel(p: &P, rect: Rect) {
     {
         let y = rect.min.y + 92.0 + i as f32 * 30.0;
         let b = r(rect.min.x + 10.0, y, rect.max.x - 10.0, y + 22.0);
-        p.rect(b, SURFACE_2);
+        p.rect(b, if session { SURFACE_3 } else { SURFACE_2 });
         p.outline(b, BORDER_STRONG);
         p.text_center(b.center().x, b.center().y, t, FONT_SIZE, TEXT);
     }
