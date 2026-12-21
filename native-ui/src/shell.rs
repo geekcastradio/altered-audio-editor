@@ -204,6 +204,8 @@ pub enum Scene {
     Empty,
     /// The Waveform editor with one stereo file open.
     Waveform,
+    /// The Multitrack editor with a small demo session (not yet compared with the web page).
+    Multitrack,
 }
 
 /// The whole picture.
@@ -220,7 +222,11 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
     files_panel(&p, l.files);
     voice_panel(&p, l.voice);
     match scene {
-        Scene::Empty => editor_panel(&p, l.editor),
+        Scene::Empty => editor_frame(&p, l.editor),
+        Scene::Multitrack => {
+            editor_frame(&p, l.editor);
+            crate::multitrack::tracks(&p, l.editor, &crate::multitrack::demo(), 3.2);
+        }
         Scene::Waveform => crate::waveform::editor(&p, l.editor, &crate::waveform::demo()),
     }
     levels_panel(&p, l.levels);
@@ -407,7 +413,7 @@ fn voice_panel(p: &P, rect: Rect) {
     );
 }
 
-fn editor_panel(p: &P, rect: Rect) {
+pub(crate) fn editor_frame(p: &P, rect: Rect) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Editor - Untitled Session", "Mixer"], true);

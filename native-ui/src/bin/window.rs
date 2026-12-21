@@ -6,7 +6,7 @@
 //! `--features window`. It is a preview of the native interface for checking panels on a real
 //! screen; it opens no session and plays no sound yet.
 //!
-//! Keys: `W` shows the Waveform editor, `E` the empty workspace, `Esc` closes the window.
+//! Keys: `W` shows the Waveform editor, `M` the Multitrack editor, `E` the empty workspace, `Esc` closes the window.
 
 use aae_native_ui::{shell, shell::Scene, theme};
 
@@ -19,6 +19,9 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         if ctx.input(|i| i.key_pressed(egui::Key::W)) {
             self.scene = Scene::Waveform;
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::M)) {
+            self.scene = Scene::Multitrack;
         }
         if ctx.input(|i| i.key_pressed(egui::Key::E)) {
             self.scene = Scene::Empty;

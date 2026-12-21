@@ -27,7 +27,11 @@ fn main() -> std::io::Result<()> {
             .unwrap_or_else(|| "native-ui-pictures".into()),
     );
     std::fs::create_dir_all(&dir)?;
-    for (name, scene) in [("default", Scene::Empty), ("waveform", Scene::Waveform)] {
+    for (name, scene) in [
+        ("default", Scene::Empty),
+        ("waveform", Scene::Waveform),
+        ("multitrack", Scene::Multitrack),
+    ] {
         for (w, h) in [(1600, 900), (1366, 768), (1280, 720)] {
             let path = dir.join(format!("{name}-{w}x{h}.png"));
             std::fs::write(&path, picture(w, h, scene))?;
