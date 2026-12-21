@@ -17,13 +17,13 @@ use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
 pub struct DemoClip {
     pub start: f32,
     pub length: f32,
-    pub name: &'static str,
+    pub name: String,
     pub offset: f32,
 }
 
 /// One track, with the colours the page derives from the track colour.
 pub struct DemoTrack {
-    pub name: &'static str,
+    pub name: String,
     /// The clip outline.
     pub colour: Color32,
     /// The header's colour bar.
@@ -43,7 +43,7 @@ const fn c(r: u8, g: u8, b: u8) -> Color32 {
 pub fn demo() -> Vec<DemoTrack> {
     vec![
         DemoTrack {
-            name: "Host",
+            name: "Host".into(),
             colour: c(0x3d, 0x8f, 0x6a),
             bar: c(0x38, 0x6b, 0x56),
             fill: c(0x28, 0x39, 0x35),
@@ -52,19 +52,19 @@ pub fn demo() -> Vec<DemoTrack> {
                 DemoClip {
                     start: 0.5,
                     length: 6.0,
-                    name: "host-intro",
+                    name: "host-intro".into(),
                     offset: 0.0,
                 },
                 DemoClip {
                     start: 8.0,
                     length: 7.5,
-                    name: "host-main",
+                    name: "host-main".into(),
                     offset: 2.0,
                 },
             ],
         },
         DemoTrack {
-            name: "Guest",
+            name: "Guest".into(),
             colour: c(0x4a, 0x7f, 0xc4),
             bar: c(0x40, 0x61, 0x8e),
             fill: c(0x31, 0x3b, 0x4e),
@@ -72,12 +72,12 @@ pub fn demo() -> Vec<DemoTrack> {
             clips: vec![DemoClip {
                 start: 5.0,
                 length: 9.0,
-                name: "guest-answer",
+                name: "guest-answer".into(),
                 offset: 1.0,
             }],
         },
         DemoTrack {
-            name: "Music",
+            name: "Music".into(),
             colour: c(0xb0, 0x7a, 0x3a),
             bar: c(0x7f, 0x5e, 0x38),
             fill: c(0x3f, 0x34, 0x2c),
@@ -85,7 +85,7 @@ pub fn demo() -> Vec<DemoTrack> {
             clips: vec![DemoClip {
                 start: 0.0,
                 length: 12.0,
-                name: "theme-bed",
+                name: "theme-bed".into(),
                 offset: 0.0,
             }],
         },
@@ -134,7 +134,7 @@ fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
         p.outline(rect, ACCENT);
     }
     crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
-    p.text(x0 + 31.0, y0 + 12.0, t.name, FONT_SIZE + 1.0, TEXT);
+    p.text(x0 + 31.0, y0 + 12.0, &t.name, FONT_SIZE + 1.0, TEXT);
     for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
         let bx = x0 + 75.0 + k as f32 * 23.5;
         button(p, bx, y0 + 4.0, 20.0, 17.0, label);
@@ -163,7 +163,17 @@ fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
     meter(p, x0 + 192.0, y0 + 14.0, 71.0 - 3.0);
 }
 
-fn clip(p: &P, lane_x: f32, x1: f32, y0: f32, t: &DemoTrack, k: &DemoClip, file: &WaveData) {
+#[allow(clippy::too_many_arguments)]
+fn clip(
+    p: &P,
+    lane_x: f32,
+    x1: f32,
+    y0: f32,
+    t: &DemoTrack,
+    k: &DemoClip,
+    file: &WaveData,
+    selected: bool,
+) {
     let cx0 = lane_x + k.start * PX_PER_SECOND;
     let cx1 = (cx0 + k.length * PX_PER_SECOND).min(x1);
     if cx0 >= x1 {
@@ -188,9 +198,9 @@ fn clip(p: &P, lane_x: f32, x1: f32, y0: f32, t: &DemoTrack, k: &DemoClip, file:
         }
     }
     p.hline(top + 28.5, cx0, cx1, LEVEL_LINE);
-    p.outline(body, t.colour);
+    p.outline(body, if selected { ACCENT } else { t.colour });
     // Name, fade handles and the lane tag.
-    p.text(cx0 + 6.0, top + 10.0, k.name, FONT_SIZE, TEXT);
+    p.text(cx0 + 6.0, top + 10.0, &k.name, FONT_SIZE, TEXT);
     let handle = c(0xa9, 0xaf, 0xb5);
     p.p.add(egui::Shape::convex_polygon(
         vec![
@@ -222,7 +232,14 @@ fn clip(p: &P, lane_x: f32, x1: f32, y0: f32, t: &DemoTrack, k: &DemoClip, file:
 }
 
 /// Draws the tracks into the lanes area of the Editor panel `rect`.
-pub(crate) fn tracks(p: &P, rect: Rect, list: &[DemoTrack], playhead_seconds: f32) {
+pub(crate) fn tracks(
+    p: &P,
+    rect: Rect,
+    list: &[DemoTrack],
+    playhead_seconds: f32,
+    selected_track: Option<usize>,
+    selected_clip: Option<(usize, usize)>,
+) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
     let top = rect.min.y + 96.0;
     let bottom = rect.max.y - 32.0;
@@ -234,13 +251,22 @@ pub(crate) fn tracks(p: &P, rect: Rect, list: &[DemoTrack], playhead_seconds: f3
     for (i, t) in list.iter().enumerate() {
         let y0 = top + i as f32 * PITCH;
         let odd = i % 2 == 0;
-        header(p, x0, y0, t, odd, i == 0);
+        header(p, x0, y0, t, odd, selected_track == Some(i));
         p.rect(
             r(lane_x, y0, x1, y0 + TRACK_H),
             if odd { LANE_ODD } else { LANE_EVEN },
         );
-        for k in &t.clips {
-            clip(p, lane_x, x1, y0, t, k, &file);
+        for (j, k) in t.clips.iter().enumerate() {
+            clip(
+                p,
+                lane_x,
+                x1,
+                y0,
+                t,
+                k,
+                &file,
+                selected_clip == Some((i, j)),
+            );
         }
     }
     // The Master row.
@@ -267,4 +293,53 @@ pub(crate) fn tracks(p: &P, rect: Rect, list: &[DemoTrack], playhead_seconds: f3
     if px < x1 {
         p.vline(px, top, bottom, PLAYHEAD);
     }
+}
+
+/// What a click in the Multitrack editor landed on.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Hit {
+    /// A track's header.
+    Header(usize),
+    /// A clip (track, clip).
+    Clip(usize, usize),
+    /// Empty lane space of a track.
+    Lane(usize),
+    /// The ruler, at this time in seconds.
+    Ruler(f32),
+    Nothing,
+}
+
+/// What lies under the point `at` in the Editor panel `rect` with `list` open.
+pub fn hit(rect: Rect, list: &[DemoTrack], at: egui::Pos2) -> Hit {
+    let lane_x = rect.min.x + HEADER_W;
+    let ruler_top = rect.min.y + 74.0;
+    let top = rect.min.y + 96.0;
+    if !rect.contains(at) {
+        return Hit::Nothing;
+    }
+    if at.y >= ruler_top && at.y < top {
+        return if at.x >= lane_x {
+            Hit::Ruler(((at.x - lane_x) / PX_PER_SECOND).max(0.0))
+        } else {
+            Hit::Nothing
+        };
+    }
+    if at.y < top {
+        return Hit::Nothing;
+    }
+    let i = ((at.y - top) / PITCH).floor() as usize;
+    let y_in = (at.y - top) - i as f32 * PITCH;
+    if i >= list.len() || y_in >= TRACK_H {
+        return Hit::Nothing;
+    }
+    if at.x < lane_x {
+        return Hit::Header(i);
+    }
+    let s = (at.x - lane_x) / PX_PER_SECOND;
+    for (j, k) in list[i].clips.iter().enumerate() {
+        if s >= k.start && s < k.start + k.length {
+            return Hit::Clip(i, j);
+        }
+    }
+    Hit::Lane(i)
 }

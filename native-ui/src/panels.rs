@@ -11,13 +11,13 @@ use crate::theme::*;
 use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
 
 /// The row for the open session in the Files panel.
-pub(crate) fn files_session_row(p: &P, rect: Rect) {
+pub(crate) fn files_session_row(p: &P, rect: Rect, name: &str) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y = rect.min.y + 72.0;
     p.rect(r(x0, y, x1, y + 20.0), SURFACE_1);
     // The page icon.
     p.outline(r(x0 + 9.0, y + 5.0, x0 + 19.0, y + 15.0), TEXT_DIM);
-    p.text(x0 + 24.0, y + 10.0, "Untitled Session", FONT_SIZE, VALUE);
+    p.text(x0 + 24.0, y + 10.0, name, FONT_SIZE, VALUE);
     p.p.circle_filled(
         pos2(x0 + 211.0, y + 10.0),
         3.0,
@@ -42,7 +42,7 @@ fn level_box(p: &P, x0: f32, y: f32, label: &str) {
 }
 
 /// The Voice Chain panel's body with a track chosen.
-pub(crate) fn voice_session(p: &P, rect: Rect) {
+pub(crate) fn voice_session(p: &P, rect: Rect, track: &str) {
     let x0 = rect.min.x;
     let top = rect.min.y;
     // Presets row.
@@ -62,7 +62,7 @@ pub(crate) fn voice_session(p: &P, rect: Rect) {
     let sel = r(x0 + 39.0, top + 90.0, x0 + 259.0, top + 112.0);
     p.rect(sel, Color32::from_rgb(0x1f, 0x1f, 0x23));
     p.outline(sel, BORDER_STRONG);
-    p.text(sel.min.x + 10.0, sel.center().y, "Host", FONT_SIZE, TEXT);
+    p.text(sel.min.x + 10.0, sel.center().y, track, FONT_SIZE, TEXT);
     // The slots.
     let list = r(x0 + 10.0, top + 122.0, x0 + 259.0, top + 280.0);
     p.rect(list, Color32::from_rgb(0x1f, 0x1f, 0x23));
@@ -133,7 +133,7 @@ pub(crate) fn voice_session(p: &P, rect: Rect) {
 
 /// The Mixer tab of the Editor panel with three track strips and the Master strip. The
 /// geometry is measured from the web picture of the demo session (`mixer-*.png`).
-pub(crate) fn mixer(p: &P, rect: Rect) {
+pub(crate) fn mixer(p: &P, rect: Rect, tracks: &[crate::multitrack::DemoTrack]) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     p.rect(rect, SURFACE_0);
     p.rect(r(x0, rect.min.y, x1, rect.min.y + 24.0), SURFACE_0);
@@ -160,8 +160,8 @@ pub(crate) fn mixer(p: &P, rect: Rect) {
     );
     let top = rect.min.y + 28.0;
     let bottom = rect.max.y - 4.0 - 4.0;
-    for (i, name) in ["Host", "Guest", "Music"].iter().enumerate() {
-        strip(p, x0 + 4.0 + i as f32 * 94.0, top, bottom, name, false);
+    for (i, t) in tracks.iter().take(8).enumerate() {
+        strip(p, x0 + 4.0 + i as f32 * 94.0, top, bottom, &t.name, false);
     }
     strip(p, x1 - 102.0, top, bottom, "Master", true);
 }

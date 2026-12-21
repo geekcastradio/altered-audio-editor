@@ -210,8 +210,62 @@ pub enum Scene {
     Mixer,
 }
 
-/// The whole picture.
+/// What the window shows and what is selected in it.
+pub struct View {
+    pub scene: Scene,
+    pub name: String,
+    pub tracks: Vec<crate::multitrack::DemoTrack>,
+    pub selected_track: Option<usize>,
+    pub selected_clip: Option<(usize, usize)>,
+    /// Playhead in seconds.
+    pub playhead: f32,
+    /// Seconds from the start to the end of the last clip.
+    pub end: f32,
+}
+
+impl View {
+    /// The demo session the reference pictures show, with the first track selected.
+    pub fn demo(scene: Scene) -> View {
+        View {
+            scene,
+            name: "Untitled Session".into(),
+            tracks: crate::multitrack::demo(),
+            selected_track: Some(0),
+            selected_clip: None,
+            playhead: 3.2,
+            end: 17.664,
+        }
+    }
+
+    /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
+    pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.scene != Scene::Multitrack {
+            return;
+        }
+        let l = layout(w, h);
+        match crate::multitrack::hit(l.editor, &self.tracks, at) {
+            crate::multitrack::Hit::Header(i) | crate::multitrack::Hit::Lane(i) => {
+                self.selected_track = Some(i);
+                self.selected_clip = None;
+            }
+            crate::multitrack::Hit::Clip(i, j) => {
+                self.selected_track = Some(i);
+                self.selected_clip = Some((i, j));
+            }
+            crate::multitrack::Hit::Ruler(t) => self.playhead = t,
+            crate::multitrack::Hit::Nothing => {}
+        }
+    }
+}
+
+/// The whole picture, for the demo session.
 pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
+    draw_view(ctx, w, h, &View::demo(scene));
+}
+
+/// The whole picture for `view`.
+pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
+    let scene = view.scene;
     let l = layout(w, h);
     let painter = ctx.layer_painter(egui::LayerId::background());
     let p = P { p: &painter };
@@ -222,21 +276,35 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
     menu_bar(&p, &l, w);
     tool_strip(&p, &l, w);
     let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
-    files_panel(&p, l.files, session);
-    voice_panel(&p, l.voice, session);
+    files_panel(&p, l.files, session, &view.name);
+    voice_panel(
+        &p,
+        l.voice,
+        session,
+        view.selected_track
+            .and_then(|i| view.tracks.get(i))
+            .map_or("", |t| t.name.as_str()),
+    );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor),
-        Scene::Mixer => crate::panels::mixer(&p, l.editor),
+        Scene::Mixer => crate::panels::mixer(&p, l.editor, &view.tracks),
         Scene::Multitrack => {
             editor_frame(&p, l.editor);
-            crate::multitrack::tracks(&p, l.editor, &crate::multitrack::demo(), 3.2);
+            crate::multitrack::tracks(
+                &p,
+                l.editor,
+                &view.tracks,
+                view.playhead,
+                view.selected_track,
+                view.selected_clip,
+            );
         }
         Scene::Waveform => crate::waveform::editor(&p, l.editor, &crate::waveform::demo()),
     }
     levels_panel(&p, l.levels);
     fx_panel(&p, l.fx);
     libs_panel(&p, l.libs, session);
-    time_panel(&p, l.time, session);
+    time_panel(&p, l.time, session, view.playhead, view.end);
     status_line(&p, l.status, session);
 }
 
@@ -346,7 +414,7 @@ fn tool_strip(p: &P, l: &Layout, w: f32) {
     }
 }
 
-fn files_panel(p: &P, rect: Rect, session: bool) {
+fn files_panel(p: &P, rect: Rect, session: bool, name: &str) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Files"], false);
     let x0 = rect.min.x;
@@ -387,7 +455,7 @@ fn files_panel(p: &P, rect: Rect, session: bool) {
         TEXT_FAINT,
     );
     if session {
-        crate::panels::files_session_row(p, rect);
+        crate::panels::files_session_row(p, rect, name);
     }
     // The preview strip and the count at the bottom.
     p.hline(rect.max.y - 45.0, x0, x1, BORDER);
@@ -401,7 +469,7 @@ fn files_panel(p: &P, rect: Rect, session: bool) {
     );
 }
 
-fn voice_panel(p: &P, rect: Rect, session: bool) {
+fn voice_panel(p: &P, rect: Rect, session: bool, track_name: &str) {
     p.rect(rect, SURFACE_1);
     tab_strip(
         p,
@@ -431,7 +499,7 @@ fn voice_panel(p: &P, rect: Rect, session: bool) {
         VALUE,
     );
     if session {
-        crate::panels::voice_session(p, rect);
+        crate::panels::voice_session(p, rect, track_name);
         return;
     }
     p.text(
@@ -662,7 +730,7 @@ fn libs_panel(p: &P, rect: Rect, session: bool) {
     }
 }
 
-fn time_panel(p: &P, rect: Rect, session: bool) {
+fn time_panel(p: &P, rect: Rect, session: bool, playhead: f32, end: f32) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Time Info"], false);
     let (x0, x1) = (rect.min.x, rect.max.x);
@@ -676,7 +744,11 @@ fn time_panel(p: &P, rect: Rect, session: bool) {
     p.p.text(
         pos2(x1 - 12.0, rect.min.y + 38.0),
         Align2::RIGHT_CENTER,
-        if session { "0:03.200" } else { "0:00.000" },
+        &if session {
+            clock(playhead)
+        } else {
+            "0:00.000".to_string()
+        },
         FontId::new(14.0, egui::FontFamily::Monospace),
         VALUE,
     );
@@ -699,11 +771,11 @@ fn time_panel(p: &P, rect: Rect, session: bool) {
         p.text(x0 + 10.0, y, t, 10.0, TEXT_FAINT);
         p.text_right(x1 - 60.0, y, "-", 10.0, TEXT_FAINT);
         if session {
-            let v = ["0:00.000", "0:17.664", "0:17.664"][i];
+            let v = [clock(0.0), clock(end), clock(end)][i].clone();
             p.p.text(
                 pos2(x1 - 12.0, y),
                 Align2::RIGHT_CENTER,
-                v,
+                &v,
                 FontId::new(12.0, egui::FontFamily::Monospace),
                 VALUE,
             );
@@ -758,4 +830,10 @@ fn status_line(p: &P, rect: Rect, session: bool) {
 #[allow(dead_code)]
 fn unused(_: Pos2) -> egui::Vec2 {
     vec2(0.0, 0.0)
+}
+
+/// Seconds as minutes, seconds and thousandths, like the web page's time readouts.
+pub(crate) fn clock(seconds: f32) -> String {
+    let ms = (seconds.max(0.0) * 1000.0).round() as u64;
+    format!("{}:{:02}.{:03}", ms / 60_000, (ms / 1000) % 60, ms % 1000)
 }

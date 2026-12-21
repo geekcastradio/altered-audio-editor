@@ -4,45 +4,70 @@
 
 //! The native interface in a window: the same drawing as the pictures, live. Built with
 //! `--features window`. It is a preview of the native interface for checking panels on a real
-//! screen; it opens no session and plays no sound yet.
+//! screen. Click a track header or a clip to select it, click the ruler to move the playhead.
+//! `--session <file.altaudio>` opens a session file in the Multitrack view. It plays no sound yet.
 //!
 //! Keys: `W` shows the Waveform editor, `M` the Multitrack editor, `X` the Mixer, `E` the empty workspace, `Esc` closes the window.
 
-use aae_native_ui::{shell, shell::Scene, theme};
+use aae_native_ui::{model, shell, shell::Scene, shell::View, theme};
 
 struct App {
-    scene: Scene,
+    view: View,
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         if ctx.input(|i| i.key_pressed(egui::Key::W)) {
-            self.scene = Scene::Waveform;
+            self.view.scene = Scene::Waveform;
         }
         if ctx.input(|i| i.key_pressed(egui::Key::M)) {
-            self.scene = Scene::Multitrack;
+            self.view.scene = Scene::Multitrack;
         }
         if ctx.input(|i| i.key_pressed(egui::Key::X)) {
-            self.scene = Scene::Mixer;
+            self.view.scene = Scene::Mixer;
         }
         if ctx.input(|i| i.key_pressed(egui::Key::E)) {
-            self.scene = Scene::Empty;
+            self.view.scene = Scene::Empty;
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         let size = ctx.content_rect().size();
-        shell::draw(&ctx, size.x, size.y, self.scene);
+        if ctx.input(|i| i.pointer.primary_pressed()) {
+            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+                self.view.click(size.x, size.y, at);
+            }
+        }
+        shell::draw_view(&ctx, size.x, size.y, &self.view);
     }
 }
 
 fn main() -> eframe::Result {
-    let scene = if std::env::args().any(|a| a == "--empty") {
+    let args: Vec<String> = std::env::args().collect();
+    let mut view = View::demo(if args.iter().any(|a| a == "--empty") {
         Scene::Empty
     } else {
         Scene::Waveform
-    };
+    });
+    // `--session <file.altaudio>` opens a session file in the Multitrack view.
+    if let Some(path) = args
+        .iter()
+        .position(|a| a == "--session")
+        .and_then(|i| args.get(i + 1))
+    {
+        match model::load(std::path::Path::new(path)) {
+            Ok(s) => {
+                view.scene = Scene::Multitrack;
+                view.name = s.name;
+                view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
+                view.tracks = s.tracks;
+                view.playhead = s.playhead;
+                view.end = s.end;
+            }
+            Err(e) => eprintln!("Could not open the session: {e}"),
+        }
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Altered Audio Editor (native interface preview)")
@@ -55,7 +80,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| {
             theme::install_fonts(&cc.egui_ctx);
-            Ok(Box::new(App { scene }))
+            Ok(Box::new(App { view }))
         }),
     )
 }

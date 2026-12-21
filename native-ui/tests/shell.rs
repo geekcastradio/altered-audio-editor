@@ -96,3 +96,26 @@ fn the_multitrack_editor_draws_tracks_clips_and_playhead() {
     // A clip's body is tinted, not the plain lane colour.
     assert_ne!(px(&c, 600, 240), [0x1f, 0x1f, 0x23], "clip fill");
 }
+
+#[test]
+fn clicks_select_tracks_and_clips_and_move_the_playhead() {
+    use aae_native_ui::shell::View;
+    let mut v = View::demo(Scene::Multitrack);
+    // The second track's header.
+    v.click(1600.0, 900.0, egui::pos2(300.0, 268.0));
+    assert_eq!(v.selected_track, Some(1));
+    assert_eq!(v.selected_clip, None);
+    // The guest clip in the second track.
+    v.click(1600.0, 900.0, egui::pos2(800.0, 300.0));
+    assert_eq!(v.selected_clip, Some((1, 0)));
+    // The ruler, 2 s in.
+    v.click(1600.0, 900.0, egui::pos2(486.0 + 93.75, 135.0));
+    assert!((v.playhead - 2.0).abs() < 0.01);
+    // The picture shows the new selection: the clip's outline is the accent colour.
+    let c = aae_native_ui::render_view(1600, 900, 1.6, &v);
+    assert_eq!(
+        px(&c, 800, 249),
+        [0x3f, 0xa9, 0xf5],
+        "selected clip outline"
+    );
+}

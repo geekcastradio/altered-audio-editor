@@ -8,6 +8,7 @@
 
 mod icon_data;
 pub mod icons;
+pub mod model;
 pub mod multitrack;
 pub mod panels;
 pub mod raster;
@@ -26,6 +27,11 @@ use raster::Canvas;
 /// One picture of the default workspace at this window size: runs egui for two frames (the first
 /// makes the fonts) and paints the second, on the processor.
 pub fn render(w: usize, h: usize, text_gamma: f32, scene: shell::Scene) -> Canvas {
+    render_view(w, h, text_gamma, &shell::View::demo(scene))
+}
+
+/// Draws `view` (a scene with its tracks, selection and playhead) at the given size.
+pub fn render_view(w: usize, h: usize, text_gamma: f32, view: &shell::View) -> Canvas {
     let ctx = egui::Context::default();
     theme::install_fonts(&ctx);
     let mut canvas = Canvas::new(w, h, [0x15, 0x15, 0x18]);
@@ -38,7 +44,9 @@ pub fn render(w: usize, h: usize, text_gamma: f32, scene: shell::Scene) -> Canva
             )),
             ..Default::default()
         };
-        let out = ctx.run_ui(input, |ui| shell::draw(ui.ctx(), w as f32, h as f32, scene));
+        let out = ctx.run_ui(input, |ui| {
+            shell::draw_view(ui.ctx(), w as f32, h as f32, view)
+        });
         canvas.update_textures(&out.textures_delta);
         if frame == 1 {
             let prims = ctx.tessellate(out.shapes, out.pixels_per_point);

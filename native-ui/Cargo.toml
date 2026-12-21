@@ -15,6 +15,8 @@ window = ["dep:eframe"]
 
 [dependencies]
 egui = { version = "0.38", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland"], optional = true }
 
 [[bin]]
