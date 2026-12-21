@@ -4036,3 +4036,7 @@ With a clip selected in the Multitrack editor, an Effects menu item that is one 
 ### 2026-12-21: native export formats
 
 Save Audio As and Session Mixdown now write with the app's own writers (`export/encode.rs` and its WAV, AIFF, CAF and AAC writers, included as source; `altered-os-aac`, `flacenc` and `mp3lame-encoder` are the app's own dependencies): the Format list picks WAV (32-bit float), FLAC (24-bit), MP3 (192 kbps, constant), M4A (AAC; needs the Windows system encoder, so it says so elsewhere), AIFF (24-bit), CAF (24-bit) or raw AAC, and the type shown after the name box follows the list. The files are written through the app's dither and resampler paths; a test writes each of WAV, FLAC, MP3, AIFF and CAF and reads them back with the app's decoder (length and level). Not done: the sample type, format settings and mixdown option buttons, tags and cover art, the check after saving, and loudness targeting before writing.
+
+### 2026-12-21: native saves start where you opened, and never overwrite
+
+The Save Audio As and Session Mixdown dialogs start in the folder of the file or session opened last, named after it (for audio "<name> (edited)"). A save never writes over a file that exists: it says so in the status line and writes nothing; the session copy "<name> (native edit).altaudio" is the one file the window rewrites, since the window made it.

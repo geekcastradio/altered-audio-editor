@@ -313,6 +313,8 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// The folder of the file or session opened last: where a save starts.
+    pub last_dir: Option<std::path::PathBuf>,
     /// Where the playhead was when recording began, in seconds.
     pub record_from: f32,
     /// File > Open was chosen: the window program shows the system's Open window.
@@ -387,6 +389,7 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            last_dir: None,
             record_from: 0.0,
             want_open: false,
             session_source: None,
@@ -963,6 +966,31 @@ impl View {
     /// Fills a dialog's numbers from the open file where the web dialog shows them: the Normalize
     /// dialog's table of peak, average and loudness for the left, right and both sides.
     fn prepare_dialog(&mut self, path: &str) {
+        // A save starts in the folder of what was opened, named for it.
+        if path == "File > Save Audio As..." || path == "File > Export > Session Mixdown..." {
+            if let Some(d) = crate::dialogs::dialog_for(self.scene, path) {
+                let mut boxes = d
+                    .ops
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, o)| matches!(o, crate::dialogs::Op::Text { input: true, .. }))
+                    .map(|(i, _)| i);
+                let stem = if path == "File > Save Audio As..." {
+                    let name = self.wave.name.clone();
+                    let base = name.rsplit_once('.').map_or(name.as_str(), |(b, _)| b);
+                    format!("{base} (edited)")
+                } else {
+                    self.name.clone()
+                };
+                if let Some(i) = boxes.next() {
+                    self.dialog_texts.insert(i, stem);
+                }
+                if let (Some(i), Some(dir)) = (boxes.next(), self.last_dir.as_ref()) {
+                    self.dialog_texts.insert(i, dir.display().to_string());
+                }
+            }
+            return;
+        }
         if path != "Effects > Amplitude > Normalize..." {
             return;
         }
@@ -2029,8 +2057,16 @@ impl View {
                             } else {
                                 format!("{name}.{ext}")
                             };
+                            let target = std::path::Path::new(place.trim()).join(name);
+                            if target.exists() {
+                                self.chosen = Some(format!(
+                                    "{} already exists: pick another name (nothing is written over a file)",
+                                    target.display()
+                                ));
+                                return;
+                            }
                             self.export = Some(ExportRequest {
-                                path: std::path::Path::new(place.trim()).join(name),
+                                path: target,
                                 what: ExportWhat::Mix(sources),
                                 rate,
                             });
@@ -2066,8 +2102,16 @@ impl View {
                                 } else {
                                     format!("{name}.{ext}")
                                 };
+                                let target = std::path::Path::new(place.trim()).join(name);
+                                if target.exists() {
+                                    self.chosen = Some(format!(
+                                        "{} already exists: pick another name (nothing is written over a file)",
+                                        target.display()
+                                    ));
+                                    return;
+                                }
                                 self.export = Some(ExportRequest {
-                                    path: std::path::Path::new(place.trim()).join(name),
+                                    path: target,
                                     what: ExportWhat::Audio(pcm),
                                     rate,
                                 });

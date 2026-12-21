@@ -1505,3 +1505,63 @@ fn the_format_list_in_save_audio_as_picks_the_file_type() {
         req.path
     );
 }
+
+#[test]
+fn a_save_dialog_starts_in_the_folder_of_what_was_opened() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    let wave = v.wave.clone();
+    v.open_audio(&wave, Arc::new(vec![0.1; 4000]), 48_000);
+    v.last_dir = Some(std::path::PathBuf::from("/shows/ep1"));
+    v.choose("File > Save Audio As...", w, h);
+    let shown: Vec<&String> = v.dialog_texts.values().collect();
+    assert!(
+        shown.iter().any(|t| t.as_str() == "/shows/ep1"),
+        "{shown:?}"
+    );
+    assert!(shown.iter().any(|t| t.ends_with("(edited)")), "{shown:?}");
+}
+
+#[test]
+fn an_export_never_writes_over_an_existing_file() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let dir = std::env::temp_dir().join(format!("aae-native-keep-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("synthetic (edited).wav"), b"mine").unwrap();
+    let mut v = View::demo(Scene::Waveform);
+    let wave = v.wave.clone();
+    v.open_audio(&wave, Arc::new(vec![0.1; 4000]), 48_000);
+    v.last_dir = Some(dir.clone());
+    v.choose("File > Save Audio As...", w, h);
+    let d =
+        aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
+    let save = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            aae_native_ui::dialogs::Op::Button {
+                x, y, w, h, label, ..
+            } if label == "Save" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, save);
+    assert!(
+        v.export.is_none(),
+        "nothing is queued over the existing file"
+    );
+    assert!(
+        v.chosen.as_deref().unwrap().contains("already exists"),
+        "{:?}",
+        v.chosen
+    );
+    assert_eq!(
+        std::fs::read(dir.join("synthetic (edited).wav")).unwrap(),
+        b"mine"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}

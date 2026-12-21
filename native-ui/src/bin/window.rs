@@ -173,6 +173,7 @@ impl App {
                 } => match file {
                     Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
                     Ok((wave, pcm)) => {
+                        view.last_dir = path.parent().map(std::path::Path::to_path_buf);
                         let name = wave.name.clone();
                         if let Some(at) = drop {
                             view.drop_audio(size.x, size.y, at, wave, pcm.map(|p| (p, rate)));
@@ -195,6 +196,7 @@ impl App {
                 } => match loaded {
                     Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
                     Ok(s) => {
+                        view.last_dir = path.parent().map(std::path::Path::to_path_buf);
                         view.session_source = text.map(|t| (path.clone(), t));
                         view.scene = Scene::Multitrack;
                         view.tool = shell::default_tool(Scene::Multitrack);
