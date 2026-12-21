@@ -420,6 +420,68 @@ impl View {
         }
     }
 
+    /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
+    /// what the native window can do for it. Everything else is only noted.
+    pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        if crate::dialogs::dialog_for(self.scene, path).is_some() {
+            self.dialog = Some(path.to_string());
+        }
+        match path {
+            "View > Waveform Editor" => self.set_scene(Scene::Waveform),
+            "View > Multitrack Editor" => self.set_scene(Scene::Multitrack),
+            "Window > Mixer" => self.set_scene(Scene::Mixer),
+            "Window > Editor" => {
+                if self.scene == Scene::Mixer {
+                    self.set_scene(Scene::Multitrack);
+                }
+            }
+            "View > Zoom > Zoom In" => self.wave_key(w, h, WaveKey::ZoomIn),
+            "View > Zoom > Zoom Out" => self.wave_key(w, h, WaveKey::ZoomOut),
+            "View > Zoom > Zoom Out Full" | "View > Zoom > Zoom Reset (All Axes)" => {
+                self.zoom = None;
+            }
+            "Edit > Select > Select All" | "Edit > Select > Select All Time" => {
+                if self.scene == Scene::Waveform {
+                    self.selection = Some((0.0, self.wave.length as f64));
+                }
+            }
+            "Edit > Select > Deselect All" | "Edit > Select > Clear Time Selection" => {
+                self.selection = None;
+                self.selected_clip = None;
+            }
+            "Edit > Tool > Move" => self.pick_tool(2),
+            "Edit > Tool > Razor" => self.pick_tool(3),
+            "Edit > Tool > Slip" => self.pick_tool(4),
+            "Edit > Tool > Time Selection" => self.pick_tool(5),
+            _ => {}
+        }
+        self.chosen = Some(path.to_string());
+    }
+
+    fn pick_tool(&mut self, i: usize) {
+        if tool_enabled(self.scene, i) {
+            self.tool = i;
+        }
+    }
+
+    fn set_scene(&mut self, scene: Scene) {
+        if self.scene != scene {
+            self.scene = scene;
+            self.tool = default_tool(scene);
+            self.open = None;
+        }
+    }
+
+    /// A key was pressed: the menu item with that shortcut is chosen, if it is on.
+    pub fn key_pressed(&mut self, press: &crate::keys::Press, w: f32, h: f32) {
+        if self.dialog.is_some() {
+            return;
+        }
+        if let Some(path) = crate::keys::choice_for(self.scene, press) {
+            self.choose(&path, w, h);
+        }
+    }
+
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
         if let Some(a) = self.anchor {
@@ -524,10 +586,7 @@ impl View {
         match crate::menus::pressed(crate::menus::menus_for(self.scene), &mut self.open, at) {
             crate::menus::Outcome::Handled => return,
             crate::menus::Outcome::Chose(what) => {
-                if crate::dialogs::dialog_for(self.scene, &what).is_some() {
-                    self.dialog = Some(what.clone());
-                }
-                self.chosen = Some(what);
+                self.choose(&what, w, h);
                 return;
             }
             crate::menus::Outcome::Ignored => {}
@@ -550,6 +609,20 @@ impl View {
                 return;
             }
             None => {}
+        }
+        if matches!(self.scene, Scene::Multitrack | Scene::Mixer) {
+            let l = layout(w, h);
+            if at.y >= l.editor.min.y && at.y < l.editor.min.y + 24.0 {
+                let dx = at.x - l.editor.min.x;
+                if (0.0..140.0).contains(&dx) {
+                    self.set_scene(Scene::Multitrack);
+                    return;
+                }
+                if (140.0..200.0).contains(&dx) {
+                    self.set_scene(Scene::Mixer);
+                    return;
+                }
+            }
         }
         if matches!(self.scene, Scene::Multitrack | Scene::Empty) {
             let l = layout(w, h);
@@ -694,7 +767,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     fx_panel(&p, l.fx, (scene == Scene::Waveform).then_some(&view.fx));
     libs_panel(&p, l.libs, session);
     time_panel(&p, l.time, view.time_info(w).as_ref());
-    status_line(&p, l.status, session);
+    status_line(&p, l.status, session, view.chosen.as_deref());
     if let Some(key) = &view.dialog {
         if let Some(d) = crate::dialogs::dialog_for(scene, key) {
             crate::dialogs::draw(&p, d);
@@ -1362,7 +1435,7 @@ fn time_panel(p: &P, rect: Rect, info: Option<&TimeInfo>) {
     );
 }
 
-fn status_line(p: &P, rect: Rect, session: bool) {
+fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
     p.hline(rect.min.y, rect.min.x, rect.max.x, BORDER);
     p.rect(
         r(rect.min.x, rect.min.y + 1.0, rect.max.x, rect.max.y),
@@ -1386,6 +1459,16 @@ fn status_line(p: &P, rect: Rect, session: bool) {
         FONT_SIZE_SMALL,
         TEXT_DIM,
     );
+    if let Some(c) = chosen {
+        // What was chosen last: little runs behind the menu items yet, so the window says so.
+        p.text(
+            end + 190.0,
+            rect.min.y + 11.0,
+            &format!("{c} (only noted here)"),
+            FONT_SIZE_SMALL,
+            TEXT_FAINT,
+        );
+    }
     if session {
         p.text_right(
             rect.max.x - 8.0,

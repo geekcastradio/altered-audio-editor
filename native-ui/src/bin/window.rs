@@ -10,7 +10,7 @@
 //!
 //! Keys: `W` shows the Waveform editor, `M` the Multitrack editor, `X` the Mixer, `E` the empty workspace, `Esc` closes the window.
 
-use aae_native_ui::{media, model, shell, shell::Scene, shell::View, theme};
+use aae_native_ui::{keys, media, model, shell, shell::Scene, shell::View, theme};
 
 struct App {
     view: View,
@@ -19,18 +19,6 @@ struct App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        if ctx.input(|i| i.key_pressed(egui::Key::W)) {
-            self.view.scene = Scene::Waveform;
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::M)) {
-            self.view.scene = Scene::Multitrack;
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::X)) {
-            self.view.scene = Scene::Mixer;
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::E)) {
-            self.view.scene = Scene::Empty;
-        }
         let (size_now, pos_now) = (
             ctx.content_rect().size(),
             ctx.input(|i| i.pointer.hover_pos()),
@@ -52,8 +40,33 @@ impl eframe::App for App {
                 self.view.wave_key(size_now.x, size_now.y, what);
             }
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Space)) {
-            self.view.press(shell::Transport::Play);
+        let events = ctx.input(|i| i.events.clone());
+        for ev in events {
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                repeat: false,
+                ..
+            } = ev
+            {
+                if key == egui::Key::Escape {
+                    continue;
+                }
+                if let Some(name) = keys::key_name(key) {
+                    let press = keys::Press {
+                        ctrl: modifiers.ctrl || modifiers.command,
+                        alt: modifiers.alt,
+                        shift: modifiers.shift,
+                        key: name.clone(),
+                    };
+                    // Shortcut text puts a plain letter in capitals and Shift in front of a symbol.
+                    self.view.key_pressed(&press, size_now.x, size_now.y);
+                    if name == "Space" && !modifiers.any() {
+                        self.view.press(shell::Transport::Play);
+                    }
+                }
+            }
         }
         let dt = ctx.input(|i| i.stable_dt);
         self.view.tick(dt);

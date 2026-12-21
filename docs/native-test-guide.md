@@ -31,7 +31,8 @@ file cannot be read draws the made up waveform, and the reason is printed in the
 
 | What | How |
 | --- | --- |
-| Switch scene | `W` Waveform, `M` Multitrack, `X` Mixer, `E` empty; or the Waveform and Multitrack switch at the top left |
+| Switch scene | the Waveform and Multitrack switch at the top left, the Editor and Mixer tabs of the middle panel, or View > Waveform Editor / Multitrack Editor and Window > Mixer |
+| Shortcuts | the shortcuts the menus show work: a press chooses the matching menu item if it is on (it opens its dialog, or only notes the choice in the status line) |
 | Close | `Esc` closes an open menu or dialog first; with none open, it closes the window |
 | Play and pause | `Space`, or the transport buttons (no sound; the playhead moves) |
 | Waveform editor | press puts the playhead, drag selects, wheel zooms around the pointer, `=` and `-` zoom, arrows scroll, `Home` and `End` jump |

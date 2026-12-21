@@ -508,3 +508,57 @@ fn the_settings_dialog_switches_pages_from_its_page_list() {
     assert!(dialog_for(Scene::Waveform, "Edit > Keyboard Shortcuts...").is_some());
     assert!(dialog_for(Scene::Waveform, "Help > Keyboard Shortcuts").is_some());
 }
+
+#[test]
+fn shortcuts_and_menu_choices_do_what_the_window_can() {
+    use aae_native_ui::keys::Press;
+    use aae_native_ui::shell::View;
+    let (w, h) = (1600.0, 900.0);
+    let press = |ctrl, alt, shift, key: &str| Press {
+        ctrl,
+        alt,
+        shift,
+        key: key.into(),
+    };
+    // Ctrl+Shift+N opens the New Audio File dialog.
+    let mut v = View::demo(Scene::Waveform);
+    v.key_pressed(&press(true, false, true, "N"), w, h);
+    assert_eq!(v.dialog.as_deref(), Some("File > New Audio File..."));
+    assert_eq!(v.chosen.as_deref(), Some("File > New Audio File..."));
+    // While a dialog is open the keys do nothing else.
+    v.key_pressed(&press(true, false, false, "A"), w, h);
+    assert!(v.selection.is_none());
+    v.dialog = None;
+    // Select All selects the whole file, Deselect All clears it.
+    v.choose("Edit > Select > Select All", w, h);
+    assert_eq!(v.selection, Some((0.0, 12.0 * 48000.0)));
+    v.choose("Edit > Select > Deselect All", w, h);
+    assert!(v.selection.is_none());
+    // Zoom in changes the view, Zoom Out Full shows the whole file again.
+    v.choose("View > Zoom > Zoom In", w, h);
+    assert!(v.zoom.is_some());
+    v.choose("View > Zoom > Zoom Out Full", w, h);
+    assert!(v.zoom.is_none());
+    // The editor choices switch the scene and the tool follows the scene.
+    v.choose("View > Multitrack Editor", w, h);
+    assert_eq!(v.scene, Scene::Multitrack);
+    assert_eq!(v.tool, 2);
+    v.choose("Edit > Tool > Razor", w, h);
+    assert_eq!(v.tool, 3);
+    v.choose("Window > Mixer", w, h);
+    assert_eq!(v.scene, Scene::Mixer);
+    // The Mixer tab of the Editor panel is a place to press.
+    let l = aae_native_ui::shell::layout(w, h);
+    v.click(
+        w,
+        h,
+        egui::pos2(l.editor.min.x + 20.0, l.editor.min.y + 12.0),
+    );
+    assert_eq!(v.scene, Scene::Multitrack);
+    v.click(
+        w,
+        h,
+        egui::pos2(l.editor.min.x + 160.0, l.editor.min.y + 12.0),
+    );
+    assert_eq!(v.scene, Scene::Mixer);
+}

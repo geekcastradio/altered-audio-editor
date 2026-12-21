@@ -10,6 +10,7 @@ pub mod context;
 pub mod dialogs;
 mod icon_data;
 pub mod icons;
+pub mod keys;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
 pub mod menus;
