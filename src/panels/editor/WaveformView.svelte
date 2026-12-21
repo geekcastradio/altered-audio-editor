@@ -822,9 +822,11 @@
         const framesPerPx = (view.spp * srcRate) / rate;
         const level = lw.levelFor(framesPerPx);
         g.fillStyle = waveColor;
+        const dprLive = window.devicePixelRatio || 1;
         for (let px = x0; px < x1; px++) {
           const rel = view.scroll + px * view.spp - live.at;
           if (rel < 0 || rel >= len) continue;
+          const [liveX, liveW] = deviceColumn(px, dprLive);
           const s0 = (rel * srcRate) / rate;
           const s1 = Math.min(lw.frames, s0 + framesPerPx);
           for (let ch = 0; ch < channels; ch++) {
@@ -834,7 +836,7 @@
             const [lo, hi] = peakRange(level, lw.channels, Math.min(ch, lw.channels - 1), s0, Math.max(s0 + 1, s1));
             const y0 = mid - Math.min(1, hi * ampZoom) * half;
             const y1 = mid - Math.max(-1, lo * ampZoom) * half;
-            g.fillRect(px, y0, 1, Math.max(1, y1 - y0));
+            g.fillRect(liveX, y0, liveW, Math.max(1, y1 - y0));
           }
         }
       }
