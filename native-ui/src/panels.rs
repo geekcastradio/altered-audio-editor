@@ -26,7 +26,7 @@ pub(crate) fn files_session_row(p: &P, rect: Rect, name: &str) {
     p.text(x0 + 220.0, y + 10.0, "Session", FONT_SIZE_SMALL, TEXT);
 }
 
-fn level_box(p: &P, x0: f32, y: f32, label: &str, db: f32) {
+fn level_box(p: &P, x0: f32, y: f32, label: &str, db: f32, typing: Option<&str>) {
     p.text(x0 + 10.0, y + 9.0, label, FONT_SIZE_SMALL, TEXT_DIM);
     p.p.circle_stroke(
         pos2(x0 + 70.0, y + 9.0),
@@ -35,14 +35,19 @@ fn level_box(p: &P, x0: f32, y: f32, label: &str, db: f32) {
     );
     let b = r(x0 + 84.0, y, x0 + 139.0, y + 19.0);
     p.rect(b, Color32::from_rgb(0x1a, 0x1a, 0x1e));
-    p.outline(b, BORDER_STRONG);
-    p.text_center(
-        b.center().x,
-        b.center().y,
-        &format!("{db:.1} dB"),
-        FONT_SIZE_SMALL,
-        VALUE,
+    p.outline(
+        b,
+        if typing.is_some() {
+            TEXT
+        } else {
+            BORDER_STRONG
+        },
     );
+    let shown = match typing {
+        Some(t) => format!("{t}|"),
+        None => format!("{db:.1} dB"),
+    };
+    p.text_center(b.center().x, b.center().y, &shown, FONT_SIZE_SMALL, VALUE);
     let m = r(x0 + 143.0, y + 2.0, x0 + 257.0, y + 17.0);
     p.rect(m, Color32::from_rgb(0x1f, 0x1f, 0x23));
 }
@@ -56,6 +61,7 @@ pub(crate) fn voice_session(
     selected: Option<usize>,
     levels: crate::multitrack::Levels,
     preset: Option<&str>,
+    typing: Option<(bool, &str)>,
 ) {
     let x0 = rect.min.x;
     let top = rect.min.y;
@@ -123,8 +129,22 @@ pub(crate) fn voice_session(
     p.outline(list, BORDER_STRONG);
     // Level boxes.
     p.hline(top + 287.0, rect.min.x, rect.max.x, BORDER);
-    level_box(p, x0, top + 293.0, "Input:", levels.input_db);
-    level_box(p, x0, top + 316.0, "Output:", levels.output_db);
+    level_box(
+        p,
+        x0,
+        top + 293.0,
+        "Input:",
+        levels.input_db,
+        typing.filter(|t| t.0).map(|t| t.1),
+    );
+    level_box(
+        p,
+        x0,
+        top + 316.0,
+        "Output:",
+        levels.output_db,
+        typing.filter(|t| !t.0).map(|t| t.1),
+    );
     p.text(x0 + 90.0, top + 343.0, "dB", FONT_SIZE_SMALL, TEXT_DIM);
     for (v, x) in [
         ("-48", 168.0),
@@ -452,8 +472,8 @@ pub(crate) fn voice_wave(p: &P, rect: Rect, selection: bool) {
     }
     p.outline(list, BORDER_STRONG);
     p.hline(top + 204.0, rect.min.x, rect.max.x, BORDER);
-    level_box(p, x0, top + 209.0, "Input:", 0.0);
-    level_box(p, x0, top + 231.0, "Output:", 0.0);
+    level_box(p, x0, top + 209.0, "Input:", 0.0, None);
+    level_box(p, x0, top + 231.0, "Output:", 0.0, None);
     p.text(x0 + 90.0, top + 262.0, "dB", FONT_SIZE_SMALL, TEXT_DIM);
     for (v, x) in [
         ("-48", 160.0),

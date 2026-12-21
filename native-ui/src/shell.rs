@@ -352,6 +352,9 @@ pub struct View {
     /// A slot being dragged to another place (from, to), and the levels being dragged (track, before).
     pub slot_drag: Option<(usize, usize)>,
     pub levels_drag: Option<(usize, crate::multitrack::Levels)>,
+    /// A gain box in the Voice Chain panel being typed into: (true for Input, the text, whether the
+    /// first key replaces the old text).
+    pub level_edit: Option<(bool, String, bool)>,
     pub chain_edit: Option<(usize, Option<usize>, String)>,
     /// The tracks with a Voice Chain on, played through it as they go: the track, a stamp of its
     /// clips, and the live audio. Kept so the chain's state lasts while the clips stay as they are.
@@ -447,6 +450,7 @@ impl View {
             preset_of: Default::default(),
             slot_drag: None,
             levels_drag: None,
+            level_edit: None,
             chain_edit: None,
             live: Default::default(),
             chain_preview: None,
@@ -951,12 +955,10 @@ impl View {
                 self.text_focus = None;
             }
             PanelHit::Input => {
-                levels.input_db = 0.0;
-                self.set_levels(track, levels);
+                self.level_edit = Some((true, format!("{:.1}", levels.input_db), true));
             }
             PanelHit::Output => {
-                levels.output_db = 0.0;
-                self.set_levels(track, levels);
+                self.level_edit = Some((false, format!("{:.1}", levels.output_db), true));
             }
             PanelHit::Mix => {
                 self.levels_drag = Some((track, levels));
@@ -2259,6 +2261,25 @@ impl View {
 
     /// A double press at `at`: a file row opens in the Waveform editor.
     pub fn double_click(&mut self, w: f32, h: f32, at: Pos2) {
+        // The dial beside a gain box goes back to 0 dB.
+        if self.scene == Scene::Multitrack && self.voice_tab == 0 {
+            let v = layout(w, h).voice;
+            if let Some(track) = self.selected_track.filter(|t| *t < self.tracks.len()) {
+                if let Some((_, mut levels, _)) = self.chain_of(track) {
+                    let (x0, top) = (v.min.x, v.min.y);
+                    if r(x0 + 61.0, top + 295.0, x0 + 79.0, top + 313.0).contains(at) {
+                        levels.input_db = 0.0;
+                        self.set_levels(track, levels);
+                        return;
+                    }
+                    if r(x0 + 61.0, top + 318.0, x0 + 79.0, top + 336.0).contains(at) {
+                        levels.output_db = 0.0;
+                        self.set_levels(track, levels);
+                        return;
+                    }
+                }
+            }
+        }
         if let Some(i) = self.file_row_at(w, h, at) {
             self.selected_file = Some(i);
             self.open_file(i);
@@ -2483,6 +2504,16 @@ impl View {
 
     /// Typed text goes into the dialog's focused text box.
     pub fn type_text(&mut self, t: &str) {
+        if let Some((_, text, fresh)) = self.level_edit.as_mut() {
+            if std::mem::take(fresh) {
+                text.clear();
+            }
+            text.extend(
+                t.chars()
+                    .filter(|c| c.is_ascii_digit() || matches!(c, '-' | '+' | '.')),
+            );
+            return;
+        }
         if let Some(i) = self.text_focus {
             if self.dialog.is_some() {
                 self.dialog_texts
@@ -2495,11 +2526,48 @@ impl View {
 
     /// Backspace in the dialog's focused text box.
     pub fn backspace(&mut self) {
+        if let Some((_, text, fresh)) = self.level_edit.as_mut() {
+            if std::mem::take(fresh) {
+                text.clear();
+            } else {
+                text.pop();
+            }
+            return;
+        }
         if let Some(i) = self.text_focus {
             if let Some(t) = self.dialog_texts.get_mut(&i) {
                 t.pop();
             }
         }
+    }
+
+    /// Enter in a gain box: the typed number is the new level (one undo step); text that is not a
+    /// number leaves it as it was.
+    pub fn commit_level_edit(&mut self) {
+        let Some((input, text, _)) = self.level_edit.take() else {
+            return;
+        };
+        let Some(track) = self.selected_track.filter(|t| *t < self.tracks.len()) else {
+            return;
+        };
+        let Ok(v) = text.trim().trim_end_matches("dB").trim().parse::<f32>() else {
+            return;
+        };
+        let Some((_, mut levels, _)) = self.chain_of(track) else {
+            return;
+        };
+        let v = v.clamp(-24.0, 24.0);
+        if input {
+            levels.input_db = v;
+        } else {
+            levels.output_db = v;
+        }
+        self.set_levels(track, levels);
+    }
+
+    /// Escape in a gain box: the old level stays.
+    pub fn cancel_level_edit(&mut self) {
+        self.level_edit = None;
     }
 
     /// A key was pressed: the menu item with that shortcut is chosen, if it is on.
@@ -2672,6 +2740,18 @@ impl View {
 
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.level_edit.is_some() {
+            let same = self.scene == Scene::Multitrack
+                && matches!(
+                    (self.panel_hit(layout(w, h).voice, at), &self.level_edit),
+                    (Some(PanelHit::Input), Some((true, _, _)))
+                        | (Some(PanelHit::Output), Some((false, _, _)))
+                );
+            if same {
+                return;
+            }
+            self.commit_level_edit();
+        }
         if let Some(key) = self.dialog.clone() {
             if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
                 if let Some((i, b, opts, _)) = self.select_open.take() {
@@ -3210,6 +3290,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         view.clip_scope,
         view.selected_track
             .is_some_and(|t| view.chain_of(t).is_some()),
+        view.level_edit.as_ref().map(|e| (e.0, e.1.as_str())),
     );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -3526,6 +3607,7 @@ fn voice_panel(
     preset: Option<&str>,
     clip_scope: bool,
     clip_picked: bool,
+    typing: Option<(bool, &str)>,
 ) {
     p.rect(rect, SURFACE_1);
     let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
@@ -3583,7 +3665,16 @@ fn voice_panel(
         return;
     }
     if session {
-        crate::panels::voice_session(p, rect, track_name, chain, selected_slot, levels, preset);
+        crate::panels::voice_session(
+            p,
+            rect,
+            track_name,
+            chain,
+            selected_slot,
+            levels,
+            preset,
+            typing,
+        );
         return;
     }
     p.text(

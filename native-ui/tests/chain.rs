@@ -433,8 +433,36 @@ fn presets_levels_and_slot_order_work_in_the_voice_chain_panel() {
     v.wheel(w, h, input, 1.0);
     v.wheel(w, h, input, 1.0);
     assert!((v.tracks[0].levels.input_db - 1.0).abs() < 1e-6);
-    v.click(w, h, input);
+    // Double-clicking the dial beside the box puts it back to 0 dB.
+    v.double_click(w, h, egui::pos2(x0 + 70.0, top + 302.0));
     assert_eq!(v.tracks[0].levels.input_db, 0.0);
+    // A press on the box lets a number be typed: Enter sets it as one undo step, Escape keeps the old.
+    let steps = v.history.snapshot().entries.len();
+    v.click(w, h, input);
+    v.type_text("-6.5");
+    assert_eq!(v.level_edit.as_ref().map(|e| e.1.as_str()), Some("-6.5"));
+    v.commit_level_edit();
+    assert!((v.tracks[0].levels.input_db + 6.5).abs() < 1e-6);
+    assert_eq!(v.history.snapshot().entries.len(), steps + 1);
+    v.click(w, h, input);
+    v.type_text("99");
+    v.backspace();
+    v.type_text("x");
+    v.cancel_level_edit();
+    assert!((v.tracks[0].levels.input_db + 6.5).abs() < 1e-6);
+    // A click elsewhere commits what was typed; the value is held to +-24 dB; text that is not a
+    // number changes nothing.
+    v.click(w, h, egui::pos2(x0 + 110.0, top + 325.0));
+    v.type_text("40");
+    v.click(w, h, egui::pos2(x0 + 200.0, top + 345.0));
+    assert!((v.tracks[0].levels.output_db - 24.0).abs() < 1e-6);
+    v.click(w, h, input);
+    v.type_text("-");
+    v.commit_level_edit();
+    assert!((v.tracks[0].levels.input_db + 6.5).abs() < 1e-6);
+    v.double_click(w, h, egui::pos2(x0 + 70.0, top + 302.0));
+    v.double_click(w, h, egui::pos2(x0 + 70.0, top + 325.0));
+    assert_eq!(v.tracks[0].levels.output_db, 0.0);
     // The Mix slider follows a drag and is one undo step.
     let before = v.history.snapshot().entries.len();
     v.click(w, h, egui::pos2(x0 + 80.0 + 95.0, top + 365.0));

@@ -281,6 +281,21 @@ impl eframe::App for App {
             {
                 self.view.backspace();
             }
+            if let egui::Event::Key {
+                key: k @ (egui::Key::Enter | egui::Key::Escape),
+                pressed: true,
+                ..
+            } = &ev
+            {
+                if self.view.level_edit.is_some() {
+                    if *k == egui::Key::Enter {
+                        self.view.commit_level_edit();
+                    } else {
+                        self.view.cancel_level_edit();
+                    }
+                    continue;
+                }
+            }
             if self.view.dialog.is_some() {
                 continue;
             }

@@ -4083,3 +4083,7 @@ Project lead: "Finish Voice Chain". In the Track Effects tab of the native Voice
 ## 2026-12-21: native Clip Effects tab
 
 The Clip Effects tab of the native Voice Chain panel now works. A clip carries its own chain and levels (read from and saved to the clip's `effects` in the `.altaudio`). The tab pair switches `clip_scope`; with no clip picked the panel says "Select a clip to give it effects." and presses do nothing. Edits go through the same `Edit::Chain`, now with an optional clip, so undo covers them. In playback a clip with an enabled chain gets its own live source (key track*100000+clip+1) that runs before the track's chain and fader. Web stays the default; native stays behind its flag.
+
+## 2026-12-21: typing level values in the native Voice Chain panel
+
+A press on the Input or Output box now lets a number be typed (web: click the value to type). The first key replaces the old text; Enter or a click elsewhere sets it, held to plus or minus 24 dB, as one undo step; Escape or text that is not a number keeps the old value. Only digits, minus, plus and the point are taken. A double click on the dial beside the box resets it to 0 dB (before, a single press on the box reset it). The wheel still moves it half a dB. Works on the track chain and, with the Clip Effects tab in front, on the picked clip.
