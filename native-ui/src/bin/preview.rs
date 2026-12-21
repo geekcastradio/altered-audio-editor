@@ -8,7 +8,12 @@
 //! writes `default-1600x900.png`, `default-1366x768.png` and `default-1280x720.png`, the same
 //! sizes as the web interface's pictures, so each pair can be compared.
 
-use aae_native_ui::{encode_png, render, shell::Scene};
+use aae_native_ui::{
+    encode_png,
+    menus::{menus_for, Open},
+    render, render_view,
+    shell::{Scene, View},
+};
 use std::path::PathBuf;
 
 /// One picture, as PNG bytes.
@@ -20,6 +25,47 @@ fn picture(w: usize, h: usize, scene: Scene) -> Vec<u8> {
     encode_png(w as u32, h as u32, &render(w, h, gamma, scene).to_rgba())
 }
 
+/// Pictures of every open menu and submenu in three scenes (`MENU_PICTURES=1`), named like the web
+/// ones from `reference/menu-dump.cjs`. They are large, so they are not part of the default run.
+fn menu_pictures(dir: &std::path::Path) -> std::io::Result<()> {
+    let gamma = 1.6;
+    for (name, scene) in [
+        ("empty", Scene::Empty),
+        ("waveform", Scene::Waveform),
+        ("multitrack", Scene::Multitrack),
+    ] {
+        for (m, menu) in menus_for(scene).iter().enumerate() {
+            let mut shots = vec![(
+                format!("menu-{name}-{m}.png"),
+                Open {
+                    menu: m,
+                    sub: None,
+                    hover: None,
+                },
+            )];
+            let mut subs: Vec<usize> = menu.subs.keys().filter_map(|k| k.parse().ok()).collect();
+            subs.sort_unstable();
+            for i in subs {
+                shots.push((
+                    format!("menu-{name}-{m}-sub{i}.png"),
+                    Open {
+                        menu: m,
+                        sub: Some(i),
+                        hover: Some((false, i)),
+                    },
+                ));
+            }
+            for (file, open) in shots {
+                let mut view = View::demo(scene);
+                view.open = Some(open);
+                let png = encode_png(1600, 900, &render_view(1600, 900, gamma, &view).to_rgba());
+                std::fs::write(dir.join(&file), png)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn main() -> std::io::Result<()> {
     let dir = PathBuf::from(
         std::env::args()
@@ -27,6 +73,9 @@ fn main() -> std::io::Result<()> {
             .unwrap_or_else(|| "native-ui-pictures".into()),
     );
     std::fs::create_dir_all(&dir)?;
+    if std::env::var_os("MENU_PICTURES").is_some() {
+        return menu_pictures(&dir);
+    }
     for (name, scene) in [
         ("default", Scene::Empty),
         ("waveform", Scene::Waveform),

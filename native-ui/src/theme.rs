@@ -22,6 +22,7 @@ pub const TEXT: Color32 = hex(0xdedee2);
 pub const TEXT_DIM: Color32 = hex(0xa6a6ae);
 pub const TEXT_FAINT: Color32 = hex(0x6c6c74);
 pub const ACCENT: Color32 = hex(0x3fa9f5);
+pub const ACCENT_DIM: Color32 = hex(0x2a6f9f);
 pub const PLAYHEAD: Color32 = hex(0xf2c14e);
 pub const VALUE: Color32 = hex(0x5cb8ff);
 pub const GUTTER: Color32 = hex(0x151518);

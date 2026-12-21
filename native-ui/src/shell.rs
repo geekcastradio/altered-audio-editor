@@ -221,6 +221,10 @@ pub struct View {
     pub playhead: f32,
     /// Seconds from the start to the end of the last clip.
     pub end: f32,
+    /// The menu that is open, if any.
+    pub open: Option<crate::menus::Open>,
+    /// The menu item chosen last, for the status line to show.
+    pub chosen: Option<String>,
 }
 
 impl View {
@@ -234,11 +238,26 @@ impl View {
             selected_clip: None,
             playhead: 3.2,
             end: 17.664,
+            open: None,
+            chosen: None,
         }
+    }
+
+    /// The pointer moved to `at`: tracks the open menu.
+    pub fn pointer_moved(&mut self, at: Pos2) {
+        crate::menus::pointer_moved(crate::menus::menus_for(self.scene), &mut self.open, at);
     }
 
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
+        match crate::menus::pressed(crate::menus::menus_for(self.scene), &mut self.open, at) {
+            crate::menus::Outcome::Handled => return,
+            crate::menus::Outcome::Chose(what) => {
+                self.chosen = Some(what);
+                return;
+            }
+            crate::menus::Outcome::Ignored => {}
+        }
         if self.scene != Scene::Multitrack {
             return;
         }
@@ -306,6 +325,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     libs_panel(&p, l.libs, session);
     time_panel(&p, l.time, session, view.playhead, view.end);
     status_line(&p, l.status, session);
+    if let Some(open) = &view.open {
+        crate::menus::draw(&p, crate::menus::menus_for(scene), open);
+    }
 }
 
 fn menu_bar(p: &P, l: &Layout, w: f32) {

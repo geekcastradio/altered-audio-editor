@@ -8,6 +8,7 @@
 
 mod icon_data;
 pub mod icons;
+pub mod menus;
 pub mod model;
 pub mod multitrack;
 pub mod panels;

@@ -34,6 +34,9 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         let size = ctx.content_rect().size();
+        if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) {
+            self.view.pointer_moved(at);
+        }
         if ctx.input(|i| i.pointer.primary_pressed()) {
             if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
                 self.view.click(size.x, size.y, at);

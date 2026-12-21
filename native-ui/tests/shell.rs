@@ -119,3 +119,65 @@ fn clicks_select_tracks_and_clips_and_move_the_playhead() {
         "selected clip outline"
     );
 }
+
+#[test]
+fn menus_open_switch_open_submenus_and_choose_items() {
+    use aae_native_ui::menus::{menus_for, Kind};
+    use aae_native_ui::shell::View;
+    let mut v = View::demo(Scene::Waveform);
+    let menus = menus_for(Scene::Waveform);
+    let fx = menus.iter().position(|m| m.label == "Effects").unwrap();
+    let m = &menus[fx];
+    let label = egui::pos2(m.bar.x + 5.0, 12.0);
+    // A press on the label opens the menu, a second one closes it.
+    v.click(1600.0, 900.0, label);
+    assert_eq!(v.open.map(|o| o.menu), Some(fx));
+    v.click(1600.0, 900.0, label);
+    assert!(v.open.is_none());
+    v.click(1600.0, 900.0, label);
+    // Moving over the bar switches to the next menu.
+    let next = &menus[fx + 1];
+    v.pointer_moved(egui::pos2(next.bar.x + 5.0, 12.0));
+    assert_eq!(v.open.map(|o| o.menu), Some(fx + 1));
+    v.pointer_moved(egui::pos2(m.bar.x + 5.0, 12.0));
+    // Resting on the Amplitude row opens its submenu.
+    let amp = m
+        .dropdown
+        .rows
+        .iter()
+        .position(|r| r.label == "Amplitude")
+        .unwrap();
+    let row = &m.dropdown.rows[amp];
+    assert_eq!(row.kind, Kind::Submenu);
+    v.pointer_moved(egui::pos2(
+        m.dropdown.x + row.x + 40.0,
+        m.dropdown.y + row.y + 10.0,
+    ));
+    assert_eq!(v.open.unwrap().sub, Some(amp));
+    // Normalize is in it and is on in the Waveform editor; choosing it closes the menu.
+    let sub = &m.subs[&amp.to_string()];
+    let norm = sub.rows.iter().find(|r| r.label == "Normalize...").unwrap();
+    assert!(!norm.disabled);
+    let at = egui::pos2(sub.x + norm.x + 30.0, sub.y + norm.y + 10.0);
+    v.pointer_moved(at);
+    v.click(1600.0, 900.0, at);
+    assert!(v.open.is_none());
+    assert_eq!(v.chosen.as_deref(), Some("Effects > Normalize..."));
+    // The same item is off with no session.
+    let empty = menus_for(Scene::Empty);
+    let fx_e = &empty[fx];
+    let amp_e = &fx_e.subs[&amp.to_string()];
+    assert!(
+        amp_e
+            .rows
+            .iter()
+            .find(|r| r.label == "Normalize...")
+            .unwrap()
+            .disabled
+    );
+    // A press elsewhere closes an open menu.
+    v.click(1600.0, 900.0, label);
+    assert!(v.open.is_some());
+    v.click(1600.0, 900.0, egui::pos2(900.0, 500.0));
+    assert!(v.open.is_none());
+}
