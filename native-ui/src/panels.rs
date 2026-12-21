@@ -622,3 +622,32 @@ pub(crate) fn fx_wave(p: &P, rect: Rect, fx: &FxState) {
         TEXT_FAINT,
     );
 }
+
+/// A row of the Files panel for an audio file that was added: a note mark and its name, and its
+/// state. The one selected is lit.
+pub(crate) fn files_list_row(p: &P, rect: Rect, i: usize, name: &str, selected: bool, open: bool) {
+    let (x0, x1) = (rect.min.x, rect.max.x);
+    let y = rect.min.y + 92.0 + i as f32 * 20.0;
+    if y + 20.0 > rect.max.y - 46.0 {
+        return;
+    }
+    p.rect(
+        r(x0, y, x1, y + 20.0),
+        if selected { SURFACE_3 } else { SURFACE_1 },
+    );
+    let ink = if open { VALUE } else { TEXT };
+    p.text(x0 + 8.0, y + 10.0, "\u{266a}", FONT_SIZE, ink);
+    p.text(x0 + 19.0, y + 10.0, name, FONT_SIZE, ink);
+    p.p.circle_filled(
+        pos2(x0 + 211.0, y + 10.0),
+        3.0,
+        Color32::from_rgb(0x3d, 0x8f, 0x6a),
+    );
+    p.text(
+        x0 + 220.0,
+        y + 10.0,
+        if open { "New" } else { "Ready" },
+        FONT_SIZE_SMALL,
+        TEXT,
+    );
+}

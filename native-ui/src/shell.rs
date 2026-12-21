@@ -210,6 +210,13 @@ pub enum Scene {
     Mixer,
 }
 
+/// A file in the Files panel.
+#[derive(Clone, Debug)]
+pub struct FileRow {
+    pub name: String,
+    pub wave: std::sync::Arc<crate::waveform::WaveData>,
+}
+
 /// What the window shows and what is selected in it.
 pub struct View {
     pub scene: Scene,
@@ -238,6 +245,9 @@ pub struct View {
     pub anchor: Option<f64>,
     /// The made up file the demo clips play, when no real media is opened for them.
     pub synthetic: std::sync::Arc<crate::waveform::WaveData>,
+    /// The audio files added to the Files panel, and the one selected there.
+    pub files: Vec<FileRow>,
+    pub selected_file: Option<usize>,
     /// The edits made in the window, with their undo.
     pub history: crate::undo_history::History<crate::edits::Edit>,
     /// A fader being dragged: the track and the volume it started from.
@@ -284,6 +294,8 @@ impl View {
             zoom: None,
             selection: None,
             anchor: None,
+            files: Vec::new(),
+            selected_file: None,
             history: crate::undo_history::History::new(None, None, None),
             fader_from: None,
             clip_drag: None,
@@ -526,6 +538,48 @@ impl View {
         }
     }
 
+    /// Adds a file to the Files panel and opens it in the Waveform editor.
+    pub fn add_file(&mut self, wave: crate::waveform::WaveData) {
+        let wave = std::sync::Arc::new(wave);
+        self.files.push(FileRow {
+            name: wave.name.clone(),
+            wave,
+        });
+        let i = self.files.len() - 1;
+        self.selected_file = Some(i);
+        self.open_file(i);
+    }
+
+    /// Opens the file in row `i` of the Files panel in the Waveform editor.
+    pub fn open_file(&mut self, i: usize) {
+        let Some(f) = self.files.get(i) else { return };
+        self.wave = f.wave.clone();
+        self.zoom = None;
+        self.selection = None;
+        self.playhead = 0.0;
+        self.end = f.wave.length as f32 / f.wave.rate.max(1) as f32;
+        self.scene = Scene::Waveform;
+        self.tool = default_tool(Scene::Waveform);
+        self.open = None;
+    }
+
+    /// A double press at `at`: a file row opens in the Waveform editor.
+    pub fn double_click(&mut self, w: f32, h: f32, at: Pos2) {
+        if let Some(i) = self.file_row_at(w, h, at) {
+            self.selected_file = Some(i);
+            self.open_file(i);
+        }
+    }
+
+    fn file_row_at(&self, w: f32, h: f32, at: Pos2) -> Option<usize> {
+        let l = layout(w, h);
+        if !l.files.contains(at) {
+            return None;
+        }
+        let i = ((at.y - (l.files.min.y + 92.0)) / 20.0).floor();
+        (i >= 0.0 && (i as usize) < self.files.len()).then_some(i as usize)
+    }
+
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
@@ -741,6 +795,10 @@ impl View {
             }
             crate::menus::Outcome::Ignored => {}
         }
+        if let Some(i) = self.file_row_at(w, h, at) {
+            self.selected_file = Some(i);
+            return;
+        }
         match strip_hit(at) {
             Some(StripHit::Switch(wave)) => {
                 self.scene = if wave {
@@ -877,6 +935,15 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             &view.wave.name
         } else {
             &view.name
+        },
+        &view.files,
+        view.selected_file,
+        if scene == Scene::Waveform {
+            view.files
+                .iter()
+                .position(|f| std::sync::Arc::ptr_eq(&f.wave, &view.wave))
+        } else {
+            None
         },
     );
     voice_panel(
@@ -1095,7 +1162,17 @@ fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize) {
     }
 }
 
-fn files_panel(p: &P, rect: Rect, session: bool, wave: bool, name: &str) {
+#[allow(clippy::too_many_arguments)]
+fn files_panel(
+    p: &P,
+    rect: Rect,
+    session: bool,
+    wave: bool,
+    name: &str,
+    files: &[FileRow],
+    selected: Option<usize>,
+    open_row: Option<usize>,
+) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Files"], false);
     let x0 = rect.min.x;
@@ -1120,25 +1197,37 @@ fn files_panel(p: &P, rect: Rect, session: bool, wave: bool, name: &str) {
     p.vline(x0 + 200.0, hy + 1.0, hy + 21.0, BORDER);
     p.text(x0 + 208.0, hy + 11.0, "Status", FONT_SIZE_SMALL, TEXT_DIM);
     p.hline(hy + 21.0, x0, x1, BORDER);
-    // The empty message.
-    p.text_center(
-        x0 + 133.0,
-        hy + 46.0,
-        "Drag audio files or folders here from your file",
-        FONT_SIZE,
-        TEXT_FAINT,
-    );
-    p.text_center(
-        x0 + 133.0,
-        hy + 64.0,
-        "manager, or use Import.",
-        FONT_SIZE,
-        TEXT_FAINT,
-    );
+    // The empty message, until a file has been added.
+    if files.is_empty() {
+        p.text_center(
+            x0 + 133.0,
+            hy + 46.0,
+            "Drag audio files or folders here from your file",
+            FONT_SIZE,
+            TEXT_FAINT,
+        );
+        p.text_center(
+            x0 + 133.0,
+            hy + 64.0,
+            "manager, or use Import.",
+            FONT_SIZE,
+            TEXT_FAINT,
+        );
+    }
     if session {
         crate::panels::files_session_row(p, rect, name);
-    } else if wave {
+    } else if wave && open_row.is_none() {
         crate::panels::files_wave_row(p, rect, name);
+    }
+    for (i, f) in files.iter().enumerate() {
+        crate::panels::files_list_row(
+            p,
+            rect,
+            i,
+            &f.name,
+            selected == Some(i),
+            open_row == Some(i),
+        );
     }
     // The preview strip and the count at the bottom.
     p.hline(rect.max.y - 45.0, x0, x1, BORDER);
@@ -1146,7 +1235,10 @@ fn files_panel(p: &P, rect: Rect, session: bool, wave: bool, name: &str) {
     p.text(
         x0 + 6.0,
         rect.max.y - 10.0,
-        "0 files",
+        &match files.len() {
+            1 => "1 file".to_string(),
+            n => format!("{n} files"),
+        },
         FONT_SIZE_SMALL,
         TEXT_DIM,
     );

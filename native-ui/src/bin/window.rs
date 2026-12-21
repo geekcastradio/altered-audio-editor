@@ -115,6 +115,28 @@ impl eframe::App for App {
         if ctx.input(|i| i.pointer.primary_released()) {
             self.view.released();
         }
+        let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect()
+        });
+        for path in dropped {
+            match media::wave_data(&path) {
+                Ok(d) => self.view.add_file(d),
+                Err(e) => eprintln!("Could not open {}: {e}", path.display()),
+            }
+        }
+        if ctx.input(|i| {
+            i.pointer
+                .button_double_clicked(egui::PointerButton::Primary)
+        }) {
+            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+                self.view.double_click(size.x, size.y, at);
+            }
+        }
         if ctx.input(|i| i.pointer.primary_pressed()) {
             if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
                 self.view.click(size.x, size.y, at);
@@ -139,10 +161,7 @@ fn main() -> eframe::Result {
     {
         match media::wave_data(std::path::Path::new(path)) {
             Ok(d) => {
-                view.scene = Scene::Waveform;
-                view.tool = shell::default_tool(Scene::Waveform);
-                view.end = d.length as f32 / d.rate.max(1) as f32;
-                view.wave = std::sync::Arc::new(d);
+                view.add_file(d);
             }
             Err(e) => eprintln!("Could not open the file: {e}"),
         }

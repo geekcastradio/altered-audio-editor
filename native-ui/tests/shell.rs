@@ -638,3 +638,41 @@ fn edits_can_be_undone_and_redone_and_quick_ones_merge() {
     m.undo();
     assert!(m.tracks[0].volume_db.abs() < 1e-4);
 }
+
+#[test]
+fn files_added_to_the_panel_open_in_the_waveform_editor() {
+    use aae_native_ui::shell::{layout, View};
+    use aae_native_ui::waveform::{demo, WaveData};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    let mut a: WaveData = demo();
+    a.name = "first.wav".into();
+    let mut b: WaveData = demo();
+    b.name = "second.wav".into();
+    b.length = 48_000 * 6;
+    v.add_file(a);
+    v.add_file(b);
+    assert_eq!(v.files.len(), 2);
+    assert_eq!(v.scene, Scene::Waveform);
+    assert_eq!(v.wave.name, "second.wav");
+    assert!((v.end - 6.0).abs() < 1e-4);
+    // A press on the first file's row selects it; a double press opens it.
+    let row = egui::pos2(l.files.min.x + 60.0, l.files.min.y + 92.0 + 10.0);
+    v.click(w, h, row);
+    assert_eq!(v.selected_file, Some(0));
+    assert_eq!(v.wave.name, "second.wav", "a single press only selects");
+    v.double_click(w, h, row);
+    assert_eq!(v.wave.name, "first.wav");
+    assert!((v.end - 12.0).abs() < 1e-4);
+    // The picture shows the file names' count.
+    let c = render_view_pixels(&v);
+    assert_ne!(
+        px(
+            &c,
+            l.files.min.x as usize + 40,
+            l.files.min.y as usize + 100
+        ),
+        [0x29, 0x29, 0x2e]
+    );
+}

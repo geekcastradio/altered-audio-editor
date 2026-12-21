@@ -64,3 +64,7 @@ one does.
 It does not play sound, record, save, or change files. Nothing it does can damage a file or a
 session: it only reads them. If a file or session fails to open, the window starts with the made up
 data and PowerShell shows why.
+
+## Files panel
+
+Drag an audio file onto the native window: it is added to the Files list and opens in the Waveform editor. Click a row to select it, double-click to open it.
