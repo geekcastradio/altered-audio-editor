@@ -42,6 +42,20 @@ impl eframe::App for App {
         }
         let events = ctx.input(|i| i.events.clone());
         for ev in events {
+            if let egui::Event::Text(t) = &ev {
+                self.view.type_text(t);
+            }
+            if let egui::Event::Key {
+                key: egui::Key::Backspace,
+                pressed: true,
+                ..
+            } = &ev
+            {
+                self.view.backspace();
+            }
+            if self.view.dialog.is_some() {
+                continue;
+            }
             if let egui::Event::Key {
                 key,
                 pressed: true,

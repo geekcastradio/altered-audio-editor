@@ -3952,3 +3952,7 @@ Check boxes, radio buttons and ranges in the native dialogs now change when pres
 ### 2026-12-21: native window, dialog drop-down lists
 
 Selects in the native dialogs open a list of their real options (taken from the web dialogs by `dialog-dump.cjs`) and keep the pick. Not 1:1: the web page shows the browser's own list, which the dump cannot capture, so the native list is drawn in the app's dark colours. Picks are not applied or saved. Text boxes still cannot be typed in.
+
+### 2026-12-21: native window, dialog text boxes
+
+Text boxes in the native dialogs take typing: a click puts a caret in the box, typed text is added, Backspace removes the last letter. Not 1:1 yet: no cursor movement, selection, paste or Enter to confirm, and the text is not applied or saved. While a dialog is open, Space, Delete and the menu shortcuts no longer act on the editor behind it.

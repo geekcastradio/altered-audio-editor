@@ -53,6 +53,16 @@ pub enum Op {
         #[serde(default)]
         mono: bool,
         c: [u8; 4],
+        /// A text box: the web page let the user type in it (`boxx` and `boxw` are its box).
+        #[serde(default)]
+        input: bool,
+        #[serde(default)]
+        boxx: f32,
+        #[serde(default)]
+        boxw: f32,
+        /// The box held nothing; the text is its placeholder.
+        #[serde(default)]
+        empty: bool,
     },
     Check {
         x: f32,
@@ -189,6 +199,35 @@ fn panel(d: &Snapshot) -> Option<Rect> {
 
 /// Values the user changed in an open dialog: op index to value (1 or 0 for a check or radio, 0 to 1 for a range).
 pub type Fields = HashMap<usize, f32>;
+
+/// Text typed into the text boxes of an open dialog: op index to text.
+pub type Texts = HashMap<usize, String>;
+
+/// The text box under `at`: (op index, the text it holds now).
+pub fn text_at(d: &Snapshot, texts: &Texts, at: Pos2) -> Option<(usize, String)> {
+    d.ops.iter().enumerate().find_map(|(i, o)| match o {
+        Op::Text {
+            text,
+            input: true,
+            boxx,
+            boxw,
+            y,
+            h,
+            empty,
+            ..
+        } if rect_of(*boxx, *y, *boxw, *h).contains(at) => {
+            let now = texts.get(&i).cloned().unwrap_or_else(|| {
+                if *empty {
+                    String::new()
+                } else {
+                    text.clone()
+                }
+            });
+            Some((i, now))
+        }
+        _ => None,
+    })
+}
 
 /// A press or drag at `at` on a check box, radio button or range of the dialog: changes `fields`.
 /// Returns true when a field took the press.
@@ -354,7 +393,7 @@ pub fn list_pick(boxr: Rect, count: usize, window_h: f32, at: Pos2) -> Option<us
 }
 
 /// Draws the dialog over the window.
-pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields) {
+pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields, texts: &Texts, focus: Option<usize>) {
     for (i, op) in d.ops.iter().enumerate() {
         match op {
             Op::Rect {
@@ -392,9 +431,20 @@ pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields) {
                 wt,
                 mono,
                 c,
+                input,
+                empty,
                 ..
             } => {
-                let text = &chosen_text(d, fields, i).unwrap_or_else(|| text.clone());
+                let typed = texts.get(&i).filter(|_| *input);
+                let text = &typed
+                    .cloned()
+                    .or_else(|| chosen_text(d, fields, i))
+                    .unwrap_or_else(|| text.clone());
+                let c = &if typed.is_some_and(|t| !t.is_empty()) && *empty {
+                    [c[0], c[1], c[2], 255]
+                } else {
+                    *c
+                };
                 let cy = y + h / 2.0;
                 if *mono {
                     p.p.text(
@@ -406,6 +456,14 @@ pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields) {
                     );
                 } else {
                     p.text_family(*x, cy - 0.5, text, *s, colour(*c), *wt >= 600.0);
+                }
+                if focus == Some(i) {
+                    // A caret after the text.
+                    let at = x + p.width(text, *s) + 1.0;
+                    p.p.line_segment(
+                        [pos2(at, cy - s * 0.6), pos2(at, cy + s * 0.6)],
+                        Stroke::new(1.0, TEXT),
+                    );
                 }
             }
             Op::Check { x, y, w, h, on } => {

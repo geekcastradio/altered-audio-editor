@@ -88,7 +88,7 @@ function snapshot() {
         const shown = tag === "select" ? el.selectedOptions[0]?.textContent?.trim() ?? "" : el.value || el.placeholder || "";
         const color = rgba(cs.color) ?? [255, 255, 255, 255];
         const faint = !el.value && tag !== "select";
-        ops.push({ k: "text", text: shown, x: b.x + num(cs.paddingLeft) + num(cs.borderLeftWidth), y: b.y, w: b.w, h: b.h, s: num(cs.fontSize), wt: Number(cs.fontWeight) || 400, it: false, mono: /mono/i.test(cs.fontFamily), c: faint ? [color[0], color[1], color[2], 120] : color, center: true, ls: 0, tt: "none" });
+        ops.push({ k: "text", text: shown, x: b.x + num(cs.paddingLeft) + num(cs.borderLeftWidth), y: b.y, w: b.w, h: b.h, input: tag !== "select", boxw: b.w, boxx: b.x, empty: !el.value, s: num(cs.fontSize), wt: Number(cs.fontWeight) || 400, it: false, mono: /mono/i.test(cs.fontFamily), c: faint ? [color[0], color[1], color[2], 120] : color, center: true, ls: 0, tt: "none" });
         if (tag === "select") ops.push({ k: "arrow", ...b, options: [...el.options].map((o) => o.textContent.trim()), sel: el.selectedIndex });
       }
       return;

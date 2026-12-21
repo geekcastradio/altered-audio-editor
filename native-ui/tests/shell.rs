@@ -766,3 +766,41 @@ fn dialog_drop_downs_open_a_list_and_keep_the_pick() {
     assert_eq!(v.dialog_fields.get(&i), Some(&1.0));
     assert!(v.dialog.is_some(), "the dialog stays open");
 }
+
+#[test]
+fn dialog_text_boxes_take_typing() {
+    use aae_native_ui::dialogs::{dialog_for, Op};
+    use aae_native_ui::shell::View;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    v.dialog = Some("File > Save as Session Template...".into());
+    let d = dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
+    let (i, at) = d
+        .ops
+        .iter()
+        .enumerate()
+        .find_map(|(i, o)| match o {
+            Op::Text {
+                input: true,
+                boxx,
+                boxw,
+                y,
+                h,
+                ..
+            } => Some((i, egui::pos2(boxx + boxw / 2.0, y + h / 2.0))),
+            _ => None,
+        })
+        .expect("the dialog has a text box");
+    v.type_text("ignored without focus");
+    assert!(v.dialog_texts.is_empty());
+    v.click(w, h, at);
+    assert_eq!(v.text_focus, Some(i));
+    v.dialog_texts.insert(i, String::new());
+    v.type_text("Show");
+    v.type_text("\n");
+    v.backspace();
+    assert_eq!(v.dialog_texts.get(&i).map(String::as_str), Some("Sho"));
+    // A press elsewhere in the dialog drops the caret.
+    v.click(w, h, egui::pos2(1.0, 1.0));
+    assert!(v.text_focus.is_none());
+}

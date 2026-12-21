@@ -264,6 +264,9 @@ pub struct View {
     pub dialog_fields: crate::dialogs::Fields,
     /// The select list that is open in the dialog: op index, its box, options, shown option.
     pub select_open: Option<(usize, Rect, Vec<String>, usize)>,
+    /// Text typed into the dialog's text boxes, and the box that has the caret.
+    pub dialog_texts: crate::dialogs::Texts,
+    pub text_focus: Option<usize>,
     /// The right-click menu that is open, if any.
     pub context: Option<crate::context::OpenContext>,
     /// The menu that is open, if any.
@@ -308,6 +311,8 @@ impl View {
             dialog: None,
             dialog_fields: Default::default(),
             select_open: None,
+            dialog_texts: Default::default(),
+            text_focus: None,
             context: None,
             open: None,
             chosen: None,
@@ -593,6 +598,8 @@ impl View {
             self.dialog = Some(path.to_string());
             self.dialog_fields.clear();
             self.select_open = None;
+            self.dialog_texts.clear();
+            self.text_focus = None;
         }
         match path {
             "View > Waveform Editor" => self.set_scene(Scene::Waveform),
@@ -645,6 +652,27 @@ impl View {
             self.scene = scene;
             self.tool = default_tool(scene);
             self.open = None;
+        }
+    }
+
+    /// Typed text goes into the dialog's focused text box.
+    pub fn type_text(&mut self, t: &str) {
+        if let Some(i) = self.text_focus {
+            if self.dialog.is_some() {
+                self.dialog_texts
+                    .entry(i)
+                    .or_default()
+                    .extend(t.chars().filter(|c| !c.is_control()));
+            }
+        }
+    }
+
+    /// Backspace in the dialog's focused text box.
+    pub fn backspace(&mut self) {
+        if let Some(i) = self.text_focus {
+            if let Some(t) = self.dialog_texts.get_mut(&i) {
+                t.pop();
+            }
         }
     }
 
@@ -776,6 +804,12 @@ impl View {
                     }
                     return;
                 }
+                self.text_focus = None;
+                if let Some((i, now)) = crate::dialogs::text_at(d, &self.dialog_texts, at) {
+                    self.dialog_texts.insert(i, now);
+                    self.text_focus = Some(i);
+                    return;
+                }
                 if let Some(sel) = crate::dialogs::select_at(d, &self.dialog_fields, at) {
                     self.select_open = Some(sel);
                     return;
@@ -790,6 +824,8 @@ impl View {
                             self.dialog = Some(page);
                             self.dialog_fields.clear();
                             self.select_open = None;
+                            self.dialog_texts.clear();
+                            self.text_focus = None;
                             return;
                         }
                         self.chosen = Some(format!("{key} > {label}"));
@@ -798,6 +834,8 @@ impl View {
                     crate::dialogs::Outcome::Outside => {
                         self.dialog = None;
                         self.select_open = None;
+                        self.dialog_texts.clear();
+                        self.text_focus = None;
                     }
                     crate::dialogs::Outcome::Kept => {
                         crate::dialogs::edit_field(d, &mut self.dialog_fields, at);
@@ -1014,7 +1052,13 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     status_line(&p, l.status, session, view.chosen.as_deref());
     if let Some(key) = &view.dialog {
         if let Some(d) = crate::dialogs::dialog_for(scene, key) {
-            crate::dialogs::draw(&p, d, &view.dialog_fields);
+            crate::dialogs::draw(
+                &p,
+                d,
+                &view.dialog_fields,
+                &view.dialog_texts,
+                view.text_focus,
+            );
             if let Some((_, b, opts, cur)) = &view.select_open {
                 crate::dialogs::draw_list(&p, *b, opts, *cur, h);
             }
