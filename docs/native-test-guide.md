@@ -88,3 +88,17 @@ The Windows window build plays audio. Start it with `--file <audio file>` or dro
 ## Editing a file
 
 Open a file (`--file` or drop it on the window), drag across the waveform to select, then use Edit > Delete Selection, Crop or Silence, or Effects > Amplitude > Fade In and Fade Out, and play it to hear the edit. Effects > Amplitude > Amplify... takes the dB in its box and applies it to the selection or the whole file. Edit > Undo and the History panel step back and forward. File > Save Audio As... writes the edited audio to the folder shown (type your own folder in the Location box) as a WAV; the status line at the bottom says where it went.
+
+## What to try in the Windows window build (2026-12-21)
+
+Start `aae-native.exe` by its full path (a copy of the app that is installed can swallow it). Add `--file C:\path\voice.wav` to open a file, or `--session C:\path\show.altaudio` to open a session. File > Open and dropping files on the window work too. While a file is opening the status line says "Opening ...".
+
+Sound: Space, or the Play button, plays; the playhead follows the sound; M and S on a track mute and solo it and you hear that at once. If you hear nothing, start it from a terminal and read the first lines ("No sound: ...").
+
+Edit a file (Waveform editor): drag across the wave to select, then Edit > Delete Selection, Crop, Silence, Cut, Copy and Paste (Ctrl+X, Ctrl+C, Ctrl+V at the playhead); Effects > Amplitude > Fade In, Fade Out, Amplify... and Normalize...; Effects > Invert, Reverse; Effects > Pitch and Time > Stretch Selection or File.... Any other item in the Effects menu that is one of the app's own effects (Hum Cut, Speech Leveler, Limiter, Noise Reducer, Speech Denoiser, Echo, and the rest) opens a settings box: move the sliders, press Apply, and it runs over the selection (or the whole file). Each is one Undo step, shown in the History panel (Window > History).
+
+Multitrack: drop an audio file on a track to put it there; select a clip and use any effect item to run it on that clip; the R button arms a track so Record puts the take there; File > Check Loudness... > Measure measures the mix; File > Export > Session Mixdown... writes it as a WAV (type the folder in the Location box first).
+
+Saving: File > Save Audio As... writes the edited file as a 32-bit float WAV (type the folder in the Location box). In the Multitrack editor, File > Save writes "<name> (native edit).altaudio" next to the session. It refuses, naming the clip, when a clip was made in the window. Open that copy in the web app and check it before trusting it.
+
+Known gaps are in `docs/native-working-features.md` (what works) and the last entries of `docs/decisions.md`.
