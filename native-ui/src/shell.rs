@@ -262,6 +262,8 @@ pub struct View {
     pub dialog: Option<String>,
     /// Values changed in the open dialog (check boxes, radios, ranges).
     pub dialog_fields: crate::dialogs::Fields,
+    /// The select list that is open in the dialog: op index, its box, options, shown option.
+    pub select_open: Option<(usize, Rect, Vec<String>, usize)>,
     /// The right-click menu that is open, if any.
     pub context: Option<crate::context::OpenContext>,
     /// The menu that is open, if any.
@@ -305,6 +307,7 @@ impl View {
             size: (1600.0, 900.0),
             dialog: None,
             dialog_fields: Default::default(),
+            select_open: None,
             context: None,
             open: None,
             chosen: None,
@@ -589,6 +592,7 @@ impl View {
         if crate::dialogs::dialog_for(self.scene, path).is_some() {
             self.dialog = Some(path.to_string());
             self.dialog_fields.clear();
+            self.select_open = None;
         }
         match path {
             "View > Waveform Editor" => self.set_scene(Scene::Waveform),
@@ -766,6 +770,16 @@ impl View {
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
         if let Some(key) = self.dialog.clone() {
             if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
+                if let Some((i, b, opts, _)) = self.select_open.take() {
+                    if let Some(n) = crate::dialogs::list_pick(b, opts.len(), h, at) {
+                        self.dialog_fields.insert(i, n as f32);
+                    }
+                    return;
+                }
+                if let Some(sel) = crate::dialogs::select_at(d, &self.dialog_fields, at) {
+                    self.select_open = Some(sel);
+                    return;
+                }
                 match crate::dialogs::pressed(d, at) {
                     crate::dialogs::Outcome::Button(label) => {
                         // The Settings dialog's page list: another page of the same dialog.
@@ -775,12 +789,16 @@ impl View {
                         {
                             self.dialog = Some(page);
                             self.dialog_fields.clear();
+                            self.select_open = None;
                             return;
                         }
                         self.chosen = Some(format!("{key} > {label}"));
                         self.dialog = None;
                     }
-                    crate::dialogs::Outcome::Outside => self.dialog = None,
+                    crate::dialogs::Outcome::Outside => {
+                        self.dialog = None;
+                        self.select_open = None;
+                    }
                     crate::dialogs::Outcome::Kept => {
                         crate::dialogs::edit_field(d, &mut self.dialog_fields, at);
                     }
@@ -997,6 +1015,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if let Some(key) = &view.dialog {
         if let Some(d) = crate::dialogs::dialog_for(scene, key) {
             crate::dialogs::draw(&p, d, &view.dialog_fields);
+            if let Some((_, b, opts, cur)) = &view.select_open {
+                crate::dialogs::draw_list(&p, *b, opts, *cur, h);
+            }
         }
     }
     if let Some(c) = &view.context {

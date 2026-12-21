@@ -730,3 +730,39 @@ fn dialog_check_boxes_and_ranges_change_when_pressed() {
     v.choose("Effects > Amplitude > Normalize...", w, h);
     assert!(v.dialog_fields.is_empty());
 }
+
+#[test]
+fn dialog_drop_downs_open_a_list_and_keep_the_pick() {
+    use aae_native_ui::dialogs::{dialog_for, Op};
+    use aae_native_ui::shell::View;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    v.dialog = Some("File > Convert Sample Type...".into());
+    let d = dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
+    let (i, at, count) = d
+        .ops
+        .iter()
+        .enumerate()
+        .find_map(|(i, o)| match o {
+            Op::Arrow {
+                x,
+                y,
+                w,
+                h,
+                options,
+                ..
+            } if options.len() > 1 => {
+                Some((i, egui::pos2(x + w / 2.0, y + h / 2.0), options.len()))
+            }
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, at);
+    let (_, b, _, _) = v.select_open.clone().expect("the list opens");
+    let l = aae_native_ui::dialogs::list_rect(b, count, h);
+    // Pick the second option.
+    v.click(w, h, egui::pos2(l.min.x + 20.0, l.min.y + 2.0 + 22.0 * 1.5));
+    assert!(v.select_open.is_none());
+    assert_eq!(v.dialog_fields.get(&i), Some(&1.0));
+    assert!(v.dialog.is_some(), "the dialog stays open");
+}

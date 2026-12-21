@@ -3948,3 +3948,7 @@ Drop an audio file on the native window and it joins the Files list and opens in
 ### 2026-12-21: native window, dialog fields
 
 Check boxes, radio buttons and ranges in the native dialogs now change when pressed (a range also follows a drag). A radio group is the run of radios in one column within 40 px of each other, which is a guess from the web pictures. Values reset when another dialog opens and are not saved or applied. Not matched 1:1 yet: drop-down lists and text boxes.
+
+### 2026-12-21: native window, dialog drop-down lists
+
+Selects in the native dialogs open a list of their real options (taken from the web dialogs by `dialog-dump.cjs`) and keep the pick. Not 1:1: the web page shows the browser's own list, which the dump cannot capture, so the native list is drawn in the app's dark colours. Picks are not applied or saved. Text boxes still cannot be typed in.

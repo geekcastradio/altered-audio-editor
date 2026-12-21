@@ -80,6 +80,10 @@ pub enum Op {
         y: f32,
         w: f32,
         h: f32,
+        #[serde(default)]
+        options: Vec<String>,
+        #[serde(default)]
+        sel: usize,
     },
     Button {
         x: f32,
@@ -269,6 +273,86 @@ pub fn pressed(d: &Snapshot, at: Pos2) -> Outcome {
     }
 }
 
+/// The option a select shows once the user picked one: the text drawn just before its arrow.
+fn chosen_text(d: &Snapshot, fields: &Fields, i: usize) -> Option<String> {
+    match d.ops.get(i + 1) {
+        Some(Op::Arrow { options, .. }) => {
+            let v = *fields.get(&(i + 1))? as usize;
+            options.get(v).cloned()
+        }
+        _ => None,
+    }
+}
+
+/// The select whose arrow or text box holds `at`: (op index, its box, its options, the shown one).
+pub fn select_at(
+    d: &Snapshot,
+    fields: &Fields,
+    at: Pos2,
+) -> Option<(usize, Rect, Vec<String>, usize)> {
+    d.ops.iter().enumerate().find_map(|(i, o)| match o {
+        Op::Arrow {
+            x,
+            y,
+            w,
+            h,
+            options,
+            sel,
+        } if !options.is_empty() && rect_of(*x, *y, *w, *h).contains(at) => {
+            let cur = fields.get(&i).map_or(*sel, |v| *v as usize);
+            Some((i, rect_of(*x, *y, *w, *h), options.clone(), cur))
+        }
+        _ => None,
+    })
+}
+
+/// Row height of an open select list.
+pub const OPTION_H: f32 = 22.0;
+
+/// The list of an open select drawn below its box (or above when there is no room below).
+pub fn list_rect(boxr: Rect, count: usize, window_h: f32) -> Rect {
+    let h = (count as f32 * OPTION_H + 4.0).min(window_h - 8.0);
+    if boxr.max.y + h <= window_h {
+        r(boxr.min.x, boxr.max.y, boxr.max.x, boxr.max.y + h)
+    } else {
+        r(boxr.min.x, boxr.min.y - h, boxr.max.x, boxr.min.y)
+    }
+}
+
+/// Draws an open select's list.
+pub(crate) fn draw_list(p: &P, boxr: Rect, options: &[String], cur: usize, window_h: f32) {
+    let l = list_rect(boxr, options.len(), window_h);
+    p.p.rect_filled(l, 3.0, SURFACE_0);
+    p.p.rect_stroke(
+        l,
+        3.0,
+        Stroke::new(1.0, BORDER_STRONG),
+        egui::StrokeKind::Inside,
+    );
+    for (n, o) in options.iter().enumerate() {
+        let row = r(
+            l.min.x + 2.0,
+            l.min.y + 2.0 + n as f32 * OPTION_H,
+            l.max.x - 2.0,
+            l.min.y + 2.0 + (n + 1) as f32 * OPTION_H,
+        );
+        if n == cur {
+            p.p.rect_filled(row, 2.0, Color32::from_rgb(0x2a, 0x3a, 0x50));
+        }
+        p.text_family(row.min.x + 6.0, row.center().y - 0.5, o, 12.0, TEXT, false);
+    }
+}
+
+/// The option row under `at` in an open select's list.
+pub fn list_pick(boxr: Rect, count: usize, window_h: f32, at: Pos2) -> Option<usize> {
+    let l = list_rect(boxr, count, window_h);
+    if !l.contains(at) {
+        return None;
+    }
+    let n = ((at.y - l.min.y - 2.0) / OPTION_H).floor();
+    (n >= 0.0 && (n as usize) < count).then_some(n as usize)
+}
+
 /// Draws the dialog over the window.
 pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields) {
     for (i, op) in d.ops.iter().enumerate() {
@@ -310,6 +394,7 @@ pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields) {
                 c,
                 ..
             } => {
+                let text = &chosen_text(d, fields, i).unwrap_or_else(|| text.clone());
                 let cy = y + h / 2.0;
                 if *mono {
                     p.p.text(
@@ -389,7 +474,7 @@ pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields) {
                     Color32::from_rgb(0xb4, 0xb4, 0xbc),
                 );
             }
-            Op::Arrow { x, y, w, h } => {
+            Op::Arrow { x, y, w, h, .. } => {
                 p.chevron(x + w - 11.0, y + h / 2.0, TEXT);
             }
             Op::Placeholder { x, y, w, h } => {
