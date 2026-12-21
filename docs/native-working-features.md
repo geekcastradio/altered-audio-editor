@@ -45,3 +45,5 @@ Update 2026-12-21: Clip Effects tab built (per-clip chain and levels, live, save
 Update 2026-12-21: typing level values built (Input and Output boxes). Estimate about 56%.
 
 Update 2026-12-21: master chain built (pick in Mixer, live, saved, undo). Bus chains still open (no bus tracks in the native model). Estimate about 58%.
+
+Update 2026-12-21: markers built (add, delete, ruler and lane drawing, Markers tab, saved and reopened). Chapter export dialog, Range, rename and type change still open. Estimate about 60%.

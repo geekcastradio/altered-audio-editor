@@ -156,6 +156,11 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
         },
     );
 
+    // Markers: one at the playhead and a chapter, kept in the file.
+    v.playhead = 12.5;
+    v.choose("Edit > Markers > Add Cue Marker", 1600.0, 900.0);
+    v.choose("Edit > Markers > Add Chapter Marker", 1600.0, 900.0);
+
     // Save, then read it back with the app's own loader and checks.
     v.save_session();
     let req = v.session_save.take().expect("a save request");
@@ -181,7 +186,16 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
     let s2 = back.session;
     assert_eq!(s2.master.effects.slots.len(), preset.slots.len());
     assert!((s2.master.effects.output_gain_db + 2.0).abs() < 1e-6);
+    assert_eq!(s2.markers.len(), 2);
+    assert_eq!(s2.markers[0].name, "Marker 1");
+    assert_eq!(s2.markers[0].position, 12 * 48_000 + 24_000);
+    assert_eq!(
+        s2.markers[1].kind,
+        aae_native_ui::session::model::MarkerKind::Chapter
+    );
     let reread = aae_native_ui::model::load(&req.target).unwrap();
+    assert_eq!(reread.master.markers.len(), 2);
+    assert_eq!(reread.master.markers[1].name, "Chapter 2");
     assert_eq!(reread.master.chain.len(), preset.slots.len());
     assert!((reread.master.levels.mix - 0.9).abs() < 1e-6);
     assert_eq!(s2.tracks.len(), 2, "the new track is there");

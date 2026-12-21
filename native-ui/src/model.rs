@@ -25,6 +25,24 @@ struct FileSession {
     view: FileView,
     #[serde(default)]
     master: Option<FileMaster>,
+    #[serde(default)]
+    markers: Vec<FileMarker>,
+}
+
+#[derive(Deserialize, Default)]
+struct FileMarker {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    position: f64,
+    #[serde(default)]
+    duration: f64,
+    #[serde(default)]
+    color: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -301,6 +319,18 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         },
         tracks,
         master: crate::multitrack::Master {
+            markers: f
+                .markers
+                .iter()
+                .map(|k| crate::multitrack::DemoMarker {
+                    id: k.id.clone(),
+                    name: k.name.clone(),
+                    kind: crate::multitrack::MarkKind::from_file(&k.kind),
+                    position: secs(k.position),
+                    duration: secs(k.duration),
+                    colour: k.color.as_deref().and_then(parse_hex),
+                })
+                .collect(),
             chain: master_effects
                 .map(|e| {
                     e.slots

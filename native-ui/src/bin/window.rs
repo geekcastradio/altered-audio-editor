@@ -220,6 +220,7 @@ impl App {
                         view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
                         view.tracks = s.tracks;
                         view.master = s.master;
+                        view.picked_markers.clear();
                         view.playhead = s.playhead;
                         view.end = s.end;
                         view.history.clear(Some("Open"));

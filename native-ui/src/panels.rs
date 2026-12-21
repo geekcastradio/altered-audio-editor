@@ -776,3 +776,126 @@ pub(crate) fn slot_label(effect: &str) -> String {
     }
     effect.trim_start_matches("altaudio.").replace('_', " ")
 }
+
+/// The Markers tab: a toolbar and a list of the markers with their start and type.
+pub(crate) fn markers(
+    p: &P,
+    rect: Rect,
+    list: &[crate::multitrack::DemoMarker],
+    picked: &[String],
+) {
+    let (x0, x1) = (rect.min.x, rect.max.x);
+    let ty = rect.min.y + 24.0 + 4.0;
+    let mut x = x0 + 6.0;
+    for (label, w, on) in [
+        ("+ Cue", 46.0, true),
+        ("+ Range", 58.0, false),
+        ("Delete", 52.0, !picked.is_empty()),
+        ("Delete All", 70.0, !list.is_empty()),
+    ] {
+        let b = r(x, ty, x + w, ty + 20.0);
+        p.rect(b, SURFACE_3);
+        p.outline(b, BORDER_STRONG);
+        p.text_center(
+            b.center().x,
+            b.center().y,
+            label,
+            FONT_SIZE_SMALL,
+            if on { TEXT } else { TEXT_FAINT },
+        );
+        x += w + 4.0;
+    }
+    p.hline(ty + 28.0, x0, x1, BORDER);
+    if list.is_empty() {
+        p.text_center(
+            (x0 + x1) / 2.0,
+            ty + 52.0,
+            "No markers yet. Add one at the playhead with Edit > Markers.",
+            FONT_SIZE_SMALL,
+            TEXT_FAINT,
+        );
+        return;
+    }
+    let head = r(x0, ty + 29.0, x1, ty + 51.0);
+    p.rect(head, SURFACE_2);
+    for (label, dx) in [("Name", 26.0), ("Start", 130.0), ("Type", 184.0)] {
+        p.text(x0 + dx, head.center().y, label, FONT_SIZE_SMALL, TEXT_DIM);
+    }
+    let mut sorted: Vec<&crate::multitrack::DemoMarker> = list.iter().collect();
+    sorted.sort_by(|a, b| a.position.total_cmp(&b.position));
+    for (i, m) in sorted.iter().enumerate() {
+        let y = head.max.y + i as f32 * 22.0;
+        if y + 22.0 > rect.max.y {
+            break;
+        }
+        let row = r(x0, y, x1, y + 22.0);
+        if picked.contains(&m.id) {
+            p.rect(row, ACCENT_DIM);
+        }
+        p.rect(r(x0 + 6.0, y + 5.0, x0 + 20.0, y + 17.0), m.shown_colour());
+        p.text(x0 + 26.0, y + 11.0, &m.name, FONT_SIZE_SMALL, TEXT);
+        p.text(
+            x0 + 130.0,
+            y + 11.0,
+            &crate::shell::clock(m.position),
+            FONT_SIZE_SMALL,
+            TEXT_DIM,
+        );
+        p.text(
+            x0 + 184.0,
+            y + 11.0,
+            m.kind.label(),
+            FONT_SIZE_SMALL,
+            TEXT_DIM,
+        );
+        p.text_center(x1 - 12.0, y + 11.0, "×", FONT_SIZE, TEXT_DIM);
+    }
+}
+
+/// What a press on the Markers tab landed on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MarkersHit {
+    AddCue,
+    Delete,
+    DeleteAll,
+    /// A row's id: pick it.
+    Row(String),
+    /// A row's × button.
+    Remove(String),
+}
+
+/// Where a press at `at` in the Markers tab `rect` landed (the list is shown in time order).
+pub fn markers_hit(
+    rect: Rect,
+    list: &[crate::multitrack::DemoMarker],
+    at: Pos2,
+) -> Option<MarkersHit> {
+    let ty = rect.min.y + 24.0 + 4.0;
+    if (ty..ty + 20.0).contains(&at.y) {
+        let mut x = rect.min.x + 6.0;
+        for (w, hit) in [
+            (46.0, Some(MarkersHit::AddCue)),
+            (58.0, None),
+            (52.0, Some(MarkersHit::Delete)),
+            (70.0, Some(MarkersHit::DeleteAll)),
+        ] {
+            if (x..x + w).contains(&at.x) {
+                return hit;
+            }
+            x += w + 4.0;
+        }
+        return None;
+    }
+    let first = ty + 29.0 + 22.0;
+    if at.y < first || at.x < rect.min.x || at.x >= rect.max.x {
+        return None;
+    }
+    let mut sorted: Vec<&crate::multitrack::DemoMarker> = list.iter().collect();
+    sorted.sort_by(|a, b| a.position.total_cmp(&b.position));
+    let m = sorted.get(((at.y - first) / 22.0).floor() as usize)?;
+    if at.x >= rect.max.x - 24.0 {
+        Some(MarkersHit::Remove(m.id.clone()))
+    } else {
+        Some(MarkersHit::Row(m.id.clone()))
+    }
+}

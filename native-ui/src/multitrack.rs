@@ -30,11 +30,103 @@ pub struct DemoClip {
     pub levels: Levels,
 }
 
-/// The master's Voice Chain: runs on the whole mix, after every track.
+/// What a session holds besides its tracks: the master's Voice Chain (it runs on the whole mix,
+/// after every track) and the markers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Master {
     pub chain: Vec<Slot>,
     pub levels: Levels,
+    pub markers: Vec<DemoMarker>,
+}
+
+/// What a marker marks. The names and colours are the app's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MarkKind {
+    #[default]
+    Cue,
+    Subclip,
+    Chapter,
+    AdSlot,
+    SocialClip,
+    CdTrack,
+    CartTimer,
+}
+
+impl MarkKind {
+    pub const ALL: [MarkKind; 7] = [
+        MarkKind::Cue,
+        MarkKind::Subclip,
+        MarkKind::Chapter,
+        MarkKind::AdSlot,
+        MarkKind::SocialClip,
+        MarkKind::CdTrack,
+        MarkKind::CartTimer,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MarkKind::Cue => "Cue",
+            MarkKind::Subclip => "Subclip",
+            MarkKind::Chapter => "Chapter",
+            MarkKind::AdSlot => "Ad Slot",
+            MarkKind::SocialClip => "Social Clip",
+            MarkKind::CdTrack => "CD Track",
+            MarkKind::CartTimer => "Cart Timer",
+        }
+    }
+
+    /// The name the session file gives the kind.
+    pub fn file_name(self) -> &'static str {
+        match self {
+            MarkKind::Cue => "cue",
+            MarkKind::Subclip => "subclip",
+            MarkKind::Chapter => "chapter",
+            MarkKind::AdSlot => "ad_slot",
+            MarkKind::SocialClip => "social_clip",
+            MarkKind::CdTrack => "cd_track",
+            MarkKind::CartTimer => "cart_timer",
+        }
+    }
+
+    pub fn from_file(s: &str) -> MarkKind {
+        MarkKind::ALL
+            .into_iter()
+            .find(|k| k.file_name() == s)
+            .unwrap_or_default()
+    }
+
+    /// The colour of the kind (the page's `--clip-N` tokens).
+    pub fn colour(self) -> Color32 {
+        match self {
+            MarkKind::Cue => c(0xb8, 0xa2, 0x3f),
+            MarkKind::Subclip => c(0x3d, 0x8f, 0x6a),
+            MarkKind::Chapter => c(0x8a, 0x5b, 0xb8),
+            MarkKind::AdSlot => c(0xb8, 0x69, 0x3f),
+            MarkKind::SocialClip => c(0xb8, 0x4f, 0x6e),
+            MarkKind::CdTrack => c(0x3f, 0x73, 0xb8),
+            MarkKind::CartTimer => c(0x3f, 0xa3, 0xb8),
+        }
+    }
+}
+
+/// A marker on the session timeline. Times are in seconds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DemoMarker {
+    /// The id the session file gives it (a new marker has one of its own until it is saved).
+    pub id: String,
+    pub name: String,
+    pub kind: MarkKind,
+    pub position: f32,
+    /// 0 for a point marker.
+    pub duration: f32,
+    /// Its own colour, when it has one.
+    pub colour: Option<Color32>,
+}
+
+impl DemoMarker {
+    pub fn shown_colour(&self) -> Color32 {
+        self.colour.unwrap_or_else(|| self.kind.colour())
+    }
 }
 
 /// Stands for the master where a track number is expected (a Voice Chain target).
@@ -404,6 +496,7 @@ pub(crate) fn tracks(
     playhead_seconds: f32,
     selected_track: Option<usize>,
     selected_clip: Option<(usize, usize)>,
+    markers: &[DemoMarker],
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
     let top = rect.min.y + 96.0;
@@ -448,6 +541,54 @@ pub(crate) fn tracks(
         FontId::proportional(FONT_SIZE),
         TEXT_FAINT,
     );
+    // Marker lines over the lanes (dashed, a little faded), and their flags on the ruler.
+    for k in markers {
+        let mx = (lane_x + k.position * PX_PER_SECOND).round();
+        if mx >= lane_x && mx <= x1 {
+            let colour = k.shown_colour().gamma_multiply(0.6);
+            let mut y = top;
+            while y < bottom {
+                p.vline(mx + 0.5, y, (y + 3.0).min(bottom), colour);
+                y += 6.0;
+            }
+        }
+    }
+    let ruler = r(lane_x, top - 22.0, x1 + 14.0, top);
+    for k in markers {
+        let mx = (lane_x + k.position * PX_PER_SECOND).round();
+        let colour = k.shown_colour();
+        if k.duration > 0.0 {
+            let ex = lane_x + (k.position + k.duration) * PX_PER_SECOND;
+            let (a, b) = (mx.max(ruler.min.x), ex.min(ruler.max.x));
+            if b > a {
+                p.rect(
+                    r(a, ruler.min.y, b, ruler.min.y + 6.0),
+                    colour.gamma_multiply(0.35),
+                );
+            }
+        }
+        if mx < ruler.min.x - 60.0 || mx > ruler.max.x + 6.0 {
+            continue;
+        }
+        let top_y = ruler.min.y;
+        p.p.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(mx, top_y),
+                pos2(mx + 6.0, top_y),
+                pos2(mx + 6.0, top_y + 6.0),
+                pos2(mx, top_y + 10.0),
+            ],
+            colour,
+            Stroke::NONE,
+        ));
+        p.rect(r(mx, top_y, mx + 1.0, ruler.max.y), colour);
+        let tw = p.width(&k.name, FONT_SIZE_SMALL);
+        p.rect(
+            r(mx + 7.0, top_y, mx + 7.0 + tw + 4.0, top_y + 12.0),
+            SURFACE_2,
+        );
+        p.text(mx + 9.0, top_y + 6.0, &k.name, FONT_SIZE_SMALL, TEXT);
+    }
     // The playhead over the lanes.
     let px = lane_x + playhead_seconds * PX_PER_SECOND;
     if px < x1 {

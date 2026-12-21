@@ -178,6 +178,54 @@ pub fn save(
     };
     let session_rate = f64::from(base.sample_rate);
     write_chain(&mut s.master.effects, &master.chain, master.levels)?;
+    // Markers: one that was in the file keeps everything the window does not show; a new one is
+    // made with the app's own type.
+    let session_rate_f = f64::from(base.sample_rate);
+    let mut markers = Vec::new();
+    for k in &master.markers {
+        let kind = match k.kind {
+            crate::multitrack::MarkKind::Cue => crate::session::model::MarkerKind::Cue,
+            crate::multitrack::MarkKind::Subclip => crate::session::model::MarkerKind::Subclip,
+            crate::multitrack::MarkKind::Chapter => crate::session::model::MarkerKind::Chapter,
+            crate::multitrack::MarkKind::AdSlot => crate::session::model::MarkerKind::AdSlot,
+            crate::multitrack::MarkKind::SocialClip => {
+                crate::session::model::MarkerKind::SocialClip
+            }
+            crate::multitrack::MarkKind::CdTrack => crate::session::model::MarkerKind::CdTrack,
+            crate::multitrack::MarkKind::CartTimer => crate::session::model::MarkerKind::CartTimer,
+        };
+        let samples = |v: f32| (f64::from(v) * session_rate_f).round().max(0.0) as u64;
+        let mut m = base
+            .markers
+            .iter()
+            .find(|o| o.id.to_string() == k.id)
+            .cloned()
+            .unwrap_or_else(|| crate::session::model::Marker {
+                id: crate::session::model::new_id(),
+                name: String::new(),
+                kind,
+                position: 0,
+                duration: 0,
+                description: String::new(),
+                chapter: None,
+                contracted_duration: None,
+                color: None,
+                clip_id: None,
+            });
+        m.name = k.name.clone();
+        m.kind = kind;
+        // A position the window did not move stays exactly as the file had it (seconds as f32
+        // cannot hold every sample of a long session).
+        let same = |v: u64, shown: f32| (v as f64 / session_rate_f) as f32 == shown;
+        if !same(m.position, k.position) {
+            m.position = samples(k.position);
+        }
+        if !same(m.duration, k.duration) {
+            m.duration = samples(k.duration);
+        }
+        markers.push(m);
+    }
+    s.markers = markers;
     let mut out_tracks: Vec<Track> = Vec::new();
     for shown in tracks {
         let mut t = match shown.origin.and_then(|i| base.tracks.get(i)) {

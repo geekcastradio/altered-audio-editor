@@ -52,6 +52,12 @@ pub enum Edit {
         levels_before: crate::multitrack::Levels,
         levels_after: crate::multitrack::Levels,
     },
+    /// The markers changed: the whole list before and after.
+    Markers {
+        before: Vec<crate::multitrack::DemoMarker>,
+        after: Vec<crate::multitrack::DemoMarker>,
+        label: &'static str,
+    },
     /// A track added at a place in the list.
     AddTrack { index: usize, track: DemoTrack },
     /// A track taken out of the list (with its clips).
@@ -89,6 +95,7 @@ impl Edit {
             Edit::MoveClip { .. } => "Move Clip",
             Edit::AddClip { .. } => "Add Clip",
             Edit::Chain { .. } => "Voice Chain",
+            Edit::Markers { label, .. } => label,
             Edit::AddTrack { .. } => "Add Track",
             Edit::DeleteTrack { .. } => "Delete Track",
             Edit::SwapClip { label, .. } => label,
@@ -184,6 +191,7 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
                 }
             }
         }
+        Edit::Markers { after, .. } => master.markers = after.clone(),
         Edit::AddTrack { index, track } => {
             tracks.insert((*index).min(tracks.len()), track.clone());
         }
@@ -272,6 +280,7 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Maste
                 }
             }
         }
+        Edit::Markers { before, .. } => master.markers = before.clone(),
         Edit::AddTrack { index, .. } => {
             if *index < tracks.len() {
                 tracks.remove(*index);

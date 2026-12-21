@@ -345,6 +345,11 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// The Markers tab is shown next to Voice Chain.
+    pub markers_panel: bool,
+    /// The markers picked in the Markers tab (their ids).
+    pub picked_markers: Vec<String>,
+    marker_serial: usize,
     /// The slot picked in the Voice Chain panel (for Delete), and the chain slot whose settings
     /// dialog is open: its track, its place (None for a new one) and the effect.
     pub chain_slot: Option<usize>,
@@ -449,6 +454,9 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            markers_panel: false,
+            picked_markers: Vec::new(),
+            marker_serial: 0,
             chain_slot: None,
             preset_of: Default::default(),
             slot_drag: None,
@@ -953,6 +961,93 @@ impl View {
                 None => f(&mut t.levels),
             }
         }
+    }
+
+    /// The tab number of the Markers tab (it comes after History when that is shown).
+    fn markers_tab(&self) -> usize {
+        3 + usize::from(self.history_panel)
+    }
+
+    fn change_markers(&mut self, label: &'static str, after: Vec<crate::multitrack::DemoMarker>) {
+        let before = self.master.markers.clone();
+        if before == after {
+            return;
+        }
+        self.edit(crate::edits::Edit::Markers {
+            before,
+            after,
+            label,
+        });
+    }
+
+    /// Adds a marker at the playhead, named as the app names them ("Marker 3"), as one undo step.
+    pub fn add_marker(
+        &mut self,
+        kind: crate::multitrack::MarkKind,
+        base: &str,
+        label: &'static str,
+    ) {
+        let list = &self.master.markers;
+        let name = if kind == crate::multitrack::MarkKind::CdTrack {
+            format!(
+                "Track {}",
+                list.iter()
+                    .filter(|m| m.kind == crate::multitrack::MarkKind::CdTrack)
+                    .count()
+                    + 1
+            )
+        } else {
+            let mut n = list.len() + 1;
+            loop {
+                let name = format!("{base} {n}");
+                if !list.iter().any(|m| m.name == name) {
+                    break name;
+                }
+                n += 1;
+            }
+        };
+        self.marker_serial += 1;
+        let marker = crate::multitrack::DemoMarker {
+            id: format!("new-{}", self.marker_serial),
+            name,
+            kind,
+            position: self.playhead,
+            duration: 0.0,
+            colour: None,
+        };
+        self.picked_markers = vec![marker.id.clone()];
+        let mut after = self.master.markers.clone();
+        after.push(marker);
+        self.change_markers(label, after);
+    }
+
+    /// Takes the picked markers out (one undo step).
+    pub fn delete_picked_markers(&mut self) {
+        let picked = std::mem::take(&mut self.picked_markers);
+        let after: Vec<_> = self
+            .master
+            .markers
+            .iter()
+            .filter(|m| !picked.contains(&m.id))
+            .cloned()
+            .collect();
+        let n = self.master.markers.len() - after.len();
+        if n > 0 {
+            self.change_markers(
+                if n == 1 {
+                    "Delete Marker"
+                } else {
+                    "Delete Markers"
+                },
+                after,
+            );
+        }
+    }
+
+    /// Takes every marker out (one undo step).
+    pub fn delete_all_markers(&mut self) {
+        self.picked_markers.clear();
+        self.change_markers("Delete All Markers", Vec::new());
     }
 
     /// The track (or the master) the Voice Chain panel is working on.
@@ -2377,6 +2472,62 @@ impl View {
                 self.history_panel = !self.history_panel;
                 self.voice_tab = if self.history_panel { 3 } else { 0 };
             }
+            p if p.starts_with("Edit > Markers > ") && self.scene != Scene::Multitrack => {}
+            "Window > Markers" => {
+                self.markers_panel = !self.markers_panel;
+                self.voice_tab = if self.markers_panel {
+                    self.markers_tab()
+                } else {
+                    0
+                };
+            }
+            "Edit > Markers > Add Cue Marker" => {
+                self.add_marker(crate::multitrack::MarkKind::Cue, "Marker", "Add Marker");
+            }
+            "Edit > Markers > Add Retake Marker" => {
+                self.add_marker(
+                    crate::multitrack::MarkKind::Cue,
+                    "Retake",
+                    "Add Retake Marker",
+                );
+            }
+            "Edit > Markers > Add Cut This Marker" => {
+                self.add_marker(
+                    crate::multitrack::MarkKind::Cue,
+                    "Cut this",
+                    "Add Cut this Marker",
+                );
+            }
+            "Edit > Markers > Add Great Bit Marker" => {
+                self.add_marker(
+                    crate::multitrack::MarkKind::Cue,
+                    "Great bit",
+                    "Add Great bit Marker",
+                );
+            }
+            "Edit > Markers > Add CD Track Marker" => {
+                self.add_marker(
+                    crate::multitrack::MarkKind::CdTrack,
+                    "",
+                    "Add CD Track Marker",
+                );
+            }
+            "Edit > Markers > Add Cart Timer Marker" => {
+                self.add_marker(
+                    crate::multitrack::MarkKind::CartTimer,
+                    "Cart",
+                    "Add Cart Timer Marker",
+                );
+            }
+            "Edit > Markers > Add Chapter Marker" => {
+                self.add_marker(
+                    crate::multitrack::MarkKind::Chapter,
+                    "Chapter",
+                    "Add Chapter Marker",
+                );
+            }
+            "Edit > Markers > Delete Selected Markers" => self.delete_picked_markers(),
+            "Edit > Markers > Delete All Markers" => self.delete_all_markers(),
             "Window > Batch Convert" => self.voice_tab = 1,
             "Window > QuickPass" => self.voice_tab = 2,
             "Window > Voice Chain" => self.voice_tab = 0,
@@ -2499,11 +2650,31 @@ impl View {
         let pasteable =
             self.scene == Scene::Waveform && self.wave_doc.is_some() && self.clipboard.is_some();
         let track_chosen = self.scene == Scene::Multitrack && self.selected_track.is_some();
-        if !snap.can_undo && !snap.can_redo && !selected && !pasteable && !track_chosen {
+        let any_markers = self.scene == Scene::Multitrack && !self.master.markers.is_empty();
+        let picked_markers = self.scene == Scene::Multitrack && !self.picked_markers.is_empty();
+        if !snap.can_undo
+            && !snap.can_redo
+            && !selected
+            && !pasteable
+            && !track_chosen
+            && !any_markers
+        {
             return std::borrow::Cow::Borrowed(base);
         }
         let mut menus = base.to_vec();
         for menu in &mut menus {
+            if menu.label == "Edit" {
+                for sub in menu.subs.values_mut() {
+                    for row in &mut sub.rows {
+                        if row.label == "Delete All Markers" && any_markers {
+                            row.disabled = false;
+                        }
+                        if row.label == "Delete Selected Markers" && picked_markers {
+                            row.disabled = false;
+                        }
+                    }
+                }
+            }
             if track_chosen && menu.label == "Multitrack" {
                 for sub in menu.subs.values_mut() {
                     for row in &mut sub.rows {
@@ -3151,6 +3322,25 @@ impl View {
                 self.chain_slot = None;
             }
         }
+        if self.markers_panel && self.voice_tab == self.markers_tab() {
+            let l = layout(w, h);
+            if l.voice.contains(at) {
+                match crate::panels::markers_hit(l.voice, &self.master.markers, at) {
+                    Some(crate::panels::MarkersHit::AddCue) => {
+                        self.choose("Edit > Markers > Add Cue Marker", w, h);
+                    }
+                    Some(crate::panels::MarkersHit::Delete) => self.delete_picked_markers(),
+                    Some(crate::panels::MarkersHit::DeleteAll) => self.delete_all_markers(),
+                    Some(crate::panels::MarkersHit::Row(id)) => self.picked_markers = vec![id],
+                    Some(crate::panels::MarkersHit::Remove(id)) => {
+                        self.picked_markers = vec![id];
+                        self.delete_picked_markers();
+                    }
+                    None => {}
+                }
+                return;
+            }
+        }
         if self.history_panel && self.voice_tab == 3 {
             let l = layout(w, h);
             if l.voice.contains(at) {
@@ -3359,6 +3549,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         view.selected_track
             .is_some_and(|t| view.chain_of(t).is_some()),
         view.level_edit.as_ref().map(|e| (e.0, e.1.as_str())),
+        view.markers_panel.then_some((
+            view.master.markers.as_slice(),
+            view.picked_markers.as_slice(),
+        )),
     );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -3374,6 +3568,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 view.playhead,
                 view.selected_track,
                 view.selected_clip,
+                &view.master.markers,
             );
         }
         Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view()),
@@ -3676,18 +3871,28 @@ fn voice_panel(
     clip_scope: bool,
     clip_picked: bool,
     typing: Option<(bool, &str)>,
+    markers: Option<(&[crate::multitrack::DemoMarker], &[String])>,
 ) {
     p.rect(rect, SURFACE_1);
     let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
     if history.is_some() {
         names.push("History");
     }
+    if markers.is_some() {
+        names.push("Markers");
+    }
     let tab = tab.min(names.len() - 1);
     let (_, boxes) = tab_strip_rects(p, rect, &names, tab, false);
     *tabs_out.borrow_mut() = boxes;
-    if tab == 3 {
+    if names[tab] == "History" {
         if let Some(snap) = history {
             crate::panels::history(p, rect, &snap);
+        }
+        return;
+    }
+    if names[tab] == "Markers" {
+        if let Some((list, picked)) = markers {
+            crate::panels::markers(p, rect, list, picked);
         }
         return;
     }
