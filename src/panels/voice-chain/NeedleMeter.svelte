@@ -40,13 +40,22 @@
     let last = performance.now();
     let frame = 0;
     let busy = false;
+    // When the reading has not moved for a second and the needle has settled, the core is asked only
+    // four times a second and the needle is left alone, so a quiet window costs almost nothing.
+    let stableSince = performance.now();
+    let lastAsk = 0;
     const step = (now: number) => {
       if (!alive) return;
-      if (!busy) {
+      const idle = now - stableSince > 1000 && Math.abs(reading - shown) < 0.005;
+      if (!busy && (!idle || now - lastAsk > 250)) {
         busy = true;
+        lastAsk = now;
         effectMeter(id)
           .then((m) => {
-            if (m) reading = mode === "gr" ? -m[0] : m[1] + 18;
+            if (!m) return;
+            const v = mode === "gr" ? -m[0] : m[1] + 18;
+            if (Math.abs(v - reading) > 0.01) stableSince = performance.now();
+            reading = v;
           })
           .catch(() => {})
           .finally(() => (busy = false));
@@ -54,7 +63,7 @@
       // About 300 ms to settle, like a needle with some weight.
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      shown += (reading - shown) * (1 - Math.exp(-dt / 0.12));
+      if (!idle) shown += (reading - shown) * (1 - Math.exp(-dt / 0.12));
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
