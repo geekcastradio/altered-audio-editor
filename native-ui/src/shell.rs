@@ -276,6 +276,8 @@ fn tool_strip(p: &P, l: &Layout, w: f32) {
     p.rect(mt, SURFACE_3);
     p.outline(wf, BORDER_STRONG);
     p.outline(mt, ACCENT);
+    crate::icons::draw(p, "tool0", wf.min.x + 18.0, wf.center().y, 16.0, TEXT_DIM);
+    crate::icons::draw(p, "tool1", mt.min.x + 17.0, mt.center().y, 16.0, TEXT);
     p.text_center(
         wf.center().x + 8.0,
         wf.center().y,
@@ -298,12 +300,28 @@ fn tool_strip(p: &P, l: &Layout, w: f32) {
     .enumerate()
     {
         let b = r(*x, 27.0, *x + 28.0, 51.0);
-        if i == 2 {
+        let on = i == 2;
+        if on {
             p.rect(b, SURFACE_3);
             p.outline(b, ACCENT);
         } else {
             p.outline(b, SURFACE_1);
         }
+        let colour = if on {
+            ACCENT
+        } else if i < 6 {
+            TEXT_DIM
+        } else {
+            TEXT_FAINT
+        };
+        crate::icons::draw(
+            p,
+            &format!("tool{}", i + 2),
+            b.center().x,
+            b.center().y,
+            16.0,
+            colour,
+        );
     }
     // The theme switch at the right end: three boxes, the last one chosen.
     for (i, x) in [w - 95.0, w - 66.0, w - 36.0].iter().enumerate() {
@@ -314,6 +332,14 @@ fn tool_strip(p: &P, l: &Layout, w: f32) {
         } else {
             p.outline(b, SURFACE_1);
         }
+        crate::icons::draw(
+            p,
+            &format!("tool{}", i + 12),
+            b.center().x,
+            b.center().y,
+            16.0,
+            if i == 2 { ACCENT } else { TEXT_DIM },
+        );
     }
 }
 
@@ -492,6 +518,20 @@ pub(crate) fn editor_frame(p: &P, rect: Rect) {
     p.hline(lb, x0, x1, BORDER);
     // The transport bar with the time readout.
     p.rect(r(x0, lb + 1.0, x1, rect.max.y), SURFACE_1);
+    let ty = (lb + 1.0 + rect.max.y) / 2.0 + 0.5;
+    for (name, dx, col) in [
+        ("tp0", 347.0, TEXT_DIM),
+        ("tp2", 375.0, TEXT_DIM),
+        ("tp3", 414.0, TEXT_DIM),
+        ("tp4", 442.0, TEXT_DIM),
+        ("tp5", 470.0, TEXT_DIM),
+        ("tp6", 498.0, TEXT_DIM),
+        ("tp7", 537.0, DANGER),
+        ("tp8", 565.0, TEXT_DIM),
+        ("tp9", 593.0, TEXT_DIM),
+    ] {
+        crate::icons::draw(p, name, x0 + dx + 1.0, ty - 1.0, 14.0, col);
+    }
     p.p.text(
         pos2(x0 + 12.0, lb + 16.0),
         Align2::LEFT_CENTER,
