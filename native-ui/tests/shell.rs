@@ -1565,3 +1565,25 @@ fn an_export_never_writes_over_an_existing_file() {
     );
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn deleting_the_whole_file_leaves_a_window_that_still_draws() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    let wave = v.wave.clone();
+    v.open_audio(&wave, Arc::new(vec![0.1; 4000]), 48_000);
+    v.selection = Some((0.0, v.wave.length as f64));
+    assert!(v.delete_range());
+    assert_eq!(v.wave.length, 0);
+    // Drawing, playing, zooming and clicking an empty file must not panic.
+    let _ = aae_native_ui::render_view(1600, 900, 1.6, &v);
+    v.press(aae_native_ui::shell::Transport::Play);
+    v.tick(0.5);
+    v.wheel(w, h, egui::pos2(600.0, 300.0), 40.0);
+    v.click(w, h, egui::pos2(600.0, 300.0));
+    v.undo();
+    assert!(v.wave.length > 0);
+    let _ = aae_native_ui::render_view(1600, 900, 1.6, &v);
+}
