@@ -391,7 +391,7 @@ pub fn wave_data(name: &str, pcm: &[f32], rate: u32, channels: usize) -> WaveDat
     for block in pcm.chunks(b0 * 2) {
         for c in 0..channels {
             let (mut lo, mut hi) = (f32::MAX, f32::MIN);
-            for f in block.chunks_exact(2) {
+            for f in block.as_chunks::<2>().0 {
                 lo = lo.min(f[c]);
                 hi = hi.max(f[c]);
             }

@@ -24,7 +24,7 @@ fn lufs(frames: &[f32], channels: u32, rate: u32) -> Option<f64> {
 pub fn measure(pcm: &[f32], rate: u32) -> ChannelLevels {
     let mut peak = [0f64; 2];
     let mut sum = [0f64; 2];
-    for f in pcm.chunks_exact(2) {
+    for f in pcm.as_chunks::<2>().0 {
         for c in 0..2 {
             let v = f64::from(f[c]);
             peak[c] = peak[c].max(v.abs());
@@ -34,7 +34,7 @@ pub fn measure(pcm: &[f32], rate: u32) -> ChannelLevels {
     let n = (pcm.len() / 2).max(1) as f64;
     let rms = [(sum[0] / n).sqrt(), (sum[1] / n).sqrt()];
     let both_rms = ((sum[0] + sum[1]) / (2.0 * n)).sqrt();
-    let side = |c: usize| -> Vec<f32> { pcm.chunks_exact(2).map(|f| f[c]).collect() };
+    let side = |c: usize| -> Vec<f32> { pcm.as_chunks::<2>().0.iter().map(|f| f[c]).collect() };
     ChannelLevels {
         peak: [db(peak[0]), db(peak[1])],
         rms: [db(rms[0]), db(rms[1])],
