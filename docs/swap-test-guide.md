@@ -170,6 +170,12 @@ or `assistant.read` lines.
 Nothing leaves the computer except what the assistant itself sends to its own service, which is the
 reason the setting is off by default. Turn it off again when you are done.
 
+## Menu delay note
+
+If a menu is slow to open (more than a split second), open Help > Show Log right afterwards. This
+build writes a line such as "The Amplitude menu took 4800 ms to appear." for any menu that took
+more than 150 ms. Send me that line, and say whether it happened on the first hover or every time.
+
 ## 5. After the tests
 
 - Send me, for each test: pass or fail, the build commit from `BUILD.txt`, and any lines from

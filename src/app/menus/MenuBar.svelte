@@ -22,6 +22,7 @@
   import { tick as nextTick } from "svelte";
   import type { ActionRegistry } from "../actions";
   import ContextMenu from "../ContextMenu.svelte";
+  import { recordMenuOpen } from "../perf-log";
   import { isTypingKey, typeahead } from "../typeahead";
   import type { Menu, MenuItem } from "./model";
 
@@ -148,7 +149,14 @@
     return from;
   }
 
+  /** Notes in the log (Help > Show Log) when a menu takes long to show. */
+  function timeMenu(name: string) {
+    const t0 = performance.now();
+    requestAnimationFrame(() => requestAnimationFrame(() => recordMenuOpen(name, performance.now() - t0)));
+  }
+
   function open(i: number, focusFirst = false) {
+    timeMenu(menus[i]?.label ?? "");
     menuQuery = "";
     resultActive = -1;
     openMenu = i;
@@ -358,6 +366,7 @@
         else {
           active = index;
           if (it.kind === "submenu") {
+            if (openSub !== index) timeMenu(it.label);
             openSub = index;
             subActive = -1;
           } else openSub = null;

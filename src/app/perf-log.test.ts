@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { perfEvents, perfLines, recordDraw, recordPicture, recordPictureSize, resetPerf, setPerfActive, setPerfClock } from "./perf-log";
+import { perfEvents, perfLines, recordDraw, recordMenuOpen, recordPicture, recordPictureSize, resetPerf, setPerfActive, setPerfClock } from "./perf-log";
 
 let now = 0;
 
@@ -87,5 +87,15 @@ describe("drawsInside", () => {
     ];
     expect(drawsInside(1000, 150, list)).toBe("Drawing inside it: lane x2 (40 ms).");
     expect(drawsInside(2000, 100, list)).toContain("No drawing we time ran inside it");
+  });
+});
+
+describe("slow menus", () => {
+  it("notes a slow menu even when nothing is playing, and ignores quick ones", () => {
+    recordMenuOpen("Effects", 40);
+    expect(perfEvents()).toHaveLength(0);
+    recordMenuOpen("Amplitude", 4800);
+    expect(perfEvents()).toHaveLength(1);
+    expect(perfEvents()[0]!.text).toBe("The Amplitude menu took 4800 ms to appear.");
   });
 });
