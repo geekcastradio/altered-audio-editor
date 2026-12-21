@@ -5173,24 +5173,32 @@
   recordControl.toggle = () => void toggleRecord();
 
   /** Effects > Normalize: the levels of the selection, then the chosen target. */
-  let normalizeAsk = $state<{ levels: ChannelLevels; stereo: boolean; range: [number, number]; initial: NormalizeChoice } | null>(null);
+  let normalizeAsk = $state<{ levels: ChannelLevels | null; stereo: boolean; range: [number, number]; initial: NormalizeChoice } | null>(null);
+  /** Counts Normalize dialogs, so a measurement that finishes after Cancel is dropped. */
+  let normalizeSeq = 0;
   const KEY_NORMALIZE = "normalize.defaults";
 
   async function waveNormalize() {
     const r = waveAll();
     if (!r) return;
+    // The dialog shows at once and fills in the levels when the measurement is done: measuring a long
+    // file takes a while, and the window should not seem to ignore the menu in the meantime.
+    const seq = ++normalizeSeq;
+    const stereo = (wave.current?.media[0]?.channels ?? 0) === 2;
+    const last = lastUsed(KEY_NORMALIZE, { kind: "peak" as NormalizeKind, target: -1, perChannel: false });
+    const kind = last.kind === "rms" || last.kind === "lufs" ? last.kind : "peak";
+    normalizeAsk = { levels: null, stereo, range: r, initial: { kind, target: Number.isFinite(last.target) ? last.target : kindInfo(kind).initial, perChannel: last.perChannel === true } };
     try {
       const levels = await waveLevels(r);
-      const stereo = (wave.current?.media[0]?.channels ?? 0) === 2;
-      const last = lastUsed(KEY_NORMALIZE, { kind: "peak" as NormalizeKind, target: -1, perChannel: false });
-      const kind = last.kind === "rms" || last.kind === "lufs" ? last.kind : "peak";
-      normalizeAsk = { levels, stereo, range: r, initial: { kind, target: Number.isFinite(last.target) ? last.target : kindInfo(kind).initial, perChannel: last.perChannel === true } };
+      if (seq !== normalizeSeq || !normalizeAsk) return;
+      normalizeAsk = { ...normalizeAsk, levels };
     } catch (e) {
+      if (seq === normalizeSeq) normalizeAsk = null;
       showError(e);
     }
   }
 
-  async function runNormalize(ask: NonNullable<typeof normalizeAsk>, c: NormalizeChoice) {
+  async function runNormalize(ask: NonNullable<typeof normalizeAsk> & { levels: ChannelLevels }, c: NormalizeChoice) {
     prefs.set(KEY_NORMALIZE, c);
     // The swap seam: the Rust plan drives this when AAE_TWIN_CHECK=swap, else the TypeScript one (see docs/swap-seam.md).
     const pc = c.perChannel && ask.stereo;
@@ -8919,7 +8927,8 @@
     onDone={(c) => {
       const ask = normalizeAsk;
       normalizeAsk = null;
-      if (c && ask) void runNormalize(ask, c);
+      normalizeSeq++;
+      if (c && ask && ask.levels) void runNormalize({ ...ask, levels: ask.levels }, c);
     }}
   />
 {/if}

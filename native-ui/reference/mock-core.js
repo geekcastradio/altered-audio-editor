@@ -106,6 +106,11 @@
     peaks_ensure: () => ({ sampleRate: RATE, channels: 2, length: LENGTH, levels: BLOCKS.map((block) => ({ block, count: Math.ceil(LENGTH / block) })) }),
     peaks_level: (a) => levelBytes(BLOCKS[a.level] ?? BLOCKS[0]),
     wave_set_view: () => null,
+    // Measuring a long file takes a while; the pretend core waits like the real one does.
+    wave_levels: async () => {
+      await new Promise((r) => setTimeout(r, LONG ? 2500 : 0));
+      return { peak: [-1.2, -1.4], rms: [-19, -19.5], lufs: [-17, -17.4], peakBoth: -1.2, rmsBoth: -19.2, lufsBoth: -17.2, seconds: 1320, cancelled: false };
+    },
   };
 
   let cb = 1;

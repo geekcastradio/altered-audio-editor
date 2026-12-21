@@ -90,6 +90,10 @@ Do them in this order. Close the program between tests 3 and 4.
 3. Change the target a few times: type -1, -6, -16, and switch between Peak, Average level (RMS)
    and Loudness (LUFS). Tick and untick the per-side option.
 
+On a long file the dialog now opens at once with "Measuring the file..." and fills in the level table
+when the measurement is done (the measurement itself can take several seconds). Wait for it before
+judging the plan.
+
 What you should see: the dialog shows the same planned change as before, updates as you change the
 target, and nothing flickers, blanks or stays on "working". The numbers you type stay as typed.
 
