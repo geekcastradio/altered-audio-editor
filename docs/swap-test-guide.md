@@ -13,7 +13,7 @@ on screen. The test is that you see none, and that the log stays clean.
 
 The test build is one program file, not an installer. It is made by hand from the Actions tab.
 
-1. Open https://github.com/geekcastradio/altered-audio-editor/actions/workflows/test-build.yml
+1. Open https://github.com/geekcastradio/altered-audio-editor/actions/workflows/test-build.yml (a run for commit `d7b3687` was already started on 2026-12-21: https://github.com/geekcastradio/altered-audio-editor/actions/runs/50731706691 , so you can skip to step 3 if it is still within 7 days)
 2. Press **Run workflow**, pick the branch `claude/epic-clarke-snnmhf`, press the green button.
 3. Wait for the run to finish (about 20 to 30 minutes). Open it and download the artifact
    **aae-test-build-windows** from the bottom of the page. It is kept for 7 days.
@@ -91,7 +91,7 @@ This one shows once, when the program starts. It needs a Network Library folder 
 your computer that holds items copied from it.
 
 Setup, done once (use a throwaway folder, not your real shared one):
-1. Edit > Settings > Network Library. Choose **Create** and make a new empty Network Library in a
+1. Edit > Settings > Network Library. Choose **Create a new one in a folder...** and make a new empty Network Library in a
    new folder, for example `C:\AAE-test\net`. Tick **When the editor starts, tell me if library
    items copied from the Network Library have newer versions**. Press OK.
 2. In the Libraries panel, create or open a normal library of your own. Add a short sound to the
