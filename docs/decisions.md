@@ -4016,3 +4016,7 @@ File > Check Loudness... > Measure measures the whole Multitrack mix (stereo int
 ### 2026-12-21: native window opens files off the window's thread
 
 Opening a file (start options, drop, File > Open) now reads its peaks and decodes its sound on a worker thread, so the window keeps drawing and the status line says "Opening name..." until it is done ("Opened name", or the reason it failed). A session's media files are read the same way. Playing, editing and saving are unchanged. Not done: a progress bar and a way to cancel; several files at once each start their own thread.
+
+### 2026-12-21: native recording onto a track
+
+In the Multitrack editor a recording lands as a clip on the first armed track (R on its header), starting where the playhead was when Record was pressed; without an armed track it becomes a new file in the Waveform editor as before. Like a dropped file it is not written by Save yet: a saved session would need a media entry (path, rate, channels, length) and a clip with all of the app's clip fields, and a recording has no file on disk until it is saved as audio.

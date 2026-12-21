@@ -1426,3 +1426,28 @@ fn check_loudness_measures_the_mix_and_keeps_the_dialog_open() {
         "{said:?}"
     );
 }
+
+#[test]
+fn recording_in_the_multitrack_editor_lands_on_the_armed_track() {
+    use aae_native_ui::shell::{Transport, View};
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let started = std::rc::Rc::new(std::cell::Cell::new(false));
+    let mut v = View::demo(Scene::Multitrack);
+    v.sink = Some(Box::new(FakeSink { log, at: Some(0) }));
+    v.recorder = Some(Box::new(FakeInput { started }));
+    let armed = v.tracks.iter().position(|t| t.armed).unwrap_or(1);
+    v.tracks[armed].armed = true;
+    let clips = v.tracks[armed].clips.len();
+    v.playhead = 4.0;
+    v.press(Transport::Record);
+    v.press(Transport::Record);
+    assert_eq!(v.tracks[armed].clips.len(), clips + 1);
+    let c = v.tracks[armed].clips.last().unwrap();
+    assert!(
+        (c.start - 4.0).abs() < 1e-4 && c.name == "Recording 1.wav",
+        "{} {}",
+        c.start,
+        c.name
+    );
+    assert!(v.chosen.as_deref().unwrap().starts_with("Recorded"));
+}

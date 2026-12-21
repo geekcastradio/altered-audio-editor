@@ -310,6 +310,8 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// Where the playhead was when recording began, in seconds.
+    pub record_from: f32,
     /// File > Open was chosen: the window program shows the system's Open window.
     pub want_open: bool,
     /// The session file that was opened (its path and text), so a save can keep the rest of it.
@@ -382,6 +384,7 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            record_from: 0.0,
             want_open: false,
             session_source: None,
             session_save: None,
@@ -535,6 +538,10 @@ impl View {
             return;
         };
         if self.recording {
+            self.record_from = self.playhead;
+            let Some(rec) = self.recorder.as_mut() else {
+                return;
+            };
             if let Err(e) = rec.start() {
                 self.chosen = Some(format!("Could not record: {e}"));
                 self.recording = false;
@@ -555,6 +562,21 @@ impl View {
         self.takes += 1;
         let name = format!("Recording {}.wav", self.takes);
         let wave = crate::waveedit::wave_data(&name, &pcm, rate, taken.channels.min(2));
+        // In the Multitrack editor a take lands on the first armed track, where recording began.
+        if self.scene == Scene::Multitrack {
+            if let Some(track) = self.tracks.iter().position(|t| t.armed) {
+                self.add_clip(
+                    track,
+                    self.record_from,
+                    wave,
+                    Some((std::sync::Arc::new(pcm), rate)),
+                );
+                self.playing = false;
+                self.sync_sound();
+                self.chosen = Some(format!("Recorded {name} on {}", self.tracks[track].name));
+                return;
+            }
+        }
         self.add_file(wave);
         let open = self.wave.clone();
         self.open_audio(&open, std::sync::Arc::new(pcm), rate);
@@ -589,6 +611,18 @@ impl View {
         } else {
             0.0
         };
+        self.add_clip(track, start, wave, pcm);
+        true
+    }
+
+    /// Puts an audio file on a track as a clip starting at `start` seconds, with its sound.
+    fn add_clip(
+        &mut self,
+        track: usize,
+        start: f32,
+        wave: crate::waveform::WaveData,
+        pcm: Option<(std::sync::Arc<Vec<f32>>, u32)>,
+    ) {
         let length = wave.length as f32 / wave.rate.max(1) as f32;
         let name = wave.name.clone();
         let wave = std::sync::Arc::new(wave);
@@ -608,7 +642,6 @@ impl View {
         self.edit(crate::edits::Edit::AddClip { track, index, clip });
         self.end = self.end.max(start + length);
         self.selected_track = Some(track);
-        true
     }
 
     /// Keeps the audio of an opened file, to be played with it.
