@@ -160,6 +160,15 @@ pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
     })
 }
 
+static PANELS: OnceLock<HashMap<String, Snapshot>> = OnceLock::new();
+
+/// The body of a tab of the left bottom group (Batch Convert, QuickPass) as the web page drew it.
+pub fn panel_for(name: &str) -> Option<&'static Snapshot> {
+    PANELS
+        .get_or_init(|| parse(include_str!("../data/panels-multitrack.json")))
+        .get(name)
+}
+
 /// The choices that open a dialog in a scene.
 pub fn choices(scene: Scene) -> Vec<&'static str> {
     let mut v: Vec<&str> = table(scene).keys().map(String::as_str).collect();

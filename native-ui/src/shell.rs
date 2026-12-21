@@ -177,6 +177,18 @@ pub(crate) fn tab_strip(p: &P, rect: Rect, tabs: &[&str], focused: bool) -> f32 
 
 /// A tab strip with the tab `at` active.
 pub(crate) fn tab_strip_at(p: &P, rect: Rect, tabs: &[&str], at: usize, focused: bool) -> f32 {
+    tab_strip_rects(p, rect, tabs, at, focused).0
+}
+
+/// A tab strip with the tab `at` active: where its first tab ends, and each tab's box.
+pub(crate) fn tab_strip_rects(
+    p: &P,
+    rect: Rect,
+    tabs: &[&str],
+    at: usize,
+    focused: bool,
+) -> (f32, Vec<Rect>) {
+    let mut boxes = Vec::new();
     p.rect(
         r(rect.min.x, rect.min.y, rect.max.x, rect.min.y + 24.0),
         SURFACE_0,
@@ -186,6 +198,12 @@ pub(crate) fn tab_strip_at(p: &P, rect: Rect, tabs: &[&str], at: usize, focused:
     for (i, t) in tabs.iter().enumerate() {
         let w = p.width(t, FONT_SIZE);
         let active = i == at;
+        boxes.push(r(
+            x - 5.0,
+            rect.min.y,
+            x + w + if active { 24.0 } else { 9.0 },
+            rect.min.y + 24.0,
+        ));
         let c = if active && focused { TEXT } else { TEXT_DIM };
         p.text(x, rect.min.y + 12.0, t, FONT_SIZE, c);
         if active {
@@ -199,7 +217,7 @@ pub(crate) fn tab_strip_at(p: &P, rect: Rect, tabs: &[&str], at: usize, focused:
         }
         x += w + if active { 28.0 } else { 14.0 };
     }
-    first_end
+    (first_end, boxes)
 }
 
 /// Which state of the interface a picture shows.
@@ -273,6 +291,10 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// The tab at the front of the left bottom group: 0 Voice Chain, 1 Batch Convert, 2 QuickPass, 3 History.
+    pub voice_tab: usize,
+    /// Where the group's tabs were drawn last, for presses.
+    pub voice_tabs: std::cell::RefCell<Vec<Rect>>,
     pub text_focus: Option<usize>,
     /// The right-click menu that is open, if any.
     pub context: Option<crate::context::OpenContext>,
@@ -320,6 +342,8 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            voice_tab: 0,
+            voice_tabs: Default::default(),
             text_focus: None,
             context: None,
             open: None,
@@ -633,7 +657,13 @@ impl View {
         match path {
             "View > Waveform Editor" => self.set_scene(Scene::Waveform),
             "View > Multitrack Editor" => self.set_scene(Scene::Multitrack),
-            "Window > History" => self.history_panel = !self.history_panel,
+            "Window > History" => {
+                self.history_panel = !self.history_panel;
+                self.voice_tab = if self.history_panel { 3 } else { 0 };
+            }
+            "Window > Batch Convert" => self.voice_tab = 1,
+            "Window > QuickPass" => self.voice_tab = 2,
+            "Window > Voice Chain" => self.voice_tab = 0,
             "Window > Mixer" => self.set_scene(Scene::Mixer),
             "Window > Editor" => {
                 if self.scene == Scene::Mixer {
@@ -924,7 +954,14 @@ impl View {
             }
             crate::menus::Outcome::Ignored => {}
         }
-        if self.history_panel {
+        {
+            let hit = self.voice_tabs.borrow().iter().position(|b| b.contains(at));
+            if let Some(i) = hit {
+                self.voice_tab = i;
+                return;
+            }
+        }
+        if self.history_panel && self.voice_tab == 3 {
             let l = layout(w, h);
             if l.voice.contains(at) {
                 let row = ((at.y - (l.voice.min.y + 24.0 + 4.0)) / 22.0).floor();
@@ -1094,6 +1131,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             .map_or("", |t| t.name.as_str()),
         (scene == Scene::Waveform).then_some(view.selection.is_some()),
         view.history_panel.then(|| view.history.snapshot()),
+        view.voice_tab,
+        &view.voice_tabs,
     );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -1393,6 +1432,7 @@ fn files_panel(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn voice_panel(
     p: &P,
     rect: Rect,
@@ -1400,25 +1440,29 @@ fn voice_panel(
     track_name: &str,
     wave: Option<bool>,
     history: Option<crate::undo_history::Snapshot>,
+    tab: usize,
+    tabs_out: &std::cell::RefCell<Vec<Rect>>,
 ) {
     p.rect(rect, SURFACE_1);
-    if let Some(snap) = history {
-        tab_strip_at(
-            p,
-            rect,
-            &["Voice Chain", "Batch Convert", "QuickPass", "History"],
-            3,
-            false,
-        );
-        crate::panels::history(p, rect, &snap);
+    let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
+    if history.is_some() {
+        names.push("History");
+    }
+    let tab = tab.min(names.len() - 1);
+    let (_, boxes) = tab_strip_rects(p, rect, &names, tab, false);
+    *tabs_out.borrow_mut() = boxes;
+    if tab == 3 {
+        if let Some(snap) = history {
+            crate::panels::history(p, rect, &snap);
+        }
         return;
     }
-    tab_strip(
-        p,
-        rect,
-        &["Voice Chain", "Batch Convert", "QuickPass"],
-        false,
-    );
+    if tab > 0 {
+        if let Some(d) = crate::dialogs::panel_for(names[tab]) {
+            crate::dialogs::draw(p, d, &Default::default(), &Default::default(), None);
+        }
+        return;
+    }
     if let Some(selection) = wave {
         crate::panels::voice_wave(p, rect, selection);
         return;

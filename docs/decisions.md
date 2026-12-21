@@ -3964,3 +3964,7 @@ Window > History adds a History tab to the left bottom group (where the web dock
 ### 2026-12-21: native window, Undo and Redo in the Edit menu
 
 Edit > Undo and Redo turn on and show the edit's name ("Undo Delete clip") once the history has something to take back or do again, as the web menu does. Not 1:1: the drop-down keeps the width of the empty-history dump, so a long name can run past its edge, where the web menu sizes itself to the text.
+
+### 2026-12-21: native window, Batch Convert and QuickPass tabs
+
+The tabs of the left bottom group switch (a press on a tab, or Window > Batch Convert, QuickPass, Voice Chain). `reference/panel-dump.cjs` brings each tab to the front in the web interface and writes its body as the same drawing steps the dialog dump uses (`data/panels-multitrack.json`); the native window replays them. The QuickPass body matches the web picture at about 86% of pixels exact. Not 1:1: the bodies are pictures, so nothing in them reacts yet; the save and delete icons are empty boxes; disabled buttons are not dimmed (the dump does not carry opacity); the web tab strip's overflow arrow and count are not drawn; the web window shows an error line at the bottom that comes from the pretend core, not drawn here. The Waveform editor uses the same bodies.

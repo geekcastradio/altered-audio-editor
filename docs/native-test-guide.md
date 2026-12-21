@@ -76,3 +76,7 @@ In a dialog, click a drop-down to open its list and click an option. Click a tex
 ## History panel
 
 Choose Window > History. A History tab joins the left bottom group. Make an edit (delete a clip with Delete, or drag one), then click a row to jump back or forward to that point. Choose Window > History again to hide the tab.
+
+## Left bottom tabs
+
+Click Voice Chain, Batch Convert or QuickPass at the left bottom to switch. The Batch Convert and QuickPass bodies are pictures of the web ones; nothing in them reacts yet.

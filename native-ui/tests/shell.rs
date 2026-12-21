@@ -865,3 +865,28 @@ fn edit_menu_undo_and_redo_follow_the_history() {
     assert_eq!(v.tracks[1].clips.len(), had + 1);
     assert!(!row(&v, "Redo").1);
 }
+
+#[test]
+fn left_bottom_tabs_switch_their_bodies() {
+    use aae_native_ui::shell::View;
+    let (w, h) = (1600.0, 900.0);
+    let l = aae_native_ui::shell::layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    let first = render_view_pixels(&v);
+    // The first draw records where the tabs are.
+    let tabs = v.voice_tabs.borrow().clone();
+    assert_eq!(tabs.len(), 3);
+    v.click(w, h, tabs[2].center());
+    assert_eq!(v.voice_tab, 2);
+    let quick = render_view_pixels(&v);
+    let mut changed = 0;
+    for y in (l.voice.min.y as usize + 30)..(l.voice.max.y as usize - 30) {
+        for x in (l.voice.min.x as usize)..(l.voice.max.x as usize) {
+            changed += usize::from(px(&first, x, y) != px(&quick, x, y));
+        }
+    }
+    assert!(changed > 1000, "the body changed ({changed} pixels)");
+    let tabs = v.voice_tabs.borrow().clone();
+    v.click(w, h, tabs[0].center());
+    assert_eq!(v.voice_tab, 0);
+}
