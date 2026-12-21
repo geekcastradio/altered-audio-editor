@@ -945,7 +945,7 @@ impl View {
         let Some(track) = self.selected_track.filter(|t| *t < self.tracks.len()) else {
             return;
         };
-        let mut levels = self.chain_of(track).map_or_else(Default::default, |c| c.1);
+        let levels = self.chain_of(track).map_or_else(Default::default, |c| c.1);
         match hit {
             PanelHit::Presets => {
                 self.dialog = Some(crate::presets::picker().to_string());

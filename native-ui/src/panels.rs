@@ -53,6 +53,7 @@ fn level_box(p: &P, x0: f32, y: f32, label: &str, db: f32, typing: Option<&str>)
 }
 
 /// The Voice Chain panel's body with a track chosen.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn voice_session(
     p: &P,
     rect: Rect,
