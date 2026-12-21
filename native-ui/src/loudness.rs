@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! What Normalize measures about audio: the peak, average (RMS) and loudness (LUFS) of each side
+//! and of both together, in the shape the app's own `normalize` rules take. Loudness is measured
+//! with the `ebur128` crate, as the app does.
+
+use crate::normalize::ChannelLevels;
+
+fn db(x: f64) -> Option<f64> {
+    (x > 0.0)
+        .then(|| 20.0 * x.log10())
+        .filter(|v| v.is_finite())
+}
+
+fn lufs(frames: &[f32], channels: u32, rate: u32) -> Option<f64> {
+    let mut m = ebur128::EbuR128::new(channels, rate, ebur128::Mode::I).ok()?;
+    m.add_frames_f32(frames).ok()?;
+    m.loudness_global().ok().filter(|v| v.is_finite())
+}
+
+/// Levels of stereo, interleaved audio.
+pub fn measure(pcm: &[f32], rate: u32) -> ChannelLevels {
+    let mut peak = [0f64; 2];
+    let mut sum = [0f64; 2];
+    for f in pcm.chunks_exact(2) {
+        for c in 0..2 {
+            let v = f64::from(f[c]);
+            peak[c] = peak[c].max(v.abs());
+            sum[c] += v * v;
+        }
+    }
+    let n = (pcm.len() / 2).max(1) as f64;
+    let rms = [(sum[0] / n).sqrt(), (sum[1] / n).sqrt()];
+    let both_rms = ((sum[0] + sum[1]) / (2.0 * n)).sqrt();
+    let side = |c: usize| -> Vec<f32> { pcm.chunks_exact(2).map(|f| f[c]).collect() };
+    ChannelLevels {
+        peak: [db(peak[0]), db(peak[1])],
+        rms: [db(rms[0]), db(rms[1])],
+        lufs: [lufs(&side(0), 1, rate), lufs(&side(1), 1, rate)],
+        peak_both: db(peak[0].max(peak[1])),
+        rms_both: db(both_rms),
+        lufs_both: lufs(pcm, 2, rate),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_half_scale_sine_measures_as_expected() {
+        let rate = 48_000u32;
+        let pcm: Vec<f32> = (0..rate as usize * 3)
+            .flat_map(|i| {
+                let v = 0.5 * (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin();
+                [v, 0.0]
+            })
+            .collect();
+        let l = measure(&pcm, rate);
+        assert!((l.peak[0].unwrap() + 6.02).abs() < 0.05);
+        assert!(l.peak[1].is_none(), "a silent side has no level");
+        // RMS of a sine is 3 dB under its peak.
+        assert!((l.rms[0].unwrap() + 9.03).abs() < 0.1);
+        assert!(l.lufs_both.is_some());
+    }
+}

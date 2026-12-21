@@ -822,6 +822,43 @@ impl View {
         self.edit_doc("Amplify", |d| d.amplify(a, b, db))
     }
 
+    /// Normalize: measures the selection (the whole file without one) and raises or lowers it to
+    /// the target (kind 0 peak, 1 average, 2 loudness), by the app's own `normalize` rules. The
+    /// status line says what was done or why not.
+    pub fn normalize(&mut self, kind: usize, target: Option<f64>, per_side: bool) -> bool {
+        use crate::normalize::{plan_normalize, NormalizeKind};
+        let Some(doc) = self.wave_doc.as_ref() else {
+            self.chosen = Some("Nothing to normalize: open an audio file first".into());
+            return false;
+        };
+        let Some(target) = target else {
+            self.chosen = Some("Enter a target level to normalize to".into());
+            return false;
+        };
+        let rate = doc.rate;
+        let whole = (0, doc.length());
+        let (a, b) = self.doc_range().unwrap_or(whole);
+        let pcm = doc.render();
+        let part = &pcm[(a as usize * 2).min(pcm.len())..(b as usize * 2).min(pcm.len())];
+        let levels = crate::loudness::measure(part, rate);
+        let kind = [NormalizeKind::Peak, NormalizeKind::Rms, NormalizeKind::Lufs]
+            .get(kind)
+            .copied()
+            .unwrap_or(NormalizeKind::Peak);
+        match plan_normalize(&levels, kind, target, per_side) {
+            Err(why) => {
+                self.chosen = Some(why);
+                false
+            }
+            Ok(plan) if (plan.gains[0] - plan.gains[1]).abs() > 0.005 => {
+                self.chosen =
+                    Some("Normalizing each side on its own is not in the native window yet".into());
+                false
+            }
+            Ok(plan) => self.edit_doc("Normalize", |d| d.amplify(a, b, plan.gains[0])),
+        }
+    }
+
     /// A fade over the selection (the whole file without one).
     pub fn fade_range(&mut self, dir: &str, linear: bool) -> bool {
         let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
@@ -1274,6 +1311,49 @@ impl View {
                                 self.chosen =
                                     Some("Nothing to save: open an audio file first".into());
                             }
+                            return;
+                        }
+                        if key == "Effects > Amplitude > Normalize..." && label == "Normalize" {
+                            let kind_at = d
+                                .ops
+                                .iter()
+                                .position(|o| matches!(o, crate::dialogs::Op::Arrow { .. }));
+                            let kind = kind_at
+                                .map(|i| match (self.dialog_fields.get(&i), &d.ops[i]) {
+                                    (Some(v), _) => *v as usize,
+                                    (None, crate::dialogs::Op::Arrow { sel, .. }) => *sel,
+                                    _ => 0,
+                                })
+                                .unwrap_or(0);
+                            let target = d
+                                .ops
+                                .iter()
+                                .enumerate()
+                                .find_map(|(i, o)| match o {
+                                    crate::dialogs::Op::Text {
+                                        input: true, text, ..
+                                    } => Some(
+                                        self.dialog_texts
+                                            .get(&i)
+                                            .cloned()
+                                            .unwrap_or_else(|| text.clone()),
+                                    ),
+                                    _ => None,
+                                })
+                                .and_then(|t| t.trim().parse::<f64>().ok());
+                            let per_side = d
+                                .ops
+                                .iter()
+                                .enumerate()
+                                .find_map(|(i, o)| match o {
+                                    crate::dialogs::Op::Check { on, .. } => {
+                                        Some(self.dialog_fields.get(&i).map_or(*on, |v| *v > 0.5))
+                                    }
+                                    _ => None,
+                                })
+                                .unwrap_or(false);
+                            self.dialog = None;
+                            self.normalize(kind, target, per_side);
                             return;
                         }
                         if key == "Effects > Amplitude > Amplify..." && label == "OK" {

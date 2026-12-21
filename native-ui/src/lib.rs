@@ -14,6 +14,7 @@ pub mod edits;
 mod icon_data;
 pub mod icons;
 pub mod keys;
+pub mod loudness;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
 pub mod menus;
@@ -132,3 +133,8 @@ pub mod tempo_map;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/wave_edit.rs"]
 pub mod wave_edit;
+
+// What Normalize measures: the app's own rules for the gain, and the measuring of the audio.
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/normalize.rs"]
+pub mod normalize;

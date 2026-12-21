@@ -1047,3 +1047,49 @@ fn save_audio_as_asks_the_window_to_write_the_edited_file() {
     );
     assert_eq!(req.rate, 48_000);
 }
+
+#[test]
+fn normalize_raises_the_file_to_the_target_peak() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    let wave = v.wave.clone();
+    let frames = 48_000usize;
+    v.open_audio(&wave, Arc::new(vec![0.25; frames * 2]), 48_000);
+    v.choose("Effects > Amplitude > Normalize...", w, h);
+    let d =
+        aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
+    let at = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            aae_native_ui::dialogs::Op::Button {
+                x, y, w, h, label, ..
+            } if label == "Normalize" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, at);
+    // The default is the peak, -1 dB: 0.25 (-12.04 dB) is raised by 11.04 dB.
+    assert_eq!(
+        v.history.snapshot().undo_label.as_deref(),
+        Some("Normalize")
+    );
+    let peak = v
+        .pcm
+        .iter()
+        .find(|(w, _)| Arc::ptr_eq(w, &v.wave))
+        .unwrap()
+        .1
+        .iter()
+        .fold(0f32, |m, x| m.max(x.abs()));
+    assert!((peak - 0.8913).abs() < 0.005, "{peak}");
+    // Asking again says it is already there instead of piling on gain.
+    assert!(!v.normalize(0, Some(-1.0), false));
+    assert!(
+        v.chosen.as_deref().unwrap().starts_with("Already at"),
+        "{:?}",
+        v.chosen
+    );
+}
