@@ -260,6 +260,8 @@ pub struct View {
     pub size: (f32, f32),
     /// The dialog that is open: the menu choice that opened it.
     pub dialog: Option<String>,
+    /// Values changed in the open dialog (check boxes, radios, ranges).
+    pub dialog_fields: crate::dialogs::Fields,
     /// The right-click menu that is open, if any.
     pub context: Option<crate::context::OpenContext>,
     /// The menu that is open, if any.
@@ -302,6 +304,7 @@ impl View {
             dragging: None,
             size: (1600.0, 900.0),
             dialog: None,
+            dialog_fields: Default::default(),
             context: None,
             open: None,
             chosen: None,
@@ -585,6 +588,7 @@ impl View {
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
         if crate::dialogs::dialog_for(self.scene, path).is_some() {
             self.dialog = Some(path.to_string());
+            self.dialog_fields.clear();
         }
         match path {
             "View > Waveform Editor" => self.set_scene(Scene::Waveform),
@@ -652,6 +656,15 @@ impl View {
 
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
+        if let Some(d) = self
+            .dialog
+            .as_deref()
+            .and_then(|k| crate::dialogs::dialog_for(self.scene, k))
+        {
+            // A range follows the pointer while the button is down.
+            crate::dialogs::drag_range(d, &mut self.dialog_fields, at);
+            return;
+        }
         if let Some((i, j, _, grab)) = self.clip_drag {
             let l = layout(w, h);
             let start = (crate::multitrack::time_at(l.editor, at.x) - grab).max(0.0);
@@ -761,13 +774,16 @@ impl View {
                             && crate::dialogs::dialog_for(self.scene, &page).is_some()
                         {
                             self.dialog = Some(page);
+                            self.dialog_fields.clear();
                             return;
                         }
                         self.chosen = Some(format!("{key} > {label}"));
                         self.dialog = None;
                     }
                     crate::dialogs::Outcome::Outside => self.dialog = None,
-                    crate::dialogs::Outcome::Kept => {}
+                    crate::dialogs::Outcome::Kept => {
+                        crate::dialogs::edit_field(d, &mut self.dialog_fields, at);
+                    }
                 }
                 return;
             }
@@ -980,7 +996,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     status_line(&p, l.status, session, view.chosen.as_deref());
     if let Some(key) = &view.dialog {
         if let Some(d) = crate::dialogs::dialog_for(scene, key) {
-            crate::dialogs::draw(&p, d);
+            crate::dialogs::draw(&p, d, &view.dialog_fields);
         }
     }
     if let Some(c) = &view.context {

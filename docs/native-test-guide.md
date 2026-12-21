@@ -68,3 +68,5 @@ data and PowerShell shows why.
 ## Files panel
 
 Drag an audio file onto the native window: it is added to the Files list and opens in the Waveform editor. Click a row to select it, double-click to open it.
+
+In any dialog, click a check box or radio button to change it, and click or drag a range. The values are not applied or saved yet.

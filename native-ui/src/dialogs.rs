@@ -183,6 +183,68 @@ fn panel(d: &Snapshot) -> Option<Rect> {
         .max_by(|a, b| a.area().total_cmp(&b.area()))
 }
 
+/// Values the user changed in an open dialog: op index to value (1 or 0 for a check or radio, 0 to 1 for a range).
+pub type Fields = HashMap<usize, f32>;
+
+/// A press or drag at `at` on a check box, radio button or range of the dialog: changes `fields`.
+/// Returns true when a field took the press.
+pub fn edit_field(d: &Snapshot, fields: &mut Fields, at: Pos2) -> bool {
+    let cur = |i: usize, on: bool| fields.get(&i).map_or(on, |v| *v > 0.5);
+    for (i, op) in d.ops.iter().enumerate() {
+        match op {
+            Op::Check { x, y, w, h, on } if rect_of(*x, *y, *w, *h).expand(3.0).contains(at) => {
+                let now = cur(i, *on);
+                fields.insert(i, if now { 0.0 } else { 1.0 });
+                return true;
+            }
+            Op::Radio { x, y, w, h, .. } if rect_of(*x, *y, *w, *h).expand(3.0).contains(at) => {
+                // A group is the run of radios in one column, each within 40 px of the one before.
+                let radios: Vec<(usize, f32, f32)> = d
+                    .ops
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(j, o)| match o {
+                        Op::Radio { x, y, .. } => Some((j, *x, *y)),
+                        _ => None,
+                    })
+                    .collect();
+                let pos = radios.iter().position(|r| r.0 == i).unwrap_or(0);
+                let near = |a: (usize, f32, f32), b: (usize, f32, f32)| {
+                    (a.1 - b.1).abs() < 1.0 && (a.2 - b.2).abs() <= 40.0
+                };
+                let (mut lo, mut hi) = (pos, pos);
+                while lo > 0 && near(radios[lo - 1], radios[lo]) {
+                    lo -= 1;
+                }
+                while hi + 1 < radios.len() && near(radios[hi + 1], radios[hi]) {
+                    hi += 1;
+                }
+                for r in &radios[lo..=hi] {
+                    fields.insert(r.0, if r.0 == i { 1.0 } else { 0.0 });
+                }
+                return true;
+            }
+            Op::Range { x, y, w, h, .. } if rect_of(*x, *y, *w, *h).expand(4.0).contains(at) => {
+                fields.insert(i, ((at.x - x - 6.0) / (w - 12.0)).clamp(0.0, 1.0));
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// A drag at `at`: moves a range the press started on (only ranges, so a drag never flips a check box).
+pub fn drag_range(d: &Snapshot, fields: &mut Fields, at: Pos2) {
+    for (i, op) in d.ops.iter().enumerate() {
+        if let Op::Range { x, y, w, h, .. } = op {
+            if rect_of(*x, *y, *w, *h).expand(4.0).contains(at) {
+                fields.insert(i, ((at.x - x - 6.0) / (w - 12.0)).clamp(0.0, 1.0));
+            }
+        }
+    }
+}
+
 /// A press at `at`.
 pub fn pressed(d: &Snapshot, at: Pos2) -> Outcome {
     for op in &d.ops {
@@ -208,8 +270,8 @@ pub fn pressed(d: &Snapshot, at: Pos2) -> Outcome {
 }
 
 /// Draws the dialog over the window.
-pub(crate) fn draw(p: &P, d: &Snapshot) {
-    for op in &d.ops {
+pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields) {
+    for (i, op) in d.ops.iter().enumerate() {
         match op {
             Op::Rect {
                 x,
@@ -262,6 +324,7 @@ pub(crate) fn draw(p: &P, d: &Snapshot) {
                 }
             }
             Op::Check { x, y, w, h, on } => {
+                let on = &(fields.get(&i).map_or(*on, |v| *v > 0.5));
                 let b = rect_of(*x, *y, *w, *h);
                 p.p.rect_filled(
                     b,
@@ -297,6 +360,7 @@ pub(crate) fn draw(p: &P, d: &Snapshot) {
                 }
             }
             Op::Radio { x, y, w, h, on } => {
+                let on = &(fields.get(&i).map_or(*on, |v| *v > 0.5));
                 let c = pos2(x + w / 2.0, y + h / 2.0);
                 p.p.circle_filled(
                     c,
@@ -313,6 +377,7 @@ pub(crate) fn draw(p: &P, d: &Snapshot) {
                 }
             }
             Op::Range { x, y, w, h, v } => {
+                let v = &fields.get(&i).copied().unwrap_or(*v);
                 let cy = y + h / 2.0;
                 p.p.line_segment(
                     [pos2(*x + 4.0, cy), pos2(x + w - 4.0, cy)],

@@ -676,3 +676,57 @@ fn files_added_to_the_panel_open_in_the_waveform_editor() {
         [0x29, 0x29, 0x2e]
     );
 }
+
+#[test]
+fn dialog_check_boxes_and_ranges_change_when_pressed() {
+    use aae_native_ui::dialogs::{dialog_for, Op};
+    use aae_native_ui::shell::View;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    v.dialog = Some("Edit > Settings > Playback and Recording".into());
+    let d = dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
+    let (i, at) = d
+        .ops
+        .iter()
+        .enumerate()
+        .find_map(|(i, o)| match o {
+            Op::Check { x, y, w, h, .. } => Some((i, egui::pos2(x + w / 2.0, y + h / 2.0))),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, at);
+    assert_eq!(
+        v.dialog_fields.get(&i),
+        Some(&if matches!(d.ops[i], Op::Check { on: true, .. }) {
+            0.0
+        } else {
+            1.0
+        })
+    );
+    v.click(w, h, at);
+    assert_eq!(
+        v.dialog_fields.get(&i),
+        Some(&if matches!(d.ops[i], Op::Check { on: true, .. }) {
+            1.0
+        } else {
+            0.0
+        })
+    );
+    let (j, rx, ry, rw) = d
+        .ops
+        .iter()
+        .enumerate()
+        .find_map(|(j, o)| match o {
+            Op::Range { x, y, w, h, .. } => Some((j, *x, y + h / 2.0, *w)),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, egui::pos2(rx + rw - 6.0, ry));
+    assert!(*v.dialog_fields.get(&j).unwrap() > 0.99);
+    v.pointer_dragged(w, h, egui::pos2(rx + 6.0, ry));
+    assert!(*v.dialog_fields.get(&j).unwrap() < 0.01);
+    // Choosing another dialog starts clean.
+    v.dialog = None;
+    v.choose("Effects > Amplitude > Normalize...", w, h);
+    assert!(v.dialog_fields.is_empty());
+}

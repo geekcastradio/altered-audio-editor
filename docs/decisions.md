@@ -3944,3 +3944,7 @@ Project lead: knock out a decent chunk of the interface, after "port the edit st
 ### 2026-12-21: native window, Files panel list
 
 Drop an audio file on the native window and it joins the Files list and opens in the Waveform editor. A click on a row selects it, a double click opens it. The list shows the open file in the highlight colour with status New. Not matched 1:1 yet: column headers sorting, the toolbar buttons and the preview strip. Native stays off by default.
+
+### 2026-12-21: native window, dialog fields
+
+Check boxes, radio buttons and ranges in the native dialogs now change when pressed (a range also follows a drag). A radio group is the run of radios in one column within 40 px of each other, which is a guess from the web pictures. Values reset when another dialog opens and are not saved or applied. Not matched 1:1 yet: drop-down lists and text boxes.
