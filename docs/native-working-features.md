@@ -21,7 +21,8 @@ How the estimate is made: the podcast editing workflow in CLAUDE.md, step by ste
 | Record from the microphone | Works for the default input, unheard here | 0.5 |
 | Mixdown of the session (WAV) | Works, no effects or master chain | 0.5 |
 | Check Loudness of the mix | Works for the US, podcast, platform and custom targets | 0.5 |
-| Voice Chain and Audio FX (noise reduction, leveler, EQ, limiter, gate) | Picture only | 0 |
+| Built-in effects from the Effects menu (noise reduction, leveler, EQ, limiter, gate, de-esser, reverb and the rest) | Run with default settings over the selection, one undo step each; no settings, no slots | 0.5 |
+| Voice Chain panel (slots, settings, presets, per-track chains, live while playing) | Picture only | 0 |
 | QuickPass, Batch Convert | Pictures only | 0 |
 | Transcribe, text editing, filler words, chapters | Not started | 0 |
 | Publish Package, export to MP3 or other formats | Not started | 0 |
@@ -32,6 +33,6 @@ How the estimate is made: the podcast editing workflow in CLAUDE.md, step by ste
 | Video, MIDI, plug-ins (VST3) | Not started | 0 |
 | Auto Mic Mix, Speaker Balance, Reduce Bleed, Sync Tracks | Not started | 0 |
 
-Counted: 11.5 of 28 rows, but the rows are not equal weight. The Voice Chain rows alone are most of a podcast editor's work, so a weighted guess is lower: about 15 of 100 for a podcast editor's whole job, up from about 5 before playback and editing were wired. The rows that move the number most: the Voice Chain (the app's effects engine is not wired), sessions the app can reopen, MP3 export and Publish Package, markers and chapters, transcription.
+Counted: 12 of 29 rows, but the rows are not equal weight. The Voice Chain rows are most of a podcast editor's work, so a weighted guess is lower: about 30 of 100 for a podcast editor's whole job (about 5 at the start of playback work, 15 after the editing was wired, 30 once the app's effects were included). The rows that move the number most now: the Voice Chain panel with settings and per-track chains, sessions the app can reopen, MP3 export and Publish Package, markers and chapters, transcription.
 
-Known limits that apply everywhere: the sound and recording code was type checked for Windows but never run on a real sound device (check by ear before trusting it); the app's own audio engine (`src-tauri/src/engine`) is not used, only its decoder; whole files are held in memory when opened.
+Known limits that apply everywhere: the sound and recording code was type checked for Windows but never run on a real sound device (check by ear before trusting it); the app's own audio engine (`src-tauri/src/engine`) is not used, only its decoder and its effects; whole files are held in memory when opened.
