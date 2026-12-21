@@ -9,8 +9,22 @@ publish = false
 # Its own workspace, so the app build never sees it.
 [workspace]
 
+[features]
+# The window: needs a graphics card and a display, so it is built only on request.
+window = ["dep:eframe"]
+
 [dependencies]
 egui = { version = "0.38", default-features = false }
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland"], optional = true }
+
+[[bin]]
+name = "preview"
+path = "src/bin/preview.rs"
+
+[[bin]]
+name = "aae-native"
+path = "src/bin/window.rs"
+required-features = ["window"]
 
 [profile.release]
 opt-level = 3

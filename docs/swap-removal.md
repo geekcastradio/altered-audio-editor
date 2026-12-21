@@ -88,10 +88,28 @@ Nothing below is built yet except where marked; it is the design the work is sha
 - **Nothing is deleted** at stage 2. The deletion list above is only acted on at stage 3, and a
   feature leaves the list only when the project lead says it is 1:1.
 
-### What is still needed before stage 2
+### What is built and what is still needed before stage 2
 
-1. A runnable native window (the `native-ui/` crate draws pictures today; it opens no window).
-2. Panels with data and interaction, not only their empty look (the Waveform editor's drawing is the
-   first; see `docs/native-interface-plan.md`).
-3. The setting and start-up switch that choose the interface, and the "previous interface" command.
-4. The project lead's side-by-side checks per panel, on his computer.
+Built (2026-12-21, off by default):
+
+1. **A runnable native window.** `native-ui/` builds `aae-native` with `--features window` (egui on
+   wgpu, the same drawing as the pictures, live). The CI workflow "Native interface window" builds
+   `aae-native.exe` on Windows and keeps it as the artifact `aae-native-window-windows`. It shows
+   the Waveform editor with a synthetic file (key `E` for the empty workspace, `Esc` to close). It
+   opens no session and plays no sound.
+2. **A start-up switch.** `src-tauri/src/ui_switch.rs`: with `--ui=native` on the command line or
+   `AAE_UI=native` in the environment, the program starts `aae-native` from its own folder and ends
+   its own start-up. If `aae-native` is not there or does not start, the web interface starts as
+   usual. With neither set, nothing changes. `--ui=web` (or `AAE_UI=web`) asks for the web
+   interface plainly and wins over the environment.
+
+Still needed:
+
+3. **A setting and a menu command** (Help > Use the Previous Interface) that remember the choice;
+   today the choice is a start-up flag only. A saved setting touches the settings file format and
+   its backup tests, so it waits for the project lead's go-ahead.
+4. **Panels with data and interaction**, not only the drawing: selections, zoom and scroll, fades,
+   envelopes and markers in the Waveform editor, then the other panels (`docs/native-interface-plan.md`).
+5. **Opening the same session in both.** The native window opens no session yet.
+6. **Shipping `aae-native` with the installer**, beside the main program, so the switch finds it.
+7. The project lead's side-by-side checks per panel, on his computer.

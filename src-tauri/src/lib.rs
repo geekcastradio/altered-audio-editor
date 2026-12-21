@@ -171,6 +171,7 @@ pub mod timeline;
 pub mod track_names;
 pub mod twin_check;
 pub mod typeahead;
+pub mod ui_switch;
 pub mod undo_history;
 pub mod undo_stack;
 pub mod update_notes;
@@ -187,6 +188,11 @@ pub mod xmeml_import;
 
 /// Starts the desktop app.
 pub fn run() {
+    // Only when asked for (--ui=native or AAE_UI=native): the native program starts instead. Otherwise,
+    // and whenever it cannot start, the web interface starts as before.
+    if ui_switch::native_took_over() {
+        return;
+    }
     startup::begin();
     let cwd = std::env::current_dir().unwrap_or_default();
     let launch = commands::app::file_args(std::env::args().skip(1), &cwd);
