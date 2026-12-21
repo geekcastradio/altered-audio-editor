@@ -143,3 +143,8 @@ pub mod normalize;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/dsp/stretch.rs"]
 pub mod stretch;
+
+/// A made up file of `length` frames of silence's peaks, for tests and previews.
+pub fn media_less_wave(name: &str, rate: u32, length: u64) -> waveform::WaveData {
+    waveedit::wave_data(name, &vec![0.0; length as usize * 2], rate, 2)
+}

@@ -227,8 +227,17 @@ impl eframe::App for App {
                 .filter(|p| !p.as_os_str().is_empty())
                 .collect()
         });
+        let at = ctx.input(|i| i.pointer.latest_pos());
         for path in dropped {
-            open_by_kind(&mut self.view, &path);
+            let size = ctx.content_rect().size();
+            let over_tracks = self.view.scene == Scene::Multitrack
+                && !path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"));
+            match (over_tracks, at) {
+                (true, Some(at)) => drop_on_tracks(&mut self.view, &path, size.x, size.y, at),
+                _ => open_by_kind(&mut self.view, &path),
+            }
         }
         if std::mem::take(&mut self.view.want_open) {
             match pick_file() {
@@ -266,6 +275,23 @@ fn open_audio_file(view: &mut View, path: &std::path::Path) {
             view.chosen = Some(format!("Could not open {}: {e}", path.display()));
         }
     }
+}
+
+/// An audio file dropped on the Multitrack editor: a clip on the track under the pointer.
+fn drop_on_tracks(view: &mut View, path: &std::path::Path, w: f32, h: f32, at: egui::Pos2) {
+    let wave = match media::wave_data(path) {
+        Ok(d) => d,
+        Err(e) => {
+            view.chosen = Some(format!("Could not open {}: {e}", path.display()));
+            return;
+        }
+    };
+    let pcm = view
+        .sink
+        .as_ref()
+        .map(|s| s.rate())
+        .and_then(|rate| sound::decode(path, rate).ok().map(|p| (p, rate)));
+    view.drop_audio(w, h, at, wave, pcm);
 }
 
 /// Opens what the file is: a session, or an audio file.

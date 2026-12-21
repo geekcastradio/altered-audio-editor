@@ -554,6 +554,54 @@ impl View {
         self.chosen = Some(format!("Recorded {name}"));
     }
 
+    /// An audio file dropped on the Multitrack editor at `at`: becomes a clip on the track under the
+    /// pointer (the selected track, or the first, when it is not over one), at that time. Undoable.
+    pub fn drop_audio(
+        &mut self,
+        w: f32,
+        h: f32,
+        at: Pos2,
+        wave: crate::waveform::WaveData,
+        pcm: Option<(std::sync::Arc<Vec<f32>>, u32)>,
+    ) -> bool {
+        if self.scene != Scene::Multitrack || self.tracks.is_empty() {
+            return false;
+        }
+        let l = layout(w, h);
+        let track = match crate::multitrack::hit(l.editor, &self.tracks, at) {
+            crate::multitrack::Hit::Header(i)
+            | crate::multitrack::Hit::Clip(i, _)
+            | crate::multitrack::Hit::Lane(i)
+            | crate::multitrack::Hit::Button(i, _) => i,
+            _ => self.selected_track.unwrap_or(0).min(self.tracks.len() - 1),
+        };
+        let start = if l.editor.contains(at) {
+            crate::multitrack::time_at(l.editor, at.x).max(0.0)
+        } else {
+            0.0
+        };
+        let length = wave.length as f32 / wave.rate.max(1) as f32;
+        let name = wave.name.clone();
+        let wave = std::sync::Arc::new(wave);
+        self.media.push(Some(wave.clone()));
+        if let Some((pcm, rate)) = pcm {
+            let _ = rate;
+            self.set_pcm(&wave, pcm);
+        }
+        let clip = crate::multitrack::DemoClip {
+            start,
+            length,
+            name,
+            offset: 0.0,
+            media: Some(self.media.len() - 1),
+        };
+        let index = self.tracks[track].clips.len();
+        self.edit(crate::edits::Edit::AddClip { track, index, clip });
+        self.end = self.end.max(start + length);
+        self.selected_track = Some(track);
+        true
+    }
+
     /// Keeps the audio of an opened file, to be played with it.
     pub fn set_pcm(
         &mut self,

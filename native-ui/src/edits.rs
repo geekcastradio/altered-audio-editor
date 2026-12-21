@@ -36,6 +36,12 @@ pub enum Edit {
         from: f32,
         to: f32,
     },
+    /// A clip put on a track (an audio file dropped on it).
+    AddClip {
+        track: usize,
+        index: usize,
+        clip: DemoClip,
+    },
     /// An edit of the open file in the Waveform editor: the file's session before and after.
     Doc {
         before: std::sync::Arc<serde_json::Value>,
@@ -59,6 +65,7 @@ impl Edit {
             Edit::DeleteClip { .. } => "Delete Clip",
             Edit::SplitClip { .. } => "Split Clip",
             Edit::MoveClip { .. } => "Move Clip",
+            Edit::AddClip { .. } => "Add Clip",
             Edit::Doc { label, .. } => label,
         }
     }
@@ -113,6 +120,11 @@ pub fn apply(tracks: &mut [DemoTrack], e: &Edit) {
                 c.start = *to;
             }
         }
+        Edit::AddClip { track, index, clip } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                t.clips.insert((*index).min(t.clips.len()), clip.clone());
+            }
+        }
         // The Waveform editor's file is changed by the view, which owns its session.
         Edit::Doc { .. } => {}
     }
@@ -151,6 +163,13 @@ pub fn revert(tracks: &mut [DemoTrack], e: &Edit) {
         } => {
             if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
                 c.start = *from;
+            }
+        }
+        Edit::AddClip { track, index, .. } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                if *index < t.clips.len() {
+                    t.clips.remove(*index);
+                }
             }
         }
         Edit::Doc { .. } => {}

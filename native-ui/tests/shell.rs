@@ -1294,3 +1294,41 @@ fn stretch_sets_the_length_and_normalize_shows_this_files_levels() {
     assert!((len - 2.0).abs() < 1e-6, "{len}");
     assert!(!v.stretch_to(100.0), "too long a stretch is refused");
 }
+
+#[test]
+fn an_audio_file_dropped_on_a_track_becomes_a_playing_clip() {
+    use aae_native_ui::shell::{layout, View};
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    let clips: Vec<usize> = v.tracks.iter().map(|t| t.clips.len()).collect();
+    let rate = 1000u32;
+    let pcm = Arc::new(vec![0.3f32; 2 * 2000]);
+    let wave = aae_native_ui::media_less_wave("drop.wav", rate, 2000);
+    // Over the second track's lane, 3 s along.
+    let at = egui::pos2(
+        l.editor.min.x + 214.0 + 3.0 * 46.875,
+        l.editor.min.y + 96.0 + 96.0 + 40.0,
+    );
+    assert!(v.drop_audio(w, h, at, wave, Some((pcm, rate))));
+    assert_eq!(v.tracks[1].clips.len(), clips[1] + 1);
+    let c = v.tracks[1].clips.last().unwrap();
+    assert!(
+        (c.start - 3.0).abs() < 0.05 && (c.length - 2.0).abs() < 1e-4,
+        "{} {}",
+        c.start,
+        c.length
+    );
+    // It plays: one source more than before, at 3 s.
+    let src = v.sources(rate);
+    assert!(src.iter().any(|s| s.start == 3000 && s.frames == 2000));
+    v.undo();
+    assert_eq!(v.tracks[1].clips.len(), clips[1]);
+    v.redo();
+    assert_eq!(v.tracks[1].clips.len(), clips[1] + 1);
+    // Not in the Waveform editor.
+    let mut wv = View::demo(Scene::Waveform);
+    let wave = aae_native_ui::media_less_wave("x.wav", rate, 10);
+    assert!(!wv.drop_audio(w, h, at, wave, None));
+}

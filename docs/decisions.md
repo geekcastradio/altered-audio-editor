@@ -4000,3 +4000,7 @@ File > Open... (Ctrl+O) in the native window shows the system's Open window (the
 ### 2026-12-21: native Stretch and the Normalize table
 
 Effects > Pitch and Time > Stretch Selection or File... in the Waveform editor makes the whole file the length typed (seconds, or minutes:seconds) with the app's own pitch-keeping stretcher (`dsp/stretch.rs`, included as source; one edit, one Undo). A stretch can change the length between 1/8 and 8 times; the status line says when it cannot. The Normalize dialog now shows this file's measured peak, average and loudness for the left side, right side and both (for the selection, or the whole file) in place of the picture's example numbers. Not done: the two result lines under the target ("+0.20 dB", "Highest peak afterwards") still show the picture's text; stretching a selection only, and the Multitrack Stretch dialog.
+
+### 2026-12-21: native drop onto a track
+
+An audio file dropped on a track of the Multitrack editor becomes a clip on the track under the pointer (the selected track when the pointer is not over one), starting at the time under the pointer, with its real audio. It plays with the rest, and Undo takes it away. **Not done:** Save does not write such a clip yet (the session file would need a media entry for it, whose fields have not been checked against the app's loader), so a dropped clip is lost on save; there is no snapping, no new track when dropped below the last, and no drag from the Files panel.
