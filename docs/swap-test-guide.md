@@ -58,10 +58,13 @@ TypeScript answer and only logs differences.
 
 Do them in this order. Close the program between tests 3 and 4.
 
-### Test A: Normalize plan (Effects > Normalize)
+### Test A: Normalize plan (Effects > Amplitude > Normalize...)
 
 1. Open any audio file in the Waveform editor (File > Open, or drag one in).
-2. Choose Effects > Normalize.
+2. Make sure you are in the **Waveform** editor (the Waveform button at the top left), not Multitrack.
+   Normalize only appears for a file open in the Waveform editor. Then choose Effects > Amplitude >
+   Normalize... (it is inside the Amplitude submenu, next to Amplify and Fade In). If the item is
+   greyed out, open a file first.
 3. Change the target a few times: type -1, -6, -16, and switch between Peak, Average level (RMS)
    and Loudness (LUFS). Tick and untick the per-side option.
 
@@ -74,6 +77,9 @@ with the target), or `normalize.plan` lines in the log. Copy the lines and tell 
 typed.
 
 ### Test B: Normalize History label (History panel)
+
+Only Normalize makes this label, so Apply Voice Chain or other effects do not test it (their
+History entries come from other code). Use Normalize for this test.
 
 1. Still in the Normalize dialog, press OK with, for example, Loudness (LUFS) at -16.
 2. Open the History panel (Window menu, History).

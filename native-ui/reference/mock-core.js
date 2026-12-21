@@ -7,16 +7,21 @@
 // needs to show one synthetic stereo file; everything else answers null. It lives outside the app
 // and is injected by `web-reference.cjs`; the app never loads it.
 (() => {
-  const RATE = 48000;
-  const SECONDS = 12;
+  // `window.__AAE_LONG__` pretends the file is a 22 minute, 44.1 kHz recording with the real core's
+  // peak levels, to look at the zoomed out waveform.
+  const LONG = !!window.__AAE_LONG__;
+  const RATE = LONG ? 44100 : 48000;
+  const SECONDS = LONG ? 1320 : 12;
   const LENGTH = RATE * SECONDS;
-  const BLOCKS = [256, 1024, 4096, 16384];
+  const BLOCKS = LONG ? [256, 4096, 65536] : [256, 1024, 4096, 16384];
   const PATH = "C:\\Reference\\synthetic.wav";
 
   // A speech-like envelope: bursts of voice with quiet gaps, slightly different per channel.
   const amp = (frame, ch) => {
     const t = frame / LENGTH;
-    const burst = Math.pow(Math.sin(t * 17 + ch * 0.4) * 0.5 + 0.5, 1.5);
+    const burst = LONG
+      ? Math.min(1, Math.pow(Math.abs(Math.sin(t * 61 + ch * 0.4) * Math.sin(t * 337 + 1) + 0.5 * Math.sin(t * 1531 + ch)), 1.2))
+      : Math.pow(Math.sin(t * 17 + ch * 0.4) * 0.5 + 0.5, 1.5);
     const detail = (Math.sin(frame * 0.0031 + ch * 2) * 0.5 + 0.5) * 0.35 + 0.65;
     return Math.min(1, burst * detail * 0.85);
   };
@@ -27,7 +32,9 @@
     for (let b = 0; b < count; b++) {
       for (let c = 0; c < 2; c++) {
         const a = amp(b * block + block / 2, c);
-        const jitter = 0.9 + 0.1 * Math.sin(b * 1.7 + c);
+        // The long file gets block to block variation like real speech peaks.
+        const hash = (Math.sin(b * 12.9898 + c * 78.233 + block) * 43758.5453) % 1;
+        const jitter = LONG ? 0.55 + 0.45 * Math.abs(hash) : 0.9 + 0.1 * Math.sin(b * 1.7 + c);
         out[(b * 2 + c) * 2] = Math.round(-a * 0.9 * jitter * 32767);
         out[(b * 2 + c) * 2 + 1] = Math.round(a * jitter * 32767);
       }
