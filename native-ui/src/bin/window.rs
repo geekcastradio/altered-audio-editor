@@ -325,7 +325,7 @@ impl eframe::App for App {
             });
         }
         if let Some(req) = self.view.export.take() {
-            self.view.chosen = Some(match media::write_wav(&req) {
+            self.view.chosen = Some(match media::write_export(&req) {
                 Ok(()) => format!("Saved {}", req.path.display()),
                 Err(e) => format!("Could not save {}: {e}", req.path.display()),
             });

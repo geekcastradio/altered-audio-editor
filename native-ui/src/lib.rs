@@ -214,3 +214,22 @@ pub mod plugins {
         }
     }
 }
+
+/// The app's own file writers (WAV, AIFF, CAF, FLAC, MP3 and AAC with dither and resampling), from
+/// its source.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+pub mod export {
+    #[path = "../../../src-tauri/src/export/aac.rs"]
+    pub mod aac;
+    #[path = "../../../src-tauri/src/export/adpcm.rs"]
+    pub mod adpcm;
+    #[path = "../../../src-tauri/src/export/aiff.rs"]
+    pub mod aiff;
+    #[path = "../../../src-tauri/src/export/caf.rs"]
+    pub mod caf;
+    #[path = "../../../src-tauri/src/export/encode.rs"]
+    pub mod encode;
+    #[path = "../../../src-tauri/src/export/parts.rs"]
+    pub mod parts;
+}

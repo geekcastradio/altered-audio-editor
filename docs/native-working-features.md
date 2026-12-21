@@ -15,17 +15,17 @@ How the estimate is made: the podcast editing workflow in CLAUDE.md, step by ste
 | Fade in and out, Amplify, Normalize (peak, RMS, loudness) | Works, undoable | 1 |
 | Invert, Reverse, Stretch (pitch kept) | Works, undoable | 1 |
 | Undo, redo, History panel | Works | 1 |
-| Save the edited audio (WAV) | Works, 32-bit float WAV only | 0.5 |
+| Save the edited audio (WAV, FLAC, MP3, AIFF, CAF; M4A on Windows) | Works with the app's own writers, fixed settings (WAV 32-bit float, FLAC and AIFF 24-bit, MP3 192 kbps); no sample type or tag choices | 1 |
 | Move, split, delete clips on tracks; drop a file on a track | Works | 1 |
 | Save a session | Writes a copy beside the original; dropped and recorded clips are lost; not opened by the app yet | 0.5 |
 | Record from the microphone | Works for the default input, unheard here | 0.5 |
-| Mixdown of the session (WAV) | Works, no effects or master chain | 0.5 |
+| Mixdown of the session (same formats) | Works, no master chain or sends | 0.5 |
 | Check Loudness of the mix | Works for the US, podcast, platform and custom targets | 0.5 |
 | Built-in effects from the Effects menu (noise reduction, leveler, EQ, limiter, gate, de-esser, reverb and the rest) | Run with default settings over the selection, one undo step each; no settings, no slots | 0.5 |
 | Voice Chain panel (slots, settings, presets, per-track chains, live while playing) | Picture only | 0 |
 | QuickPass, Batch Convert | Pictures only | 0 |
 | Transcribe, text editing, filler words, chapters | Not started | 0 |
-| Publish Package, export to MP3 or other formats | Not started | 0 |
+| Publish Package (MP3 plus chapters, transcripts, notes, clips) | Not started (MP3 itself works through Save Audio As) | 0 |
 | Markers, ad slots, chapters | Not started | 0 |
 | Libraries, Drive Manager, soundboard | Pictures only | 0 |
 | Settings, keyboard shortcut editing, workspaces | Pictures only | 0 |
@@ -33,6 +33,6 @@ How the estimate is made: the podcast editing workflow in CLAUDE.md, step by ste
 | Video, MIDI, plug-ins (VST3) | Not started | 0 |
 | Auto Mic Mix, Speaker Balance, Reduce Bleed, Sync Tracks | Not started | 0 |
 
-Counted: 12 of 29 rows, but the rows are not equal weight. The Voice Chain rows are most of a podcast editor's work, so a weighted guess is lower: about 30 of 100 for a podcast editor's whole job (about 5 at the start of playback work, 15 after the editing was wired, 30 once the app's effects were included). The rows that move the number most now: the Voice Chain panel with settings and per-track chains, sessions the app can reopen, MP3 export and Publish Package, markers and chapters, transcription.
+Counted: 12.5 of 29 rows, but the rows are not equal weight. The Voice Chain rows are most of a podcast editor's work, so a weighted guess is lower: about 30 of 100 for a podcast editor's whole job (about 5 at the start of playback work, 15 after the editing was wired, 30 once the app's effects were included). The rows that move the number most now: the Voice Chain panel with settings and per-track chains, sessions the app can reopen, MP3 export and Publish Package, markers and chapters, transcription.
 
 Known limits that apply everywhere: the sound and recording code was type checked for Windows but never run on a real sound device (check by ear before trusting it); the app's own audio engine (`src-tauri/src/engine`) is not used, only its decoder and its effects; whole files are held in memory when opened.

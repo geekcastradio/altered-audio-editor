@@ -30,21 +30,34 @@ pub fn wave_data(path: &Path) -> Result<WaveData, String> {
     .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Writes an export as a 32-bit float stereo WAV file. A session is mixed a second at a time as
-/// it is written, so a long one needs no big buffer.
-pub fn write_wav(req: &crate::shell::ExportRequest) -> Result<(), String> {
+/// Writes an export in the format its file extension says (wav, flac, mp3, m4a, aiff, caf or
+/// aac), with the app's own writers: WAV as 32-bit float, FLAC, AIFF and CAF at 24 bits, MP3 at
+/// 192 kbps. A session is mixed a second at a time as it is written, so a long one needs no
+/// big buffer.
+pub fn write_export(req: &crate::shell::ExportRequest) -> Result<(), String> {
+    use crate::export::encode::{FormatKind, OutputFormat, Writer};
     use crate::shell::ExportWhat;
-    let spec = hound::WavSpec {
-        channels: 2,
-        sample_rate: req.rate,
-        bits_per_sample: 32,
-        sample_format: hound::SampleFormat::Float,
+    let kind = req
+        .path
+        .extension()
+        .and_then(|e| e.to_str())
+        .and_then(FormatKind::from_extension)
+        .ok_or("this file type is not one the window writes")?;
+    let fmt = OutputFormat {
+        kind,
+        bit_depth: match kind {
+            FormatKind::Wav => Some(32),
+            FormatKind::Flac | FormatKind::Aiff | FormatKind::Caf => Some(24),
+            _ => None,
+        },
+        ..OutputFormat::default()
     };
-    let mut w = hound::WavWriter::create(&req.path, spec).map_err(|e| e.to_string())?;
+    let resolved = fmt.resolve(req.rate, 2, 32).map_err(|e| e.to_string())?;
+    let mut w = Writer::create(&req.path, &resolved, req.rate, 2).map_err(|e| e.to_string())?;
     match &req.what {
         ExportWhat::Audio(pcm) => {
-            for s in pcm.iter() {
-                w.write_sample(*s).map_err(|e| e.to_string())?;
+            for block in pcm.chunks(req.rate.max(1) as usize * 2) {
+                w.write(block).map_err(|e| e.to_string())?;
             }
         }
         ExportWhat::Mix(sources) => {
@@ -57,13 +70,13 @@ pub fn write_wav(req: &crate::shell::ExportRequest) -> Result<(), String> {
                 let buf = &mut buf[..frames * 2];
                 buf.fill(0.0);
                 crate::sound::mix_into(sources, at, buf);
-                for s in buf.iter() {
-                    w.write_sample(s.clamp(-1.0, 1.0))
-                        .map_err(|e| e.to_string())?;
+                for s in buf.iter_mut() {
+                    *s = s.clamp(-1.0, 1.0);
                 }
+                w.write(buf).map_err(|e| e.to_string())?;
                 at += frames as u64;
             }
         }
     }
-    w.finalize().map_err(|e| e.to_string())
+    w.finish().map(|_| ()).map_err(|e| e.to_string())
 }

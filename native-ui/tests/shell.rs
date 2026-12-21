@@ -1451,3 +1451,57 @@ fn recording_in_the_multitrack_editor_lands_on_the_armed_track() {
     );
     assert!(v.chosen.as_deref().unwrap().starts_with("Recorded"));
 }
+
+#[test]
+fn the_format_list_in_save_audio_as_picks_the_file_type() {
+    use aae_native_ui::dialogs::{dialog_for, list_rect, Op};
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    let wave = v.wave.clone();
+    v.open_audio(&wave, Arc::new(vec![0.1; 4000]), 48_000);
+    v.choose("File > Save Audio As...", w, h);
+    let d = dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
+    let (arrow, count) = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            Op::Arrow {
+                x,
+                y,
+                w,
+                h,
+                options,
+                ..
+            } => Some((egui::pos2(x + w / 2.0, y + h / 2.0), options.len())),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, arrow);
+    let (_, b, _, _) = v.select_open.clone().unwrap();
+    let l = list_rect(b, count, h);
+    // The third option is MP3.
+    v.click(w, h, egui::pos2(l.min.x + 20.0, l.min.y + 2.0 + 22.0 * 2.5));
+    assert!(
+        v.dialog_texts.values().any(|t| t == ".mp3"),
+        "the name box shows the type"
+    );
+    let save = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            Op::Button {
+                x, y, w, h, label, ..
+            } if label == "Save" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, save);
+    let req = v.export.take().expect("a request");
+    assert!(
+        req.path.to_string_lossy().ends_with(".mp3"),
+        "{:?}",
+        req.path
+    );
+}

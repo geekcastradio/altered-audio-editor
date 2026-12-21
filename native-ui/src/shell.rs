@@ -242,7 +242,10 @@ pub struct FileRow {
     pub doc: Option<crate::waveedit::WaveDoc>,
 }
 
-/// A WAV file to write: the edited audio of the open file.
+/// The file types the Format list of the export dialogs offers, in its order.
+pub const EXPORT_EXTS: [&str; 7] = ["wav", "flac", "mp3", "m4a", "aiff", "caf", "aac"];
+
+/// A file to write: the edited audio of the open file, or the session's mix.
 #[derive(Clone, Debug)]
 pub struct ExportRequest {
     pub path: std::path::PathBuf,
@@ -997,6 +1000,40 @@ impl View {
                 self.dialog_texts
                     .insert(at + 1 + k, crate::normalize::show(v));
             }
+        }
+    }
+
+    /// The file type picked in an export dialog's Format list.
+    fn export_ext(&self, d: &crate::dialogs::Snapshot) -> &'static str {
+        let pick = d
+            .ops
+            .iter()
+            .position(|o| matches!(o, crate::dialogs::Op::Arrow { .. }));
+        let n = pick
+            .map(|i| match (self.dialog_fields.get(&i), &d.ops[i]) {
+                (Some(v), _) => *v as usize,
+                (None, crate::dialogs::Op::Arrow { sel, .. }) => *sel,
+                _ => 0,
+            })
+            .unwrap_or(0);
+        EXPORT_EXTS.get(n).copied().unwrap_or("wav")
+    }
+
+    /// Shows the picked file type after the name box, where the web dialog shows ".wav".
+    fn refresh_export_ext(&mut self, key: &str) {
+        if key != "File > Save Audio As..." && key != "File > Export > Session Mixdown..." {
+            return;
+        }
+        let Some(d) = crate::dialogs::dialog_for(self.scene, key) else {
+            return;
+        };
+        let ext = self.export_ext(d);
+        if let Some(at) = d
+            .ops
+            .iter()
+            .position(|o| matches!(o, crate::dialogs::Op::Text { text, .. } if text == ".wav"))
+        {
+            self.dialog_texts.insert(at, format!(".{ext}"));
         }
     }
 
@@ -1912,6 +1949,7 @@ impl View {
                 if let Some((i, b, opts, _)) = self.select_open.take() {
                     if let Some(n) = crate::dialogs::list_pick(b, opts.len(), h, at) {
                         self.dialog_fields.insert(i, n as f32);
+                        self.refresh_export_ext(&key);
                     }
                     return;
                 }
@@ -1985,10 +2023,11 @@ impl View {
                                     Some("Type the folder to save to in the Location box".into());
                                 return;
                             }
-                            let name = if name.to_lowercase().ends_with(".wav") {
+                            let ext = self.export_ext(d);
+                            let name = if name.to_lowercase().ends_with(&format!(".{ext}")) {
                                 name
                             } else {
-                                format!("{name}.wav")
+                                format!("{name}.{ext}")
                             };
                             self.export = Some(ExportRequest {
                                 path: std::path::Path::new(place.trim()).join(name),
@@ -2021,10 +2060,11 @@ impl View {
                             let rate = self.wave_doc.as_ref().map(|d| d.rate);
                             self.dialog = None;
                             if let (Some(pcm), Some(rate)) = (pcm, rate) {
-                                let name = if name.to_lowercase().ends_with(".wav") {
+                                let ext = self.export_ext(d);
+                                let name = if name.to_lowercase().ends_with(&format!(".{ext}")) {
                                     name
                                 } else {
-                                    format!("{name}.wav")
+                                    format!("{name}.{ext}")
                                 };
                                 self.export = Some(ExportRequest {
                                     path: std::path::Path::new(place.trim()).join(name),

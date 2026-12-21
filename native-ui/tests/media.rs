@@ -149,14 +149,57 @@ fn a_session_mix_is_written_as_a_float_wav() {
     let req = ExportRequest {
         path: path.clone(),
         what: ExportWhat::Mix(vec![src(0, 0.25), src(2000, 0.25)]),
-        rate: 1000,
+        rate: 8000,
     };
-    aae_native_ui::media::write_wav(&req).unwrap();
+    aae_native_ui::media::write_export(&req).unwrap();
     let mut r = hound::WavReader::open(&path).unwrap();
-    assert_eq!((r.spec().channels, r.spec().sample_rate), (2, 1000));
+    assert_eq!((r.spec().channels, r.spec().sample_rate), (2, 8000));
     let samples: Vec<f32> = r.samples::<f32>().map(|s| s.unwrap()).collect();
     assert_eq!(samples.len(), 2 * 5000);
     assert!((samples[1000 * 2] - 0.25).abs() < 1e-6, "one source alone");
     assert!((samples[2500 * 2] - 0.5).abs() < 1e-6, "both together");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn exports_are_written_in_the_chosen_format_and_read_back() {
+    use aae_native_ui::shell::{ExportRequest, ExportWhat};
+    use std::sync::Arc;
+    let dir = std::env::temp_dir().join(format!("aae-native-fmt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let rate = 44_100u32;
+    let pcm: Vec<f32> = (0..rate as usize * 2)
+        .flat_map(|i| {
+            let v = 0.4 * (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin();
+            [v, v]
+        })
+        .collect();
+    for ext in ["wav", "flac", "mp3", "aiff", "caf"] {
+        let path = dir.join(format!("out.{ext}"));
+        let req = ExportRequest {
+            path: path.clone(),
+            what: ExportWhat::Audio(Arc::new(pcm.clone())),
+            rate,
+        };
+        aae_native_ui::media::write_export(&req).unwrap_or_else(|e| panic!("{ext}: {e}"));
+        // Read it back with the app's own decoder: two seconds, a tone of about the right level.
+        let back =
+            aae_native_ui::sound::decode(&path, rate).unwrap_or_else(|e| panic!("{ext}: {e}"));
+        let frames = back.len() / 2;
+        assert!(
+            (frames as i64 - 2 * i64::from(rate)).abs() < 3000,
+            "{ext}: {frames} frames"
+        );
+        let mid = &back[rate as usize..rate as usize + 4000];
+        let peak = mid.iter().fold(0f32, |m, x| m.max(x.abs()));
+        assert!((peak - 0.4).abs() < 0.08, "{ext}: peak {peak}");
+    }
+    // A type it does not write says so.
+    let bad = ExportRequest {
+        path: dir.join("x.xyz"),
+        what: ExportWhat::Audio(Arc::new(vec![0.0; 100])),
+        rate,
+    };
+    assert!(aae_native_ui::media::write_export(&bad).is_err());
     std::fs::remove_dir_all(&dir).ok();
 }
