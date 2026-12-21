@@ -79,6 +79,14 @@ pub fn decode(path: &std::path::Path, rate: u32) -> Result<Arc<Vec<f32>>, String
             break;
         }
     }
+    // The resampler can end with a little padding; the file's own length is the truth.
+    if let Ok(info) = crate::codecs::probe(path) {
+        if info.length > 0 && info.sample_rate > 0 {
+            let frames = (info.length as f64 * f64::from(rate) / f64::from(info.sample_rate))
+                .round() as usize;
+            pcm.truncate(frames * 2);
+        }
+    }
     Ok(Arc::new(pcm))
 }
 

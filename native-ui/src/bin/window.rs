@@ -29,18 +29,40 @@ fn open_sound() -> Option<Box<dyn sound::Sink>> {
     None
 }
 
+/// Writes the edited audio as a 32-bit float stereo WAV file.
+fn write_wav(req: &shell::ExportRequest) -> Result<(), String> {
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: req.rate,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(&req.path, spec).map_err(|e| e.to_string())?;
+    for s in req.pcm.iter() {
+        w.write_sample(*s).map_err(|e| e.to_string())?;
+    }
+    w.finalize().map_err(|e| e.to_string())
+}
+
 /// Decodes a file's audio at the sound output's rate and keeps it with the opened file, so the
 /// transport can play it. Without a sound output nothing is decoded.
 fn load_sound(
     view: &mut View,
     wave: &std::sync::Arc<aae_native_ui::waveform::WaveData>,
     path: &std::path::Path,
+    opened: bool,
 ) {
     let Some(rate) = view.sink.as_ref().map(|s| s.rate()) else {
         return;
     };
     match sound::decode(path, rate) {
-        Ok(pcm) => view.set_pcm(wave, pcm),
+        Ok(pcm) => {
+            if opened {
+                view.open_audio(wave, pcm, rate);
+            } else {
+                view.set_pcm(wave, pcm);
+            }
+        }
         Err(e) => eprintln!("Could not play {}: {e}", path.display()),
     }
 }
@@ -129,6 +151,12 @@ impl eframe::App for App {
                 }
             }
         }
+        if let Some(req) = self.view.export.take() {
+            self.view.chosen = Some(match write_wav(&req) {
+                Ok(()) => format!("Saved {}", req.path.display()),
+                Err(e) => format!("Could not save {}: {e}", req.path.display()),
+            });
+        }
         let dt = ctx.input(|i| i.stable_dt);
         self.view.tick(dt);
         if self.view.playing {
@@ -175,7 +203,7 @@ impl eframe::App for App {
                 Ok(d) => {
                     self.view.add_file(d);
                     let wave = self.view.wave.clone();
-                    load_sound(&mut self.view, &wave, &path);
+                    load_sound(&mut self.view, &wave, &path, true);
                 }
                 Err(e) => eprintln!("Could not open {}: {e}", path.display()),
             }
@@ -215,7 +243,7 @@ fn main() -> eframe::Result {
             Ok(d) => {
                 view.add_file(d);
                 let wave = view.wave.clone();
-                load_sound(&mut view, &wave, std::path::Path::new(path));
+                load_sound(&mut view, &wave, std::path::Path::new(path), true);
             }
             Err(e) => eprintln!("Could not open the file: {e}"),
         }
@@ -249,7 +277,7 @@ fn main() -> eframe::Result {
                     .collect();
                 for (p, w) in s.media_paths.iter().zip(view.media.clone()) {
                     if let Some(w) = w {
-                        load_sound(&mut view, &w, std::path::Path::new(p));
+                        load_sound(&mut view, &w, std::path::Path::new(p), false);
                     }
                 }
             }

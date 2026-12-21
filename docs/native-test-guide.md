@@ -84,3 +84,7 @@ Click Voice Chain, Batch Convert or QuickPass at the left bottom to switch. The 
 ## Sound
 
 The Windows window build plays audio. Start it with `--file <audio file>` or drop a file on it, then press Space or the Play button: the file plays and the playhead follows. With `--session <file.altaudio>` the Multitrack clips whose files can be read play at their places; M and S on the track headers mute and solo them (the change applies at the next Play). If nothing is heard, the log line "No sound: ..." at start says why.
+
+## Editing a file
+
+Open a file (`--file` or drop it on the window), drag across the waveform to select, then use Edit > Delete Selection, Crop or Silence, or Effects > Amplitude > Fade In and Fade Out, and play it to hear the edit. Effects > Amplitude > Amplify... takes the dB in its box and applies it to the selection or the whole file. Edit > Undo and the History panel step back and forward. File > Save Audio As... writes the edited audio to the folder shown (type your own folder in the Location box) as a WAV; the status line at the bottom says where it went.

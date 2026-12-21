@@ -24,6 +24,7 @@ pub mod raster;
 pub mod shell;
 pub mod sound;
 pub mod theme;
+pub mod waveedit;
 pub mod waveform;
 
 /// The PNG writer shared with the main program's preview pictures.
@@ -107,3 +108,27 @@ pub mod dsp {
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/undo_history.rs"]
 pub mod undo_history;
+
+// The app's own session model and edits, from its source: the data model and the operations that
+// change it, and the Waveform editor edits that build those operations. Native edits are these.
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/clip_edit.rs"]
+pub mod clip_edit;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/clip_math.rs"]
+pub mod clip_math;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/envelope.rs"]
+pub mod envelope;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/js_compat.rs"]
+pub mod js_compat;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/mix_routing.rs"]
+pub mod mix_routing;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/tempo_map.rs"]
+pub mod tempo_map;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/wave_edit.rs"]
+pub mod wave_edit;

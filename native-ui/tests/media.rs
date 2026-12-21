@@ -109,3 +109,23 @@ fn a_long_real_file_draws_in_the_waveform_editor_with_a_readable_ruler() {
     assert!(lane1 > 2000 && lane2 > 1000, "{lane1} {lane2}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn decodes_a_wav_for_playback_at_the_device_rate() {
+    let dir = std::env::temp_dir().join(format!("aae-native-sound-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("half.wav");
+    write_wav(&path);
+    // The file is 8 kHz; the device asks for 16 kHz: twice the frames, left half, right silent.
+    let pcm = aae_native_ui::sound::decode(&path, 16_000).unwrap();
+    let frames = pcm.len() / 2;
+    assert!((frames as i64 - 32_000).abs() < 200, "{frames}");
+    assert!((pcm[10_000 * 2] - 0.5).abs() < 0.02);
+    assert!(pcm[10_000 * 2 + 1].abs() < 0.02);
+    // The edited session of it: delete a quarter and the length follows.
+    let mut doc = aae_native_ui::waveedit::WaveDoc::new("half.wav", pcm.clone(), 16_000, 2);
+    let len = doc.length();
+    doc.delete(0, len / 4).unwrap();
+    assert_eq!(doc.length(), len - len / 4);
+    std::fs::remove_dir_all(&dir).ok();
+}

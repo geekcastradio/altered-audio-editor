@@ -238,6 +238,16 @@ pub enum Scene {
 pub struct FileRow {
     pub name: String,
     pub wave: std::sync::Arc<crate::waveform::WaveData>,
+    /// The file as a session of clips over its audio, once the audio is decoded.
+    pub doc: Option<crate::waveedit::WaveDoc>,
+}
+
+/// A WAV file to write: the edited audio of the open file.
+#[derive(Clone, Debug)]
+pub struct ExportRequest {
+    pub path: std::path::PathBuf,
+    pub pcm: std::sync::Arc<Vec<f32>>,
+    pub rate: u32,
 }
 
 /// What the window shows and what is selected in it.
@@ -291,6 +301,10 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// A file the window has been asked to write (File > Save Audio As), taken by the window program.
+    pub export: Option<ExportRequest>,
+    /// The open file in the Waveform editor as a session of clips, when its audio is decoded.
+    pub wave_doc: Option<crate::waveedit::WaveDoc>,
     /// The sound device, when the window has one, and the decoded audio of the opened files.
     pub sink: Option<Box<dyn crate::sound::Sink>>,
     pub pcm: Vec<(
@@ -348,6 +362,8 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            export: None,
+            wave_doc: None,
             sink: None,
             pcm: Vec::new(),
             voice_tab: 0,
@@ -619,10 +635,17 @@ impl View {
     pub fn undo(&mut self) -> Option<String> {
         let label = self.history.snapshot().undo_label?;
         let tracks = &mut self.tracks;
+        let mut doc_back = None;
         let done = self.history.step(crate::undo_history::Step::Undo, |e| {
-            crate::edits::revert(tracks, e);
+            match e {
+                crate::edits::Edit::Doc { before, .. } => doc_back = Some(before.clone()),
+                _ => crate::edits::revert(tracks, e),
+            }
             Ok::<(), ()>(())
         });
+        if let Some(d) = doc_back {
+            self.set_doc(d);
+        }
         if done == Ok(true) {
             self.selected_clip = None;
             self.chosen = Some(format!("Undo {label}"));
@@ -635,10 +658,17 @@ impl View {
     pub fn redo(&mut self) -> Option<String> {
         let label = self.history.snapshot().redo_label?;
         let tracks = &mut self.tracks;
+        let mut doc_back = None;
         let done = self.history.step(crate::undo_history::Step::Redo, |e| {
-            crate::edits::apply(tracks, e);
+            match e {
+                crate::edits::Edit::Doc { after, .. } => doc_back = Some(after.clone()),
+                _ => crate::edits::apply(tracks, e),
+            }
             Ok::<(), ()>(())
         });
+        if let Some(d) = doc_back {
+            self.set_doc(d);
+        }
         if done == Ok(true) {
             self.selected_clip = None;
             self.chosen = Some(format!("Redo {label}"));
@@ -650,18 +680,163 @@ impl View {
     /// Moves to a point in the history (0 is the base): the History panel's row.
     pub fn jump_to(&mut self, position: usize) {
         let tracks = &mut self.tracks;
+        let mut doc_back = None;
         let _ = self.history.jump_to(position, |step, e| {
-            match step {
-                crate::undo_history::Step::Undo => crate::edits::revert(tracks, e),
-                crate::undo_history::Step::Redo => crate::edits::apply(tracks, e),
+            match (step, e) {
+                (crate::undo_history::Step::Undo, crate::edits::Edit::Doc { before, .. }) => {
+                    doc_back = Some(before.clone())
+                }
+                (crate::undo_history::Step::Redo, crate::edits::Edit::Doc { after, .. }) => {
+                    doc_back = Some(after.clone())
+                }
+                (crate::undo_history::Step::Undo, e) => crate::edits::revert(tracks, e),
+                (crate::undo_history::Step::Redo, e) => crate::edits::apply(tracks, e),
             }
             Ok::<(), ()>(())
         });
+        if let Some(d) = doc_back {
+            self.set_doc(d);
+        }
         self.selected_clip = None;
+    }
+
+    /// Keeps the audio of the file opened in the Waveform editor and makes it editable: its
+    /// session is one clip over the audio. Edits then go through the app's own `wave_edit`.
+    pub fn open_audio(
+        &mut self,
+        wave: &std::sync::Arc<crate::waveform::WaveData>,
+        pcm: std::sync::Arc<Vec<f32>>,
+        rate: u32,
+    ) {
+        self.set_pcm(wave, pcm.clone());
+        let doc = crate::waveedit::WaveDoc::new(&wave.name, pcm, rate, wave.channels);
+        if let Some(f) = self
+            .files
+            .iter_mut()
+            .find(|f| std::sync::Arc::ptr_eq(&f.wave, wave))
+        {
+            f.doc = Some(doc.clone());
+        }
+        if std::sync::Arc::ptr_eq(&self.wave, wave) {
+            self.wave_doc = Some(doc);
+        }
+    }
+
+    /// The selection of the Waveform editor as frames of the edited file, ordered.
+    fn doc_range(&self) -> Option<(u64, u64)> {
+        let doc = self.wave_doc.as_ref()?;
+        let (a, b) = self.selection?;
+        let scale = f64::from(doc.rate) / f64::from(self.wave.rate.max(1));
+        let (a, b) = ((a.min(b) * scale).round(), (a.max(b) * scale).round());
+        (b > a).then_some((a as u64, b as u64))
+    }
+
+    /// Does an edit of the open file: `make` changes the session and returns the one before.
+    fn edit_doc(
+        &mut self,
+        label: &'static str,
+        make: impl FnOnce(&mut crate::waveedit::WaveDoc) -> Option<std::sync::Arc<serde_json::Value>>,
+    ) -> bool {
+        let Some(doc) = self.wave_doc.as_mut() else {
+            return false;
+        };
+        let Some(before) = make(doc) else {
+            return false;
+        };
+        let after = doc.doc.clone();
+        self.refresh_wave();
+        self.record(crate::edits::Edit::Doc {
+            before,
+            after,
+            label,
+        });
+        self.selection = None;
+        self.chosen = Some(label.to_string());
+        true
+    }
+
+    /// Puts a session back (undo and redo of an edit of the open file).
+    fn set_doc(&mut self, doc: std::sync::Arc<serde_json::Value>) {
+        if let Some(d) = self.wave_doc.as_mut() {
+            d.doc = doc;
+        }
+        self.refresh_wave();
+    }
+
+    /// Makes what is drawn and played the open file as it is now edited.
+    fn refresh_wave(&mut self) {
+        let Some(doc) = self.wave_doc.clone() else {
+            return;
+        };
+        let pcm = doc.render();
+        let wave = std::sync::Arc::new(doc.wave_data(&pcm));
+        let old = std::mem::replace(&mut self.wave, wave.clone());
+        if let Some(f) = self
+            .files
+            .iter_mut()
+            .find(|f| std::sync::Arc::ptr_eq(&f.wave, &old))
+        {
+            f.wave = wave.clone();
+            f.doc = Some(doc.clone());
+        }
+        self.pcm.retain(|(w, _)| !std::sync::Arc::ptr_eq(w, &old));
+        self.pcm.push((wave.clone(), std::sync::Arc::new(pcm)));
+        self.end = wave.length as f32 / wave.rate.max(1) as f32;
+        self.playhead = self.playhead.min(self.end);
+        self.selection = None;
+        if self.playing {
+            self.sync_sound();
+        }
+    }
+
+    /// Delete Selection: takes the selected part out of the open file and closes the gap.
+    pub fn delete_range(&mut self) -> bool {
+        let Some((a, b)) = self.doc_range() else {
+            return false;
+        };
+        self.edit_doc("Delete Selection", |d| d.delete(a, b))
+    }
+
+    /// Crop: keeps only the selected part.
+    pub fn crop_selection(&mut self) -> bool {
+        let Some((a, b)) = self.doc_range() else {
+            return false;
+        };
+        self.edit_doc("Crop", |d| d.crop(a, b))
+    }
+
+    /// Silence: mutes the selected part, keeping its length.
+    pub fn silence_selection(&mut self) -> bool {
+        let Some((a, b)) = self.doc_range() else {
+            return false;
+        };
+        self.edit_doc("Silence", |d| d.silence(a, b))
+    }
+
+    /// Amplify: raises or lowers the selection, or the whole file without one, by `db`.
+    pub fn amplify_range(&mut self, db: f64) -> bool {
+        let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
+        let Some((a, b)) = self.doc_range().or(whole) else {
+            return false;
+        };
+        self.edit_doc("Amplify", |d| d.amplify(a, b, db))
+    }
+
+    /// A fade over the selection (the whole file without one).
+    pub fn fade_range(&mut self, dir: &str, linear: bool) -> bool {
+        let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
+        let Some((a, b)) = self.doc_range().or(whole) else {
+            return false;
+        };
+        let label = if dir == "in" { "Fade In" } else { "Fade Out" };
+        self.edit_doc(label, |d| d.fade(a, b, dir, linear))
     }
 
     /// Deletes the selected clip.
     pub fn delete_selected(&mut self) {
+        if self.scene == Scene::Waveform && self.delete_range() {
+            return;
+        }
         if let Some((track, index)) = self.selected_clip {
             if let Some(clip) = self
                 .tracks
@@ -704,6 +879,7 @@ impl View {
         self.files.push(FileRow {
             name: wave.name.clone(),
             wave,
+            doc: None,
         });
         let i = self.files.len() - 1;
         self.selected_file = Some(i);
@@ -714,6 +890,8 @@ impl View {
     pub fn open_file(&mut self, i: usize) {
         let Some(f) = self.files.get(i) else { return };
         self.wave = f.wave.clone();
+        self.wave_doc = f.doc.clone();
+        self.history.clear(Some("Open"));
         self.zoom = None;
         self.selection = None;
         self.playhead = 0.0;
@@ -789,6 +967,27 @@ impl View {
                 self.selected_clip = None;
             }
             "Edit > Delete" | "Edit > Ripple Delete > Selected Clips" => self.delete_selected(),
+            "Edit > Delete Selection" => {
+                self.delete_range();
+            }
+            "Edit > Crop" => {
+                self.crop_selection();
+            }
+            "Edit > Silence Time Selection in Selected Clips" | "Effects > Silence" => {
+                self.silence_selection();
+            }
+            "Effects > Amplitude > Fade In" => {
+                self.fade_range("in", false);
+            }
+            "Effects > Amplitude > Fade Out" => {
+                self.fade_range("out", false);
+            }
+            "Effects > Amplitude > Fade In (Linear)" => {
+                self.fade_range("in", true);
+            }
+            "Effects > Amplitude > Fade Out (Linear)" => {
+                self.fade_range("out", true);
+            }
             "Clip > Split at Playhead" => self.split_at_playhead(),
             "Edit > Undo" => {
                 self.undo();
@@ -824,16 +1023,35 @@ impl View {
     pub fn live_menus(&self) -> std::borrow::Cow<'static, [crate::menus::Menu]> {
         let base = crate::menus::menus_for(self.scene);
         let snap = self.history.snapshot();
-        if !snap.can_undo && !snap.can_redo {
+        // Edits of the open file that need a selection.
+        let selected = self.scene == Scene::Waveform && self.doc_range().is_some();
+        if !snap.can_undo && !snap.can_redo && !selected {
             return std::borrow::Cow::Borrowed(base);
         }
         let mut menus = base.to_vec();
-        if let Some(edit) = menus.iter_mut().find(|m| m.label == "Edit") {
-            for row in &mut edit.dropdown.rows {
+        for menu in &mut menus {
+            for row in &mut menu.dropdown.rows {
                 let (on, name, label) = match row.label.split(' ').next() {
-                    Some("Undo") => (snap.can_undo, "Undo", snap.undo_label.as_deref()),
-                    Some("Redo") => (snap.can_redo, "Redo", snap.redo_label.as_deref()),
-                    _ => continue,
+                    Some("Undo") if menu.label == "Edit" => {
+                        (snap.can_undo, "Undo", snap.undo_label.as_deref())
+                    }
+                    Some("Redo") if menu.label == "Edit" => {
+                        (snap.can_redo, "Redo", snap.redo_label.as_deref())
+                    }
+                    _ => {
+                        if selected
+                            && matches!(
+                                (menu.label.as_str(), row.label.as_str()),
+                                ("Edit", "Delete Selection")
+                                    | ("Edit", "Crop")
+                                    | ("Edit", "Silence Time Selection in Selected Clips")
+                                    | ("Effects", "Silence")
+                            )
+                        {
+                            row.disabled = false;
+                        }
+                        continue;
+                    }
                 };
                 if row.label == name || row.label.starts_with(&format!("{name} ")) {
                     row.disabled = !on;
@@ -1017,6 +1235,70 @@ impl View {
                             self.dialog_texts.clear();
                             self.text_focus = None;
                             return;
+                        }
+                        if key == "File > Save Audio As..." && label == "Save" {
+                            let text = |n: usize| {
+                                d.ops
+                                    .iter()
+                                    .enumerate()
+                                    .filter_map(|(i, o)| match o {
+                                        crate::dialogs::Op::Text {
+                                            input: true, text, ..
+                                        } => Some(
+                                            self.dialog_texts
+                                                .get(&i)
+                                                .cloned()
+                                                .unwrap_or_else(|| text.clone()),
+                                        ),
+                                        _ => None,
+                                    })
+                                    .nth(n)
+                                    .unwrap_or_default()
+                            };
+                            let (name, place) = (text(0), text(1));
+                            let pcm = self.pcm_of(&self.wave);
+                            let rate = self.wave_doc.as_ref().map(|d| d.rate);
+                            self.dialog = None;
+                            if let (Some(pcm), Some(rate)) = (pcm, rate) {
+                                let name = if name.to_lowercase().ends_with(".wav") {
+                                    name
+                                } else {
+                                    format!("{name}.wav")
+                                };
+                                self.export = Some(ExportRequest {
+                                    path: std::path::Path::new(place.trim()).join(name),
+                                    pcm,
+                                    rate,
+                                });
+                            } else {
+                                self.chosen =
+                                    Some("Nothing to save: open an audio file first".into());
+                            }
+                            return;
+                        }
+                        if key == "Effects > Amplitude > Amplify..." && label == "OK" {
+                            let db = d
+                                .ops
+                                .iter()
+                                .enumerate()
+                                .find_map(|(i, o)| match o {
+                                    crate::dialogs::Op::Text {
+                                        input: true, text, ..
+                                    } => Some(
+                                        self.dialog_texts
+                                            .get(&i)
+                                            .cloned()
+                                            .unwrap_or_else(|| text.clone()),
+                                    ),
+                                    _ => None,
+                                })
+                                .and_then(|t| t.trim().parse::<f64>().ok());
+                            self.dialog = None;
+                            if let Some(db) = db {
+                                if self.amplify_range(db) {
+                                    return;
+                                }
+                            }
                         }
                         self.chosen = Some(format!("{key} > {label}"));
                         self.dialog = None;

@@ -940,3 +940,110 @@ fn the_transport_drives_the_sound_device() {
     m.tracks[0].muted = true;
     assert!(m.sources(100).is_empty());
 }
+
+#[test]
+fn waveform_edits_go_through_the_apps_wave_edit_and_undo() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    let rate = v.wave.rate;
+    let frames = v.wave.length as usize;
+    let pcm: Vec<f32> = (0..frames)
+        .flat_map(|i| [(i % 100) as f32 / 200.0; 2])
+        .collect();
+    let wave = v.wave.clone();
+    v.open_audio(&wave, Arc::new(pcm), rate);
+    assert!(v.wave_doc.is_some());
+    // Without a selection nothing is deleted, and the menu item stays off.
+    assert!(!v.delete_range());
+    let off = |v: &View| {
+        let m = v.live_menus();
+        let edit = m.iter().find(|m| m.label == "Edit").unwrap();
+        edit.dropdown
+            .rows
+            .iter()
+            .find(|r| r.label == "Delete Selection")
+            .unwrap()
+            .disabled
+    };
+    assert!(off(&v));
+    // Select the second to the fourth second: Delete Selection takes two seconds out.
+    let r = f64::from(rate);
+    v.selection = Some((2.0 * r, 4.0 * r));
+    assert!(!off(&v));
+    let before_len = v.wave.length;
+    v.choose("Edit > Delete Selection", w, h);
+    assert_eq!(v.wave.length, before_len - 2 * u64::from(rate));
+    assert!((v.end - (before_len as f32 / rate as f32 - 2.0)).abs() < 1e-3);
+    assert!(v.history.snapshot().undo_label.as_deref() == Some("Delete Selection"));
+    // The playable audio is the edited one.
+    assert_eq!(v.sources(rate)[0].frames, v.wave.length);
+    // Undo and redo go back and forth.
+    v.undo();
+    assert_eq!(v.wave.length, before_len);
+    v.redo();
+    assert_eq!(v.wave.length, before_len - 2 * u64::from(rate));
+    v.undo();
+    // Amplify through its dialog: the value typed is the gain.
+    v.selection = None;
+    v.choose("Effects > Amplitude > Amplify...", w, h);
+    assert!(v.dialog.is_some());
+    let before_peak = v.wave.levels[0].1.iter().copied().max().unwrap();
+    let d =
+        aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
+    let ok = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            aae_native_ui::dialogs::Op::Button {
+                x, y, w, h, label, ..
+            } if label == "OK" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, ok);
+    assert!(v.dialog.is_none());
+    assert_eq!(v.history.snapshot().undo_label.as_deref(), Some("Amplify"));
+    let after_peak = v.wave.levels[0].1.iter().copied().max().unwrap();
+    assert!(after_peak > before_peak, "{after_peak} > {before_peak}");
+}
+
+#[test]
+fn save_audio_as_asks_the_window_to_write_the_edited_file() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    let button = |v: &View, name: &str| {
+        let d = aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap())
+            .unwrap();
+        d.ops
+            .iter()
+            .find_map(|o| match o {
+                aae_native_ui::dialogs::Op::Button {
+                    x, y, w, h, label, ..
+                } if label == name => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+                _ => None,
+            })
+            .unwrap()
+    };
+    // Nothing decoded yet: nothing to write.
+    v.choose("File > Save Audio As...", w, h);
+    let at = button(&v, "Save");
+    v.click(w, h, at);
+    assert!(v.export.is_none());
+    assert!(v.chosen.as_deref().unwrap().starts_with("Nothing to save"));
+    let wave = v.wave.clone();
+    v.open_audio(&wave, Arc::new(vec![0.1; 4000]), 48_000);
+    v.choose("File > Save Audio As...", w, h);
+    let at = button(&v, "Save");
+    v.click(w, h, at);
+    let req = v.export.take().expect("a request");
+    assert!(
+        req.path.to_string_lossy().ends_with(".wav"),
+        "{:?}",
+        req.path
+    );
+    assert_eq!(req.rate, 48_000);
+}

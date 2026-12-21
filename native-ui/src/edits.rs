@@ -36,6 +36,12 @@ pub enum Edit {
         from: f32,
         to: f32,
     },
+    /// An edit of the open file in the Waveform editor: the file's session before and after.
+    Doc {
+        before: std::sync::Arc<serde_json::Value>,
+        after: std::sync::Arc<serde_json::Value>,
+        label: &'static str,
+    },
 }
 
 impl Edit {
@@ -49,6 +55,7 @@ impl Edit {
             Edit::DeleteClip { .. } => "Delete Clip",
             Edit::SplitClip { .. } => "Split Clip",
             Edit::MoveClip { .. } => "Move Clip",
+            Edit::Doc { label, .. } => label,
         }
     }
 }
@@ -102,6 +109,8 @@ pub fn apply(tracks: &mut [DemoTrack], e: &Edit) {
                 c.start = *to;
             }
         }
+        // The Waveform editor's file is changed by the view, which owns its session.
+        Edit::Doc { .. } => {}
     }
 }
 
@@ -140,6 +149,7 @@ pub fn revert(tracks: &mut [DemoTrack], e: &Edit) {
                 c.start = *from;
             }
         }
+        Edit::Doc { .. } => {}
     }
 }
 
