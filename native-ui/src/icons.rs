@@ -4,8 +4,8 @@
 
 //! Draws the web interface's 16 x 16 icons natively. The markup (paths, rectangles, circles with
 //! fill, stroke, width and opacity) is read from `icon_data.rs`, which `reference/gen-icons.py`
-//! copies out of the Svelte files, so both interfaces draw the same shapes. Not drawn: dashed
-//! strokes and round line caps (the web page draws them, these icons lose a few pixels).
+//! copies out of the Svelte files, so both interfaces draw the same shapes. Dashed strokes are
+//! drawn; round line caps are not (the web page draws them, these icons lose a pixel or two).
 
 use crate::icon_data::ICONS;
 use crate::shell::P;
@@ -388,6 +388,19 @@ pub(crate) fn draw(p: &P, name: &str, cx: f32, cy: f32, size: f32, colour: Color
             }
             if stroked && pts.len() >= 2 {
                 let st = Stroke::new(width, col);
+                if let Some((dash, gap)) = attr(&tag, "stroke-dasharray").and_then(|d| {
+                    let mut it = d.split_whitespace().filter_map(|v| v.parse::<f32>().ok());
+                    Some((it.next()?, it.next()?))
+                }) {
+                    let mut line = pts.clone();
+                    if s.closed {
+                        line.push(pts[0]);
+                    }
+                    for shape in Shape::dashed_line(&line, st, dash * k, gap * k) {
+                        p.p.add(shape);
+                    }
+                    continue;
+                }
                 p.p.add(Shape::Path(PathShape {
                     points: pts,
                     closed: s.closed,

@@ -221,6 +221,8 @@ pub struct View {
     pub playhead: f32,
     /// Seconds from the start to the end of the last clip.
     pub end: f32,
+    /// The tool chosen on the strip (an index into its buttons).
+    pub tool: usize,
     /// The menu that is open, if any.
     pub open: Option<crate::menus::Open>,
     /// The menu item chosen last, for the status line to show.
@@ -238,6 +240,7 @@ impl View {
             selected_clip: None,
             playhead: 3.2,
             end: 17.664,
+            tool: default_tool(scene),
             open: None,
             chosen: None,
         }
@@ -257,6 +260,25 @@ impl View {
                 return;
             }
             crate::menus::Outcome::Ignored => {}
+        }
+        match strip_hit(at) {
+            Some(StripHit::Switch(wave)) => {
+                self.scene = if wave {
+                    Scene::Waveform
+                } else {
+                    Scene::Multitrack
+                };
+                self.tool = default_tool(self.scene);
+                self.open = None;
+                return;
+            }
+            Some(StripHit::Tool(i)) => {
+                if tool_enabled(self.scene, i) && i >= 2 {
+                    self.tool = i;
+                }
+                return;
+            }
+            None => {}
         }
         if self.scene != Scene::Multitrack {
             return;
@@ -293,7 +315,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     p.rect(r(0.0, 0.0, w, h), GUTTER);
 
     menu_bar(&p, &l, w);
-    tool_strip(&p, &l, w);
+    tool_strip(&p, &l, w, scene, view.tool);
     let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
     files_panel(&p, l.files, session, &view.name);
     voice_panel(
@@ -359,62 +381,127 @@ fn menu_bar(p: &P, l: &Layout, w: f32) {
     p.chevron(sel.max.x - 8.0, 11.5, TEXT);
 }
 
-fn tool_strip(p: &P, l: &Layout, w: f32) {
+/// The centres of the tool buttons along the strip: Spectrum and Pitch views, the four tools, the
+/// four spectral tools. Measured from the web interface's picture.
+pub(crate) const TOOL_CENTRES: [f32; 10] = [
+    224.0, 254.0, 299.0, 329.0, 359.0, 389.0, 428.0, 458.0, 489.0, 518.0,
+];
+
+/// Whether the Waveform editor (and not the Multitrack editor) is shown in this scene.
+pub(crate) fn is_waveform(scene: Scene) -> bool {
+    scene == Scene::Waveform
+}
+
+/// Which of the ten tool buttons are on, in a scene. Index 0 and 1 are the Spectrum and Pitch views,
+/// 2 to 5 the four tools (move, razor, slip, time selection) and 6 to 9 the spectral tools.
+pub(crate) fn tool_enabled(scene: Scene, i: usize) -> bool {
+    if is_waveform(scene) {
+        !(2..=4).contains(&i)
+    } else {
+        (2..=5).contains(&i)
+    }
+}
+
+/// The tool that is chosen when a scene is entered.
+pub(crate) fn default_tool(scene: Scene) -> usize {
+    if is_waveform(scene) {
+        5
+    } else {
+        2
+    }
+}
+
+/// What a click on the strip hit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StripHit {
+    /// The Waveform (true) or Multitrack (false) half of the editor switch.
+    Switch(bool),
+    /// A tool button, by index.
+    Tool(usize),
+}
+
+/// What is under `at` on the tool strip, if anything.
+pub(crate) fn strip_hit(at: Pos2) -> Option<StripHit> {
+    if !(27.0..51.0).contains(&at.y) {
+        return None;
+    }
+    if (8.0..192.0).contains(&at.x) {
+        return Some(StripHit::Switch(at.x < 100.0));
+    }
+    TOOL_CENTRES
+        .iter()
+        .position(|c| (at.x - c).abs() <= 13.0)
+        .map(StripHit::Tool)
+}
+
+fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize) {
     p.rect(l.tools, SURFACE_1);
     p.hline(53.0, 0.0, w, BORDER);
-    // The editor switch: Waveform | Multitrack, the second one chosen.
-    let wf = r(8.0, 27.0, 100.0, 51.0);
-    let mt = r(100.0, 27.0, 193.0, 51.0);
-    p.rect(wf, SURFACE_1);
-    p.rect(mt, SURFACE_3);
-    p.outline(wf, BORDER_STRONG);
-    p.outline(mt, ACCENT);
-    crate::icons::draw(p, "tool0", wf.min.x + 18.0, wf.center().y, 16.0, TEXT_DIM);
-    crate::icons::draw(p, "tool1", mt.min.x + 17.0, mt.center().y, 16.0, TEXT);
+    // The editor switch: two halves in a rounded frame; the shown one is lit and underlined.
+    let wave = is_waveform(scene);
+    let frame = r(8.0, 27.0, 192.0, 51.0);
+    let left = r(9.0, 28.0, 100.0, 50.0);
+    let right = r(101.0, 28.0, 191.0, 50.0);
+    p.rect(left, if wave { SURFACE_3 } else { SURFACE_2 });
+    p.rect(right, if wave { SURFACE_2 } else { SURFACE_3 });
+    p.outline_round(frame, BORDER_STRONG, 3.0);
+    p.vline(100.0, 28.0, 50.0, BORDER_STRONG);
+    let bar = if wave {
+        r(12.0, 48.0, 100.0, 50.0)
+    } else {
+        r(101.0, 48.0, 189.0, 50.0)
+    };
+    p.rect(bar, ACCENT);
+    crate::icons::draw(
+        p,
+        "tool0",
+        26.0,
+        39.0,
+        16.0,
+        if wave { TEXT } else { TEXT_DIM },
+    );
+    crate::icons::draw(
+        p,
+        "tool1",
+        118.0,
+        39.0,
+        16.0,
+        if wave { TEXT_DIM } else { TEXT },
+    );
     p.text_center(
-        wf.center().x + 8.0,
-        wf.center().y,
+        65.0,
+        39.0,
         "Waveform",
         FONT_SIZE_SMALL,
-        TEXT_DIM,
+        if wave { TEXT } else { TEXT_DIM },
     );
     p.text_center(
-        mt.center().x + 8.0,
-        mt.center().y,
+        159.0,
+        39.0,
         "Multitrack",
         FONT_SIZE_SMALL,
-        TEXT,
+        if wave { TEXT_DIM } else { TEXT },
     );
-    // The tool buttons: boxes only (their icons are not drawn yet).
-    for (i, x) in [
-        211.0, 241.0, 285.0, 316.0, 347.0, 376.0, 415.0, 446.0, 476.0, 505.0,
-    ]
-    .iter()
-    .enumerate()
-    {
-        let b = r(*x, 27.0, *x + 28.0, 51.0);
-        let on = i == 2;
-        if on {
-            p.rect(b, SURFACE_3);
-            p.outline(b, ACCENT);
-        } else {
-            p.outline(b, SURFACE_1);
+    // The dividers between the groups.
+    for x in [202.0, 276.0, 409.0] {
+        p.vline(x, 31.0, 48.0, BORDER);
+    }
+    for (i, cx) in TOOL_CENTRES.iter().enumerate() {
+        let on = tool_enabled(scene, i);
+        let chosen = on && i >= 2 && i == tool;
+        let b = r(cx - 13.0, 27.0, cx + 13.0, 51.0);
+        if chosen {
+            p.rect(b, Color32::from_rgb(0x2c, 0x3f, 0x51));
+            p.outline_round(b, ACCENT, 3.0);
         }
-        let colour = if on {
-            ACCENT
-        } else if i < 6 {
+        let colour = if chosen {
+            TEXT
+        } else if on {
             TEXT_DIM
         } else {
-            TEXT_FAINT
+            Color32::from_rgb(0x4e, 0x4e, 0x55)
         };
-        crate::icons::draw(
-            p,
-            &format!("tool{}", i + 2),
-            b.center().x,
-            b.center().y,
-            16.0,
-            colour,
-        );
+        crate::icons::draw(p, &format!("tool{}", i + 2), *cx, 39.0, 14.5, colour);
     }
     // The theme switch at the right end: three boxes, the last one chosen.
     for (i, x) in [w - 95.0, w - 66.0, w - 36.0].iter().enumerate() {
