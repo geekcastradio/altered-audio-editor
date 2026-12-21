@@ -11,6 +11,7 @@
 #![recursion_limit = "512"]
 
 pub mod action_registry;
+pub mod ad_read;
 pub mod align;
 pub mod analysis;
 pub mod app_core;
@@ -116,7 +117,9 @@ pub mod pads_bins;
 pub mod panel_misc;
 pub mod panel_nav;
 pub mod paths;
+pub mod peak_columns;
 pub mod peaks;
+pub mod perf_log;
 pub mod phase_curve_ui;
 pub mod pitch_edit;
 pub mod playhead_keys;
@@ -164,6 +167,7 @@ pub mod stretch_settings;
 pub mod tags;
 pub mod takes;
 pub mod tempo_map;
+pub mod text_rules;
 pub mod time;
 pub mod time_entry;
 pub mod time_input;
