@@ -496,6 +496,14 @@ impl View {
             if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
                 match crate::dialogs::pressed(d, at) {
                     crate::dialogs::Outcome::Button(label) => {
+                        // The Settings dialog's page list: another page of the same dialog.
+                        let page = format!("Edit > Settings > {label}");
+                        if key.starts_with("Edit > Settings > ")
+                            && crate::dialogs::dialog_for(self.scene, &page).is_some()
+                        {
+                            self.dialog = Some(page);
+                            return;
+                        }
                         self.chosen = Some(format!("{key} > {label}"));
                         self.dialog = None;
                     }

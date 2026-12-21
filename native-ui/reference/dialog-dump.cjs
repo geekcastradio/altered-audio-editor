@@ -17,7 +17,7 @@ fs.mkdirSync(out, { recursive: true });
 
 // Runs in the page. Walks the dialog's backdrop and returns drawing steps.
 function snapshot() {
-  const root = document.querySelector(".dlg-backdrop");
+  const root = document.querySelector(".dlg-backdrop") ?? document.querySelector('[aria-modal="true"]')?.parentElement;
   if (!root) return null;
   const ops = [];
   const num = (v) => Math.round(parseFloat(v) * 100) / 100 || 0;
@@ -104,7 +104,7 @@ function snapshot() {
     }
   }
   walk(root);
-  const title = root.querySelector("[role=dialog] h2, [role=dialog] .dlg-title, [role=dialog] header")?.textContent?.trim() ?? "";
+  const title = root.querySelector("[role=dialog] h1, [role=dialog] h2, [role=dialog] .dlg-title, [role=dialog] header")?.textContent?.trim() ?? "";
   return { title, w: innerWidth, h: innerHeight, ops };
 }
 
@@ -135,9 +135,12 @@ async function openScene(browser, scene) {
     for (let m = 0; m < menus.length; m++) {
       const menu = menus[m];
       const items = [];
-      menu.rows.forEach((r, i) => { if (r.kind === "item" && !r.disabled && r.label.endsWith("...")) items.push({ label: r.label, sub: null }); });
+      // Items that open a dialog without "..." in their name, and the Settings pages.
+      const EXTRA = new Set(["Help > About Altered Audio Editor", "Help > Keyboard Shortcuts", "Help > User Guide"]);
+      const opens = (r, sub) => r.kind === "item" && !r.disabled && (r.label.endsWith("...") || EXTRA.has(`${menu.label} > ${r.label}`) || (menu.label === "Edit" && sub === "Settings"));
+      menu.rows.forEach((r) => { if (opens(r, null)) items.push({ label: r.label, sub: null }); });
       for (const [k, sub] of Object.entries(menu.subs ?? {})) {
-        sub.rows.forEach((r) => { if (r.kind === "item" && !r.disabled && r.label.endsWith("...")) items.push({ label: r.label, sub: menu.rows[Number(k)].label }); });
+        sub.rows.forEach((r) => { if (opens(r, menu.rows[Number(k)].label)) items.push({ label: r.label, sub: menu.rows[Number(k)].label }); });
       }
       for (const it of items) {
         const key = `${menu.label} > ${it.sub ? it.sub + " > " : ""}${it.label}`;
