@@ -10,7 +10,40 @@
 //!
 //! Keys: `W` shows the Waveform editor, `M` the Multitrack editor, `X` the Mixer, `E` the empty workspace, `Esc` closes the window.
 
-use aae_native_ui::{keys, media, model, shell, shell::Scene, shell::View, theme};
+use aae_native_ui::{keys, media, model, shell, shell::Scene, shell::View, sound, theme};
+
+/// The system's sound output, when this build has sound and the machine has an output.
+#[cfg(feature = "sound")]
+fn open_sound() -> Option<Box<dyn sound::Sink>> {
+    match aae_native_ui::device::Output::open() {
+        Ok(o) => Some(Box::new(o)),
+        Err(e) => {
+            eprintln!("No sound: {e}");
+            None
+        }
+    }
+}
+
+#[cfg(not(feature = "sound"))]
+fn open_sound() -> Option<Box<dyn sound::Sink>> {
+    None
+}
+
+/// Decodes a file's audio at the sound output's rate and keeps it with the opened file, so the
+/// transport can play it. Without a sound output nothing is decoded.
+fn load_sound(
+    view: &mut View,
+    wave: &std::sync::Arc<aae_native_ui::waveform::WaveData>,
+    path: &std::path::Path,
+) {
+    let Some(rate) = view.sink.as_ref().map(|s| s.rate()) else {
+        return;
+    };
+    match sound::decode(path, rate) {
+        Ok(pcm) => view.set_pcm(wave, pcm),
+        Err(e) => eprintln!("Could not play {}: {e}", path.display()),
+    }
+}
 
 struct App {
     view: View,
@@ -139,7 +172,11 @@ impl eframe::App for App {
         });
         for path in dropped {
             match media::wave_data(&path) {
-                Ok(d) => self.view.add_file(d),
+                Ok(d) => {
+                    self.view.add_file(d);
+                    let wave = self.view.wave.clone();
+                    load_sound(&mut self.view, &wave, &path);
+                }
                 Err(e) => eprintln!("Could not open {}: {e}", path.display()),
             }
         }
@@ -167,6 +204,7 @@ fn main() -> eframe::Result {
     } else {
         Scene::Waveform
     });
+    view.sink = open_sound();
     // `--file <audio file>` opens it in the Waveform editor, read by the app's own decoder.
     if let Some(path) = args
         .iter()
@@ -176,6 +214,8 @@ fn main() -> eframe::Result {
         match media::wave_data(std::path::Path::new(path)) {
             Ok(d) => {
                 view.add_file(d);
+                let wave = view.wave.clone();
+                load_sound(&mut view, &wave, std::path::Path::new(path));
             }
             Err(e) => eprintln!("Could not open the file: {e}"),
         }
@@ -207,6 +247,11 @@ fn main() -> eframe::Result {
                         }
                     })
                     .collect();
+                for (p, w) in s.media_paths.iter().zip(view.media.clone()) {
+                    if let Some(w) = w {
+                        load_sound(&mut view, &w, std::path::Path::new(p));
+                    }
+                }
             }
             Err(e) => eprintln!("Could not open the session: {e}"),
         }

@@ -291,6 +291,12 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// The sound device, when the window has one, and the decoded audio of the opened files.
+    pub sink: Option<Box<dyn crate::sound::Sink>>,
+    pub pcm: Vec<(
+        std::sync::Arc<crate::waveform::WaveData>,
+        std::sync::Arc<Vec<f32>>,
+    )>,
     /// The tab at the front of the left bottom group: 0 Voice Chain, 1 Batch Convert, 2 QuickPass, 3 History.
     pub voice_tab: usize,
     /// Where the group's tabs were drawn last, for presses.
@@ -342,6 +348,8 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            sink: None,
+            pcm: Vec::new(),
             voice_tab: 0,
             voice_tabs: Default::default(),
             text_focus: None,
@@ -465,21 +473,117 @@ impl View {
             }
             Transport::Loop => self.looping = !self.looping,
         }
+        if button != Transport::Loop {
+            self.sync_sound();
+        }
     }
 
-    /// Time passed while the window was shown: moves the playhead while playing. No sound is made.
+    /// Keeps the audio of an opened file, to be played with it.
+    pub fn set_pcm(
+        &mut self,
+        wave: &std::sync::Arc<crate::waveform::WaveData>,
+        pcm: std::sync::Arc<Vec<f32>>,
+    ) {
+        self.pcm.retain(|(w, _)| !std::sync::Arc::ptr_eq(w, wave));
+        self.pcm.push((wave.clone(), pcm));
+    }
+
+    fn pcm_of(
+        &self,
+        wave: &std::sync::Arc<crate::waveform::WaveData>,
+    ) -> Option<std::sync::Arc<Vec<f32>>> {
+        self.pcm
+            .iter()
+            .find(|(w, _)| std::sync::Arc::ptr_eq(w, wave))
+            .map(|(_, p)| p.clone())
+    }
+
+    /// What plays now, placed on the timeline at the device's rate: the open file in the Waveform
+    /// editor, or the clips of tracks that sound (muted tracks are left out, and when any track is
+    /// soloed only the soloed ones play) in the Multitrack editor.
+    pub fn sources(&self, rate: u32) -> Vec<crate::sound::Source> {
+        let rate_f = f64::from(rate);
+        if self.scene == Scene::Waveform {
+            return self
+                .pcm_of(&self.wave)
+                .map(|pcm| {
+                    vec![crate::sound::Source {
+                        frames: (pcm.len() / 2) as u64,
+                        pcm,
+                        start: 0,
+                        offset: 0,
+                        gain: 1.0,
+                    }]
+                })
+                .unwrap_or_default();
+        }
+        let any_solo = self.tracks.iter().any(|t| t.solo);
+        let mut out = Vec::new();
+        for t in &self.tracks {
+            if t.muted || (any_solo && !t.solo) {
+                continue;
+            }
+            let gain = 10f32.powf(t.volume_db / 20.0);
+            for c in &t.clips {
+                let Some(pcm) = c
+                    .media
+                    .and_then(|i| self.media.get(i))
+                    .and_then(|m| m.as_ref())
+                    .and_then(|w| self.pcm_of(w))
+                else {
+                    continue;
+                };
+                let have = (pcm.len() / 2) as u64;
+                let offset = (f64::from(c.offset) * rate_f) as u64;
+                out.push(crate::sound::Source {
+                    start: (f64::from(c.start) * rate_f) as u64,
+                    frames: ((f64::from(c.length) * rate_f) as u64)
+                        .min(have.saturating_sub(offset)),
+                    offset,
+                    pcm,
+                    gain,
+                });
+            }
+        }
+        out
+    }
+
+    /// Makes the sound device do what the transport says: play from the playhead, or stop.
+    fn sync_sound(&mut self) {
+        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
+            return;
+        };
+        if self.playing {
+            let sources = self.sources(rate);
+            let from = (f64::from(self.playhead) * f64::from(rate)) as u64;
+            if let Some(sink) = self.sink.as_mut() {
+                sink.play(sources, from);
+            }
+        } else if let Some(sink) = self.sink.as_mut() {
+            sink.stop();
+        }
+    }
+
+    /// Time passed while the window was shown: moves the playhead while playing. With a sound
+    /// device the playhead follows the device, so it stays with what is heard.
     pub fn tick(&mut self, seconds: f32) {
         if !self.playing {
             return;
         }
-        self.playhead += seconds;
+        let heard = self.sink.as_ref().and_then(|s| {
+            s.position()
+                .map(|f| (f as f64 / f64::from(s.rate())) as f32)
+        });
+        self.playhead = heard.unwrap_or(self.playhead + seconds);
         if self.playhead >= self.end {
             if self.looping {
                 self.playhead = 0.0;
+                self.sync_sound();
             } else {
                 self.playhead = self.end;
                 self.playing = false;
                 self.recording = false;
+                self.sync_sound();
             }
         }
     }

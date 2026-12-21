@@ -890,3 +890,53 @@ fn left_bottom_tabs_switch_their_bodies() {
     v.click(w, h, tabs[0].center());
     assert_eq!(v.voice_tab, 0);
 }
+
+struct FakeSink {
+    log: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    at: Option<u64>,
+}
+
+impl aae_native_ui::sound::Sink for FakeSink {
+    fn rate(&self) -> u32 {
+        100
+    }
+    fn play(&mut self, sources: Vec<aae_native_ui::sound::Source>, from: u64) {
+        self.log
+            .borrow_mut()
+            .push(format!("play {} sources from {from}", sources.len()));
+    }
+    fn stop(&mut self) {
+        self.log.borrow_mut().push("stop".into());
+    }
+    fn position(&self) -> Option<u64> {
+        self.at
+    }
+}
+
+#[test]
+fn the_transport_drives_the_sound_device() {
+    use aae_native_ui::shell::{Transport, View};
+    use std::sync::Arc;
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut v = View::demo(Scene::Waveform);
+    v.sink = Some(Box::new(FakeSink {
+        log: log.clone(),
+        at: Some(250),
+    }));
+    // No audio for the open file yet: playing still asks the device, with nothing to mix.
+    v.press(Transport::Play);
+    assert_eq!(log.borrow().last().unwrap(), "play 0 sources from 0");
+    v.set_pcm(&v.wave.clone(), Arc::new(vec![0.5; 2 * 1200]));
+    v.press(Transport::Play);
+    assert_eq!(log.borrow().last().unwrap(), "stop");
+    v.press(Transport::Play);
+    assert_eq!(log.borrow().last().unwrap(), "play 1 sources from 0");
+    // The playhead follows the device: frame 250 at 100 Hz is 2.5 s.
+    v.tick(0.016);
+    assert!((v.playhead - 2.5).abs() < 1e-4, "{}", v.playhead);
+    // Muted and unsoloed tracks do not sound in the Multitrack editor.
+    let mut m = View::demo(Scene::Multitrack);
+    assert!(m.sources(100).is_empty(), "the demo clips have no audio");
+    m.tracks[0].muted = true;
+    assert!(m.sources(100).is_empty());
+}

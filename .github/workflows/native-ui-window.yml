@@ -39,10 +39,10 @@ jobs:
           workspaces: native-ui
 
       - name: cargo clippy (window)
-        run: cargo clippy --features window --release --all-targets -- -D warnings
+        run: cargo clippy --features window,sound --release --all-targets -- -D warnings
 
       - name: cargo build (window)
-        run: cargo build --features window --release --bin aae-native
+        run: cargo build --features window,sound --release --bin aae-native
 
       - uses: actions/upload-artifact@v4
         with:

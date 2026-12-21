@@ -7,6 +7,8 @@
 //! computer. Nothing here is part of the app build, and nothing in the app calls it.
 
 pub mod context;
+#[cfg(feature = "sound")]
+pub mod device;
 pub mod dialogs;
 pub mod edits;
 mod icon_data;
@@ -20,6 +22,7 @@ pub mod multitrack;
 pub mod panels;
 pub mod raster;
 pub mod shell;
+pub mod sound;
 pub mod theme;
 pub mod waveform;
 

@@ -80,3 +80,7 @@ Choose Window > History. A History tab joins the left bottom group. Make an edit
 ## Left bottom tabs
 
 Click Voice Chain, Batch Convert or QuickPass at the left bottom to switch. The Batch Convert and QuickPass bodies are pictures of the web ones; nothing in them reacts yet.
+
+## Sound
+
+The Windows window build plays audio. Start it with `--file <audio file>` or drop a file on it, then press Space or the Play button: the file plays and the playhead follows. With `--session <file.altaudio>` the Multitrack clips whose files can be read play at their places; M and S on the track headers mute and solo them (the change applies at the next Play). If nothing is heard, the log line "No sound: ..." at start says why.
