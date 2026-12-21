@@ -421,6 +421,15 @@ jobs:
         working-directory: native-ui
         run: cargo test --release
 
+      # The same with the app's own decoder and peak builder included, so a real file can be shown.
+      - name: cargo clippy (media)
+        working-directory: native-ui
+        run: cargo clippy --release --all-targets --features media -- -D warnings
+
+      - name: cargo test (media)
+        working-directory: native-ui
+        run: cargo test --release --features media
+
       - name: pictures
         working-directory: native-ui
         run: cargo run --release --bin preview -- ../native-ui-pictures

@@ -11,13 +11,29 @@ publish = false
 
 [features]
 # The window: needs a graphics card and a display, so it is built only on request.
-window = ["dep:eframe"]
+window = ["dep:eframe", "media"]
+# Reading audio files with the app's own decoder and peak builder, so a real file can be shown.
+# Off for the pictures, on in the window. The same crates and versions as the app uses.
+media = ["dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror"]
+# Present only so the app's decoder source, which names it, builds here unchanged. Never on.
+pure-he-aac = []
 
 [dependencies]
 egui = { version = "0.38", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+thiserror = { version = "2", optional = true }
+rubato = { version = "5.0.1", optional = true }
+hound = { version = "3.5", optional = true }
+symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "wav", "aiff", "pcm", "adpcm", "mp2", "mp3", "caf", "flac", "isomp4", "aac", "alac", "ogg", "vorbis", "mkv", "id3v2"], optional = true }
+audioadapter-buffers = { version = "5.2", optional = true }
+opus-decoder = { path = "../src-tauri/vendor/opus-decoder", optional = true }
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland"], optional = true }
+
+[dev-dependencies]
+# Writes the little file the media test reads.
+hound = "3.5"
 
 [[bin]]
 name = "preview"

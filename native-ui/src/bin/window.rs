@@ -5,11 +5,12 @@
 //! The native interface in a window: the same drawing as the pictures, live. Built with
 //! `--features window`. It is a preview of the native interface for checking panels on a real
 //! screen. Click a track header or a clip to select it, click the ruler to move the playhead.
-//! `--session <file.altaudio>` opens a session file in the Multitrack view. It plays no sound yet.
+//! `--file <audio file>` opens a file in the Waveform editor and `--session <file.altaudio>` opens a
+//! session file in the Multitrack view, both read with the app's own decoder. It plays no sound yet.
 //!
 //! Keys: `W` shows the Waveform editor, `M` the Multitrack editor, `X` the Mixer, `E` the empty workspace, `Esc` closes the window.
 
-use aae_native_ui::{model, shell, shell::Scene, shell::View, theme};
+use aae_native_ui::{media, model, shell, shell::Scene, shell::View, theme};
 
 struct App {
     view: View,
@@ -69,7 +70,24 @@ fn main() -> eframe::Result {
     } else {
         Scene::Waveform
     });
-    // `--session <file.altaudio>` opens a session file in the Multitrack view.
+    // `--file <audio file>` opens it in the Waveform editor, read by the app's own decoder.
+    if let Some(path) = args
+        .iter()
+        .position(|a| a == "--file")
+        .and_then(|i| args.get(i + 1))
+    {
+        match media::wave_data(std::path::Path::new(path)) {
+            Ok(d) => {
+                view.scene = Scene::Waveform;
+                view.tool = shell::default_tool(Scene::Waveform);
+                view.end = d.length as f32 / d.rate.max(1) as f32;
+                view.wave = std::sync::Arc::new(d);
+            }
+            Err(e) => eprintln!("Could not open the file: {e}"),
+        }
+    }
+    // `--session <file.altaudio>` opens a session file in the Multitrack view; each clip shows the
+    // waveform of its own file when the file can be read, and the made up one when it cannot.
     if let Some(path) = args
         .iter()
         .position(|a| a == "--session")
@@ -78,11 +96,23 @@ fn main() -> eframe::Result {
         match model::load(std::path::Path::new(path)) {
             Ok(s) => {
                 view.scene = Scene::Multitrack;
+                view.tool = shell::default_tool(Scene::Multitrack);
                 view.name = s.name;
                 view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
                 view.tracks = s.tracks;
                 view.playhead = s.playhead;
                 view.end = s.end;
+                view.media = s
+                    .media_paths
+                    .iter()
+                    .map(|p| match media::wave_data(std::path::Path::new(p)) {
+                        Ok(d) => Some(std::sync::Arc::new(d)),
+                        Err(e) => {
+                            eprintln!("Could not read {p}: {e}");
+                            None
+                        }
+                    })
+                    .collect();
             }
             Err(e) => eprintln!("Could not open the session: {e}"),
         }

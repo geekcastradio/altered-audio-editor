@@ -10,7 +10,7 @@
 
 use crate::shell::{r, P};
 use crate::theme::*;
-use crate::waveform::{columns, demo as wave_demo, WaveData};
+use crate::waveform::{columns, WaveData};
 use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
 
 /// One clip: start and length in seconds, a name and where in the source file it begins.
@@ -19,6 +19,8 @@ pub struct DemoClip {
     pub length: f32,
     pub name: String,
     pub offset: f32,
+    /// Which opened file the clip plays (an index into the view's media), or none for the demo file.
+    pub media: Option<usize>,
 }
 
 /// One track, with the colours the page derives from the track colour.
@@ -75,12 +77,14 @@ pub fn demo() -> Vec<DemoTrack> {
                     length: 6.0,
                     name: "host-intro".into(),
                     offset: 0.0,
+                    media: None,
                 },
                 DemoClip {
                     start: 8.0,
                     length: 7.5,
                     name: "host-main".into(),
                     offset: 2.0,
+                    media: None,
                 },
             ],
         },
@@ -99,6 +103,7 @@ pub fn demo() -> Vec<DemoTrack> {
                 length: 9.0,
                 name: "guest-answer".into(),
                 offset: 1.0,
+                media: None,
             }],
         },
         DemoTrack {
@@ -116,6 +121,7 @@ pub fn demo() -> Vec<DemoTrack> {
                 length: 12.0,
                 name: "theme-bed".into(),
                 offset: 0.0,
+                media: None,
             }],
         },
     ]
@@ -252,10 +258,16 @@ fn clip(
     p.rect(body, t.fill);
     // Two channels, each centred at 28 and 72 px under the clip's top edge.
     let width = (cx1 - cx0).floor() as usize;
-    let frames_per_px = 1024.0;
+    let frames_per_px = f64::from(file.rate) / f64::from(PX_PER_SECOND);
     let scroll = f64::from(k.offset) * f64::from(file.rate);
     for (ch, centre) in [28.0_f32, 72.0].iter().enumerate() {
-        let cols = columns(file, ch, scroll, frames_per_px, width);
+        let cols = columns(
+            file,
+            ch.min(file.channels.saturating_sub(1)),
+            scroll,
+            frames_per_px,
+            width,
+        );
         let mid = top + centre;
         for (i, (lo, hi)) in cols.iter().enumerate() {
             let x = cx0 + i as f32 + 0.5;
@@ -300,10 +312,13 @@ fn clip(
 }
 
 /// Draws the tracks into the lanes area of the Editor panel `rect`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn tracks(
     p: &P,
     rect: Rect,
     list: &[DemoTrack],
+    media: &[Option<std::sync::Arc<WaveData>>],
+    synthetic: &WaveData,
     playhead_seconds: f32,
     selected_track: Option<usize>,
     selected_clip: Option<(usize, usize)>,
@@ -312,7 +327,6 @@ pub(crate) fn tracks(
     let top = rect.min.y + 96.0;
     let bottom = rect.max.y - 32.0;
     let lane_x = x0 + HEADER_W;
-    let file = wave_demo();
     // The area under the tracks: header column darker, lanes plain.
     p.rect(r(x0, top, lane_x, bottom), BELOW);
     p.rect(r(lane_x, top, x1 + 14.0, bottom), SURFACE_0);
@@ -325,16 +339,12 @@ pub(crate) fn tracks(
             if odd { LANE_ODD } else { LANE_EVEN },
         );
         for (j, k) in t.clips.iter().enumerate() {
-            clip(
-                p,
-                lane_x,
-                x1,
-                y0,
-                t,
-                k,
-                &file,
-                selected_clip == Some((i, j)),
-            );
+            let file = k
+                .media
+                .and_then(|n| media.get(n))
+                .and_then(|f| f.as_deref())
+                .unwrap_or(synthetic);
+            clip(p, lane_x, x1, y0, t, k, file, selected_clip == Some((i, j)));
         }
     }
     // The Master row.

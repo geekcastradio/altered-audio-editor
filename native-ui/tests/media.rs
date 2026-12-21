@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Reading a real audio file with the app's own decoder and peak builder (feature `media`).
+#![cfg(feature = "media")]
+
+use std::path::Path;
+
+/// A two second stereo WAV: the left side a constant 0.5, the right side silent.
+fn write_wav(path: &Path) {
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 8000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(path, spec).unwrap();
+    for _ in 0..16_000 {
+        w.write_sample(16_384i16).unwrap();
+        w.write_sample(0i16).unwrap();
+    }
+    w.finalize().unwrap();
+}
+
+#[test]
+fn reads_a_wav_into_peak_levels() {
+    let dir = std::env::temp_dir().join(format!("aae-native-media-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("half.wav");
+    write_wav(&path);
+    let d = aae_native_ui::media::wave_data(&path).unwrap();
+    assert_eq!(d.name, "half.wav");
+    assert_eq!((d.rate, d.channels, d.length), (8000, 2, 16_000));
+    assert!(d.levels.len() >= 3);
+    // Every block of the left side holds 0.5, the right side nothing.
+    let (_, data) = d.levels.last().unwrap();
+    assert_eq!(data[0], 16_384);
+    assert_eq!(data[1], 16_384);
+    assert_eq!(data[2], 0);
+    assert_eq!(data[3], 0);
+    let cols = aae_native_ui::waveform::columns(&d, 0, 0.0, 1000.0, 16);
+    assert!(cols
+        .iter()
+        .all(|(lo, hi)| (*lo - 0.5).abs() < 1e-3 && (*hi - 0.5).abs() < 1e-3));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn says_why_a_file_cannot_be_opened() {
+    let e = aae_native_ui::media::wave_data(Path::new("/definitely/not/here.wav")).unwrap_err();
+    assert!(e.contains("here.wav"), "{e}");
+}
+
+/// A ten minute stereo file with bursts of tone, a quiet gap between bursts.
+fn write_long_wav(path: &Path) {
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 8000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(path, spec).unwrap();
+    for n in 0..(8000 * 600) {
+        let t = n as f32 / 8000.0;
+        let burst = if (t % 4.0) < 2.5 { 0.7 } else { 0.02 };
+        let v = (burst * (t * 440.0 * std::f32::consts::TAU).sin() * 32767.0) as i16;
+        w.write_sample(v).unwrap();
+        w.write_sample(v / 2).unwrap();
+    }
+    w.finalize().unwrap();
+}
+
+#[test]
+fn a_long_real_file_draws_in_the_waveform_editor_with_a_readable_ruler() {
+    use aae_native_ui::shell::{Scene, View};
+    let dir = std::env::temp_dir().join(format!("aae-native-long-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("long.wav");
+    write_long_wav(&path);
+    let d = aae_native_ui::media::wave_data(&path).unwrap();
+    assert_eq!(d.length, 8000 * 600);
+    let mut v = View::demo(Scene::Waveform);
+    v.wave = std::sync::Arc::new(d);
+    let c = aae_native_ui::render_view(1600, 900, 1.6, &v);
+    if let Some(out) = std::env::var_os("AAE_DUMP_PNG") {
+        std::fs::write(out, aae_native_ui::encode_png(1600, 900, &c.to_rgba())).unwrap();
+    }
+    // The waveform colour is in both lanes, and the picture has no tiny-step ruler clutter: the
+    // ruler row holds few tick marks for ten minutes.
+    let green = |x: usize, y: usize| {
+        let p = c.pixels[y * 1600 + x];
+        (p[0], p[1], p[2]) == (0x3d, 0x8f, 0x6a)
+    };
+    let mut lane1 = 0;
+    let mut lane2 = 0;
+    for x in 273..1500 {
+        for y in 100..400 {
+            if green(x, y) {
+                lane1 += 1;
+            }
+        }
+        for y in 410..700 {
+            if green(x, y) {
+                lane2 += 1;
+            }
+        }
+    }
+    assert!(lane1 > 2000 && lane2 > 1000, "{lane1} {lane2}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

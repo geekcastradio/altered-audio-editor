@@ -227,6 +227,11 @@ pub struct View {
     pub playing: bool,
     pub recording: bool,
     pub looping: bool,
+    /// The file the Waveform editor shows, and the files the clips of a session play.
+    pub wave: std::sync::Arc<crate::waveform::WaveData>,
+    pub media: Vec<Option<std::sync::Arc<crate::waveform::WaveData>>>,
+    /// The made up file the demo clips play, when no real media is opened for them.
+    pub synthetic: std::sync::Arc<crate::waveform::WaveData>,
     /// A fader of the Mixer being dragged: the track.
     pub dragging: Option<usize>,
     /// The menu that is open, if any.
@@ -250,6 +255,9 @@ impl View {
             playing: false,
             recording: false,
             looping: false,
+            wave: std::sync::Arc::new(crate::waveform::demo()),
+            media: Vec::new(),
+            synthetic: std::sync::Arc::new(crate::waveform::demo()),
             dragging: None,
             open: None,
             chosen: None,
@@ -453,12 +461,14 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &p,
                 l.editor,
                 &view.tracks,
+                &view.media,
+                &view.synthetic,
                 view.playhead,
                 view.selected_track,
                 view.selected_clip,
             );
         }
-        Scene::Waveform => crate::waveform::editor(&p, l.editor, &crate::waveform::demo()),
+        Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave),
     }
     levels_panel(&p, l.levels);
     fx_panel(&p, l.fx);

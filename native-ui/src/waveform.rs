@@ -12,8 +12,24 @@ use crate::shell::{r, tab_strip, P};
 use crate::theme::*;
 use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
 
+/// The steps the ruler's labels may be apart, in seconds.
+const RULER_STEPS: [f64; 14] = [
+    0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1800.0, 3600.0,
+];
+
+/// A ruler label: minutes and seconds, with hours when there are any.
+fn ruler_label(seconds: f64) -> String {
+    let s = seconds.round() as u64;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
 /// A file's peaks, as the core keeps them: per level, little blocks of min and max for each
 /// channel (`i16`, interleaved by block then channel).
+#[derive(Debug, Clone)]
 pub struct WaveData {
     pub name: String,
     pub rate: u32,
@@ -133,7 +149,7 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y0 = rect.min.y;
     p.rect(rect, SURFACE_1);
-    tab_strip(p, rect, &["Editor - synthetic.wav", "Mixer"], true);
+    tab_strip(p, rect, &[&format!("Editor - {}", d.name), "Mixer"], true);
 
     // The file line.
     let ly = y0 + 24.0;
@@ -141,11 +157,17 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
     let mid = ly + 12.5;
     let mut x = x0 + 8.0;
     x += p.text_family(x, mid, &d.name, FONT_SIZE, TEXT, true) + 8.0;
-    for part in [
-        format!("{} kHz", d.rate / 1000),
-        "Stereo".to_string(),
-        "32-bit".to_string(),
-    ] {
+    let khz = if d.rate.is_multiple_of(1000) {
+        format!("{} kHz", d.rate / 1000)
+    } else {
+        format!("{:.1} kHz", f64::from(d.rate) / 1000.0)
+    };
+    let layout_name = match d.channels {
+        1 => "Mono".to_string(),
+        2 => "Stereo".to_string(),
+        n => format!("{n} channels"),
+    };
+    for part in [khz, layout_name, "32-bit".to_string()] {
         x += p.text(x, mid, &part, FONT_SIZE_SMALL, TEXT_FAINT) + 5.0;
     }
     p.text(x + 3.0, mid, "Not saved yet", FONT_SIZE_SMALL, AMBER);
@@ -173,6 +195,12 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
     let wave_w = (x1 - 46.0 - wave_x0) as usize; // up to the border before the level strip
     let spp = d.length as f64 / wave_w as f64;
     let px_per_s = f64::from(d.rate) / spp;
+    // The ruler's major step: the first of these, in seconds, that is at least 120 pixels wide.
+    let major = RULER_STEPS
+        .iter()
+        .copied()
+        .find(|s| s * px_per_s >= 120.0)
+        .unwrap_or(3600.0);
 
     // The lanes: two of the same size with a divider.
     let lane_top = ry + 22.0;
@@ -180,15 +208,20 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
     p.rect(r(x0, lane_top, x1, lane_bottom), SURFACE_0);
     p.rect(r(x1 - 46.0, lane_top, x1, lane_bottom), SURFACE_2);
     // The first lane is one pixel taller than the second, with the divider between them.
-    let lane2_h = ((lane_bottom - lane_top - 1.0) / 2.0).floor();
-    let lane1_h = lane_bottom - lane_top - 1.0 - lane2_h;
+    let lanes = d.channels.max(1);
+    let total = lane_bottom - lane_top;
+    let lane2_h = ((total - (lanes as f32 - 1.0)) / lanes as f32).floor();
+    let lane1_h = total - (lanes as f32 - 1.0) - lane2_h * (lanes as f32 - 1.0);
     let half = (lane2_h / 2.0).floor() - 2.0;
     let strip_x = x1 - 46.0;
-    for ch in 0..d.channels {
+    for ch in 0..lanes {
         let (top, lane_h) = if ch == 0 {
             (lane_top, lane1_h)
         } else {
-            (lane_top + lane1_h + 1.0, lane2_h)
+            (
+                lane_top + lane1_h + 1.0 + (ch as f32 - 1.0) * (lane2_h + 1.0),
+                lane2_h,
+            )
         };
         let mid_y = top + (lane_h / 2.0).floor() + 0.5 * if ch == 0 { 1.0 } else { 0.0 };
         // Level lines, then the centre line.
@@ -200,8 +233,8 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
             }
         }
         p.hline(mid_y.round(), wave_x0, strip_x - 1.0, LINE);
-        // Time grid lines every two seconds.
-        let mut s = 2.0;
+        // Time grid lines at every major step of the ruler.
+        let mut s = major;
         while (s * px_per_s) < wave_w as f64 {
             p.vline(
                 (wave_x0 as f64 + s * px_per_s).floor() as f32,
@@ -209,7 +242,7 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
                 top + lane_h,
                 LINE,
             );
-            s += 2.0;
+            s += major;
         }
         // The waveform.
         let cols = columns(d, ch, 0.0, spp, wave_w);
@@ -219,19 +252,21 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
             let y_lo = (mid_y - lo * half).ceil().max(y_hi + 1.0);
             p.rect(r(xx, y_hi, xx + 1.0, y_lo), WAVE);
         }
-        if ch + 1 < d.channels {
+        if ch + 1 < lanes {
             p.hline(top + lane_h, x0, x1, BORDER_STRONG);
         }
         // The level strip: the channel badge and the labels.
         let badge = r(strip_x + 14.0, top + 4.0, strip_x + 30.0, top + 20.0);
-        p.outline_round(badge, ACCENT, 2.0);
-        p.text_center(
-            badge.center().x,
-            badge.center().y,
-            if ch == 0 { "L" } else { "R" },
-            10.5,
-            ACCENT,
-        );
+        if lanes > 1 {
+            p.outline_round(badge, ACCENT, 2.0);
+            p.text_center(
+                badge.center().x,
+                badge.center().y,
+                if ch == 0 { "L" } else { "R" },
+                10.5,
+                ACCENT,
+            );
+        }
         for (db, label) in [
             (-3.0f32, "-3"),
             (-6.0, "-6"),
@@ -258,27 +293,23 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData) {
     // The level strip's own background and border.
     p.vline(strip_x - 1.0, lane_top, lane_bottom, BORDER);
 
-    // The ruler's ticks and labels over the time axis.
+    // The ruler's ticks and labels over the time axis: a long tick and a label at each major step,
+    // a short tick at each quarter of it.
     let mut tick = 0.0;
+    let minor = major / 4.0;
     while tick * px_per_s < wave_w as f64 + 1.0 {
-        let major = (tick / 0.5) as i64 % 4 == 0;
+        let is_major = ((tick / minor).round() as i64) % 4 == 0;
         let tx = (wave_x0 as f64 + tick * px_per_s).floor() as f32;
         p.vline(
             tx,
-            ry + if major { 5.0 } else { 15.0 },
+            ry + if is_major { 5.0 } else { 15.0 },
             ry + 21.0,
             BORDER_STRONG,
         );
-        if major {
-            p.text(
-                tx + 3.0,
-                ry + 7.0,
-                &format!("0:{:02}", tick as u32),
-                10.0,
-                TEXT_DIM,
-            );
+        if is_major {
+            p.text(tx + 3.0, ry + 7.0, &ruler_label(tick), 10.0, TEXT_DIM);
         }
-        tick += 0.5;
+        tick += minor;
     }
     // The playhead at the start.
     p.vline(x0, ry + 14.0, lane_bottom, PLAYHEAD);

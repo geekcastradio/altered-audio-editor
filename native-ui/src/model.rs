@@ -20,7 +20,17 @@ struct FileSession {
     #[serde(default)]
     tracks: Vec<FileTrack>,
     #[serde(default)]
+    media: Vec<FileMedia>,
+    #[serde(default)]
     view: FileView,
+}
+
+#[derive(Deserialize, Default)]
+struct FileMedia {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    path: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -57,6 +67,8 @@ struct FileClip {
     source_in: f64,
     #[serde(default)]
     source_out: f64,
+    #[serde(default)]
+    media_id: String,
 }
 
 /// A session ready to draw.
@@ -66,6 +78,8 @@ pub struct Loaded {
     pub playhead: f32,
     /// Seconds from the start to the end of the last clip.
     pub end: f32,
+    /// The audio files the clips play, by the index a clip's `media` holds.
+    pub media_paths: Vec<String>,
 }
 
 /// The colours the web page gives a track of base colour `c`, on a header or lane of `bg`.
@@ -130,6 +144,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                         length,
                         name: c.name.clone(),
                         offset: secs(c.source_in),
+                        media: f.media.iter().position(|m| m.id == c.media_id),
                     }
                 })
                 .collect();
@@ -156,6 +171,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         tracks,
         playhead: secs(f.view.playhead),
         end,
+        media_paths: f.media.iter().map(|m| m.path.clone()).collect(),
     })
 }
 

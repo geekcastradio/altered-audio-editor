@@ -8,6 +8,8 @@
 
 mod icon_data;
 pub mod icons;
+#[cfg(all(feature = "media", not(test)))]
+pub mod media;
 pub mod menus;
 pub mod model;
 pub mod multitrack;
@@ -55,4 +57,40 @@ pub fn render_view(w: usize, h: usize, text_gamma: f32, view: &shell::View) -> C
         }
     }
     canvas
+}
+
+// The app's own audio decoder and peak builder, included from the app's source so a real file is
+// read and summarised exactly as the app does it. Only with the `media` feature.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/codecs/mod.rs"]
+pub mod codecs;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/peaks/mod.rs"]
+pub mod peaks;
+/// What the app's decoder takes from its `dsp` module: the channel mixer.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+pub mod dsp {
+    pub mod channels {
+        /// Sums interleaved `input` of `in_ch` channels into stereo by `gains`
+        /// (one `[left, right]` per source channel), appending to `out`. A copy of the app's
+        /// `dsp::channels::mix_into`.
+        pub fn mix_into(input: &[f32], in_ch: usize, gains: &[[f32; 2]], out: &mut Vec<f32>) {
+            if in_ch == 0 {
+                return;
+            }
+            out.reserve(input.len() / in_ch * 2);
+            for f in input.chunks_exact(in_ch) {
+                let (mut l, mut r) = (0.0f32, 0.0f32);
+                for (v, g) in f.iter().zip(gains) {
+                    l += v * g[0];
+                    r += v * g[1];
+                }
+                out.push(l);
+                out.push(r);
+            }
+        }
+    }
 }
