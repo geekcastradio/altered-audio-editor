@@ -38,12 +38,21 @@ jobs:
       - name: Build
         run: npm run tauri build -- --no-bundle --features pure-video,pure-he-aac
 
+      # The assistant companion, so the assistant read swap can be tried with a real assistant.
+      # A failure here never stops the test build.
+      - name: Build the companion
+        id: companion
+        continue-on-error: true
+        working-directory: src-tauri
+        run: cargo build --release --locked -p altered-audio-mcp
+
       - name: Stage
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP "test-build"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           Copy-Item src-tauri/target/release/altered-audio-editor.exe (Join-Path $out "Altered Audio Editor.exe")
+          if ("${{ steps.companion.outcome }}" -eq "success") { Copy-Item src-tauri/target/release/altered-audio-mcp.exe $out }
           "Test build of ${{ github.sha }} (${{ github.ref_name }}). Not a release." | Set-Content (Join-Path $out "BUILD.txt")
 
       - uses: actions/upload-artifact@v6
