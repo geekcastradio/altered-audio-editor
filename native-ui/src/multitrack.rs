@@ -14,6 +14,7 @@ use crate::waveform::{columns, WaveData};
 use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
 
 /// One clip: start and length in seconds, a name and where in the source file it begins.
+#[derive(Clone, Debug)]
 pub struct DemoClip {
     pub start: f32,
     pub length: f32,
@@ -24,6 +25,7 @@ pub struct DemoClip {
 }
 
 /// One track, with the colours the page derives from the track colour.
+#[derive(Clone, Debug)]
 pub struct DemoTrack {
     pub name: String,
     /// The clip outline.
@@ -431,4 +433,9 @@ pub fn hit(rect: Rect, list: &[DemoTrack], at: egui::Pos2) -> Hit {
         }
     }
     Hit::Lane(i)
+}
+
+/// The time in seconds at pixel column `x` of the lanes in the Editor panel `rect`.
+pub fn time_at(rect: Rect, x: f32) -> f32 {
+    (x - (rect.min.x + HEADER_W)) / PX_PER_SECOND
 }

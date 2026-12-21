@@ -8,6 +8,7 @@
 
 pub mod context;
 pub mod dialogs;
+pub mod edits;
 mod icon_data;
 pub mod icons;
 pub mod keys;
@@ -97,3 +98,9 @@ pub mod dsp {
         }
     }
 }
+
+// The undo history's bookkeeping, from the app's own source: the entries, where we are in them,
+// merging of quick edits and the saved mark. The same rules the web interface follows.
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/undo_history.rs"]
+pub mod undo_history;

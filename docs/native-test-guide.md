@@ -38,6 +38,7 @@ file cannot be read draws the made up waveform, and the reason is printed in the
 | Waveform editor | press puts the playhead, drag selects, wheel zooms around the pointer, `=` and `-` zoom, arrows scroll, `Home` and `End` jump |
 | Multitrack | click a header or lane to select the track, a clip to select it, the ruler to move the playhead, M S R buttons to toggle |
 | Mixer | M S R buttons toggle, drag a fader to change the volume |
+| Editing (Multitrack) | drag a clip to move it, `Delete` removes the selected clip, `Ctrl+K` cuts the clip under the playhead in two, `Ctrl+Z` undoes, `Ctrl+Y` or `Ctrl+Shift+Z` redoes (the status line names what was undone). The edits change the window's copy only: nothing is saved |
 | Menus | click a menu name, move along the bar to switch, rest on a row with an arrow for its submenu, click an item |
 | Right-click | a clip, a track header, empty lane space, the ruler, the Files row |
 | Dialogs | choose a menu item that opens one (for example Effects > Amplitude > Normalize...); a button, a press outside, or `Esc` closes it; the Settings dialog's page list switches pages |

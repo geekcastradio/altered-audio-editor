@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The edits the native window can make to the tracks it shows, each with its undo. They are
+//! recorded in the app's own history bookkeeping (`undo_history`), so undo, redo and the
+//! merging of quick edits follow the same rules as the web interface. The edits act on the
+//! window's copy of the session only: nothing is written to a file.
+
+use crate::multitrack::{DemoClip, DemoTrack};
+
+/// One recorded edit, with what it needs to be undone and done again.
+#[derive(Clone, Debug)]
+pub enum Edit {
+    /// A header or Mixer button: the track and 0 for M, 1 for S, 2 for R.
+    Toggle { track: usize, which: usize },
+    /// A fader or knob: from and to, in dB.
+    Volume { track: usize, from: f32, to: f32 },
+    /// A clip removed from a track.
+    DeleteClip {
+        track: usize,
+        index: usize,
+        clip: DemoClip,
+    },
+    /// A clip cut in two at a time (seconds on the timeline); `orig` is the clip before.
+    SplitClip {
+        track: usize,
+        index: usize,
+        orig: DemoClip,
+        at: f32,
+    },
+    /// A clip moved along its track: its start from and to, in seconds.
+    MoveClip {
+        track: usize,
+        index: usize,
+        from: f32,
+        to: f32,
+    },
+}
+
+impl Edit {
+    /// The name the History list and the Edit menu show.
+    pub fn label(&self) -> &'static str {
+        match self {
+            Edit::Toggle { which: 0, .. } => "Mute Track",
+            Edit::Toggle { which: 1, .. } => "Solo Track",
+            Edit::Toggle { .. } => "Arm Track",
+            Edit::Volume { .. } => "Track Volume",
+            Edit::DeleteClip { .. } => "Delete Clip",
+            Edit::SplitClip { .. } => "Split Clip",
+            Edit::MoveClip { .. } => "Move Clip",
+        }
+    }
+}
+
+fn toggle(t: &mut DemoTrack, which: usize) {
+    match which {
+        0 => t.muted = !t.muted,
+        1 => t.solo = !t.solo,
+        _ => t.armed = !t.armed,
+    }
+}
+
+/// Does the edit.
+pub fn apply(tracks: &mut [DemoTrack], e: &Edit) {
+    match e {
+        Edit::Toggle { track, which } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                toggle(t, *which);
+            }
+        }
+        Edit::Volume { track, to, .. } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                t.volume_db = *to;
+            }
+        }
+        Edit::DeleteClip { track, index, .. } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                if *index < t.clips.len() {
+                    t.clips.remove(*index);
+                }
+            }
+        }
+        Edit::SplitClip {
+            track,
+            index,
+            orig,
+            at,
+        } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                if *index < t.clips.len() {
+                    let (a, b) = split(orig, *at);
+                    t.clips[*index] = a;
+                    t.clips.insert(*index + 1, b);
+                }
+            }
+        }
+        Edit::MoveClip {
+            track, index, to, ..
+        } => {
+            if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
+                c.start = *to;
+            }
+        }
+    }
+}
+
+/// Takes the edit back.
+pub fn revert(tracks: &mut [DemoTrack], e: &Edit) {
+    match e {
+        Edit::Toggle { track, which } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                toggle(t, *which);
+            }
+        }
+        Edit::Volume { track, from, .. } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                t.volume_db = *from;
+            }
+        }
+        Edit::DeleteClip { track, index, clip } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                t.clips.insert((*index).min(t.clips.len()), clip.clone());
+            }
+        }
+        Edit::SplitClip {
+            track, index, orig, ..
+        } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                if *index + 1 < t.clips.len() {
+                    t.clips.remove(*index + 1);
+                    t.clips[*index] = orig.clone();
+                }
+            }
+        }
+        Edit::MoveClip {
+            track, index, from, ..
+        } => {
+            if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
+                c.start = *from;
+            }
+        }
+    }
+}
+
+/// The two clips a cut at `at` (seconds on the timeline) makes: the second keeps playing the same
+/// part of the file, so the sound is the same.
+pub fn split(c: &DemoClip, at: f32) -> (DemoClip, DemoClip) {
+    let first = DemoClip {
+        length: at - c.start,
+        ..c.clone()
+    };
+    let second = DemoClip {
+        start: at,
+        length: c.start + c.length - at,
+        offset: c.offset + (at - c.start),
+        ..c.clone()
+    };
+    (first, second)
+}
+
+/// Whether a cut at `at` falls inside the clip, with a little room at each end.
+pub fn can_split(c: &DemoClip, at: f32) -> bool {
+    at > c.start + 0.01 && at < c.start + c.length - 0.01
+}
+
+/// Edits of the same kind in a row on the same thing become one history entry: a fader dragged
+/// through several values is one "Track Volume", and so is a clip moved in several steps.
+pub fn merge(top: &mut Edit, next: &Edit) -> bool {
+    match (top, next) {
+        (
+            Edit::Volume { track: a, to, .. },
+            Edit::Volume {
+                track: b, to: n, ..
+            },
+        ) if a == b => {
+            *to = *n;
+            true
+        }
+        (
+            Edit::MoveClip {
+                track: a,
+                index: i,
+                to,
+                ..
+            },
+            Edit::MoveClip {
+                track: b,
+                index: j,
+                to: n,
+                ..
+            },
+        ) if a == b && i == j => {
+            *to = *n;
+            true
+        }
+        _ => false,
+    }
+}

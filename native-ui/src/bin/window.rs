@@ -60,6 +60,20 @@ impl eframe::App for App {
                         shift: modifiers.shift,
                         key: name.clone(),
                     };
+                    if (modifiers.ctrl || modifiers.command) && !modifiers.alt {
+                        match (name.as_str(), modifiers.shift) {
+                            ("Z", false) => {
+                                self.view.undo();
+                            }
+                            ("Y", false) | ("Z", true) => {
+                                self.view.redo();
+                            }
+                            _ => {}
+                        }
+                    }
+                    if name == "Delete" && !modifiers.any() {
+                        self.view.delete_selected();
+                    }
                     // Shortcut text puts a plain letter in capitals and Shift in front of a symbol.
                     self.view.key_pressed(&press, size_now.x, size_now.y);
                     if name == "Space" && !modifiers.any() {

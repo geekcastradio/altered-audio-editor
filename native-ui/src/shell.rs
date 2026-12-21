@@ -238,6 +238,12 @@ pub struct View {
     pub anchor: Option<f64>,
     /// The made up file the demo clips play, when no real media is opened for them.
     pub synthetic: std::sync::Arc<crate::waveform::WaveData>,
+    /// The edits made in the window, with their undo.
+    pub history: crate::undo_history::History<crate::edits::Edit>,
+    /// A fader being dragged: the track and the volume it started from.
+    pub fader_from: Option<(usize, f32)>,
+    /// A clip being dragged: track, clip, the start it began at, and where in the clip it was taken.
+    pub clip_drag: Option<(usize, usize, f32, f32)>,
     /// A fader of the Mixer being dragged: the track.
     pub dragging: Option<usize>,
     /// The window's size, set by the window each frame (the pictures are 1600 x 900).
@@ -278,6 +284,9 @@ impl View {
             zoom: None,
             selection: None,
             anchor: None,
+            history: crate::undo_history::History::new(None, None, None),
+            fader_from: None,
+            clip_drag: None,
             dragging: None,
             size: (1600.0, 900.0),
             dialog: None,
@@ -420,6 +429,103 @@ impl View {
         }
     }
 
+    fn now_ms() -> i64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64)
+    }
+
+    /// Notes an edit that has already been done (a fader dragged live, say) in the history.
+    fn record(&mut self, e: crate::edits::Edit) {
+        let label = e.label();
+        let next = e.clone();
+        self.history.record(label, Self::now_ms(), e, |top| {
+            crate::edits::merge(top, &next)
+        });
+    }
+
+    /// Does an edit and records it.
+    pub fn edit(&mut self, e: crate::edits::Edit) {
+        crate::edits::apply(&mut self.tracks, &e);
+        if matches!(
+            e,
+            crate::edits::Edit::DeleteClip { .. } | crate::edits::Edit::SplitClip { .. }
+        ) {
+            self.selected_clip = None;
+        }
+        self.record(e);
+    }
+
+    /// Takes back the last edit; the name of what was undone, if anything.
+    pub fn undo(&mut self) -> Option<String> {
+        let label = self.history.snapshot().undo_label?;
+        let tracks = &mut self.tracks;
+        let done = self.history.step(crate::undo_history::Step::Undo, |e| {
+            crate::edits::revert(tracks, e);
+            Ok::<(), ()>(())
+        });
+        if done == Ok(true) {
+            self.selected_clip = None;
+            self.chosen = Some(format!("Undo {label}"));
+            return Some(label);
+        }
+        None
+    }
+
+    /// Does the edit that was taken back again; its name, if anything.
+    pub fn redo(&mut self) -> Option<String> {
+        let label = self.history.snapshot().redo_label?;
+        let tracks = &mut self.tracks;
+        let done = self.history.step(crate::undo_history::Step::Redo, |e| {
+            crate::edits::apply(tracks, e);
+            Ok::<(), ()>(())
+        });
+        if done == Ok(true) {
+            self.selected_clip = None;
+            self.chosen = Some(format!("Redo {label}"));
+            return Some(label);
+        }
+        None
+    }
+
+    /// Deletes the selected clip.
+    pub fn delete_selected(&mut self) {
+        if let Some((track, index)) = self.selected_clip {
+            if let Some(clip) = self
+                .tracks
+                .get(track)
+                .and_then(|t| t.clips.get(index))
+                .cloned()
+            {
+                self.edit(crate::edits::Edit::DeleteClip { track, index, clip });
+            }
+        }
+    }
+
+    /// Cuts the clip under the playhead on the selected track in two.
+    pub fn split_at_playhead(&mut self) {
+        let at = self.playhead;
+        let track = self.selected_clip.map(|c| c.0).or(self.selected_track);
+        let Some(track) = track else { return };
+        let Some(t) = self.tracks.get(track) else {
+            return;
+        };
+        let found = t
+            .clips
+            .iter()
+            .enumerate()
+            .find(|(_, c)| crate::edits::can_split(c, at))
+            .map(|(i, c)| (i, c.clone()));
+        if let Some((index, orig)) = found {
+            self.edit(crate::edits::Edit::SplitClip {
+                track,
+                index,
+                orig,
+                at,
+            });
+        }
+    }
+
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
@@ -448,6 +554,14 @@ impl View {
             "Edit > Select > Deselect All" | "Edit > Select > Clear Time Selection" => {
                 self.selection = None;
                 self.selected_clip = None;
+            }
+            "Edit > Delete" | "Edit > Ripple Delete > Selected Clips" => self.delete_selected(),
+            "Clip > Split at Playhead" => self.split_at_playhead(),
+            "Edit > Undo" => {
+                self.undo();
+            }
+            "Edit > Redo" => {
+                self.redo();
             }
             "Edit > Tool > Move" => self.pick_tool(2),
             "Edit > Tool > Razor" => self.pick_tool(3),
@@ -484,6 +598,13 @@ impl View {
 
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
+        if let Some((i, j, _, grab)) = self.clip_drag {
+            let l = layout(w, h);
+            let start = (crate::multitrack::time_at(l.editor, at.x) - grab).max(0.0);
+            if let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) {
+                c.start = start;
+            }
+        }
         if let Some(a) = self.anchor {
             let (_, width, _, _) = self.wave_box(w, h);
             let (_, spp) = self.wave_view().resolved(self.wave.length, width);
@@ -542,6 +663,28 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        // A fader or a clip dragged live becomes one history entry when it is let go.
+        if let Some((i, from)) = self.fader_from.take() {
+            if let Some(t) = self.tracks.get(i) {
+                if (t.volume_db - from).abs() > 1e-4 {
+                    let to = t.volume_db;
+                    self.record(crate::edits::Edit::Volume { track: i, from, to });
+                }
+            }
+        }
+        if let Some((i, j, from, _)) = self.clip_drag.take() {
+            if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
+                if (c.start - from).abs() > 1e-4 {
+                    let to = c.start;
+                    self.record(crate::edits::Edit::MoveClip {
+                        track: i,
+                        index: j,
+                        from,
+                        to,
+                    });
+                }
+            }
+        }
         self.dragging = None;
         self.anchor = None;
     }
@@ -578,7 +721,14 @@ impl View {
         }
         if self.context.is_some() {
             match crate::context::pressed(&mut self.context, at, w, h) {
-                crate::context::Outcome::Chose(what) => self.chosen = Some(what),
+                crate::context::Outcome::Chose(what) => {
+                    match what.as_str() {
+                        "clip > Delete Clip" => self.delete_selected(),
+                        "clip > Split at Playhead" => self.split_at_playhead(),
+                        _ => {}
+                    }
+                    self.chosen = Some(what);
+                }
                 crate::context::Outcome::Kept | crate::context::Outcome::Closed => {}
             }
             return;
@@ -639,16 +789,11 @@ impl View {
             let l = layout(w, h);
             match crate::panels::mixer_hit(l.editor, self.tracks.len(), at) {
                 Some(crate::panels::MixerHit::Button(i, k)) => {
-                    if let Some(t) = self.tracks.get_mut(i) {
-                        match k {
-                            0 => t.muted = !t.muted,
-                            1 => t.solo = !t.solo,
-                            _ => t.armed = !t.armed,
-                        }
-                    }
+                    self.edit(crate::edits::Edit::Toggle { track: i, which: k });
                 }
                 Some(crate::panels::MixerHit::Fader(i, db)) => {
                     if let Some(t) = self.tracks.get_mut(i) {
+                        self.fader_from = Some((i, t.volume_db));
                         t.volume_db = db;
                     }
                     self.dragging = Some(i);
@@ -690,16 +835,14 @@ impl View {
             crate::multitrack::Hit::Clip(i, j) => {
                 self.selected_track = Some(i);
                 self.selected_clip = Some((i, j));
+                let at_s = crate::multitrack::time_at(l.editor, at.x);
+                if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
+                    self.clip_drag = Some((i, j, c.start, at_s - c.start));
+                }
             }
             crate::multitrack::Hit::Button(i, k) => {
                 self.selected_track = Some(i);
-                if let Some(t) = self.tracks.get_mut(i) {
-                    match k {
-                        0 => t.muted = !t.muted,
-                        1 => t.solo = !t.solo,
-                        _ => t.armed = !t.armed,
-                    }
-                }
+                self.edit(crate::edits::Edit::Toggle { track: i, which: k });
             }
             crate::multitrack::Hit::Ruler(t) => self.playhead = t,
             crate::multitrack::Hit::Nothing => {}

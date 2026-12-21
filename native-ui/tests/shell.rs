@@ -562,3 +562,79 @@ fn shortcuts_and_menu_choices_do_what_the_window_can() {
     );
     assert_eq!(v.scene, Scene::Mixer);
 }
+
+#[test]
+fn edits_can_be_undone_and_redone_and_quick_ones_merge() {
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    // A mute button, then undo and redo.
+    let mut v = View::demo(Scene::Multitrack);
+    let (x, y) = (l.editor.min.x + 75.0 + 10.0, l.editor.min.y + 96.0 + 12.0);
+    v.click(w, h, egui::pos2(x, y));
+    assert!(v.tracks[0].muted);
+    assert_eq!(
+        v.history.snapshot().undo_label.as_deref(),
+        Some("Mute Track")
+    );
+    assert_eq!(v.undo().as_deref(), Some("Mute Track"));
+    assert!(!v.tracks[0].muted);
+    assert_eq!(v.redo().as_deref(), Some("Mute Track"));
+    assert!(v.tracks[0].muted);
+    assert_eq!(v.redo(), None, "nothing more to redo");
+    // Split the Host's first clip at the playhead (3.2 s is inside the 0.5 to 6.5 s clip).
+    let before = v.tracks[0].clips.len();
+    v.selected_track = Some(0);
+    v.split_at_playhead();
+    assert_eq!(v.tracks[0].clips.len(), before + 1);
+    let (a, b) = (&v.tracks[0].clips[0], &v.tracks[0].clips[1]);
+    assert!((a.start + a.length - 3.2).abs() < 1e-4 && (b.start - 3.2).abs() < 1e-4);
+    assert!(
+        (b.offset - (a.offset + a.length)).abs() < 1e-4,
+        "the second part plays on from the first"
+    );
+    v.undo();
+    assert_eq!(v.tracks[0].clips.len(), before);
+    assert!(
+        (v.tracks[0].clips[0].length - 6.0).abs() < 1e-4,
+        "back to the whole clip"
+    );
+    // Delete the selected clip and bring it back.
+    v.selected_clip = Some((1, 0));
+    v.delete_selected();
+    assert!(v.tracks[1].clips.is_empty());
+    v.undo();
+    assert_eq!(v.tracks[1].clips.len(), 1);
+    // Drag a clip 1 s along: one history entry, undone in one step.
+    let guest = v.tracks[1].clips[0].start;
+    let y = l.editor.min.y + 96.0 + 96.0 + 40.0;
+    let x0 = l.editor.min.x + 214.0 + (guest + 2.0) * 46.875;
+    v.click(w, h, egui::pos2(x0, y));
+    v.pointer_dragged(w, h, egui::pos2(x0 + 20.0, y));
+    v.pointer_dragged(w, h, egui::pos2(x0 + 46.875, y));
+    v.released();
+    assert!(
+        (v.tracks[1].clips[0].start - (guest + 1.0)).abs() < 0.02,
+        "{}",
+        v.tracks[1].clips[0].start
+    );
+    assert_eq!(
+        v.history.snapshot().undo_label.as_deref(),
+        Some("Move Clip")
+    );
+    v.undo();
+    assert!((v.tracks[1].clips[0].start - guest).abs() < 1e-4);
+    // A fader dragged through several values is one "Track Volume".
+    let mut m = View::demo(Scene::Mixer);
+    let ft = l.editor.min.y + 28.0 + 122.0;
+    let fx = l.editor.min.x + 4.0 + 42.0;
+    m.click(w, h, egui::pos2(fx, ft + 125.0));
+    m.pointer_dragged(w, h, egui::pos2(fx, ft + 100.0));
+    m.pointer_dragged(w, h, egui::pos2(fx, ft + 60.0));
+    m.released();
+    let entries = m.history.snapshot().entries.len();
+    assert_eq!(entries, 1, "one entry for the whole drag");
+    assert!(m.tracks[0].volume_db > 3.0);
+    m.undo();
+    assert!(m.tracks[0].volume_db.abs() < 1e-4);
+}
