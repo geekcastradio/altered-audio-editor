@@ -45,9 +45,80 @@ pub fn measure(pcm: &[f32], rate: u32) -> ChannelLevels {
     }
 }
 
+/// Measures the mix of `sources` from the start to the end of the last one, a second at a time:
+/// integrated loudness of the stereo mix, of the mix folded to mono, and the true peak.
+pub fn check_mix(
+    sources: &[crate::sound::Source],
+    rate: u32,
+) -> Option<crate::loudness_check::Report> {
+    use ebur128::{EbuR128, Mode};
+    let end = crate::sound::end_frame(sources);
+    if end == 0 {
+        return None;
+    }
+    let mode = Mode::I | Mode::TRUE_PEAK;
+    let mut stereo = EbuR128::new(2, rate, mode).ok()?;
+    let mut mono = EbuR128::new(1, rate, Mode::I).ok()?;
+    let chunk = u64::from(rate.max(1));
+    let mut buf = vec![0.0f32; chunk as usize * 2];
+    let mut at = 0;
+    while at < end {
+        let frames = chunk.min(end - at) as usize;
+        let buf = &mut buf[..frames * 2];
+        buf.fill(0.0);
+        crate::sound::mix_into(sources, at, buf);
+        stereo.add_frames_f32(buf).ok()?;
+        let folded: Vec<f32> = buf
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|f| (f[0] + f[1]) * 0.5)
+            .collect();
+        mono.add_frames_f32(&folded).ok()?;
+        at += frames as u64;
+    }
+    let peak = stereo.true_peak(0).ok()?.max(stereo.true_peak(1).ok()?);
+    Some(crate::loudness_check::Report {
+        integrated: stereo.loudness_global().ok()?,
+        integrated_mono: mono.loudness_global().ok()?,
+        true_peak: if peak > 0.0 {
+            20.0 * peak.log10()
+        } else {
+            f64::NEG_INFINITY
+        },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_mix_is_measured_for_the_loudness_check() {
+        let rate = 48_000u32;
+        let sine: Vec<f32> = (0..rate as usize * 4)
+            .flat_map(|i| {
+                let v = 0.5 * (i as f32 * 997.0 * std::f32::consts::TAU / rate as f32).sin();
+                [v, v]
+            })
+            .collect();
+        let s = crate::sound::Source {
+            frames: (sine.len() / 2) as u64,
+            pcm: std::sync::Arc::new(sine),
+            start: 0,
+            offset: 0,
+            gain: 1.0,
+        };
+        let r = check_mix(&[s], rate).unwrap();
+        // A full-scale-halved 1 kHz sine in both channels: about -6 dBTP peak, -6 LUFS-ish loudness.
+        assert!((r.true_peak + 6.0).abs() < 0.3, "{}", r.true_peak);
+        assert!(
+            r.integrated < -3.0 && r.integrated > -12.0,
+            "{}",
+            r.integrated
+        );
+        assert!(check_mix(&[], rate).is_none());
+    }
 
     #[test]
     fn a_half_scale_sine_measures_as_expected() {

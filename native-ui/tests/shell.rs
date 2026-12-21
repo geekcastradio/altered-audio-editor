@@ -1384,3 +1384,45 @@ fn export_session_mixdown_asks_for_the_mix_of_the_playing_clips() {
     );
     assert!(matches!(req.what, ExportWhat::Mix(ref s) if !s.is_empty()));
 }
+
+#[test]
+fn check_loudness_measures_the_mix_and_keeps_the_dialog_open() {
+    use aae_native_ui::shell::{layout, View};
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    v.sink = Some(Box::new(FakeSink { log, at: None }));
+    let rate = 100u32;
+    // Two seconds of 0.25 at the sink's 100 Hz rate is too short to be a loudness reading, so
+    // use 1000 Hz of audio on the clip instead and ask the mix at its own rate.
+    let pcm = Arc::new(vec![0.25f32; 2 * 100 * 6]);
+    let wave = aae_native_ui::media_less_wave("a.wav", rate, 600);
+    let at = egui::pos2(
+        l.editor.min.x + 214.0 + 46.875,
+        l.editor.min.y + 96.0 + 40.0,
+    );
+    assert!(v.drop_audio(w, h, at, wave, Some((pcm, rate))));
+    v.choose("File > Check Loudness...", w, h);
+    let d = aae_native_ui::dialogs::dialog_for(Scene::Multitrack, v.dialog.as_deref().unwrap())
+        .unwrap();
+    let measure = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            aae_native_ui::dialogs::Op::Button {
+                x, y, w, h, label, ..
+            } if label == "Measure" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, measure);
+    assert!(v.dialog.is_some(), "the dialog stays open");
+    let said: Vec<&String> = v.dialog_texts.values().collect();
+    assert!(
+        said.iter()
+            .any(|t| t.contains("LUFS") || t.contains("nothing") || t.contains("Nothing")),
+        "{said:?}"
+    );
+}

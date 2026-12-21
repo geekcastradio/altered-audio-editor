@@ -967,6 +967,71 @@ impl View {
         }
     }
 
+    /// Check Loudness > Measure: measures the whole mix and writes the result into the dialog (it
+    /// stays open), using the app's own targets and verdict rules.
+    fn measure_loudness(&mut self, d: &crate::dialogs::Snapshot) {
+        let pick = d
+            .ops
+            .iter()
+            .position(|o| matches!(o, crate::dialogs::Op::Arrow { .. }));
+        let target = pick
+            .map(|i| match (self.dialog_fields.get(&i), &d.ops[i]) {
+                (Some(v), _) => *v as usize,
+                (None, crate::dialogs::Op::Arrow { sel, .. }) => *sel,
+                _ => 0,
+            })
+            .unwrap_or(0);
+        let line = |text: &str| {
+            d.ops
+                .iter()
+                .position(|o| matches!(o, crate::dialogs::Op::Text { text: t, .. } if t == text))
+        };
+        let result = line("Measure the mix to see how it compares with the target.");
+        let advice = d.ops.iter().position(
+            |o| matches!(o, crate::dialogs::Op::Text { text: t, .. } if t.starts_with("Measuring:")),
+        );
+        let say = |this: &mut Self, first: String, second: Option<String>| {
+            if let Some(i) = result {
+                this.dialog_texts.insert(i, first);
+            }
+            if let (Some(i), Some(t)) = (advice, second) {
+                this.dialog_texts.insert(i, t);
+            }
+        };
+        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
+            say(self, "No sound output: nothing to measure".into(), None);
+            return;
+        };
+        let targets = crate::loudness_check::targets_for("us", -18.0, -1.0);
+        let Some(t) = targets.get(target) else {
+            say(
+                self,
+                "This target is not in the native window yet".into(),
+                None,
+            );
+            return;
+        };
+        let Some(report) = crate::loudness::check_mix(&self.sources(rate), rate) else {
+            say(
+                self,
+                "Nothing to measure: no clip has audio that plays".into(),
+                None,
+            );
+            return;
+        };
+        let v = crate::loudness_check::evaluate(report, t);
+        let mut advice_text = v.advice.clone();
+        advice_text.truncate(78);
+        say(
+            self,
+            format!(
+                "{:.1} LUFS (target {:.1}), true peak {:.1} dBTP",
+                v.measured, t.lufs, report.true_peak
+            ),
+            Some(advice_text),
+        );
+    }
+
     /// Stretch: makes the whole file `seconds` long with its pitch kept (the app's stretcher).
     pub fn stretch_to(&mut self, seconds: f64) -> bool {
         let Some(doc) = self.wave_doc.as_mut() else {
@@ -1351,6 +1416,8 @@ impl View {
                 self.reverse_range();
             }
             "File > Open..." => self.want_open = true,
+            // The file has no place of its own to be written over, so Save asks where to put a copy.
+            "File > Save Audio" => self.choose("File > Save Audio As...", w, h),
             "File > Save" | "File > Save As..." => {
                 self.save_session();
             }
@@ -1644,6 +1711,10 @@ impl View {
                             self.select_open = None;
                             self.dialog_texts.clear();
                             self.text_focus = None;
+                            return;
+                        }
+                        if key == "File > Check Loudness..." && label == "Measure" {
+                            self.measure_loudness(d);
                             return;
                         }
                         if key == "File > Export > Session Mixdown..." && label == "Export" {

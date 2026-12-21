@@ -148,3 +148,8 @@ pub mod stretch;
 pub fn media_less_wave(name: &str, rate: u32, length: u64) -> waveform::WaveData {
     waveedit::wave_data(name, &vec![0.0; length as usize * 2], rate, 2)
 }
+
+// The Check Loudness rules (targets, verdict and advice), from the app's source.
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/loudness_check.rs"]
+pub mod loudness_check;

@@ -4008,3 +4008,7 @@ An audio file dropped on a track of the Multitrack editor becomes a clip on the 
 ### 2026-12-21: native Session Mixdown
 
 File > Export > Session Mixdown... in the Multitrack editor writes the playing clips (track volume, mute and solo applied) as a 32-bit float stereo WAV, mixed a second at a time as it is written. The Export button turns on once a folder is typed in the Location box, as in the web dialog (it shows its dimmed look until the dialog is drawn again, because the picture comes from the dump). The file name box starts as the session name. Not done: other formats, the sample type, loudness targets, the checks after saving, adding the file to the Files panel, and chapters; there is no master chain, sends or effects in the mix, because the window does not run the app's mix engine.
+
+### 2026-12-21: native Check Loudness
+
+File > Check Loudness... > Measure measures the whole Multitrack mix (stereo integrated loudness, the mix folded to mono, true peak) with `ebur128`, grades it with the app's own `loudness_check.rs` (targets and verdict, included as source), and writes the result and the advice into the two lines of the dialog; the dialog stays open. The US broadcast region and a custom target of -18 LUFS and -1 dBTP are used. File > Save Audio (Ctrl+S) in the Waveform editor opens Save Audio As, since the window never writes over the opened file. Not done: the ACX audiobook target, the region choice, the custom target boxes, and the pass or fail colours and Publish Package gate.
