@@ -181,9 +181,116 @@ pub fn load(path: &std::path::Path) -> Result<Loaded, String> {
     parse(&text)
 }
 
+/// The session file's text with the changes made in the window: each track's mute, solo, arm
+/// and volume, and its clips (moved, cut, deleted). Everything else in the file is kept as it was.
+/// A clip that was cut in two keeps its first part's id; the second part is a copy with a new id.
+pub fn edited_json(original: &str, tracks: &[DemoTrack]) -> Result<String, String> {
+    use serde_json::{json, Value};
+    let mut doc: Value =
+        serde_json::from_str(original).map_err(|e| format!("not a session file: {e}"))?;
+    let rate = doc
+        .get("sample_rate")
+        .and_then(Value::as_f64)
+        .filter(|r| *r > 0.0)
+        .unwrap_or(48_000.0);
+    let media_ids: Vec<String> = doc
+        .get("media")
+        .and_then(Value::as_array)
+        .map(|m| {
+            m.iter()
+                .map(|x| {
+                    x.get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let frames = |s: f32| (f64::from(s) * rate).round();
+    let file_tracks = doc
+        .get_mut("tracks")
+        .and_then(Value::as_array_mut)
+        .ok_or("the session has no tracks")?;
+    for (t, shown) in file_tracks.iter_mut().zip(tracks) {
+        let originals: Vec<Value> = t
+            .get("clips")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let mut used = vec![false; originals.len()];
+        let mut clips = Vec::new();
+        for c in &shown.clips {
+            let media = c.media.and_then(|i| media_ids.get(i));
+            let from = frames(c.offset);
+            // The original clip whose audio this one plays.
+            let found = originals.iter().position(|o| {
+                let (i, e) = (
+                    o.get("source_in").and_then(Value::as_f64).unwrap_or(0.0),
+                    o.get("source_out").and_then(Value::as_f64).unwrap_or(0.0),
+                );
+                o.get("media_id").and_then(Value::as_str) == media.map(String::as_str)
+                    && from >= i - 1.0
+                    && from < e
+            });
+            let Some(k) = found else { continue };
+            let mut clip = originals[k].clone();
+            if let Some(o) = clip.as_object_mut() {
+                if used[k] {
+                    o.insert("id".into(), json!(uuid::Uuid::new_v4().to_string()));
+                }
+                o.insert("start".into(), json!(frames(c.start)));
+                o.insert("source_in".into(), json!(from));
+                o.insert("source_out".into(), json!(from + frames(c.length)));
+            }
+            used[k] = true;
+            clips.push(clip);
+        }
+        if let Some(o) = t.as_object_mut() {
+            o.insert("clips".into(), Value::Array(clips));
+            o.insert("muted".into(), json!(shown.muted));
+            o.insert("solo".into(), json!(shown.solo));
+            o.insert("record_armed".into(), json!(shown.armed));
+            o.insert("volume_db".into(), json!(f64::from(shown.volume_db)));
+        }
+    }
+    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edited_session_keeps_the_rest_of_the_file_and_reads_back() {
+        let json = r##"{"schema_version":3,"name":"Ep 1","sample_rate":1000,"media":[{"id":"m","path":"a.wav"}],
+            "tracks":[{"id":"t","name":"Host","extra":{"keep":true},"clips":[
+              {"id":"c1","name":"a","media_id":"m","start":0,"source_in":0,"source_out":4000,"gain_db":2}]}]}"##;
+        let s = parse(json).unwrap();
+        let mut tracks = s.tracks;
+        // Cut the clip at 1 s into two parts, move the second to 5 s and mute the track.
+        let (a, b) = crate::edits::split(&tracks[0].clips[0], 1.0);
+        let mut b = b;
+        b.start = 5.0;
+        tracks[0].clips = vec![a, b];
+        tracks[0].muted = true;
+        let text = edited_json(json, &tracks).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["schema_version"], 3);
+        assert_eq!(v["tracks"][0]["extra"]["keep"], true);
+        assert_eq!(v["tracks"][0]["muted"], true);
+        let clips = v["tracks"][0]["clips"].as_array().unwrap();
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[0]["id"], "c1");
+        assert_ne!(clips[1]["id"], "c1", "the second part has its own id");
+        assert_eq!(clips[1]["start"], 5000.0);
+        assert_eq!(clips[1]["source_in"], 1000.0);
+        assert_eq!(clips[1]["source_out"], 4000.0);
+        assert_eq!(clips[1]["gain_db"], 2, "other fields come along");
+        // And it reads back the same.
+        let back = parse(&text).unwrap();
+        assert!((back.tracks[0].clips[1].start - 5.0).abs() < 1e-6);
+    }
 
     #[test]
     fn reads_tracks_and_clips_in_seconds() {

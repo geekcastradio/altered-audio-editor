@@ -301,6 +301,10 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// The session file that was opened (its path and text), so a save can keep the rest of it.
+    pub session_source: Option<(std::path::PathBuf, String)>,
+    /// A session file to write, taken by the window program: path and text.
+    pub session_save: Option<(std::path::PathBuf, String)>,
     /// The sound input, when the window has one, and how many recordings have been made.
     pub recorder: Option<Box<dyn crate::sound::Recorder>>,
     pub takes: u32,
@@ -367,6 +371,8 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            session_source: None,
+            session_save: None,
             recorder: None,
             takes: 0,
             clipboard: None,
@@ -986,6 +992,30 @@ impl View {
         }
     }
 
+    /// Save (Multitrack): asks the window to write the session with the changes made here. It is
+    /// written beside the opened file as "<name> (native edit).altaudio" and never over it.
+    pub fn save_session(&mut self) -> bool {
+        let Some((path, text)) = self.session_source.clone() else {
+            self.chosen = Some("Nothing to save: open a session with --session first".into());
+            return false;
+        };
+        match crate::model::edited_json(&text, &self.tracks) {
+            Ok(json) => {
+                let stem = path.file_stem().map_or_else(
+                    || "session".to_string(),
+                    |s| s.to_string_lossy().into_owned(),
+                );
+                let target = path.with_file_name(format!("{stem} (native edit).altaudio"));
+                self.session_save = Some((target, json));
+                true
+            }
+            Err(e) => {
+                self.chosen = Some(format!("Could not save: {e}"));
+                false
+            }
+        }
+    }
+
     /// Copy: keeps the selected part of the open file for Paste.
     pub fn copy_selection(&mut self) -> bool {
         let Some((a, b)) = self.doc_range() else {
@@ -1180,6 +1210,9 @@ impl View {
             }
             "Effects > Reverse" => {
                 self.reverse_range();
+            }
+            "File > Save" | "File > Save As..." => {
+                self.save_session();
             }
             "Edit > Cut" => {
                 self.cut_selection();

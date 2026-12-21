@@ -1216,3 +1216,29 @@ fn recording_becomes_a_new_editable_file() {
     assert!(!v.recording);
     assert!(v.chosen.as_deref().unwrap().starts_with("No sound input"));
 }
+
+#[test]
+fn save_writes_a_copy_beside_the_session_never_over_it() {
+    use aae_native_ui::shell::View;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    v.choose("File > Save", w, h);
+    assert!(v.session_save.is_none());
+    assert!(v.chosen.as_deref().unwrap().starts_with("Nothing to save"));
+    let text = r##"{"name":"Ep","sample_rate":1000,"media":[{"id":"m","path":"a.wav"}],
+        "tracks":[{"name":"Host","clips":[{"id":"c1","name":"a","media_id":"m","start":0,"source_in":0,"source_out":4000}]}]}"##;
+    let s = aae_native_ui::model::parse(text).unwrap();
+    v.tracks = s.tracks;
+    v.session_source = Some((
+        std::path::PathBuf::from("/shows/ep1.altaudio"),
+        text.to_string(),
+    ));
+    v.tracks[0].muted = true;
+    v.choose("File > Save", w, h);
+    let (path, json) = v.session_save.take().expect("a file to write");
+    assert_eq!(
+        path,
+        std::path::PathBuf::from("/shows/ep1 (native edit).altaudio")
+    );
+    assert!(json.contains("\"muted\": true"));
+}

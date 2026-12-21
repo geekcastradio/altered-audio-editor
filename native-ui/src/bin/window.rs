@@ -148,6 +148,9 @@ impl eframe::App for App {
                             ("Y", false) | ("Z", true) => {
                                 self.view.redo();
                             }
+                            ("S", false) if self.view.scene != Scene::Waveform => {
+                                self.view.save_session();
+                            }
                             ("X", false) => {
                                 self.view.cut_selection();
                             }
@@ -170,6 +173,12 @@ impl eframe::App for App {
                     }
                 }
             }
+        }
+        if let Some((path, text)) = self.view.session_save.take() {
+            self.view.chosen = Some(match std::fs::write(&path, text) {
+                Ok(()) => format!("Saved {}", path.display()),
+                Err(e) => format!("Could not save {}: {e}", path.display()),
+            });
         }
         if let Some(req) = self.view.export.take() {
             self.view.chosen = Some(match write_wav(&req) {
@@ -276,6 +285,9 @@ fn main() -> eframe::Result {
         .position(|a| a == "--session")
         .and_then(|i| args.get(i + 1))
     {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            view.session_source = Some((std::path::PathBuf::from(path), text));
+        }
         match model::load(std::path::Path::new(path)) {
             Ok(s) => {
                 view.scene = Scene::Multitrack;
