@@ -1485,6 +1485,42 @@ impl View {
         }
     }
 
+    /// Multitrack > Tracks > Add Track: an empty track after the selected one (at the end without
+    /// one). Undoable.
+    pub fn add_track(&mut self) -> bool {
+        if self.scene != Scene::Multitrack {
+            return false;
+        }
+        let index = self
+            .selected_track
+            .map_or(self.tracks.len(), |i| i + 1)
+            .min(self.tracks.len());
+        let name = format!("Track {}", self.tracks.len() + 1);
+        let track = crate::model::new_track(self.tracks.len(), &name);
+        self.edit(crate::edits::Edit::AddTrack { index, track });
+        self.selected_track = Some(index);
+        true
+    }
+
+    /// Multitrack > Tracks > Delete Track: the selected track, with its clips. Undoable.
+    pub fn delete_track(&mut self) -> bool {
+        let Some(index) = self.selected_track.filter(|i| *i < self.tracks.len()) else {
+            return false;
+        };
+        if self.scene != Scene::Multitrack {
+            return false;
+        }
+        let track = self.tracks[index].clone();
+        self.edit(crate::edits::Edit::DeleteTrack { index, track });
+        self.selected_track = if self.tracks.is_empty() {
+            None
+        } else {
+            Some(index.min(self.tracks.len() - 1))
+        };
+        self.selected_clip = None;
+        true
+    }
+
     /// Save (Multitrack): asks the window to write the session with the changes made here. It is
     /// written beside the opened file as "<name> (native edit).altaudio" and never over it.
     pub fn save_session(&mut self) -> bool {
@@ -1721,6 +1757,12 @@ impl View {
                 self.reverse_range();
             }
             "File > Open..." => self.want_open = true,
+            "Multitrack > Tracks > Add Track" => {
+                self.add_track();
+            }
+            "Multitrack > Tracks > Delete Track" => {
+                self.delete_track();
+            }
             // The file has no place of its own to be written over, so Save asks where to put a copy.
             "File > Save Audio" => self.choose("File > Save Audio As...", w, h),
             "File > Save" | "File > Save As..." => {
@@ -1803,11 +1845,21 @@ impl View {
         let selected = self.scene == Scene::Waveform && self.doc_range().is_some();
         let pasteable =
             self.scene == Scene::Waveform && self.wave_doc.is_some() && self.clipboard.is_some();
-        if !snap.can_undo && !snap.can_redo && !selected && !pasteable {
+        let track_chosen = self.scene == Scene::Multitrack && self.selected_track.is_some();
+        if !snap.can_undo && !snap.can_redo && !selected && !pasteable && !track_chosen {
             return std::borrow::Cow::Borrowed(base);
         }
         let mut menus = base.to_vec();
         for menu in &mut menus {
+            if track_chosen && menu.label == "Multitrack" {
+                for sub in menu.subs.values_mut() {
+                    for row in &mut sub.rows {
+                        if row.label == "Delete Track" {
+                            row.disabled = false;
+                        }
+                    }
+                }
+            }
             for row in &mut menu.dropdown.rows {
                 let (on, name, label) = match row.label.split(' ').next() {
                     Some("Undo") if menu.label == "Edit" => {

@@ -42,6 +42,10 @@ pub enum Edit {
         index: usize,
         clip: DemoClip,
     },
+    /// A track added at a place in the list.
+    AddTrack { index: usize, track: DemoTrack },
+    /// A track taken out of the list (with its clips).
+    DeleteTrack { index: usize, track: DemoTrack },
     /// A clip replaced by another that plays processed audio (an effect run on the clip).
     SwapClip {
         track: usize,
@@ -74,6 +78,8 @@ impl Edit {
             Edit::SplitClip { .. } => "Split Clip",
             Edit::MoveClip { .. } => "Move Clip",
             Edit::AddClip { .. } => "Add Clip",
+            Edit::AddTrack { .. } => "Add Track",
+            Edit::DeleteTrack { .. } => "Delete Track",
             Edit::SwapClip { label, .. } => label,
             Edit::Doc { label, .. } => label,
         }
@@ -89,7 +95,7 @@ fn toggle(t: &mut DemoTrack, which: usize) {
 }
 
 /// Does the edit.
-pub fn apply(tracks: &mut [DemoTrack], e: &Edit) {
+pub fn apply(tracks: &mut Vec<DemoTrack>, e: &Edit) {
     match e {
         Edit::Toggle { track, which } => {
             if let Some(t) = tracks.get_mut(*track) {
@@ -144,13 +150,21 @@ pub fn apply(tracks: &mut [DemoTrack], e: &Edit) {
                 *c = after.clone();
             }
         }
+        Edit::AddTrack { index, track } => {
+            tracks.insert((*index).min(tracks.len()), track.clone());
+        }
+        Edit::DeleteTrack { index, .. } => {
+            if *index < tracks.len() {
+                tracks.remove(*index);
+            }
+        }
         // The Waveform editor's file is changed by the view, which owns its session.
         Edit::Doc { .. } => {}
     }
 }
 
 /// Takes the edit back.
-pub fn revert(tracks: &mut [DemoTrack], e: &Edit) {
+pub fn revert(tracks: &mut Vec<DemoTrack>, e: &Edit) {
     match e {
         Edit::Toggle { track, which } => {
             if let Some(t) = tracks.get_mut(*track) {
@@ -200,6 +214,14 @@ pub fn revert(tracks: &mut [DemoTrack], e: &Edit) {
             if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
                 *c = before.clone();
             }
+        }
+        Edit::AddTrack { index, .. } => {
+            if *index < tracks.len() {
+                tracks.remove(*index);
+            }
+        }
+        Edit::DeleteTrack { index, track } => {
+            tracks.insert((*index).min(tracks.len()), track.clone());
         }
         Edit::Doc { .. } => {}
     }

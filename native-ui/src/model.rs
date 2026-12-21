@@ -110,6 +110,34 @@ const PALETTE: [Color32; 4] = [
     Color32::from_rgb(0xa0, 0x5c, 0x9c),
 ];
 
+/// An empty track in the look the page gives track number `index`.
+pub fn new_track(index: usize, name: &str) -> DemoTrack {
+    let colour = PALETTE[index % PALETTE.len()];
+    let (head, lane) = if index.is_multiple_of(2) {
+        (
+            Color32::from_rgb(0x30, 0x30, 0x36),
+            Color32::from_rgb(0x23, 0x23, 0x28),
+        )
+    } else {
+        (
+            Color32::from_rgb(0x37, 0x37, 0x3e),
+            Color32::from_rgb(0x2b, 0x2b, 0x31),
+        )
+    };
+    DemoTrack {
+        name: name.to_string(),
+        colour,
+        bar: mix(head, colour, 0.62),
+        fill: mix(lane, colour, 0.2),
+        wave: mix(colour, Color32::WHITE, 0.55),
+        clips: Vec::new(),
+        muted: false,
+        solo: false,
+        armed: false,
+        volume_db: 0.0,
+    }
+}
+
 /// Reads the JSON text of a session file.
 pub fn parse(text: &str) -> Result<Loaded, String> {
     let f: FileSession =
@@ -230,6 +258,11 @@ pub fn edited_json(original: &str, tracks: &[DemoTrack]) -> Result<String, Strin
         .get_mut("tracks")
         .and_then(Value::as_array_mut)
         .ok_or("the session has no tracks")?;
+    if file_tracks.len() != tracks.len() {
+        return Err(
+            "tracks were added or removed in this window, which cannot be saved yet".into(),
+        );
+    }
     for (t, shown) in file_tracks.iter_mut().zip(tracks) {
         let originals: Vec<Value> = t
             .get("clips")

@@ -1113,6 +1113,8 @@ fn cut_copy_and_paste_work_inside_the_open_file() {
         len,
         "copy changes nothing"
     );
+    // Without a selection Paste goes in at the playhead.
+    v.selection = None;
     v.playhead = 5.0;
     assert!(v.paste_at_playhead());
     assert_eq!(v.wave_doc.as_ref().unwrap().length(), len + 1000);
@@ -1122,6 +1124,7 @@ fn cut_copy_and_paste_work_inside_the_open_file() {
     v.selection = Some((1.0 * f64::from(v.wave.rate), 2.0 * f64::from(v.wave.rate)));
     assert!(v.cut_selection());
     assert_eq!(v.wave_doc.as_ref().unwrap().length(), len - 1000);
+    v.selection = None;
     v.playhead = 0.0;
     assert!(v.paste_at_playhead());
     assert_eq!(v.wave_doc.as_ref().unwrap().length(), len);
@@ -1618,4 +1621,47 @@ fn paste_replaces_a_selection_and_loop_repeats_it() {
     v.press(Transport::Play);
     v.tick(0.016);
     assert!((v.playhead - 2.0).abs() < 1e-3, "{}", v.playhead);
+}
+
+#[test]
+fn tracks_can_be_added_and_deleted_with_undo_and_a_save_refuses_the_change() {
+    use aae_native_ui::shell::View;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    let n = v.tracks.len();
+    v.selected_track = Some(0);
+    v.choose("Multitrack > Tracks > Add Track", w, h);
+    assert_eq!(v.tracks.len(), n + 1);
+    assert_eq!(v.selected_track, Some(1), "after the selected one");
+    assert!(v.tracks[1].clips.is_empty());
+    // The Delete Track row is on with a track chosen.
+    let m = v.live_menus();
+    let tracks = m
+        .iter()
+        .find(|m| m.label == "Multitrack")
+        .unwrap()
+        .subs
+        .values()
+        .find(|s| s.rows.iter().any(|r| r.label == "Delete Track"))
+        .unwrap();
+    assert!(
+        !tracks
+            .rows
+            .iter()
+            .find(|r| r.label == "Delete Track")
+            .unwrap()
+            .disabled
+    );
+    v.choose("Multitrack > Tracks > Delete Track", w, h);
+    assert_eq!(v.tracks.len(), n);
+    v.undo();
+    assert_eq!(v.tracks.len(), n + 1);
+    v.undo();
+    assert_eq!(v.tracks.len(), n);
+    // A session whose tracks changed is not saved (it would leave a track out).
+    let text =
+        r##"{"name":"Ep","sample_rate":1000,"media":[],"tracks":[{"name":"A","clips":[]}]}"##;
+    let mut tracks = aae_native_ui::model::parse(text).unwrap().tracks;
+    tracks.push(aae_native_ui::model::new_track(1, "New"));
+    assert!(aae_native_ui::model::edited_json(text, &tracks).is_err());
 }

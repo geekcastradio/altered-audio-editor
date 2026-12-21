@@ -4044,3 +4044,7 @@ The Save Audio As and Session Mixdown dialogs start in the folder of the file or
 ### 2026-12-21: native Paste over a selection, Loop on a selection
 
 Paste in the Waveform editor replaces the selection when there is one and goes in at the playhead when there is not, as the web editor does (one undo step). Loop with a selection repeats the selection: at its end the sound restarts at its start, with a very short gap at the seam (the web renderer jumps without one). Not done: Skip Selection, the three-state loop setting, and the gapless jump.
+
+### 2026-12-21: native Add Track and Delete Track
+
+Multitrack > Tracks > Add Track puts an empty track after the selected one; Delete Track (on when a track is selected) takes the selected track and its clips out. Both are undoable. A session whose tracks were added or removed in the window refuses to save, naming the reason, because the saved file would need the app's whole track record. Not done: Duplicate Track, Delete Empty Tracks, naming a track, Insert Files as Tracks.
