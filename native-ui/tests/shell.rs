@@ -1665,3 +1665,33 @@ fn tracks_can_be_added_and_deleted_with_undo_and_a_save_refuses_the_change() {
     tracks.push(aae_native_ui::model::new_track(1, "New"));
     assert!(aae_native_ui::model::edited_json(text, &tracks).is_err());
 }
+
+#[test]
+fn insert_files_puts_a_clip_at_the_playhead_or_on_a_new_track() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let rate = 1000u32;
+    let mut v = View::demo(Scene::Multitrack);
+    v.choose("Multitrack > Insert Files at Playhead...", w, h);
+    assert_eq!(v.want_insert, Some(false));
+    v.want_insert = None;
+    v.selected_track = Some(1);
+    v.playhead = 6.0;
+    let n = v.tracks[1].clips.len();
+    let wave = aae_native_ui::media_less_wave("a.wav", rate, 1000);
+    assert!(v.insert_audio(false, wave, Some((Arc::new(vec![0.1; 2000]), rate))));
+    let c = v.tracks[1].clips.last().unwrap();
+    assert_eq!(v.tracks[1].clips.len(), n + 1);
+    assert!((c.start - 6.0).abs() < 1e-6);
+    // As a track: a new track after the selected one, the clip at its start.
+    v.choose("Multitrack > Insert Files as Tracks...", w, h);
+    assert_eq!(v.want_insert, Some(true));
+    let tracks = v.tracks.len();
+    let wave = aae_native_ui::media_less_wave("b.wav", rate, 1000);
+    assert!(v.insert_audio(true, wave, None));
+    assert_eq!(v.tracks.len(), tracks + 1);
+    let t = &v.tracks[v.selected_track.unwrap()];
+    assert_eq!(t.clips.len(), 1);
+    assert_eq!(t.clips[0].start, 0.0);
+}

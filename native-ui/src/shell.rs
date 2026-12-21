@@ -313,6 +313,9 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// Insert Files was chosen in the Multitrack editor (true: as new tracks): the window program
+    /// shows the system's Open window and hands the file to `insert_audio`.
+    pub want_insert: Option<bool>,
     /// The folder of the file or session opened last: where a save starts.
     pub last_dir: Option<std::path::PathBuf>,
     /// Where the playhead was when recording began, in seconds.
@@ -389,6 +392,7 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            want_insert: None,
             last_dir: None,
             record_from: 0.0,
             want_open: false,
@@ -617,6 +621,29 @@ impl View {
         } else {
             0.0
         };
+        self.add_clip(track, start, wave, pcm);
+        true
+    }
+
+    /// An audio file chosen with Insert Files: a clip at the playhead on the selected track, or at
+    /// the start of a new track after it. Undoable.
+    pub fn insert_audio(
+        &mut self,
+        as_track: bool,
+        wave: crate::waveform::WaveData,
+        pcm: Option<(std::sync::Arc<Vec<f32>>, u32)>,
+    ) -> bool {
+        if self.scene != Scene::Multitrack {
+            return false;
+        }
+        if as_track || self.tracks.is_empty() {
+            self.add_track();
+        }
+        let track = self
+            .selected_track
+            .unwrap_or(0)
+            .min(self.tracks.len().saturating_sub(1));
+        let start = if as_track { 0.0 } else { self.playhead };
         self.add_clip(track, start, wave, pcm);
         true
     }
@@ -1757,6 +1784,8 @@ impl View {
                 self.reverse_range();
             }
             "File > Open..." => self.want_open = true,
+            "Multitrack > Insert Files at Playhead..." => self.want_insert = Some(false),
+            "Multitrack > Insert Files as Tracks..." => self.want_insert = Some(true),
             "Multitrack > Tracks > Add Track" => {
                 self.add_track();
             }

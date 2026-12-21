@@ -4048,3 +4048,7 @@ Paste in the Waveform editor replaces the selection when there is one and goes i
 ### 2026-12-21: native Add Track and Delete Track
 
 Multitrack > Tracks > Add Track puts an empty track after the selected one; Delete Track (on when a track is selected) takes the selected track and its clips out. Both are undoable. A session whose tracks were added or removed in the window refuses to save, naming the reason, because the saved file would need the app's whole track record. Not done: Duplicate Track, Delete Empty Tracks, naming a track, Insert Files as Tracks.
+
+### 2026-12-21: native Insert Files
+
+Multitrack > Insert Files at Playhead... and Insert Files as Tracks... show the system's Open window and put the file picked on the selected track at the playhead, or at the start of a new track after the selected one, with its real audio, undoable. Not done: several files at once, folders, Insert Session as Clip, and saving such clips (see the drop onto a track).

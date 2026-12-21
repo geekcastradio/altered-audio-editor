@@ -40,10 +40,21 @@ fn open_sound() -> Option<Box<dyn sound::Sink>> {
     None
 }
 
+/// Where an opened audio file goes.
+#[derive(Clone, Copy)]
+enum Place {
+    /// Opened in the Waveform editor.
+    Window,
+    /// A clip on the track under the pointer (a drop on the Multitrack editor).
+    Pointer(egui::Pos2),
+    /// A clip at the playhead on the selected track, or on a new track.
+    Insert { as_track: bool },
+}
+
 /// Work done off the window's thread: reading a file's peaks and decoding its sound.
 enum Job {
     /// An audio file to open in the Waveform editor, or to drop on the track at the pointer.
-    Audio(std::path::PathBuf, Option<egui::Pos2>),
+    Audio(std::path::PathBuf, Place),
     /// A session file to open in the Multitrack editor.
     Session(std::path::PathBuf),
 }
@@ -59,7 +70,7 @@ enum Done {
         path: std::path::PathBuf,
         file: Result<Decoded, String>,
         rate: u32,
-        drop: Option<egui::Pos2>,
+        drop: Place,
     },
     Session {
         path: std::path::PathBuf,
@@ -133,12 +144,7 @@ impl App {
     }
 
     /// Opens what a file is: a session, or an audio file.
-    fn open_by_kind(
-        &mut self,
-        path: &std::path::Path,
-        drop: Option<egui::Pos2>,
-        ctx: &egui::Context,
-    ) {
+    fn open_by_kind(&mut self, path: &std::path::Path, drop: Place, ctx: &egui::Context) {
         let job = if path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"))
@@ -175,13 +181,19 @@ impl App {
                     Ok((wave, pcm)) => {
                         view.last_dir = path.parent().map(std::path::Path::to_path_buf);
                         let name = wave.name.clone();
-                        if let Some(at) = drop {
-                            view.drop_audio(size.x, size.y, at, wave, pcm.map(|p| (p, rate)));
-                        } else {
-                            view.add_file(wave);
-                            if let Some(pcm) = pcm {
-                                let open = view.wave.clone();
-                                view.open_audio(&open, pcm, rate);
+                        match drop {
+                            Place::Pointer(at) => {
+                                view.drop_audio(size.x, size.y, at, wave, pcm.map(|p| (p, rate)));
+                            }
+                            Place::Insert { as_track } => {
+                                view.insert_audio(as_track, wave, pcm.map(|p| (p, rate)));
+                            }
+                            Place::Window => {
+                                view.add_file(wave);
+                                if let Some(pcm) = pcm {
+                                    let open = view.wave.clone();
+                                    view.open_audio(&open, pcm, rate);
+                                }
                             }
                         }
                         view.chosen = Some(format!("Opened {name}"));
@@ -376,14 +388,21 @@ impl eframe::App for App {
         let at = ctx.input(|i| i.pointer.latest_pos());
         for path in dropped {
             // On the Multitrack editor an audio file lands on the track under the pointer.
-            let on_tracks = (self.view.scene == Scene::Multitrack)
-                .then_some(at)
-                .flatten();
-            self.open_by_kind(&path, on_tracks, &ctx);
+            let place = match (self.view.scene == Scene::Multitrack, at) {
+                (true, Some(at)) => Place::Pointer(at),
+                _ => Place::Window,
+            };
+            self.open_by_kind(&path, place, &ctx);
         }
         if std::mem::take(&mut self.view.want_open) {
             match pick_file() {
-                Some(path) => self.open_by_kind(&path, None, &ctx),
+                Some(path) => self.open_by_kind(&path, Place::Window, &ctx),
+                None => self.view.chosen = Some("No file picked".into()),
+            }
+        }
+        if let Some(as_track) = self.view.want_insert.take() {
+            match pick_file() {
+                Some(path) => self.open_by_kind(&path, Place::Insert { as_track }, &ctx),
                 None => self.view.chosen = Some("No file picked".into()),
             }
         }
@@ -442,7 +461,7 @@ fn main() -> eframe::Result {
         .position(|a| a == "--file")
         .and_then(|i| args.get(i + 1))
     {
-        start.push(Job::Audio(std::path::PathBuf::from(path), None));
+        start.push(Job::Audio(std::path::PathBuf::from(path), Place::Window));
     }
     // `--session <file.altaudio>` opens a session file in the Multitrack view; each clip shows the
     // waveform of its own file when the file can be read, and the made up one when it cannot.
