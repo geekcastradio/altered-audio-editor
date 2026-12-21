@@ -230,6 +230,8 @@ pub struct View {
     /// The file the Waveform editor shows, and the files the clips of a session play.
     pub wave: std::sync::Arc<crate::waveform::WaveData>,
     pub media: Vec<Option<std::sync::Arc<crate::waveform::WaveData>>>,
+    /// The Audio FX panel's strengths for the file in the Waveform editor.
+    pub fx: crate::panels::FxState,
     /// The Waveform editor's zoom, selection and a press that may become a selection.
     pub zoom: Option<(f64, f64)>,
     pub selection: Option<(f64, f64)>,
@@ -266,6 +268,7 @@ impl View {
             wave: std::sync::Arc::new(crate::waveform::demo()),
             media: Vec::new(),
             synthetic: std::sync::Arc::new(crate::waveform::demo()),
+            fx: crate::panels::FxState::default(),
             zoom: None,
             selection: None,
             anchor: None,
@@ -500,6 +503,17 @@ impl View {
             return;
         }
         if self.scene == Scene::Waveform {
+            match crate::panels::fx_hit(layout(w, h).fx, at) {
+                Some(crate::panels::FxHit::Segment(g, s)) => {
+                    self.fx.strength[g] = s;
+                    return;
+                }
+                Some(crate::panels::FxHit::Auto) => {
+                    self.fx.auto = !self.fx.auto;
+                    return;
+                }
+                None => {}
+            }
             let (x0, width, top, bottom) = self.wave_box(w, h);
             if at.y >= top && at.y < bottom && at.x >= x0 && at.x < x0 + width as f32 {
                 let f = self.wave_frame(w, h, at.x);
@@ -556,7 +570,17 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     menu_bar(&p, &l, w);
     tool_strip(&p, &l, w, scene, view.tool);
     let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
-    files_panel(&p, l.files, session, &view.name);
+    files_panel(
+        &p,
+        l.files,
+        session,
+        scene == Scene::Waveform,
+        if scene == Scene::Waveform {
+            &view.wave.name
+        } else {
+            &view.name
+        },
+    );
     voice_panel(
         &p,
         l.voice,
@@ -564,6 +588,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         view.selected_track
             .and_then(|i| view.tracks.get(i))
             .map_or("", |t| t.name.as_str()),
+        (scene == Scene::Waveform).then_some(view.selection.is_some()),
     );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -584,7 +609,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view()),
     }
     levels_panel(&p, l.levels);
-    fx_panel(&p, l.fx);
+    fx_panel(&p, l.fx, (scene == Scene::Waveform).then_some(&view.fx));
     libs_panel(&p, l.libs, session);
     time_panel(&p, l.time, view.time_info(w).as_ref());
     status_line(&p, l.status, session);
@@ -764,7 +789,7 @@ fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize) {
     }
 }
 
-fn files_panel(p: &P, rect: Rect, session: bool, name: &str) {
+fn files_panel(p: &P, rect: Rect, session: bool, wave: bool, name: &str) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Files"], false);
     let x0 = rect.min.x;
@@ -806,6 +831,8 @@ fn files_panel(p: &P, rect: Rect, session: bool, name: &str) {
     );
     if session {
         crate::panels::files_session_row(p, rect, name);
+    } else if wave {
+        crate::panels::files_wave_row(p, rect, name);
     }
     // The preview strip and the count at the bottom.
     p.hline(rect.max.y - 45.0, x0, x1, BORDER);
@@ -819,7 +846,7 @@ fn files_panel(p: &P, rect: Rect, session: bool, name: &str) {
     );
 }
 
-fn voice_panel(p: &P, rect: Rect, session: bool, track_name: &str) {
+fn voice_panel(p: &P, rect: Rect, session: bool, track_name: &str, wave: Option<bool>) {
     p.rect(rect, SURFACE_1);
     tab_strip(
         p,
@@ -827,6 +854,10 @@ fn voice_panel(p: &P, rect: Rect, session: bool, track_name: &str) {
         &["Voice Chain", "Batch Convert", "QuickPass"],
         false,
     );
+    if let Some(selection) = wave {
+        crate::panels::voice_wave(p, rect, selection);
+        return;
+    }
     let y = rect.min.y + 31.0;
     let clip = r(rect.min.x + 37.0, y, rect.min.x + 133.0, y + 25.0);
     let track = r(rect.min.x + 133.0, y, rect.min.x + 229.0, y + 25.0);
@@ -1100,9 +1131,13 @@ fn levels_panel(p: &P, rect: Rect) {
     }
 }
 
-fn fx_panel(p: &P, rect: Rect) {
+fn fx_panel(p: &P, rect: Rect, wave: Option<&crate::panels::FxState>) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Audio FX"], false);
+    if let Some(fx) = wave {
+        crate::panels::fx_wave(p, rect, fx);
+        return;
+    }
     p.text(
         rect.min.x + 5.0,
         rect.min.y + 41.0,

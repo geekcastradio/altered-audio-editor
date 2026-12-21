@@ -328,3 +328,39 @@ fn the_waveform_editor_selects_zooms_and_scrolls() {
     }
     assert!(v.zoom.is_none());
 }
+
+#[test]
+fn the_audio_fx_panel_in_the_waveform_editor_sets_strengths() {
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Waveform);
+    assert_eq!(v.fx.strength, [0, 0, 0, 0]);
+    // The Medium segment of Level (the second group) and the Strong one of Polish.
+    v.click(
+        w,
+        h,
+        egui::pos2(
+            l.fx.min.x + 9.0 + 2.0 * 62.0 + 30.0,
+            l.fx.min.y + 94.0 + 49.0 + 10.0,
+        ),
+    );
+    v.click(
+        w,
+        h,
+        egui::pos2(
+            l.fx.min.x + 9.0 + 3.0 * 62.0 + 30.0,
+            l.fx.min.y + 94.0 + 3.0 * 49.0 + 10.0,
+        ),
+    );
+    assert_eq!(v.fx.strength, [0, 2, 0, 3]);
+    // The Auto box toggles.
+    assert!(v.fx.auto);
+    v.click(w, h, egui::pos2(l.fx.min.x + 18.0, l.fx.min.y + 323.0));
+    assert!(!v.fx.auto);
+    // The picture shows the lit segment in the accent colour.
+    let c = render_view_pixels(&v);
+    let x = (l.fx.min.x + 9.0 + 2.0 * 62.0 + 4.0) as usize;
+    let y = (l.fx.min.y + 94.0 + 49.0 + 3.0) as usize;
+    assert_eq!(px(&c, x, y), [0x3f, 0xa9, 0xf5], "Medium of Level is lit");
+}

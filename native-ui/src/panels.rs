@@ -356,3 +356,269 @@ fn strip(
         }
     }
 }
+
+/// The Files panel's row for a file open in the Waveform editor: a note mark, its name, and "New".
+pub(crate) fn files_wave_row(p: &P, rect: Rect, name: &str) {
+    let (x0, x1) = (rect.min.x, rect.max.x);
+    let y = rect.min.y + 72.0;
+    p.rect(r(x0, y, x1, y + 20.0), SURFACE_1);
+    p.text(x0 + 8.0, y + 10.0, "\u{266a}", FONT_SIZE, VALUE);
+    p.text(x0 + 19.0, y + 10.0, name, FONT_SIZE, VALUE);
+    p.p.circle_filled(
+        pos2(x0 + 211.0, y + 10.0),
+        3.0,
+        Color32::from_rgb(0x3d, 0x8f, 0x6a),
+    );
+    p.text(x0 + 220.0, y + 10.0, "New", FONT_SIZE_SMALL, TEXT);
+}
+
+/// The Voice Chain panel's body for a file in the Waveform editor: a preview chain, not a track's.
+pub(crate) fn voice_wave(p: &P, rect: Rect, selection: bool) {
+    let x0 = rect.min.x;
+    let top = rect.min.y;
+    p.text(x0 + 10.0, top + 42.0, "Presets:", FONT_SIZE_SMALL, TEXT_DIM);
+    let dd = r(x0 + 56.0, top + 32.0, x0 + 175.0, top + 53.0);
+    p.rect(dd, SURFACE_1);
+    p.outline(dd, BORDER_STRONG);
+    p.text(
+        dd.min.x + 7.0,
+        dd.center().y,
+        "(Choose a preset)",
+        FONT_SIZE_SMALL,
+        TEXT,
+    );
+    p.text(
+        x0 + 10.0,
+        top + 65.0,
+        "Preview on the open file",
+        FONT_SIZE_SMALL,
+        TEXT_DIM,
+    );
+    let list = r(x0 + 10.0, top + 83.0, x0 + 259.0, top + 197.0);
+    p.rect(list, Color32::from_rgb(0x1f, 0x1f, 0x23));
+    for i in 0..5 {
+        let y = list.min.y + 1.0 + i as f32 * 24.0;
+        if y + 1.0 > list.max.y {
+            break;
+        }
+        if i > 0 {
+            p.hline(y - 1.0, list.min.x, list.max.x, BORDER);
+        }
+        p.text_center(
+            x0 + 21.0,
+            y + 12.0,
+            &format!("{}", i + 1),
+            FONT_SIZE_SMALL,
+            TEXT_DIM,
+        );
+        p.vline(x0 + 32.0, y, y + 23.0, BORDER);
+        p.text_center(list.max.x - 10.0, y + 12.0, "\u{25b8}", 10.0, TEXT_DIM);
+    }
+    p.outline(list, BORDER_STRONG);
+    p.hline(top + 204.0, rect.min.x, rect.max.x, BORDER);
+    level_box(p, x0, top + 209.0, "Input:");
+    level_box(p, x0, top + 231.0, "Output:");
+    p.text(x0 + 90.0, top + 262.0, "dB", FONT_SIZE_SMALL, TEXT_DIM);
+    for (v, x) in [
+        ("-48", 160.0),
+        ("-36", 182.0),
+        ("-24", 207.0),
+        ("-12", 230.0),
+        ("0", 257.0),
+    ] {
+        p.text_center(x0 + x, top + 263.0, v, 9.0, TEXT_FAINT);
+    }
+    p.text(x0 + 10.0, top + 282.0, "Mix:", FONT_SIZE_SMALL, TEXT_DIM);
+    p.text(x0 + 60.0, top + 282.0, "Dry", FONT_SIZE_SMALL, TEXT_FAINT);
+    p.hline(top + 282.0, x0 + 80.0, x0 + 175.0, BORDER_STRONG);
+    p.p.circle_filled(
+        pos2(x0 + 175.0, top + 282.0),
+        5.0,
+        Color32::from_rgb(0xb4, 0xb4, 0xbc),
+    );
+    p.text(x0 + 184.0, top + 282.0, "Wet", FONT_SIZE_SMALL, TEXT_FAINT);
+    let pct = r(x0 + 208.0, top + 272.0, x0 + 259.0, top + 292.0);
+    p.rect(pct, Color32::from_rgb(0x1a, 0x1a, 0x1e));
+    p.outline(pct, BORDER_STRONG);
+    p.p.text(
+        pct.center(),
+        Align2::CENTER_CENTER,
+        "100 %",
+        FontId::proportional(FONT_SIZE_SMALL),
+        VALUE,
+    );
+    for (k, line) in [
+        "You hear this chain when you play the file. The file",
+        "changes only when you apply it, and Undo takes it",
+        "back.",
+    ]
+    .iter()
+    .enumerate()
+    {
+        p.text(
+            x0 + 10.0,
+            top + 307.0 + k as f32 * 17.0,
+            line,
+            FONT_SIZE_SMALL,
+            TEXT_FAINT,
+        );
+    }
+    let apply = r(x0 + 10.0, top + 354.0, x0 + 115.0, top + 375.0);
+    p.rect(apply, Color32::from_rgb(0x32, 0x63, 0x88));
+    p.text_center(
+        apply.center().x,
+        apply.center().y,
+        if selection {
+            "Apply to Selection"
+        } else {
+            "Apply to Whole File"
+        },
+        FONT_SIZE_SMALL,
+        Color32::from_rgb(0xc4, 0xd4, 0xe2),
+    );
+    let clear = r(x0 + 119.0, top + 354.0, x0 + 198.0, top + 375.0);
+    p.rect(clear, Color32::from_rgb(0x24, 0x24, 0x29));
+    p.outline(clear, BORDER);
+    p.text_center(
+        clear.center().x,
+        clear.center().y,
+        "Clear Preview",
+        FONT_SIZE_SMALL,
+        TEXT_DIM,
+    );
+    for (k, on) in [true, true, false, false].iter().enumerate() {
+        let b = r(
+            x0 + 12.0 + k as f32 * 28.0,
+            top + 382.0,
+            x0 + 32.0 + k as f32 * 28.0,
+            top + 400.0,
+        );
+        p.outline(b, if *on { ACCENT } else { BORDER });
+    }
+}
+
+/// The four strength groups of the Audio FX panel for a file in the Waveform editor.
+pub const FX_GROUPS: [&str; 4] = ["Restoration", "Level", "Clarity", "Polish"];
+const FX_STEPS: [&str; 4] = ["Off", "Light", "Medium", "Strong"];
+
+/// The strength chosen in each group (an index into Off, Light, Medium, Strong) and Auto.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FxState {
+    pub strength: [usize; 4],
+    pub auto: bool,
+}
+
+impl Default for FxState {
+    fn default() -> Self {
+        FxState {
+            strength: [0; 4],
+            auto: true,
+        }
+    }
+}
+
+/// What a press on the Audio FX panel landed on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FxHit {
+    /// A segment: the group, then the step.
+    Segment(usize, usize),
+    Auto,
+}
+
+fn fx_segment(rect: Rect, group: usize, step: usize) -> Rect {
+    let y = rect.min.y + 94.0 + group as f32 * 49.0;
+    let x = rect.min.x + 9.0 + step as f32 * 62.0;
+    r(x, y, x + 62.0, y + 20.0)
+}
+
+/// What is under `at` in the Audio FX panel `rect`.
+pub fn fx_hit(rect: Rect, at: Pos2) -> Option<FxHit> {
+    for g in 0..4 {
+        for s in 0..4 {
+            if fx_segment(rect, g, s).contains(at) {
+                return Some(FxHit::Segment(g, s));
+            }
+        }
+    }
+    let auto = r(
+        rect.min.x + 10.0,
+        rect.min.y + 316.0,
+        rect.min.x + 60.0,
+        rect.min.y + 336.0,
+    );
+    auto.contains(at).then_some(FxHit::Auto)
+}
+
+/// The Audio FX panel for a file in the Waveform editor (the sound type, then four strengths).
+pub(crate) fn fx_wave(p: &P, rect: Rect, fx: &FxState) {
+    let x0 = rect.min.x;
+    p.text(x0 + 8.0, rect.min.y + 41.0, "DIALOGUE", 10.0, TEXT_FAINT);
+    p.text_family(
+        x0 + 8.0,
+        rect.min.y + 55.0,
+        "the open file (preview)",
+        FONT_SIZE,
+        TEXT,
+        true,
+    );
+    for (g, name) in FX_GROUPS.iter().enumerate() {
+        let y = rect.min.y + 82.0 + g as f32 * 49.0;
+        p.text_family(x0 + 8.0, y, name, FONT_SIZE, TEXT, true);
+        for (s, label) in FX_STEPS.iter().enumerate() {
+            let b = fx_segment(rect, g, s);
+            let on = fx.strength[g] == s;
+            p.rect(b, if on { ACCENT } else { SURFACE_2 });
+            p.outline(b, BORDER);
+            p.text_center(
+                b.center().x,
+                b.center().y,
+                label,
+                FONT_SIZE,
+                if on { Color32::WHITE } else { TEXT },
+            );
+        }
+    }
+    // Auto, and the Remove button (off until something is set).
+    let cb = r(x0 + 12.0, rect.min.y + 316.0, x0 + 26.0, rect.min.y + 330.0);
+    p.rect(
+        cb,
+        if fx.auto {
+            Color32::from_rgb(0x99, 0xc8, 0xff)
+        } else {
+            SURFACE_0
+        },
+    );
+    p.outline(cb, BORDER_STRONG);
+    if fx.auto {
+        p.p.line_segment(
+            [
+                pos2(cb.min.x + 3.0, cb.center().y),
+                pos2(cb.min.x + 6.0, cb.max.y - 3.5),
+            ],
+            Stroke::new(1.8, Color32::from_rgb(0x1a, 0x1a, 0x1e)),
+        );
+        p.p.line_segment(
+            [
+                pos2(cb.min.x + 6.0, cb.max.y - 3.5),
+                pos2(cb.max.x - 3.0, cb.min.y + 3.0),
+            ],
+            Stroke::new(1.8, Color32::from_rgb(0x1a, 0x1a, 0x1e)),
+        );
+    }
+    p.text(x0 + 32.0, cb.center().y, "Auto", FONT_SIZE, TEXT_DIM);
+    let rm = r(
+        x0 + 59.0,
+        rect.min.y + 315.0,
+        x0 + 126.0,
+        rect.min.y + 335.0,
+    );
+    p.rect(rm, SURFACE_1);
+    p.outline(rm, BORDER);
+    p.text_center(
+        rm.center().x,
+        rm.center().y,
+        "Remove",
+        FONT_SIZE,
+        TEXT_FAINT,
+    );
+}
