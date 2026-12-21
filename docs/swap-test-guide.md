@@ -33,6 +33,27 @@ $env:AAE_TWIN_CHECK = "swap"
 & ".\Altered Audio Editor.exe"
 ```
 
+Before you start it, close every other copy of the editor, including an installed one that may be
+sitting in the tray. The program lets only one copy run: starting a second one just brings the
+first one to the front and exits, so you would be looking at the old copy without the swap on. Check
+Task Manager (Details tab) for `Altered Audio Editor.exe` and end it, or run
+`Get-Process "Altered Audio Editor" -ErrorAction SilentlyContinue | Stop-Process` after saving your work.
+
+Use the full path to the file you unzipped, so an installed copy is never started by mistake:
+
+```powershell
+cd C:\AAE-test
+Get-Content .\BUILD.txt
+$env:AAE_TWIN_CHECK = "swap"
+& "C:\AAE-test\Altered Audio Editor.exe"
+Get-Process "Altered Audio Editor" | Select-Object Path
+```
+
+The last line must print `C:\AAE-test\Altered Audio Editor.exe`. If it prints a path under
+`Program Files` or `AppData`, an installed copy is the one running. `BUILD.txt` must name a commit
+that starts with `d7b3687` or a newer one from the PR. The program's own version (0.75.14) is the
+same for the test build and the installed release, so it cannot tell them apart.
+
 Start it from that same PowerShell window every time you test. A normal start (double click) has
 the switch off, which is also your way back.
 
