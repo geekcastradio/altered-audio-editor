@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { askWidth, decodePicture, needsFrame, PictureScale, playerRate, samePath, timecode, videoTime, videoWaiting } from "./video";
+import { askWidth, coastSeconds, decodePicture, needsFrame, PictureScale, playerRate, samePath, timecode, videoTime, videoWaiting } from "./video";
 
 function bytes(w: number, h: number, time: number, rgba: number[]): ArrayBuffer {
   const b = new ArrayBuffer(16 + rgba.length);
@@ -152,5 +152,17 @@ describe("playerRate", () => {
     expect(playerRate(-0.04)).toBeGreaterThan(1);
     expect(playerRate(2)).toBe(0.95);
     expect(playerRate(-2)).toBe(1.05);
+  });
+});
+
+describe("coastSeconds", () => {
+  it("carries the last position forward by the time since it arrived, plus the lead", () => {
+    expect(coastSeconds(10, 1000, 1020, 30, 150)).toBeCloseTo(10.05, 5);
+  });
+  it("stops carrying it forward after the cap, so a stalled transport does not run away", () => {
+    expect(coastSeconds(10, 1000, 2000, 0, 150)).toBeCloseTo(10.15, 5);
+  });
+  it("never goes backwards when the clock is earlier than the arrival or the lead is negative", () => {
+    expect(coastSeconds(10, 1000, 900, -20, 150)).toBe(10);
   });
 });

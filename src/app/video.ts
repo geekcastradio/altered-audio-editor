@@ -121,6 +121,17 @@ export function needsFrame(last: number | null, next: number | null, fps: number
   return Math.abs(next - last) >= frame * 0.9;
 }
 
+/**
+ * Where the playhead is right now while playing, between the position updates the transport sends
+ * (about 28 a second). The last position is carried forward by the time since it arrived, for at most
+ * `maxCoastMs`, so a stalled transport does not run the picture away from the sound, then moved on by
+ * `leadMs` so the picture asked for is the one the playhead will have reached when it arrives.
+ */
+export function coastSeconds(base: number, arrivedAtMs: number, nowMs: number, leadMs: number, maxCoastMs: number): number {
+  const coast = Math.min(Math.max(nowMs - arrivedAtMs, 0), maxCoastMs);
+  return base + (coast + Math.max(leadMs, 0)) / 1000;
+}
+
 /** Widest picture asked for. A 1920 wide picture is 8 MB of pixels per frame to copy and paint on the window's thread; 1280 is 3.5 MB and still sharp in a panel. */
 const MAX_ASK = 1280;
 
