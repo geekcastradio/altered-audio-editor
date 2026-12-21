@@ -40,31 +40,190 @@ fn open_sound() -> Option<Box<dyn sound::Sink>> {
     None
 }
 
-/// Decodes a file's audio at the sound output's rate and keeps it with the opened file, so the
-/// transport can play it. Without a sound output nothing is decoded.
-fn load_sound(
-    view: &mut View,
-    wave: &std::sync::Arc<aae_native_ui::waveform::WaveData>,
-    path: &std::path::Path,
-    opened: bool,
-) {
-    let Some(rate) = view.sink.as_ref().map(|s| s.rate()) else {
-        return;
-    };
-    match sound::decode(path, rate) {
-        Ok(pcm) => {
-            if opened {
-                view.open_audio(wave, pcm, rate);
-            } else {
-                view.set_pcm(wave, pcm);
-            }
+/// Work done off the window's thread: reading a file's peaks and decoding its sound.
+enum Job {
+    /// An audio file to open in the Waveform editor, or to drop on the track at the pointer.
+    Audio(std::path::PathBuf, Option<egui::Pos2>),
+    /// A session file to open in the Multitrack editor.
+    Session(std::path::PathBuf),
+}
+
+/// A decoded audio file: its peaks and, with a sound output, its sound at the output's rate.
+type Decoded = (
+    aae_native_ui::waveform::WaveData,
+    Option<std::sync::Arc<Vec<f32>>>,
+);
+
+enum Done {
+    Audio {
+        path: std::path::PathBuf,
+        file: Result<Decoded, String>,
+        rate: u32,
+        drop: Option<egui::Pos2>,
+    },
+    Session {
+        path: std::path::PathBuf,
+        text: Option<String>,
+        loaded: Result<model::Loaded, String>,
+        media: Vec<Option<Decoded>>,
+    },
+}
+
+fn decode_file(path: &std::path::Path, rate: Option<u32>) -> Result<Decoded, String> {
+    let wave = media::wave_data(path)?;
+    let pcm = rate.and_then(|r| match sound::decode(path, r) {
+        Ok(p) => Some(p),
+        Err(e) => {
+            eprintln!("Could not play {}: {e}", path.display());
+            None
         }
-        Err(e) => eprintln!("Could not play {}: {e}", path.display()),
-    }
+    });
+    Ok((wave, pcm))
 }
 
 struct App {
     view: View,
+    jobs: Vec<std::sync::mpsc::Receiver<Done>>,
+}
+
+impl App {
+    /// Starts reading a file on another thread; the result is taken up in `finish_jobs`.
+    fn spawn(&mut self, job: Job, ctx: &egui::Context) {
+        let rate = self.view.sink.as_ref().map(|s| s.rate());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        let name = match &job {
+            Job::Audio(p, _) | Job::Session(p) => p
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        };
+        self.view.chosen = Some(format!("Opening {name}..."));
+        std::thread::spawn(move || {
+            let done = match job {
+                Job::Audio(path, drop) => Done::Audio {
+                    file: decode_file(&path, rate),
+                    path,
+                    rate: rate.unwrap_or(48_000),
+                    drop,
+                },
+                Job::Session(path) => {
+                    let text = std::fs::read_to_string(&path).ok();
+                    let loaded = model::load(&path);
+                    let media = loaded
+                        .as_ref()
+                        .map(|s| {
+                            s.media_paths
+                                .iter()
+                                .map(|p| decode_file(std::path::Path::new(p), rate).ok())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Done::Session {
+                        path,
+                        text,
+                        loaded,
+                        media,
+                    }
+                }
+            };
+            let _ = tx.send(done);
+            ctx.request_repaint();
+        });
+        self.jobs.push(rx);
+    }
+
+    /// Opens what a file is: a session, or an audio file.
+    fn open_by_kind(
+        &mut self,
+        path: &std::path::Path,
+        drop: Option<egui::Pos2>,
+        ctx: &egui::Context,
+    ) {
+        let job = if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"))
+        {
+            Job::Session(path.to_path_buf())
+        } else {
+            Job::Audio(path.to_path_buf(), drop)
+        };
+        self.spawn(job, ctx);
+    }
+
+    /// Takes up the files the worker threads have finished with.
+    fn finish_jobs(&mut self, ctx: &egui::Context) {
+        let size = ctx.content_rect().size();
+        let mut finished = Vec::new();
+        self.jobs.retain(|rx| match rx.try_recv() {
+            Ok(done) => {
+                finished.push(done);
+                false
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => true,
+            Err(_) => false,
+        });
+        let view = &mut self.view;
+        for done in finished {
+            match done {
+                Done::Audio {
+                    path,
+                    file,
+                    rate,
+                    drop,
+                } => match file {
+                    Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
+                    Ok((wave, pcm)) => {
+                        let name = wave.name.clone();
+                        if let Some(at) = drop {
+                            view.drop_audio(size.x, size.y, at, wave, pcm.map(|p| (p, rate)));
+                        } else {
+                            view.add_file(wave);
+                            if let Some(pcm) = pcm {
+                                let open = view.wave.clone();
+                                view.open_audio(&open, pcm, rate);
+                            }
+                        }
+                        view.chosen = Some(format!("Opened {name}"));
+                    }
+                },
+                Done::Session {
+                    path,
+                    text,
+                    loaded,
+                    media,
+                    ..
+                } => match loaded {
+                    Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
+                    Ok(s) => {
+                        view.session_source = text.map(|t| (path.clone(), t));
+                        view.scene = Scene::Multitrack;
+                        view.tool = shell::default_tool(Scene::Multitrack);
+                        view.name = s.name;
+                        view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
+                        view.tracks = s.tracks;
+                        view.playhead = s.playhead;
+                        view.end = s.end;
+                        view.history.clear(Some("Open"));
+                        view.media = Vec::new();
+                        view.pcm.clear();
+                        for m in media {
+                            match m {
+                                Some((wave, pcm)) => {
+                                    let wave = std::sync::Arc::new(wave);
+                                    if let Some(pcm) = pcm {
+                                        view.set_pcm(&wave, pcm);
+                                    }
+                                    view.media.push(Some(wave));
+                                }
+                                None => view.media.push(None),
+                            }
+                        }
+                        view.chosen = Some(format!("Opened {}", path.display()));
+                    }
+                },
+            }
+        }
+    }
 }
 
 impl eframe::App for App {
@@ -214,21 +373,21 @@ impl eframe::App for App {
         });
         let at = ctx.input(|i| i.pointer.latest_pos());
         for path in dropped {
-            let size = ctx.content_rect().size();
-            let over_tracks = self.view.scene == Scene::Multitrack
-                && !path
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"));
-            match (over_tracks, at) {
-                (true, Some(at)) => drop_on_tracks(&mut self.view, &path, size.x, size.y, at),
-                _ => open_by_kind(&mut self.view, &path),
-            }
+            // On the Multitrack editor an audio file lands on the track under the pointer.
+            let on_tracks = (self.view.scene == Scene::Multitrack)
+                .then_some(at)
+                .flatten();
+            self.open_by_kind(&path, on_tracks, &ctx);
         }
         if std::mem::take(&mut self.view.want_open) {
             match pick_file() {
-                Some(path) => open_by_kind(&mut self.view, &path),
+                Some(path) => self.open_by_kind(&path, None, &ctx),
                 None => self.view.chosen = Some("No file picked".into()),
             }
+        }
+        self.finish_jobs(&ctx);
+        if !self.jobs.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         if ctx.input(|i| {
             i.pointer
@@ -244,89 +403,6 @@ impl eframe::App for App {
             }
         }
         shell::draw_view(&ctx, size.x, size.y, &self.view);
-    }
-}
-
-/// Opens an audio file in the Waveform editor, with its sound.
-fn open_audio_file(view: &mut View, path: &std::path::Path) {
-    match media::wave_data(path) {
-        Ok(d) => {
-            view.add_file(d);
-            let wave = view.wave.clone();
-            load_sound(view, &wave, path, true);
-        }
-        Err(e) => {
-            eprintln!("Could not open the file: {e}");
-            view.chosen = Some(format!("Could not open {}: {e}", path.display()));
-        }
-    }
-}
-
-/// An audio file dropped on the Multitrack editor: a clip on the track under the pointer.
-fn drop_on_tracks(view: &mut View, path: &std::path::Path, w: f32, h: f32, at: egui::Pos2) {
-    let wave = match media::wave_data(path) {
-        Ok(d) => d,
-        Err(e) => {
-            view.chosen = Some(format!("Could not open {}: {e}", path.display()));
-            return;
-        }
-    };
-    let pcm = view
-        .sink
-        .as_ref()
-        .map(|s| s.rate())
-        .and_then(|rate| sound::decode(path, rate).ok().map(|p| (p, rate)));
-    view.drop_audio(w, h, at, wave, pcm);
-}
-
-/// Opens what the file is: a session, or an audio file.
-fn open_by_kind(view: &mut View, path: &std::path::Path) {
-    if path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"))
-    {
-        open_session(view, path);
-    } else {
-        open_audio_file(view, path);
-    }
-}
-
-/// Opens a session file in the Multitrack editor.
-fn open_session(view: &mut View, path: &std::path::Path) {
-    if let Ok(text) = std::fs::read_to_string(path) {
-        view.session_source = Some((path.to_path_buf(), text));
-    }
-    match model::load(path) {
-        Ok(s) => {
-            view.scene = Scene::Multitrack;
-            view.tool = shell::default_tool(Scene::Multitrack);
-            view.name = s.name;
-            view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
-            view.tracks = s.tracks;
-            view.playhead = s.playhead;
-            view.end = s.end;
-            view.history.clear(Some("Open"));
-            view.media = s
-                .media_paths
-                .iter()
-                .map(|p| match media::wave_data(std::path::Path::new(p)) {
-                    Ok(d) => Some(std::sync::Arc::new(d)),
-                    Err(e) => {
-                        eprintln!("Could not read {p}: {e}");
-                        None
-                    }
-                })
-                .collect();
-            for (p, w) in s.media_paths.iter().zip(view.media.clone()) {
-                if let Some(w) = w {
-                    load_sound(view, &w, std::path::Path::new(p), false);
-                }
-            }
-        }
-        Err(e) => {
-            eprintln!("Could not open the session: {e}");
-            view.chosen = Some(format!("Could not open {}: {e}", path.display()));
-        }
     }
 }
 
@@ -357,13 +433,14 @@ fn main() -> eframe::Result {
     });
     view.sink = open_sound();
     view.recorder = open_input();
+    let mut start = Vec::new();
     // `--file <audio file>` opens it in the Waveform editor, read by the app's own decoder.
     if let Some(path) = args
         .iter()
         .position(|a| a == "--file")
         .and_then(|i| args.get(i + 1))
     {
-        open_audio_file(&mut view, std::path::Path::new(path));
+        start.push(Job::Audio(std::path::PathBuf::from(path), None));
     }
     // `--session <file.altaudio>` opens a session file in the Multitrack view; each clip shows the
     // waveform of its own file when the file can be read, and the made up one when it cannot.
@@ -372,7 +449,7 @@ fn main() -> eframe::Result {
         .position(|a| a == "--session")
         .and_then(|i| args.get(i + 1))
     {
-        open_session(&mut view, std::path::Path::new(path));
+        start.push(Job::Session(std::path::PathBuf::from(path)));
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -386,7 +463,14 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| {
             theme::install_fonts(&cc.egui_ctx);
-            Ok(Box::new(App { view }))
+            let mut app = App {
+                view,
+                jobs: Vec::new(),
+            };
+            for job in start {
+                app.spawn(job, &cc.egui_ctx);
+            }
+            Ok(Box::new(app))
         }),
     )
 }
