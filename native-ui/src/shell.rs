@@ -752,6 +752,18 @@ impl View {
                 .map(|f| (f as f64 / f64::from(s.rate())) as f32)
         });
         self.playhead = heard.unwrap_or(self.playhead + seconds);
+        // Loop with a time selection repeats the selection (Waveform editor).
+        if self.looping && self.scene == Scene::Waveform {
+            if let Some((a, b)) = self.selection {
+                let (a, b) = (a.min(b), a.max(b));
+                let rate = f64::from(self.wave.rate.max(1));
+                if b > a && f64::from(self.playhead) >= b / rate {
+                    self.playhead = (a / rate) as f32;
+                    self.sync_sound();
+                    return;
+                }
+            }
+        }
         if self.playhead >= self.end {
             if self.looping {
                 self.playhead = 0.0;
@@ -1538,6 +1550,17 @@ impl View {
             return false;
         }
         let at = (f64::from(self.playhead) * f64::from(doc.rate)).round() as u64;
+        // With a selection Paste replaces it; without one it goes in at the playhead.
+        if let Some((a, b)) = self.doc_range() {
+            return self.edit_doc("Paste", |d| {
+                let before = d.delete(a, b)?;
+                if d.paste(&board, a).is_none() {
+                    d.doc = before;
+                    return None;
+                }
+                Some(before)
+            });
+        }
         self.edit_doc("Paste", |d| d.paste(&board, at))
     }
 

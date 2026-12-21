@@ -4040,3 +4040,7 @@ Save Audio As and Session Mixdown now write with the app's own writers (`export/
 ### 2026-12-21: native saves start where you opened, and never overwrite
 
 The Save Audio As and Session Mixdown dialogs start in the folder of the file or session opened last, named after it (for audio "<name> (edited)"). A save never writes over a file that exists: it says so in the status line and writes nothing; the session copy "<name> (native edit).altaudio" is the one file the window rewrites, since the window made it.
+
+### 2026-12-21: native Paste over a selection, Loop on a selection
+
+Paste in the Waveform editor replaces the selection when there is one and goes in at the playhead when there is not, as the web editor does (one undo step). Loop with a selection repeats the selection: at its end the sound restarts at its start, with a very short gap at the seam (the web renderer jumps without one). Not done: Skip Selection, the three-state loop setting, and the gapless jump.

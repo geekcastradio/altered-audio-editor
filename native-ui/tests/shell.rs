@@ -1587,3 +1587,35 @@ fn deleting_the_whole_file_leaves_a_window_that_still_draws() {
     assert!(v.wave.length > 0);
     let _ = aae_native_ui::render_view(1600, 900, 1.6, &v);
 }
+
+#[test]
+fn paste_replaces_a_selection_and_loop_repeats_it() {
+    use aae_native_ui::shell::{Transport, View};
+    use std::sync::Arc;
+    let mut v = View::demo(Scene::Waveform);
+    let wave = v.wave.clone();
+    v.open_audio(&wave, Arc::new(vec![0.2; 10_000 * 2]), 1000);
+    let r = f64::from(v.wave.rate);
+    let len = v.wave_doc.as_ref().unwrap().length();
+    v.selection = Some((1.0 * r, 2.0 * r));
+    assert!(v.copy_selection());
+    // A different, longer part is selected; Paste puts the one second in its place.
+    v.selection = Some((4.0 * r, 7.0 * r));
+    assert!(v.paste_at_playhead());
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), len - 3000 + 1000);
+    v.undo();
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), len);
+    // Loop with a selection: at its end the playhead goes back to its start. (The edits made
+    // the file's own rate the window's, so the frames are counted again.)
+    let r = f64::from(v.wave.rate);
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    v.sink = Some(Box::new(FakeSink {
+        log,
+        at: Some(3500),
+    }));
+    v.selection = Some((2.0 * r, 3.0 * r));
+    v.press(Transport::Loop);
+    v.press(Transport::Play);
+    v.tick(0.016);
+    assert!((v.playhead - 2.0).abs() < 1e-3, "{}", v.playhead);
+}
