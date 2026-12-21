@@ -24,6 +24,17 @@ fn open_sound() -> Option<Box<dyn sound::Sink>> {
     }
 }
 
+/// The system's sound input, when this build has sound.
+#[cfg(feature = "sound")]
+fn open_input() -> Option<Box<dyn sound::Recorder>> {
+    Some(Box::new(aae_native_ui::device::Input::new()))
+}
+
+#[cfg(not(feature = "sound"))]
+fn open_input() -> Option<Box<dyn sound::Recorder>> {
+    None
+}
+
 #[cfg(not(feature = "sound"))]
 fn open_sound() -> Option<Box<dyn sound::Sink>> {
     None
@@ -242,6 +253,7 @@ fn main() -> eframe::Result {
         Scene::Waveform
     });
     view.sink = open_sound();
+    view.recorder = open_input();
     // `--file <audio file>` opens it in the Waveform editor, read by the app's own decoder.
     if let Some(path) = args
         .iter()

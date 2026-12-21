@@ -1171,3 +1171,48 @@ fn invert_and_reverse_change_the_audio_and_undo_brings_it_back() {
     v.redo();
     assert!((heard(&v)[0] - 0.999).abs() < 1e-6);
 }
+
+struct FakeInput {
+    started: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl aae_native_ui::sound::Recorder for FakeInput {
+    fn start(&mut self) -> Result<(), String> {
+        self.started.set(true);
+        Ok(())
+    }
+    fn stop(&mut self) -> Option<aae_native_ui::sound::Recording> {
+        Some(aae_native_ui::sound::Recording {
+            rate: 50,
+            channels: 1,
+            samples: vec![0.25; 100],
+        })
+    }
+}
+
+#[test]
+fn recording_becomes_a_new_editable_file() {
+    use aae_native_ui::shell::{Transport, View};
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let started = std::rc::Rc::new(std::cell::Cell::new(false));
+    let mut v = View::demo(Scene::Waveform);
+    v.sink = Some(Box::new(FakeSink { log, at: Some(0) }));
+    v.recorder = Some(Box::new(FakeInput {
+        started: started.clone(),
+    }));
+    let files = v.files.len();
+    v.press(Transport::Record);
+    assert!(started.get() && v.recording);
+    v.press(Transport::Record);
+    assert!(!v.recording);
+    // Two seconds of a 50 Hz mono input, made stereo at the device's 100 Hz.
+    assert_eq!(v.files.len(), files + 1);
+    assert_eq!(v.wave.name, "Recording 1.wav");
+    assert_eq!(v.wave.length, 200);
+    assert!(v.wave_doc.is_some(), "it can be edited");
+    // With no input in the build, Record says so and does not stay on.
+    let mut v = View::demo(Scene::Waveform);
+    v.press(Transport::Record);
+    assert!(!v.recording);
+    assert!(v.chosen.as_deref().unwrap().starts_with("No sound input"));
+}

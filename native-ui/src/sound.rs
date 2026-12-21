@@ -63,6 +63,47 @@ pub trait Sink {
     fn position(&self) -> Option<u64>;
 }
 
+/// What a recording took: interleaved samples of the input device's own channels and rate.
+#[derive(Clone, Debug)]
+pub struct Recording {
+    pub rate: u32,
+    pub channels: usize,
+    pub samples: Vec<f32>,
+}
+
+/// A sound input the window records from.
+pub trait Recorder {
+    /// Starts capturing.
+    fn start(&mut self) -> Result<(), String>;
+    /// Stops and hands over everything captured.
+    fn stop(&mut self) -> Option<Recording>;
+    /// Called every frame while recording, to move what was captured out of the device's buffer.
+    fn poll(&mut self) {}
+}
+
+/// Turns a recording into stereo, interleaved audio at `rate` (a mono input is put on both sides;
+/// the rate is changed by straight-line interpolation, which is plain but keeps speech clean).
+pub fn to_stereo(rec: &Recording, rate: u32) -> Vec<f32> {
+    let ch = rec.channels.max(1);
+    let frames = rec.samples.len() / ch;
+    if frames == 0 {
+        return Vec::new();
+    }
+    let at = |f: usize, c: usize| rec.samples[f * ch + c.min(ch - 1)];
+    let out_frames = (frames as f64 * f64::from(rate) / f64::from(rec.rate.max(1))) as usize;
+    let step = f64::from(rec.rate) / f64::from(rate.max(1));
+    let mut out = Vec::with_capacity(out_frames * 2);
+    for i in 0..out_frames {
+        let p = i as f64 * step;
+        let (a, frac) = (p as usize, (p - p.floor()) as f32);
+        let b = (a + 1).min(frames - 1);
+        for c in 0..2 {
+            out.push(at(a.min(frames - 1), c) * (1.0 - frac) + at(b, c) * frac);
+        }
+    }
+    out
+}
+
 /// Decodes the stereo, interleaved samples of a file at `rate`.
 #[cfg(all(feature = "media", not(test)))]
 pub fn decode(path: &std::path::Path, rate: u32) -> Result<Arc<Vec<f32>>, String> {
@@ -122,6 +163,20 @@ mod tests {
         mix_into(&[src(0, 0, 5, 1.0, 1.0)], 3, &mut out);
         assert_eq!(out, vec![1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
         assert_eq!(end_frame(&[src(4, 0, 5, 1.0, 1.0)]), 9);
+    }
+
+    #[test]
+    fn a_mono_recording_becomes_stereo_at_the_output_rate() {
+        let rec = Recording {
+            rate: 100,
+            channels: 1,
+            samples: (0..100).map(|i| i as f32 / 100.0).collect(),
+        };
+        let out = to_stereo(&rec, 200);
+        assert_eq!(out.len(), 400);
+        assert_eq!(out[0], out[1], "both sides");
+        // Half way between the first two input samples.
+        assert!((out[2] - 0.005).abs() < 1e-6);
     }
 
     #[test]

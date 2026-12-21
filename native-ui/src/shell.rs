@@ -301,6 +301,9 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// The sound input, when the window has one, and how many recordings have been made.
+    pub recorder: Option<Box<dyn crate::sound::Recorder>>,
+    pub takes: u32,
     /// What Copy or Cut took from the open file, and the audio it came from.
     pub clipboard: Option<(serde_json::Value, std::sync::Arc<Vec<f32>>)>,
     /// A file the window has been asked to write (File > Save Audio As), taken by the window program.
@@ -364,6 +367,8 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            recorder: None,
+            takes: 0,
             clipboard: None,
             export: None,
             wave_doc: None,
@@ -471,6 +476,7 @@ impl View {
 
     /// A transport button was pressed.
     pub fn press(&mut self, button: Transport) {
+        let was_recording = self.recording;
         match button {
             Transport::Stop => {
                 self.playing = false;
@@ -492,9 +498,51 @@ impl View {
             }
             Transport::Loop => self.looping = !self.looping,
         }
+        if self.recording != was_recording {
+            self.sync_recorder();
+        }
         if button != Transport::Loop {
             self.sync_sound();
         }
+    }
+
+    /// Starts or ends capturing from the sound input to match the Record button. A recording
+    /// that ends becomes a new file in the Waveform editor, ready to play and edit.
+    fn sync_recorder(&mut self) {
+        let Some(rec) = self.recorder.as_mut() else {
+            if self.recording {
+                self.chosen = Some("No sound input in this build".into());
+                self.recording = false;
+            }
+            return;
+        };
+        if self.recording {
+            if let Err(e) = rec.start() {
+                self.chosen = Some(format!("Could not record: {e}"));
+                self.recording = false;
+            } else {
+                self.chosen = Some("Recording...".into());
+            }
+            return;
+        }
+        let Some(taken) = rec.stop() else { return };
+        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
+            return;
+        };
+        let pcm = crate::sound::to_stereo(&taken, rate);
+        if pcm.is_empty() {
+            self.chosen = Some("Nothing was recorded".into());
+            return;
+        }
+        self.takes += 1;
+        let name = format!("Recording {}.wav", self.takes);
+        let wave = crate::waveedit::wave_data(&name, &pcm, rate, taken.channels.min(2));
+        self.add_file(wave);
+        let open = self.wave.clone();
+        self.open_audio(&open, std::sync::Arc::new(pcm), rate);
+        self.playing = false;
+        self.sync_sound();
+        self.chosen = Some(format!("Recorded {name}"));
     }
 
     /// Keeps the audio of an opened file, to be played with it.
@@ -588,6 +636,11 @@ impl View {
     pub fn tick(&mut self, seconds: f32) {
         if !self.playing {
             return;
+        }
+        if self.recording {
+            if let Some(r) = self.recorder.as_mut() {
+                r.poll();
+            }
         }
         let heard = self.sink.as_ref().and_then(|s| {
             s.position()
