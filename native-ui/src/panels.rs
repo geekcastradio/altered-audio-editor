@@ -651,3 +651,50 @@ pub(crate) fn files_list_row(p: &P, rect: Rect, i: usize, name: &str, selected: 
         TEXT,
     );
 }
+
+/// The History panel: the base state and every edit, the current one lit, the undone ones dim.
+pub(crate) fn history(p: &P, rect: Rect, snap: &crate::undo_history::Snapshot) {
+    let top = rect.min.y + 24.0 + 4.0;
+    let bar = r(rect.min.x, rect.max.y - 22.0, rect.max.x, rect.max.y);
+    let label = |i: usize| -> &str {
+        if i == 0 {
+            &snap.base_label
+        } else {
+            &snap.entries[i - 1].label
+        }
+    };
+    for i in 0..=snap.entries.len() {
+        let y = top + i as f32 * 22.0;
+        if y + 22.0 > bar.min.y {
+            break;
+        }
+        let row = r(rect.min.x, y, rect.max.x, y + 22.0);
+        let (ink, italic) = if i == snap.position {
+            p.rect(row, ACCENT_DIM);
+            (Color32::WHITE, false)
+        } else if i > snap.position {
+            (TEXT_FAINT, true)
+        } else {
+            (TEXT, false)
+        };
+        let _ = italic;
+        p.text(rect.min.x + 12.0, y + 11.0, label(i), FONT_SIZE, ink);
+    }
+    p.rect(bar, SURFACE_2);
+    p.hline(bar.min.y, bar.min.x, bar.max.x, BORDER);
+    p.text(
+        rect.min.x + 12.0,
+        bar.center().y,
+        &format!(
+            "{} {}",
+            snap.entries.len(),
+            if snap.entries.len() == 1 {
+                "Undo"
+            } else {
+                "Undos"
+            }
+        ),
+        FONT_SIZE_SMALL,
+        TEXT_DIM,
+    );
+}

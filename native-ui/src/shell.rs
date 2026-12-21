@@ -172,6 +172,11 @@ impl P<'_> {
 
 /// A panel's tab strip: a title, the menu dots, and the underline under the active tab.
 pub(crate) fn tab_strip(p: &P, rect: Rect, tabs: &[&str], focused: bool) -> f32 {
+    tab_strip_at(p, rect, tabs, 0, focused)
+}
+
+/// A tab strip with the tab `at` active.
+pub(crate) fn tab_strip_at(p: &P, rect: Rect, tabs: &[&str], at: usize, focused: bool) -> f32 {
     p.rect(
         r(rect.min.x, rect.min.y, rect.max.x, rect.min.y + 24.0),
         SURFACE_0,
@@ -180,7 +185,7 @@ pub(crate) fn tab_strip(p: &P, rect: Rect, tabs: &[&str], focused: bool) -> f32 
     let mut first_end = x;
     for (i, t) in tabs.iter().enumerate() {
         let w = p.width(t, FONT_SIZE);
-        let active = i == 0;
+        let active = i == at;
         let c = if active && focused { TEXT } else { TEXT_DIM };
         p.text(x, rect.min.y + 12.0, t, FONT_SIZE, c);
         if active {
@@ -266,6 +271,8 @@ pub struct View {
     pub select_open: Option<(usize, Rect, Vec<String>, usize)>,
     /// Text typed into the dialog's text boxes, and the box that has the caret.
     pub dialog_texts: crate::dialogs::Texts,
+    /// The History tab is shown in the left bottom group (Window > History).
+    pub history_panel: bool,
     pub text_focus: Option<usize>,
     /// The right-click menu that is open, if any.
     pub context: Option<crate::context::OpenContext>,
@@ -312,6 +319,7 @@ impl View {
             dialog_fields: Default::default(),
             select_open: None,
             dialog_texts: Default::default(),
+            history_panel: false,
             text_focus: None,
             context: None,
             open: None,
@@ -511,6 +519,19 @@ impl View {
         None
     }
 
+    /// Moves to a point in the history (0 is the base): the History panel's row.
+    pub fn jump_to(&mut self, position: usize) {
+        let tracks = &mut self.tracks;
+        let _ = self.history.jump_to(position, |step, e| {
+            match step {
+                crate::undo_history::Step::Undo => crate::edits::revert(tracks, e),
+                crate::undo_history::Step::Redo => crate::edits::apply(tracks, e),
+            }
+            Ok::<(), ()>(())
+        });
+        self.selected_clip = None;
+    }
+
     /// Deletes the selected clip.
     pub fn delete_selected(&mut self) {
         if let Some((track, index)) = self.selected_clip {
@@ -604,6 +625,7 @@ impl View {
         match path {
             "View > Waveform Editor" => self.set_scene(Scene::Waveform),
             "View > Multitrack Editor" => self.set_scene(Scene::Multitrack),
+            "Window > History" => self.history_panel = !self.history_panel,
             "Window > Mixer" => self.set_scene(Scene::Mixer),
             "Window > Editor" => {
                 if self.scene == Scene::Mixer {
@@ -867,6 +889,16 @@ impl View {
             }
             crate::menus::Outcome::Ignored => {}
         }
+        if self.history_panel {
+            let l = layout(w, h);
+            if l.voice.contains(at) {
+                let row = ((at.y - (l.voice.min.y + 24.0 + 4.0)) / 22.0).floor();
+                if row >= 0.0 {
+                    self.jump_to(row as usize);
+                }
+                return;
+            }
+        }
         if let Some(i) = self.file_row_at(w, h, at) {
             self.selected_file = Some(i);
             return;
@@ -1026,6 +1058,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             .and_then(|i| view.tracks.get(i))
             .map_or("", |t| t.name.as_str()),
         (scene == Scene::Waveform).then_some(view.selection.is_some()),
+        view.history_panel.then(|| view.history.snapshot()),
     );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -1325,8 +1358,26 @@ fn files_panel(
     );
 }
 
-fn voice_panel(p: &P, rect: Rect, session: bool, track_name: &str, wave: Option<bool>) {
+fn voice_panel(
+    p: &P,
+    rect: Rect,
+    session: bool,
+    track_name: &str,
+    wave: Option<bool>,
+    history: Option<crate::undo_history::Snapshot>,
+) {
     p.rect(rect, SURFACE_1);
+    if let Some(snap) = history {
+        tab_strip_at(
+            p,
+            rect,
+            &["Voice Chain", "Batch Convert", "QuickPass", "History"],
+            3,
+            false,
+        );
+        crate::panels::history(p, rect, &snap);
+        return;
+    }
     tab_strip(
         p,
         rect,

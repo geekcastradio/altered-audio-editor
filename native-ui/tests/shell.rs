@@ -804,3 +804,37 @@ fn dialog_text_boxes_take_typing() {
     v.click(w, h, egui::pos2(1.0, 1.0));
     assert!(v.text_focus.is_none());
 }
+
+#[test]
+fn history_panel_rows_jump_back_and_forward() {
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    v.choose("Window > History", w, h);
+    assert!(v.history_panel);
+    let had = v.tracks[1].clips.len();
+    v.selected_clip = Some((1, 0));
+    v.delete_selected();
+    assert_eq!(v.tracks[1].clips.len(), had - 1);
+    // Row 0 is the base state: pressing it undoes the delete.
+    v.click(
+        w,
+        h,
+        egui::pos2(l.voice.min.x + 40.0, l.voice.min.y + 24.0 + 4.0 + 11.0),
+    );
+    assert_eq!(v.tracks[1].clips.len(), had);
+    assert_eq!(v.history.snapshot().position, 0);
+    // Row 1 applies it again.
+    v.click(
+        w,
+        h,
+        egui::pos2(
+            l.voice.min.x + 40.0,
+            l.voice.min.y + 24.0 + 4.0 + 22.0 + 11.0,
+        ),
+    );
+    assert_eq!(v.tracks[1].clips.len(), had - 1);
+    v.choose("Window > History", w, h);
+    assert!(!v.history_panel);
+}

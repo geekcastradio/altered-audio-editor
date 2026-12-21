@@ -3956,3 +3956,7 @@ Selects in the native dialogs open a list of their real options (taken from the 
 ### 2026-12-21: native window, dialog text boxes
 
 Text boxes in the native dialogs take typing: a click puts a caret in the box, typed text is added, Backspace removes the last letter. Not 1:1 yet: no cursor movement, selection, paste or Enter to confirm, and the text is not applied or saved. While a dialog is open, Space, Delete and the menu shortcuts no longer act on the editor behind it.
+
+### 2026-12-21: native window, History panel
+
+Window > History adds a History tab to the left bottom group (where the web dock puts it). It lists the base state and every edit; the current row is lit, undone rows are dim, a press on a row jumps there, and the footer counts the undos. Not 1:1 yet: undone rows are not italic (no italic font loaded), the footer has no undo and redo buttons, the row tooltip with the time is missing, the Window menu shows no check mark for it, and the list does not scroll.
