@@ -17,7 +17,7 @@ window = ["dep:eframe", "media"]
 media = ["dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror"]
 # Sound for the window: plays the transport through the system's output (cpal and rtrb, the
 # same crates and versions the app's own engine uses). Windows build only for now.
-sound = ["window", "dep:cpal", "dep:rtrb"]
+sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd"]
 # Present only so the app's decoder source, which names it, builds here unchanged. Never on.
 pure-he-aac = []
 
@@ -36,6 +36,7 @@ opus-decoder = { path = "../src-tauri/vendor/opus-decoder", optional = true }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland"], optional = true }
 
+rfd = { version = "0.15", default-features = false, optional = true }
 cpal = { version = "0.18.2", optional = true }
 rtrb = { version = "0.4", optional = true }
 

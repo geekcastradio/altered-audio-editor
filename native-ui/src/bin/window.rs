@@ -228,13 +228,12 @@ impl eframe::App for App {
                 .collect()
         });
         for path in dropped {
-            match media::wave_data(&path) {
-                Ok(d) => {
-                    self.view.add_file(d);
-                    let wave = self.view.wave.clone();
-                    load_sound(&mut self.view, &wave, &path, true);
-                }
-                Err(e) => eprintln!("Could not open {}: {e}", path.display()),
+            open_by_kind(&mut self.view, &path);
+        }
+        if std::mem::take(&mut self.view.want_open) {
+            match pick_file() {
+                Some(path) => open_by_kind(&mut self.view, &path),
+                None => self.view.chosen = Some("No file picked".into()),
             }
         }
         if ctx.input(|i| {
@@ -254,6 +253,90 @@ impl eframe::App for App {
     }
 }
 
+/// Opens an audio file in the Waveform editor, with its sound.
+fn open_audio_file(view: &mut View, path: &std::path::Path) {
+    match media::wave_data(path) {
+        Ok(d) => {
+            view.add_file(d);
+            let wave = view.wave.clone();
+            load_sound(view, &wave, path, true);
+        }
+        Err(e) => {
+            eprintln!("Could not open the file: {e}");
+            view.chosen = Some(format!("Could not open {}: {e}", path.display()));
+        }
+    }
+}
+
+/// Opens what the file is: a session, or an audio file.
+fn open_by_kind(view: &mut View, path: &std::path::Path) {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"))
+    {
+        open_session(view, path);
+    } else {
+        open_audio_file(view, path);
+    }
+}
+
+/// Opens a session file in the Multitrack editor.
+fn open_session(view: &mut View, path: &std::path::Path) {
+    if let Ok(text) = std::fs::read_to_string(path) {
+        view.session_source = Some((path.to_path_buf(), text));
+    }
+    match model::load(path) {
+        Ok(s) => {
+            view.scene = Scene::Multitrack;
+            view.tool = shell::default_tool(Scene::Multitrack);
+            view.name = s.name;
+            view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
+            view.tracks = s.tracks;
+            view.playhead = s.playhead;
+            view.end = s.end;
+            view.history.clear(Some("Open"));
+            view.media = s
+                .media_paths
+                .iter()
+                .map(|p| match media::wave_data(std::path::Path::new(p)) {
+                    Ok(d) => Some(std::sync::Arc::new(d)),
+                    Err(e) => {
+                        eprintln!("Could not read {p}: {e}");
+                        None
+                    }
+                })
+                .collect();
+            for (p, w) in s.media_paths.iter().zip(view.media.clone()) {
+                if let Some(w) = w {
+                    load_sound(view, &w, std::path::Path::new(p), false);
+                }
+            }
+        }
+        Err(e) => {
+            eprintln!("Could not open the session: {e}");
+            view.chosen = Some(format!("Could not open {}: {e}", path.display()));
+        }
+    }
+}
+
+/// The file the person picks in the system's Open window: an audio file or a session.
+#[cfg(feature = "sound")]
+fn pick_file() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter(
+            "Audio files and sessions",
+            &[
+                "altaudio", "wav", "mp3", "flac", "m4a", "aac", "ogg", "opus", "aif", "aiff", "caf",
+            ],
+        )
+        .pick_file()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_file() -> Option<std::path::PathBuf> {
+    None
+}
+
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
     let mut view = View::demo(if args.iter().any(|a| a == "--empty") {
@@ -269,14 +352,7 @@ fn main() -> eframe::Result {
         .position(|a| a == "--file")
         .and_then(|i| args.get(i + 1))
     {
-        match media::wave_data(std::path::Path::new(path)) {
-            Ok(d) => {
-                view.add_file(d);
-                let wave = view.wave.clone();
-                load_sound(&mut view, &wave, std::path::Path::new(path), true);
-            }
-            Err(e) => eprintln!("Could not open the file: {e}"),
-        }
+        open_audio_file(&mut view, std::path::Path::new(path));
     }
     // `--session <file.altaudio>` opens a session file in the Multitrack view; each clip shows the
     // waveform of its own file when the file can be read, and the made up one when it cannot.
@@ -285,37 +361,7 @@ fn main() -> eframe::Result {
         .position(|a| a == "--session")
         .and_then(|i| args.get(i + 1))
     {
-        if let Ok(text) = std::fs::read_to_string(path) {
-            view.session_source = Some((std::path::PathBuf::from(path), text));
-        }
-        match model::load(std::path::Path::new(path)) {
-            Ok(s) => {
-                view.scene = Scene::Multitrack;
-                view.tool = shell::default_tool(Scene::Multitrack);
-                view.name = s.name;
-                view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
-                view.tracks = s.tracks;
-                view.playhead = s.playhead;
-                view.end = s.end;
-                view.media = s
-                    .media_paths
-                    .iter()
-                    .map(|p| match media::wave_data(std::path::Path::new(p)) {
-                        Ok(d) => Some(std::sync::Arc::new(d)),
-                        Err(e) => {
-                            eprintln!("Could not read {p}: {e}");
-                            None
-                        }
-                    })
-                    .collect();
-                for (p, w) in s.media_paths.iter().zip(view.media.clone()) {
-                    if let Some(w) = w {
-                        load_sound(&mut view, &w, std::path::Path::new(p), false);
-                    }
-                }
-            }
-            Err(e) => eprintln!("Could not open the session: {e}"),
-        }
+        open_session(&mut view, std::path::Path::new(path));
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

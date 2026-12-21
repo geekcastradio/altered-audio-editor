@@ -3992,3 +3992,7 @@ Edit > Cut, Copy and Paste (Ctrl+X, C and V) work inside the open file with the 
 ### 2026-12-21: native session save
 
 File > Save (and Ctrl+S) in the Multitrack editor writes the session with the changes made in the window (each track's mute, solo, arm and volume; clips moved, cut and deleted) to "<name> (native edit).altaudio" beside the opened file. It never writes over the opened file, because the native window has not been checked against the app's own loader. The rest of the file is kept as it was (the file's JSON is edited, not rebuilt), a clip cut in two keeps its first part's id and the second part gets a new one (a random id, as the app makes). Only a session opened with `--session` can be saved. Not done: the app has not opened a file written this way (open one in the web app before trusting it), no autosave, no backup list, no Save As name choice, no new sessions, no import of audio files onto tracks.
+
+### 2026-12-21: native File > Open
+
+File > Open... (Ctrl+O) in the native window shows the system's Open window (the `rfd` crate, MIT, checked and credited in `ATTRIBUTION.md`, built only in the Windows `sound` feature of `native-ui`) and opens the file picked: a `.altaudio` session in the Multitrack editor, anything else as an audio file in the Waveform editor. Drops and the start options use the same code. A failure shows in the status line. Not done: Open Recent, Import, opening several files, remembering the last folder.

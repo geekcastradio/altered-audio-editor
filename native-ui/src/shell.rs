@@ -301,6 +301,8 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// File > Open was chosen: the window program shows the system's Open window.
+    pub want_open: bool,
     /// The session file that was opened (its path and text), so a save can keep the rest of it.
     pub session_source: Option<(std::path::PathBuf, String)>,
     /// A session file to write, taken by the window program: path and text.
@@ -371,6 +373,7 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            want_open: false,
             session_source: None,
             session_save: None,
             recorder: None,
@@ -1213,6 +1216,7 @@ impl View {
             "Effects > Reverse" => {
                 self.reverse_range();
             }
+            "File > Open..." => self.want_open = true,
             "File > Save" | "File > Save As..." => {
                 self.save_session();
             }

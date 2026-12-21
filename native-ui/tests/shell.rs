@@ -1242,3 +1242,12 @@ fn save_writes_a_copy_beside_the_session_never_over_it() {
     );
     assert!(json.contains("\"muted\": true"));
 }
+
+#[test]
+fn file_open_asks_the_window_for_the_system_open_window() {
+    use aae_native_ui::shell::View;
+    let mut v = View::demo(Scene::Waveform);
+    assert!(!v.want_open);
+    v.choose("File > Open...", 1600.0, 900.0);
+    assert!(v.want_open);
+}

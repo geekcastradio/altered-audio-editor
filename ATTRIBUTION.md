@@ -8,6 +8,7 @@ Code ported or adapted from other projects is credited here. Each entry lists th
 | `vst3` crate (coupler-rs/vst3-rs, Copyright (c) Micah Johnston) | `examples/gain.rs` | MIT or Apache-2.0 | The example gain plug-in, as the base of a test plug-in (look-ahead, saved settings and a crash switch added). Used by the plug-in tests only; never shipped. | `src-tauri/plughost/testplug/src/lib.rs` |
 | Audiform (nwh212/Audiform) | Convolution Reverb, Vox Strip, Reverse and Invert Polarity, fade curve bending, sorted and searchable effect and VST3 lists, menu type-ahead | GPL-3.0-or-later (offered under this project's CLA) | Feature commits cherry-picked or adapted; headers and wording restored to this project's. Per-commit credit is in the git history. | Effects, clip and menu code; see `docs/audiform-intake.md` |
 | Roseus colormap (dofuuz/roseus, Copyright (c) 2021 Myungchul Keum) | `roseus/cmap/roseus.py` | MIT | The 256-entry color table, rounded to bytes, as the "Roseus" spectrogram palette. Data only, no code. | `src/panels/editor/roseus-lut.ts` |
+| `rfd` crate (PolyMeilex/rfd, Copyright (c) Poly) | the crate, as a dependency of `native-ui` only (feature `sound`, Windows) | MIT | The system's Open window for the native interface preview. Checked 2026-12-21; not part of the app build. | `native-ui/src/bin/window.rs` |
 
 ## Published formulas
 
