@@ -20,6 +20,7 @@
   import { recordDraw, recordPicture, recordPictureSize } from "../../app/perf-log";
   import {
     askWidth,
+    coastSeconds,
     PictureScale,
     decodePicture,
     describeVideo,
@@ -327,6 +328,8 @@
   // Ask for a picture when the playhead moved a frame; one request at a time, newest wins.
   $effect(() => {
     if (!open) return;
+    // While playing, the loop below asks for pictures on its own clock.
+    if (playing) return;
     const next = target;
     if (!needsFrame(last, next, open.meta.fps)) return;
     wanted = {
@@ -336,6 +339,38 @@
     };
     if (sharpTimer) clearTimeout(sharpTimer);
     pump();
+  });
+
+  // While playing, the playhead number arrives about 28 times a second, and asking for one picture
+  // per update capped playback near that rate with uneven gaps (playback logs, 2026-12-20). So the
+  // panel keeps its own clock between updates and asks at the screen's refresh for the picture the
+  // playhead will have reached when it arrives, one video frame at a time. The clock is held for
+  // 150 ms at most, so a stalled transport does not run the picture away from the sound.
+  let posBase = 0;
+  let posAt = 0;
+  let leadMs = 30;
+  $effect(() => {
+    posBase = seconds;
+    posAt = performance.now();
+  });
+  $effect(() => {
+    if (!open || !playing) return;
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const m = open;
+      if (!m || !video) return;
+      const est = videoTime(coastSeconds(posBase, posAt, performance.now(), leadMs, 150), offset, m.meta.duration);
+      const ref = lastAsked ?? last;
+      if (est === null) {
+        if (ref === null) return;
+      } else if (!needsFrame(ref, est, m.meta.fps)) return;
+      wanted = { time: est, id: m.id, width: askWidth(width * pictureScale.scale, window.devicePixelRatio || 1, m.meta.width) };
+      if (sharpTimer) clearTimeout(sharpTimer);
+      pump();
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   });
 
   // While playing, the picture size follows what the machine can keep up with (see PictureScale).
@@ -361,7 +396,7 @@
     if (!settings.current.videoLog) return;
     const now = performance.now();
     pageLog.push(
-      `at=${at.toFixed(3)}  get=${get.toFixed(1)}ms  paint=${paint.toFixed(1)}ms  gap=${lastDone ? (now - lastDone).toFixed(1) : "0"}ms  size=${p.width}x${p.height}  route=${route}`,
+      `at=${at.toFixed(3)}  get=${get.toFixed(1)}ms  paint=${paint.toFixed(1)}ms  gap=${lastDone ? (now - lastDone).toFixed(1) : "0"}ms  size=${p.width}x${p.height}  route=${route}  lead=${leadMs.toFixed(0)}ms`,
     );
     lastDone = now;
     if (pageLog.length >= 25) {
@@ -416,6 +451,7 @@
       const raw = await videoFrame(w.id, w.time, w.width, fast);
       const tGot = performance.now();
       recordDraw("video picture get (decode and transfer)", tGot - t0);
+      leadMs = Math.min(80, Math.max(0, leadMs * 0.8 + (tGot - t0) * 0.2));
       if (mine < paintedSeq) return; // a newer picture is already on screen
       const pic = decodePicture(raw);
       if (!pic) {
