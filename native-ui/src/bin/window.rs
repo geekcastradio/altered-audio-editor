@@ -40,21 +40,6 @@ fn open_sound() -> Option<Box<dyn sound::Sink>> {
     None
 }
 
-/// Writes the edited audio as a 32-bit float stereo WAV file.
-fn write_wav(req: &shell::ExportRequest) -> Result<(), String> {
-    let spec = hound::WavSpec {
-        channels: 2,
-        sample_rate: req.rate,
-        bits_per_sample: 32,
-        sample_format: hound::SampleFormat::Float,
-    };
-    let mut w = hound::WavWriter::create(&req.path, spec).map_err(|e| e.to_string())?;
-    for s in req.pcm.iter() {
-        w.write_sample(*s).map_err(|e| e.to_string())?;
-    }
-    w.finalize().map_err(|e| e.to_string())
-}
-
 /// Decodes a file's audio at the sound output's rate and keeps it with the opened file, so the
 /// transport can play it. Without a sound output nothing is decoded.
 fn load_sound(
@@ -181,7 +166,7 @@ impl eframe::App for App {
             });
         }
         if let Some(req) = self.view.export.take() {
-            self.view.chosen = Some(match write_wav(&req) {
+            self.view.chosen = Some(match media::write_wav(&req) {
                 Ok(()) => format!("Saved {}", req.path.display()),
                 Err(e) => format!("Could not save {}: {e}", req.path.display()),
             });

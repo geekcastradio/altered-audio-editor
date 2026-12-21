@@ -129,3 +129,34 @@ fn decodes_a_wav_for_playback_at_the_device_rate() {
     assert_eq!(doc.length(), len - len / 4);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn a_session_mix_is_written_as_a_float_wav() {
+    use aae_native_ui::shell::{ExportRequest, ExportWhat};
+    use aae_native_ui::sound::Source;
+    use std::sync::Arc;
+    let dir = std::env::temp_dir().join(format!("aae-native-mix-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mix.wav");
+    let src = |start: u64, v: f32| Source {
+        pcm: Arc::new(vec![v; 2 * 3000]),
+        start,
+        offset: 0,
+        frames: 3000,
+        gain: 1.0,
+    };
+    // Two sources of 3 s at 1000 Hz, the second starting at 2 s: they add where they overlap.
+    let req = ExportRequest {
+        path: path.clone(),
+        what: ExportWhat::Mix(vec![src(0, 0.25), src(2000, 0.25)]),
+        rate: 1000,
+    };
+    aae_native_ui::media::write_wav(&req).unwrap();
+    let mut r = hound::WavReader::open(&path).unwrap();
+    assert_eq!((r.spec().channels, r.spec().sample_rate), (2, 1000));
+    let samples: Vec<f32> = r.samples::<f32>().map(|s| s.unwrap()).collect();
+    assert_eq!(samples.len(), 2 * 5000);
+    assert!((samples[1000 * 2] - 0.25).abs() < 1e-6, "one source alone");
+    assert!((samples[2500 * 2] - 0.5).abs() < 1e-6, "both together");
+    std::fs::remove_dir_all(&dir).ok();
+}

@@ -4004,3 +4004,7 @@ Effects > Pitch and Time > Stretch Selection or File... in the Waveform editor m
 ### 2026-12-21: native drop onto a track
 
 An audio file dropped on a track of the Multitrack editor becomes a clip on the track under the pointer (the selected track when the pointer is not over one), starting at the time under the pointer, with its real audio. It plays with the rest, and Undo takes it away. **Not done:** Save does not write such a clip yet (the session file would need a media entry for it, whose fields have not been checked against the app's loader), so a dropped clip is lost on save; there is no snapping, no new track when dropped below the last, and no drag from the Files panel.
+
+### 2026-12-21: native Session Mixdown
+
+File > Export > Session Mixdown... in the Multitrack editor writes the playing clips (track volume, mute and solo applied) as a 32-bit float stereo WAV, mixed a second at a time as it is written. The Export button turns on once a folder is typed in the Location box, as in the web dialog (it shows its dimmed look until the dialog is drawn again, because the picture comes from the dump). The file name box starts as the session name. Not done: other formats, the sample type, loudness targets, the checks after saving, adding the file to the Files panel, and chapters; there is no master chain, sends or effects in the mix, because the window does not run the app's mix engine.

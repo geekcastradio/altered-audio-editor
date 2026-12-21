@@ -1332,3 +1332,55 @@ fn an_audio_file_dropped_on_a_track_becomes_a_playing_clip() {
     let wave = aae_native_ui::media_less_wave("x.wav", rate, 10);
     assert!(!wv.drop_audio(w, h, at, wave, None));
 }
+
+#[test]
+fn export_session_mixdown_asks_for_the_mix_of_the_playing_clips() {
+    use aae_native_ui::shell::{ExportWhat, View};
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    v.sink = Some(Box::new(FakeSink { log, at: None }));
+    let wave = aae_native_ui::media_less_wave("a.wav", 100, 300);
+    let at = egui::pos2(300.0, 300.0);
+    let l = aae_native_ui::shell::layout(w, h);
+    let at = egui::pos2(
+        l.editor.min.x + 214.0 + 46.875,
+        l.editor.min.y + 96.0 + 40.0,
+    )
+    .max(at);
+    assert!(v.drop_audio(w, h, at, wave, Some((Arc::new(vec![0.1; 600]), 100))));
+    v.choose("File > Export > Session Mixdown...", w, h);
+    let d = aae_native_ui::dialogs::dialog_for(Scene::Multitrack, v.dialog.as_deref().unwrap())
+        .unwrap();
+    // The Location box says "Choose a folder" until one is typed.
+    let export = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            aae_native_ui::dialogs::Op::Button {
+                x, y, w, h, label, ..
+            } if label == "Export" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    // Export is off until a folder is typed in the Location box.
+    v.click(w, h, export);
+    assert!(v.export.is_none() && v.dialog.is_some());
+    let loc = d
+        .ops
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| matches!(o, aae_native_ui::dialogs::Op::Text { input: true, .. }))
+        .nth(1)
+        .map(|(i, _)| i)
+        .unwrap();
+    v.dialog_texts.insert(loc, "/tmp/out".into());
+    v.click(w, h, export);
+    let req = v.export.take().expect("an export");
+    assert_eq!(
+        req.path,
+        std::path::PathBuf::from("/tmp/out/Untitled Session.wav")
+    );
+    assert!(matches!(req.what, ExportWhat::Mix(ref s) if !s.is_empty()));
+}

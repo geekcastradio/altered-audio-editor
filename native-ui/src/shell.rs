@@ -246,8 +246,17 @@ pub struct FileRow {
 #[derive(Clone, Debug)]
 pub struct ExportRequest {
     pub path: std::path::PathBuf,
-    pub pcm: std::sync::Arc<Vec<f32>>,
+    pub what: ExportWhat,
     pub rate: u32,
+}
+
+/// What an export writes.
+#[derive(Clone, Debug)]
+pub enum ExportWhat {
+    /// Audio that is already rendered (the open file).
+    Audio(std::sync::Arc<Vec<f32>>),
+    /// Sources mixed as they are written (the session), so a long session needs no big buffer.
+    Mix(Vec<crate::sound::Source>),
 }
 
 /// What the window shows and what is selected in it.
@@ -1622,7 +1631,8 @@ impl View {
                     self.select_open = Some(sel);
                     return;
                 }
-                match crate::dialogs::pressed(d, at) {
+                let live = crate::dialogs::live(&key, d, &self.dialog_texts);
+                match crate::dialogs::pressed(&live, at) {
                     crate::dialogs::Outcome::Button(label) => {
                         // The Settings dialog's page list: another page of the same dialog.
                         let page = format!("Edit > Settings > {label}");
@@ -1634,6 +1644,51 @@ impl View {
                             self.select_open = None;
                             self.dialog_texts.clear();
                             self.text_focus = None;
+                            return;
+                        }
+                        if key == "File > Export > Session Mixdown..." && label == "Export" {
+                            let mut texts = d.ops.iter().enumerate().filter_map(|(i, o)| match o {
+                                crate::dialogs::Op::Text {
+                                    input: true, text, ..
+                                } => Some(
+                                    self.dialog_texts
+                                        .get(&i)
+                                        .cloned()
+                                        .unwrap_or_else(|| text.clone()),
+                                ),
+                                _ => None,
+                            });
+                            let (name, place) = (
+                                texts.next().unwrap_or_default(),
+                                texts.next().unwrap_or_default(),
+                            );
+                            self.dialog = None;
+                            let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
+                                self.chosen =
+                                    Some("No sound output: the session cannot be mixed".into());
+                                return;
+                            };
+                            let sources = self.sources(rate);
+                            if sources.is_empty() {
+                                self.chosen =
+                                    Some("Nothing to export: no clip has audio that plays".into());
+                                return;
+                            }
+                            if place.trim().is_empty() || place.trim() == "Choose a folder" {
+                                self.chosen =
+                                    Some("Type the folder to save to in the Location box".into());
+                                return;
+                            }
+                            let name = if name.to_lowercase().ends_with(".wav") {
+                                name
+                            } else {
+                                format!("{name}.wav")
+                            };
+                            self.export = Some(ExportRequest {
+                                path: std::path::Path::new(place.trim()).join(name),
+                                what: ExportWhat::Mix(sources),
+                                rate,
+                            });
                             return;
                         }
                         if key == "File > Save Audio As..." && label == "Save" {
@@ -1667,7 +1722,7 @@ impl View {
                                 };
                                 self.export = Some(ExportRequest {
                                     path: std::path::Path::new(place.trim()).join(name),
-                                    pcm,
+                                    what: ExportWhat::Audio(pcm),
                                     rate,
                                 });
                             } else {
@@ -2027,9 +2082,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     status_line(&p, l.status, session, view.chosen.as_deref());
     if let Some(key) = &view.dialog {
         if let Some(d) = crate::dialogs::dialog_for(scene, key) {
+            let live = crate::dialogs::live(key, d, &view.dialog_texts);
             crate::dialogs::draw(
                 &p,
-                d,
+                &live,
                 &view.dialog_fields,
                 &view.dialog_texts,
                 view.text_focus,

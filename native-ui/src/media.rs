@@ -29,3 +29,41 @@ pub fn wave_data(path: &Path) -> Result<WaveData, String> {
     })
     .map_err(|e| format!("{}: {e}", path.display()))
 }
+
+/// Writes an export as a 32-bit float stereo WAV file. A session is mixed a second at a time as
+/// it is written, so a long one needs no big buffer.
+pub fn write_wav(req: &crate::shell::ExportRequest) -> Result<(), String> {
+    use crate::shell::ExportWhat;
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: req.rate,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(&req.path, spec).map_err(|e| e.to_string())?;
+    match &req.what {
+        ExportWhat::Audio(pcm) => {
+            for s in pcm.iter() {
+                w.write_sample(*s).map_err(|e| e.to_string())?;
+            }
+        }
+        ExportWhat::Mix(sources) => {
+            let end = crate::sound::end_frame(sources);
+            let chunk = u64::from(req.rate.max(1));
+            let mut buf = vec![0.0f32; chunk as usize * 2];
+            let mut at = 0;
+            while at < end {
+                let frames = chunk.min(end - at) as usize;
+                let buf = &mut buf[..frames * 2];
+                buf.fill(0.0);
+                crate::sound::mix_into(sources, at, buf);
+                for s in buf.iter() {
+                    w.write_sample(s.clamp(-1.0, 1.0))
+                        .map_err(|e| e.to_string())?;
+                }
+                at += frames as u64;
+            }
+        }
+    }
+    w.finalize().map_err(|e| e.to_string())
+}
