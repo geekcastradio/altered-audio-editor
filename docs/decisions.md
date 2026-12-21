@@ -3960,3 +3960,7 @@ Text boxes in the native dialogs take typing: a click puts a caret in the box, t
 ### 2026-12-21: native window, History panel
 
 Window > History adds a History tab to the left bottom group (where the web dock puts it). It lists the base state and every edit; the current row is lit, undone rows are dim, a press on a row jumps there, and the footer counts the undos. Not 1:1 yet: undone rows are not italic (no italic font loaded), the footer has no undo and redo buttons, the row tooltip with the time is missing, the Window menu shows no check mark for it, and the list does not scroll.
+
+### 2026-12-21: native window, Undo and Redo in the Edit menu
+
+Edit > Undo and Redo turn on and show the edit's name ("Undo Delete clip") once the history has something to take back or do again, as the web menu does. Not 1:1: the drop-down keeps the width of the empty-history dump, so a long name can run past its edge, where the web menu sizes itself to the text.

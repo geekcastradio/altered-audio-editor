@@ -838,3 +838,30 @@ fn history_panel_rows_jump_back_and_forward() {
     v.choose("Window > History", w, h);
     assert!(!v.history_panel);
 }
+
+#[test]
+fn edit_menu_undo_and_redo_follow_the_history() {
+    use aae_native_ui::shell::View;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    let row = |v: &View, name: &str| {
+        let menus = v.live_menus();
+        let edit = menus.iter().find(|m| m.label == "Edit").unwrap();
+        edit.dropdown
+            .rows
+            .iter()
+            .find(|r| r.label.starts_with(name))
+            .map(|r| (r.label.clone(), r.disabled))
+            .unwrap()
+    };
+    assert_eq!(row(&v, "Undo"), ("Undo".to_string(), true));
+    v.selected_clip = Some((1, 0));
+    v.delete_selected();
+    let (label, off) = row(&v, "Undo");
+    assert!(label.starts_with("Undo ") && !off, "{label}");
+    assert!(row(&v, "Redo").1);
+    let had = v.tracks[1].clips.len();
+    v.choose(&format!("Edit > {label}"), w, h);
+    assert_eq!(v.tracks[1].clips.len(), had + 1);
+    assert!(!row(&v, "Redo").1);
+}

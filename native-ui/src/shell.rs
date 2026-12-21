@@ -622,6 +622,14 @@ impl View {
             self.dialog_texts.clear();
             self.text_focus = None;
         }
+        // The Undo and Redo rows carry the edit's name once there is one.
+        let path = if path.starts_with("Edit > Undo") {
+            "Edit > Undo"
+        } else if path.starts_with("Edit > Redo") {
+            "Edit > Redo"
+        } else {
+            path
+        };
         match path {
             "View > Waveform Editor" => self.set_scene(Scene::Waveform),
             "View > Multitrack Editor" => self.set_scene(Scene::Multitrack),
@@ -675,6 +683,31 @@ impl View {
             self.tool = default_tool(scene);
             self.open = None;
         }
+    }
+
+    /// The menus as they stand now: Edit > Undo and Redo are on, with the edit's name, when the
+    /// history has something to take back or do again.
+    pub fn live_menus(&self) -> std::borrow::Cow<'static, [crate::menus::Menu]> {
+        let base = crate::menus::menus_for(self.scene);
+        let snap = self.history.snapshot();
+        if !snap.can_undo && !snap.can_redo {
+            return std::borrow::Cow::Borrowed(base);
+        }
+        let mut menus = base.to_vec();
+        if let Some(edit) = menus.iter_mut().find(|m| m.label == "Edit") {
+            for row in &mut edit.dropdown.rows {
+                let (on, name, label) = match row.label.split(' ').next() {
+                    Some("Undo") => (snap.can_undo, "Undo", snap.undo_label.as_deref()),
+                    Some("Redo") => (snap.can_redo, "Redo", snap.redo_label.as_deref()),
+                    _ => continue,
+                };
+                if row.label == name || row.label.starts_with(&format!("{name} ")) {
+                    row.disabled = !on;
+                    row.label = label.map_or(name.to_string(), |l| format!("{name} {l}"));
+                }
+            }
+        }
+        std::borrow::Cow::Owned(menus)
     }
 
     /// Typed text goes into the dialog's focused text box.
@@ -813,7 +846,8 @@ impl View {
     /// The pointer moved to `at`: tracks the open menu.
     pub fn pointer_moved(&mut self, at: Pos2) {
         crate::context::pointer_moved(&mut self.context, at, self.size.0, self.size.1);
-        crate::menus::pointer_moved(crate::menus::menus_for(self.scene), &mut self.open, at);
+        let menus = self.live_menus();
+        crate::menus::pointer_moved(&menus, &mut self.open, at);
     }
 
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
@@ -881,7 +915,8 @@ impl View {
             }
             return;
         }
-        match crate::menus::pressed(crate::menus::menus_for(self.scene), &mut self.open, at) {
+        let menus = self.live_menus();
+        match crate::menus::pressed(&menus, &mut self.open, at) {
             crate::menus::Outcome::Handled => return,
             crate::menus::Outcome::Chose(what) => {
                 self.choose(&what, w, h);
@@ -1101,7 +1136,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         crate::context::draw(&p, c, w, h);
     }
     if let Some(open) = &view.open {
-        crate::menus::draw(&p, crate::menus::menus_for(scene), open);
+        crate::menus::draw(&p, &view.live_menus(), open);
     }
 }
 
