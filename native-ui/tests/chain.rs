@@ -234,3 +234,119 @@ fn an_effect_on_a_selected_clip_swaps_it_for_processed_audio_and_undo_swaps_back
     v.undo();
     assert!((level(&v) / before - 1.0).abs() < 1e-3);
 }
+
+#[test]
+fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() {
+    use aae_native_ui::shell::{layout, Scene, View};
+    use std::sync::Arc;
+    struct Out;
+    impl aae_native_ui::sound::Sink for Out {
+        fn rate(&self) -> u32 {
+            48_000
+        }
+        fn play(&mut self, _: Vec<aae_native_ui::sound::Source>, _: u64) {}
+        fn stop(&mut self) {}
+        fn position(&self) -> Option<u64> {
+            None
+        }
+    }
+    let rate = 48_000u32;
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    v.sink = Some(Box::new(Out));
+    let wave = aae_native_ui::media_less_wave("hum.wav", rate, rate as u64 * 3);
+    let at = egui::pos2(
+        l.editor.min.x + 214.0 + 46.875,
+        l.editor.min.y + 96.0 + 96.0 + 40.0,
+    );
+    assert!(v.drop_audio(
+        w,
+        h,
+        at,
+        wave,
+        Some((Arc::new(tone(rate, 3.0, 60.0, 0.5)).into(), rate))
+    ));
+    let track = 1;
+    v.selected_track = Some(track);
+    let row = |n: usize| {
+        egui::pos2(
+            l.voice.min.x + 100.0,
+            l.voice.min.y + 122.0 + 1.0 + 24.0 * n as f32 + 12.0,
+        )
+    };
+    let level = |v: &View| {
+        let c = v.tracks[track].clips.last().unwrap();
+        let s = v.sources(rate);
+        let src = s
+            .iter()
+            .find(|s| {
+                s.start == (c.start * rate as f32) as u64
+                    && s.frames == (c.length * rate as f32) as u64
+            })
+            .unwrap();
+        let mut out = vec![0.0f32; rate as usize * 2];
+        aae_native_ui::sound::mix_into(
+            std::slice::from_ref(src),
+            src.start + rate as u64,
+            &mut out,
+            &mut Vec::new(),
+            false,
+        );
+        rms(&out)
+    };
+    let before = level(&v);
+    // The first empty slot opens the list of effects; Hum Cut opens its settings; Apply adds it.
+    v.click(w, h, row(0));
+    assert_eq!(v.dialog.as_deref(), Some(aae_native_ui::chain::PICKER));
+    let d = aae_native_ui::dialogs::dialog_for(v.scene, v.dialog.as_deref().unwrap()).unwrap();
+    let hum = d
+        .ops
+        .iter()
+        .find_map(|o| match o {
+            aae_native_ui::dialogs::Op::Button {
+                x, y, w, h, label, ..
+            } if label == "Hum Cut" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    v.click(w, h, hum);
+    assert_eq!(v.dialog.as_deref(), Some("effect:altaudio.hum_cut"));
+    press(&mut v, "Apply");
+    assert_eq!(v.tracks[track].chain.len(), 1);
+    assert_eq!(v.tracks[track].chain[0].effect, "altaudio.hum_cut");
+    // The clip is queued for processing; until that is done it plays as it was.
+    assert_eq!(v.bake_jobs.len(), 1);
+    assert!((level(&v) / before - 1.0).abs() < 1e-3);
+    for job in std::mem::take(&mut v.bake_jobs) {
+        let audio = aae_native_ui::chain::run_bake(&job);
+        v.baked_clip(job.key, audio);
+    }
+    assert!(
+        level(&v) < before * 0.2,
+        "the processed clip is quiet: {} -> {}",
+        before,
+        level(&v)
+    );
+    // The number turns the slot off (the clip plays as it was), and on again.
+    let number = egui::pos2(l.voice.min.x + 21.0, row(0).y);
+    v.click(w, h, number);
+    assert!(!v.tracks[track].chain[0].enabled);
+    assert!((level(&v) / before - 1.0).abs() < 1e-3);
+    v.click(w, h, number);
+    assert!(level(&v) < before * 0.2, "back on, already processed");
+    // Undo takes the chain edits back one at a time.
+    v.undo();
+    v.undo();
+    assert_eq!(v.tracks[track].chain.len(), 1);
+    v.undo();
+    assert!(v.tracks[track].chain.is_empty());
+    // A slot picked and Delete takes it out.
+    v.redo();
+    v.click(w, h, row(0));
+    assert!(v.dialog.is_some(), "its settings open");
+    press(&mut v, "Cancel");
+    assert_eq!(v.chain_slot, Some(0));
+    v.delete_selected();
+    assert!(v.tracks[track].chain.is_empty());
+}

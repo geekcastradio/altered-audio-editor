@@ -42,7 +42,13 @@ fn level_box(p: &P, x0: f32, y: f32, label: &str) {
 }
 
 /// The Voice Chain panel's body with a track chosen.
-pub(crate) fn voice_session(p: &P, rect: Rect, track: &str) {
+pub(crate) fn voice_session(
+    p: &P,
+    rect: Rect,
+    track: &str,
+    chain: &[crate::multitrack::Slot],
+    selected: Option<usize>,
+) {
     let x0 = rect.min.x;
     let top = rect.min.y;
     // Presets row.
@@ -82,6 +88,28 @@ pub(crate) fn voice_session(p: &P, rect: Rect, track: &str) {
             TEXT_DIM,
         );
         p.vline(x0 + 32.0, y, y + 23.0, BORDER);
+        if let Some(slot) = chain.get(i) {
+            if selected == Some(i) {
+                p.rect(r(x0 + 33.0, y, list.max.x - 1.0, y + 23.0), ACCENT_DIM);
+            }
+            let ink = if slot.enabled { TEXT } else { TEXT_FAINT };
+            p.text(
+                x0 + 40.0,
+                y + 12.0,
+                &slot_label(&slot.effect),
+                FONT_SIZE_SMALL,
+                ink,
+            );
+            if !slot.enabled {
+                p.text(
+                    list.max.x - 52.0,
+                    y + 12.0,
+                    "off",
+                    FONT_SIZE_SMALL,
+                    TEXT_FAINT,
+                );
+            }
+        }
         p.text_center(list.max.x - 10.0, y + 12.0, "▸", 10.0, TEXT_DIM);
     }
     p.outline(list, BORDER_STRONG);
@@ -697,4 +725,14 @@ pub(crate) fn history(p: &P, rect: Rect, snap: &crate::undo_history::Snapshot) {
         FONT_SIZE_SMALL,
         TEXT_DIM,
     );
+}
+
+/// The name an effect is shown by in a slot: the app's own name for it, or its id when the build
+/// has no effect list.
+pub(crate) fn slot_label(effect: &str) -> String {
+    #[cfg(all(feature = "media", not(test)))]
+    if let Some(n) = crate::chain::effect_name(effect) {
+        return n.to_string();
+    }
+    effect.trim_start_matches("altaudio.").replace('_', " ")
 }

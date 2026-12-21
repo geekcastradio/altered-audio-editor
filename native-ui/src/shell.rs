@@ -263,6 +263,29 @@ pub struct SaveRequest {
     pub rate: u32,
 }
 
+/// The part of a Voice Chain slot row a press landed on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SlotPart {
+    Number,
+    Name,
+    Arrow,
+}
+
+/// What a baked clip is looked up by: its audio (media number), the part of it (offset and length in
+/// frames at the output's rate) and the stamp of the chain that processed it.
+pub type BakeKey = (usize, u64, u64, String);
+
+/// A clip's audio waiting to be run through a track's Voice Chain on a worker thread.
+#[derive(Clone, Debug)]
+pub struct BakeJob {
+    pub key: BakeKey,
+    pub audio: crate::audio::Audio,
+    pub first: u64,
+    pub last: u64,
+    pub slots: Vec<crate::multitrack::Slot>,
+    pub rate: u32,
+}
+
 /// What an export writes.
 #[derive(Clone, Debug)]
 pub enum ExportWhat {
@@ -323,6 +346,14 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// The slot picked in the Voice Chain panel (for Delete), and the chain slot whose settings
+    /// dialog is open: its track, its place (None for a new one) and the effect.
+    pub chain_slot: Option<usize>,
+    pub chain_edit: Option<(usize, Option<usize>, String)>,
+    /// Clips run through their track's Voice Chain: ready, being made, and waiting to start.
+    pub baked: std::collections::HashMap<BakeKey, crate::audio::Audio>,
+    pub bake_pending: std::collections::HashSet<BakeKey>,
+    pub bake_jobs: Vec<BakeJob>,
     /// Insert Files was chosen in the Multitrack editor (true: as new tracks): the window program
     /// shows the system's Open window and hands the file to `insert_audio`.
     pub want_insert: Option<bool>,
@@ -406,6 +437,11 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            chain_slot: None,
+            chain_edit: None,
+            baked: Default::default(),
+            bake_pending: Default::default(),
+            bake_jobs: Vec::new(),
             want_insert: None,
             last_dir: None,
             record_from: 0.0,
@@ -741,6 +777,8 @@ impl View {
                 continue;
             }
             let gain = 10f32.powf(t.volume_db / 20.0);
+            let sig = crate::multitrack::signature(&t.chain);
+            let chained = t.chain.iter().any(|s| s.enabled);
             for c in &t.clips {
                 let Some(pcm) = c
                     .media
@@ -752,16 +790,240 @@ impl View {
                 };
                 let have = pcm.frames();
                 let offset = (f64::from(c.offset) * rate_f) as u64;
-                out.push(crate::sound::Source::plain(
-                    pcm,
-                    (f64::from(c.start) * rate_f) as u64,
-                    offset,
-                    ((f64::from(c.length) * rate_f) as u64).min(have.saturating_sub(offset)),
-                    gain,
-                ));
+                let frames =
+                    ((f64::from(c.length) * rate_f) as u64).min(have.saturating_sub(offset));
+                let start = (f64::from(c.start) * rate_f) as u64;
+                // With a Voice Chain on, the clip plays the audio the chain made of it once that
+                // is ready (until then, the clip as it is).
+                let key = c.media.map(|i| (i, offset, frames, sig.clone()));
+                if let (true, Some(done)) = (chained, key.as_ref().and_then(|k| self.baked.get(k)))
+                {
+                    out.push(crate::sound::Source::plain(
+                        done.clone(),
+                        start,
+                        0,
+                        frames,
+                        gain,
+                    ));
+                } else {
+                    out.push(crate::sound::Source::plain(
+                        pcm, start, offset, frames, gain,
+                    ));
+                }
             }
         }
         out
+    }
+
+    /// The Voice Chain slot row under `at` in the panel `rect`, and which part of it.
+    fn slot_row_at(&self, rect: Rect, at: Pos2) -> Option<(usize, SlotPart)> {
+        let list = r(
+            rect.min.x + 10.0,
+            rect.min.y + 122.0,
+            rect.min.x + 259.0,
+            rect.min.y + 280.0,
+        );
+        if !list.contains(at) || self.selected_track.is_none() {
+            return None;
+        }
+        let row = ((at.y - list.min.y - 1.0) / 24.0).floor();
+        if row < 0.0 || row >= 7.0 {
+            return None;
+        }
+        let part = if at.x < rect.min.x + 32.0 {
+            SlotPart::Number
+        } else if at.x > list.max.x - 22.0 {
+            SlotPart::Arrow
+        } else {
+            SlotPart::Name
+        };
+        Some((row as usize, part))
+    }
+
+    /// A press on a Voice Chain slot of the selected track: the number turns it on and off, the
+    /// arrow takes it out, the name opens its settings; the first empty row opens the effect list.
+    fn slot_clicked(&mut self, row: usize, part: SlotPart) {
+        let Some(track) = self.selected_track.filter(|t| *t < self.tracks.len()) else {
+            return;
+        };
+        let chain = self.tracks[track].chain.clone();
+        if row < chain.len() {
+            let mut next = chain.clone();
+            match part {
+                SlotPart::Number => {
+                    next[row].enabled = !next[row].enabled;
+                    self.set_chain(track, next);
+                }
+                SlotPart::Arrow => {
+                    next.remove(row);
+                    self.chain_slot = None;
+                    self.set_chain(track, next);
+                }
+                SlotPart::Name => {
+                    self.chain_slot = Some(row);
+                    #[cfg(all(feature = "media", not(test)))]
+                    self.open_slot_settings(track, row);
+                }
+            }
+        } else if row == chain.len() {
+            #[cfg(all(feature = "media", not(test)))]
+            self.open_picker();
+        }
+    }
+
+    /// Shows the list of effects to put in the next free slot.
+    #[cfg(all(feature = "media", not(test)))]
+    fn open_picker(&mut self) {
+        self.dialog = Some(crate::chain::picker().to_string());
+        self.dialog_fields.clear();
+        self.select_open = None;
+        self.dialog_texts.clear();
+        self.text_focus = None;
+        self.chain_edit = None;
+    }
+
+    /// A name picked in the effect list: opens that effect's settings for a new slot, or puts the
+    /// effect in at once when it has none.
+    #[cfg(all(feature = "media", not(test)))]
+    fn pick_effect(&mut self, label: &str) {
+        let (Some(track), Some(id)) = (self.selected_track, crate::chain::effect_id(label)) else {
+            return;
+        };
+        match crate::chain::open(id) {
+            Some(key) => {
+                self.dialog = Some(key.clone());
+                self.dialog_fields.clear();
+                self.select_open = None;
+                self.dialog_texts.clear();
+                self.text_focus = None;
+                self.chain_edit = Some((track, None, id.to_string()));
+                self.refresh_effect_texts(&key);
+            }
+            None => {
+                let mut chain = self.tracks[track].chain.clone();
+                chain.push(crate::multitrack::Slot {
+                    effect: id.to_string(),
+                    enabled: true,
+                    params: Default::default(),
+                });
+                self.set_chain(track, chain);
+            }
+        }
+    }
+
+    /// Opens the settings of an existing slot, showing the values it has.
+    #[cfg(all(feature = "media", not(test)))]
+    fn open_slot_settings(&mut self, track: usize, row: usize) {
+        let Some(slot) = self.tracks[track].chain.get(row).cloned() else {
+            return;
+        };
+        let Some(key) = crate::chain::open(&slot.effect) else {
+            self.chosen = Some(format!(
+                "{} has no settings",
+                crate::panels::slot_label(&slot.effect)
+            ));
+            return;
+        };
+        self.dialog = Some(key.clone());
+        self.dialog_fields.clear();
+        self.select_open = None;
+        self.dialog_texts.clear();
+        self.text_focus = None;
+        for b in crate::chain::bindings(&key).iter().flat_map(|v| v.iter()) {
+            let Some(v) = slot.params.get(b.key) else {
+                continue;
+            };
+            let at = if b.toggle {
+                f32::from(*v >= 0.5)
+            } else if b.choice {
+                (*v - b.min).max(0.0) as f32
+            } else {
+                crate::chain::position_of(b, *v) as f32
+            };
+            self.dialog_fields.insert(b.control, at);
+        }
+        self.chain_edit = Some((track, Some(row), slot.effect));
+        self.refresh_effect_texts(&key);
+    }
+
+    /// Works out which clips need running through their track's Voice Chain and are not yet (or
+    /// not being) done, and queues them for the window program's worker threads.
+    pub fn plan_bakes(&mut self) {
+        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
+            return;
+        };
+        let rate_f = f64::from(rate);
+        for t in &self.tracks {
+            if !t.chain.iter().any(|s| s.enabled) {
+                continue;
+            }
+            let sig = crate::multitrack::signature(&t.chain);
+            for c in &t.clips {
+                let Some(i) = c.media else { continue };
+                let Some(audio) = self
+                    .media
+                    .get(i)
+                    .and_then(|m| m.as_ref())
+                    .and_then(|w| self.pcm_of(w))
+                else {
+                    continue;
+                };
+                let first = (f64::from(c.offset) * rate_f) as u64;
+                let frames = ((f64::from(c.length) * rate_f) as u64)
+                    .min(audio.frames().saturating_sub(first));
+                let key = (i, first, frames, sig.clone());
+                if frames == 0 || self.baked.contains_key(&key) || self.bake_pending.contains(&key)
+                {
+                    continue;
+                }
+                self.bake_pending.insert(key.clone());
+                self.bake_jobs.push(BakeJob {
+                    key,
+                    audio,
+                    first,
+                    last: first + frames,
+                    slots: t.chain.clone(),
+                    rate,
+                });
+            }
+        }
+        if !self.bake_pending.is_empty() {
+            self.chosen = Some("Processing the Voice Chain...".into());
+        }
+    }
+
+    /// A clip finished its Voice Chain: it plays the result from now on.
+    pub fn baked_clip(&mut self, key: BakeKey, audio: Option<crate::audio::Audio>) {
+        self.bake_pending.remove(&key);
+        if let Some(a) = audio {
+            self.baked.insert(key, a);
+        }
+        if self.bake_pending.is_empty() {
+            self.chosen = Some("Voice Chain ready".into());
+        }
+        if self.playing {
+            self.sync_sound();
+        }
+    }
+
+    /// Changes a track's Voice Chain as one undoable edit and starts the processing it needs.
+    pub fn set_chain(&mut self, track: usize, after: Vec<crate::multitrack::Slot>) {
+        let Some(t) = self.tracks.get(track) else {
+            return;
+        };
+        let before = t.chain.clone();
+        if before == after {
+            return;
+        }
+        self.edit(crate::edits::Edit::Chain {
+            track,
+            before,
+            after,
+        });
+        self.plan_bakes();
+        if self.playing {
+            self.sync_sound();
+        }
     }
 
     /// Makes the sound device do what the transport says: play from the playhead, or stop.
@@ -834,7 +1096,8 @@ impl View {
         self.history.record(label, Self::now_ms(), e, |top| {
             crate::edits::merge(top, &next)
         });
-        // What is playing follows an edit at once.
+        // A clip cut or a chain changed may need processing; what is playing follows at once.
+        self.plan_bakes();
         if self.playing {
             self.sync_sound();
         }
@@ -871,6 +1134,7 @@ impl View {
         }
         if done == Ok(true) {
             self.selected_clip = None;
+            self.plan_bakes();
             if self.playing {
                 self.sync_sound();
             }
@@ -899,6 +1163,7 @@ impl View {
         }
         if done == Ok(true) {
             self.selected_clip = None;
+            self.plan_bakes();
             if self.playing {
                 self.sync_sound();
             }
@@ -1400,6 +1665,22 @@ impl View {
             return;
         };
         let settings = self.effect_settings(key);
+        // Opened from a Voice Chain slot: the settings go into the slot.
+        if let Some((track, slot, effect)) = self.chain_edit.take() {
+            if let Some(t) = self.tracks.get(track) {
+                let mut chain = t.chain.clone();
+                match slot.filter(|i| *i < chain.len()) {
+                    Some(i) => chain[i].params = settings,
+                    None => chain.push(crate::multitrack::Slot {
+                        effect,
+                        enabled: true,
+                        params: settings,
+                    }),
+                }
+                self.set_chain(track, chain);
+            }
+            return;
+        }
         if self.scene == Scene::Multitrack {
             if let Some(rate) = self.sink.as_ref().map(|s| s.rate()) {
                 self.process_clip(&id, &settings, rate);
@@ -1665,6 +1946,21 @@ impl View {
 
     /// Deletes the selected clip.
     pub fn delete_selected(&mut self) {
+        // With a Voice Chain slot picked in the panel, Delete takes the slot out.
+        if let (Scene::Multitrack, 0, Some(slot), Some(track)) = (
+            self.scene,
+            self.voice_tab,
+            self.chain_slot,
+            self.selected_track,
+        ) {
+            if let Some(t) = self.tracks.get(track).filter(|t| slot < t.chain.len()) {
+                let mut chain = t.chain.clone();
+                chain.remove(slot);
+                self.chain_slot = None;
+                self.set_chain(track, chain);
+                return;
+            }
+        }
         if self.scene == Scene::Waveform && self.delete_range() {
             return;
         }
@@ -2137,10 +2433,20 @@ impl View {
                             return;
                         }
                         #[cfg(all(feature = "media", not(test)))]
+                        if key == crate::chain::PICKER {
+                            self.dialog = None;
+                            if label != "Cancel" {
+                                self.pick_effect(&label);
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
                         if key.starts_with("effect:") {
                             self.dialog = None;
                             if label == "Apply" {
                                 self.apply_effect_dialog(&key);
+                            } else {
+                                self.chain_edit = None;
                             }
                             return;
                         }
@@ -2398,6 +2704,16 @@ impl View {
                 return;
             }
         }
+        if self.scene == Scene::Multitrack && self.voice_tab == 0 {
+            let l = layout(w, h);
+            if let Some((row, part)) = self.slot_row_at(l.voice, at) {
+                self.slot_clicked(row, part);
+                return;
+            }
+            if !l.voice.contains(at) {
+                self.chain_slot = None;
+            }
+        }
         if self.history_panel && self.voice_tab == 3 {
             let l = layout(w, h);
             if l.voice.contains(at) {
@@ -2578,6 +2894,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         view.history_panel.then(|| view.history.snapshot()),
         view.voice_tab,
         &view.voice_tabs,
+        view.selected_track
+            .and_then(|i| view.tracks.get(i))
+            .map_or(&[][..], |t| &t.chain[..]),
+        view.chain_slot,
     );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -2888,6 +3208,8 @@ fn voice_panel(
     history: Option<crate::undo_history::Snapshot>,
     tab: usize,
     tabs_out: &std::cell::RefCell<Vec<Rect>>,
+    chain: &[crate::multitrack::Slot],
+    selected_slot: Option<usize>,
 ) {
     p.rect(rect, SURFACE_1);
     let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
@@ -2935,7 +3257,7 @@ fn voice_panel(
         VALUE,
     );
     if session {
-        crate::panels::voice_session(p, rect, track_name);
+        crate::panels::voice_session(p, rect, track_name, chain, selected_slot);
         return;
     }
     p.text(

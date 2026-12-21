@@ -42,6 +42,12 @@ pub enum Edit {
         index: usize,
         clip: DemoClip,
     },
+    /// A track's Voice Chain changed: the slots before and after.
+    Chain {
+        track: usize,
+        before: Vec<crate::multitrack::Slot>,
+        after: Vec<crate::multitrack::Slot>,
+    },
     /// A track added at a place in the list.
     AddTrack { index: usize, track: DemoTrack },
     /// A track taken out of the list (with its clips).
@@ -78,6 +84,7 @@ impl Edit {
             Edit::SplitClip { .. } => "Split Clip",
             Edit::MoveClip { .. } => "Move Clip",
             Edit::AddClip { .. } => "Add Clip",
+            Edit::Chain { .. } => "Voice Chain",
             Edit::AddTrack { .. } => "Add Track",
             Edit::DeleteTrack { .. } => "Delete Track",
             Edit::SwapClip { label, .. } => label,
@@ -150,6 +157,11 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, e: &Edit) {
                 *c = after.clone();
             }
         }
+        Edit::Chain { track, after, .. } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                t.chain = after.clone();
+            }
+        }
         Edit::AddTrack { index, track } => {
             tracks.insert((*index).min(tracks.len()), track.clone());
         }
@@ -213,6 +225,11 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, e: &Edit) {
         } => {
             if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
                 *c = before.clone();
+            }
+        }
+        Edit::Chain { track, before, .. } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                t.chain = before.clone();
             }
         }
         Edit::AddTrack { index, .. } => {

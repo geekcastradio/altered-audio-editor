@@ -59,6 +59,28 @@ struct FileTrack {
     record_armed: bool,
     #[serde(default)]
     volume_db: f64,
+    #[serde(default)]
+    effects: Option<FileChain>,
+}
+
+#[derive(Deserialize, Default)]
+struct FileChain {
+    #[serde(default)]
+    slots: Vec<FileSlot>,
+}
+
+#[derive(Deserialize, Default)]
+struct FileSlot {
+    #[serde(default)]
+    effect: String,
+    #[serde(default = "on")]
+    enabled: bool,
+    #[serde(default)]
+    params: std::collections::BTreeMap<String, f64>,
+}
+
+fn on() -> bool {
+    true
 }
 
 #[derive(Deserialize, Default)]
@@ -136,6 +158,7 @@ pub fn new_track(index: usize, name: &str) -> DemoTrack {
         armed: false,
         volume_db: 0.0,
         origin: None,
+        chain: Vec::new(),
     }
 }
 
@@ -197,6 +220,20 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 armed: t.record_armed,
                 volume_db: t.volume_db as f32,
                 origin: Some(i),
+                chain: t
+                    .effects
+                    .as_ref()
+                    .map(|e| {
+                        e.slots
+                            .iter()
+                            .map(|s| crate::multitrack::Slot {
+                                effect: s.effect.clone(),
+                                enabled: s.enabled,
+                                params: s.params.clone(),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             }
         })
         .collect();

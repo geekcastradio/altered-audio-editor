@@ -151,6 +151,34 @@ pub fn save(
         t.solo = shown.solo;
         t.record_armed = shown.armed;
         t.volume_db = f64::from(shown.volume_db);
+        // The Voice Chain: a slot that was in the file keeps everything else it had (sidechain,
+        // plug-in state, position) and takes the settings shown; a new one is made.
+        let was = std::mem::take(&mut t.effects.slots);
+        let mut taken = vec![false; was.len()];
+        for slot in &shown.chain {
+            let found = was
+                .iter()
+                .enumerate()
+                .find(|(i, o)| !taken[*i] && o.effect == slot.effect)
+                .map(|(i, o)| {
+                    taken[i] = true;
+                    o.clone()
+                });
+            let mut e = match found {
+                Some(e) => e,
+                None => serde_json::from_value(serde_json::json!({
+                    "id": crate::session::model::new_id(),
+                    "effect": slot.effect,
+                    "enabled": true,
+                    "params": {},
+                    "preset": null,
+                }))
+                .map_err(|e| format!("could not make an effect slot: {e}"))?,
+            };
+            e.enabled = slot.enabled;
+            e.params = slot.params.clone();
+            t.effects.slots.push(e);
+        }
         let mut used = std::collections::HashSet::new();
         for c in &shown.clips {
             let media_id = c

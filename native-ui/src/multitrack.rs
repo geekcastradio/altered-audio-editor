@@ -27,6 +27,25 @@ pub struct DemoClip {
     pub origin: Option<(usize, usize)>,
 }
 
+/// One effect in a track's Voice Chain: which effect, whether it is on, and its settings by key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slot {
+    pub effect: String,
+    pub enabled: bool,
+    pub params: std::collections::BTreeMap<String, f64>,
+}
+
+/// A short stamp of a chain's settings (the slots that are on), to tell whether audio processed by
+/// it is still current.
+pub fn signature(slots: &[Slot]) -> String {
+    let on: Vec<(&String, Vec<(&String, &f64)>)> = slots
+        .iter()
+        .filter(|s| s.enabled)
+        .map(|s| (&s.effect, s.params.iter().collect()))
+        .collect();
+    format!("{on:?}")
+}
+
 /// One track, with the colours the page derives from the track colour.
 #[derive(Clone, Debug)]
 pub struct DemoTrack {
@@ -47,6 +66,8 @@ pub struct DemoTrack {
     pub volume_db: f32,
     /// This track's place in the session file that was opened; None for one made in the window.
     pub origin: Option<usize>,
+    /// The track's Voice Chain, first effect first.
+    pub chain: Vec<Slot>,
 }
 
 /// The text for a volume: one decimal, and a plus in front of a gain.
@@ -79,6 +100,7 @@ pub fn demo() -> Vec<DemoTrack> {
             armed: false,
             volume_db: 0.0,
             origin: None,
+            chain: Vec::new(),
             clips: vec![
                 DemoClip {
                     start: 0.5,
@@ -109,6 +131,7 @@ pub fn demo() -> Vec<DemoTrack> {
             armed: false,
             volume_db: 0.0,
             origin: None,
+            chain: Vec::new(),
             clips: vec![DemoClip {
                 start: 5.0,
                 length: 9.0,
@@ -129,6 +152,7 @@ pub fn demo() -> Vec<DemoTrack> {
             armed: false,
             volume_db: 0.0,
             origin: None,
+            chain: Vec::new(),
             clips: vec![DemoClip {
                 start: 0.0,
                 length: 12.0,

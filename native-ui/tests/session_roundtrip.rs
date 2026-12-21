@@ -124,6 +124,20 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
     v.playhead = 20.0;
     assert!(v.insert_audio(false, take, Some((vec![0.1f32; 48_000 * 4].into(), 48_000))));
 
+    // Give the Host track a Voice Chain: Hum Cut with a setting changed, and Limiter.
+    v.tracks[0].chain = vec![
+        aae_native_ui::multitrack::Slot {
+            effect: "altaudio.hum_cut".into(),
+            enabled: true,
+            params: [("frequency".to_string(), 50.0)].into_iter().collect(),
+        },
+        aae_native_ui::multitrack::Slot {
+            effect: "altaudio.limiter".into(),
+            enabled: false,
+            params: Default::default(),
+        },
+    ];
+
     // Save, then read it back with the app's own loader and checks.
     v.save_session();
     let req = v.session_save.take().expect("a save request");
@@ -188,5 +202,14 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
     assert_ne!(req.target, original);
     let again = aae_native_ui::model::load(&req.target).unwrap();
     assert_eq!(again.tracks.len(), 2);
+    // The Voice Chain came through the app's saver and loader, and the native loader reads it too.
+    let slots = &s2.tracks[0].effects.slots;
+    assert_eq!(slots.len(), 2);
+    assert_eq!(slots[0].effect, "altaudio.hum_cut");
+    assert_eq!(slots[0].params.get("frequency"), Some(&50.0));
+    assert!(!slots[1].enabled);
+    assert_eq!(again.tracks[0].chain.len(), 2);
+    assert_eq!(again.tracks[0].chain[0].effect, "altaudio.hum_cut");
+    assert!(!again.tracks[0].chain[1].enabled);
     std::fs::remove_dir_all(&dir).ok();
 }
