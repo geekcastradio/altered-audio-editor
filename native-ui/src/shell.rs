@@ -301,6 +301,8 @@ pub struct View {
     pub dialog_texts: crate::dialogs::Texts,
     /// The History tab is shown in the left bottom group (Window > History).
     pub history_panel: bool,
+    /// What Copy or Cut took from the open file, and the audio it came from.
+    pub clipboard: Option<(serde_json::Value, std::sync::Arc<Vec<f32>>)>,
     /// A file the window has been asked to write (File > Save Audio As), taken by the window program.
     pub export: Option<ExportRequest>,
     /// The open file in the Waveform editor as a session of clips, when its audio is decoded.
@@ -362,6 +364,7 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             history_panel: false,
+            clipboard: None,
             export: None,
             wave_doc: None,
             sink: None,
@@ -859,6 +862,50 @@ impl View {
         }
     }
 
+    /// Copy: keeps the selected part of the open file for Paste.
+    pub fn copy_selection(&mut self) -> bool {
+        let Some((a, b)) = self.doc_range() else {
+            return false;
+        };
+        let Some(doc) = self.wave_doc.as_ref() else {
+            return false;
+        };
+        let Some(board) = doc.copy(a, b) else {
+            return false;
+        };
+        self.clipboard = Some((board, doc.source.clone()));
+        self.chosen = Some("Copy".to_string());
+        true
+    }
+
+    /// Cut: copies the selection and takes it out.
+    pub fn cut_selection(&mut self) -> bool {
+        if !self.copy_selection() {
+            return false;
+        }
+        let Some((a, b)) = self.doc_range() else {
+            return false;
+        };
+        self.edit_doc("Cut", |d| d.delete(a, b))
+    }
+
+    /// Paste: puts the copied audio in at the playhead, moving what follows along.
+    pub fn paste_at_playhead(&mut self) -> bool {
+        let Some((board, from)) = self.clipboard.clone() else {
+            return false;
+        };
+        let Some(doc) = self.wave_doc.as_ref() else {
+            return false;
+        };
+        if !std::sync::Arc::ptr_eq(&from, &doc.source) {
+            self.chosen =
+                Some("Paste only works inside the file it was copied from for now".into());
+            return false;
+        }
+        let at = (f64::from(self.playhead) * f64::from(doc.rate)).round() as u64;
+        self.edit_doc("Paste", |d| d.paste(&board, at))
+    }
+
     /// A fade over the selection (the whole file without one).
     pub fn fade_range(&mut self, dir: &str, linear: bool) -> bool {
         let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
@@ -1004,6 +1051,15 @@ impl View {
                 self.selected_clip = None;
             }
             "Edit > Delete" | "Edit > Ripple Delete > Selected Clips" => self.delete_selected(),
+            "Edit > Cut" => {
+                self.cut_selection();
+            }
+            "Edit > Copy" => {
+                self.copy_selection();
+            }
+            "Edit > Paste" => {
+                self.paste_at_playhead();
+            }
             "Edit > Delete Selection" => {
                 self.delete_range();
             }
@@ -1062,7 +1118,9 @@ impl View {
         let snap = self.history.snapshot();
         // Edits of the open file that need a selection.
         let selected = self.scene == Scene::Waveform && self.doc_range().is_some();
-        if !snap.can_undo && !snap.can_redo && !selected {
+        let pasteable =
+            self.scene == Scene::Waveform && self.wave_doc.is_some() && self.clipboard.is_some();
+        if !snap.can_undo && !snap.can_redo && !selected && !pasteable {
             return std::borrow::Cow::Borrowed(base);
         }
         let mut menus = base.to_vec();
@@ -1080,10 +1138,19 @@ impl View {
                             && matches!(
                                 (menu.label.as_str(), row.label.as_str()),
                                 ("Edit", "Delete Selection")
+                                    | ("Edit", "Cut")
+                                    | ("Edit", "Copy")
                                     | ("Edit", "Crop")
                                     | ("Edit", "Silence Time Selection in Selected Clips")
                                     | ("Effects", "Silence")
                             )
+                        {
+                            row.disabled = false;
+                        }
+                        if self.wave_doc.is_some()
+                            && self.scene == Scene::Waveform
+                            && self.clipboard.is_some()
+                            && (menu.label.as_str(), row.label.as_str()) == ("Edit", "Paste")
                         {
                             row.disabled = false;
                         }

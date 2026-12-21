@@ -1093,3 +1093,49 @@ fn normalize_raises_the_file_to_the_target_peak() {
         v.chosen
     );
 }
+
+#[test]
+fn cut_copy_and_paste_work_inside_the_open_file() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    let wave = v.wave.clone();
+    let rate = 1000u32;
+    v.open_audio(&wave, Arc::new(vec![0.2; 10_000 * 2]), rate);
+    // The demo wave runs at its own rate: pick the selection in its frames.
+    let r = f64::from(v.wave.rate);
+    v.selection = Some((1.0 * r, 2.0 * r));
+    let len = v.wave_doc.as_ref().unwrap().length();
+    assert!(v.copy_selection());
+    assert_eq!(
+        v.wave_doc.as_ref().unwrap().length(),
+        len,
+        "copy changes nothing"
+    );
+    v.playhead = 5.0;
+    assert!(v.paste_at_playhead());
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), len + 1000);
+    v.undo();
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), len);
+    // Cut takes it out, and Paste puts it back somewhere else.
+    v.selection = Some((1.0 * f64::from(v.wave.rate), 2.0 * f64::from(v.wave.rate)));
+    assert!(v.cut_selection());
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), len - 1000);
+    v.playhead = 0.0;
+    assert!(v.paste_at_playhead());
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), len);
+    // The Paste row is on while something is held.
+    let m = v.live_menus();
+    let paste = m
+        .iter()
+        .find(|m| m.label == "Edit")
+        .unwrap()
+        .dropdown
+        .rows
+        .iter()
+        .find(|r| r.label == "Paste")
+        .unwrap();
+    assert!(!paste.disabled);
+    let _ = (w, h);
+}

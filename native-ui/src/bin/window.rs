@@ -137,6 +137,15 @@ impl eframe::App for App {
                             ("Y", false) | ("Z", true) => {
                                 self.view.redo();
                             }
+                            ("X", false) => {
+                                self.view.cut_selection();
+                            }
+                            ("C", false) => {
+                                self.view.copy_selection();
+                            }
+                            ("V", false) => {
+                                self.view.paste_at_playhead();
+                            }
                             _ => {}
                         }
                     }

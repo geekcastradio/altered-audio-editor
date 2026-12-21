@@ -94,6 +94,22 @@ impl WaveDoc {
         self.edit(|d, id| crate::wave_edit::amplify_range(d, a as f64, b as f64, db, id).ok()?)
     }
 
+    /// Copies a range: what Paste puts back.
+    pub fn copy(&self, a: u64, b: u64) -> Option<Value> {
+        crate::wave_edit::copy_range(&self.doc, a as f64, b as f64)
+    }
+
+    /// Paste: opens a gap at `at` as long as the copied audio and puts it there. Only audio of
+    /// this same file can be pasted (the copied clips name this file's audio).
+    pub fn paste(&mut self, board: &Value, at: u64) -> Option<Arc<Value>> {
+        self.edit(|d, id| {
+            crate::wave_edit::paste_at(d, board, at as f64, id)
+                .ok()
+                .flatten()
+                .map(|(op, _)| op)
+        })
+    }
+
     /// A fade over the range: "in" or "out", with the equal-power shape.
     pub fn fade(&mut self, a: u64, b: u64, dir: &str, linear: bool) -> Option<Arc<Value>> {
         let shape = if linear { "linear" } else { "power" };
