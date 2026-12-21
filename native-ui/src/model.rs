@@ -184,6 +184,8 @@ pub fn load(path: &std::path::Path) -> Result<Loaded, String> {
 /// The session file's text with the changes made in the window: each track's mute, solo, arm
 /// and volume, and its clips (moved, cut, deleted). Everything else in the file is kept as it was.
 /// A clip that was cut in two keeps its first part's id; the second part is a copy with a new id.
+/// A clip whose audio is not one of the session's files (dropped, recorded or processed here)
+/// cannot be written yet, so the save says so instead of leaving it out.
 pub fn edited_json(original: &str, tracks: &[DemoTrack]) -> Result<String, String> {
     use serde_json::{json, Value};
     let mut doc: Value =
@@ -233,7 +235,12 @@ pub fn edited_json(original: &str, tracks: &[DemoTrack]) -> Result<String, Strin
                     && from >= i - 1.0
                     && from < e
             });
-            let Some(k) = found else { continue };
+            let Some(k) = found else {
+                return Err(format!(
+                    "clip \"{}\" on track \"{}\" was made in this window (dropped, recorded or run through an effect) and cannot be saved yet",
+                    c.name, shown.name
+                ));
+            };
             let mut clip = originals[k].clone();
             if let Some(o) = clip.as_object_mut() {
                 if used[k] {
@@ -290,6 +297,19 @@ mod tests {
         // And it reads back the same.
         let back = parse(&text).unwrap();
         assert!((back.tracks[0].clips[1].start - 5.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_clip_made_in_the_window_stops_the_save_instead_of_vanishing() {
+        let json = r##"{"name":"Ep","sample_rate":1000,"media":[{"id":"m","path":"a.wav"}],
+            "tracks":[{"name":"Host","clips":[{"id":"c1","name":"a","media_id":"m","start":0,"source_in":0,"source_out":4000}]}]}"##;
+        let mut tracks = parse(json).unwrap().tracks;
+        tracks[0].clips[0].media = Some(5);
+        let err = edited_json(json, &tracks).unwrap_err();
+        assert!(
+            err.contains("cannot be saved yet") && err.contains("Host"),
+            "{err}"
+        );
     }
 
     #[test]

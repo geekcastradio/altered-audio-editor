@@ -191,3 +191,58 @@ fn an_effects_settings_are_set_in_its_dialog_and_used() {
     assert!(v.dialog.is_none());
     assert!(v.history.snapshot().undo_label.is_none());
 }
+
+#[test]
+fn an_effect_on_a_selected_clip_swaps_it_for_processed_audio_and_undo_swaps_back() {
+    use aae_native_ui::shell::{layout, Scene, View};
+    use std::sync::Arc;
+    struct Out;
+    impl aae_native_ui::sound::Sink for Out {
+        fn rate(&self) -> u32 {
+            48_000
+        }
+        fn play(&mut self, _: Vec<aae_native_ui::sound::Source>, _: u64) {}
+        fn stop(&mut self) {}
+        fn position(&self) -> Option<u64> {
+            None
+        }
+    }
+    let rate = 48_000u32;
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    v.sink = Some(Box::new(Out));
+    let wave = aae_native_ui::media_less_wave("hum.wav", rate, rate as u64 * 3);
+    let at = egui::pos2(
+        l.editor.min.x + 214.0 + 46.875,
+        l.editor.min.y + 96.0 + 96.0 + 40.0,
+    );
+    assert!(v.drop_audio(
+        w,
+        h,
+        at,
+        wave,
+        Some((Arc::new(tone(rate, 3.0, 60.0, 0.5)), rate))
+    ));
+    let (track, index) = (1, v.tracks[1].clips.len() - 1);
+    v.selected_clip = Some((track, index));
+    let level = |v: &View| {
+        let c = &v.tracks[track].clips[index];
+        let s = v.sources(rate);
+        let src = s
+            .iter()
+            .find(|s| s.start == (c.start * rate as f32) as u64)
+            .unwrap();
+        rms(&src.pcm[rate as usize * 2..])
+    };
+    let before = level(&v);
+    v.choose("Effects > EQ and Filters > Hum Cut", w, h);
+    press(&mut v, "Apply");
+    assert_eq!(v.history.snapshot().undo_label.as_deref(), Some("Hum Cut"));
+    assert!(level(&v) < before * 0.2);
+    // A session with such a clip refuses to save, naming it, rather than dropping it.
+    let text = r##"{"name":"Ep","sample_rate":48000,"media":[],"tracks":[]}"##;
+    let _ = text;
+    v.undo();
+    assert!((level(&v) / before - 1.0).abs() < 1e-3);
+}

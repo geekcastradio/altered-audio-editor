@@ -1108,16 +1108,22 @@ impl View {
         let Some(name) = crate::chain::effect_name(id) else {
             return false;
         };
-        let Some(rate) = self.wave_doc.as_ref().map(|d| d.rate) else {
+        let multitrack = self.scene == Scene::Multitrack;
+        let rate = if multitrack {
+            if self.selected_clip.is_none() {
+                self.chosen = Some(format!("{name}: select a clip first"));
+                return false;
+            }
+            self.sink.as_ref().map(|s| s.rate())
+        } else {
+            self.wave_doc.as_ref().map(|d| d.rate)
+        };
+        let Some(rate) = rate else {
             self.chosen = Some(format!(
                 "{name}: open an audio file in the Waveform editor first"
             ));
             return false;
         };
-        if self.scene != Scene::Waveform {
-            self.chosen = Some(format!("{name} works in the Waveform editor for now"));
-            return false;
-        }
         if let Some(key) = crate::chain::open(id) {
             self.dialog = Some(key);
             self.dialog_fields.clear();
@@ -1125,6 +1131,9 @@ impl View {
             self.dialog_texts.clear();
             self.text_focus = None;
             return true;
+        }
+        if multitrack {
+            return self.process_clip(id, &Default::default(), rate);
         }
         let mut failed = None;
         let done = self.bake_range(name, |audio| {
@@ -1136,6 +1145,68 @@ impl View {
             self.chosen = Some(format!("{name}: {e}"));
         }
         done
+    }
+
+    /// Runs an effect over the selected clip of the Multitrack editor: the clip's audio is
+    /// processed into a new audio file in memory and the clip plays that instead, as one undoable
+    /// edit. The original file is not touched.
+    #[cfg(all(feature = "media", not(test)))]
+    fn process_clip(
+        &mut self,
+        id: &str,
+        settings: &std::collections::BTreeMap<String, f64>,
+        rate: u32,
+    ) -> bool {
+        let Some(name) = crate::chain::effect_name(id) else {
+            return false;
+        };
+        let Some((track, index)) = self.selected_clip else {
+            return false;
+        };
+        let Some(clip) = self
+            .tracks
+            .get(track)
+            .and_then(|t| t.clips.get(index))
+            .cloned()
+        else {
+            return false;
+        };
+        let pcm = clip
+            .media
+            .and_then(|i| self.media.get(i))
+            .and_then(|m| m.as_ref())
+            .and_then(|w| self.pcm_of(w));
+        let Some(pcm) = pcm else {
+            self.chosen = Some(format!("{name}: this clip has no audio that plays"));
+            return false;
+        };
+        let (a, b) = (
+            (f64::from(clip.offset) * f64::from(rate)) as usize,
+            ((f64::from(clip.offset) + f64::from(clip.length)) * f64::from(rate)) as usize,
+        );
+        let (a, b) = ((a * 2).min(pcm.len()), (b * 2).min(pcm.len()));
+        let mut part = pcm[a..b].to_vec();
+        if let Err(e) = crate::chain::apply_with(id, settings, &mut part, rate) {
+            self.chosen = Some(format!("{name}: {e}"));
+            return false;
+        }
+        let wave = std::sync::Arc::new(crate::waveedit::wave_data(&clip.name, &part, rate, 2));
+        self.media.push(Some(wave.clone()));
+        self.set_pcm(&wave, std::sync::Arc::new(part));
+        let after = crate::multitrack::DemoClip {
+            media: Some(self.media.len() - 1),
+            offset: 0.0,
+            ..clip.clone()
+        };
+        self.edit(crate::edits::Edit::SwapClip {
+            track,
+            index,
+            before: clip,
+            after,
+            label: name,
+        });
+        self.chosen = Some(name.to_string());
+        true
     }
 
     /// The settings of the open effect dialog as the person set them: by key, in the effect's units.
@@ -1188,10 +1259,16 @@ impl View {
         let Some(name) = crate::chain::effect_name(&id) else {
             return;
         };
+        let settings = self.effect_settings(key);
+        if self.scene == Scene::Multitrack {
+            if let Some(rate) = self.sink.as_ref().map(|s| s.rate()) {
+                self.process_clip(&id, &settings, rate);
+            }
+            return;
+        }
         let Some(rate) = self.wave_doc.as_ref().map(|d| d.rate) else {
             return;
         };
-        let settings = self.effect_settings(key);
         let mut failed = None;
         self.bake_range(name, |audio| {
             if let Err(e) = crate::chain::apply_with(&id, &settings, audio, rate) {

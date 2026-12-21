@@ -42,6 +42,14 @@ pub enum Edit {
         index: usize,
         clip: DemoClip,
     },
+    /// A clip replaced by another that plays processed audio (an effect run on the clip).
+    SwapClip {
+        track: usize,
+        index: usize,
+        before: DemoClip,
+        after: DemoClip,
+        label: &'static str,
+    },
     /// An edit of the open file in the Waveform editor: the file's session before and after.
     Doc {
         before: std::sync::Arc<serde_json::Value>,
@@ -66,6 +74,7 @@ impl Edit {
             Edit::SplitClip { .. } => "Split Clip",
             Edit::MoveClip { .. } => "Move Clip",
             Edit::AddClip { .. } => "Add Clip",
+            Edit::SwapClip { label, .. } => label,
             Edit::Doc { label, .. } => label,
         }
     }
@@ -125,6 +134,16 @@ pub fn apply(tracks: &mut [DemoTrack], e: &Edit) {
                 t.clips.insert((*index).min(t.clips.len()), clip.clone());
             }
         }
+        Edit::SwapClip {
+            track,
+            index,
+            after,
+            ..
+        } => {
+            if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
+                *c = after.clone();
+            }
+        }
         // The Waveform editor's file is changed by the view, which owns its session.
         Edit::Doc { .. } => {}
     }
@@ -170,6 +189,16 @@ pub fn revert(tracks: &mut [DemoTrack], e: &Edit) {
                 if *index < t.clips.len() {
                     t.clips.remove(*index);
                 }
+            }
+        }
+        Edit::SwapClip {
+            track,
+            index,
+            before,
+            ..
+        } => {
+            if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
+                *c = before.clone();
             }
         }
         Edit::Doc { .. } => {}
