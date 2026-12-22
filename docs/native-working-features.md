@@ -57,3 +57,5 @@ Update 2026-12-22: the native interface is wired into the program for testing (e
 Update 2026-12-22: Multitrack time selection and range markers built. Estimate about 64%.
 
 Update 2026-12-22: clip gain and fades are heard, kept through a cut and saved. Estimate about 65%.
+
+Update 2026-12-22: Publish Package gaps, marker rename/search/type/drag and own Voice Chain presets built. Plug-in slots and marker colour not built. Estimate about 68%.

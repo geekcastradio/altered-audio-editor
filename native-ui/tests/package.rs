@@ -70,6 +70,9 @@ fn a_package_holds_the_checked_episode_with_its_chapters_and_the_host_files() {
             lufs: -16.0,
             peak: -1.0,
         }),
+        sample_rate: None,
+        channels: None,
+        replace: false,
         sources,
         rate,
         markers: vec![
@@ -102,9 +105,21 @@ fn a_package_holds_the_checked_episode_with_its_chapters_and_the_host_files() {
         (lufs + 16.0).abs() < 1.5,
         "the file is near the target: {lufs}"
     );
-    // Nothing is written over a package that is there.
+    // Nothing is written over a package that is there unless the person said to replace it.
     let again = package::make(&req).unwrap_err();
-    assert!(again.contains("nothing is written over"), "{again}");
+    assert!(again.contains("choose Replace"), "{again}");
+    let mut replace = PublishRequest {
+        replace: true,
+        channels: Some(1),
+        sample_rate: Some(22_050),
+        ..req
+    };
+    replace.level = None;
+    let note = package::make(&replace).unwrap();
+    assert!(note.contains("Checked: it opens"), "{note}");
+    // Mono at 22.05 kHz, as asked.
+    let info = aae_native_ui::codecs::probe(&mp3).unwrap();
+    assert_eq!((info.channels, info.sample_rate), (1, 22_050), "{info:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -226,6 +241,51 @@ fn the_publish_package_dialog_reads_its_boxes_and_lists_into_a_request() {
         })
     );
     assert!(v.dialog.is_none());
+
+    // The same title and folder again: the person is asked before it is replaced.
+    let folder = std::env::temp_dir().join(format!("aae-publish-ask-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let slug = package::slug_of(&v.name);
+    std::fs::create_dir_all(folder.join(&slug)).unwrap();
+    std::fs::write(folder.join(&slug).join(format!("{slug}.mp3")), b"old").unwrap();
+    v.choose(key, w, h);
+    v.click(w, h, egui::pos2(boxes[4].0, boxes[4].1));
+    v.type_text(&folder.display().to_string());
+    // The description box takes new lines.
+    v.click(w, h, egui::pos2(boxes[1].0, boxes[1].1));
+    v.type_text("One");
+    v.newline();
+    v.type_text("Two");
+    assert!(press(&mut v, "Make Package"));
+    assert!(v.publish.is_none(), "not until the answer");
+    let ask = format!("ask:replace:{slug}.mp3");
+    assert_eq!(v.dialog.as_deref(), Some(ask.as_str()));
+    let asked = dialog_for(v.scene, &ask).unwrap();
+    let button = |label: &str| {
+        asked.ops.iter().find_map(|o| match o {
+            Op::Button {
+                x,
+                y,
+                w,
+                h,
+                label: l,
+                ..
+            } if l == label => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        })
+    };
+    v.click(w, h, button("Replace").unwrap());
+    let req = v.publish.take().expect("a request after Replace");
+    assert!(req.replace);
+    assert_eq!(req.episode.description, "One\nTwo");
+    // Cancel leaves everything as it was.
+    v.choose(key, w, h);
+    v.click(w, h, egui::pos2(boxes[4].0, boxes[4].1));
+    v.type_text(&folder.display().to_string());
+    assert!(press(&mut v, "Make Package"));
+    v.click(w, h, button("Cancel").unwrap());
+    assert!(v.publish.is_none() && v.dialog.is_none());
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

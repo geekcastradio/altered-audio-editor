@@ -97,6 +97,8 @@ struct App {
     jobs: Vec<std::sync::mpsc::Receiver<Done>>,
     /// A Publish Package being made on another thread: its answer comes here.
     package: Option<std::sync::mpsc::Receiver<String>>,
+    /// A loudness scan being made on another thread.
+    scan: Option<std::sync::mpsc::Receiver<String>>,
 }
 
 impl App {
@@ -286,6 +288,14 @@ impl eframe::App for App {
                 self.view.backspace();
             }
             if let egui::Event::Key {
+                key: egui::Key::Enter,
+                pressed: true,
+                ..
+            } = &ev
+            {
+                self.view.newline();
+            }
+            if let egui::Event::Key {
                 key: k @ (egui::Key::Enter | egui::Key::Escape),
                 pressed: true,
                 ..
@@ -296,6 +306,14 @@ impl eframe::App for App {
                         self.view.commit_level_edit();
                     } else {
                         self.view.cancel_level_edit();
+                    }
+                    continue;
+                }
+                if self.view.marker_typing() {
+                    if *k == egui::Key::Enter {
+                        self.view.commit_marker_edit();
+                    } else {
+                        self.view.cancel_marker_input();
                     }
                     continue;
                 }
@@ -363,6 +381,7 @@ impl eframe::App for App {
         }
         if self.view.settings_dir.is_none() {
             self.view.settings_dir = aae_native_ui::ui_switch::settings_dir();
+            self.view.load_user_presets();
         }
         if std::mem::take(&mut self.view.want_folder) {
             match pick_folder() {
@@ -376,6 +395,46 @@ impl eframe::App for App {
                 Some(Ok(p)) => self.view.finished_save_text(Ok(p)),
                 Some(Err(e)) => self.view.finished_save_text(Err(e)),
                 None => self.view.chosen = Some("Not saved".into()),
+            }
+        }
+        if let Some((sources, rate, level)) = self.view.scan_loudness.take() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let note = match aae_native_ui::package::measure(&sources, rate) {
+                    Ok((lufs, peak)) => {
+                        let mut note =
+                            format!("Loudness: {lufs:.1} LUFS, true peak {peak:.1} dBTP.");
+                        if let Some(l) = level {
+                            let g = aae_native_ui::package::gain_for(lufs, peak, l);
+                            let db = 20.0 * g.log10();
+                            note.push_str(&format!(
+                                " To reach {} LUFS the file is {} by {:.1} dB, peaks under {} dBTP.",
+                                l.lufs,
+                                if db >= 0.0 { "raised" } else { "lowered" },
+                                db.abs(),
+                                l.peak
+                            ));
+                        }
+                        note
+                    }
+                    Err(e) => format!("Could not measure the loudness: {e}"),
+                };
+                let _ = tx.send(note);
+                ctx.request_repaint();
+            });
+            self.scan = Some(rx);
+        }
+        if let Some(rx) = &self.scan {
+            match rx.try_recv() {
+                Ok(note) => {
+                    self.view.chosen = Some(note);
+                    self.scan = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                }
+                Err(_) => self.scan = None,
             }
         }
         if let Some(req) = self.view.publish.take() {
@@ -607,6 +666,7 @@ fn main() -> eframe::Result {
                 view,
                 jobs: Vec::new(),
                 package: None,
+                scan: None,
             };
             for job in start {
                 app.spawn(job, &cc.egui_ctx);

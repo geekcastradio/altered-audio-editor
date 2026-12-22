@@ -30,6 +30,11 @@ pub struct PublishRequest {
     pub mp3_kbps: u16,
     pub mp3_variable: bool,
     pub level: Option<Level>,
+    /// Write at this sample rate (None keeps the mix's) and with this many channels (None keeps two).
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u16>,
+    /// An episode already in the folder is replaced (the person said so).
+    pub replace: bool,
     pub sources: Vec<Source>,
     pub rate: u32,
     pub markers: Vec<DemoMarker>,
@@ -174,11 +179,14 @@ pub fn make(req: &PublishRequest) -> Result<String, String> {
     let folder = req.folder.join(&slug);
     let audio_name = format!("{slug}.{ext}");
     let audio = folder.join(&audio_name);
-    if audio.exists() {
+    if audio.exists() && !req.replace {
         return Err(format!(
-            "{} already has {audio_name}: nothing is written over a file. Pick another title or folder.",
+            "{} already has {audio_name}. Make the package again and choose Replace to write over it.",
             folder.display()
         ));
+    }
+    if audio.exists() {
+        std::fs::remove_file(&audio).map_err(|e| format!("could not replace {audio_name}: {e}"))?;
     }
     if req.sources.is_empty() {
         return Err("Nothing to publish: no clip has audio that plays".into());
@@ -205,6 +213,8 @@ pub fn make(req: &PublishRequest) -> Result<String, String> {
             FormatKind::Flac | FormatKind::Aiff | FormatKind::Caf => Some(24),
             _ => None,
         },
+        sample_rate: req.sample_rate,
+        channels: req.channels,
         mp3_bitrate: req.mp3_kbps,
         mp3_mode: if req.mp3_variable {
             Mp3Mode::Vbr
@@ -271,7 +281,8 @@ pub fn make(req: &PublishRequest) -> Result<String, String> {
     let report = crate::export::verify::verify(
         &audio,
         &crate::export::verify::Expect {
-            frames: end,
+            frames: (end as f64 * f64::from(resolved.rate) / f64::from(req.rate.max(1))).round()
+                as u64,
             sample_rate: resolved.rate,
             chapters: written,
         },

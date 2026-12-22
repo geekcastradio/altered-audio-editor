@@ -99,12 +99,116 @@ pub fn named(name: &str) -> Option<&'static Preset> {
     builtin().iter().find(|p| p.name == name)
 }
 
-/// Registers (the first time) the list of presets as a dialog of buttons in three columns, with
-/// Cancel, and gives its key.
+/// The key under which the user's own presets are kept in the preferences (the web page's key, so
+/// both interfaces share them).
+pub const USER_KEY: &str = "voiceChain.presets";
+
+#[cfg(all(feature = "media", not(test)))]
+/// The presets the person saved, from the preferences in `dir`.
+pub fn user(dir: &std::path::Path) -> Vec<Preset> {
+    let values = crate::session::preferences::load_preferences(dir);
+    let Some(list) = values.get(USER_KEY).and_then(serde_json::Value::as_array) else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(|v| serde_json::from_value::<Entry>(v.clone()).ok())
+        .filter(|e| !e.name.trim().is_empty())
+        .map(from_entry)
+        .collect()
+}
+
+#[cfg(all(feature = "media", not(test)))]
+fn from_entry(e: Entry) -> Preset {
+    Preset {
+        name: e.name,
+        group: e.group,
+        levels: Levels {
+            input_db: e.chain.input_gain_db as f32,
+            output_db: e.chain.output_gain_db as f32,
+            mix: e.chain.mix as f32,
+        },
+        slots: e
+            .chain
+            .slots
+            .into_iter()
+            .map(|s| Slot {
+                effect: s.effect,
+                enabled: s.enabled,
+                params: s.params,
+            })
+            .collect(),
+    }
+}
+
+/// Keeps `chain` as the user's preset `name` in the preferences in `dir` (replacing one of that
+/// name), sorted by name as the web page keeps them. Every other preference stays as it is.
+#[cfg(all(feature = "media", not(test)))]
+pub fn save_user(
+    dir: &std::path::Path,
+    name: &str,
+    slots: &[Slot],
+    levels: Levels,
+) -> Result<(), String> {
+    if builtin().iter().any(|p| p.name == name) {
+        return Err(format!(
+            "\"{name}\" is a built-in preset. Pick another name."
+        ));
+    }
+    let mut values = crate::session::preferences::load_preferences(dir);
+    let mut list: Vec<serde_json::Value> = values
+        .get(USER_KEY)
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    list.retain(|v| v.get("name").and_then(serde_json::Value::as_str) != Some(name));
+    list.push(serde_json::json!({
+        "name": name,
+        "group": "Voice chains",
+        "chain": {
+            "enabled": true,
+            "input_gain_db": levels.input_db,
+            "output_gain_db": levels.output_db,
+            "mix": levels.mix,
+            "slots": slots.iter().map(|s| serde_json::json!({
+                "effect": s.effect,
+                "enabled": s.enabled,
+                "params": s.params,
+            })).collect::<Vec<_>>(),
+        }
+    }));
+    list.sort_by(|a, b| {
+        let n = |v: &serde_json::Value| v["name"].as_str().unwrap_or("").to_lowercase();
+        n(a).cmp(&n(b))
+    });
+    values.insert(USER_KEY.to_string(), serde_json::Value::Array(list));
+    crate::session::preferences::save_preferences(dir, values).map_err(|e| e.to_string())
+}
+
+/// Takes the user's preset `name` out of the preferences in `dir`.
+#[cfg(all(feature = "media", not(test)))]
+pub fn delete_user(dir: &std::path::Path, name: &str) -> Result<(), String> {
+    let mut values = crate::session::preferences::load_preferences(dir);
+    if let Some(serde_json::Value::Array(list)) = values.get_mut(USER_KEY) {
+        list.retain(|v| v.get("name").and_then(serde_json::Value::as_str) != Some(name));
+    }
+    crate::session::preferences::save_preferences(dir, values).map_err(|e| e.to_string())
+}
+
+/// Registers the list of presets (the app's and the person's own) as a dialog of buttons in three
+/// columns, with Cancel, and gives its key. Made again when `user` changes.
 pub fn picker() -> &'static str {
-    static MADE: std::sync::Once = std::sync::Once::new();
-    MADE.call_once(|| {
-        let all = builtin();
+    // Made with the app's presets alone unless the person's own were put in it already.
+    if crate::dialogs::dialog_for(crate::shell::Scene::Multitrack, PICKER).is_none() {
+        picker_with(&[]);
+    }
+    PICKER
+}
+
+/// The list with the person's own presets after the app's.
+pub fn picker_with(user: &[Preset]) -> &'static str {
+    {
+        let mut all: Vec<&Preset> = builtin().iter().collect();
+        all.extend(user.iter());
         let rows = all.len().div_ceil(3);
         let (w, h) = (676.0f32, 100.0 + rows as f32 * 28.0);
         let (x0, y0) = ((1600.0 - w) / 2.0, ((900.0 - h) / 2.0).max(10.0));
@@ -165,7 +269,7 @@ pub fn picker() -> &'static str {
                 true,
             ),
         ];
-        for (n, p) in all.iter().enumerate() {
+        for (n, p) in all.iter().copied().enumerate() {
             let (col, row) = (n % 3, n / 3);
             let (bx, by) = (
                 x0 + 12.0 + col as f32 * 218.0,
@@ -239,14 +343,14 @@ pub fn picker() -> &'static str {
             [222, 222, 226, 255],
             false,
         ));
-        crate::dialogs::register(
+        crate::dialogs::replace(
             PICKER,
             Snapshot {
                 title: "Voice Chain presets".into(),
                 ops,
             },
         );
-    });
+    }
     PICKER
 }
 

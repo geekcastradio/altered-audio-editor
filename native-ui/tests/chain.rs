@@ -686,10 +686,7 @@ fn markers_are_added_at_the_playhead_picked_deleted_and_undone() {
     v.choose("Window > Markers", w, h);
     assert!(v.markers_panel);
     let l = layout(w, h);
-    let first_row = egui::pos2(
-        l.voice.min.x + 60.0,
-        l.voice.min.y + 28.0 + 29.0 + 22.0 + 11.0,
-    );
+    let first_row = egui::pos2(l.voice.min.x + 60.0, l.voice.min.y + 28.0 + 73.0 + 11.0);
     v.click(w, h, first_row);
     assert_eq!(v.picked_markers, [v.master.markers[0].id.clone()]);
     v.click(
@@ -821,4 +818,142 @@ fn a_time_selection_is_dragged_out_in_the_multitrack_editor_and_marks_a_range() 
     let before = v.master.markers.len();
     v.choose("Edit > Markers > Add Range Marker", w, h);
     assert_eq!(v.master.markers.len(), before);
+}
+
+#[test]
+fn markers_are_renamed_searched_retyped_and_dragged_on_the_ruler() {
+    use aae_native_ui::multitrack::MarkKind;
+    use aae_native_ui::shell::{layout, Scene, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    v.playhead = 3.0;
+    v.choose("Edit > Markers > Add Cue Marker", w, h);
+    v.playhead = 8.0;
+    v.choose("Edit > Markers > Add Cue Marker", w, h);
+    v.choose("Window > Markers", w, h);
+    let (x0, ty) = (l.voice.min.x, l.voice.min.y + 28.0);
+    let row = |n: usize| egui::pos2(x0 + 60.0, ty + 73.0 + 22.0 * n as f32 + 11.0);
+    // Double-click a row to type its name; Enter keeps it as one undo step.
+    v.click(w, h, row(1));
+    v.double_click(w, h, row(1));
+    v.type_text("Guest joins");
+    v.commit_marker_edit();
+    assert_eq!(v.master.markers[1].name, "Guest joins");
+    v.undo();
+    assert_eq!(v.master.markers[1].name, "Marker 2");
+    // The menu does the same for the picked marker; Escape lets go.
+    v.choose("Edit > Markers > Rename Selected Marker...", w, h);
+    assert!(v.marker_typing());
+    v.type_text("x");
+    v.cancel_marker_input();
+    assert_eq!(v.master.markers[1].name, "Marker 2");
+    // The type goes to the next one in the list.
+    v.click(w, h, egui::pos2(x0 + 190.0, row(0).y));
+    assert_eq!(v.master.markers[0].kind, MarkKind::Subclip);
+    v.undo();
+    assert_eq!(v.master.markers[0].kind, MarkKind::Cue);
+    // Search keeps only the rows whose name has the text.
+    v.master.markers[1].name = "Guest joins".into();
+    v.click(w, h, egui::pos2(x0 + 100.0, ty + 36.0));
+    v.type_text("guest");
+    assert_eq!(
+        aae_native_ui::panels::visible_markers(&v.master.markers, &v.marker_query).len(),
+        1
+    );
+    v.click(w, h, egui::pos2(x0 + 100.0, ty + 36.0));
+    v.backspace();
+    v.backspace();
+    v.backspace();
+    v.backspace();
+    v.backspace();
+    // A flag on the ruler is dragged to a new time (one undo step); a click on it goes there.
+    let lane_x = l.editor.min.x + 214.0;
+    let ruler_y = l.editor.min.y + 85.0;
+    let at = |t: f32| egui::pos2(lane_x + t * 46.875 + 2.0, ruler_y);
+    v.playhead = 0.5;
+    v.click(w, h, at(3.0));
+    v.released();
+    assert_eq!(v.playhead, 3.0);
+    v.click(w, h, at(3.0));
+    v.pointer_dragged(w, h, at(5.0));
+    v.pointer_dragged(w, h, at(6.0));
+    v.released();
+    assert!(
+        (v.master.markers[0].position - 6.0 + 0.04).abs() < 0.1,
+        "{}",
+        v.master.markers[0].position
+    );
+    v.undo();
+    assert_eq!(v.master.markers[0].position, 3.0);
+    assert!(v.mt_selection.is_none());
+}
+
+#[test]
+fn a_voice_chain_is_saved_as_a_preset_picked_again_and_deleted() {
+    use aae_native_ui::dialogs::{dialog_for, Op};
+    use aae_native_ui::shell::{layout, Scene, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let dir = std::env::temp_dir().join(format!("aae-presets-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut v = View::demo(Scene::Multitrack);
+    v.settings_dir = Some(dir.clone());
+    v.load_user_presets();
+    v.selected_track = Some(0);
+    let (x0, top) = (l.voice.min.x, l.voice.min.y);
+    let save = egui::pos2(x0 + 193.0, top + 75.0);
+    let bin = egui::pos2(x0 + 217.0, top + 75.0);
+    let button = |key: &str, label: &str| {
+        dialog_for(Scene::Multitrack, key).and_then(|d| {
+            d.ops.iter().find_map(|o| match o {
+                Op::Button {
+                    x,
+                    y,
+                    w,
+                    h,
+                    label: l,
+                    ..
+                } if l == label => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+                _ => None,
+            })
+        })
+    };
+    // With no chain there is nothing to save.
+    v.click(w, h, save);
+    assert!(v.dialog.is_none());
+    // A chain from the app's own presets, saved under a name of the person's.
+    let podcast = aae_native_ui::presets::named("Podcast Voice").unwrap();
+    v.set_chain(0, podcast.slots.clone());
+    v.click(w, h, save);
+    let key = "prompt:preset-name";
+    assert_eq!(v.dialog.as_deref(), Some(key));
+    // A built-in name is refused.
+    v.type_text("Podcast Voice");
+    v.click(w, h, button(key, "Save").unwrap());
+    assert!(v.user_presets.is_empty());
+    assert!(v.chosen.as_deref().unwrap_or("").contains("built-in"));
+    v.click(w, h, save);
+    v.type_text("My Host");
+    v.click(w, h, button(key, "Save").unwrap());
+    assert_eq!(v.user_presets.len(), 1);
+    assert_eq!(v.user_presets[0].slots.len(), podcast.slots.len());
+    assert_eq!(v.preset_of.get(&0).map(String::as_str), Some("My Host"));
+    // The web page's key holds it, so the other interface sees it.
+    let prefs = aae_native_ui::session::preferences::load_preferences(&dir);
+    assert!(prefs["voiceChain.presets"].to_string().contains("My Host"));
+    // Empty the chain, then pick the saved preset from the list.
+    v.set_chain(0, Vec::new());
+    v.click(w, h, egui::pos2(x0 + 100.0, top + 75.0));
+    let picker = aae_native_ui::presets::PICKER;
+    v.click(
+        w,
+        h,
+        button(picker, "My Host").expect("the list has the saved preset"),
+    );
+    assert_eq!(v.tracks[0].chain.len(), podcast.slots.len());
+    // The bin takes it out again.
+    v.click(w, h, bin);
+    assert!(v.user_presets.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
 }

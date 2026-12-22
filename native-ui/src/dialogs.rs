@@ -169,8 +169,326 @@ pub fn set_chapters(snapshot: Snapshot) -> &'static Snapshot {
     kept
 }
 
+/// A small dialog with one text box (a name), Cancel and an OK button, in the look of the page's
+/// dialogs. The text box is the first (and only) text input. Kept under `key` (start it `prompt:`).
+pub fn prompt(key: &str, title: &str, label: &str, ok: &str) -> &'static Snapshot {
+    let (w, h) = (440.0f32, 150.0f32);
+    let (x0, y0) = ((1600.0 - w) / 2.0, (900.0 - h) / 2.0);
+    let text = |t: &str, x: f32, y: f32, c: [u8; 4], s: f32, bold: bool| Op::Text {
+        text: t.to_string(),
+        x,
+        y,
+        w: 300.0,
+        h: 20.0,
+        s,
+        wt: if bold { 600.0 } else { 400.0 },
+        mono: false,
+        c,
+        input: false,
+        boxx: 0.0,
+        boxw: 0.0,
+        empty: false,
+    };
+    let (bx, by, bw) = (x0 + 15.0, y0 + 74.0, w - 30.0);
+    let mut ops = vec![
+        Op::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1600.0,
+            h: 900.0,
+            c: [0, 0, 0, 128],
+            r: 0.0,
+        },
+        Op::Rect {
+            x: x0,
+            y: y0,
+            w,
+            h,
+            c: [49, 49, 55, 255],
+            r: 5.0,
+        },
+        Op::Stroke {
+            x: x0,
+            y: y0,
+            w,
+            h,
+            c: [88, 88, 97, 255],
+            r: 5.0,
+            t: 1.0,
+        },
+        Op::Rect {
+            x: x0 + 1.0,
+            y: y0 + 1.0,
+            w: w - 2.0,
+            h: 40.0,
+            c: [198, 199, 206, 255],
+            r: 6.0,
+        },
+        text(title, x0 + 15.0, y0 + 11.0, [26, 26, 30, 255], 14.0, true),
+        text(
+            label,
+            x0 + 15.0,
+            y0 + 50.0,
+            [166, 166, 174, 255],
+            13.0,
+            false,
+        ),
+        Op::Rect {
+            x: bx,
+            y: by,
+            w: bw,
+            h: 26.0,
+            c: [41, 41, 46, 255],
+            r: 3.0,
+        },
+        Op::Stroke {
+            x: bx,
+            y: by,
+            w: bw,
+            h: 26.0,
+            c: [88, 88, 97, 255],
+            r: 3.0,
+            t: 1.0,
+        },
+        Op::Text {
+            text: String::new(),
+            x: bx + 9.0,
+            y: by,
+            w: bw,
+            h: 26.0,
+            s: 13.0,
+            wt: 400.0,
+            mono: false,
+            c: [222, 222, 226, 255],
+            input: true,
+            boxx: bx,
+            boxw: bw,
+            empty: true,
+        },
+    ];
+    let mut right = x0 + w - 15.0;
+    for (i, name) in ["Cancel", ok].iter().enumerate().rev() {
+        let main = i == 1;
+        let bw2 = 84.0f32.max(name.len() as f32 * 8.0 + 26.0);
+        let bx2 = right - bw2;
+        let by2 = y0 + h - 40.0;
+        ops.push(Op::Rect {
+            x: bx2,
+            y: by2,
+            w: bw2,
+            h: 26.0,
+            c: if main {
+                [63, 169, 245, 255]
+            } else {
+                [59, 59, 66, 255]
+            },
+            r: 3.0,
+        });
+        ops.push(Op::Stroke {
+            x: bx2,
+            y: by2,
+            w: bw2,
+            h: 26.0,
+            c: if main {
+                [63, 169, 245, 255]
+            } else {
+                [88, 88, 97, 255]
+            },
+            r: 3.0,
+            t: 1.0,
+        });
+        ops.push(Op::Button {
+            x: bx2,
+            y: by2,
+            w: bw2,
+            h: 26.0,
+            label: name.to_string(),
+            primary: main,
+            off: false,
+        });
+        ops.push(text(
+            name,
+            bx2 + (bw2 - name.len() as f32 * 7.0) / 2.0,
+            by2 + 4.0,
+            if main {
+                [255, 255, 255, 255]
+            } else {
+                [222, 222, 226, 255]
+            },
+            13.0,
+            false,
+        ));
+        right = bx2 - 8.0;
+    }
+    register(
+        key,
+        Snapshot {
+            title: title.to_string(),
+            ops,
+        },
+    )
+}
+
+/// Keeps a dialog made at run time under `key`, replacing one kept before (a list that changes).
+pub fn replace(key: &str, snapshot: Snapshot) -> &'static Snapshot {
+    let map = DYNAMIC.get_or_init(Default::default);
+    let kept: &'static Snapshot = Box::leak(Box::new(snapshot));
+    map.lock()
+        .expect("dialog registry")
+        .insert(key.to_string(), kept);
+    kept
+}
+
+/// A small question with buttons, in the look of the page's dialogs (a title bar, the message and
+/// the buttons at the bottom right; the last button is the main one). Kept under `key`, which must
+/// start with `ask:` and name the question, so one question is built once.
+pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static Snapshot {
+    let (w, h) = (440.0f32, 140.0f32);
+    let (x0, y0) = ((1600.0 - w) / 2.0, (900.0 - h) / 2.0);
+    let text = |t: &str, x: f32, y: f32, c: [u8; 4], s: f32, bold: bool| Op::Text {
+        text: t.to_string(),
+        x,
+        y,
+        w: 400.0,
+        h: 20.0,
+        s,
+        wt: if bold { 600.0 } else { 400.0 },
+        mono: false,
+        c,
+        input: false,
+        boxx: 0.0,
+        boxw: 0.0,
+        empty: false,
+    };
+    let mut ops = vec![
+        Op::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1600.0,
+            h: 900.0,
+            c: [0, 0, 0, 128],
+            r: 0.0,
+        },
+        Op::Rect {
+            x: x0,
+            y: y0,
+            w,
+            h,
+            c: [49, 49, 55, 255],
+            r: 5.0,
+        },
+        Op::Stroke {
+            x: x0,
+            y: y0,
+            w,
+            h,
+            c: [88, 88, 97, 255],
+            r: 5.0,
+            t: 1.0,
+        },
+        Op::Rect {
+            x: x0 + 1.0,
+            y: y0 + 1.0,
+            w: w - 2.0,
+            h: 40.0,
+            c: [198, 199, 206, 255],
+            r: 6.0,
+        },
+        text(title, x0 + 15.0, y0 + 11.0, [26, 26, 30, 255], 14.0, true),
+    ];
+    // The message, a line at a time (about 60 letters to a line).
+    let mut line = String::new();
+    let mut lines = Vec::new();
+    for word in message.split_whitespace() {
+        if !line.is_empty() && line.len() + 1 + word.len() > 58 {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    for (i, l) in lines.iter().take(3).enumerate() {
+        ops.push(text(
+            l,
+            x0 + 15.0,
+            y0 + 52.0 + 20.0 * i as f32,
+            [222, 222, 226, 255],
+            13.0,
+            false,
+        ));
+    }
+    let mut right = x0 + w - 15.0;
+    for (i, label) in buttons.iter().enumerate().rev() {
+        let main = i + 1 == buttons.len();
+        let bw = 84.0f32.max(label.len() as f32 * 8.0 + 26.0);
+        let bx = right - bw;
+        let by = y0 + h - 40.0;
+        ops.push(Op::Rect {
+            x: bx,
+            y: by,
+            w: bw,
+            h: 26.0,
+            c: if main {
+                [63, 169, 245, 255]
+            } else {
+                [59, 59, 66, 255]
+            },
+            r: 3.0,
+        });
+        ops.push(Op::Stroke {
+            x: bx,
+            y: by,
+            w: bw,
+            h: 26.0,
+            c: if main {
+                [63, 169, 245, 255]
+            } else {
+                [88, 88, 97, 255]
+            },
+            r: 3.0,
+            t: 1.0,
+        });
+        ops.push(Op::Button {
+            x: bx,
+            y: by,
+            w: bw,
+            h: 26.0,
+            label: label.to_string(),
+            primary: main,
+            off: false,
+        });
+        ops.push(text(
+            label,
+            bx + (bw - label.len() as f32 * 7.0) / 2.0,
+            by + 4.0,
+            if main {
+                [255, 255, 255, 255]
+            } else {
+                [222, 222, 226, 255]
+            },
+            13.0,
+            false,
+        ));
+        right = bx - 8.0;
+    }
+    register(
+        key,
+        Snapshot {
+            title: title.to_string(),
+            ops,
+        },
+    )
+}
+
 /// The dialog a menu choice (such as `Effects > Amplitude > Normalize...`) opens in a scene.
 pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
+    if choice.starts_with("ask:") || choice.starts_with("prompt:") {
+        return DYNAMIC.get()?.lock().ok()?.get(choice).copied();
+    }
     if choice == "File > Export > Markers and Chapters..." {
         return *CHAPTERS.get()?.lock().ok()?;
     }
@@ -521,7 +839,27 @@ pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields, texts: &Texts, focus: O
                     *c
                 };
                 let cy = y + h / 2.0;
-                if *mono {
+                // A box several lines tall (a description) shows its text from the top.
+                if *input && *h > 50.0 {
+                    let top = y + 6.0;
+                    if *mono {
+                        p.p.text(
+                            pos2(*x, top),
+                            egui::Align2::LEFT_TOP,
+                            text,
+                            egui::FontId::new(*s, egui::FontFamily::Monospace),
+                            colour(*c),
+                        );
+                    } else {
+                        p.p.text(
+                            pos2(*x, top),
+                            egui::Align2::LEFT_TOP,
+                            text,
+                            egui::FontId::proportional(*s),
+                            colour(*c),
+                        );
+                    }
+                } else if *mono {
                     p.p.text(
                         pos2(*x, cy),
                         egui::Align2::LEFT_CENTER,

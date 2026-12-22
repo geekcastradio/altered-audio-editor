@@ -286,6 +286,8 @@ pub struct SaveText {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PanelHit {
     Presets,
+    SavePreset,
+    DeletePreset,
     Input,
     Output,
     Mix,
@@ -372,6 +374,17 @@ pub struct View {
     pub markers_panel: bool,
     /// The markers picked in the Markers tab (their ids).
     pub picked_markers: Vec<String>,
+    /// The Markers tab's search text, and whether the search box has the keyboard.
+    pub marker_query: String,
+    /// The Voice Chain presets the person saved (shared with the web page through the preferences).
+    #[cfg(all(feature = "media", not(test)))]
+    pub user_presets: Vec<crate::presets::Preset>,
+    marker_search: bool,
+    /// A marker's name being typed: its id, the text and whether the first key replaces it.
+    marker_edit: Option<(String, String, bool)>,
+    /// A marker flag being dragged on the ruler: the list as it was, the marker and the pointer's
+    /// press, and whether it has moved.
+    marker_drag: Option<(Vec<crate::multitrack::DemoMarker>, String, f32, bool)>,
     marker_serial: usize,
     /// The slot picked in the Voice Chain panel (for Delete), and the chain slot whose settings
     /// dialog is open: its track, its place (None for a new one) and the effect.
@@ -421,6 +434,16 @@ pub struct View {
     /// A Publish Package waiting for the window to make it.
     #[cfg(all(feature = "media", not(test)))]
     pub publish: Option<crate::package::PublishRequest>,
+    /// A package waiting for the answer to "Replace the episode?".
+    #[cfg(all(feature = "media", not(test)))]
+    pub pending_publish: Option<crate::package::PublishRequest>,
+    /// Scan loudness in the Publish Package dialog: the window measures the mix and says how loud.
+    #[cfg(all(feature = "media", not(test)))]
+    pub scan_loudness: Option<(
+        Vec<crate::sound::Source>,
+        u32,
+        Option<crate::package::Level>,
+    )>,
     /// The Browse button of the Publish Package dialog was pressed: the window picks a folder.
     pub want_folder: bool,
     /// The folder the saved preferences live in (set by the window; the Settings page for the
@@ -491,6 +514,12 @@ impl View {
             history_panel: false,
             markers_panel: false,
             picked_markers: Vec::new(),
+            marker_query: String::new(),
+            #[cfg(all(feature = "media", not(test)))]
+            user_presets: Vec::new(),
+            marker_search: false,
+            marker_edit: None,
+            marker_drag: None,
             marker_serial: 0,
             chain_slot: None,
             preset_of: Default::default(),
@@ -516,6 +545,10 @@ impl View {
             export: None,
             #[cfg(all(feature = "media", not(test)))]
             publish: None,
+            #[cfg(all(feature = "media", not(test)))]
+            pending_publish: None,
+            #[cfg(all(feature = "media", not(test)))]
+            scan_loudness: None,
             want_folder: false,
             settings_dir: None,
             want_save_text: None,
@@ -1126,6 +1159,10 @@ impl View {
         let (x0, top) = (rect.min.x, rect.min.y);
         if r(x0 + 56.0, top + 65.0, x0 + 175.0, top + 86.0).contains(at) {
             Some(PanelHit::Presets)
+        } else if r(x0 + 183.0, top + 66.0, x0 + 203.0, top + 85.0).contains(at) {
+            Some(PanelHit::SavePreset)
+        } else if r(x0 + 207.0, top + 66.0, x0 + 227.0, top + 85.0).contains(at) {
+            Some(PanelHit::DeletePreset)
         } else if r(x0 + 84.0, top + 293.0, x0 + 139.0, top + 312.0).contains(at) {
             Some(PanelHit::Input)
         } else if r(x0 + 84.0, top + 316.0, x0 + 139.0, top + 335.0).contains(at) {
@@ -1145,6 +1182,27 @@ impl View {
         };
         let levels = self.chain_of(track).map_or_else(Default::default, |c| c.1);
         match hit {
+            PanelHit::SavePreset => {
+                #[cfg(all(feature = "media", not(test)))]
+                if !self.chain_of(track).is_none_or(|c| c.0.is_empty()) {
+                    let key = "prompt:preset-name";
+                    crate::dialogs::prompt(key, "Save Voice Chain Preset", "Preset name", "Save");
+                    self.dialog = Some(key.to_string());
+                    self.dialog_fields.clear();
+                    self.select_open = None;
+                    self.dialog_texts.clear();
+                    // The name box has the keyboard from the start.
+                    self.text_focus = crate::dialogs::dialog_for(self.scene, key).and_then(|d| {
+                        d.ops
+                            .iter()
+                            .position(|o| matches!(o, crate::dialogs::Op::Text { input: true, .. }))
+                    });
+                }
+            }
+            PanelHit::DeletePreset => {
+                #[cfg(all(feature = "media", not(test)))]
+                self.delete_user_preset(track);
+            }
             PanelHit::Presets => {
                 self.dialog = Some(crate::presets::picker().to_string());
                 self.dialog_fields.clear();
@@ -1178,7 +1236,13 @@ impl View {
 
     /// A preset picked from the list: the track's chain and levels become the preset's. One undo step.
     fn pick_preset(&mut self, name: &str) {
-        let (Some(track), Some(p)) = (self.selected_track, crate::presets::named(name)) else {
+        #[cfg(all(feature = "media", not(test)))]
+        let found = crate::presets::named(name)
+            .cloned()
+            .or_else(|| self.user_presets.iter().find(|p| p.name == name).cloned());
+        #[cfg(not(all(feature = "media", not(test))))]
+        let found = crate::presets::named(name).cloned();
+        let (Some(track), Some(p)) = (self.selected_track, found) else {
             return;
         };
         if track >= self.tracks.len() {
@@ -1187,6 +1251,80 @@ impl View {
         self.change_chain(track, p.slots.clone(), p.levels);
         self.preset_of.insert(track, p.name.clone());
         self.chain_slot = None;
+    }
+
+    /// Is the preset shown for the selected track one the person saved (so it can be deleted)?
+    pub fn preset_is_user(&self) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            return self
+                .selected_track
+                .and_then(|t| self.preset_of.get(&t))
+                .is_some_and(|n| self.user_presets.iter().any(|p| &p.name == n));
+        }
+        #[allow(unreachable_code)]
+        false
+    }
+
+    /// Reads the person's presets from the preferences and puts them in the list the Presets box
+    /// opens.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn load_user_presets(&mut self) {
+        if let Some(dir) = self.settings_dir.clone() {
+            self.user_presets = crate::presets::user(&dir);
+            crate::presets::picker_with(&self.user_presets);
+        }
+    }
+
+    /// Save in the name box: the chain of the selected track (or the master) is kept as a preset.
+    #[cfg(all(feature = "media", not(test)))]
+    fn save_user_preset(&mut self, d: &crate::dialogs::Snapshot) {
+        let name = self
+            .dialog_boxes(d)
+            .first()
+            .map(|t| t.trim().to_string())
+            .unwrap_or_default();
+        let (Some(track), Some(dir)) = (self.chain_target(), self.settings_dir.clone()) else {
+            return;
+        };
+        if name.is_empty() {
+            return;
+        }
+        let Some((slots, levels, _)) = self.chain_of(track) else {
+            return;
+        };
+        self.chosen = Some(
+            match crate::presets::save_user(&dir, &name, &slots, levels) {
+                Ok(()) => {
+                    self.preset_of.insert(track, name.clone());
+                    format!("Saved preset {name}.")
+                }
+                Err(e) => e,
+            },
+        );
+        self.load_user_presets();
+    }
+
+    /// The bin beside the Presets box: the person's preset shown there is deleted.
+    #[cfg(all(feature = "media", not(test)))]
+    fn delete_user_preset(&mut self, track: usize) {
+        let (Some(name), Some(dir)) = (
+            self.preset_of.get(&track).cloned(),
+            self.settings_dir.clone(),
+        ) else {
+            return;
+        };
+        if !self.user_presets.iter().any(|p| p.name == name) {
+            return;
+        }
+        self.chosen = Some(match crate::presets::delete_user(&dir, &name) {
+            Ok(()) => {
+                self.preset_of.remove(&track);
+                format!("Deleted preset {name}.")
+            }
+            Err(e) => e,
+        });
+        self.load_user_presets();
     }
 
     /// The Voice Chain slot row under `at` in the panel `rect`, and which part of it.
@@ -1992,6 +2130,47 @@ impl View {
         }
     }
 
+    /// Scan loudness: measures the mix as it would be written and says how loud it is and what the
+    /// chosen target would do to it.
+    #[cfg(all(feature = "media", not(test)))]
+    fn scan_for_package(&mut self, d: &crate::dialogs::Snapshot) {
+        let picks = self.dialog_picks(d);
+        let level = match picks.get(7).copied().unwrap_or(1) {
+            1 => Some(crate::package::Level {
+                lufs: -16.0,
+                peak: -1.0,
+            }),
+            2 => Some(crate::package::Level {
+                lufs: -19.0,
+                peak: -1.0,
+            }),
+            3 => Some(crate::package::Level {
+                lufs: -14.0,
+                peak: -1.0,
+            }),
+            4 => Some(crate::package::Level {
+                lufs: -24.0,
+                peak: -2.0,
+            }),
+            5 => Some(crate::package::Level {
+                lufs: -18.0,
+                peak: -1.0,
+            }),
+            _ => None,
+        };
+        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
+            self.chosen = Some("No sound output: the session cannot be mixed".into());
+            return;
+        };
+        let sources = self.sources(rate);
+        if sources.is_empty() {
+            self.chosen = Some("Nothing to scan: no clip has audio that plays".into());
+            return;
+        }
+        self.chosen = Some("Scanning the loudness...".into());
+        self.scan_loudness = Some((sources, rate, level));
+    }
+
     /// Make Package: reads the dialog and hands the window a request, or says what is missing.
     #[cfg(all(feature = "media", not(test)))]
     fn make_package(&mut self, d: &crate::dialogs::Snapshot) {
@@ -2090,18 +2269,70 @@ impl View {
             }),
             _ => None,
         };
-        self.dialog = None;
-        self.publish = Some(crate::package::PublishRequest {
+        // The sample rate and channel lists (the first choice of each is "Session": as mixed).
+        let sample_rate = [
+            None,
+            Some(8_000),
+            Some(11_025),
+            Some(16_000),
+            Some(22_050),
+            Some(32_000),
+            Some(44_100),
+            Some(48_000),
+            Some(88_200),
+            Some(96_000),
+        ]
+        .get(picks.get(3).copied().unwrap_or(0))
+        .copied()
+        .flatten();
+        let channels = match picks.get(4) {
+            Some(1) => Some(1),
+            Some(2) => Some(2),
+            _ => None,
+        };
+        let request = crate::package::PublishRequest {
             episode,
             folder: std::path::PathBuf::from(folder),
             kind,
             mp3_kbps: kbps,
             mp3_variable: picks.get(5) == Some(&1),
             level,
+            sample_rate,
+            channels,
+            replace: false,
             sources,
             rate,
             markers: self.master.markers.clone(),
-        });
+        };
+        // An episode already there is replaced only when the person says so.
+        let name = format!(
+            "{}.{}",
+            crate::package::slug_of(&request.episode.title),
+            request.kind.extension()
+        );
+        let exists = request
+            .folder
+            .join(crate::package::slug_of(&request.episode.title))
+            .join(&name)
+            .exists();
+        if exists {
+            let key = format!("ask:replace:{name}");
+            crate::dialogs::ask(
+                &key,
+                "Replace the episode?",
+                &format!(
+                    "{} already has {name}. The package will replace it and its files.",
+                    crate::package::slug_of(&request.episode.title)
+                ),
+                &["Cancel", "Replace"],
+            );
+            self.pending_publish = Some(request);
+            self.dialog = Some(key);
+            self.dialog_fields.clear();
+            return;
+        }
+        self.dialog = None;
+        self.publish = Some(request);
     }
 
     /// The file type picked in an export dialog's Format list.
@@ -2794,6 +3025,24 @@ impl View {
 
     /// A double press at `at`: a file row opens in the Waveform editor.
     pub fn double_click(&mut self, w: f32, h: f32, at: Pos2) {
+        // A double press on a marker's row in the Markers tab lets its name be typed.
+        if self.markers_panel
+            && self.voice_tab == self.markers_tab()
+            && layout(w, h).voice.contains(at)
+        {
+            if let Some(crate::panels::MarkersHit::Row(id)) = crate::panels::markers_hit(
+                layout(w, h).voice,
+                &self.master.markers,
+                &self.marker_query,
+                at,
+            ) {
+                if let Some(m) = self.master.markers.iter().find(|m| m.id == id) {
+                    self.picked_markers = vec![id.clone()];
+                    self.marker_edit = Some((id, m.name.clone(), true));
+                    return;
+                }
+            }
+        }
         // The dial beside a gain box goes back to 0 dB.
         if self.scene == Scene::Multitrack && self.voice_tab == 0 {
             let v = layout(w, h).voice;
@@ -2954,6 +3203,17 @@ impl View {
                     "Chapter",
                     "Add Chapter Marker",
                 );
+            }
+            "Edit > Markers > Rename Selected Marker..." => {
+                if let [id] = self.picked_markers.as_slice() {
+                    if let Some(m) = self.master.markers.iter().find(|m| &m.id == id) {
+                        self.marker_edit = Some((id.clone(), m.name.clone(), true));
+                        if !self.markers_panel {
+                            self.markers_panel = true;
+                        }
+                        self.voice_tab = self.markers_tab();
+                    }
+                }
             }
             "Edit > Markers > Delete Selected Markers" => self.delete_picked_markers(),
             "Edit > Markers > Delete All Markers" => self.delete_all_markers(),
@@ -3120,6 +3380,12 @@ impl View {
                         if row.label == "Delete Selected Markers" && picked_markers {
                             row.disabled = false;
                         }
+                        if row.label == "Rename Selected Marker..."
+                            && self.picked_markers.len() == 1
+                            && self.scene == Scene::Multitrack
+                        {
+                            row.disabled = false;
+                        }
                     }
                 }
             }
@@ -3175,6 +3441,18 @@ impl View {
 
     /// Typed text goes into the dialog's focused text box.
     pub fn type_text(&mut self, t: &str) {
+        if let Some((_, text, fresh)) = self.marker_edit.as_mut() {
+            if std::mem::take(fresh) {
+                text.clear();
+            }
+            text.extend(t.chars().filter(|c| !c.is_control()));
+            return;
+        }
+        if self.marker_search {
+            self.marker_query
+                .extend(t.chars().filter(|c| !c.is_control()));
+            return;
+        }
         if let Some((_, text, fresh)) = self.level_edit.as_mut() {
             if std::mem::take(fresh) {
                 text.clear();
@@ -3195,8 +3473,37 @@ impl View {
         }
     }
 
+    /// Enter in the Description box of the Publish Package dialog starts a new line (the box is
+    /// several lines tall, as the page's is).
+    pub fn newline(&mut self) {
+        if self.dialog.as_deref() != Some("File > Publish Package...") {
+            return;
+        }
+        if let (Some(i), Some(d)) = (
+            self.text_focus,
+            crate::dialogs::dialog_for(self.scene, "File > Publish Package..."),
+        ) {
+            if matches!(d.ops.get(i), Some(crate::dialogs::Op::Text { h, input: true, .. }) if *h > 50.0)
+            {
+                self.dialog_texts.entry(i).or_default().push('\n');
+            }
+        }
+    }
+
     /// Backspace in the dialog's focused text box.
     pub fn backspace(&mut self) {
+        if let Some((_, text, fresh)) = self.marker_edit.as_mut() {
+            if std::mem::take(fresh) {
+                text.clear();
+            } else {
+                text.pop();
+            }
+            return;
+        }
+        if self.marker_search {
+            self.marker_query.pop();
+            return;
+        }
         if let Some((_, text, fresh)) = self.level_edit.as_mut() {
             if std::mem::take(fresh) {
                 text.clear();
@@ -3234,6 +3541,44 @@ impl View {
             levels.output_db = v;
         }
         self.set_levels(track, levels);
+    }
+
+    /// Enter in a marker's name box: the typed name is kept (one undo step); an empty one is not.
+    pub fn commit_marker_edit(&mut self) {
+        let Some((id, text, _)) = self.marker_edit.take() else {
+            return;
+        };
+        let name = text.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        let after: Vec<_> = self
+            .master
+            .markers
+            .iter()
+            .map(|m| {
+                if m.id == id {
+                    crate::multitrack::DemoMarker {
+                        name: name.clone(),
+                        ..m.clone()
+                    }
+                } else {
+                    m.clone()
+                }
+            })
+            .collect();
+        self.change_markers("Rename Marker", after);
+    }
+
+    /// Escape in the Markers tab: the name box or the search box lets go.
+    pub fn cancel_marker_input(&mut self) {
+        self.marker_edit = None;
+        self.marker_search = false;
+    }
+
+    /// Is a marker's name or the search text being typed?
+    pub fn marker_typing(&self) -> bool {
+        self.marker_edit.is_some() || self.marker_search
     }
 
     /// Escape in a gain box: the old level stays.
@@ -3280,6 +3625,17 @@ impl View {
             if let Some(key) = self.dialog.clone() {
                 self.refresh_effect_texts(&key);
             }
+            return;
+        }
+        if let Some((before, id, x, moved)) = self.marker_drag.take() {
+            let moved = moved || (at.x - x).abs() >= 3.0;
+            if moved {
+                let t = crate::multitrack::time_at(layout(w, h).editor, at.x).max(0.0);
+                if let Some(m) = self.master.markers.iter_mut().find(|m| m.id == id) {
+                    m.position = t;
+                }
+            }
+            self.marker_drag = Some((before, id, x, moved));
             return;
         }
         if let Some(mut d) = self.range_drag {
@@ -3394,6 +3750,23 @@ impl View {
                 if (t.volume_db - from).abs() > 1e-4 {
                     let to = t.volume_db;
                     self.record(crate::edits::Edit::Volume { track: i, from, to });
+                }
+            }
+        }
+        if let Some((before, id, _, moved)) = self.marker_drag.take() {
+            if moved {
+                let after = self.master.markers.clone();
+                if before != after {
+                    self.record(crate::edits::Edit::Markers {
+                        before,
+                        after,
+                        label: "Move Marker",
+                    });
+                }
+            } else if let Some(m) = self.master.markers.iter().find(|m| m.id == id) {
+                self.playhead = m.position;
+                if self.playing {
+                    self.sync_sound();
                 }
             }
         }
@@ -3528,6 +3901,31 @@ impl View {
                         #[cfg(all(feature = "media", not(test)))]
                         if key == "File > Publish Package..." && label == "Make Package" {
                             self.make_package(d);
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key == "File > Publish Package..." && label == "Scan loudness" {
+                            self.scan_for_package(d);
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key == "prompt:preset-name" {
+                            if label == "Save" {
+                                self.save_user_preset(d);
+                            }
+                            self.dialog = None;
+                            self.text_focus = None;
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with("ask:replace:") {
+                            self.dialog = None;
+                            if let Some(mut req) = self.pending_publish.take() {
+                                if label == "Replace" {
+                                    req.replace = true;
+                                    self.publish = Some(req);
+                                }
+                            }
                             return;
                         }
                         if key == "File > Export > Session Mixdown..." && label == "Export" {
@@ -3823,7 +4221,47 @@ impl View {
         if self.markers_panel && self.voice_tab == self.markers_tab() {
             let l = layout(w, h);
             if l.voice.contains(at) {
-                match crate::panels::markers_hit(l.voice, &self.master.markers, at) {
+                // A press anywhere else keeps a name being typed.
+                let hit = crate::panels::markers_hit(
+                    l.voice,
+                    &self.master.markers,
+                    &self.marker_query,
+                    at,
+                );
+                if let Some((id, _, _)) = &self.marker_edit {
+                    if hit != Some(crate::panels::MarkersHit::Row(id.clone())) {
+                        self.commit_marker_edit();
+                    }
+                }
+                self.marker_search = hit == Some(crate::panels::MarkersHit::Search);
+                match hit {
+                    Some(crate::panels::MarkersHit::Search) => {}
+                    Some(crate::panels::MarkersHit::Type(id)) => {
+                        let kinds = crate::multitrack::MarkKind::ALL;
+                        let after: Vec<_> = self
+                            .master
+                            .markers
+                            .iter()
+                            .map(|m| {
+                                if m.id == id {
+                                    let next = kinds[(kinds
+                                        .iter()
+                                        .position(|k| *k == m.kind)
+                                        .unwrap_or(0)
+                                        + 1)
+                                        % kinds.len()];
+                                    crate::multitrack::DemoMarker {
+                                        kind: next,
+                                        ..m.clone()
+                                    }
+                                } else {
+                                    m.clone()
+                                }
+                            })
+                            .collect();
+                        self.picked_markers = vec![id];
+                        self.change_markers("Marker Type", after);
+                    }
                     Some(crate::panels::MarkersHit::AddCue) => {
                         self.choose("Edit > Markers > Add Cue Marker", w, h);
                     }
@@ -3832,7 +4270,11 @@ impl View {
                     }
                     Some(crate::panels::MarkersHit::Delete) => self.delete_picked_markers(),
                     Some(crate::panels::MarkersHit::DeleteAll) => self.delete_all_markers(),
-                    Some(crate::panels::MarkersHit::Row(id)) => self.picked_markers = vec![id],
+                    Some(crate::panels::MarkersHit::Row(id)) => {
+                        if self.marker_edit.as_ref().map(|e| &e.0) != Some(&id) {
+                            self.picked_markers = vec![id];
+                        }
+                    }
                     Some(crate::panels::MarkersHit::Remove(id)) => {
                         self.picked_markers = vec![id];
                         self.delete_picked_markers();
@@ -3986,6 +4428,19 @@ impl View {
                 self.edit(crate::edits::Edit::Toggle { track: i, which: k });
             }
             crate::multitrack::Hit::Ruler(t) => {
+                // A marker's flag is picked up (a click on it goes to it).
+                let px = 1.0 / 46.875;
+                if let Some(m) = self
+                    .master
+                    .markers
+                    .iter()
+                    .find(|m| t >= m.position - 3.0 * px && t <= m.position + 9.0 * px)
+                {
+                    self.marker_drag =
+                        Some((self.master.markers.clone(), m.id.clone(), at.x, false));
+                    self.picked_markers = vec![m.id.clone()];
+                    return;
+                }
                 // A drag on the ruler selects time; a click moves the playhead.
                 self.range_drag = Some(RangeDrag {
                     anchor: t.max(0.0),
@@ -4071,10 +4526,19 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         view.selected_track
             .is_some_and(|t| view.chain_of(t).is_some()),
         view.level_edit.as_ref().map(|e| (e.0, e.1.as_str())),
+        (!panel_chain.is_empty(), view.preset_is_user()),
         view.markers_panel.then_some((
             view.master.markers.as_slice(),
             view.picked_markers.as_slice(),
-            view.mt_selection.is_some(),
+            crate::panels::MarkersState {
+                query: &view.marker_query,
+                searching: view.marker_search,
+                editing: view
+                    .marker_edit
+                    .as_ref()
+                    .map(|e| (e.0.as_str(), e.1.as_str())),
+                range_ok: view.mt_selection.is_some(),
+            },
         )),
     );
     match scene {
@@ -4395,7 +4859,12 @@ fn voice_panel(
     clip_scope: bool,
     clip_picked: bool,
     typing: Option<(bool, &str)>,
-    markers: Option<(&[crate::multitrack::DemoMarker], &[String], bool)>,
+    icons: (bool, bool),
+    markers: Option<(
+        &[crate::multitrack::DemoMarker],
+        &[String],
+        crate::panels::MarkersState,
+    )>,
 ) {
     p.rect(rect, SURFACE_1);
     let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
@@ -4415,8 +4884,8 @@ fn voice_panel(
         return;
     }
     if names[tab] == "Markers" {
-        if let Some((list, picked, range_ok)) = markers {
-            crate::panels::markers(p, rect, list, picked, range_ok);
+        if let Some((list, picked, state)) = markers {
+            crate::panels::markers(p, rect, list, picked, &state);
         }
         return;
     }
@@ -4471,6 +4940,7 @@ fn voice_panel(
             levels,
             preset,
             typing,
+            icons,
         );
         return;
     }

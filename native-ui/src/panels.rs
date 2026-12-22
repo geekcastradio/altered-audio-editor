@@ -52,6 +52,29 @@ fn level_box(p: &P, x0: f32, y: f32, label: &str, db: f32, typing: Option<&str>)
     p.rect(m, Color32::from_rgb(0x1f, 0x1f, 0x23));
 }
 
+/// The little save (a tray with an arrow down into it) and delete (a bin) buttons beside the Presets box.
+fn preset_icon(p: &P, b: Rect, bin: bool, on: bool) {
+    let ink = if on { TEXT_DIM } else { TEXT_FAINT };
+    let (cx, cy) = (b.center().x, b.center().y);
+    let s = Stroke::new(1.3, ink);
+    if bin {
+        // Lid, handle and the bin.
+        p.p.line_segment([pos2(cx - 5.0, cy - 4.0), pos2(cx + 5.0, cy - 4.0)], s);
+        p.p.line_segment([pos2(cx - 1.5, cy - 6.0), pos2(cx + 1.5, cy - 6.0)], s);
+        p.p.line_segment([pos2(cx - 4.0, cy - 4.0), pos2(cx - 3.0, cy + 6.0)], s);
+        p.p.line_segment([pos2(cx + 4.0, cy - 4.0), pos2(cx + 3.0, cy + 6.0)], s);
+        p.p.line_segment([pos2(cx - 3.0, cy + 6.0), pos2(cx + 3.0, cy + 6.0)], s);
+    } else {
+        // An arrow down into a tray.
+        p.p.line_segment([pos2(cx, cy - 6.0), pos2(cx, cy + 2.0)], s);
+        p.p.line_segment([pos2(cx - 3.5, cy - 1.5), pos2(cx, cy + 2.0)], s);
+        p.p.line_segment([pos2(cx + 3.5, cy - 1.5), pos2(cx, cy + 2.0)], s);
+        p.p.line_segment([pos2(cx - 5.0, cy + 3.0), pos2(cx - 5.0, cy + 6.0)], s);
+        p.p.line_segment([pos2(cx - 5.0, cy + 6.0), pos2(cx + 5.0, cy + 6.0)], s);
+        p.p.line_segment([pos2(cx + 5.0, cy + 6.0), pos2(cx + 5.0, cy + 3.0)], s);
+    }
+}
+
 /// The Voice Chain panel's body with a track chosen.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn voice_session(
@@ -63,6 +86,7 @@ pub(crate) fn voice_session(
     levels: crate::multitrack::Levels,
     preset: Option<&str>,
     typing: Option<(bool, &str)>,
+    icons: (bool, bool),
 ) {
     let x0 = rect.min.x;
     let top = rect.min.y;
@@ -77,6 +101,19 @@ pub(crate) fn voice_session(
         preset.unwrap_or("(Choose a preset)"),
         FONT_SIZE_SMALL,
         TEXT,
+    );
+    // Save the chain as a preset, and delete the preset shown (when it is the person's own).
+    preset_icon(
+        p,
+        r(x0 + 183.0, top + 66.0, x0 + 203.0, top + 85.0),
+        false,
+        icons.0,
+    );
+    preset_icon(
+        p,
+        r(x0 + 207.0, top + 66.0, x0 + 227.0, top + 85.0),
+        true,
+        icons.1,
     );
     // Track picker.
     p.text(x0 + 10.0, top + 101.0, "Track", FONT_SIZE_SMALL, TEXT_DIM);
@@ -777,20 +814,45 @@ pub(crate) fn slot_label(effect: &str) -> String {
     effect.trim_start_matches("altaudio.").replace('_', " ")
 }
 
-/// The Markers tab: a toolbar and a list of the markers with their start and type.
+/// The markers the Markers tab lists: in time order, and only those whose name has `query` in it
+/// (any case).
+pub fn visible_markers<'a>(
+    list: &'a [crate::multitrack::DemoMarker],
+    query: &str,
+) -> Vec<&'a crate::multitrack::DemoMarker> {
+    let q = query.trim().to_lowercase();
+    let mut v: Vec<&crate::multitrack::DemoMarker> = list
+        .iter()
+        .filter(|m| q.is_empty() || m.name.to_lowercase().contains(&q))
+        .collect();
+    v.sort_by(|a, b| a.position.total_cmp(&b.position));
+    v
+}
+
+/// What the Markers tab is showing besides the list: the search text and whether it has the
+/// keyboard, and a name being typed.
+pub struct MarkersState<'a> {
+    pub query: &'a str,
+    pub searching: bool,
+    /// The marker whose name is being typed, and the text so far.
+    pub editing: Option<(&'a str, &'a str)>,
+    pub range_ok: bool,
+}
+
+/// The Markers tab: a toolbar, a search box and a list of the markers with their start and type.
 pub(crate) fn markers(
     p: &P,
     rect: Rect,
     list: &[crate::multitrack::DemoMarker],
     picked: &[String],
-    range_ok: bool,
+    st: &MarkersState,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let ty = rect.min.y + 24.0 + 4.0;
     let mut x = x0 + 6.0;
     for (label, w, on) in [
         ("+ Cue", 46.0, true),
-        ("+ Range", 58.0, range_ok),
+        ("+ Range", 58.0, st.range_ok),
         ("Delete", 52.0, !picked.is_empty()),
         ("Delete All", 70.0, !list.is_empty()),
     ] {
@@ -806,25 +868,48 @@ pub(crate) fn markers(
         );
         x += w + 4.0;
     }
-    p.hline(ty + 28.0, x0, x1, BORDER);
+    let search = r(x0 + 6.0, ty + 26.0, x1 - 6.0, ty + 46.0);
+    p.rect(search, Color32::from_rgb(0x1f, 0x1f, 0x23));
+    p.outline(search, if st.searching { TEXT } else { BORDER_STRONG });
+    if st.query.is_empty() && !st.searching {
+        p.text(
+            search.min.x + 6.0,
+            search.center().y,
+            "Search",
+            FONT_SIZE_SMALL,
+            TEXT_FAINT,
+        );
+    } else {
+        let shown = if st.searching {
+            format!("{}|", st.query)
+        } else {
+            st.query.to_string()
+        };
+        p.text(
+            search.min.x + 6.0,
+            search.center().y,
+            &shown,
+            FONT_SIZE_SMALL,
+            TEXT,
+        );
+    }
+    p.hline(ty + 50.0, x0, x1, BORDER);
     if list.is_empty() {
         p.text_center(
             (x0 + x1) / 2.0,
-            ty + 52.0,
+            ty + 74.0,
             "No markers yet. Add one at the playhead with Edit > Markers.",
             FONT_SIZE_SMALL,
             TEXT_FAINT,
         );
         return;
     }
-    let head = r(x0, ty + 29.0, x1, ty + 51.0);
+    let head = r(x0, ty + 51.0, x1, ty + 73.0);
     p.rect(head, SURFACE_2);
     for (label, dx) in [("Name", 26.0), ("Start", 130.0), ("Type", 184.0)] {
         p.text(x0 + dx, head.center().y, label, FONT_SIZE_SMALL, TEXT_DIM);
     }
-    let mut sorted: Vec<&crate::multitrack::DemoMarker> = list.iter().collect();
-    sorted.sort_by(|a, b| a.position.total_cmp(&b.position));
-    for (i, m) in sorted.iter().enumerate() {
+    for (i, m) in visible_markers(list, st.query).iter().enumerate() {
         let y = head.max.y + i as f32 * 22.0;
         if y + 22.0 > rect.max.y {
             break;
@@ -834,7 +919,23 @@ pub(crate) fn markers(
             p.rect(row, ACCENT_DIM);
         }
         p.rect(r(x0 + 6.0, y + 5.0, x0 + 20.0, y + 17.0), m.shown_colour());
-        p.text(x0 + 26.0, y + 11.0, &m.name, FONT_SIZE_SMALL, TEXT);
+        match st.editing {
+            Some((id, text)) if id == m.id => {
+                let box_ = r(x0 + 24.0, y + 2.0, x0 + 126.0, y + 20.0);
+                p.rect(box_, Color32::from_rgb(0x1f, 0x1f, 0x23));
+                p.outline(box_, TEXT);
+                p.text(
+                    x0 + 28.0,
+                    y + 11.0,
+                    &format!("{text}|"),
+                    FONT_SIZE_SMALL,
+                    TEXT,
+                );
+            }
+            _ => {
+                p.text(x0 + 26.0, y + 11.0, &m.name, FONT_SIZE_SMALL, TEXT);
+            }
+        }
         p.text(
             x0 + 130.0,
             y + 11.0,
@@ -860,43 +961,53 @@ pub enum MarkersHit {
     AddRange,
     Delete,
     DeleteAll,
+    Search,
     /// A row's id: pick it.
     Row(String),
+    /// A row's type: the next type.
+    Type(String),
     /// A row's × button.
     Remove(String),
 }
 
-/// Where a press at `at` in the Markers tab `rect` landed (the list is shown in time order).
+/// Where a press at `at` in the Markers tab `rect` landed (the list is shown in time order, and
+/// filtered by `query`).
 pub fn markers_hit(
     rect: Rect,
     list: &[crate::multitrack::DemoMarker],
+    query: &str,
     at: Pos2,
 ) -> Option<MarkersHit> {
     let ty = rect.min.y + 24.0 + 4.0;
     if (ty..ty + 20.0).contains(&at.y) {
         let mut x = rect.min.x + 6.0;
         for (w, hit) in [
-            (46.0, Some(MarkersHit::AddCue)),
-            (58.0, Some(MarkersHit::AddRange)),
-            (52.0, Some(MarkersHit::Delete)),
-            (70.0, Some(MarkersHit::DeleteAll)),
+            (46.0, MarkersHit::AddCue),
+            (58.0, MarkersHit::AddRange),
+            (52.0, MarkersHit::Delete),
+            (70.0, MarkersHit::DeleteAll),
         ] {
             if (x..x + w).contains(&at.x) {
-                return hit;
+                return Some(hit);
             }
             x += w + 4.0;
         }
         return None;
     }
-    let first = ty + 29.0 + 22.0;
+    if (ty + 26.0..ty + 46.0).contains(&at.y) && at.x >= rect.min.x + 6.0 && at.x < rect.max.x - 6.0
+    {
+        return Some(MarkersHit::Search);
+    }
+    let first = ty + 73.0;
     if at.y < first || at.x < rect.min.x || at.x >= rect.max.x {
         return None;
     }
-    let mut sorted: Vec<&crate::multitrack::DemoMarker> = list.iter().collect();
-    sorted.sort_by(|a, b| a.position.total_cmp(&b.position));
-    let m = sorted.get(((at.y - first) / 22.0).floor() as usize)?;
+    let shown = visible_markers(list, query);
+    let m = shown.get(((at.y - first) / 22.0).floor() as usize)?;
     if at.x >= rect.max.x - 24.0 {
         Some(MarkersHit::Remove(m.id.clone()))
+    } else if at.x >= rect.min.x + 184.0 {
+        Some(MarkersHit::Type(m.id.clone()))
     } else {
         Some(MarkersHit::Row(m.id.clone()))
     }
