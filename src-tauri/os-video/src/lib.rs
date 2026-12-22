@@ -112,6 +112,79 @@ fn logging() -> bool {
     LOG_ON.load(Ordering::Relaxed)
 }
 
+/// One second of decoder work, counted instead of logged line by line, so the playback log stays
+/// small enough to post. Seeks are still logged on their own line.
+#[derive(Default)]
+struct Tally {
+    since: Option<Instant>,
+    read_ahead: u32,
+    read_ahead_ms: f64,
+    read_ahead_max: f64,
+    from_line: u32,
+    read_on: u32,
+    read_on_ms: f64,
+    read_on_max: f64,
+}
+
+static TALLY: Mutex<Tally> = Mutex::new(Tally {
+    since: None,
+    read_ahead: 0,
+    read_ahead_ms: 0.0,
+    read_ahead_max: 0.0,
+    from_line: 0,
+    read_on: 0,
+    read_on_ms: 0.0,
+    read_on_max: 0.0,
+});
+
+/// What a counted decoder event was.
+#[derive(Clone, Copy)]
+enum Count {
+    ReadAhead,
+    FromLine,
+    ReadOn,
+}
+
+/// Counts one decoder event (with its time in ms) and writes one summary line a second.
+fn tally(kind: Count, ms: f64, line_left: usize) {
+    if !logging() {
+        return;
+    }
+    let Ok(mut t) = TALLY.lock() else { return };
+    match kind {
+        Count::ReadAhead => {
+            t.read_ahead += 1;
+            t.read_ahead_ms += ms;
+            t.read_ahead_max = t.read_ahead_max.max(ms);
+        }
+        Count::FromLine => t.from_line += 1,
+        Count::ReadOn => {
+            t.read_on += 1;
+            t.read_on_ms += ms;
+            t.read_on_max = t.read_on_max.max(ms);
+        }
+    }
+    let start = *t.since.get_or_insert_with(Instant::now);
+    if start.elapsed().as_secs_f64() < 1.0 {
+        return;
+    }
+    let avg = |sum: f64, n: u32| if n == 0 { 0.0 } else { sum / f64::from(n) };
+    let text = format!(
+        "decoder  1s  read-ahead={} avg={:.1}ms max={:.1}ms  from-line={}  read-on={} avg={:.1}ms max={:.1}ms  line-left={}",
+        t.read_ahead,
+        avg(t.read_ahead_ms, t.read_ahead),
+        t.read_ahead_max,
+        t.from_line,
+        t.read_on,
+        avg(t.read_on_ms, t.read_on),
+        t.read_on_max,
+        line_left
+    );
+    *t = Tally::default();
+    drop(t);
+    log_line(&text);
+}
+
 /// Sets whether videos opened from now on ask for hardware decoding first.
 /// If that fails the video opens with software decoding instead.
 pub fn set_prefer_hardware(on: bool) {
@@ -762,14 +835,11 @@ impl VideoReader {
                                             asked: last_width,
                                             pic,
                                         });
-                                        if logging() {
-                                            log_line(&format!(
-                                                "read-ahead  pic={:.3}  took={:.1}ms  line={}",
-                                                dec_time.unwrap_or(0.0),
-                                                ra_start.elapsed().as_secs_f64() * 1000.0,
-                                                line.len()
-                                            ));
-                                        }
+                                        tally(
+                                            Count::ReadAhead,
+                                            ra_start.elapsed().as_secs_f64() * 1000.0,
+                                            line.len(),
+                                        );
                                     }
                                     Ok(None) => read_ahead = false,
                                     Err(_) => {
@@ -807,12 +877,7 @@ impl VideoReader {
                             let mut hit = true;
                             let mut r = match take_ready(&mut line, seconds, max_width, frame_len) {
                                 Some(p) => {
-                                    if logging() {
-                                        log_line(&format!(
-                                            "request  at={seconds:.3}  from-line  line-left={}",
-                                            line.len()
-                                        ));
-                                    }
+                                    tally(Count::FromLine, 0.0, line.len());
                                     Ok(p)
                                 }
                                 None => {
@@ -840,7 +905,9 @@ impl VideoReader {
                                             st.record_path(forward, n, cost.get_ms);
                                             st.scale_ms += cost.scale_ms;
                                         }
-                                        if logging() {
+                                        if forward {
+                                            tally(Count::ReadOn, cost.get_ms, line.len());
+                                        } else if logging() {
                                             log_line(&format!(
                                                 "request  at={seconds:.3}  {}  frames={n}  get={:.1}ms  scale={:.1}ms  decoder-was={}  look-ahead={ahead:.2}s  seek-est={:.0}ms  read-est={:.1}ms  budget={budget:.1}ms",
                                                 if forward { "read-on" } else { "SEEK" },
