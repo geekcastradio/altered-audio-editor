@@ -3752,3 +3752,7 @@ Dean's logs (ticked and unticked fast route) showed the same uneven gaps between
 ## 2026-12-21: Short playback log (issue 493)
 
 The playback log wrote a line for every picture and every read-ahead, so a short test made a file too long to post. It now writes one summary line a second: on the page side the picture count, get and paint times, the gaps between pictures (45 to 100 ms and over 100 ms are counted) and the look-ahead; on the decoder side the counts and times of read-ahead, pictures taken from the line and read-on steps. Seeks still get their own line, since they are rare and show the jump cost. The system player line is unchanged. A minute of playback is now about 60 lines per kind instead of thousands. The old per-picture detail can come back if a short log is not enough.
+
+## 2026-12-21: Windows CI job gets 55 minutes
+
+The Windows CI job was cancelled twice (PR 681 once, PR 682 once) at exactly its 40 minute limit, after every real step had passed, while it saved the Rust cache. Runs take 25 to 40 minutes depending on the runner, so the limit was too tight. It is now 55 minutes. No test was skipped or changed.
