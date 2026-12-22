@@ -314,15 +314,19 @@ pub fn drag_range(d: &Snapshot, fields: &mut Fields, at: Pos2) {
 /// The dialog as it stands with what was typed: the Session Mixdown dialog's Export button turns
 /// on once a folder has been typed in its Location box (as in the web dialog).
 pub fn live<'a>(key: &str, d: &'a Snapshot, texts: &Texts) -> std::borrow::Cow<'a, Snapshot> {
-    if key != "File > Export > Session Mixdown..." {
-        return std::borrow::Cow::Borrowed(d);
-    }
+    // The box whose text turns the dialog's button on: the Location of a mixdown, the Folder of a
+    // package.
+    let (box_at, button) = match key {
+        "File > Export > Session Mixdown..." => (1, "Export"),
+        "File > Publish Package..." => (4, "Make Package"),
+        _ => return std::borrow::Cow::Borrowed(d),
+    };
     let typed = d
         .ops
         .iter()
         .enumerate()
         .filter(|(_, o)| matches!(o, Op::Text { input: true, .. }))
-        .nth(1)
+        .nth(box_at)
         .and_then(|(i, _)| texts.get(&i))
         .is_some_and(|t| !t.trim().is_empty());
     if !typed {
@@ -331,7 +335,7 @@ pub fn live<'a>(key: &str, d: &'a Snapshot, texts: &Texts) -> std::borrow::Cow<'
     let mut d = d.clone();
     for o in &mut d.ops {
         if let Op::Button { label, off, .. } = o {
-            if label == "Export" {
+            if label == button {
                 *off = false;
             }
         }

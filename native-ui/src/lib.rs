@@ -25,6 +25,8 @@ pub mod media;
 pub mod menus;
 pub mod model;
 pub mod multitrack;
+#[cfg(all(feature = "media", not(test)))]
+pub mod package;
 pub mod panels;
 pub mod presets;
 pub mod raster;
@@ -163,9 +165,17 @@ pub mod envelope;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/js_compat.rs"]
 pub mod js_compat;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/markers.rs"]
+pub mod markers;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/mix_routing.rs"]
 pub mod mix_routing;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/publish.rs"]
+pub mod publish;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/tempo_map.rs"]
 pub mod tempo_map;
@@ -238,8 +248,18 @@ pub mod export {
     pub mod aiff;
     #[path = "../../../src-tauri/src/export/caf.rs"]
     pub mod caf;
+    #[path = "../../../src-tauri/src/export/chapters.rs"]
+    pub mod chapters;
+    #[path = "../../../src-tauri/src/export/cover.rs"]
+    pub mod cover;
     #[path = "../../../src-tauri/src/export/encode.rs"]
     pub mod encode;
+    #[path = "../../../src-tauri/src/export/m4a_tags.rs"]
+    pub mod m4a_tags;
     #[path = "../../../src-tauri/src/export/parts.rs"]
     pub mod parts;
+    #[path = "../../../src-tauri/src/export/tags.rs"]
+    pub mod tags;
+    #[path = "../../../src-tauri/src/export/verify.rs"]
+    pub mod verify;
 }

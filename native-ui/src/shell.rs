@@ -395,6 +395,11 @@ pub struct View {
     pub clipboard: Option<(serde_json::Value, crate::audio::Audio)>,
     /// A file the window has been asked to write (File > Save Audio As), taken by the window program.
     pub export: Option<ExportRequest>,
+    /// A Publish Package waiting for the window to make it.
+    #[cfg(all(feature = "media", not(test)))]
+    pub publish: Option<crate::package::PublishRequest>,
+    /// The Browse button of the Publish Package dialog was pressed: the window picks a folder.
+    pub want_folder: bool,
     /// The open file in the Waveform editor as a session of clips, when its audio is decoded.
     pub wave_doc: Option<crate::waveedit::WaveDoc>,
     /// The sound device, when the window has one, and the decoded audio of the opened files.
@@ -479,6 +484,9 @@ impl View {
             takes: 0,
             clipboard: None,
             export: None,
+            #[cfg(all(feature = "media", not(test)))]
+            publish: None,
+            want_folder: false,
             wave_doc: None,
             sink: None,
             pcm: Vec::new(),
@@ -1680,6 +1688,24 @@ impl View {
             }
             return;
         }
+        if path == "File > Publish Package..." {
+            if let Some(d) = crate::dialogs::dialog_for(self.scene, path) {
+                let mut boxes = d
+                    .ops
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, o)| matches!(o, crate::dialogs::Op::Text { input: true, .. }))
+                    .map(|(i, _)| i);
+                if let Some(i) = boxes.next() {
+                    self.dialog_texts.insert(i, self.name.clone());
+                }
+                // Description, season, episode, then the folder.
+                if let (Some(i), Some(dir)) = (boxes.nth(3), self.last_dir.as_ref()) {
+                    self.dialog_texts.insert(i, dir.display().to_string());
+                }
+            }
+            return;
+        }
         if path != "Effects > Amplitude > Normalize..." {
             return;
         }
@@ -1716,6 +1742,176 @@ impl View {
                     .insert(at + 1 + k, crate::normalize::show(v));
             }
         }
+    }
+
+    #[cfg(all(feature = "media", not(test)))]
+    /// The text boxes of a dialog in order, as typed (a box that held only its hint is empty).
+    fn dialog_boxes(&self, d: &crate::dialogs::Snapshot) -> Vec<String> {
+        d.ops
+            .iter()
+            .enumerate()
+            .filter_map(|(i, o)| match o {
+                crate::dialogs::Op::Text {
+                    input: true,
+                    text,
+                    empty,
+                    ..
+                } => Some(self.dialog_texts.get(&i).cloned().unwrap_or_else(|| {
+                    if *empty {
+                        String::new()
+                    } else {
+                        text.clone()
+                    }
+                })),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[cfg(all(feature = "media", not(test)))]
+    /// The choices picked in a dialog's lists, in order.
+    fn dialog_picks(&self, d: &crate::dialogs::Snapshot) -> Vec<usize> {
+        d.ops
+            .iter()
+            .enumerate()
+            .filter_map(|(i, o)| match o {
+                crate::dialogs::Op::Arrow { sel, .. } => {
+                    Some(self.dialog_fields.get(&i).map_or(*sel, |v| *v as usize))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The Browse button's answer: the folder goes in the dialog's Folder box.
+    pub fn set_dialog_folder(&mut self, folder: &std::path::Path) {
+        if self.dialog.as_deref() != Some("File > Publish Package...") {
+            return;
+        }
+        if let Some(d) = crate::dialogs::dialog_for(self.scene, "File > Publish Package...") {
+            let at = d
+                .ops
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| matches!(o, crate::dialogs::Op::Text { input: true, .. }))
+                .map(|(i, _)| i)
+                .nth(4);
+            if let Some(i) = at {
+                self.dialog_texts.insert(i, folder.display().to_string());
+            }
+        }
+    }
+
+    /// Make Package: reads the dialog and hands the window a request, or says what is missing.
+    #[cfg(all(feature = "media", not(test)))]
+    fn make_package(&mut self, d: &crate::dialogs::Snapshot) {
+        use crate::export::encode::FormatKind;
+        let boxes = self.dialog_boxes(d);
+        let picks = self.dialog_picks(d);
+        let explicit = d
+            .ops
+            .iter()
+            .enumerate()
+            .find_map(|(i, o)| match o {
+                crate::dialogs::Op::Check { on, .. } => {
+                    Some(self.dialog_fields.get(&i).map_or(*on, |v| *v > 0.5))
+                }
+                _ => None,
+            })
+            .unwrap_or(false);
+        let number = |t: &str| -> Option<f64> {
+            let t = t.trim();
+            (!t.is_empty()).then(|| t.parse::<f64>().unwrap_or(f64::NAN))
+        };
+        let episode = crate::publish::EpisodeInfo {
+            title: boxes
+                .first()
+                .map(|t| t.trim().to_string())
+                .unwrap_or_default(),
+            description: boxes.get(1).cloned().unwrap_or_default(),
+            season: boxes.get(2).and_then(|t| number(t)),
+            episode: boxes.get(3).and_then(|t| number(t)),
+            kind: match picks.first() {
+                Some(1) => crate::publish::EpisodeType::Trailer,
+                Some(2) => crate::publish::EpisodeType::Bonus,
+                _ => crate::publish::EpisodeType::Full,
+            },
+            explicit,
+        };
+        let problems = crate::publish::episode_problems(&episode);
+        if let Some(p) = problems.first() {
+            self.chosen = Some(p.clone());
+            return;
+        }
+        let folder = boxes
+            .get(4)
+            .map(|t| t.trim().to_string())
+            .unwrap_or_default();
+        if folder.is_empty() {
+            self.chosen = Some("Choose a folder (Browse, or type it in the Folder box)".into());
+            return;
+        }
+        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
+            self.chosen = Some("No sound output: the session cannot be mixed".into());
+            return;
+        };
+        let sources = self.sources(rate);
+        if sources.is_empty() {
+            self.chosen = Some("Nothing to publish: no clip has audio that plays".into());
+            return;
+        }
+        // Lists: type, format, preset, sample rate, channels, bit rate mode, kbps, loudness.
+        let kind = [
+            FormatKind::Wav,
+            FormatKind::Flac,
+            FormatKind::Mp3,
+            FormatKind::M4a,
+            FormatKind::Aiff,
+            FormatKind::Caf,
+            FormatKind::Aac,
+        ]
+        .get(picks.get(1).copied().unwrap_or(2))
+        .copied()
+        .unwrap_or(FormatKind::Mp3);
+        let kbps = [32, 48, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+            .get(picks.get(6).copied().unwrap_or(6))
+            .copied()
+            .unwrap_or(128);
+        let level = match picks.get(7).copied().unwrap_or(1) {
+            1 => Some(crate::package::Level {
+                lufs: -16.0,
+                peak: -1.0,
+            }),
+            2 => Some(crate::package::Level {
+                lufs: -19.0,
+                peak: -1.0,
+            }),
+            3 => Some(crate::package::Level {
+                lufs: -14.0,
+                peak: -1.0,
+            }),
+            4 => Some(crate::package::Level {
+                lufs: -24.0,
+                peak: -2.0,
+            }),
+            5 => Some(crate::package::Level {
+                lufs: -18.0,
+                peak: -1.0,
+            }),
+            _ => None,
+        };
+        self.dialog = None;
+        self.publish = Some(crate::package::PublishRequest {
+            episode,
+            folder: std::path::PathBuf::from(folder),
+            kind,
+            mp3_kbps: kbps,
+            mp3_variable: picks.get(5) == Some(&1),
+            level,
+            sources,
+            rate,
+            markers: self.master.markers.clone(),
+        });
     }
 
     /// The file type picked in an export dialog's Format list.
@@ -3036,6 +3232,15 @@ impl View {
                         }
                         if key == "File > Check Loudness..." && label == "Measure" {
                             self.measure_loudness(d);
+                            return;
+                        }
+                        if key == "File > Publish Package..." && label == "Browse\u{2026}" {
+                            self.want_folder = true;
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key == "File > Publish Package..." && label == "Make Package" {
+                            self.make_package(d);
                             return;
                         }
                         if key == "File > Export > Session Mixdown..." && label == "Export" {

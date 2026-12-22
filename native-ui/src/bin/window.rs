@@ -95,6 +95,8 @@ fn decode_file(path: &std::path::Path, rate: Option<u32>) -> Result<Decoded, Str
 struct App {
     view: View,
     jobs: Vec<std::sync::mpsc::Receiver<Done>>,
+    /// A Publish Package being made on another thread: its answer comes here.
+    package: Option<std::sync::mpsc::Receiver<String>>,
 }
 
 impl App {
@@ -359,6 +361,37 @@ impl eframe::App for App {
                 Err(e) => format!("Could not save {}: {e}", req.target.display()),
             });
         }
+        if std::mem::take(&mut self.view.want_folder) {
+            match pick_folder() {
+                Some(dir) => self.view.set_dialog_folder(&dir),
+                None => self.view.chosen = Some("No folder picked".into()),
+            }
+        }
+        if let Some(req) = self.view.publish.take() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let ctx = ctx.clone();
+            self.view.chosen = Some("Making the package: mixing, checking and writing...".into());
+            std::thread::spawn(move || {
+                let _ = tx.send(match aae_native_ui::package::make(&req) {
+                    Ok(note) => note,
+                    Err(e) => format!("Could not make the package: {e}"),
+                });
+                ctx.request_repaint();
+            });
+            self.package = Some(rx);
+        }
+        if let Some(rx) = &self.package {
+            match rx.try_recv() {
+                Ok(note) => {
+                    self.view.chosen = Some(note);
+                    self.package = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                }
+                Err(_) => self.package = None,
+            }
+        }
         if let Some(req) = self.view.export.take() {
             self.view.chosen = Some(match media::write_export(&req) {
                 Ok(()) => format!("Saved {}", req.path.display()),
@@ -461,6 +494,16 @@ fn pick_file() -> Option<std::path::PathBuf> {
         .pick_file()
 }
 
+#[cfg(feature = "sound")]
+fn pick_folder() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().pick_folder()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_folder() -> Option<std::path::PathBuf> {
+    None
+}
+
 #[cfg(not(feature = "sound"))]
 fn pick_file() -> Option<std::path::PathBuf> {
     None
@@ -532,6 +575,7 @@ fn main() -> eframe::Result {
             let mut app = App {
                 view,
                 jobs: Vec::new(),
+                package: None,
             };
             for job in start {
                 app.spawn(job, &cc.egui_ctx);
