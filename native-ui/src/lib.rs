@@ -37,6 +37,8 @@ pub mod session_save;
 pub mod shell;
 pub mod sound;
 pub mod theme;
+#[cfg(all(feature = "video", not(test)))]
+pub mod video;
 pub mod waveedit;
 pub mod waveform;
 

@@ -59,3 +59,5 @@ Update 2026-12-22: Multitrack time selection and range markers built. Estimate a
 Update 2026-12-22: clip gain and fades are heard, kept through a cut and saved. Estimate about 65%.
 
 Update 2026-12-22: Publish Package gaps, marker rename/search/type/drag and own Voice Chain presets built. Plug-in slots and marker colour not built. Estimate about 68%.
+
+Update 2026-12-22: video pictures in a Video tab (Windows decoder untried). Estimate about 70%.

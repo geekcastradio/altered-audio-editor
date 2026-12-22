@@ -99,6 +99,8 @@ struct App {
     package: Option<std::sync::mpsc::Receiver<String>>,
     /// A loudness scan being made on another thread.
     scan: Option<std::sync::mpsc::Receiver<String>>,
+    /// A video being opened on another thread (the system's decoder takes a moment to start).
+    video_job: Option<std::sync::mpsc::Receiver<Result<aae_native_ui::video::Player, String>>>,
 }
 
 impl App {
@@ -158,6 +160,17 @@ impl App {
             Job::Audio(path.to_path_buf(), drop)
         };
         self.spawn(job, ctx);
+        // A file that may have pictures also gets its video opened, beside its sound.
+        if aae_native_ui::video::looks_like_video(path) {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let path = path.to_path_buf();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(aae_native_ui::video::Player::open(&path));
+                ctx.request_repaint();
+            });
+            self.video_job = Some(rx);
+        }
     }
 
     /// Takes up the files the worker threads have finished with.
@@ -397,6 +410,25 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("Not saved".into()),
             }
         }
+        if let Some(rx) = &self.video_job {
+            match rx.try_recv() {
+                Ok(Ok(player)) => {
+                    player.set_repaint(&ctx);
+                    self.view.open_video(player);
+                    self.video_job = None;
+                }
+                Ok(Err(e)) => {
+                    // Only the sound opens; the Video tab says why there are no pictures.
+                    self.view.chosen = Some(format!("No pictures: {e}"));
+                    self.video_job = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                }
+                Err(_) => self.video_job = None,
+            }
+        }
+        self.view.video_follow();
         if let Some((sources, rate, level)) = self.view.scan_loudness.take() {
             let (tx, rx) = std::sync::mpsc::channel();
             let ctx = ctx.clone();
@@ -667,6 +699,7 @@ fn main() -> eframe::Result {
                 jobs: Vec::new(),
                 package: None,
                 scan: None,
+                video_job: None,
             };
             for job in start {
                 app.spawn(job, &cc.egui_ctx);

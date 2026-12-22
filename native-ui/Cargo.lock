@@ -7,6 +7,7 @@ name = "aae-native-ui"
 version = "0.0.1"
 dependencies = [
  "altered-os-aac",
+ "altered-os-video",
  "audioadapter-buffers",
  "chrono",
  "cpal",
@@ -95,6 +96,15 @@ dependencies = [
 name = "altered-os-aac"
 version = "0.1.0"
 dependencies = [
+ "windows",
+]
+
+[[package]]
+name = "altered-os-video"
+version = "0.1.0"
+dependencies = [
+ "craft-video",
+ "symphonia",
  "windows",
 ]
 
@@ -626,6 +636,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "craft-media"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+
+[[package]]
+name = "craft-video"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+dependencies = [
+ "craft-media",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

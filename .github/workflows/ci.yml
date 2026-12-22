@@ -430,6 +430,15 @@ jobs:
         working-directory: native-ui
         run: cargo test --release --features media
 
+      # And with video pictures (the app's own video reader, here its built-in H.264 decoder).
+      - name: cargo clippy (media, video)
+        working-directory: native-ui
+        run: cargo clippy --release --all-targets --features media,video -- -D warnings
+
+      - name: cargo test (media, video)
+        working-directory: native-ui
+        run: cargo test --release --features media,video
+
       - name: pictures
         working-directory: native-ui
         run: cargo run --release --bin preview -- ../native-ui-pictures

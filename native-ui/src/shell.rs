@@ -376,6 +376,16 @@ pub struct View {
     pub picked_markers: Vec<String>,
     /// The Markers tab's search text, and whether the search box has the keyboard.
     pub marker_query: String,
+    /// The Video tab is shown, and the video that is open.
+    pub video_panel: bool,
+    #[cfg(all(feature = "video", not(test)))]
+    pub video: Option<crate::video::Player>,
+    #[cfg(all(feature = "video", not(test)))]
+    video_asked: Option<f32>,
+    #[cfg(all(feature = "video", not(test)))]
+    video_serial: std::cell::Cell<u64>,
+    #[cfg(all(feature = "video", not(test)))]
+    video_texture: std::cell::RefCell<Option<egui::TextureHandle>>,
     /// The Voice Chain presets the person saved (shared with the web page through the preferences).
     #[cfg(all(feature = "media", not(test)))]
     pub user_presets: Vec<crate::presets::Preset>,
@@ -515,6 +525,15 @@ impl View {
             markers_panel: false,
             picked_markers: Vec::new(),
             marker_query: String::new(),
+            video_panel: false,
+            #[cfg(all(feature = "video", not(test)))]
+            video: None,
+            #[cfg(all(feature = "video", not(test)))]
+            video_asked: None,
+            #[cfg(all(feature = "video", not(test)))]
+            video_serial: std::cell::Cell::new(0),
+            #[cfg(all(feature = "video", not(test)))]
+            video_texture: std::cell::RefCell::new(None),
             #[cfg(all(feature = "media", not(test)))]
             user_presets: Vec::new(),
             marker_search: false,
@@ -1048,6 +1067,36 @@ impl View {
     /// The tab number of the Markers tab (it comes after History when that is shown).
     fn markers_tab(&self) -> usize {
         3 + usize::from(self.history_panel)
+    }
+
+    /// The tab number of the Video tab (after History and Markers when those are shown).
+    fn video_tab(&self) -> usize {
+        3 + usize::from(self.history_panel) + usize::from(self.markers_panel)
+    }
+
+    /// A video is open: its Video tab comes to the front.
+    #[cfg(all(feature = "video", not(test)))]
+    pub fn open_video(&mut self, player: crate::video::Player) {
+        self.video_asked = None;
+        self.video_serial.set(0);
+        *self.video_texture.borrow_mut() = None;
+        self.video = Some(player);
+        self.video_panel = true;
+        self.voice_tab = self.video_tab();
+        self.video_follow();
+    }
+
+    /// Asks the video for the picture at the playhead when the playhead has moved (the decoder
+    /// works on its own thread and skips what it cannot keep up with).
+    #[cfg(all(feature = "video", not(test)))]
+    pub fn video_follow(&mut self) {
+        let Some(v) = self.video.as_ref() else {
+            return;
+        };
+        if self.video_asked != Some(self.playhead) {
+            self.video_asked = Some(self.playhead);
+            v.request(f64::from(self.playhead));
+        }
     }
 
     fn change_markers(&mut self, label: &'static str, after: Vec<crate::multitrack::DemoMarker>) {
@@ -3133,6 +3182,14 @@ impl View {
                 self.voice_tab = if self.history_panel { 3 } else { 0 };
             }
             p if p.starts_with("Edit > Markers > ") && self.scene != Scene::Multitrack => {}
+            "Window > Video" => {
+                self.video_panel = !self.video_panel;
+                self.voice_tab = if self.video_panel {
+                    self.video_tab()
+                } else {
+                    0
+                };
+            }
             "Window > Markers" => {
                 self.markers_panel = !self.markers_panel;
                 self.voice_tab = if self.markers_panel {
@@ -4527,6 +4584,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             .is_some_and(|t| view.chain_of(t).is_some()),
         view.level_edit.as_ref().map(|e| (e.0, e.1.as_str())),
         (!panel_chain.is_empty(), view.preset_is_user()),
+        video_draw(ctx, view),
         view.markers_panel.then_some((
             view.master.markers.as_slice(),
             view.picked_markers.as_slice(),
@@ -4842,6 +4900,112 @@ fn files_panel(
     );
 }
 
+/// What the Video tab shows: the picture (as a texture the painter can draw) and some lines.
+pub(crate) struct VideoDraw {
+    pub picture: Option<(egui::TextureId, [usize; 2])>,
+    pub lines: Vec<String>,
+}
+
+/// The Video tab's content for `view`, when the tab is on.
+#[allow(unused_variables)]
+fn video_draw(ctx: &egui::Context, view: &View) -> Option<VideoDraw> {
+    if !view.video_panel {
+        return None;
+    }
+    #[cfg(all(feature = "video", not(test)))]
+    {
+        let Some(player) = view.video.as_ref() else {
+            return Some(VideoDraw {
+                picture: None,
+                lines: vec![
+                    "No video open.".into(),
+                    "Open a video file (mp4, mov, mkv) and its pictures show here.".into(),
+                ],
+            });
+        };
+        // A newer picture goes into the texture.
+        if let Some((n, f)) = player.take_frame(view.video_serial.get()) {
+            let image = egui::ColorImage::from_rgba_unmultiplied(
+                [f.width as usize, f.height as usize],
+                &f.rgba,
+            );
+            let mut tex = view.video_texture.borrow_mut();
+            match tex.as_mut() {
+                Some(t) => t.set(image, egui::TextureOptions::LINEAR),
+                None => *tex = Some(ctx.load_texture("video", image, egui::TextureOptions::LINEAR)),
+            }
+            view.video_serial.set(n);
+        }
+        let stats = player.stats();
+        let i = &player.info;
+        let mut lines = vec![
+            player.name.clone(),
+            format!(
+                "{} x {}, {:.2} frames a second{}",
+                i.width,
+                i.height,
+                i.fps,
+                if i.codec.is_empty() {
+                    String::new()
+                } else {
+                    format!(", {}", i.codec)
+                }
+            ),
+            format!(
+                "{} pictures made, {:.0} ms each on average, slowest {:.0} ms",
+                stats.frames,
+                stats.average_ms(),
+                stats.worst_ms
+            ),
+            format!(
+                "{} came late, {} asks skipped to keep up with the sound",
+                stats.late, stats.skipped
+            ),
+        ];
+        if let Some(e) = player.error() {
+            lines.push(format!("Not shown: {e}"));
+        }
+        let picture = view
+            .video_texture
+            .borrow()
+            .as_ref()
+            .map(|t| (t.id(), t.resolution()));
+        Some(VideoDraw { picture, lines })
+    }
+    #[cfg(not(all(feature = "video", not(test))))]
+    Some(VideoDraw {
+        picture: None,
+        lines: vec!["Video pictures are not in this build.".into()],
+    })
+}
+
+/// The Video tab: the picture at the playhead under the tab strip, then what is known of the file
+/// and how the decoder is doing.
+fn video_tab_body(p: &P, rect: Rect, v: &VideoDraw) {
+    let top = rect.min.y + 24.0 + 6.0;
+    let mut y = top;
+    if let Some((id, [w, h])) = v.picture {
+        let width = rect.width() - 12.0;
+        let height = width * h as f32 / w.max(1) as f32;
+        let at = r(rect.min.x + 6.0, y, rect.min.x + 6.0 + width, y + height);
+        p.p.image(id, at, r(0.0, 0.0, 1.0, 1.0), egui::Color32::WHITE);
+        y += height + 8.0;
+    } else {
+        let at = r(
+            rect.min.x + 6.0,
+            y,
+            rect.max.x - 6.0,
+            y + (rect.width() - 12.0) * 9.0 / 16.0,
+        );
+        p.rect(at, egui::Color32::BLACK);
+        y = at.max.y + 8.0;
+    }
+    for line in &v.lines {
+        p.text(rect.min.x + 8.0, y + 7.0, line, FONT_SIZE_SMALL, TEXT_DIM);
+        y += 16.0;
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn voice_panel(
     p: &P,
@@ -4860,6 +5024,7 @@ fn voice_panel(
     clip_picked: bool,
     typing: Option<(bool, &str)>,
     icons: (bool, bool),
+    video: Option<VideoDraw>,
     markers: Option<(
         &[crate::multitrack::DemoMarker],
         &[String],
@@ -4874,12 +5039,21 @@ fn voice_panel(
     if markers.is_some() {
         names.push("Markers");
     }
+    if video.is_some() {
+        names.push("Video");
+    }
     let tab = tab.min(names.len() - 1);
     let (_, boxes) = tab_strip_rects(p, rect, &names, tab, false);
     *tabs_out.borrow_mut() = boxes;
     if names[tab] == "History" {
         if let Some(snap) = history {
             crate::panels::history(p, rect, &snap);
+        }
+        return;
+    }
+    if names[tab] == "Video" {
+        if let Some(v) = video {
+            video_tab_body(p, rect, &v);
         }
         return;
     }

@@ -11,18 +11,22 @@ publish = false
 
 [features]
 # The window: needs a graphics card and a display, so it is built only on request.
-window = ["dep:eframe", "media"]
+window = ["dep:eframe", "media", "video"]
 # Reading audio files with the app's own decoder and peak builder, so a real file can be shown.
 # Off for the pictures, on in the window. The same crates and versions as the app uses.
 media = ["dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror"]
 # Sound for the window: plays the transport through the system's output (cpal and rtrb, the
 # same crates and versions the app's own engine uses). Windows build only for now.
 sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd"]
+# Video pictures for the window, through the app's own video reader (the system's decoder on
+# Windows, and the pure Rust H.264 one the app's builds turn on).
+video = ["dep:altered-os-video"]
 # Present only so the app's decoder source, which names it, builds here unchanged. Never on.
 pure-he-aac = []
 
 [dependencies]
 pathdiff = "0.2"
+altered-os-video = { path = "../src-tauri/os-video", features = ["pure-video"], optional = true }
 altered-os-aac = { path = "../src-tauri/os-aac" }
 flacenc = { version = "0.5.1", default-features = false }
 mp3lame-encoder = "0.2.5"
