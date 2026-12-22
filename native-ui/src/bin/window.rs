@@ -367,6 +367,14 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("No folder picked".into()),
             }
         }
+        if let Some(t) = self.view.want_save_text.take() {
+            let result = save_text(&t);
+            match result {
+                Some(Ok(p)) => self.view.finished_save_text(Ok(p)),
+                Some(Err(e)) => self.view.finished_save_text(Err(e)),
+                None => self.view.chosen = Some("Not saved".into()),
+            }
+        }
         if let Some(req) = self.view.publish.take() {
             let (tx, rx) = std::sync::mpsc::channel();
             let ctx = ctx.clone();
@@ -492,6 +500,26 @@ fn pick_file() -> Option<std::path::PathBuf> {
             ],
         )
         .pick_file()
+}
+
+/// Asks where to put a text and writes it; None when the person cancelled.
+#[cfg(feature = "sound")]
+fn save_text(t: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> {
+    let path = rfd::FileDialog::new()
+        .set_title("Export Markers and Chapters")
+        .set_file_name(format!("{}.{}", t.name, t.ext))
+        .add_filter(t.filter, &[t.ext])
+        .save_file()?;
+    Some(
+        std::fs::write(&path, &t.content)
+            .map(|()| path.clone())
+            .map_err(|e| format!("Could not save {}: {e}", path.display())),
+    )
+}
+
+#[cfg(not(feature = "sound"))]
+fn save_text(_: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> {
+    None
 }
 
 #[cfg(feature = "sound")]

@@ -152,8 +152,28 @@ pub fn register(key: &str, snapshot: Snapshot) -> &'static Snapshot {
         .or_insert_with(|| Box::leak(Box::new(snapshot)))
 }
 
+static CHAPTERS: OnceLock<std::sync::Mutex<Option<&'static Snapshot>>> = OnceLock::new();
+
+/// Keeps the Markers and Chapters dialog as it is drawn now (its preview follows the choices); a
+/// new one is kept only when it differs, so a long run keeps few.
+pub fn set_chapters(snapshot: Snapshot) -> &'static Snapshot {
+    let cell = CHAPTERS.get_or_init(Default::default);
+    let mut cell = cell.lock().expect("dialog registry");
+    if let Some(now) = *cell {
+        if format!("{:?}", now.ops) == format!("{:?}", snapshot.ops) {
+            return now;
+        }
+    }
+    let kept: &'static Snapshot = Box::leak(Box::new(snapshot));
+    *cell = Some(kept);
+    kept
+}
+
 /// The dialog a menu choice (such as `Effects > Amplitude > Normalize...`) opens in a scene.
 pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
+    if choice == "File > Export > Markers and Chapters..." {
+        return *CHAPTERS.get()?.lock().ok()?;
+    }
     if choice.starts_with("effect:") || choice == "effect-picker" || choice == "preset-picker" {
         return DYNAMIC.get()?.lock().ok()?.get(choice).copied();
     }

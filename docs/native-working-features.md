@@ -49,3 +49,5 @@ Update 2026-12-21: master chain built (pick in Mixer, live, saved, undo). Bus ch
 Update 2026-12-21: markers built (add, delete, ruler and lane drawing, Markers tab, saved and reopened). Chapter export dialog, Range, rename and type change still open. Estimate about 60%.
 
 Update 2026-12-22: Publish Package built (dialog, loudness, chapters inside, checked, host files). Chapter export dialog, Scan loudness and the Preset, Sample rate and Channels lists still open. Estimate about 62%.
+
+Update 2026-12-22: Markers and Chapters export dialog built (previews, warnings, save). Estimate about 63%.

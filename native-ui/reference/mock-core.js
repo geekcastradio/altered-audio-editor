@@ -71,7 +71,15 @@
       },
     ],
     buses: [],
-    markers: [],
+    // With `window.__AAE_MARKERS__` set the session holds a few markers (for the dialogs that need
+    // them); without it there are none, so every other picture is as it was.
+    markers: window.__AAE_MARKERS__
+      ? [
+          { id: "k1", name: "Intro", kind: "chapter", position: 0, duration: 0, description: "", chapter: { url: null, image: null }, contracted_duration: null },
+          { id: "k2", name: "Interview", kind: "chapter", position: 6 * RATE, duration: 0, description: "", chapter: { url: null, image: null }, contracted_duration: null },
+          { id: "k3", name: "Marker 3", kind: "cue", position: 9 * RATE, duration: 0, description: "", chapter: null, contracted_duration: null },
+        ]
+      : [],
     playlist: [],
     view: { samples_per_pixel: (window.__AAE_VIEW__ || {}).spp || 512, scroll: (window.__AAE_VIEW__ || {}).scroll || 0, scroll_y: 0, playhead: 0, selection: (window.__AAE_VIEW__ || {}).selection || null },
     libraries: [],

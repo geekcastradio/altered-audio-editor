@@ -264,6 +264,15 @@ pub struct SaveRequest {
     pub rate: u32,
 }
 
+/// A text the window is to save where the person says (the chapter list).
+#[derive(Clone, Debug)]
+pub struct SaveText {
+    pub name: String,
+    pub ext: &'static str,
+    pub filter: &'static str,
+    pub content: String,
+}
+
 /// What a press in the Voice Chain panel landed on, apart from the slot rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PanelHit {
@@ -400,6 +409,8 @@ pub struct View {
     pub publish: Option<crate::package::PublishRequest>,
     /// The Browse button of the Publish Package dialog was pressed: the window picks a folder.
     pub want_folder: bool,
+    /// The Save button of the Markers and Chapters dialog: the window asks where to put the text.
+    pub want_save_text: Option<SaveText>,
     /// The open file in the Waveform editor as a session of clips, when its audio is decoded.
     pub wave_doc: Option<crate::waveedit::WaveDoc>,
     /// The sound device, when the window has one, and the decoded audio of the opened files.
@@ -487,6 +498,7 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             publish: None,
             want_folder: false,
+            want_save_text: None,
             wave_doc: None,
             sink: None,
             pcm: Vec::new(),
@@ -1745,6 +1757,79 @@ impl View {
     }
 
     #[cfg(all(feature = "media", not(test)))]
+    /// Makes the Markers and Chapters dialog show what its choices give (the preview and the
+    /// warnings), and keeps its first choice off when there are no chapter markers.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn refresh_chapters_dialog(&mut self) {
+        if self
+            .dialog
+            .as_deref()
+            .is_some_and(|k| k != crate::chapters_export::KEY)
+            && self.dialog.is_some()
+        {
+            return;
+        }
+        let (arrow, only, all) = crate::chapters_export::field_ops();
+        let chapters = crate::chapters_export::has_chapters(&self.master.markers);
+        let on = |f: &crate::dialogs::Fields, i: usize| f.get(&i).is_some_and(|v| *v > 0.5);
+        let mut chapters_only = on(&self.dialog_fields, only) && chapters;
+        if !chapters && on(&self.dialog_fields, only) {
+            chapters_only = false;
+            self.dialog_fields.insert(only, 0.0);
+            self.dialog_fields.insert(all, 1.0);
+        }
+        let format = self.dialog_fields.get(&arrow).map_or(0, |v| *v as usize);
+        crate::dialogs::set_chapters(crate::chapters_export::snapshot(
+            &self.master.markers,
+            format,
+            chapters_only,
+        ));
+    }
+
+    /// Save... in the Markers and Chapters dialog: hands the window the text and a name for it.
+    #[cfg(all(feature = "media", not(test)))]
+    fn save_chapters(&mut self) {
+        let (arrow, only, _) = crate::chapters_export::field_ops();
+        let format = self.dialog_fields.get(&arrow).map_or(0, |v| *v as usize);
+        let chapters_only = self.dialog_fields.get(&only).is_some_and(|v| *v > 0.5);
+        let (content, _) =
+            crate::chapters_export::content(&self.master.markers, format, chapters_only);
+        let (kind, ext, filter) = crate::chapters_export::FORMATS.get(format).map_or(
+            (crate::markers::ChapterFormat::Timestamps, "txt", "Text"),
+            |f| (f.0, f.1, f.2),
+        );
+        if content.is_empty() {
+            return;
+        }
+        let word = if kind == crate::markers::ChapterFormat::PodcastJson {
+            "chapters"
+        } else {
+            "markers"
+        };
+        self.want_save_text = Some(SaveText {
+            name: format!("{} {word}", self.name),
+            ext,
+            filter,
+            content,
+        });
+    }
+
+    /// The window saved (or did not save) the chapter text.
+    pub fn finished_save_text(&mut self, saved: Result<std::path::PathBuf, String>) {
+        match saved {
+            Ok(p) => {
+                self.dialog = None;
+                self.chosen = Some(format!(
+                    "Saved {}.",
+                    p.file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+                ));
+            }
+            Err(e) => self.chosen = Some(e),
+        }
+    }
+
+    #[cfg(all(feature = "media", not(test)))]
     /// The text boxes of a dialog in order, as typed (a box that held only its hint is empty).
     fn dialog_boxes(&self, d: &crate::dialogs::Snapshot) -> Vec<String> {
         d.ops
@@ -2641,9 +2726,34 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        #[cfg(all(feature = "media", not(test)))]
+        if path == crate::chapters_export::KEY {
+            if self.master.markers.is_empty() || self.scene != Scene::Multitrack {
+                self.chosen = Some("There are no markers to export".into());
+                return;
+            }
+            // The Chapter markers only choice is on when there are chapters; the list shows the first
+            // format.
+            self.dialog_fields.clear();
+            let (arrow, only, all) = crate::chapters_export::field_ops();
+            let chapters = crate::chapters_export::has_chapters(&self.master.markers);
+            self.dialog_fields.insert(arrow, 0.0);
+            self.dialog_fields
+                .insert(only, if chapters { 1.0 } else { 0.0 });
+            self.dialog_fields
+                .insert(all, if chapters { 0.0 } else { 1.0 });
+            self.refresh_chapters_dialog();
+        }
         if crate::dialogs::dialog_for(self.scene, path).is_some() {
             self.dialog = Some(path.to_string());
+            #[cfg(all(feature = "media", not(test)))]
+            let kept = (path == crate::chapters_export::KEY).then(|| self.dialog_fields.clone());
+            #[cfg(not(all(feature = "media", not(test))))]
+            let kept: Option<crate::dialogs::Fields> = None;
             self.dialog_fields.clear();
+            if let Some(k) = kept {
+                self.dialog_fields = k;
+            }
             self.select_open = None;
             self.dialog_texts.clear();
             self.text_focus = None;
@@ -2859,6 +2969,15 @@ impl View {
         }
         let mut menus = base.to_vec();
         for menu in &mut menus {
+            if menu.label == "File" && any_markers {
+                for sub in menu.subs.values_mut() {
+                    for row in &mut sub.rows {
+                        if row.label == "Markers and Chapters..." {
+                            row.disabled = false;
+                        }
+                    }
+                }
+            }
             if menu.label == "Edit" {
                 for sub in menu.subs.values_mut() {
                     for row in &mut sub.rows {
@@ -3159,6 +3278,14 @@ impl View {
 
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
+        self.click_inner(w, h, at);
+        #[cfg(all(feature = "media", not(test)))]
+        if self.dialog.as_deref() == Some(crate::chapters_export::KEY) {
+            self.refresh_chapters_dialog();
+        }
+    }
+
+    fn click_inner(&mut self, w: f32, h: f32, at: Pos2) {
         if self.level_edit.is_some() {
             let same = self.scene == Scene::Multitrack
                 && matches!(
@@ -3232,6 +3359,11 @@ impl View {
                         }
                         if key == "File > Check Loudness..." && label == "Measure" {
                             self.measure_loudness(d);
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key == crate::chapters_export::KEY && label == "Save..." {
+                            self.save_chapters();
                             return;
                         }
                         if key == "File > Publish Package..." && label == "Browse\u{2026}" {

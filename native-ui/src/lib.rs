@@ -9,6 +9,8 @@
 pub mod audio;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chain;
+#[cfg(all(feature = "media", not(test)))]
+pub mod chapters_export;
 pub mod context;
 #[cfg(feature = "sound")]
 pub mod device;

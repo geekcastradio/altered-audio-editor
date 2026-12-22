@@ -13,6 +13,10 @@ const fs = require("fs");
 const path = require("path");
 
 const [url, out] = process.argv.slice(2);
+// With AAE_ONLY="Menu > Sub > Item" only that item is opened (even where the stored menu dump has it
+// off), in the Multitrack editor with a few markers, and the result goes to `dialogs-only.json`, so
+// the dialogs already dumped are not touched.
+const ONLY = process.env.AAE_ONLY || "";
 fs.mkdirSync(out, { recursive: true });
 
 // Runs in the page. Walks the dialog's backdrop and returns drawing steps.
@@ -111,6 +115,7 @@ function snapshot() {
 async function openScene(browser, scene) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
   if (scene === "multitrack") await page.addInitScript(() => { window.__AAE_MULTITRACK__ = true; });
+  if (ONLY) await page.addInitScript(() => { window.__AAE_MARKERS__ = true; });
   await page.addInitScript({ path: path.join(__dirname, "mock-core.js") });
   page.on("pageerror", () => {});
   await page.goto(url, { waitUntil: "networkidle", timeout: 60000 });
@@ -128,7 +133,7 @@ async function openScene(browser, scene) {
 
 (async () => {
   const browser = await chromium.launch();
-  for (const scene of ["waveform", "multitrack"]) {
+  for (const scene of ONLY ? ["multitrack"] : ["waveform", "multitrack"]) {
     const menus = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", `menu-dump-${scene}.json`), "utf8"));
     const page = await openScene(browser, scene);
     const found = {};
@@ -137,13 +142,14 @@ async function openScene(browser, scene) {
       const items = [];
       // Items that open a dialog without "..." in their name, and the Settings pages.
       const EXTRA = new Set(["Help > About Altered Audio Editor", "Help > Keyboard Shortcuts", "Help > User Guide"]);
-      const opens = (r, sub) => r.kind === "item" && !r.disabled && (r.label.endsWith("...") || EXTRA.has(`${menu.label} > ${r.label}`) || (menu.label === "Edit" && sub === "Settings"));
+      const opens = (r, sub) => r.kind === "item" && (ONLY ? true : !r.disabled) && (r.label.endsWith("...") || EXTRA.has(`${menu.label} > ${r.label}`) || (menu.label === "Edit" && sub === "Settings"));
       menu.rows.forEach((r) => { if (opens(r, null)) items.push({ label: r.label, sub: null }); });
       for (const [k, sub] of Object.entries(menu.subs ?? {})) {
         sub.rows.forEach((r) => { if (opens(r, menu.rows[Number(k)].label)) items.push({ label: r.label, sub: menu.rows[Number(k)].label }); });
       }
       for (const it of items) {
         const key = `${menu.label} > ${it.sub ? it.sub + " > " : ""}${it.label}`;
+        if (ONLY && key !== ONLY) continue;
         try {
           await page.mouse.move(800, 600);
           await page.keyboard.press("Escape");
@@ -171,7 +177,7 @@ async function openScene(browser, scene) {
         await page.keyboard.press("Escape");
       }
     }
-    fs.writeFileSync(path.join(out, `dialogs-${scene}.json`), JSON.stringify(found));
+    fs.writeFileSync(path.join(out, ONLY ? "dialogs-only.json" : `dialogs-${scene}.json`), JSON.stringify(found));
     console.log(scene, Object.keys(found).length, "dialogs");
     await page.close();
   }
