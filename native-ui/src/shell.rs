@@ -264,6 +264,15 @@ pub struct SaveRequest {
     pub rate: u32,
 }
 
+/// A press that may become a drag of the Multitrack time selection.
+#[derive(Clone, Copy, Debug)]
+struct RangeDrag {
+    anchor: f32,
+    start_x: f32,
+    moved: bool,
+    playhead: f32,
+}
+
 /// A text the window is to save where the person says (the chapter list).
 #[derive(Clone, Debug)]
 pub struct SaveText {
@@ -340,6 +349,11 @@ pub struct View {
     pub fader_from: Option<(usize, f32)>,
     /// A clip being dragged: track, clip, the start it began at, and where in the clip it was taken.
     pub clip_drag: Option<(usize, usize, f32, f32)>,
+    /// The time selection of the Multitrack editor, in seconds (start, end).
+    pub mt_selection: Option<(f32, f32)>,
+    /// A time selection being dragged out: where it started, where the pointer went down and
+    /// where the playhead was (put back when the press turns into a drag).
+    range_drag: Option<RangeDrag>,
     /// A fader of the Mixer being dragged: the track.
     pub dragging: Option<usize>,
     /// The window's size, set by the window each frame (the pictures are 1600 x 900).
@@ -466,6 +480,8 @@ impl View {
             history: crate::undo_history::History::new(None, None, None),
             fader_from: None,
             clip_drag: None,
+            mt_selection: None,
+            range_drag: None,
             dragging: None,
             size: (1600.0, 900.0),
             dialog: None,
@@ -523,13 +539,18 @@ impl View {
         }
     }
 
+    /// The selection Time Info shows, in seconds.
+    pub fn time_info_selection(&self) -> Option<(f32, f32)> {
+        self.time_info(1600.0).and_then(|t| t.selection)
+    }
+
     /// What Time Info shows; nothing with no session or file open.
     pub(crate) fn time_info(&self, w: f32) -> Option<TimeInfo> {
         match self.scene {
             Scene::Empty => None,
             Scene::Multitrack | Scene::Mixer => Some(TimeInfo {
                 playhead: self.playhead,
-                selection: None,
+                selection: self.mt_selection,
                 view: (0.0, self.end),
             }),
             Scene::Waveform => {
@@ -1031,12 +1052,27 @@ impl View {
             }
         };
         self.marker_serial += 1;
+        // A chapter or a cart timer (and the range kinds) take the time selection when there is
+        // one; the others are a point at the playhead.
+        let (position, duration) = match (self.mt_selection, kind) {
+            (
+                Some((a, b)),
+                crate::multitrack::MarkKind::Chapter
+                | crate::multitrack::MarkKind::CartTimer
+                | crate::multitrack::MarkKind::Subclip
+                | crate::multitrack::MarkKind::SocialClip,
+            ) => (a, b - a),
+            (Some((a, b)), crate::multitrack::MarkKind::Cue) if label == "Add Range Marker" => {
+                (a, b - a)
+            }
+            _ => (self.playhead, 0.0),
+        };
         let marker = crate::multitrack::DemoMarker {
             id: format!("new-{}", self.marker_serial),
             name,
             kind,
-            position: self.playhead,
-            duration: 0.0,
+            position,
+            duration,
             colour: None,
         };
         self.picked_markers = vec![marker.id.clone()];
@@ -2890,6 +2926,24 @@ impl View {
                     "Add Cart Timer Marker",
                 );
             }
+            "Edit > Markers > Add Range Marker" => {
+                if self.mt_selection.is_some() {
+                    self.add_marker(
+                        crate::multitrack::MarkKind::Cue,
+                        "Range",
+                        "Add Range Marker",
+                    );
+                }
+            }
+            "Edit > Markers > Add Subclip Marker" => {
+                if self.mt_selection.is_some() {
+                    self.add_marker(
+                        crate::multitrack::MarkKind::Subclip,
+                        "Subclip",
+                        "Add Subclip Marker",
+                    );
+                }
+            }
             "Edit > Markers > Add Chapter Marker" => {
                 self.add_marker(
                     crate::multitrack::MarkKind::Chapter,
@@ -2920,6 +2974,7 @@ impl View {
             }
             "Edit > Select > Deselect All" | "Edit > Select > Clear Time Selection" => {
                 self.selection = None;
+                self.mt_selection = None;
                 self.selected_clip = None;
             }
             "Edit > Delete" | "Edit > Ripple Delete > Selected Clips" => self.delete_selected(),
@@ -3021,7 +3076,8 @@ impl View {
         let pasteable =
             self.scene == Scene::Waveform && self.wave_doc.is_some() && self.clipboard.is_some();
         let track_chosen = self.scene == Scene::Multitrack && self.selected_track.is_some();
-        let any_markers = self.scene == Scene::Multitrack && !self.master.markers.is_empty();
+        let any_markers = self.scene == Scene::Multitrack
+            && (!self.master.markers.is_empty() || self.mt_selection.is_some());
         let picked_markers = self.scene == Scene::Multitrack && !self.picked_markers.is_empty();
         if !snap.can_undo
             && !snap.can_redo
@@ -3046,6 +3102,14 @@ impl View {
             if menu.label == "Edit" {
                 for sub in menu.subs.values_mut() {
                     for row in &mut sub.rows {
+                        if matches!(
+                            row.label.as_str(),
+                            "Add Range Marker" | "Add Subclip Marker"
+                        ) && self.scene == Scene::Multitrack
+                            && self.mt_selection.is_some()
+                        {
+                            row.disabled = false;
+                        }
                         if row.label == "Delete All Markers" && any_markers {
                             row.disabled = false;
                         }
@@ -3214,6 +3278,18 @@ impl View {
             }
             return;
         }
+        if let Some(mut d) = self.range_drag {
+            if !d.moved && (at.x - d.start_x).abs() >= 3.0 {
+                d.moved = true;
+                self.playhead = d.playhead;
+            }
+            if d.moved {
+                let t = crate::multitrack::time_at(layout(w, h).editor, at.x).max(0.0);
+                self.mt_selection = Some((d.anchor.min(t), d.anchor.max(t)));
+            }
+            self.range_drag = Some(d);
+            return;
+        }
         if let Some((i, j, _, grab)) = self.clip_drag {
             let l = layout(w, h);
             let start = (crate::multitrack::time_at(l.editor, at.x) - grab).max(0.0);
@@ -3315,6 +3391,12 @@ impl View {
                     let to = t.volume_db;
                     self.record(crate::edits::Edit::Volume { track: i, from, to });
                 }
+            }
+        }
+        if let Some(d) = self.range_drag.take() {
+            // A press that did not move clears the selection (the playhead already moved).
+            if !d.moved {
+                self.mt_selection = None;
             }
         }
         if let Some((i, j, from, _)) = self.clip_drag.take() {
@@ -3741,6 +3823,9 @@ impl View {
                     Some(crate::panels::MarkersHit::AddCue) => {
                         self.choose("Edit > Markers > Add Cue Marker", w, h);
                     }
+                    Some(crate::panels::MarkersHit::AddRange) => {
+                        self.choose("Edit > Markers > Add Range Marker", w, h);
+                    }
                     Some(crate::panels::MarkersHit::Delete) => self.delete_picked_markers(),
                     Some(crate::panels::MarkersHit::DeleteAll) => self.delete_all_markers(),
                     Some(crate::panels::MarkersHit::Row(id)) => self.picked_markers = vec![id],
@@ -3869,6 +3954,20 @@ impl View {
             crate::multitrack::Hit::Header(i) | crate::multitrack::Hit::Lane(i) => {
                 self.selected_track = Some(i);
                 self.selected_clip = None;
+                // With the Time Selection tool a drag on empty lane space selects a stretch of time.
+                if self.tool == 5
+                    && matches!(
+                        crate::multitrack::hit(l.editor, &self.tracks, at),
+                        crate::multitrack::Hit::Lane(_)
+                    )
+                {
+                    self.range_drag = Some(RangeDrag {
+                        anchor: crate::multitrack::time_at(l.editor, at.x).max(0.0),
+                        start_x: at.x,
+                        moved: false,
+                        playhead: self.playhead,
+                    });
+                }
             }
             crate::multitrack::Hit::Clip(i, j) => {
                 self.selected_track = Some(i);
@@ -3883,6 +3982,13 @@ impl View {
                 self.edit(crate::edits::Edit::Toggle { track: i, which: k });
             }
             crate::multitrack::Hit::Ruler(t) => {
+                // A drag on the ruler selects time; a click moves the playhead.
+                self.range_drag = Some(RangeDrag {
+                    anchor: t.max(0.0),
+                    start_x: at.x,
+                    moved: false,
+                    playhead: self.playhead,
+                });
                 self.playhead = t;
                 if self.playing {
                     self.sync_sound();
@@ -3964,6 +4070,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         view.markers_panel.then_some((
             view.master.markers.as_slice(),
             view.picked_markers.as_slice(),
+            view.mt_selection.is_some(),
         )),
     );
     match scene {
@@ -3981,6 +4088,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 view.selected_track,
                 view.selected_clip,
                 &view.master.markers,
+                view.mt_selection,
             );
         }
         Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view()),
@@ -4283,7 +4391,7 @@ fn voice_panel(
     clip_scope: bool,
     clip_picked: bool,
     typing: Option<(bool, &str)>,
-    markers: Option<(&[crate::multitrack::DemoMarker], &[String])>,
+    markers: Option<(&[crate::multitrack::DemoMarker], &[String], bool)>,
 ) {
     p.rect(rect, SURFACE_1);
     let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
@@ -4303,8 +4411,8 @@ fn voice_panel(
         return;
     }
     if names[tab] == "Markers" {
-        if let Some((list, picked)) = markers {
-            crate::panels::markers(p, rect, list, picked);
+        if let Some((list, picked, range_ok)) = markers {
+            crate::panels::markers(p, rect, list, picked, range_ok);
         }
         return;
     }

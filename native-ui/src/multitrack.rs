@@ -497,6 +497,7 @@ pub(crate) fn tracks(
     selected_track: Option<usize>,
     selected_clip: Option<(usize, usize)>,
     markers: &[DemoMarker],
+    selection: Option<(f32, f32)>,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
     let top = rect.min.y + 96.0;
@@ -541,6 +542,21 @@ pub(crate) fn tracks(
         FontId::proportional(FONT_SIZE),
         TEXT_FAINT,
     );
+    // The time selection: a pale band over the lanes with a line at each edge, and over the ruler.
+    if let Some((a, b)) = selection {
+        let (ax, bx) = (
+            (lane_x + a * PX_PER_SECOND).max(lane_x),
+            (lane_x + b * PX_PER_SECOND).min(x1 + 14.0),
+        );
+        if bx > ax {
+            let white = |alpha: u8| Color32::from_rgba_unmultiplied(255, 255, 255, alpha);
+            p.rect(r(ax, top, bx, bottom), white(26));
+            p.rect(r(ax, top - 22.0, bx, top), white(41));
+            for x in [ax, bx - 1.0] {
+                p.vline(x + 0.5, top, bottom, white(115));
+            }
+        }
+    }
     // Marker lines over the lanes (dashed, a little faded), and their flags on the ruler.
     for k in markers {
         let mx = (lane_x + k.position * PX_PER_SECOND).round();

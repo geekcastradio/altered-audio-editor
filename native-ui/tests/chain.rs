@@ -762,3 +762,63 @@ fn a_live_track_read_while_the_render_thread_works_is_never_torn() {
     }
     assert!(ok > 5000, "{ok} good reads, {missed} missed");
 }
+
+#[test]
+fn a_time_selection_is_dragged_out_in_the_multitrack_editor_and_marks_a_range() {
+    use aae_native_ui::multitrack::MarkKind;
+    use aae_native_ui::shell::{layout, Scene, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    let lane_x = l.editor.min.x + 214.0;
+    let x = |t: f32| lane_x + t * 46.875;
+    // Empty lane space of the last track (past its clips).
+    let empty_y = l.editor.min.y + 96.0 + 96.0 * 2.0 + 40.0;
+    let ruler_y = l.editor.min.y + 85.0;
+    // The Move tool does not select time on the lanes; the Time Selection tool does.
+    v.click(w, h, egui::pos2(x(13.0), empty_y));
+    v.pointer_dragged(w, h, egui::pos2(x(15.0), empty_y));
+    v.released();
+    assert_eq!(v.mt_selection, None);
+    v.choose("Edit > Tool > Time Selection", w, h);
+    v.click(w, h, egui::pos2(x(13.0), empty_y));
+    v.pointer_dragged(w, h, egui::pos2(x(14.0), empty_y));
+    v.pointer_dragged(w, h, egui::pos2(x(17.0), empty_y));
+    v.released();
+    let (a, b) = v.mt_selection.expect("a selection");
+    assert!(
+        (a - 13.0).abs() < 0.05 && (b - 17.0).abs() < 0.05,
+        "{a} {b}"
+    );
+    // Time Info shows it.
+    assert_eq!(v.time_info_selection(), v.mt_selection);
+    // A range marker takes it; a chapter takes it too; a cue stays a point at the playhead.
+    v.choose("Edit > Markers > Add Range Marker", w, h);
+    v.choose("Edit > Markers > Add Chapter Marker", w, h);
+    v.playhead = 2.0;
+    v.choose("Edit > Markers > Add Cue Marker", w, h);
+    let m = &v.master.markers;
+    assert_eq!(m[0].name, "Range 1");
+    assert!((m[0].position - a).abs() < 1e-4 && (m[0].duration - (b - a)).abs() < 1e-4);
+    assert_eq!(m[1].kind, MarkKind::Chapter);
+    assert!(m[1].duration > 3.9);
+    assert_eq!(m[2].duration, 0.0);
+    assert_eq!(m[2].position, 2.0);
+    // A click without a drag clears it.
+    v.click(w, h, egui::pos2(x(14.0), empty_y));
+    v.released();
+    assert_eq!(v.mt_selection, None);
+    // A drag on the ruler selects too, and leaves the playhead where it was.
+    v.playhead = 1.0;
+    v.click(w, h, egui::pos2(x(4.0), ruler_y));
+    v.pointer_dragged(w, h, egui::pos2(x(8.0), ruler_y));
+    v.released();
+    let (a, b) = v.mt_selection.expect("a selection from the ruler");
+    assert!((a - 4.0).abs() < 0.05 && (b - 8.0).abs() < 0.05);
+    assert_eq!(v.playhead, 1.0);
+    // Range markers are off without a selection.
+    v.choose("Edit > Select > Clear Time Selection", w, h);
+    let before = v.master.markers.len();
+    v.choose("Edit > Markers > Add Range Marker", w, h);
+    assert_eq!(v.master.markers.len(), before);
+}

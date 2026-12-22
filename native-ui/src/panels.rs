@@ -783,13 +783,14 @@ pub(crate) fn markers(
     rect: Rect,
     list: &[crate::multitrack::DemoMarker],
     picked: &[String],
+    range_ok: bool,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let ty = rect.min.y + 24.0 + 4.0;
     let mut x = x0 + 6.0;
     for (label, w, on) in [
         ("+ Cue", 46.0, true),
-        ("+ Range", 58.0, false),
+        ("+ Range", 58.0, range_ok),
         ("Delete", 52.0, !picked.is_empty()),
         ("Delete All", 70.0, !list.is_empty()),
     ] {
@@ -856,6 +857,7 @@ pub(crate) fn markers(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MarkersHit {
     AddCue,
+    AddRange,
     Delete,
     DeleteAll,
     /// A row's id: pick it.
@@ -875,7 +877,7 @@ pub fn markers_hit(
         let mut x = rect.min.x + 6.0;
         for (w, hit) in [
             (46.0, Some(MarkersHit::AddCue)),
-            (58.0, None),
+            (58.0, Some(MarkersHit::AddRange)),
             (52.0, Some(MarkersHit::Delete)),
             (70.0, Some(MarkersHit::DeleteAll)),
         ] {

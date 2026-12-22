@@ -53,3 +53,5 @@ Update 2026-12-22: Publish Package built (dialog, loudness, chapters inside, che
 Update 2026-12-22: Markers and Chapters export dialog built (previews, warnings, save). Estimate about 63%.
 
 Update 2026-12-22: the native interface is wired into the program for testing (experimental switch in Edit > Settings > General, test builds carry aae-native.exe). See docs/native-handoff.md.
+
+Update 2026-12-22: Multitrack time selection and range markers built. Estimate about 64%.
