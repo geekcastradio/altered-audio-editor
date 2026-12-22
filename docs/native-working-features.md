@@ -51,3 +51,5 @@ Update 2026-12-21: markers built (add, delete, ruler and lane drawing, Markers t
 Update 2026-12-22: Publish Package built (dialog, loudness, chapters inside, checked, host files). Chapter export dialog, Scan loudness and the Preset, Sample rate and Channels lists still open. Estimate about 62%.
 
 Update 2026-12-22: Markers and Chapters export dialog built (previews, warnings, save). Estimate about 63%.
+
+Update 2026-12-22: the native interface is wired into the program for testing (experimental switch in Edit > Settings > General, test builds carry aae-native.exe). See docs/native-handoff.md.

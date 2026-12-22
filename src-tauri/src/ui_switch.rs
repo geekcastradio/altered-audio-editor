@@ -4,8 +4,9 @@
 
 //! The start-up switch between the web interface (the default) and the native interface.
 //!
-//! Nothing happens unless it is asked for: with no `--ui=native` argument and no `AAE_UI=native`
-//! in the environment the web interface starts exactly as before. Asking for the native one
+//! Nothing happens unless it is asked for: with no `--ui=native` argument, no `AAE_UI=native`
+//! in the environment and the experimental setting off (Edit > Settings > General, saved as the
+//! preference `experimental.native-ui`) the web interface starts exactly as before. Asking for the native one
 //! starts the native program that sits beside this one (`aae-native`, built from `native-ui/`)
 //! and, if that starts, ends this start-up. If the program is not there or cannot start, the web
 //! interface starts as usual, so the old interface is always the fallback. `--ui=web` (or
@@ -19,8 +20,9 @@ pub enum UiChoice {
     Native,
 }
 
-/// What was asked for. A `--ui=` argument wins over `AAE_UI`; anything else is the web interface.
-pub fn choice_from(env: Option<&str>, args: &[String]) -> UiChoice {
+/// What was asked for in the arguments or the environment, if anything. A `--ui=` argument wins
+/// over `AAE_UI`.
+pub fn explicit_choice(env: Option<&str>, args: &[String]) -> Option<UiChoice> {
     let named = |v: &str| match v.trim().to_ascii_lowercase().as_str() {
         "native" => Some(UiChoice::Native),
         "web" => Some(UiChoice::Web),
@@ -30,7 +32,71 @@ pub fn choice_from(env: Option<&str>, args: &[String]) -> UiChoice {
         .rev()
         .find_map(|a| a.strip_prefix("--ui=").and_then(named))
         .or_else(|| env.and_then(named))
-        .unwrap_or(UiChoice::Web)
+}
+
+/// What was asked for. A `--ui=` argument wins over `AAE_UI`; anything else is the web interface.
+pub fn choice_from(env: Option<&str>, args: &[String]) -> UiChoice {
+    explicit_choice(env, args).unwrap_or(UiChoice::Web)
+}
+
+/// The choice with the setting counted in: an argument or `AAE_UI` wins (so `--ui=web` is always a
+/// way back), then the experimental setting, then the web interface.
+pub fn resolve(env: Option<&str>, args: &[String], setting_native: bool) -> UiChoice {
+    explicit_choice(env, args).unwrap_or(if setting_native {
+        UiChoice::Native
+    } else {
+        UiChoice::Web
+    })
+}
+
+/// The preference the experimental switch in Edit > Settings > General keeps.
+pub const PREF_KEY: &str = "experimental.native-ui";
+
+/// The per-user config area as the system names it (the same place Tauri's `config_dir` gives),
+/// found from the environment so it can be read before any window exists.
+pub fn system_config_dir(os: &str, get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let non_empty = |k: &str| get(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    match os {
+        "windows" => non_empty("APPDATA"),
+        "macos" => non_empty("HOME").map(|h| h.join("Library").join("Application Support")),
+        _ => non_empty("XDG_CONFIG_HOME").or_else(|| non_empty("HOME").map(|h| h.join(".config"))),
+    }
+}
+
+/// The folder holding the saved preferences: `data/config` beside the program in portable mode,
+/// otherwise `Altered Audio` in the config area (the same as `paths::config_dir`).
+pub fn settings_dir_for(exe_dir: Option<&Path>, system: Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(dir) = exe_dir {
+        if dir.join("portable").exists() {
+            return Some(dir.join("data").join("config"));
+        }
+    }
+    system.map(|d| d.join("Altered Audio"))
+}
+
+/// Where this run keeps its preferences.
+pub fn settings_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok();
+    settings_dir_for(
+        exe.as_deref().and_then(Path::parent),
+        system_config_dir(std::env::consts::OS, &|k| std::env::var(k).ok()),
+    )
+}
+
+/// Is the experimental switch on in the preferences saved in `dir`?
+pub fn setting_native(dir: &Path) -> bool {
+    crate::session::preferences::load_preferences(dir)
+        .get(PREF_KEY)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Turns the experimental switch on or off in the preferences saved in `dir`, keeping every other
+/// saved preference as it is.
+pub fn set_setting_native(dir: &Path, on: bool) -> Result<(), String> {
+    let mut values = crate::session::preferences::load_preferences(dir);
+    values.insert(PREF_KEY.to_string(), serde_json::Value::Bool(on));
+    crate::session::preferences::save_preferences(dir, values).map_err(|e| e.to_string())
 }
 
 /// Where the native program is expected: beside this program.
@@ -42,6 +108,23 @@ pub fn native_program(exe_dir: &Path) -> PathBuf {
     })
 }
 
+/// What to hand the native program from this program's arguments: a file given to open (as File
+/// Explorer does) becomes `--session` for a session file and `--file` for an audio file. Only the
+/// first is passed; options such as `--ui=native` are not.
+pub fn native_args(args: &[String]) -> Vec<String> {
+    let Some(path) = args.iter().find(|a| !a.starts_with("--")) else {
+        return Vec::new();
+    };
+    let is_session = Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"));
+    vec![
+        if is_session { "--session" } else { "--file" }.to_string(),
+        path.clone(),
+    ]
+}
+
 /// Starts the native program. `Ok` means it is running and this start-up should end.
 pub fn launch_native() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -50,7 +133,9 @@ pub fn launch_native() -> Result<(), String> {
     if !program.exists() {
         return Err(format!("{} is not there", program.display()));
     }
+    let args: Vec<String> = std::env::args().skip(1).collect();
     std::process::Command::new(&program)
+        .args(native_args(&args))
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("{} did not start: {e}", program.display()))
@@ -60,7 +145,10 @@ pub fn launch_native() -> Result<(), String> {
 pub fn native_took_over() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let env = std::env::var("AAE_UI").ok();
-    if choice_from(env.as_deref(), &args) != UiChoice::Native {
+    // The saved setting is read only when nothing was asked for outright.
+    let setting = explicit_choice(env.as_deref(), &args).is_none()
+        && settings_dir().is_some_and(|d| setting_native(&d));
+    if resolve(env.as_deref(), &args, setting) != UiChoice::Native {
         return false;
     }
     match launch_native() {
@@ -115,6 +203,73 @@ mod tests {
             choice_from(None, &args(&["--ui=native", "--ui=web"])),
             UiChoice::Web
         );
+    }
+
+    #[test]
+    fn the_saved_setting_chooses_native_but_an_argument_always_wins() {
+        assert_eq!(resolve(None, &[], false), UiChoice::Web);
+        assert_eq!(resolve(None, &[], true), UiChoice::Native);
+        assert_eq!(resolve(Some("web"), &[], true), UiChoice::Web);
+        assert_eq!(resolve(None, &args(&["--ui=web"]), true), UiChoice::Web);
+        assert_eq!(
+            resolve(None, &args(&["--ui=native"]), false),
+            UiChoice::Native
+        );
+    }
+
+    #[test]
+    fn the_config_area_is_found_from_the_environment() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |k: &str| pairs.iter().find(|p| p.0 == k).map(|p| p.1.to_string())
+        };
+        assert_eq!(
+            system_config_dir(
+                "windows",
+                &env(&[("APPDATA", "C:\\Users\\a\\AppData\\Roaming")])
+            ),
+            Some(PathBuf::from("C:\\Users\\a\\AppData\\Roaming"))
+        );
+        assert_eq!(
+            system_config_dir("linux", &env(&[("HOME", "/home/a")])),
+            Some(PathBuf::from("/home/a/.config"))
+        );
+        assert_eq!(
+            system_config_dir(
+                "linux",
+                &env(&[("XDG_CONFIG_HOME", "/x"), ("HOME", "/home/a")])
+            ),
+            Some(PathBuf::from("/x"))
+        );
+        assert_eq!(
+            system_config_dir("macos", &env(&[("HOME", "/Users/a")])),
+            Some(PathBuf::from("/Users/a/Library/Application Support"))
+        );
+        assert_eq!(system_config_dir("linux", &env(&[])), None);
+        assert_eq!(
+            settings_dir_for(None, Some(PathBuf::from("/c"))),
+            Some(PathBuf::from("/c/Altered Audio"))
+        );
+    }
+
+    #[test]
+    fn the_setting_is_kept_with_the_other_preferences() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!setting_native(dir.path()));
+        let mut v = crate::session::preferences::load_preferences(dir.path());
+        v.insert(
+            "drive-manager.folder".into(),
+            serde_json::Value::from("C:\\Shows"),
+        );
+        crate::session::preferences::save_preferences(dir.path(), v).unwrap();
+        set_setting_native(dir.path(), true).unwrap();
+        assert!(setting_native(dir.path()));
+        let kept = crate::session::preferences::load_preferences(dir.path());
+        assert_eq!(
+            kept.get("drive-manager.folder").and_then(|v| v.as_str()),
+            Some("C:\\Shows")
+        );
+        set_setting_native(dir.path(), false).unwrap();
+        assert!(!setting_native(dir.path()));
     }
 
     #[test]

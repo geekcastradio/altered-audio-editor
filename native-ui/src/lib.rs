@@ -143,6 +143,8 @@ pub mod session {
     pub mod file;
     #[path = "../../../src-tauri/src/session/model.rs"]
     pub mod model;
+    #[path = "../../../src-tauri/src/session/preferences.rs"]
+    pub mod preferences;
     #[path = "../../../src-tauri/src/session/validate.rs"]
     pub mod validate;
 }
@@ -152,6 +154,13 @@ pub mod session {
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/undo_history.rs"]
 pub mod undo_history;
+
+// The start-up switch between the web and native interfaces, from the app's own source: the
+// native window reads and writes the same saved setting the web Settings page does.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/ui_switch.rs"]
+pub mod ui_switch;
 
 // The app's own session model and edits, from its source: the data model and the operations that
 // change it, and the Waveform editor edits that build those operations. Native edits are these.

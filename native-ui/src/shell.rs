@@ -409,6 +409,9 @@ pub struct View {
     pub publish: Option<crate::package::PublishRequest>,
     /// The Browse button of the Publish Package dialog was pressed: the window picks a folder.
     pub want_folder: bool,
+    /// The folder the saved preferences live in (set by the window; the Settings page for the
+    /// experimental interface switch reads and writes the same file the web page does).
+    pub settings_dir: Option<std::path::PathBuf>,
     /// The Save button of the Markers and Chapters dialog: the window asks where to put the text.
     pub want_save_text: Option<SaveText>,
     /// The open file in the Waveform editor as a session of clips, when its audio is decoded.
@@ -498,6 +501,7 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             publish: None,
             want_folder: false,
+            settings_dir: None,
             want_save_text: None,
             wave_doc: None,
             sink: None,
@@ -1700,6 +1704,10 @@ impl View {
             }
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if path == "Edit > Settings > General" || path == "Edit > Settings > Settings..." {
+            self.show_native_switch();
+        }
         if path == "File > Publish Package..." {
             if let Some(d) = crate::dialogs::dialog_for(self.scene, path) {
                 let mut boxes = d
@@ -1757,6 +1765,63 @@ impl View {
     }
 
     #[cfg(all(feature = "media", not(test)))]
+    /// The Check of the experimental interface switch on the General settings page, and its label.
+    #[cfg(all(feature = "media", not(test)))]
+    fn native_switch_check(d: &crate::dialogs::Snapshot) -> Option<(usize, bool)> {
+        let label_y = d.ops.iter().find_map(|o| match o {
+            crate::dialogs::Op::Text { text, y, .. }
+                if text == "Start the native interface instead of this one" =>
+            {
+                Some(*y)
+            }
+            _ => None,
+        })?;
+        d.ops
+            .iter()
+            .enumerate()
+            .filter_map(|(i, o)| match o {
+                crate::dialogs::Op::Check { y, on, .. } => Some((i, *on, (*y - label_y).abs())),
+                _ => None,
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .map(|(i, on, _)| (i, on))
+    }
+
+    /// The General page opens with the experimental switch as it is saved.
+    #[cfg(all(feature = "media", not(test)))]
+    fn show_native_switch(&mut self) {
+        let Some(dir) = self.settings_dir.clone() else {
+            return;
+        };
+        let Some(d) = crate::dialogs::dialog_for(self.scene, "Edit > Settings > General") else {
+            return;
+        };
+        if let Some((i, _)) = Self::native_switch_check(d) {
+            let on = crate::ui_switch::setting_native(&dir);
+            self.dialog_fields.insert(i, if on { 1.0 } else { 0.0 });
+        }
+    }
+
+    /// The switch was pressed: it is saved at once (the web page's does the same), and the status
+    /// line says when it takes effect.
+    #[cfg(all(feature = "media", not(test)))]
+    fn save_native_switch(&mut self, d: &crate::dialogs::Snapshot) {
+        let Some((i, on)) = Self::native_switch_check(d) else {
+            return;
+        };
+        let Some(dir) = self.settings_dir.clone() else {
+            return;
+        };
+        let now = self.dialog_fields.get(&i).map_or(on, |v| *v > 0.5);
+        self.chosen = Some(match crate::ui_switch::set_setting_native(&dir, now) {
+            Ok(()) if now => {
+                "Saved. The native interface starts the next time the program starts".into()
+            }
+            Ok(()) => "Saved. The web interface starts the next time the program starts".into(),
+            Err(e) => format!("Could not save the setting: {e}"),
+        });
+    }
+
     /// Makes the Markers and Chapters dialog show what its choices give (the preview and the
     /// warnings), and keeps its first choice off when there are no chapter markers.
     #[cfg(all(feature = "media", not(test)))]
@@ -3325,11 +3390,15 @@ impl View {
                         if key.starts_with("Edit > Settings > ")
                             && crate::dialogs::dialog_for(self.scene, &page).is_some()
                         {
-                            self.dialog = Some(page);
+                            self.dialog = Some(page.clone());
                             self.dialog_fields.clear();
                             self.select_open = None;
                             self.dialog_texts.clear();
                             self.text_focus = None;
+                            #[cfg(all(feature = "media", not(test)))]
+                            if page == "Edit > Settings > General" {
+                                self.show_native_switch();
+                            }
                             return;
                         }
                         if key == crate::presets::PICKER {
@@ -3587,9 +3656,15 @@ impl View {
                         self.text_focus = None;
                     }
                     crate::dialogs::Outcome::Kept => {
-                        crate::dialogs::edit_field(d, &mut self.dialog_fields, at);
+                        let edited = crate::dialogs::edit_field(d, &mut self.dialog_fields, at);
                         #[cfg(all(feature = "media", not(test)))]
                         self.refresh_effect_texts(&key);
+                        #[cfg(all(feature = "media", not(test)))]
+                        if edited && key == "Edit > Settings > General" {
+                            self.save_native_switch(d);
+                        }
+                        #[cfg(not(all(feature = "media", not(test))))]
+                        let _ = edited;
                     }
                 }
                 return;

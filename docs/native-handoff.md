@@ -24,3 +24,12 @@ Nobody has listened to the sound, the live chains or the microphone. No session 
 1. Clip Effects tab (a chain on a single clip, before the track's): per clip, the same live audio placed under the track's chain; the view's chain operations take a track today and need a target (track or clip).
 2. Typing level values; saving presets of your own.
 3. Master and bus chains; markers and chapters; Publish Package; transcription.
+
+
+## Trying the native interface from a test build (2026-12-22)
+
+1. Run the Test build workflow (Actions tab, or `gh workflow run test-build.yml --ref claude/epic-clarke-snnmhf`). The artifact folder holds `Altered Audio Editor.exe` and `aae-native.exe` side by side; BUILD.txt says whether the native one was built.
+2. Start `Altered Audio Editor.exe`. Edit > Settings > General > Experimental: tick "Start the native interface instead of this one". It saves at once.
+3. Close and start the program again: the native window opens. Untick the same box in the native window's Settings (Edit > Settings) to go back, or start with `--ui=web` (always wins).
+4. For one run only: `--ui=native` (or `AAE_UI=native`) without touching the setting.
+Nothing the native window writes goes over an existing file: sessions are saved as "<name> (native edit).altaudio" beside the original, packages refuse to replace one.

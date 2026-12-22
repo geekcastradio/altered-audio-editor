@@ -4117,3 +4117,15 @@ File > Export > Markers and Chapters... works in the Multitrack editor (the menu
 ## 2026-12-21: Windows CI job gets 55 minutes
 
 The Windows CI job was cancelled twice (PR 681 once, PR 682 once) at exactly its 40 minute limit, after every real step had passed, while it saved the Rust cache. Runs take 25 to 40 minutes depending on the runner, so the limit was too tight. It is now 55 minutes. No test was skipped or changed.
+
+## 2026-12-22: the native interface in the program, for testing (experimental switch)
+
+Project lead: "push all this in the backend of the program for testing and swapping out", "have it in settings for testing to toggle these on and off for experimental and we can remove it once in rust when we remove typescript and svelte functions"; the standing rule from 2026-12-20 holds: the old interface stays embedded until the native one is checked as 1:1, and only then is it removed.
+
+How it is wired. Nothing of the web interface is removed or changed in behaviour; the native window is a second program (`aae-native`, built from `native-ui/`) that sits beside the main one, and the main program's start-up (`src-tauri/src/ui_switch.rs`, which already started it for `--ui=native`) now also reads a saved setting:
+- The choice is made in this order: the argument `--ui=web` or `--ui=native`, then `AAE_UI`, then the preference `experimental.native-ui` in `preferences.alprefs` (read from the config folder, or `data/config` in portable mode, before any window exists), then the web interface. So `--ui=web` is always a way back, whatever is saved.
+- Edit > Settings > General has an Experimental box, "Start the native interface instead of this one". It saves at once (not with OK) and takes effect the next time the program starts. The native window shows the same page (re-dumped from the web page) and its box reads and writes the same preference, so the switch works in both directions: from the native window, tick it off, close, start again, and the web interface comes up.
+- If `aae-native` is not beside the program, or does not start, the web interface starts as usual (this was already so).
+- A file given to the program (File Explorer's Open with) is passed on: a session file as `--session`, anything else as `--file`.
+- Test builds: `.github/workflows/test-build.yml` now also builds `native-ui` (features `window,sound`) and puts `aae-native.exe` in the same folder as the program in the artifact; if that build fails the test build still finishes with the web interface only (BUILD.txt says which). Release builds and installers are not changed: the native program is not in them yet.
+Not done: the installers do not carry the native program; relaunching after the switch is changed is by hand (close and start the program again); the switch is not in Settings search. Removal later: delete the Experimental box in `SettingsDialog.svelte`, `src/app/experimental.ts`, `ui_switch.rs`, and the native program's use of it, when the web interface goes.

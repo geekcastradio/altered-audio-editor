@@ -361,6 +361,9 @@ impl eframe::App for App {
                 Err(e) => format!("Could not save {}: {e}", req.target.display()),
             });
         }
+        if self.view.settings_dir.is_none() {
+            self.view.settings_dir = aae_native_ui::ui_switch::settings_dir();
+        }
         if std::mem::take(&mut self.view.want_folder) {
             match pick_folder() {
                 Some(dir) => self.view.set_dialog_folder(&dir),

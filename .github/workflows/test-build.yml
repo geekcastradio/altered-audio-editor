@@ -6,6 +6,10 @@
 # only the program file, as a build artifact: no release, no installer, no
 # signing, nothing published. Run it from the Actions tab or with
 # `gh workflow run test-build.yml --ref <branch>`.
+#
+# The native interface (native-ui/) is built too and put beside the program as aae-native.exe, so
+# the experimental switch (Edit > Settings > General, or --ui=native) can start it. The web
+# interface stays the default; --ui=web always brings it back.
 name: Test build
 
 on:
@@ -30,7 +34,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            native-ui
 
       - name: Install frontend dependencies
         run: npm ci
@@ -46,6 +52,14 @@ jobs:
         working-directory: src-tauri
         run: cargo build --release --locked -p altered-audio-mcp
 
+      # The native interface, for the experimental switch. A failure here never stops the test
+      # build: the program then starts the web interface as usual.
+      - name: Build the native interface
+        id: native
+        continue-on-error: true
+        working-directory: native-ui
+        run: cargo build --release --locked --features window,sound --bin aae-native
+
       - name: Stage
         shell: pwsh
         run: |
@@ -53,7 +67,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           Copy-Item src-tauri/target/release/altered-audio-editor.exe (Join-Path $out "Altered Audio Editor.exe")
           if ("${{ steps.companion.outcome }}" -eq "success") { Copy-Item src-tauri/target/release/altered-audio-mcp.exe $out }
-          "Test build of ${{ github.sha }} (${{ github.ref_name }}). Not a release." | Set-Content (Join-Path $out "BUILD.txt")
+          $native = "no (the native build failed; only the web interface is here)"
+          if ("${{ steps.native.outcome }}" -eq "success") {
+            Copy-Item native-ui/target/release/aae-native.exe $out
+            $native = "yes (aae-native.exe beside the program: Edit > Settings > General > Experimental, or start with --ui=native)"
+          }
+          "Test build of ${{ github.sha }} (${{ github.ref_name }}). Not a release. Native interface included: $native" | Set-Content (Join-Path $out "BUILD.txt")
 
       - uses: actions/upload-artifact@v6
         with:
