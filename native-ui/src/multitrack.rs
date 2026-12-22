@@ -28,6 +28,123 @@ pub struct DemoClip {
     /// The clip's own Voice Chain (Clip Effects), run before its track's.
     pub chain: Vec<Slot>,
     pub levels: Levels,
+    /// The clip's gain and fades, as the session file holds them.
+    pub look: ClipLook,
+}
+
+/// A clip's gain and its two fades.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ClipLook {
+    pub gain_db: f32,
+    pub fade_in: DemoFade,
+    pub fade_out: DemoFade,
+}
+
+/// A fade: how long (seconds), its shape and its bend.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DemoFade {
+    pub length: f32,
+    pub shape: FadeShape,
+    pub curve: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FadeShape {
+    #[default]
+    Linear,
+    Logarithmic,
+    Cosine,
+    Exponential,
+    EqualPower,
+}
+
+impl FadeShape {
+    pub fn from_file(s: &str) -> Self {
+        match s {
+            "logarithmic" => FadeShape::Logarithmic,
+            "cosine" => FadeShape::Cosine,
+            "exponential" => FadeShape::Exponential,
+            "equal_power" => FadeShape::EqualPower,
+            _ => FadeShape::Linear,
+        }
+    }
+}
+
+impl ClipLook {
+    /// The clip's volume curve for the mixer: (frames from the clip's start, dB), with the fades
+    /// worked out at `rate` over `length` seconds; None when there are no fades.
+    pub fn curve(&self, length: f32, rate: u32) -> Option<Vec<(f64, f64)>> {
+        let (fin, fout) = (self.fade_in.length.max(0.0), self.fade_out.length.max(0.0));
+        if fin <= 0.0 && fout <= 0.0 {
+            return None;
+        }
+        let at = |t: f32| -> f32 {
+            let a = if fin > 0.0 && t < fin {
+                self.fade_in.gain(t / fin)
+            } else {
+                1.0
+            };
+            let b = if fout > 0.0 && t > length - fout {
+                self.fade_out.gain((length - t) / fout)
+            } else {
+                1.0
+            };
+            a * b
+        };
+        // Points through each fade (and the ends), straight in dB between them.
+        const STEPS: usize = 48;
+        let mut times = vec![0.0f32, length];
+        for k in 0..=STEPS {
+            let f = k as f32 / STEPS as f32;
+            if fin > 0.0 {
+                times.push((fin * f).min(length));
+            }
+            if fout > 0.0 {
+                times.push((length - fout * f).max(0.0));
+            }
+        }
+        times.sort_by(f32::total_cmp);
+        times.dedup();
+        Some(
+            times
+                .into_iter()
+                .map(|t| {
+                    let g = at(t);
+                    let db = if g <= 0.001 {
+                        -60.0
+                    } else {
+                        20.0 * f64::from(g).log10()
+                    };
+                    (f64::from(t) * f64::from(rate), db)
+                })
+                .collect(),
+        )
+    }
+}
+
+impl DemoFade {
+    /// The gain of the fade `t` of the way through it (0 is silent, 1 full), the way the app's own
+    /// engine works it out.
+    pub fn gain(&self, t: f32) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        let bend = if self.curve.is_finite() {
+            self.curve.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let t = if bend == 0.0 {
+            t
+        } else {
+            t.powf(4f32.powf(-bend))
+        };
+        match self.shape {
+            FadeShape::Linear => t,
+            FadeShape::Logarithmic => 1.0 - (1.0 - t) * (1.0 - t),
+            FadeShape::Cosine => 0.5 - 0.5 * (std::f32::consts::PI * t).cos(),
+            FadeShape::Exponential => t * t,
+            FadeShape::EqualPower => (std::f32::consts::FRAC_PI_2 * t).sin(),
+        }
+    }
 }
 
 /// What a session holds besides its tracks: the master's Voice Chain (it runs on the whole mix,
@@ -237,6 +354,7 @@ pub fn demo() -> Vec<DemoTrack> {
                     origin: None,
                     chain: Vec::new(),
                     levels: Levels::default(),
+                    look: Default::default(),
                 },
                 DemoClip {
                     start: 8.0,
@@ -247,6 +365,7 @@ pub fn demo() -> Vec<DemoTrack> {
                     origin: None,
                     chain: Vec::new(),
                     levels: Levels::default(),
+                    look: Default::default(),
                 },
             ],
         },
@@ -272,6 +391,7 @@ pub fn demo() -> Vec<DemoTrack> {
                 origin: None,
                 chain: Vec::new(),
                 levels: Levels::default(),
+                look: Default::default(),
             }],
         },
         DemoTrack {
@@ -296,6 +416,7 @@ pub fn demo() -> Vec<DemoTrack> {
                 origin: None,
                 chain: Vec::new(),
                 levels: Levels::default(),
+                look: Default::default(),
             }],
         },
     ]

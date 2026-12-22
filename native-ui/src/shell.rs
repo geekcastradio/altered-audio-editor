@@ -816,6 +816,7 @@ impl View {
             origin: None,
             chain: Vec::new(),
             levels: crate::multitrack::Levels::default(),
+            look: Default::default(),
         };
         let index = self.tracks[track].clips.len();
         self.edit(crate::edits::Edit::AddClip { track, index, clip });
@@ -894,16 +895,19 @@ impl View {
                     Some((i, Some(k), p)) if *i == ti && *k == ci => p.as_slice(),
                     _ => c.chain.as_slice(),
                 };
+                // The clip's own gain and fades come first, before its chain and the track's fader.
+                let clip_gain = 10f32.powf(c.look.gain_db / 20.0);
                 let mut source = crate::sound::Source::plain(
                     pcm,
                     start,
                     offset,
                     frames,
-                    if chained { 1.0 } else { gain },
+                    (if chained { 1.0 } else { gain }) * clip_gain,
                 );
+                source.env = c.look.curve(c.length, rate).map(std::sync::Arc::new);
                 if cchain.iter().any(|s| s.enabled) {
                     let mut plain = source.clone();
-                    plain.gain = 1.0;
+                    plain.gain = clip_gain;
                     if let Some(live) = self.live_track(
                         Self::live_key(ti, Some(ci)),
                         vec![plain],

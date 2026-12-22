@@ -267,6 +267,42 @@ pub fn save(
             clip.start = (f64::from(c.start) * session_rate).round().max(0.0) as u64;
             clip.source_in = (f64::from(c.offset) * rate).round().max(0.0) as u64;
             clip.source_out = clip.source_in + (f64::from(c.length) * rate).round().max(0.0) as u64;
+            // The clip's gain and fades: what the file held stays exactly as it was unless the
+            // window changed it (a cut gives each half only its own fade).
+            if clip.gain_db as f32 != c.look.gain_db {
+                clip.gain_db = f64::from(c.look.gain_db);
+            }
+            for (dst, src) in [
+                (&mut clip.fade_in, c.look.fade_in),
+                (&mut clip.fade_out, c.look.fade_out),
+            ] {
+                if (dst.length as f64 / session_rate) as f32 != src.length {
+                    dst.length = (f64::from(src.length) * session_rate).round().max(0.0) as u64;
+                }
+                let shape = match src.shape {
+                    crate::multitrack::FadeShape::Linear => {
+                        crate::session::model::FadeShape::Linear
+                    }
+                    crate::multitrack::FadeShape::Logarithmic => {
+                        crate::session::model::FadeShape::Logarithmic
+                    }
+                    crate::multitrack::FadeShape::Cosine => {
+                        crate::session::model::FadeShape::Cosine
+                    }
+                    crate::multitrack::FadeShape::Exponential => {
+                        crate::session::model::FadeShape::Exponential
+                    }
+                    crate::multitrack::FadeShape::EqualPower => {
+                        crate::session::model::FadeShape::EqualPower
+                    }
+                };
+                if dst.length > 0 {
+                    dst.shape = shape;
+                    if dst.curve as f32 != src.curve {
+                        dst.curve = f64::from(src.curve);
+                    }
+                }
+            }
             t.clips.push(clip);
         }
         out_tracks.push(t);

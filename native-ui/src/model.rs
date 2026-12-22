@@ -133,6 +133,22 @@ struct FileClip {
     media_id: String,
     #[serde(default)]
     effects: Option<FileChain>,
+    #[serde(default)]
+    gain_db: f64,
+    #[serde(default)]
+    fade_in: FileFade,
+    #[serde(default)]
+    fade_out: FileFade,
+}
+
+#[derive(Deserialize, Default)]
+struct FileFade {
+    #[serde(default)]
+    length: f64,
+    #[serde(default)]
+    shape: String,
+    #[serde(default)]
+    curve: f64,
 }
 
 /// A session ready to draw.
@@ -269,6 +285,19 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                 mix: e.mix as f32,
                             })
                             .unwrap_or_default(),
+                        look: crate::multitrack::ClipLook {
+                            gain_db: c.gain_db as f32,
+                            fade_in: crate::multitrack::DemoFade {
+                                length: secs(c.fade_in.length),
+                                shape: crate::multitrack::FadeShape::from_file(&c.fade_in.shape),
+                                curve: c.fade_in.curve as f32,
+                            },
+                            fade_out: crate::multitrack::DemoFade {
+                                length: secs(c.fade_out.length),
+                                shape: crate::multitrack::FadeShape::from_file(&c.fade_out.shape),
+                                curve: c.fade_out.curve as f32,
+                            },
+                        },
                     }
                 })
                 .collect();

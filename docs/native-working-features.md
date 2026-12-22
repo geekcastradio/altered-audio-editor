@@ -55,3 +55,5 @@ Update 2026-12-22: Markers and Chapters export dialog built (previews, warnings,
 Update 2026-12-22: the native interface is wired into the program for testing (experimental switch in Edit > Settings > General, test builds carry aae-native.exe). See docs/native-handoff.md.
 
 Update 2026-12-22: Multitrack time selection and range markers built. Estimate about 64%.
+
+Update 2026-12-22: clip gain and fades are heard, kept through a cut and saved. Estimate about 65%.

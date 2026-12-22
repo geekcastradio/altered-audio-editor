@@ -296,14 +296,23 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Maste
 /// The two clips a cut at `at` (seconds on the timeline) makes: the second keeps playing the same
 /// part of the file, so the sound is the same.
 pub fn split(c: &DemoClip, at: f32) -> (DemoClip, DemoClip) {
+    // The cut keeps the fade in with the first half and the fade out with the second.
     let first = DemoClip {
         length: at - c.start,
+        look: crate::multitrack::ClipLook {
+            fade_out: Default::default(),
+            ..c.look
+        },
         ..c.clone()
     };
     let second = DemoClip {
         start: at,
         length: c.start + c.length - at,
         offset: c.offset + (at - c.start),
+        look: crate::multitrack::ClipLook {
+            fade_in: Default::default(),
+            ..c.look
+        },
         ..c.clone()
     };
     (first, second)
