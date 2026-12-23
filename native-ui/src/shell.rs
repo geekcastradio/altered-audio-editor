@@ -434,6 +434,11 @@ pub struct View {
     pub want_import_folder: bool,
     /// The QuickPass panel.
     pub quickpass: crate::quickpass::Panel,
+    pub batch: crate::batch::Panel,
+    /// Batch Convert asked for files, a folder of them, or the folder to save to.
+    pub want_batch_files: bool,
+    pub want_batch_folder: bool,
+    pub want_batch_output: bool,
     /// The session file that was opened (its path and text), so a save can keep the rest of it.
     pub session_source: Option<(std::path::PathBuf, String)>,
     /// A session file to write, taken by the window program: path and text.
@@ -570,6 +575,10 @@ impl View {
             want_open: false,
             want_import_folder: false,
             quickpass: Default::default(),
+            batch: Default::default(),
+            want_batch_files: false,
+            want_batch_folder: false,
+            want_batch_output: false,
             session_source: None,
             session_save: None,
             media_src: Vec::new(),
@@ -657,6 +666,10 @@ impl View {
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
         if self.large_video_covers(w, h, at) {
+            return;
+        }
+        if self.voice_tab == 1 && lines != 0.0 && layout(w, h).voice.contains(at) {
+            self.batch_wheel(lines);
             return;
         }
         if self.voice_tab == 2 && lines != 0.0 && layout(w, h).voice.contains(at) {
@@ -4407,6 +4420,9 @@ impl View {
                 return;
             }
         }
+        if self.voice_tab == 1 && layout(w, h).voice.contains(at) {
+            self.batch_click(layout(w, h).voice, at);
+        }
         if self.voice_tab == 2 && layout(w, h).voice.contains(at) {
             self.quickpass_click(layout(w, h).voice, at);
             return;
@@ -4794,6 +4810,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             },
         )),
         &view.quickpass,
+        &view.batch,
     );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -5294,6 +5311,7 @@ fn voice_panel(
         crate::panels::MarkersState,
     )>,
     quickpass: &crate::quickpass::Panel,
+    batch: &crate::batch::Panel,
 ) {
     p.rect(rect, SURFACE_1);
     let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
@@ -5309,6 +5327,10 @@ fn voice_panel(
     let tab = tab.min(names.len() - 1);
     let (_, boxes) = tab_strip_rects(p, rect, &names, tab, false);
     *tabs_out.borrow_mut() = boxes;
+    if names[tab] == "Batch Convert" {
+        crate::batch::draw(p, rect, batch);
+        return;
+    }
     if names[tab] == "QuickPass" {
         crate::quickpass::draw(p, rect, quickpass);
         return;

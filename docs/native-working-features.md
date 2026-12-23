@@ -24,7 +24,7 @@ How the estimate is made: the podcast editing workflow in CLAUDE.md, step by ste
 | Built-in effects from the Effects menu (noise reduction, leveler, EQ, limiter, gate, de-esser, reverb and the rest) | Run with default settings over the selection, one undo step each; no settings, no slots | 0.5 |
 | Voice Chain panel (slots, settings, per-track chains) | Works for Track Effects in the Multitrack editor: add, settings, on and off, remove, undo, saved in the session; plays live through the chain with a change heard in half a second, settings heard while dragged, included in mixdown and loudness; the app's 45 presets, Input, Output and Mix, slot reordering; no Clip Effects tab and no presets of your own | 1 |
 | QuickPass | Works: silences, short noises, mark audio; Mark, Split, Strip. Repair and Turn Down not yet | 0.5 |
-| Batch Convert | Picture only | 0 |
+| Batch Convert | Works: files or a folder, WAV, MP3, FLAC, M4A, AIFF, a built-in Voice Chain preset, peak normalize, tags and markers. Loudness, trim, fades, saved presets and format settings not yet | 0.6 |
 | Transcribe, text editing, filler words, chapters | Not started | 0 |
 | Publish Package (MP3 plus chapters, transcripts, notes, clips) | Not started (MP3 itself works through Save Audio As) | 0 |
 | Markers, ad slots, chapters | Not started | 0 |

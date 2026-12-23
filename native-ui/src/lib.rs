@@ -7,6 +7,7 @@
 //! computer. Nothing here is part of the app build, and nothing in the app calls it.
 
 pub mod audio;
+pub mod batch;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
@@ -221,6 +222,10 @@ pub mod ui_switch;
 
 // The app's own session model and edits, from its source: the data model and the operations that
 // change it, and the Waveform editor edits that build those operations. Native edits are these.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/batch_carry.rs"]
+pub mod batch_carry;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/clip_edit.rs"]
 pub mod clip_edit;
@@ -351,6 +356,8 @@ pub mod export {
     pub mod caf;
     #[path = "../../../src-tauri/src/export/chapters.rs"]
     pub mod chapters;
+    #[path = "../../../src-tauri/src/export/convert.rs"]
+    pub mod convert;
     #[path = "../../../src-tauri/src/export/cover.rs"]
     pub mod cover;
     #[path = "../../../src-tauri/src/export/encode.rs"]

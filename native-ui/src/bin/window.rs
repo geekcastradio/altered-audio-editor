@@ -559,6 +559,27 @@ impl eframe::App for App {
         if self.view.quickpass_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        if std::mem::take(&mut self.view.want_batch_files) {
+            if let Some(files) = pick_many() {
+                self.view.batch.add(files);
+            }
+        }
+        if std::mem::take(&mut self.view.want_batch_folder) {
+            if let Some(dir) = pick_folder() {
+                let files = aae_native_ui::media::audio_files_in(&dir);
+                if files.is_empty() {
+                    self.view.batch.status = "No audio files in that folder.".into();
+                } else {
+                    self.view.batch.add(files);
+                }
+            }
+        }
+        if std::mem::take(&mut self.view.want_batch_output) {
+            self.view.batch.folder = pick_folder();
+        }
+        if self.view.batch.poll() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if std::mem::take(&mut self.view.want_import_folder) {
             match pick_folder() {
                 Some(dir) => {
@@ -598,6 +619,23 @@ impl eframe::App for App {
         }
         shell::draw_view(&ctx, size.x, size.y, &self.view);
     }
+}
+
+#[cfg(feature = "sound")]
+fn pick_many() -> Option<Vec<std::path::PathBuf>> {
+    rfd::FileDialog::new()
+        .add_filter(
+            "Audio files",
+            &[
+                "wav", "mp3", "flac", "m4a", "aac", "ogg", "opus", "aif", "aiff", "caf",
+            ],
+        )
+        .pick_files()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_many() -> Option<Vec<std::path::PathBuf>> {
+    None
 }
 
 /// The file the person picks in the system's Open window: an audio file or a session.

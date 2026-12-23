@@ -312,7 +312,7 @@ pub fn hit(rect: Rect, panel: &Panel, at: Pos2) -> Option<Hit> {
     parts.into_iter().find(|h| place(rect, *h).contains(at))
 }
 
-fn button(p: &P, rect: Rect, label: &str, on: bool, strong: bool) {
+pub(crate) fn button(p: &P, rect: Rect, label: &str, on: bool, strong: bool) {
     p.rect(rect, if strong && on { ACCENT } else { SURFACE_2 });
     p.outline(rect, BORDER);
     let colour = match (on, strong) {
@@ -329,7 +329,7 @@ fn button(p: &P, rect: Rect, label: &str, on: bool, strong: bool) {
     );
 }
 
-fn picker(p: &P, rect: Rect, value: &str) {
+pub(crate) fn picker(p: &P, rect: Rect, value: &str) {
     p.rect(rect, SURFACE_1);
     p.outline(rect, BORDER);
     let clipped = P {

@@ -1803,3 +1803,31 @@ fn a_press_on_the_video_picture_shows_it_large_over_the_editor_and_back() {
     assert!(!v.video_large);
     assert_eq!(v.selected_clip, before);
 }
+
+#[test]
+fn batch_convert_presses_cycle_the_choices_and_need_files() {
+    use aae_native_ui::batch::{destination, place, Hit, State};
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let rect = layout(w, h).voice;
+    let mut v = View::demo(Scene::Multitrack);
+    v.voice_tab = 1;
+    let press = |v: &mut View, hit| v.click(w, h, place(rect, hit).center());
+    press(&mut v, Hit::Run);
+    assert_eq!(v.batch.status, "Add files first.");
+    press(&mut v, Hit::AddFiles);
+    assert!(v.want_batch_files);
+    press(&mut v, Hit::Format);
+    assert_eq!(v.batch.format, 1);
+    assert_eq!(v.batch.preset_name(), "None");
+    press(&mut v, Hit::Preset);
+    assert_ne!(v.batch.preset_name(), "None");
+    // A taken name gets a number.
+    let dir = std::env::temp_dir().join(format!("aae-batch-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.wav"), [0u8]).unwrap();
+    let out = destination(&dir.join("a.wav"), None, "wav");
+    assert_eq!(out, dir.join("a 2.wav"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    let _ = State::Waiting;
+}
