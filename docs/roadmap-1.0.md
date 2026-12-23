@@ -121,10 +121,10 @@ Localization: open. There is no string table yet, so the first step is moving te
 
 The 1.0 basis (decided 2026-11-19). Today the core is Rust and the panels, menus, dialogs and drawing are web. Order from the ranked note of 2026-12-12:
 
-1. Waveform editor drawing on the native surface (offset, fades, selection tools, markers), then default for one release.
-2. Spectrum and pitch views.
-3. Meters, Levels, time display.
-4. Video picture, after a decoder decision.
+1. Native surface made solid (the junk Dean saw on the Waveform lanes), then Waveform editor drawing on it (offset, fades, selection tools, markers), then default for one release.
+2. Video picture (moved up 2026-12-22 for issue 493; plan in `docs/plan-native-video.md`, decoder decision made: keep the current decoder).
+3. Spectrum and pitch views.
+4. Meters, Levels, time display.
 5. Multitrack lanes, last.
 6. Revisit the full interface when 1 to 5 have shipped.
 
