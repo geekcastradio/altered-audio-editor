@@ -690,6 +690,12 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Altered Audio Editor (native interface preview)")
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!(
+                    "../../../src-tauri/icons/128x128.png"
+                ))
+                .unwrap_or_default(),
+            )
             .with_inner_size([1600.0, 900.0])
             .with_min_inner_size([1000.0, 600.0]),
         ..Default::default()

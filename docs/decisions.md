@@ -4170,3 +4170,7 @@ The project lead asked for the native window branch to be taken over and merged,
 ## 2026-12-23: Native Video tab made comparable with the web panel (issue 493, project lead)
 
 To see whether drawing video without the web view cures the stalls, the two have to be measured alike. The native Video tab now decodes at the panel's width (up to 1280) instead of a fixed 480, holds the picture on a step back under 0.25 s while playing, and writes the same per-second line to `video-playback.log` (`route=native`). The one switch is the playback log in Settings: the app passes the log file to the native window when it starts it. Still different, and to be kept in mind when reading a comparison: the native window plays sound through its own path, not the app's engine, and its video panel is the narrow right column.
+
+## 2026-12-23: First run of the native window: icons, About and text (project lead)
+
+Steve's first test found missing icons, no app or About picture and odd text alignment. The Files toolbar and the Voice Chain's bottom buttons now draw the web page's icons; About shows the logo and the real version; dialog text no longer keeps the line breaks of the web page's source; the window and the Windows program carry the app icon (`tauri-winres`, already used by the app, MIT). The misaligned top menus did not show in the rendered pictures and wait for a screenshot.

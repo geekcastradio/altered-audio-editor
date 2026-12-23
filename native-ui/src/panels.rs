@@ -52,6 +52,23 @@ fn level_box(p: &P, x0: f32, y: f32, label: &str, db: f32, typing: Option<&str>)
     p.rect(m, Color32::from_rgb(0x1f, 0x1f, 0x23));
 }
 
+/// The four buttons along the bottom of the Voice Chain panel: all effects, the level
+/// controls, before or after the fader, and pre-render.
+fn chain_footer(p: &P, x0: f32, top: f32) {
+    let icons = ["vc8", "vc9", "vc10", "vc11"];
+    for (k, (name, on)) in icons.iter().zip([true, true, false, false]).enumerate() {
+        let b = r(
+            x0 + 12.0 + k as f32 * 28.0,
+            top + 382.0,
+            x0 + 32.0 + k as f32 * 28.0,
+            top + 400.0,
+        );
+        p.outline(b, if on { ACCENT } else { BORDER });
+        let ink = if on { ACCENT } else { TEXT_FAINT };
+        crate::icons::draw(p, name, b.center().x, b.center().y, 12.0, ink);
+    }
+}
+
 /// The little save (a tray with an arrow down into it) and delete (a bin) buttons beside the Presets box.
 fn preset_icon(p: &P, b: Rect, bin: bool, on: bool) {
     let ink = if on { TEXT_DIM } else { TEXT_FAINT };
@@ -213,16 +230,7 @@ pub(crate) fn voice_session(
         FontId::proportional(FONT_SIZE_SMALL),
         VALUE,
     );
-    // The four buttons along the bottom.
-    for (k, on) in [true, true, false, false].iter().enumerate() {
-        let b = r(
-            x0 + 12.0 + k as f32 * 28.0,
-            top + 382.0,
-            x0 + 32.0 + k as f32 * 28.0,
-            top + 400.0,
-        );
-        p.outline(b, if *on { ACCENT } else { BORDER });
-    }
+    chain_footer(p, x0, top);
 }
 
 /// The Mixer tab of the Editor panel with three track strips and the Master strip. The
@@ -591,15 +599,7 @@ pub(crate) fn voice_wave(p: &P, rect: Rect, selection: bool) {
         FONT_SIZE_SMALL,
         TEXT_DIM,
     );
-    for (k, on) in [true, true, false, false].iter().enumerate() {
-        let b = r(
-            x0 + 12.0 + k as f32 * 28.0,
-            top + 382.0,
-            x0 + 32.0 + k as f32 * 28.0,
-            top + 400.0,
-        );
-        p.outline(b, if *on { ACCENT } else { BORDER });
-    }
+    chain_footer(p, x0, top);
 }
 
 /// The four strength groups of the Audio FX panel for a file in the Waveform editor.

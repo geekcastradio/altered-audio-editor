@@ -11,6 +11,8 @@ SOURCES = [
     ("tool", "src/app/ToolStrip.svelte"),
     ("tp", "src/panels/editor/TransportBar.svelte"),
     ("ep", "src/panels/editor/EditorPanel.svelte"),
+    ("files", "src/panels/files/FilesPanel.svelte"),
+    ("vc", "src/panels/voice-chain/VoiceChainPanel.svelte"),
 ]
 out = [
     "// SPDX-License-Identifier: GPL-3.0-or-later",

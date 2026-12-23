@@ -785,6 +785,47 @@ pub fn list_pick(boxr: Rect, count: usize, window_h: f32, at: Pos2) -> Option<us
     (n >= 0.0 && (n as usize) < count).then_some(n as usize)
 }
 
+/// Runs of white space that hold a line break become one space.
+pub fn squeeze(text: &str) -> String {
+    if !text.contains('\n') {
+        return text.to_string();
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(feature = "window")]
+fn is_about(d: &Snapshot) -> bool {
+    d.ops
+        .iter()
+        .any(|o| matches!(o, Op::Text { text, .. } if text == "About Altered Audio Editor"))
+}
+
+/// Draws the app's logo in `at`. False when the picture cannot be read.
+#[cfg(feature = "window")]
+fn logo(p: &P, at: Rect) -> bool {
+    let ctx = p.p.ctx();
+    let id = egui::Id::new("about-logo");
+    let texture = ctx
+        .data(|d| d.get_temp::<egui::TextureHandle>(id))
+        .or_else(|| {
+            let png = include_bytes!("../../src/assets/logo-dark.png");
+            let i = eframe::icon_data::from_png_bytes(png).ok()?;
+            let image = egui::ColorImage::from_rgba_unmultiplied(
+                [i.width as usize, i.height as usize],
+                &i.rgba,
+            );
+            let t = ctx.load_texture("about-logo", image, egui::TextureOptions::LINEAR);
+            ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+            Some(t)
+        });
+    let Some(t) = texture else {
+        return false;
+    };
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    p.p.image(t.id(), at, uv, Color32::WHITE);
+    true
+}
+
 /// Draws the dialog over the window.
 pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields, texts: &Texts, focus: Option<usize>) {
     for (i, op) in d.ops.iter().enumerate() {
@@ -833,6 +874,15 @@ pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields, texts: &Texts, focus: O
                     .cloned()
                     .or_else(|| chosen_text(d, fields, i))
                     .unwrap_or_else(|| text.clone());
+                // Text read from the web page keeps the line breaks of its source, which the
+                // page itself shows as one space.
+                let text = &if *input {
+                    text.clone()
+                } else if text == "Version 0.75.12" {
+                    concat!("Version ", env!("AAE_VERSION")).to_string()
+                } else {
+                    squeeze(text)
+                };
                 let c = &if *input && typed.is_some_and(|t| !t.is_empty()) && *empty {
                     [c[0], c[1], c[2], 255]
                 } else {
@@ -949,6 +999,11 @@ pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields, texts: &Texts, focus: O
                 p.chevron(x + w - 11.0, y + h / 2.0, TEXT);
             }
             Op::Placeholder { x, y, w, h } => {
+                // The About dialog's one wide picture is the logo.
+                #[cfg(feature = "window")]
+                if *w > 300.0 && is_about(d) && logo(p, rect_of(*x, *y, *w, *h)) {
+                    continue;
+                }
                 p.p.rect_stroke(
                     rect_of(*x, *y, *w, *h),
                     0.0,
