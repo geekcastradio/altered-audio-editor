@@ -28,7 +28,8 @@ How the estimate is made: the podcast editing workflow in CLAUDE.md, step by ste
 | Transcribe, text editing, filler words, chapters | Not started | 0 |
 | Publish Package (MP3 plus chapters, transcripts, notes, clips) | Not started (MP3 itself works through Save Audio As) | 0 |
 | Markers, ad slots, chapters | Not started | 0 |
-| Libraries, Drive Manager, soundboard | Pictures only | 0 |
+| Libraries | Partly: new, open, add files, put on a track | 0.5 |
+| Drive Manager, soundboard | Pictures only | 0 |
 | Settings, keyboard shortcut editing, workspaces | Pictures only | 0 |
 | Spectral display, spectrum tools | Not started | 0 |
 | Video, MIDI, plug-ins (VST3) | Not started | 0 |
@@ -65,3 +66,4 @@ Update 2026-12-22: Publish Package gaps, marker rename/search/type/drag and own 
 Update 2026-12-22: video pictures in a Video tab (Windows decoder untried). Estimate about 70%.
 
 Update 2026-12-23: Speaker Balance and Sync Tracks work, with the app's own arithmetic, as one undo step each. Sync Tracks moves the selected track to match the first other voice track. Files dropped into the native window have no sound type, so mute a music track first; a saved session's music, effects and ambience clips are left out on their own.
+Libraries in the native window uses the app's library files. Bins, search, preview, pictures, remove, the remembered list and Network Libraries are not built.

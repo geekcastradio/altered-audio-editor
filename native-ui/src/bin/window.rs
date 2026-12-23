@@ -580,6 +580,34 @@ impl eframe::App for App {
         if std::mem::take(&mut self.view.want_batch_output) {
             self.view.batch.folder = pick_folder();
         }
+        if let Some(want) = self.view.libs.want.take() {
+            use aae_native_ui::libs::Want;
+            match want {
+                Want::New => {
+                    if let Some(dir) = pick_folder() {
+                        self.view.libs.create(&dir);
+                    }
+                }
+                Want::Open => {
+                    if let Some(dir) = pick_folder() {
+                        self.view.libs.open(&dir);
+                    }
+                }
+                Want::Add => {
+                    if let Some(files) = pick_many() {
+                        self.view.libs.add(&files);
+                    }
+                }
+                Want::Place(path) => {
+                    let place = if self.view.scene == Scene::Multitrack {
+                        Place::Insert { as_track: false }
+                    } else {
+                        Place::Window
+                    };
+                    self.open_by_kind(&path, place, &ctx);
+                }
+            }
+        }
         if self.view.batch.poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }

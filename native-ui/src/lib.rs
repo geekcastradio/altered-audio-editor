@@ -23,6 +23,11 @@ mod icon_data;
 pub mod icons;
 pub mod keys;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/library/mod.rs"]
+pub mod library;
+pub mod libs;
+#[cfg(all(feature = "media", not(test)))]
 pub mod live;
 pub mod loudness;
 #[cfg(all(feature = "media", not(test)))]

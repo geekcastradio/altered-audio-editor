@@ -435,6 +435,7 @@ pub struct View {
     /// The QuickPass panel.
     pub quickpass: crate::quickpass::Panel,
     pub batch: crate::batch::Panel,
+    pub libs: crate::libs::Panel,
     /// A Speaker Balance or Sync Tracks measurement under way.
     pub mic_job: Option<crate::mics::Job>,
     /// Batch Convert asked for files, a folder of them, or the folder to save to.
@@ -578,6 +579,7 @@ impl View {
             want_import_folder: false,
             quickpass: Default::default(),
             batch: Default::default(),
+            libs: Default::default(),
             mic_job: None,
             want_batch_files: false,
             want_batch_folder: false,
@@ -669,6 +671,10 @@ impl View {
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
         if self.large_video_covers(w, h, at) {
+            return;
+        }
+        if lines != 0.0 && layout(w, h).libs.contains(at) {
+            self.libs.wheel(if lines > 0.0 { -3 } else { 3 });
             return;
         }
         if self.voice_tab == 1 && lines != 0.0 && layout(w, h).voice.contains(at) {
@@ -4433,6 +4439,10 @@ impl View {
                 return;
             }
         }
+        if layout(w, h).libs.contains(at) {
+            self.libs_click(layout(w, h).libs, at);
+            return;
+        }
         if self.voice_tab == 1 && layout(w, h).voice.contains(at) {
             self.batch_click(layout(w, h).voice, at);
         }
@@ -4850,7 +4860,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
     levels_panel(&p, l.levels);
     fx_panel(&p, l.fx, (scene == Scene::Waveform).then_some(&view.fx));
-    libs_panel(&p, l.libs, session);
+    libs_panel(&p, l.libs, &view.libs);
     time_panel(&p, l.time, view.time_info(w).as_ref());
     status_line(&p, l.status, session, view.chosen.as_deref());
     if let Some(key) = &view.dialog {
@@ -5692,38 +5702,10 @@ fn fx_panel(p: &P, rect: Rect, wave: Option<&crate::panels::FxState>) {
     );
 }
 
-fn libs_panel(p: &P, rect: Rect, session: bool) {
+fn libs_panel(p: &P, rect: Rect, libs: &crate::libs::Panel) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Libraries"], false);
-    p.text_center(
-        rect.center().x,
-        rect.min.y + 54.0,
-        "Keep intros, beds, promos and legal reads in a",
-        FONT_SIZE,
-        TEXT_DIM,
-    );
-    p.text_center(
-        rect.center().x,
-        rect.min.y + 71.0,
-        "library and reuse them in every episode.",
-        FONT_SIZE,
-        TEXT_DIM,
-    );
-    for (i, t) in [
-        "New Library...",
-        "Open Library...",
-        "Find Libraries...",
-        "Import Library List...",
-    ]
-    .iter()
-    .enumerate()
-    {
-        let y = rect.min.y + 92.0 + i as f32 * 30.0;
-        let b = r(rect.min.x + 10.0, y, rect.max.x - 10.0, y + 22.0);
-        p.rect(b, if session { SURFACE_3 } else { SURFACE_2 });
-        p.outline(b, BORDER_STRONG);
-        p.text_center(b.center().x, b.center().y, t, FONT_SIZE, TEXT);
-    }
+    crate::libs::draw(p, rect, libs);
 }
 
 /// Keys the Waveform editor answers.
