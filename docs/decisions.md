@@ -4204,3 +4204,7 @@ The window first played with its own small mixer, so it could not be judged agai
 Still on the window's own path: the Waveform editor, recording, and any session the engine refuses (the status line says why). Plug-ins and instruments are silent in the native window, clip masks that run a Voice Chain are refused, and engine meters are not shown yet. Not heard on real hardware.
 
 The native window's CI now also runs when `src-tauri/src` changes, since it compiles those files.
+
+## 2026-12-23: Batch Convert works in the native window (project lead)
+
+The native panel was a picture. It now converts a list of files on a worker thread with the app's own `export/convert.rs`, and tags and markers carry over through `batch_carry.rs`, moved out of the command so both interfaces share it. It never replaces a file: a taken name gets a number. Not yet in native: loudness matching, trimming, fades, format settings, saved presets and choosing tags.

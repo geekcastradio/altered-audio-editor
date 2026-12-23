@@ -26,6 +26,7 @@ pub mod automation;
 pub mod backup;
 pub mod band_split;
 pub mod bar_ruler;
+mod batch_carry;
 pub mod batch_recipes;
 pub mod batch_rules;
 pub mod bleed_copy;
