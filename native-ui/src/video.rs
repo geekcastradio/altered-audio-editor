@@ -11,12 +11,89 @@
 
 use altered_os_video::{Frame, VideoInfo, VideoReader};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 
-/// How wide the pictures are decoded (the panel shows them at most this wide).
+/// How wide pictures are decoded before the panel has said how wide it is.
 const WIDTH: u32 = 480;
+/// The widest picture asked for, as in the web interface.
+const MAX_WIDTH: u32 = 1280;
+/// A step back shorter than this while playing is jitter of the clock, not a jump.
+pub const SMALL_STEP_BACK: f64 = 0.25;
+
+/// The environment variable the app sets, with the file to log to, when its playback log is on.
+pub const LOG_VARIABLE: &str = "AAE_VIDEO_LOG";
+
+/// Whether an ask for `next` after `last` is a small step back. While playing, asking for it would
+/// send the decoder back to an earlier keyframe, so the picture on screen stays instead.
+pub fn is_small_step_back(last: f64, next: f64) -> bool {
+    next < last && last - next < SMALL_STEP_BACK
+}
+
+/// One second of pictures shown, for the playback log. The line has the web panel's fields, so
+/// the two can be laid side by side.
+#[derive(Default)]
+pub struct ShownWindow {
+    since: Option<Instant>,
+    last: Option<Instant>,
+    pictures: u32,
+    get_ms: f64,
+    get_max: f64,
+    paint_max: f64,
+    gap_ms: f64,
+    gap_max: f64,
+    mid: u32,
+    late: u32,
+    pub held_back: u32,
+}
+
+impl ShownWindow {
+    /// Counts a picture put on screen at `now`: `get` is the time to decode it, `paint` the time
+    /// to hand it to the graphics card. Returns the finished line once a second.
+    pub fn shown(&mut self, now: Instant, get: f64, paint: f64, at: f64) -> Option<String> {
+        let since = *self.since.get_or_insert(now);
+        if let Some(last) = self.last.replace(now) {
+            let gap = now.duration_since(last).as_secs_f64() * 1000.0;
+            // A long pause (stopped, or a new file) is not a stall.
+            if gap < 2000.0 {
+                self.gap_ms += gap;
+                self.gap_max = self.gap_max.max(gap);
+                if gap > 100.0 {
+                    self.late += 1;
+                } else if gap > 45.0 {
+                    self.mid += 1;
+                }
+            }
+        }
+        self.pictures += 1;
+        self.get_ms += get;
+        self.get_max = self.get_max.max(get);
+        self.paint_max = self.paint_max.max(paint);
+        if now.duration_since(since).as_secs_f64() < 1.0 {
+            return None;
+        }
+        let n = f64::from(self.pictures);
+        let line = format!(
+            "{} pictures  get avg={:.0}ms max={:.0}ms  paint max={:.1}ms  gap avg={:.0}ms max={:.0}ms  gaps 45-100ms={}  over 100ms={}  held-back={}  at={at:.3}  route=native",
+            self.pictures,
+            self.get_ms / n,
+            self.get_max,
+            self.paint_max,
+            self.gap_ms / n,
+            self.gap_max,
+            self.mid,
+            self.late,
+            self.held_back,
+        );
+        *self = ShownWindow {
+            since: Some(now),
+            last: self.last,
+            ..ShownWindow::default()
+        };
+        Some(line)
+    }
+}
 
 /// Where pictures come from: the app's reader, or a stand-in in the tests.
 pub trait FrameSource: Send {
@@ -61,6 +138,10 @@ struct Shared {
     want: Mutex<Option<f64>>,
     cv: Condvar,
     frame: Mutex<Option<(u64, Frame)>>,
+    /// The width to decode at, 0 until the panel has said.
+    width: AtomicU32,
+    /// How long the newest picture took to decode.
+    last_ms: Mutex<f64>,
     serial: AtomicU64,
     stats: Mutex<Stats>,
     stop: AtomicBool,
@@ -113,7 +194,11 @@ impl Player {
                     }
                 };
                 let began = Instant::now();
-                match source.frame_at(t.max(0.0), WIDTH) {
+                let width = match work.width.load(Ordering::Relaxed) {
+                    0 => WIDTH,
+                    w => w,
+                };
+                match source.frame_at(t.max(0.0), width) {
                     Ok(frame) => {
                         let ms = began.elapsed().as_secs_f64() * 1000.0;
                         if let Ok(mut s) = work.stats.lock() {
@@ -125,6 +210,9 @@ impl Player {
                             }
                         }
                         let n = work.serial.fetch_add(1, Ordering::Relaxed) + 1;
+                        if let Ok(mut last) = work.last_ms.lock() {
+                            *last = ms;
+                        }
                         if let Ok(mut f) = work.frame.lock() {
                             *f = Some((n, frame));
                         }
@@ -163,6 +251,17 @@ impl Player {
             }
         }
         self.shared.cv.notify_one();
+    }
+
+    /// How wide the panel shows the picture, in screen pixels.
+    pub fn set_width(&self, pixels: f32) {
+        let w = (pixels.max(160.0) as u32).min(MAX_WIDTH) / 2 * 2;
+        self.shared.width.store(w, Ordering::Relaxed);
+    }
+
+    /// How long the newest picture took to decode, in milliseconds.
+    pub fn last_ms(&self) -> f64 {
+        self.shared.last_ms.lock().map(|m| *m).unwrap_or_default()
     }
 
     /// The newest picture, if it is newer than `seen`: (its number, the picture).
