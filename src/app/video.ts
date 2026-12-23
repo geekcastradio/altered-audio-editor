@@ -122,6 +122,18 @@ export function needsFrame(last: number | null, next: number | null, fps: number
 }
 
 /**
+ * Whether a request is a small step back from the picture asked for last. While playing, such a step
+ * is only jitter in the panel's own clock, and asking for it sends the decoder back to an earlier
+ * keyframe (a slow seek that empties its read-ahead line), so the panel keeps the picture it has
+ * until the clock catches up. A step of `limitSeconds` or more is a real jump (a loop, a seek).
+ */
+export function isSmallStepBack(lastAsked: number | null, next: number | null, limitSeconds: number): boolean {
+  if (lastAsked === null || next === null) return false;
+  const back = lastAsked - next;
+  return back > 0 && back < limitSeconds;
+}
+
+/**
  * Where the playhead is right now while playing, between the position updates the transport sends
  * (about 28 a second). The last position is carried forward by the time since it arrived, for at most
  * `maxCoastMs`, so a stalled transport does not run the picture away from the sound, then moved on by
