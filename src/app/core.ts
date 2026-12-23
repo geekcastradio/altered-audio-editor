@@ -22,6 +22,21 @@ export interface AppInfo {
   sessionSchemaVersion: number;
 }
 
+/** How the swap seam runs: `off`, `shadow` or `swap`. Set by the `AAE_TWIN_CHECK` environment variable; see `twin.ts`. */
+export async function twinMode(): Promise<string> {
+  return invoke<string>("twin_mode");
+}
+
+/** Compares the TypeScript answer for a rule with the Rust one. Returns the difference, or null when they agree. */
+export async function twinCompare(name: string, input: unknown, ts: unknown): Promise<string | null> {
+  return invoke<string | null>("twin_compare", { name, input, ts });
+}
+
+/** The Rust answer for a rule (swap mode only). */
+export async function twinRun(name: string, input: unknown): Promise<unknown> {
+  return invoke<unknown>("twin_run", { name, input });
+}
+
 /** Free bytes on the drive that holds `path`, or the Documents drive; null when unknown. */
 export const diskFree = (path?: string | null): Promise<number | null> => invoke<number | null>("disk_free", { path: path ?? null });
 

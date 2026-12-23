@@ -10,14 +10,18 @@
 // The settings sanitizer builds one large JSON object literal.
 #![recursion_limit = "512"]
 
+pub mod action_registry;
+pub mod ad_read;
 pub mod align;
 pub mod analysis;
 pub mod app_core;
 pub mod app_text;
+pub mod assistant_read;
 pub mod audio_looks;
 pub mod aup_import;
 pub mod auto_lanes;
 pub mod auto_record;
+pub mod auto_take;
 pub mod automation;
 pub mod backup;
 pub mod band_split;
@@ -47,6 +51,7 @@ pub mod clip_select;
 pub mod codecs;
 pub mod colors;
 pub mod commands;
+pub mod controller_engine;
 pub mod controller_map;
 pub mod controllers;
 pub mod curve_presets;
@@ -78,6 +83,7 @@ pub mod in_out;
 pub mod isolated_clips;
 pub mod js_compat;
 pub mod key_dispatch;
+pub mod keymap_state;
 pub mod knob;
 pub mod library;
 pub mod library_list;
@@ -86,9 +92,13 @@ pub mod library_view;
 pub mod linux_graphics;
 pub mod loudness_check;
 pub mod loudness_match;
+pub mod marker_attach;
+pub mod marker_follow;
+pub mod marker_menu;
 pub mod markers;
 pub mod match_eq;
 pub mod mcp_bridge;
+pub mod menu_model;
 pub mod metadata_rules;
 pub mod midi_edit;
 pub mod midi_file;
@@ -97,6 +107,9 @@ pub mod music_fit;
 pub mod music_midi_rules;
 pub mod music_remover;
 pub mod native_wave;
+pub mod native_wave_preview;
+pub mod network_updates;
+pub mod normalize;
 pub mod open_rules;
 pub mod otio_import;
 pub mod output_format;
@@ -104,13 +117,16 @@ pub mod pads_bins;
 pub mod panel_misc;
 pub mod panel_nav;
 pub mod paths;
+pub mod peak_columns;
 pub mod peaks;
+pub mod perf_log;
 pub mod phase_curve_ui;
 pub mod pitch_edit;
 pub mod playhead_keys;
 pub mod playlist;
 pub mod plugin_sync;
 pub mod plugins;
+pub mod preset_menu;
 pub mod preset_pack;
 pub mod preset_picker;
 pub mod publish;
@@ -119,9 +135,11 @@ pub mod quickpass_scan;
 pub mod rack_import;
 pub mod recording;
 pub mod review;
+pub mod rms_overview;
 pub mod rows;
 pub mod rpp;
 pub mod rpp_import;
+pub mod scrubber;
 pub mod selection;
 mod ses_import;
 pub mod session;
@@ -130,6 +148,8 @@ pub mod session_rules;
 pub mod sesx;
 pub mod settings_clean;
 pub mod settings_draft;
+pub mod settings_search;
+pub mod shell_rules;
 pub mod shortcut_import;
 pub mod small_rules;
 pub mod sound_types;
@@ -137,21 +157,27 @@ pub mod soundfont;
 pub mod space_ui;
 pub mod speaker_balance;
 pub mod spectrum_box;
+pub mod spectrum_overview;
 pub mod spectrum_view;
 pub mod split_channels;
 pub mod startup;
 pub mod store_rules;
 pub mod stretch_mix;
+pub mod stretch_settings;
 pub mod tags;
 pub mod takes;
 pub mod tempo_map;
+pub mod text_rules;
 pub mod time;
 pub mod time_entry;
 pub mod time_input;
 pub mod timeline;
 pub mod track_names;
+pub mod twin_check;
 pub mod typeahead;
+pub mod ui_switch;
 pub mod undo_history;
+pub mod undo_stack;
 pub mod update_notes;
 pub mod video_view;
 pub mod view_helpers;
@@ -166,6 +192,11 @@ pub mod xmeml_import;
 
 /// Starts the desktop app.
 pub fn run() {
+    // Only when asked for (--ui=native or AAE_UI=native): the native program starts instead. Otherwise,
+    // and whenever it cannot start, the web interface starts as before.
+    if ui_switch::native_took_over() {
+        return;
+    }
     startup::begin();
     let cwd = std::env::current_dir().unwrap_or_default();
     let launch = commands::app::file_args(std::env::args().skip(1), &cwd);
@@ -331,6 +362,9 @@ pub fn run() {
             commands::backup::backup_import,
             commands::backup::backup_snapshot_now,
             commands::backup::backup_set_options,
+            commands::twins::twin_mode,
+            commands::twins::twin_compare,
+            commands::twins::twin_run,
             commands::keymap::keymap_load,
             commands::keymap::keymap_save,
             commands::library::library_default_root,

@@ -87,6 +87,8 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 
 [dev-dependencies]
 pretty_assertions = "1"
+# Reads the shared fixtures' numbers exactly (the default parser can be one bit off).
+serde_json = { version = "1", features = ["float_roundtrip"] }
 # Writes small valid SoundFont files for the tests of src/soundfont.rs.
 craft-sf2 = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", features = ["test-support"] }
 tempfile = "3"

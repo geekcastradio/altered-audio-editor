@@ -181,6 +181,19 @@ jobs:
           AAE_REQUIRE_TOOLS: "1"
         run: cargo test --workspace
 
+      # Pictures of what the native Waveform surface draws, made on the processor, so they can
+      # be opened on any computer. Download them from the run's Artifacts.
+      - name: native waveform preview pictures
+        working-directory: src-tauri
+        run: cargo run --example native_wave_preview -- ../native-wave-preview
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-wave-preview
+          path: native-wave-preview/*.png
+          retention-days: 14
+          if-no-files-found: error
+
       # The optional pure-Rust AAC encoder (off in release builds). Same checks, with
       # ffmpeg in the tests as the independent decoder.
       - name: cargo clippy with pure-aac
@@ -332,3 +345,107 @@ jobs:
         working-directory: src-tauri
         run: cargo test -p altered-os-video --features apple
 
+
+  # Pictures of the web interface as it draws today, so a native panel can be compared with the
+  # real thing on any computer. Download them from the run's Artifacts. Two states: the empty
+  # default workspace with no core behind it (a "Core not connected" line at the bottom), and the
+  # Waveform editor with one synthetic stereo file, drawn with a pretend core that lives in
+  # `native-ui/reference/` (the app is not changed). Playwright is installed here for the job only;
+  # it is not a dependency of the project. It only reports: a failure here never fails the run.
+  web-ui-pictures:
+    name: Web UI pictures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: npm ci
+        run: npm ci
+
+      - name: build the interface
+        run: npm run build
+
+      - name: install the browser for the pictures
+        run: |
+          npm install -g playwright@1.63.0
+          playwright install --with-deps chromium
+
+      - name: take the pictures
+        run: |
+          npx vite preview --port 4173 --host 127.0.0.1 > preview.log 2>&1 &
+          sleep 5
+          NODE_PATH="$(npm root -g)" node native-ui/reference/web-reference.cjs http://127.0.0.1:4173/ web-ui-pictures
+          ls -la web-ui-pictures
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-ui-pictures
+          path: web-ui-pictures/*.png
+          retention-days: 14
+          if-no-files-found: error
+
+  # The native interface in progress (`native-ui/`, its own workspace): built, tested, and its
+  # pictures made on the processor, so they can be compared with the web interface's pictures
+  # (`web-ui-pictures`). Not part of the app build; it only reports.
+  native-ui:
+    name: Native interface pictures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native-ui
+
+      - name: cargo fmt
+        working-directory: native-ui
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        working-directory: native-ui
+        run: cargo clippy --release --all-targets -- -D warnings
+
+      - name: cargo test
+        working-directory: native-ui
+        run: cargo test --release
+
+      # The same with the app's own decoder and peak builder included, so a real file can be shown.
+      - name: cargo clippy (media)
+        working-directory: native-ui
+        run: cargo clippy --release --all-targets --features media -- -D warnings
+
+      - name: cargo test (media)
+        working-directory: native-ui
+        run: cargo test --release --features media
+
+      # And with video pictures (the app's own video reader, here its built-in H.264 decoder).
+      - name: cargo clippy (media, video)
+        working-directory: native-ui
+        run: cargo clippy --release --all-targets --features media,video -- -D warnings
+
+      - name: cargo test (media, video)
+        working-directory: native-ui
+        run: cargo test --release --features media,video
+
+      - name: pictures
+        working-directory: native-ui
+        run: cargo run --release --bin preview -- ../native-ui-pictures
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-ui-pictures
+          path: native-ui-pictures/*.png
+          retention-days: 14
+          if-no-files-found: error

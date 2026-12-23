@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Saves the session the native window shows as a session file the app opens: the file that was
+//! opened is read with the app's own loader into its own types, the changes made in the window are
+//! put in those types (tracks mute, solo, arm and volume; clips moved, cut, deleted, dropped,
+//! recorded or run through an effect; tracks added or taken out), and the result is written with
+//! the app's own saver. Audio made in the window (a recording, an effect's result) is written as a
+//! WAV file in a folder beside the session, since a session file can only point at files.
+
+use crate::audio::Audio;
+use crate::multitrack::DemoTrack;
+use crate::session::model::{ChannelLayout, Clip, Id, MediaRef, Session, Track};
+use std::path::Path;
+
+pub use crate::audio::MediaSrc;
+
+/// What the window knows about the clips' audio.
+pub struct MediaUse<'a> {
+    /// For each media number a clip holds: where it came from. Numbers below the session's own
+    /// media count are the session's files and need no entry.
+    pub added: &'a [(usize, MediaSrc)],
+    /// The rate the window's audio is held at.
+    pub rate: u32,
+}
+
+pub fn new_clip(media: Id, name: &str) -> Result<Clip, String> {
+    serde_json::from_value(serde_json::json!({
+        "id": crate::session::model::new_id(),
+        "name": name,
+        "media_id": media,
+        "start": 0, "source_in": 0, "source_out": 0,
+        "gain_db": 0.0, "muted": false, "locked": false, "color": null,
+        "fade_in": {"length": 0, "shape": "linear", "curve": 0.0},
+        "fade_out": {"length": 0, "shape": "linear", "curve": 0.0},
+        "envelopes": [],
+        "effects": {"enabled": true, "input_gain_db": 0.0, "output_gain_db": 0.0, "mix": 1.0, "slots": []},
+    }))
+    .map_err(|e| format!("could not make a clip: {e}"))
+}
+
+/// The name of a file in the media folder: letters, digits and a few marks only.
+fn safe_name(name: &str) -> String {
+    let stem = name.rsplit_once('.').map_or(name, |(b, _)| b);
+    let s: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || " -_()".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if s.trim().is_empty() {
+        "audio".into()
+    } else {
+        s
+    }
+}
+
+/// Writes in-memory audio as a 32-bit float WAV file at `rate`.
+fn write_wav(audio: &Audio, rate: u32, path: &Path) -> Result<(), String> {
+    let req = crate::shell::ExportRequest {
+        path: path.to_path_buf(),
+        what: crate::shell::ExportWhat::Audio(audio.clone()),
+        rate,
+    };
+    crate::media::write_export(&req)
+}
+
+/// Puts a Voice Chain into the app's own chain type: a slot that was in the file keeps everything
+/// else it had (sidechain, plug-in state, position) and takes the settings shown; a new one is made.
+fn write_chain(
+    effects: &mut crate::session::model::EffectChain,
+    chain: &[crate::multitrack::Slot],
+    levels: crate::multitrack::Levels,
+) -> Result<(), String> {
+    effects.input_gain_db = f64::from(levels.input_db);
+    effects.output_gain_db = f64::from(levels.output_db);
+    effects.mix = f64::from(levels.mix);
+    let was = std::mem::take(&mut effects.slots);
+    let mut taken = vec![false; was.len()];
+    for slot in chain {
+        let found = was
+            .iter()
+            .enumerate()
+            .find(|(i, o)| !taken[*i] && o.effect == slot.effect)
+            .map(|(i, o)| {
+                taken[i] = true;
+                o.clone()
+            });
+        let mut e = match found {
+            Some(e) => e,
+            None => serde_json::from_value(serde_json::json!({
+                "id": crate::session::model::new_id(),
+                "effect": slot.effect,
+                "enabled": true,
+                "params": {},
+                "preset": null,
+            }))
+            .map_err(|e| format!("could not make an effect slot: {e}"))?,
+        };
+        e.enabled = slot.enabled;
+        e.params = slot.params.clone();
+        effects.slots.push(e);
+    }
+    Ok(())
+}
+
+/// Saves. `original` is the session file that was opened and `target` the new file (never the
+/// same). Returns the problems the app's own checks find in the result (none when it is sound).
+pub fn save(
+    original: &Path,
+    target: &Path,
+    tracks: &[DemoTrack],
+    master: &crate::multitrack::Master,
+    media: &MediaUse,
+) -> Result<Vec<String>, String> {
+    if original == target {
+        return Err("the window never writes over the file it opened".into());
+    }
+    let opened = crate::session::file::open(original).map_err(|e| e.to_string())?;
+    let base = opened.session;
+    let mut s = base.clone();
+    let session_media = base.media.len();
+    let dir = target.parent().unwrap_or(Path::new("."));
+    let media_dir = dir.join(format!(
+        "{} media",
+        target.file_stem().map_or_else(
+            || "session".to_string(),
+            |x| x.to_string_lossy().into_owned()
+        )
+    ));
+    // The media the clips made in the window need: one entry each.
+    let mut ids: Vec<Option<Id>> = (0..session_media).map(|i| Some(base.media[i].id)).collect();
+    ids.resize(
+        ids.len()
+            .max(media.added.iter().map(|(i, _)| i + 1).max().unwrap_or(0)),
+        None,
+    );
+    for (idx, src) in media.added {
+        let id = crate::session::model::new_id();
+        let (path, rate, channels, length) = match src {
+            MediaSrc::File(p) => {
+                let info = crate::codecs::probe(p).map_err(|e| format!("{}: {e}", p.display()))?;
+                (p.clone(), info.sample_rate, info.channels, info.length)
+            }
+            MediaSrc::Audio(a, name) => {
+                std::fs::create_dir_all(&media_dir).map_err(|e| e.to_string())?;
+                let mut file = media_dir.join(format!("{}.wav", safe_name(name)));
+                let mut n = 1;
+                while file.exists() {
+                    n += 1;
+                    file = media_dir.join(format!("{} {n}.wav", safe_name(name)));
+                }
+                write_wav(a, media.rate, &file)?;
+                (file, media.rate, 2, a.frames())
+            }
+        };
+        s.media.push(MediaRef {
+            id,
+            path,
+            relative_path: None,
+            sample_rate: rate,
+            channels,
+            length,
+            stream: None,
+        });
+        ids[*idx] = Some(id);
+    }
+    let rate_of = |id: Id| {
+        s.media
+            .iter()
+            .find(|m| m.id == id)
+            .map_or(media.rate, |m| m.sample_rate)
+    };
+    let session_rate = f64::from(base.sample_rate);
+    write_chain(&mut s.master.effects, &master.chain, master.levels)?;
+    // Markers: one that was in the file keeps everything the window does not show; a new one is
+    // made with the app's own type.
+    let session_rate_f = f64::from(base.sample_rate);
+    let mut markers = Vec::new();
+    for k in &master.markers {
+        let kind = match k.kind {
+            crate::multitrack::MarkKind::Cue => crate::session::model::MarkerKind::Cue,
+            crate::multitrack::MarkKind::Subclip => crate::session::model::MarkerKind::Subclip,
+            crate::multitrack::MarkKind::Chapter => crate::session::model::MarkerKind::Chapter,
+            crate::multitrack::MarkKind::AdSlot => crate::session::model::MarkerKind::AdSlot,
+            crate::multitrack::MarkKind::SocialClip => {
+                crate::session::model::MarkerKind::SocialClip
+            }
+            crate::multitrack::MarkKind::CdTrack => crate::session::model::MarkerKind::CdTrack,
+            crate::multitrack::MarkKind::CartTimer => crate::session::model::MarkerKind::CartTimer,
+        };
+        let samples = |v: f32| (f64::from(v) * session_rate_f).round().max(0.0) as u64;
+        let mut m = base
+            .markers
+            .iter()
+            .find(|o| o.id.to_string() == k.id)
+            .cloned()
+            .unwrap_or_else(|| crate::session::model::Marker {
+                id: crate::session::model::new_id(),
+                name: String::new(),
+                kind,
+                position: 0,
+                duration: 0,
+                description: String::new(),
+                chapter: None,
+                contracted_duration: None,
+                color: None,
+                clip_id: None,
+            });
+        m.name = k.name.clone();
+        m.kind = kind;
+        // A position the window did not move stays exactly as the file had it (seconds as f32
+        // cannot hold every sample of a long session).
+        let same = |v: u64, shown: f32| (v as f64 / session_rate_f) as f32 == shown;
+        if !same(m.position, k.position) {
+            m.position = samples(k.position);
+        }
+        if !same(m.duration, k.duration) {
+            m.duration = samples(k.duration);
+        }
+        markers.push(m);
+    }
+    s.markers = markers;
+    let mut out_tracks: Vec<Track> = Vec::new();
+    for shown in tracks {
+        let mut t = match shown.origin.and_then(|i| base.tracks.get(i)) {
+            Some(orig) => {
+                let mut t = orig.clone();
+                t.clips.clear();
+                t
+            }
+            None => Track::new(shown.name.clone(), ChannelLayout::Stereo),
+        };
+        t.muted = shown.muted;
+        t.solo = shown.solo;
+        t.record_armed = shown.armed;
+        t.volume_db = f64::from(shown.volume_db);
+        write_chain(&mut t.effects, &shown.chain, shown.levels)?;
+        let mut used = std::collections::HashSet::new();
+        for c in &shown.clips {
+            let media_id = c
+                .media
+                .and_then(|i| ids.get(i).copied().flatten())
+                .ok_or_else(|| format!("clip \"{}\" plays audio that is not a file yet", c.name))?;
+            let mut clip = match c
+                .origin
+                .and_then(|(ti, ci)| base.tracks.get(ti)?.clips.get(ci))
+            {
+                Some(orig) => {
+                    let mut k = orig.clone();
+                    // The second half of a cut clip is a clip of its own.
+                    if !used.insert(c.origin) {
+                        k.id = crate::session::model::new_id();
+                    }
+                    k
+                }
+                None => new_clip(media_id, &c.name)?,
+            };
+            let rate = f64::from(rate_of(media_id));
+            write_chain(&mut clip.effects, &c.chain, c.levels)?;
+            clip.media_id = media_id;
+            clip.start = (f64::from(c.start) * session_rate).round().max(0.0) as u64;
+            clip.source_in = (f64::from(c.offset) * rate).round().max(0.0) as u64;
+            clip.source_out = clip.source_in + (f64::from(c.length) * rate).round().max(0.0) as u64;
+            // The clip's gain and fades: what the file held stays exactly as it was unless the
+            // window changed it (a cut gives each half only its own fade).
+            if clip.gain_db as f32 != c.look.gain_db {
+                clip.gain_db = f64::from(c.look.gain_db);
+            }
+            for (dst, src) in [
+                (&mut clip.fade_in, c.look.fade_in),
+                (&mut clip.fade_out, c.look.fade_out),
+            ] {
+                if (dst.length as f64 / session_rate) as f32 != src.length {
+                    dst.length = (f64::from(src.length) * session_rate).round().max(0.0) as u64;
+                }
+                let shape = match src.shape {
+                    crate::multitrack::FadeShape::Linear => {
+                        crate::session::model::FadeShape::Linear
+                    }
+                    crate::multitrack::FadeShape::Logarithmic => {
+                        crate::session::model::FadeShape::Logarithmic
+                    }
+                    crate::multitrack::FadeShape::Cosine => {
+                        crate::session::model::FadeShape::Cosine
+                    }
+                    crate::multitrack::FadeShape::Exponential => {
+                        crate::session::model::FadeShape::Exponential
+                    }
+                    crate::multitrack::FadeShape::EqualPower => {
+                        crate::session::model::FadeShape::EqualPower
+                    }
+                };
+                if dst.length > 0 {
+                    dst.shape = shape;
+                    if dst.curve as f32 != src.curve {
+                        dst.curve = f64::from(src.curve);
+                    }
+                }
+            }
+            t.clips.push(clip);
+        }
+        out_tracks.push(t);
+    }
+    s.tracks = out_tracks;
+    let saved = crate::session::file::save(&s, target, &[]).map_err(|e| e.to_string())?;
+    // Read it back with the app's loader and check it, so a file the app would refuse is said.
+    let back = crate::session::file::open(target).map_err(|e| e.to_string())?;
+    let mut problems: Vec<String> = crate::session::validate::validate(&back.session)
+        .into_iter()
+        .map(|i| format!("{}: {}", i.location, i.message))
+        .collect();
+    if back.session.tracks.len() != saved.tracks.len() {
+        problems.push("the saved file has a different number of tracks".into());
+    }
+    Ok(problems)
+}
+
+#[allow(dead_code)]
+fn _session_type_is_used(_: &Session) {}

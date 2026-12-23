@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
   import { mediaKey } from "../../app/media-source";
-  import { prepareCanvas, presentCanvas } from "./canvas-size";
+  import { deviceColumn, prepareCanvas, presentCanvas } from "./canvas-size";
   import { drawGainHandle, gainBox } from "./clip-gain";
   import type { LayerRows } from "./clip-layers";
   import { overlapSpans } from "./clip-overlap";
@@ -339,7 +339,10 @@
           // A looped clip wraps back to the start of its region.
           const region = clip.source_out - clip.source_in;
           const phase = clip.looped ? clip.looped.phase : 0;
+          // Columns on whole device pixels, so they join on a screen scaled to a fraction (see deviceColumn).
+          const dprNow = window.devicePixelRatio || 1;
           for (let px = Math.floor(left); px < Math.ceil(right); px++) {
+            const [colX, colW] = deviceColumn(px, dprNow);
             const tl0 = view.scroll + px * view.spp - clip.start;
             let into = (tl0 * srcRate) / sessionRate / ratio;
             if (clip.looped && region > 0) into = (((into + phase) % region) + region) % region;
@@ -358,7 +361,7 @@
               const amp = (v: number) => Math.max(-1, Math.min(1, v * ampZoom * clipLevel * faded));
               const y0 = mid - amp(hi) * (laneH / 2 - 1);
               const y1 = mid - amp(lo) * (laneH / 2 - 1);
-              g.fillRect(px, y0, 1, Math.max(1, y1 - y0));
+              g.fillRect(colX, y0, colW, Math.max(1, y1 - y0));
             }
           }
           g.globalAlpha = 1;

@@ -1,0 +1,962 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Dialogs. `reference/dialog-dump.cjs` opens every dialog the web interface's menus can open, in
+//! the Waveform editor and in the Multitrack editor, and writes each as a list of drawing steps:
+//! boxes, borders, text lines, check boxes, sliders and buttons, with their places and colours.
+//! This draws those lists, so a dialog looks as the web one does, over a dimmed window. A dialog
+//! is opened by choosing the menu item that opens it, and closed by one of its buttons, by a press
+//! outside it, or Escape. Its fields show what the web one showed; nothing can be typed or changed
+//! in them yet and its buttons do not do the work.
+
+use crate::shell::{r, Scene, P};
+use crate::theme::*;
+use egui::{pos2, Color32, Pos2, Rect, Stroke};
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+/// One drawing step of a dialog.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(tag = "k", rename_all = "lowercase")]
+pub enum Op {
+    Rect {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        c: [u8; 4],
+        #[serde(default)]
+        r: f32,
+    },
+    Stroke {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        c: [u8; 4],
+        #[serde(default)]
+        r: f32,
+        #[serde(default = "one")]
+        t: f32,
+    },
+    Text {
+        text: String,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        s: f32,
+        #[serde(default)]
+        wt: f32,
+        #[serde(default)]
+        mono: bool,
+        c: [u8; 4],
+        /// A text box: the web page let the user type in it (`boxx` and `boxw` are its box).
+        #[serde(default)]
+        input: bool,
+        #[serde(default)]
+        boxx: f32,
+        #[serde(default)]
+        boxw: f32,
+        /// The box held nothing; the text is its placeholder.
+        #[serde(default)]
+        empty: bool,
+    },
+    Check {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        on: bool,
+    },
+    Radio {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        on: bool,
+    },
+    Range {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        v: f32,
+    },
+    Arrow {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        #[serde(default)]
+        options: Vec<String>,
+        #[serde(default)]
+        sel: usize,
+    },
+    Button {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        label: String,
+        #[serde(default)]
+        primary: bool,
+        #[serde(default)]
+        off: bool,
+    },
+    Placeholder {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+    },
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+/// A dialog as the web interface showed it.
+#[derive(Deserialize, Debug, Clone)]
+pub struct Snapshot {
+    pub title: String,
+    pub ops: Vec<Op>,
+}
+
+static WAVEFORM: OnceLock<HashMap<String, Snapshot>> = OnceLock::new();
+static MULTITRACK: OnceLock<HashMap<String, Snapshot>> = OnceLock::new();
+
+fn parse(text: &str) -> HashMap<String, Snapshot> {
+    serde_json::from_str(text).expect("dialog dump")
+}
+
+fn table(scene: Scene) -> &'static HashMap<String, Snapshot> {
+    match scene {
+        Scene::Waveform => {
+            WAVEFORM.get_or_init(|| parse(include_str!("../data/dialogs-waveform.json")))
+        }
+        _ => MULTITRACK.get_or_init(|| parse(include_str!("../data/dialogs-multitrack.json"))),
+    }
+}
+
+static DYNAMIC: OnceLock<std::sync::Mutex<HashMap<String, &'static Snapshot>>> = OnceLock::new();
+
+/// Keeps a dialog made at run time (an effect's settings) under `key`, for `dialog_for`. A dialog is
+/// kept for the rest of the run, so one is made once per effect.
+pub fn register(key: &str, snapshot: Snapshot) -> &'static Snapshot {
+    let map = DYNAMIC.get_or_init(Default::default);
+    let mut map = map.lock().expect("dialog registry");
+    map.entry(key.to_string())
+        .or_insert_with(|| Box::leak(Box::new(snapshot)))
+}
+
+static CHAPTERS: OnceLock<std::sync::Mutex<Option<&'static Snapshot>>> = OnceLock::new();
+
+/// Keeps the Markers and Chapters dialog as it is drawn now (its preview follows the choices); a
+/// new one is kept only when it differs, so a long run keeps few.
+pub fn set_chapters(snapshot: Snapshot) -> &'static Snapshot {
+    let cell = CHAPTERS.get_or_init(Default::default);
+    let mut cell = cell.lock().expect("dialog registry");
+    if let Some(now) = *cell {
+        if format!("{:?}", now.ops) == format!("{:?}", snapshot.ops) {
+            return now;
+        }
+    }
+    let kept: &'static Snapshot = Box::leak(Box::new(snapshot));
+    *cell = Some(kept);
+    kept
+}
+
+/// A small dialog with one text box (a name), Cancel and an OK button, in the look of the page's
+/// dialogs. The text box is the first (and only) text input. Kept under `key` (start it `prompt:`).
+pub fn prompt(key: &str, title: &str, label: &str, ok: &str) -> &'static Snapshot {
+    let (w, h) = (440.0f32, 150.0f32);
+    let (x0, y0) = ((1600.0 - w) / 2.0, (900.0 - h) / 2.0);
+    let text = |t: &str, x: f32, y: f32, c: [u8; 4], s: f32, bold: bool| Op::Text {
+        text: t.to_string(),
+        x,
+        y,
+        w: 300.0,
+        h: 20.0,
+        s,
+        wt: if bold { 600.0 } else { 400.0 },
+        mono: false,
+        c,
+        input: false,
+        boxx: 0.0,
+        boxw: 0.0,
+        empty: false,
+    };
+    let (bx, by, bw) = (x0 + 15.0, y0 + 74.0, w - 30.0);
+    let mut ops = vec![
+        Op::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1600.0,
+            h: 900.0,
+            c: [0, 0, 0, 128],
+            r: 0.0,
+        },
+        Op::Rect {
+            x: x0,
+            y: y0,
+            w,
+            h,
+            c: [49, 49, 55, 255],
+            r: 5.0,
+        },
+        Op::Stroke {
+            x: x0,
+            y: y0,
+            w,
+            h,
+            c: [88, 88, 97, 255],
+            r: 5.0,
+            t: 1.0,
+        },
+        Op::Rect {
+            x: x0 + 1.0,
+            y: y0 + 1.0,
+            w: w - 2.0,
+            h: 40.0,
+            c: [198, 199, 206, 255],
+            r: 6.0,
+        },
+        text(title, x0 + 15.0, y0 + 11.0, [26, 26, 30, 255], 14.0, true),
+        text(
+            label,
+            x0 + 15.0,
+            y0 + 50.0,
+            [166, 166, 174, 255],
+            13.0,
+            false,
+        ),
+        Op::Rect {
+            x: bx,
+            y: by,
+            w: bw,
+            h: 26.0,
+            c: [41, 41, 46, 255],
+            r: 3.0,
+        },
+        Op::Stroke {
+            x: bx,
+            y: by,
+            w: bw,
+            h: 26.0,
+            c: [88, 88, 97, 255],
+            r: 3.0,
+            t: 1.0,
+        },
+        Op::Text {
+            text: String::new(),
+            x: bx + 9.0,
+            y: by,
+            w: bw,
+            h: 26.0,
+            s: 13.0,
+            wt: 400.0,
+            mono: false,
+            c: [222, 222, 226, 255],
+            input: true,
+            boxx: bx,
+            boxw: bw,
+            empty: true,
+        },
+    ];
+    let mut right = x0 + w - 15.0;
+    for (i, name) in ["Cancel", ok].iter().enumerate().rev() {
+        let main = i == 1;
+        let bw2 = 84.0f32.max(name.len() as f32 * 8.0 + 26.0);
+        let bx2 = right - bw2;
+        let by2 = y0 + h - 40.0;
+        ops.push(Op::Rect {
+            x: bx2,
+            y: by2,
+            w: bw2,
+            h: 26.0,
+            c: if main {
+                [63, 169, 245, 255]
+            } else {
+                [59, 59, 66, 255]
+            },
+            r: 3.0,
+        });
+        ops.push(Op::Stroke {
+            x: bx2,
+            y: by2,
+            w: bw2,
+            h: 26.0,
+            c: if main {
+                [63, 169, 245, 255]
+            } else {
+                [88, 88, 97, 255]
+            },
+            r: 3.0,
+            t: 1.0,
+        });
+        ops.push(Op::Button {
+            x: bx2,
+            y: by2,
+            w: bw2,
+            h: 26.0,
+            label: name.to_string(),
+            primary: main,
+            off: false,
+        });
+        ops.push(text(
+            name,
+            bx2 + (bw2 - name.len() as f32 * 7.0) / 2.0,
+            by2 + 4.0,
+            if main {
+                [255, 255, 255, 255]
+            } else {
+                [222, 222, 226, 255]
+            },
+            13.0,
+            false,
+        ));
+        right = bx2 - 8.0;
+    }
+    register(
+        key,
+        Snapshot {
+            title: title.to_string(),
+            ops,
+        },
+    )
+}
+
+/// Keeps a dialog made at run time under `key`, replacing one kept before (a list that changes).
+pub fn replace(key: &str, snapshot: Snapshot) -> &'static Snapshot {
+    let map = DYNAMIC.get_or_init(Default::default);
+    let kept: &'static Snapshot = Box::leak(Box::new(snapshot));
+    map.lock()
+        .expect("dialog registry")
+        .insert(key.to_string(), kept);
+    kept
+}
+
+/// A small question with buttons, in the look of the page's dialogs (a title bar, the message and
+/// the buttons at the bottom right; the last button is the main one). Kept under `key`, which must
+/// start with `ask:` and name the question, so one question is built once.
+pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static Snapshot {
+    let (w, h) = (440.0f32, 140.0f32);
+    let (x0, y0) = ((1600.0 - w) / 2.0, (900.0 - h) / 2.0);
+    let text = |t: &str, x: f32, y: f32, c: [u8; 4], s: f32, bold: bool| Op::Text {
+        text: t.to_string(),
+        x,
+        y,
+        w: 400.0,
+        h: 20.0,
+        s,
+        wt: if bold { 600.0 } else { 400.0 },
+        mono: false,
+        c,
+        input: false,
+        boxx: 0.0,
+        boxw: 0.0,
+        empty: false,
+    };
+    let mut ops = vec![
+        Op::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1600.0,
+            h: 900.0,
+            c: [0, 0, 0, 128],
+            r: 0.0,
+        },
+        Op::Rect {
+            x: x0,
+            y: y0,
+            w,
+            h,
+            c: [49, 49, 55, 255],
+            r: 5.0,
+        },
+        Op::Stroke {
+            x: x0,
+            y: y0,
+            w,
+            h,
+            c: [88, 88, 97, 255],
+            r: 5.0,
+            t: 1.0,
+        },
+        Op::Rect {
+            x: x0 + 1.0,
+            y: y0 + 1.0,
+            w: w - 2.0,
+            h: 40.0,
+            c: [198, 199, 206, 255],
+            r: 6.0,
+        },
+        text(title, x0 + 15.0, y0 + 11.0, [26, 26, 30, 255], 14.0, true),
+    ];
+    // The message, a line at a time (about 60 letters to a line).
+    let mut line = String::new();
+    let mut lines = Vec::new();
+    for word in message.split_whitespace() {
+        if !line.is_empty() && line.len() + 1 + word.len() > 58 {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    for (i, l) in lines.iter().take(3).enumerate() {
+        ops.push(text(
+            l,
+            x0 + 15.0,
+            y0 + 52.0 + 20.0 * i as f32,
+            [222, 222, 226, 255],
+            13.0,
+            false,
+        ));
+    }
+    let mut right = x0 + w - 15.0;
+    for (i, label) in buttons.iter().enumerate().rev() {
+        let main = i + 1 == buttons.len();
+        let bw = 84.0f32.max(label.len() as f32 * 8.0 + 26.0);
+        let bx = right - bw;
+        let by = y0 + h - 40.0;
+        ops.push(Op::Rect {
+            x: bx,
+            y: by,
+            w: bw,
+            h: 26.0,
+            c: if main {
+                [63, 169, 245, 255]
+            } else {
+                [59, 59, 66, 255]
+            },
+            r: 3.0,
+        });
+        ops.push(Op::Stroke {
+            x: bx,
+            y: by,
+            w: bw,
+            h: 26.0,
+            c: if main {
+                [63, 169, 245, 255]
+            } else {
+                [88, 88, 97, 255]
+            },
+            r: 3.0,
+            t: 1.0,
+        });
+        ops.push(Op::Button {
+            x: bx,
+            y: by,
+            w: bw,
+            h: 26.0,
+            label: label.to_string(),
+            primary: main,
+            off: false,
+        });
+        ops.push(text(
+            label,
+            bx + (bw - label.len() as f32 * 7.0) / 2.0,
+            by + 4.0,
+            if main {
+                [255, 255, 255, 255]
+            } else {
+                [222, 222, 226, 255]
+            },
+            13.0,
+            false,
+        ));
+        right = bx - 8.0;
+    }
+    register(
+        key,
+        Snapshot {
+            title: title.to_string(),
+            ops,
+        },
+    )
+}
+
+/// The dialog a menu choice (such as `Effects > Amplitude > Normalize...`) opens in a scene.
+pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
+    if choice.starts_with("ask:") || choice.starts_with("prompt:") {
+        return DYNAMIC.get()?.lock().ok()?.get(choice).copied();
+    }
+    if choice == "File > Export > Markers and Chapters..." {
+        return *CHAPTERS.get()?.lock().ok()?;
+    }
+    if choice.starts_with("effect:") || choice == "effect-picker" || choice == "preset-picker" {
+        return DYNAMIC.get()?.lock().ok()?.get(choice).copied();
+    }
+    // Edit > Keyboard Shortcuts and Help > Keyboard Shortcuts open the same dialog (kept once).
+    let choice = if choice == "Edit > Keyboard Shortcuts..." {
+        "Help > Keyboard Shortcuts"
+    } else {
+        choice
+    };
+    // A dialog the dump found in one editor only (the other had no way to open it) is shown in both.
+    table(scene).get(choice).or_else(|| {
+        let other = if scene == Scene::Waveform {
+            Scene::Multitrack
+        } else {
+            Scene::Waveform
+        };
+        table(other).get(choice)
+    })
+}
+
+static PANELS: OnceLock<HashMap<String, Snapshot>> = OnceLock::new();
+
+/// The body of a tab of the left bottom group (Batch Convert, QuickPass) as the web page drew it.
+pub fn panel_for(name: &str) -> Option<&'static Snapshot> {
+    PANELS
+        .get_or_init(|| parse(include_str!("../data/panels-multitrack.json")))
+        .get(name)
+}
+
+/// The choices that open a dialog in a scene.
+pub fn choices(scene: Scene) -> Vec<&'static str> {
+    let mut v: Vec<&str> = table(scene).keys().map(String::as_str).collect();
+    v.sort_unstable();
+    v
+}
+
+fn colour(c: [u8; 4]) -> Color32 {
+    Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])
+}
+
+fn rect_of(x: f32, y: f32, w: f32, h: f32) -> Rect {
+    r(x, y, x + w, y + h)
+}
+
+/// What a press at `at` did to an open dialog.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// A button was pressed (its label); the dialog closes.
+    Button(String),
+    /// A press on a part of the dialog that does nothing.
+    Kept,
+    /// A press outside the dialog: it closes.
+    Outside,
+}
+
+/// The box of the dialog panel itself: the largest rectangle drawn that is not the backdrop.
+fn panel(d: &Snapshot) -> Option<Rect> {
+    d.ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::Rect { x, y, w, h, .. } if *w < 1500.0 => Some(rect_of(*x, *y, *w, *h)),
+            _ => None,
+        })
+        .max_by(|a, b| a.area().total_cmp(&b.area()))
+}
+
+/// Values the user changed in an open dialog: op index to value (1 or 0 for a check or radio, 0 to 1 for a range).
+pub type Fields = HashMap<usize, f32>;
+
+/// Text typed into the text boxes of an open dialog: op index to text.
+pub type Texts = HashMap<usize, String>;
+
+/// The text box under `at`: (op index, the text it holds now).
+pub fn text_at(d: &Snapshot, texts: &Texts, at: Pos2) -> Option<(usize, String)> {
+    d.ops.iter().enumerate().find_map(|(i, o)| match o {
+        Op::Text {
+            text,
+            input: true,
+            boxx,
+            boxw,
+            y,
+            h,
+            empty,
+            ..
+        } if rect_of(*boxx, *y, *boxw, *h).contains(at) => {
+            let now = texts.get(&i).cloned().unwrap_or_else(|| {
+                if *empty {
+                    String::new()
+                } else {
+                    text.clone()
+                }
+            });
+            Some((i, now))
+        }
+        _ => None,
+    })
+}
+
+/// A press or drag at `at` on a check box, radio button or range of the dialog: changes `fields`.
+/// Returns true when a field took the press.
+pub fn edit_field(d: &Snapshot, fields: &mut Fields, at: Pos2) -> bool {
+    let cur = |i: usize, on: bool| fields.get(&i).map_or(on, |v| *v > 0.5);
+    for (i, op) in d.ops.iter().enumerate() {
+        match op {
+            Op::Check { x, y, w, h, on } if rect_of(*x, *y, *w, *h).expand(3.0).contains(at) => {
+                let now = cur(i, *on);
+                fields.insert(i, if now { 0.0 } else { 1.0 });
+                return true;
+            }
+            Op::Radio { x, y, w, h, .. } if rect_of(*x, *y, *w, *h).expand(3.0).contains(at) => {
+                // A group is the run of radios in one column, each within 40 px of the one before.
+                let radios: Vec<(usize, f32, f32)> = d
+                    .ops
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(j, o)| match o {
+                        Op::Radio { x, y, .. } => Some((j, *x, *y)),
+                        _ => None,
+                    })
+                    .collect();
+                let pos = radios.iter().position(|r| r.0 == i).unwrap_or(0);
+                let near = |a: (usize, f32, f32), b: (usize, f32, f32)| {
+                    (a.1 - b.1).abs() < 1.0 && (a.2 - b.2).abs() <= 40.0
+                };
+                let (mut lo, mut hi) = (pos, pos);
+                while lo > 0 && near(radios[lo - 1], radios[lo]) {
+                    lo -= 1;
+                }
+                while hi + 1 < radios.len() && near(radios[hi + 1], radios[hi]) {
+                    hi += 1;
+                }
+                for r in &radios[lo..=hi] {
+                    fields.insert(r.0, if r.0 == i { 1.0 } else { 0.0 });
+                }
+                return true;
+            }
+            Op::Range { x, y, w, h, .. } if rect_of(*x, *y, *w, *h).expand(4.0).contains(at) => {
+                fields.insert(i, ((at.x - x - 6.0) / (w - 12.0)).clamp(0.0, 1.0));
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// A drag at `at`: moves a range the press started on (only ranges, so a drag never flips a check box).
+pub fn drag_range(d: &Snapshot, fields: &mut Fields, at: Pos2) {
+    for (i, op) in d.ops.iter().enumerate() {
+        if let Op::Range { x, y, w, h, .. } = op {
+            if rect_of(*x, *y, *w, *h).expand(4.0).contains(at) {
+                fields.insert(i, ((at.x - x - 6.0) / (w - 12.0)).clamp(0.0, 1.0));
+            }
+        }
+    }
+}
+
+/// The dialog as it stands with what was typed: the Session Mixdown dialog's Export button turns
+/// on once a folder has been typed in its Location box (as in the web dialog).
+pub fn live<'a>(key: &str, d: &'a Snapshot, texts: &Texts) -> std::borrow::Cow<'a, Snapshot> {
+    // The box whose text turns the dialog's button on: the Location of a mixdown, the Folder of a
+    // package.
+    let (box_at, button) = match key {
+        "File > Export > Session Mixdown..." => (1, "Export"),
+        "File > Publish Package..." => (4, "Make Package"),
+        _ => return std::borrow::Cow::Borrowed(d),
+    };
+    let typed = d
+        .ops
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| matches!(o, Op::Text { input: true, .. }))
+        .nth(box_at)
+        .and_then(|(i, _)| texts.get(&i))
+        .is_some_and(|t| !t.trim().is_empty());
+    if !typed {
+        return std::borrow::Cow::Borrowed(d);
+    }
+    let mut d = d.clone();
+    for o in &mut d.ops {
+        if let Op::Button { label, off, .. } = o {
+            if label == button {
+                *off = false;
+            }
+        }
+    }
+    std::borrow::Cow::Owned(d)
+}
+
+/// A press at `at`.
+pub fn pressed(d: &Snapshot, at: Pos2) -> Outcome {
+    for op in &d.ops {
+        if let Op::Button {
+            x,
+            y,
+            w,
+            h,
+            label,
+            off,
+            ..
+        } = op
+        {
+            if !off && rect_of(*x, *y, *w, *h).contains(at) {
+                return Outcome::Button(label.clone());
+            }
+        }
+    }
+    match panel(d) {
+        Some(p) if p.contains(at) => Outcome::Kept,
+        _ => Outcome::Outside,
+    }
+}
+
+/// The option a select shows once the user picked one: the text drawn just before its arrow.
+fn chosen_text(d: &Snapshot, fields: &Fields, i: usize) -> Option<String> {
+    match d.ops.get(i + 1) {
+        Some(Op::Arrow { options, .. }) => {
+            let v = *fields.get(&(i + 1))? as usize;
+            options.get(v).cloned()
+        }
+        _ => None,
+    }
+}
+
+/// The select whose arrow or text box holds `at`: (op index, its box, its options, the shown one).
+pub fn select_at(
+    d: &Snapshot,
+    fields: &Fields,
+    at: Pos2,
+) -> Option<(usize, Rect, Vec<String>, usize)> {
+    d.ops.iter().enumerate().find_map(|(i, o)| match o {
+        Op::Arrow {
+            x,
+            y,
+            w,
+            h,
+            options,
+            sel,
+        } if !options.is_empty() && rect_of(*x, *y, *w, *h).contains(at) => {
+            let cur = fields.get(&i).map_or(*sel, |v| *v as usize);
+            Some((i, rect_of(*x, *y, *w, *h), options.clone(), cur))
+        }
+        _ => None,
+    })
+}
+
+/// Row height of an open select list.
+pub const OPTION_H: f32 = 22.0;
+
+/// The list of an open select drawn below its box (or above when there is no room below).
+pub fn list_rect(boxr: Rect, count: usize, window_h: f32) -> Rect {
+    let h = (count as f32 * OPTION_H + 4.0).min(window_h - 8.0);
+    if boxr.max.y + h <= window_h {
+        r(boxr.min.x, boxr.max.y, boxr.max.x, boxr.max.y + h)
+    } else {
+        r(boxr.min.x, boxr.min.y - h, boxr.max.x, boxr.min.y)
+    }
+}
+
+/// Draws an open select's list.
+pub(crate) fn draw_list(p: &P, boxr: Rect, options: &[String], cur: usize, window_h: f32) {
+    let l = list_rect(boxr, options.len(), window_h);
+    p.p.rect_filled(l, 3.0, SURFACE_0);
+    p.p.rect_stroke(
+        l,
+        3.0,
+        Stroke::new(1.0, BORDER_STRONG),
+        egui::StrokeKind::Inside,
+    );
+    for (n, o) in options.iter().enumerate() {
+        let row = r(
+            l.min.x + 2.0,
+            l.min.y + 2.0 + n as f32 * OPTION_H,
+            l.max.x - 2.0,
+            l.min.y + 2.0 + (n + 1) as f32 * OPTION_H,
+        );
+        if n == cur {
+            p.p.rect_filled(row, 2.0, Color32::from_rgb(0x2a, 0x3a, 0x50));
+        }
+        p.text_family(row.min.x + 6.0, row.center().y - 0.5, o, 12.0, TEXT, false);
+    }
+}
+
+/// The option row under `at` in an open select's list.
+pub fn list_pick(boxr: Rect, count: usize, window_h: f32, at: Pos2) -> Option<usize> {
+    let l = list_rect(boxr, count, window_h);
+    if !l.contains(at) {
+        return None;
+    }
+    let n = ((at.y - l.min.y - 2.0) / OPTION_H).floor();
+    (n >= 0.0 && (n as usize) < count).then_some(n as usize)
+}
+
+/// Draws the dialog over the window.
+pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields, texts: &Texts, focus: Option<usize>) {
+    for (i, op) in d.ops.iter().enumerate() {
+        match op {
+            Op::Rect {
+                x,
+                y,
+                w,
+                h,
+                c,
+                r: rad,
+            } => {
+                p.p.rect_filled(rect_of(*x, *y, *w, *h), *rad, colour(*c));
+            }
+            Op::Stroke {
+                x,
+                y,
+                w,
+                h,
+                c,
+                r: rad,
+                t,
+            } => {
+                p.p.rect_stroke(
+                    rect_of(*x, *y, *w, *h),
+                    *rad,
+                    Stroke::new(*t, colour(*c)),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            Op::Text {
+                text,
+                x,
+                y,
+                h,
+                s,
+                wt,
+                mono,
+                c,
+                input,
+                empty,
+                ..
+            } => {
+                let typed = texts.get(&i);
+                let text = &typed
+                    .cloned()
+                    .or_else(|| chosen_text(d, fields, i))
+                    .unwrap_or_else(|| text.clone());
+                let c = &if *input && typed.is_some_and(|t| !t.is_empty()) && *empty {
+                    [c[0], c[1], c[2], 255]
+                } else {
+                    *c
+                };
+                let cy = y + h / 2.0;
+                // A box several lines tall (a description) shows its text from the top.
+                if *input && *h > 50.0 {
+                    let top = y + 6.0;
+                    if *mono {
+                        p.p.text(
+                            pos2(*x, top),
+                            egui::Align2::LEFT_TOP,
+                            text,
+                            egui::FontId::new(*s, egui::FontFamily::Monospace),
+                            colour(*c),
+                        );
+                    } else {
+                        p.p.text(
+                            pos2(*x, top),
+                            egui::Align2::LEFT_TOP,
+                            text,
+                            egui::FontId::proportional(*s),
+                            colour(*c),
+                        );
+                    }
+                } else if *mono {
+                    p.p.text(
+                        pos2(*x, cy),
+                        egui::Align2::LEFT_CENTER,
+                        text,
+                        egui::FontId::new(*s, egui::FontFamily::Monospace),
+                        colour(*c),
+                    );
+                } else {
+                    p.text_family(*x, cy - 0.5, text, *s, colour(*c), *wt >= 600.0);
+                }
+                if focus == Some(i) {
+                    // A caret after the text.
+                    let at = x + p.width(text, *s) + 1.0;
+                    p.p.line_segment(
+                        [pos2(at, cy - s * 0.6), pos2(at, cy + s * 0.6)],
+                        Stroke::new(1.0, TEXT),
+                    );
+                }
+            }
+            Op::Check { x, y, w, h, on } => {
+                let on = &(fields.get(&i).map_or(*on, |v| *v > 0.5));
+                let b = rect_of(*x, *y, *w, *h);
+                p.p.rect_filled(
+                    b,
+                    2.0,
+                    if *on {
+                        Color32::from_rgb(0x99, 0xc8, 0xff)
+                    } else {
+                        SURFACE_0
+                    },
+                );
+                p.p.rect_stroke(
+                    b,
+                    2.0,
+                    Stroke::new(1.0, BORDER_STRONG),
+                    egui::StrokeKind::Inside,
+                );
+                if *on {
+                    let s = Stroke::new(1.8, Color32::from_rgb(0x1a, 0x1a, 0x1e));
+                    p.p.line_segment(
+                        [
+                            pos2(b.min.x + w * 0.22, b.center().y),
+                            pos2(b.min.x + w * 0.42, b.max.y - h * 0.25),
+                        ],
+                        s,
+                    );
+                    p.p.line_segment(
+                        [
+                            pos2(b.min.x + w * 0.42, b.max.y - h * 0.25),
+                            pos2(b.max.x - w * 0.2, b.min.y + h * 0.27),
+                        ],
+                        s,
+                    );
+                }
+            }
+            Op::Radio { x, y, w, h, on } => {
+                let on = &(fields.get(&i).map_or(*on, |v| *v > 0.5));
+                let c = pos2(x + w / 2.0, y + h / 2.0);
+                p.p.circle_filled(
+                    c,
+                    w / 2.0,
+                    if *on {
+                        Color32::from_rgb(0x99, 0xc8, 0xff)
+                    } else {
+                        SURFACE_0
+                    },
+                );
+                p.p.circle_stroke(c, w / 2.0 - 0.5, Stroke::new(1.0, BORDER_STRONG));
+                if *on {
+                    p.p.circle_filled(c, w / 5.0, Color32::from_rgb(0x1a, 0x1a, 0x1e));
+                }
+            }
+            Op::Range { x, y, w, h, v } => {
+                let v = &fields.get(&i).copied().unwrap_or(*v);
+                let cy = y + h / 2.0;
+                p.p.line_segment(
+                    [pos2(*x + 4.0, cy), pos2(x + w - 4.0, cy)],
+                    Stroke::new(3.0, BORDER_STRONG),
+                );
+                p.p.circle_filled(
+                    pos2(x + 6.0 + (w - 12.0) * v, cy),
+                    6.0,
+                    Color32::from_rgb(0xb4, 0xb4, 0xbc),
+                );
+            }
+            Op::Arrow { x, y, w, h, .. } => {
+                p.chevron(x + w - 11.0, y + h / 2.0, TEXT);
+            }
+            Op::Placeholder { x, y, w, h } => {
+                p.p.rect_stroke(
+                    rect_of(*x, *y, *w, *h),
+                    0.0,
+                    Stroke::new(1.0, BORDER),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            Op::Button { .. } => {}
+        }
+    }
+}

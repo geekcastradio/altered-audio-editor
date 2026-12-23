@@ -8,6 +8,8 @@
  * the gain from the measured levels; the edit itself is in `wave-edit.ts`.
  */
 
+import { twinShadow } from "../../app/twin";
+
 /** What Normalize aims at. */
 export type NormalizeKind = "peak" | "rms" | "lufs";
 
@@ -74,6 +76,12 @@ const rnd = (x: number) => Math.round(x * 100) / 100;
  * one gain, from the level of both together.
  */
 export function planNormalize(l: ChannelLevels, kind: NormalizeKind, target: number, perChannel: boolean): PlanResult {
+  const out = planNormalizeTs(l, kind, target, perChannel);
+  twinShadow("normalize.plan", { l, kind, target, pc: perChannel }, out);
+  return out;
+}
+
+function planNormalizeTs(l: ChannelLevels, kind: NormalizeKind, target: number, perChannel: boolean): PlanResult {
   const info = kindInfo(kind);
   if (!Number.isFinite(target) || target < info.min || target > info.max) {
     return { ok: false, reason: `Enter a target between ${info.min} and ${info.max} ${info.unit}.` };
@@ -117,5 +125,7 @@ export function show(v: number | null): string {
 /** The label for the History panel. */
 export function normalizeLabel(kind: NormalizeKind, target: number, perChannel: boolean): string {
   const info = kindInfo(kind);
-  return `Normalize ${perChannel ? "each side " : ""}to ${target.toFixed(1)} ${info.unit}${kind === "rms" ? " RMS" : ""}`;
+  const out = `Normalize ${perChannel ? "each side " : ""}to ${target.toFixed(1)} ${info.unit}${kind === "rms" ? " RMS" : ""}`;
+  if (Number.isFinite(target)) twinShadow("normalize.label", { kind, target, pc: perChannel }, out);
+  return out;
 }

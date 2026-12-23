@@ -1,0 +1,585 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Reads a session file (`.altaudio`, versioned JSON) into what the Multitrack view draws:
+//! track names, colours, and clip positions. Only the fields the view needs are read; the rest of
+//! the file is ignored, so older and newer files both load. Times are in samples in the file and
+//! in seconds here. Waveforms are not read from the media yet: clips draw the synthetic file.
+
+use crate::multitrack::{DemoClip, DemoTrack};
+use egui::Color32;
+use serde::Deserialize;
+
+#[derive(Deserialize, Default)]
+struct FileSession {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    sample_rate: Option<f64>,
+    #[serde(default)]
+    tracks: Vec<FileTrack>,
+    #[serde(default)]
+    media: Vec<FileMedia>,
+    #[serde(default)]
+    view: FileView,
+    #[serde(default)]
+    master: Option<FileMaster>,
+    #[serde(default)]
+    markers: Vec<FileMarker>,
+}
+
+#[derive(Deserialize, Default)]
+struct FileMarker {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    position: f64,
+    #[serde(default)]
+    duration: f64,
+    #[serde(default)]
+    color: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct FileMaster {
+    #[serde(default)]
+    effects: Option<FileChain>,
+}
+
+#[derive(Deserialize, Default)]
+struct FileMedia {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    path: String,
+    /// Where the file is from the session file's folder: tried first, as the app does, so a
+    /// session folder can move between drives and machines.
+    #[serde(default)]
+    relative_path: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct FileView {
+    #[serde(default)]
+    playhead: f64,
+}
+
+#[derive(Deserialize, Default)]
+struct FileTrack {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    color: Option<String>,
+    #[serde(default)]
+    clips: Vec<FileClip>,
+    #[serde(default)]
+    muted: bool,
+    #[serde(default)]
+    solo: bool,
+    #[serde(default)]
+    record_armed: bool,
+    #[serde(default)]
+    volume_db: f64,
+    #[serde(default)]
+    effects: Option<FileChain>,
+}
+
+#[derive(Deserialize, Default)]
+struct FileChain {
+    #[serde(default)]
+    slots: Vec<FileSlot>,
+    #[serde(default)]
+    input_gain_db: f64,
+    #[serde(default)]
+    output_gain_db: f64,
+    #[serde(default = "one")]
+    mix: f64,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+#[derive(Deserialize, Default)]
+struct FileSlot {
+    #[serde(default)]
+    effect: String,
+    #[serde(default = "on")]
+    enabled: bool,
+    #[serde(default)]
+    params: std::collections::BTreeMap<String, f64>,
+}
+
+fn on() -> bool {
+    true
+}
+
+#[derive(Deserialize, Default)]
+struct FileClip {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    start: f64,
+    #[serde(default)]
+    source_in: f64,
+    #[serde(default)]
+    source_out: f64,
+    #[serde(default)]
+    media_id: String,
+    #[serde(default)]
+    effects: Option<FileChain>,
+    #[serde(default)]
+    gain_db: f64,
+    #[serde(default)]
+    fade_in: FileFade,
+    #[serde(default)]
+    fade_out: FileFade,
+}
+
+#[derive(Deserialize, Default)]
+struct FileFade {
+    #[serde(default)]
+    length: f64,
+    #[serde(default)]
+    shape: String,
+    #[serde(default)]
+    curve: f64,
+}
+
+/// A session ready to draw.
+pub struct Loaded {
+    pub name: String,
+    pub tracks: Vec<DemoTrack>,
+    pub playhead: f32,
+    /// The master's Voice Chain.
+    pub master: crate::multitrack::Master,
+    /// Seconds from the start to the end of the last clip.
+    pub end: f32,
+    /// The audio files the clips play, by the index a clip's `media` holds.
+    pub media_paths: Vec<String>,
+    /// Each file's path from the session's folder, when the file says one.
+    pub relative_paths: Vec<Option<String>>,
+}
+
+/// The colours the web page gives a track of base colour `c`, on a header or lane of `bg`.
+fn mix(a: Color32, b: Color32, k: f32) -> Color32 {
+    let f = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * k).round() as u8;
+    Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
+}
+
+fn parse_hex(s: &str) -> Option<Color32> {
+    let h = s.strip_prefix('#')?;
+    if h.len() != 6 {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some(Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
+
+const PALETTE: [Color32; 4] = [
+    Color32::from_rgb(0x3d, 0x8f, 0x6a),
+    Color32::from_rgb(0x4a, 0x7f, 0xc4),
+    Color32::from_rgb(0xb0, 0x7a, 0x3a),
+    Color32::from_rgb(0xa0, 0x5c, 0x9c),
+];
+
+/// An empty track in the look the page gives track number `index`.
+pub fn new_track(index: usize, name: &str) -> DemoTrack {
+    let colour = PALETTE[index % PALETTE.len()];
+    let (head, lane) = if index.is_multiple_of(2) {
+        (
+            Color32::from_rgb(0x30, 0x30, 0x36),
+            Color32::from_rgb(0x23, 0x23, 0x28),
+        )
+    } else {
+        (
+            Color32::from_rgb(0x37, 0x37, 0x3e),
+            Color32::from_rgb(0x2b, 0x2b, 0x31),
+        )
+    };
+    DemoTrack {
+        name: name.to_string(),
+        colour,
+        bar: mix(head, colour, 0.62),
+        fill: mix(lane, colour, 0.2),
+        wave: mix(colour, Color32::WHITE, 0.55),
+        clips: Vec::new(),
+        muted: false,
+        solo: false,
+        armed: false,
+        volume_db: 0.0,
+        origin: None,
+        chain: Vec::new(),
+        levels: crate::multitrack::Levels::default(),
+    }
+}
+
+/// Reads the JSON text of a session file.
+pub fn parse(text: &str) -> Result<Loaded, String> {
+    let f: FileSession =
+        serde_json::from_str(text).map_err(|e| format!("not a session file: {e}"))?;
+    let rate = f.sample_rate.filter(|r| *r > 0.0).unwrap_or(48_000.0);
+    let secs = |v: f64| (v / rate) as f32;
+    let mut end = 0.0_f32;
+    let tracks = f
+        .tracks
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let colour = t
+                .color
+                .as_deref()
+                .and_then(parse_hex)
+                .unwrap_or(PALETTE[i % PALETTE.len()]);
+            let odd = i % 2 == 0;
+            let (head, lane) = if odd {
+                (
+                    Color32::from_rgb(0x30, 0x30, 0x36),
+                    Color32::from_rgb(0x23, 0x23, 0x28),
+                )
+            } else {
+                (
+                    Color32::from_rgb(0x37, 0x37, 0x3e),
+                    Color32::from_rgb(0x2b, 0x2b, 0x31),
+                )
+            };
+            let clips = t
+                .clips
+                .iter()
+                .enumerate()
+                .map(|(j, c)| {
+                    let length = secs((c.source_out - c.source_in).max(0.0));
+                    end = end.max(secs(c.start) + length);
+                    DemoClip {
+                        start: secs(c.start),
+                        length,
+                        name: c.name.clone(),
+                        offset: secs(c.source_in),
+                        media: f.media.iter().position(|m| m.id == c.media_id),
+                        origin: Some((i, j)),
+                        chain: c
+                            .effects
+                            .as_ref()
+                            .map(|e| {
+                                e.slots
+                                    .iter()
+                                    .map(|s| crate::multitrack::Slot {
+                                        effect: s.effect.clone(),
+                                        enabled: s.enabled,
+                                        params: s.params.clone(),
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                        levels: c
+                            .effects
+                            .as_ref()
+                            .map(|e| crate::multitrack::Levels {
+                                input_db: e.input_gain_db as f32,
+                                output_db: e.output_gain_db as f32,
+                                mix: e.mix as f32,
+                            })
+                            .unwrap_or_default(),
+                        look: crate::multitrack::ClipLook {
+                            gain_db: c.gain_db as f32,
+                            fade_in: crate::multitrack::DemoFade {
+                                length: secs(c.fade_in.length),
+                                shape: crate::multitrack::FadeShape::from_file(&c.fade_in.shape),
+                                curve: c.fade_in.curve as f32,
+                            },
+                            fade_out: crate::multitrack::DemoFade {
+                                length: secs(c.fade_out.length),
+                                shape: crate::multitrack::FadeShape::from_file(&c.fade_out.shape),
+                                curve: c.fade_out.curve as f32,
+                            },
+                        },
+                    }
+                })
+                .collect();
+            DemoTrack {
+                name: t.name.clone(),
+                colour,
+                bar: mix(head, colour, 0.62),
+                fill: mix(lane, colour, 0.2),
+                wave: mix(colour, Color32::WHITE, 0.55),
+                clips,
+                muted: t.muted,
+                solo: t.solo,
+                armed: t.record_armed,
+                volume_db: t.volume_db as f32,
+                origin: Some(i),
+                chain: t
+                    .effects
+                    .as_ref()
+                    .map(|e| {
+                        e.slots
+                            .iter()
+                            .map(|s| crate::multitrack::Slot {
+                                effect: s.effect.clone(),
+                                enabled: s.enabled,
+                                params: s.params.clone(),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                levels: t
+                    .effects
+                    .as_ref()
+                    .map(|e| crate::multitrack::Levels {
+                        input_db: e.input_gain_db as f32,
+                        output_db: e.output_gain_db as f32,
+                        mix: e.mix as f32,
+                    })
+                    .unwrap_or_default(),
+            }
+        })
+        .collect();
+    let master_effects = f.master.as_ref().and_then(|m| m.effects.as_ref());
+    Ok(Loaded {
+        name: if f.name.is_empty() {
+            "Untitled Session".into()
+        } else {
+            f.name
+        },
+        tracks,
+        master: crate::multitrack::Master {
+            markers: f
+                .markers
+                .iter()
+                .map(|k| crate::multitrack::DemoMarker {
+                    id: k.id.clone(),
+                    name: k.name.clone(),
+                    kind: crate::multitrack::MarkKind::from_file(&k.kind),
+                    position: secs(k.position),
+                    duration: secs(k.duration),
+                    colour: k.color.as_deref().and_then(parse_hex),
+                })
+                .collect(),
+            chain: master_effects
+                .map(|e| {
+                    e.slots
+                        .iter()
+                        .map(|s| crate::multitrack::Slot {
+                            effect: s.effect.clone(),
+                            enabled: s.enabled,
+                            params: s.params.clone(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            levels: master_effects
+                .map(|e| crate::multitrack::Levels {
+                    input_db: e.input_gain_db as f32,
+                    output_db: e.output_gain_db as f32,
+                    mix: e.mix as f32,
+                })
+                .unwrap_or_default(),
+        },
+        playhead: secs(f.view.playhead),
+        end,
+        media_paths: f.media.iter().map(|m| m.path.clone()).collect(),
+        relative_paths: f.media.iter().map(|m| m.relative_path.clone()).collect(),
+    })
+}
+
+/// Reads a session file from disk.
+pub fn load(path: &std::path::Path) -> Result<Loaded, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut s = parse(&text)?;
+    // The path from the session's folder comes first when the file is there, then the saved path.
+    if let Some(dir) = path.parent() {
+        for (p, rel) in s.media_paths.iter_mut().zip(&s.relative_paths) {
+            if let Some(found) = rel.as_ref().map(|r| dir.join(r)).filter(|f| f.exists()) {
+                *p = found.display().to_string();
+            }
+        }
+    }
+    Ok(s)
+}
+
+/// The session file's text with the changes made in the window: each track's mute, solo, arm
+/// and volume, and its clips (moved, cut, deleted). Everything else in the file is kept as it was.
+/// A clip that was cut in two keeps its first part's id; the second part is a copy with a new id.
+/// A clip whose audio is not one of the session's files (dropped, recorded or processed here)
+/// cannot be written yet, so the save says so instead of leaving it out.
+pub fn edited_json(original: &str, tracks: &[DemoTrack]) -> Result<String, String> {
+    use serde_json::{json, Value};
+    let mut doc: Value =
+        serde_json::from_str(original).map_err(|e| format!("not a session file: {e}"))?;
+    let rate = doc
+        .get("sample_rate")
+        .and_then(Value::as_f64)
+        .filter(|r| *r > 0.0)
+        .unwrap_or(48_000.0);
+    let media_ids: Vec<String> = doc
+        .get("media")
+        .and_then(Value::as_array)
+        .map(|m| {
+            m.iter()
+                .map(|x| {
+                    x.get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let frames = |s: f32| (f64::from(s) * rate).round();
+    let file_tracks = doc
+        .get_mut("tracks")
+        .and_then(Value::as_array_mut)
+        .ok_or("the session has no tracks")?;
+    if file_tracks.len() != tracks.len() {
+        return Err(
+            "tracks were added or removed in this window, which cannot be saved yet".into(),
+        );
+    }
+    for (t, shown) in file_tracks.iter_mut().zip(tracks) {
+        let originals: Vec<Value> = t
+            .get("clips")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let mut used = vec![false; originals.len()];
+        let mut clips = Vec::new();
+        for c in &shown.clips {
+            let media = c.media.and_then(|i| media_ids.get(i));
+            let from = frames(c.offset);
+            // The original clip whose audio this one plays.
+            let found = originals.iter().position(|o| {
+                let (i, e) = (
+                    o.get("source_in").and_then(Value::as_f64).unwrap_or(0.0),
+                    o.get("source_out").and_then(Value::as_f64).unwrap_or(0.0),
+                );
+                o.get("media_id").and_then(Value::as_str) == media.map(String::as_str)
+                    && from >= i - 1.0
+                    && from < e
+            });
+            let Some(k) = found else {
+                return Err(format!(
+                    "clip \"{}\" on track \"{}\" was made in this window (dropped, recorded or run through an effect) and cannot be saved yet",
+                    c.name, shown.name
+                ));
+            };
+            let mut clip = originals[k].clone();
+            if let Some(o) = clip.as_object_mut() {
+                if used[k] {
+                    o.insert("id".into(), json!(uuid::Uuid::new_v4().to_string()));
+                }
+                o.insert("start".into(), json!(frames(c.start)));
+                o.insert("source_in".into(), json!(from));
+                o.insert("source_out".into(), json!(from + frames(c.length)));
+            }
+            used[k] = true;
+            clips.push(clip);
+        }
+        if let Some(o) = t.as_object_mut() {
+            o.insert("clips".into(), Value::Array(clips));
+            o.insert("muted".into(), json!(shown.muted));
+            o.insert("solo".into(), json!(shown.solo));
+            o.insert("record_armed".into(), json!(shown.armed));
+            o.insert("volume_db".into(), json!(f64::from(shown.volume_db)));
+        }
+    }
+    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_edited_session_keeps_the_rest_of_the_file_and_reads_back() {
+        let json = r##"{"schema_version":3,"name":"Ep 1","sample_rate":1000,"media":[{"id":"m","path":"a.wav"}],
+            "tracks":[{"id":"t","name":"Host","extra":{"keep":true},"clips":[
+              {"id":"c1","name":"a","media_id":"m","start":0,"source_in":0,"source_out":4000,"gain_db":2}]}]}"##;
+        let s = parse(json).unwrap();
+        let mut tracks = s.tracks;
+        // Cut the clip at 1 s into two parts, move the second to 5 s and mute the track.
+        let (a, b) = crate::edits::split(&tracks[0].clips[0], 1.0);
+        let mut b = b;
+        b.start = 5.0;
+        tracks[0].clips = vec![a, b];
+        tracks[0].muted = true;
+        let text = edited_json(json, &tracks).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["schema_version"], 3);
+        assert_eq!(v["tracks"][0]["extra"]["keep"], true);
+        assert_eq!(v["tracks"][0]["muted"], true);
+        let clips = v["tracks"][0]["clips"].as_array().unwrap();
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[0]["id"], "c1");
+        assert_ne!(clips[1]["id"], "c1", "the second part has its own id");
+        assert_eq!(clips[1]["start"], 5000.0);
+        assert_eq!(clips[1]["source_in"], 1000.0);
+        assert_eq!(clips[1]["source_out"], 4000.0);
+        assert_eq!(clips[1]["gain_db"], 2, "other fields come along");
+        // And it reads back the same.
+        let back = parse(&text).unwrap();
+        assert!((back.tracks[0].clips[1].start - 5.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_clip_made_in_the_window_stops_the_save_instead_of_vanishing() {
+        let json = r##"{"name":"Ep","sample_rate":1000,"media":[{"id":"m","path":"a.wav"}],
+            "tracks":[{"name":"Host","clips":[{"id":"c1","name":"a","media_id":"m","start":0,"source_in":0,"source_out":4000}]}]}"##;
+        let mut tracks = parse(json).unwrap().tracks;
+        tracks[0].clips[0].media = Some(5);
+        let err = edited_json(json, &tracks).unwrap_err();
+        assert!(
+            err.contains("cannot be saved yet") && err.contains("Host"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_media_file_is_found_by_its_path_from_the_session_folder_first() {
+        let dir = std::env::temp_dir().join(format!("aae-native-rel-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("media")).unwrap();
+        std::fs::write(dir.join("media/a.wav"), b"x").unwrap();
+        let session = dir.join("ep.altaudio");
+        std::fs::write(
+            &session,
+            r##"{"name":"Ep","media":[{"id":"m","path":"/gone/a.wav","relative_path":"media/a.wav"},
+                 {"id":"n","path":"/gone/b.wav","relative_path":"media/b.wav"}],"tracks":[]}"##,
+        )
+        .unwrap();
+        let s = load(&session).unwrap();
+        assert_eq!(
+            s.media_paths[0],
+            dir.join("media/a.wav").display().to_string()
+        );
+        // A relative path that is not there leaves the saved one.
+        assert_eq!(s.media_paths[1], "/gone/b.wav");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn reads_tracks_and_clips_in_seconds() {
+        let json = r##"{"name":"Ep 1","sample_rate":48000,"tracks":[
+            {"name":"Host","color":"#3d8f6a","clips":[{"name":"a","start":24000,"source_in":0,"source_out":288000}]},
+            {"name":"Guest","color":null,"clips":[]}],
+            "view":{"playhead":153600},"unknown":1}"##;
+        let s = parse(json).unwrap();
+        assert_eq!(s.name, "Ep 1");
+        assert_eq!(s.tracks.len(), 2);
+        assert!((s.tracks[0].clips[0].start - 0.5).abs() < 1e-6);
+        assert!((s.tracks[0].clips[0].length - 6.0).abs() < 1e-6);
+        assert!((s.playhead - 3.2).abs() < 1e-6);
+        assert!((s.end - 6.5).abs() < 1e-6);
+        // The derived colours match the web page's for the Host track.
+        assert_eq!(s.tracks[0].fill, Color32::from_rgb(0x28, 0x39, 0x35));
+        assert_eq!(s.tracks[0].bar, Color32::from_rgb(0x38, 0x6b, 0x56));
+    }
+
+    #[test]
+    fn rejects_text_that_is_not_json() {
+        assert!(parse("nope").is_err());
+    }
+}

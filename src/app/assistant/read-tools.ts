@@ -10,6 +10,7 @@
  */
 
 import { clipLength, type SessionDoc } from "../../stores/session";
+import { twinModeNow, twinOn, twinShadow } from "../twin";
 
 export const LIMIT = 500;
 
@@ -65,6 +66,45 @@ function sessionLength(doc: SessionDoc): number {
 
 /** Answers one read tool. Rejects with words an assistant can pass on. */
 export async function answerRead(method: string, params: Record<string, unknown>, view: ReadView): Promise<unknown> {
+  if (method === "get_loudness" || !twinOn()) return answerReadTs(method, params, view);
+  const swap = twinModeNow() === "swap";
+  const input = () => ({
+    method,
+    params,
+    session: view.session(),
+    playhead: view.playhead(),
+    selectedClips: [...view.selectedClips()],
+    selectedTrack: view.selectedTrack(),
+    selectedMarkers: [...view.selectedMarkers()],
+    history: view.history(),
+    actions: view.actions(),
+  });
+  if (swap) {
+    // Swap mode: the Rust answer is the answer. If the core cannot be asked at all, the TypeScript answers.
+    let rust: { ok?: unknown; error?: string } | null = null;
+    try {
+      const { twinRun } = await import("../core");
+      rust = (await twinRun("assistant.read", input())) as { ok?: unknown; error?: string };
+    } catch (e) {
+      console.warn("[twin] assistant.read fell back to TypeScript:", e);
+    }
+    if (rust) {
+      if (typeof rust.error === "string") throw new Error(rust.error);
+      return rust.ok;
+    }
+    return answerReadTs(method, params, view);
+  }
+  try {
+    const out = await answerReadTs(method, params, view);
+    twinShadow("assistant.read", input(), { ok: out });
+    return out;
+  } catch (e) {
+    twinShadow("assistant.read", input(), { error: (e as Error).message });
+    throw e;
+  }
+}
+
+async function answerReadTs(method: string, params: Record<string, unknown>, view: ReadView): Promise<unknown> {
   if (method === "list_actions") {
     const all = view.actions();
     const { rows, truncated, total } = pick(all.map((a) => ({ id: a.id, menu: a.path })));

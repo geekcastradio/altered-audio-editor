@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Opens an audio file with the app's own decoder and peak builder and returns what the Waveform
+//! editor draws from: the peak levels. The decoder and builder are the app's source files,
+//! included by `lib.rs`, so a file is read and summarised exactly as the app does.
+
+use crate::waveform::WaveData;
+use std::path::Path;
+
+/// The peaks of the audio file at `path`. Builds them first (the file is read once).
+pub fn wave_data(path: &Path) -> Result<WaveData, String> {
+    let name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    crate::peaks::with_levels(path, None, |summary, levels| WaveData {
+        name,
+        rate: summary.sample_rate,
+        channels: usize::from(summary.channels),
+        length: summary.length,
+        levels: summary
+            .levels
+            .iter()
+            .zip(levels)
+            .map(|(info, data)| (info.block, data.clone()))
+            .collect(),
+    })
+    .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Writes an export in the format its file extension says (wav, flac, mp3, m4a, aiff, caf or
+/// aac), with the app's own writers: WAV as 32-bit float, FLAC, AIFF and CAF at 24 bits, MP3 at
+/// 192 kbps. A session is mixed a second at a time as it is written, so a long one needs no
+/// big buffer.
+pub fn write_export(req: &crate::shell::ExportRequest) -> Result<(), String> {
+    use crate::export::encode::{FormatKind, OutputFormat, Writer};
+    use crate::shell::ExportWhat;
+    let kind = req
+        .path
+        .extension()
+        .and_then(|e| e.to_str())
+        .and_then(FormatKind::from_extension)
+        .ok_or("this file type is not one the window writes")?;
+    let fmt = OutputFormat {
+        kind,
+        bit_depth: match kind {
+            FormatKind::Wav => Some(32),
+            FormatKind::Flac | FormatKind::Aiff | FormatKind::Caf => Some(24),
+            _ => None,
+        },
+        ..OutputFormat::default()
+    };
+    let resolved = fmt.resolve(req.rate, 2, 32).map_err(|e| e.to_string())?;
+    let mut w = Writer::create(&req.path, &resolved, req.rate, 2).map_err(|e| e.to_string())?;
+    match &req.what {
+        ExportWhat::Audio(audio) => {
+            let total = audio.frames();
+            let step = u64::from(req.rate.max(1));
+            let mut block = vec![0.0f32; step as usize * 2];
+            let mut at = 0;
+            while at < total {
+                let n = step.min(total - at) as usize;
+                audio.read(at, &mut block[..n * 2]);
+                w.write(&block[..n * 2]).map_err(|e| e.to_string())?;
+                at += n as u64;
+            }
+        }
+        ExportWhat::Mix(sources) => {
+            let end = crate::sound::end_frame(sources);
+            let chunk = u64::from(req.rate.max(1));
+            let mut buf = vec![0.0f32; chunk as usize * 2];
+            let mut read = Vec::new();
+            let mut at = 0;
+            while at < end {
+                let frames = chunk.min(end - at) as usize;
+                let buf = &mut buf[..frames * 2];
+                buf.fill(0.0);
+                crate::sound::mix_into(sources, at, buf, &mut read, false);
+                for s in buf.iter_mut() {
+                    *s = s.clamp(-1.0, 1.0);
+                }
+                w.write(buf).map_err(|e| e.to_string())?;
+                at += frames as u64;
+            }
+        }
+    }
+    w.finish().map(|_| ()).map_err(|e| e.to_string())
+}

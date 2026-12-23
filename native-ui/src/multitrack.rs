@@ -1,0 +1,799 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The Multitrack editor with a small demo session: track headers (name, M, S, R, volume, pan,
+//! input and a level meter), lanes with stereo clips drawn from the same synthetic file the
+//! Waveform editor shows, the Master row and the playhead. It draws over the empty editor frame
+//! (`shell::editor_frame`). Geometry and colours are measured from the web page's picture of the
+//! same session (`reference/mock-core.js` with `__AAE_MULTITRACK__`, picture `multitrack-*.png`).
+
+use crate::shell::{r, P};
+use crate::theme::*;
+use crate::waveform::{columns, WaveData};
+use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
+
+/// One clip: start and length in seconds, a name and where in the source file it begins.
+#[derive(Clone, Debug)]
+pub struct DemoClip {
+    pub start: f32,
+    pub length: f32,
+    pub name: String,
+    pub offset: f32,
+    /// Which opened file the clip plays (an index into the view's media), or none for the demo file.
+    pub media: Option<usize>,
+    /// Where the clip came from in the session file that was opened: its track and its place in
+    /// that track's clips. None for a clip made in the window. A clip cut in two keeps it on both.
+    pub origin: Option<(usize, usize)>,
+    /// The clip's own Voice Chain (Clip Effects), run before its track's.
+    pub chain: Vec<Slot>,
+    pub levels: Levels,
+    /// The clip's gain and fades, as the session file holds them.
+    pub look: ClipLook,
+}
+
+/// A clip's gain and its two fades.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ClipLook {
+    pub gain_db: f32,
+    pub fade_in: DemoFade,
+    pub fade_out: DemoFade,
+}
+
+/// A fade: how long (seconds), its shape and its bend.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DemoFade {
+    pub length: f32,
+    pub shape: FadeShape,
+    pub curve: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FadeShape {
+    #[default]
+    Linear,
+    Logarithmic,
+    Cosine,
+    Exponential,
+    EqualPower,
+}
+
+impl FadeShape {
+    pub fn from_file(s: &str) -> Self {
+        match s {
+            "logarithmic" => FadeShape::Logarithmic,
+            "cosine" => FadeShape::Cosine,
+            "exponential" => FadeShape::Exponential,
+            "equal_power" => FadeShape::EqualPower,
+            _ => FadeShape::Linear,
+        }
+    }
+}
+
+impl ClipLook {
+    /// The clip's volume curve for the mixer: (frames from the clip's start, dB), with the fades
+    /// worked out at `rate` over `length` seconds; None when there are no fades.
+    pub fn curve(&self, length: f32, rate: u32) -> Option<Vec<(f64, f64)>> {
+        let (fin, fout) = (self.fade_in.length.max(0.0), self.fade_out.length.max(0.0));
+        if fin <= 0.0 && fout <= 0.0 {
+            return None;
+        }
+        let at = |t: f32| -> f32 {
+            let a = if fin > 0.0 && t < fin {
+                self.fade_in.gain(t / fin)
+            } else {
+                1.0
+            };
+            let b = if fout > 0.0 && t > length - fout {
+                self.fade_out.gain((length - t) / fout)
+            } else {
+                1.0
+            };
+            a * b
+        };
+        // Points through each fade (and the ends), straight in dB between them.
+        const STEPS: usize = 48;
+        let mut times = vec![0.0f32, length];
+        for k in 0..=STEPS {
+            let f = k as f32 / STEPS as f32;
+            if fin > 0.0 {
+                times.push((fin * f).min(length));
+            }
+            if fout > 0.0 {
+                times.push((length - fout * f).max(0.0));
+            }
+        }
+        times.sort_by(f32::total_cmp);
+        times.dedup();
+        Some(
+            times
+                .into_iter()
+                .map(|t| {
+                    let g = at(t);
+                    let db = if g <= 0.001 {
+                        -60.0
+                    } else {
+                        20.0 * f64::from(g).log10()
+                    };
+                    (f64::from(t) * f64::from(rate), db)
+                })
+                .collect(),
+        )
+    }
+}
+
+impl DemoFade {
+    /// The gain of the fade `t` of the way through it (0 is silent, 1 full), the way the app's own
+    /// engine works it out.
+    pub fn gain(&self, t: f32) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        let bend = if self.curve.is_finite() {
+            self.curve.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let t = if bend == 0.0 {
+            t
+        } else {
+            t.powf(4f32.powf(-bend))
+        };
+        match self.shape {
+            FadeShape::Linear => t,
+            FadeShape::Logarithmic => 1.0 - (1.0 - t) * (1.0 - t),
+            FadeShape::Cosine => 0.5 - 0.5 * (std::f32::consts::PI * t).cos(),
+            FadeShape::Exponential => t * t,
+            FadeShape::EqualPower => (std::f32::consts::FRAC_PI_2 * t).sin(),
+        }
+    }
+}
+
+/// What a session holds besides its tracks: the master's Voice Chain (it runs on the whole mix,
+/// after every track) and the markers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Master {
+    pub chain: Vec<Slot>,
+    pub levels: Levels,
+    pub markers: Vec<DemoMarker>,
+}
+
+/// What a marker marks. The names and colours are the app's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MarkKind {
+    #[default]
+    Cue,
+    Subclip,
+    Chapter,
+    AdSlot,
+    SocialClip,
+    CdTrack,
+    CartTimer,
+}
+
+impl MarkKind {
+    pub const ALL: [MarkKind; 7] = [
+        MarkKind::Cue,
+        MarkKind::Subclip,
+        MarkKind::Chapter,
+        MarkKind::AdSlot,
+        MarkKind::SocialClip,
+        MarkKind::CdTrack,
+        MarkKind::CartTimer,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MarkKind::Cue => "Cue",
+            MarkKind::Subclip => "Subclip",
+            MarkKind::Chapter => "Chapter",
+            MarkKind::AdSlot => "Ad Slot",
+            MarkKind::SocialClip => "Social Clip",
+            MarkKind::CdTrack => "CD Track",
+            MarkKind::CartTimer => "Cart Timer",
+        }
+    }
+
+    /// The name the session file gives the kind.
+    pub fn file_name(self) -> &'static str {
+        match self {
+            MarkKind::Cue => "cue",
+            MarkKind::Subclip => "subclip",
+            MarkKind::Chapter => "chapter",
+            MarkKind::AdSlot => "ad_slot",
+            MarkKind::SocialClip => "social_clip",
+            MarkKind::CdTrack => "cd_track",
+            MarkKind::CartTimer => "cart_timer",
+        }
+    }
+
+    pub fn from_file(s: &str) -> MarkKind {
+        MarkKind::ALL
+            .into_iter()
+            .find(|k| k.file_name() == s)
+            .unwrap_or_default()
+    }
+
+    /// The colour of the kind (the page's `--clip-N` tokens).
+    pub fn colour(self) -> Color32 {
+        match self {
+            MarkKind::Cue => c(0xb8, 0xa2, 0x3f),
+            MarkKind::Subclip => c(0x3d, 0x8f, 0x6a),
+            MarkKind::Chapter => c(0x8a, 0x5b, 0xb8),
+            MarkKind::AdSlot => c(0xb8, 0x69, 0x3f),
+            MarkKind::SocialClip => c(0xb8, 0x4f, 0x6e),
+            MarkKind::CdTrack => c(0x3f, 0x73, 0xb8),
+            MarkKind::CartTimer => c(0x3f, 0xa3, 0xb8),
+        }
+    }
+}
+
+/// A marker on the session timeline. Times are in seconds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DemoMarker {
+    /// The id the session file gives it (a new marker has one of its own until it is saved).
+    pub id: String,
+    pub name: String,
+    pub kind: MarkKind,
+    pub position: f32,
+    /// 0 for a point marker.
+    pub duration: f32,
+    /// Its own colour, when it has one.
+    pub colour: Option<Color32>,
+}
+
+impl DemoMarker {
+    pub fn shown_colour(&self) -> Color32 {
+        self.colour.unwrap_or_else(|| self.kind.colour())
+    }
+}
+
+/// Stands for the master where a track number is expected (a Voice Chain target).
+pub const MASTER: usize = usize::MAX;
+
+/// The levels around a Voice Chain: gain into it, gain out of it (both in dB) and how much of what
+/// comes out is the effect (1 is all effect, 0 all dry).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Levels {
+    pub input_db: f32,
+    pub output_db: f32,
+    pub mix: f32,
+}
+
+impl Default for Levels {
+    fn default() -> Self {
+        Self {
+            input_db: 0.0,
+            output_db: 0.0,
+            mix: 1.0,
+        }
+    }
+}
+
+/// One effect in a track's Voice Chain: which effect, whether it is on, and its settings by key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slot {
+    pub effect: String,
+    pub enabled: bool,
+    pub params: std::collections::BTreeMap<String, f64>,
+}
+
+/// A short stamp of a chain's settings (the slots that are on), to tell whether audio processed by
+/// it is still current.
+pub fn signature(slots: &[Slot]) -> String {
+    let on: Vec<(&String, Vec<(&String, &f64)>)> = slots
+        .iter()
+        .filter(|s| s.enabled)
+        .map(|s| (&s.effect, s.params.iter().collect()))
+        .collect();
+    format!("{on:?}")
+}
+
+/// One track, with the colours the page derives from the track colour.
+#[derive(Clone, Debug)]
+pub struct DemoTrack {
+    pub name: String,
+    /// The clip outline.
+    pub colour: Color32,
+    /// The header's colour bar.
+    pub bar: Color32,
+    /// The clip body.
+    pub fill: Color32,
+    /// The waveform.
+    pub wave: Color32,
+    pub clips: Vec<DemoClip>,
+    /// The M, S and R buttons and the volume in dB.
+    pub muted: bool,
+    pub solo: bool,
+    pub armed: bool,
+    pub volume_db: f32,
+    /// This track's place in the session file that was opened; None for one made in the window.
+    pub origin: Option<usize>,
+    /// The track's Voice Chain, first effect first.
+    pub chain: Vec<Slot>,
+    pub levels: Levels,
+}
+
+/// The text for a volume: one decimal, and a plus in front of a gain.
+pub fn volume_text(db: f32) -> String {
+    let t = format!("{db:.1}");
+    if db > 0.05 {
+        format!("+{t}")
+    } else if t == "-0.0" {
+        "0.0".to_string()
+    } else {
+        t
+    }
+}
+
+const fn c(r: u8, g: u8, b: u8) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
+/// Three tracks over the synthetic file; the same session `mock-core.js` serves the web page.
+pub fn demo() -> Vec<DemoTrack> {
+    vec![
+        DemoTrack {
+            name: "Host".into(),
+            colour: c(0x3d, 0x8f, 0x6a),
+            bar: c(0x38, 0x6b, 0x56),
+            fill: c(0x28, 0x39, 0x35),
+            wave: c(0xa8, 0xcd, 0xbc),
+            muted: false,
+            solo: false,
+            armed: false,
+            volume_db: 0.0,
+            origin: None,
+            chain: Vec::new(),
+            levels: Levels::default(),
+            clips: vec![
+                DemoClip {
+                    start: 0.5,
+                    length: 6.0,
+                    name: "host-intro".into(),
+                    offset: 0.0,
+                    media: None,
+                    origin: None,
+                    chain: Vec::new(),
+                    levels: Levels::default(),
+                    look: Default::default(),
+                },
+                DemoClip {
+                    start: 8.0,
+                    length: 7.5,
+                    name: "host-main".into(),
+                    offset: 2.0,
+                    media: None,
+                    origin: None,
+                    chain: Vec::new(),
+                    levels: Levels::default(),
+                    look: Default::default(),
+                },
+            ],
+        },
+        DemoTrack {
+            name: "Guest".into(),
+            colour: c(0x4a, 0x7f, 0xc4),
+            bar: c(0x40, 0x61, 0x8e),
+            fill: c(0x31, 0x3b, 0x4e),
+            wave: c(0xae, 0xc5, 0xe4),
+            muted: false,
+            solo: false,
+            armed: false,
+            volume_db: 0.0,
+            origin: None,
+            chain: Vec::new(),
+            levels: Levels::default(),
+            clips: vec![DemoClip {
+                start: 5.0,
+                length: 9.0,
+                name: "guest-answer".into(),
+                offset: 1.0,
+                media: None,
+                origin: None,
+                chain: Vec::new(),
+                levels: Levels::default(),
+                look: Default::default(),
+            }],
+        },
+        DemoTrack {
+            name: "Music".into(),
+            colour: c(0xb0, 0x7a, 0x3a),
+            bar: c(0x7f, 0x5e, 0x38),
+            fill: c(0x3f, 0x34, 0x2c),
+            wave: c(0xdb, 0xc3, 0xa6),
+            muted: false,
+            solo: false,
+            armed: false,
+            volume_db: 0.0,
+            origin: None,
+            chain: Vec::new(),
+            levels: Levels::default(),
+            clips: vec![DemoClip {
+                start: 0.0,
+                length: 12.0,
+                name: "theme-bed".into(),
+                offset: 0.0,
+                media: None,
+                origin: None,
+                chain: Vec::new(),
+                levels: Levels::default(),
+                look: Default::default(),
+            }],
+        },
+    ]
+}
+
+const HEADER_W: f32 = 214.0;
+const HEAD_INNER: f32 = 211.0;
+const TRACK_H: f32 = 93.0;
+const PITCH: f32 = 96.0;
+const PX_PER_SECOND: f32 = 46.875;
+const HEAD_ODD: Color32 = c(0x30, 0x30, 0x36);
+const HEAD_EVEN: Color32 = c(0x37, 0x37, 0x3e);
+const LANE_ODD: Color32 = c(0x23, 0x23, 0x28);
+const LANE_EVEN: Color32 = c(0x2b, 0x2b, 0x31);
+const BELOW: Color32 = c(0x14, 0x14, 0x17);
+const LEVEL_LINE: Color32 = c(0xf5, 0xd2, 0x6e);
+const MASTER_HEAD: Color32 = c(0x33, 0x48, 0x5c);
+const MASTER_LANE: Color32 = c(0x20, 0x26, 0x2d);
+
+fn button(p: &P, x: f32, y: f32, w: f32, h: f32, label: &str) {
+    let b = r(x, y, x + w, y + h);
+    p.rect(b, SURFACE_3);
+    p.outline(b, BORDER_STRONG);
+    p.text_center(x + w / 2.0, y + h / 2.0, label, FONT_SIZE_SMALL, TEXT_DIM);
+}
+
+/// The knob; its pointer turns with the value (up at 0 dB, further for a bigger change).
+fn knob(p: &P, cx: f32, cy: f32, db: f32) {
+    p.p.circle_filled(pos2(cx, cy), 8.0, c(0x2a, 0x2a, 0x2e));
+    p.p.circle_stroke(pos2(cx, cy), 8.0, Stroke::new(1.5, c(0x6d, 0x6d, 0x71)));
+    let deg = if db >= 0.0 { db * 9.0 } else { db * 4.0 }.clamp(-135.0, 135.0);
+    let a = deg.to_radians();
+    p.p.line_segment(
+        [pos2(cx, cy), pos2(cx + 6.0 * a.sin(), cy - 6.0 * a.cos())],
+        Stroke::new(1.5, TEXT),
+    );
+}
+
+/// A mute, solo or arm button: when on, mute is blue, solo yellow and arm red, with a white letter.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn toggle(p: &P, x: f32, y: f32, w: f32, h: f32, label: &str, kind: usize, on: bool) {
+    let b = r(x, y, x + w, y + h);
+    let fill = match (on, kind) {
+        (false, _) => SURFACE_3,
+        (true, 0) => ACCENT_DIM,
+        (true, 1) => c(0xb8, 0xa2, 0x3f),
+        (true, _) => DANGER,
+    };
+    p.rect(b, fill);
+    p.outline(b, BORDER_STRONG);
+    let ink = match (on, kind) {
+        (false, _) => TEXT_DIM,
+        (true, 1) => c(0x1a, 0x1a, 0x1e),
+        (true, _) => Color32::WHITE,
+    };
+    p.text_center(x + w / 2.0, y + h / 2.0, label, FONT_SIZE_SMALL, ink);
+}
+
+fn meter(p: &P, x: f32, y: f32, h: f32) {
+    p.rect(r(x, y, x + 14.0, y + h), c(0x1f, 0x1f, 0x23));
+    p.outline(r(x, y, x + 14.0, y + h), BORDER_STRONG);
+    p.outline(r(x - 1.0, y - 9.0, x + 6.0, y - 3.0), BORDER_STRONG);
+    p.outline(r(x + 7.0, y - 9.0, x + 14.0, y - 3.0), BORDER_STRONG);
+}
+
+fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
+    let rect = r(x0, y0, x0 + HEAD_INNER, y0 + TRACK_H);
+    p.rect(rect, if odd { HEAD_ODD } else { HEAD_EVEN });
+    p.rect(r(x0, y0, x0 + 8.0, y0 + TRACK_H), t.bar);
+    if selected {
+        p.outline(rect, ACCENT);
+    }
+    crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
+    p.text(x0 + 31.0, y0 + 12.0, &t.name, FONT_SIZE + 1.0, TEXT);
+    for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
+        let bx = x0 + 75.0 + k as f32 * 23.5;
+        let on = [t.muted, t.solo, t.armed, false, false][k];
+        toggle(p, bx, y0 + 4.0, 20.0, 17.0, label, k, on);
+        match k {
+            3 => crate::icons::draw(p, "ep11", bx + 10.0, y0 + 12.5, 13.0, TEXT_DIM),
+            4 => crate::icons::draw(p, "ep17", bx + 10.0, y0 + 12.5, 13.0, TEXT_DIM),
+            _ => {}
+        }
+    }
+    knob(p, x0 + 37.0, y0 + 35.0, t.volume_db);
+    p.text(
+        x0 + 50.0,
+        y0 + 35.0,
+        &volume_text(t.volume_db),
+        FONT_SIZE,
+        VALUE,
+    );
+    knob(p, x0 + 113.0, y0 + 35.0, 0.0);
+    p.text(x0 + 126.0, y0 + 35.0, "C", FONT_SIZE, VALUE);
+    button(p, x0 + 166.0, y0 + 26.0, 20.0, 17.0, "MO");
+    let sel = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
+    p.rect(sel, c(0x29, 0x29, 0x2e));
+    p.outline(sel, BORDER_STRONG);
+    p.text(
+        x0 + 35.0,
+        y0 + 57.0,
+        "Default Stereo Input",
+        FONT_SIZE,
+        TEXT,
+    );
+    p.text(x0 + 22.0, y0 + 57.0, "→", FONT_SIZE_SMALL, TEXT_DIM);
+    meter(p, x0 + 192.0, y0 + 14.0, 71.0 - 3.0);
+    if t.armed {
+        p.outline(
+            r(x0 + 192.0, y0 + 14.0, x0 + 206.0, y0 + 82.0),
+            c(0xad, 0x55, 0x54),
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn clip(
+    p: &P,
+    lane_x: f32,
+    x1: f32,
+    y0: f32,
+    t: &DemoTrack,
+    k: &DemoClip,
+    file: &WaveData,
+    selected: bool,
+) {
+    let cx0 = lane_x + k.start * PX_PER_SECOND;
+    let cx1 = (cx0 + k.length * PX_PER_SECOND).min(x1);
+    if cx0 >= x1 {
+        return;
+    }
+    let top = y0 + 1.0;
+    let body = r(cx0, top, cx1, y0 + TRACK_H - 1.0);
+    p.rect(body, t.fill);
+    // Two channels, each centred at 28 and 72 px under the clip's top edge.
+    let width = (cx1 - cx0).floor() as usize;
+    let frames_per_px = f64::from(file.rate) / f64::from(PX_PER_SECOND);
+    let scroll = f64::from(k.offset) * f64::from(file.rate);
+    for (ch, centre) in [28.0_f32, 72.0].iter().enumerate() {
+        let cols = columns(
+            file,
+            ch.min(file.channels.saturating_sub(1)),
+            scroll,
+            frames_per_px,
+            width,
+        );
+        let mid = top + centre;
+        for (i, (lo, hi)) in cols.iter().enumerate() {
+            let x = cx0 + i as f32 + 0.5;
+            let a = mid - hi * 20.0;
+            let b = mid - lo * 20.0;
+            let b = if b - a < 1.0 { a + 1.0 } else { b };
+            p.p.line_segment([pos2(x, a), pos2(x, b)], Stroke::new(1.0, t.wave));
+        }
+    }
+    p.hline(top + 28.5, cx0, cx1, LEVEL_LINE);
+    p.outline(body, if selected { ACCENT } else { t.colour });
+    // Name, fade handles and the lane tag.
+    p.text(cx0 + 6.0, top + 10.0, &k.name, FONT_SIZE, TEXT);
+    let handle = c(0xa9, 0xaf, 0xb5);
+    p.p.add(egui::Shape::convex_polygon(
+        vec![
+            pos2(cx0 + 4.0, top + 15.0),
+            pos2(cx0 + 4.0, top + 27.0),
+            pos2(cx0 + 16.0, top + 27.0),
+        ],
+        handle,
+        Stroke::NONE,
+    ));
+    p.p.add(egui::Shape::convex_polygon(
+        vec![
+            pos2(cx1 - 4.0, top + 15.0),
+            pos2(cx1 - 4.0, top + 27.0),
+            pos2(cx1 - 16.0, top + 27.0),
+        ],
+        handle,
+        Stroke::NONE,
+    ));
+    let tag = r(cx1 - 82.0, top + 2.0, cx1 - 6.0, top + 16.0);
+    p.rect(tag, c(0x2c, 0x2c, 0x30));
+    p.text_center(
+        tag.center().x,
+        tag.center().y,
+        "Volume ▾",
+        FONT_SIZE_SMALL,
+        TEXT,
+    );
+}
+
+/// Draws the tracks into the lanes area of the Editor panel `rect`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tracks(
+    p: &P,
+    rect: Rect,
+    list: &[DemoTrack],
+    media: &[Option<std::sync::Arc<WaveData>>],
+    synthetic: &WaveData,
+    playhead_seconds: f32,
+    selected_track: Option<usize>,
+    selected_clip: Option<(usize, usize)>,
+    markers: &[DemoMarker],
+    selection: Option<(f32, f32)>,
+) {
+    let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
+    let top = rect.min.y + 96.0;
+    let bottom = rect.max.y - 32.0;
+    let lane_x = x0 + HEADER_W;
+    // The area under the tracks: header column darker, lanes plain.
+    p.rect(r(x0, top, lane_x, bottom), BELOW);
+    p.rect(r(lane_x, top, x1 + 14.0, bottom), SURFACE_0);
+    for (i, t) in list.iter().enumerate() {
+        let y0 = top + i as f32 * PITCH;
+        let odd = i % 2 == 0;
+        header(p, x0, y0, t, odd, selected_track == Some(i));
+        p.rect(
+            r(lane_x, y0, x1, y0 + TRACK_H),
+            if odd { LANE_ODD } else { LANE_EVEN },
+        );
+        for (j, k) in t.clips.iter().enumerate() {
+            let file = k
+                .media
+                .and_then(|n| media.get(n))
+                .and_then(|f| f.as_deref())
+                .unwrap_or(synthetic);
+            clip(p, lane_x, x1, y0, t, k, file, selected_clip == Some((i, j)));
+        }
+    }
+    // The Master row.
+    let my = top + list.len() as f32 * PITCH;
+    p.rect(r(x0, my, x0 + HEAD_INNER, my + 69.0), MASTER_HEAD);
+    p.rect(r(x0, my, x0 + 10.0, my + 69.0), ACCENT);
+    p.outline(r(x0 + 17.0, my + 6.0, x0 + 51.0, my + 18.0), BORDER_STRONG);
+    p.text_center(x0 + 34.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
+    p.text(x0 + 57.0, my + 11.0, "Master", FONT_SIZE + 1.0, TEXT);
+    knob(p, x0 + 37.0, my + 35.0, 0.0);
+    p.text(x0 + 50.0, my + 35.0, "0.0", FONT_SIZE, VALUE);
+    button(p, x0 + 90.0, my + 26.0, 40.0, 17.0, "MONO");
+    meter(p, x0 + 192.0, my + 24.0, 51.0);
+    p.rect(r(lane_x, my, x1, my + 69.0), MASTER_LANE);
+    p.p.text(
+        pos2(lane_x + 12.0, my + 35.0),
+        Align2::LEFT_CENTER,
+        "Master: the whole mix, after every track and bus. Its fader and effects",
+        FontId::proportional(FONT_SIZE),
+        TEXT_FAINT,
+    );
+    // The time selection: a pale band over the lanes with a line at each edge, and over the ruler.
+    if let Some((a, b)) = selection {
+        let (ax, bx) = (
+            (lane_x + a * PX_PER_SECOND).max(lane_x),
+            (lane_x + b * PX_PER_SECOND).min(x1 + 14.0),
+        );
+        if bx > ax {
+            let white = |alpha: u8| Color32::from_rgba_unmultiplied(255, 255, 255, alpha);
+            p.rect(r(ax, top, bx, bottom), white(26));
+            p.rect(r(ax, top - 22.0, bx, top), white(41));
+            for x in [ax, bx - 1.0] {
+                p.vline(x + 0.5, top, bottom, white(115));
+            }
+        }
+    }
+    // Marker lines over the lanes (dashed, a little faded), and their flags on the ruler.
+    for k in markers {
+        let mx = (lane_x + k.position * PX_PER_SECOND).round();
+        if mx >= lane_x && mx <= x1 {
+            let colour = k.shown_colour().gamma_multiply(0.6);
+            let mut y = top;
+            while y < bottom {
+                p.vline(mx + 0.5, y, (y + 3.0).min(bottom), colour);
+                y += 6.0;
+            }
+        }
+    }
+    let ruler = r(lane_x, top - 22.0, x1 + 14.0, top);
+    for k in markers {
+        let mx = (lane_x + k.position * PX_PER_SECOND).round();
+        let colour = k.shown_colour();
+        if k.duration > 0.0 {
+            let ex = lane_x + (k.position + k.duration) * PX_PER_SECOND;
+            let (a, b) = (mx.max(ruler.min.x), ex.min(ruler.max.x));
+            if b > a {
+                p.rect(
+                    r(a, ruler.min.y, b, ruler.min.y + 6.0),
+                    colour.gamma_multiply(0.35),
+                );
+            }
+        }
+        if mx < ruler.min.x - 60.0 || mx > ruler.max.x + 6.0 {
+            continue;
+        }
+        let top_y = ruler.min.y;
+        p.p.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(mx, top_y),
+                pos2(mx + 6.0, top_y),
+                pos2(mx + 6.0, top_y + 6.0),
+                pos2(mx, top_y + 10.0),
+            ],
+            colour,
+            Stroke::NONE,
+        ));
+        p.rect(r(mx, top_y, mx + 1.0, ruler.max.y), colour);
+        let tw = p.width(&k.name, FONT_SIZE_SMALL);
+        p.rect(
+            r(mx + 7.0, top_y, mx + 7.0 + tw + 4.0, top_y + 12.0),
+            SURFACE_2,
+        );
+        p.text(mx + 9.0, top_y + 6.0, &k.name, FONT_SIZE_SMALL, TEXT);
+    }
+    // The playhead over the lanes.
+    let px = lane_x + playhead_seconds * PX_PER_SECOND;
+    if px < x1 {
+        p.vline(px, top, bottom, PLAYHEAD);
+    }
+}
+
+/// What a click in the Multitrack editor landed on.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Hit {
+    /// A track's header.
+    Header(usize),
+    /// A clip (track, clip).
+    Clip(usize, usize),
+    /// Empty lane space of a track.
+    Lane(usize),
+    /// A header button: the track and 0 for M, 1 for S, 2 for R.
+    Button(usize, usize),
+    /// The ruler, at this time in seconds.
+    Ruler(f32),
+    Nothing,
+}
+
+/// What lies under the point `at` in the Editor panel `rect` with `list` open.
+pub fn hit(rect: Rect, list: &[DemoTrack], at: egui::Pos2) -> Hit {
+    let lane_x = rect.min.x + HEADER_W;
+    let ruler_top = rect.min.y + 74.0;
+    let top = rect.min.y + 96.0;
+    if !rect.contains(at) {
+        return Hit::Nothing;
+    }
+    if at.y >= ruler_top && at.y < top {
+        return if at.x >= lane_x {
+            Hit::Ruler(((at.x - lane_x) / PX_PER_SECOND).max(0.0))
+        } else {
+            Hit::Nothing
+        };
+    }
+    if at.y < top {
+        return Hit::Nothing;
+    }
+    let i = ((at.y - top) / PITCH).floor() as usize;
+    let y_in = (at.y - top) - i as f32 * PITCH;
+    if i >= list.len() || y_in >= TRACK_H {
+        return Hit::Nothing;
+    }
+    if at.x < lane_x {
+        let bx = rect.min.x + 75.0;
+        if (4.0..21.0).contains(&y_in) {
+            for k in 0..3 {
+                let x = bx + k as f32 * 23.5;
+                if (x..x + 20.0).contains(&at.x) {
+                    return Hit::Button(i, k);
+                }
+            }
+        }
+        return Hit::Header(i);
+    }
+    let s = (at.x - lane_x) / PX_PER_SECOND;
+    for (j, k) in list[i].clips.iter().enumerate() {
+        if s >= k.start && s < k.start + k.length {
+            return Hit::Clip(i, j);
+        }
+    }
+    Hit::Lane(i)
+}
+
+/// The time in seconds at pixel column `x` of the lanes in the Editor panel `rect`.
+pub fn time_at(rect: Rect, x: f32) -> f32 {
+    (x - (rect.min.x + HEADER_W)) / PX_PER_SECOND
+}

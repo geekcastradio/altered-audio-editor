@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The edits the native window can make to the tracks it shows, each with its undo. They are
+//! recorded in the app's own history bookkeeping (`undo_history`), so undo, redo and the
+//! merging of quick edits follow the same rules as the web interface. The edits act on the
+//! window's copy of the session only: nothing is written to a file.
+
+use crate::multitrack::{DemoClip, DemoTrack};
+
+/// One recorded edit, with what it needs to be undone and done again.
+#[derive(Clone, Debug)]
+pub enum Edit {
+    /// A header or Mixer button: the track and 0 for M, 1 for S, 2 for R.
+    Toggle { track: usize, which: usize },
+    /// A fader or knob: from and to, in dB.
+    Volume { track: usize, from: f32, to: f32 },
+    /// A clip removed from a track.
+    DeleteClip {
+        track: usize,
+        index: usize,
+        clip: DemoClip,
+    },
+    /// A clip cut in two at a time (seconds on the timeline); `orig` is the clip before.
+    SplitClip {
+        track: usize,
+        index: usize,
+        orig: DemoClip,
+        at: f32,
+    },
+    /// A clip moved along its track: its start from and to, in seconds.
+    MoveClip {
+        track: usize,
+        index: usize,
+        from: f32,
+        to: f32,
+    },
+    /// A clip put on a track (an audio file dropped on it).
+    AddClip {
+        track: usize,
+        index: usize,
+        clip: DemoClip,
+    },
+    /// A track's Voice Chain changed: the slots before and after.
+    Chain {
+        track: usize,
+        /// A clip's chain (its place on the track) instead of the track's.
+        clip: Option<usize>,
+        before: Vec<crate::multitrack::Slot>,
+        after: Vec<crate::multitrack::Slot>,
+        levels_before: crate::multitrack::Levels,
+        levels_after: crate::multitrack::Levels,
+    },
+    /// The markers changed: the whole list before and after.
+    Markers {
+        before: Vec<crate::multitrack::DemoMarker>,
+        after: Vec<crate::multitrack::DemoMarker>,
+        label: &'static str,
+    },
+    /// A track added at a place in the list.
+    AddTrack { index: usize, track: DemoTrack },
+    /// A track taken out of the list (with its clips).
+    DeleteTrack { index: usize, track: DemoTrack },
+    /// A clip replaced by another that plays processed audio (an effect run on the clip).
+    SwapClip {
+        track: usize,
+        index: usize,
+        before: DemoClip,
+        after: DemoClip,
+        label: &'static str,
+    },
+    /// An edit of the open file in the Waveform editor: the file's session before and after.
+    Doc {
+        before: std::sync::Arc<serde_json::Value>,
+        after: std::sync::Arc<serde_json::Value>,
+        /// The audio under the clips before and after, when the edit changed the audio itself
+        /// (Invert, Reverse): it then starts the file over as one clip.
+        src_before: Option<crate::audio::Audio>,
+        src_after: Option<crate::audio::Audio>,
+        label: &'static str,
+    },
+}
+
+impl Edit {
+    /// The name the History list and the Edit menu show.
+    pub fn label(&self) -> &'static str {
+        match self {
+            Edit::Toggle { which: 0, .. } => "Mute Track",
+            Edit::Toggle { which: 1, .. } => "Solo Track",
+            Edit::Toggle { .. } => "Arm Track",
+            Edit::Volume { .. } => "Track Volume",
+            Edit::DeleteClip { .. } => "Delete Clip",
+            Edit::SplitClip { .. } => "Split Clip",
+            Edit::MoveClip { .. } => "Move Clip",
+            Edit::AddClip { .. } => "Add Clip",
+            Edit::Chain { .. } => "Voice Chain",
+            Edit::Markers { label, .. } => label,
+            Edit::AddTrack { .. } => "Add Track",
+            Edit::DeleteTrack { .. } => "Delete Track",
+            Edit::SwapClip { label, .. } => label,
+            Edit::Doc { label, .. } => label,
+        }
+    }
+}
+
+fn toggle(t: &mut DemoTrack, which: usize) {
+    match which {
+        0 => t.muted = !t.muted,
+        1 => t.solo = !t.solo,
+        _ => t.armed = !t.armed,
+    }
+}
+
+/// Does the edit.
+pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master, e: &Edit) {
+    match e {
+        Edit::Toggle { track, which } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                toggle(t, *which);
+            }
+        }
+        Edit::Volume { track, to, .. } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                t.volume_db = *to;
+            }
+        }
+        Edit::DeleteClip { track, index, .. } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                if *index < t.clips.len() {
+                    t.clips.remove(*index);
+                }
+            }
+        }
+        Edit::SplitClip {
+            track,
+            index,
+            orig,
+            at,
+        } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                if *index < t.clips.len() {
+                    let (a, b) = split(orig, *at);
+                    t.clips[*index] = a;
+                    t.clips.insert(*index + 1, b);
+                }
+            }
+        }
+        Edit::MoveClip {
+            track, index, to, ..
+        } => {
+            if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
+                c.start = *to;
+            }
+        }
+        Edit::AddClip { track, index, clip } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                t.clips.insert((*index).min(t.clips.len()), clip.clone());
+            }
+        }
+        Edit::SwapClip {
+            track,
+            index,
+            after,
+            ..
+        } => {
+            if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
+                *c = after.clone();
+            }
+        }
+        Edit::Chain {
+            track,
+            clip,
+            after,
+            levels_after,
+            ..
+        } => {
+            if *track == crate::multitrack::MASTER {
+                master.chain = after.clone();
+                master.levels = *levels_after;
+            } else if let Some(t) = tracks.get_mut(*track) {
+                match clip.and_then(|c| t.clips.get_mut(c)) {
+                    Some(c) => {
+                        c.chain = after.clone();
+                        c.levels = *levels_after;
+                    }
+                    None => {
+                        t.chain = after.clone();
+                        t.levels = *levels_after;
+                    }
+                }
+            }
+        }
+        Edit::Markers { after, .. } => master.markers = after.clone(),
+        Edit::AddTrack { index, track } => {
+            tracks.insert((*index).min(tracks.len()), track.clone());
+        }
+        Edit::DeleteTrack { index, .. } => {
+            if *index < tracks.len() {
+                tracks.remove(*index);
+            }
+        }
+        // The Waveform editor's file is changed by the view, which owns its session.
+        Edit::Doc { .. } => {}
+    }
+}
+
+/// Takes the edit back.
+pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master, e: &Edit) {
+    match e {
+        Edit::Toggle { track, which } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                toggle(t, *which);
+            }
+        }
+        Edit::Volume { track, from, .. } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                t.volume_db = *from;
+            }
+        }
+        Edit::DeleteClip { track, index, clip } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                t.clips.insert((*index).min(t.clips.len()), clip.clone());
+            }
+        }
+        Edit::SplitClip {
+            track, index, orig, ..
+        } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                if *index + 1 < t.clips.len() {
+                    t.clips.remove(*index + 1);
+                    t.clips[*index] = orig.clone();
+                }
+            }
+        }
+        Edit::MoveClip {
+            track, index, from, ..
+        } => {
+            if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
+                c.start = *from;
+            }
+        }
+        Edit::AddClip { track, index, .. } => {
+            if let Some(t) = tracks.get_mut(*track) {
+                if *index < t.clips.len() {
+                    t.clips.remove(*index);
+                }
+            }
+        }
+        Edit::SwapClip {
+            track,
+            index,
+            before,
+            ..
+        } => {
+            if let Some(c) = tracks.get_mut(*track).and_then(|t| t.clips.get_mut(*index)) {
+                *c = before.clone();
+            }
+        }
+        Edit::Chain {
+            track,
+            clip,
+            before,
+            levels_before,
+            ..
+        } => {
+            if *track == crate::multitrack::MASTER {
+                master.chain = before.clone();
+                master.levels = *levels_before;
+            } else if let Some(t) = tracks.get_mut(*track) {
+                match clip.and_then(|c| t.clips.get_mut(c)) {
+                    Some(c) => {
+                        c.chain = before.clone();
+                        c.levels = *levels_before;
+                    }
+                    None => {
+                        t.chain = before.clone();
+                        t.levels = *levels_before;
+                    }
+                }
+            }
+        }
+        Edit::Markers { before, .. } => master.markers = before.clone(),
+        Edit::AddTrack { index, .. } => {
+            if *index < tracks.len() {
+                tracks.remove(*index);
+            }
+        }
+        Edit::DeleteTrack { index, track } => {
+            tracks.insert((*index).min(tracks.len()), track.clone());
+        }
+        Edit::Doc { .. } => {}
+    }
+}
+
+/// The two clips a cut at `at` (seconds on the timeline) makes: the second keeps playing the same
+/// part of the file, so the sound is the same.
+pub fn split(c: &DemoClip, at: f32) -> (DemoClip, DemoClip) {
+    // The cut keeps the fade in with the first half and the fade out with the second.
+    let first = DemoClip {
+        length: at - c.start,
+        look: crate::multitrack::ClipLook {
+            fade_out: Default::default(),
+            ..c.look
+        },
+        ..c.clone()
+    };
+    let second = DemoClip {
+        start: at,
+        length: c.start + c.length - at,
+        offset: c.offset + (at - c.start),
+        look: crate::multitrack::ClipLook {
+            fade_in: Default::default(),
+            ..c.look
+        },
+        ..c.clone()
+    };
+    (first, second)
+}
+
+/// Whether a cut at `at` falls inside the clip, with a little room at each end.
+pub fn can_split(c: &DemoClip, at: f32) -> bool {
+    at > c.start + 0.01 && at < c.start + c.length - 0.01
+}
+
+/// Edits of the same kind in a row on the same thing become one history entry: a fader dragged
+/// through several values is one "Track Volume", and so is a clip moved in several steps.
+pub fn merge(top: &mut Edit, next: &Edit) -> bool {
+    match (top, next) {
+        (
+            Edit::Volume { track: a, to, .. },
+            Edit::Volume {
+                track: b, to: n, ..
+            },
+        ) if a == b => {
+            *to = *n;
+            true
+        }
+        (
+            Edit::MoveClip {
+                track: a,
+                index: i,
+                to,
+                ..
+            },
+            Edit::MoveClip {
+                track: b,
+                index: j,
+                to: n,
+                ..
+            },
+        ) if a == b && i == j => {
+            *to = *n;
+            true
+        }
+        _ => false,
+    }
+}

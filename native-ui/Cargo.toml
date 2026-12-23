@@ -1,0 +1,71 @@
+[package]
+name = "aae-native-ui"
+version = "0.0.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "The native interface, in progress: panels drawn with egui, checked against the web interface by pictures made on the processor. Not shipped, not part of the app build, off by default."
+publish = false
+
+# Its own workspace, so the app build never sees it.
+[workspace]
+
+[features]
+# The window: needs a graphics card and a display, so it is built only on request.
+window = ["dep:eframe", "media", "video"]
+# Reading audio files with the app's own decoder and peak builder, so a real file can be shown.
+# Off for the pictures, on in the window. The same crates and versions as the app uses.
+media = ["dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror"]
+# Sound for the window: plays the transport through the system's output (cpal and rtrb, the
+# same crates and versions the app's own engine uses). Windows build only for now.
+sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd"]
+# Video pictures for the window, through the app's own video reader (the system's decoder on
+# Windows, and the pure Rust H.264 one the app's builds turn on).
+video = ["dep:altered-os-video"]
+# Present only so the app's decoder source, which names it, builds here unchanged. Never on.
+pure-he-aac = []
+
+[dependencies]
+pathdiff = "0.2"
+altered-os-video = { path = "../src-tauri/os-video", features = ["pure-video"], optional = true }
+altered-os-aac = { path = "../src-tauri/os-aac" }
+flacenc = { version = "0.5.1", default-features = false }
+mp3lame-encoder = "0.2.5"
+nnnoiseless = { version = "0.5.2", default-features = false }
+deep-filter-rt = "0.2.0"
+ndarray = "0.17"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+schemars = { version = "1", features = ["uuid1", "chrono04"] }
+realfft = "3"
+uuid = { version = "1", features = ["v4", "serde"] }
+ebur128 = "0.1.10"
+egui = { version = "0.38", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = { version = "2", optional = true }
+rubato = { version = "5.0.1", optional = true }
+hound = { version = "3.5", optional = true }
+symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "wav", "aiff", "pcm", "adpcm", "mp2", "mp3", "caf", "flac", "isomp4", "aac", "alac", "ogg", "vorbis", "mkv", "id3v2"], optional = true }
+audioadapter-buffers = { version = "5.2", optional = true }
+opus-decoder = { path = "../src-tauri/vendor/opus-decoder", optional = true }
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland"], optional = true }
+
+rfd = { version = "0.15", default-features = false, optional = true }
+cpal = { version = "0.18.2", optional = true }
+rtrb = { version = "0.4", optional = true }
+
+[dev-dependencies]
+# Writes the little file the media test reads.
+hound = "3.5"
+
+[[bin]]
+name = "preview"
+path = "src/bin/preview.rs"
+
+[[bin]]
+name = "aae-native"
+path = "src/bin/window.rs"
+required-features = ["window"]
+
+[profile.release]
+opt-level = 3

@@ -115,6 +115,7 @@
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
   import { findBreaths } from "./core";
+  import { twinCall } from "./twin";
   import { cacheClearUnused, cacheCompress, cacheInfo, cacheConvertVideo, cacheStreamCopy, sniffFiles, clipMaskPrepare, exportInterchange, networkLibraryScan, videoSetLog, type InterchangeKind } from "./core";
   import { networkUpdateCounts, networkUpdateNotice } from "../stores/network-library";
   import { sourceKey } from "./media-source";
@@ -5172,26 +5173,36 @@
   recordControl.toggle = () => void toggleRecord();
 
   /** Effects > Normalize: the levels of the selection, then the chosen target. */
-  let normalizeAsk = $state<{ levels: ChannelLevels; stereo: boolean; range: [number, number]; initial: NormalizeChoice } | null>(null);
+  let normalizeAsk = $state<{ levels: ChannelLevels | null; stereo: boolean; range: [number, number]; initial: NormalizeChoice } | null>(null);
+  /** Counts Normalize dialogs, so a measurement that finishes after Cancel is dropped. */
+  let normalizeSeq = 0;
   const KEY_NORMALIZE = "normalize.defaults";
 
   async function waveNormalize() {
     const r = waveAll();
     if (!r) return;
+    // The dialog shows at once and fills in the levels when the measurement is done: measuring a long
+    // file takes a while, and the window should not seem to ignore the menu in the meantime.
+    const seq = ++normalizeSeq;
+    const stereo = (wave.current?.media[0]?.channels ?? 0) === 2;
+    const last = lastUsed(KEY_NORMALIZE, { kind: "peak" as NormalizeKind, target: -1, perChannel: false });
+    const kind = last.kind === "rms" || last.kind === "lufs" ? last.kind : "peak";
+    normalizeAsk = { levels: null, stereo, range: r, initial: { kind, target: Number.isFinite(last.target) ? last.target : kindInfo(kind).initial, perChannel: last.perChannel === true } };
     try {
       const levels = await waveLevels(r);
-      const stereo = (wave.current?.media[0]?.channels ?? 0) === 2;
-      const last = lastUsed(KEY_NORMALIZE, { kind: "peak" as NormalizeKind, target: -1, perChannel: false });
-      const kind = last.kind === "rms" || last.kind === "lufs" ? last.kind : "peak";
-      normalizeAsk = { levels, stereo, range: r, initial: { kind, target: Number.isFinite(last.target) ? last.target : kindInfo(kind).initial, perChannel: last.perChannel === true } };
+      if (seq !== normalizeSeq || !normalizeAsk) return;
+      normalizeAsk = { ...normalizeAsk, levels };
     } catch (e) {
+      if (seq === normalizeSeq) normalizeAsk = null;
       showError(e);
     }
   }
 
-  async function runNormalize(ask: NonNullable<typeof normalizeAsk>, c: NormalizeChoice) {
+  async function runNormalize(ask: NonNullable<typeof normalizeAsk> & { levels: ChannelLevels }, c: NormalizeChoice) {
     prefs.set(KEY_NORMALIZE, c);
-    const planned = planNormalize(ask.levels, c.kind, c.target, c.perChannel && ask.stereo);
+    // The swap seam: the Rust plan drives this when AAE_TWIN_CHECK=swap, else the TypeScript one (see docs/swap-seam.md).
+    const pc = c.perChannel && ask.stereo;
+    const planned = await twinCall("normalize.plan", { l: ask.levels, kind: c.kind, target: c.target, pc }, () => planNormalize(ask.levels, c.kind, c.target, pc));
     if (!planned.ok) {
       showNotice(planned.reason);
       return;
@@ -5205,7 +5216,8 @@
       showNotice("Nothing to change.");
       return;
     }
-    await waveEdit(normalizeLabel(c.kind, c.target, perChannel), op, ask.range);
+    const label = await twinCall("normalize.label", { kind: c.kind, target: c.target, pc: perChannel }, () => normalizeLabel(c.kind, c.target, perChannel));
+    await waveEdit(label, op, ask.range);
   }
 
   // File > New Audio File.
@@ -8200,8 +8212,9 @@
     const mine = libraries.current.libs.filter((l) => !libraries.isNetwork(l.dir)).map((l) => l.lib);
     if (mine.length === 0) return;
     networkLibraryScan(c.networkLibraryPath)
-      .then((scan) => {
-        const text = networkUpdateNotice(networkUpdateCounts(mine, scan.library));
+      .then(async (scan) => {
+        const counts = networkUpdateCounts(mine, scan.library);
+        const text = await twinCall("network.notice", { counts }, () => networkUpdateNotice(counts));
         if (text) showNotice(text);
       })
       .catch(() => {});
@@ -8914,7 +8927,8 @@
     onDone={(c) => {
       const ask = normalizeAsk;
       normalizeAsk = null;
-      if (c && ask) void runNormalize(ask, c);
+      normalizeSeq++;
+      if (c && ask && ask.levels) void runNormalize({ ...ask, levels: ask.levels }, c);
     }}
   />
 {/if}

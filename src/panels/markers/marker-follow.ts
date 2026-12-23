@@ -9,6 +9,7 @@
  */
 
 import type { MarkerChange, Op, SessionDoc } from "../../stores/session";
+import { twinOn, twinShadow } from "../../app/twin";
 
 /** Every clip start in the session, by clip id. */
 function starts(doc: SessionDoc): Map<string, number> {
@@ -41,6 +42,15 @@ function movedBy(op: Op, into: Set<string>): void {
  * one pass over the markers.
  */
 export function followMarkers(doc: SessionDoc | null, op: Op): Op {
+  const out = followMarkersTs(doc, op);
+  if (doc && twinOn()) {
+    const moves = out === op ? null : (out as { ops: { changes?: unknown }[] }).ops[(out as { ops: unknown[] }).ops.length - 1]!.changes;
+    twinShadow("marker.follow", { starts: [...starts(doc)], markers: doc.markers.map((m) => ({ id: m.id, clip_id: m.clip_id ?? null, position: m.position })), op }, moves);
+  }
+  return out;
+}
+
+function followMarkersTs(doc: SessionDoc | null, op: Op): Op {
   if (!doc || !doc.markers.some((m) => m.clip_id)) return op;
   const moves = new Map<string, number>();
   clipMoves(op, moves);

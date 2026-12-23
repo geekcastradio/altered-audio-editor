@@ -21,7 +21,8 @@
   import { NORMALIZE_KINDS, kindInfo, levelOf, planNormalize, show, type ChannelLevels } from "../panels/editor/normalize";
 
   interface Props {
-    levels: ChannelLevels;
+    /** The measured levels, or null while the file is still being measured (the dialog shows at once). */
+    levels: ChannelLevels | null;
     /** The file has two channels, so each side can be done on its own. */
     stereo: boolean;
     initial: NormalizeChoice;
@@ -38,8 +39,8 @@
   let perChannel = $state(initial.perChannel && stereo);
 
   const info = $derived(kindInfo(kind));
-  const result = $derived(planNormalize(levels, kind, target, perChannel && stereo));
-  const clips = $derived(result.ok && result.plan.peakAfter !== null && result.plan.peakAfter > 0);
+  const result = $derived(levels ? planNormalize(levels, kind, target, perChannel && stereo) : null);
+  const clips = $derived(result?.ok === true && result.plan.peakAfter !== null && result.plan.peakAfter > 0);
 
   function pickKind(k: NormalizeKind) {
     kind = k;
@@ -47,7 +48,7 @@
   }
 
   function done() {
-    if (result.ok) onDone({ kind, target, perChannel: perChannel && stereo });
+    if (result?.ok) onDone({ kind, target, perChannel: perChannel && stereo });
   }
 
   const rows: { label: string; kind: NormalizeKind; unit: string }[] = [
@@ -66,8 +67,8 @@
       {#each rows as r (r.kind)}
         <tr class:aim={r.kind === kind}>
           <th scope="row">{r.label} ({r.unit})</th>
-          {#if stereo}<td>{show(levelOf(levels, r.kind, 0))}</td><td>{show(levelOf(levels, r.kind, 1))}</td>{/if}
-          <td>{show(levelOf(levels, r.kind, "both"))}</td>
+          {#if stereo}<td>{levels ? show(levelOf(levels, r.kind, 0)) : "..."}</td><td>{levels ? show(levelOf(levels, r.kind, 1)) : "..."}</td>{/if}
+          <td>{levels ? show(levelOf(levels, r.kind, "both")) : "..."}</td>
         </tr>
       {/each}
     </tbody>
@@ -88,7 +89,9 @@
   {#if stereo}
     <label><input type="checkbox" bind:checked={perChannel} /> Each side on its own (left and right each reach the target)</label>
   {/if}
-  {#if result.ok}
+  {#if !result}
+    <p class="after" role="status">Measuring the file...</p>
+  {:else if result.ok}
     <p class="after">
       {#if result.plan.perChannel}Left {result.plan.gains[0] >= 0 ? "+" : ""}{result.plan.gains[0].toFixed(2)} dB, right {result.plan.gains[1] >= 0 ? "+" : ""}{result.plan.gains[1].toFixed(2)} dB.{:else}{result.plan.gains[0] >= 0 ? "+" : ""}{result.plan.gains[0].toFixed(2)} dB.{/if}
       {#if result.plan.peakAfter !== null}Highest peak afterwards: {result.plan.peakAfter.toFixed(1)} dB.{/if}
@@ -99,7 +102,7 @@
   {/if}
   {#snippet footer()}
     <button type="button" onclick={() => onDone(null)}>Cancel</button>
-    <button type="button" class="primary" disabled={!result.ok} onclick={done}>Normalize</button>
+    <button type="button" class="primary" disabled={!result?.ok} onclick={done}>Normalize</button>
   {/snippet}
 </Dialog>
 

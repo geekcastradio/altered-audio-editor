@@ -1,0 +1,451 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The Waveform editor with one stereo file open, drawn at the size of the Editor panel: the
+//! tab strip, the file line, the time ruler, one lane per channel with its level lines, the
+//! channel badges and level labels on the right, the scroll bar and the time readout. The
+//! geometry and colours are measured from the web interface's picture of the same state (see
+//! `reference/`), and the waveform is drawn from peak levels the way the page draws it.
+
+use crate::shell::{r, tab_strip, P};
+use crate::theme::*;
+use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
+
+/// The steps the ruler's labels may be apart, in seconds.
+const RULER_STEPS: [f64; 14] = [
+    0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1800.0, 3600.0,
+];
+
+/// A ruler label: minutes and seconds, with hours when there are any.
+fn ruler_label(seconds: f64) -> String {
+    let s = seconds.round() as u64;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+/// A file's peaks, as the core keeps them: per level, little blocks of min and max for each
+/// channel (`i16`, interleaved by block then channel).
+#[derive(Debug, Clone)]
+pub struct WaveData {
+    pub name: String,
+    pub rate: u32,
+    pub channels: usize,
+    pub length: u64,
+    /// (frames per block, min and max values).
+    pub levels: Vec<(u32, Vec<i16>)>,
+}
+
+const DEMO_RATE: u32 = 48_000;
+const DEMO_SECONDS: u64 = 12;
+
+fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+/// The synthetic stereo file the reference pictures use: bursts of voice with quiet gaps. It is
+/// the same formula as `reference/mock-core.js`.
+pub fn demo() -> WaveData {
+    let length = u64::from(DEMO_RATE) * DEMO_SECONDS;
+    let amp = |frame: f64, ch: f64| {
+        let t = frame / length as f64;
+        let burst = ((t * 17.0 + ch * 0.4).sin() * 0.5 + 0.5).powf(1.5);
+        let detail = ((frame * 0.0031 + ch * 2.0).sin() * 0.5 + 0.5) * 0.35 + 0.65;
+        (burst * detail * 0.85).min(1.0)
+    };
+    let levels = [256u32, 1024, 4096, 16384]
+        .iter()
+        .map(|&block| {
+            let count = length.div_ceil(u64::from(block)) as usize;
+            let mut data = vec![0i16; count * 4];
+            for b in 0..count {
+                for c in 0..2usize {
+                    let a = amp(
+                        b as f64 * f64::from(block) + f64::from(block) / 2.0,
+                        c as f64,
+                    );
+                    let jitter = 0.9 + 0.1 * (b as f64 * 1.7 + c as f64).sin();
+                    data[(b * 2 + c) * 2] = js_round(-a * 0.9 * jitter * 32767.0) as i16;
+                    data[(b * 2 + c) * 2 + 1] = js_round(a * jitter * 32767.0) as i16;
+                }
+            }
+            (block, data)
+        })
+        .collect();
+    WaveData {
+        name: "synthetic.wav".into(),
+        rate: DEMO_RATE,
+        channels: 2,
+        length,
+        levels,
+    }
+}
+
+/// Which level to read: the coarsest whose blocks are no wider than a pixel, else the finest.
+fn pick_level(levels: &[(u32, Vec<i16>)], frames_per_px: f64) -> usize {
+    let mut best: Option<usize> = None;
+    for (i, (block, _)) in levels.iter().enumerate() {
+        if f64::from(*block) <= frames_per_px && best.is_none_or(|b| *block > levels[b].0) {
+            best = Some(i);
+        }
+    }
+    best.unwrap_or_else(|| {
+        levels
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, l)| l.0)
+            .map_or(0, |(i, _)| i)
+    })
+}
+
+/// Min and max (-1 to 1) of one channel for each pixel column of a view.
+pub fn columns(
+    d: &WaveData,
+    ch: usize,
+    scroll: f64,
+    frames_per_px: f64,
+    width: usize,
+) -> Vec<(f32, f32)> {
+    let li = pick_level(&d.levels, frames_per_px);
+    let (block, data) = (&d.levels[li].0, &d.levels[li].1);
+    let block = f64::from(*block);
+    let blocks = data.len() / (d.channels * 2);
+    let mut out = vec![(0.0, 0.0); width];
+    for (x, slot) in out.iter_mut().enumerate() {
+        let a = scroll + x as f64 * frames_per_px;
+        let b = a + frames_per_px;
+        let first = (a.max(0.0) / block).floor() as usize;
+        let last = ((b / block).ceil() as usize).max(first + 1).min(blocks);
+        if first >= blocks {
+            continue;
+        }
+        let (mut lo, mut hi) = (i16::MAX, i16::MIN);
+        for blk in first..last {
+            let at = blk * d.channels * 2 + ch * 2;
+            lo = lo.min(data[at]);
+            hi = hi.max(data[at + 1]);
+        }
+        if lo <= hi {
+            *slot = (
+                (f32::from(lo) / 32767.0).clamp(-1.0, 1.0),
+                (f32::from(hi) / 32767.0).clamp(-1.0, 1.0),
+            );
+        }
+    }
+    out
+}
+
+const WAVE: Color32 = Color32::from_rgb(0x3d, 0x8f, 0x6a);
+const LINE: Color32 = Color32::from_rgb(0x2c, 0x2c, 0x2f);
+const AMBER: Color32 = Color32::from_rgb(0xb8, 0xa2, 0x3f);
+const PILL: Color32 = Color32::from_rgb(0x2e, 0x2e, 0x34);
+const LABEL: Color32 = Color32::from_rgb(0x9a, 0x9a, 0xa2);
+
+/// The whole Editor panel in the Waveform editor.
+/// What the Waveform editor shows of a file: the zoom (the left edge and frames per pixel; none
+/// shows the whole file), the selection and the playhead, all in frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct WaveView {
+    pub zoom: Option<(f64, f64)>,
+    pub selection: Option<(f64, f64)>,
+    pub playhead: f64,
+}
+
+/// Where the lanes are in an Editor panel `rect`: the left edge and width of the waveform columns,
+/// and the top and bottom of the lanes.
+pub fn lane_box(rect: Rect) -> (f32, usize, f32, f32) {
+    let wave_x0 = rect.min.x + 1.0;
+    let wave_w = (rect.max.x - 46.0 - wave_x0) as usize;
+    let lane_top = rect.min.y + 24.0 + 26.0 + 22.0;
+    (wave_x0, wave_w, lane_top, rect.max.y - 46.0)
+}
+
+impl WaveView {
+    /// The left edge (frames) and frames per pixel for a file shown `width` pixels wide.
+    pub fn resolved(&self, length: u64, width: usize) -> (f64, f64) {
+        self.zoom
+            .unwrap_or((0.0, length as f64 / width.max(1) as f64))
+    }
+
+    /// Zooms by `factor` (above 1 shows more) keeping the frame under pixel `x` where it is.
+    pub fn zoomed(&self, d: &WaveData, width: usize, factor: f64, x: f64) -> WaveView {
+        let (scroll, spp) = self.resolved(d.length, width);
+        let fit = d.length as f64 / width.max(1) as f64;
+        let new_spp = (spp * factor).clamp(1.0 / 16.0, fit.max(1.0 / 16.0));
+        let under = scroll + x * spp;
+        let new_scroll =
+            (under - x * new_spp).clamp(0.0, (d.length as f64 - width as f64 * new_spp).max(0.0));
+        let whole = (new_spp - fit).abs() < 1e-9;
+        WaveView {
+            zoom: if whole {
+                None
+            } else {
+                Some((new_scroll, new_spp))
+            },
+            ..*self
+        }
+    }
+
+    /// Moves the view by `pixels` (positive goes later in the file).
+    pub fn scrolled(&self, d: &WaveData, width: usize, pixels: f64) -> WaveView {
+        let (scroll, spp) = self.resolved(d.length, width);
+        let max = (d.length as f64 - width as f64 * spp).max(0.0);
+        let new_scroll = (scroll + pixels * spp).clamp(0.0, max);
+        WaveView {
+            zoom: if self.zoom.is_none() {
+                None
+            } else {
+                Some((new_scroll, spp))
+            },
+            ..*self
+        }
+    }
+}
+
+pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData, vw: &WaveView) {
+    let (x0, x1) = (rect.min.x, rect.max.x);
+    let y0 = rect.min.y;
+    p.rect(rect, SURFACE_1);
+    tab_strip(p, rect, &[&format!("Editor - {}", d.name), "Mixer"], true);
+
+    // The file line.
+    let ly = y0 + 24.0;
+    p.rect(r(x0, ly, x1, ly + 25.0), SURFACE_1);
+    let mid = ly + 12.5;
+    let mut x = x0 + 8.0;
+    x += p.text_family(x, mid, &d.name, FONT_SIZE, TEXT, true) + 8.0;
+    let khz = if d.rate.is_multiple_of(1000) {
+        format!("{} kHz", d.rate / 1000)
+    } else {
+        format!("{:.1} kHz", f64::from(d.rate) / 1000.0)
+    };
+    let layout_name = match d.channels {
+        1 => "Mono".to_string(),
+        2 => "Stereo".to_string(),
+        n => format!("{n} channels"),
+    };
+    for part in [khz, layout_name, "32-bit".to_string()] {
+        x += p.text(x, mid, &part, FONT_SIZE_SMALL, TEXT_FAINT) + 5.0;
+    }
+    p.text(x + 3.0, mid, "Not saved yet", FONT_SIZE_SMALL, AMBER);
+    // Follow (on), Spectrum, Save, Close.
+    let follow = r(x1 - 238.0, ly + 3.0, x1 - 187.0, ly + 23.0);
+    p.rect(follow, SURFACE_0);
+    p.outline_round(follow, ACCENT, 3.0);
+    p.text_center(
+        follow.center().x,
+        follow.center().y,
+        "Follow",
+        FONT_SIZE_SMALL,
+        TEXT,
+    );
+    p.text_center(x1 - 145.0, mid, "Spectrum", FONT_SIZE_SMALL, TEXT_DIM);
+    p.text_center(x1 - 82.0, mid, "Save", FONT_SIZE_SMALL, TEXT_DIM);
+    p.text_center(x1 - 34.0, mid, "Close", FONT_SIZE_SMALL, TEXT_DIM);
+    p.hline(ly + 25.0, x0, x1, BORDER);
+
+    // The ruler.
+    let ry = ly + 26.0;
+    p.rect(r(x0, ry, x1, ry + 21.0), SURFACE_2);
+    p.hline(ry + 21.0, x0, x1, BORDER);
+    let wave_x0 = x0 + 1.0;
+    let wave_w = (x1 - 46.0 - wave_x0) as usize; // up to the border before the level strip
+    let (scroll, spp) = vw.resolved(d.length, wave_w);
+    let px_per_s = f64::from(d.rate) / spp;
+    let t0 = scroll / f64::from(d.rate);
+    // The ruler's major step: the first of these, in seconds, that is at least 120 pixels wide.
+    let major = RULER_STEPS
+        .iter()
+        .copied()
+        .find(|s| s * px_per_s >= 120.0)
+        .unwrap_or(3600.0);
+
+    // The lanes: two of the same size with a divider.
+    let lane_top = ry + 22.0;
+    let lane_bottom = rect.max.y - 46.0; // above the scroll bar row
+    p.rect(r(x0, lane_top, x1, lane_bottom), SURFACE_0);
+    p.rect(r(x1 - 46.0, lane_top, x1, lane_bottom), SURFACE_2);
+    // The first lane is one pixel taller than the second, with the divider between them.
+    let lanes = d.channels.max(1);
+    let total = lane_bottom - lane_top;
+    let lane2_h = ((total - (lanes as f32 - 1.0)) / lanes as f32).floor();
+    let lane1_h = total - (lanes as f32 - 1.0) - lane2_h * (lanes as f32 - 1.0);
+    let half = (lane2_h / 2.0).floor() - 2.0;
+    let strip_x = x1 - 46.0;
+    for ch in 0..lanes {
+        let (top, lane_h) = if ch == 0 {
+            (lane_top, lane1_h)
+        } else {
+            (
+                lane_top + lane1_h + 1.0 + (ch as f32 - 1.0) * (lane2_h + 1.0),
+                lane2_h,
+            )
+        };
+        let mid_y = top + (lane_h / 2.0).floor() + 0.5 * if ch == 0 { 1.0 } else { 0.0 };
+        // Level lines, then the centre line.
+        for db in [0.0f32, -3.0, -6.0, -9.0, -12.0, -18.0] {
+            let f = 10f32.powf(db / 20.0);
+            for sign in [-1.0f32, 1.0] {
+                let y = (mid_y + sign * f * half).round();
+                p.hline(y, wave_x0, strip_x - 1.0, LINE);
+            }
+        }
+        p.hline(mid_y.round(), wave_x0, strip_x - 1.0, LINE);
+        // Time grid lines at every major step of the ruler.
+        let mut s = (t0 / major).ceil() * major;
+        while ((s - t0) * px_per_s) < wave_w as f64 {
+            p.vline(
+                (wave_x0 as f64 + (s - t0) * px_per_s).floor() as f32,
+                top,
+                top + lane_h,
+                LINE,
+            );
+            s += major;
+        }
+        // The waveform.
+        let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, wave_w);
+        for (i, (lo, hi)) in cols.iter().enumerate() {
+            let xx = wave_x0 + i as f32;
+            let y_hi = (mid_y - hi * half).floor();
+            let y_lo = (mid_y - lo * half).ceil().max(y_hi + 1.0);
+            p.rect(r(xx, y_hi, xx + 1.0, y_lo), WAVE);
+        }
+        if ch + 1 < lanes {
+            p.hline(top + lane_h, x0, x1, BORDER_STRONG);
+        }
+        // The level strip: the channel badge and the labels.
+        let badge = r(strip_x + 14.0, top + 4.0, strip_x + 30.0, top + 20.0);
+        if lanes > 1 {
+            p.outline_round(badge, ACCENT, 2.0);
+            p.text_center(
+                badge.center().x,
+                badge.center().y,
+                if ch == 0 { "L" } else { "R" },
+                10.5,
+                ACCENT,
+            );
+        }
+        for (db, label) in [
+            (-3.0f32, "-3"),
+            (-6.0, "-6"),
+            (-9.0, "-9"),
+            (-12.0, "-12"),
+            (-18.0, "-18"),
+        ] {
+            let f = 10f32.powf(db / 20.0);
+            for sign in [-1.0f32, 1.0] {
+                if ch == 0 && sign < 0.0 && db == -3.0 {
+                    // the first lane's top label sits just under its badge
+                }
+                p.text_center(
+                    strip_x + 23.0,
+                    mid_y + sign * f * half - 1.0,
+                    label,
+                    10.5,
+                    LABEL,
+                );
+            }
+        }
+        p.text_center(strip_x + 23.0, mid_y, "-\u{221e}", 10.5, LABEL);
+    }
+    // The level strip's own background and border.
+    p.vline(strip_x - 1.0, lane_top, lane_bottom, BORDER);
+
+    // The ruler's ticks and labels over the time axis: a long tick and a label at each major step,
+    // a short tick at each quarter of it.
+    let minor = major / 4.0;
+    let mut tick = (t0 / minor).ceil() * minor;
+    while (tick - t0) * px_per_s < wave_w as f64 + 1.0 {
+        let is_major = ((tick / minor).round() as i64) % 4 == 0;
+        let tx = (wave_x0 as f64 + (tick - t0) * px_per_s).floor() as f32;
+        p.vline(
+            tx,
+            ry + if is_major { 5.0 } else { 15.0 },
+            ry + 21.0,
+            BORDER_STRONG,
+        );
+        if is_major {
+            p.text(tx + 3.0, ry + 7.0, &ruler_label(tick), 10.0, TEXT_DIM);
+        }
+        tick += minor;
+    }
+    // The selection: a light wash over the ruler and the lanes.
+    if let Some((a, b)) = vw.selection {
+        let xa = (wave_x0 as f64 + (a - scroll) / spp)
+            .clamp(wave_x0 as f64, (wave_x0 as f64) + wave_w as f64) as f32;
+        let xb = (wave_x0 as f64 + (b - scroll) / spp)
+            .clamp(wave_x0 as f64, (wave_x0 as f64) + wave_w as f64) as f32;
+        if xb > xa {
+            p.rect(r(xa, ry, xb, ry + 21.0), Color32::from_white_alpha(41));
+            p.rect(
+                r(xa, lane_top, xb, lane_bottom),
+                Color32::from_white_alpha(35),
+            );
+        }
+    }
+    // The playhead.
+    let px = wave_x0 as f64 - 1.0 + (vw.playhead - scroll) / spp;
+    if px >= wave_x0 as f64 - 1.0 && px < (wave_x0 + wave_w as f32) as f64 {
+        p.vline(px.floor() as f32, ry + 14.0, lane_bottom, PLAYHEAD);
+        let tx = px.floor() as f32 + 0.5;
+        p.p.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(tx - 4.5, ry + 9.0),
+                pos2(tx + 4.5, ry + 9.0),
+                pos2(tx, ry + 17.0),
+            ],
+            PLAYHEAD,
+            Stroke::NONE,
+        ));
+    }
+
+    // The gain badge floating over the first lane.
+    let pill = r(x0 + 481.0, lane_top + 11.0, x0 + 575.0, lane_top + 34.0);
+    p.p.rect_filled(pill, 5.0, PILL);
+    p.p.rect_stroke(
+        pill,
+        5.0,
+        Stroke::new(1.0, BORDER),
+        egui::StrokeKind::Inside,
+    );
+    p.p.circle_stroke(
+        pos2(pill.min.x + 14.0, pill.center().y),
+        5.0,
+        Stroke::new(1.3, TEXT),
+    );
+    p.text(
+        pill.min.x + 27.0,
+        pill.center().y,
+        "0.0 dB",
+        FONT_SIZE_SMALL,
+        VALUE,
+    );
+
+    // The scroll bar and the transport.
+    let sy = lane_bottom;
+    p.rect(r(x0, sy, x1, sy + 14.0), SURFACE_1);
+    let whole = d.length.max(1) as f64;
+    let thumb_x0 = wave_x0 + (scroll / whole * wave_w as f64) as f32;
+    let thumb_x1 = wave_x0 + ((scroll + wave_w as f64 * spp) / whole * wave_w as f64) as f32;
+    p.rect(
+        r(
+            thumb_x0.max(x0 + 1.0),
+            sy + 1.0,
+            thumb_x1.min(x1 - 46.0).max(thumb_x0 + 8.0),
+            sy + 13.0,
+        ),
+        BORDER_STRONG,
+    );
+    p.hline(sy + 14.0, x0, x1, BORDER);
+    p.rect(r(x0, sy + 15.0, x1, rect.max.y), SURFACE_1);
+    p.p.text(
+        pos2(x0 + 12.0, sy + 31.0),
+        Align2::LEFT_CENTER,
+        crate::shell::clock((vw.playhead / f64::from(d.rate.max(1))) as f32),
+        FontId::new(19.0, egui::FontFamily::Monospace),
+        VALUE,
+    );
+}

@@ -7,6 +7,7 @@
 // anyone updating a list.
 
 import { PAGES, type Page } from "./pages";
+import { twinShadow } from "../twin";
 
 export interface PageText {
   page: Page;
@@ -68,6 +69,12 @@ export function words(query: string): string[] {
 
 /** The pages that have every word of the query, in the list's order, each with a snippet. */
 export function searchSettings(index: PageText[], query: string): Hit[] {
+  const out = searchSettingsTs(index, query);
+  twinShadow("settings.search", { index, query }, out);
+  return out;
+}
+
+function searchSettingsTs(index: PageText[], query: string): Hit[] {
   const ws = words(query);
   if (ws.length === 0) return [];
   const hits: Hit[] = [];

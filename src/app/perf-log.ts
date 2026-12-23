@@ -25,6 +25,8 @@ const KEEP = 200;
 const STALL_MS = 100;
 /** The same kind of note is made at most once in this long. */
 const NOTE_EVERY_MS = 1500;
+/** A menu that takes longer than this to appear is noted. */
+const MENU_SLOW_MS = 150;
 
 const events: PerfEvent[] = [];
 let draws = new Map<string, DrawStat>();
@@ -121,6 +123,16 @@ export function setPerfActive(on: boolean): void {
     observer?.disconnect();
     observer = null;
   }
+}
+
+/**
+ * A menu or submenu that took long to appear: the time from the pointer or key that opened it to the
+ * second frame after. Unlike the rest of this log it is always on, since a slow menu happens while
+ * nothing is playing. Only slow ones are kept.
+ */
+export function recordMenuOpen(name: string, ms: number): void {
+  if (ms < MENU_SLOW_MS) return;
+  note(`menu ${name}`, `The ${name} menu took ${Math.round(ms)} ms to appear.`);
 }
 
 /** One video picture: how long it took from asking to showing, and how long a picture may take. */

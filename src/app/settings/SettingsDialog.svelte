@@ -26,6 +26,13 @@
   import { BROADCAST_REGIONS, targetsFor } from "../loudness";
   import { DEFAULT_SETTINGS, METER_RANGES, NO_COLORS, TEXT_SIZES, TIMECODE_RATES, type AppColors } from "../../stores/settings";
   import { cleanDraft, LATER_PAGES, PAGES, sizeText, type Page, type SettingsDraft } from "./pages";
+  import { prefs } from "../../stores/prefs";
+  import { NATIVE_UI_KEY, nativeUiOn } from "../experimental";
+
+  // The experimental switch saves the moment it is changed (it is read when the program starts),
+  // not with OK.
+  // svelte-ignore state_referenced_locally
+  let nativeUi = $state(nativeUiOn(prefs));
 
   interface Props {
     initial: SettingsDraft;
@@ -458,6 +465,14 @@
             <label><input type="radio" bind:group={d.app.fadeShape} value="equal_power" /> Equal power (for crossfades)</label>
           </fieldset>
           <p class="note">The Space bar plays, and stops when playing or recording.</p>
+          <fieldset>
+            <legend>Experimental</legend>
+            <label>
+              <input type="checkbox" bind:checked={nativeUi} onchange={() => prefs.set(NATIVE_UI_KEY, nativeUi)} />
+              Start the native interface instead of this one
+              <span class="why">For testing. It needs the native program beside this one, which only test builds have; without it this interface starts as usual. Takes effect the next time the program starts, and saves at once, not with OK. Files, sessions and settings are the same in both. Start the program with --ui=web to get this interface back whatever is set here. Off by default.</span>
+            </label>
+          </fieldset>
         {:else if page === "Appearance"}
           <p class="note">Colors set to Theme use the built-in one.</p>
           <div class="colors">
