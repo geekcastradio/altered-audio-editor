@@ -4192,3 +4192,11 @@ Not yet in native: Click Repair and Clip Repair, Turn Down (needs volume envelop
 ## 2026-12-23: Native video has a large view (project lead)
 
 The native video picture sat in the narrow left column, too small to compare with the web interface's Video panel. A press on it now shows it over the editor, at up to the same 1280 pixel decode width, with the transport left free; a press on the large picture goes back. The playback log line says which view it was (`view=large` or `view=panel`), so test logs can be compared at a like size.
+
+## 2026-12-23: The native window plays the multitrack through the app's engine (project lead)
+
+The window first played with its own small mixer, so it could not be judged against the web interface. Its Multitrack editor now builds the app's session from what it shows (the same code that saves) and plays it with the app's transport and engine, compiled from the app's own source. Audio that only lives in memory is written once to a temporary folder, removed on exit. `AAE_OLD_AUDIO=1` keeps the first path, to compare.
+
+Still on the window's own path: the Waveform editor, recording, and any session the engine refuses (the status line says why). Plug-ins and instruments are silent in the native window, clip masks that run a Voice Chain are refused, and engine meters are not shown yet. Not heard on real hardware.
+
+The native window's CI now also runs when `src-tauri/src` changes, since it compiles those files.

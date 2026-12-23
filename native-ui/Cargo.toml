@@ -28,6 +28,7 @@ pure-he-aac = []
 pathdiff = "0.2"
 altered-os-video = { path = "../src-tauri/os-video", features = ["pure-video"], optional = true }
 altered-os-aac = { path = "../src-tauri/os-aac" }
+altered-plughost = { path = "../src-tauri/plughost" }
 flacenc = { version = "0.5.1", default-features = false }
 mp3lame-encoder = "0.2.5"
 nnnoiseless = { version = "0.5.2", default-features = false }

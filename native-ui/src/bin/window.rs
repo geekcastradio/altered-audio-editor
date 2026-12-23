@@ -685,6 +685,12 @@ fn main() -> eframe::Result {
         }
     }
     view.sink = open_sound();
+    // Multitrack playback goes through the app's own engine; AAE_OLD_AUDIO=1 keeps the window's
+    // first, simpler path, to compare the two.
+    #[cfg(feature = "sound")]
+    if std::env::var_os("AAE_OLD_AUDIO").is_none() {
+        view.engine = Some(Default::default());
+    }
     view.recorder = open_input();
     let mut start = Vec::new();
     // `--file <audio file>` opens it in the Waveform editor, read by the app's own decoder.

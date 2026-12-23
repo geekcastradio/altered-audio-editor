@@ -109,30 +109,49 @@ fn write_chain(
     Ok(())
 }
 
-/// Saves. `original` is the session file that was opened and `target` the new file (never the
-/// same). Returns the problems the app's own checks find in the result (none when it is sound).
-pub fn save(
-    original: &Path,
-    target: &Path,
+/// A media entry for audio the window added: the file it is, or a WAV written for it in
+/// `media_dir` (a new name each time, so nothing is written over).
+pub fn media_ref(src: &MediaSrc, rate: u32, media_dir: &Path) -> Result<MediaRef, String> {
+    let (path, rate, channels, length) = match src {
+        MediaSrc::File(p) => {
+            let info = crate::codecs::probe(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            (p.clone(), info.sample_rate, info.channels, info.length)
+        }
+        MediaSrc::Audio(a, name) => {
+            std::fs::create_dir_all(media_dir).map_err(|e| e.to_string())?;
+            let mut file = media_dir.join(format!("{}.wav", safe_name(name)));
+            let mut n = 1;
+            while file.exists() {
+                n += 1;
+                file = media_dir.join(format!("{} {n}.wav", safe_name(name)));
+            }
+            write_wav(a, rate, &file)?;
+            (file, rate, 2, a.frames())
+        }
+    };
+    Ok(MediaRef {
+        id: crate::session::model::new_id(),
+        path,
+        relative_path: None,
+        sample_rate: rate,
+        channels,
+        length,
+        stream: None,
+    })
+}
+
+/// The app's session for what the window shows: `base` (the file that was opened, or an empty
+/// session) with the window's changes put in. `file_of` gives the media entry for audio the window
+/// added.
+pub fn build(
+    base: &Session,
     tracks: &[DemoTrack],
     master: &crate::multitrack::Master,
     media: &MediaUse,
-) -> Result<Vec<String>, String> {
-    if original == target {
-        return Err("the window never writes over the file it opened".into());
-    }
-    let opened = crate::session::file::open(original).map_err(|e| e.to_string())?;
-    let base = opened.session;
+    file_of: &mut dyn FnMut(usize, &MediaSrc) -> Result<MediaRef, String>,
+) -> Result<Session, String> {
     let mut s = base.clone();
     let session_media = base.media.len();
-    let dir = target.parent().unwrap_or(Path::new("."));
-    let media_dir = dir.join(format!(
-        "{} media",
-        target.file_stem().map_or_else(
-            || "session".to_string(),
-            |x| x.to_string_lossy().into_owned()
-        )
-    ));
     // The media the clips made in the window need: one entry each.
     let mut ids: Vec<Option<Id>> = (0..session_media).map(|i| Some(base.media[i].id)).collect();
     ids.resize(
@@ -141,34 +160,9 @@ pub fn save(
         None,
     );
     for (idx, src) in media.added {
-        let id = crate::session::model::new_id();
-        let (path, rate, channels, length) = match src {
-            MediaSrc::File(p) => {
-                let info = crate::codecs::probe(p).map_err(|e| format!("{}: {e}", p.display()))?;
-                (p.clone(), info.sample_rate, info.channels, info.length)
-            }
-            MediaSrc::Audio(a, name) => {
-                std::fs::create_dir_all(&media_dir).map_err(|e| e.to_string())?;
-                let mut file = media_dir.join(format!("{}.wav", safe_name(name)));
-                let mut n = 1;
-                while file.exists() {
-                    n += 1;
-                    file = media_dir.join(format!("{} {n}.wav", safe_name(name)));
-                }
-                write_wav(a, media.rate, &file)?;
-                (file, media.rate, 2, a.frames())
-            }
-        };
-        s.media.push(MediaRef {
-            id,
-            path,
-            relative_path: None,
-            sample_rate: rate,
-            channels,
-            length,
-            stream: None,
-        });
-        ids[*idx] = Some(id);
+        let entry = file_of(*idx, src)?;
+        ids[*idx] = Some(entry.id);
+        s.media.push(entry);
     }
     let rate_of = |id: Id| {
         s.media
@@ -308,6 +302,36 @@ pub fn save(
         out_tracks.push(t);
     }
     s.tracks = out_tracks;
+    Ok(s)
+}
+
+/// Saves. `original` is the session file that was opened and `target` the new file (never the
+/// same). Returns the problems the app's own checks find in the result (none when it is sound).
+pub fn save(
+    original: &Path,
+    target: &Path,
+    tracks: &[DemoTrack],
+    master: &crate::multitrack::Master,
+    media: &MediaUse,
+) -> Result<Vec<String>, String> {
+    if original == target {
+        return Err("the window never writes over the file it opened".into());
+    }
+    let base = crate::session::file::open(original)
+        .map_err(|e| e.to_string())?
+        .session;
+    let dir = target.parent().unwrap_or(Path::new("."));
+    let media_dir = dir.join(format!(
+        "{} media",
+        target.file_stem().map_or_else(
+            || "session".to_string(),
+            |x| x.to_string_lossy().into_owned()
+        )
+    ));
+    let rate = media.rate;
+    let s = build(&base, tracks, master, media, &mut |_, src| {
+        media_ref(src, rate, &media_dir)
+    })?;
     let saved = crate::session::file::save(&s, target, &[]).map_err(|e| e.to_string())?;
     // Read it back with the app's loader and check it, so a file the app would refuse is said.
     let back = crate::session::file::open(target).map_err(|e| e.to_string())?;
@@ -320,6 +344,3 @@ pub fn save(
     }
     Ok(problems)
 }
-
-#[allow(dead_code)]
-fn _session_type_is_used(_: &Session) {}

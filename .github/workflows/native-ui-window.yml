@@ -12,7 +12,8 @@ on:
   pull_request:
     paths:
       - "native-ui/**"
-      - "src-tauri/src/native_wave_preview.rs"
+      # The window compiles the app's own sources (engine, effects, session, QuickPass rules).
+      - "src-tauri/src/**"
       - ".github/workflows/native-ui-window.yml"
 
 concurrency:

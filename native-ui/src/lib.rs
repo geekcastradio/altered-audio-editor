@@ -16,6 +16,8 @@ pub mod context;
 pub mod device;
 pub mod dialogs;
 pub mod edits;
+#[cfg(all(feature = "sound", not(test)))]
+pub mod engine_audio;
 mod icon_data;
 pub mod icons;
 pub mod keys;
@@ -96,26 +98,16 @@ pub mod peaks;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 pub mod dsp {
-    pub mod channels {
-        /// Sums interleaved `input` of `in_ch` channels into stereo by `gains`
-        /// (one `[left, right]` per source channel), appending to `out`. A copy of the app's
-        /// `dsp::channels::mix_into`.
-        pub fn mix_into(input: &[f32], in_ch: usize, gains: &[[f32; 2]], out: &mut Vec<f32>) {
-            if in_ch == 0 {
-                return;
-            }
-            out.reserve(input.len() / in_ch * 2);
-            for f in input.chunks_exact(in_ch) {
-                let (mut l, mut r) = (0.0f32, 0.0f32);
-                for (v, g) in f.iter().zip(gains) {
-                    l += v * g[0];
-                    r += v * g[1];
-                }
-                out.push(l);
-                out.push(r);
-            }
-        }
-    }
+    #[path = "../../../src-tauri/src/dsp/binaural.rs"]
+    pub mod binaural;
+    #[path = "../../../src-tauri/src/dsp/channels.rs"]
+    pub mod channels;
+    #[path = "../../../src-tauri/src/dsp/diffuse.rs"]
+    pub mod diffuse;
+    #[path = "../../../src-tauri/src/dsp/space.rs"]
+    pub mod space;
+    #[path = "../../../src-tauri/src/dsp/spectral.rs"]
+    pub mod spectral;
     // The Voice Chain's effects, the app's own source.
     #[path = "../../../src-tauri/src/dsp/biquad.rs"]
     pub mod biquad;
@@ -145,10 +137,73 @@ pub mod session {
     pub mod file;
     #[path = "../../../src-tauri/src/session/model.rs"]
     pub mod model;
+    #[cfg(feature = "sound")]
+    #[path = "../../../src-tauri/src/session/ops.rs"]
+    pub mod ops;
     #[path = "../../../src-tauri/src/session/preferences.rs"]
     pub mod preferences;
+    #[cfg(feature = "sound")]
+    #[path = "../../../src-tauri/src/session/routing.rs"]
+    pub mod routing;
     #[path = "../../../src-tauri/src/session/validate.rs"]
     pub mod validate;
+}
+
+/// What the engine takes from the app's commands: neither is in the native window yet.
+#[cfg(all(feature = "sound", not(test)))]
+pub mod commands {
+    pub mod wave_fx {
+        /// A clip mask runs a chain over its clip first; that is not here yet.
+        pub fn chain_over_range(
+            _chain: &crate::session::model::EffectChain,
+            _audio: &[f32],
+            _n: usize,
+            _rate: u32,
+            _skip: usize,
+            _frames: usize,
+        ) -> Result<Option<Vec<f32>>, String> {
+            Err("Clip masks with a Voice Chain are not in the native window yet.".into())
+        }
+    }
+    pub mod plugins {
+        pub fn playing_plugin_slots(
+            _session: &crate::session::model::Session,
+        ) -> Vec<crate::session::model::EffectSlot> {
+            Vec::new()
+        }
+    }
+}
+
+// The app's own playback engine, from its source (spike).
+#[cfg(all(feature = "sound", not(test)))]
+#[allow(warnings, clippy::all)]
+pub mod engine {
+    #[path = "../../../src-tauri/src/engine/automation.rs"]
+    pub mod automation;
+    #[path = "../../../src-tauri/src/engine/clip_mask.rs"]
+    pub mod clip_mask;
+    #[path = "../../../src-tauri/src/engine/fx.rs"]
+    pub mod fx;
+    #[path = "../../../src-tauri/src/engine/graph.rs"]
+    pub mod graph;
+    #[path = "../../../src-tauri/src/engine/host.rs"]
+    pub mod host;
+    #[path = "../../../src-tauri/src/engine/metronome.rs"]
+    pub mod metronome;
+    #[path = "../../../src-tauri/src/engine/output.rs"]
+    pub mod output;
+    #[path = "../../../src-tauri/src/engine/plan.rs"]
+    pub mod plan;
+    #[path = "../../../src-tauri/src/engine/render.rs"]
+    pub mod render;
+    #[path = "../../../src-tauri/src/engine/reverse.rs"]
+    pub mod reverse;
+    #[path = "../../../src-tauri/src/engine/scope.rs"]
+    pub mod scope;
+    #[path = "../../../src-tauri/src/engine/speed.rs"]
+    pub mod speed;
+    #[path = "../../../src-tauri/src/engine/transport.rs"]
+    pub mod transport;
 }
 
 // The undo history's bookkeeping, from the app's own source: the entries, where we are in them,
@@ -244,6 +299,29 @@ pub mod plugins {
         Vec::new()
     }
     pub mod instance {
+        use crate::session::model::{EffectSlot, Tempo};
+        // What the engine tells plug-ins and instruments about the block it is making. There are
+        // none here, so instruments stay silent.
+        pub fn set_block_tempo(_tempo: Option<std::sync::Arc<Tempo>>) {}
+        pub fn set_block_position(_frame: i64) {}
+        pub fn block_position() -> i64 {
+            0
+        }
+        pub struct Instrument {
+            pub latency: usize,
+        }
+        impl Instrument {
+            pub fn start(_slot: &EffectSlot, _rate: u32, _tempo: &Tempo) -> Instrument {
+                Instrument { latency: 0 }
+            }
+            pub fn play(
+                &mut self,
+                _notes: &[altered_plughost::protocol::NoteEvent],
+                io: &mut [f32],
+            ) {
+                io.fill(0.0);
+            }
+        }
         pub fn latency(_s: &crate::session::model::EffectSlot) -> usize {
             0
         }
