@@ -4545,7 +4545,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     // Gutter between everything.
     p.rect(r(0.0, 0.0, w, h), GUTTER);
 
-    menu_bar(&p, &l, w);
+    menu_bar(&p, &l, w, &view.live_menus());
     tool_strip(&p, &l, w, scene, view.tool);
     let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
     files_panel(
@@ -4657,25 +4657,13 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
 }
 
-fn menu_bar(p: &P, l: &Layout, w: f32) {
+fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu]) {
     p.rect(l.menu, SURFACE_2);
     p.hline(23.0, 0.0, w, BORDER);
-    let mut x = 0.0;
-    for m in [
-        "File",
-        "Edit",
-        "Multitrack",
-        "Clip",
-        "Effects",
-        "Analysis",
-        "Favorites",
-        "View",
-        "Window",
-        "Help",
-    ] {
-        let tw = p.width(m, FONT_SIZE);
-        p.text(x + 9.5, 11.0, m, FONT_SIZE, TEXT);
-        x += tw + 19.0;
+    // The same places the click areas and the lit label of an open menu use, so a name does not
+    // move when its menu opens.
+    for m in menus {
+        p.text(m.bar.x + 9.5, 11.0, &m.label, FONT_SIZE, TEXT);
     }
     // The workspace picker at the right end.
     p.text(w - 197.0, 12.0, "Workspace", FONT_SIZE_SMALL, TEXT_DIM);

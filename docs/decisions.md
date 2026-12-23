@@ -4174,3 +4174,7 @@ To see whether drawing video without the web view cures the stalls, the two have
 ## 2026-12-23: First run of the native window: icons, About and text (project lead)
 
 Steve's first test found missing icons, no app or About picture and odd text alignment. The Files toolbar and the Voice Chain's bottom buttons now draw the web page's icons; About shows the logo and the real version; dialog text no longer keeps the line breaks of the web page's source; the window and the Windows program carry the app icon (`tauri-winres`, already used by the app, MIT). The misaligned top menus did not show in the rendered pictures and wait for a screenshot.
+
+## 2026-12-23: Native top menu names no longer move when a menu opens (project lead)
+
+The bar placed names by the native text widths while the open menu, and the click areas, used the positions read from the web page, so a name jumped a few pixels on click (up to about 9 at Help). Both now use the same positions.
