@@ -804,7 +804,7 @@ fn is_about(d: &Snapshot) -> bool {
 #[cfg(feature = "window")]
 fn logo(p: &P, at: Rect) -> bool {
     let ctx = p.p.ctx();
-    let id = egui::Id::new("about-logo");
+    let id = egui::Id::unique("about-logo");
     let texture = ctx
         .data(|d| d.get_temp::<egui::TextureHandle>(id))
         .or_else(|| {
