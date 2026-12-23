@@ -4208,3 +4208,7 @@ The native window's CI now also runs when `src-tauri/src` changes, since it comp
 ## 2026-12-23: Batch Convert works in the native window (project lead)
 
 The native panel was a picture. It now converts a list of files on a worker thread with the app's own `export/convert.rs`, and tags and markers carry over through `batch_carry.rs`, moved out of the command so both interfaces share it. It never replaces a file: a taken name gets a number. Loudness targets (-16, -19, -14 LUFS with a -1 dB ceiling), silence trim and 10 ms fades were added the same day. Not yet in native: custom values, format settings, saved presets and choosing tags.
+
+## 2026-12-23: Speaker Balance and Sync Tracks in the native window
+
+Built from the app's own `speaker_balance.rs` and `dsp/sync.rs`, so both windows give the same numbers. Each voice track is rendered alone (clip gain and fades, no Voice Chain, no fader) on a worker thread. The result is one undo step, and is thrown away if the clips changed while measuring. Auto Mic Mix waits for track volume envelopes in the native window.

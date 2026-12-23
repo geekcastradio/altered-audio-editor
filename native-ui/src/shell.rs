@@ -435,6 +435,8 @@ pub struct View {
     /// The QuickPass panel.
     pub quickpass: crate::quickpass::Panel,
     pub batch: crate::batch::Panel,
+    /// A Speaker Balance or Sync Tracks measurement under way.
+    pub mic_job: Option<crate::mics::Job>,
     /// Batch Convert asked for files, a folder of them, or the folder to save to.
     pub want_batch_files: bool,
     pub want_batch_folder: bool,
@@ -576,6 +578,7 @@ impl View {
             want_import_folder: false,
             quickpass: Default::default(),
             batch: Default::default(),
+            mic_job: None,
             want_batch_files: false,
             want_batch_folder: false,
             want_batch_output: false,
@@ -3291,6 +3294,16 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        // These two measure and act at once: no dialog.
+        if path == crate::mics::BALANCE || path == crate::mics::SYNC {
+            self.chosen = Some(path.to_string());
+            if path == crate::mics::BALANCE {
+                self.speaker_balance();
+            } else {
+                self.sync_tracks();
+            }
+            return;
+        }
         #[cfg(all(feature = "media", not(test)))]
         if path == crate::chapters_export::KEY {
             if self.master.markers.is_empty() || self.scene != Scene::Multitrack {

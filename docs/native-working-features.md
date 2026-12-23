@@ -32,7 +32,8 @@ How the estimate is made: the podcast editing workflow in CLAUDE.md, step by ste
 | Settings, keyboard shortcut editing, workspaces | Pictures only | 0 |
 | Spectral display, spectrum tools | Not started | 0 |
 | Video, MIDI, plug-ins (VST3) | Not started | 0 |
-| Auto Mic Mix, Speaker Balance, Reduce Bleed, Sync Tracks | Not started | 0 |
+| Speaker Balance, Sync Tracks | Working | 1 |
+| Auto Mic Mix, Reduce Bleed | Not started | 0 |
 
 Counted: 12.5 of 29 rows, but the rows are not equal weight. The Voice Chain rows are most of a podcast editor's work, so a weighted guess is lower: about 30 of 100 for a podcast editor's whole job (about 5 at the start of playback work, 15 after the editing was wired, 30 once the app's effects were included). The rows that move the number most now: the Voice Chain panel with settings and per-track chains, sessions the app can reopen, MP3 export and Publish Package, markers and chapters, transcription.
 
@@ -62,3 +63,5 @@ Update 2026-12-22: clip gain and fades are heard, kept through a cut and saved. 
 Update 2026-12-22: Publish Package gaps, marker rename/search/type/drag and own Voice Chain presets built. Plug-in slots and marker colour not built. Estimate about 68%.
 
 Update 2026-12-22: video pictures in a Video tab (Windows decoder untried). Estimate about 70%.
+
+Update 2026-12-23: Speaker Balance and Sync Tracks work, with the app's own arithmetic, as one undo step each. Sync Tracks moves the selected track to match the first other voice track. Files dropped into the native window have no sound type, so mute a music track first; a saved session's music, effects and ambience clips are left out on their own.
