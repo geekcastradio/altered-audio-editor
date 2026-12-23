@@ -4182,3 +4182,17 @@ The bar placed names by the native text widths while the open menu, and the clic
 ## 2026-12-23: Pan from old sessions was 100 times too small
 
 Decision: the old session importer writes track pan and clip pan lines in the session's own unit, -100 to 100. It wrote -1 to 1 before, so every imported pan played close to the middle. Track pan keeps the two side levels stored in the file, so the mix sounds the same. The original program shows pan on another curve, so our number can be smaller than its readout. Volume values and volume lines were checked against a screenshot of the original program and match. Clip pan lines have not been checked against it. Sessions imported before this need to be imported again.
+
+## 2026-12-23: Native Files toolbar and Voice Chain power button respond (project lead)
+
+The restored icons did nothing when clicked. The five Files toolbar buttons now act (the two New buttons open the same dialogs as the menu, which do not create anything yet; Import Folder opens the audio files in the folder, not in its subfolders; Remove takes the picked file off the list and refuses the one open in the editor). The Voice Chain power button turns all effects off or on as one undo step. The level show or hide button and the preview buttons still do nothing.
+
+## 2026-12-23: QuickPass works in the native window (project lead)
+
+The native QuickPass panel was a picture. It now scans and fixes, on the same `quickpass_scan.rs` rules and presets as the web interface, with the window measuring moved there from the Tauri command so both use one copy. In: Remove Silence, Short noises and Mark Audio; Mark, Split and Strip (gaps open, or closed on the track or all tracks); settings steps, Find Levels, the built-in presets, one undo step per fix. A scan runs on its own thread.
+
+Not yet in native: Click Repair and Clip Repair, Turn Down (needs volume envelopes), Voice Chains in the measured audio, saved presets and settings, choosing tracks (it scans the selected clip, or every track that is not muted), and the Waveform editor's open file. After an undo the list asks for a new scan.
+
+## 2026-12-23: Native video has a large view (project lead)
+
+The native video picture sat in the narrow left column, too small to compare with the web interface's Video panel. A press on it now shows it over the editor, at up to the same 1280 pixel decode width, with the transport left free; a press on the large picture goes back. The playback log line says which view it was (`view=large` or `view=panel`), so test logs can be compared at a like size.

@@ -22,6 +22,7 @@ use super::session::OpenSession;
 use crate::dsp::effects::{find_spots, repair_spots, Spots};
 use crate::export::mixdown::{self, MixdownRequest};
 use crate::export::region;
+use crate::quickpass_scan::{window_db, window_peak};
 use crate::session::model::{Id, Session};
 
 /// Scan progress, in clips, sent as `quickpass-progress` events.
@@ -85,9 +86,6 @@ impl Failures {
     }
 }
 
-/// Floor reported for digital silence, in dBFS.
-pub const FLOOR_DB: f32 = -120.0;
-
 /// Loudness of one clip: the level of each window in dBFS, in order.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -101,40 +99,6 @@ pub struct ClipLevels {
     pub db: Vec<f32>,
     /// Highest sample in each window, dBFS. Used to find clipping.
     pub peak: Vec<f32>,
-}
-
-/// Highest absolute sample in dBFS of each `window`-frame block of
-/// stereo interleaved audio.
-pub fn window_peak(stereo: &[f32], window: usize) -> Vec<f32> {
-    stereo
-        .chunks(window.max(1) * 2)
-        .map(|block| {
-            let p = block.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-            if p <= 0.0 {
-                FLOOR_DB
-            } else {
-                (20.0 * p.log10()).max(FLOOR_DB)
-            }
-        })
-        .collect()
-}
-
-/// RMS level in dBFS of each `window`-frame block of stereo
-/// interleaved audio. The last block may be shorter.
-pub fn window_db(stereo: &[f32], window: usize) -> Vec<f32> {
-    let window = window.max(1);
-    stereo
-        .chunks(window * 2)
-        .map(|block| {
-            let sum: f64 = block.iter().map(|s| f64::from(*s) * f64::from(*s)).sum();
-            let ms = sum / block.len().max(1) as f64;
-            if ms <= 0.0 {
-                FLOOR_DB
-            } else {
-                ((10.0 * ms.log10()) as f32).max(FLOOR_DB)
-            }
-        })
-        .collect()
 }
 
 /// One clip as it plays (gain and Voice Chain included), stereo at the
@@ -461,6 +425,7 @@ pub async fn quickpass_levels(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::quickpass_scan::FLOOR_DB;
 
     #[test]
     fn a_new_scan_stops_the_old_one_and_cancel_stops_the_current_one() {

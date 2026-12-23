@@ -178,6 +178,9 @@ pub mod envelope;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/js_compat.rs"]
 pub mod js_compat;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/library_view.rs"]
+pub mod library_view;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/markers.rs"]
@@ -189,6 +192,13 @@ pub mod mix_routing;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/publish.rs"]
 pub mod publish;
+pub mod quickpass;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/quickpass_edit.rs"]
+pub mod quickpass_edit;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/quickpass_scan.rs"]
+pub mod quickpass_scan;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/tempo_map.rs"]
 pub mod tempo_map;
