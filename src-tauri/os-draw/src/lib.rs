@@ -200,6 +200,42 @@ pub fn draw_columns(
     }
 }
 
+/// Where a picture of `pic_w` by `pic_h` sits in a box of `box_w` by `box_h`, as x, y, width and
+/// height in the box's pixels: as large as fits, kept in proportion and centered, with bars on
+/// the sides that are left over. A box or picture with no size gives an empty rectangle.
+pub fn video_fit(box_w: f64, box_h: f64, pic_w: f64, pic_h: f64) -> [f64; 4] {
+    if box_w <= 0.0 || box_h <= 0.0 || pic_w <= 0.0 || pic_h <= 0.0 {
+        return [0.0; 4];
+    }
+    let scale = (box_w / pic_w).min(box_h / pic_h);
+    let (w, h) = (pic_w * scale, pic_h * scale);
+    [(box_w - w) / 2.0, (box_h - h) / 2.0, w, h]
+}
+
+/// What a presenter does with a line of decoded pictures at one moment of playback.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Present {
+    /// Show the picture at this index in the line and drop the ones before it.
+    Show(usize),
+    /// Keep the picture on screen: the next one is not due yet, or the line is empty.
+    Keep,
+}
+
+/// Picks the picture to show at playhead time `now` from the pictures' times, oldest first. The
+/// latest picture that is due (its time is no later than `now` plus half a frame) is shown, so a
+/// late presenter skips ahead instead of falling behind, and a playhead that steps back a little
+/// never takes a picture away: the one on screen (`shown`, a time) stays until a newer one is due.
+pub fn pick_picture(times: &[f64], shown: Option<f64>, now: f64, frame_len: f64) -> Present {
+    let due = now + frame_len / 2.0;
+    let Some(i) = times.iter().rposition(|&t| t <= due) else {
+        return Present::Keep;
+    };
+    match shown {
+        Some(s) if times[i] <= s => Present::Keep,
+        _ => Present::Show(i),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,5 +308,45 @@ mod tests {
         let b = wave_columns(l, 1, 0, 400.0, 20.0, 20);
         assert_eq!(&a.lo[20..40], &b.lo[..]);
         assert_eq!(&a.hi[20..40], &b.hi[..]);
+    }
+
+    #[test]
+    fn video_fits_in_proportion_and_centered() {
+        assert_eq!(
+            video_fit(200.0, 100.0, 100.0, 100.0),
+            [50.0, 0.0, 100.0, 100.0]
+        );
+        assert_eq!(
+            video_fit(100.0, 200.0, 160.0, 90.0),
+            [0.0, 71.875, 100.0, 56.25]
+        );
+        assert_eq!(video_fit(0.0, 100.0, 160.0, 90.0), [0.0; 4]);
+        assert_eq!(video_fit(100.0, 100.0, 0.0, 90.0), [0.0; 4]);
+    }
+
+    #[test]
+    fn the_latest_due_picture_is_shown_so_a_late_presenter_skips_ahead() {
+        let times = [1.00, 1.04, 1.08, 1.12];
+        assert_eq!(
+            pick_picture(&times, Some(0.96), 1.09, 0.04),
+            Present::Show(2)
+        );
+        assert_eq!(pick_picture(&times, Some(1.04), 1.04, 0.04), Present::Keep);
+    }
+
+    #[test]
+    fn nothing_due_or_nothing_new_keeps_the_picture_on_screen() {
+        assert_eq!(pick_picture(&[], None, 1.0, 0.04), Present::Keep);
+        assert_eq!(
+            pick_picture(&[2.0, 2.04], Some(1.0), 1.0, 0.04),
+            Present::Keep
+        );
+        assert_eq!(pick_picture(&[1.0], None, 1.0, 0.04), Present::Show(0));
+    }
+
+    #[test]
+    fn a_small_step_back_of_the_playhead_never_shows_an_older_picture() {
+        let times = [1.00, 1.04, 1.08];
+        assert_eq!(pick_picture(&times, Some(1.08), 1.01, 0.04), Present::Keep);
     }
 }
