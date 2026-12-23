@@ -397,7 +397,7 @@ pub struct View {
     /// A marker flag being dragged on the ruler: the list as it was, the marker and the pointer's
     /// press, and whether it has moved.
     marker_drag: Option<(Vec<crate::multitrack::DemoMarker>, String, f32, bool)>,
-    marker_serial: usize,
+    pub(crate) marker_serial: usize,
     /// The slot picked in the Voice Chain panel (for Delete), and the chain slot whose settings
     /// dialog is open: its track, its place (None for a new one) and the effect.
     pub chain_slot: Option<usize>,
@@ -430,6 +430,8 @@ pub struct View {
     pub want_open: bool,
     /// Import Folder was pressed: the window asks for one and opens its audio files.
     pub want_import_folder: bool,
+    /// The QuickPass panel.
+    pub quickpass: crate::quickpass::Panel,
     /// The session file that was opened (its path and text), so a save can keep the rest of it.
     pub session_source: Option<(std::path::PathBuf, String)>,
     /// A session file to write, taken by the window program: path and text.
@@ -561,6 +563,7 @@ impl View {
             record_from: 0.0,
             want_open: false,
             want_import_folder: false,
+            quickpass: Default::default(),
             session_source: None,
             session_save: None,
             media_src: Vec::new(),
@@ -645,6 +648,10 @@ impl View {
 
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
+        if self.voice_tab == 2 && lines != 0.0 && layout(w, h).voice.contains(at) {
+            self.quickpass_wheel(lines);
+            return;
+        }
         // Over the level boxes of the Voice Chain panel the wheel changes the gain by half a dB.
         if self.scene == Scene::Multitrack && self.voice_tab == 0 && lines != 0.0 {
             if let (Some(track), Some(hit)) =
@@ -893,7 +900,7 @@ impl View {
         self.pcm.push((wave.clone(), pcm.into()));
     }
 
-    fn pcm_of(
+    pub(crate) fn pcm_of(
         &self,
         wave: &std::sync::Arc<crate::waveform::WaveData>,
     ) -> Option<crate::audio::Audio> {
@@ -4298,6 +4305,10 @@ impl View {
                 return;
             }
         }
+        if self.voice_tab == 2 && layout(w, h).voice.contains(at) {
+            self.quickpass_click(layout(w, h).voice, at);
+            return;
+        }
         if self.scene == Scene::Multitrack && self.voice_tab == 0 {
             let l = layout(w, h);
             let (x0, y) = (l.voice.min.x, l.voice.min.y + 31.0);
@@ -4666,6 +4677,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 range_ok: view.mt_selection.is_some(),
             },
         )),
+        &view.quickpass,
     );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -5124,6 +5136,7 @@ fn voice_panel(
         &[String],
         crate::panels::MarkersState,
     )>,
+    quickpass: &crate::quickpass::Panel,
 ) {
     p.rect(rect, SURFACE_1);
     let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
@@ -5139,6 +5152,10 @@ fn voice_panel(
     let tab = tab.min(names.len() - 1);
     let (_, boxes) = tab_strip_rects(p, rect, &names, tab, false);
     *tabs_out.borrow_mut() = boxes;
+    if names[tab] == "QuickPass" {
+        crate::quickpass::draw(p, rect, quickpass);
+        return;
+    }
     if names[tab] == "History" {
         if let Some(snap) = history {
             crate::panels::history(p, rect, &snap);

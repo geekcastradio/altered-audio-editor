@@ -4182,3 +4182,9 @@ The bar placed names by the native text widths while the open menu, and the clic
 ## 2026-12-23: Native Files toolbar and Voice Chain power button respond (project lead)
 
 The restored icons did nothing when clicked. The five Files toolbar buttons now act (the two New buttons open the same dialogs as the menu, which do not create anything yet; Import Folder opens the audio files in the folder, not in its subfolders; Remove takes the picked file off the list and refuses the one open in the editor). The Voice Chain power button turns all effects off or on as one undo step. The level show or hide button and the preview buttons still do nothing.
+
+## 2026-12-23: QuickPass works in the native window (project lead)
+
+The native QuickPass panel was a picture. It now scans and fixes, on the same `quickpass_scan.rs` rules and presets as the web interface, with the window measuring moved there from the Tauri command so both use one copy. In: Remove Silence, Short noises and Mark Audio; Mark, Split and Strip (gaps open, or closed on the track or all tracks); settings steps, Find Levels, the built-in presets, one undo step per fix. A scan runs on its own thread.
+
+Not yet in native: Click Repair and Clip Repair, Turn Down (needs volume envelopes), Voice Chains in the measured audio, saved presets and settings, choosing tracks (it scans the selected clip, or every track that is not muted), and the Waveform editor's open file. After an undo the list asks for a new scan.

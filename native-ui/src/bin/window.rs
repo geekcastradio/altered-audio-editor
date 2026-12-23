@@ -556,6 +556,9 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("No file picked".into()),
             }
         }
+        if self.view.quickpass_poll() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if std::mem::take(&mut self.view.want_import_folder) {
             match pick_folder() {
                 Some(dir) => {

@@ -58,6 +58,14 @@ pub enum Edit {
         after: Vec<crate::multitrack::DemoMarker>,
         label: &'static str,
     },
+    /// Several clips and markers changed at once (a QuickPass fix): everything before and after.
+    Arrange {
+        tracks_before: Vec<DemoTrack>,
+        tracks_after: Vec<DemoTrack>,
+        markers_before: Vec<crate::multitrack::DemoMarker>,
+        markers_after: Vec<crate::multitrack::DemoMarker>,
+        label: &'static str,
+    },
     /// A track added at a place in the list.
     AddTrack { index: usize, track: DemoTrack },
     /// A track taken out of the list (with its clips).
@@ -95,7 +103,7 @@ impl Edit {
             Edit::MoveClip { .. } => "Move Clip",
             Edit::AddClip { .. } => "Add Clip",
             Edit::Chain { .. } => "Voice Chain",
-            Edit::Markers { label, .. } => label,
+            Edit::Markers { label, .. } | Edit::Arrange { label, .. } => label,
             Edit::AddTrack { .. } => "Add Track",
             Edit::DeleteTrack { .. } => "Delete Track",
             Edit::SwapClip { label, .. } => label,
@@ -192,6 +200,14 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
             }
         }
         Edit::Markers { after, .. } => master.markers = after.clone(),
+        Edit::Arrange {
+            tracks_after,
+            markers_after,
+            ..
+        } => {
+            tracks.clone_from(tracks_after);
+            master.markers.clone_from(markers_after);
+        }
         Edit::AddTrack { index, track } => {
             tracks.insert((*index).min(tracks.len()), track.clone());
         }
@@ -281,6 +297,14 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Maste
             }
         }
         Edit::Markers { before, .. } => master.markers = before.clone(),
+        Edit::Arrange {
+            tracks_before,
+            markers_before,
+            ..
+        } => {
+            tracks.clone_from(tracks_before);
+            master.markers.clone_from(markers_before);
+        }
         Edit::AddTrack { index, .. } => {
             if *index < tracks.len() {
                 tracks.remove(*index);
