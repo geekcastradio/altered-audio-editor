@@ -556,6 +556,20 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("No file picked".into()),
             }
         }
+        if std::mem::take(&mut self.view.want_import_folder) {
+            match pick_folder() {
+                Some(dir) => {
+                    let files = aae_native_ui::media::audio_files_in(&dir);
+                    if files.is_empty() {
+                        self.view.chosen = Some("No audio files in that folder".into());
+                    }
+                    for path in files {
+                        self.open_by_kind(&path, Place::Window, &ctx);
+                    }
+                }
+                None => self.view.chosen = Some("No folder picked".into()),
+            }
+        }
         if let Some(as_track) = self.view.want_insert.take() {
             match pick_file() {
                 Some(path) => self.open_by_kind(&path, Place::Insert { as_track }, &ctx),

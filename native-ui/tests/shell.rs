@@ -1695,3 +1695,26 @@ fn insert_files_puts_a_clip_at_the_playhead_or_on_a_new_track() {
     assert_eq!(t.clips.len(), 1);
     assert_eq!(t.clips[0].start, 0.0);
 }
+
+#[test]
+fn the_files_toolbar_buttons_do_their_jobs() {
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let files = layout(w, h).files;
+    let at = |k: f32| egui::pos2(files.min.x + 16.0 + k * 24.0, files.min.y + 38.0);
+    let mut v = View::demo(Scene::Waveform);
+    v.click(w, h, at(2.0));
+    assert!(v.want_open);
+    v.click(w, h, at(3.0));
+    assert!(v.want_import_folder);
+    v.add_file(aae_native_ui::media_less_wave("a.wav", 1000, 1000));
+    v.add_file(aae_native_ui::media_less_wave("b.wav", 1000, 1000));
+    let n = v.files.len();
+    // The open file (the last added) stays; another picked one goes.
+    v.selected_file = Some(n - 1);
+    v.click(w, h, at(4.0));
+    assert_eq!(v.files.len(), n);
+    v.selected_file = Some(n - 2);
+    v.click(w, h, at(4.0));
+    assert_eq!(v.files.len(), n - 1);
+}

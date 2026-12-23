@@ -428,6 +428,8 @@ pub struct View {
     pub record_from: f32,
     /// File > Open was chosen: the window program shows the system's Open window.
     pub want_open: bool,
+    /// Import Folder was pressed: the window asks for one and opens its audio files.
+    pub want_import_folder: bool,
     /// The session file that was opened (its path and text), so a save can keep the rest of it.
     pub session_source: Option<(std::path::PathBuf, String)>,
     /// A session file to write, taken by the window program: path and text.
@@ -558,6 +560,7 @@ impl View {
             last_dir: None,
             record_from: 0.0,
             want_open: false,
+            want_import_folder: false,
             session_source: None,
             session_save: None,
             media_src: Vec::new(),
@@ -3127,6 +3130,49 @@ impl View {
         }
     }
 
+    /// A button of the Files toolbar: new session, new audio file, import files, import folder,
+    /// remove.
+    fn press_files_tool(&mut self, button: usize, w: f32, h: f32) {
+        match button {
+            0 => self.choose("File > New Session...", w, h),
+            1 => self.choose("File > New Audio File...", w, h),
+            2 => self.want_open = true,
+            3 => self.want_import_folder = true,
+            _ => self.remove_picked_file(),
+        }
+    }
+
+    /// Takes the picked file off the Files list. The file on disk is not touched. The file the
+    /// editor is showing stays, since closing it here could lose edits that are not saved.
+    fn remove_picked_file(&mut self) {
+        let Some(i) = self.selected_file.filter(|i| *i < self.files.len()) else {
+            self.chosen = Some("Pick a file in the list first".into());
+            return;
+        };
+        if std::sync::Arc::ptr_eq(&self.files[i].wave, &self.wave) {
+            self.chosen = Some("That file is open in the editor. Open another one first".into());
+            return;
+        }
+        self.files.remove(i);
+        self.selected_file = None;
+    }
+
+    /// The power button under the Voice Chain: every effect off when any is on, else all on. One
+    /// undo step.
+    fn toggle_all_effects(&mut self) {
+        let Some(track) = self.chain_target() else {
+            return;
+        };
+        let Some((mut chain, _, _)) = self.chain_of(track) else {
+            return;
+        };
+        let on = !chain.iter().any(|s| s.enabled);
+        for slot in &mut chain {
+            slot.enabled = on;
+        }
+        self.set_chain(track, chain);
+    }
+
     fn file_row_at(&self, w: f32, h: f32, at: Pos2) -> Option<usize> {
         let l = layout(w, h);
         if !l.files.contains(at) {
@@ -4365,6 +4411,18 @@ impl View {
             self.selected_file = Some(i);
             return;
         }
+        let l = layout(w, h);
+        if let Some(button) = files_tool_at(l.files, at) {
+            self.press_files_tool(button, w, h);
+            return;
+        }
+        if self.scene == Scene::Multitrack
+            && self.voice_tab == 0
+            && chain_power(l.voice).contains(at)
+        {
+            self.toggle_all_effects();
+            return;
+        }
         match strip_hit(at) {
             Some(StripHit::Switch(wave)) => {
                 self.scene = if wave {
@@ -4711,6 +4769,23 @@ pub enum StripHit {
     Switch(bool),
     /// A tool button, by index.
     Tool(usize),
+}
+
+/// The Files toolbar button under `at`: 0 to 4 from the left.
+pub fn files_tool_at(files: Rect, at: Pos2) -> Option<usize> {
+    let x = at.x - (files.min.x + 4.0);
+    let y = at.y - files.min.y;
+    ((26.0..50.0).contains(&y) && (0.0..120.0).contains(&x)).then_some((x / 24.0) as usize)
+}
+
+/// The power button under the Voice Chain slots.
+pub fn chain_power(voice: Rect) -> Rect {
+    r(
+        voice.min.x + 12.0,
+        voice.min.y + 382.0,
+        voice.min.x + 32.0,
+        voice.min.y + 400.0,
+    )
 }
 
 /// What is under `at` on the tool strip, if anything.

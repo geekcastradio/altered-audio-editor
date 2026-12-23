@@ -4178,3 +4178,7 @@ Steve's first test found missing icons, no app or About picture and odd text ali
 ## 2026-12-23: Native top menu names no longer move when a menu opens (project lead)
 
 The bar placed names by the native text widths while the open menu, and the click areas, used the positions read from the web page, so a name jumped a few pixels on click (up to about 9 at Help). Both now use the same positions.
+
+## 2026-12-23: Native Files toolbar and Voice Chain power button respond (project lead)
+
+The restored icons did nothing when clicked. The five Files toolbar buttons now act (the two New buttons open the same dialogs as the menu, which do not create anything yet; Import Folder opens the audio files in the folder, not in its subfolders; Remove takes the picked file off the list and refuses the one open in the editor). The Voice Chain power button turns all effects off or on as one undo step. The level show or hide button and the preview buttons still do nothing.

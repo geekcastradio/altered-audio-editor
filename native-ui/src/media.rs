@@ -88,3 +88,24 @@ pub fn write_export(req: &crate::shell::ExportRequest) -> Result<(), String> {
     }
     w.finish().map(|_| ()).map_err(|e| e.to_string())
 }
+
+/// The audio files directly in `dir` (not in subfolders), in name order.
+pub fn audio_files_in(dir: &Path) -> Vec<std::path::PathBuf> {
+    const TYPES: [&str; 10] = [
+        "wav", "mp3", "flac", "m4a", "aac", "ogg", "opus", "aif", "aiff", "caf",
+    ];
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| TYPES.iter().any(|t| e.eq_ignore_ascii_case(t)))
+        })
+        .collect();
+    files.sort();
+    files
+}
