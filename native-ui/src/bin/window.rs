@@ -662,6 +662,11 @@ fn main() -> eframe::Result {
     } else {
         Scene::Waveform
     });
+    if let Some(path) = std::env::var_os(aae_native_ui::video::LOG_VARIABLE) {
+        if let Err(e) = altered_os_video::set_log(Some(std::path::Path::new(&path))) {
+            eprintln!("{e}");
+        }
+    }
     view.sink = open_sound();
     view.recorder = open_input();
     let mut start = Vec::new();

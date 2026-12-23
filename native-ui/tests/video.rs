@@ -162,3 +162,26 @@ fn a_real_h264_file_gives_pictures_that_change_with_the_time() {
     assert_ne!(a.rgba, b.rgba, "the picture moved on with the time");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_small_step_back_is_jitter_and_a_jump_is_not() {
+    use aae_native_ui::video::is_small_step_back;
+    assert!(is_small_step_back(10.0, 9.9));
+    assert!(!is_small_step_back(10.0, 9.0));
+    assert!(!is_small_step_back(10.0, 10.04));
+}
+
+#[test]
+fn a_second_of_pictures_makes_one_log_line() {
+    use aae_native_ui::video::ShownWindow;
+    let mut w = ShownWindow::default();
+    let start = std::time::Instant::now();
+    let mut lines = Vec::new();
+    for i in 0..31u64 {
+        let now = start + std::time::Duration::from_millis(i * 40);
+        lines.extend(w.shown(now, 10.0, 0.2, i as f64 * 0.04));
+    }
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].starts_with("26 pictures"), "{}", lines[0]);
+    assert!(lines[0].contains("route=native"));
+}

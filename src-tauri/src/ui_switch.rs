@@ -91,6 +91,17 @@ pub fn setting_native(dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Where the native window should write its playback log: set when the playback log is switched
+/// on in the saved settings, so one switch covers both interfaces.
+pub fn video_log_for(dir: &Path) -> Option<PathBuf> {
+    crate::session::preferences::load_preferences(dir)
+        .get("app.settings")
+        .and_then(|s| s.get("videoLog"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+        .then(|| dir.join("video-playback.log"))
+}
+
 /// Turns the experimental switch on or off in the preferences saved in `dir`, keeping every other
 /// saved preference as it is.
 pub fn set_setting_native(dir: &Path, on: bool) -> Result<(), String> {
@@ -134,8 +145,12 @@ pub fn launch_native() -> Result<(), String> {
         return Err(format!("{} is not there", program.display()));
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    std::process::Command::new(&program)
-        .args(native_args(&args))
+    let mut command = std::process::Command::new(&program);
+    command.args(native_args(&args));
+    if let Some(log) = settings_dir().and_then(|d| video_log_for(&d)) {
+        command.env("AAE_VIDEO_LOG", log);
+    }
+    command
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("{} did not start: {e}", program.display()))
@@ -281,6 +296,22 @@ mod tests {
             .unwrap()
             .to_string_lossy()
             .starts_with("aae-native"));
+    }
+
+    #[test]
+    fn the_native_window_logs_only_when_the_log_is_on() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(video_log_for(dir.path()), None);
+        let mut values = std::collections::BTreeMap::new();
+        values.insert(
+            "app.settings".to_string(),
+            serde_json::json!({ "videoLog": true }),
+        );
+        crate::session::preferences::save_preferences(dir.path(), values).unwrap();
+        assert_eq!(
+            video_log_for(dir.path()),
+            Some(dir.path().join("video-playback.log"))
+        );
     }
 
     #[test]

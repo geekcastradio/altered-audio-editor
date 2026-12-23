@@ -386,6 +386,8 @@ pub struct View {
     video_serial: std::cell::Cell<u64>,
     #[cfg(all(feature = "video", not(test)))]
     video_texture: std::cell::RefCell<Option<egui::TextureHandle>>,
+    #[cfg(all(feature = "video", not(test)))]
+    video_window: std::cell::RefCell<crate::video::ShownWindow>,
     /// The Voice Chain presets the person saved (shared with the web page through the preferences).
     #[cfg(all(feature = "media", not(test)))]
     pub user_presets: Vec<crate::presets::Preset>,
@@ -534,6 +536,8 @@ impl View {
             video_serial: std::cell::Cell::new(0),
             #[cfg(all(feature = "video", not(test)))]
             video_texture: std::cell::RefCell::new(None),
+            #[cfg(all(feature = "video", not(test)))]
+            video_window: std::cell::RefCell::new(Default::default()),
             #[cfg(all(feature = "media", not(test)))]
             user_presets: Vec::new(),
             marker_search: false,
@@ -1093,7 +1097,13 @@ impl View {
         let Some(v) = self.video.as_ref() else {
             return;
         };
-        if self.video_asked != Some(self.playhead) {
+        let small_back = self.playing
+            && self.video_asked.is_some_and(|last| {
+                crate::video::is_small_step_back(f64::from(last), f64::from(self.playhead))
+            });
+        if small_back {
+            self.video_window.borrow_mut().held_back += 1;
+        } else if self.video_asked != Some(self.playhead) {
             self.video_asked = Some(self.playhead);
             v.request(f64::from(self.playhead));
         }
@@ -4584,7 +4594,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             .is_some_and(|t| view.chain_of(t).is_some()),
         view.level_edit.as_ref().map(|e| (e.0, e.1.as_str())),
         (!panel_chain.is_empty(), view.preset_is_user()),
-        video_draw(ctx, view),
+        video_draw(ctx, view, l.voice.width() - 12.0),
         view.markers_panel.then_some((
             view.master.markers.as_slice(),
             view.picked_markers.as_slice(),
@@ -4908,7 +4918,7 @@ pub(crate) struct VideoDraw {
 
 /// The Video tab's content for `view`, when the tab is on.
 #[allow(unused_variables)]
-fn video_draw(ctx: &egui::Context, view: &View) -> Option<VideoDraw> {
+fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw> {
     if !view.video_panel {
         return None;
     }
@@ -4923,18 +4933,29 @@ fn video_draw(ctx: &egui::Context, view: &View) -> Option<VideoDraw> {
                 ],
             });
         };
+        player.set_width(_width * ctx.pixels_per_point());
         // A newer picture goes into the texture.
         if let Some((n, f)) = player.take_frame(view.video_serial.get()) {
             let image = egui::ColorImage::from_rgba_unmultiplied(
                 [f.width as usize, f.height as usize],
                 &f.rgba,
             );
+            let began = std::time::Instant::now();
             let mut tex = view.video_texture.borrow_mut();
             match tex.as_mut() {
                 Some(t) => t.set(image, egui::TextureOptions::LINEAR),
                 None => *tex = Some(ctx.load_texture("video", image, egui::TextureOptions::LINEAR)),
             }
             view.video_serial.set(n);
+            let paint = began.elapsed().as_secs_f64() * 1000.0;
+            if let Some(line) = view.video_window.borrow_mut().shown(
+                std::time::Instant::now(),
+                player.last_ms(),
+                paint,
+                f64::from(view.playhead),
+            ) {
+                altered_os_video::log_page(&[line]);
+            }
         }
         let stats = player.stats();
         let i = &player.info;
