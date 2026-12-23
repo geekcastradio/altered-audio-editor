@@ -4545,7 +4545,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     // Gutter between everything.
     p.rect(r(0.0, 0.0, w, h), GUTTER);
 
-    menu_bar(&p, &l, w);
+    menu_bar(&p, &l, w, &view.live_menus());
     tool_strip(&p, &l, w, scene, view.tool);
     let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
     files_panel(
@@ -4657,25 +4657,13 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
 }
 
-fn menu_bar(p: &P, l: &Layout, w: f32) {
+fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu]) {
     p.rect(l.menu, SURFACE_2);
     p.hline(23.0, 0.0, w, BORDER);
-    let mut x = 0.0;
-    for m in [
-        "File",
-        "Edit",
-        "Multitrack",
-        "Clip",
-        "Effects",
-        "Analysis",
-        "Favorites",
-        "View",
-        "Window",
-        "Help",
-    ] {
-        let tw = p.width(m, FONT_SIZE);
-        p.text(x + 9.5, 11.0, m, FONT_SIZE, TEXT);
-        x += tw + 19.0;
+    // The same places the click areas and the lit label of an open menu use, so a name does not
+    // move when its menu opens.
+    for m in menus {
+        p.text(m.bar.x + 9.5, 11.0, &m.label, FONT_SIZE, TEXT);
     }
     // The workspace picker at the right end.
     p.text(w - 197.0, 12.0, "Workspace", FONT_SIZE_SMALL, TEXT_DIM);
@@ -4855,6 +4843,12 @@ fn files_panel(
         FONT_SIZE_SMALL,
         TEXT_FAINT,
     );
+    // New session, new audio file, import files, import folder, remove.
+    for k in 0..5 {
+        let ink = if k < 4 { TEXT_DIM } else { TEXT_FAINT };
+        let cx = x0 + 16.0 + k as f32 * 24.0;
+        crate::icons::draw(p, &format!("files{k}"), cx, rect.min.y + 38.0, 14.0, ink);
+    }
     // The column header: Name | Status.
     let hy = rect.min.y + 50.0;
     p.hline(hy, x0, x1, BORDER);
@@ -4867,14 +4861,14 @@ fn files_panel(
     if files.is_empty() {
         p.text_center(
             x0 + 133.0,
-            hy + 46.0,
+            hy + 68.0,
             "Drag audio files or folders here from your file",
             FONT_SIZE,
             TEXT_FAINT,
         );
         p.text_center(
             x0 + 133.0,
-            hy + 64.0,
+            hy + 86.0,
             "manager, or use Import.",
             FONT_SIZE,
             TEXT_FAINT,
@@ -4896,6 +4890,10 @@ fn files_panel(
         );
     }
     // The preview strip and the count at the bottom.
+    for (k, name) in ["files6", "files7", "files8"].iter().enumerate() {
+        let cx = x0 + 16.0 + k as f32 * 24.0;
+        crate::icons::draw(p, name, cx, rect.max.y - 32.0, 13.0, TEXT_FAINT);
+    }
     p.hline(rect.max.y - 45.0, x0, x1, BORDER);
     p.hline(rect.max.y - 20.0, x0, x1, BORDER);
     p.text(
@@ -5559,7 +5557,7 @@ fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
         + p.text(
             rect.min.x + 8.0,
             rect.min.y + 11.0,
-            "Core 0.75.12",
+            concat!("Core ", env!("AAE_VERSION")),
             FONT_SIZE_SMALL,
             TEXT_DIM,
         );
