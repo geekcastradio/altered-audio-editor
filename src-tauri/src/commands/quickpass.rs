@@ -22,7 +22,7 @@ use super::session::OpenSession;
 use crate::dsp::effects::{find_spots, repair_spots, Spots};
 use crate::export::mixdown::{self, MixdownRequest};
 use crate::export::region;
-use crate::quickpass_scan::{window_db, window_peak, FLOOR_DB};
+use crate::quickpass_scan::{window_db, window_peak};
 use crate::session::model::{Id, Session};
 
 /// Scan progress, in clips, sent as `quickpass-progress` events.
@@ -425,6 +425,7 @@ pub async fn quickpass_levels(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::quickpass_scan::FLOOR_DB;
 
     #[test]
     fn a_new_scan_stops_the_old_one_and_cancel_stops_the_current_one() {
