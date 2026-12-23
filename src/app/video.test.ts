@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { askWidth, coastSeconds, decodePicture, needsFrame, PictureScale, playerRate, samePath, timecode, videoTime, videoWaiting } from "./video";
+import { askWidth, coastSeconds, isSmallStepBack, decodePicture, needsFrame, PictureScale, playerRate, samePath, timecode, videoTime, videoWaiting } from "./video";
 
 function bytes(w: number, h: number, time: number, rgba: number[]): ArrayBuffer {
   const b = new ArrayBuffer(16 + rgba.length);
@@ -164,5 +164,21 @@ describe("coastSeconds", () => {
   });
   it("never goes backwards when the clock is earlier than the arrival or the lead is negative", () => {
     expect(coastSeconds(10, 1000, 900, -20, 150)).toBe(10);
+  });
+});
+
+describe("isSmallStepBack", () => {
+  it("is true for a step back shorter than the limit", () => {
+    expect(isSmallStepBack(10, 9.92, 0.5)).toBe(true);
+  });
+  it("is false for forward steps, the same time, and real jumps back", () => {
+    expect(isSmallStepBack(10, 10.04, 0.5)).toBe(false);
+    expect(isSmallStepBack(10, 10, 0.5)).toBe(false);
+    expect(isSmallStepBack(10, 9.5, 0.5)).toBe(false);
+    expect(isSmallStepBack(10, 2, 0.5)).toBe(false);
+  });
+  it("is false when nothing was asked yet or there is no picture to ask for", () => {
+    expect(isSmallStepBack(null, 9, 0.5)).toBe(false);
+    expect(isSmallStepBack(10, null, 0.5)).toBe(false);
   });
 });

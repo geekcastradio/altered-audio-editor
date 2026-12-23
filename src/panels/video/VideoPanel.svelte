@@ -21,6 +21,7 @@
   import {
     askWidth,
     coastSeconds,
+    isSmallStepBack,
     PictureScale,
     decodePicture,
     describeVideo,
@@ -356,16 +357,26 @@
   $effect(() => {
     if (!open || !playing) return;
     let raf = 0;
+    // Only pictures asked for during this run of playback count for the step-back guard, so a seek
+    // while stopped, then play from a slightly earlier spot, is never held.
+    let asked = false;
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const m = open;
       if (!m || !video) return;
       const est = videoTime(coastSeconds(posBase, posAt, performance.now(), leadMs, 150), offset, m.meta.duration);
       const ref = lastAsked ?? last;
+      // A small step back in the panel's own clock would send the decoder back to an earlier
+      // keyframe and empty its line (playback logs, 2026-12-22), so the picture on screen stays.
+      if (asked && isSmallStepBack(lastAsked, est, 0.25)) {
+        win.back++;
+        return;
+      }
       if (est === null) {
         if (ref === null) return;
       } else if (!needsFrame(ref, est, m.meta.fps)) return;
       wanted = { time: est, id: m.id, width: askWidth(width * pictureScale.scale, window.devicePixelRatio || 1, m.meta.width) };
+      asked = true;
       if (sharpTimer) clearTimeout(sharpTimer);
       pump();
     };
@@ -393,14 +404,14 @@
   // paint, and the gaps between pictures. One summary line a second keeps the log small enough to
   // post (a line per picture made logs too long to attach).
   let lastDone = 0;
-  let win = { start: 0, n: 0, get: 0, getMax: 0, paintMax: 0, gap: 0, gapMax: 0, mid: 0, late: 0, at: 0, route: "" };
+  let win = { start: 0, n: 0, get: 0, getMax: 0, paintMax: 0, gap: 0, gapMax: 0, mid: 0, late: 0, back: 0, at: 0, route: "" };
   function flushPictureLog(now: number) {
     if (win.n === 0) return;
     const line =
       `${win.n} pictures  get avg=${(win.get / win.n).toFixed(1)}ms max=${win.getMax.toFixed(1)}ms  ` +
       `paint max=${win.paintMax.toFixed(1)}ms  gap avg=${(win.gap / win.n).toFixed(1)}ms max=${win.gapMax.toFixed(0)}ms  ` +
-      `gaps 45-100ms=${win.mid}  over 100ms=${win.late}  at=${win.at.toFixed(2)}  route=${win.route}  lead=${leadMs.toFixed(0)}ms`;
-    win = { start: now, n: 0, get: 0, getMax: 0, paintMax: 0, gap: 0, gapMax: 0, mid: 0, late: 0, at: 0, route: "" };
+      `gaps 45-100ms=${win.mid}  over 100ms=${win.late}  held-back=${win.back}  at=${win.at.toFixed(2)}  route=${win.route}  lead=${leadMs.toFixed(0)}ms`;
+    win = { start: now, n: 0, get: 0, getMax: 0, paintMax: 0, gap: 0, gapMax: 0, mid: 0, late: 0, back: 0, at: 0, route: "" };
     void videoLogPage([line]).catch(() => {});
   }
   function logPicture(at: number, get: number, paint: number, _p: { width: number; height: number }, route: string) {

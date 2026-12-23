@@ -302,12 +302,14 @@ impl Gpu {
         }
     }
 
-    fn draw(&mut self, u: &Uniforms) {
+    /// False when no picture could be drawn (the surface was lost or out of date and has been set
+    /// up again), so the caller asks for another turn instead of leaving the box blank.
+    fn draw(&mut self, u: &Uniforms) -> bool {
         let frame = match self.surface.get_current_texture() {
             Ok(f) => f,
             Err(_) => {
                 self.surface.configure(&self.device, &self.config);
-                return;
+                return false;
             }
         };
         self.queue
@@ -339,6 +341,7 @@ impl Gpu {
         }
         self.queue.submit(Some(enc.finish()));
         frame.present();
+        true
     }
 }
 
@@ -360,6 +363,10 @@ struct App {
     visible: bool,
     scene: Option<Scene>,
     scene_dirty: bool,
+    /// The columns are out of date and are rebuilt once, when the next picture is drawn.
+    rebuild: bool,
+    /// Drawings in a row that failed and were asked for again.
+    retries: u8,
     cols: Vec<[f32; 2]>,
     /// Columns in `cols` for each channel.
     col_count: usize,
@@ -426,7 +433,12 @@ impl App {
             ..sc.request.clone()
         };
         self.col_count = phys.width;
-        self.cols = (self.host.columns)(&phys);
+        let mut cols = (self.host.columns)(&phys);
+        // Always one pair for each column and channel. A short or empty answer (the peaks of a
+        // file not built yet) would otherwise leave the last picture's columns in the buffer
+        // and draw them as if they were these.
+        cols.resize(phys.width * phys.channels.max(1), [0.0, 0.0]);
+        self.cols = cols;
     }
 
     fn draw(&mut self) {
@@ -435,6 +447,13 @@ impl App {
             return;
         }
         self.ensure_gpu();
+        // Many pictures can be asked for between two drawings (the page sends one per scroll
+        // step), and reading the peaks for each of them made the surface fall behind. Only the
+        // latest one is built.
+        if self.rebuild {
+            self.rebuild_columns();
+            self.rebuild = false;
+        }
         let scale = self.rect[4] as f32;
         let cols = std::mem::take(&mut self.cols);
         let Some(s) = &mut self.surf else { return };
@@ -467,8 +486,17 @@ impl App {
                     .filter(|x| *x >= 0.0),
             ),
         };
-        g.draw(&u);
+        let drawn = g.draw(&u);
         self.cols = cols;
+        if drawn {
+            self.retries = 0;
+        } else if self.retries < 5 {
+            // A few more tries, so a surface that stays lost does not spin.
+            self.retries += 1;
+            if let Some(s) = &self.surf {
+                s.window.request_redraw();
+            }
+        }
     }
 
     fn send_input(&self, js: String) {
@@ -518,7 +546,7 @@ impl ApplicationHandler<Event> for App {
                     let rescaled = (r[4] - self.rect[4]).abs() > 1e-6;
                     self.rect = r;
                     if rescaled && self.scene.is_some() {
-                        self.rebuild_columns();
+                        self.rebuild = true;
                         self.scene_dirty = true;
                     }
                     self.rect_dirty = true;
@@ -529,7 +557,7 @@ impl ApplicationHandler<Event> for App {
                 let same_source = self.scene.as_ref().is_some_and(|o| o.request == sc.request);
                 self.scene = Some(*sc);
                 if !same_source {
-                    self.rebuild_columns();
+                    self.rebuild = true;
                     self.scene_dirty = true;
                 }
                 self.apply_visible();
@@ -657,6 +685,8 @@ pub fn start(host: Host) -> Option<Proxy> {
                 visible: true,
                 scene: None,
                 scene_dirty: false,
+                rebuild: false,
+                retries: 0,
                 cols: Vec::new(),
                 col_count: 0,
                 moved: None,

@@ -882,6 +882,18 @@ impl VideoReader {
                                 }
                                 None => {
                                     hit = false;
+                                    // What the line and the last picture given held when this
+                                    // request missed, so the log shows why (playback logs, 2026-12-22).
+                                    let span = format!(
+                                        "line={}..{}  shown={}",
+                                        line.front()
+                                            .map_or("none".to_string(), |r| format!("{:.3}", r.pic.time)),
+                                        line.back()
+                                            .map_or("none".to_string(), |r| format!("{:.3}", r.pic.time)),
+                                        shown
+                                            .as_ref()
+                                            .map_or("none".to_string(), |(_, f)| format!("{:.3}", f.time))
+                                    );
                                     line.clear();
                                     let ahead = pace.ahead(frame_len);
                                     let forward =
@@ -909,7 +921,7 @@ impl VideoReader {
                                             tally(Count::ReadOn, cost.get_ms, line.len());
                                         } else if logging() {
                                             log_line(&format!(
-                                                "request  at={seconds:.3}  {}  frames={n}  get={:.1}ms  scale={:.1}ms  decoder-was={}  look-ahead={ahead:.2}s  seek-est={:.0}ms  read-est={:.1}ms  budget={budget:.1}ms",
+                                                "request  at={seconds:.3}  {}  frames={n}  get={:.1}ms  scale={:.1}ms  decoder-was={}  look-ahead={ahead:.2}s  seek-est={:.0}ms  read-est={:.1}ms  budget={budget:.1}ms  {span}",
                                                 if forward { "read-on" } else { "SEEK" },
                                                 cost.get_ms,
                                                 cost.scale_ms,
