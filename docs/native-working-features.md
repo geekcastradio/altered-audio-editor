@@ -67,3 +67,4 @@ Update 2026-12-22: video pictures in a Video tab (Windows decoder untried). Esti
 
 Update 2026-12-23: Speaker Balance and Sync Tracks work, with the app's own arithmetic, as one undo step each. Sync Tracks moves the selected track to match the first other voice track. Files dropped into the native window have no sound type, so mute a music track first; a saved session's music, effects and ambience clips are left out on their own.
 Libraries in the native window uses the app's library files. Bins, search, preview, pictures, remove, the remembered list and Network Libraries are not built.
+The Levels panel shows the master peaks and a clip light while the Multitrack editor plays through the engine. Track meters and meters in the Waveform editor are not shown yet.
