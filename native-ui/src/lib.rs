@@ -28,6 +28,7 @@ pub mod loudness;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
 pub mod menus;
+pub mod mics;
 pub mod model;
 pub mod multitrack;
 #[cfg(all(feature = "media", not(test)))]
@@ -110,6 +111,8 @@ pub mod dsp {
     #[path = "../../../src-tauri/src/dsp/spectral.rs"]
     pub mod spectral;
     // The Voice Chain's effects, the app's own source.
+    #[path = "../../../src-tauri/src/dsp/align.rs"]
+    pub mod align;
     #[path = "../../../src-tauri/src/dsp/biquad.rs"]
     pub mod biquad;
     #[path = "../../../src-tauri/src/dsp/convolve.rs"]
@@ -126,6 +129,8 @@ pub mod dsp {
     pub mod stft;
     #[path = "../../../src-tauri/src/dsp/stretch.rs"]
     pub mod stretch;
+    #[path = "../../../src-tauri/src/dsp/sync.rs"]
+    pub mod sync;
 }
 
 /// The session data model the effects read their settings from, the app's own source.
@@ -243,6 +248,10 @@ pub mod js_compat;
 pub mod library_view;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/loudness_match.rs"]
+pub mod loudness_match;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/markers.rs"]
 pub mod markers;
 #[allow(warnings, clippy::all)]
@@ -259,6 +268,10 @@ pub mod quickpass_edit;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/quickpass_scan.rs"]
 pub mod quickpass_scan;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/speaker_balance.rs"]
+pub mod speaker_balance;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/tempo_map.rs"]
 pub mod tempo_map;

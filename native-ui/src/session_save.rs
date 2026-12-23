@@ -344,3 +344,30 @@ pub fn save(
     }
     Ok(problems)
 }
+
+/// The clips of the session at `path` marked as music, sound effects or ambience, as (track,
+/// clip) places. Empty when the file cannot be read.
+pub fn non_voice_clips(path: &Path) -> Vec<(usize, usize)> {
+    let Ok(session) = crate::session::file::open(path) else {
+        return Vec::new();
+    };
+    session
+        .session
+        .tracks
+        .iter()
+        .enumerate()
+        .flat_map(|(t, track)| {
+            track.clips.iter().enumerate().filter_map(move |(c, clip)| {
+                matches!(
+                    clip.audio_type,
+                    Some(
+                        crate::session::model::AudioType::Music
+                            | crate::session::model::AudioType::Sfx
+                            | crate::session::model::AudioType::Ambience
+                    )
+                )
+                .then_some((t, c))
+            })
+        })
+        .collect()
+}
