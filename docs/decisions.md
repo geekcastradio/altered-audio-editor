@@ -4179,6 +4179,10 @@ Steve's first test found missing icons, no app or About picture and odd text ali
 
 The bar placed names by the native text widths while the open menu, and the click areas, used the positions read from the web page, so a name jumped a few pixels on click (up to about 9 at Help). Both now use the same positions.
 
+## 2026-12-23: Pan from old sessions was 100 times too small
+
+Decision: the old session importer writes track pan and clip pan lines in the session's own unit, -100 to 100. It wrote -1 to 1 before, so every imported pan played close to the middle. Track pan keeps the two side levels stored in the file, so the mix sounds the same. The original program shows pan on another curve, so our number can be smaller than its readout. Volume values and volume lines were checked against a screenshot of the original program and match. Clip pan lines have not been checked against it. Sessions imported before this need to be imported again.
+
 ## 2026-12-23: Native Files toolbar and Voice Chain power button respond (project lead)
 
 The restored icons did nothing when clicked. The five Files toolbar buttons now act (the two New buttons open the same dialogs as the menu, which do not create anything yet; Import Folder opens the audio files in the folder, not in its subfolders; Remove takes the picked file off the list and refuses the one open in the editor). The Voice Chain power button turns all effects off or on as one undo step. The level show or hide button and the preview buttons still do nothing.

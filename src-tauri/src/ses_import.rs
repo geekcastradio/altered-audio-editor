@@ -277,8 +277,9 @@ fn old_track_records(trks: &[u8]) -> Vec<TrackRec> {
 // A track record of the old layout starts with two f64 gains, left then
 // right. The louder side is the fader (the values sit on whole dB steps such
 // as -11 and -12) and the quieter side is the balance: (R - L) / louder, so
-// 0 is the middle and 1 is all the way right. The meaning is read from the
-// numbers, not checked against the original program.
+// 0 is the middle. It is scaled to the session's -100..100, so both sides
+// play at the levels in the file. The original program's pan readout is on
+// another curve (a balance of 6.8 reads as 10 there), so ours can be smaller.
 fn old_fader(rec: &[u8]) -> (f64, f64) {
     let (Some(l), Some(r)) = (f64_at(rec, 0), f64_at(rec, 8)) else {
         return (0.0, 0.0);
@@ -289,7 +290,7 @@ fn old_fader(rec: &[u8]) -> (f64, f64) {
     }
     (
         linear_to_db(top).clamp(-96.0, 12.0),
-        ((r - l) / top).clamp(-1.0, 1.0),
+        ((r - l) / top * 100.0).clamp(-100.0, 100.0),
     )
 }
 
@@ -639,7 +640,7 @@ pub(crate) fn import_bytes(d: &[u8], base: &Path, name: String) -> Result<Import
                     .collect();
                 let pan: Vec<(u64, f64)> = from_clip_start(&l.pan, c.source_start)
                     .iter()
-                    .map(|&(t, v)| (t, ((v - 0.5) * 2.0).clamp(-1.0, 1.0)))
+                    .map(|&(t, v)| (t, ((v - 0.5) * 200.0).clamp(-100.0, 100.0)))
                     .collect();
                 // A line at the flat value (0 dB, centre) is the default and brings nothing.
                 envs.extend(clip_envelope(EnvelopeTarget::Volume, &vol, c.length, 0.0));
@@ -1060,7 +1061,8 @@ mod tests {
         let i = run(&with_envp(f, &e)).unwrap();
         let tr = &i.session.tracks[0];
         assert!((tr.volume_db + 11.0).abs() < 0.11);
-        assert!(tr.pan < 0.0);
+        // 1 dB down on the right: a balance of about 11 to the left.
+        assert!((tr.pan + 10.87).abs() < 0.01, "{}", tr.pan);
         let c = &tr.clips[0];
         assert_eq!((c.source_in, c.source_out), (300, 5_300));
         let p: Vec<_> = c.envelopes[0].points.iter().map(|p| p.position).collect();
@@ -1083,7 +1085,7 @@ mod tests {
         let b = &i.session.tracks[1].clips[0].envelopes;
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].target, EnvelopeTarget::Pan);
-        assert_eq!(b[0].points[1].value, 1.0);
+        assert_eq!(b[0].points[1].value, 100.0);
         assert!(i
             .report
             .skipped_names
