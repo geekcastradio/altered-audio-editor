@@ -1783,3 +1783,23 @@ fn quickpass_offers_only_the_fixes_the_window_can_do() {
     seen.sort();
     assert_eq!(seen, ["audio", "noise", "silence"]);
 }
+
+#[test]
+fn a_press_on_the_video_picture_shows_it_large_over_the_editor_and_back() {
+    use aae_native_ui::shell::{large_video_box, layout, small_video_box, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    v.choose("Window > Video", w, h);
+    let small = small_video_box(l.voice).center();
+    v.click(w, h, small);
+    assert!(v.video_large);
+    // Presses on the large picture go back and do not reach the timeline under it.
+    let before = v.selected_clip;
+    let at = large_video_box(l.editor).center();
+    v.right_click(w, h, at);
+    assert!(v.context.is_none());
+    v.click(w, h, at);
+    assert!(!v.video_large);
+    assert_eq!(v.selected_clip, before);
+}

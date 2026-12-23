@@ -4188,3 +4188,7 @@ The restored icons did nothing when clicked. The five Files toolbar buttons now 
 The native QuickPass panel was a picture. It now scans and fixes, on the same `quickpass_scan.rs` rules and presets as the web interface, with the window measuring moved there from the Tauri command so both use one copy. In: Remove Silence, Short noises and Mark Audio; Mark, Split and Strip (gaps open, or closed on the track or all tracks); settings steps, Find Levels, the built-in presets, one undo step per fix. A scan runs on its own thread.
 
 Not yet in native: Click Repair and Clip Repair, Turn Down (needs volume envelopes), Voice Chains in the measured audio, saved presets and settings, choosing tracks (it scans the selected clip, or every track that is not muted), and the Waveform editor's open file. After an undo the list asks for a new scan.
+
+## 2026-12-23: Native video has a large view (project lead)
+
+The native video picture sat in the narrow left column, too small to compare with the web interface's Video panel. A press on it now shows it over the editor, at up to the same 1280 pixel decode width, with the transport left free; a press on the large picture goes back. The playback log line says which view it was (`view=large` or `view=panel`), so test logs can be compared at a like size.
