@@ -41,5 +41,14 @@ fn a_file_converts_through_every_built_in_preset() {
             other => panic!("{}: {other:?}", panel.preset_name()),
         }
     }
+    // Every loudness target and end setting writes a file too.
+    panel.preset = 0;
+    for (loudness, ends) in [(1, 1), (2, 2), (3, 0)] {
+        panel.loudness = loudness;
+        panel.ends = ends;
+        panel.start();
+        panel.wait();
+        assert!(matches!(panel.files[0].state, State::Done(_)));
+    }
     std::fs::remove_dir_all(&dir).unwrap();
 }

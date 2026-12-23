@@ -26,7 +26,10 @@ pub const FORMATS: [(&str, &str); 5] = [
     ("AIFF", "aiff"),
 ];
 const ROW: f32 = 20.0;
-const FIRST_ROW: f32 = 190.0;
+const FIRST_ROW: f32 = 244.0;
+/// The loudness targets offered: podcast stereo, podcast mono and Spotify.
+pub const LOUDNESS: [Option<f64>; 4] = [None, Some(-16.0), Some(-19.0), Some(-14.0)];
+pub const ENDS: [&str; 3] = ["Leave as they are", "Trim silence", "Trim and short fades"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum State {
@@ -54,6 +57,10 @@ pub struct Panel {
     pub preset: usize,
     /// Peak normalize each file to -1 dB.
     pub normalize: bool,
+    /// Index into `LOUDNESS`.
+    pub loudness: usize,
+    /// Index into `ENDS`.
+    pub ends: usize,
     /// Where the new files go. None: beside each source.
     pub folder: Option<PathBuf>,
     pub scroll: usize,
@@ -140,6 +147,8 @@ impl Panel {
             ext: FORMATS[self.format % FORMATS.len()].1,
             chain,
             normalize: self.normalize,
+            loudness: LOUDNESS[self.loudness % LOUDNESS.len()],
+            ends: self.ends % ENDS.len(),
         };
         let (tx, rx) = std::sync::mpsc::channel();
         self.stop = Arc::new(AtomicBool::new(false));
@@ -205,6 +214,8 @@ struct Job {
     ext: &'static str,
     chain: Option<serde_json::Value>,
     normalize: bool,
+    loudness: Option<f64>,
+    ends: usize,
 }
 
 #[cfg(all(feature = "media", not(test)))]
@@ -250,9 +261,17 @@ fn run(job: Job, stop: &AtomicBool, tx: &std::sync::mpsc::Sender<Report>) {
         kind,
         ..OutputFormat::default()
     };
+    // Trim level and kept pause are the app's own Batch Convert defaults (batch_rules.rs).
+    let fade = if job.ends == 2 { 10.0 } else { 0.0 };
     let shape = Shaping {
-        normalize_db: job.normalize.then_some(-1.0),
-        ..Shaping::default()
+        // A loudness target sets the level itself, with its own -1 dB ceiling.
+        normalize_db: (job.normalize && job.loudness.is_none()).then_some(-1.0),
+        loudness_lufs: job.loudness,
+        ceiling_db: job.loudness.map(|_| -1.0),
+        trim_db: (job.ends > 0).then_some(-50.0),
+        trim_keep_ms: 150.0,
+        fade_in_ms: fade,
+        fade_out_ms: fade,
     };
     for (i, source) in job.sources.iter().enumerate() {
         if stop.load(Ordering::Relaxed) {
@@ -300,6 +319,7 @@ fn run(job: Job, stop: &AtomicBool, tx: &std::sync::mpsc::Sender<Report>) {
 #[cfg(not(all(feature = "media", not(test))))]
 fn run(job: Job, _stop: &AtomicBool, tx: &std::sync::mpsc::Sender<Report>) {
     let _ = (job.folder, job.ext, job.chain, job.normalize);
+    let _ = (job.loudness, job.ends);
     for i in 0..job.sources.len() {
         let _ = tx.send((i, State::Failed("This build cannot convert audio.".into())));
     }
@@ -314,6 +334,8 @@ pub enum Hit {
     Format,
     Preset,
     Normalize,
+    Loudness,
+    Ends,
     Folder,
     Run,
     Row(usize),
@@ -338,8 +360,10 @@ pub fn place(rect: Rect, hit: Hit) -> Rect {
         Hit::Format => b(80.0, 57.0, 258.0, 79.0),
         Hit::Preset => b(80.0, 84.0, 258.0, 106.0),
         Hit::Normalize => b(80.0, 111.0, 258.0, 133.0),
-        Hit::Folder => b(80.0, 138.0, 258.0, 160.0),
-        Hit::Run => b(6.0, 165.0, 70.0, 186.0),
+        Hit::Loudness => b(80.0, 138.0, 258.0, 160.0),
+        Hit::Ends => b(80.0, 165.0, 258.0, 187.0),
+        Hit::Folder => b(80.0, 192.0, 258.0, 214.0),
+        Hit::Run => b(6.0, 219.0, 70.0, 240.0),
         Hit::Row(i) => {
             let y = FIRST_ROW + ROW * i as f32;
             b(0.0, y, rect.width(), y + ROW)
@@ -356,6 +380,8 @@ pub fn hit(rect: Rect, at: Pos2) -> Option<Hit> {
         Hit::Format,
         Hit::Preset,
         Hit::Normalize,
+        Hit::Loudness,
+        Hit::Ends,
         Hit::Folder,
         Hit::Run,
     ]
@@ -397,13 +423,21 @@ pub(crate) fn draw(p: &P, rect: Rect, panel: &Panel) {
     label(95.0, "Run");
     picker(p, place(rect, Hit::Preset), panel.preset_name());
     label(122.0, "Peak");
-    let peak = if panel.normalize {
+    let peak = if LOUDNESS[panel.loudness % LOUDNESS.len()].is_some() {
+        "Set by loudness"
+    } else if panel.normalize {
         "Normalize to -1 dB"
     } else {
         "Leave as it is"
     };
     picker(p, place(rect, Hit::Normalize), peak);
-    label(149.0, "Save to");
+    label(149.0, "Loudness");
+    let loud = LOUDNESS[panel.loudness % LOUDNESS.len()]
+        .map_or_else(|| "Leave as it is".to_string(), |v| format!("{v:.0} LUFS"));
+    picker(p, place(rect, Hit::Loudness), &loud);
+    label(176.0, "Ends");
+    picker(p, place(rect, Hit::Ends), ENDS[panel.ends % ENDS.len()]);
+    label(203.0, "Save to");
     let folder = panel
         .folder
         .as_deref()
@@ -483,6 +517,8 @@ impl View {
             Hit::Format => b.format = (b.format + 1) % FORMATS.len(),
             Hit::Preset => b.preset = (b.preset + 1) % (presets().len() + 1),
             Hit::Normalize => b.normalize = !b.normalize,
+            Hit::Loudness => b.loudness = (b.loudness + 1) % LOUDNESS.len(),
+            Hit::Ends => b.ends = (b.ends + 1) % ENDS.len(),
             Hit::Run if b.busy() => b.cancel(),
             Hit::Run => b.start(),
             Hit::Row(_) => {}
