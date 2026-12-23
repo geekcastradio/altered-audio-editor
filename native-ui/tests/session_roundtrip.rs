@@ -260,3 +260,51 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
     assert!(!again.tracks[0].chain[1].enabled);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// What playback hands the app's engine: audio that only lives in memory is written where the
+/// engine can read it, and the session holds the clip where the window shows it.
+#[test]
+fn a_window_session_with_no_file_behind_it_is_built_for_the_engine() {
+    use aae_native_ui::audio::MediaSrc;
+    use aae_native_ui::session::model::Session;
+    use aae_native_ui::session_save::{build, media_ref, MediaUse};
+    use std::sync::Arc;
+    let dir = std::env::temp_dir().join(format!("aae-build-test-{}", std::process::id()));
+    let mut track = aae_native_ui::model::new_track(0, "Host");
+    track.clips.push(aae_native_ui::multitrack::DemoClip {
+        start: 1.5,
+        length: 0.5,
+        name: "take".into(),
+        offset: 0.0,
+        media: Some(0),
+        origin: None,
+        chain: Vec::new(),
+        levels: Default::default(),
+        look: Default::default(),
+    });
+    let pcm = Arc::new(vec![0.25f32; 2 * 24_000]);
+    let added = vec![(0usize, MediaSrc::Audio(pcm.into(), "take.wav".into()))];
+    let base = Session::new("Playback", 48_000);
+    let media = MediaUse {
+        added: &added,
+        rate: 48_000,
+    };
+    let s = build(
+        &base,
+        &[track],
+        &Default::default(),
+        &media,
+        &mut |_, src| media_ref(src, 48_000, &dir),
+    )
+    .unwrap();
+    assert_eq!(s.tracks.len(), 1);
+    let clip = &s.tracks[0].clips[0];
+    assert_eq!(
+        (clip.start, clip.source_in, clip.source_out),
+        (72_000, 0, 24_000)
+    );
+    assert_eq!(s.media.len(), 1);
+    assert!(s.media[0].path.is_file());
+    assert_eq!(clip.media_id, s.media[0].id);
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -440,6 +440,9 @@ pub struct View {
     pub session_save: Option<SaveRequest>,
     /// The audio of the clips made in the window, by media number, for saving them.
     pub media_src: Vec<(usize, crate::audio::MediaSrc)>,
+    /// Multitrack playback through the app's engine; without it the window's own path plays.
+    #[cfg(all(feature = "sound", not(test)))]
+    pub engine: Option<crate::engine_audio::EngineAudio>,
     /// Where the next clip's audio came from, when it is a file (set by the window program).
     pub pending_src: Option<crate::audio::MediaSrc>,
     /// The sound input, when the window has one, and how many recordings have been made.
@@ -570,6 +573,8 @@ impl View {
             session_source: None,
             session_save: None,
             media_src: Vec::new(),
+            #[cfg(all(feature = "sound", not(test)))]
+            engine: None,
             pending_src: None,
             recorder: None,
             takes: 0,
@@ -1658,6 +1663,10 @@ impl View {
 
     /// Makes the sound device do what the transport says: play from the playhead, or stop.
     fn sync_sound(&mut self) {
+        #[cfg(all(feature = "sound", not(test)))]
+        if self.sync_engine() {
+            return;
+        }
         let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
             return;
         };
@@ -1670,6 +1679,54 @@ impl View {
         } else if let Some(sink) = self.sink.as_mut() {
             sink.stop();
         }
+    }
+
+    /// Playback through the app's engine, for the Multitrack editor. True when the engine has it;
+    /// false leaves it to the window's own path.
+    #[cfg(all(feature = "sound", not(test)))]
+    fn sync_engine(&mut self) -> bool {
+        let Some(mut engine) = self.engine.take() else {
+            return false;
+        };
+        let mut handled = false;
+        if self.playing && !self.recording && self.scene == Scene::Multitrack {
+            // A chain being tried out in a settings dialog is heard too.
+            let mut tracks = self.tracks.clone();
+            let mut master = self.master.clone();
+            if let Some((track, clip, chain)) = &self.chain_preview {
+                if *track == crate::multitrack::MASTER {
+                    master.chain = chain.clone();
+                } else if let Some(t) = tracks.get_mut(*track) {
+                    match clip.and_then(|c| t.clips.get_mut(c)) {
+                        Some(c) => c.chain = chain.clone(),
+                        None => t.chain = chain.clone(),
+                    }
+                }
+            }
+            let shown = crate::engine_audio::Shown {
+                original: self.session_source.as_ref().map(|s| s.0.as_path()),
+                tracks: &tracks,
+                master: &master,
+                added: &self.media_src,
+                rate: self.sink.as_ref().map_or(48_000, |s| s.rate()),
+            };
+            match engine.play(&shown, f64::from(self.playhead)) {
+                Ok(()) => {
+                    if let Some(sink) = self.sink.as_mut() {
+                        sink.stop();
+                    }
+                    handled = true;
+                }
+                Err(e) => {
+                    engine.stop();
+                    self.chosen = Some(format!("Playing without the app's engine: {e}"));
+                }
+            }
+        } else {
+            engine.stop();
+        }
+        self.engine = Some(engine);
+        handled
     }
 
     /// Time passed while the window was shown: moves the playhead while playing. With a sound
@@ -1687,6 +1744,13 @@ impl View {
             s.position()
                 .map(|f| (f as f64 / f64::from(s.rate())) as f32)
         });
+        #[cfg(all(feature = "sound", not(test)))]
+        let heard = self
+            .engine
+            .as_ref()
+            .and_then(|e| e.position())
+            .map(|s| s as f32)
+            .or(heard);
         self.playhead = heard.unwrap_or(self.playhead + seconds);
         // Loop with a time selection repeats the selection (Waveform editor).
         if self.looping && self.scene == Scene::Waveform {

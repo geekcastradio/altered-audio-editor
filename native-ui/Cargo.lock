@@ -8,6 +8,7 @@ version = "0.0.1"
 dependencies = [
  "altered-os-aac",
  "altered-os-video",
+ "altered-plughost",
  "audioadapter-buffers",
  "chrono",
  "cpal",
@@ -107,6 +108,17 @@ dependencies = [
  "craft-video",
  "symphonia",
  "windows",
+]
+
+[[package]]
+name = "altered-plughost"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "serde",
+ "serde_json",
+ "vst3",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -508,6 +520,12 @@ checksum = "2ec7c5eb7a16992b1904d76c517d170ab353b0e0b3d5a0c81a8a0cd1037893cf"
 dependencies = [
  "bytemuck",
 ]
+
+[[package]]
+name = "com-scrape-types"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ce183b975b8fc736a20919c4002717255fbd867df575c792aeefa9a56a73ad0"
 
 [[package]]
 name = "concurrent-queue"
@@ -4077,6 +4095,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "vst3"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e31e3fe7a6f028ded8c5a9984cf283319e6dc63572c9b71da1d4ee9d71d3b6bf"
+dependencies = [
+ "com-scrape-types",
 ]
 
 [[package]]
