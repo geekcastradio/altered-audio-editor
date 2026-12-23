@@ -378,6 +378,8 @@ pub struct View {
     pub marker_query: String,
     /// The Video tab is shown, and the video that is open.
     pub video_panel: bool,
+    /// The video is shown large over the editor (a press on its picture switches).
+    pub video_large: bool,
     #[cfg(all(feature = "video", not(test)))]
     pub video: Option<crate::video::Player>,
     #[cfg(all(feature = "video", not(test)))]
@@ -397,7 +399,7 @@ pub struct View {
     /// A marker flag being dragged on the ruler: the list as it was, the marker and the pointer's
     /// press, and whether it has moved.
     marker_drag: Option<(Vec<crate::multitrack::DemoMarker>, String, f32, bool)>,
-    marker_serial: usize,
+    pub(crate) marker_serial: usize,
     /// The slot picked in the Voice Chain panel (for Delete), and the chain slot whose settings
     /// dialog is open: its track, its place (None for a new one) and the effect.
     pub chain_slot: Option<usize>,
@@ -428,6 +430,10 @@ pub struct View {
     pub record_from: f32,
     /// File > Open was chosen: the window program shows the system's Open window.
     pub want_open: bool,
+    /// Import Folder was pressed: the window asks for one and opens its audio files.
+    pub want_import_folder: bool,
+    /// The QuickPass panel.
+    pub quickpass: crate::quickpass::Panel,
     /// The session file that was opened (its path and text), so a save can keep the rest of it.
     pub session_source: Option<(std::path::PathBuf, String)>,
     /// A session file to write, taken by the window program: path and text.
@@ -528,6 +534,7 @@ impl View {
             picked_markers: Vec::new(),
             marker_query: String::new(),
             video_panel: false,
+            video_large: false,
             #[cfg(all(feature = "video", not(test)))]
             video: None,
             #[cfg(all(feature = "video", not(test)))]
@@ -558,6 +565,8 @@ impl View {
             last_dir: None,
             record_from: 0.0,
             want_open: false,
+            want_import_folder: false,
+            quickpass: Default::default(),
             session_source: None,
             session_save: None,
             media_src: Vec::new(),
@@ -642,6 +651,13 @@ impl View {
 
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
+        if self.large_video_covers(w, h, at) {
+            return;
+        }
+        if self.voice_tab == 2 && lines != 0.0 && layout(w, h).voice.contains(at) {
+            self.quickpass_wheel(lines);
+            return;
+        }
         // Over the level boxes of the Voice Chain panel the wheel changes the gain by half a dB.
         if self.scene == Scene::Multitrack && self.voice_tab == 0 && lines != 0.0 {
             if let (Some(track), Some(hit)) =
@@ -890,7 +906,7 @@ impl View {
         self.pcm.push((wave.clone(), pcm.into()));
     }
 
-    fn pcm_of(
+    pub(crate) fn pcm_of(
         &self,
         wave: &std::sync::Arc<crate::waveform::WaveData>,
     ) -> Option<crate::audio::Audio> {
@@ -1086,6 +1102,7 @@ impl View {
         *self.video_texture.borrow_mut() = None;
         self.video = Some(player);
         self.video_panel = true;
+        self.video_large = false;
         self.voice_tab = self.video_tab();
         self.video_follow();
     }
@@ -3084,6 +3101,9 @@ impl View {
 
     /// A double press at `at`: a file row opens in the Waveform editor.
     pub fn double_click(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.large_video_covers(w, h, at) {
+            return;
+        }
         // A double press on a marker's row in the Markers tab lets its name be typed.
         if self.markers_panel
             && self.voice_tab == self.markers_tab()
@@ -3125,6 +3145,61 @@ impl View {
             self.selected_file = Some(i);
             self.open_file(i);
         }
+    }
+
+    /// A button of the Files toolbar: new session, new audio file, import files, import folder,
+    /// remove.
+    fn press_files_tool(&mut self, button: usize, w: f32, h: f32) {
+        match button {
+            0 => self.choose("File > New Session...", w, h),
+            1 => self.choose("File > New Audio File...", w, h),
+            2 => self.want_open = true,
+            3 => self.want_import_folder = true,
+            _ => self.remove_picked_file(),
+        }
+    }
+
+    /// Takes the picked file off the Files list. The file on disk is not touched. The file the
+    /// editor is showing stays, since closing it here could lose edits that are not saved.
+    fn remove_picked_file(&mut self) {
+        let Some(i) = self.selected_file.filter(|i| *i < self.files.len()) else {
+            self.chosen = Some("Pick a file in the list first".into());
+            return;
+        };
+        if std::sync::Arc::ptr_eq(&self.files[i].wave, &self.wave) {
+            self.chosen = Some("That file is open in the editor. Open another one first".into());
+            return;
+        }
+        self.files.remove(i);
+        self.selected_file = None;
+    }
+
+    /// The power button under the Voice Chain: every effect off when any is on, else all on. One
+    /// undo step.
+    fn toggle_all_effects(&mut self) {
+        let Some(track) = self.chain_target() else {
+            return;
+        };
+        let Some((mut chain, _, _)) = self.chain_of(track) else {
+            return;
+        };
+        let on = !chain.iter().any(|s| s.enabled);
+        for slot in &mut chain {
+            slot.enabled = on;
+        }
+        self.set_chain(track, chain);
+    }
+
+    /// The Video tab is the one in front of the left bottom group.
+    fn video_tab_front(&self) -> bool {
+        self.video_panel && self.voice_tab == self.video_tab()
+    }
+
+    /// Whether the large video view is up and over `at`, so nothing under it takes the pointer.
+    fn large_video_covers(&self, w: f32, h: f32, at: Pos2) -> bool {
+        self.video_large
+            && self.video_tab_front()
+            && large_video_box(layout(w, h).editor).contains(at)
     }
 
     fn file_row_at(&self, w: f32, h: f32, at: Pos2) -> Option<usize> {
@@ -3665,6 +3740,9 @@ impl View {
 
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.large_video_covers(w, h, at) {
+            return;
+        }
         if self.levels_drag.is_some() {
             self.drag_mix(layout(w, h).voice, at);
             return;
@@ -3744,6 +3822,9 @@ impl View {
     pub fn right_click(&mut self, w: f32, h: f32, at: Pos2) {
         self.open = None;
         self.context = None;
+        if self.large_video_covers(w, h, at) {
+            return;
+        }
         let l = layout(w, h);
         let target = if self.scene == Scene::Multitrack {
             match crate::multitrack::hit(l.editor, &self.tracks, at) {
@@ -4252,6 +4333,20 @@ impl View {
                 return;
             }
         }
+        if self.video_tab_front() {
+            if self.large_video_covers(w, h, at) {
+                self.video_large = false;
+                return;
+            }
+            if small_video_box(layout(w, h).voice).contains(at) {
+                self.video_large = !self.video_large;
+                return;
+            }
+        }
+        if self.voice_tab == 2 && layout(w, h).voice.contains(at) {
+            self.quickpass_click(layout(w, h).voice, at);
+            return;
+        }
         if self.scene == Scene::Multitrack && self.voice_tab == 0 {
             let l = layout(w, h);
             let (x0, y) = (l.voice.min.x, l.voice.min.y + 31.0);
@@ -4363,6 +4458,18 @@ impl View {
         }
         if let Some(i) = self.file_row_at(w, h, at) {
             self.selected_file = Some(i);
+            return;
+        }
+        let l = layout(w, h);
+        if let Some(button) = files_tool_at(l.files, at) {
+            self.press_files_tool(button, w, h);
+            return;
+        }
+        if self.scene == Scene::Multitrack
+            && self.voice_tab == 0
+            && chain_power(l.voice).contains(at)
+        {
+            self.toggle_all_effects();
             return;
         }
         match strip_hit(at) {
@@ -4568,6 +4675,20 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             None
         },
     );
+    let large = view.video_large && view.video_panel;
+    let video = video_draw(
+        ctx,
+        view,
+        if large {
+            large_video_box(l.editor).width()
+        } else {
+            l.voice.width() - 12.0
+        },
+    );
+    let large_picture = video
+        .as_ref()
+        .filter(|_| large && view.video_tab_front())
+        .map(|v| v.picture);
     voice_panel(
         &p,
         l.voice,
@@ -4594,7 +4715,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             .is_some_and(|t| view.chain_of(t).is_some()),
         view.level_edit.as_ref().map(|e| (e.0, e.1.as_str())),
         (!panel_chain.is_empty(), view.preset_is_user()),
-        video_draw(ctx, view, l.voice.width() - 12.0),
+        video,
         view.markers_panel.then_some((
             view.master.markers.as_slice(),
             view.picked_markers.as_slice(),
@@ -4608,6 +4729,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 range_ok: view.mt_selection.is_some(),
             },
         )),
+        &view.quickpass,
     );
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -4628,6 +4750,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             );
         }
         Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view()),
+    }
+    if let Some(picture) = large_picture {
+        large_video(&p, large_video_box(l.editor), picture);
     }
     levels_panel(&p, l.levels);
     fx_panel(&p, l.fx, (scene == Scene::Waveform).then_some(&view.fx));
@@ -4711,6 +4836,44 @@ pub enum StripHit {
     Switch(bool),
     /// A tool button, by index.
     Tool(usize),
+}
+
+/// The Files toolbar button under `at`: 0 to 4 from the left.
+pub fn files_tool_at(files: Rect, at: Pos2) -> Option<usize> {
+    let x = at.x - (files.min.x + 4.0);
+    let y = at.y - files.min.y;
+    ((26.0..50.0).contains(&y) && (0.0..120.0).contains(&x)).then_some((x / 24.0) as usize)
+}
+
+/// The power button under the Voice Chain slots.
+pub fn chain_power(voice: Rect) -> Rect {
+    r(
+        voice.min.x + 12.0,
+        voice.min.y + 382.0,
+        voice.min.x + 32.0,
+        voice.min.y + 400.0,
+    )
+}
+
+/// Where the Video tab's picture sits (a 16:9 picture's place).
+pub fn small_video_box(voice: Rect) -> Rect {
+    let top = voice.min.y + 30.0;
+    r(
+        voice.min.x + 6.0,
+        top,
+        voice.max.x - 6.0,
+        top + (voice.width() - 12.0) * 9.0 / 16.0,
+    )
+}
+
+/// The large video view: the editor, leaving the transport below it free.
+pub fn large_video_box(editor: Rect) -> Rect {
+    r(
+        editor.min.x,
+        editor.min.y + 24.0,
+        editor.max.x,
+        editor.max.y - 36.0,
+    )
 }
 
 /// What is under `at` on the tool strip, if anything.
@@ -4952,7 +5115,8 @@ fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw
                 paint,
                 f64::from(view.playhead),
             ) {
-                altered_os_video::log_page(&[line]);
+                let view_size = if view.video_large { "large" } else { "panel" };
+                altered_os_video::log_page(&[format!("{line}  view={view_size}")]);
             }
         }
         let stats = player.stats();
@@ -4984,6 +5148,11 @@ fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw
         if let Some(e) = player.error() {
             lines.push(format!("Not shown: {e}"));
         }
+        lines.push(if view.video_large {
+            "Press the large picture to go back.".to_string()
+        } else {
+            "Press the picture for a large view.".to_string()
+        });
         let picture = view
             .video_texture
             .borrow()
@@ -5000,6 +5169,17 @@ fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw
 
 /// The Video tab: the picture at the playhead under the tab strip, then what is known of the file
 /// and how the decoder is doing.
+/// The picture as large as fits `rect`, on black, keeping its shape.
+fn large_video(p: &P, rect: Rect, picture: Option<(egui::TextureId, [usize; 2])>) {
+    p.rect(rect, egui::Color32::BLACK);
+    let Some((id, [w, h])) = picture else {
+        return;
+    };
+    let scale = (rect.width() / w.max(1) as f32).min(rect.height() / h.max(1) as f32);
+    let at = Rect::from_center_size(rect.center(), egui::vec2(w as f32, h as f32) * scale);
+    p.p.image(id, at, r(0.0, 0.0, 1.0, 1.0), egui::Color32::WHITE);
+}
+
 fn video_tab_body(p: &P, rect: Rect, v: &VideoDraw) {
     let top = rect.min.y + 24.0 + 6.0;
     let mut y = top;
@@ -5049,6 +5229,7 @@ fn voice_panel(
         &[String],
         crate::panels::MarkersState,
     )>,
+    quickpass: &crate::quickpass::Panel,
 ) {
     p.rect(rect, SURFACE_1);
     let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
@@ -5064,6 +5245,10 @@ fn voice_panel(
     let tab = tab.min(names.len() - 1);
     let (_, boxes) = tab_strip_rects(p, rect, &names, tab, false);
     *tabs_out.borrow_mut() = boxes;
+    if names[tab] == "QuickPass" {
+        crate::quickpass::draw(p, rect, quickpass);
+        return;
+    }
     if names[tab] == "History" {
         if let Some(snap) = history {
             crate::panels::history(p, rect, &snap);

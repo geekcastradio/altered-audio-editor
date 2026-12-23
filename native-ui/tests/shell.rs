@@ -1695,3 +1695,111 @@ fn insert_files_puts_a_clip_at_the_playhead_or_on_a_new_track() {
     assert_eq!(t.clips.len(), 1);
     assert_eq!(t.clips[0].start, 0.0);
 }
+
+#[test]
+fn the_files_toolbar_buttons_do_their_jobs() {
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let files = layout(w, h).files;
+    let at = |k: f32| egui::pos2(files.min.x + 16.0 + k * 24.0, files.min.y + 38.0);
+    let mut v = View::demo(Scene::Waveform);
+    v.click(w, h, at(2.0));
+    assert!(v.want_open);
+    v.click(w, h, at(3.0));
+    assert!(v.want_import_folder);
+    v.add_file(aae_native_ui::media_less_wave("a.wav", 1000, 1000));
+    v.add_file(aae_native_ui::media_less_wave("b.wav", 1000, 1000));
+    let n = v.files.len();
+    // The open file (the last added) stays; another picked one goes.
+    v.selected_file = Some(n - 1);
+    v.click(w, h, at(4.0));
+    assert_eq!(v.files.len(), n);
+    v.selected_file = Some(n - 2);
+    v.click(w, h, at(4.0));
+    assert_eq!(v.files.len(), n - 1);
+}
+
+#[test]
+fn quickpass_finds_a_silence_and_strips_it_as_one_step() {
+    use aae_native_ui::shell::View;
+    use std::sync::Arc;
+    let rate = 1000u32;
+    let mut v = View::demo(Scene::Multitrack);
+    v.selected_track = Some(1);
+    v.playhead = 0.0;
+    // One second of tone, two of nothing, one of tone.
+    let mut pcm = Vec::new();
+    for i in 0..4000 {
+        let s = if (1000..3000).contains(&i) { 0.0 } else { 0.5 };
+        pcm.extend([s, s]);
+    }
+    let wave = aae_native_ui::media_less_wave("talk.wav", rate, 4000);
+    assert!(v.insert_audio(true, wave, Some((Arc::new(pcm).into(), rate))));
+    let ti = v.selected_track.unwrap();
+    v.selected_clip = Some((ti, 0));
+    v.quickpass_scan(false);
+    v.quickpass_wait();
+    assert_eq!(v.quickpass.found.len(), 1, "{:?}", v.quickpass.found);
+    let found = v.quickpass.found.clone();
+    let (w, h) = (1600.0, 900.0);
+    let rect = aae_native_ui::shell::layout(w, h).voice;
+    v.voice_tab = 2;
+    let fix_all = aae_native_ui::quickpass::place(rect, aae_native_ui::quickpass::Hit::FixAll);
+    v.click(w, h, fix_all.center());
+    let clips = &v.tracks[ti].clips;
+    assert_eq!(clips.len(), 2);
+    // A tenth of a second of pause stays, half at each side.
+    let gap = clips[1].start - (clips[0].start + clips[0].length);
+    assert!((gap - 1.9).abs() < 0.03, "{gap}");
+    assert!(v.quickpass.done.contains(&found[0].id));
+    assert_eq!(v.undo().as_deref(), Some("QuickPass Strip"));
+    assert_eq!(v.tracks[ti].clips.len(), 1);
+    // The list was made before the undo, so it says to scan again.
+    v.quickpass.done.clear();
+    v.click(w, h, fix_all.center());
+    assert_eq!(v.tracks[ti].clips.len(), 1);
+    assert!(v.quickpass.status.contains("Scan again"));
+}
+
+#[test]
+fn quickpass_offers_only_the_fixes_the_window_can_do() {
+    use aae_native_ui::quickpass::{place, Hit};
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let rect = layout(w, h).voice;
+    let mut v = View::demo(Scene::Multitrack);
+    v.voice_tab = 2;
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        seen.push(v.quickpass.settings.scan.clone());
+        for _ in 0..4 {
+            v.click(w, h, place(rect, Hit::FixBy).center());
+            assert!(["remove", "split", "mark"].contains(&v.quickpass.settings.action.as_str()));
+        }
+        v.click(w, h, place(rect, Hit::Preset).center());
+        assert!(["remove", "split", "mark"].contains(&v.quickpass.settings.action.as_str()));
+        v.click(w, h, place(rect, Hit::Scan).center());
+    }
+    seen.sort();
+    assert_eq!(seen, ["audio", "noise", "silence"]);
+}
+
+#[test]
+fn a_press_on_the_video_picture_shows_it_large_over_the_editor_and_back() {
+    use aae_native_ui::shell::{large_video_box, layout, small_video_box, View};
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    v.choose("Window > Video", w, h);
+    let small = small_video_box(l.voice).center();
+    v.click(w, h, small);
+    assert!(v.video_large);
+    // Presses on the large picture go back and do not reach the timeline under it.
+    let before = v.selected_clip;
+    let at = large_video_box(l.editor).center();
+    v.right_click(w, h, at);
+    assert!(v.context.is_none());
+    v.click(w, h, at);
+    assert!(!v.video_large);
+    assert_eq!(v.selected_clip, before);
+}
