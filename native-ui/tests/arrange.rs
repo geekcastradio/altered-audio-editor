@@ -575,3 +575,12 @@ fn opening_another_session_asks_about_unsaved_changes_first() {
     v.answer_leave("Don't Save");
     assert!(v.take_wanted_session().is_some());
 }
+
+#[test]
+fn a_recent_file_moves_to_the_top_and_is_listed_once() {
+    use aae_native_ui::recent::with_first;
+    let list = vec!["C:\\a\\One.wav".to_string(), "C:\\a\\Two.wav".to_string()];
+    let list = with_first(list, "c:/a/two.wav", 10);
+    assert_eq!(list, ["c:/a/two.wav", "C:\\a\\One.wav"]);
+    assert_eq!(with_first(list, "C:\\a\\Three.wav", 2).len(), 2);
+}

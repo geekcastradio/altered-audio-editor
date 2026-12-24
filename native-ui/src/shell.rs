@@ -486,6 +486,10 @@ pub struct View {
     /// A session just made, for the window to load: its file, and whether it has no place of its
     /// own yet.
     pub want_session: Option<(std::path::PathBuf, bool)>,
+    /// The Open Recent list.
+    pub recent: Vec<String>,
+    /// An audio file picked from Open Recent, for the window to open.
+    pub want_recent: Option<std::path::PathBuf>,
     /// A session waiting for the answer about unsaved changes.
     pub pending_open: Option<(std::path::PathBuf, bool)>,
     /// The next session may take the open one's place without asking again.
@@ -800,6 +804,8 @@ impl View {
             keep_copies: 0,
             unsaved_new: false,
             want_session: None,
+            recent: Vec::new(),
+            want_recent: None,
             pending_open: None,
             may_replace: false,
             made_at: None,
@@ -4870,6 +4876,8 @@ impl View {
     /// Puts the check marks where the choices are, not where they were when the menus were read.
     fn check_rows(&self, menu: &mut crate::menus::Menu) {
         let mark = |on: bool| if on { "✓".to_string() } else { String::new() };
+        #[cfg(all(feature = "media", not(test)))]
+        self.fill_recent(menu);
         for row in &mut menu.dropdown.rows {
             #[cfg(all(feature = "media", not(test)))]
             if menu.label == "Effects" {

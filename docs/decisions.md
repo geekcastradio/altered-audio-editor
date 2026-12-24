@@ -4495,3 +4495,7 @@ Opening a session, by any route, silently dropped unsaved changes in the open on
 ## 2026-12-24: the native interface plays to the chosen output
 
 It always played to the system's default. It now opens the output picked in Settings > Audio Devices (in the web view), falling back to the default. A change takes effect after a restart. Recording in the native window still uses the system's default input, and the Audio Devices page there does not list devices yet.
+
+## 2026-12-24: Open Recent in the native interface
+
+The submenu now lists the same saved entries as the web view, sessions first, and adds to the list when a file or session is opened or saved. It shows full paths, so two files with one name can be told apart. Sessions from other editors are listed greyed, since this window cannot open them. Find Recent File and the right-click remove are not there yet.
