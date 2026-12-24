@@ -56,6 +56,7 @@ impl View {
         Some(match (parent, label) {
             ("Edit", "Delete") => some,
             ("Clip", "Clip Color...") => some,
+            ("Multitrack", "Duck Music Under Voice...") => self.can_duck(),
             ("Clip", "Show in Files Panel") => some,
             ("Clip", "Split Channels to Tracks") => self.can_split_channels(),
             ("Edit", "Silence Time Selection in Selected Clips") => some && time,
@@ -85,6 +86,7 @@ impl View {
         }
         match path {
             "Clip > Clip Color..." => self.open_clip_color(),
+            "Multitrack > Duck Music Under Voice..." => self.open_duck(),
             "Clip > Show in Files Panel" => self.show_clip_file(),
             "Clip > Split Channels to Tracks" => self.split_clip_channels(),
             "Edit > Select > Select All" => {

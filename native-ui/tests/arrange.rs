@@ -187,3 +187,28 @@ fn a_sessions_audio_is_listed_once_and_leaves_with_the_next_session() {
     v.list_session_files(&[]);
     assert!(v.files.is_empty());
 }
+
+#[test]
+fn music_ducks_under_the_voice_and_the_effect_comes_off_again() {
+    let mut v = setup();
+    let voice = v.selected_track.unwrap();
+    let tone = vec![0.1f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("bed", &tone, 48_000, 2);
+    let audio = Audio::from(tone);
+    v.pending_src = Some(MediaSrc::Audio(audio.clone(), "bed".into()));
+    v.playhead = 0.0;
+    v.insert_audio(true, wave, Some((audio, 48_000)));
+    let music = v.selected_track.unwrap();
+    assert_ne!(music, voice);
+    run(&mut v, "Multitrack > Duck Music Under Voice...");
+    v.modal_act("duck:medium");
+    assert!(!v.tracks[music].chain.is_empty(), "{:?}", v.chosen);
+    assert!(v.tracks[voice].chain.is_empty());
+    let slots = v.tracks[music].chain.len();
+    run(&mut v, "Multitrack > Duck Music Under Voice...");
+    v.modal_act("duck:deep");
+    assert_eq!(v.tracks[music].chain.len(), slots, "a second run replaces");
+    run(&mut v, "Multitrack > Duck Music Under Voice...");
+    v.modal_act("duck:remove");
+    assert!(v.tracks[music].chain.is_empty(), "{:?}", v.chosen);
+}

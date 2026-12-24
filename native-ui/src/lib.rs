@@ -46,6 +46,8 @@ pub mod dock;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/docking.rs"]
 pub mod docking;
+#[cfg(all(feature = "media", not(test)))]
+pub mod duck;
 pub mod edits;
 #[cfg(all(feature = "sound", not(test)))]
 pub mod engine_audio;
