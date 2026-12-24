@@ -799,6 +799,32 @@ impl View {
         self.zoom = v.zoom;
     }
 
+    /// Fills the editor with the time selection, or with the selected clip when there is none.
+    pub fn zoom_to_selection(&mut self, w: f32, h: f32) {
+        if self.scene == Scene::Multitrack {
+            let clip = self
+                .selected_clip
+                .and_then(|(i, j)| self.tracks.get(i)?.clips.get(j))
+                .map(|c| (c.start, c.start + c.length));
+            let Some((a, b)) = self.mt_selection.or(clip).filter(|(a, b)| b > a) else {
+                self.chosen = Some("Make a time selection or select a clip first".into());
+                return;
+            };
+            let width = crate::multitrack::lane_width(layout(w, h).editor);
+            let pps = (width / (b - a)).clamp(crate::timeline::MIN_PPS, crate::timeline::MAX_PPS);
+            self.mt_view.start = a.max(0.0);
+            self.mt_view.pps = pps;
+        } else if self.scene == Scene::Waveform {
+            let Some((a, b)) = self.selection.filter(|(a, b)| b > a) else {
+                self.chosen = Some("Make a selection first".into());
+                return;
+            };
+            let (_, width, _, _) = self.wave_box(w, h);
+            let spp = ((b - a) / width.max(1) as f64).max(1.0 / 16.0);
+            self.zoom = Some((a, spp));
+        }
+    }
+
     /// Zooms the Waveform editor around its middle (keys), or moves the view by a part of its width.
     pub fn wave_key(&mut self, w: f32, h: f32, key: WaveKey) {
         if self.scene == Scene::Multitrack {
@@ -3427,6 +3453,16 @@ impl View {
         if self.large_video_covers(w, h, at) {
             return;
         }
+        // A double press on the waveform selects the part in view.
+        if self.scene == Scene::Waveform {
+            let (x0, width, top, bottom) = self.wave_box(w, h);
+            if at.y >= top && at.y < bottom && at.x >= x0 && at.x < x0 + width as f32 {
+                let (scroll, spp) = self.wave_view().resolved(self.wave.length, width);
+                let end = (scroll + width as f64 * spp).min(self.wave.length as f64);
+                self.selection = Some((scroll, end));
+                return;
+            }
+        }
         // A double press on a marker's row in the Markers tab lets its name be typed.
         if self.markers_panel
             && self.voice_tab == self.markers_tab()
@@ -3729,6 +3765,11 @@ impl View {
                 if self.scene == Scene::Mixer {
                     self.set_scene(Scene::Multitrack);
                 }
+            }
+            "View > Zoom > Zoom to Selection" => self.zoom_to_selection(w, h),
+            "View > Zoom > Zoom to Session" if self.scene == Scene::Multitrack => {
+                let width = crate::multitrack::lane_width(layout(w, h).editor);
+                self.mt_view = crate::timeline::Timeline::fit(self.end, width);
             }
             "View > Zoom > Zoom In" => self.wave_key(w, h, WaveKey::ZoomIn),
             "View > Zoom > Zoom Out" => self.wave_key(w, h, WaveKey::ZoomOut),

@@ -89,3 +89,23 @@ fn the_video_bar_scrubs_and_its_grip_moves_the_start() {
     v.undo();
     assert_eq!(v.master.video.as_ref().unwrap().offset, 0.0);
 }
+
+#[test]
+fn zoom_to_selection_and_double_click_on_the_waveform() {
+    let (w, h) = (1600.0, 900.0);
+    let l = layout(w, h);
+    let mut v = View::demo(Scene::Multitrack);
+    v.mt_selection = Some((4.0, 6.0));
+    v.choose("View > Zoom > Zoom to Selection", w, h);
+    assert_eq!(v.mt_view.start, 4.0);
+    assert!((v.mt_view.pps * 2.0 - lane_width(l.editor)).abs() < 0.1);
+
+    let mut v = View::demo(Scene::Waveform);
+    let at = egui::pos2(l.editor.center().x, l.editor.center().y);
+    v.double_click(w, h, at);
+    assert_eq!(v.selection, Some((0.0, v.wave.length as f64)));
+    let quarter = v.wave.length as f64 / 4.0;
+    v.selection = Some((quarter, 2.0 * quarter));
+    v.choose("View > Zoom > Zoom to Selection", w, h);
+    assert_eq!(v.zoom.map(|z| z.0), Some(quarter));
+}

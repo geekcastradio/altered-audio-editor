@@ -4267,3 +4267,7 @@ The native Multitrack showed one fixed stretch of about 25 seconds with a painte
 ## 2026-12-23: the Rust window shows the session's video as a bar under the ruler
 
 When a session has a video, the native Multitrack adds a row under the ruler with a bar from the video's start to its end (to the right edge while the length is unknown). Clicking or dragging on the row scrubs like the ruler. Dragging the grip at the bar's left end changes when the picture starts, as one undo step, never before the session start.
+
+## 2026-12-23: Zoom to Selection and double-click select in the Rust window
+
+View > Zoom > Zoom to Selection fills the editor with the time selection (or the selected clip in the Multitrack), Zoom to Session shows the whole session, and a double press on the waveform selects the part in view, as on the web.
