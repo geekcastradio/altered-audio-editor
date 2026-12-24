@@ -363,9 +363,10 @@ fn analysis_measures_the_open_file_in_the_waveform_editor() {
     let open = v.wave.clone();
     v.open_audio(&open, Audio::from(tone), 48_000);
     v.scene = Scene::Waveform;
-    let on = v.live_menus().iter().any(|m| {
-        m.label == "Analysis" && m.dropdown.rows.iter().any(|r| !r.disabled)
-    });
+    let on = v
+        .live_menus()
+        .iter()
+        .any(|m| m.label == "Analysis" && m.dropdown.rows.iter().any(|r| !r.disabled));
     assert!(on);
     run(&mut v, "Analysis > Amplitude Statistics...");
     for _ in 0..500 {

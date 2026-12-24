@@ -8,9 +8,9 @@
 use crate::analysis::*;
 use crate::export::analysis::AnalysisReport;
 use crate::export::mixdown::MixdownRequest;
-use crate::shell::Scene;
 use crate::form::{Face, Form};
 use crate::modal::{cells, foot, working, Foot, Kind};
+use crate::shell::Scene;
 use crate::shell::{r, View};
 use crate::theme::*;
 use egui::pos2;
