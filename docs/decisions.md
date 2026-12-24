@@ -4413,3 +4413,7 @@ Select All, Delete, Silence Time Selection in Selected Clips, Make Takes, Flatte
 ## 2026-12-24: more native clip commands
 
 Add Social Clip, Remove Stretch, Open in Waveform Editor, Export Time Selection and Insert Selected Files as Tracks now work in the native Multitrack menus. Export Time Selection opens the Session Mixdown dialog and writes only the selected part.
+
+## 2026-12-24: saving waits out a file another program holds
+
+A save writes a temporary file and renames it over the session. On Windows that rename is refused while a virus scanner, the indexer or a folder sync holds the file, and the save failed. It is now tried again for about a second. Other errors fail at once. The idea came from reviewing recent fixes in an approved source; the code is our own.
