@@ -2661,7 +2661,7 @@ impl View {
     }
 
     /// The selection of the Waveform editor as frames of the edited file, ordered.
-    fn doc_range(&self) -> Option<(u64, u64)> {
+    pub(crate) fn doc_range(&self) -> Option<(u64, u64)> {
         let doc = self.wave_doc.as_ref()?;
         let (a, b) = self.selection?;
         let scale = f64::from(doc.rate) / f64::from(self.wave.rate.max(1));
@@ -4847,6 +4847,10 @@ impl View {
             }
             if let Some(on) = self.choices.checked("", &row.label) {
                 row.check = mark(on);
+            }
+            // The menus were recorded with no file open, so the Waveform editor turns these on.
+            if menu.label == "Analysis" && self.scene == Scene::Waveform {
+                row.disabled = self.wave_doc.is_none();
             }
             if menu.label == "Window" {
                 if let Some(id) = crate::panel_tabs::panel_named(&row.label) {

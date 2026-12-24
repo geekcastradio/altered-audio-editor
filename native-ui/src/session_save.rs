@@ -67,7 +67,7 @@ fn write_wav(audio: &Audio, rate: u32, path: &Path) -> Result<(), String> {
         what: crate::shell::ExportWhat::Audio(audio.clone()),
         rate,
     };
-    crate::media::write_export(&req)
+    crate::media::write_export(&req).map(|_| ())
 }
 
 /// Puts a Voice Chain into the app's own chain type: a slot that was in the file keeps everything

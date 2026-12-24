@@ -352,3 +352,29 @@ fn check_loudness_is_on_in_the_waveform_editor_with_a_file_open() {
     });
     assert!(on);
 }
+
+#[test]
+fn analysis_measures_the_open_file_in_the_waveform_editor() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    let tone = vec![0.5f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    v.scene = Scene::Waveform;
+    let on = v
+        .live_menus()
+        .iter()
+        .any(|m| m.label == "Analysis" && m.dropdown.rows.iter().any(|r| !r.disabled));
+    assert!(on);
+    run(&mut v, "Analysis > Amplitude Statistics...");
+    for _ in 0..500 {
+        if !v.modal_tick() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let peak = v.analysis_peak().expect("a report");
+    assert!((peak + 6.02).abs() < 0.1, "{peak} {:?}", v.chosen);
+}

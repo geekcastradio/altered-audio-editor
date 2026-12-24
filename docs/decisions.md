@@ -4449,3 +4449,11 @@ Uses the same split as the web view (`band_split.rs`): a track per band with Pre
 ## 2026-12-24: Check Loudness was greyed in the native Waveform editor
 
 The command worked but its menu row stayed off with a file open. Fixed. The Analysis menu is also off in the native Waveform editor, and that one is a real gap: it can only measure the session so far.
+
+## 2026-12-24: native export says when the mix clipped
+
+The web view warns when a mix goes over full scale; the native window held the samples to full scale and said nothing. It now gives the same warning, for a mix and for stems. Saving an edited audio file as a fixed format is not checked yet.
+
+## 2026-12-24: Analysis in the native Waveform editor
+
+The native menus were recorded with no file open, so Analysis was greyed for a single file. It now measures the open file or its selection: the audio is written to a temporary float WAV and handed to the same analysis the app uses, then removed. Add Hum Cut stays a Multitrack action and says so.
