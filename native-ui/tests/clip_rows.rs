@@ -64,3 +64,27 @@ fn select_all_delete_and_silence_work_on_clips() {
     v.choose("Edit > Delete", 1600.0, 900.0);
     assert!(v.tracks[t].clips.is_empty());
 }
+
+#[test]
+fn a_time_selection_marks_a_social_clip_and_exports_and_a_clip_opens_its_file() {
+    let mut v = setup();
+    let t = v.selected_track.expect("a track");
+    assert!(!on(&v, "File", "Time Selection..."));
+    v.mt_selection = Some((0.5, 1.0));
+    assert!(on(&v, "File", "Time Selection..."));
+    assert!(on(&v, "Edit", "Add Social Clip"));
+    v.choose("Edit > Markers > Add Social Clip", 1600.0, 900.0);
+    assert!(v
+        .master
+        .markers
+        .iter()
+        .any(|m| m.name.starts_with("Social Clip") && (m.duration - 0.5).abs() < 1e-3));
+    v.choose_clips(&[(t, 0)]);
+    assert!(on(&v, "Clip", "Open in Waveform Editor"));
+    v.choose("Clip > Open in Waveform Editor", 1600.0, 900.0);
+    assert!(
+        v.want_converted.as_ref().is_some_and(|p| p.is_file()),
+        "{:?}",
+        v.chosen
+    );
+}

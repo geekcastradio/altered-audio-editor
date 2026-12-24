@@ -497,6 +497,8 @@ pub struct View {
     )>,
     /// The open mixdown dialog is for the selected clip only.
     export_clip_only: bool,
+    /// The part of the session the open mixdown dialog writes, in seconds; all of it without one.
+    export_range: Option<(f32, f32)>,
     /// The Multitrack lanes' scroll and zoom.
     pub mt_view: crate::timeline::Timeline,
     /// A time selection being dragged out: where it started, where the pointer went down and
@@ -774,6 +776,7 @@ impl View {
             point_picked: None,
             alt: false,
             export_clip_only: false,
+            export_range: None,
             mt_view: Default::default(),
             range_drag: None,
             scrub: None,
@@ -4444,6 +4447,19 @@ impl View {
             return;
         }
         self.export_clip_only = false;
+        if path == "File > Export > Time Selection..." {
+            let Some(range) = self
+                .mt_selection
+                .filter(|_| self.scene == Scene::Multitrack)
+            else {
+                self.chosen = Some("Drag across empty space to select a time range.".into());
+                return;
+            };
+            self.choose("File > Export > Session Mixdown...", w, h);
+            self.export_range = Some(range);
+            return;
+        }
+        self.export_range = None;
         if path == "File > Export > Track Stems..." {
             if self.scene != Scene::Multitrack {
                 self.chosen = Some("Open a session in the Multitrack editor first".into());
@@ -5747,11 +5763,26 @@ impl View {
                                     Some("No sound output: the session cannot be mixed".into());
                                 return;
                             };
-                            let sources = if self.export_clip_only {
+                            let mut sources = if self.export_clip_only {
                                 self.selected_clip_sources(rate)
                             } else {
                                 self.mix_sources(rate)
                             };
+                            if let Some((a, b)) = self.export_range {
+                                let at = |t: f32| (f64::from(t) * f64::from(rate)).round() as u64;
+                                let (a, b) = (at(a), at(b));
+                                sources.retain_mut(|s| {
+                                    let from = s.start.max(a);
+                                    let to = (s.start + s.frames).min(b);
+                                    if to <= from {
+                                        return false;
+                                    }
+                                    s.offset += from - s.start;
+                                    s.frames = to - from;
+                                    s.start = from - a;
+                                    true
+                                });
+                            }
                             if sources.is_empty() {
                                 self.chosen =
                                     Some("Nothing to export: no clip has audio that plays".into());

@@ -353,6 +353,9 @@ pub mod small_panels;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/sound_types.rs"]
 pub mod sound_types;
+#[cfg(all(feature = "media", not(test)))]
+#[path = "../../src-tauri/src/stretch_mix.rs"]
+pub mod stretch_mix;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/tags.rs"]
 pub mod tags;
