@@ -69,9 +69,52 @@ pub struct Menu {
     pub bar: Bar,
     #[serde(flatten)]
     pub dropdown: Dropdown,
-    /// Submenus by the index of the row that opens them.
+    /// Submenus by the index of the row that opens them; a submenu's own submenus by both rows
+    /// ("8/4").
     #[serde(default)]
     pub subs: HashMap<String, Dropdown>,
+}
+
+impl Menu {
+    /// Where the submenu kept under `k` is: "Playback and Recording > Go To".
+    pub fn sub_path(&self, k: &str) -> String {
+        let mut rows = &self.dropdown.rows;
+        let (mut path, mut key) = (String::new(), String::new());
+        for part in k.split('/') {
+            let Some(row) = part.parse::<usize>().ok().and_then(|i| rows.get(i)) else {
+                break;
+            };
+            if !path.is_empty() {
+                path.push_str(" > ");
+                key.push('/');
+            }
+            path.push_str(&row.label);
+            key.push_str(part);
+            match self.subs.get(&key) {
+                Some(d) => rows = &d.rows,
+                None => break,
+            }
+        }
+        path
+    }
+
+    /// The drop-downs that are open, from the menu's own out, each with its key.
+    fn shown(&self, o: &Open) -> Vec<(String, &Dropdown)> {
+        let mut out = vec![(String::new(), &self.dropdown)];
+        let Some(si) = o.sub else { return out };
+        let key = si.to_string();
+        let Some(d) = self.subs.get(&key) else {
+            return out;
+        };
+        out.push((key, d));
+        if let Some(di) = o.deep {
+            let key = format!("{si}/{di}");
+            if let Some(d) = self.subs.get(&key) {
+                out.push((key, d));
+            }
+        }
+        out
+    }
 }
 
 static EMPTY: OnceLock<Vec<Menu>> = OnceLock::new();
@@ -101,8 +144,10 @@ pub struct Open {
     pub menu: usize,
     /// The row of the menu that has its submenu open.
     pub sub: Option<usize>,
-    /// The row under the pointer: (in the submenu, row index).
-    pub hover: Option<(bool, usize)>,
+    /// The row of that submenu that has its own submenu open.
+    pub deep: Option<usize>,
+    /// The row under the pointer: (0 in the menu, 1 in the submenu, 2 in its submenu; row index).
+    pub hover: Option<(usize, usize)>,
 }
 
 fn abs(d: &Dropdown, row: &Row) -> Rect {
@@ -161,26 +206,29 @@ pub fn pointer_moved(menus: &[Menu], open: &mut Option<Open>, at: Pos2) {
         return;
     }
     let m = &menus[o.menu];
-    // The submenu, if one is open, is on top.
-    if let Some(si) = o.sub {
-        if let Some(sd) = m.subs.get(&si.to_string()) {
-            if inside(sd, at) {
-                o.hover = row_at(sd, at).map(|i| (true, i));
-                return;
+    // The furthest submenu is on top.
+    let shown = m.shown(o);
+    for (level, (_, d)) in shown.iter().enumerate().rev() {
+        if !inside(d, at) {
+            continue;
+        }
+        let hit = row_at(d, at);
+        o.hover = hit.map(|i| (level, i));
+        let Some(i) = hit else { return };
+        let more = (d.rows[i].kind == Kind::Submenu).then_some(i);
+        match level {
+            0 => {
+                if o.sub != more {
+                    o.deep = None;
+                }
+                o.sub = more;
             }
+            1 => o.deep = more,
+            _ => {}
         }
+        return;
     }
-    if inside(&m.dropdown, at) {
-        let hit = row_at(&m.dropdown, at);
-        o.hover = hit.map(|i| (false, i));
-        match hit {
-            Some(i) if m.dropdown.rows[i].kind == Kind::Submenu => o.sub = Some(i),
-            Some(_) => o.sub = None,
-            None => {}
-        }
-    } else {
-        o.hover = None;
-    }
+    o.hover = None;
 }
 
 /// A press at `at`.
@@ -199,40 +247,27 @@ pub fn pressed(menus: &[Menu], open: &mut Option<Open>, at: Pos2) -> Outcome {
         return Outcome::Ignored;
     };
     let m = &menus[o.menu];
-    if let Some(si) = o.sub {
-        if let Some(sd) = m.subs.get(&si.to_string()) {
-            if let Some(i) = row_at(sd, at) {
-                let row = &sd.rows[i];
-                if row.kind == Kind::Item && !row.disabled {
-                    *open = None;
-                    return Outcome::Chose(format!(
-                        "{} > {} > {}",
-                        m.label, m.dropdown.rows[si].label, row.label
-                    ));
-                }
-                return Outcome::Handled;
-            }
+    for (key, d) in m.shown(&o).into_iter().rev() {
+        if !inside(d, at) {
+            continue;
         }
-    }
-    if let Some(i) = row_at(&m.dropdown, at) {
-        let row = &m.dropdown.rows[i];
+        let Some(row) = row_at(d, at).map(|i| &d.rows[i]) else {
+            *open = None;
+            return Outcome::Handled;
+        };
         if row.kind == Kind::Item && !row.disabled {
             *open = None;
-            return Outcome::Chose(format!("{} > {}", m.label, row.label));
+            return Outcome::Chose(if key.is_empty() {
+                format!("{} > {}", m.label, row.label)
+            } else {
+                format!("{} > {} > {}", m.label, m.sub_path(&key), row.label)
+            });
         }
         return Outcome::Handled;
     }
     // Anywhere else closes the menu and the press is not used.
-    let inside_any = inside(&m.dropdown, at)
-        || o.sub
-            .and_then(|si| m.subs.get(&si.to_string()))
-            .is_some_and(|sd| inside(sd, at));
     *open = None;
-    if inside_any {
-        Outcome::Handled
-    } else {
-        Outcome::Ignored
-    }
+    Outcome::Ignored
 }
 
 fn arrow(p: &P, cx: f32, cy: f32, c: Color32) {
@@ -310,12 +345,9 @@ pub(crate) fn draw(p: &P, menus: &[Menu], open: &Open) {
     let lit = r(m.bar.x, 0.0, m.bar.x + m.bar.width, 24.0);
     p.rect(lit, SURFACE_3);
     p.text(m.bar.x + 9.5, 11.0, &m.label, FONT_SIZE, TEXT);
-    let hover_main = open.hover.and_then(|(s, i)| (!s).then_some(i));
-    dropdown(p, &m.dropdown, hover_main.or(open.sub));
-    if let Some(si) = open.sub {
-        if let Some(sd) = m.subs.get(&si.to_string()) {
-            let hover_sub = open.hover.and_then(|(s, i)| s.then_some(i));
-            dropdown(p, sd, hover_sub);
-        }
+    let opened = [open.sub, open.deep, None];
+    for (level, (_, d)) in m.shown(open).into_iter().enumerate() {
+        let over = open.hover.and_then(|(l, i)| (l == level).then_some(i));
+        dropdown(p, d, over.or(opened[level]));
     }
 }

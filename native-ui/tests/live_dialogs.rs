@@ -268,3 +268,65 @@ fn reduce_bleed_cleans_into_copies_beside_the_session() {
     assert_eq!(v.tracks[0].clips[0].media, before);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn key(v: &mut View, ctrl: bool, shift: bool, key: &str) -> bool {
+    v.catch_keys(&aae_native_ui::keys::Press {
+        ctrl,
+        alt: false,
+        shift,
+        key: key.into(),
+    })
+}
+
+#[test]
+fn a_shortcut_is_changed_moved_and_kept_for_the_next_start() {
+    let dir = std::env::temp_dir().join(format!("aae-keys-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut v = View::demo(Scene::Multitrack);
+    v.settings_dir = Some(dir.clone());
+    v.choose("Help > Keyboard Shortcuts", W, H);
+    v.type_text("new session");
+    assert!(words(&v).contains("File > New Session"));
+    assert!(!words(&v).contains("Edit > Undo"));
+    press(&mut v, "Change");
+    assert!(key(&mut v, true, true, "F9"));
+    assert!(words(&v).contains("Ctrl+Shift+F9"));
+    // Keys another command holds are moved only when asked.
+    press(&mut v, "Change");
+    assert!(key(&mut v, true, false, "S"));
+    assert!(words(&v).contains("Ctrl+S is used by File > Save"));
+    press(&mut v, "Move");
+    assert!(words(&v).contains("Ctrl+S was removed from File > Save"));
+    let mut next = View::demo(Scene::Multitrack);
+    next.settings_dir = Some(dir.clone());
+    next.load_shortcuts();
+    let press_s = aae_native_ui::keys::Press {
+        ctrl: true,
+        alt: false,
+        shift: false,
+        key: "S".into(),
+    };
+    let how = next.command_for(&press_s);
+    assert_eq!(how.as_deref(), Some("File > New Session..."));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_guide_is_searched_and_read() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.choose("Help > User Guide", W, H);
+    assert!(words(&v).contains("Start here"));
+    v.type_text("soundboard");
+    assert!(words(&v).contains("Soundboard"));
+    v.modal_act("close");
+    v.choose("Help > About Altered Audio Editor", W, H);
+    press(&mut v, "Open source notices");
+    assert!(words(&v).contains("roxmltree"));
+    v.modal_act("close");
+    v.went_wrong("The disk is full");
+    v.choose("Help > Show Log...", W, H);
+    assert!(words(&v).contains("The disk is full"));
+    press(&mut v, "Copy");
+    assert!(v.want_copy.is_some_and(|t| t.contains("The disk is full")));
+}

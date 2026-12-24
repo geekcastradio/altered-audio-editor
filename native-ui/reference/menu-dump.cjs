@@ -42,6 +42,7 @@ function readDropdown(sel, parentSel) {
   const rel = (r) => ({ x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height });
   const rows = [];
   for (const el of dd.children) {
+    if (el.matches(".dropdown")) continue;
     if (el.matches(".search")) {
       rows.push({ kind: "search", ...rel(el.getBoundingClientRect()), placeholder: el.querySelector("input")?.placeholder ?? "" });
       continue;
@@ -93,6 +94,14 @@ function readDropdown(sel, parentSel) {
         if (sub) {
           entry.subs[i] = sub;
           await page.screenshot({ path: path.join(out, `menu-${scene}-${m}-sub${i}.png`) });
+          // A submenu's own submenus, under "row/row".
+          for (const [k, d] of sub.rows.entries()) {
+            if (d.kind !== "submenu") continue;
+            await page.locator("nav.menubar .dropdown.sub:not(.deep) > .row[aria-haspopup]").filter({ hasText: d.label }).first().hover();
+            await page.waitForTimeout(200);
+            const deep = await page.evaluate(readDropdown, ".dropdown.deep");
+            if (deep) entry.subs[`${i}/${k}`] = deep;
+          }
         }
       }
       dump.push(entry);

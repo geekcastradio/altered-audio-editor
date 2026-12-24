@@ -38,7 +38,7 @@ fn grouped(n: u64) -> String {
     let t = n.to_string();
     let mut out = String::new();
     for (i, c) in t.chars().enumerate() {
-        if i > 0 && (t.len() - i) % 3 == 0 {
+        if i > 0 && (t.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);

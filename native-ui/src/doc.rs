@@ -160,7 +160,7 @@ mod real {
                     false
                 }
                 Err(e) => {
-                    self.chosen = Some(e);
+                    self.went_wrong(&e);
                     false
                 }
             }

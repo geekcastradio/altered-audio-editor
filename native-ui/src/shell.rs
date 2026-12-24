@@ -389,6 +389,15 @@ pub struct View {
     pub dial_asked: Option<crate::dials::Dial>,
     /// The Soundboard, Playlist, Review and Properties panels.
     pub small: crate::small_panels::Small,
+    /// The keyboard shortcuts in use.
+    pub shortcuts: crate::shortcuts::Shortcuts,
+    /// How the window kept up while playing, and the errors it showed: Help > Show Log.
+    pub perf: crate::perf_log::PerfLog,
+    pub errors: Vec<crate::bug_info::RecordedError>,
+    /// Text for the clipboard.
+    pub want_copy: Option<String>,
+    /// A file of shortcuts is to be picked.
+    pub want_shortcuts: bool,
     /// The open dialog that has results of its own.
     #[cfg(all(feature = "media", not(test)))]
     pub modal: Option<crate::modal::Modal>,
@@ -668,6 +677,11 @@ impl View {
             dial_drag: None,
             dial_asked: None,
             small: Default::default(),
+            shortcuts: Default::default(),
+            perf: Default::default(),
+            errors: Vec::new(),
+            want_copy: None,
+            want_shortcuts: false,
             #[cfg(all(feature = "media", not(test)))]
             modal: None,
             #[cfg(all(feature = "media", not(test)))]
@@ -946,7 +960,7 @@ impl View {
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
         #[cfg(all(feature = "media", not(test)))]
-        if self.modal_wheel(w, h, lines * 40.0) {
+        if self.modal_wheel(w, h, at, lines * 40.0) {
             return;
         }
         if self.large_video_covers(w, h, at) {
@@ -4581,12 +4595,16 @@ impl View {
                 }
             }
         }
-        for (k, sub) in &mut menu.subs {
-            let parent = k
-                .parse::<usize>()
-                .ok()
-                .and_then(|i| menu.dropdown.rows.get(i))
-                .map_or("", |r| r.label.as_str());
+        let names: Vec<(String, String)> = menu
+            .subs
+            .keys()
+            .map(|k| (k.clone(), menu.sub_path(k)))
+            .collect();
+        for (k, path) in &names {
+            let Some(sub) = menu.subs.get_mut(k) else {
+                continue;
+            };
+            let parent = path.rsplit(" > ").next().unwrap_or_default();
             for row in &mut sub.rows {
                 let on = match (parent, row.label.as_str()) {
                     (_, "Return to Start on Stop") => Some(self.return_on_stop),
@@ -4717,7 +4735,17 @@ impl View {
                 }
             }
         }
+        self.shortcuts.show(&mut menus);
         std::borrow::Cow::Owned(menus)
+    }
+
+    /// The program's version, for About and the log.
+    pub fn version(&self) -> &'static str {
+        let said = include_str!("../../package.json");
+        said.split("\"version\": \"")
+            .nth(1)
+            .and_then(|r| r.split('"').next())
+            .unwrap_or("unknown")
     }
 
     /// Typed text goes into the dialog's focused text box.
@@ -4878,8 +4906,12 @@ impl View {
         if self.dialog.is_some() {
             return;
         }
-        if let Some(path) = crate::keys::choice_for(self.scene, press) {
-            self.choose(&path, w, h);
+        // A command's row that is greyed takes its key and does nothing with it.
+        let how = self.command_for(press);
+        if let Some(path) = how.or_else(|| crate::keys::choice_for(self.scene, press)) {
+            if !path.is_empty() {
+                self.choose(&path, w, h);
+            }
             return;
         }
         // The playhead keys, which have no menu row in this window yet.

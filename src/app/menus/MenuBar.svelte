@@ -78,6 +78,9 @@
   let active = $state(-1);
   let openSub = $state<number | null>(null);
   let subActive = $state(-1);
+  /** The row of the open submenu whose own submenu is open, and the row the keys are on in it. */
+  let openDeep = $state<number | null>(null);
+  let deepActive = $state(-1);
   let altHeld = $state(false);
   let root: HTMLElement;
 
@@ -138,6 +141,11 @@
     return it?.kind === "submenu" ? shown(it.items) : [];
   }
 
+  function deepItems(): readonly MenuItem[] {
+    const it = openDeep === null ? undefined : subItems()[openDeep];
+    return it?.kind === "submenu" ? shown(it.items) : [];
+  }
+
   function step(items: readonly MenuItem[], from: number, dir: 1 | -1): number {
     const n = items.length;
     // Nothing active yet: Down starts at the top, Up at the bottom.
@@ -162,6 +170,7 @@
     openMenu = i;
     openSub = null;
     subActive = -1;
+    openDeep = null;
     active = focusFirst ? step(shown(menus[i]?.items ?? []), -1, 1) : -1;
   }
 
@@ -178,18 +187,23 @@
     openSub = null;
     active = -1;
     subActive = -1;
+    openDeep = null;
   }
 
-  function activate(it: MenuItem | undefined, index: number, inSub: boolean) {
+  function activate(it: MenuItem | undefined, index: number, depth: number) {
     if (!it || it.kind === "sep") return;
     if (it.kind === "popup") {
       openPopup(it, root.querySelector(`[data-popup="${it.id}"]`));
       return;
     }
     if (it.kind === "submenu") {
-      if (!inSub) {
+      if (depth === 0) {
         openSub = index;
+        openDeep = null;
         subActive = step(shown(it.items), -1, 1);
+      } else if (depth === 1) {
+        openDeep = index;
+        deepActive = step(shown(it.items), -1, 1);
       }
       return;
     }
@@ -246,13 +260,15 @@
     if (openMenu === null) return;
     const items = currentItems();
     const sub = subItems();
+    const deep = deepItems();
     if (isTypingKey(e)) {
-      const list = openSub !== null ? sub : items;
+      const list = openDeep !== null ? deep : openSub !== null ? sub : items;
       const labels = list.map((it) => (it.kind === "sep" || !enabled(it) ? null : label(it)));
-      const to = jump.next(e.key, labels, openSub !== null ? subActive : active);
+      const to = jump.next(e.key, labels, openDeep !== null ? deepActive : openSub !== null ? subActive : active);
       if (to !== null) {
         e.preventDefault();
-        if (openSub !== null) subActive = to;
+        if (openDeep !== null) deepActive = to;
+        else if (openSub !== null) subActive = to;
         else active = to;
       }
       return;
@@ -261,14 +277,16 @@
     switch (e.key) {
       case "Escape":
         e.preventDefault();
-        if (openSub !== null) openSub = null;
+        if (openDeep !== null) openDeep = null;
+        else if (openSub !== null) openSub = null;
         else close();
         break;
       case "ArrowDown":
       case "ArrowUp": {
         e.preventDefault();
         const dir = e.key === "ArrowDown" ? 1 : -1;
-        if (openSub !== null) subActive = step(sub, subActive, dir);
+        if (openDeep !== null) deepActive = step(deep, deepActive, dir);
+        else if (openSub !== null) subActive = step(sub, subActive, dir);
         else active = step(items, active, dir);
         showActive();
         break;
@@ -276,21 +294,23 @@
       case "ArrowRight": {
         e.preventDefault();
         const it = items[active];
-        if (openSub === null && (it?.kind === "submenu" || it?.kind === "popup")) activate(it, active, false);
-        else if (openSub !== null && sub[subActive]?.kind === "popup") activate(sub[subActive], subActive, true);
+        if (openSub === null && (it?.kind === "submenu" || it?.kind === "popup")) activate(it, active, 0);
+        else if (openSub !== null && openDeep === null && (sub[subActive]?.kind === "submenu" || sub[subActive]?.kind === "popup")) activate(sub[subActive], subActive, 1);
         else open((openMenu + 1) % menus.length, true);
         break;
       }
       case "ArrowLeft":
         e.preventDefault();
-        if (openSub !== null) openSub = null;
+        if (openDeep !== null) openDeep = null;
+        else if (openSub !== null) openSub = null;
         else open((openMenu - 1 + menus.length) % menus.length, true);
         break;
       case "Enter":
       case " ":
         e.preventDefault();
-        if (openSub !== null) activate(sub[subActive], subActive, true);
-        else activate(items[active], active, false);
+        if (openDeep !== null) activate(deep[deepActive], deepActive, 2);
+        else if (openSub !== null) activate(sub[subActive], subActive, 1);
+        else activate(items[active], active, 0);
         break;
     }
   }
@@ -326,10 +346,25 @@
     node.style.top = `${-5 - shift}px`;
   }
 
+  /**
+   * Puts a submenu's own submenu beside the row that opened it. The submenu it hangs from scrolls
+   * and cuts off what sticks out, so this one is placed in the window instead of inside it.
+   */
+  function beside(node: HTMLElement) {
+    const margin = 8;
+    node.style.maxHeight = `${window.innerHeight - margin * 2}px`;
+    const row = node.previousElementSibling?.getBoundingClientRect();
+    if (!row) return;
+    const { width, height } = node.getBoundingClientRect();
+    const left = row.right + width <= window.innerWidth - margin ? row.right : row.left - width;
+    node.style.left = `${Math.max(margin, left)}px`;
+    node.style.top = `${Math.max(margin, Math.min(row.top - 5, window.innerHeight - margin - height))}px`;
+  }
+
   /** Brings the row the arrow keys are on into view in a scrolling submenu. */
   function showActive() {
     void nextTick().then(() => {
-      const row = root.querySelector(".dropdown.sub .row.active") ?? root.querySelector(".row.active");
+      const row = root.querySelector(".dropdown.deep .row.active") ?? root.querySelector(".dropdown.sub .row.active") ?? root.querySelector(".row.active");
       row?.scrollIntoView({ block: "nearest" });
     });
   }
@@ -342,12 +377,12 @@
   {#if i >= 0}{text.slice(0, i)}<span class="mn" class:show={altHeld || openMenu !== null}>{text[i]}</span>{text.slice(i + 1)}{:else}{text}{/if}
 {/snippet}
 
-{#snippet row(it: MenuItem, index: number, inSub: boolean)}
+{#snippet row(it: MenuItem, index: number, depth: number)}
   {#if it.kind === "sep"}
     <div class="sep" role="separator"></div>
   {:else}
     {@const on = enabled(it)}
-    {@const isActive = inSub ? subActive === index : active === index}
+    {@const isActive = (depth === 0 ? active : depth === 1 ? subActive : deepActive) === index}
     {@const isChecked = checked(it)}
     <button
       type="button"
@@ -362,9 +397,14 @@
       title={tooltip(it)}
       onpointerenter={(e) => {
         if (popupOpen && !(it.kind === "popup" && popupOpen.id === it.id)) popupOpen = null;
-        if (inSub) subActive = index;
-        else {
+        if (depth === 2) deepActive = index;
+        else if (depth === 1) {
+          subActive = index;
+          if (openDeep !== index) deepActive = -1;
+          openDeep = it.kind === "submenu" ? index : null;
+        } else {
           active = index;
+          if (openSub !== index) openDeep = null;
           if (it.kind === "submenu") {
             if (openSub !== index) timeMenu(it.label);
             openSub = index;
@@ -373,7 +413,7 @@
         }
         if (it.kind === "popup") openPopup(it, e.currentTarget);
       }}
-      onclick={(e) => (it.kind === "popup" ? openPopup(it, e.currentTarget) : activate(it, index, inSub))}
+      onclick={(e) => (it.kind === "popup" ? openPopup(it, e.currentTarget) : activate(it, index, depth))}
       oncontextmenu={(e) => {
         if (it.kind !== "item" || !onItemContext) return;
         e.preventDefault();
@@ -391,10 +431,16 @@
         {/if}
       </span>
     </button>
-    {#if !inSub && it.kind === "submenu" && openSub === index}
+    {#if depth === 0 && it.kind === "submenu" && openSub === index}
       <div class="dropdown sub" role="menu" use:fit>
         {#each shown(it.items) as child, ci (ci)}
-          {@render row(child, ci, true)}
+          {@render row(child, ci, 1)}
+        {/each}
+      </div>
+    {:else if depth === 1 && it.kind === "submenu" && openDeep === index}
+      <div class="dropdown sub deep" role="menu" use:beside>
+        {#each shown(it.items) as child, ci (ci)}
+          {@render row(child, ci, 2)}
         {/each}
       </div>
     {/if}
@@ -434,6 +480,7 @@
                   menuQuery = e.currentTarget.value;
                   resultActive = -1;
                   openSub = null;
+                  openDeep = null;
                   popupOpen = null;
                 }}
               />
@@ -460,7 +507,7 @@
             {/each}
           {:else}
             {#each shown(menu.items) as it, ii (ii)}
-              <div class="cell">{@render row(it, ii, false)}</div>
+              <div class="cell">{@render row(it, ii, 0)}</div>
             {/each}
           {/if}
         </div>
@@ -555,6 +602,10 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+  }
+
+  .dropdown.sub.deep {
+    position: fixed;
   }
 
   .row {

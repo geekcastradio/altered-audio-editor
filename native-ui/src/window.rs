@@ -505,9 +505,14 @@ impl eframe::App for App {
             (egui::Key::End, shell::WaveKey::End),
         ] {
             // With Ctrl or Alt the key belongs to the menus and the playhead jumps below.
-            if ctx.input(|i| {
-                i.key_pressed(key) && !i.modifiers.ctrl && !i.modifiers.command && !i.modifiers.alt
-            }) {
+            if self.view.modal.is_none()
+                && ctx.input(|i| {
+                    i.key_pressed(key)
+                        && !i.modifiers.ctrl
+                        && !i.modifiers.command
+                        && !i.modifiers.alt
+                })
+            {
                 self.view.wave_key(size_now.x, size_now.y, what);
             }
         }
@@ -516,6 +521,30 @@ impl eframe::App for App {
         }
         let events = ctx.input(|i| i.events.clone());
         for ev in events {
+            // Keyboard Shortcuts is waiting for a command's new keys: they reach nothing else.
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = &ev
+            {
+                let name = match key {
+                    egui::Key::Escape => Some("Escape".to_string()),
+                    k => keys::key_name(*k),
+                };
+                if let Some(key) = name {
+                    let press = keys::Press {
+                        ctrl: modifiers.ctrl || modifiers.command,
+                        alt: modifiers.alt,
+                        shift: modifiers.shift,
+                        key,
+                    };
+                    if self.view.catch_keys(&press) {
+                        continue;
+                    }
+                }
+            }
             if let egui::Event::Text(t) = &ev {
                 self.view.type_text(t);
             }
@@ -544,6 +573,8 @@ impl eframe::App for App {
                 if self.view.small.typing.is_some() || self.view.small.list.is_some() {
                     if *k == egui::Key::Enter {
                         self.view.small_commit();
+                    } else if self.view.searching() {
+                        self.view.close_modal();
                     } else {
                         self.view.small_cancel();
                     }
@@ -654,6 +685,7 @@ impl eframe::App for App {
         }
         if self.view.settings_dir.is_none() {
             self.view.settings_dir = crate::ui_switch::settings_dir();
+            self.view.load_shortcuts();
             self.view.scrub_audio = self
                 .view
                 .settings_dir
@@ -1075,8 +1107,42 @@ impl eframe::App for App {
                 self.view.click(size.x, size.y, at);
             }
         }
+        // How the window keeps up while playing, for Help > Show Log.
+        let now = crate::modal::now_ms();
+        let began = std::time::Instant::now();
+        self.view
+            .perf
+            .set_active(self.view.playing || self.view.recording, now);
+        self.view.perf.frame(ctx.input(|i| i.time) * 1000.0, now);
         shell::draw_view(&ctx, size.x, size.y, &self.view);
+        let took = began.elapsed().as_secs_f64() * 1000.0;
+        self.view
+            .perf
+            .record_draw("The window", took, now + took, now + took);
+        if let Some(text) = self.view.want_copy.take() {
+            ctx.copy_text(text);
+        }
+        if std::mem::take(&mut self.view.want_shortcuts) {
+            if let Some(path) = pick_shortcuts() {
+                match std::fs::read_to_string(&path) {
+                    Ok(xml) => self.view.import_shortcuts(&xml),
+                    Err(e) => self.view.went_wrong(&format!("{}: {e}", path.display())),
+                }
+            }
+        }
     }
+}
+
+#[cfg(feature = "sound")]
+fn pick_shortcuts() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("Shortcuts", &["xml"])
+        .pick_file()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_shortcuts() -> Option<std::path::PathBuf> {
+    None
 }
 
 #[cfg(feature = "sound")]

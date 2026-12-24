@@ -61,6 +61,8 @@ pub mod modal;
 #[cfg(all(feature = "media", not(test)))]
 pub mod modal_analysis;
 #[cfg(all(feature = "media", not(test)))]
+pub mod modal_help;
+#[cfg(all(feature = "media", not(test)))]
 pub mod modal_match;
 #[cfg(all(feature = "media", not(test)))]
 pub mod modal_mics;
@@ -191,6 +193,8 @@ pub mod session {
     pub mod document;
     #[path = "../../../src-tauri/src/session/file.rs"]
     pub mod file;
+    #[path = "../../../src-tauri/src/session/keymap.rs"]
+    pub mod keymap;
     #[path = "../../../src-tauri/src/session/model.rs"]
     pub mod model;
     #[path = "../../../src-tauri/src/session/ops.rs"]
@@ -286,6 +290,7 @@ pub mod form;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/dsp/generate.rs"]
 pub mod generate;
+pub mod guide_art;
 pub mod looks_panel;
 pub mod metadata_panel;
 #[allow(warnings, clippy::all)]
@@ -311,6 +316,7 @@ pub mod session_rules;
 #[path = "../../src-tauri/src/settings_clean.rs"]
 pub mod settings_clean;
 pub mod settings_pages;
+pub mod shortcuts;
 pub mod small_panels;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/sound_types.rs"]
@@ -345,6 +351,12 @@ pub mod batch_carry;
 #[path = "../../src-tauri/src/bleed_copy.rs"]
 pub mod bleed_copy;
 #[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/bug_info.rs"]
+pub mod bug_info;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/chord.rs"]
+pub mod chord;
+#[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/clip_edit.rs"]
 pub mod clip_edit;
 #[allow(warnings, clippy::all)]
@@ -353,6 +365,9 @@ pub mod clip_math;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/envelope.rs"]
 pub mod envelope;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/guide.rs"]
+pub mod guide;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/isolated_clips.rs"]
@@ -360,6 +375,9 @@ pub mod isolated_clips;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/js_compat.rs"]
 pub mod js_compat;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/keymap_state.rs"]
+pub mod keymap_state;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/library_view.rs"]
 pub mod library_view;
@@ -375,6 +393,9 @@ pub mod markers;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/match_eq.rs"]
 pub mod match_eq;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/menu_model.rs"]
+pub mod menu_model;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/mic_tools.rs"]
@@ -382,6 +403,9 @@ pub mod mic_tools;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/mix_routing.rs"]
 pub mod mix_routing;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/perf_log.rs"]
+pub mod perf_log;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/publish.rs"]
@@ -393,6 +417,9 @@ pub mod quickpass_edit;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/quickpass_scan.rs"]
 pub mod quickpass_scan;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/shortcut_import.rs"]
+pub mod shortcut_import;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/speaker_balance.rs"]

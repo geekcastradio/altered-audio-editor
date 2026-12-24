@@ -21,6 +21,12 @@ const BAR: Color32 = Color32::from_rgb(198, 199, 206);
 /// What the finished work does to the window.
 pub type Done = Box<dyn FnOnce(&mut View) + Send>;
 
+/// The time now, in milliseconds as the web page counts them.
+pub fn now_ms() -> f64 {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    t.map_or(0.0, |d| d.as_millis() as f64)
+}
+
 /// Handed to the work: where it says how far it is, and hears that it is to stop.
 #[derive(Clone, Default)]
 pub struct Told {
@@ -56,6 +62,10 @@ pub enum Kind {
     MicMix(crate::modal_mics::MicMix),
     Bleed(crate::modal_mics::Bleed),
     Isolated(crate::modal_mics::Lone),
+    Guide(crate::modal_help::Guide),
+    Keys(crate::modal_help::Keys),
+    About(crate::modal_help::About),
+    Log,
 }
 
 pub struct Modal {
@@ -106,6 +116,10 @@ impl Modal {
             Kind::MicMix(_) => "Auto Mic Mix",
             Kind::Bleed(_) => "Reduce Bleed",
             Kind::Isolated(_) => "Find Isolated Short Clips",
+            Kind::Guide(_) => "User Guide",
+            Kind::Keys(_) => "Keyboard Shortcuts",
+            Kind::About(_) => "About Altered Audio Editor",
+            Kind::Log => "Log",
         }
     }
 
@@ -117,6 +131,10 @@ impl Modal {
             Kind::MicMix(_) => 480.0,
             Kind::Bleed(_) => 500.0,
             Kind::Isolated(_) => 560.0,
+            Kind::Guide(_) => 900.0,
+            Kind::Keys(_) => 760.0,
+            Kind::About(_) => 500.0,
+            Kind::Log => 640.0,
         }
     }
 
@@ -132,6 +150,10 @@ impl Modal {
             Kind::MicMix(m) => m.body(self.share(), f),
             Kind::Bleed(b) => b.body(self.share(), f),
             Kind::Isolated(l) => l.body(f),
+            Kind::Guide(g) => g.body(view, f),
+            Kind::Keys(k) => k.body(view, f),
+            Kind::About(a) => a.body(view, f),
+            Kind::Log => crate::modal_help::log_body(view, f),
         }
     }
 
@@ -146,6 +168,10 @@ impl Modal {
             Kind::MicMix(m) => m.feet(),
             Kind::Bleed(b) => b.feet(),
             Kind::Isolated(l) => l.feet(),
+            Kind::Guide(_) => vec![foot("Close", "close")],
+            Kind::Keys(_) => Vec::new(),
+            Kind::About(a) => a.feet(),
+            Kind::Log => crate::modal_help::log_feet(),
         }
     }
 }
@@ -180,6 +206,12 @@ impl View {
             },
             _ => match crate::modal_analysis::Analysis::for_item(path) {
                 Some(a) => Kind::Analysis(a),
+                None if View::help_dialog(path).is_some() => {
+                    let Some(k) = View::help_dialog(path) else {
+                        return false;
+                    };
+                    k
+                }
                 None => match self.mic_dialog(path) {
                     Some(Some(k)) => k,
                     Some(None) => return true,
@@ -189,7 +221,12 @@ impl View {
         };
         self.close_modal();
         self.dialog = None;
+        // The guide and the shortcuts open with the cursor in their search box.
+        let search = matches!(kind, Kind::Guide(_) | Kind::Keys(_));
         self.modal = Some(Modal { kind, job: None });
+        if search {
+            self.small.typing = Some((ID, "words:query".into(), String::new(), false));
+        }
         if path == "Effects > Loudness Match..." || path.starts_with("Analysis > ") {
             self.modal_act("measure");
         }
@@ -200,7 +237,7 @@ impl View {
         if let Some(j) = self.modal.take().and_then(|m| m.job) {
             j.told.stop.store(true, Ordering::Relaxed);
         }
-        self.small.scroll.remove(ID);
+        self.small.scroll.retain(|k, _| !k.starts_with(ID));
         if self.small.typing.as_ref().is_some_and(|t| t.0 == ID) {
             self.small.typing = None;
         }
@@ -212,6 +249,22 @@ impl View {
     pub fn modal_placed(&self, w: f32, h: f32) -> Option<Placed> {
         let m = self.modal.as_ref()?;
         let wide = m.width().min(w * 0.94);
+        // Keyboard Shortcuts is a table from edge to edge, with its own search and buttons.
+        if matches!(m.kind, Kind::Keys(_)) {
+            let (wide, high) = (760f32.min(w * 0.92), 600f32.min(h * 0.86));
+            let (x, y) = (((w - wide) / 2.0).round(), ((h - high) / 2.0).round());
+            let outer = r(x, y, x + wide, y + high);
+            let typing = self.small.typing.as_ref().filter(|t| t.0 == ID);
+            let mut body = Form::dialog(outer, 0.0, typing.map(|t| (t.1.clone(), t.2.clone())));
+            m.body(self, &mut body);
+            return Some(Placed {
+                outer,
+                inside: outer,
+                body,
+                feet: Form::dialog(outer, 0.0, None),
+                close: r(x + wide - 36.0, y + 8.0, x + wide - 15.0, y + 30.0),
+            });
+        }
         let typing = self
             .small
             .typing
@@ -298,10 +351,15 @@ impl View {
         true
     }
 
-    pub(crate) fn modal_wheel(&mut self, w: f32, h: f32, lines: f32) -> bool {
+    pub(crate) fn modal_wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) -> bool {
         let Some(p) = self.modal_placed(w, h) else {
             return false;
         };
+        if let Some(pane) = p.body.panes.iter().find(|x| x.rect.contains(at)) {
+            let s = self.small.scroll.entry(pane.id.clone()).or_default();
+            *s = (*s - lines).clamp(0.0, pane.most);
+            return true;
+        }
         let most = (p.body.most() - 8.0).max(0.0);
         let s = self.small.scroll.entry(ID.to_string()).or_default();
         *s = (*s - lines).clamp(0.0, most);
@@ -334,6 +392,9 @@ impl View {
         match self.modal.as_ref().map(|m| &m.kind) {
             Some(Kind::Match(_)) => self.match_act(what, rest),
             Some(Kind::Analysis(_)) => self.analysis_act(what, rest),
+            Some(Kind::Guide(_) | Kind::Keys(_) | Kind::About(_) | Kind::Log) => {
+                self.help_act(what, rest);
+            }
             Some(_) => self.mics_act(what, rest),
             None => {}
         }
@@ -341,11 +402,20 @@ impl View {
 
     /// A field of the open dialog was typed in.
     pub(crate) fn modal_typed(&mut self, what: &str, text: &str) {
+        if what == "words:query" {
+            return self.help_searched(text);
+        }
         match self.modal.as_mut().map(|m| &mut m.kind) {
             Some(Kind::Match(m)) => m.typed(what, text),
             Some(Kind::Isolated(l)) => l.typed(what, text),
             _ => {}
         }
+    }
+
+    /// The search box of a help dialog has the keys: Escape closes the dialog, as in the web page.
+    pub fn searching(&self) -> bool {
+        let t = self.small.typing.as_ref();
+        t.is_some_and(|t| t.0 == ID && t.1 == "words:query")
     }
 
     /// Enter or Escape with the dialog open and nothing being typed.

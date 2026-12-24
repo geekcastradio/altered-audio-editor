@@ -587,7 +587,15 @@ impl View {
 
     /// A search box filters as it is typed in; the other fields wait for Enter or a press elsewhere.
     fn small_typed_live(&mut self) {
-        if let Some((_, what, text, _)) = &self.small.typing {
+        if let Some((_id, what, text, _)) = &self.small.typing {
+            #[cfg(all(feature = "media", not(test)))]
+            if *_id == crate::modal::ID {
+                if what == "words:query" {
+                    let text = text.clone();
+                    self.help_searched(&text);
+                }
+                return;
+            }
             if what == "number:query" {
                 self.meta.query = text.clone();
             }
