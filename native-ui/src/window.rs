@@ -189,14 +189,16 @@ impl App {
 
     /// Opens what a file is: a session, or an audio file.
     fn open_by_kind(&mut self, path: &std::path::Path, drop: Place, ctx: &egui::Context) {
-        let job = if path
+        if path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"))
         {
-            Job::Session(path.to_path_buf())
-        } else {
-            Job::Audio(path.to_path_buf(), drop)
-        };
+            // Goes the one way every session is opened, so unsaved changes are asked about.
+            self.view.want_session = Some((path.to_path_buf(), false));
+            ctx.request_repaint();
+            return;
+        }
+        let job = Job::Audio(path.to_path_buf(), drop);
         let video = crate::video::looks_like_video(path);
         // With a session in front a video becomes the session's video, and its sound goes on the
         // first track only when the session has no clips yet.
@@ -657,7 +659,7 @@ impl eframe::App for App {
                 }
             }
         }
-        if let Some((path, temporary)) = self.view.want_session.take() {
+        if let Some((path, temporary)) = self.view.take_wanted_session() {
             self.view.made_at = temporary.then(|| path.clone());
             self.spawn(Job::Session(path), &ctx);
         }
