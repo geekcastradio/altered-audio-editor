@@ -319,10 +319,7 @@ pub(crate) fn enable(menu: &mut crate::menus::Menu, clip: bool, track: bool) {
     let subs: Vec<(String, String)> = menu
         .subs
         .keys()
-        .filter_map(|k| {
-            let row = menu.dropdown.rows.get(k.parse::<usize>().ok()?)?;
-            Some((k.clone(), row.label.clone()))
-        })
+        .map(|k| (k.clone(), menu.sub_path(k)))
         .collect();
     let on = |path: String| -> bool {
         const CLIP: [&str; 6] = [

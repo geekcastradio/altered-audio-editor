@@ -800,6 +800,15 @@ fn is_about(d: &Snapshot) -> bool {
         .any(|o| matches!(o, Op::Text { text, .. } if text == "About Altered Audio Editor"))
 }
 
+/// Draws the app's logo, or a plain box where pictures cannot be shown.
+pub(crate) fn draw_logo(p: &P, at: Rect) {
+    #[cfg(feature = "window")]
+    if logo(p, at) {
+        return;
+    }
+    p.p.rect_filled(at, 4.0, crate::theme::SURFACE_1);
+}
+
 /// Draws the app's logo in `at`. False when the picture cannot be read.
 #[cfg(feature = "window")]
 fn logo(p: &P, at: Rect) -> bool {

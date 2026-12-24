@@ -98,6 +98,14 @@ pub fn chain(p: &Profile) -> Option<(Vec<Slot>, Levels)> {
 }
 
 impl View {
+    /// Gives the selected track the profile called `id` in the session file.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn use_profile(&mut self, id: &str) {
+        if let Some(p) = PROFILES.iter().find(|p| p.id == id) {
+            self.profile_command(&format!("Multitrack > Host Profile > {}", p.name));
+        }
+    }
+
     /// Runs a Host Profile menu row. False when `path` is not one.
     pub(crate) fn profile_command(&mut self, path: &str) -> bool {
         let Some(name) = path.strip_prefix("Multitrack > Host Profile > ") else {

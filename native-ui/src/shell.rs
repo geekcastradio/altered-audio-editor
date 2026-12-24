@@ -389,6 +389,27 @@ pub struct View {
     pub dial_asked: Option<crate::dials::Dial>,
     /// The Soundboard, Playlist, Review and Properties panels.
     pub small: crate::small_panels::Small,
+    /// The bus whose row is selected.
+    pub selected_bus: Option<usize>,
+    pub(crate) edge_drag: Option<crate::row_press::EdgeDrag>,
+    /// How fast the session plays, in percent, and whether Settings lets it change.
+    pub speed: u32,
+    pub speed_allowed: bool,
+    /// The keyboard shortcuts in use.
+    pub shortcuts: crate::shortcuts::Shortcuts,
+    /// How the window kept up while playing, and the errors it showed: Help > Show Log.
+    pub perf: crate::perf_log::PerfLog,
+    pub errors: Vec<crate::bug_info::RecordedError>,
+    /// Text for the clipboard.
+    pub want_copy: Option<String>,
+    /// A file of shortcuts is to be picked.
+    pub want_shortcuts: bool,
+    /// The open dialog that has results of its own.
+    #[cfg(all(feature = "media", not(test)))]
+    pub modal: Option<crate::modal::Modal>,
+    /// What Loudness Match was last set to.
+    #[cfg(all(feature = "media", not(test)))]
+    pub match_choices: crate::modal_match::Choices,
     /// The files and tags of the Metadata panel.
     pub meta: crate::metadata_panel::Meta,
     /// Clips selected besides `selected_clip`, and the clip they were selected with: another
@@ -662,6 +683,19 @@ impl View {
             dial_drag: None,
             dial_asked: None,
             small: Default::default(),
+            selected_bus: None,
+            edge_drag: None,
+            speed: 100,
+            speed_allowed: false,
+            shortcuts: Default::default(),
+            perf: Default::default(),
+            errors: Vec::new(),
+            want_copy: None,
+            want_shortcuts: false,
+            #[cfg(all(feature = "media", not(test)))]
+            modal: None,
+            #[cfg(all(feature = "media", not(test)))]
+            match_choices: Default::default(),
             meta: Default::default(),
             also: None,
             ctrl: false,
@@ -834,7 +868,7 @@ impl View {
     }
 
     /// The Waveform editor's pixel width, left edge and lane area for a window `w` x `h`.
-    fn wave_box(&self, w: f32, h: f32) -> (f32, usize, f32, f32) {
+    pub(crate) fn wave_box(&self, w: f32, h: f32) -> (f32, usize, f32, f32) {
         crate::waveform::lane_box(layout(w, h).editor)
     }
 
@@ -935,6 +969,10 @@ impl View {
 
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.modal_wheel(w, h, at, lines * 40.0) {
+            return;
+        }
         if self.large_video_covers(w, h, at) {
             return;
         }
@@ -1001,7 +1039,11 @@ impl View {
                     self.zoom_wheel(w, h, at, if lines > 0.0 { step } else { 1.0 / step });
                 } else {
                     let head = self.timeline().head;
-                    let max = crate::multitrack::max_down(editor, self.tracks.len(), head);
+                    let max = crate::multitrack::max_down(
+                        editor,
+                        crate::rows::length(&self.tracks, &self.master.buses),
+                        head,
+                    );
                     self.mt_view.down = (self.mt_view.down.min(max) - lines).clamp(0.0, max);
                 }
             }
@@ -1190,7 +1232,13 @@ impl View {
             return false;
         }
         let l = layout(w, h);
-        let track = match crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at) {
+        let track = match crate::multitrack::hit(
+            l.editor,
+            &self.tracks,
+            &self.master.buses,
+            self.timeline(),
+            at,
+        ) {
             crate::multitrack::Hit::Header(i)
             | crate::multitrack::Hit::Clip(i, _)
             | crate::multitrack::Hit::Lane(i)
@@ -1252,6 +1300,7 @@ impl View {
             self.media_src.push((number, src));
         }
         let clip = crate::multitrack::DemoClip {
+            more: Default::default(),
             muted: false,
             locked: false,
             inverted: false,
@@ -2169,7 +2218,7 @@ impl View {
         }
     }
 
-    fn sync_sound(&mut self) {
+    pub(crate) fn sync_sound(&mut self) {
         #[cfg(all(feature = "sound", not(test)))]
         if self.sync_engine() {
             return;
@@ -4036,6 +4085,7 @@ impl View {
                 0.0
             },
             volume: self.choices.volume,
+            pan: self.choices.pan,
             ..self.mt_view
         }
     }
@@ -4110,9 +4160,13 @@ impl View {
         if self.scene == Scene::Multitrack {
             use crate::multitrack::Zone;
             let editor = layout(w, h).editor;
-            if let Some((i, j, z @ (Zone::FadeIn | Zone::FadeOut))) =
-                crate::multitrack::zone(editor, &self.tracks, self.timeline(), at)
-            {
+            if let Some((i, j, z @ (Zone::FadeIn | Zone::FadeOut))) = crate::multitrack::zone(
+                editor,
+                &self.tracks,
+                &self.master.buses,
+                self.timeline(),
+                at,
+            ) {
                 self.zone_drag = None;
                 if let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) {
                     if !c.locked {
@@ -4327,6 +4381,10 @@ impl View {
                 .insert(all, if chapters { 0.0 } else { 1.0 });
             self.refresh_chapters_dialog();
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.open_modal(path) {
+            return;
+        }
         if crate::dialogs::dialog_for(self.scene, path).is_some() {
             self.dialog = Some(path.to_string());
             #[cfg(all(feature = "media", not(test)))]
@@ -4442,6 +4500,9 @@ impl View {
                 if self.scene == Scene::Multitrack {
                     let width = crate::multitrack::lane_width(layout(w, h).editor);
                     self.mt_view = crate::timeline::Timeline::fit(self.end, width);
+                    if path.ends_with("(All Axes)") {
+                        self.resize_rows(|_| 124.0);
+                    }
                 }
                 self.zoom = None;
             }
@@ -4563,14 +4624,27 @@ impl View {
                 }
             }
         }
-        for (k, sub) in &mut menu.subs {
-            let parent = k
-                .parse::<usize>()
-                .ok()
-                .and_then(|i| menu.dropdown.rows.get(i))
-                .map_or("", |r| r.label.as_str());
+        let names: Vec<(String, String)> = menu
+            .subs
+            .keys()
+            .map(|k| (k.clone(), menu.sub_path(k)))
+            .collect();
+        for (k, path) in &names {
+            let Some(sub) = menu.subs.get_mut(k) else {
+                continue;
+            };
+            let parent = path.rsplit(" > ").next().unwrap_or_default();
             for row in &mut sub.rows {
+                if let Some((on, checked)) = self.go_row(parent, &row.label) {
+                    row.disabled = !on;
+                    row.check = mark(checked);
+                    continue;
+                }
                 let on = match (parent, row.label.as_str()) {
+                    ("Timecode Rate", l) => l
+                        .strip_suffix(" frames a second")
+                        .and_then(|f| f.parse::<f64>().ok())
+                        .map(|f| f == self.choices.fps),
                     (_, "Return to Start on Stop") => Some(self.return_on_stop),
                     (_, "Stop at End of Selection") => Some(self.stop_at_selection),
                     (_, "Loop Playback") => Some(self.looping),
@@ -4699,7 +4773,17 @@ impl View {
                 }
             }
         }
+        self.shortcuts.show(&mut menus);
         std::borrow::Cow::Owned(menus)
+    }
+
+    /// The program's version, for About and the log.
+    pub fn version(&self) -> &'static str {
+        let said = include_str!("../../package.json");
+        said.split("\"version\": \"")
+            .nth(1)
+            .and_then(|r| r.split('"').next())
+            .unwrap_or("unknown")
     }
 
     /// Typed text goes into the dialog's focused text box.
@@ -4860,8 +4944,12 @@ impl View {
         if self.dialog.is_some() {
             return;
         }
-        if let Some(path) = crate::keys::choice_for(self.scene, press) {
-            self.choose(&path, w, h);
+        // A command's row that is greyed takes its key and does nothing with it.
+        let how = self.command_for(press);
+        if let Some(path) = how.or_else(|| crate::keys::choice_for(self.scene, press)) {
+            if !path.is_empty() {
+                self.choose(&path, w, h);
+            }
             return;
         }
         // The playhead keys, which have no menu row in this window yet.
@@ -4888,14 +4976,14 @@ impl View {
             self.dock_now();
             return;
         }
-        if self.small_slide(at) || self.dial_dragged(at, self.shift) {
+        if self.edge_dragged(at) || self.small_slide(at) || self.dial_dragged(at, self.shift) {
             return;
         }
         if let Some((hold, all)) = self.view_drag {
             let tl = self.timeline();
             self.mt_view = crate::lanes_look::dragged(
                 layout(w, h).editor,
-                self.tracks.len(),
+                crate::rows::length(&self.tracks, &self.master.buses),
                 tl,
                 all,
                 hold,
@@ -5016,8 +5104,13 @@ impl View {
                 return;
             }
             // Over another track, the clip goes there.
-            let over =
-                crate::multitrack::row_at(l.editor, self.tracks.len(), self.timeline(), at.y);
+            let over = crate::multitrack::row_at(
+                l.editor,
+                &self.tracks,
+                &self.master.buses,
+                self.timeline(),
+                at.y,
+            );
             if let Some(to) = over.filter(|to| *to != i) {
                 if self.tracks.get(i).is_some_and(|t| j < t.clips.len()) {
                     let clip = self.tracks[i].clips.remove(j);
@@ -5067,7 +5160,13 @@ impl View {
         }
         let l = layout(w, h);
         let target = if self.scene == Scene::Multitrack {
-            match crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at) {
+            match crate::multitrack::hit(
+                l.editor,
+                &self.tracks,
+                &self.master.buses,
+                self.timeline(),
+                at,
+            ) {
                 crate::multitrack::Hit::Clip(i, j) => {
                     self.selected_track = Some(i);
                     self.selected_clip = Some((i, j));
@@ -5084,7 +5183,13 @@ impl View {
                 crate::multitrack::Hit::Ruler(_) | crate::multitrack::Hit::VideoBar(_) => {
                     Some("ruler")
                 }
-                crate::multitrack::Hit::Nothing => None,
+                crate::multitrack::Hit::Fold(i)
+                | crate::multitrack::Hit::Edge(i)
+                | crate::multitrack::Hit::Pick(i, _) => {
+                    self.selected_track = Some(i);
+                    Some("track-header")
+                }
+                _ => None,
             }
         } else {
             None
@@ -5149,6 +5254,7 @@ impl View {
                 }
             }
         }
+        self.edge_released();
         // A fader or a clip dragged live becomes one history entry when it is let go.
         if let Some((i, from)) = self.fader_from.take() {
             if let Some(t) = self.tracks.get(i) {
@@ -5211,6 +5317,10 @@ impl View {
     }
 
     fn click_inner(&mut self, w: f32, h: f32, at: Pos2) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.modal_pressed(w, h, at) {
+            return;
+        }
         if self.level_edit.is_some() {
             let same = self.scene == Scene::Multitrack
                 && matches!(
@@ -5312,6 +5422,19 @@ impl View {
                         #[cfg(all(feature = "media", not(test)))]
                         if key == "File > Publish Package..." && label == "Scan loudness" {
                             self.scan_for_package(d);
+                            return;
+                        }
+                        if let crate::go_commands::TIME_PROMPT | crate::go_commands::VIS_SAVE =
+                            key.as_str()
+                        {
+                            let text = self.first_text(d);
+                            self.dialog = None;
+                            self.text_focus = None;
+                            if label != "Cancel" && key == crate::go_commands::TIME_PROMPT {
+                                self.go_typed(&text, w, h);
+                            } else if label != "Cancel" {
+                                self.vis_named(&text);
+                            }
                             return;
                         }
                         if key == crate::dials::DIAL_PROMPT
@@ -5670,9 +5793,13 @@ impl View {
                     return;
                 }
                 let tl = self.timeline();
-                if let Some((hold, next)) =
-                    crate::lanes_look::pressed(editor, self.tracks.len(), tl, self.end, at)
-                {
+                if let Some((hold, next)) = crate::lanes_look::pressed(
+                    editor,
+                    crate::rows::length(&self.tracks, &self.master.buses),
+                    tl,
+                    self.end,
+                    at,
+                ) {
                     self.mt_view = next;
                     self.view_drag = Some((hold, crate::lanes_look::total(editor, tl, self.end)));
                     return;
@@ -5940,9 +6067,13 @@ impl View {
             return;
         }
         let l = layout(w, h);
-        if let Some((i, j, z)) =
-            crate::multitrack::zone(l.editor, &self.tracks, self.timeline(), at)
-        {
+        if let Some((i, j, z)) = crate::multitrack::zone(
+            l.editor,
+            &self.tracks,
+            &self.master.buses,
+            self.timeline(),
+            at,
+        ) {
             if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
                 if !c.locked {
                     self.selected_track = Some(i);
@@ -5952,14 +6083,33 @@ impl View {
                 }
             }
         }
-        match crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at) {
+        let hit = crate::multitrack::hit(
+            l.editor,
+            &self.tracks,
+            &self.master.buses,
+            self.timeline(),
+            at,
+        );
+        if self.row_pressed(w, h, at, hit) {
+            return;
+        }
+        if hit != crate::multitrack::Hit::Nothing {
+            self.selected_bus = None;
+        }
+        match hit {
             crate::multitrack::Hit::Header(i) | crate::multitrack::Hit::Lane(i) => {
                 self.selected_track = Some(i);
                 self.selected_clip = None;
                 // With the Time Selection tool a drag on empty lane space selects a stretch of time.
                 if self.tool == 5
                     && matches!(
-                        crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at),
+                        crate::multitrack::hit(
+                            l.editor,
+                            &self.tracks,
+                            &self.master.buses,
+                            self.timeline(),
+                            at
+                        ),
                         crate::multitrack::Hit::Lane(_)
                     )
                 {
@@ -6009,7 +6159,7 @@ impl View {
                 self.scrub_begin(t.max(0.0));
             }
             crate::multitrack::Hit::VideoBar(t) => self.video_bar_pressed(w, h, at, t),
-            crate::multitrack::Hit::Nothing => {}
+            _ => {}
         }
     }
 }
@@ -6162,6 +6312,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &p,
                 l.editor,
                 &view.tracks,
+                &view.master.buses,
+                view.selected_bus,
                 &view.media,
                 &view.synthetic,
                 view.playhead,
@@ -6169,13 +6321,14 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.chosen_clips(),
                 &view.master.markers,
                 view.mt_selection,
-                view.master.volume_db,
+                (view.master.volume_db, view.master.mono),
                 view.timeline(),
             );
             crate::lanes_look::draw(
                 &p,
                 l.editor,
                 &view.tracks,
+                &view.master.buses,
                 view.timeline(),
                 view.playhead,
                 view.end,
@@ -6241,6 +6394,11 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 crate::dialogs::draw_list(&p, *b, opts, *cur, h);
             }
         }
+    }
+    #[cfg(all(feature = "media", not(test)))]
+    if view.modal.is_some() {
+        crate::modal::draw(&p, w, h, view);
+        crate::small_panels::draw_list(&p, h, view);
     }
     if let Some(c) = &view.context {
         crate::context::draw(&p, c, w, h);

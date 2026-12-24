@@ -6,18 +6,17 @@
 //! and learning a noise print for the Noise Print Reducer.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::AtomicBool;
 
 use serde::{Deserialize, Serialize};
 use tauri::async_runtime::spawn_blocking;
 use tauri::State;
 
 use super::session::OpenSession;
-use super::wave::{without_effects, OpenWave};
+use super::wave::OpenWave;
 use crate::dsp::effects::print::{learn, print_params};
 use crate::dsp::effects::{build, full_catalog, EffectInfo, KEYED};
-use crate::export::mixdown::{self, MixdownRequest};
-use crate::session::model::{EffectSlot, Id, Session};
+pub(crate) use crate::mic_tools::{isolate, render};
+use crate::session::model::{EffectSlot, Id};
 
 /// An effect for the editor, marked when it can listen to a sidechain,
 /// and for a plug-in, whether it has a window of its own.
@@ -163,47 +162,6 @@ pub struct LearnedPrint {
     pub seconds: f64,
 }
 
-/// Only what `keep` says (a track's clips or one clip), with no Voice
-/// Chains and at unity level, so the print is of the raw audio.
-pub(crate) fn isolate(session: &Session, track: Option<Id>, clip: Option<Id>) -> Session {
-    let mut s = without_effects(session.clone());
-    s.tracks.retain(|t| {
-        track.is_none_or(|id| t.id == id)
-            && clip.is_none_or(|id| t.clips.iter().any(|c| c.id == id))
-    });
-    for t in &mut s.tracks {
-        t.muted = false;
-        t.solo = false;
-        t.volume_db = 0.0;
-        if let Some(id) = clip {
-            t.clips.retain(|c| c.id == id);
-        }
-    }
-    s.master.volume_db = 0.0;
-    s
-}
-
-pub(crate) fn render(session: &Session, start: u64, end: u64) -> Result<Vec<f32>, String> {
-    let req = MixdownRequest {
-        range: Some((start, end)),
-        clip_only: true,
-        ..Default::default()
-    };
-    let mut audio = Vec::with_capacity(((end - start) * 2) as usize);
-    mixdown::render_mix(
-        session,
-        &req,
-        &AtomicBool::new(false),
-        |_, _| {},
-        |block| {
-            audio.extend_from_slice(block);
-            Ok(())
-        },
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(audio)
-}
-
 /// Learns a noise print from `source`. The stretch should hold only the
 /// noise to remove: a pause, the room before anyone speaks.
 #[tauri::command]
@@ -264,7 +222,7 @@ pub async fn learn_noise_print(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::model::{ChannelLayout, Track};
+    use crate::session::model::{ChannelLayout, Session, Track};
 
     #[test]
     fn graphs_an_eq_and_skips_others() {

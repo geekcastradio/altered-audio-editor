@@ -6,7 +6,7 @@
 //! lanes: how they look and what a press on them does. The rules are those of
 //! `src/panels/editor/OverviewStrip.svelte` and `overviewWindow` in `timeline.ts`.
 
-use crate::multitrack::{lane_width, max_down, DemoTrack};
+use crate::multitrack::{lane_width, max_down, DemoBus, DemoTrack};
 use crate::shell::{r, P};
 use crate::theme::*;
 use crate::timeline::{Timeline, MAX_PPS, MIN_PPS};
@@ -51,14 +51,14 @@ pub fn window(rect: Rect, tl: Timeline, end: f32) -> (f32, f32) {
 }
 
 /// The scroll bar's box and its thumb.
-pub fn bar(rect: Rect, count: usize, tl: Timeline) -> (Rect, Rect) {
+pub fn bar(rect: Rect, length: f32, tl: Timeline) -> (Rect, Rect) {
     let track = r(
         rect.max.x - 13.0,
         rect.min.y + 96.0 + tl.head,
         rect.max.x - 1.0,
         rect.max.y - 32.0,
     );
-    let max = max_down(rect, count, tl.head);
+    let max = max_down(rect, length, tl.head);
     let h = track.height();
     let share = h / (h + max);
     let top = track.min.y + tl.down.clamp(0.0, max) / (h + max) * h;
@@ -68,7 +68,15 @@ pub fn bar(rect: Rect, count: usize, tl: Timeline) -> (Rect, Rect) {
     )
 }
 
-pub(crate) fn draw(p: &P, rect: Rect, list: &[DemoTrack], tl: Timeline, playhead: f32, end: f32) {
+pub(crate) fn draw(
+    p: &P,
+    rect: Rect,
+    list: &[DemoTrack],
+    buses: &[DemoBus],
+    tl: Timeline,
+    playhead: f32,
+    end: f32,
+) {
     let s = strip(rect);
     p.rect(r(s.min.x, s.min.y, rect.max.x, s.max.y), SURFACE_0);
     let k = s.width() / total(rect, tl, end);
@@ -114,7 +122,8 @@ pub(crate) fn draw(p: &P, rect: Rect, list: &[DemoTrack], tl: Timeline, playhead
     );
     p.p.line_segment([pos2(c.x - 2.0, c.y), pos2(c.x + 2.0, c.y)], pen);
     // The scroll bar: the tracks' colours, and the thumb over the part in view.
-    let (track, thumb) = bar(rect, list.len(), tl);
+    let length = crate::rows::length(list, buses);
+    let (track, thumb) = bar(rect, length, tl);
     p.rect(
         r(
             track.min.x - 1.0,
@@ -124,18 +133,22 @@ pub(crate) fn draw(p: &P, rect: Rect, list: &[DemoTrack], tl: Timeline, playhead
         ),
         SURFACE_0,
     );
-    let all = track.height() + max_down(rect, list.len(), tl.head);
+    let all = track.height() + max_down(rect, length, tl.head);
     let scale = track.height() / all;
-    for (i, t) in list.iter().enumerate() {
-        let y = track.min.y + i as f32 * crate::multitrack::PITCH * scale;
+    for place in crate::rows::places(list, buses) {
+        let y = track.min.y + place.top * scale;
+        let colour = match place.what {
+            crate::rows::What::Track(i) => list[i].bar,
+            crate::rows::What::Bus(b) => buses[b].colour,
+        };
         p.rect(
             r(
                 track.min.x + 2.0,
                 y,
                 track.max.x - 2.0,
-                y + (crate::multitrack::PITCH * scale - 1.0).max(1.0),
+                y + (place.high * scale - 1.0).max(1.0),
             ),
-            t.bar,
+            colour,
         );
     }
     p.p.rect_filled(thumb, 4.0, Color32::from_white_alpha(20));
@@ -152,7 +165,7 @@ pub(crate) fn draw(p: &P, rect: Rect, list: &[DemoTrack], tl: Timeline, playhead
 /// brings the window there).
 pub fn pressed(
     rect: Rect,
-    count: usize,
+    length: f32,
     tl: Timeline,
     end: f32,
     at: Pos2,
@@ -173,7 +186,7 @@ pub fn pressed(
         let start = (px - w / 2.0).max(0.0) * total(rect, tl, end) / s.width();
         return Some((Hold::Body(w / 2.0), Timeline { start, ..tl }));
     }
-    let (track, thumb) = bar(rect, count, tl);
+    let (track, thumb) = bar(rect, length, tl);
     if track.expand(1.0).contains(at) {
         let hold = if thumb.contains(at) {
             at.y - thumb.min.y
@@ -183,7 +196,7 @@ pub fn pressed(
         let hold = Hold::Bar(hold);
         return Some((
             hold,
-            dragged(rect, count, tl, total(rect, tl, end), hold, at),
+            dragged(rect, length, tl, total(rect, tl, end), hold, at),
         ));
     }
     None
@@ -191,7 +204,7 @@ pub fn pressed(
 
 /// The view after the held part was dragged to `at`. `all` is how much time the strip showed when
 /// it was picked up: the strip's own scale must not move under the pointer.
-pub fn dragged(rect: Rect, count: usize, tl: Timeline, all: f32, hold: Hold, at: Pos2) -> Timeline {
+pub fn dragged(rect: Rect, length: f32, tl: Timeline, all: f32, hold: Hold, at: Pos2) -> Timeline {
     let s = strip(rect);
     let per_px = all / s.width();
     let lanes = lane_width(rect);
@@ -220,8 +233,8 @@ pub fn dragged(rect: Rect, count: usize, tl: Timeline, all: f32, hold: Hold, at:
             }
         }
         Hold::Bar(from) => {
-            let (track, _) = bar(rect, count, tl);
-            let max = max_down(rect, count, tl.head);
+            let (track, _) = bar(rect, length, tl);
+            let max = max_down(rect, length, tl.head);
             let down = (at.y - from - track.min.y) / track.height() * (track.height() + max);
             Timeline {
                 down: down.clamp(0.0, max),

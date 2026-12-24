@@ -26,6 +26,7 @@ pure-he-aac = []
 
 [dependencies]
 pathdiff = "0.2"
+roxmltree = "0.21"
 altered-os-video = { path = "../src-tauri/os-video", features = ["pure-video"], optional = true }
 altered-os-aac = { path = "../src-tauri/os-aac" }
 altered-plughost = { path = "../src-tauri/plughost" }

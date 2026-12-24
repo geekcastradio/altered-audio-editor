@@ -40,6 +40,12 @@ pub enum Edit {
         after: std::sync::Arc<Snapshot>,
         label: &'static str,
     },
+    /// How the tracks' rows show, and what else their headers set.
+    Rows {
+        before: Vec<crate::rows::RowLook>,
+        after: Vec<crate::rows::RowLook>,
+        label: &'static str,
+    },
     /// The order of the playlist's range markers, by marker id.
     Playlist {
         before: Vec<String>,
@@ -135,7 +141,7 @@ impl Edit {
             Edit::Toggle { which: 3, .. } => "Track Mono",
             Edit::Toggle { .. } => "Arm Track",
             Edit::Dial { dial, .. } => dial.label(),
-            Edit::Playlist { label, .. } => label,
+            Edit::Playlist { label, .. } | Edit::Rows { label, .. } => label,
             Edit::Session { label, .. } => label,
             Edit::Volume { .. } => "Track Volume",
             Edit::DeleteClip { .. } => "Delete Clip",
@@ -176,6 +182,7 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
             tracks.clone_from(&after.tracks);
             master.clone_from(&after.master);
         }
+        Edit::Rows { after, .. } => put_rows(tracks, after),
         Edit::Playlist { after, .. } => master.playlist.clone_from(after),
         Edit::Volume { track, to, .. } => {
             if let Some(t) = tracks.get_mut(*track) {
@@ -284,6 +291,7 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Maste
             tracks.clone_from(&before.tracks);
             master.clone_from(&before.master);
         }
+        Edit::Rows { before, .. } => put_rows(tracks, before),
         Edit::Playlist { before, .. } => master.playlist.clone_from(before),
         Edit::Volume { track, from, .. } => {
             if let Some(t) = tracks.get_mut(*track) {
@@ -374,6 +382,12 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Maste
     }
 }
 
+fn put_rows(tracks: &mut [DemoTrack], rows: &[crate::rows::RowLook]) {
+    for (t, row) in tracks.iter_mut().zip(rows) {
+        t.row.clone_from(row);
+    }
+}
+
 /// The two clips a cut at `at` (seconds on the timeline) makes: the second keeps playing the same
 /// part of the file, so the sound is the same.
 pub fn split(c: &DemoClip, at: f32) -> (DemoClip, DemoClip) {
@@ -396,6 +410,19 @@ pub fn split(c: &DemoClip, at: f32) -> (DemoClip, DemoClip) {
         ..c.clone()
     };
     second.move_in(at - c.start);
+    let cut = at - c.start;
+    let mut first = first;
+    for (line, a, b) in [
+        (
+            &c.more.volume,
+            &mut first.more.volume,
+            &mut second.more.volume,
+        ),
+        (&c.more.pan, &mut first.more.pan, &mut second.more.pan),
+    ] {
+        *a = crate::multitrack::cut_line(line, 0.0, cut);
+        *b = crate::multitrack::cut_line(line, cut, c.length);
+    }
     (first, second)
 }
 

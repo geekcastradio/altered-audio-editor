@@ -302,6 +302,7 @@ pub fn build(
             t.pan = f64::from(shown.pan);
         }
         t.mono = shown.mono;
+        write_row(&mut t, &shown.row);
         write_chain(&mut t.effects, &shown.chain, shown.levels)?;
         for c in &shown.clips {
             let media_id = c
@@ -373,6 +374,20 @@ pub fn build(
                     high_precision: a.3,
                 }),
             });
+            use crate::session::model::EnvelopeTarget;
+            write_line(
+                &mut clip.envelopes,
+                EnvelopeTarget::Volume,
+                &c.more.volume,
+                session_rate,
+            );
+            write_line(
+                &mut clip.envelopes,
+                EnvelopeTarget::Pan,
+                &c.more.pan,
+                session_rate,
+            );
+            clip.reversed = c.more.reversed;
             clip.muted = c.muted;
             clip.locked = c.locked;
             clip.inverted = c.inverted;
@@ -429,6 +444,79 @@ pub fn build(
     }
     s.tracks = out_tracks;
     Ok(s)
+}
+
+/// How a track's row shows, and what else its header sets.
+fn write_row(t: &mut Track, row: &crate::rows::RowLook) {
+    use crate::session::model::{Output, RecordMode};
+    if t.height as f32 != row.height {
+        t.height = row.height.round().max(0.0) as u32;
+    }
+    t.collapsed = row.folded;
+    t.hidden = row.hidden;
+    t.monitor_input = row.monitor;
+    t.sync_lock = row.sync_lock;
+    t.input = (!row.input.is_empty()).then(|| row.input.clone());
+    match row.output.as_str() {
+        "" => t.output = Output::Master,
+        "none" => t.output = Output::None,
+        id => {
+            if let Ok(bus_id) = id.parse() {
+                t.output = Output::Bus { bus_id };
+            }
+        }
+    }
+    let mode = match row.auto.as_str() {
+        "write" => Some(RecordMode::Write),
+        "latch" => Some(RecordMode::Latch),
+        "touch" => Some(RecordMode::Touch),
+        _ => None,
+    };
+    let was_off = !t.envelopes.is_empty() && t.envelopes.iter().all(|e| !e.enabled);
+    if (row.auto == "off") != (was_off && t.record_mode.is_none()) {
+        for e in &mut t.envelopes {
+            e.enabled = row.auto != "off";
+        }
+    }
+    t.record_mode = mode;
+}
+
+/// A clip's automation line, when the window changed it: a cut clip has its own part of the line.
+fn write_line(
+    lines: &mut Vec<crate::session::model::Envelope>,
+    target: crate::session::model::EnvelopeTarget,
+    shown: &[(f32, f64)],
+    rate: f64,
+) {
+    let at = lines.iter().position(|l| l.target == target);
+    let secs =
+        |p: &crate::session::model::EnvelopePoint| ((p.position as f64 / rate) as f32, p.value);
+    match at {
+        Some(i) => {
+            let l = &mut lines[i];
+            if !l.enabled || l.points.iter().map(secs).eq(shown.iter().copied()) {
+                return;
+            }
+            l.points = points_of(shown, rate);
+        }
+        None if shown.is_empty() => {}
+        None => lines.push(crate::session::model::Envelope {
+            id: crate::session::model::new_id(),
+            target,
+            enabled: true,
+            points: points_of(shown, rate),
+            height: None,
+        }),
+    }
+}
+
+fn points_of(shown: &[(f32, f64)], rate: f64) -> Vec<crate::session::model::EnvelopePoint> {
+    let point = |p: &(f32, f64)| crate::session::model::EnvelopePoint {
+        position: (f64::from(p.0) * rate).round().max(0.0) as u64,
+        value: p.1,
+        curve: crate::session::model::EnvelopeCurve::Linear,
+    };
+    shown.iter().map(point).collect()
 }
 
 /// Saves. `original` is the session file that was opened and `target` the new file (never the

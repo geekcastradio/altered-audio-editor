@@ -10,7 +10,7 @@
 
 use crate::shell::{r, P};
 use crate::theme::*;
-use crate::waveform::{columns, WaveData};
+use crate::waveform::WaveData;
 use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
 
 /// One clip: start and length in seconds, a name and where in the source file it begins.
@@ -44,6 +44,78 @@ pub struct DemoClip {
     pub looped: Option<(f32, f32)>,
     /// One of several takes of a passage.
     pub take: Option<Take>,
+    pub more: ClipMore,
+}
+
+/// What a clip shows that few clips have.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ClipMore {
+    /// The volume line's points: seconds into the clip, and dB.
+    pub volume: Vec<(f32, f64)>,
+    /// The pan line's points: seconds into the clip, and -100 to 100.
+    pub pan: Vec<(f32, f64)>,
+    pub reversed: bool,
+    pub grouped: bool,
+    /// A colour of its own instead of its track's.
+    pub tint: Option<Color32>,
+}
+
+/// An automation line's part from `from` to `to` seconds, with its value kept at each end.
+pub fn cut_line(points: &[(f32, f64)], from: f32, to: f32) -> Vec<(f32, f64)> {
+    let (Some(first), Some(last)) = (points.first(), points.last()) else {
+        return Vec::new();
+    };
+    let at = |t: f32| {
+        if t <= first.0 {
+            return first.1;
+        }
+        points.windows(2).find(|w| t <= w[1].0).map_or(last.1, |w| {
+            let share = f64::from((t - w[0].0) / (w[1].0 - w[0].0).max(1e-6));
+            w[0].1 + (w[1].1 - w[0].1) * share
+        })
+    };
+    let mut out = vec![(0.0, at(from))];
+    let inside = points.iter().filter(|p| p.0 > from && p.0 < to);
+    out.extend(inside.map(|p| (p.0 - from, p.1)));
+    out.push((to - from, at(to)));
+    out
+}
+
+/// A bus track: what is routed or sent to it, through its own Voice Chain and fader.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DemoBus {
+    pub id: String,
+    pub name: String,
+    pub colour: Color32,
+    pub volume_db: f32,
+    pub pan: f32,
+    pub muted: bool,
+    pub solo: bool,
+    pub mono: bool,
+    pub height: f32,
+    /// Below this many tracks; none is below them all.
+    pub position: Option<usize>,
+    pub output: String,
+    pub auto: String,
+}
+
+impl Default for DemoBus {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            colour: c(0x8a, 0x5b, 0xb8),
+            volume_db: 0.0,
+            pan: 0.0,
+            muted: false,
+            solo: false,
+            mono: false,
+            height: 72.0,
+            position: None,
+            output: String::new(),
+            auto: "read".into(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,6 +164,18 @@ impl DemoClip {
         if let Some((from, long)) = self.looped {
             self.offset = from + (self.offset - from).rem_euclid(long.max(0.001));
         }
+        // The automation keeps its place in the sound.
+        for line in [&mut self.more.volume, &mut self.more.pan] {
+            if !line.is_empty() && by != 0.0 {
+                let end = line.last().map_or(0.0, |p| p.0);
+                let mut moved = if by > 0.0 {
+                    cut_line(line, by, end.max(by + 0.001))
+                } else {
+                    line.iter().map(|p| (p.0 - by, p.1)).collect()
+                };
+                std::mem::swap(line, &mut moved);
+            }
+        }
     }
 }
 
@@ -107,6 +191,17 @@ pub enum ClipKind {
 }
 
 impl ClipKind {
+    /// The kind the menus call `label`.
+    pub fn from_label(label: &str) -> Option<ClipKind> {
+        Some(match label {
+            "Dialogue" => ClipKind::Dialogue,
+            "Music" => ClipKind::Music,
+            "Sound Effects" => ClipKind::Sfx,
+            "Ambience" => ClipKind::Ambience,
+            _ => return None,
+        })
+    }
+
     /// The name the session file uses.
     pub fn from_file(name: &str) -> ClipKind {
         match name {
@@ -251,6 +346,9 @@ pub struct Master {
     pub media_ids: Vec<(usize, String)>,
     /// The reference video the session is scored against.
     pub video: Option<SessionVideo>,
+    pub buses: Vec<DemoBus>,
+    /// The Master folded to one centred signal.
+    pub mono: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -425,6 +523,8 @@ pub struct DemoTrack {
     /// The track's Voice Chain, first effect first.
     pub chain: Vec<Slot>,
     pub levels: Levels,
+    /// How its row shows.
+    pub row: crate::rows::RowLook,
 }
 
 /// The text for a volume: one decimal, and a plus in front of a gain.
@@ -462,6 +562,7 @@ pub fn demo() -> Vec<DemoTrack> {
             origin: None,
             chain: Vec::new(),
             levels: Levels::default(),
+            row: Default::default(),
             clips: vec![
                 DemoClip {
                     muted: false,
@@ -471,6 +572,7 @@ pub fn demo() -> Vec<DemoTrack> {
                     stretch: None,
                     looped: None,
                     take: None,
+                    more: Default::default(),
                     start: 0.5,
                     length: 6.0,
                     name: "host-intro".into(),
@@ -489,6 +591,7 @@ pub fn demo() -> Vec<DemoTrack> {
                     stretch: None,
                     looped: None,
                     take: None,
+                    more: Default::default(),
                     start: 8.0,
                     length: 7.5,
                     name: "host-main".into(),
@@ -517,6 +620,7 @@ pub fn demo() -> Vec<DemoTrack> {
             origin: None,
             chain: Vec::new(),
             levels: Levels::default(),
+            row: Default::default(),
             clips: vec![DemoClip {
                 muted: false,
                 locked: false,
@@ -525,6 +629,7 @@ pub fn demo() -> Vec<DemoTrack> {
                 stretch: None,
                 looped: None,
                 take: None,
+                more: Default::default(),
                 start: 5.0,
                 length: 9.0,
                 name: "guest-answer".into(),
@@ -552,6 +657,7 @@ pub fn demo() -> Vec<DemoTrack> {
             origin: None,
             chain: Vec::new(),
             levels: Levels::default(),
+            row: Default::default(),
             clips: vec![DemoClip {
                 muted: false,
                 locked: false,
@@ -560,6 +666,7 @@ pub fn demo() -> Vec<DemoTrack> {
                 stretch: None,
                 looped: None,
                 take: None,
+                more: Default::default(),
                 start: 0.0,
                 length: 12.0,
                 name: "theme-bed".into(),
@@ -578,15 +685,13 @@ use crate::timeline::{Timeline, VIDEO_GRIP};
 
 pub(crate) const HEADER_W: f32 = 214.0;
 const HEAD_INNER: f32 = 211.0;
-pub(crate) const TRACK_H: f32 = 93.0;
-pub(crate) const PITCH: f32 = 96.0;
 pub const PX_PER_SECOND: f32 = crate::timeline::DEFAULT_PPS;
 const HEAD_ODD: Color32 = c(0x30, 0x30, 0x36);
 const HEAD_EVEN: Color32 = c(0x37, 0x37, 0x3e);
 const LANE_ODD: Color32 = c(0x23, 0x23, 0x28);
 const LANE_EVEN: Color32 = c(0x2b, 0x2b, 0x31);
+const LANE_SELECTED: Color32 = c(0x3d, 0x3d, 0x46);
 const BELOW: Color32 = c(0x14, 0x14, 0x17);
-const LEVEL_LINE: Color32 = c(0xf5, 0xd2, 0x6e);
 const MASTER_HEAD: Color32 = c(0x33, 0x48, 0x5c);
 const MASTER_LANE: Color32 = c(0x20, 0x26, 0x2d);
 
@@ -646,40 +751,18 @@ fn meter(p: &P, x: f32, y: f32, h: f32) {
     p.outline(r(x + 7.0, y - 9.0, x + 14.0, y - 3.0), BORDER_STRONG);
 }
 
-fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
-    let rect = r(x0, y0, x0 + HEAD_INNER, y0 + TRACK_H);
-    p.rect(rect, if odd { HEAD_ODD } else { HEAD_EVEN });
-    // The colour bar is ribbed: every fourth line a little darker.
-    p.rect(r(x0, y0, x0 + 8.0, y0 + TRACK_H), t.bar);
+/// The colour strip at a header's left, ribbed: every fourth line a little darker.
+fn strip(p: &P, x0: f32, y0: f32, w: f32, high: f32, colour: Color32) {
+    p.rect(r(x0, y0, x0 + w, y0 + high), colour);
     let mut y = y0 + 3.0;
-    while y < y0 + TRACK_H {
-        p.hline(y, x0, x0 + 8.0, Color32::from_black_alpha(46));
+    while y < y0 + high {
+        p.hline(y, x0, x0 + w, Color32::from_black_alpha(46));
         y += 4.0;
     }
-    if !t.chain.is_empty() {
-        p.rect(r(x0, y0 + 77.0, x0 + 9.0, y0 + 90.0), ACCENT);
-        p.text_center(x0 + 4.5, y0 + 83.0, "fx", 8.0, Color32::WHITE);
-    }
-    if selected {
-        p.outline(rect, ACCENT);
-    }
-    crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
-    if selected {
-        p.strong(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
-    } else {
-        p.text(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
-    }
-    for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
-        let bx = x0 + 75.0 + k as f32 * 23.5;
-        let on = [t.muted, t.solo, t.armed, false, false][k];
-        toggle(p, bx, y0 + 4.0, 20.0, 17.0, label, k, on);
-        match k {
-            3 => crate::icons::draw(p, "ep11", bx + 10.0, y0 + 12.5, 13.0, TEXT_DIM),
-            4 => crate::icons::draw(p, "ep17", bx + 10.0, y0 + 12.5, 13.0, TEXT_DIM),
-            _ => {}
-        }
-    }
-    // A little ramp for the volume and a double arrow for the pan.
+}
+
+/// The volume and pan line of a header: a little ramp, a double arrow, and the knobs.
+fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: f32) {
     for i in 0..5 {
         let (bx, bh) = (x0 + 15.0 + i as f32 * 2.0, 2.0 + i as f32 * 1.6);
         p.rect(r(bx, y0 + 40.0 - bh, bx + 1.0, y0 + 40.0), TEXT_FAINT);
@@ -693,179 +776,211 @@ fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
             );
         }
     }
-    knob(
-        p,
-        x0 + 37.0,
-        y0 + 35.0,
-        crate::dials::angle(t.volume_db, -60.0, 12.0),
-    );
-    p.mono(x0 + 50.0, y0 + 35.0, &volume_text(t.volume_db), 12.0, VALUE);
-    knob(
-        p,
-        x0 + 113.0,
-        y0 + 35.0,
-        crate::dials::angle(t.pan, -100.0, 100.0),
-    );
-    p.mono(
-        x0 + 126.0,
-        y0 + 35.0,
-        &crate::dials::pan_text(t.pan),
-        12.0,
-        VALUE,
-    );
-    small_toggle(
-        p,
-        r(x0 + 166.0, y0 + 27.0, x0 + 185.0, y0 + 42.0),
-        "MO",
-        t.mono,
-    );
-    let sel = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
-    p.rect(sel, c(0x29, 0x29, 0x2e));
-    p.outline(sel, BORDER_STRONG);
-    p.text(
-        x0 + 35.0,
-        y0 + 57.0,
-        "Default Stereo Input",
-        FONT_SIZE_SMALL,
-        TEXT,
-    );
-    p.text_center(x0 + 180.0, y0 + 56.5, "›", FONT_SIZE, TEXT_DIM);
-    p.text(x0 + 20.0, y0 + 57.0, "→", FONT_SIZE_SMALL, TEXT_DIM);
-    meter(p, x0 + 192.0, y0 + 14.0, 71.0 - 3.0);
+    let y = y0 + 35.0;
+    knob(p, x0 + 37.0, y, crate::dials::angle(volume_db, -60.0, 12.0));
+    p.mono(x0 + 50.0, y, &volume_text(volume_db), 12.0, VALUE);
+    knob(p, x0 + 113.0, y, crate::dials::angle(pan, -100.0, 100.0));
+    p.mono(x0 + 126.0, y, &crate::dials::pan_text(pan), 12.0, VALUE);
+}
+
+/// A list box in a header.
+fn picker(p: &P, b: Rect, icon: &str, shown: &str, menu: bool) {
+    p.rect(b, c(0x29, 0x29, 0x2e));
+    p.outline(b, BORDER_STRONG);
+    let y = b.center().y;
+    let mut x = b.min.x + 6.0;
+    if !icon.is_empty() {
+        p.text(x, y, icon, FONT_SIZE_SMALL, TEXT_DIM);
+        x += 15.0;
+    }
+    let inside =
+        p.p.with_clip_rect(
+            p.p.clip_rect()
+                .intersect(r(b.min.x, b.min.y, b.max.x - 14.0, b.max.y)),
+        );
+    P { p: &inside }.text(x, y, shown, FONT_SIZE_SMALL, TEXT);
+    if menu {
+        p.text_center(b.max.x - 6.0, y - 0.5, "›", FONT_SIZE, TEXT_DIM);
+    } else {
+        p.chevron(b.max.x - 9.0, y, TEXT);
+    }
+}
+
+/// An automation mode as the lists name it.
+pub fn auto_name(mode: &str) -> &'static str {
+    match mode {
+        "off" => "Off",
+        "write" => "Write",
+        "latch" => "Latch",
+        "touch" => "Touch",
+        _ => "Read",
+    }
+}
+
+/// The name of where a track's or bus's sound goes.
+pub fn output_name(buses: &[DemoBus], to: &str) -> String {
+    match to {
+        "" => "Master".into(),
+        "none" => "None".into(),
+        id => {
+            let bus = buses.iter().find(|b| b.id == id);
+            bus.map_or("Missing bus".into(), |b| b.name.clone())
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn header(p: &P, x0: f32, y0: f32, full: f32, t: &DemoTrack, odd: bool, selected: bool, to: &str) {
+    let high = full - crate::rows::GAP;
+    let rect = r(x0, y0, x0 + HEAD_INNER, y0 + high);
+    p.rect(rect, if odd { HEAD_ODD } else { HEAD_EVEN });
+    strip(p, x0, y0, 8.0, high, t.bar);
+    if !t.chain.is_empty() && high >= 20.0 {
+        p.rect(r(x0, y0 + high - 16.0, x0 + 9.0, y0 + high - 3.0), ACCENT);
+        p.text_center(x0 + 4.5, y0 + high - 10.0, "fx", 8.0, Color32::WHITE);
+    }
+    if selected {
+        p.outline(rect, ACCENT);
+    }
+    let folded = t.row.folded;
+    if folded {
+        // The arrow lies on its side when only the name shows.
+        let (cx, cy) = (x0 + 24.0, y0 + 12.0);
+        let s = Stroke::new(1.4, TEXT_DIM);
+        p.p.line_segment([pos2(cx - 1.5, cy - 3.0), pos2(cx + 1.5, cy)], s);
+        p.p.line_segment([pos2(cx + 1.5, cy), pos2(cx - 1.5, cy + 3.0)], s);
+    } else {
+        crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
+    }
+    {
+        let room = r(x0 + 31.0, y0, x0 + 73.0, y0 + 24.0);
+        let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(room));
+        let p = P { p: &inside };
+        if selected {
+            p.strong(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
+        } else {
+            p.text(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
+        }
+    }
+    let on = [t.muted, t.solo, t.armed, t.row.monitor, t.row.sync_lock];
+    for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
+        let bx = x0 + 75.0 + k as f32 * 23.5;
+        toggle(
+            p,
+            bx,
+            y0 + 4.0,
+            20.0,
+            17.0,
+            label,
+            if k > 2 { 0 } else { k },
+            on[k],
+        );
+        let ink = if on[k] { Color32::WHITE } else { TEXT_DIM };
+        match k {
+            3 => crate::icons::draw(p, "ep11", bx + 10.0, y0 + 12.5, 13.0, ink),
+            4 => crate::icons::draw(p, "ep17", bx + 10.0, y0 + 12.5, 13.0, ink),
+            _ => {}
+        }
+    }
+    if folded {
+        return;
+    }
+    mix_line(p, x0, y0, t.volume_db, t.pan);
+    let mo = r(x0 + 166.0, y0 + 27.0, x0 + 185.0, y0 + 42.0);
+    small_toggle(p, mo, "MO", t.mono);
+    if full >= crate::rows::ROW_INPUT {
+        let input = if t.row.input.is_empty() {
+            "Default Stereo Input"
+        } else {
+            &t.row.input
+        };
+        let b = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
+        picker(p, b, "→", input, true);
+    }
+    if full >= crate::rows::ROW_OUTPUT {
+        let b = r(x0 + 14.0, y0 + 70.0, x0 + 186.0, y0 + 86.0);
+        picker(p, b, "←", to, false);
+    }
+    if full >= crate::rows::ROW_AUTO {
+        let b = r(x0 + 14.0, y0 + 90.5, x0 + 163.0, y0 + 109.5);
+        picker(p, b, "", auto_name(&t.row.auto), false);
+        let b = r(x0 + 167.0, y0 + 91.0, x0 + 186.0, y0 + 109.0);
+        p.rect(b, SURFACE_3);
+        p.outline(b, BORDER_STRONG);
+        let zig = [(3.5, 13.0), (7.0, 8.0), (11.0, 11.0), (15.5, 5.0)];
+        let zig = zig.map(|(x, y)| pos2(b.min.x + x, b.min.y + y)).to_vec();
+        p.p.add(egui::Shape::line(zig, Stroke::new(1.3, TEXT_DIM)));
+    }
+    meter(p, x0 + 192.0, y0 + 14.0, high - 25.0);
     if t.armed {
         p.outline(
-            r(x0 + 192.0, y0 + 14.0, x0 + 206.0, y0 + 82.0),
+            r(x0 + 192.0, y0 + 14.0, x0 + 206.0, y0 + high - 11.0),
             c(0xad, 0x55, 0x54),
         );
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn clip(
-    p: &P,
-    lane_x: f32,
-    x1: f32,
-    y0: f32,
-    t: &DemoTrack,
-    k: &DemoClip,
-    file: &WaveData,
-    selected: bool,
-    tl: Timeline,
-) {
-    let cx0 = tl.x(lane_x, k.start);
-    let end = tl.x(lane_x, k.start + k.length);
-    let cx1 = end.min(x1);
-    if cx0 >= x1 || end <= lane_x {
-        return;
-    }
-    let top = y0 + 1.0;
-    let body = r(cx0, top, cx1, y0 + TRACK_H - 1.0);
-    p.rect(body, t.fill);
-    // Two channels, each centred at 28 and 72 px under the clip's top edge.
-    // Only the columns in view are read, so a long clip zoomed close costs no more.
-    let skip = (lane_x - cx0).max(0.0).floor();
-    let width = (cx1 - cx0 - skip).max(0.0).floor() as usize;
-    let frames_per_px = f64::from(file.rate) / f64::from(tl.pps) / f64::from(k.ratio());
-    let scroll = f64::from(k.offset) * f64::from(file.rate) + f64::from(skip) * frames_per_px;
-    for (ch, centre) in [28.0_f32, 72.0].iter().enumerate() {
-        let ch = ch.min(file.channels.saturating_sub(1));
-        let cols = match k.looped.filter(|l| l.1 > 0.0) {
-            None => columns(file, ch, scroll, frames_per_px, width),
-            // Each round of the loop is read from its place in the file.
-            Some((from, long)) => {
-                let (from, long) = (
-                    f64::from(from) * f64::from(file.rate),
-                    f64::from(long) * f64::from(file.rate),
-                );
-                let mut cols = Vec::with_capacity(width);
-                let mut at = (scroll - from).rem_euclid(long);
-                while cols.len() < width {
-                    let n = (((long - at) / frames_per_px).ceil().max(1.0) as usize)
-                        .min(width - cols.len());
-                    cols.extend(columns(file, ch, from + at, frames_per_px, n));
-                    at = (at + n as f64 * frames_per_px).rem_euclid(long);
-                }
-                cols
-            }
-        };
-        let mid = top + centre;
-        for (i, (lo, hi)) in cols.iter().enumerate() {
-            let x = cx0 + skip + i as f32 + 0.5;
-            let a = mid - hi * 20.0;
-            let b = mid - lo * 20.0;
-            // Whole pixels, and never less than one: quiet sound is still a line.
-            let (a, b) = (a.floor(), b.ceil().max(a.floor() + 1.0));
-            p.rect(r(x - 0.5, a, x + 0.5, b), t.wave);
-        }
-    }
-    if tl.volume {
-        p.hline(top + 28.5, cx0, cx1, LEVEL_LINE);
-    }
-    p.outline(body, if selected { ACCENT } else { t.colour });
-    // Name, fade handles and the lane tag.
-    let mut title = k.name.clone();
-    if k.muted {
-        title.push_str(" (muted)");
-    }
-    if k.locked {
-        title.push_str(" (locked)");
-    }
-    if let Some(t) = &k.take {
-        title.push_str(&format!(
-            " (take {}{})",
-            t.number,
-            if t.active { "" } else { ", not playing" }
-        ));
-    }
-    p.text(
-        cx0.max(lane_x) + 7.0,
-        top + 7.0,
-        &title,
-        11.0,
-        if k.muted || k.waiting() {
-            TEXT_DIM
-        } else {
-            TEXT
-        },
+fn bus_header(p: &P, x0: f32, y0: f32, full: f32, b: &DemoBus, selected: bool, to: &str) {
+    let high = full - crate::rows::GAP;
+    let rect = r(x0, y0, x0 + HEAD_INNER, y0 + high);
+    p.rect(rect, c(0x40, 0x38, 0x4d));
+    let bar = |a: u8, k: u8| (f32::from(a) * 0.62 + f32::from(k) * 0.38) as u8;
+    let strip_colour = c(
+        bar(b.colour.r(), 0x30),
+        bar(b.colour.g(), 0x30),
+        bar(b.colour.b(), 0x36),
     );
-    let handle = c(0xa9, 0xaf, 0xb5);
-    let fin = cx0 + k.look.fade_in.length * tl.pps;
-    let fout = end - k.look.fade_out.length * tl.pps;
-    if k.look.fade_in.length > 0.0 {
-        p.p.line_segment(
-            [pos2(cx0, y0 + TRACK_H - 2.0), pos2(fin, top + 15.0)],
-            Stroke::new(1.5, handle),
-        );
+    strip(p, x0, y0, 8.0, high, strip_colour);
+    if selected {
+        p.outline(rect, ACCENT);
     }
-    if k.look.fade_out.length > 0.0 {
-        p.p.line_segment(
-            [pos2(fout, top + 15.0), pos2(end, y0 + TRACK_H - 2.0)],
-            Stroke::new(1.5, handle),
-        );
+    let tag = r(x0 + 14.0, y0 + 7.0, x0 + 34.0, y0 + 17.0);
+    p.p.rect_filled(tag, 2.0, SURFACE_3);
+    p.text_center(tag.center().x, tag.center().y, "BUS", 8.0, TEXT_DIM);
+    p.text(x0 + 38.0, y0 + 11.5, &b.name, FONT_SIZE, TEXT);
+    toggle(p, x0 + 144.0, y0 + 4.0, 20.0, 17.0, "M", 0, b.muted);
+    toggle(p, x0 + 167.5, y0 + 4.0, 20.0, 17.0, "S", 1, b.solo);
+    mix_line(p, x0, y0, b.volume_db, b.pan);
+    let mo = r(x0 + 175.0, y0 + 27.0, x0 + 191.0, y0 + 42.0);
+    small_toggle(p, mo, "MO", b.mono);
+    if full >= crate::rows::ROW_OUTPUT - 8.0 {
+        let b = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
+        picker(p, b, "←", to, false);
     }
-    // Each handle is a small box, its light half on the side the sound is.
-    for (left, rising) in [(fin + 2.0, true), (fout - 15.0, false)] {
-        let b = r(left, top + 17.0, left + 13.0, top + 30.0);
-        if b.max.x < lane_x || b.min.x > x1 || cx1 - cx0 < 34.0 {
-            continue;
-        }
-        p.rect(b, Color32::from_black_alpha(150));
+    meter(p, x0 + 192.0, y0 + 14.0, high - 25.0);
+}
+
+/// The lane of a bus: it holds no clips, and says so over faint stripes.
+fn bus_lane(p: &P, lane: Rect, b: &DemoBus, selected: bool) {
+    let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(lane));
+    let p = P { p: &inside };
+    if selected {
+        p.rect(lane, c(0x21, 0x27, 0x30));
+    }
+    let (h, step) = (lane.height(), 20.0 * std::f32::consts::SQRT_2);
+    let mut x = lane.min.x - h;
+    while x < lane.max.x {
+        // A stripe leaning to the right, half of each step wide.
         p.p.add(egui::Shape::convex_polygon(
-            if rising {
-                vec![b.right_top(), b.right_bottom(), b.left_bottom()]
-            } else {
-                vec![b.left_top(), b.right_bottom(), b.left_bottom()]
-            },
-            handle,
+            vec![
+                pos2(x + h, lane.min.y),
+                pos2(x + h + step / 2.0, lane.min.y),
+                pos2(x + step / 2.0, lane.max.y),
+                pos2(x, lane.max.y),
+            ],
+            c(0x25, 0x22, 0x2c),
             Stroke::NONE,
         ));
-        p.outline(b, c(0xd8, 0xd8, 0xde));
+        x += step;
     }
-    if cx1 - cx0 > 100.0 && cx1 >= end - 0.5 {
-        let tag = r(cx1 - 69.0, top, cx1 - 14.0, top + 12.0);
-        p.p.rect_filled(tag, 3.0, Color32::from_black_alpha(120));
-        p.text(tag.min.x + 5.0, top + 6.0, "Volume ▾", 11.0, TEXT);
-    }
+    let text = format!("Bus {}: no clips. Route tracks here with their output or a send (in the track header when it is tall enough, the track's right-click menu, or the Mixer).", b.name);
+    p.text(
+        lane.min.x + 12.0,
+        lane.center().y,
+        &text,
+        FONT_SIZE_SMALL,
+        TEXT_FAINT,
+    );
 }
 
 /// Draws the tracks into the lanes area of the Editor panel `rect`.
@@ -874,6 +989,8 @@ pub(crate) fn tracks(
     p: &P,
     rect: Rect,
     list: &[DemoTrack],
+    buses: &[DemoBus],
+    selected_bus: Option<usize>,
     media: &[Option<std::sync::Arc<WaveData>>],
     synthetic: &WaveData,
     playhead_seconds: f32,
@@ -881,7 +998,7 @@ pub(crate) fn tracks(
     selected: &[(usize, usize)],
     markers: &[DemoMarker],
     selection: Option<(f32, f32)>,
-    master_db: f32,
+    (master_db, master_mono): (f32, bool),
     tl: Timeline,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
@@ -889,7 +1006,7 @@ pub(crate) fn tracks(
     let top = base + tl.head;
     let bottom = rect.max.y - 32.0;
     let lane_x = x0 + HEADER_W;
-    let down = scrolled(rect, list.len(), tl);
+    let down = scrolled(rect, crate::rows::length(list, buses), tl);
     // The area under the tracks: header column darker, lanes plain.
     p.rect(r(x0, top, lane_x, bottom), BELOW);
     p.rect(r(lane_x, top, x1 + 14.0, bottom), SURFACE_0);
@@ -899,42 +1016,83 @@ pub(crate) fn tracks(
             p.p.with_clip_rect(p.p.clip_rect().intersect(r(x0, top, x1 + 14.0, bottom)));
         let p = &P { p: &area };
         let first = top - down;
-        for (i, t) in list.iter().enumerate() {
-            let y0 = first + i as f32 * PITCH;
-            let odd = i % 2 == 0;
-            header(p, x0, y0, t, odd, selected_track == Some(i));
-            p.rect(
-                r(lane_x, y0, x1, y0 + TRACK_H),
-                if odd { LANE_ODD } else { LANE_EVEN },
+        let soloed = list.iter().any(|t| t.solo) || buses.iter().any(|b| b.solo);
+        for place in crate::rows::places(list, buses) {
+            let y0 = first + place.top;
+            if y0 > bottom || y0 + place.high < top {
+                continue;
+            }
+            let high = place.high - crate::rows::GAP;
+            let i = match place.what {
+                crate::rows::What::Track(i) => i,
+                crate::rows::What::Bus(b) => {
+                    let on = selected_bus == Some(b);
+                    let bus = &buses[b];
+                    bus_header(
+                        p,
+                        x0,
+                        y0,
+                        place.high,
+                        bus,
+                        on,
+                        &output_name(buses, &bus.output),
+                    );
+                    p.rect(r(lane_x, y0, x1, y0 + high), SURFACE_0);
+                    bus_lane(p, r(lane_x, y0, x1, y0 + high), bus, on);
+                    p.rect(r(lane_x, y0 + high, x1, y0 + place.high), BELOW);
+                    continue;
+                }
+            };
+            let t = &list[i];
+            let odd = place.nth.is_multiple_of(2);
+            let to = output_name(buses, &t.row.output);
+            header(
+                p,
+                x0,
+                y0,
+                place.high,
+                t,
+                odd,
+                selected_track == Some(i),
+                &to,
             );
-            for (j, k) in t.clips.iter().enumerate() {
-                let file = k
-                    .media
-                    .and_then(|n| media.get(n))
-                    .and_then(|f| f.as_deref())
-                    .unwrap_or(synthetic);
-                let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(r(
-                    lane_x,
-                    top,
-                    x1 + 14.0,
-                    rect.max.y,
-                )));
-                let lanes = P { p: &inside };
-                clip(
-                    &lanes,
-                    lane_x,
-                    x1,
-                    y0,
-                    t,
-                    k,
-                    file,
-                    selected.contains(&(i, j)),
+            let under = if selected_track == Some(i) {
+                LANE_SELECTED
+            } else if odd {
+                LANE_ODD
+            } else {
+                LANE_EVEN
+            };
+            p.rect(r(lane_x, y0, x1, y0 + high), under);
+            p.rect(r(lane_x, y0 + high, x1, y0 + place.high), BELOW);
+            let inside =
+                p.p.with_clip_rect(p.p.clip_rect().intersect(r(lane_x, top, x1, rect.max.y)));
+            let lanes = P { p: &inside };
+            let mut order: Vec<usize> = (0..t.clips.len()).collect();
+            // The takes that wait are under the one that plays.
+            order.sort_by_key(|j| t.clips[*j].take.as_ref().is_none_or(|t| t.active));
+            for j in order {
+                let k = &t.clips[j];
+                let file = match k.media {
+                    None => Some(synthetic),
+                    Some(n) => media.get(n).and_then(|f| f.as_deref()),
+                };
+                let lane = crate::clip_draw::Lane {
+                    left: lane_x,
+                    right: x1,
+                    top: y0,
+                    high,
+                    track: t,
                     tl,
-                );
+                    selected: selected.contains(&(i, j)),
+                    silent: t.muted || (soloed && !t.solo),
+                    amp: 1.0,
+                };
+                crate::clip_draw::clip(&lanes, &lane, k, file, under);
             }
         }
         // The Master row.
-        let my = first + list.len() as f32 * PITCH;
+        let my = first + crate::rows::length(list, buses);
         p.rect(r(x0, my, x0 + HEAD_INNER, my + 69.0), MASTER_HEAD);
         p.rect(r(x0, my, x0 + 10.0, my + 69.0), ACCENT);
         p.text(x0 + 17.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
@@ -953,7 +1111,7 @@ pub(crate) fn tracks(
             p,
             r(x0 + 90.0, my + 27.0, x0 + 120.0, my + 42.0),
             "MONO",
-            false,
+            master_mono,
         );
         meter(p, x0 + 192.0, my + 24.0, 51.0);
         p.rect(r(lane_x, my, x1, my + 69.0), MASTER_LANE);
@@ -1051,8 +1209,21 @@ pub enum Hit {
     Clip(usize, usize),
     /// Empty lane space of a track.
     Lane(usize),
-    /// A header button: the track and 0 for M, 1 for S, 2 for R.
+    /// A header button: the track and 0 for M, 1 for S, 2 for R, 3 for Mono, 4 for Monitor Input
+    /// and 5 for Sync Lock.
     Button(usize, usize),
+    /// The arrow that folds a track to its name.
+    Fold(usize),
+    /// The edge under a track that sets its height.
+    Edge(usize),
+    /// A header's list boxes: 0 for the input, 1 for the output, 2 for the automation mode.
+    Pick(usize, usize),
+    /// A bus's header or lane, and its buttons (0 for M, 1 for S, 2 for Mono).
+    Bus(usize),
+    BusButton(usize, usize),
+    /// A bus's output list.
+    BusPick(usize),
+    Master,
     /// The ruler, at this time in seconds.
     Ruler(f32),
     /// The video bar's row, at this time in seconds.
@@ -1061,7 +1232,7 @@ pub enum Hit {
 }
 
 /// What lies under the point `at` in the Editor panel `rect` with `list` open.
-pub fn hit(rect: Rect, list: &[DemoTrack], tl: Timeline, at: egui::Pos2) -> Hit {
+pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: egui::Pos2) -> Hit {
     let lane_x = rect.min.x + HEADER_W;
     let ruler_top = rect.min.y + 74.0;
     let base = rect.min.y + 96.0;
@@ -1089,26 +1260,75 @@ pub fn hit(rect: Rect, list: &[DemoTrack], tl: Timeline, at: egui::Pos2) -> Hit 
     if at.y >= rect.max.y - 32.0 {
         return Hit::Nothing;
     }
-    let from_top = at.y - top + scrolled(rect, list.len(), tl);
-    let i = (from_top / PITCH).floor() as usize;
-    let y_in = from_top - i as f32 * PITCH;
-    if i >= list.len() || y_in >= TRACK_H {
-        return Hit::Nothing;
-    }
+    let end = crate::rows::length(list, buses);
+    let from_top = at.y - top + scrolled(rect, end, tl);
+    let Some((place, y_in)) = crate::rows::at(list, buses, from_top) else {
+        return if (end..end + crate::rows::MASTER_H - 3.0).contains(&from_top) {
+            Hit::Master
+        } else {
+            Hit::Nothing
+        };
+    };
+    let x_in = at.x - rect.min.x;
+    let over = |x: f32, w: f32| (x..x + w).contains(&x_in);
+    let i = match place.what {
+        crate::rows::What::Track(i) => i,
+        crate::rows::What::Bus(b) => {
+            if (4.0..21.0).contains(&y_in) && at.x < lane_x {
+                for (k, x) in [144.0, 167.5].into_iter().enumerate() {
+                    if over(x, 20.0) {
+                        return Hit::BusButton(b, k);
+                    }
+                }
+            }
+            if (26.0..43.0).contains(&y_in) && over(175.0, 16.0) {
+                return Hit::BusButton(b, 2);
+            }
+            if place.high >= crate::rows::ROW_OUTPUT - 8.0
+                && (49.0..66.0).contains(&y_in)
+                && over(14.0, 173.0)
+            {
+                return Hit::BusPick(b);
+            }
+            return Hit::Bus(b);
+        }
+    };
     if at.x < lane_x {
-        let bx = rect.min.x + 75.0;
         if (4.0..21.0).contains(&y_in) {
-            for k in 0..3 {
-                let x = bx + k as f32 * 23.5;
-                if (x..x + 20.0).contains(&at.x) {
+            for (n, k) in [0, 1, 2, 4, 5].into_iter().enumerate() {
+                if over(75.0 + n as f32 * 23.5, 20.0) {
                     return Hit::Button(i, k);
                 }
             }
+            if over(14.0, 14.0) && y_in < 20.0 {
+                return Hit::Fold(i);
+            }
         }
-        if (26.0..43.0).contains(&y_in) && (166.0..186.0).contains(&(at.x - rect.min.x)) {
+        if list[i].row.folded {
+            return Hit::Header(i);
+        }
+        if y_in >= place.high - 9.0 {
+            return Hit::Edge(i);
+        }
+        if (26.0..43.0).contains(&y_in) && over(166.0, 20.0) {
             return Hit::Button(i, 3);
         }
+        for (k, (room, y, w)) in [
+            (crate::rows::ROW_INPUT, 49.0, 173.0),
+            (crate::rows::ROW_OUTPUT, 70.0, 173.0),
+            (crate::rows::ROW_AUTO, 90.0, 150.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if place.high >= room && (y..y + 18.0).contains(&y_in) && over(14.0, w) {
+                return Hit::Pick(i, k);
+            }
+        }
         return Hit::Header(i);
+    }
+    if y_in >= place.high - crate::rows::GAP {
+        return Hit::Nothing;
     }
     let s = tl.time(lane_x, at.x);
     for (j, k) in list[i].clips.iter().enumerate() {
@@ -1124,14 +1344,15 @@ pub fn time_at(rect: Rect, tl: Timeline, x: f32) -> f32 {
     tl.time(rect.min.x + HEADER_W, x)
 }
 
-/// How far down `count` tracks can scroll in the Editor panel `rect` (the Master row included).
-pub fn max_down(rect: Rect, count: usize, head: f32) -> f32 {
-    ((count as f32 + 1.0) * PITCH - (rect.height() - 96.0 - head - 32.0)).max(0.0)
+/// How far down rows `length` high together can scroll in the Editor panel `rect` (the Master row
+/// included, with a little room under it).
+pub fn max_down(rect: Rect, length: f32, head: f32) -> f32 {
+    (length + 96.0 - (rect.height() - 96.0 - head - 32.0)).max(0.0)
 }
 
 /// The scroll in effect: never past the last row, so deleting tracks cannot leave an empty view.
-pub(crate) fn scrolled(rect: Rect, count: usize, tl: Timeline) -> f32 {
-    tl.down.clamp(0.0, max_down(rect, count, tl.head))
+pub(crate) fn scrolled(rect: Rect, length: f32, tl: Timeline) -> f32 {
+    tl.down.clamp(0.0, max_down(rect, length, tl.head))
 }
 
 /// The part of a clip that drags something other than the clip itself.
@@ -1148,6 +1369,7 @@ pub enum Zone {
 pub fn zone(
     rect: Rect,
     list: &[DemoTrack],
+    buses: &[DemoBus],
     tl: Timeline,
     at: egui::Pos2,
 ) -> Option<(usize, usize, Zone)> {
@@ -1156,10 +1378,12 @@ pub fn zone(
     if at.x < lane_x || at.y < top || at.y >= rect.max.y - 32.0 {
         return None;
     }
-    let from_top = at.y - top + scrolled(rect, list.len(), tl);
-    let i = (from_top / PITCH).floor() as usize;
-    let y_in = from_top - i as f32 * PITCH;
-    if y_in >= TRACK_H {
+    let from_top = at.y - top + scrolled(rect, crate::rows::length(list, buses), tl);
+    let (place, y_in) = crate::rows::at(list, buses, from_top)?;
+    let crate::rows::What::Track(i) = place.what else {
+        return None;
+    };
+    if y_in >= place.high - crate::rows::GAP {
         return None;
     }
     // Later clips are drawn over earlier ones.
@@ -1190,13 +1414,22 @@ pub fn zone(
 }
 
 /// The track whose row is at height `y`, if any.
-pub fn row_at(rect: Rect, count: usize, tl: Timeline, y: f32) -> Option<usize> {
+pub fn row_at(
+    rect: Rect,
+    list: &[DemoTrack],
+    buses: &[DemoBus],
+    tl: Timeline,
+    y: f32,
+) -> Option<usize> {
     let top = rect.min.y + 96.0 + tl.head;
     if y < top || y >= rect.max.y - 32.0 {
         return None;
     }
-    let i = ((y - top + scrolled(rect, count, tl)) / PITCH).floor() as usize;
-    (i < count).then_some(i)
+    let from_top = y - top + scrolled(rect, crate::rows::length(list, buses), tl);
+    match crate::rows::at(list, buses, from_top)?.0.what {
+        crate::rows::What::Track(i) => Some(i),
+        crate::rows::What::Bus(_) => None,
+    }
 }
 
 /// The width of the lanes in the Editor panel `rect`.

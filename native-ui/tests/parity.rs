@@ -24,11 +24,7 @@ fn commands(scene: Scene) -> Vec<String> {
             }
         }
         for (k, sub) in &m.subs {
-            let parent = k
-                .parse::<usize>()
-                .ok()
-                .and_then(|i| m.dropdown.rows.get(i))
-                .map_or("", |r| r.label.as_str());
+            let parent = m.sub_path(k);
             for row in &sub.rows {
                 if on(&row.kind, row.disabled) {
                     out.push(format!("{} > {parent} > {}", m.label, row.label));
@@ -63,6 +59,7 @@ fn missing(scene: Scene) -> (usize, Vec<String>) {
 #[test]
 fn menu_commands_nothing_answers_only_go_down() {
     let mut table = String::new();
+    let mut over = Vec::new();
     for (name, scene, most) in [
         ("Multitrack editor", Scene::Multitrack, 44),
         ("Waveform editor", Scene::Waveform, 35),
@@ -76,13 +73,12 @@ fn menu_commands_nothing_answers_only_go_down() {
         for g in &gone {
             let _ = writeln!(table, "- {g}");
         }
-        assert!(
-            gone.len() <= most,
-            "{name}: {} > {most}\n{gone:#?}",
-            gone.len()
+        over.extend(
+            (gone.len() > most).then(|| format!("{name}: {} > {most}\n{gone:#?}", gone.len())),
         );
     }
     if let Some(path) = std::env::var_os("PARITY_OUT") {
         std::fs::write(path, table).expect("the parity table");
     }
+    assert!(over.is_empty(), "{}", over.join("\n"));
 }

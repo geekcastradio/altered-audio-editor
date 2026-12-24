@@ -56,6 +56,18 @@ pub mod loudness;
 pub mod media;
 pub mod menus;
 pub mod mics;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal_add;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal_analysis;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal_help;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal_match;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal_mics;
 pub mod model;
 pub mod multitrack;
 #[cfg(all(feature = "media", not(test)))]
@@ -151,8 +163,12 @@ pub mod dsp {
     // The Voice Chain's effects, the app's own source.
     #[path = "../../../src-tauri/src/dsp/align.rs"]
     pub mod align;
+    #[path = "../../../src-tauri/src/dsp/automix.rs"]
+    pub mod automix;
     #[path = "../../../src-tauri/src/dsp/biquad.rs"]
     pub mod biquad;
+    #[path = "../../../src-tauri/src/dsp/bleed.rs"]
+    pub mod bleed;
     #[path = "../../../src-tauri/src/dsp/convolve.rs"]
     pub mod convolve;
     #[path = "../../../src-tauri/src/dsp/effects/mod.rs"]
@@ -179,6 +195,8 @@ pub mod session {
     pub mod document;
     #[path = "../../../src-tauri/src/session/file.rs"]
     pub mod file;
+    #[path = "../../../src-tauri/src/session/keymap.rs"]
+    pub mod keymap;
     #[path = "../../../src-tauri/src/session/model.rs"]
     pub mod model;
     #[path = "../../../src-tauri/src/session/ops.rs"]
@@ -244,6 +262,7 @@ pub mod engine {
     pub mod reverse;
     #[path = "../../../src-tauri/src/engine/scope.rs"]
     pub mod scope;
+
     #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/speed.rs"]
     pub mod speed;
@@ -263,6 +282,7 @@ pub mod undo_history;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/audio_looks.rs"]
 pub mod audio_looks;
+pub mod clip_draw;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/dead_space.rs"]
 pub mod dead_space;
@@ -274,6 +294,8 @@ pub mod form;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/dsp/generate.rs"]
 pub mod generate;
+pub mod go_commands;
+pub mod guide_art;
 pub mod looks_panel;
 pub mod metadata_panel;
 #[allow(warnings, clippy::all)]
@@ -289,6 +311,8 @@ pub mod playlist;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/review.rs"]
 pub mod review;
+pub mod row_press;
+pub mod rows;
 pub mod scrub;
 #[path = "../../src-tauri/src/scrubber.rs"]
 pub mod scrubber;
@@ -299,6 +323,7 @@ pub mod session_rules;
 #[path = "../../src-tauri/src/settings_clean.rs"]
 pub mod settings_clean;
 pub mod settings_pages;
+pub mod shortcuts;
 pub mod small_panels;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/sound_types.rs"]
@@ -322,8 +347,22 @@ pub mod ui_switch;
 // change it, and the Waveform editor edits that build those operations. Native edits are these.
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/analysis.rs"]
+pub mod analysis;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/batch_carry.rs"]
 pub mod batch_carry;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/bleed_copy.rs"]
+pub mod bleed_copy;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/bug_info.rs"]
+pub mod bug_info;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/chord.rs"]
+pub mod chord;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/clip_edit.rs"]
 pub mod clip_edit;
@@ -334,8 +373,18 @@ pub mod clip_math;
 #[path = "../../src-tauri/src/envelope.rs"]
 pub mod envelope;
 #[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/guide.rs"]
+pub mod guide;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/isolated_clips.rs"]
+pub mod isolated_clips;
+#[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/js_compat.rs"]
 pub mod js_compat;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/keymap_state.rs"]
+pub mod keymap_state;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/library_view.rs"]
 pub mod library_view;
@@ -347,9 +396,26 @@ pub mod loudness_match;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/markers.rs"]
 pub mod markers;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/match_eq.rs"]
+pub mod match_eq;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/menu_model.rs"]
+pub mod menu_model;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/mic_tools.rs"]
+pub mod mic_tools;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/mix_routing.rs"]
 pub mod mix_routing;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/perf_log.rs"]
+pub mod perf_log;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/playhead_keys.rs"]
+pub mod playhead_keys;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/publish.rs"]
@@ -361,6 +427,9 @@ pub mod quickpass_edit;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/quickpass_scan.rs"]
 pub mod quickpass_scan;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/shortcut_import.rs"]
+pub mod shortcut_import;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/speaker_balance.rs"]
@@ -368,6 +437,12 @@ pub mod speaker_balance;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/tempo_map.rs"]
 pub mod tempo_map;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/track_names.rs"]
+pub mod track_names;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/visibility.rs"]
+pub mod visibility;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/wave_edit.rs"]
 pub mod wave_edit;
@@ -411,6 +486,10 @@ pub mod plugins {
     }
     pub mod instance {
         use crate::session::model::{EffectSlot, Tempo};
+        /// Plug-ins of their own for an export: there are none to start.
+        pub fn fresh<T>(f: impl FnOnce() -> T) -> T {
+            f()
+        }
         // What the engine tells plug-ins and instruments about the block it is making. There are
         // none here, so instruments stay silent.
         pub fn set_block_tempo(_tempo: Option<std::sync::Arc<Tempo>>) {}
@@ -458,6 +537,8 @@ pub mod export {
     pub mod adpcm;
     #[path = "../../../src-tauri/src/export/aiff.rs"]
     pub mod aiff;
+    #[path = "../../../src-tauri/src/export/analysis.rs"]
+    pub mod analysis;
     #[path = "../../../src-tauri/src/export/caf.rs"]
     pub mod caf;
     #[path = "../../../src-tauri/src/export/chapters.rs"]
@@ -468,14 +549,22 @@ pub mod export {
     pub mod cover;
     #[path = "../../../src-tauri/src/export/encode.rs"]
     pub mod encode;
+    #[path = "../../../src-tauri/src/export/loudness.rs"]
+    pub mod loudness;
     #[path = "../../../src-tauri/src/export/m4a_tags.rs"]
     pub mod m4a_tags;
+    #[path = "../../../src-tauri/src/export/mixdown.rs"]
+    pub mod mixdown;
     #[path = "../../../src-tauri/src/export/mp4mux.rs"]
     pub mod mp4mux;
     #[path = "../../../src-tauri/src/export/parts.rs"]
     pub mod parts;
+    #[path = "../../../src-tauri/src/export/region.rs"]
+    pub mod region;
     #[path = "../../../src-tauri/src/export/tags.rs"]
     pub mod tags;
     #[path = "../../../src-tauri/src/export/verify.rs"]
     pub mod verify;
+    #[path = "../../../src-tauri/src/export/wav_multi.rs"]
+    pub mod wav_multi;
 }

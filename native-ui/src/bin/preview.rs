@@ -40,6 +40,7 @@ fn menu_pictures(dir: &std::path::Path) -> std::io::Result<()> {
                 Open {
                     menu: m,
                     sub: None,
+                    deep: None,
                     hover: None,
                 },
             )];
@@ -51,7 +52,8 @@ fn menu_pictures(dir: &std::path::Path) -> std::io::Result<()> {
                     Open {
                         menu: m,
                         sub: Some(i),
-                        hover: Some((false, i)),
+                        deep: None,
+                        hover: Some((0, i)),
                     },
                 ));
             }

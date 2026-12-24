@@ -106,7 +106,7 @@ pub fn set_app_setting(dir: &std::path::Path, key: &str, on: bool) -> Result<(),
 impl View {
     /// Runs one of these commands. False when it is not one of them.
     pub(crate) fn window_command(&mut self, path: &str, w: f32, h: f32) -> bool {
-        if self.panel_command(path) {
+        if self.panel_command(path) || self.go_command(path, w, h) {
             return true;
         }
         if self.takes_command(path) || self.small_command(path) {
@@ -211,6 +211,17 @@ impl View {
                 self.chosen = Some(format!("That choice was not saved: {e}"));
             }
         }
+    }
+
+    /// Keeps a number among the program's settings.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn keep_number(&mut self, key: &str, v: f64) {
+        let mut app = self.saved_value("app.settings");
+        if !app.is_object() {
+            app = serde_json::json!({});
+        }
+        app[key] = serde_json::json!(v);
+        self.save_value("app.settings", app);
     }
 
     fn mark_point(&mut self, start: bool) {

@@ -25,11 +25,7 @@ fn commands(scene: Scene) -> Vec<String> {
             }
         }
         for (k, sub) in &m.subs {
-            let parent = k
-                .parse::<usize>()
-                .ok()
-                .and_then(|i| m.dropdown.rows.get(i))
-                .map_or("", |r| r.label.as_str());
+            let parent = m.sub_path(k);
             for row in &sub.rows {
                 if on(&row.kind, row.disabled) {
                     out.push(format!("{} > {parent} > {}", m.label, row.label));

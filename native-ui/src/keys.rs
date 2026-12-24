@@ -47,11 +47,9 @@ pub fn choice_for(scene: Scene, press: &Press) -> Option<String> {
             }
         }
         for (k, sub) in &m.subs {
-            let parent = k.parse::<usize>().ok().and_then(|i| m.dropdown.rows.get(i));
             for row in &sub.rows {
                 if row.kind == Kind::Item && !row.disabled && row.shortcut == want {
-                    let p = parent.map_or("", |r| r.label.as_str());
-                    return Some(format!("{} > {} > {}", m.label, p, row.label));
+                    return Some(format!("{} > {} > {}", m.label, m.sub_path(k), row.label));
                 }
             }
         }

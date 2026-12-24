@@ -22,7 +22,7 @@ fn the_wheel_and_keys_zoom_and_scroll() {
 
     v.wheel_sideways(w, h, at, -200.0);
     let ruler = egui::pos2(lane + 1.0, l.editor.min.y + 80.0);
-    match hit(l.editor, &v.tracks, v.mt_view, ruler) {
+    match hit(l.editor, &v.tracks, &v.master.buses, v.mt_view, ruler) {
         Hit::Ruler(t) => assert!(t > 3.0, "{t}"),
         other => panic!("{other:?}"),
     }
@@ -50,9 +50,19 @@ fn many_tracks_scroll_and_split_all_cuts_every_clip_under_the_playhead() {
     }
     v.wheel(w, h, head, -192.0);
     assert_eq!(v.mt_view.down, 192.0);
-    assert_eq!(hit(l.editor, &v.tracks, v.mt_view, head), Hit::Header(2));
+    assert_eq!(
+        hit(l.editor, &v.tracks, &v.master.buses, v.mt_view, head),
+        Hit::Header(2)
+    );
     v.wheel(w, h, head, -1e6);
-    assert_eq!(v.mt_view.down, max_down(l.editor, v.tracks.len(), 0.0));
+    assert_eq!(
+        v.mt_view.down,
+        max_down(
+            l.editor,
+            aae_native_ui::rows::length(&v.tracks, &v.master.buses),
+            0.0
+        )
+    );
 
     let clips = |v: &View| v.tracks.iter().map(|t| t.clips.len()).sum::<usize>();
     v.playhead = 5.5;
@@ -76,7 +86,7 @@ fn the_video_bar_scrubs_and_its_grip_moves_the_start() {
 
     let body = egui::pos2(lane + 5.0 * 46.875, row);
     assert!(matches!(
-        hit(l.editor, &v.tracks, v.timeline(), body),
+        hit(l.editor, &v.tracks, &v.master.buses, v.timeline(), body),
         Hit::VideoBar(_)
     ));
     v.click(w, h, body);

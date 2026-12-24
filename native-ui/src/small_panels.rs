@@ -587,7 +587,15 @@ impl View {
 
     /// A search box filters as it is typed in; the other fields wait for Enter or a press elsewhere.
     fn small_typed_live(&mut self) {
-        if let Some((_, what, text, _)) = &self.small.typing {
+        if let Some((_id, what, text, _)) = &self.small.typing {
+            #[cfg(all(feature = "media", not(test)))]
+            if *_id == crate::modal::ID {
+                if what == "words:query" {
+                    let text = text.clone();
+                    self.help_searched(&text);
+                }
+                return;
+            }
             if what == "number:query" {
                 self.meta.query = text.clone();
             }
@@ -601,6 +609,8 @@ impl View {
         };
         let what = what.trim_start_matches("number:").to_string();
         match id {
+            #[cfg(all(feature = "media", not(test)))]
+            crate::modal::ID => self.modal_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
             _ => self.number_typed(&what, &text),
         }
@@ -766,6 +776,20 @@ impl View {
     fn small_act(&mut self, id: &str, act: &str, w: f32, h: f32) {
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
         let n = rest.parse::<usize>().ok();
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::modal::ID {
+            return self.modal_act(act);
+        }
+        if id == crate::row_press::ID {
+            match (what, n) {
+                ("vis", _) => {
+                    let n = rest.trim_end_matches(':').parse().unwrap_or(0);
+                    self.vis_load(n);
+                }
+                _ => self.row_act(act),
+            }
+            return;
+        }
         match (id, what) {
             ("soundboard", "pad") => {
                 if let Some(i) = n {

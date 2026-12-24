@@ -274,6 +274,7 @@ fn a_window_session_with_no_file_behind_it_is_built_for_the_engine() {
     let dir = std::env::temp_dir().join(format!("aae-build-test-{}", std::process::id()));
     let mut track = aae_native_ui::model::new_track(0, "Host");
     track.clips.push(aae_native_ui::multitrack::DemoClip {
+        more: Default::default(),
         muted: true,
         locked: true,
         inverted: true,

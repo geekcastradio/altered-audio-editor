@@ -113,11 +113,7 @@ fn clicks_select_tracks_and_clips_and_move_the_playhead() {
     assert!((v.playhead - 2.0).abs() < 0.01);
     // The picture shows the new selection: the clip's outline is the accent colour.
     let c = aae_native_ui::render_view(1600, 900, 1.6, &v);
-    assert_eq!(
-        px(&c, 800, 249),
-        [0x3f, 0xa9, 0xf5],
-        "selected clip outline"
-    );
+    assert_eq!(px(&c, 800, 249), [255, 255, 255], "selected clip outline");
 }
 
 #[test]

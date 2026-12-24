@@ -31,6 +31,8 @@ enum Kind {
     Button {
         label: String,
         on: bool,
+        /// The dialog's main button, in the accent colour.
+        main: bool,
     },
     Pick(String),
     /// A number that can be typed.
@@ -47,6 +49,20 @@ enum Kind {
     Line,
     /// A share of the box filled in.
     Bar(f32),
+    /// A box's edge, with the corners rounded.
+    Edge(Color32),
+    /// Points joined by a line.
+    Curve(Vec<Pos2>, Color32),
+    /// A shortcut's keys.
+    Key(String),
+    /// A picture of the guide, by name.
+    Art(String),
+    Logo,
+    /// A smaller button.
+    Small {
+        label: String,
+        on: bool,
+    },
     /// A place to press with nothing drawn.
     Press,
 }
@@ -57,6 +73,8 @@ struct Item {
     kind: Kind,
     /// What a press on it asks for.
     act: Option<String>,
+    /// The pane it is in: nothing of it shows or is pressed outside.
+    within: Option<Rect>,
 }
 
 /// A panel being described. `y` is where the next thing goes.
@@ -68,27 +86,83 @@ pub struct Form {
     scroll: f32,
     /// The field being typed in (by what it asks for) and its text so far.
     typing: Option<(String, String)>,
+    /// A dialog's body: bigger type and controls than a side panel has.
+    dialog: bool,
+    within: Option<Rect>,
+    pub panes: Vec<Pane>,
 }
 
 /// The text's height in a line, and how wide a character is on average, for breaking lines the
 /// same way whether or not anything is drawn.
 const LINE: f32 = 17.0;
 
-fn lines(text: &str, width: f32) -> Vec<String> {
-    let most = (width / 5.75).max(8.0) as usize;
+/// How wide each letter from space to `~` is, in thousandths of the type size, in the interface
+/// font: lines are broken at the same words whether or not anything is drawn.
+const PLAIN_WIDTHS: [u16; 95] = [
+    200, 289, 426, 497, 497, 824, 609, 249, 303, 303, 418, 497, 249, 311, 249, 350, 497, 497, 497,
+    497, 497, 497, 497, 497, 497, 497, 249, 249, 497, 497, 497, 425, 847, 544, 588, 571, 615, 527,
+    494, 617, 652, 263, 480, 579, 486, 727, 647, 664, 566, 664, 569, 534, 536, 645, 515, 786, 513,
+    476, 539, 303, 350, 303, 497, 500, 542, 504, 553, 456, 555, 496, 292, 504, 544, 246, 247, 495,
+    255, 829, 547, 542, 555, 555, 347, 419, 338, 544, 467, 719, 446, 467, 425, 303, 241, 303, 497,
+];
+const STRONG_WIDTHS: [u16; 95] = [
+    200, 315, 482, 513, 513, 841, 639, 275, 324, 324, 438, 513, 275, 322, 275, 344, 513, 513, 513,
+    513, 513, 513, 513, 513, 513, 513, 275, 275, 513, 513, 513, 444, 875, 558, 597, 576, 625, 538,
+    510, 628, 663, 282, 494, 597, 502, 745, 657, 674, 582, 674, 592, 545, 546, 655, 536, 800, 541,
+    501, 540, 324, 344, 324, 513, 500, 549, 516, 563, 462, 564, 507, 317, 520, 558, 262, 263, 522,
+    271, 843, 560, 549, 564, 564, 373, 431, 361, 556, 495, 748, 481, 495, 443, 324, 255, 324, 513,
+];
+
+/// How wide `text` is at `size`, semibold or not.
+pub(crate) fn measure(text: &str, size: f32, strong: bool) -> f32 {
+    let table = if strong {
+        &STRONG_WIDTHS
+    } else {
+        &PLAIN_WIDTHS
+    };
+    let wide = |c: char| match (c as usize).checked_sub(32) {
+        Some(n) if n < 95 => f32::from(table[n]),
+        _ => 550.0,
+    };
+    text.chars().map(wide).sum::<f32>() * size / 1000.0
+}
+
+/// `text` broken between words into lines no wider than `width`.
+pub(crate) fn wrap(text: &str, size: f32, strong: bool, width: f32) -> Vec<String> {
     let mut out = vec![String::new()];
-    for word in text.split(' ') {
+    for word in text.split([' ', '\n']).filter(|w| !w.is_empty()) {
         let last = out.last_mut().expect("a line");
-        if !last.is_empty() && last.chars().count() + 1 + word.chars().count() > most {
+        let with = format!("{last} {word}");
+        if last.is_empty() {
+            last.push_str(word);
+        } else if measure(&with, size, strong) > width {
             out.push(word.to_string());
         } else {
-            if !last.is_empty() {
-                last.push(' ');
-            }
-            last.push_str(word);
+            *last = with;
         }
     }
     out
+}
+
+pub(crate) fn lines(text: &str, width: f32) -> Vec<String> {
+    wrap(text, FONT_SIZE_SMALL, false, width)
+}
+
+/// Part of a paragraph in one face.
+#[derive(Clone, Debug)]
+pub struct Run {
+    pub text: String,
+    pub strong: bool,
+    /// Something to type or a file's name: on a darker ground.
+    pub code: bool,
+}
+
+/// A box in a dialog that scrolls by itself, and how far it can.
+#[derive(Clone, Debug)]
+pub struct Pane {
+    pub id: String,
+    pub rect: Rect,
+    pub most: f32,
 }
 
 impl Form {
@@ -106,7 +180,211 @@ impl Form {
             items: Vec::new(),
             scroll,
             typing,
+            dialog: false,
+            within: None,
+            panes: Vec::new(),
         }
+    }
+
+    /// The body of a dialog, exactly the box `body`.
+    pub fn dialog(body: Rect, scroll: f32, typing: Option<(String, String)>) -> Self {
+        Self {
+            body,
+            y: body.min.y - scroll,
+            items: Vec::new(),
+            scroll,
+            typing,
+            dialog: true,
+            within: None,
+            panes: Vec::new(),
+        }
+    }
+
+    /// A dialog's paragraph, 10 pixels over what follows.
+    pub fn para(&mut self, text: &str, colour: Color32) {
+        for l in wrap(text, FONT_SIZE, false, self.width()) {
+            let b = self.at(0.0, self.width(), 18.0);
+            self.text(b, &l, FONT_SIZE, colour, Face::Plain);
+            self.y += 18.0;
+        }
+        self.y += 10.0;
+    }
+
+    /// A dialog's fine print.
+    pub fn fine(&mut self, text: &str) {
+        for l in wrap(text, FONT_SIZE_SMALL, false, self.width()) {
+            let b = self.at(0.0, self.width(), 17.0);
+            self.text(b, &l, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
+            self.y += 17.0;
+        }
+        self.y += 10.0;
+    }
+
+    /// A box that scrolls by itself, by `scroll`. What `fill` describes starts `pad` inside it.
+    pub fn pane(
+        &mut self,
+        id: &str,
+        rect: Rect,
+        pad: f32,
+        scroll: f32,
+        fill: impl FnOnce(&mut Form),
+    ) {
+        let (body, y, within) = (self.body, self.y, self.within);
+        self.body = r(rect.min.x + pad, body.min.y, rect.max.x - pad, body.max.y);
+        self.within = Some(rect);
+        self.y = rect.min.y + pad;
+        // How long it is does not depend on how far it is scrolled, so it is described once and
+        // moved up by no more than there is.
+        let first = self.items.len();
+        fill(self);
+        let most = (self.y + pad - rect.max.y).max(0.0);
+        let by = egui::vec2(0.0, -scroll.min(most));
+        for i in &mut self.items[first..] {
+            i.rect = i.rect.translate(by);
+            if let Kind::Curve(points, _) = &mut i.kind {
+                points.iter_mut().for_each(|p| *p += by);
+            }
+        }
+        self.panes.push(Pane {
+            id: id.to_string(),
+            rect,
+            most,
+        });
+        (self.body, self.y, self.within) = (body, y, within);
+    }
+
+    /// Runs of text in more than one face, broken at the width: `x` in from the left, each line
+    /// `high`.
+    pub fn flow(&mut self, runs: &[Run], x: f32, high: f32) {
+        let wide = self.width() - x;
+        let mut at = 0.0;
+        for run in runs {
+            let mut piece = String::new();
+            let mut from = at;
+            // Pieces keep their spaces, so a run that starts or ends with one is set apart by it.
+            for word in run.text.split_inclusive(' ') {
+                let bare = measure(word.trim_end(), FONT_SIZE, run.strong);
+                if at > 0.0 && at + bare > wide {
+                    self.run(&piece, x + from, high, run);
+                    piece.clear();
+                    self.y += high;
+                    (at, from) = (0.0, 0.0);
+                    if word.trim().is_empty() {
+                        continue;
+                    }
+                }
+                piece.push_str(word);
+                at += measure(word, FONT_SIZE, run.strong);
+            }
+            self.run(&piece, x + from, high, run);
+        }
+        self.y += high;
+    }
+
+    fn run(&mut self, text: &str, x: f32, high: f32, run: &Run) {
+        if text.is_empty() {
+            return;
+        }
+        let w = measure(text, FONT_SIZE, run.strong);
+        if run.code {
+            let b = self.at(x - 2.0, w + 4.0, high);
+            self.fill(b.shrink2(egui::vec2(0.0, 1.5)), SURFACE_0);
+        }
+        let b = self.at(x, w + 2.0, high);
+        let face = if run.strong {
+            Face::Strong
+        } else {
+            Face::Plain
+        };
+        self.text(b, text, FONT_SIZE, TEXT, face);
+    }
+
+    /// A shortcut in its box. Gives how wide it is.
+    pub fn key(&mut self, x: f32, high: f32, text: &str) -> f32 {
+        let w = text.chars().count() as f32 * 7.2 + 14.0;
+        let b = self
+            .at(x, w, high)
+            .shrink2(egui::vec2(0.0, (high - 18.0) / 2.0));
+        self.push(b, Kind::Key(text.to_string()), None);
+        w
+    }
+
+    /// One of the guide's pictures, as wide as the box.
+    pub fn art(&mut self, b: Rect, name: &str) {
+        self.push(b, Kind::Art(name.to_string()), None);
+    }
+
+    /// A button of the smaller kind, in a dialog's table.
+    pub fn small_button(&mut self, b: Rect, label: &str, on: bool, act: &str) {
+        let label = label.to_string();
+        self.push(b, Kind::Small { label, on }, on.then_some(act));
+    }
+
+    /// A field that shows `hint` faintly while it is empty.
+    pub fn search(&mut self, b: Rect, value: &str, hint: &str, act: &str) {
+        self.field(b, value, act);
+        if self.field_text(act).is_empty() {
+            let b = r(b.min.x + 9.0, b.min.y, b.max.x, b.max.y);
+            self.text(b, hint, FONT_SIZE, TEXT.gamma_multiply(0.47), Face::Plain);
+        }
+    }
+
+    /// A dialog's line: its name, and the box for what goes beside it.
+    pub fn row(&mut self, name: &str, name_w: f32) -> Rect {
+        let b = self.at(0.0, name_w, 26.0);
+        self.text(b, name, FONT_SIZE, TEXT_DIM, Face::Plain);
+        let x = name_w + 8.0;
+        let b = self.at(x, self.width() - x, 26.0);
+        self.y += 36.0;
+        b
+    }
+
+    pub fn edge(&mut self, b: Rect, colour: Color32) {
+        self.push(b, Kind::Edge(colour), None);
+    }
+
+    pub fn curve(&mut self, within: Rect, points: Vec<Pos2>, colour: Color32) {
+        self.push(within, Kind::Curve(points, colour), None);
+    }
+
+    /// A dialog's main button.
+    pub fn main_button(&mut self, b: Rect, label: &str, on: bool, act: &str) {
+        self.push(
+            b,
+            Kind::Button {
+                label: label.to_string(),
+                on,
+                main: true,
+            },
+            on.then_some(act),
+        );
+    }
+
+    /// Every button that can be pressed and what it asks for, for the tests.
+    pub fn buttons(&self) -> Vec<(String, String, Rect)> {
+        self.items
+            .iter()
+            .filter_map(|i| match (&i.kind, &i.act) {
+                (Kind::Button { label, .. } | Kind::Small { label, .. }, Some(a)) => {
+                    Some((label.clone(), a.clone(), i.rect))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The words shown, for the tests.
+    pub fn words(&self) -> Vec<String> {
+        self.items
+            .iter()
+            .filter_map(|i| match &i.kind {
+                Kind::Text { text, .. }
+                | Kind::Centre(text)
+                | Kind::Pick(text)
+                | Kind::Key(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn width(&self) -> f32 {
@@ -122,6 +400,7 @@ impl Form {
             rect,
             kind,
             act: act.map(str::to_string),
+            within: self.within,
         });
     }
 
@@ -193,6 +472,7 @@ impl Form {
             Kind::Button {
                 label: label.to_string(),
                 on,
+                main: false,
             },
             on.then_some(act),
         );
@@ -208,6 +488,17 @@ impl Form {
         let shown = live.map_or(value, |t| t.1.as_str()).to_string();
         let live = live.is_some();
         self.push(b, Kind::Field(shown, live), Some(act));
+    }
+
+    /// What is being typed in the field that does `act`.
+    pub fn typed(&self, act: &str) -> Option<&str> {
+        let t = self.typing.as_ref().filter(|t| t.0 == act)?;
+        Some(&t.1)
+    }
+
+    /// The program's logo.
+    pub fn logo(&mut self, b: Rect) {
+        self.push(b, Kind::Logo, None);
     }
 
     pub fn is_typing(&self, act: &str) -> bool {
@@ -234,7 +525,9 @@ impl Form {
         self.items
             .iter()
             .rev()
-            .find(|i| i.act.is_some() && i.rect.contains(at))
+            .find(|i| {
+                i.act.is_some() && i.rect.contains(at) && i.within.is_none_or(|w| w.contains(at))
+            })
             .map(|i| i.rect)
     }
 
@@ -307,17 +600,39 @@ impl Form {
         self.items
             .iter()
             .rev()
-            .find(|i| i.act.is_some() && i.rect.contains(at))
+            .find(|i| {
+                i.act.is_some() && i.rect.contains(at) && i.within.is_none_or(|w| w.contains(at))
+            })
             .and_then(|i| i.act.clone())
     }
 
     pub(crate) fn draw(&self, p: &P, group: Rect) {
         p.rect(group, SURFACE_1);
         let inside = r(group.min.x, group.min.y + 24.0, group.max.x, group.max.y);
+        self.draw_in(p, inside);
+    }
+
+    /// Draws what is described, cut at the box `inside`.
+    pub(crate) fn draw_in(&self, p: &P, inside: Rect) {
         let clipped = p.p.with_clip_rect(p.p.clip_rect().intersect(inside));
         let p = &P { p: &clipped };
+        let (size, pad, round) = if self.dialog {
+            (FONT_SIZE, 9.0, 3.0)
+        } else {
+            (FONT_SIZE_SMALL, 5.0, 2.0)
+        };
+        let boxed = if self.dialog { SURFACE_1 } else { SURFACE_2 };
         for i in &self.items {
             let b = i.rect;
+            let held = i
+                .within
+                .map(|w| p.p.with_clip_rect(p.p.clip_rect().intersect(w)));
+            let p = &P {
+                p: held.as_ref().unwrap_or(p.p),
+            };
+            if i.within.is_some_and(|w| !w.intersects(b)) {
+                continue;
+            }
             match &i.kind {
                 Kind::Text {
                     text,
@@ -357,15 +672,28 @@ impl Form {
                     };
                     cut.text(at, align, text, font, *colour);
                 }
-                Kind::Button { label, on } => {
-                    p.p.rect_filled(b, 2.0, SURFACE_2);
-                    p.outline_round(b, if *on { BORDER_STRONG } else { BORDER }, 2.0);
-                    let c = if *on { TEXT } else { TEXT_FAINT };
-                    p.text_center(b.center().x, b.center().y, label, FONT_SIZE_SMALL, c);
+                Kind::Button { label, on, main } => {
+                    // A greyed dialog button is the same button at half strength.
+                    let seen = |c: Color32| {
+                        if self.dialog && !*on {
+                            c.gamma_multiply(0.5)
+                        } else {
+                            c
+                        }
+                    };
+                    let (fill, edge, words) = match (self.dialog, *main) {
+                        (true, true) => (ACCENT, ACCENT, Color32::WHITE),
+                        (true, false) => (SURFACE_3, BORDER_STRONG, TEXT),
+                        _ if *on => (SURFACE_2, BORDER_STRONG, TEXT),
+                        _ => (SURFACE_2, BORDER, TEXT_FAINT),
+                    };
+                    p.p.rect_filled(b, round, seen(fill));
+                    p.outline_round(b, seen(edge), round);
+                    p.text_center(b.center().x, b.center().y, label, size, seen(words));
                 }
                 Kind::Pick(shown) => {
-                    p.p.rect_filled(b, 2.0, SURFACE_2);
-                    p.outline_round(b, BORDER_STRONG, 2.0);
+                    p.p.rect_filled(b, round, boxed);
+                    p.outline_round(b, BORDER_STRONG, round);
                     let c = if i.act.is_some() { TEXT } else { TEXT_FAINT };
                     let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(r(
                         b.min.x,
@@ -373,22 +701,23 @@ impl Form {
                         b.max.x - 16.0,
                         b.max.y,
                     )));
-                    P { p: &cut }.text(b.min.x + 5.0, b.center().y, shown, FONT_SIZE_SMALL, c);
+                    P { p: &cut }.text(b.min.x + pad, b.center().y, shown, size, c);
                     p.chevron(b.max.x - 9.0, b.center().y, c);
                 }
                 Kind::Field(value, live) => {
-                    p.p.rect_filled(b, 2.0, SURFACE_2);
-                    p.outline_round(b, if *live { ACCENT } else { BORDER_STRONG }, 2.0);
+                    p.p.rect_filled(b, round, boxed);
+                    p.outline_round(b, if *live { ACCENT } else { BORDER_STRONG }, round);
                     let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(b.shrink(2.0)));
                     let p = P { p: &cut };
-                    p.text(b.min.x + 5.0, b.center().y, value, FONT_SIZE_SMALL, TEXT);
+                    p.text(b.min.x + pad, b.center().y, value, size, TEXT);
                     if *live {
-                        let x = b.min.x + 6.0 + p.width(value, FONT_SIZE_SMALL);
+                        let x = b.min.x + pad + 1.0 + p.width(value, size);
                         p.vline(x.min(b.max.x - 4.0), b.min.y + 4.0, b.max.y - 4.0, TEXT);
                     }
                 }
                 Kind::Tick(on, label) => {
-                    let t = r(b.min.x, b.min.y + 2.0, b.min.x + 13.0, b.min.y + 15.0);
+                    let top = b.center().y - 6.5;
+                    let t = r(b.min.x, top, b.min.x + 13.0, top + 13.0);
                     p.p.rect_filled(t, 2.0, if *on { ACCENT } else { SURFACE_2 });
                     p.outline_round(t, if *on { ACCENT } else { BORDER_STRONG }, 2.0);
                     if *on {
@@ -405,8 +734,8 @@ impl Form {
                         t.max.x + 5.0,
                         b.center().y,
                         label,
-                        FONT_SIZE_SMALL,
-                        TEXT_DIM,
+                        size,
+                        if self.dialog { TEXT } else { TEXT_DIM },
                     );
                 }
                 Kind::Choice(name, on) => {
@@ -433,6 +762,34 @@ impl Form {
                         r(b.min.x, b.min.y, b.min.x + b.width() * share, b.max.y),
                         ACCENT,
                     );
+                }
+                Kind::Edge(c) => {
+                    p.outline_round(b, *c, round);
+                }
+                Kind::Curve(points, c) => {
+                    p.p.add(egui::Shape::line(
+                        points.clone(),
+                        egui::Stroke::new(1.2, *c),
+                    ));
+                }
+                Kind::Key(text) => {
+                    p.p.rect_filled(b, 3.0, SURFACE_1);
+                    p.outline_round(b, BORDER_STRONG, 3.0);
+                    p.p.text(
+                        b.center(),
+                        Align2::CENTER_CENTER,
+                        text,
+                        FontId::monospace(FONT_SIZE_SMALL),
+                        VALUE,
+                    );
+                }
+                Kind::Art(name) => crate::guide_art::draw(p, b, name),
+                Kind::Logo => crate::dialogs::draw_logo(p, b),
+                Kind::Small { label, on } => {
+                    p.p.rect_filled(b, 2.0, SURFACE_3);
+                    p.outline_round(b, BORDER_STRONG, 2.0);
+                    let c = if *on { TEXT } else { TEXT_FAINT };
+                    p.text_center(b.center().x, b.center().y, label, size, c);
                 }
                 Kind::Press => {}
             }
