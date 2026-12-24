@@ -356,6 +356,10 @@ pub struct View {
     /// A time selection being dragged out: where it started, where the pointer went down and
     /// where the playhead was (put back when the press turns into a drag).
     range_drag: Option<RangeDrag>,
+    /// The playhead being dragged along a ruler.
+    pub(crate) scrub: Option<crate::scrub::Scrub>,
+    /// "Play audio while scrubbing" in the saved settings.
+    pub scrub_audio: bool,
     /// A fader of the Mixer being dragged: the track.
     pub dragging: Option<usize>,
     /// The window's size, set by the window each frame (the pictures are 1600 x 900).
@@ -540,6 +544,8 @@ impl View {
             clip_drag: None,
             mt_selection: None,
             range_drag: None,
+            scrub: None,
+            scrub_audio: false,
             dragging: None,
             size: (1600.0, 900.0),
             dialog: None,
@@ -1756,6 +1762,14 @@ impl View {
     }
 
     /// Makes the sound device do what the transport says: play from the playhead, or stop.
+    /// Puts the playhead at `t` seconds and, while playing, moves the sound there.
+    pub(crate) fn seek_sound(&mut self, t: f32) {
+        self.playhead = t;
+        if self.playing {
+            self.sync_sound();
+        }
+    }
+
     fn sync_sound(&mut self) {
         #[cfg(all(feature = "sound", not(test)))]
         if self.sync_engine() {
@@ -4001,6 +4015,15 @@ impl View {
             self.marker_drag = Some((before, id, x, moved));
             return;
         }
+        if self.scrub.is_some() {
+            let t = if self.scene == Scene::Waveform {
+                (self.wave_frame(w, h, at.x) / f64::from(self.wave.rate.max(1))) as f32
+            } else {
+                crate::multitrack::time_at(layout(w, h).editor, at.x).max(0.0)
+            };
+            self.scrub_to(t);
+            return;
+        }
         if let Some(mut d) = self.range_drag {
             if !d.moved && (at.x - d.start_x).abs() >= 3.0 {
                 d.moved = true;
@@ -4136,6 +4159,7 @@ impl View {
                 }
             }
         }
+        self.scrub_end();
         if let Some(d) = self.range_drag.take() {
             // A press that did not move clears the selection (the playhead already moved).
             if !d.moved {
@@ -4810,6 +4834,12 @@ impl View {
                 None => {}
             }
             let (x0, width, top, bottom) = self.wave_box(w, h);
+            // The time ruler sits just above the lanes.
+            if at.y >= top - 22.0 && at.y < top && at.x >= x0 && at.x < x0 + width as f32 {
+                let f = self.wave_frame(w, h, at.x);
+                self.scrub_begin((f / f64::from(self.wave.rate.max(1))) as f32);
+                return;
+            }
             if at.y >= top && at.y < bottom && at.x >= x0 && at.x < x0 + width as f32 {
                 let f = self.wave_frame(w, h, at.x);
                 self.anchor = Some(f);
@@ -4872,17 +4902,10 @@ impl View {
                     self.picked_markers = vec![m.id.clone()];
                     return;
                 }
-                // A drag on the ruler selects time; a click moves the playhead.
-                self.range_drag = Some(RangeDrag {
-                    anchor: t.max(0.0),
-                    start_x: at.x,
-                    moved: false,
-                    playhead: self.playhead,
-                });
-                self.playhead = t;
-                if self.playing {
-                    self.sync_sound();
-                }
+                // A click or drag on the ruler moves the playhead, as on the web's ruler. A
+                // drag on empty lane space with the Time Selection tool selects time.
+                self.mt_selection = None;
+                self.scrub_begin(t.max(0.0));
             }
             crate::multitrack::Hit::Nothing => {}
         }

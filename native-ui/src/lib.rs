@@ -236,6 +236,9 @@ pub mod undo_history;
 
 // The start-up switch between the web and native interfaces, from the app's own source: the
 // native window reads and writes the same saved setting the web Settings page does.
+pub mod scrub;
+#[path = "../../src-tauri/src/scrubber.rs"]
+pub mod scrubber;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/ui_switch.rs"]
