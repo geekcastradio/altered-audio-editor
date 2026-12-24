@@ -632,6 +632,8 @@ pub struct View {
     /// A Bounce or Mix Down at work.
     #[cfg(all(feature = "media", not(test)))]
     pub bouncing: Option<crate::bounce::Bounce>,
+    /// Clip > Group > Suspend Groups: a click picks only the clip clicked.
+    pub groups_suspended: bool,
     /// A file the window has been asked to write (File > Save Audio As), taken by the window program.
     pub export: Option<ExportRequest>,
     /// A Publish Package waiting for the window to make it.
@@ -850,6 +852,7 @@ impl View {
             want_converted: None,
             #[cfg(all(feature = "media", not(test)))]
             bouncing: None,
+            groups_suspended: false,
             export: None,
             #[cfg(all(feature = "media", not(test)))]
             publish: None,
@@ -1376,6 +1379,26 @@ impl View {
         self.selected_track = Some(track);
     }
 
+    /// A clip at `start` seconds of audio made in the window, which is saved with the session.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn clip_of_audio(
+        &mut self,
+        name: &str,
+        start: f32,
+        wave: crate::waveform::WaveData,
+        audio: crate::audio::Audio,
+    ) -> crate::multitrack::DemoClip {
+        let length = wave.length as f32 / wave.rate.max(1) as f32;
+        let wave = std::sync::Arc::new(wave);
+        self.media.push(Some(wave.clone()));
+        let number = self.media.len() - 1;
+        self.set_pcm(&wave, audio.clone());
+        let src = crate::audio::MediaSrc::Audio(audio, name.to_string());
+        self.media_src.push((number, src));
+        self.end = self.end.max(start + length);
+        plain_clip(name.to_string(), start, length, number)
+    }
+
     /// Puts a mix on a new track of its own at `start` seconds, as one undo step.
     #[cfg(all(feature = "media", not(test)))]
     pub(crate) fn bounced_track(
@@ -1385,21 +1408,34 @@ impl View {
         wave: crate::waveform::WaveData,
         audio: crate::audio::Audio,
     ) {
-        let length = wave.length as f32 / wave.rate.max(1) as f32;
-        let wave = std::sync::Arc::new(wave);
-        self.media.push(Some(wave.clone()));
-        let number = self.media.len() - 1;
-        self.set_pcm(&wave, audio.clone());
-        let src = crate::audio::MediaSrc::Audio(audio, name.to_string());
-        self.media_src.push((number, src));
         let mut track = crate::model::new_track(self.tracks.len(), name);
-        track
-            .clips
-            .push(plain_clip(name.to_string(), start, length, number));
+        let clip = self.clip_of_audio(name, start, wave, audio);
+        track.clips.push(clip);
         let index = self.tracks.len();
         self.edit(crate::edits::Edit::AddTrack { index, track });
-        self.end = self.end.max(start + length);
         self.selected_track = Some(index);
+    }
+
+    /// Puts `tracks` in place of the session's tracks, as one undo step.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn replace_tracks(
+        &mut self,
+        label: &'static str,
+        tracks: Vec<crate::multitrack::DemoTrack>,
+    ) {
+        let now = |tracks| crate::edits::Snapshot {
+            name: self.name.clone(),
+            rate: self.session_rate,
+            tracks,
+            master: self.master.clone(),
+        };
+        let before = std::sync::Arc::new(now(self.tracks.clone()));
+        let after = std::sync::Arc::new(now(tracks));
+        self.edit(crate::edits::Edit::Session {
+            before,
+            after,
+            label,
+        });
     }
 
     /// Keeps the audio of an opened file, to be played with it.
@@ -2101,7 +2137,15 @@ impl View {
     /// effect in at once when it has none.
     #[cfg(all(feature = "media", not(test)))]
     fn pick_effect(&mut self, label: &str) {
-        let (Some(track), Some(id)) = (self.chain_target(), crate::chain::effect_id(label)) else {
+        if let Some(id) = crate::chain::effect_id(label) {
+            self.add_effect(id);
+        }
+    }
+
+    /// Puts `id` in the Voice Chain the panel shows, through its settings when it has any.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn add_effect(&mut self, id: &str) {
+        let Some(track) = self.chain_target() else {
             return;
         };
         match crate::chain::open(id) {
@@ -4706,6 +4750,21 @@ impl View {
     fn check_rows(&self, menu: &mut crate::menus::Menu) {
         let mark = |on: bool| if on { "✓".to_string() } else { String::new() };
         for row in &mut menu.dropdown.rows {
+            #[cfg(all(feature = "media", not(test)))]
+            if menu.label == "Effects" {
+                if let Some(on) = self.fx_row(&row.label) {
+                    row.disabled = !on;
+                    continue;
+                }
+            }
+            #[cfg(all(feature = "media", not(test)))]
+            if menu.label == "Clip" {
+                if let Some((on, checked)) = self.arrange_row(&row.label) {
+                    row.disabled = !on;
+                    row.check = mark(checked == Some(true));
+                    continue;
+                }
+            }
             if let Some(on) = self.choices.checked("", &row.label) {
                 row.check = mark(on);
             }
@@ -4735,6 +4794,21 @@ impl View {
                 if let Some(on) = self.bounce_row(parent, &row.label) {
                     row.disabled = !on;
                     continue;
+                }
+                #[cfg(all(feature = "media", not(test)))]
+                if parent == "Group" {
+                    if let Some((on, checked)) = self.arrange_row(&row.label) {
+                        row.disabled = !on;
+                        row.check = mark(checked == Some(true));
+                        continue;
+                    }
+                }
+                #[cfg(all(feature = "media", not(test)))]
+                if menu.label == "Effects" {
+                    if let Some(on) = self.fx_row(&row.label) {
+                        row.disabled = !on;
+                        continue;
+                    }
                 }
                 if let Some((on, checked)) = self.go_row(parent, &row.label) {
                     row.disabled = !on;

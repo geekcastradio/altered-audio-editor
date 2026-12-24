@@ -181,7 +181,7 @@ fn an_effects_settings_are_set_in_its_dialog_and_used() {
 }
 
 #[test]
-fn an_effect_on_a_selected_clip_swaps_it_for_processed_audio_and_undo_swaps_back() {
+fn an_effects_menu_item_in_the_multitrack_adds_to_the_tracks_chain() {
     use aae_native_ui::shell::{layout, Scene, View};
     use std::sync::Arc;
     struct Out;
@@ -212,27 +212,17 @@ fn an_effect_on_a_selected_clip_swaps_it_for_processed_audio_and_undo_swaps_back
         wave,
         Some((Arc::new(tone(rate, 3.0, 60.0, 0.5)).into(), rate))
     ));
-    let (track, index) = (1, v.tracks[1].clips.len() - 1);
-    v.selected_clip = Some((track, index));
-    let level = |v: &View| {
-        let c = &v.tracks[track].clips[index];
-        let s = v.sources(rate);
-        let src = s
-            .iter()
-            .find(|s| s.start == (c.start * rate as f32) as u64)
-            .unwrap();
-        rms(&src.pcm.to_vec()[rate as usize * 2..])
-    };
-    let before = level(&v);
+    v.selected_track = Some(1);
     v.choose("Effects > EQ and Filters > Hum Cut", w, h);
     press(&mut v, "Apply");
-    assert_eq!(v.history.snapshot().undo_label.as_deref(), Some("Hum Cut"));
-    assert!(level(&v) < before * 0.2);
-    // A session with such a clip refuses to save, naming it, rather than dropping it.
-    let text = r##"{"name":"Ep","sample_rate":48000,"media":[],"tracks":[]}"##;
-    let _ = text;
+    let names: Vec<_> = v.tracks[1]
+        .chain
+        .iter()
+        .map(|s| s.effect.as_str())
+        .collect();
+    assert_eq!(names, ["altaudio.hum_cut"], "{:?}", v.chosen);
     v.undo();
-    assert!((level(&v) / before - 1.0).abs() < 1e-3);
+    assert!(v.tracks[1].chain.is_empty());
 }
 
 #[test]

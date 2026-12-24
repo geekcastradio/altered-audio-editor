@@ -94,26 +94,19 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
     assert_eq!(v.tracks[0].clips.len(), 2);
     v.selected_clip = Some((0, 1));
     v.tracks[0].clips[1].start = 10.0;
-    // Run the first part through Hum Cut.
-    v.selected_clip = Some((0, 0));
-    v.choose("Effects > EQ and Filters > Hum Cut", 1600.0, 900.0);
-    let apply = {
-        let d = aae_native_ui::dialogs::dialog_for(v.scene, v.dialog.as_deref().unwrap()).unwrap();
-        d.ops
-            .iter()
-            .find_map(|o| match o {
-                aae_native_ui::dialogs::Op::Button {
-                    x, y, w, h, label, ..
-                } if label == "Apply" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-                _ => None,
-            })
-            .unwrap()
-    };
-    v.click(1600.0, 900.0, apply);
-    assert!(
-        v.tracks[0].clips[0].media != Some(0),
-        "the clip plays the processed audio now"
-    );
+    // The first part plays audio made in the window (an effect's result, say).
+    let made = aae_native_ui::audio::Audio::from(vec![0.2f32; 48_000 * 3 * 2]);
+    let wave = Arc::new(aae_native_ui::media_less_wave(
+        "made.wav",
+        48_000,
+        48_000 * 3,
+    ));
+    v.set_pcm(&wave, made.clone());
+    v.media.push(Some(wave));
+    let number = v.media.len() - 1;
+    v.media_src
+        .push((number, MediaSrc::Audio(made, "made.wav".into())));
+    v.tracks[0].clips[0].media = Some(number);
     // A file on a new track, and a take (audio with no file) on the first track.
     let wave_b = aae_native_ui::media::wave_data(&b).unwrap();
     let audio_b = aae_native_ui::sound::decode(&b, 48_000).unwrap();

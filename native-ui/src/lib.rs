@@ -13,6 +13,8 @@
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/timeline.rs"]
 pub mod app_timeline;
+#[cfg(all(feature = "media", not(test)))]
+pub mod arrange;
 pub mod audio;
 #[cfg(all(feature = "media", not(test)))]
 pub mod autosave;
@@ -304,6 +306,8 @@ pub mod dead_space;
 pub mod dial_input;
 pub mod dialog_acts;
 pub mod form;
+#[cfg(all(feature = "media", not(test)))]
+pub mod fx_menu;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/dsp/generate.rs"]
 pub mod generate;
