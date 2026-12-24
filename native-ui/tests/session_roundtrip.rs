@@ -272,6 +272,10 @@ fn a_window_session_with_no_file_behind_it_is_built_for_the_engine() {
     let dir = std::env::temp_dir().join(format!("aae-build-test-{}", std::process::id()));
     let mut track = aae_native_ui::model::new_track(0, "Host");
     track.clips.push(aae_native_ui::multitrack::DemoClip {
+        muted: true,
+        locked: true,
+        inverted: true,
+        kind: aae_native_ui::multitrack::ClipKind::Music,
         start: 1.5,
         length: 0.5,
         name: "take".into(),
@@ -306,5 +310,10 @@ fn a_window_session_with_no_file_behind_it_is_built_for_the_engine() {
     assert_eq!(s.media.len(), 1);
     assert!(s.media[0].path.is_file());
     assert_eq!(clip.media_id, s.media[0].id);
+    assert!(clip.muted && clip.locked && clip.inverted);
+    assert_eq!(
+        clip.audio_type,
+        Some(aae_native_ui::session::model::AudioType::Music)
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

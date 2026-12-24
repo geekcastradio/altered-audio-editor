@@ -30,6 +30,37 @@ pub struct DemoClip {
     pub levels: Levels,
     /// The clip's gain and fades, as the session file holds them.
     pub look: ClipLook,
+    /// Not heard.
+    pub muted: bool,
+    /// Held where it is on the timeline.
+    pub locked: bool,
+    /// Plays with its polarity flipped.
+    pub inverted: bool,
+    pub kind: ClipKind,
+}
+
+/// What a clip is, as the session file holds it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClipKind {
+    #[default]
+    None,
+    Dialogue,
+    Music,
+    Sfx,
+    Ambience,
+}
+
+impl ClipKind {
+    /// The name the session file uses.
+    pub fn from_file(name: &str) -> ClipKind {
+        match name {
+            "dialogue" => ClipKind::Dialogue,
+            "music" => ClipKind::Music,
+            "sfx" => ClipKind::Sfx,
+            "ambience" => ClipKind::Ambience,
+            _ => ClipKind::None,
+        }
+    }
 }
 
 /// A clip's gain and its two fades.
@@ -346,6 +377,10 @@ pub fn demo() -> Vec<DemoTrack> {
             levels: Levels::default(),
             clips: vec![
                 DemoClip {
+                    muted: false,
+                    locked: false,
+                    inverted: false,
+                    kind: Default::default(),
                     start: 0.5,
                     length: 6.0,
                     name: "host-intro".into(),
@@ -357,6 +392,10 @@ pub fn demo() -> Vec<DemoTrack> {
                     look: Default::default(),
                 },
                 DemoClip {
+                    muted: false,
+                    locked: false,
+                    inverted: false,
+                    kind: Default::default(),
                     start: 8.0,
                     length: 7.5,
                     name: "host-main".into(),
@@ -383,6 +422,10 @@ pub fn demo() -> Vec<DemoTrack> {
             chain: Vec::new(),
             levels: Levels::default(),
             clips: vec![DemoClip {
+                muted: false,
+                locked: false,
+                inverted: false,
+                kind: Default::default(),
                 start: 5.0,
                 length: 9.0,
                 name: "guest-answer".into(),
@@ -408,6 +451,10 @@ pub fn demo() -> Vec<DemoTrack> {
             chain: Vec::new(),
             levels: Levels::default(),
             clips: vec![DemoClip {
+                muted: false,
+                locked: false,
+                inverted: false,
+                kind: Default::default(),
                 start: 0.0,
                 length: 12.0,
                 name: "theme-bed".into(),
@@ -426,7 +473,7 @@ const HEADER_W: f32 = 214.0;
 const HEAD_INNER: f32 = 211.0;
 const TRACK_H: f32 = 93.0;
 const PITCH: f32 = 96.0;
-const PX_PER_SECOND: f32 = 46.875;
+pub const PX_PER_SECOND: f32 = 46.875;
 const HEAD_ODD: Color32 = c(0x30, 0x30, 0x36);
 const HEAD_EVEN: Color32 = c(0x37, 0x37, 0x3e);
 const LANE_ODD: Color32 = c(0x23, 0x23, 0x28);
@@ -575,7 +622,20 @@ fn clip(
     p.hline(top + 28.5, cx0, cx1, LEVEL_LINE);
     p.outline(body, if selected { ACCENT } else { t.colour });
     // Name, fade handles and the lane tag.
-    p.text(cx0 + 6.0, top + 10.0, &k.name, FONT_SIZE, TEXT);
+    let mut title = k.name.clone();
+    if k.muted {
+        title.push_str(" (muted)");
+    }
+    if k.locked {
+        title.push_str(" (locked)");
+    }
+    p.text(
+        cx0 + 6.0,
+        top + 10.0,
+        &title,
+        FONT_SIZE,
+        if k.muted { TEXT_DIM } else { TEXT },
+    );
     let handle = c(0xa9, 0xaf, 0xb5);
     p.p.add(egui::Shape::convex_polygon(
         vec![

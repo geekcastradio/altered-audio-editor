@@ -9,7 +9,7 @@
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use crate::edits::Edit;
-use crate::multitrack::DemoTrack;
+use crate::multitrack::{ClipKind, DemoClip, DemoTrack};
 use crate::shell::{Scene, View};
 use crate::sound::Source;
 
@@ -46,25 +46,20 @@ fn seen(tracks: &[DemoTrack]) -> String {
         .join("|")
 }
 
-impl View {
-    /// The clips of a saved session marked as music, sound effects or ambience: not voices.
-    fn non_voice(&self) -> Vec<(usize, usize)> {
-        #[cfg(all(feature = "media", not(test)))]
-        if let Some((path, ..)) = self.session_source.as_ref() {
-            return crate::session_save::non_voice_clips(path);
-        }
-        Vec::new()
-    }
+fn voice(c: &DemoClip) -> bool {
+    matches!(c.kind, ClipKind::None | ClipKind::Dialogue)
+}
 
-    /// Track `i` by itself: its clips with their gain and fades, no Voice Chain and no fader.
-    fn alone(&mut self, i: usize, skip: &[(usize, usize)], rate: u32) -> Vec<Source> {
+impl View {
+    /// Track `i` by itself: its voice clips with their gain and fades, no Voice Chain and no
+    /// fader. Music, sound effects and ambience are left out.
+    fn alone(&mut self, i: usize, rate: u32) -> Vec<Source> {
         let mut only = self.tracks[i].clone();
         only.muted = false;
         only.solo = false;
         only.volume_db = 0.0;
         only.chain.clear();
-        only.clips
-            .retain(|c| !c.origin.is_some_and(|o| skip.contains(&o)));
+        only.clips.retain(voice);
         for c in &mut only.clips {
             c.chain.clear();
         }
@@ -97,14 +92,13 @@ impl View {
         if !self.can_measure() {
             return;
         }
-        let skip = self.non_voice();
         let rate = self.rate_now();
         let mut voices = Vec::new();
         for i in 0..self.tracks.len() {
             if self.tracks[i].muted || self.tracks[i].clips.is_empty() {
                 continue;
             }
-            let sources = self.alone(i, &skip, rate);
+            let sources = self.alone(i, rate);
             if !sources.is_empty() {
                 voices.push((i, self.tracks[i].name.clone(), sources));
             }
@@ -130,17 +124,16 @@ impl View {
         if !self.can_measure() {
             return;
         }
-        let skip = self.non_voice();
         let rate = self.rate_now();
         let Some(other) = self.selected_track.filter(|i| *i < self.tracks.len()) else {
             self.chosen = Some("Select the track to move, then run Sync Tracks.".into());
             return;
         };
-        let moving = self.alone(other, &skip, rate);
+        let moving = self.alone(other, rate);
         let mut reference = None;
         for i in 0..self.tracks.len() {
             if i != other && !self.tracks[i].muted {
-                let sources = self.alone(i, &skip, rate);
+                let sources = self.alone(i, rate);
                 if !sources.is_empty() {
                     reference = Some((self.tracks[i].name.clone(), sources));
                     break;
@@ -196,11 +189,10 @@ impl View {
         }
         let (label, after, line): (&'static str, Vec<DemoTrack>, String) = match found {
             Found::Balance(changes, line) => {
-                let skip = self.non_voice();
                 let mut after = self.tracks.clone();
                 for (track, db) in &changes {
                     for c in &mut after[*track].clips {
-                        if !c.origin.is_some_and(|o| skip.contains(&o)) {
+                        if voice(c) {
                             c.look.gain_db += db;
                         }
                     }

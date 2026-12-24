@@ -221,21 +221,26 @@ pub fn build(
     }
     s.markers = markers;
     let mut out_tracks: Vec<Track> = Vec::new();
+    let mut used = std::collections::HashSet::new();
+    let mut used_tracks = std::collections::HashSet::new();
     for shown in tracks {
         let mut t = match shown.origin.and_then(|i| base.tracks.get(i)) {
             Some(orig) => {
                 let mut t = orig.clone();
                 t.clips.clear();
+                if !used_tracks.insert(shown.origin) {
+                    t.id = crate::session::model::new_id();
+                }
                 t
             }
             None => Track::new(shown.name.clone(), ChannelLayout::Stereo),
         };
+        t.name = shown.name.clone();
         t.muted = shown.muted;
         t.solo = shown.solo;
         t.record_armed = shown.armed;
         t.volume_db = f64::from(shown.volume_db);
         write_chain(&mut t.effects, &shown.chain, shown.levels)?;
-        let mut used = std::collections::HashSet::new();
         for c in &shown.clips {
             let media_id = c
                 .media
@@ -261,6 +266,20 @@ pub fn build(
             clip.start = (f64::from(c.start) * session_rate).round().max(0.0) as u64;
             clip.source_in = (f64::from(c.offset) * rate).round().max(0.0) as u64;
             clip.source_out = clip.source_in + (f64::from(c.length) * rate).round().max(0.0) as u64;
+            clip.muted = c.muted;
+            clip.locked = c.locked;
+            clip.inverted = c.inverted;
+            clip.audio_type = {
+                use crate::multitrack::ClipKind;
+                use crate::session::model::AudioType;
+                match c.kind {
+                    ClipKind::None => None,
+                    ClipKind::Dialogue => Some(AudioType::Dialogue),
+                    ClipKind::Music => Some(AudioType::Music),
+                    ClipKind::Sfx => Some(AudioType::Sfx),
+                    ClipKind::Ambience => Some(AudioType::Ambience),
+                }
+            };
             // The clip's gain and fades: what the file held stays exactly as it was unless the
             // window changed it (a cut gives each half only its own fade).
             if clip.gain_db as f32 != c.look.gain_db {
@@ -343,31 +362,4 @@ pub fn save(
         problems.push("the saved file has a different number of tracks".into());
     }
     Ok(problems)
-}
-
-/// The clips of the session at `path` marked as music, sound effects or ambience, as (track,
-/// clip) places. Empty when the file cannot be read.
-pub fn non_voice_clips(path: &Path) -> Vec<(usize, usize)> {
-    let Ok(session) = crate::session::file::open(path) else {
-        return Vec::new();
-    };
-    session
-        .session
-        .tracks
-        .iter()
-        .enumerate()
-        .flat_map(|(t, track)| {
-            track.clips.iter().enumerate().filter_map(move |(c, clip)| {
-                matches!(
-                    clip.audio_type,
-                    Some(
-                        crate::session::model::AudioType::Music
-                            | crate::session::model::AudioType::Sfx
-                            | crate::session::model::AudioType::Ambience
-                    )
-                )
-                .then_some((t, c))
-            })
-        })
-        .collect()
 }

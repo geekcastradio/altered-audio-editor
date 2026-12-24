@@ -4216,3 +4216,7 @@ Built from the app's own `speaker_balance.rs` and `dsp/sync.rs`, so both windows
 ## 2026-12-23: Libraries panel in the native window
 
 Uses the app's own `library` module, so a library made in either window opens in the other. New, open, add files (copied in) and To Track at the playhead. Not built yet: bins, search, preview, pictures, removing items, remembering open libraries and Network Libraries.
+
+## 2026-12-23: Clip and track commands in the native window
+
+The native right-click menu only ran Delete Clip and Split. The commands the session file already supports now run from it and from the menus, each as one undo step, following the web interface (a new fade is one second, a nudge is one timeline pixel). Mute, lock, polarity and audio type are carried on the native clip and written to the saved session, so the app's engine plays them. A duplicated track gets new ids when saved. Mics commands now read the audio type from the clip.
