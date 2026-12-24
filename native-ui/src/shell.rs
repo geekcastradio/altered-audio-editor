@@ -548,6 +548,9 @@ pub struct View {
     video_texture: std::cell::RefCell<Option<egui::TextureHandle>>,
     #[cfg(all(feature = "video", not(test)))]
     video_window: std::cell::RefCell<crate::video::ShownWindow>,
+    #[cfg(all(feature = "video", not(test)))]
+    /// The last picture's cost, until the window puts it in the log.
+    pub(crate) video_timing: std::cell::Cell<Option<crate::video::Timing>>,
     /// The Voice Chain presets the person saved (shared with the web page through the preferences).
     #[cfg(all(feature = "media", not(test)))]
     pub user_presets: Vec<crate::presets::Preset>,
@@ -806,6 +809,8 @@ impl View {
             video_texture: std::cell::RefCell::new(None),
             #[cfg(all(feature = "video", not(test)))]
             video_window: std::cell::RefCell::new(Default::default()),
+            #[cfg(all(feature = "video", not(test)))]
+            video_timing: std::cell::Cell::new(None),
             #[cfg(all(feature = "media", not(test)))]
             user_presets: Vec::new(),
             marker_search: false,
@@ -7006,6 +7011,15 @@ fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw
             }
             view.video_serial.set(n);
             let paint = began.elapsed().as_secs_f64() * 1000.0;
+            let fps = player.info.fps;
+            view.video_timing.set(Some(crate::video::Timing {
+                get_ms: player.last_ms(),
+                paint_ms: paint,
+                took_ms: player.since_asked_ms(),
+                budget_ms: if fps > 0.0 { 1000.0 / fps } else { 40.0 },
+                width: f.width,
+                height: f.height,
+            }));
             if let Some(line) = view.video_window.borrow_mut().shown(
                 std::time::Instant::now(),
                 player.last_ms(),
