@@ -26,10 +26,10 @@ Nobody has listened to the sound, the live chains or the microphone. No session 
 3. Master and bus chains; markers and chapters; Publish Package; transcription.
 
 
-## Trying the native interface from a test build (2026-12-22)
+## Trying the native interface from a test build (2026-12-23)
 
-1. Run the Test build workflow (Actions tab, or `gh workflow run test-build.yml --ref claude/epic-clarke-snnmhf`). The artifact folder holds `Altered Audio Editor.exe` and `aae-native.exe` side by side; BUILD.txt says whether the native one was built.
-2. Start `Altered Audio Editor.exe`. Edit > Settings > General > Experimental: tick "Start the native interface instead of this one". It saves at once.
-3. Close and start the program again: the native window opens. Untick the same box in the native window's Settings (Edit > Settings) to go back, or start with `--ui=web` (always wins).
-4. For one run only: `--ui=native` (or `AAE_UI=native`) without touching the setting.
-Nothing the native window writes goes over an existing file: sessions are saved as "<name> (native edit).altaudio" beside the original, packages refuse to replace one.
+One program: the native interface is inside `Altered Audio Editor.exe` (the app's feature `native-ui`). There is no second program.
+1. Run the Test build workflow and start `Altered Audio Editor.exe`.
+2. Edit > Settings > General > Experimental: tick "Start the native interface instead of this one" and start the program again, or press "Open the Native Window Now" to see both at once.
+3. To go back: untick the same box in the native window's Settings, or start with `--ui=web` (always wins).
+Sessions are saved as "<name> (native edit).altaudio" beside the original, never over it.

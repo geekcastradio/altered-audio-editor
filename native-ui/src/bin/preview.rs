@@ -93,9 +93,9 @@ fn main() -> std::io::Result<()> {
     }
     if std::env::var_os("PANEL_PICTURES").is_some() {
         // The left bottom group with each of its tabs in front.
-        for (tab, name) in [(0, "voice-chain"), (1, "batch-convert"), (2, "quickpass")] {
+        for name in ["voice-chain", "batch-convert", "quickpass"] {
             let mut v = View::demo(Scene::Multitrack);
-            v.voice_tab = tab;
+            v.show_panel(name);
             let png = encode_png(1600, 900, &render_view(1600, 900, 1.6, &v).to_rgba());
             std::fs::write(dir.join(format!("panel-{name}.png")), png)?;
         }

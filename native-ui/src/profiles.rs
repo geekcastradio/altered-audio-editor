@@ -137,7 +137,7 @@ impl View {
             markers_after: self.master.markers.clone(),
             label,
         });
-        self.voice_tab = 0;
+        self.show_panel("voice-chain");
         self.chosen = Some(format!("{label}: {}", self.tracks[i].name));
         true
     }

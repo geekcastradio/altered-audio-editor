@@ -2,7 +2,8 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! Gives the native window the app's version, and on Windows its program icon.
+//! Gives the native interface the app's version. No Windows resource is made here: this is built
+//! into the program, which has its own, and two would not link.
 
 fn main() {
     let manifest = "../src-tauri/Cargo.toml";
@@ -14,11 +15,4 @@ fn main() {
         .and_then(|l| l.split('"').next())
         .unwrap_or("unknown");
     println!("cargo:rustc-env=AAE_VERSION={version}");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        let mut resource = tauri_winres::WindowsResource::new();
-        resource.set_icon("../src-tauri/icons/icon.ico");
-        if let Err(e) = resource.compile() {
-            println!("cargo:warning=The program icon was not added: {e}");
-        }
-    }
 }

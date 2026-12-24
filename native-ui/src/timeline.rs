@@ -21,6 +21,8 @@ pub struct Timeline {
     pub down: f32,
     /// The height of the rows between the ruler and the first track (the video bar).
     pub head: f32,
+    /// The clips show their volume line.
+    pub volume: bool,
 }
 
 /// The height of the video bar's row.
@@ -35,6 +37,7 @@ impl Default for Timeline {
             pps: DEFAULT_PPS,
             down: 0.0,
             head: 0.0,
+            volume: true,
         }
     }
 }
@@ -76,6 +79,7 @@ impl Timeline {
             pps: (width / end.max(1.0)).clamp(MIN_PPS, MAX_PPS),
             down: 0.0,
             head: 0.0,
+            volume: true,
         }
     }
 

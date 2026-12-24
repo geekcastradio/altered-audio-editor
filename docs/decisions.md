@@ -4299,3 +4299,23 @@ In the Multitrack, the arrows step the playhead one pixel, PageUp and PageDown m
 The playback logs showed the frame decoder sent back to a key frame about once a second during plain playback, 100 to 850 ms each time, with the read-ahead thrown away. The panel has up to three requests out at once, each on a thread of its own, so two can swap places, and the panel's clock can step back a little. 0.75.17 only guarded the clock. The decoder now keeps the last few pictures it gave or passed over (at most 12, about 32 MB) and answers a small step back from those, so neither cause makes it seek. A real jump still seeks. The fix is in the shared decoder, so the web panel and the Rust window both get it.
 
 Measured on this build box with a 1280x720 H.264 file, a key frame every 10 seconds, 499 pictures at 25 a second, two neighbours swapped once a second: 20 seeks and a worst wait of 836 ms before, 1 seek and 1 ms after. In order, both give 1 seek. Not yet tried on the reporter's file or on Windows' own decoder.
+
+## 2026-12-23: one program, with the native interface inside it
+
+Project lead: no separate app, and the web view interface is to be removed once the native one looks and works the same. The native interface was a second program (`aae-native.exe`) that the editor started. It is now built into the editor (feature `native-ui`, on in release and test builds): the Experimental switch, `--ui=native` and "Open the Native Window Now" all open it from the same file. It opens empty, as the app does. If it cannot open, the web interface starts as before, and `--ui=web` always brings that back. A small stand-alone program stays in the source for quick work on the drawing and is not shipped. A failed native build now fails the release instead of leaving it out silently.
+
+## 2026-12-23: Rust code may be taken from more of the approved sources
+
+Project lead: take what is needed from the approved sources that are Rust, including ones that were ideas only, when their Rust code helps. So AudiForm 2, ProWave (both GPL-3.0-or-later) and FormWav (Apache-2.0) join SoundCraft and craft-libs as sources whose Rust code may be ported. Each file's own licence header is read first, the notice is kept, and `ATTRIBUTION.md` names what was taken. Their interfaces, names and themes are still not copied. Not possible whatever the use: ses2als (no licence) and Gtk Wave Cleaner (GPL-2.0 only).
+
+## 2026-12-23: snapping, crossfades, time formats and dragging between tracks in the Rust window
+
+The Snapping, Automatic Crossfades, Time Format, Clip Volume and Follow Playhead rows work and their check marks show the choice. They are read from and saved to the same setting the web interface uses, so both agree. Clips, clip edges, markers and time selections snap; Shift lets go. A clip can be dragged to another track, and a drop that overlaps another clip crossfades, as one undo step. Time readouts past an hour show the hour.
+
+## 2026-12-23: panels, tabs and workspaces in the Rust window
+
+The panels had fixed places. They now live in a tree of splits and tab groups (`native-ui/src/dock.rs`), built from the same list of steps as the web interface's workspaces (`src-tauri/src/docking.rs`), so all eleven workspaces and every panel row of the Window menu work. Lines between panels drag, tabs drag to another group or to the side of one, and each workspace keeps the arrangement it was left in (saved apart from the web interface's own, which has another form). The Default comes out in the same place as before to the pixel, held by a test. Panels not built yet open where they belong and say so.
+
+## 2026-12-23: the Rust window's lanes drawn to match the web page
+
+Checked by putting the two pictures of one session side by side. Added: the overview strip (drag the window to scroll, its grips to zoom, a press beside it to jump, and the button that shows the session), the tracks' scroll bar in the tracks' colours, the playhead's triangle, fade handles as boxes, the ribbed colour bars, the sample rate, and tabs that do not fit going into a list. Quiet sound is always at least a one pixel line. Numbers use the system's Cascadia Mono or Consolas, the faces the web page asks for; nothing is bundled for it. Panels are cut off at their own edge.

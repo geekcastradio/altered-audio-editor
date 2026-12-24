@@ -488,7 +488,7 @@ use crate::timeline::{Timeline, VIDEO_GRIP};
 const HEADER_W: f32 = 214.0;
 const HEAD_INNER: f32 = 211.0;
 const TRACK_H: f32 = 93.0;
-const PITCH: f32 = 96.0;
+pub(crate) const PITCH: f32 = 96.0;
 pub const PX_PER_SECOND: f32 = crate::timeline::DEFAULT_PPS;
 const HEAD_ODD: Color32 = c(0x30, 0x30, 0x36);
 const HEAD_EVEN: Color32 = c(0x37, 0x37, 0x3e);
@@ -548,12 +548,22 @@ fn meter(p: &P, x: f32, y: f32, h: f32) {
 fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
     let rect = r(x0, y0, x0 + HEAD_INNER, y0 + TRACK_H);
     p.rect(rect, if odd { HEAD_ODD } else { HEAD_EVEN });
+    // The colour bar is ribbed: every fourth line a little darker.
     p.rect(r(x0, y0, x0 + 8.0, y0 + TRACK_H), t.bar);
+    let mut y = y0 + 3.0;
+    while y < y0 + TRACK_H {
+        p.hline(y, x0, x0 + 8.0, Color32::from_black_alpha(46));
+        y += 4.0;
+    }
+    if !t.chain.is_empty() {
+        p.rect(r(x0, y0 + 77.0, x0 + 9.0, y0 + 90.0), ACCENT);
+        p.text_center(x0 + 4.5, y0 + 83.0, "fx", 8.0, Color32::WHITE);
+    }
     if selected {
         p.outline(rect, ACCENT);
     }
     crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
-    p.text(x0 + 31.0, y0 + 12.0, &t.name, FONT_SIZE + 1.0, TEXT);
+    p.text(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
     for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
         let bx = x0 + 75.0 + k as f32 * 23.5;
         let on = [t.muted, t.solo, t.armed, false, false][k];
@@ -564,16 +574,24 @@ fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
             _ => {}
         }
     }
+    // A little ramp for the volume and a double arrow for the pan.
+    for i in 0..5 {
+        let (bx, bh) = (x0 + 15.0 + i as f32 * 2.0, 2.0 + i as f32 * 1.6);
+        p.rect(r(bx, y0 + 40.0 - bh, bx + 1.0, y0 + 40.0), TEXT_FAINT);
+    }
+    p.hline(y0 + 35.0, x0 + 92.0, x0 + 101.0, TEXT_FAINT);
+    for (ax, dir) in [(x0 + 91.5, 1.0), (x0 + 101.5, -1.0)] {
+        for dy in [-2.0, 2.0] {
+            p.p.line_segment(
+                [pos2(ax, y0 + 35.5), pos2(ax + 2.0 * dir, y0 + 35.5 + dy)],
+                Stroke::new(1.0, TEXT_FAINT),
+            );
+        }
+    }
     knob(p, x0 + 37.0, y0 + 35.0, t.volume_db);
-    p.text(
-        x0 + 50.0,
-        y0 + 35.0,
-        &volume_text(t.volume_db),
-        FONT_SIZE,
-        VALUE,
-    );
+    p.mono(x0 + 50.0, y0 + 35.0, &volume_text(t.volume_db), 12.0, VALUE);
     knob(p, x0 + 113.0, y0 + 35.0, 0.0);
-    p.text(x0 + 126.0, y0 + 35.0, "C", FONT_SIZE, VALUE);
+    p.mono(x0 + 126.0, y0 + 35.0, "C", 12.0, VALUE);
     button(p, x0 + 166.0, y0 + 26.0, 20.0, 17.0, "MO");
     let sel = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
     p.rect(sel, c(0x29, 0x29, 0x2e));
@@ -582,10 +600,11 @@ fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
         x0 + 35.0,
         y0 + 57.0,
         "Default Stereo Input",
-        FONT_SIZE,
+        FONT_SIZE_SMALL,
         TEXT,
     );
-    p.text(x0 + 22.0, y0 + 57.0, "→", FONT_SIZE_SMALL, TEXT_DIM);
+    p.text_center(x0 + 180.0, y0 + 56.5, "›", FONT_SIZE, TEXT_DIM);
+    p.text(x0 + 20.0, y0 + 57.0, "→", FONT_SIZE_SMALL, TEXT_DIM);
     meter(p, x0 + 192.0, y0 + 14.0, 71.0 - 3.0);
     if t.armed {
         p.outline(
@@ -635,11 +654,14 @@ fn clip(
             let x = cx0 + skip + i as f32 + 0.5;
             let a = mid - hi * 20.0;
             let b = mid - lo * 20.0;
-            let b = if b - a < 1.0 { a + 1.0 } else { b };
-            p.p.line_segment([pos2(x, a), pos2(x, b)], Stroke::new(1.0, t.wave));
+            // Whole pixels, and never less than one: quiet sound is still a line.
+            let (a, b) = (a.floor(), b.ceil().max(a.floor() + 1.0));
+            p.rect(r(x - 0.5, a, x + 0.5, b), t.wave);
         }
     }
-    p.hline(top + 28.5, cx0, cx1, LEVEL_LINE);
+    if tl.volume {
+        p.hline(top + 28.5, cx0, cx1, LEVEL_LINE);
+    }
     p.outline(body, if selected { ACCENT } else { t.colour });
     // Name, fade handles and the lane tag.
     let mut title = k.name.clone();
@@ -650,10 +672,10 @@ fn clip(
         title.push_str(" (locked)");
     }
     p.text(
-        cx0.max(lane_x) + 6.0,
-        top + 10.0,
+        cx0.max(lane_x) + 7.0,
+        top + 7.0,
         &title,
-        FONT_SIZE,
+        11.0,
         if k.muted { TEXT_DIM } else { TEXT },
     );
     let handle = c(0xa9, 0xaf, 0xb5);
@@ -671,33 +693,29 @@ fn clip(
             Stroke::new(1.5, handle),
         );
     }
-    p.p.add(egui::Shape::convex_polygon(
-        vec![
-            pos2(fin + 4.0, top + 15.0),
-            pos2(fin + 4.0, top + 27.0),
-            pos2(fin + 16.0, top + 27.0),
-        ],
-        handle,
-        Stroke::NONE,
-    ));
-    p.p.add(egui::Shape::convex_polygon(
-        vec![
-            pos2(fout - 4.0, top + 15.0),
-            pos2(fout - 4.0, top + 27.0),
-            pos2(fout - 16.0, top + 27.0),
-        ],
-        handle,
-        Stroke::NONE,
-    ));
-    let tag = r(cx1 - 82.0, top + 2.0, cx1 - 6.0, top + 16.0);
-    p.rect(tag, c(0x2c, 0x2c, 0x30));
-    p.text_center(
-        tag.center().x,
-        tag.center().y,
-        "Volume ▾",
-        FONT_SIZE_SMALL,
-        TEXT,
-    );
+    // Each handle is a small box, its light half on the side the sound is.
+    for (left, rising) in [(fin + 2.0, true), (fout - 15.0, false)] {
+        let b = r(left, top + 17.0, left + 13.0, top + 30.0);
+        if b.max.x < lane_x || b.min.x > x1 || cx1 - cx0 < 34.0 {
+            continue;
+        }
+        p.rect(b, Color32::from_black_alpha(150));
+        p.p.add(egui::Shape::convex_polygon(
+            if rising {
+                vec![b.right_top(), b.right_bottom(), b.left_bottom()]
+            } else {
+                vec![b.left_top(), b.right_bottom(), b.left_bottom()]
+            },
+            handle,
+            Stroke::NONE,
+        ));
+        p.outline(b, c(0xd8, 0xd8, 0xde));
+    }
+    if cx1 - cx0 > 100.0 && cx1 >= end - 0.5 {
+        let tag = r(cx1 - 69.0, top, cx1 - 14.0, top + 12.0);
+        p.p.rect_filled(tag, 3.0, Color32::from_black_alpha(120));
+        p.text(tag.min.x + 5.0, top + 6.0, "Volume ▾", 11.0, TEXT);
+    }
 }
 
 /// Draws the tracks into the lanes area of the Editor panel `rect`.
@@ -768,18 +786,20 @@ pub(crate) fn tracks(
         let my = first + list.len() as f32 * PITCH;
         p.rect(r(x0, my, x0 + HEAD_INNER, my + 69.0), MASTER_HEAD);
         p.rect(r(x0, my, x0 + 10.0, my + 69.0), ACCENT);
-        p.outline(r(x0 + 17.0, my + 6.0, x0 + 51.0, my + 18.0), BORDER_STRONG);
-        p.text_center(x0 + 34.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
-        p.text(x0 + 57.0, my + 11.0, "Master", FONT_SIZE + 1.0, TEXT);
+        p.text(x0 + 17.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
+        p.text(x0 + 39.0, my + 11.5, "Master", FONT_SIZE, TEXT);
+        let fx = r(x0 + 167.0, my + 3.0, x0 + 187.0, my + 20.0);
+        p.outline_round(fx, BORDER_STRONG, 3.0);
+        p.text_center(fx.center().x, fx.center().y, "fx", 11.0, TEXT_DIM);
         knob(p, x0 + 37.0, my + 35.0, 0.0);
-        p.text(x0 + 50.0, my + 35.0, "0.0", FONT_SIZE, VALUE);
+        p.mono(x0 + 50.0, my + 35.0, "0.0", 12.0, VALUE);
         button(p, x0 + 90.0, my + 26.0, 40.0, 17.0, "MONO");
         meter(p, x0 + 192.0, my + 24.0, 51.0);
         p.rect(r(lane_x, my, x1, my + 69.0), MASTER_LANE);
         p.p.text(
             pos2(lane_x + 12.0, my + 35.0),
             Align2::LEFT_CENTER,
-            "Master: the whole mix, after every track and bus. Its fader and effects",
+            "Master: the whole mix, after every track and bus. Its fader and Voice Chain apply last.",
             FontId::proportional(FONT_SIZE),
             TEXT_FAINT,
         );
@@ -847,8 +867,17 @@ pub(crate) fn tracks(
     }
     // The playhead over the lanes.
     let px = tl.x(lane_x, playhead_seconds);
-    if px >= lane_x && px < x1 {
-        p.vline(px, base - 14.0, bottom, PLAYHEAD);
+    if px >= lane_x - 0.5 && px < x1 {
+        p.vline(px, base, bottom, PLAYHEAD);
+        p.p.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(px - 4.5, base - 8.0),
+                pos2(px + 5.5, base - 8.0),
+                pos2(px + 0.5, base),
+            ],
+            PLAYHEAD,
+            Stroke::NONE,
+        ));
     }
 }
 
@@ -975,13 +1004,13 @@ pub fn zone(
         if at.x < a - 4.0 || at.x > b + 4.0 {
             continue;
         }
-        if (13.0..30.0).contains(&y_in) {
+        if (17.0..32.0).contains(&y_in) {
             let fin = a + k.look.fade_in.length * tl.pps;
             let fout = b - k.look.fade_out.length * tl.pps;
-            if (fin + 3.0..=fin + 18.0).contains(&at.x) {
+            if (fin + 2.0..=fin + 16.0).contains(&at.x) {
                 return Some((i, j, Zone::FadeIn));
             }
-            if (fout - 18.0..=fout - 3.0).contains(&at.x) {
+            if (fout - 16.0..=fout - 2.0).contains(&at.x) {
                 return Some((i, j, Zone::FadeOut));
             }
         }
@@ -994,6 +1023,16 @@ pub fn zone(
         return None;
     }
     None
+}
+
+/// The track whose row is at height `y`, if any.
+pub fn row_at(rect: Rect, count: usize, tl: Timeline, y: f32) -> Option<usize> {
+    let top = rect.min.y + 96.0 + tl.head;
+    if y < top || y >= rect.max.y - 32.0 {
+        return None;
+    }
+    let i = ((y - top + scrolled(rect, count, tl)) / PITCH).floor() as usize;
+    (i < count).then_some(i)
 }
 
 /// The width of the lanes in the Editor panel `rect`.
@@ -1041,16 +1080,33 @@ pub(crate) fn video_bar(p: &P, rect: Rect, tl: Timeline, offset: f32, duration: 
     P { p: &inside }.text(a + VIDEO_GRIP + 6.0, y + 9.0, name, FONT_SIZE_SMALL, TEXT);
 }
 
+/// The times of the ruler's marks across `width` pixels, for snapping.
+pub fn ruler_marks(tl: Timeline, width: f32) -> Vec<f32> {
+    let minor = ruler_step(tl) / 4.0;
+    let mut n = (f64::from(tl.start) / minor).ceil();
+    let end = f64::from(tl.start + width / tl.pps);
+    let mut out = Vec::new();
+    while n * minor <= end {
+        out.push((n * minor) as f32);
+        n += 1.0;
+    }
+    out
+}
+
+fn ruler_step(tl: Timeline) -> f64 {
+    crate::waveform::RULER_STEPS
+        .iter()
+        .copied()
+        .find(|s| *s * f64::from(tl.pps) >= 80.0)
+        .unwrap_or(3600.0)
+}
+
 /// The ruler over the lanes: labelled steps at least 80 pixels apart, with quarter ticks.
 fn ruler_ticks(p: &P, ruler: Rect, tl: Timeline) {
     let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(ruler));
     let p = P { p: &inside };
     p.rect(ruler, SURFACE_2);
-    let major = crate::waveform::RULER_STEPS
-        .iter()
-        .copied()
-        .find(|s| *s * f64::from(tl.pps) >= 80.0)
-        .unwrap_or(3600.0);
+    let major = ruler_step(tl);
     let minor = major / 4.0;
     let start = f64::from(tl.start);
     let mut tick = (start / minor).floor() * minor;

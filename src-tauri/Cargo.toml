@@ -84,6 +84,8 @@ flacenc = { version = "0.5.1", default-features = false }
 fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
+# The native interface, built into this program (feature `native-ui`). See native-ui/.
+aae-native-ui = { path = "../native-ui", optional = true, features = ["window", "sound"] }
 
 [dev-dependencies]
 pretty_assertions = "1"
@@ -104,7 +106,8 @@ altered-audio-mcp = { path = "mcp" }
 members = ["plughost", "mcp"]
 # The Music Remover separator has its own workspace: its graphics libraries are large, and the
 # editor and its checks never need to build them.
-exclude = ["separator"]
+# The Opus decoder kept here is also used by native-ui, which is built into this program.
+exclude = ["separator", "vendor/opus-decoder"]
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -125,6 +128,9 @@ pure-he-aac = ["dep:craft-audio"]
 # Video pictures decoded by ArtCraft's pure-Rust H.264 decoder (MP4 and MOV). The decoder is
 # only tried first when Settings > Playback and Recording turns it on; release builds include it.
 pure-video = ["altered-os-video/pure-video"]
+# The native interface inside this program: the Experimental switch opens it from the same file.
+# Off here so everyday checks stay quick; release and test builds turn it on.
+native-ui = ["dep:aae-native-ui"]
 
 # Dev builds: the audio crates (decoders, resampler, FFT, audio I/O)
 # are optimized and our own code lightly, so playback and mixdowns run

@@ -195,3 +195,44 @@ fn playhead_keys_step_and_jump_between_edges() {
     v.wave_key(w, h, WaveKey::Right);
     assert!((v.playhead - here - 1.0 / 46.875).abs() < 1e-4);
 }
+
+#[test]
+fn a_dragged_clip_snaps_crossfades_and_can_change_track() {
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    let l = layout(w, h);
+    let lane = l.editor.min.x + 214.0;
+    let x = |t: f32| lane + t * 46.875;
+    let y = |track: f32| l.editor.min.y + 96.0 + track * 96.0 + 60.0;
+    let (a, b) = (v.tracks[0].clips[0].clone(), v.tracks[0].clips[1].clone());
+    let a_end = a.start + a.length;
+    v.playhead = 100.0;
+
+    // Dropped five pixels past the first clip's end, it lands on the end.
+    v.click(w, h, egui::pos2(x(b.start + 1.0), y(0.0)));
+    v.pointer_dragged(w, h, egui::pos2(x(a_end + 1.0) + 5.0, y(0.0)));
+    v.released();
+    assert!((v.tracks[0].clips[1].start - a_end).abs() < 1e-3);
+    v.undo();
+    assert!((v.tracks[0].clips[1].start - b.start).abs() < 1e-3);
+
+    // Dropped over the first clip, the two crossfade; undo takes both back in one step.
+    v.choices.snap = false;
+    v.click(w, h, egui::pos2(x(b.start + 1.0), y(0.0)));
+    v.pointer_dragged(w, h, egui::pos2(x(a_end - 0.5 + 1.0), y(0.0)));
+    v.released();
+    assert!((v.tracks[0].clips[0].look.fade_out.length - 0.5).abs() < 0.03);
+    v.undo();
+    assert_eq!(v.tracks[0].clips[0].look, a.look);
+
+    // Over the third track it goes there, as one step.
+    let counts = |v: &View| v.tracks.iter().map(|t| t.clips.len()).collect::<Vec<_>>();
+    let before = counts(&v);
+    v.click(w, h, egui::pos2(x(b.start + 1.0), y(0.0)));
+    v.pointer_dragged(w, h, egui::pos2(x(b.start + 1.0), y(1.0)));
+    v.pointer_dragged(w, h, egui::pos2(x(b.start + 1.0), y(2.0)));
+    v.released();
+    assert_eq!(counts(&v), vec![before[0] - 1, before[1], before[2] + 1]);
+    v.undo();
+    assert_eq!(counts(&v), before);
+}

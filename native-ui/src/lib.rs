@@ -4,8 +4,12 @@
 
 //! The native interface, in progress. Panels are drawn with egui and checked against the web
 //! interface by pictures made on the processor (`raster`), so they can be compared on any
-//! computer. Nothing here is part of the app build, and nothing in the app calls it.
+//! computer. The app builds it in with its `native-ui` feature and opens it from the Experimental
+//! switch (`src-tauri/src/ui_switch.rs`).
 
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/timeline.rs"]
+pub mod app_timeline;
 pub mod audio;
 #[cfg(all(feature = "media", not(test)))]
 pub mod autosave;
@@ -18,17 +22,23 @@ pub mod breath_detect;
 pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;
+pub mod choices;
 pub mod clipops;
 pub mod context;
 #[cfg(feature = "sound")]
 pub mod device;
 pub mod dialogs;
+pub mod dock;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/docking.rs"]
+pub mod docking;
 pub mod edits;
 #[cfg(all(feature = "sound", not(test)))]
 pub mod engine_audio;
 mod icon_data;
 pub mod icons;
 pub mod keys;
+pub mod lanes_look;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/library/mod.rs"]
@@ -45,6 +55,7 @@ pub mod model;
 pub mod multitrack;
 #[cfg(all(feature = "media", not(test)))]
 pub mod package;
+pub mod panel_tabs;
 pub mod panels;
 pub mod presets;
 pub mod profiles;
@@ -62,6 +73,9 @@ pub mod video_mix;
 pub mod videoops;
 pub mod waveedit;
 pub mod waveform;
+#[cfg(all(feature = "window", not(test)))]
+pub mod window;
+pub mod window_commands;
 
 /// The PNG writer shared with the main program's preview pictures.
 #[path = "../../src-tauri/src/native_wave_preview.rs"]

@@ -2,9 +2,8 @@
 # Copyright (c) The GeekCast Radio Network, LLC.
 # This file is part of Altered Audio Editor.
 
-# Builds the native interface window (native-ui/, feature "window") on Windows and keeps the
-# program as a downloadable artifact of the run. It is not part of the app build or of any
-# release. Download aae-native.exe and run it on a computer with a graphics card.
+# Checks the native interface (native-ui/) on Windows, by itself and built into the program
+# (the app's feature native-ui). To try it, use the Test build workflow: it is in the program.
 name: Native interface window
 
 on:
@@ -24,7 +23,7 @@ jobs:
   windows:
     name: Native interface window on Windows
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: native-ui
@@ -37,17 +36,17 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: native-ui
+          workspaces: |
+            native-ui
+            src-tauri
 
       - name: cargo clippy (window)
         run: cargo clippy --features window,sound --release --all-targets -- -D warnings
 
-      - name: cargo build (window)
-        run: cargo build --features window,sound --release --bin aae-native
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aae-native-window-windows
-          path: native-ui/target/release/aae-native.exe
-          retention-days: 30
-          if-no-files-found: error
+      # The one program: the app with the native interface in it links as a whole.
+      - name: cargo build (the program with the native interface in it)
+        working-directory: src-tauri
+        run: |
+          New-Item -ItemType Directory -Force -Path ../dist | Out-Null
+          Set-Content ../dist/index.html "<!doctype html>"
+          cargo build --locked --features native-ui,pure-video,pure-he-aac

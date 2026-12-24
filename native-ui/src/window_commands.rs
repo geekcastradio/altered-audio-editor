@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Menu commands that work on the whole window: the playback rows, in and out points, closing with
+//! the Save question, new sessions, and the Help pages. The rules are the web interface's
+//! (`src/stores/transport.ts`, `src/app/in-out.ts`, `src/app/App.svelte`).
+
+use crate::shell::{Scene, Transport, View};
+
+/// What to do once the question about unsaved changes is answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum After {
+    CloseSession,
+    CloseFile,
+    CloseAll,
+    NewSession,
+    Exit,
+}
+
+pub const CLOSE_PROMPT: &str = "ask:close";
+pub const NEW_PROMPT: &str = "prompt:new-session";
+
+/// The Help pages: the only addresses this interface can open, and only when picked. The same as
+/// `src/app/links.ts`.
+const PAGES: [(&str, &str); 9] = [
+    ("Help > The GCRN Website", "https://thegcrn.com/"),
+    ("Help > GCRN Plugins", "https://thegcrn.com/aae-plugins/"),
+    (
+        "Help > Support Altered Audio Editor...",
+        "https://paypal.me/scp21",
+    ),
+    (
+        "Help > Altered Audio Editor Github",
+        "https://github.com/geekcastradio/altered-audio-editor",
+    ),
+    (
+        "Help > Ask a Question or Share an Idea...",
+        "https://github.com/geekcastradio/altered-audio-editor/discussions",
+    ),
+    (
+        "Help > GCRN Community on Discord",
+        "https://discord.gg/yAhcfmfevd",
+    ),
+    (
+        "Help > Altered Audio Editor Forum on Discord",
+        "https://discord.gg/5BaEzDbCrW",
+    ),
+    (
+        "Help > Altered Audio Editor Discord",
+        "https://discord.gg/kamefJd4fD",
+    ),
+    (
+        "Help > Altered Audio: Podcasting Demystified Book",
+        "https://www.barnesandnoble.com/w/altered-audio-steve-phillips/1147888459",
+    ),
+];
+const REPORT: &str = "https://github.com/geekcastradio/altered-audio-editor/issues/new/choose";
+
+/// The page a Help row opens.
+pub fn page_for(path: &str) -> Option<&'static str> {
+    if path == "Help > Report a Problem..." {
+        return Some(REPORT);
+    }
+    PAGES.iter().find(|p| p.0 == path).map(|p| p.1)
+}
+
+/// In point at `at`: with no Out, or one at or before it, the selection runs to the end.
+pub fn mark_in(sel: Option<(f64, f64)>, at: f64, end: f64) -> Option<(f64, f64)> {
+    let a = at.max(0.0);
+    let b = sel.filter(|s| s.1 > a).map_or(end, |s| s.1);
+    (b > a).then_some((a, b))
+}
+
+/// Out point at `at`: with no In, or one at or after it, the selection starts at zero.
+pub fn mark_out(sel: Option<(f64, f64)>, at: f64) -> Option<(f64, f64)> {
+    let b = at.max(0.0);
+    let a = sel.filter(|s| s.0 < b).map_or(0.0, |s| s.0);
+    (b > a).then_some((a, b))
+}
+
+/// Reads a yes or no from the web interface's saved settings, so both follow one choice.
+#[cfg(all(feature = "media", not(test)))]
+pub fn app_setting(dir: &std::path::Path, key: &str, otherwise: bool) -> bool {
+    crate::session::preferences::load_preferences(dir)
+        .get("app.settings")
+        .and_then(|s| s.get(key))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(otherwise)
+}
+
+/// Saves a yes or no into the same place, keeping everything else there.
+#[cfg(all(feature = "media", not(test)))]
+pub fn set_app_setting(dir: &std::path::Path, key: &str, on: bool) -> Result<(), String> {
+    let mut all = crate::session::preferences::load_preferences(dir);
+    let app = all
+        .entry("app.settings".to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    let Some(app) = app.as_object_mut() else {
+        return Err("the saved settings could not be read".into());
+    };
+    app.insert(key.to_string(), serde_json::Value::Bool(on));
+    crate::session::preferences::save_preferences(dir, all).map_err(|e| e.to_string())
+}
+
+impl View {
+    /// Runs one of these commands. False when it is not one of them.
+    pub(crate) fn window_command(&mut self, path: &str, w: f32, h: f32) -> bool {
+        if self.panel_command(path) {
+            return true;
+        }
+        if self.choice_command(path) {
+            return true;
+        }
+        const PLAY: &str = "Multitrack > Playback and Recording > ";
+        if let Some(name) = path.strip_prefix(PLAY) {
+            match name {
+                "Play / Stop" => self.press(Transport::Play),
+                "Play" if self.playing => {}
+                "Play" => self.press(Transport::Play),
+                "Stop" => self.press(Transport::Stop),
+                "Record" | "Stop Recording" => self.press(Transport::Record),
+                "Loop Playback" => self.press(Transport::Loop),
+                "Return to Start on Stop" => {
+                    self.return_on_stop = !self.return_on_stop;
+                    self.keep_setting("returnOnStop", self.return_on_stop);
+                    self.say_switch("Return to Start on Stop", self.return_on_stop);
+                }
+                "Stop at End of Selection" => {
+                    self.stop_at_selection = !self.stop_at_selection;
+                    self.keep_setting("stopAtSelectionEnd", self.stop_at_selection);
+                    self.say_switch("Stop at End of Selection", self.stop_at_selection);
+                }
+                _ => return false,
+            }
+            return true;
+        }
+        if let Some(url) = page_for(path) {
+            self.want_page = Some(url);
+            return true;
+        }
+        match path {
+            "File > New Session..." => self.leave(After::NewSession),
+            "File > Close" => self.leave(if self.scene == Scene::Waveform {
+                After::CloseFile
+            } else {
+                After::CloseSession
+            }),
+            "File > Close Session and its Media" => self.leave(After::CloseSession),
+            "File > Close Audio File" => self.leave(After::CloseFile),
+            "File > Close All" => self.leave(After::CloseAll),
+            "File > Exit" => self.leave(After::Exit),
+            "File > Save As..." if self.scene != Scene::Waveform => {
+                if self.session_source.is_some() {
+                    self.want_save_as = true;
+                } else {
+                    self.chosen = Some("Open or make a session first".into());
+                }
+            }
+            "File > Save All" => {
+                self.save_session();
+            }
+            "File > Import > Files..." => self.want_open = true,
+            "File > Import > Session..." => self.want_open = true,
+            "File > Import > Folder..." => self.want_import_folder = true,
+            "View > Switch Between Editors" => {
+                let to = if self.scene == Scene::Waveform {
+                    "View > Multitrack Editor"
+                } else {
+                    "View > Waveform Editor"
+                };
+                self.choose(to, w, h);
+            }
+            "Window > Minimize" => self.want_minimize = true,
+            "Edit > Select > Set In Point" | "Edit > Select > Set Out Point" => {
+                let start = path.ends_with("In Point");
+                self.mark_point(start);
+            }
+            "Edit > Select > Playhead to End" if self.scene == Scene::Multitrack => {
+                if self.end > self.playhead {
+                    self.mt_selection = Some((self.playhead, self.end));
+                }
+            }
+            "Edit > Select > Select All Time" if self.scene == Scene::Multitrack => {
+                if self.end > 0.0 {
+                    self.mt_selection = Some((0.0, self.end));
+                }
+            }
+            "Edit > Select > Select Current View Time" if self.scene == Scene::Multitrack => {
+                let width = crate::multitrack::lane_width(crate::shell::layout(w, h).editor);
+                let a = self.mt_view.start.max(0.0);
+                self.mt_selection = Some((a, a + width / self.mt_view.pps));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn say_switch(&mut self, name: &str, on: bool) {
+        self.chosen = Some(format!("{name}: {}", if on { "on" } else { "off" }));
+    }
+
+    #[allow(unused_variables)]
+    fn keep_setting(&mut self, key: &str, on: bool) {
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(dir) = self.settings_dir.clone() {
+            if let Err(e) = set_app_setting(&dir, key, on) {
+                self.chosen = Some(format!("That choice was not saved: {e}"));
+            }
+        }
+    }
+
+    fn mark_point(&mut self, start: bool) {
+        if self.scene == Scene::Waveform {
+            let at = f64::from(self.playhead) * f64::from(self.wave.rate.max(1));
+            let end = self.wave.length as f64;
+            self.selection = if start {
+                mark_in(self.selection, at, end)
+            } else {
+                mark_out(self.selection, at)
+            };
+        } else {
+            let sel = self.mt_selection.map(|(a, b)| (f64::from(a), f64::from(b)));
+            let at = f64::from(self.playhead);
+            let out = if start {
+                mark_in(sel, at, f64::from(self.end))
+            } else {
+                mark_out(sel, at)
+            };
+            self.mt_selection = out.map(|(a, b)| (a as f32, b as f32));
+        }
+    }
+
+    /// Goes on to `after`, asking about unsaved changes and a running recording first.
+    pub fn leave(&mut self, after: After) {
+        if self.recording {
+            self.press(Transport::Record);
+        }
+        if !self.history.snapshot().dirty {
+            self.go_on(after);
+            return;
+        }
+        self.leaving = Some(after);
+        let key = format!("{CLOSE_PROMPT}:{}", self.name);
+        crate::dialogs::ask(
+            &key,
+            "Unsaved Changes",
+            &format!("Save the changes to {} first?", self.name),
+            &["Cancel", "Don't Save", "Save"],
+        );
+        self.open_prompt(&key);
+    }
+
+    fn open_prompt(&mut self, key: &str) {
+        self.dialog = Some(key.to_string());
+        self.dialog_fields.clear();
+        self.select_open = None;
+        self.dialog_texts.clear();
+        self.text_focus = None;
+    }
+
+    /// The answer to the Save question. With Save, the rest waits until the file is written.
+    pub(crate) fn answer_leave(&mut self, label: &str) {
+        self.dialog = None;
+        let Some(after) = self.leaving.take() else {
+            return;
+        };
+        match label {
+            "Don't Save" => {
+                self.discard = true;
+                self.go_on(after);
+            }
+            "Save" if self.scene == Scene::Waveform => {
+                self.choose("File > Save Audio As...", self.size.0, self.size.1);
+            }
+            "Save" if self.save_session() => self.leaving = Some(after),
+            _ => {}
+        }
+    }
+
+    /// The session was written: whatever waited for that goes on.
+    pub fn saved(&mut self) {
+        self.history.mark_saved();
+        if let Some(after) = self.leaving.take() {
+            self.go_on(after);
+        }
+    }
+
+    fn go_on(&mut self, after: After) {
+        match after {
+            After::Exit => self.want_exit = true,
+            After::CloseSession => {
+                self.clear_session();
+                let open = !self.files.is_empty();
+                self.show_after_close(open);
+            }
+            After::CloseFile => {
+                if let Some(i) = self.selected_file.filter(|i| *i < self.files.len()) {
+                    self.press(Transport::Stop);
+                    self.files.remove(i);
+                    self.selected_file = None;
+                    self.selection = None;
+                    self.wave_doc = None;
+                }
+                self.history.clear(None);
+                let session = self.session_source.is_some();
+                if session {
+                    self.set_scene(Scene::Multitrack);
+                } else {
+                    let open = !self.files.is_empty();
+                    self.show_after_close(open);
+                }
+            }
+            After::CloseAll => {
+                self.clear_session();
+                self.files.clear();
+                self.selected_file = None;
+                self.wave_doc = None;
+                self.selection = None;
+                self.show_after_close(false);
+            }
+            After::NewSession => self.ask_text(
+                NEW_PROMPT,
+                "New Session",
+                "Session name",
+                "Create",
+                "Untitled Session".into(),
+            ),
+        }
+    }
+
+    fn show_after_close(&mut self, files_left: bool) {
+        if files_left {
+            self.open_file(self.files.len() - 1);
+        } else {
+            self.set_scene(Scene::Empty);
+        }
+    }
+
+    /// The window as the program opens it: nothing in it, and nothing of the demo either.
+    pub fn empty() -> Self {
+        let mut v = Self::demo(Scene::Empty);
+        v.clear_session();
+        v.files.clear();
+        v.selected_file = None;
+        v.wave_doc = None;
+        v.chosen = None;
+        v
+    }
+
+    /// Forgets the open session, so nothing of it can reach the next one.
+    pub fn clear_session(&mut self) {
+        self.press(Transport::Stop);
+        self.tracks.clear();
+        self.master = Default::default();
+        self.media.clear();
+        self.media_src.clear();
+        self.pcm.clear();
+        self.session_source = None;
+        self.save_to = None;
+        self.selected_track = None;
+        self.selected_clip = None;
+        self.picked_markers.clear();
+        self.mt_selection = None;
+        self.mt_view = Default::default();
+        self.playhead = 0.0;
+        self.end = 0.0;
+        self.name = String::new();
+        self.history.clear(None);
+    }
+}
+
+#[cfg(all(feature = "media", not(test)))]
+impl View {
+    /// Starts an empty session called `name`. It has no place of its own until it is saved: its
+    /// file is made in the temporary folder, and Save asks where to put it.
+    pub fn new_session(&mut self, name: &str) -> Result<(), String> {
+        let name = match name.trim() {
+            "" => "Untitled Session",
+            n => n,
+        };
+        let rate = self.output_rate().unwrap_or(48_000);
+        let dir = std::env::temp_dir().join(format!("aae-new-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let made = crate::session::model::Session::new(name, rate);
+        let path = dir.join(format!("{}.altaudio", made.id));
+        crate::session::file::save(&made, &path, &[]).map_err(|e| e.to_string())?;
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        self.clear_session();
+        self.session_source = Some((path, text));
+        self.unsaved_new = true;
+        self.name = name.to_string();
+        self.set_scene(Scene::Multitrack);
+        self.history.clear(Some("New Session"));
+        self.chosen = Some(format!("Made {name}. Add a track, or drop audio on it."));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn in_and_out_points_follow_the_web_rules() {
+        assert_eq!(mark_in(None, 2.0, 10.0), Some((2.0, 10.0)));
+        assert_eq!(mark_in(Some((1.0, 5.0)), 2.0, 10.0), Some((2.0, 5.0)));
+        assert_eq!(mark_in(Some((1.0, 5.0)), 6.0, 10.0), Some((6.0, 10.0)));
+        assert_eq!(mark_out(None, 4.0), Some((0.0, 4.0)));
+        assert_eq!(mark_out(Some((1.0, 5.0)), 3.0), Some((1.0, 3.0)));
+        assert_eq!(mark_out(Some((4.0, 5.0)), 3.0), Some((0.0, 3.0)));
+        assert_eq!(mark_out(None, 0.0), None);
+    }
+
+    #[test]
+    fn help_pages_are_the_ones_the_web_interface_opens() {
+        let links = include_str!("../../src/app/links.ts");
+        for (row, url) in PAGES.iter().chain([&("report", REPORT)]) {
+            assert!(url.starts_with("https://"), "{row}");
+            assert!(links.contains(&format!("\"{url}\"")), "{row}: {url}");
+        }
+        assert_eq!(page_for("Help > Nothing"), None);
+    }
+}

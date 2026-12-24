@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The tabs over each group of panels, moving panels by them, and the Window menu's panels and
+//! workspaces.
+
+use crate::dock::Dock;
+use crate::shell::{r, tab_strip_rects, Scene, View, P};
+use crate::theme::*;
+use egui::{pos2, Color32, Pos2, Rect};
+
+/// The panels this interface does not draw yet. They open where they belong and say so.
+const TO_COME: [&str; 12] = [
+    "sound-types",
+    "soundboard",
+    "takes",
+    "drive-manager",
+    "review",
+    "metadata",
+    "playlist",
+    "loudness-match",
+    "properties",
+    "phase-wheel",
+    "spectrum-controls",
+    "space",
+];
+
+fn title(id: &str) -> &'static str {
+    crate::docking::panel_def(id).map_or("", |p| p.title.as_str())
+}
+
+/// The panel a Window menu row names.
+pub fn panel_named(label: &str) -> Option<&'static str> {
+    crate::docking::registry()
+        .panels
+        .iter()
+        .find(|p| p.title == label)
+        .map(|p| p.id.as_str())
+}
+
+pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
+    let mut all = Vec::new();
+    let mut lists = Vec::new();
+    for g in view.dock.groups(w, h) {
+        let center = g.ids.iter().any(|i| i == "editor" || i == "mixer");
+        let front = g.ids.get(g.front).map_or("", String::as_str);
+        if TO_COME.contains(&front) {
+            p.rect(g.rect, SURFACE_1);
+            p.text(
+                g.rect.min.x + 10.0,
+                g.rect.min.y + 44.0,
+                "Not in the native interface yet.",
+                FONT_SIZE_SMALL,
+                TEXT_FAINT,
+            );
+        }
+        // The Editor's own drawing titles its tab with the session or file, and knows its focus.
+        let names: Vec<String> = g
+            .ids
+            .iter()
+            .map(|i| match i.as_str() {
+                "editor" => editor_title(view),
+                i => title(i).to_string(),
+            })
+            .collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let at = if center && g.ids.iter().any(|i| i == "mixer") && view.scene == Scene::Mixer {
+            g.ids.iter().position(|i| i == "mixer").unwrap_or(0)
+        } else {
+            g.front
+        };
+        // Tabs that do not fit are left out from the end, but never the one in front; the arrow and
+        // their number at the right open the list of them.
+        let room = |some: &[usize], full: f32| {
+            let used: f32 = some
+                .iter()
+                .map(|i| p.width(names[*i], FONT_SIZE) + if *i == at { 28.0 } else { 14.0 })
+                .sum();
+            used + 5.0 <= full
+        };
+        let mut fit: Vec<usize> = (0..names.len()).collect();
+        if !room(&fit, g.rect.width()) {
+            while fit.len() > 1 && !room(&fit, g.rect.width() - 28.0) {
+                let last = fit.iter().rposition(|i| *i != at).unwrap_or(fit.len() - 1);
+                fit.remove(last);
+            }
+        }
+        let some: Vec<&str> = fit.iter().map(|i| names[*i]).collect();
+        let front = fit.iter().position(|i| *i == at).unwrap_or(0);
+        let clipped = p.p.with_clip_rect(p.p.clip_rect().intersect(g.rect));
+        let strip = P { p: &clipped };
+        let (_, boxes) = tab_strip_rects(&strip, g.rect, &some, front, center);
+        all.extend(fit.iter().map(|i| g.ids[*i].clone()).zip(boxes));
+        if fit.len() < names.len() {
+            let more: Vec<String> = (0..names.len())
+                .filter(|i| !fit.contains(i))
+                .map(|i| g.ids[i].clone())
+                .collect();
+            let b = r(
+                g.rect.max.x - 26.0,
+                g.rect.min.y,
+                g.rect.max.x,
+                g.rect.min.y + 24.0,
+            );
+            strip.chevron(b.min.x + 7.0, b.center().y, TEXT_DIM);
+            strip.text(
+                b.min.x + 15.0,
+                b.center().y,
+                &more.len().to_string(),
+                FONT_SIZE,
+                TEXT_DIM,
+            );
+            lists.push((b, more));
+        }
+    }
+    *view.tabs.borrow_mut() = all;
+    if let Some(n) = view.tab_list {
+        if let Some((from, ids)) = lists.get(n) {
+            let b = list_box(*from, ids.len());
+            p.rect(b, SURFACE_2);
+            p.outline(b, BORDER_STRONG);
+            for (i, id) in ids.iter().enumerate() {
+                p.text(
+                    b.min.x + 10.0,
+                    b.min.y + 14.0 + i as f32 * 22.0,
+                    title(id),
+                    FONT_SIZE,
+                    TEXT,
+                );
+            }
+        }
+    }
+    *view.tab_lists.borrow_mut() = lists;
+    // A tab being moved: where it would go lights up, with its name under the pointer.
+    if let Some((id, _, at, true)) = &view.tab_drag {
+        if let Some((_, lit)) = view.dock.drop_at(w, h, id, *at) {
+            p.rect(lit, Color32::from_rgba_unmultiplied(63, 169, 245, 50));
+            p.outline(lit, ACCENT);
+        }
+        p.text(at.x + 12.0, at.y + 4.0, title(id), FONT_SIZE, TEXT);
+    }
+}
+
+/// The list a group's arrow opens, under it.
+fn list_box(from: Rect, rows: usize) -> Rect {
+    r(
+        from.max.x - 160.0,
+        from.max.y,
+        from.max.x,
+        from.max.y + 6.0 + rows as f32 * 22.0,
+    )
+}
+
+fn editor_title(view: &View) -> String {
+    match view.scene {
+        Scene::Waveform => format!("Editor - {}", view.wave.name),
+        _ if view.name.is_empty() => "Editor - Untitled Session".into(),
+        _ => format!("Editor - {}", view.name),
+    }
+}
+
+impl View {
+    /// Tells `layout` where the panels are now, and that the arrangement is to be saved.
+    pub(crate) fn dock_now(&mut self) {
+        crate::dock::set_now(&self.dock);
+        self.dock_changed = true;
+    }
+
+    /// Brings a panel to the front, opening it first if needed.
+    pub fn show_panel(&mut self, id: &str) {
+        self.dock.show(id);
+        self.dock_now();
+    }
+
+    /// The Window menu's panel rows: an open panel closes, a closed one opens at its home.
+    pub fn toggle_panel(&mut self, id: &str) {
+        if self.dock.is_open(id) {
+            self.dock.close(id);
+        } else {
+            self.dock.show(id);
+        }
+        self.dock_now();
+    }
+
+    /// A press on a group's arrow, or in the list it opened. True when it was one.
+    pub(crate) fn tab_list_pressed(&mut self, at: Pos2) -> bool {
+        let lists = self.tab_lists.borrow().clone();
+        if let Some(n) = self.tab_list.take() {
+            if let Some((from, ids)) = lists.get(n) {
+                let b = list_box(*from, ids.len());
+                if b.contains(at) {
+                    let i = ((at.y - b.min.y - 3.0) / 22.0).max(0.0) as usize;
+                    if let Some(id) = ids.get(i) {
+                        let id = id.clone();
+                        self.show_panel(&id);
+                    }
+                }
+            }
+            return true;
+        }
+        self.tab_list = lists.iter().position(|(b, _)| b.contains(at));
+        self.tab_list.is_some()
+    }
+
+    pub(crate) fn tab_pressed(&mut self, id: &str, at: Pos2) {
+        self.tab_drag = Some((id.to_string(), at, at, false));
+        match id {
+            "mixer" if self.scene == Scene::Multitrack => self.set_scene(Scene::Mixer),
+            "editor" if self.scene == Scene::Mixer => self.set_scene(Scene::Multitrack),
+            _ => {}
+        }
+        // With no session the Mixer has nothing to show, so its tab stays behind.
+        if id != "mixer" {
+            self.show_panel(id);
+        }
+    }
+
+    pub(crate) fn tab_released(&mut self) {
+        let Some((id, _, at, true)) = self.tab_drag.take() else {
+            return;
+        };
+        let (w, h) = self.size;
+        if id == "mixer" || id == "editor" {
+            // The two are one place here: they are not parted yet.
+            return;
+        }
+        if let Some((place, _)) = self.dock.drop_at(w, h, &id, at) {
+            self.dock.add(&id, &place, None, None, true);
+            self.dock_now();
+        }
+    }
+
+    /// Goes to a workspace, keeping the one left as it is.
+    pub fn go_to_workspace(&mut self, id: &str) {
+        self.docks
+            .insert(self.dock.workspace.clone(), self.dock.clone());
+        let next = self.docks.get(id).cloned().or_else(|| Dock::workspace(id));
+        if let Some(d) = next {
+            self.dock = d;
+            // A workspace with the Mixer in front shows it when there is a session.
+            let mixer = self.dock.is_front("mixer");
+            self.dock.show("editor");
+            if mixer && self.scene == Scene::Multitrack {
+                self.set_scene(Scene::Mixer);
+            } else if !mixer && self.scene == Scene::Mixer {
+                self.set_scene(Scene::Multitrack);
+            }
+            self.dock_now();
+        }
+    }
+
+    pub(crate) fn panel_command(&mut self, path: &str) -> bool {
+        if let Some(name) = path.strip_prefix("Window > Workspace > ") {
+            if name == "Reset Workspace" {
+                let id = self.dock.workspace.clone();
+                self.reset_workspace(&id);
+                return true;
+            }
+            let Some(p) = crate::docking::registry()
+                .presets
+                .iter()
+                .find(|p| p.name == name)
+            else {
+                return false;
+            };
+            self.go_to_workspace(&p.id);
+            return true;
+        }
+        match path {
+            "Window > Reset to Default Layout" => {
+                self.reset_workspace("default");
+                return true;
+            }
+            "Window > Mixer" => {
+                let to = if self.scene == Scene::Mixer {
+                    Scene::Multitrack
+                } else {
+                    Scene::Mixer
+                };
+                self.set_scene(to);
+                return true;
+            }
+            "Window > Editor" => {
+                if self.scene == Scene::Mixer {
+                    self.set_scene(Scene::Multitrack);
+                }
+                return true;
+            }
+            "Effects > Voice Chain" => self.show_panel("voice-chain"),
+            "Effects > Audio FX" => self.show_panel("audio-fx"),
+            "Effects > Sound Types" => self.show_panel("sound-types"),
+            "Effects > QuickPass (find and fix silence, noise, clicks)" => {
+                self.show_panel("quickpass");
+            }
+            _ => {
+                let Some(id) = path.strip_prefix("Window > ").and_then(panel_named) else {
+                    return false;
+                };
+                self.toggle_panel(id);
+            }
+        }
+        true
+    }
+
+    fn reset_workspace(&mut self, id: &str) {
+        if let Some(d) = Dock::workspace(id) {
+            self.docks.remove(id);
+            self.dock = d;
+            self.dock.show("editor");
+            self.dock_now();
+        }
+    }
+
+    /// The pointer the window shows over `at`: a resize arrow over a line between panels.
+    pub fn pointer_shape(&self, w: f32, h: f32, at: Pos2) -> Option<egui::CursorIcon> {
+        if self.dialog.is_some() || self.open.is_some() || self.context.is_some() {
+            return None;
+        }
+        let d = self.dock.divider_at(w, h, at)?;
+        Some(if d.row {
+            egui::CursorIcon::ResizeHorizontal
+        } else {
+            egui::CursorIcon::ResizeVertical
+        })
+    }
+
+    /// Arrangements as they are saved, and read back.
+    pub fn saved_docks(&self) -> serde_json::Value {
+        let mut all = self.docks.clone();
+        all.insert(self.dock.workspace.clone(), self.dock.clone());
+        serde_json::json!({ "now": self.dock.workspace, "docks": all })
+    }
+
+    pub fn restore_docks(&mut self, v: &serde_json::Value) {
+        let Ok(docks) =
+            serde_json::from_value::<std::collections::BTreeMap<String, Dock>>(v["docks"].clone())
+        else {
+            return;
+        };
+        // One that lost its Editor could not be worked in, so it is not taken.
+        self.docks = docks
+            .into_iter()
+            .filter(|(_, d)| d.is_open("editor"))
+            .collect();
+        if let Some(d) = v["now"].as_str().and_then(|n| self.docks.get(n)) {
+            self.dock = d.clone();
+            self.dock.show("editor");
+            crate::dock::set_now(&self.dock);
+        }
+    }
+}
+
+/// The middle of a panel's tab, for tests and pictures.
+pub fn tab_point(view: &View, id: &str) -> Option<Pos2> {
+    let tabs = view.tabs.borrow();
+    let (_, b) = tabs.iter().find(|(i, _)| i == id)?;
+    Some(pos2(b.min.x + 8.0, b.center().y))
+}
