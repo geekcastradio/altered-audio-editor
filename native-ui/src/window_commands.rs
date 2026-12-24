@@ -381,6 +381,11 @@ impl View {
     /// Forgets the open session, so nothing of it can reach the next one.
     pub fn clear_session(&mut self) {
         self.press(Transport::Stop);
+        // A mix still being made belongs to the session being left.
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            self.bouncing = None;
+        }
         self.tracks.clear();
         self.master = Default::default();
         self.media.clear();
