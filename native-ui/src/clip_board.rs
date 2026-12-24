@@ -59,7 +59,9 @@ impl View {
                     clip.more.grouped = false;
                     clip.origin = None;
                 }
-                let data = clip.media.and_then(|m| self.media.get(m).cloned().flatten());
+                let data = clip
+                    .media
+                    .and_then(|m| self.media.get(m).cloned().flatten());
                 (i - top, clip, data)
             })
             .collect();

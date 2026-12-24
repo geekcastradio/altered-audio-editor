@@ -87,7 +87,10 @@ fn extension_for(source: &Path) -> &'static str {
 
 /// "<name> (converted).<ext>" beside the source.
 pub fn destination(source: &Path) -> PathBuf {
-    let stem = source.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
+    let stem = source
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("file");
     source.with_file_name(format!("{stem} (converted).{}", extension_for(source)))
 }
 
@@ -130,7 +133,12 @@ impl Convert {
             .map_or_else(|| "Same as each file".into(), |r| format!("{r} Hz"));
         f.pick(b, &rate, true, "list:rate");
         let b = f.row("Quality", NAMES);
-        f.pick(b, QUALITY[self.quality], self.rate.is_some(), "list:quality");
+        f.pick(
+            b,
+            QUALITY[self.quality],
+            self.rate.is_some(),
+            "list:quality",
+        );
         let b = f.row("Channels", NAMES);
         let ch = match self.channels {
             Some(1) => "Mono",
@@ -181,7 +189,11 @@ impl Convert {
         match which {
             "preset" => numbered(&PRESETS.map(|p| p.0), "preset"),
             "rate" => std::iter::once(same("rate"))
-                .chain(RATES.iter().map(|r| (format!("{r} Hz"), format!("rate:{r}"))))
+                .chain(
+                    RATES
+                        .iter()
+                        .map(|r| (format!("{r} Hz"), format!("rate:{r}"))),
+                )
                 .collect(),
             "quality" => numbered(&QUALITY, "quality"),
             "channels" => vec![
@@ -285,7 +297,16 @@ fn convert(c: &Convert, dest: &Path) -> Result<PathBuf, String> {
         fade_out_ms: 0.0,
     };
     let stop = std::sync::atomic::AtomicBool::new(false);
-    match convert_with(&c.source, dest, &format, false, None, &shape, &stop, |_, _| {}) {
+    match convert_with(
+        &c.source,
+        dest,
+        &format,
+        false,
+        None,
+        &shape,
+        &stop,
+        |_, _| {},
+    ) {
         Ok(Converted::Done { .. }) => Ok(dest.to_path_buf()),
         Ok(Converted::Cancelled) => Err("Conversion stopped.".into()),
         Err(e) => Err(e.to_string()),

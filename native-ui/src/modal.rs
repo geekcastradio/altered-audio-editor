@@ -217,6 +217,11 @@ impl View {
         }
         let kind = match path {
             crate::modal_add::PATH => Kind::Add(Default::default()),
+            // Without a file it can convert, it says why; no other box opens in its place.
+            "File > Convert Sample Type..." => match self.convert_dialog() {
+                Some(k) => k,
+                None => return true,
+            },
             "Effects > Loudness Match..." => match self.new_match() {
                 Some(m) => Kind::Match(m),
                 None => return true,

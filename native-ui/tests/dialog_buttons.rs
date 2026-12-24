@@ -116,8 +116,8 @@ fn dead(scene: Scene) -> Vec<(String, Vec<String>)> {
 fn dialogs_whose_buttons_do_nothing_only_go_down() {
     let mut table = String::new();
     for (name, scene, most) in [
-        ("Multitrack editor", Scene::Multitrack, 30),
-        ("Waveform editor", Scene::Waveform, 24),
+        ("Multitrack editor", Scene::Multitrack, 9),
+        ("Waveform editor", Scene::Waveform, 11),
     ] {
         let list = dead(scene);
         let _ = writeln!(table, "\n## {name}: {}\n", list.len());

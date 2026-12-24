@@ -290,9 +290,6 @@ impl View {
     /// The dialog for a menu item, when it is one of these.
     pub(crate) fn start_dialog(&mut self, path: &str) -> Option<Kind> {
         let rate = self.output_rate().unwrap_or(48_000);
-        if path == "File > Convert Sample Type..." || path == "Edit > Convert Sample Type..." {
-            return self.convert_dialog();
-        }
         let start = match path {
             "File > New Session..." => {
                 let templates = self.templates_dir().map_or_else(Vec::new, |d| {

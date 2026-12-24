@@ -43,7 +43,12 @@ fn a_converted_copy_is_saved_beside_the_original() {
     v.modal_act("apply");
     v.wait_convert();
     let made = dir.join("take (converted).wav");
-    assert_eq!(v.want_converted.as_deref(), Some(made.as_path()), "{:?}", v.chosen);
+    assert_eq!(
+        v.want_converted.as_deref(),
+        Some(made.as_path()),
+        "{:?}",
+        v.chosen
+    );
     let bytes = std::fs::read(&made).unwrap();
     // Channels and rate, from the "fmt " chunk wherever the writer put it.
     let at = bytes.windows(4).position(|w| w == b"fmt ").unwrap() + 8;
