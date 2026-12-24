@@ -4212,3 +4212,7 @@ The native panel was a picture. It now converts a list of files on a worker thre
 ## 2026-12-23: Speaker Balance and Sync Tracks in the native window
 
 Built from the app's own `speaker_balance.rs` and `dsp/sync.rs`, so both windows give the same numbers. Each voice track is rendered alone (clip gain and fades, no Voice Chain, no fader) on a worker thread. The result is one undo step, and is thrown away if the clips changed while measuring. Auto Mic Mix waits for track volume envelopes in the native window.
+
+## 2026-12-23: Libraries panel in the native window
+
+Uses the app's own `library` module, so a library made in either window opens in the other. New, open, add files (copied in) and To Track at the playhead. Not built yet: bins, search, preview, pictures, removing items, remembering open libraries and Network Libraries.

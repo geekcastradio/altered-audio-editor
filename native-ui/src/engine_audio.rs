@@ -90,6 +90,13 @@ impl EngineAudio {
         self.transport.stop();
     }
 
+    /// The master output's peaks for the audio just heard, while it plays.
+    pub fn master_peaks(&self) -> Option<[f32; 2]> {
+        self.transport
+            .is_playing()
+            .then(|| self.transport.status().master)
+    }
+
     /// Where playback is, in seconds, while it runs.
     pub fn position(&self) -> Option<f64> {
         if !self.transport.is_playing() {

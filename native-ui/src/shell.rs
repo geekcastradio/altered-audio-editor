@@ -435,6 +435,9 @@ pub struct View {
     /// The QuickPass panel.
     pub quickpass: crate::quickpass::Panel,
     pub batch: crate::batch::Panel,
+    pub libs: crate::libs::Panel,
+    /// What the Levels panel shows.
+    pub meters: Meters,
     /// A Speaker Balance or Sync Tracks measurement under way.
     pub mic_job: Option<crate::mics::Job>,
     /// Batch Convert asked for files, a folder of them, or the folder to save to.
@@ -578,6 +581,8 @@ impl View {
             want_import_folder: false,
             quickpass: Default::default(),
             batch: Default::default(),
+            libs: Default::default(),
+            meters: Default::default(),
             mic_job: None,
             want_batch_files: false,
             want_batch_folder: false,
@@ -669,6 +674,10 @@ impl View {
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
         if self.large_video_covers(w, h, at) {
+            return;
+        }
+        if lines != 0.0 && layout(w, h).libs.contains(at) {
+            self.libs.wheel(if lines > 0.0 { -3 } else { 3 });
             return;
         }
         if self.voice_tab == 1 && lines != 0.0 && layout(w, h).voice.contains(at) {
@@ -1748,6 +1757,11 @@ impl View {
     /// Time passed while the window was shown: moves the playhead while playing. With a sound
     /// device the playhead follows the device, so it stays with what is heard.
     pub fn tick(&mut self, seconds: f32) {
+        #[cfg(all(feature = "sound", not(test)))]
+        let now = self.engine.as_ref().and_then(|e| e.master_peaks());
+        #[cfg(not(all(feature = "sound", not(test))))]
+        let now = None;
+        self.meters.feed(now.filter(|_| self.playing), seconds);
         if !self.playing {
             return;
         }
@@ -4433,6 +4447,10 @@ impl View {
                 return;
             }
         }
+        if layout(w, h).libs.contains(at) {
+            self.libs_click(layout(w, h).libs, at);
+            return;
+        }
         if self.voice_tab == 1 && layout(w, h).voice.contains(at) {
             self.batch_click(layout(w, h).voice, at);
         }
@@ -4848,9 +4866,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if let Some(picture) = large_picture {
         large_video(&p, large_video_box(l.editor), picture);
     }
-    levels_panel(&p, l.levels);
+    levels_panel(&p, l.levels, &view.meters);
     fx_panel(&p, l.fx, (scene == Scene::Waveform).then_some(&view.fx));
-    libs_panel(&p, l.libs, session);
+    libs_panel(&p, l.libs, &view.libs);
     time_panel(&p, l.time, view.time_info(w).as_ref());
     status_line(&p, l.status, session, view.chosen.as_deref());
     if let Some(key) = &view.dialog {
@@ -5643,7 +5661,68 @@ fn hex_dark() -> Color32 {
     Color32::from_rgb(0x14, 0x14, 0x17)
 }
 
-fn levels_panel(p: &P, rect: Rect) {
+/// Where each printed level sits along a meter, and its dB.
+const METER_MARKS: [(f32, f32); 10] = [
+    (-60.0, 0.0),
+    (-48.0, 0.2),
+    (-36.0, 0.4),
+    (-24.0, 0.6),
+    (-18.0, 0.7),
+    (-12.0, 0.8),
+    (-9.0, 0.85),
+    (-6.0, 0.9),
+    (-3.0, 0.95),
+    (0.0, 1.0),
+];
+
+/// The master output's peaks, falling back after each one.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Meters {
+    /// Left and right, linear.
+    pub peak: [f32; 2],
+    /// Stays on once a side has reached full scale, until playback starts again.
+    pub clipped: [bool; 2],
+    running: bool,
+}
+
+/// How fast a meter falls, in dB a second.
+const METER_FALL: f32 = 24.0;
+
+impl Meters {
+    /// Takes the peaks just heard (None when nothing plays) after `seconds` have passed.
+    pub fn feed(&mut self, heard: Option<[f32; 2]>, seconds: f32) {
+        let fall = 10f32.powf(-METER_FALL * seconds / 20.0);
+        if heard.is_some() && !self.running {
+            self.clipped = [false; 2];
+        }
+        self.running = heard.is_some();
+        for c in 0..2 {
+            let v = heard.map_or(0.0, |h| h[c]);
+            self.peak[c] = v.max(self.peak[c] * fall);
+            if self.peak[c] < 0.001 {
+                self.peak[c] = 0.0;
+            }
+            self.clipped[c] |= v >= 1.0;
+        }
+    }
+
+    /// Where `linear` falls along the meter, 0 to 1.
+    pub fn place(linear: f32) -> f32 {
+        let db = 20.0 * linear.max(1e-6).log10();
+        if db >= 0.0 {
+            return 1.0;
+        }
+        METER_MARKS
+            .windows(2)
+            .find(|w| db < w[1].0)
+            .map_or(1.0, |w| {
+                let t = ((db - w[0].0) / (w[1].0 - w[0].0)).max(0.0);
+                w[0].1 + t * (w[1].1 - w[0].1)
+            })
+    }
+}
+
+fn levels_panel(p: &P, rect: Rect, meters: &Meters) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Levels"], false);
     let (x0, x1) = (rect.min.x, rect.max.x);
@@ -5652,20 +5731,27 @@ fn levels_panel(p: &P, rect: Rect) {
         p.text(x0 + 10.0, y, ch, FONT_SIZE_SMALL, TEXT_DIM);
         let bar = r(x0 + 44.0, y - 5.0, x1 - 80.0, y + 5.0);
         p.rect(bar, SURFACE_0);
+        let peak = meters.peak[i];
+        if peak > 0.0 {
+            let end = bar.min.x + bar.width() * Meters::place(peak);
+            p.rect(r(bar.min.x, bar.min.y, end, bar.max.y), VALUE);
+        }
         let clip = r(x1 - 74.0, y - 5.0, x1 - 63.0, y + 4.0);
+        if meters.clipped[i] {
+            p.rect(clip, Color32::from_rgb(0xd9, 0x4a, 0x4a));
+        }
         p.outline(clip, BORDER_STRONG);
-        p.text_right(x1 - 12.0, y, "-inf", FONT_SIZE_SMALL, VALUE);
+        let value = if peak > 0.0 {
+            format!("{:.1}", 20.0 * peak.log10())
+        } else {
+            "-inf".into()
+        };
+        p.text_right(x1 - 12.0, y, &value, FONT_SIZE_SMALL, VALUE);
     }
     let sy = rect.min.y + 95.0;
-    for (i, label) in [
-        "-60", "-48", "-36", "-24", "-18", "-12", "-9", "-6", "-3", "0",
-    ]
-    .iter()
-    .enumerate()
-    {
-        let f = [0.0, 0.2, 0.4, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1.0][i];
+    for (db, f) in METER_MARKS {
         let x = x0 + 44.0 + f * (x1 - 80.0 - (x0 + 44.0));
-        p.text_center(x, sy, label, 9.0, TEXT_FAINT);
+        p.text_center(x, sy, &format!("{db:.0}"), 9.0, TEXT_FAINT);
     }
 }
 
@@ -5692,38 +5778,10 @@ fn fx_panel(p: &P, rect: Rect, wave: Option<&crate::panels::FxState>) {
     );
 }
 
-fn libs_panel(p: &P, rect: Rect, session: bool) {
+fn libs_panel(p: &P, rect: Rect, libs: &crate::libs::Panel) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Libraries"], false);
-    p.text_center(
-        rect.center().x,
-        rect.min.y + 54.0,
-        "Keep intros, beds, promos and legal reads in a",
-        FONT_SIZE,
-        TEXT_DIM,
-    );
-    p.text_center(
-        rect.center().x,
-        rect.min.y + 71.0,
-        "library and reuse them in every episode.",
-        FONT_SIZE,
-        TEXT_DIM,
-    );
-    for (i, t) in [
-        "New Library...",
-        "Open Library...",
-        "Find Libraries...",
-        "Import Library List...",
-    ]
-    .iter()
-    .enumerate()
-    {
-        let y = rect.min.y + 92.0 + i as f32 * 30.0;
-        let b = r(rect.min.x + 10.0, y, rect.max.x - 10.0, y + 22.0);
-        p.rect(b, if session { SURFACE_3 } else { SURFACE_2 });
-        p.outline(b, BORDER_STRONG);
-        p.text_center(b.center().x, b.center().y, t, FONT_SIZE, TEXT);
-    }
+    crate::libs::draw(p, rect, libs);
 }
 
 /// Keys the Waveform editor answers.

@@ -1831,3 +1831,21 @@ fn batch_convert_presses_cycle_the_choices_and_need_files() {
     std::fs::remove_dir_all(&dir).unwrap();
     let _ = State::Waiting;
 }
+
+#[test]
+fn the_levels_meter_shows_peaks_falls_and_holds_a_clip() {
+    use aae_native_ui::shell::Meters;
+    let mut m = Meters::default();
+    m.feed(Some([1.0, 0.5]), 0.0);
+    assert_eq!(m.clipped, [true, false]);
+    assert_eq!(Meters::place(1.0), 1.0);
+    assert!(
+        (Meters::place(0.5) - 0.9).abs() < 0.01,
+        "-6 dB sits at its mark"
+    );
+    assert_eq!(Meters::place(0.0), 0.0);
+    m.feed(None, 1.0);
+    assert!(m.peak[0] < 0.07 && m.clipped[0]);
+    m.feed(Some([0.1, 0.1]), 0.0);
+    assert!(!m.clipped[0], "a new playback clears the clip light");
+}
