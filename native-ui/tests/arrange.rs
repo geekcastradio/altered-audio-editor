@@ -282,3 +282,38 @@ fn restore_from_backup_puts_the_picked_copy_back_and_opens_it() {
     assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn phase_align_moves_the_lower_clip_into_line() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    v.scene = Scene::Multitrack;
+    // The same noise on two tracks, the second one 480 frames (10 ms) late.
+    let mut x = 1u32;
+    let noise: Vec<f32> = (0..96_000)
+        .map(|_| {
+            x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (x >> 16) as f32 / 65_536.0 - 0.5
+        })
+        .collect();
+    let stereo: Vec<f32> = noise.iter().flat_map(|s| [*s, *s]).collect();
+    for start in [1.0f32, 1.01] {
+        run(&mut v, "Multitrack > Tracks > Add Track > Stereo Track");
+        let wave = aae_native_ui::waveedit::wave_data("a", &stereo, 48_000, 2);
+        let audio = Audio::from(stereo.clone());
+        v.pending_src = Some(MediaSrc::Audio(audio.clone(), "a".into()));
+        v.playhead = start;
+        v.insert_audio(false, wave, Some((audio, 48_000)));
+    }
+    let tracks: Vec<usize> = (0..v.tracks.len())
+        .filter(|i| !v.tracks[*i].clips.is_empty())
+        .collect();
+    assert_eq!(tracks.len(), 2, "{:?}", v.chosen);
+    v.choose_clips(&[(tracks[0], 0), (tracks[1], 0)]);
+    run(&mut v, "Clip > Phase Align");
+    v.mics_wait();
+    let start = v.tracks[tracks[1]].clips[0].start;
+    assert!((start - 1.0).abs() < 0.000_1, "{start} {:?}", v.chosen);
+    run(&mut v, "Edit > Undo");
+    assert!((v.tracks[tracks[1]].clips[0].start - 1.01).abs() < 0.000_1);
+}

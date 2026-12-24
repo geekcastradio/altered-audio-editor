@@ -391,6 +391,9 @@ pub mod ui_switch;
 
 // The app's own session model and edits, from its source: the data model and the operations that
 // change it, and the Waveform editor edits that build those operations. Native edits are these.
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/align.rs"]
+pub mod align_note;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/analysis.rs"]
