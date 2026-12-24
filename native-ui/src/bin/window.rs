@@ -391,6 +391,10 @@ fn pick_video_copy(_: &std::path::Path) -> Option<std::path::PathBuf> {
 
 impl eframe::App for App {
     fn on_exit(&mut self) {
+        // A take still running is ended first, so it is in what gets kept.
+        if self.view.recording {
+            self.view.press(shell::Transport::Record);
+        }
         if self.view.history.snapshot().dirty {
             // Closed with unsaved changes: the app offers them at its next start.
             self.keep_copy();
@@ -545,6 +549,11 @@ impl eframe::App for App {
         }
         if self.view.settings_dir.is_none() {
             self.view.settings_dir = aae_native_ui::ui_switch::settings_dir();
+            self.view.scrub_audio = self
+                .view
+                .settings_dir
+                .as_deref()
+                .is_some_and(aae_native_ui::scrub::setting);
             self.view.load_user_presets();
         }
         if std::mem::take(&mut self.view.want_folder) {

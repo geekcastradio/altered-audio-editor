@@ -4247,3 +4247,9 @@ It uses the app's own autosave files, so recovery is the web interface's and not
 - The native mix uses the native window's own playback mix, so it carries the same limits as what that window plays.
 - Still web only: audible scrubbing, the Video Reference bar, choosing a video's audio track.
 
+## 2026-12-23: Native window, ruler scrubbing
+
+- A click or drag on either ruler moves the playhead, as in the web interface. Time is selected in the lanes.
+- With "Play audio while scrubbing" on, the sound follows the drag, using the same rule as the web (`scrubber.rs`).
+- A recording still running when the native window closes is ended first, so it is in the recovery copy.
+

@@ -805,14 +805,13 @@ fn a_time_selection_is_dragged_out_in_the_multitrack_editor_and_marks_a_range() 
     v.click(w, h, egui::pos2(x(14.0), empty_y));
     v.released();
     assert_eq!(v.mt_selection, None);
-    // A drag on the ruler selects too, and leaves the playhead where it was.
+    // A drag on the ruler moves the playhead, as on the web's ruler.
     v.playhead = 1.0;
     v.click(w, h, egui::pos2(x(4.0), ruler_y));
     v.pointer_dragged(w, h, egui::pos2(x(8.0), ruler_y));
     v.released();
-    let (a, b) = v.mt_selection.expect("a selection from the ruler");
-    assert!((a - 4.0).abs() < 0.05 && (b - 8.0).abs() < 0.05);
-    assert_eq!(v.playhead, 1.0);
+    assert_eq!(v.mt_selection, None);
+    assert!((v.playhead - 8.0).abs() < 0.05, "{}", v.playhead);
     // Range markers are off without a selection.
     v.choose("Edit > Select > Clear Time Selection", w, h);
     let before = v.master.markers.len();
