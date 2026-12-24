@@ -7,6 +7,7 @@
 
 use crate::dialogs::{Op, Snapshot};
 use crate::shell::View;
+#[cfg(all(feature = "media", not(test)))]
 use serde_json::{json, Value};
 
 /// A dialog's answers in the order they are on it.
@@ -44,9 +45,13 @@ impl Answers {
     }
 }
 
+#[cfg(all(feature = "media", not(test)))]
 const RATES: [u32; 6] = [22_050, 32_000, 44_100, 48_000, 88_200, 96_000];
+#[cfg(all(feature = "media", not(test)))]
 const DEPTHS: [u32; 3] = [16, 24, 32];
+#[cfg(all(feature = "media", not(test)))]
 const LAWS: [&str; 2] = ["constant_power", "balance"];
+#[cfg(all(feature = "media", not(test)))]
 const TARGETS: [&str; 6] = [
     "",
     "podcast-stereo",
@@ -56,6 +61,7 @@ const TARGETS: [&str; 6] = [
     "custom",
 ];
 
+#[cfg(all(feature = "media", not(test)))]
 fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }

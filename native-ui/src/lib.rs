@@ -66,6 +66,8 @@ pub mod presets;
 pub mod profiles;
 pub mod raster;
 #[cfg(all(feature = "media", not(test)))]
+pub mod session_mix;
+#[cfg(all(feature = "media", not(test)))]
 pub mod session_save;
 pub mod shell;
 pub mod sound;

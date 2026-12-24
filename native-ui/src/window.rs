@@ -389,7 +389,7 @@ impl App {
             return;
         };
         let rate = self.view.sink.as_ref().map_or(48_000, |s| s.rate());
-        let sources = self.view.sources(rate);
+        let sources = self.view.mix_sources(rate);
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         self.view.chosen = Some("Writing the video...".into());
@@ -1214,7 +1214,9 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
     // first, simpler path, to compare the two.
     #[cfg(feature = "sound")]
     if std::env::var_os("AAE_OLD_AUDIO").is_none() {
-        view.engine = Some(Default::default());
+        view.engine = Some(crate::engine_audio::EngineAudio::new(
+            view.play_files.clone(),
+        ));
     }
     view.recorder = open_input();
     let mut start = Vec::new();

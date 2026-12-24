@@ -4330,3 +4330,12 @@ Decision: Properties, Soundboard, Playlist, Review, Takes and Metadata work in t
 - **Several clips.** Ctrl and a press adds a clip to the selection; moving, deleting, muting, locking, gain and Properties act on all of them.
 - **Panels are described once** (`native-ui/src/form.rs`): the same description is drawn and is what a press is looked up in, so a button cannot be drawn in one place and work in another.
 - Not there yet: Remix and Source Channels in Properties, and a picture of the cover in Metadata (it says whether there is one).
+
+## 2026-12-23: Native interface: exports are the app's own mix, the open file's Voice Chain works, and dead buttons are counted
+
+Decision: found while checking what is behind what is drawn, and fixed first because it changes files people make.
+
+- **Exports, stems, the package, the video's sound and Check Loudness** used the native window's own simple mixer, which knew gain and fades but not pan, volume lines, buses, sends, ducking, stretch or loops. They now come from the app's engine, the one that plays (`native-ui/src/session_mix.rs`).
+- **The Voice Chain and Audio FX panels for an open file** were pictures. The chain is now heard while the file plays and Apply writes it as one undo step. Audio FX and Sound Types work on tracks and clips too.
+- **Settings.** Every control on every page shows and saves the setting the web page does. Which control is which setting was read off the web page itself by a script (`native-ui/reference/settings-map.cjs`), not by hand. Colors, the light theme and text size are saved but do not change the native window yet.
+- **Dialogs.** A test opens every dialog, presses every button and counts the ones that do nothing (`native-ui/tests/dialog_buttons.rs`). The count may only go down: 30 dialogs in the Multitrack editor and 24 in the Waveform editor have at least one such button today. The older count of menu commands (170 of 214) did not see these, so it was too kind.

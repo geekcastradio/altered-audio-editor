@@ -552,6 +552,9 @@ pub struct View {
     pub session_save: Option<SaveRequest>,
     /// The audio of the clips made in the window, by media number, for saving them.
     pub media_src: Vec<(usize, crate::audio::MediaSrc)>,
+    /// The files behind clips whose audio only lives in memory, for the engine.
+    #[cfg(all(feature = "media", not(test)))]
+    pub play_files: std::sync::Arc<std::sync::Mutex<crate::session_mix::PlayFiles>>,
     /// Multitrack playback through the app's engine; without it the window's own path plays.
     #[cfg(all(feature = "sound", not(test)))]
     pub engine: Option<crate::engine_audio::EngineAudio>,
@@ -745,6 +748,8 @@ impl View {
             session_source: None,
             session_save: None,
             media_src: Vec::new(),
+            #[cfg(all(feature = "media", not(test)))]
+            play_files: Default::default(),
             #[cfg(all(feature = "sound", not(test)))]
             engine: None,
             pending_src: None,
@@ -1288,6 +1293,12 @@ impl View {
             .iter()
             .find(|(w, _)| std::sync::Arc::ptr_eq(w, wave))
             .map(|(_, p)| p.clone())
+    }
+
+    /// Without the app's engine there is only the window's own mix.
+    #[cfg(not(all(feature = "media", not(test))))]
+    pub fn mix_sources(&mut self, rate: u32) -> Vec<crate::sound::Source> {
+        self.sources(rate)
     }
 
     /// What plays now, placed on the timeline at the device's rate: the open file in the Waveform
@@ -2877,7 +2888,7 @@ impl View {
             self.chosen = Some("No sound output: the session cannot be mixed".into());
             return;
         };
-        let sources = self.sources(rate);
+        let sources = self.mix_sources(rate);
         if sources.is_empty() {
             self.chosen = Some("Nothing to scan: no clip has audio that plays".into());
             return;
@@ -2939,7 +2950,7 @@ impl View {
             self.chosen = Some("No sound output: the session cannot be mixed".into());
             return;
         };
-        let sources = self.sources(rate);
+        let sources = self.mix_sources(rate);
         if sources.is_empty() {
             self.chosen = Some("Nothing to publish: no clip has audio that plays".into());
             return;
@@ -3128,7 +3139,7 @@ impl View {
             );
             return;
         };
-        let Some(report) = crate::loudness::check_mix(&self.sources(rate), rate) else {
+        let Some(report) = crate::loudness::check_mix(&self.mix_sources(rate), rate) else {
             say(
                 self,
                 "Nothing to measure: no clip has audio that plays".into(),
@@ -3790,7 +3801,7 @@ impl View {
                 Vec::new()
             };
         }
-        let out = self.sources(rate);
+        let out = self.mix_sources(rate);
         self.tracks = all;
         out
     }
@@ -3839,7 +3850,7 @@ impl View {
                     t.clips.clear();
                 }
             }
-            let mut sources = self.sources(rate);
+            let mut sources = self.mix_sources(rate);
             self.tracks = all.clone();
             let Some(mut pad) = sources.first().cloned() else {
                 continue;
@@ -5394,7 +5405,7 @@ impl View {
                             let sources = if self.export_clip_only {
                                 self.selected_clip_sources(rate)
                             } else {
-                                self.sources(rate)
+                                self.mix_sources(rate)
                             };
                             if sources.is_empty() {
                                 self.chosen =

@@ -615,3 +615,83 @@ fn an_open_files_voice_chain_is_heard_and_then_written_as_one_undo_step() {
     v.undo();
     assert!((loud(&v) - 0.2).abs() < 0.01, "undone {}", loud(&v));
 }
+
+#[test]
+fn what_is_exported_has_the_pan_volume_line_and_stretch_that_is_heard() {
+    use aae_native_ui::session::model::{new_id, Bus, ClipStretch, Output};
+    let dir = std::env::temp_dir().join(format!("aae-mix-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let wav = dir.join("a.wav");
+    write_tone(&wav, 4, 300.0);
+    let mut s = Session::new("Episode", 48_000);
+    let media = new_id();
+    s.media.push(MediaRef {
+        id: media,
+        path: wav,
+        relative_path: None,
+        sample_rate: 48_000,
+        channels: 2,
+        length: 4 * 48_000,
+        stream: None,
+    });
+    let mut t = Track::new("Host", ChannelLayout::Stereo);
+    t.pan = 100.0;
+    let mut c = aae_native_ui::session_save::new_clip(media, "a").unwrap();
+    c.source_out = 4 * 48_000;
+    c.stretch = Some(ClipStretch {
+        ratio: 1.5,
+        ..Default::default()
+    });
+    let mut env: serde_json::Value = serde_json::json!({
+        "id": new_id(), "target": { "type": "volume" }, "enabled": true, "points": []
+    });
+    env["points"] = serde_json::json!([
+        { "position": 0, "value": 0.0, "curve": "linear" },
+        { "position": 3 * 48_000, "value": 0.0, "curve": "linear" },
+        { "position": 3 * 48_000 + 10, "value": -96.0, "curve": "linear" },
+        { "position": 6 * 48_000, "value": -96.0, "curve": "linear" }
+    ]);
+    if let Ok(e) = serde_json::from_value(env) {
+        c.envelopes = vec![e];
+    }
+    let lined = !c.envelopes.is_empty();
+    t.clips.push(c);
+    // Through a bus that turns it down.
+    let mut bus = Bus::new("Voices", ChannelLayout::Stereo);
+    bus.volume_db = -6.0;
+    t.output = Output::Bus { bus_id: bus.id };
+    s.buses.push(bus);
+    s.tracks.push(t);
+    let path = dir.join("ep.altaudio");
+    file::save(&s, &path, &[]).unwrap();
+
+    let mut v = shown(&path);
+    v.sink = Some(Box::new(Out));
+    let wave = v.media[0].clone().unwrap();
+    v.set_pcm(&wave, vec![0.1f32; 4 * 48_000 * 2]);
+    let mix = v.mix_sources(48_000);
+    assert_eq!(v.chosen, None);
+    assert_eq!(aae_native_ui::sound::end_frame(&mix), 6 * 48_000);
+    let peak = |from: u64| {
+        let mut out = vec![0.0f32; 9_600];
+        aae_native_ui::sound::mix_into(&mix, from, &mut out, &mut Vec::new(), false);
+        let side = |k: usize| {
+            out.iter()
+                .skip(k)
+                .step_by(2)
+                .fold(0.0f32, |a, x| a.max(x.abs()))
+        };
+        (side(0), side(1))
+    };
+    let (l, r) = peak(48_000);
+    assert!(l < 0.001, "all of it is on the right: {l}");
+    // The tone's level, less the bus's 6 dB (the pan law can lift a panned sound by 3).
+    let tone = 8000.0 / 32768.0;
+    assert!(r > tone * 0.45 && r < tone * 0.75, "{r}");
+    if lined {
+        assert!(peak(4 * 48_000).1 < 0.001, "the volume line silences it");
+    }
+    assert!(lined, "the volume line was read");
+    let _ = std::fs::remove_dir_all(&dir);
+}

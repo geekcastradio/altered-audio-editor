@@ -139,6 +139,7 @@ fn now(all: &Value, at: &str) -> Value {
 }
 
 /// Whole numbers written whole, as the web page writes them.
+#[cfg(all(feature = "media", not(test)))]
 fn plain(v: Value) -> Value {
     match v {
         Value::Number(n) => match n.as_f64() {
