@@ -4353,8 +4353,6 @@ impl View {
         let snap = self.history.snapshot();
         // Edits of the open file that need a selection.
         let selected = self.scene == Scene::Waveform && self.doc_range().is_some();
-        let pasteable =
-            self.scene == Scene::Waveform && self.wave_doc.is_some() && self.clipboard.is_some();
         let track_chosen = self.scene == Scene::Multitrack && self.selected_track.is_some();
         let any_markers = self.scene == Scene::Multitrack
             && (!self.master.markers.is_empty() || self.mt_selection.is_some());
