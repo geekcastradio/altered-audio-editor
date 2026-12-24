@@ -418,3 +418,12 @@ fn a_selection_of_the_open_file_is_saved_on_its_own() {
         req.path
     );
 }
+
+#[test]
+fn a_tracks_stereo_channels_swap() {
+    let mut v = setup();
+    run(&mut v, "Multitrack > Tracks > Swap Stereo Channels");
+    assert_eq!(v.chosen.as_deref(), Some("Swap Stereo Channels"));
+    run(&mut v, "Multitrack > Tracks > Split Stereo to Center Mono");
+    assert_eq!(v.chosen.as_deref(), Some("Split Stereo to Center Mono"));
+}

@@ -113,6 +113,54 @@ impl View {
         })
     }
 
+    /// The stereo clips of the selected track that can be changed.
+    fn stereo_clips_of_track(&self) -> Vec<(usize, usize)> {
+        let Some(t) = self.selected_track else {
+            return Vec::new();
+        };
+        let Some(track) = self.tracks.get(t) else {
+            return Vec::new();
+        };
+        track
+            .clips
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                !c.locked
+                    && c.media
+                        .and_then(|m| self.media.get(m)?.as_ref())
+                        .is_some_and(|w| w.channels >= 2)
+            })
+            .map(|(j, _)| (t, j))
+            .collect()
+    }
+
+    pub(crate) fn can_track_stereo(&self) -> bool {
+        !self.stereo_clips_of_track().is_empty()
+    }
+
+    /// Swaps the two channels of the selected track's stereo clips, or plays both as one mono in
+    /// the middle. The same channel mix the web view sets.
+    pub(crate) fn set_track_channels(&mut self, label: &'static str, swap: bool) {
+        let at = self.stereo_clips_of_track();
+        let sends = if swap {
+            json!([{ "left": 0.0, "right": 1.0 }, { "left": 1.0, "right": 0.0 }])
+        } else {
+            json!([{ "left": 0.5, "right": 0.5 }, { "left": 0.5, "right": 0.5 }])
+        };
+        self.run_ops_said(label, "Pick a track with stereo clips first.", |s, _| {
+            let changes: Vec<Value> = at
+                .iter()
+                .filter_map(|c| View::clip_id(s, *c))
+                .map(|id| json!({ "id": id, "channel_mix": { "sends": sends.clone() } }))
+                .collect();
+            if changes.is_empty() {
+                return Ok(Vec::new());
+            }
+            Ok(vec![json!({ "op": "set_clips", "changes": changes })])
+        });
+    }
+
     pub(crate) fn split_clip_channels(&mut self) {
         let at = self.chosen_clips();
         self.run_ops_said(

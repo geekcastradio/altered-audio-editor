@@ -4461,3 +4461,7 @@ The native menus were recorded with no file open, so Analysis was greyed for a s
 ## 2026-12-24: Save Selection As in the native Waveform editor
 
 The selection of the open file is written through the same dialog as Save Audio As, with "(selection)" in the name. A format with a fixed ceiling now reports clipping there too. Zoom to Selection and the Select rows, recorded greyed with no file open, are on when a file is.
+
+## 2026-12-24: stereo track commands in the native interface
+
+Multitrack > Tracks > Swap Stereo Channels and Split Stereo to Center Mono now work in the native window. They set the same channel mix on the same clips as the web view.
