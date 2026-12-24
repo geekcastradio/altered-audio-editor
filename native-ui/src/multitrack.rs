@@ -657,20 +657,34 @@ fn clip(
         if k.muted { TEXT_DIM } else { TEXT },
     );
     let handle = c(0xa9, 0xaf, 0xb5);
+    let fin = cx0 + k.look.fade_in.length * tl.pps;
+    let fout = end - k.look.fade_out.length * tl.pps;
+    if k.look.fade_in.length > 0.0 {
+        p.p.line_segment(
+            [pos2(cx0, y0 + TRACK_H - 2.0), pos2(fin, top + 15.0)],
+            Stroke::new(1.5, handle),
+        );
+    }
+    if k.look.fade_out.length > 0.0 {
+        p.p.line_segment(
+            [pos2(fout, top + 15.0), pos2(end, y0 + TRACK_H - 2.0)],
+            Stroke::new(1.5, handle),
+        );
+    }
     p.p.add(egui::Shape::convex_polygon(
         vec![
-            pos2(cx0 + 4.0, top + 15.0),
-            pos2(cx0 + 4.0, top + 27.0),
-            pos2(cx0 + 16.0, top + 27.0),
+            pos2(fin + 4.0, top + 15.0),
+            pos2(fin + 4.0, top + 27.0),
+            pos2(fin + 16.0, top + 27.0),
         ],
         handle,
         Stroke::NONE,
     ));
     p.p.add(egui::Shape::convex_polygon(
         vec![
-            pos2(cx1 - 4.0, top + 15.0),
-            pos2(cx1 - 4.0, top + 27.0),
-            pos2(cx1 - 16.0, top + 27.0),
+            pos2(fout - 4.0, top + 15.0),
+            pos2(fout - 4.0, top + 27.0),
+            pos2(fout - 16.0, top + 27.0),
         ],
         handle,
         Stroke::NONE,
@@ -925,6 +939,61 @@ pub fn max_down(rect: Rect, count: usize, head: f32) -> f32 {
 /// The scroll in effect: never past the last row, so deleting tracks cannot leave an empty view.
 fn scrolled(rect: Rect, count: usize, tl: Timeline) -> f32 {
     tl.down.clamp(0.0, max_down(rect, count, tl.head))
+}
+
+/// The part of a clip that drags something other than the clip itself.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Zone {
+    Start,
+    End,
+    FadeIn,
+    FadeOut,
+}
+
+/// The edge or fade handle under `at`, with its track and clip. Fade handles sit at the end of
+/// their fade; edges are the outer few pixels of a clip.
+pub fn zone(
+    rect: Rect,
+    list: &[DemoTrack],
+    tl: Timeline,
+    at: egui::Pos2,
+) -> Option<(usize, usize, Zone)> {
+    let lane_x = rect.min.x + HEADER_W;
+    let top = rect.min.y + 96.0 + tl.head;
+    if at.x < lane_x || at.y < top || at.y >= rect.max.y - 32.0 {
+        return None;
+    }
+    let from_top = at.y - top + scrolled(rect, list.len(), tl);
+    let i = (from_top / PITCH).floor() as usize;
+    let y_in = from_top - i as f32 * PITCH;
+    if y_in >= TRACK_H {
+        return None;
+    }
+    // Later clips are drawn over earlier ones.
+    for (j, k) in list.get(i)?.clips.iter().enumerate().rev() {
+        let (a, b) = (tl.x(lane_x, k.start), tl.x(lane_x, k.start + k.length));
+        if at.x < a - 4.0 || at.x > b + 4.0 {
+            continue;
+        }
+        if (13.0..30.0).contains(&y_in) {
+            let fin = a + k.look.fade_in.length * tl.pps;
+            let fout = b - k.look.fade_out.length * tl.pps;
+            if (fin + 3.0..=fin + 18.0).contains(&at.x) {
+                return Some((i, j, Zone::FadeIn));
+            }
+            if (fout - 18.0..=fout - 3.0).contains(&at.x) {
+                return Some((i, j, Zone::FadeOut));
+            }
+        }
+        if (at.x - a).abs() <= 4.0 {
+            return Some((i, j, Zone::Start));
+        }
+        if (at.x - b).abs() <= 4.0 {
+            return Some((i, j, Zone::End));
+        }
+        return None;
+    }
+    None
 }
 
 /// The width of the lanes in the Editor panel `rect`.

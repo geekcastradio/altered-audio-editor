@@ -355,6 +355,13 @@ pub struct View {
     pub mt_selection: Option<(f32, f32)>,
     /// The video bar's grip being dragged: the video as it was and where the pointer went down.
     video_drag: Option<(crate::multitrack::SessionVideo, f32)>,
+    /// A clip's edge or fade handle being dragged: track, clip, the clip as it was, and which.
+    zone_drag: Option<(
+        usize,
+        usize,
+        crate::multitrack::DemoClip,
+        crate::multitrack::Zone,
+    )>,
     /// The open mixdown dialog is for the selected clip only.
     export_clip_only: bool,
     /// The Multitrack lanes' scroll and zoom.
@@ -552,6 +559,7 @@ impl View {
             clip_drag: None,
             mt_selection: None,
             video_drag: None,
+            zone_drag: None,
             export_clip_only: false,
             mt_view: Default::default(),
             range_drag: None,
@@ -3496,6 +3504,85 @@ impl View {
         self.sink.as_ref().map(|s| s.rate())
     }
 
+    /// Moves the dragged edge or fade handle of a clip to the time `t`.
+    fn drag_zone(
+        &mut self,
+        i: usize,
+        j: usize,
+        before: &crate::multitrack::DemoClip,
+        zone: crate::multitrack::Zone,
+        t: f32,
+    ) {
+        use crate::multitrack::Zone;
+        // How much audio the clip's file holds; an unknown file cannot be trimmed outward.
+        let source = before
+            .media
+            .and_then(|m| self.media.get(m))
+            .and_then(|m| m.as_ref())
+            .map_or(before.offset + before.length, |w| {
+                (w.length as f64 / f64::from(w.rate.max(1))) as f32
+            });
+        let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) else {
+            return;
+        };
+        let end = before.start + before.length;
+        *c = before.clone();
+        match zone {
+            Zone::Start => {
+                let first = (before.start - before.offset).max(0.0);
+                let a = t.clamp(first, (end - 0.05).max(first));
+                c.start = a;
+                c.offset = (before.offset + (a - before.start)).max(0.0);
+                c.length = end - a;
+            }
+            Zone::End => {
+                let last = before.start + (source - before.offset).max(before.length);
+                c.length = t.clamp(before.start + 0.05, last.max(before.start + 0.05)) - c.start;
+            }
+            Zone::FadeIn => {
+                // The handle is drawn a little inside the clip from the fade's end.
+                let at = t - 10.0 / self.mt_view.pps - before.start;
+                c.look.fade_in.length = at.clamp(0.0, before.length);
+            }
+            Zone::FadeOut => {
+                let at = end - t - 10.0 / self.mt_view.pps;
+                c.look.fade_out.length = at.clamp(0.0, before.length);
+            }
+        }
+        c.look.fade_in.length = c.look.fade_in.length.min(c.length);
+        c.look.fade_out.length = c.look.fade_out.length.min(c.length);
+    }
+
+    fn commit_clip(
+        &mut self,
+        i: usize,
+        j: usize,
+        before: crate::multitrack::DemoClip,
+        zone: crate::multitrack::Zone,
+    ) {
+        use crate::multitrack::Zone;
+        let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) else {
+            return;
+        };
+        let after = std::mem::replace(c, before.clone());
+        if (after.start, after.offset, after.length, after.look)
+            == (before.start, before.offset, before.length, before.look)
+        {
+            return;
+        }
+        self.edit(crate::edits::Edit::SwapClip {
+            track: i,
+            index: j,
+            before,
+            after,
+            label: match zone {
+                Zone::Start | Zone::End => "Trim Clip",
+                Zone::FadeIn => "Fade In",
+                Zone::FadeOut => "Fade Out",
+            },
+        });
+    }
+
     /// The Multitrack's scroll and zoom, with room for the video bar when the session has one.
     pub fn timeline(&self) -> crate::timeline::Timeline {
         crate::timeline::Timeline {
@@ -3568,6 +3655,28 @@ impl View {
     pub fn double_click(&mut self, w: f32, h: f32, at: Pos2) {
         if self.large_video_covers(w, h, at) {
             return;
+        }
+        // A double press on a fade handle takes the fade away.
+        if self.scene == Scene::Multitrack {
+            use crate::multitrack::Zone;
+            let editor = layout(w, h).editor;
+            if let Some((i, j, z @ (Zone::FadeIn | Zone::FadeOut))) =
+                crate::multitrack::zone(editor, &self.tracks, self.timeline(), at)
+            {
+                self.zone_drag = None;
+                if let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) {
+                    if !c.locked {
+                        let before = c.clone();
+                        if z == Zone::FadeIn {
+                            c.look.fade_in.length = 0.0;
+                        } else {
+                            c.look.fade_out.length = 0.0;
+                        }
+                        self.commit_clip(i, j, before, z);
+                    }
+                }
+                return;
+            }
         }
         // A double press on the waveform selects the part in view.
         if self.scene == Scene::Waveform {
@@ -4342,6 +4451,11 @@ impl View {
             self.marker_drag = Some((before, id, x, moved));
             return;
         }
+        if let Some((i, j, before, z)) = self.zone_drag.clone() {
+            let t = crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x);
+            self.drag_zone(i, j, &before, z, t);
+            return;
+        }
         if let Some((before, from)) = &self.video_drag {
             let by = f64::from((at.x - from) / self.mt_view.pps);
             let offset = ((before.offset + by).max(0.0) * 1000.0).round() / 1000.0;
@@ -4442,6 +4556,10 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        // A trim or fade drag becomes one history entry when it is let go.
+        if let Some((i, j, before, z)) = self.zone_drag.take() {
+            self.commit_clip(i, j, before, z);
+        }
         // A dragged video start becomes one history entry when it is let go.
         if let Some((before, _)) = self.video_drag.take() {
             let after = self.master.video.clone();
@@ -5203,6 +5321,18 @@ impl View {
             return;
         }
         let l = layout(w, h);
+        if let Some((i, j, z)) =
+            crate::multitrack::zone(l.editor, &self.tracks, self.timeline(), at)
+        {
+            if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
+                if !c.locked {
+                    self.selected_track = Some(i);
+                    self.selected_clip = Some((i, j));
+                    self.zone_drag = Some((i, j, c.clone(), z));
+                    return;
+                }
+            }
+        }
         match crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at) {
             crate::multitrack::Hit::Header(i) | crate::multitrack::Hit::Lane(i) => {
                 self.selected_track = Some(i);

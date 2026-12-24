@@ -4279,3 +4279,7 @@ File > Export > Selected Clips... opens the Session Mixdown box for the selected
 ## 2026-12-23: Export Track Stems in the Rust window
 
 File > Export > Track Stems... asks for a folder and writes one WAV for each track that has audio and is not muted, all as long as the whole mix, as the web export does. It will not write over a file that is already there.
+
+## 2026-12-23: trim and fade by dragging in the Rust window
+
+Dragging a clip's left or right edge trims it, never past the audio its file holds. Dragging a fade handle sets the fade's length and a double press on the handle clears it. Each drag is one undo step. Locked clips do not move.

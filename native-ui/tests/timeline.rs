@@ -138,3 +138,39 @@ fn track_stems_are_asked_for_in_the_multitrack_only() {
         .is_err());
     assert_eq!(v.tracks[0].clips.len(), 2);
 }
+
+#[test]
+fn clip_edges_trim_and_fade_handles_drag_as_one_step_each() {
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    let l = layout(w, h);
+    let lane = l.editor.min.x + 214.0;
+    let x = |t: f32| lane + t * 46.875;
+    let y = |inside: f32| l.editor.min.y + 96.0 + inside;
+    let first = v.tracks[0].clips[0].clone();
+
+    // The left edge, dragged one second in.
+    v.click(w, h, egui::pos2(x(first.start) + 1.0, y(60.0)));
+    v.pointer_dragged(w, h, egui::pos2(x(first.start + 1.0), y(60.0)));
+    v.released();
+    let c = &v.tracks[0].clips[0];
+    assert!((c.start - first.start - 1.0).abs() < 0.01);
+    assert!((c.offset - first.offset - 1.0).abs() < 0.01);
+    assert!((c.start + c.length - first.start - first.length).abs() < 0.01);
+    v.undo();
+    let c = &v.tracks[0].clips[0];
+    assert_eq!(
+        (c.start, c.offset, c.length),
+        (first.start, first.offset, first.length)
+    );
+
+    // The fade-in handle, dragged to two seconds, then cleared with a double press.
+    let handle = x(first.start + first.look.fade_in.length) + 10.0;
+    v.click(w, h, egui::pos2(handle, y(22.0)));
+    v.pointer_dragged(w, h, egui::pos2(x(first.start + 2.0) + 10.0, y(22.0)));
+    v.released();
+    assert!((v.tracks[0].clips[0].look.fade_in.length - 2.0).abs() < 0.01);
+    v.double_click(w, h, egui::pos2(x(first.start + 2.0) + 10.0, y(22.0)));
+    v.released();
+    assert_eq!(v.tracks[0].clips[0].look.fade_in.length, 0.0);
+}
