@@ -4253,3 +4253,9 @@ It uses the app's own autosave files, so recovery is the web interface's and not
 - With "Play audio while scrubbing" on, the sound follows the drag, using the same rule as the web (`scrubber.rs`).
 - A recording still running when the native window closes is ended first, so it is in the recovery copy.
 
+## 2026-12-23: Native window, a video's audio tracks
+
+- A session clip now plays the audio stream the session chose. Before, the native window played the default stream.
+- Opening a file with several audio streams in the Waveform editor lists each other stream in Files, named by its title.
+- Not yet: stream rows as a tree, and dragging a stream to a track.
+

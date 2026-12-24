@@ -177,10 +177,20 @@ pub fn to_stereo(rec: &Recording, rate: u32) -> Vec<f32> {
 /// in pieces when long, so a long episode takes little memory.
 #[cfg(all(feature = "media", not(test)))]
 pub fn decode(path: &std::path::Path, rate: u32) -> Result<crate::audio::Audio, String> {
-    let mut reader = crate::codecs::AudioReader::open(path, 2, Some(rate))
+    decode_stream(path, rate, None)
+}
+
+/// Like `decode`, for one audio stream of a file that has several.
+#[cfg(all(feature = "media", not(test)))]
+pub fn decode_stream(
+    path: &std::path::Path,
+    rate: u32,
+    stream: Option<u32>,
+) -> Result<crate::audio::Audio, String> {
+    let mut reader = crate::codecs::AudioReader::open_stream(path, 2, Some(rate), stream)
         .map_err(|e| format!("{}: {e}", path.display()))?;
     // The resampler can end with a little padding; the file's own length is the truth.
-    let limit = crate::codecs::probe(path)
+    let limit = crate::codecs::probe_stream(path, stream)
         .ok()
         .filter(|i| i.length > 0 && i.sample_rate > 0)
         .map(|i| (i.length as f64 * f64::from(rate) / f64::from(i.sample_rate)).round() as u64);

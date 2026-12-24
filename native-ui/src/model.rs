@@ -63,6 +63,9 @@ struct FileMaster {
 
 #[derive(Deserialize, Default)]
 struct FileMedia {
+    /// The chosen audio stream of a file with more than one (some videos).
+    #[serde(default)]
+    stream: Option<u32>,
     #[serde(default)]
     id: String,
     #[serde(default)]
@@ -182,6 +185,8 @@ pub struct Loaded {
     pub end: f32,
     /// The audio files the clips play, by the index a clip's `media` holds.
     pub media_paths: Vec<String>,
+    /// The audio stream each media entry plays; None is the file's default.
+    pub media_streams: Vec<Option<u32>>,
     /// Each file's path from the session's folder, when the file says one.
     pub relative_paths: Vec<Option<String>>,
 }
@@ -419,6 +424,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         playhead: secs(f.view.playhead),
         end,
         media_paths: f.media.iter().map(|m| m.path.clone()).collect(),
+        media_streams: f.media.iter().map(|m| m.stream).collect(),
         relative_paths: f.media.iter().map(|m| m.relative_path.clone()).collect(),
     })
 }

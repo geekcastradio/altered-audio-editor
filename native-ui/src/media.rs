@@ -11,11 +11,16 @@ use std::path::Path;
 
 /// The peaks of the audio file at `path`. Builds them first (the file is read once).
 pub fn wave_data(path: &Path) -> Result<WaveData, String> {
+    wave_data_stream(path, None)
+}
+
+/// Like `wave_data`, for one audio stream of a file that has several.
+pub fn wave_data_stream(path: &Path, stream: Option<u32>) -> Result<WaveData, String> {
     let name = path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     );
-    crate::peaks::with_levels(path, None, |summary, levels| WaveData {
+    crate::peaks::with_levels(path, stream, |summary, levels| WaveData {
         name,
         rate: summary.sample_rate,
         channels: usize::from(summary.channels),
@@ -28,6 +33,22 @@ pub fn wave_data(path: &Path) -> Result<WaveData, String> {
             .collect(),
     })
     .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The audio streams of a file beyond the one it plays by default: the other languages or
+/// microphones of a video. Each comes with the name to show for it.
+pub fn other_streams(path: &Path) -> Vec<(u32, String)> {
+    let streams = crate::codecs::audio_streams(path).unwrap_or_default();
+    if streams.len() < 2 {
+        return Vec::new();
+    }
+    let default = streams.iter().position(|s| s.is_default).unwrap_or(0);
+    streams
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != default)
+        .map(|(_, s)| (s.id, s.label()))
+        .collect()
 }
 
 /// Writes an export in the format its file extension says (wav, flac, mp3, m4a, aiff, caf or
