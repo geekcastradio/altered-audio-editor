@@ -4283,3 +4283,7 @@ File > Export > Track Stems... asks for a folder and writes one WAV for each tra
 ## 2026-12-23: trim and fade by dragging in the Rust window
 
 Dragging a clip's left or right edge trims it, never past the audio its file holds. Dragging a fade handle sets the fade's length and a double press on the handle clears it. Each drag is one undo step. Locked clips do not move.
+
+## 2026-12-23: playhead keys in the Rust window, and two double shortcuts fixed
+
+In the Multitrack, the arrows step the playhead one pixel, PageUp and PageDown move it one screen, Alt with Left or Right jumps to the nearest marker, clip or selection edge, and Ctrl+Alt with them jumps between markers. These are the web app's own shortcuts. Ctrl+= zoomed twice and Ctrl+S in the Multitrack asked for two saves, because the window and the menus both answered; now only the menus do.

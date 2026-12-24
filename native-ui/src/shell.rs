@@ -703,6 +703,42 @@ impl View {
         (scroll + f64::from(x - x0) * spp).clamp(0.0, self.wave.length as f64)
     }
 
+    /// Puts the playhead at `t`, inside the session, and brings it into view.
+    fn go_to(&mut self, w: f32, h: f32, t: f32) {
+        self.playhead = t.clamp(0.0, self.end.max(0.0));
+        self.seek_sound(self.playhead);
+        let width = crate::multitrack::lane_width(layout(w, h).editor);
+        self.mt_view = self.mt_view.following(self.playhead, width);
+    }
+
+    /// Jumps to the nearest marker, clip edge or time selection edge before (`dir` below 0) or
+    /// after the playhead; markers only when asked.
+    pub fn jump_edge(&mut self, w: f32, h: f32, dir: f32, markers_only: bool) {
+        let mut points: Vec<f32> = self
+            .master
+            .markers
+            .iter()
+            .flat_map(|m| [m.position, m.position + m.duration])
+            .collect();
+        if !markers_only {
+            points.extend(
+                self.tracks
+                    .iter()
+                    .flat_map(|t| &t.clips)
+                    .flat_map(|c| [c.start, c.start + c.length]),
+            );
+            points.extend(self.mt_selection.iter().flat_map(|(a, b)| [*a, *b]));
+        }
+        let at = self.playhead;
+        let next = points
+            .into_iter()
+            .filter(|p| (p - at) * dir > 0.001)
+            .min_by(|a, b| (a - at).abs().total_cmp(&(b - at).abs()));
+        if let Some(t) = next {
+            self.go_to(w, h, t);
+        }
+    }
+
     /// Zoom and move keys in the Multitrack editor. Zoom keeps the playhead still when it is in
     /// view, and the middle when it is not.
     fn timeline_key(&mut self, w: f32, h: f32, key: WaveKey) {
@@ -714,12 +750,19 @@ impl View {
         } else {
             width / 2.0
         };
-        let step = width / tl.pps / 10.0;
         self.mt_view = match key {
             WaveKey::ZoomIn => tl.zoomed(2.0, held),
             WaveKey::ZoomOut => tl.zoomed(0.5, held),
-            WaveKey::Left => tl.moved(-step),
-            WaveKey::Right => tl.moved(step),
+            // The arrows step the playhead one pixel, as on the web.
+            WaveKey::Left | WaveKey::Right => {
+                let by = if matches!(key, WaveKey::Left) {
+                    -1.0
+                } else {
+                    1.0
+                };
+                self.go_to(w, h, self.playhead + by / tl.pps);
+                self.mt_view
+            }
             WaveKey::Start => {
                 self.seek_sound(0.0);
                 crate::timeline::Timeline { start: 0.0, ..tl }
@@ -4402,6 +4445,22 @@ impl View {
         }
         if let Some(path) = crate::keys::choice_for(self.scene, press) {
             self.choose(&path, w, h);
+            return;
+        }
+        // The playhead keys, which have no menu row in this window yet.
+        if self.scene == Scene::Multitrack {
+            let markers_only = press.ctrl;
+            match (press.alt, press.shift, press.key.as_str()) {
+                (true, false, "ArrowLeft") => self.jump_edge(w, h, -1.0, markers_only),
+                (true, false, "ArrowRight") => self.jump_edge(w, h, 1.0, markers_only),
+                (false, false, "PageUp" | "PageDown") if !press.ctrl => {
+                    let width = crate::multitrack::lane_width(layout(w, h).editor);
+                    let page = width / self.mt_view.pps;
+                    let by = if press.key == "PageUp" { -page } else { page };
+                    self.go_to(w, h, self.playhead + by);
+                }
+                _ => {}
+            }
         }
     }
 

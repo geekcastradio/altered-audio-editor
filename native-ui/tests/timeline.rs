@@ -4,6 +4,7 @@
 
 //! Zooming and scrolling the Multitrack lanes moves what a click lands on.
 
+use aae_native_ui::keys::Press;
 use aae_native_ui::multitrack::{hit, lane_width, max_down, time_at, Hit};
 use aae_native_ui::shell::{layout, Scene, View, WaveKey};
 
@@ -173,4 +174,24 @@ fn clip_edges_trim_and_fade_handles_drag_as_one_step_each() {
     v.double_click(w, h, egui::pos2(x(first.start + 2.0) + 10.0, y(22.0)));
     v.released();
     assert_eq!(v.tracks[0].clips[0].look.fade_in.length, 0.0);
+}
+
+#[test]
+fn playhead_keys_step_and_jump_between_edges() {
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    let edge = v.tracks[0].clips[0].start;
+    v.playhead = 0.0;
+    v.end = 20.0;
+    let alt_right = Press {
+        ctrl: false,
+        alt: true,
+        shift: false,
+        key: "ArrowRight".into(),
+    };
+    v.key_pressed(&alt_right, w, h);
+    assert!(v.playhead > 0.0 && v.playhead <= edge + 0.001);
+    let here = v.playhead;
+    v.wave_key(w, h, WaveKey::Right);
+    assert!((v.playhead - here - 1.0 / 46.875).abs() < 1e-4);
 }
