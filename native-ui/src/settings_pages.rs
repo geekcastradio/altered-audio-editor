@@ -356,6 +356,10 @@ impl View {
         self.solo_exclusive = on("soloExclusive");
         self.autosave_minutes =
             on("autosave").then(|| app["autosaveMinutes"].as_f64().unwrap_or(2.0));
+        self.keep_copies = match on("backups") {
+            true => app["backupCount"].as_u64().unwrap_or(0).min(50) as u32,
+            false => 0,
+        };
         self.zoom_step = app["zoomStep"].as_f64().unwrap_or(25.0) as f32;
         self.wheel_zooms = on("wheelZooms");
         self.new_fade = app["fadeShape"].as_str().unwrap_or("cosine").to_string();

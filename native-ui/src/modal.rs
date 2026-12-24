@@ -70,6 +70,7 @@ pub enum Kind {
     Start(crate::modal_start::Start),
     Color(crate::clip_rows::ClipColor),
     Duck(crate::duck::Duck),
+    Restore(crate::restore::Restore),
 }
 
 pub struct Modal {
@@ -128,6 +129,7 @@ impl Modal {
             Kind::Start(s) => s.title(),
             Kind::Color(_) => "Clip Color",
             Kind::Duck(_) => "Duck Music Under Voice",
+            Kind::Restore(_) => "Restore From Backup",
         }
     }
 
@@ -147,6 +149,7 @@ impl Modal {
             Kind::Start(s) => s.width(),
             Kind::Color(_) => 330.0,
             Kind::Duck(_) => 560.0,
+            Kind::Restore(_) => 560.0,
         }
     }
 
@@ -170,6 +173,7 @@ impl Modal {
             Kind::Start(s) => s.body(f),
             Kind::Color(c) => c.body(f),
             Kind::Duck(d) => d.body(f),
+            Kind::Restore(d) => d.body(f),
         }
     }
 
@@ -192,6 +196,7 @@ impl Modal {
             Kind::Start(s) => s.feet(),
             Kind::Color(c) => c.feet(),
             Kind::Duck(d) => d.feet(),
+            Kind::Restore(d) => d.feet(),
         }
     }
 }
@@ -433,6 +438,7 @@ impl View {
             Some(Kind::Start(_)) => self.start_act(what, rest),
             Some(Kind::Color(_)) => self.color_act(what, rest),
             Some(Kind::Duck(_)) => self.duck_act(what, rest),
+            Some(Kind::Restore(_)) => self.restore_act(what, rest),
             Some(_) => self.mics_act(what, rest),
             None => {}
         }

@@ -4429,3 +4429,7 @@ Clip > Stretch > Time Stretch and Stretch and Pitch open the Properties panel, a
 ## 2026-12-24: native Show in File Manager and Collect Session Media
 
 Collect uses the app's own copy code on a worker thread. A file the session already names is now taken from the session, not from where the window first opened it, so the copy is what plays and saves.
+
+## 2026-12-24: native Save keeps backups, and Restore From Backup works there
+
+Native Save wrote over its own file with no copy kept, whatever the Keep older copies setting said. It now keeps copies the same way the web view does; the copy code moved to `session_backups.rs` so both use it. File > Restore From Backup is built in the native window (the newest 12 copies). Native Save still never writes over the session file that was opened.

@@ -4,7 +4,7 @@
 
 //! File > Restore From Backup: lists the copies a session keeps in the
 //! `Backups` folder beside it and puts one back. Names are written by
-//! `commands::session::backup_previous`:
+//! [`backup_previous`]:
 //!
 //! - `Show 2026-10-19 093000.altaudio` is an ordinary copy made at a save.
 //! - `Show v1 2026-10-19 093000.altaudio` is the original of a file an
@@ -123,6 +123,68 @@ pub fn restore(
         let _ = std::fs::remove_file(&tmp);
         format!("Could not put the backup in place: {e}")
     })
+}
+
+/// Copies the session file at `target` (if there is one) into a Backups
+/// folder beside it, named with the time, and keeps only the newest `keep`.
+///
+/// With `from_version`, the copy is of a file about to be upgraded: its
+/// name carries the old version ("Show v1 2026-10-19 093000.altaudio") and
+/// it is never pruned, so the original version of a session always survives.
+pub fn backup_previous(
+    target: &std::path::Path,
+    keep: usize,
+    now: chrono::DateTime<chrono::Local>,
+    from_version: Option<u32>,
+) -> std::io::Result<()> {
+    if !target.exists() {
+        return Ok(());
+    }
+    let dir = target
+        .parent()
+        .unwrap_or(std::path::Path::new("."))
+        .join("Backups");
+    std::fs::create_dir_all(&dir)?;
+    let stem = target
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stamp = now.format("%Y-%m-%d %H%M%S");
+    let name = match from_version {
+        Some(v) => format!("{stem} v{v} {stamp}.{EXTENSION}"),
+        None => format!("{stem} {stamp}.{EXTENSION}"),
+    };
+    std::fs::copy(target, dir.join(name))?;
+    if from_version.is_some() {
+        // The names above never match the plain-timestamp filter below,
+        // so upgrade copies are also left alone by ordinary pruning.
+        return Ok(());
+    }
+    let prefix = format!("{stem} ");
+    let suffix = format!(".{EXTENSION}");
+    let mut ours: Vec<PathBuf> = std::fs::read_dir(&dir)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                n.strip_prefix(&prefix)
+                    .and_then(|r| r.strip_suffix(&suffix))
+                    // Only our own timestamped names: "2026-10-19 093000".
+                    .is_some_and(|t| {
+                        t.len() == 17
+                            && t.chars()
+                                .all(|c| c.is_ascii_digit() || c == '-' || c == ' ')
+                    })
+            })
+        })
+        .collect();
+    // Timestamps sort by name; drop the oldest beyond `keep`.
+    ours.sort();
+    let extra = ours.len().saturating_sub(keep);
+    for old in &ours[..extra] {
+        std::fs::remove_file(old)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

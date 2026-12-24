@@ -1287,6 +1287,16 @@ fn save_session(req: &shell::SaveRequest) -> Result<String, String> {
         added: &req.added,
         rate: req.rate,
     };
+    #[cfg(all(feature = "media", not(test)))]
+    if req.keep > 0 {
+        // As in the web interface, a copy that cannot be made does not stop the save.
+        let now = chrono::Local::now();
+        if let Err(e) =
+            crate::session_backups::backup_previous(&req.target, req.keep as usize, now, None)
+        {
+            eprintln!("session backup skipped: {e}");
+        }
+    }
     let problems =
         crate::session_save::save(&req.original, &req.target, &req.tracks, &req.master, &used)?;
     if problems.is_empty() {

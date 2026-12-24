@@ -93,7 +93,13 @@ pub mod presets;
 pub mod profiles;
 pub mod raster;
 #[cfg(all(feature = "media", not(test)))]
+pub mod restore;
+#[cfg(all(feature = "media", not(test)))]
 pub mod ripple;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/session_backups.rs"]
+pub mod session_backups;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_mix;
 #[cfg(all(feature = "media", not(test)))]

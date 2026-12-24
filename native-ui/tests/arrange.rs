@@ -262,3 +262,23 @@ fn collecting_copies_the_audio_beside_the_session_and_uses_the_copies() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn restore_from_backup_puts_the_picked_copy_back_and_opens_it() {
+    let dir = std::env::temp_dir().join(format!("aae-restore-{}", std::process::id()));
+    let backups = dir.join("Backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let target = dir.join("show.altaudio");
+    std::fs::write(&target, b"now").unwrap();
+    std::fs::write(backups.join("show 2026-10-19 093000.altaudio"), b"then").unwrap();
+    let mut v = setup();
+    v.save_to = Some(target.clone());
+    v.session_source = Some((target.clone(), "show".into()));
+    run(&mut v, "File > Restore From Backup...");
+    v.restore_act("restore", "go");
+    assert_eq!(std::fs::read(&target).unwrap(), b"then", "{:?}", v.chosen);
+    assert_eq!(v.want_session.as_ref().map(|w| &w.0), Some(&target));
+    // The replaced file is kept.
+    assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}

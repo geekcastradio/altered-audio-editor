@@ -295,6 +295,8 @@ pub struct SaveRequest {
     pub tracks: Vec<crate::multitrack::DemoTrack>,
     pub added: Vec<(usize, crate::audio::MediaSrc)>,
     pub rate: u32,
+    /// Older copies to keep of the file this replaces.
+    pub keep: u32,
 }
 
 /// A press that may become a drag of the Multitrack time selection.
@@ -467,6 +469,8 @@ pub struct View {
     pub want_save_as: bool,
     /// Where Save writes, once a place has been picked.
     pub save_to: Option<std::path::PathBuf>,
+    /// How many older copies Save keeps in the Backups folder (0 keeps none).
+    pub keep_copies: u32,
     /// The session was made here and has no place of its own yet.
     pub unsaved_new: bool,
     /// A session just made, for the window to load: its file, and whether it has no place of its
@@ -776,6 +780,7 @@ impl View {
             want_page: None,
             want_save_as: false,
             save_to: None,
+            keep_copies: 0,
             unsaved_new: false,
             want_session: None,
             made_at: None,
@@ -3806,6 +3811,7 @@ impl View {
             master: self.master.clone(),
             added: self.media_src.clone(),
             rate,
+            keep: self.keep_copies,
         });
         true
     }
