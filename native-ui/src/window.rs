@@ -486,6 +486,7 @@ impl eframe::App for App {
             ctx.input(|i| i.pointer.hover_pos()),
         );
         self.view.shift = ctx.input(|i| i.modifiers.shift);
+        self.view.alt = ctx.input(|i| i.modifiers.alt);
         self.view.ctrl = ctx.input(|i| i.modifiers.ctrl || i.modifiers.command);
         let (sideways, scroll) = ctx.input(|i| (i.smooth_scroll_delta.x, i.smooth_scroll_delta.y));
         if let Some(at) = pos_now {

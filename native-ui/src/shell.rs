@@ -447,6 +447,11 @@ pub struct View {
     pub choices: crate::choices::Choices,
     /// Shift is held: nothing snaps.
     pub shift: bool,
+    /// Alt is held: a line is dragged without snapping to no change.
+    pub alt: bool,
+    /// The level handle or line point being dragged, and the point Delete would take.
+    pub(crate) line_drag: Option<crate::line_edit::LineDrag>,
+    pub point_picked: Option<crate::line_edit::Picked>,
     /// The open session's sample rate.
     pub session_rate: u32,
     /// The tracks as they were when a clip was picked up.
@@ -720,6 +725,9 @@ impl View {
             unsaved_new: false,
             missing: None,
             zone_drag: None,
+            line_drag: None,
+            point_picked: None,
+            alt: false,
             export_clip_only: false,
             mt_view: Default::default(),
             range_drag: None,
@@ -4181,6 +4189,9 @@ impl View {
                 }
                 return;
             }
+            if self.line_double(w, h, at) {
+                return;
+            }
         }
         // A double press on the waveform selects the part in view.
         if self.scene == Scene::Waveform {
@@ -4944,6 +4955,15 @@ impl View {
         if self.dialog.is_some() {
             return;
         }
+        if !press.ctrl
+            && !press.alt
+            && !press.shift
+            && matches!(press.key.as_str(), "Delete" | "Backspace")
+            && self.scene == Scene::Multitrack
+            && self.delete_point()
+        {
+            return;
+        }
         // A command's row that is greyed takes its key and does nothing with it.
         let how = self.command_for(press);
         if let Some(path) = how.or_else(|| crate::keys::choice_for(self.scene, press)) {
@@ -5039,6 +5059,9 @@ impl View {
                 }
             }
             self.marker_drag = Some((before, id, x, moved));
+            return;
+        }
+        if self.line_dragged(at) {
             return;
         }
         if let Some((i, j, before, z)) = self.zone_drag.clone() {
@@ -5215,6 +5238,7 @@ impl View {
         self.dial_released();
         self.small.slide = None;
         self.tab_released();
+        self.line_released();
         // A trim or fade drag becomes one history entry when it is let go.
         if let Some((i, j, before, z)) = self.zone_drag.take() {
             self.commit_clip(i, j, before, z);
@@ -6067,13 +6091,20 @@ impl View {
             return;
         }
         let l = layout(w, h);
-        if let Some((i, j, z)) = crate::multitrack::zone(
+        let zone = crate::multitrack::zone(
             l.editor,
             &self.tracks,
             &self.master.buses,
             self.timeline(),
             at,
-        ) {
+        );
+        use crate::multitrack::Zone;
+        if !matches!(zone, Some((_, _, Zone::FadeIn | Zone::FadeOut)))
+            && self.line_pressed(w, h, at)
+        {
+            return;
+        }
+        if let Some((i, j, z)) = zone {
             if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
                 if !c.locked {
                     self.selected_track = Some(i);
@@ -6400,6 +6431,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         crate::modal::draw(&p, w, h, view);
         crate::small_panels::draw_list(&p, h, view);
     }
+    view.draw_line_tip(p.p, ctx.input(|i| i.pointer.hover_pos()));
     if let Some(c) = &view.context {
         crate::context::draw(&p, c, w, h);
     }

@@ -683,7 +683,7 @@ pub fn demo() -> Vec<DemoTrack> {
 
 use crate::timeline::{Timeline, VIDEO_GRIP};
 
-pub(crate) const HEADER_W: f32 = 214.0;
+pub const HEADER_W: f32 = 214.0;
 const HEAD_INNER: f32 = 211.0;
 pub const PX_PER_SECOND: f32 = crate::timeline::DEFAULT_PPS;
 const HEAD_ODD: Color32 = c(0x30, 0x30, 0x36);
