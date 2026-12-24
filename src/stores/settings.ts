@@ -70,7 +70,7 @@ export interface AppSettings {
   /** Who draws the video: the system's video player (smooth), or the app's own frame decoder. */
   videoPlayer: "system" | "frames";
   /** Experimental: the Waveform editor draws its lanes in a native surface (Windows). */
-  nativeWaveform: boolean;
+  nativeWaveformTest: boolean;
   /** System name of the output; null is the system default. */
   output: string | null;
   /** Device outputs (from 0) the stereo mix plays on: left, right. */
@@ -283,7 +283,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   videoResolution: "auto",
   videoAutoRev: 1,
   videoPlayer: "system",
-  nativeWaveform: false,
+  nativeWaveformTest: false,
   output: null,
   outputPair: [0, 1],
   speakerOutputs: {},
@@ -398,7 +398,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
           : "auto",
     videoAutoRev: 1,
     videoPlayer: o.videoPlayer === "frames" ? "frames" : "system",
-    nativeWaveform: o.nativeWaveform === true,
+    nativeWaveformTest: o.nativeWaveformTest === true,
     colors: {
       wave: color(c.wave),
       playhead: color(c.playhead),

@@ -272,7 +272,7 @@
   }
   function resetPage() {
     const def = DEFAULT_SETTINGS;
-    if (page === "General") Object.assign(d.app, { zoomStep: def.zoomStep, wheelAnchor: def.wheelAnchor, wheelZooms: def.wheelZooms, fadeShape: def.fadeShape, dropMany: def.dropMany, nativeWaveform: def.nativeWaveform, showSettingsMenu: def.showSettingsMenu });
+    if (page === "General") Object.assign(d.app, { zoomStep: def.zoomStep, wheelAnchor: def.wheelAnchor, wheelZooms: def.wheelZooms, fadeShape: def.fadeShape, dropMany: def.dropMany, nativeWaveformTest: def.nativeWaveformTest, showSettingsMenu: def.showSettingsMenu });
     else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, theme: def.theme, textSize: def.textSize });
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
@@ -470,7 +470,12 @@
             <label>
               <input type="checkbox" bind:checked={nativeUi} onchange={() => prefs.set(NATIVE_UI_KEY, nativeUi)} />
               Start the native interface instead of this one
-              <span class="why">For testing. It needs the native program beside this one, which only test builds have; without it this interface starts as usual. Takes effect the next time the program starts, and saves at once, not with OK. Files, sessions and settings are the same in both. Start the program with --ui=web to get this interface back whatever is set here. Off by default.</span>
+              <span class="why">For testing. It needs the native program beside this one (Windows only); without it this interface starts as usual. Much of the editor is not built there yet. Takes effect the next time the program starts, and saves at once, not with OK. Files, sessions and settings are the same in both. Start the program with --ui=web to get this interface back whatever is set here. Off by default.</span>
+            </label>
+            <label>
+              <input type="checkbox" bind:checked={d.app.nativeWaveformTest} />
+              Draw the Waveform editor natively
+              <span class="why">For testing, Windows only. It has drawn a broken or blank waveform on some computers; turn it off if you see that. Off by default.</span>
             </label>
           </fieldset>
         {:else if page === "Appearance"}

@@ -119,7 +119,7 @@ Localization: open. There is no string table yet, so the first step is moving te
 
 ### Full Rust interface
 
-2026-12-23: the native window (`native-ui/`, handoff in `docs/native-handoff.md`) is the road to this. It sits beside the web interface, which stays the default, behind Edit > Settings > General > Experimental. Test builds carry it; releases do not yet. Web code is removed piece by piece, only for what has reached parity (`docs/swap-removal.md`). The hybrid surface steps below are paused while the native window is tried.
+2026-12-23: the native window (`native-ui/`, handoff in `docs/native-handoff.md`) is the road to this. It sits beside the web interface, which stays the default, behind Edit > Settings > General > Experimental. Test builds and Windows releases carry it. Web code is removed piece by piece, only for what has reached parity (`docs/swap-removal.md`). The hybrid surface steps below are paused while the native window is tried.
 
 The 1.0 basis (decided 2026-11-19). Today the core is Rust and the panels, menus, dialogs and drawing are web. Order from the ranked note of 2026-12-12:
 

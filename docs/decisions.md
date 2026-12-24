@@ -4228,3 +4228,7 @@ The three profiles and their chains follow `src/app/host-profiles.ts`, built fro
 ## 2026-12-23: Mark Breaths in the native window
 
 It runs with the same detector (`breath_detect.rs`), so both interfaces find the same breaths. It reads one selected clip with its chain and track volume left out, because the detector judges the recording, not the mix.
+
+## 2026-12-23: Built Rust work ships under Experimental (project lead)
+
+The project lead asked for all built Rust to be ready under the experimental switches. Windows releases now carry the native window (`aae-native.exe`) beside the program, in the installer and the portable zip; the web interface stays the default, and a failed native build does not stop a release. The native Waveform drawing has its checkbox back, off by default, under a new setting key so an old saved "on" (hidden 2026-12-14) does not return by itself; the 2026-12-22 fixes have not been seen on real hardware, and this is how they get tried. The privacy check now covers `native-ui`. Alternative considered: keep both in test builds only, which keeps untried code away from users but left the switch doing nothing in a release.

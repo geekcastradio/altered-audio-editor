@@ -99,7 +99,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            native-ui
 
       - name: Install frontend dependencies
         run: npm ci
@@ -150,6 +152,19 @@ jobs:
         run: >-
           node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.resources['target/release/altered-audio-mcp.exe']='altered-audio-mcp.exe';fs.writeFileSync(p,JSON.stringify(c,null,2))"
 
+      # The native interface, for the experimental switch (off by default), kept next to the
+      # editor. If it fails to build, the release still ships without it.
+      - name: Build the native interface
+        id: native
+        continue-on-error: true
+        working-directory: native-ui
+        run: cargo build --release --locked --features window,sound --bin aae-native
+
+      - name: Add the native interface to the installer
+        if: steps.native.outcome == 'success'
+        run: >-
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.resources['../native-ui/target/release/aae-native.exe']='aae-native.exe';c.bundle.resources['../native-ui/fonts/OFL.txt']='licenses/OFL-SourceSans3.txt';fs.writeFileSync(p,JSON.stringify(c,null,2))"
+
       - name: Add the separator to the installer
         if: steps.separator.outcome == 'success'
         env:
@@ -184,10 +199,13 @@ jobs:
           if ("${{ steps.separator.outcome }}" -eq "success") { Copy-Item src-tauri/separator/target/release/altered-separator.exe $portable }
           if ("${{ steps.companion.outcome }}" -eq "success") { Copy-Item src-tauri/target/release/altered-audio-mcp.exe $portable }
           if ("${{ steps.mdxmodel.outcome }}" -eq "success") { New-Item -ItemType Directory -Force -Path (Join-Path $portable "models") | Out-Null; Copy-Item src-tauri/separator/models/UVR-MDX-NET-Voc_FT.onnx (Join-Path $portable "models") }
+          if ("${{ steps.native.outcome }}" -eq "success") { Copy-Item native-ui/target/release/aae-native.exe $portable }
           Copy-Item LICENSE, README.md, ATTRIBUTION.md $portable
           New-Item -ItemType Directory -Force -Path (Join-Path $portable "licenses") | Out-Null
           Copy-Item docs/THIRD-PARTY-*.md (Join-Path $portable "licenses")
+          Copy-Item native-ui/fonts/OFL.txt (Join-Path $portable "licenses/OFL-SourceSans3.txt")
           Compress-Archive -Path (Join-Path $portable "*") -DestinationPath (Join-Path $out "Altered-Audio-Editor-$tag-portable.zip")
+          if ("${{ steps.native.outcome }}" -ne "success") { "The native interface build failed; this release has only the web interface." | Set-Content (Join-Path $out "NO-NATIVE.txt") }
           if ("${{ steps.separator.outcome }}" -ne "success") { "The separator build failed; this release has no Remove Music." | Set-Content (Join-Path $out "NO-SEPARATOR.txt") }
 
       # An MSI for schools and managed Windows machines (installs for all users, works with
