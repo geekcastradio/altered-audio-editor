@@ -333,3 +333,22 @@ fn split_into_frequency_bands_makes_a_track_per_band() {
     assert_eq!(v.tracks.len(), before);
     assert!(!v.tracks[t].clips[0].muted);
 }
+
+#[test]
+fn check_loudness_is_on_in_the_waveform_editor_with_a_file_open() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    let tone = vec![0.1f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    v.scene = Scene::Waveform;
+    let on = v.live_menus().iter().any(|m| {
+        m.dropdown
+            .rows
+            .iter()
+            .any(|r| r.label == "Check Loudness..." && !r.disabled)
+    });
+    assert!(on);
+}
