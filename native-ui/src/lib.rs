@@ -7,6 +7,8 @@
 //! computer. Nothing here is part of the app build, and nothing in the app calls it.
 
 pub mod audio;
+#[cfg(all(feature = "media", not(test)))]
+pub mod autosave;
 pub mod batch;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]

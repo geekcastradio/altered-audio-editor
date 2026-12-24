@@ -25,6 +25,7 @@ fn command(path: &str) -> Option<&str> {
         "Clip > Nudge > ",
         "Clip > Audio Type > ",
         "Clip > ",
+        "Multitrack > Tracks > Add Track > ",
         "Multitrack > Tracks > ",
         "track-header > ",
     ]

@@ -4240,3 +4240,6 @@ The Rust rule checks (the swap seam) are a choice there too, not only an environ
 - Stop and Close ends the take, puts it in the session, then asks about saving as usual.
 - Reason: closing mid-take could lose the take. Seen while reading a reference editor's release notes.
 
+## 2026-12-23: Autosave in the native window
+
+It uses the app's own autosave files, so recovery is the web interface's and nothing new is needed to read them. The copy has an id derived from the session's, so it cannot overwrite the app's copy of the same session when both are open, and it recovers to the "(native edit)" file, never over the original.
