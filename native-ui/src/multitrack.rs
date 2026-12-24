@@ -483,7 +483,7 @@ pub fn demo() -> Vec<DemoTrack> {
     ]
 }
 
-use crate::timeline::Timeline;
+use crate::timeline::{Timeline, VIDEO_GRIP};
 
 const HEADER_W: f32 = 214.0;
 const HEAD_INNER: f32 = 211.0;
@@ -702,7 +702,8 @@ pub(crate) fn tracks(
     tl: Timeline,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
-    let top = rect.min.y + 96.0;
+    let base = rect.min.y + 96.0;
+    let top = base + tl.head;
     let bottom = rect.max.y - 32.0;
     let lane_x = x0 + HEADER_W;
     let down = scrolled(rect, list.len(), tl);
@@ -769,14 +770,14 @@ pub(crate) fn tracks(
             TEXT_FAINT,
         );
     }
-    ruler_ticks(p, r(lane_x, top - 22.0, x1 + 14.0, top), tl);
+    ruler_ticks(p, r(lane_x, base - 22.0, x1 + 14.0, base), tl);
     // The time selection: a pale band over the lanes with a line at each edge, and over the ruler.
     if let Some((a, b)) = selection {
         let (ax, bx) = (tl.x(lane_x, a).max(lane_x), tl.x(lane_x, b).min(x1 + 14.0));
         if bx > ax {
             let white = |alpha: u8| Color32::from_rgba_unmultiplied(255, 255, 255, alpha);
             p.rect(r(ax, top, bx, bottom), white(26));
-            p.rect(r(ax, top - 22.0, bx, top), white(41));
+            p.rect(r(ax, base - 22.0, bx, base), white(41));
             for x in [ax, bx - 1.0] {
                 p.vline(x + 0.5, top, bottom, white(115));
             }
@@ -794,7 +795,7 @@ pub(crate) fn tracks(
             }
         }
     }
-    let ruler = r(lane_x, top - 22.0, x1 + 14.0, top);
+    let ruler = r(lane_x, base - 22.0, x1 + 14.0, base);
     for k in markers {
         let mx = tl.x(lane_x, k.position).round();
         let colour = k.shown_colour();
@@ -833,7 +834,7 @@ pub(crate) fn tracks(
     // The playhead over the lanes.
     let px = tl.x(lane_x, playhead_seconds);
     if px >= lane_x && px < x1 {
-        p.vline(px, top - 14.0, bottom, PLAYHEAD);
+        p.vline(px, base - 14.0, bottom, PLAYHEAD);
     }
 }
 
@@ -850,6 +851,8 @@ pub enum Hit {
     Button(usize, usize),
     /// The ruler, at this time in seconds.
     Ruler(f32),
+    /// The video bar's row, at this time in seconds.
+    VideoBar(f32),
     Nothing,
 }
 
@@ -857,11 +860,19 @@ pub enum Hit {
 pub fn hit(rect: Rect, list: &[DemoTrack], tl: Timeline, at: egui::Pos2) -> Hit {
     let lane_x = rect.min.x + HEADER_W;
     let ruler_top = rect.min.y + 74.0;
-    let top = rect.min.y + 96.0;
+    let base = rect.min.y + 96.0;
+    let top = base + tl.head;
     if !rect.contains(at) {
         return Hit::Nothing;
     }
-    if at.y >= ruler_top && at.y < top {
+    if at.y >= base && at.y < top {
+        return if at.x >= lane_x {
+            Hit::VideoBar(tl.time(lane_x, at.x).max(0.0))
+        } else {
+            Hit::Nothing
+        };
+    }
+    if at.y >= ruler_top && at.y < base {
         return if at.x >= lane_x {
             Hit::Ruler(tl.time(lane_x, at.x).max(0.0))
         } else {
@@ -907,18 +918,58 @@ pub fn time_at(rect: Rect, tl: Timeline, x: f32) -> f32 {
 }
 
 /// How far down `count` tracks can scroll in the Editor panel `rect` (the Master row included).
-pub fn max_down(rect: Rect, count: usize) -> f32 {
-    ((count as f32 + 1.0) * PITCH - (rect.height() - 96.0 - 32.0)).max(0.0)
+pub fn max_down(rect: Rect, count: usize, head: f32) -> f32 {
+    ((count as f32 + 1.0) * PITCH - (rect.height() - 96.0 - head - 32.0)).max(0.0)
 }
 
 /// The scroll in effect: never past the last row, so deleting tracks cannot leave an empty view.
 fn scrolled(rect: Rect, count: usize, tl: Timeline) -> f32 {
-    tl.down.clamp(0.0, max_down(rect, count))
+    tl.down.clamp(0.0, max_down(rect, count, tl.head))
 }
 
 /// The width of the lanes in the Editor panel `rect`.
 pub fn lane_width(rect: Rect) -> f32 {
     (rect.width() - 14.0 - HEADER_W).max(1.0)
+}
+
+/// Where the video bar lies across lanes from `lane_x` to `x1`: its left and right pixel columns.
+/// An unknown length (0) runs to the right edge. None when it is wholly out of view.
+pub fn video_span(
+    lane_x: f32,
+    x1: f32,
+    tl: Timeline,
+    offset: f32,
+    duration: f32,
+) -> Option<(f32, f32)> {
+    let start = tl.x(lane_x, offset);
+    let end = if duration > 0.0 {
+        tl.x(lane_x, offset + duration)
+    } else {
+        x1
+    };
+    if end <= lane_x || start >= x1 {
+        return None;
+    }
+    let left = start.max(lane_x);
+    Some((left, end.min(x1).max(left + 24.0)))
+}
+
+/// The video bar in the row under the ruler.
+pub(crate) fn video_bar(p: &P, rect: Rect, tl: Timeline, offset: f32, duration: f32, name: &str) {
+    let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
+    let lane_x = x0 + HEADER_W;
+    let y = rect.min.y + 96.0;
+    p.rect(r(x0, y, x1, y + tl.head), SURFACE_2);
+    p.text(x0 + 17.0, y + 9.0, "Video", FONT_SIZE_SMALL, TEXT_DIM);
+    let Some((a, b)) = video_span(lane_x, x1, tl, offset, duration) else {
+        return;
+    };
+    let bar = r(a, y + 1.0, b, y + tl.head - 1.0);
+    p.rect(bar, MASTER_HEAD);
+    p.outline(bar, ACCENT);
+    p.rect(r(a, y + 1.0, a + VIDEO_GRIP, y + tl.head - 1.0), ACCENT);
+    let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(bar));
+    P { p: &inside }.text(a + VIDEO_GRIP + 6.0, y + 9.0, name, FONT_SIZE_SMALL, TEXT);
 }
 
 /// The ruler over the lanes: labelled steps at least 80 pixels apart, with quarter ticks.

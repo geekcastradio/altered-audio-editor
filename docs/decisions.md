@@ -4263,3 +4263,7 @@ It uses the app's own autosave files, so recovery is the web interface's and not
 ## 2026-12-23: the Rust window's Multitrack lanes zoom and scroll
 
 The native Multitrack showed one fixed stretch of about 25 seconds with a painted ruler, so a real episode could not be tested in it. The scroll and zoom now live in one place (`native-ui/src/timeline.rs`) that drawing, hit testing, dragging and the keys all read. The wheel zooms at the pointer, sideways scroll moves the lanes, the zoom keys and Zoom Out Full work, the ruler labels follow the zoom, and playback turns the page when the playhead leaves the view. There is no scroll bar yet. Later the same day the tracks gained vertical scroll, and the wheel was matched to the web app: it scrolls the tracks over the lanes and headers, and zooms in time over the ruler or with Ctrl. Clip > Split All Clips at Playhead works too.
+
+## 2026-12-23: the Rust window shows the session's video as a bar under the ruler
+
+When a session has a video, the native Multitrack adds a row under the ruler with a bar from the video's start to its end (to the right edge while the length is unknown). Clicking or dragging on the row scrubs like the ruler. Dragging the grip at the bar's left end changes when the picture starts, as one undo step, never before the session start.

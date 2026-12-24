@@ -353,6 +353,8 @@ pub struct View {
     pub clip_drag: Option<(usize, usize, f32, f32)>,
     /// The time selection of the Multitrack editor, in seconds (start, end).
     pub mt_selection: Option<(f32, f32)>,
+    /// The video bar's grip being dragged: the video as it was and where the pointer went down.
+    video_drag: Option<(crate::multitrack::SessionVideo, f32)>,
     /// The Multitrack lanes' scroll and zoom.
     pub mt_view: crate::timeline::Timeline,
     /// A time selection being dragged out: where it started, where the pointer went down and
@@ -545,6 +547,7 @@ impl View {
             fader_from: None,
             clip_drag: None,
             mt_selection: None,
+            video_drag: None,
             mt_view: Default::default(),
             range_drag: None,
             scrub: None,
@@ -775,7 +778,8 @@ impl View {
                 if at.y < editor.min.y + 96.0 {
                     self.zoom_wheel(w, h, at, if lines > 0.0 { 1.25 } else { 0.8 });
                 } else {
-                    let max = crate::multitrack::max_down(editor, self.tracks.len());
+                    let head = self.timeline().head;
+                    let max = crate::multitrack::max_down(editor, self.tracks.len(), head);
                     self.mt_view.down = (self.mt_view.down.min(max) - lines).clamp(0.0, max);
                 }
             }
@@ -925,7 +929,7 @@ impl View {
             return false;
         }
         let l = layout(w, h);
-        let track = match crate::multitrack::hit(l.editor, &self.tracks, self.mt_view, at) {
+        let track = match crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at) {
             crate::multitrack::Hit::Header(i)
             | crate::multitrack::Hit::Clip(i, _)
             | crate::multitrack::Hit::Lane(i)
@@ -3350,6 +3354,46 @@ impl View {
         self.selected_clip = None;
     }
 
+    /// The Multitrack's scroll and zoom, with room for the video bar when the session has one.
+    pub fn timeline(&self) -> crate::timeline::Timeline {
+        crate::timeline::Timeline {
+            head: if self.master.video.is_some() {
+                crate::timeline::VIDEO_ROW
+            } else {
+                0.0
+            },
+            ..self.mt_view
+        }
+    }
+
+    /// The session video's length in seconds, or 0 while it is not known.
+    pub(crate) fn video_duration(&self) -> f32 {
+        #[cfg(all(feature = "video", not(test)))]
+        if let Some(v) = &self.video {
+            return v.info.duration as f32;
+        }
+        0.0
+    }
+
+    /// The button went down on the video bar's row: the grip moves the start, anywhere else
+    /// scrubs like the ruler.
+    fn video_bar_pressed(&mut self, w: f32, h: f32, at: Pos2, t: f32) {
+        let editor = layout(w, h).editor;
+        let x1 = editor.max.x - 14.0;
+        let lane_x = x1 - crate::multitrack::lane_width(editor);
+        let tl = self.timeline();
+        if let Some(v) = self.master.video.clone() {
+            let offset = v.offset as f32;
+            let grip = tl.x(lane_x, offset);
+            if at.x >= grip.max(lane_x) && at.x < grip + crate::timeline::VIDEO_GRIP {
+                self.video_drag = Some((v, at.x));
+                return;
+            }
+        }
+        self.mt_selection = None;
+        self.scrub_begin(t);
+    }
+
     /// Adds a file to the Files panel and opens it in the Waveform editor.
     pub fn add_file(&mut self, wave: crate::waveform::WaveData) {
         let wave = std::sync::Arc::new(wave);
@@ -4123,6 +4167,14 @@ impl View {
             self.marker_drag = Some((before, id, x, moved));
             return;
         }
+        if let Some((before, from)) = &self.video_drag {
+            let by = f64::from((at.x - from) / self.mt_view.pps);
+            let offset = ((before.offset + by).max(0.0) * 1000.0).round() / 1000.0;
+            if let Some(v) = self.master.video.as_mut() {
+                v.offset = offset;
+            }
+            return;
+        }
         if self.scrub.is_some() {
             let t = if self.scene == Scene::Waveform {
                 (self.wave_frame(w, h, at.x) / f64::from(self.wave.rate.max(1))) as f32
@@ -4177,7 +4229,7 @@ impl View {
         }
         let l = layout(w, h);
         let target = if self.scene == Scene::Multitrack {
-            match crate::multitrack::hit(l.editor, &self.tracks, self.mt_view, at) {
+            match crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at) {
                 crate::multitrack::Hit::Clip(i, j) => {
                     self.selected_track = Some(i);
                     self.selected_clip = Some((i, j));
@@ -4191,7 +4243,9 @@ impl View {
                     self.selected_track = Some(i);
                     Some("lane")
                 }
-                crate::multitrack::Hit::Ruler(_) => Some("ruler"),
+                crate::multitrack::Hit::Ruler(_) | crate::multitrack::Hit::VideoBar(_) => {
+                    Some("ruler")
+                }
                 crate::multitrack::Hit::Nothing => None,
             }
         } else {
@@ -4213,6 +4267,12 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        // A dragged video start becomes one history entry when it is let go.
+        if let Some((before, _)) = self.video_drag.take() {
+            let after = self.master.video.clone();
+            self.master.video = Some(before);
+            self.change_video("Move Video", after);
+        }
         if let Some((track, before)) = self.levels_drag.take() {
             if let Some((slots, after, clip)) = self.chain_of(track) {
                 if after != before {
@@ -4964,14 +5024,14 @@ impl View {
             return;
         }
         let l = layout(w, h);
-        match crate::multitrack::hit(l.editor, &self.tracks, self.mt_view, at) {
+        match crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at) {
             crate::multitrack::Hit::Header(i) | crate::multitrack::Hit::Lane(i) => {
                 self.selected_track = Some(i);
                 self.selected_clip = None;
                 // With the Time Selection tool a drag on empty lane space selects a stretch of time.
                 if self.tool == 5
                     && matches!(
-                        crate::multitrack::hit(l.editor, &self.tracks, self.mt_view, at),
+                        crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at),
                         crate::multitrack::Hit::Lane(_)
                     )
                 {
@@ -5016,6 +5076,7 @@ impl View {
                 self.mt_selection = None;
                 self.scrub_begin(t.max(0.0));
             }
+            crate::multitrack::Hit::VideoBar(t) => self.video_bar_pressed(w, h, at, t),
             crate::multitrack::Hit::Nothing => {}
         }
     }
@@ -5137,8 +5198,23 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 view.selected_clip,
                 &view.master.markers,
                 view.mt_selection,
-                view.mt_view,
+                view.timeline(),
             );
+            if let Some(v) = &view.master.video {
+                let name = v
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                crate::multitrack::video_bar(
+                    &p,
+                    l.editor,
+                    view.timeline(),
+                    v.offset as f32,
+                    view.video_duration(),
+                    &name,
+                );
+            }
         }
         Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view()),
     }

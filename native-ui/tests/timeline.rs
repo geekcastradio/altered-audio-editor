@@ -51,7 +51,7 @@ fn many_tracks_scroll_and_split_all_cuts_every_clip_under_the_playhead() {
     assert_eq!(v.mt_view.down, 192.0);
     assert_eq!(hit(l.editor, &v.tracks, v.mt_view, head), Hit::Header(2));
     v.wheel(w, h, head, -1e6);
-    assert_eq!(v.mt_view.down, max_down(l.editor, v.tracks.len()));
+    assert_eq!(v.mt_view.down, max_down(l.editor, v.tracks.len(), 0.0));
 
     let clips = |v: &View| v.tracks.iter().map(|t| t.clips.len()).sum::<usize>();
     v.playhead = 5.5;
@@ -60,4 +60,32 @@ fn many_tracks_scroll_and_split_all_cuts_every_clip_under_the_playhead() {
     assert_eq!(clips(&v), before + 3);
     v.undo();
     assert_eq!(clips(&v), before);
+}
+
+#[test]
+fn the_video_bar_scrubs_and_its_grip_moves_the_start() {
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    let l = layout(w, h);
+    let lane = l.editor.min.x + 214.0;
+    let row = l.editor.min.y + 96.0 + 9.0;
+    assert_eq!(v.timeline().head, 0.0);
+    assert!(v.set_video("show.mp4".into()));
+    assert_eq!(v.timeline().head, 18.0);
+
+    let body = egui::pos2(lane + 5.0 * 46.875, row);
+    assert!(matches!(
+        hit(l.editor, &v.tracks, v.timeline(), body),
+        Hit::VideoBar(_)
+    ));
+    v.click(w, h, body);
+    v.released();
+    assert!((v.playhead - 5.0).abs() < 0.01);
+
+    v.click(w, h, egui::pos2(lane + 4.0, row));
+    v.pointer_dragged(w, h, egui::pos2(lane + 4.0 + 2.0 * 46.875, row));
+    v.released();
+    assert!((v.master.video.as_ref().unwrap().offset - 2.0).abs() < 0.01);
+    v.undo();
+    assert_eq!(v.master.video.as_ref().unwrap().offset, 0.0);
 }

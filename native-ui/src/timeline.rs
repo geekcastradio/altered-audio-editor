@@ -19,7 +19,14 @@ pub struct Timeline {
     pub pps: f32,
     /// How far the tracks are scrolled down, in pixels.
     pub down: f32,
+    /// The height of the rows between the ruler and the first track (the video bar).
+    pub head: f32,
 }
+
+/// The height of the video bar's row.
+pub const VIDEO_ROW: f32 = 18.0;
+/// The part at the bar's left end that moves when the picture starts.
+pub const VIDEO_GRIP: f32 = 10.0;
 
 impl Default for Timeline {
     fn default() -> Self {
@@ -27,6 +34,7 @@ impl Default for Timeline {
             start: 0.0,
             pps: DEFAULT_PPS,
             down: 0.0,
+            head: 0.0,
         }
     }
 }
@@ -67,6 +75,7 @@ impl Timeline {
             start: 0.0,
             pps: (width / end.max(1.0)).clamp(MIN_PPS, MAX_PPS),
             down: 0.0,
+            head: 0.0,
         }
     }
 
