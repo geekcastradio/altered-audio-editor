@@ -107,8 +107,12 @@ fn the_window_follows_the_playhead_and_the_tab_shows_up() {
     assert!(v.dock.is_front("video"));
     v.playhead = 3.0;
     v.video_follow();
+    // The picture for the start may come first; the playhead's follows it.
     let p = v.video.as_ref().unwrap();
-    assert_eq!(wait_for(p, 0).1.time, 3.0);
+    let (mut seen, mut f) = wait_for(p, 0);
+    while f.time != 3.0 {
+        (seen, f) = wait_for(p, seen);
+    }
     // The Window menu turns the tab off and on.
     v.choose("Window > Video", 1600.0, 900.0);
     assert!(!v.dock.is_open("video"));
