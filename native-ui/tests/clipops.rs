@@ -85,3 +85,30 @@ fn a_gain_typed_in_the_box_is_applied_and_bad_text_is_refused() {
     assert_eq!(v.dialog.as_deref(), Some("prompt:clip-gain"));
     assert_eq!(v.dialog_texts.values().next().unwrap(), "0.0");
 }
+
+#[test]
+fn a_host_profile_puts_its_chain_on_the_track() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.selected_track = Some(0);
+    run(
+        &mut v,
+        "Multitrack > Host Profile > Remote Guest (Guest Track)",
+    );
+    let t = &v.tracks[0];
+    assert_eq!(t.profile, "remote-guest", "{:?}", v.chosen);
+    let gate = t.chain.last().unwrap();
+    assert_eq!(gate.effect, "altaudio.breath_gate");
+    assert_eq!(gate.params["threshold"], -30.0);
+    run(&mut v, "Multitrack > Host Profile > Clear Profile");
+    assert!(v.tracks[0].profile.is_empty() && !v.tracks[0].chain.is_empty());
+}
+
+#[test]
+fn host_profile_menu_opens_with_a_track_selected() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.selected_track = Some(0);
+    let menus = v.live_menus();
+    let m = menus.iter().find(|m| m.label == "Multitrack").unwrap();
+    let row = m.dropdown.rows.iter().find(|r| r.label == "Host Profile");
+    assert!(!row.unwrap().disabled);
+}

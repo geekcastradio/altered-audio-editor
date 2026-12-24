@@ -322,6 +322,8 @@ pub fn signature(slots: &[Slot]) -> String {
 #[derive(Clone, Debug)]
 pub struct DemoTrack {
     pub name: String,
+    /// The host profile applied to it, as the session file names it; empty without one.
+    pub profile: String,
     /// The clip outline.
     pub colour: Color32,
     /// The header's colour bar.
@@ -363,6 +365,7 @@ const fn c(r: u8, g: u8, b: u8) -> Color32 {
 pub fn demo() -> Vec<DemoTrack> {
     vec![
         DemoTrack {
+            profile: String::new(),
             name: "Host".into(),
             colour: c(0x3d, 0x8f, 0x6a),
             bar: c(0x38, 0x6b, 0x56),
@@ -409,6 +412,7 @@ pub fn demo() -> Vec<DemoTrack> {
             ],
         },
         DemoTrack {
+            profile: String::new(),
             name: "Guest".into(),
             colour: c(0x4a, 0x7f, 0xc4),
             bar: c(0x40, 0x61, 0x8e),
@@ -438,6 +442,7 @@ pub fn demo() -> Vec<DemoTrack> {
             }],
         },
         DemoTrack {
+            profile: String::new(),
             name: "Music".into(),
             colour: c(0xb0, 0x7a, 0x3a),
             bar: c(0x7f, 0x5e, 0x38),

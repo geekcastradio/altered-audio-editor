@@ -338,13 +338,20 @@ pub(crate) fn enable(menu: &mut crate::menus::Menu, clip: bool, track: bool) {
                         || n == "Fade Out"
                 })
             }
-            "Multitrack" => command(&path)
-                .is_some_and(|n| n == "Delete Empty Tracks" || (track && TRACK.contains(&n))),
+            "Multitrack" => {
+                (track && path.starts_with("Multitrack > Host Profile > "))
+                    || command(&path).is_some_and(|n| {
+                        n == "Delete Empty Tracks" || (track && TRACK.contains(&n))
+                    })
+            }
             _ => false,
         }
     };
     for row in &mut menu.dropdown.rows {
         if on(format!("{title} > {}", row.label)) {
+            row.disabled = false;
+        }
+        if title == "Multitrack" && track && row.label == "Host Profile" {
             row.disabled = false;
         }
         // A submenu with something to run in it opens.

@@ -1161,7 +1161,11 @@ impl View {
         }
     }
 
-    fn change_markers(&mut self, label: &'static str, after: Vec<crate::multitrack::DemoMarker>) {
+    pub(crate) fn change_markers(
+        &mut self,
+        label: &'static str,
+        after: Vec<crate::multitrack::DemoMarker>,
+    ) {
         let before = self.master.markers.clone();
         if before == after {
             return;
@@ -3348,6 +3352,9 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        if self.profile_command(path) {
+            return;
+        }
         if ["Clip > ", "clip > ", "Multitrack > Tracks > "]
             .iter()
             .any(|p| path.starts_with(p))
@@ -3361,6 +3368,11 @@ impl View {
             }
         }
         // These two measure and act at once: no dialog.
+        if path == crate::mics::BREATHS {
+            self.chosen = Some(path.to_string());
+            self.mark_breaths();
+            return;
+        }
         if path == crate::mics::BALANCE || path == crate::mics::SYNC {
             self.chosen = Some(path.to_string());
             if path == crate::mics::BALANCE {

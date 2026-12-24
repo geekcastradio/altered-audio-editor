@@ -4220,3 +4220,11 @@ Uses the app's own `library` module, so a library made in either window opens in
 ## 2026-12-23: Clip and track commands in the native window
 
 The native right-click menu only ran Delete Clip and Split. The commands the session file already supports now run from it and from the menus, each as one undo step, following the web interface (a new fade is one second, a nudge is one timeline pixel). Mute, lock, polarity and audio type are carried on the native clip and written to the saved session, so the app's engine plays them. A duplicated track gets new ids when saved. Mics commands now read the audio type from the clip.
+
+## 2026-12-23: Host profiles in the native window
+
+The three profiles and their chains follow `src/app/host-profiles.ts`, built from the same preset file. The profile id and guest role are saved in the session.
+
+## 2026-12-23: Mark Breaths in the native window
+
+It runs with the same detector (`breath_detect.rs`), so both interfaces find the same breaths. It reads one selected clip with its chain and track volume left out, because the detector judges the recording, not the mix.
