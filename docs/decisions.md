@@ -4265,3 +4265,27 @@ It uses the app's own autosave files, so recovery is the web interface's and not
 - Opening a file with several audio streams in the Waveform editor lists each other stream in Files, named by its title.
 - Not yet: stream rows as a tree, and dragging a stream to a track.
 
+
+## 2026-12-23: the Rust window's Multitrack lanes zoom and scroll
+
+The native Multitrack showed one fixed stretch of about 25 seconds with a painted ruler, so a real episode could not be tested in it. The scroll and zoom now live in one place (`native-ui/src/timeline.rs`) that drawing, hit testing, dragging and the keys all read. The wheel zooms at the pointer, sideways scroll moves the lanes, the zoom keys and Zoom Out Full work, the ruler labels follow the zoom, and playback turns the page when the playhead leaves the view. There is no scroll bar yet. Later the same day the tracks gained vertical scroll, and the wheel was matched to the web app: it scrolls the tracks over the lanes and headers, and zooms in time over the ruler or with Ctrl. Clip > Split All Clips at Playhead works too.
+
+## 2026-12-23: the Rust window shows the session's video as a bar under the ruler
+
+When a session has a video, the native Multitrack adds a row under the ruler with a bar from the video's start to its end (to the right edge while the length is unknown). Clicking or dragging on the row scrubs like the ruler. Dragging the grip at the bar's left end changes when the picture starts, as one undo step, never before the session start.
+
+## 2026-12-23: Zoom to Selection and double-click select in the Rust window
+
+View > Zoom > Zoom to Selection fills the editor with the time selection (or the selected clip in the Multitrack), Zoom to Session shows the whole session, and a double press on the waveform selects the part in view, as on the web.
+
+## 2026-12-23: Export Selected Clips in the Rust window
+
+File > Export > Selected Clips... opens the Session Mixdown box for the selected clip alone, starting at zero, with its gain, fades, effects and track fader. The Rust window selects one clip at a time, so it exports one.
+
+## 2026-12-23: Export Track Stems in the Rust window
+
+File > Export > Track Stems... asks for a folder and writes one WAV for each track that has audio and is not muted, all as long as the whole mix, as the web export does. It will not write over a file that is already there.
+
+## 2026-12-23: trim and fade by dragging in the Rust window
+
+Dragging a clip's left or right edge trims it, never past the audio its file holds. Dragging a fade handle sets the fade's length and a double press on the handle clears it. Each drag is one undo step. Locked clips do not move.

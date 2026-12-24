@@ -332,6 +332,7 @@ impl App {
                         view.picked_markers.clear();
                         view.playhead = s.playhead;
                         view.end = s.end;
+                        view.mt_view = Default::default();
                         view.history.clear(Some("Open"));
                         view.media = Vec::new();
                         view.pcm.clear();
@@ -450,9 +451,13 @@ impl eframe::App for App {
             ctx.content_rect().size(),
             ctx.input(|i| i.pointer.hover_pos()),
         );
-        let scroll = ctx.input(|i| i.smooth_scroll_delta.y);
+        let (sideways, scroll) = ctx.input(|i| (i.smooth_scroll_delta.x, i.smooth_scroll_delta.y));
         if let Some(at) = pos_now {
+            self.view
+                .wheel_sideways(size_now.x, size_now.y, at, sideways);
             self.view.wheel(size_now.x, size_now.y, at, scroll);
+            let pinch = ctx.input(|i| i.zoom_delta());
+            self.view.zoom_wheel(size_now.x, size_now.y, at, pinch);
         }
         for (key, what) in [
             (egui::Key::Equals, shell::WaveKey::ZoomIn),
@@ -596,6 +601,9 @@ impl eframe::App for App {
                 .as_deref()
                 .is_some_and(aae_native_ui::scrub::setting);
             self.view.load_user_presets();
+        }
+        if std::mem::take(&mut self.view.want_stems) {
+            self.view.chosen = Some(export_stems(&mut self.view));
         }
         if std::mem::take(&mut self.view.want_folder) {
             match pick_folder() {
@@ -934,6 +942,32 @@ fn save_text(_: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> 
 #[cfg(feature = "sound")]
 fn pick_folder() -> Option<std::path::PathBuf> {
     rfd::FileDialog::new().pick_folder()
+}
+
+/// Picks a folder and writes the track stems there; says what happened.
+#[cfg(feature = "sound")]
+fn export_stems(view: &mut shell::View) -> String {
+    let Some(rate) = view.output_rate() else {
+        return "No sound output: the session cannot be mixed".into();
+    };
+    let Some(folder) = pick_folder() else {
+        return "No folder picked".into();
+    };
+    let requests = match view.stem_requests(&folder, rate) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    for r in &requests {
+        if let Err(e) = media::write_export(r) {
+            return format!("Could not save {}: {e}", r.path.display());
+        }
+    }
+    format!("Saved {} stems to {}", requests.len(), folder.display())
+}
+
+#[cfg(not(feature = "sound"))]
+fn export_stems(_view: &mut shell::View) -> String {
+    "Exporting stems needs the sound build".into()
 }
 
 #[cfg(not(feature = "sound"))]

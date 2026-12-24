@@ -7,7 +7,7 @@
 //! the web interface's do on its selection.
 
 use crate::edits::Edit;
-use crate::multitrack::{ClipKind, DemoClip, DemoFade, DemoTrack, FadeShape, PX_PER_SECOND};
+use crate::multitrack::{ClipKind, DemoClip, DemoFade, DemoTrack, FadeShape};
 use crate::shell::{Scene, View};
 
 /// A new fade is one second long (less on a shorter clip), as in the web interface.
@@ -177,7 +177,7 @@ impl View {
             "Nudge Left" | "Nudge Right" | "Nudge Left 5 Steps" | "Nudge Right 5 Steps" => {
                 // One step is one pixel of the timeline.
                 let steps = if name.ends_with("Steps") { 5.0 } else { 1.0 };
-                let by = steps / PX_PER_SECOND;
+                let by = steps / self.mt_view.pps;
                 let by = if name.contains("Left") { -by } else { by };
                 self.change_clip("Nudge Clip", |c| c.start = (c.start + by).max(0.0));
             }

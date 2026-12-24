@@ -54,6 +54,7 @@ pub mod session_save;
 pub mod shell;
 pub mod sound;
 pub mod theme;
+pub mod timeline;
 #[cfg(all(feature = "video", not(test)))]
 pub mod video;
 #[cfg(all(feature = "media", not(test)))]

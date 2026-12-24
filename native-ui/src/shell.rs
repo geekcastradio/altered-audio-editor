@@ -353,6 +353,19 @@ pub struct View {
     pub clip_drag: Option<(usize, usize, f32, f32)>,
     /// The time selection of the Multitrack editor, in seconds (start, end).
     pub mt_selection: Option<(f32, f32)>,
+    /// The video bar's grip being dragged: the video as it was and where the pointer went down.
+    video_drag: Option<(crate::multitrack::SessionVideo, f32)>,
+    /// A clip's edge or fade handle being dragged: track, clip, the clip as it was, and which.
+    zone_drag: Option<(
+        usize,
+        usize,
+        crate::multitrack::DemoClip,
+        crate::multitrack::Zone,
+    )>,
+    /// The open mixdown dialog is for the selected clip only.
+    export_clip_only: bool,
+    /// The Multitrack lanes' scroll and zoom.
+    pub mt_view: crate::timeline::Timeline,
     /// A time selection being dragged out: where it started, where the pointer went down and
     /// where the playhead was (put back when the press turns into a drag).
     range_drag: Option<RangeDrag>,
@@ -481,6 +494,8 @@ pub struct View {
     )>,
     /// The Browse button of the Publish Package dialog was pressed: the window picks a folder.
     pub want_folder: bool,
+    /// File > Export > Track Stems: the window picks a folder and writes them.
+    pub want_stems: bool,
     /// Open Video in the Video tab: the window shows the system's Open box.
     pub want_video_file: bool,
     /// Mixdown Into Video: the window asks for a name and writes it.
@@ -543,6 +558,10 @@ impl View {
             fader_from: None,
             clip_drag: None,
             mt_selection: None,
+            video_drag: None,
+            zone_drag: None,
+            export_clip_only: false,
+            mt_view: Default::default(),
             range_drag: None,
             scrub: None,
             scrub_audio: false,
@@ -614,6 +633,7 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             scan_loudness: None,
             want_folder: false,
+            want_stems: false,
             want_video_file: false,
             want_video_mix: false,
             settings_dir: None,
@@ -683,6 +703,51 @@ impl View {
         (scroll + f64::from(x - x0) * spp).clamp(0.0, self.wave.length as f64)
     }
 
+    /// Zoom and move keys in the Multitrack editor. Zoom keeps the playhead still when it is in
+    /// view, and the middle when it is not.
+    fn timeline_key(&mut self, w: f32, h: f32, key: WaveKey) {
+        let width = crate::multitrack::lane_width(layout(w, h).editor);
+        let tl = self.mt_view;
+        let head = (self.playhead - tl.start) * tl.pps;
+        let held = if (0.0..=width).contains(&head) {
+            head
+        } else {
+            width / 2.0
+        };
+        let step = width / tl.pps / 10.0;
+        self.mt_view = match key {
+            WaveKey::ZoomIn => tl.zoomed(2.0, held),
+            WaveKey::ZoomOut => tl.zoomed(0.5, held),
+            WaveKey::Left => tl.moved(-step),
+            WaveKey::Right => tl.moved(step),
+            WaveKey::Start => {
+                self.seek_sound(0.0);
+                crate::timeline::Timeline { start: 0.0, ..tl }
+            }
+            WaveKey::End => {
+                self.seek_sound(self.end);
+                tl.following(self.end, width)
+            }
+        };
+    }
+
+    /// The wheel turned sideways over the Multitrack lanes: `pixels` of travel moves the view.
+    pub fn wheel_sideways(&mut self, w: f32, h: f32, at: Pos2, pixels: f32) {
+        if self.scene == Scene::Multitrack && layout(w, h).editor.contains(at) && pixels != 0.0 {
+            self.mt_view = self.mt_view.moved(-pixels / self.mt_view.pps);
+        }
+    }
+
+    /// Ctrl and the wheel (or a pinch) over the Multitrack lanes zooms in time at the pointer.
+    pub fn zoom_wheel(&mut self, w: f32, h: f32, at: Pos2, factor: f32) {
+        let editor = layout(w, h).editor;
+        if self.scene == Scene::Multitrack && factor != 1.0 && editor.contains(at) {
+            let width = crate::multitrack::lane_width(editor);
+            let into = (at.x - (editor.max.x - 14.0 - width)).clamp(0.0, width);
+            self.mt_view = self.mt_view.zoomed(factor, into);
+        }
+    }
+
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
         if self.large_video_covers(w, h, at) {
@@ -720,6 +785,20 @@ impl View {
                 return;
             }
         }
+        // Over the ruler the wheel zooms in time; over the lanes and headers it scrolls the tracks.
+        if self.scene == Scene::Multitrack && lines != 0.0 {
+            let editor = layout(w, h).editor;
+            if editor.contains(at) {
+                if at.y < editor.min.y + 96.0 {
+                    self.zoom_wheel(w, h, at, if lines > 0.0 { 1.25 } else { 0.8 });
+                } else {
+                    let head = self.timeline().head;
+                    let max = crate::multitrack::max_down(editor, self.tracks.len(), head);
+                    self.mt_view.down = (self.mt_view.down.min(max) - lines).clamp(0.0, max);
+                }
+            }
+            return;
+        }
         if self.scene != Scene::Waveform || lines == 0.0 {
             return;
         }
@@ -734,8 +813,38 @@ impl View {
         self.zoom = v.zoom;
     }
 
+    /// Fills the editor with the time selection, or with the selected clip when there is none.
+    pub fn zoom_to_selection(&mut self, w: f32, h: f32) {
+        if self.scene == Scene::Multitrack {
+            let clip = self
+                .selected_clip
+                .and_then(|(i, j)| self.tracks.get(i)?.clips.get(j))
+                .map(|c| (c.start, c.start + c.length));
+            let Some((a, b)) = self.mt_selection.or(clip).filter(|(a, b)| b > a) else {
+                self.chosen = Some("Make a time selection or select a clip first".into());
+                return;
+            };
+            let width = crate::multitrack::lane_width(layout(w, h).editor);
+            let pps = (width / (b - a)).clamp(crate::timeline::MIN_PPS, crate::timeline::MAX_PPS);
+            self.mt_view.start = a.max(0.0);
+            self.mt_view.pps = pps;
+        } else if self.scene == Scene::Waveform {
+            let Some((a, b)) = self.selection.filter(|(a, b)| b > a) else {
+                self.chosen = Some("Make a selection first".into());
+                return;
+            };
+            let (_, width, _, _) = self.wave_box(w, h);
+            let spp = ((b - a) / width.max(1) as f64).max(1.0 / 16.0);
+            self.zoom = Some((a, spp));
+        }
+    }
+
     /// Zooms the Waveform editor around its middle (keys), or moves the view by a part of its width.
     pub fn wave_key(&mut self, w: f32, h: f32, key: WaveKey) {
+        if self.scene == Scene::Multitrack {
+            self.timeline_key(w, h, key);
+            return;
+        }
         if self.scene != Scene::Waveform {
             return;
         }
@@ -860,7 +969,7 @@ impl View {
             return false;
         }
         let l = layout(w, h);
-        let track = match crate::multitrack::hit(l.editor, &self.tracks, at) {
+        let track = match crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at) {
             crate::multitrack::Hit::Header(i)
             | crate::multitrack::Hit::Clip(i, _)
             | crate::multitrack::Hit::Lane(i)
@@ -868,7 +977,7 @@ impl View {
             _ => self.selected_track.unwrap_or(0).min(self.tracks.len() - 1),
         };
         let start = if l.editor.contains(at) {
-            crate::multitrack::time_at(l.editor, at.x).max(0.0)
+            crate::multitrack::time_at(l.editor, self.mt_view, at.x).max(0.0)
         } else {
             0.0
         };
@@ -1865,6 +1974,10 @@ impl View {
             .map(|s| s as f32)
             .or(heard);
         self.playhead = heard.unwrap_or(self.playhead + seconds);
+        if self.scene == Scene::Multitrack && self.scrub.is_none() {
+            let width = crate::multitrack::lane_width(layout(self.size.0, self.size.1).editor);
+            self.mt_view = self.mt_view.following(self.playhead, width);
+        }
         // Loop with a time selection repeats the selection (Waveform editor).
         if self.looping && self.scene == Scene::Waveform {
             if let Some((a, b)) = self.selection {
@@ -3248,6 +3361,268 @@ impl View {
         }
     }
 
+    /// Cuts every clip the playhead passes through, on all tracks, as one step. Locked clips too,
+    /// as a cut does not move them.
+    pub fn split_all_at_playhead(&mut self) {
+        let at = self.playhead;
+        let mut after = self.tracks.clone();
+        let mut cut = 0;
+        for t in &mut after {
+            let mut i = 0;
+            while i < t.clips.len() {
+                if crate::edits::can_split(&t.clips[i], at) {
+                    let (a, b) = crate::edits::split(&t.clips[i], at);
+                    t.clips[i] = a;
+                    t.clips.insert(i + 1, b);
+                    cut += 1;
+                    i += 1;
+                }
+                i += 1;
+            }
+        }
+        if cut == 0 {
+            self.chosen = Some("No clip is under the playhead".into());
+            return;
+        }
+        self.edit(crate::edits::Edit::Arrange {
+            tracks_before: self.tracks.clone(),
+            tracks_after: after,
+            markers_before: self.master.markers.clone(),
+            markers_after: self.master.markers.clone(),
+            label: "Split All Clips",
+        });
+        self.selected_clip = None;
+    }
+
+    /// What the selected clip alone sounds like (its gain, fades and chains, and its track's
+    /// fader), starting at zero. Mute and solo do not silence it: it was asked for by name.
+    pub fn selected_clip_sources(&mut self, rate: u32) -> Vec<crate::sound::Source> {
+        let Some((i, j)) = self.selected_clip else {
+            return Vec::new();
+        };
+        let Some(mut clip) = self.tracks.get(i).and_then(|t| t.clips.get(j)).cloned() else {
+            return Vec::new();
+        };
+        clip.start = 0.0;
+        clip.muted = false;
+        let all = self.tracks.clone();
+        for (ti, t) in self.tracks.iter_mut().enumerate() {
+            t.solo = false;
+            t.muted = false;
+            t.clips = if ti == i {
+                vec![clip.clone()]
+            } else {
+                Vec::new()
+            };
+        }
+        let out = self.sources(rate);
+        self.tracks = all;
+        out
+    }
+
+    /// One WAV per track that has clips and is not muted, each as long as the whole mix so they
+    /// line up in another program. Nothing is written over a file that is there.
+    pub fn stem_requests(
+        &mut self,
+        folder: &std::path::Path,
+        rate: u32,
+    ) -> Result<Vec<ExportRequest>, String> {
+        let safe = |name: &str| {
+            let cleaned: String = name
+                .chars()
+                .map(|c| {
+                    if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                        ' '
+                    } else {
+                        c
+                    }
+                })
+                .collect();
+            let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+            if cleaned.is_empty() {
+                "Track".to_string()
+            } else {
+                cleaned
+            }
+        };
+        let all = self.tracks.clone();
+        let wanted: Vec<usize> = (0..all.len())
+            .filter(|i| !all[*i].muted && all[*i].clips.iter().any(|c| !c.muted))
+            .collect();
+        let end = all
+            .iter()
+            .flat_map(|t| &t.clips)
+            .map(|c| c.start + c.length)
+            .fold(0.0_f32, f32::max);
+        let total = (f64::from(end) * f64::from(rate)) as u64;
+        let session = safe(&self.name);
+        let mut out = Vec::new();
+        for (n, i) in wanted.iter().enumerate() {
+            for (ti, t) in self.tracks.iter_mut().enumerate() {
+                t.solo = false;
+                if ti != *i {
+                    t.clips.clear();
+                }
+            }
+            let mut sources = self.sources(rate);
+            self.tracks = all.clone();
+            let Some(mut pad) = sources.first().cloned() else {
+                continue;
+            };
+            // A silent frame at the very end, so every stem has the session's length.
+            pad.start = total.saturating_sub(1);
+            pad.offset = 0;
+            pad.frames = 1;
+            pad.gain = 0.0;
+            pad.env = None;
+            sources.push(pad);
+            let path = folder.join(format!(
+                "{session} - {:02} {}.wav",
+                n + 1,
+                safe(&all[*i].name)
+            ));
+            if path.exists() {
+                return Err(format!(
+                    "{} already exists: pick another folder (nothing is written over a file)",
+                    path.display()
+                ));
+            }
+            out.push(ExportRequest {
+                path,
+                what: ExportWhat::Mix(sources),
+                rate,
+            });
+        }
+        if out.is_empty() {
+            return Err("No unmuted tracks with audio that plays".into());
+        }
+        Ok(out)
+    }
+
+    /// The rate of the sound output, when there is one.
+    pub fn output_rate(&self) -> Option<u32> {
+        self.sink.as_ref().map(|s| s.rate())
+    }
+
+    /// Moves the dragged edge or fade handle of a clip to the time `t`.
+    fn drag_zone(
+        &mut self,
+        i: usize,
+        j: usize,
+        before: &crate::multitrack::DemoClip,
+        zone: crate::multitrack::Zone,
+        t: f32,
+    ) {
+        use crate::multitrack::Zone;
+        // How much audio the clip's file holds; an unknown file cannot be trimmed outward.
+        let source = before
+            .media
+            .and_then(|m| self.media.get(m))
+            .and_then(|m| m.as_ref())
+            .map_or(before.offset + before.length, |w| {
+                (w.length as f64 / f64::from(w.rate.max(1))) as f32
+            });
+        let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) else {
+            return;
+        };
+        let end = before.start + before.length;
+        *c = before.clone();
+        match zone {
+            Zone::Start => {
+                let first = (before.start - before.offset).max(0.0);
+                let a = t.clamp(first, (end - 0.05).max(first));
+                c.start = a;
+                c.offset = (before.offset + (a - before.start)).max(0.0);
+                c.length = end - a;
+            }
+            Zone::End => {
+                let last = before.start + (source - before.offset).max(before.length);
+                c.length = t.clamp(before.start + 0.05, last.max(before.start + 0.05)) - c.start;
+            }
+            Zone::FadeIn => {
+                // The handle is drawn a little inside the clip from the fade's end.
+                let at = t - 10.0 / self.mt_view.pps - before.start;
+                c.look.fade_in.length = at.clamp(0.0, before.length);
+            }
+            Zone::FadeOut => {
+                let at = end - t - 10.0 / self.mt_view.pps;
+                c.look.fade_out.length = at.clamp(0.0, before.length);
+            }
+        }
+        c.look.fade_in.length = c.look.fade_in.length.min(c.length);
+        c.look.fade_out.length = c.look.fade_out.length.min(c.length);
+    }
+
+    fn commit_clip(
+        &mut self,
+        i: usize,
+        j: usize,
+        before: crate::multitrack::DemoClip,
+        zone: crate::multitrack::Zone,
+    ) {
+        use crate::multitrack::Zone;
+        let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) else {
+            return;
+        };
+        let after = std::mem::replace(c, before.clone());
+        if (after.start, after.offset, after.length, after.look)
+            == (before.start, before.offset, before.length, before.look)
+        {
+            return;
+        }
+        self.edit(crate::edits::Edit::SwapClip {
+            track: i,
+            index: j,
+            before,
+            after,
+            label: match zone {
+                Zone::Start | Zone::End => "Trim Clip",
+                Zone::FadeIn => "Fade In",
+                Zone::FadeOut => "Fade Out",
+            },
+        });
+    }
+
+    /// The Multitrack's scroll and zoom, with room for the video bar when the session has one.
+    pub fn timeline(&self) -> crate::timeline::Timeline {
+        crate::timeline::Timeline {
+            head: if self.master.video.is_some() {
+                crate::timeline::VIDEO_ROW
+            } else {
+                0.0
+            },
+            ..self.mt_view
+        }
+    }
+
+    /// The session video's length in seconds, or 0 while it is not known.
+    pub(crate) fn video_duration(&self) -> f32 {
+        #[cfg(all(feature = "video", not(test)))]
+        if let Some(v) = &self.video {
+            return v.info.duration as f32;
+        }
+        0.0
+    }
+
+    /// The button went down on the video bar's row: the grip moves the start, anywhere else
+    /// scrubs like the ruler.
+    fn video_bar_pressed(&mut self, w: f32, h: f32, at: Pos2, t: f32) {
+        let editor = layout(w, h).editor;
+        let x1 = editor.max.x - 14.0;
+        let lane_x = x1 - crate::multitrack::lane_width(editor);
+        let tl = self.timeline();
+        if let Some(v) = self.master.video.clone() {
+            let offset = v.offset as f32;
+            let grip = tl.x(lane_x, offset);
+            if at.x >= grip.max(lane_x) && at.x < grip + crate::timeline::VIDEO_GRIP {
+                self.video_drag = Some((v, at.x));
+                return;
+            }
+        }
+        self.mt_selection = None;
+        self.scrub_begin(t);
+    }
+
     /// Adds a file to the Files panel and opens it in the Waveform editor.
     pub fn add_file(&mut self, wave: crate::waveform::WaveData) {
         let wave = std::sync::Arc::new(wave);
@@ -3280,6 +3655,38 @@ impl View {
     pub fn double_click(&mut self, w: f32, h: f32, at: Pos2) {
         if self.large_video_covers(w, h, at) {
             return;
+        }
+        // A double press on a fade handle takes the fade away.
+        if self.scene == Scene::Multitrack {
+            use crate::multitrack::Zone;
+            let editor = layout(w, h).editor;
+            if let Some((i, j, z @ (Zone::FadeIn | Zone::FadeOut))) =
+                crate::multitrack::zone(editor, &self.tracks, self.timeline(), at)
+            {
+                self.zone_drag = None;
+                if let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) {
+                    if !c.locked {
+                        let before = c.clone();
+                        if z == Zone::FadeIn {
+                            c.look.fade_in.length = 0.0;
+                        } else {
+                            c.look.fade_out.length = 0.0;
+                        }
+                        self.commit_clip(i, j, before, z);
+                    }
+                }
+                return;
+            }
+        }
+        // A double press on the waveform selects the part in view.
+        if self.scene == Scene::Waveform {
+            let (x0, width, top, bottom) = self.wave_box(w, h);
+            if at.y >= top && at.y < bottom && at.x >= x0 && at.x < x0 + width as f32 {
+                let (scroll, spp) = self.wave_view().resolved(self.wave.length, width);
+                let end = (scroll + width as f64 * spp).min(self.wave.length as f64);
+                self.selection = Some((scroll, end));
+                return;
+            }
         }
         // A double press on a marker's row in the Markers tab lets its name be typed.
         if self.markers_panel
@@ -3391,6 +3798,24 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        if path == "File > Export > Selected Clips..." {
+            if self.scene != Scene::Multitrack || self.selected_clip.is_none() {
+                self.chosen = Some("Select a clip first".into());
+                return;
+            }
+            self.choose("File > Export > Session Mixdown...", w, h);
+            self.export_clip_only = true;
+            return;
+        }
+        self.export_clip_only = false;
+        if path == "File > Export > Track Stems..." {
+            if self.scene != Scene::Multitrack {
+                self.chosen = Some("Open a session in the Multitrack editor first".into());
+            } else {
+                self.want_stems = true;
+            }
+            return;
+        }
         if self.profile_command(path) {
             return;
         }
@@ -3584,9 +4009,18 @@ impl View {
                     self.set_scene(Scene::Multitrack);
                 }
             }
+            "View > Zoom > Zoom to Selection" => self.zoom_to_selection(w, h),
+            "View > Zoom > Zoom to Session" if self.scene == Scene::Multitrack => {
+                let width = crate::multitrack::lane_width(layout(w, h).editor);
+                self.mt_view = crate::timeline::Timeline::fit(self.end, width);
+            }
             "View > Zoom > Zoom In" => self.wave_key(w, h, WaveKey::ZoomIn),
             "View > Zoom > Zoom Out" => self.wave_key(w, h, WaveKey::ZoomOut),
             "View > Zoom > Zoom Out Full" | "View > Zoom > Zoom Reset (All Axes)" => {
+                if self.scene == Scene::Multitrack {
+                    let width = crate::multitrack::lane_width(layout(w, h).editor);
+                    self.mt_view = crate::timeline::Timeline::fit(self.end, width);
+                }
                 self.zoom = None;
             }
             "Edit > Select > Select All" | "Edit > Select > Select All Time" => {
@@ -3651,6 +4085,7 @@ impl View {
                 self.fade_range("out", true);
             }
             "Clip > Split at Playhead" => self.split_at_playhead(),
+            "Clip > Split All Clips at Playhead" => self.split_all_at_playhead(),
             "Edit > Undo" => {
                 self.undo();
             }
@@ -4007,7 +4442,8 @@ impl View {
         if let Some((before, id, x, moved)) = self.marker_drag.take() {
             let moved = moved || (at.x - x).abs() >= 3.0;
             if moved {
-                let t = crate::multitrack::time_at(layout(w, h).editor, at.x).max(0.0);
+                let t =
+                    crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0);
                 if let Some(m) = self.master.markers.iter_mut().find(|m| m.id == id) {
                     m.position = t;
                 }
@@ -4015,11 +4451,24 @@ impl View {
             self.marker_drag = Some((before, id, x, moved));
             return;
         }
+        if let Some((i, j, before, z)) = self.zone_drag.clone() {
+            let t = crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x);
+            self.drag_zone(i, j, &before, z, t);
+            return;
+        }
+        if let Some((before, from)) = &self.video_drag {
+            let by = f64::from((at.x - from) / self.mt_view.pps);
+            let offset = ((before.offset + by).max(0.0) * 1000.0).round() / 1000.0;
+            if let Some(v) = self.master.video.as_mut() {
+                v.offset = offset;
+            }
+            return;
+        }
         if self.scrub.is_some() {
             let t = if self.scene == Scene::Waveform {
                 (self.wave_frame(w, h, at.x) / f64::from(self.wave.rate.max(1))) as f32
             } else {
-                crate::multitrack::time_at(layout(w, h).editor, at.x).max(0.0)
+                crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0)
             };
             self.scrub_to(t);
             return;
@@ -4030,7 +4479,8 @@ impl View {
                 self.playhead = d.playhead;
             }
             if d.moved {
-                let t = crate::multitrack::time_at(layout(w, h).editor, at.x).max(0.0);
+                let t =
+                    crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0);
                 self.mt_selection = Some((d.anchor.min(t), d.anchor.max(t)));
             }
             self.range_drag = Some(d);
@@ -4038,7 +4488,7 @@ impl View {
         }
         if let Some((i, j, _, grab)) = self.clip_drag {
             let l = layout(w, h);
-            let start = (crate::multitrack::time_at(l.editor, at.x) - grab).max(0.0);
+            let start = (crate::multitrack::time_at(l.editor, self.mt_view, at.x) - grab).max(0.0);
             if let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) {
                 c.start = start;
             }
@@ -4068,7 +4518,7 @@ impl View {
         }
         let l = layout(w, h);
         let target = if self.scene == Scene::Multitrack {
-            match crate::multitrack::hit(l.editor, &self.tracks, at) {
+            match crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at) {
                 crate::multitrack::Hit::Clip(i, j) => {
                     self.selected_track = Some(i);
                     self.selected_clip = Some((i, j));
@@ -4082,7 +4532,9 @@ impl View {
                     self.selected_track = Some(i);
                     Some("lane")
                 }
-                crate::multitrack::Hit::Ruler(_) => Some("ruler"),
+                crate::multitrack::Hit::Ruler(_) | crate::multitrack::Hit::VideoBar(_) => {
+                    Some("ruler")
+                }
                 crate::multitrack::Hit::Nothing => None,
             }
         } else {
@@ -4104,6 +4556,16 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        // A trim or fade drag becomes one history entry when it is let go.
+        if let Some((i, j, before, z)) = self.zone_drag.take() {
+            self.commit_clip(i, j, before, z);
+        }
+        // A dragged video start becomes one history entry when it is let go.
+        if let Some((before, _)) = self.video_drag.take() {
+            let after = self.master.video.clone();
+            self.master.video = Some(before);
+            self.change_video("Move Video", after);
+        }
         if let Some((track, before)) = self.levels_drag.take() {
             if let Some((slots, after, clip)) = self.chain_of(track) {
                 if after != before {
@@ -4358,7 +4820,11 @@ impl View {
                                     Some("No sound output: the session cannot be mixed".into());
                                 return;
                             };
-                            let sources = self.sources(rate);
+                            let sources = if self.export_clip_only {
+                                self.selected_clip_sources(rate)
+                            } else {
+                                self.sources(rate)
+                            };
                             if sources.is_empty() {
                                 self.chosen =
                                     Some("Nothing to export: no clip has audio that plays".into());
@@ -4855,19 +5321,31 @@ impl View {
             return;
         }
         let l = layout(w, h);
-        match crate::multitrack::hit(l.editor, &self.tracks, at) {
+        if let Some((i, j, z)) =
+            crate::multitrack::zone(l.editor, &self.tracks, self.timeline(), at)
+        {
+            if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
+                if !c.locked {
+                    self.selected_track = Some(i);
+                    self.selected_clip = Some((i, j));
+                    self.zone_drag = Some((i, j, c.clone(), z));
+                    return;
+                }
+            }
+        }
+        match crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at) {
             crate::multitrack::Hit::Header(i) | crate::multitrack::Hit::Lane(i) => {
                 self.selected_track = Some(i);
                 self.selected_clip = None;
                 // With the Time Selection tool a drag on empty lane space selects a stretch of time.
                 if self.tool == 5
                     && matches!(
-                        crate::multitrack::hit(l.editor, &self.tracks, at),
+                        crate::multitrack::hit(l.editor, &self.tracks, self.timeline(), at),
                         crate::multitrack::Hit::Lane(_)
                     )
                 {
                     self.range_drag = Some(RangeDrag {
-                        anchor: crate::multitrack::time_at(l.editor, at.x).max(0.0),
+                        anchor: crate::multitrack::time_at(l.editor, self.mt_view, at.x).max(0.0),
                         start_x: at.x,
                         moved: false,
                         playhead: self.playhead,
@@ -4877,7 +5355,7 @@ impl View {
             crate::multitrack::Hit::Clip(i, j) => {
                 self.selected_track = Some(i);
                 self.selected_clip = Some((i, j));
-                let at_s = crate::multitrack::time_at(l.editor, at.x);
+                let at_s = crate::multitrack::time_at(l.editor, self.mt_view, at.x);
                 if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
                     if !c.locked {
                         self.clip_drag = Some((i, j, c.start, at_s - c.start));
@@ -4890,7 +5368,7 @@ impl View {
             }
             crate::multitrack::Hit::Ruler(t) => {
                 // A marker's flag is picked up (a click on it goes to it).
-                let px = 1.0 / 46.875;
+                let px = 1.0 / self.mt_view.pps;
                 if let Some(m) = self
                     .master
                     .markers
@@ -4907,6 +5385,7 @@ impl View {
                 self.mt_selection = None;
                 self.scrub_begin(t.max(0.0));
             }
+            crate::multitrack::Hit::VideoBar(t) => self.video_bar_pressed(w, h, at, t),
             crate::multitrack::Hit::Nothing => {}
         }
     }
@@ -5028,7 +5507,23 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 view.selected_clip,
                 &view.master.markers,
                 view.mt_selection,
+                view.timeline(),
             );
+            if let Some(v) = &view.master.video {
+                let name = v
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                crate::multitrack::video_bar(
+                    &p,
+                    l.editor,
+                    view.timeline(),
+                    v.offset as f32,
+                    view.video_duration(),
+                    &name,
+                );
+            }
         }
         Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view()),
     }
