@@ -406,9 +406,16 @@ impl View {
             self.media_src
                 .push((number, crate::audio::MediaSrc::File(path)));
             let c = &mut tracks[i].clips[j];
+            // It stays the same clip (its group, take and the rest), on a file that now begins
+            // where its old part did.
             c.media = Some(number);
-            c.origin = None;
-            c.offset = 0.0;
+            match c.looped {
+                Some((from, long)) => {
+                    c.offset -= from;
+                    c.looped = Some((0.0, long));
+                }
+                None => c.offset = 0.0,
+            }
         }
         let label = if at.len() == 1 {
             "Make Unique Copy"

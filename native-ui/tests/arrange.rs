@@ -96,3 +96,46 @@ fn a_unique_copy_needs_a_saved_session_and_writes_its_own_file() {
     );
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn a_unique_copy_of_a_looped_grouped_clip_keeps_its_loop_and_group() {
+    let mut v = setup();
+    let t = v.selected_track.unwrap();
+    run(&mut v, "Clip > Group > Group Clips");
+    run(&mut v, "Clip > Loop Clip");
+    let dir = std::env::temp_dir().join(format!("aae-unique-loop-{}", std::process::id()));
+    v.save_to = Some(dir.join("show.altaudio"));
+    // Trim one second off the front of what the loop repeats, so it starts inside the file.
+    for c in &mut v.tracks[t].clips {
+        c.looped = Some((1.0, 1.0));
+        c.offset = 1.5;
+    }
+    run(&mut v, "Clip > Make Unique Copy");
+    for c in &v.tracks[t].clips {
+        assert!(c.more.grouped, "the group is lost: {:?}", v.chosen);
+        let (from, long) = c.looped.expect("still looped");
+        assert!(
+            from.abs() < 0.001 && (long - 1.0).abs() < 0.001,
+            "{from} {long}"
+        );
+        assert!((c.offset - 0.5).abs() < 0.001, "{}", c.offset);
+    }
+    let s = v.session_now().expect("a session");
+    for c in &s.tracks[t].clips {
+        assert!(c.group.is_some());
+        assert_eq!(c.source_in, 0);
+        assert_eq!(c.source_out, 48_000);
+        assert_eq!(c.looped.expect("looped").phase, 24_000);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_mix_still_being_made_is_dropped_with_its_session() {
+    let mut v = setup();
+    run(&mut v, "Multitrack > Bounce to New Track > Entire Session");
+    assert!(v.bouncing.is_some(), "{:?}", v.chosen);
+    v.clear_session();
+    v.wait_bounce();
+    assert!(v.tracks.is_empty());
+}
