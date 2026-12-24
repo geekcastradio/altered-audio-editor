@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Crash recovery for the native window: a copy of the unsaved session in the app's own autosave
+//! folder, so the app offers it at its next start, the same as one of its own.
+
+use crate::session::model::{Id, MediaRef};
+use crate::shell::View;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// How often unsaved changes are copied, the app's own interval.
+pub const EVERY: Duration = Duration::from_secs(120);
+
+#[derive(Default)]
+pub struct Autosave {
+    /// The session the media below belongs to.
+    original: Option<PathBuf>,
+    /// Audio already written for added clips, so each is written once.
+    made: HashMap<usize, MediaRef>,
+    /// The copy on disk now.
+    written: Option<Id>,
+}
+
+/// The copy gets an id of its own, so it never overwrites the app's autosave of the same session
+/// when both are open.
+fn own_id(id: Id) -> Id {
+    let mut bytes = *id.as_bytes();
+    bytes[15] ^= 0xA5;
+    Id::from_bytes(bytes)
+}
+
+impl Autosave {
+    /// Writes the copy when there are unsaved changes to a session opened from a file. True when
+    /// one was written.
+    pub fn write(&mut self, view: &View, dir: &Path) -> Result<bool, String> {
+        let Some((original, _)) = view.session_source.as_ref() else {
+            return Ok(false);
+        };
+        if !view.history.snapshot().dirty {
+            return Ok(false);
+        }
+        if self.original.as_ref() != Some(original) {
+            // Another session: the last one's copy stays for recovery.
+            self.original = Some(original.clone());
+            self.made.clear();
+            self.written = None;
+        }
+        let base = crate::session::file::open(original)
+            .map_err(|e| e.to_string())?
+            .session;
+        let id = own_id(base.id);
+        let rate = view.sink.as_ref().map_or(base.sample_rate, |s| s.rate());
+        let used = crate::session_save::MediaUse {
+            added: &view.media_src,
+            rate,
+        };
+        let media_dir = dir.join(format!("{id} media"));
+        let made = &mut self.made;
+        let mut session = crate::session_save::build(
+            &base,
+            &view.tracks,
+            &view.master,
+            &used,
+            &mut |key, src| {
+                if let Some(m) = made.get(&key) {
+                    return Ok(m.clone());
+                }
+                let m = crate::session_save::media_ref(src, rate, &media_dir)?;
+                made.insert(key, m.clone());
+                Ok(m)
+            },
+        )?;
+        session.id = id;
+        session.name = format!("{} (native edit)", session.name);
+        let stem = original.file_stem().map_or_else(
+            || "session".to_string(),
+            |s| s.to_string_lossy().into_owned(),
+        );
+        // Saving a recovered copy writes beside the original, never over it.
+        let target = original.with_file_name(format!("{stem} (native edit).altaudio"));
+        crate::session::file::autosave(dir, &session, Some(&target), &[])
+            .map_err(|e| e.to_string())?;
+        self.written = Some(id);
+        Ok(true)
+    }
+
+    /// Removes the copy, after a save or when nothing is unsaved.
+    pub fn clear(&mut self, dir: &Path) {
+        if let Some(id) = self.written.take() {
+            crate::session::file::clear_autosave(dir, id);
+        }
+    }
+}

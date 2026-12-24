@@ -112,3 +112,12 @@ fn host_profile_menu_opens_with_a_track_selected() {
     let row = m.dropdown.rows.iter().find(|r| r.label == "Host Profile");
     assert!(!row.unwrap().disabled);
 }
+
+#[test]
+fn track_header_menu_commands_run() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.selected_track = Some(0);
+    let n = v.tracks.len();
+    v.choose("track-header > Add Stereo Track", 1600.0, 900.0);
+    assert_eq!(v.tracks.len(), n + 1);
+}
