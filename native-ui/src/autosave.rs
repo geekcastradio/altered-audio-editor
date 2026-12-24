@@ -37,7 +37,7 @@ impl Autosave {
         let Some((original, _)) = view.session_source.as_ref() else {
             return Ok(false);
         };
-        if !view.history.snapshot().dirty {
+        if !view.session_dirty() {
             return Ok(false);
         }
         if self.original.as_ref() != Some(original) {

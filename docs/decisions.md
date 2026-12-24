@@ -4461,3 +4461,29 @@ The native menus were recorded with no file open, so Analysis was greyed for a s
 ## 2026-12-24: Save Selection As in the native Waveform editor
 
 The selection of the open file is written through the same dialog as Save Audio As, with "(selection)" in the name. A format with a fixed ceiling now reports clipping there too. Zoom to Selection and the Select rows, recorded greyed with no file open, are on when a file is.
+
+## 2026-12-24: the two fills in the native Waveform editor
+
+Fill Single Click and Fill with Room Tone now work in the native window, with the sound made by the same code as the web view and the same limits. The room tone scan has no progress bar or Cancel here yet.
+
+## 2026-12-24: the other ways to paste in the native Waveform editor
+
+The native interface now has Mix Paste, Paste with Crossfade and Paste to New File in the Waveform editor. They use the same edits as the web view (`wave_edit`). Paste with Crossfade is one undo step here. Paste to New File writes the copied audio out a piece at a time, so a long copy does not have to fit in memory. Not yet in the native window: pasting into one channel only, and Paste to New File from clips in the Multitrack.
+
+## 2026-12-24: stereo track commands in the native interface
+
+Multitrack > Tracks > Swap Stereo Channels and Split Stereo to Center Mono now work in the native window. They set the same channel mix on the same clips as the web view.
+
+## 2026-12-24: more File and selection rows in the native interface
+
+Next and Previous Session or File, Close Unused Media and Snap Selection to Zero Crossings now work in the native window. Close Unused Media is more careful than the web view: it keeps files that are open, changed here or not saved on disk.
+
+## 2026-12-24: marker commands in the native Waveform editor
+
+They added markers to the multitrack session, not to the open file. The native window has no file markers yet, so these commands now say so and change nothing.
+
+The same fix covers Delete: with nothing selected in the Waveform editor it removed the selected clip from the hidden session.
+
+## 2026-12-24: the native interface keeps one undo history per thing
+
+Opening a file in the Waveform editor cleared the only undo history, which also held the session unsaved flag, so closing afterwards did not ask to save. The session and each file now have their own history, as in the web view. Leaving asks about each unsaved thing in turn, and autosave follows the session.

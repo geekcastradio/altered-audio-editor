@@ -60,7 +60,7 @@ pub struct Stashed<T> {
     base_shifted: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct History<T> {
     entries: Vec<Entry<T>>,
     position: usize,

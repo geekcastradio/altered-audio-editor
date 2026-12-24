@@ -326,6 +326,7 @@ impl App {
                         view.last_dir = path.parent().map(std::path::Path::to_path_buf);
                         view.session_source = text.map(|t| (path.clone(), t));
                         view.scene = Scene::Multitrack;
+                        view.follow_history();
                         view.tool = shell::default_tool(Scene::Multitrack);
                         view.name = s.name;
                         view.session_rate = s.rate;
@@ -474,7 +475,7 @@ impl eframe::App for App {
         if self.view.recording {
             self.view.press(shell::Transport::Record);
         }
-        if self.view.history.snapshot().dirty && !self.view.discard {
+        if self.view.session_dirty() && !self.view.discard {
             // Closed with unsaved changes: the app offers them at its next start.
             self.keep_copy();
         } else if let Some(dir) = autosave_dir(&self.view) {
@@ -677,7 +678,7 @@ impl eframe::App for App {
                 }
             });
         }
-        if self.view.history.snapshot().dirty {
+        if self.view.session_dirty() {
             // Wake even when nobody touches the window, so the copy is still made.
             let every = self
                 .view
@@ -911,7 +912,10 @@ impl eframe::App for App {
         }
         if let Some(req) = self.view.export.take() {
             self.view.chosen = Some(match media::write_export(&req) {
-                Ok(peak) => media::export_note(&req.path, peak),
+                Ok(peak) => {
+                    self.view.file_written(&req);
+                    media::export_note(&req.path, peak)
+                }
                 Err(e) => format!("Could not save {}: {e}", req.path.display()),
             });
         }

@@ -6,6 +6,7 @@
 //! the Save question, new sessions, and the Help pages. The rules are the web interface's
 //! (`src/stores/transport.ts`, `src/app/in-out.ts`, `src/app/App.svelte`).
 
+use crate::histories::Unsaved;
 use crate::shell::{Scene, Transport, View};
 
 /// What to do once the question about unsaved changes is answered.
@@ -114,7 +115,9 @@ impl View {
             || self.bounce_command(path)
             || self.arrange_command(path)
             || self.file_rows_command(path)
+            || self.wave_paste_command(path)
             || self.fx_command(path)
+            || self.wave_fill_command(path)
         {
             return true;
         }
@@ -262,16 +265,47 @@ impl View {
         if self.recording {
             self.press(Transport::Record);
         }
-        if !self.history.snapshot().dirty {
+        self.skipped.clear();
+        self.leave_next(after);
+    }
+
+    /// The next thing leaving this way would lose.
+    fn unsaved_for(&self, after: After) -> Option<Unsaved> {
+        let session = [Unsaved::Session]
+            .into_iter()
+            .filter(|_| self.session_dirty());
+        let files = (0..self.files.len())
+            .filter(|i| self.file_dirty(*i))
+            .map(Unsaved::File);
+        let mut lost: Box<dyn Iterator<Item = Unsaved> + '_> = match after {
+            After::CloseSession | After::NewSession => Box::new(session),
+            After::CloseFile => Box::new(
+                files.filter(|u| matches!(u, Unsaved::File(i) if Some(*i) == self.selected_file)),
+            ),
+            After::CloseAll | After::Exit => Box::new(session.chain(files)),
+        };
+        lost.find(|u| !self.skipped.contains(u))
+    }
+
+    fn leave_next(&mut self, after: After) {
+        let Some(lost) = self.unsaved_for(after) else {
+            // What was not to be saved must not come back as a recovery copy.
+            if self.skipped.contains(&Unsaved::Session) {
+                self.discard = true;
+            }
             self.go_on(after);
             return;
-        }
+        };
         self.leaving = Some(after);
-        let key = format!("{CLOSE_PROMPT}:{}", self.name);
+        let name = match lost {
+            Unsaved::Session => self.name.clone(),
+            Unsaved::File(i) => self.files[i].name.clone(),
+        };
+        let key = format!("{CLOSE_PROMPT}:{name}");
         crate::dialogs::ask(
             &key,
             "Unsaved Changes",
-            &format!("Save the changes to {} first?", self.name),
+            &format!("Save the changes to {name} first?"),
             &["Cancel", "Don't Save", "Save"],
         );
         self.open_prompt(&key);
@@ -291,24 +325,48 @@ impl View {
         let Some(after) = self.leaving.take() else {
             return;
         };
-        match label {
-            "Don't Save" => {
-                self.discard = true;
-                self.go_on(after);
+        let Some(lost) = self.unsaved_for(after) else {
+            self.leave_next(after);
+            return;
+        };
+        match (label, lost) {
+            ("Don't Save", _) => {
+                self.skipped.push(lost);
+                self.leave_next(after);
             }
-            "Save" if self.scene == Scene::Waveform => {
+            ("Save", Unsaved::Session) => {
+                self.set_scene(Scene::Multitrack);
+                if self.save_session() {
+                    self.leaving = Some(after);
+                }
+            }
+            ("Save", Unsaved::File(i)) => {
+                self.open_file(i);
                 self.choose("File > Save Audio As...", self.size.0, self.size.1);
             }
-            "Save" if self.save_session() => self.leaving = Some(after),
             _ => {}
         }
     }
 
     /// The session was written: whatever waited for that goes on.
     pub fn saved(&mut self) {
-        self.history.mark_saved();
+        self.session_history_mut().mark_saved();
         if let Some(after) = self.leaving.take() {
-            self.go_on(after);
+            self.leave_next(after);
+        }
+    }
+
+    /// The whole of the file in front was written out.
+    pub fn file_written(&mut self, req: &crate::shell::ExportRequest) {
+        let whole = match (&req.what, self.wave_doc.as_ref()) {
+            (crate::shell::ExportWhat::Audio(a), Some(d)) => a.frames() == d.length(),
+            _ => false,
+        };
+        let front = self.files.iter().position(|f| f.live);
+        if let (true, Some(i)) = (whole && self.scene == Scene::Waveform, front) {
+            if let Some(h) = self.file_history_mut(i) {
+                h.mark_saved();
+            }
         }
     }
 
@@ -328,7 +386,8 @@ impl View {
                     self.selection = None;
                     self.wave_doc = None;
                 }
-                self.history.clear(None);
+                // The closed file's history goes with it, and the session's comes back.
+                self.front_session_history();
                 let session = self.session_source.is_some();
                 if session {
                     self.set_scene(Scene::Multitrack);
@@ -402,6 +461,7 @@ impl View {
         self.playhead = 0.0;
         self.end = 0.0;
         self.name = String::new();
+        self.front_session_history();
         self.history.clear(None);
     }
 }

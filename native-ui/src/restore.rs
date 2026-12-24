@@ -99,7 +99,7 @@ impl View {
             return;
         }
         copies.truncate(SHOWN);
-        let unsaved = self.history.snapshot().dirty;
+        let unsaved = self.session_dirty();
         self.close_modal();
         self.dialog = None;
         self.modal = Some(Modal {

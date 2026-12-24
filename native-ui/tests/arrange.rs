@@ -418,3 +418,147 @@ fn a_selection_of_the_open_file_is_saved_on_its_own() {
         req.path
     );
 }
+
+#[test]
+fn the_waveform_editor_fills_a_click_and_a_gap() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    // Two seconds of quiet noise with a click in it.
+    let mut seed = 1u32;
+    let mut tone = vec![0.0f32; 96_000 * 2];
+    for s in &mut tone {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        *s = ((seed >> 16) as f32 / 65_536.0 - 0.5) * 0.004;
+    }
+    for f in 48_000..48_100 {
+        tone[f * 2] = 0.9;
+        tone[f * 2 + 1] = 0.9;
+    }
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    v.scene = Scene::Waveform;
+
+    v.selection = Some((47_990.0, 48_110.0));
+    v.choose("Effects > Fill Single Click", 1600.0, 900.0);
+    assert_eq!(v.chosen.as_deref(), Some("Fill Single Click"));
+    let doc = v.wave_doc.as_ref().unwrap();
+    assert_eq!(doc.length(), 96_000);
+    let peak = doc.render_all().iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(peak < 0.1, "{peak}");
+
+    v.selection = Some((10_000.0, 20_000.0));
+    v.choose("Effects > Fill with Room Tone", 1600.0, 900.0);
+    assert_eq!(v.chosen.as_deref(), Some("Fill with Room Tone"));
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), 96_000);
+}
+
+#[test]
+fn the_waveform_editor_pastes_the_other_ways() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    let tone = vec![0.25f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    v.scene = Scene::Waveform;
+    let length = v.wave_doc.as_ref().unwrap().length();
+    v.selection = Some((0.0, 4800.0));
+    assert!(v.copy_selection());
+
+    // Mix Paste lays the copy over what is there, so the file keeps its length.
+    v.selection = None;
+    v.playhead = 0.0;
+    v.choose("Edit > Mix Paste...", 1600.0, 900.0);
+    assert_eq!(v.dialog.as_deref(), Some("prompt:mix-paste"));
+    assert!(v.wave_paste_answer("prompt:mix-paste", "-6"));
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), length);
+    assert_eq!(v.chosen.as_deref(), Some("Mix Paste"));
+
+    // Paste to New File opens the copy by itself.
+    let files = v.files.len();
+    v.choose("Edit > Paste to New File", 1600.0, 900.0);
+    assert_eq!(v.files.len(), files + 1);
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), 4800);
+}
+
+#[test]
+fn a_tracks_stereo_channels_swap() {
+    let mut v = setup();
+    run(&mut v, "Multitrack > Tracks > Swap Stereo Channels");
+    assert_eq!(v.chosen.as_deref(), Some("Swap Stereo Channels"));
+    run(&mut v, "Multitrack > Tracks > Split Stereo to Center Mono");
+    assert_eq!(v.chosen.as_deref(), Some("Split Stereo to Center Mono"));
+}
+
+#[test]
+fn next_and_previous_step_through_what_is_open() {
+    let mut v = setup();
+    let tone = vec![0.25f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    v.scene = Scene::Multitrack;
+    run(&mut v, "File > Next Session or File");
+    assert_eq!(v.scene, Scene::Waveform);
+    run(&mut v, "File > Previous Session or File");
+    assert_eq!(v.scene, Scene::Multitrack);
+}
+
+#[test]
+fn a_marker_key_in_the_waveform_editor_leaves_the_session_alone() {
+    let mut v = setup();
+    v.scene = Scene::Waveform;
+    let before = v.master.markers.len();
+    run(&mut v, "Edit > Markers > Add Cue Marker");
+    assert_eq!(v.master.markers.len(), before);
+}
+
+#[test]
+fn delete_in_the_waveform_editor_never_takes_a_session_clip() {
+    let mut v = setup();
+    let t = v.selected_track.unwrap();
+    v.selected_clip = Some((t, 0));
+    let clips = v.tracks[t].clips.len();
+    v.scene = Scene::Waveform;
+    v.selection = None;
+    v.delete_selected();
+    assert_eq!(v.tracks[t].clips.len(), clips);
+}
+
+#[test]
+fn opening_a_file_keeps_the_sessions_undo_and_unsaved_changes() {
+    let mut v = setup();
+    assert!(v.session_dirty());
+    let tone = vec![0.25f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    assert_eq!(v.scene, Scene::Waveform);
+    assert!(v.session_dirty(), "the session is still unsaved");
+    // The file has a history of its own, empty so far.
+    assert_eq!(v.undo(), None);
+
+    // Closing asks about the session first, then about the changed file.
+    v.selection = Some((0.0, 4800.0));
+    v.delete_selected();
+    v.choose("File > Exit", 1600.0, 900.0);
+    assert!(!v.want_exit);
+    assert!(v.dialog.as_deref().unwrap().starts_with("ask:close"));
+
+    // Back in the session its edits can still be undone, and the file keeps its own.
+    v.dialog = None;
+    v.leaving = None;
+    v.choose("View > Multitrack Editor", 1600.0, 900.0);
+    let clips: usize = v.tracks.iter().map(|t| t.clips.len()).sum();
+    assert!(v.undo().is_some());
+    assert_ne!(v.tracks.iter().map(|t| t.clips.len()).sum::<usize>(), clips);
+    let i = v.files.iter().position(|f| f.name == "b").unwrap();
+    assert!(v.file_dirty(i));
+    v.open_file(i);
+    assert_eq!(v.undo().as_deref(), Some("Delete Selection"));
+}
