@@ -42,11 +42,131 @@ impl View {
                     && self.tracks.iter().any(|t| !t.clips.is_empty())
             }
             "Restore From Backup..." => self.can_restore(),
+            "Close Unused Media" => !self.unused_rows().is_empty(),
+            "Next Session or File" | "Previous Session or File" => self.open_ring().len() > 1,
             // The snapshot of the menus was taken with no file open, so the Waveform editor
             // has to turn this on itself.
             "Check Loudness..." if self.scene == Scene::Waveform => self.wave_doc.is_some(),
             _ => return None,
         })
+    }
+
+    /// The rows of the Files panel no clip uses that can be let go without losing anything:
+    /// on disk, not changed here and not the file that is open.
+    fn unused_rows(&self) -> Vec<usize> {
+        let used: Vec<_> = self
+            .tracks
+            .iter()
+            .flat_map(|t| &t.clips)
+            .filter_map(|c| self.media.get(c.media?)?.as_ref())
+            .collect();
+        self.files
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| {
+                f.path.is_some()
+                    && f.of_session.is_none()
+                    && f.doc.as_ref().is_none_or(|d| !d.edited)
+                    && !std::sync::Arc::ptr_eq(&f.wave, &self.wave)
+                    && !used.iter().any(|w| std::sync::Arc::ptr_eq(w, &f.wave))
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    fn close_unused_media(&mut self) {
+        let unused = self.unused_rows();
+        for i in unused.iter().rev() {
+            self.files.remove(*i);
+        }
+        self.selected_file = None;
+        self.chosen = Some(match unused.len() {
+            0 => "Every file is in use.".into(),
+            1 => "Removed 1 unused file.".into(),
+            n => format!("Removed {n} unused files."),
+        });
+    }
+
+    /// What Next and Previous step through: the session (None), then the Files panel's files.
+    fn open_ring(&self) -> Vec<Option<usize>> {
+        let session = self.tracks.iter().any(|t| !t.clips.is_empty());
+        session
+            .then_some(None)
+            .into_iter()
+            .chain((0..self.files.len()).map(Some))
+            .collect()
+    }
+
+    fn step_open(&mut self, forward: bool) {
+        let ring = self.open_ring();
+        if ring.is_empty() {
+            return;
+        }
+        let open = match self.scene {
+            Scene::Waveform => self
+                .files
+                .iter()
+                .position(|f| std::sync::Arc::ptr_eq(&f.wave, &self.wave))
+                .map(Some),
+            Scene::Multitrack => Some(None),
+            _ => None,
+        };
+        let n = ring.len();
+        let next = match open.and_then(|o| ring.iter().position(|r| *r == o)) {
+            Some(at) => (at + if forward { 1 } else { n - 1 }) % n,
+            None if forward => 0,
+            None => n - 1,
+        };
+        match ring[next] {
+            Some(i) => {
+                self.selected_file = Some(i);
+                self.open_file(i);
+            }
+            None => self.set_scene(Scene::Multitrack),
+        }
+    }
+
+    /// Moves both edges of the Waveform editor's selection to the nearest place within 20 ms
+    /// where the sound crosses zero, so a cut there does not click.
+    fn snap_to_zero(&mut self) {
+        let (Some((a, b)), Some(doc)) = (self.doc_range(), self.wave_doc.as_ref()) else {
+            self.chosen = Some("Select part of the file first.".into());
+            return;
+        };
+        let rate = doc.rate;
+        let reach = u64::from(rate / 50).max(1);
+        let sources = doc.clip_sources();
+        let mut scratch = Vec::new();
+        let [x, y] = [a, b].map(|frame| {
+            let from = frame.saturating_sub(reach);
+            let mut block = vec![0.0f32; (frame + reach - from) as usize * 2];
+            crate::sound::mix_into(&sources, from, &mut block, &mut scratch, false);
+            let mono: Vec<f32> = block.chunks_exact(2).map(|p| (p[0] + p[1]) / 2.0).collect();
+            crate::export::analysis::nearest_zero_crossing(
+                &mono,
+                (frame - from) as usize,
+                reach as usize,
+            )
+            .map_or(frame, |at| from + at as u64)
+        });
+        if y <= x {
+            self.chosen = Some(
+                "The two edges would land on the same spot, so the selection was left as it was."
+                    .into(),
+            );
+        } else if (x, y) == (a, b) {
+            self.chosen =
+                Some("Both edges were already at zero crossings, or none is within 20 ms.".into());
+        } else {
+            let scale = f64::from(self.wave.rate.max(1)) / f64::from(rate);
+            self.selection = Some((x as f64 * scale, y as f64 * scale));
+            let ms = |n: u64, o: u64| n.abs_diff(o) as f64 * 1000.0 / f64::from(rate);
+            self.chosen = Some(format!(
+                "Selection edges moved {:.1} ms and {:.1} ms to the nearest zero crossings.",
+                ms(x, a),
+                ms(y, b)
+            ));
+        }
     }
 
     fn selected_path(&self) -> Option<PathBuf> {
@@ -56,6 +176,10 @@ impl View {
     pub(crate) fn file_rows_command(&mut self, path: &str) -> bool {
         match path {
             "File > Restore From Backup..." => self.open_restore(),
+            "File > Close Unused Media" => self.close_unused_media(),
+            "File > Next Session or File" => self.step_open(true),
+            "File > Previous Session or File" => self.step_open(false),
+            "Edit > Zero Crossings > Snap Selection to Zero Crossings" => self.snap_to_zero(),
             "File > Show in File Manager" => match self.selected_path() {
                 Some(p) => {
                     if let Err(e) = reveal(&p) {

@@ -4901,6 +4901,9 @@ impl View {
                     let picked = self.selection.is_some();
                     match (parent, row.label.as_str()) {
                         ("Select", "Select All Time") => row.disabled = false,
+                        ("Zero Crossings", "Snap Selection to Zero Crossings") => {
+                            row.disabled = !picked
+                        }
                         ("Select", "Deselect All" | "Clear Time Selection")
                         | ("Export", "Save Selection As...")
                         | ("Zoom", "Zoom to Selection") => row.disabled = !picked,

@@ -418,3 +418,18 @@ fn a_selection_of_the_open_file_is_saved_on_its_own() {
         req.path
     );
 }
+
+#[test]
+fn next_and_previous_step_through_what_is_open() {
+    let mut v = setup();
+    let tone = vec![0.25f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    v.scene = Scene::Multitrack;
+    run(&mut v, "File > Next Session or File");
+    assert_eq!(v.scene, Scene::Waveform);
+    run(&mut v, "File > Previous Session or File");
+    assert_eq!(v.scene, Scene::Multitrack);
+}

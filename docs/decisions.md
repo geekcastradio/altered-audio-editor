@@ -4461,3 +4461,7 @@ The native menus were recorded with no file open, so Analysis was greyed for a s
 ## 2026-12-24: Save Selection As in the native Waveform editor
 
 The selection of the open file is written through the same dialog as Save Audio As, with "(selection)" in the name. A format with a fixed ceiling now reports clipping there too. Zoom to Selection and the Select rows, recorded greyed with no file open, are on when a file is.
+
+## 2026-12-24: more File and selection rows in the native interface
+
+Next and Previous Session or File, Close Unused Media and Snap Selection to Zero Crossings now work in the native window. Close Unused Media is more careful than the web view: it keeps files that are open, changed here or not saved on disk.
