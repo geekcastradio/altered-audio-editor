@@ -487,6 +487,8 @@ pub struct View {
     )>,
     /// The Browse button of the Publish Package dialog was pressed: the window picks a folder.
     pub want_folder: bool,
+    /// File > Export > Track Stems: the window picks a folder and writes them.
+    pub want_stems: bool,
     /// Open Video in the Video tab: the window shows the system's Open box.
     pub want_video_file: bool,
     /// Mixdown Into Video: the window asks for a name and writes it.
@@ -623,6 +625,7 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             scan_loudness: None,
             want_folder: false,
+            want_stems: false,
             want_video_file: false,
             want_video_mix: false,
             settings_dir: None,
@@ -3409,6 +3412,90 @@ impl View {
         out
     }
 
+    /// One WAV per track that has clips and is not muted, each as long as the whole mix so they
+    /// line up in another program. Nothing is written over a file that is there.
+    pub fn stem_requests(
+        &mut self,
+        folder: &std::path::Path,
+        rate: u32,
+    ) -> Result<Vec<ExportRequest>, String> {
+        let safe = |name: &str| {
+            let cleaned: String = name
+                .chars()
+                .map(|c| {
+                    if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                        ' '
+                    } else {
+                        c
+                    }
+                })
+                .collect();
+            let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+            if cleaned.is_empty() {
+                "Track".to_string()
+            } else {
+                cleaned
+            }
+        };
+        let all = self.tracks.clone();
+        let wanted: Vec<usize> = (0..all.len())
+            .filter(|i| !all[*i].muted && all[*i].clips.iter().any(|c| !c.muted))
+            .collect();
+        let end = all
+            .iter()
+            .flat_map(|t| &t.clips)
+            .map(|c| c.start + c.length)
+            .fold(0.0_f32, f32::max);
+        let total = (f64::from(end) * f64::from(rate)) as u64;
+        let session = safe(&self.name);
+        let mut out = Vec::new();
+        for (n, i) in wanted.iter().enumerate() {
+            for (ti, t) in self.tracks.iter_mut().enumerate() {
+                t.solo = false;
+                if ti != *i {
+                    t.clips.clear();
+                }
+            }
+            let mut sources = self.sources(rate);
+            self.tracks = all.clone();
+            let Some(mut pad) = sources.first().cloned() else {
+                continue;
+            };
+            // A silent frame at the very end, so every stem has the session's length.
+            pad.start = total.saturating_sub(1);
+            pad.offset = 0;
+            pad.frames = 1;
+            pad.gain = 0.0;
+            pad.env = None;
+            sources.push(pad);
+            let path = folder.join(format!(
+                "{session} - {:02} {}.wav",
+                n + 1,
+                safe(&all[*i].name)
+            ));
+            if path.exists() {
+                return Err(format!(
+                    "{} already exists: pick another folder (nothing is written over a file)",
+                    path.display()
+                ));
+            }
+            out.push(ExportRequest {
+                path,
+                what: ExportWhat::Mix(sources),
+                rate,
+            });
+        }
+        if out.is_empty() {
+            return Err("No unmuted tracks with audio that plays".into());
+        }
+        Ok(out)
+    }
+
+    /// The rate of the sound output, when there is one.
+    pub fn output_rate(&self) -> Option<u32> {
+        self.sink.as_ref().map(|s| s.rate())
+    }
+
     /// The Multitrack's scroll and zoom, with room for the video bar when the session has one.
     pub fn timeline(&self) -> crate::timeline::Timeline {
         crate::timeline::Timeline {
@@ -3612,6 +3699,14 @@ impl View {
             return;
         }
         self.export_clip_only = false;
+        if path == "File > Export > Track Stems..." {
+            if self.scene != Scene::Multitrack {
+                self.chosen = Some("Open a session in the Multitrack editor first".into());
+            } else {
+                self.want_stems = true;
+            }
+            return;
+        }
         if self.profile_command(path) {
             return;
         }

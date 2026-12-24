@@ -4275,3 +4275,7 @@ View > Zoom > Zoom to Selection fills the editor with the time selection (or the
 ## 2026-12-23: Export Selected Clips in the Rust window
 
 File > Export > Selected Clips... opens the Session Mixdown box for the selected clip alone, starting at zero, with its gain, fades, effects and track fader. The Rust window selects one clip at a time, so it exports one.
+
+## 2026-12-23: Export Track Stems in the Rust window
+
+File > Export > Track Stems... asks for a folder and writes one WAV for each track that has audio and is not muted, all as long as the whole mix, as the web export does. It will not write over a file that is already there.
