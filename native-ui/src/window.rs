@@ -648,6 +648,12 @@ impl eframe::App for App {
                 .is_some_and(crate::scrub::setting);
             if let Some(dir) = self.view.settings_dir.clone() {
                 self.view.load_choices(&dir);
+                let off = |key: &str| {
+                    crate::session::preferences::load_preferences(&dir).get(key)
+                        == Some(&serde_json::Value::Bool(false))
+                };
+                self.view.looks.fx_by_hand = off("audiofx.auto");
+                self.view.looks.sound_by_hand = off("soundtypes.auto");
                 if let Some(v) = crate::session::preferences::load_preferences(&dir)
                     .get(crate::metadata_panel::SETS_KEY)
                 {
@@ -922,6 +928,17 @@ impl eframe::App for App {
                 self.open_by_kind(&path, Place::Insert { as_track: false }, &ctx);
             } else {
                 self.view.chosen = Some(format!("The pad's file is not there: {}", path.display()));
+            }
+        }
+        if std::mem::take(&mut self.view.looks.changed) {
+            if let Some(dir) = self.view.settings_dir.clone() {
+                let mut all = crate::session::preferences::load_preferences(&dir);
+                let (fx, sound) = (!self.view.looks.fx_by_hand, !self.view.looks.sound_by_hand);
+                all.insert("audiofx.auto".into(), fx.into());
+                all.insert("soundtypes.auto".into(), sound.into());
+                if let Err(e) = crate::session::preferences::save_preferences(&dir, all) {
+                    self.view.chosen = Some(format!("Auto was not saved: {e}"));
+                }
             }
         }
         if std::mem::take(&mut self.view.meta.want_files) {

@@ -265,6 +265,8 @@ pub struct FileRow {
     pub name: String,
     /// Where it was opened from.
     pub path: Option<std::path::PathBuf>,
+    /// Its Voice Chain, heard but not written until it is applied.
+    pub chain: (Vec<crate::multitrack::Slot>, crate::multitrack::Levels),
     pub wave: std::sync::Arc<crate::waveform::WaveData>,
     /// The file as a session of clips over its audio, once the audio is decoded.
     pub doc: Option<crate::waveedit::WaveDoc>,
@@ -363,7 +365,7 @@ pub struct View {
     pub wave: std::sync::Arc<crate::waveform::WaveData>,
     pub media: Vec<Option<std::sync::Arc<crate::waveform::WaveData>>>,
     /// The Audio FX panel's strengths for the file in the Waveform editor.
-    pub fx: crate::panels::FxState,
+    pub looks: crate::looks_panel::Looks,
     /// The Waveform editor's zoom, selection and a press that may become a selection.
     pub zoom: Option<(f64, f64)>,
     pub selection: Option<(f64, f64)>,
@@ -377,6 +379,10 @@ pub struct View {
     pub history: crate::undo_history::History<crate::edits::Edit>,
     /// A fader being dragged: the track and the volume it started from.
     pub fader_from: Option<(usize, f32)>,
+    /// The Voice Chain of an open file that has no row of its own in Files.
+    pub wave_chain: (Vec<crate::multitrack::Slot>, crate::multitrack::Levels),
+    /// The first slot the Voice Chain panel shows.
+    pub chain_first: usize,
     /// The knob being dragged: where it was picked up and its value then.
     pub dial_drag: Option<(crate::dials::Dial, Pos2, f32)>,
     /// The knob whose number is being typed.
@@ -628,7 +634,9 @@ impl View {
             wave: std::sync::Arc::new(crate::waveform::demo()),
             media: Vec::new(),
             synthetic: std::sync::Arc::new(crate::waveform::demo()),
-            fx: crate::panels::FxState::default(),
+            looks: Default::default(),
+            wave_chain: Default::default(),
+            chain_first: 0,
             zoom: None,
             selection: None,
             anchor: None,
@@ -909,6 +917,25 @@ impl View {
         }
         if lines != 0.0 && layout(w, h).libs.contains(at) {
             self.libs.wheel(if lines > 0.0 { -3 } else { 3 });
+            return;
+        }
+        if lines != 0.0
+            && self.dock.is_front("voice-chain")
+            && self.slot_row_at(layout(w, h).voice, at).is_some()
+        {
+            // A chain longer than its list scrolls, to one empty row past its end.
+            let is = crate::panels::VoicePlaces::of(self.scene == Scene::Waveform);
+            let rows = ((is.list.1 - is.list.0) / 24.0) as usize;
+            let used = self
+                .chain_target()
+                .and_then(|t| self.chain_of(t))
+                .map_or(0, |c| c.0.len());
+            let most = (used + 1).min(16).saturating_sub(rows);
+            self.chain_first = if lines > 0.0 {
+                self.chain_first.saturating_sub(1)
+            } else {
+                (self.chain_first + 1).min(most)
+            };
             return;
         }
         if lines != 0.0 && self.small_wheel(w, h, at, lines * 40.0) {
@@ -1249,19 +1276,50 @@ impl View {
     pub fn sources(&self, rate: u32) -> Vec<crate::sound::Source> {
         let rate_f = f64::from(rate);
         if self.scene == Scene::Waveform {
-            // An edited file plays from its clips over the decoded audio; one with no edits yet
-            // (no session) plays its audio from the start.
-            if let Some(doc) = self.wave_doc.as_ref() {
-                return doc.clip_sources();
+            let plain = self.wave_sources();
+            let (slots, levels) = self.wave_chain_now();
+            let trying = match &self.chain_preview {
+                Some((i, _, p)) if *i == crate::multitrack::WAVE => p,
+                _ => slots,
+            };
+            if !trying.iter().any(|s| s.enabled) {
+                return plain;
             }
-            return self
-                .pcm_of(&self.wave)
-                .map(|pcm| {
-                    let frames = pcm.frames();
-                    vec![crate::sound::Source::plain(pcm, 0, 0, frames, 1.0)]
-                })
-                .unwrap_or_default();
+            // Heard through the file's Voice Chain, which is not written into it until it is applied.
+            let key = Self::live_key(crate::multitrack::WAVE, None);
+            return match self.live_track(key, plain.clone(), trying, *levels, rate) {
+                Some(live) => {
+                    let total = live.frames();
+                    vec![crate::sound::Source::plain(
+                        crate::audio::Audio::Live(live),
+                        0,
+                        0,
+                        total,
+                        1.0,
+                    )]
+                }
+                None => plain,
+            };
         }
+        self.track_sources(rate, rate_f)
+    }
+
+    /// The open file as it is, with no Voice Chain. An edited file plays from its clips over the
+    /// decoded audio; one with no edits yet (no session) plays its audio from the start.
+    fn wave_sources(&self) -> Vec<crate::sound::Source> {
+        if let Some(doc) = self.wave_doc.as_ref() {
+            return doc.clip_sources();
+        }
+        self.pcm_of(&self.wave)
+            .map(|pcm| {
+                let frames = pcm.frames();
+                vec![crate::sound::Source::plain(pcm, 0, 0, frames, 1.0)]
+            })
+            .unwrap_or_default()
+    }
+
+    /// The session's clips that sound, each track through its Voice Chain.
+    fn track_sources(&self, rate: u32, rate_f: f64) -> Vec<crate::sound::Source> {
         let any_solo = self.tracks.iter().any(|t| t.solo);
         let mut out = Vec::new();
         for (ti, t) in self.tracks.iter().enumerate() {
@@ -1393,6 +1451,10 @@ impl View {
         if track == crate::multitrack::MASTER {
             return Some((self.master.chain.clone(), self.master.levels, None));
         }
+        if track == crate::multitrack::WAVE {
+            let (slots, levels) = self.wave_chain_now();
+            return Some((slots.clone(), *levels, None));
+        }
         let t = self.tracks.get(track)?;
         if !self.clip_scope {
             return Some((t.chain.clone(), t.levels, None));
@@ -1406,6 +1468,10 @@ impl View {
     fn levels_live(&mut self, track: usize, f: impl FnOnce(&mut crate::multitrack::Levels)) {
         if track == crate::multitrack::MASTER {
             f(&mut self.master.levels);
+            return;
+        }
+        if track == crate::multitrack::WAVE {
+            f(&mut self.wave_chain_mut().1);
             return;
         }
         let clip = self.chain_of(track).and_then(|c| c.2);
@@ -1569,26 +1635,45 @@ impl View {
     }
 
     /// The track (or the master) the Voice Chain panel is working on.
-    fn chain_target(&self) -> Option<usize> {
+    pub(crate) fn chain_target(&self) -> Option<usize> {
+        if self.scene == Scene::Waveform {
+            return Some(crate::multitrack::WAVE);
+        }
         self.selected_track
             .filter(|t| *t < self.tracks.len() || *t == crate::multitrack::MASTER)
     }
 
     /// What is under `at` in the Voice Chain panel `rect` besides the slot rows.
     fn panel_hit(&self, rect: Rect, at: Pos2) -> Option<PanelHit> {
-        self.chain_of(self.selected_track?)?;
+        self.chain_of(self.chain_target()?)?;
         let (x0, top) = (rect.min.x, rect.min.y);
-        if r(x0 + 56.0, top + 65.0, x0 + 175.0, top + 86.0).contains(at) {
+        let is = crate::panels::VoicePlaces::of(self.scene == Scene::Waveform);
+        let py = top + is.presets;
+        if r(x0 + 56.0, py, x0 + 175.0, py + 21.0).contains(at) {
             Some(PanelHit::Presets)
-        } else if r(x0 + 183.0, top + 66.0, x0 + 203.0, top + 85.0).contains(at) {
+        } else if r(x0 + 183.0, py + 1.0, x0 + 203.0, py + 20.0).contains(at) {
             Some(PanelHit::SavePreset)
-        } else if r(x0 + 207.0, top + 66.0, x0 + 227.0, top + 85.0).contains(at) {
+        } else if r(x0 + 207.0, py + 1.0, x0 + 227.0, py + 20.0).contains(at) {
             Some(PanelHit::DeletePreset)
-        } else if r(x0 + 84.0, top + 293.0, x0 + 139.0, top + 312.0).contains(at) {
+        } else if r(x0 + 84.0, top + is.input, x0 + 139.0, top + is.input + 19.0).contains(at) {
             Some(PanelHit::Input)
-        } else if r(x0 + 84.0, top + 316.0, x0 + 139.0, top + 335.0).contains(at) {
+        } else if r(
+            x0 + 84.0,
+            top + is.output,
+            x0 + 139.0,
+            top + is.output + 19.0,
+        )
+        .contains(at)
+        {
             Some(PanelHit::Output)
-        } else if r(x0 + 76.0, top + 355.0, x0 + 180.0, top + 375.0).contains(at) {
+        } else if r(
+            x0 + 76.0,
+            top + is.mix - 10.0,
+            x0 + 180.0,
+            top + is.mix + 10.0,
+        )
+        .contains(at)
+        {
             Some(PanelHit::Mix)
         } else {
             None
@@ -1785,13 +1870,14 @@ impl View {
 
     /// The Voice Chain slot row under `at` in the panel `rect`, and which part of it.
     fn slot_row_at(&self, rect: Rect, at: Pos2) -> Option<(usize, SlotPart)> {
+        let is = crate::panels::VoicePlaces::of(self.scene == Scene::Waveform);
         let list = r(
             rect.min.x + 10.0,
-            rect.min.y + 122.0,
+            rect.min.y + is.list.0,
             rect.min.x + 259.0,
-            rect.min.y + 280.0,
+            rect.min.y + is.list.1,
         );
-        if !list.contains(at) || self.selected_track.is_none() {
+        if !list.contains(at) || self.chain_target().is_none() {
             return None;
         }
         let row = ((at.y - list.min.y - 1.0) / 24.0).floor();
@@ -1805,7 +1891,7 @@ impl View {
         } else {
             SlotPart::Name
         };
-        Some((row as usize, part))
+        Some((row as usize + self.chain_first, part))
     }
 
     /// A press on a Voice Chain slot of the selected track: the number turns it on and off, the
@@ -1857,7 +1943,7 @@ impl View {
     /// effect in at once when it has none.
     #[cfg(all(feature = "media", not(test)))]
     fn pick_effect(&mut self, label: &str) {
-        let (Some(track), Some(id)) = (self.selected_track, crate::chain::effect_id(label)) else {
+        let (Some(track), Some(id)) = (self.chain_target(), crate::chain::effect_id(label)) else {
             return;
         };
         match crate::chain::open(id) {
@@ -1876,6 +1962,7 @@ impl View {
                     effect: id.to_string(),
                     enabled: true,
                     params: Default::default(),
+                    preset: None,
                 });
                 self.set_chain(track, chain);
             }
@@ -1919,8 +2006,8 @@ impl View {
 
     /// Key of the live audio of a track (clip None) or of one of its clips.
     fn live_key(track: usize, clip: Option<usize>) -> usize {
-        if track == crate::multitrack::MASTER {
-            return usize::MAX;
+        if track == crate::multitrack::MASTER || track == crate::multitrack::WAVE {
+            return track;
         }
         track * 100_000 + clip.map_or(0, |c| c + 1)
     }
@@ -2023,6 +2110,12 @@ impl View {
             return;
         };
         if before == after && levels_before == levels_after {
+            return;
+        }
+        // The open file's chain is a preview, not an edit: Apply writes it, and that can be undone.
+        if track == crate::multitrack::WAVE {
+            *self.wave_chain_mut() = (after, levels_after);
+            self.push_chain(track);
             return;
         }
         self.edit(crate::edits::Edit::Chain {
@@ -2369,6 +2462,43 @@ impl View {
             return false;
         };
         self.bake_between(label, a, b, backwards, f)
+    }
+
+    /// Runs the open file's Voice Chain over the selection (the whole file without one).
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn bake_chain(
+        &mut self,
+        label: &'static str,
+        slots: Vec<crate::multitrack::Slot>,
+        levels: crate::multitrack::Levels,
+    ) -> bool {
+        let Some((rate, length)) = self.wave_doc.as_ref().map(|d| (d.rate, d.length())) else {
+            return false;
+        };
+        let from = self.doc_range().map_or(0, |r| r.0);
+        if length == 0 {
+            return false;
+        }
+        // The same player the preview is heard through, so what is written is what was heard.
+        let live = crate::live::LiveTrack::new(self.wave_sources(), slots, levels, rate);
+        let live: std::sync::Arc<dyn crate::audio::LiveSource> = live;
+        let mut at = from;
+        self.bake_range(label, false, &mut |piece, _| {
+            let mut out = vec![0.0; piece.len()];
+            live.read(at, &mut out);
+            at += piece.len() as u64 / 2;
+            out
+        })
+    }
+
+    #[cfg(not(all(feature = "media", not(test))))]
+    pub(crate) fn bake_chain(
+        &mut self,
+        _: &'static str,
+        _: Vec<crate::multitrack::Slot>,
+        _: crate::multitrack::Levels,
+    ) -> bool {
+        false
     }
 
     fn bake_between(
@@ -3175,6 +3305,7 @@ impl View {
                         effect,
                         enabled: true,
                         params: settings.clone(),
+                        preset: None,
                     }),
                 }
                 self.chain_preview = Some((track, clip, chain));
@@ -3215,6 +3346,7 @@ impl View {
                         effect,
                         enabled: true,
                         params: settings,
+                        preset: None,
                     }),
                 }
                 self.set_chain(track, chain);
@@ -3889,6 +4021,7 @@ impl View {
         let wave = std::sync::Arc::new(wave);
         self.files.push(FileRow {
             path: None,
+            chain: Default::default(),
             name: wave.name.clone(),
             wave,
             doc: None,
@@ -4703,7 +4836,7 @@ impl View {
             self.dock_now();
             return;
         }
-        if self.dial_dragged(at, self.shift) {
+        if self.small_slide(at) || self.dial_dragged(at, self.shift) {
             return;
         }
         if let Some((hold, all)) = self.view_drag {
@@ -4923,6 +5056,7 @@ impl View {
         self.divider = None;
         self.view_drag = None;
         self.dial_released();
+        self.small.slide = None;
         self.tab_released();
         // A trim or fade drag becomes one history entry when it is let go.
         if let Some((i, j, before, z)) = self.zone_drag.take() {
@@ -5520,10 +5654,24 @@ impl View {
             self.quickpass_click(layout(w, h).quickpass, at);
             return;
         }
-        if self.scene == Scene::Multitrack && self.dock.is_front("voice-chain") {
+        if matches!(self.scene, Scene::Multitrack | Scene::Waveform)
+            && self.dock.is_front("voice-chain")
+        {
             let l = layout(w, h);
+            if self.scene == Scene::Waveform {
+                let [apply, clear] = crate::panels::VoicePlaces::wave_buttons(l.voice);
+                if apply.contains(at) {
+                    self.apply_wave_chain();
+                    return;
+                }
+                if clear.contains(at) {
+                    self.set_chain(crate::multitrack::WAVE, Vec::new());
+                    return;
+                }
+            }
             let (x0, y) = (l.voice.min.x, l.voice.min.y + 31.0);
-            if self.selected_track.is_some_and(|t| t < self.tracks.len())
+            if self.scene == Scene::Multitrack
+                && self.selected_track.is_some_and(|t| t < self.tracks.len())
                 && at.y >= y
                 && at.y < y + 25.0
             {
@@ -5638,7 +5786,9 @@ impl View {
             self.press_files_tool(button, w, h);
             return;
         }
-        if self.scene == Scene::Multitrack && chain_power(l.voice).contains(at) {
+        if matches!(self.scene, Scene::Multitrack | Scene::Waveform)
+            && chain_power(l.voice).contains(at)
+        {
             self.toggle_all_effects();
             return;
         }
@@ -5711,17 +5861,6 @@ impl View {
             return;
         }
         if self.scene == Scene::Waveform {
-            match crate::panels::fx_hit(layout(w, h).fx, at) {
-                Some(crate::panels::FxHit::Segment(g, s)) => {
-                    self.fx.strength[g] = s;
-                    return;
-                }
-                Some(crate::panels::FxHit::Auto) => {
-                    self.fx.auto = !self.fx.auto;
-                    return;
-                }
-                None => {}
-            }
             let (x0, width, top, bottom) = self.wave_box(w, h);
             // The time ruler sits just above the lanes.
             if at.y >= top - 22.0 && at.y < top && at.x >= x0 && at.x < x0 + width as f32 {
@@ -5828,7 +5967,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     view.set_readouts();
     crate::dock::set_now(&view.dock);
     let (panel_chain, panel_levels) = view
-        .selected_track
+        .chain_target()
         .and_then(|t| view.chain_of(t))
         .map(|(c, l, _)| (c, l))
         .unwrap_or_default();
@@ -5898,7 +6037,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             &panel_chain,
             view.chain_slot,
             panel_levels,
-            view.selected_track
+            view.chain_target()
                 .and_then(|t| view.preset_of.get(&t))
                 .map(String::as_str),
             view.clip_scope,
@@ -5906,6 +6045,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 .is_some_and(|t| view.chain_of(t).is_some()),
             view.level_edit.as_ref().map(|e| (e.0, e.1.as_str())),
             (!panel_chain.is_empty(), view.preset_is_user()),
+            view.chain_first,
         );
     }
     if shown(l.batch) {
@@ -6018,13 +6158,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             },
             l.levels,
             &view.meters,
-        );
-    }
-    if shown(l.fx) {
-        fx_panel(
-            &P { p: &boxed(l.fx) },
-            l.fx,
-            (scene == Scene::Waveform).then_some(&view.fx),
         );
     }
     if shown(l.libs) {
@@ -6548,10 +6681,23 @@ fn voice_panel(
     clip_picked: bool,
     typing: Option<(bool, &str)>,
     icons: (bool, bool),
+    first: usize,
 ) {
     p.rect(rect, SURFACE_1);
-    if let Some(selection) = wave {
-        crate::panels::voice_wave(p, rect, selection);
+    if wave.is_some() {
+        crate::panels::voice_session(
+            p,
+            rect,
+            track_name,
+            chain,
+            selected_slot,
+            levels,
+            preset,
+            typing,
+            icons,
+            wave,
+            first,
+        );
         return;
     }
     let y = rect.min.y + 31.0;
@@ -6596,6 +6742,8 @@ fn voice_panel(
             preset,
             typing,
             icons,
+            None,
+            first,
         );
         return;
     }
@@ -6913,29 +7061,6 @@ fn levels_panel(p: &P, rect: Rect, meters: &Meters) {
         let x = x0 + 44.0 + f * (x1 - 80.0 - (x0 + 44.0));
         p.text_center(x, sy, &format!("{db:.0}"), 9.0, TEXT_FAINT);
     }
-}
-
-fn fx_panel(p: &P, rect: Rect, wave: Option<&crate::panels::FxState>) {
-    p.rect(rect, SURFACE_1);
-    tab_strip(p, rect, &["Audio FX"], false);
-    if let Some(fx) = wave {
-        crate::panels::fx_wave(p, rect, fx);
-        return;
-    }
-    p.text(
-        rect.min.x + 5.0,
-        rect.min.y + 41.0,
-        "Select a track or a clip, or open a file in the",
-        FONT_SIZE,
-        TEXT_DIM,
-    );
-    p.text(
-        rect.min.x + 5.0,
-        rect.min.y + 59.0,
-        "Waveform editor, to shape a voice.",
-        FONT_SIZE,
-        TEXT_DIM,
-    );
 }
 
 fn libs_panel(p: &P, rect: Rect, libs: &crate::libs::Panel) {

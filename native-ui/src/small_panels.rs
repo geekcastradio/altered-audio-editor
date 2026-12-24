@@ -19,7 +19,9 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 6] = [
+pub const BUILT: [&str; 8] = [
+    "audio-fx",
+    "sound-types",
     "soundboard",
     "playlist",
     "review",
@@ -52,6 +54,8 @@ pub struct Small {
     /// replaces it.
     pub typing: Option<(&'static str, String, String, bool)>,
     pub list: Option<OpenList>,
+    /// The slider being dragged.
+    pub slide: Option<Rect>,
 }
 
 /// Stretch's modes: as the list names them and as the section's head does.
@@ -185,6 +189,8 @@ impl View {
             "playlist" => self.playlist(&mut f),
             "review" => self.review(&mut f),
             "takes" => self.takes_form(&mut f),
+            "audio-fx" => self.fx_form(&mut f),
+            "sound-types" => self.sound_form(&mut f),
             "metadata" => self.metadata_form(&mut f),
             _ => self.properties(&mut f),
         }
@@ -673,6 +679,12 @@ impl View {
                     self.small.typing = Some((id, act, now, true));
                     return true;
                 }
+                // A slider is set where it is pressed, and follows the pointer until it is let go.
+                if act == "amount:" {
+                    self.small.slide = form.under(at);
+                    self.small_slide(at);
+                    return true;
+                }
                 match (act.strip_prefix("list:"), form.under(at)) {
                     (Some(which), Some(from)) => {
                         self.small.list = Some((id, from, self.list_of(which)));
@@ -683,6 +695,16 @@ impl View {
             return true;
         }
         false
+    }
+
+    /// The Amount slider at the pointer. False when none is held.
+    pub(crate) fn small_slide(&mut self, at: Pos2) -> bool {
+        let Some(b) = self.small.slide else {
+            return false;
+        };
+        let share = ((at.x - b.min.x - 6.0) / (b.width() - 12.0)).clamp(0.0, 1.0);
+        self.sound_act("amount", "", share);
+        true
     }
 
     /// The rows of a panel's list.
@@ -705,6 +727,7 @@ impl View {
                 ]
             }
             "sets" => self.set_rows(),
+            "presets" => self.sound_presets(),
             _ => {
                 let markers = self.plain_markers();
                 let spare = rules::available(&markers, &self.master.playlist);
@@ -838,6 +861,8 @@ impl View {
             }
             ("properties", _) => self.properties_act(what, rest),
             ("takes", _) => self.takes_act(what, rest),
+            ("audio-fx", _) => self.fx_act(what, rest),
+            ("sound-types", _) => self.sound_act(what, rest, 0.0),
             ("metadata", _) => self.metadata_act(what, rest),
             _ => {}
         }

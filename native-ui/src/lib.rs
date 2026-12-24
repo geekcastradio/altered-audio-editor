@@ -256,9 +256,13 @@ pub mod undo_history;
 // The start-up switch between the web and native interfaces, from the app's own source: the
 // native window reads and writes the same saved setting the web Settings page does.
 #[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/audio_looks.rs"]
+pub mod audio_looks;
+#[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/dial_input.rs"]
 pub mod dial_input;
 pub mod form;
+pub mod looks_panel;
 pub mod metadata_panel;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/metadata_rules.rs"]
@@ -277,6 +281,9 @@ pub mod scrub;
 #[path = "../../src-tauri/src/scrubber.rs"]
 pub mod scrubber;
 pub mod small_panels;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/sound_types.rs"]
+pub mod sound_types;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/tags.rs"]
 pub mod tags;

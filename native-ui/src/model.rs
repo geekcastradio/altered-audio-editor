@@ -138,6 +138,8 @@ struct FileSlot {
     enabled: bool,
     #[serde(default)]
     params: std::collections::BTreeMap<String, f64>,
+    #[serde(default)]
+    preset: Option<String>,
 }
 
 fn on() -> bool {
@@ -399,6 +401,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                         effect: s.effect.clone(),
                                         enabled: s.enabled,
                                         params: s.params.clone(),
+                                        preset: s.preset.clone(),
                                     })
                                     .collect()
                             })
@@ -453,6 +456,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                 effect: s.effect.clone(),
                                 enabled: s.enabled,
                                 params: s.params.clone(),
+                                preset: s.preset.clone(),
                             })
                             .collect()
                     })
@@ -509,6 +513,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                             effect: s.effect.clone(),
                             enabled: s.enabled,
                             params: s.params.clone(),
+                            preset: s.preset.clone(),
                         })
                         .collect()
                 })

@@ -22,6 +22,7 @@ fn open(id: &str) -> View {
 
 /// Presses the thing of panel `id` that does `act`.
 fn press(v: &mut View, id: &str, act: &str) {
+    v.show_panel(id);
     let rect = v.dock.rect(W, H, id);
     let f = v.small_form(id, rect);
     let mut y = rect.min.y + 25.0;
@@ -231,4 +232,36 @@ fn several_clips_are_picked_moved_changed_and_deleted_together() {
     assert_eq!((v.tracks[0].clips.len(), v.tracks[1].clips.len()), (1, 0));
     v.undo();
     assert_eq!((v.tracks[0].clips.len(), v.tracks[1].clips.len()), (2, 1));
+}
+
+#[test]
+fn audio_fx_and_sound_types_write_effects_where_they_aim() {
+    let mut v = open("sound-types");
+    v.selected_track = Some(1);
+    v.selected_clip = None;
+    press(&mut v, "audio-fx", "look:clarity/1");
+    let tags = |s: &[aae_native_ui::multitrack::Slot]| {
+        let mut t: Vec<String> = s.iter().filter_map(|s| s.preset.clone()).collect();
+        t.dedup();
+        t
+    };
+    assert_eq!(tags(&v.tracks[1].chain), ["Audio FX: clarity/1"]);
+    v.undo();
+    assert!(v.tracks[1].chain.is_empty());
+    // On a clip, and the other panel's effects make way for its own.
+    v.selected_track = Some(0);
+    v.selected_clip = Some((0, 0));
+    press(&mut v, "audio-fx", "look:level/3");
+    press(&mut v, "sound-types", "kind:music");
+    let got = tags(&v.tracks[0].clips[0].chain);
+    assert!(
+        got.iter().all(|t| t.starts_with("Sound Types: music/")),
+        "{got:?}"
+    );
+    assert!(v.tracks[0].chain.is_empty());
+    press(&mut v, "sound-types", "part:limit");
+    let fewer = tags(&v.tracks[0].clips[0].chain);
+    assert_eq!(fewer.len() + 1, got.len());
+    press(&mut v, "sound-types", "remove:");
+    assert!(v.tracks[0].clips[0].chain.is_empty());
 }

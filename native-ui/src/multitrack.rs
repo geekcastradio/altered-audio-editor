@@ -352,6 +352,9 @@ impl DemoMarker {
 
 /// Stands for the master where a track number is expected (a Voice Chain target).
 pub const MASTER: usize = usize::MAX;
+/// Stands for the file open in the Waveform editor, whose Voice Chain is heard but not written until
+/// it is applied.
+pub const WAVE: usize = usize::MAX - 1;
 
 /// The levels around a Voice Chain: gain into it, gain out of it (both in dB) and how much of what
 /// comes out is the effect (1 is all effect, 0 all dry).
@@ -378,6 +381,8 @@ pub struct Slot {
     pub effect: String,
     pub enabled: bool,
     pub params: std::collections::BTreeMap<String, f64>,
+    /// The preset or panel that made it, as the session file names it.
+    pub preset: Option<String>,
 }
 
 /// A short stamp of a chain's settings (the slots that are on), to tell whether audio processed by

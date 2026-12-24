@@ -104,6 +104,9 @@ fn write_chain(
         };
         e.enabled = slot.enabled;
         e.params = slot.params.clone();
+        if slot.preset.is_some() {
+            e.preset = slot.preset.clone();
+        }
         effects.slots.push(e);
     }
     Ok(())

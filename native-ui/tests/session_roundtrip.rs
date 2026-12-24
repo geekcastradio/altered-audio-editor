@@ -130,11 +130,13 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
             effect: "altaudio.hum_cut".into(),
             enabled: true,
             params: [("frequency".to_string(), 50.0)].into_iter().collect(),
+            preset: None,
         },
         aae_native_ui::multitrack::Slot {
             effect: "altaudio.limiter".into(),
             enabled: false,
             params: Default::default(),
+            preset: None,
         },
     ];
 
@@ -566,4 +568,50 @@ fn tags_are_written_emptied_and_kept_as_a_set() {
     press(&mut v, "save:");
     assert_eq!(aae_native_ui::export::tags::read_tags(&a).title, None);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_open_files_voice_chain_is_heard_and_then_written_as_one_undo_step() {
+    use aae_native_ui::multitrack::{Levels, Slot, WAVE};
+    let mut v = View::demo(Scene::Waveform);
+    let rate = 48_000;
+    let tone: Vec<f32> = (0..rate as usize * 2)
+        .flat_map(|i| {
+            let s = (i as f32 * 200.0 * std::f32::consts::TAU / rate as f32).sin() * 0.2;
+            [s, s]
+        })
+        .collect();
+    let wave = aae_native_ui::waveedit::wave_data("a.wav", &tone, rate, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, tone.clone(), rate);
+    v.set_chain(
+        WAVE,
+        vec![Slot {
+            effect: "parametric_eq".into(),
+            enabled: true,
+            params: Default::default(),
+            preset: None,
+        }],
+    );
+    v.set_levels(
+        WAVE,
+        Levels {
+            input_db: 6.0,
+            output_db: 0.0,
+            mix: 1.0,
+        },
+    );
+    let loud = |v: &View| {
+        let mut out = vec![0.0; 4800];
+        let s = v.sources(rate);
+        aae_native_ui::sound::mix_into(&s, 24_000, &mut out, &mut Vec::new(), false);
+        out.iter().fold(0.0f32, |a, x| a.max(x.abs()))
+    };
+    assert!((loud(&v) - 0.4).abs() < 0.01, "heard {}", loud(&v));
+    v.apply_wave_chain();
+    assert!(v.wave_chain_now().0.is_empty(), "{:?}", v.chosen);
+    assert!((loud(&v) - 0.4).abs() < 0.01, "written {}", loud(&v));
+    v.undo();
+    assert!((loud(&v) - 0.2).abs() < 0.01, "undone {}", loud(&v));
 }

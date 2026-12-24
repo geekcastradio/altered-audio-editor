@@ -37,6 +37,10 @@ enum Kind {
     Field(String, bool),
     /// A tick box and its words.
     Tick(bool, String),
+    /// One of a row of choices; the chosen one is lit.
+    Choice(String, bool),
+    /// A line with a handle at a share of it.
+    Slide(f32),
     /// Faint words in the middle of the box.
     Centre(String),
     Fill(Color32),
@@ -234,6 +238,19 @@ impl Form {
             .map(|i| i.rect)
     }
 
+    /// A row of choices of equal width at the current line, `h` high.
+    pub fn choices(&mut self, names: &[&str], on: usize, h: f32, act: impl Fn(usize) -> String) {
+        let w = self.width() / names.len().max(1) as f32;
+        for (i, n) in names.iter().enumerate() {
+            let b = self.at(i as f32 * w, w, h);
+            self.push(b, Kind::Choice(n.to_string(), i == on), Some(&act(i)));
+        }
+    }
+
+    pub fn slide(&mut self, b: Rect, share: f32, act: &str) {
+        self.push(b, Kind::Slide(share.clamp(0.0, 1.0)), Some(act));
+    }
+
     pub fn fill(&mut self, b: Rect, colour: Color32) {
         self.push(b, Kind::Fill(colour), None);
     }
@@ -391,6 +408,19 @@ impl Form {
                         FONT_SIZE_SMALL,
                         TEXT_DIM,
                     );
+                }
+                Kind::Choice(name, on) => {
+                    p.rect(b, if *on { ACCENT } else { SURFACE_2 });
+                    p.outline(b, BORDER);
+                    let c = if *on { Color32::WHITE } else { TEXT };
+                    p.text_center(b.center().x, b.center().y, name, FONT_SIZE, c);
+                }
+                Kind::Slide(share) => {
+                    let y = b.center().y;
+                    p.rect(r(b.min.x, y - 2.0, b.max.x, y + 2.0), SURFACE_0);
+                    let x = b.min.x + 6.0 + (b.width() - 12.0) * share;
+                    p.rect(r(b.min.x, y - 2.0, x, y + 2.0), ACCENT);
+                    p.p.circle_filled(pos2(x, y), 6.0, ACCENT);
                 }
                 Kind::Centre(t) => {
                     p.text_center(b.center().x, b.center().y, t, FONT_SIZE_SMALL, TEXT_FAINT);

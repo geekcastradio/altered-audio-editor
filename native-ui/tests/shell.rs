@@ -346,7 +346,14 @@ fn the_audio_fx_panel_in_the_waveform_editor_sets_strengths() {
     let (w, h) = (1600.0, 900.0);
     let l = layout(w, h);
     let mut v = View::demo(Scene::Waveform);
-    assert_eq!(v.fx.strength, [0, 0, 0, 0]);
+    let looks = |v: &View| {
+        v.wave_chain_now()
+            .0
+            .iter()
+            .filter_map(|s| s.preset.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(looks(&v).is_empty());
     // The Medium segment of Level (the second group) and the Strong one of Polish.
     v.click(
         w,
@@ -364,11 +371,14 @@ fn the_audio_fx_panel_in_the_waveform_editor_sets_strengths() {
             l.fx.min.y + 94.0 + 3.0 * 49.0 + 10.0,
         ),
     );
-    assert_eq!(v.fx.strength, [0, 2, 0, 3]);
+    // They are effects in the file's Voice Chain, in the order the panel lists them.
+    let mut now = looks(&v);
+    now.dedup();
+    assert_eq!(now, ["Audio FX: level/2", "Audio FX: polish/3"]);
     // The Auto box toggles.
-    assert!(v.fx.auto);
+    assert!(!v.looks.fx_by_hand);
     v.click(w, h, egui::pos2(l.fx.min.x + 18.0, l.fx.min.y + 323.0));
-    assert!(!v.fx.auto);
+    assert!(v.looks.fx_by_hand);
     // The picture shows the lit segment in the accent colour.
     let c = render_view_pixels(&v);
     let x = (l.fx.min.x + 9.0 + 2.0 * 62.0 + 4.0) as usize;
