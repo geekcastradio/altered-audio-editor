@@ -41,6 +41,7 @@ impl View {
                     && self.session_file().is_some()
                     && self.tracks.iter().any(|t| !t.clips.is_empty())
             }
+            "Restore From Backup..." => self.can_restore(),
             _ => return None,
         })
     }
@@ -51,6 +52,7 @@ impl View {
 
     pub(crate) fn file_rows_command(&mut self, path: &str) -> bool {
         match path {
+            "File > Restore From Backup..." => self.open_restore(),
             "File > Show in File Manager" => match self.selected_path() {
                 Some(p) => {
                     if let Err(e) = reveal(&p) {
