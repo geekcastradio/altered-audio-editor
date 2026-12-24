@@ -351,6 +351,9 @@ pub(crate) fn enable(menu: &mut crate::menus::Menu, clip: bool, track: bool) {
         if on(format!("{title} > {}", row.label)) {
             row.disabled = false;
         }
+        if title == "Multitrack" && track && row.label == "Host Profile" {
+            row.disabled = false;
+        }
         // A submenu with something to run in it opens.
         if title == "Clip" && clip && ["Audio Type", "Trim", "Nudge"].contains(&row.label.as_str())
         {

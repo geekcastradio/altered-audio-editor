@@ -70,3 +70,4 @@ Libraries in the native window uses the app's library files. Bins, search, previ
 The Levels panel shows the master peaks and a clip light while the Multitrack editor plays through the engine. Track meters and meters in the Waveform editor are not shown yet.
 The clip right-click menu and the Clip menu now run Trim, Fade In and Out, fade shapes, Mute, Lock, Invert Polarity, Audio Type, Clip Gain, Nudge, Move to Track, Bring to Front, Send to Back and Ripple Delete on the selected clip. Duplicate, Rename and Delete Empty Tracks work too. Still greyed: merge, group, loop, takes, stretch, masks, channel split and working on several clips at once.
 Multitrack > Host Profile works, with the web interface's three profiles and chains.
+Effects > Mark Breaths (experimental) works on the selected clip, with the web interface's detector, as one undo step. The web interface can do several clips at once; this window does one.

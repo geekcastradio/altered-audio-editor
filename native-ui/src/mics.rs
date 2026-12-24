@@ -21,6 +21,7 @@ const SYNC_MAX_SECONDS: u64 = 1_800;
 
 pub const BALANCE: &str = "Multitrack > Speaker Balance";
 pub const SYNC: &str = "Multitrack > Sync Tracks...";
+pub const BREATHS: &str = "Effects > Mark Breaths (experimental)";
 
 #[cfg_attr(any(test, not(feature = "media")), allow(dead_code))]
 enum Found {
@@ -29,6 +30,8 @@ enum Found {
     /// The track to move, how far (seconds, positive is earlier) and the line to show.
     Sync(usize, f64, String),
     Failed(String),
+    /// Where each breath is (start and length in seconds).
+    Breaths(Vec<(f32, f32)>),
 }
 
 /// A measurement under way.
@@ -156,6 +159,86 @@ impl View {
         });
     }
 
+    /// Effects > Mark Breaths: a marker over each breath found in the selected clip, as it plays.
+    pub fn mark_breaths(&mut self) {
+        if !self.can_measure() {
+            return;
+        }
+        let Some((i, j)) = self
+            .selected_clip
+            .filter(|(i, j)| self.tracks.get(*i).and_then(|t| t.clips.get(*j)).is_some())
+        else {
+            self.chosen = Some("Select a clip first. Mark Breaths looks only at that one.".into());
+            return;
+        };
+        let rate = self.rate_now();
+        let clip = self.tracks[i].clips[j].clone();
+        let mut only = self.tracks[i].clone();
+        only.muted = false;
+        only.solo = false;
+        only.volume_db = 0.0;
+        only.chain.clear();
+        only.clips = vec![DemoClip {
+            muted: false,
+            chain: Vec::new(),
+            ..clip
+        }];
+        let all = std::mem::replace(&mut self.tracks, vec![only]);
+        let preview = self.chain_preview.take();
+        let sources = self.sources(rate);
+        self.chain_preview = preview;
+        self.tracks = all;
+        if sources.is_empty() {
+            self.chosen = Some("That clip has no audio to look at.".into());
+            return;
+        }
+        self.chosen = Some("Looking for breaths...".into());
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.mic_job = Some(Job {
+            rx,
+            seen: seen(&self.tracks),
+        });
+        std::thread::spawn(move || {
+            let _ = tx.send(measure_breaths(&sources, rate));
+        });
+    }
+
+    /// Adds the breath markers as one edit.
+    fn add_breaths(&mut self, spans: &[(f32, f32)]) {
+        if spans.is_empty() {
+            self.chosen = Some("No breaths found in that clip.".into());
+            return;
+        }
+        let taken = self
+            .master
+            .markers
+            .iter()
+            .filter(|m| {
+                m.name
+                    .strip_prefix("Breath ")
+                    .is_some_and(|n| n.parse::<u32>().is_ok())
+            })
+            .count();
+        let mut after = self.master.markers.clone();
+        for (n, (position, duration)) in spans.iter().enumerate() {
+            self.marker_serial += 1;
+            after.push(crate::multitrack::DemoMarker {
+                id: format!("new-{}", self.marker_serial),
+                name: format!("Breath {}", taken + n + 1),
+                kind: crate::multitrack::MarkKind::Cue,
+                position: *position,
+                duration: *duration,
+                colour: None,
+            });
+        }
+        after.sort_by(|a, b| a.position.total_cmp(&b.position));
+        self.change_markers("Mark Breaths", after);
+        self.chosen = Some(format!(
+            "Marked {} breaths. This finder is new, so check them by ear before you cut.",
+            spans.len()
+        ));
+    }
+
     /// Takes a finished measurement. True while one is still running.
     pub fn mics_poll(&mut self) -> bool {
         let Some(job) = self.mic_job.as_ref() else {
@@ -213,6 +296,10 @@ impl View {
                 }
                 ("Sync Tracks", after, line)
             }
+            Found::Breaths(spans) => {
+                self.add_breaths(&spans);
+                return;
+            }
             Found::Failed(why) => {
                 self.chosen = Some(why);
                 return;
@@ -229,6 +316,37 @@ impl View {
         }
         self.chosen = Some(line);
     }
+}
+
+#[cfg(all(feature = "media", not(test)))]
+fn measure_breaths(sources: &[Source], rate: u32) -> Found {
+    let from = sources.iter().map(|s| s.start).min().unwrap_or(0);
+    let end = crate::sound::end_frame(sources);
+    let step = u64::from(rate);
+    let mut buf = vec![0.0f32; step as usize * 2];
+    let mut read = Vec::new();
+    let mut mono = Vec::with_capacity((end - from) as usize);
+    let mut at = from;
+    while at < end {
+        let n = step.min(end - at) as usize;
+        let piece = &mut buf[..n * 2];
+        piece.fill(0.0);
+        crate::sound::mix_into(sources, at, piece, &mut read, false);
+        mono.extend(piece.chunks_exact(2).map(|c| (c[0] + c[1]) * 0.5));
+        at += n as u64;
+    }
+    let start = from as f64 / f64::from(rate);
+    Found::Breaths(
+        crate::breath_detect::find_breaths(&mono, f64::from(rate), &Default::default())
+            .into_iter()
+            .map(|(a, b)| ((start + a) as f32, (b - a) as f32))
+            .collect(),
+    )
+}
+
+#[cfg(not(all(feature = "media", not(test))))]
+fn measure_breaths(_sources: &[Source], _rate: u32) -> Found {
+    Found::Failed("This build cannot measure audio.".into())
 }
 
 #[cfg(all(feature = "media", not(test)))]

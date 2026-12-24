@@ -1161,7 +1161,11 @@ impl View {
         }
     }
 
-    fn change_markers(&mut self, label: &'static str, after: Vec<crate::multitrack::DemoMarker>) {
+    pub(crate) fn change_markers(
+        &mut self,
+        label: &'static str,
+        after: Vec<crate::multitrack::DemoMarker>,
+    ) {
         let before = self.master.markers.clone();
         if before == after {
             return;
@@ -3364,6 +3368,11 @@ impl View {
             }
         }
         // These two measure and act at once: no dialog.
+        if path == crate::mics::BREATHS {
+            self.chosen = Some(path.to_string());
+            self.mark_breaths();
+            return;
+        }
         if path == crate::mics::BALANCE || path == crate::mics::SYNC {
             self.chosen = Some(path.to_string());
             if path == crate::mics::BALANCE {

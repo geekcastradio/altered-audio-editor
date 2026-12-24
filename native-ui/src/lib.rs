@@ -9,6 +9,10 @@
 pub mod audio;
 pub mod batch;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/breath_detect.rs"]
+pub mod breath_detect;
+#[cfg(all(feature = "media", not(test)))]
 pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;

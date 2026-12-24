@@ -102,3 +102,13 @@ fn a_host_profile_puts_its_chain_on_the_track() {
     run(&mut v, "Multitrack > Host Profile > Clear Profile");
     assert!(v.tracks[0].profile.is_empty() && !v.tracks[0].chain.is_empty());
 }
+
+#[test]
+fn host_profile_menu_opens_with_a_track_selected() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.selected_track = Some(0);
+    let menus = v.live_menus();
+    let m = menus.iter().find(|m| m.label == "Multitrack").unwrap();
+    let row = m.dropdown.rows.iter().find(|r| r.label == "Host Profile");
+    assert!(!row.unwrap().disabled);
+}

@@ -68,3 +68,59 @@ fn voices_balance_to_the_quietest_and_line_up() {
     assert!((start - 0.5).abs() < 0.01, "{start}: {:?}", v.chosen);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_breath_between_two_phrases_gets_one_marker() {
+    let dir = std::env::temp_dir().join(format!("aae-breath-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("v.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 48000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    let voice = |i: usize| {
+        let t = i as f32 / 48000.0;
+        (1..=8)
+            .map(|h| (std::f32::consts::TAU * 130.0 * h as f32 * t).sin() / h as f32)
+            .sum::<f32>()
+            * 0.175
+    };
+    let (mut seed, mut prev) = (7u32, 0.0f32);
+    for i in 0..(48000.0 * 3.4) as usize {
+        let v = if (72_000..91_200).contains(&i) {
+            // Air: noise with the low end taken out.
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let n = (seed >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0;
+            let hp = n - prev;
+            prev = n;
+            hp * 0.02
+        } else {
+            voice(i)
+        };
+        w.write_sample((v * 32000.0) as i16).unwrap();
+    }
+    w.finalize().unwrap();
+    let (width, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    v.tracks.truncate(1);
+    v.tracks[0].clips.clear();
+    let wave = aae_native_ui::media::wave_data(&path).unwrap();
+    let pcm = aae_native_ui::sound::decode(&path, 48_000).unwrap();
+    v.selected_track = Some(0);
+    assert!(v.drop_audio(width, h, egui::Pos2::ZERO, wave, Some((pcm, 48_000))));
+    let before = v.master.markers.len();
+    v.selected_clip = Some((0, 0));
+    let start = v.tracks[0].clips[0].start;
+    v.choose(aae_native_ui::mics::BREATHS, width, h);
+    v.mics_wait();
+    assert_eq!(v.master.markers.len(), before + 1, "{:?}", v.chosen);
+    let m = v.master.markers.iter().find(|m| m.name == "Breath 1").unwrap();
+    let at = m.position - start;
+    assert!(at > 1.35 && at < 2.05, "{at}");
+    v.undo();
+    assert_eq!(v.master.markers.len(), before);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
