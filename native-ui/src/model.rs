@@ -27,6 +27,8 @@ struct FileSession {
     master: Option<FileMaster>,
     #[serde(default)]
     markers: Vec<FileMarker>,
+    #[serde(default)]
+    video: Option<FileVideo>,
 }
 
 #[derive(Deserialize, Default)]
@@ -43,6 +45,14 @@ struct FileMarker {
     duration: f64,
     #[serde(default)]
     color: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct FileVideo {
+    #[serde(default)]
+    path: String,
+    #[serde(default)]
+    offset: f64,
 }
 
 #[derive(Deserialize, Default)]
@@ -368,6 +378,12 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         },
         tracks,
         master: crate::multitrack::Master {
+            video: f.video.filter(|v| !v.path.is_empty()).map(|v| {
+                crate::multitrack::SessionVideo {
+                    path: v.path.into(),
+                    offset: v.offset,
+                }
+            }),
             markers: f
                 .markers
                 .iter()

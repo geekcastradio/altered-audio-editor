@@ -220,6 +220,13 @@ pub fn build(
         markers.push(m);
     }
     s.markers = markers;
+    s.video = master
+        .video
+        .as_ref()
+        .map(|v| crate::session::model::VideoRef {
+            path: v.path.clone(),
+            offset: v.offset,
+        });
     let mut out_tracks: Vec<Track> = Vec::new();
     let mut used = std::collections::HashSet::new();
     let mut used_tracks = std::collections::HashSet::new();

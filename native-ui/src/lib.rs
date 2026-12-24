@@ -56,6 +56,9 @@ pub mod sound;
 pub mod theme;
 #[cfg(all(feature = "video", not(test)))]
 pub mod video;
+#[cfg(all(feature = "media", not(test)))]
+pub mod video_mix;
+pub mod videoops;
 pub mod waveedit;
 pub mod waveform;
 
@@ -390,6 +393,8 @@ pub mod export {
     pub mod encode;
     #[path = "../../../src-tauri/src/export/m4a_tags.rs"]
     pub mod m4a_tags;
+    #[path = "../../../src-tauri/src/export/mp4mux.rs"]
+    pub mod mp4mux;
     #[path = "../../../src-tauri/src/export/parts.rs"]
     pub mod parts;
     #[path = "../../../src-tauri/src/export/tags.rs"]

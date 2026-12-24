@@ -14,7 +14,7 @@ publish = false
 window = ["dep:eframe", "media", "video"]
 # Reading audio files with the app's own decoder and peak builder, so a real file can be shown.
 # Off for the pictures, on in the window. The same crates and versions as the app uses.
-media = ["dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror"]
+media = ["dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror"]
 # Sound for the window: plays the transport through the system's output (cpal and rtrb, the
 # same crates and versions the app's own engine uses). Windows build only for now.
 sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd"]
@@ -45,6 +45,7 @@ serde_json = "1"
 thiserror = { version = "2", optional = true }
 rubato = { version = "5.0.1", optional = true }
 hound = { version = "3.5", optional = true }
+mp4 = { version = "0.14", optional = true }
 symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "wav", "aiff", "pcm", "adpcm", "mp2", "mp3", "caf", "flac", "isomp4", "aac", "alac", "ogg", "vorbis", "mkv", "id3v2"], optional = true }
 audioadapter-buffers = { version = "5.2", optional = true }
 opus-decoder = { path = "../src-tauri/vendor/opus-decoder", optional = true }
