@@ -4421,3 +4421,7 @@ The native window drew a clip colored from the palette in its track color, becau
 ## 2026-12-24: Duck Music Under Voice in the native window
 
 Same rules as the page (`mix_routing.rs`). The tracks are read and changed in one pass, because a track added since the last save gets a new id each time the window builds the session.
+
+## 2026-12-24: native Stretch and Loop Playback menu rows
+
+Clip > Stretch > Time Stretch and Stretch and Pitch open the Properties panel, as on the page. The native window was listening for an older menu path, so the rows were greyed. Loop Playback was greyed although the Loop button worked.

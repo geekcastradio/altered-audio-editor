@@ -212,3 +212,12 @@ fn music_ducks_under_the_voice_and_the_effect_comes_off_again() {
     v.modal_act("duck:remove");
     assert!(v.tracks[music].chain.is_empty(), "{:?}", v.chosen);
 }
+
+#[test]
+fn time_stretch_opens_the_properties_panel_for_one_clip() {
+    let mut v = setup();
+    let t = v.selected_track.unwrap();
+    v.choose_clips(&[(t, 0)]);
+    run(&mut v, "Clip > Stretch > Time Stretch...");
+    assert!(v.dock.is_front("properties"), "{:?}", v.chosen);
+}

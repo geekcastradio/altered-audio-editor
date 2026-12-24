@@ -70,6 +70,11 @@ impl View {
             }
             ("Clip", "Flatten Takes") => clips().any(|c| c.take.is_some()),
             ("Export", "Selected Clips...") => some,
+            // Stretch lives in the Properties panel, as on the page.
+            ("Stretch" | "Pitch and Time", "Time Stretch...") => {
+                chosen.len() == 1 && clips().all(|c| !c.locked && c.looped.is_none())
+            }
+            ("Stretch", "Stretch and Pitch...") => some,
             ("Export", "Time Selection...") => time,
             ("Markers", "Add Social Clip") => time,
             ("Stretch", "Remove Stretch") => clips().any(|c| c.stretch.is_some() && !c.locked),
@@ -86,6 +91,12 @@ impl View {
         }
         match path {
             "Clip > Clip Color..." => self.open_clip_color(),
+            "Clip > Stretch > Time Stretch..."
+            | "Clip > Stretch > Stretch and Pitch..."
+            | "Effects > Pitch and Time > Time Stretch..." => {
+                self.small.closed.retain(|c| c != "stretch");
+                self.show_panel("properties");
+            }
             "Multitrack > Duck Music Under Voice..." => self.open_duck(),
             "Clip > Show in Files Panel" => self.show_clip_file(),
             "Clip > Split Channels to Tracks" => self.split_clip_channels(),

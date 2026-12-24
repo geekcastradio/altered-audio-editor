@@ -4889,7 +4889,11 @@ impl View {
                         .map(|f| f == self.choices.fps),
                     (_, "Return to Start on Stop") => Some(self.return_on_stop),
                     (_, "Stop at End of Selection") => Some(self.stop_at_selection),
-                    (_, "Loop Playback") => Some(self.looping),
+                    (_, "Loop Playback") => {
+                        // The row does what the Loop button does, so it is never greyed.
+                        row.disabled = false;
+                        Some(self.looping)
+                    }
                     ("Workspace", l) => crate::docking::registry()
                         .presets
                         .iter()
