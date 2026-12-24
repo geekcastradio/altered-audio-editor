@@ -364,6 +364,7 @@ pub fn run() {
             commands::backup::backup_snapshot_now,
             commands::backup::backup_set_options,
             commands::twins::twin_mode,
+            commands::twins::open_native_ui,
             commands::twins::twin_compare,
             commands::twins::twin_run,
             commands::keymap::keymap_load,

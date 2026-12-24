@@ -15,3 +15,12 @@ export const NATIVE_UI_KEY = "experimental.native-ui";
 export function nativeUiOn(prefs: { raw(key: string): unknown }): boolean {
   return prefs.raw(NATIVE_UI_KEY) === true;
 }
+
+/** The preference the Rust rule checks choice keeps (read by `src-tauri/src/twin_check.rs`). */
+export const RUST_RULES_KEY = "experimental.rust-rules";
+
+/** The saved choice. Anything else counts as off. */
+export function rustRulesChoice(prefs: { raw(key: string): unknown }): "off" | "shadow" | "swap" {
+  const v = prefs.raw(RUST_RULES_KEY);
+  return v === "shadow" || v === "swap" ? v : "off";
+}

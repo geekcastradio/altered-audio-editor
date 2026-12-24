@@ -5,8 +5,10 @@ one, so each rule can be checked in real use and swapped when it has earned it.
 
 ## Turning it on
 
-It is off unless the environment variable `AAE_TWIN_CHECK` is set before the app starts. With it
-unset, nothing is sent to the core and the app behaves as before.
+It is off unless chosen. Edit > Settings > General > Experimental > Rust rule checks turns it on
+from the next start (Compare is `shadow`, Use Rust is `swap`). The environment variable
+`AAE_TWIN_CHECK` still works and wins over the saved choice. Off, nothing is sent to the core and
+the app behaves as before.
 
 | Value | Mode | What happens |
 | --- | --- | --- |
