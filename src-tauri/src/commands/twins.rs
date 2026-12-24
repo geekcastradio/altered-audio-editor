@@ -28,7 +28,7 @@ pub fn twin_mode() -> String {
 /// Opens the native window beside this one, so the two can be compared side by side.
 #[tauri::command]
 pub fn open_native_ui() -> Result<(), String> {
-    crate::ui_switch::launch_native()
+    crate::ui_switch::open_beside()
 }
 
 /// Works out the Rust answer for `name` and compares it with the TypeScript one. Returns the

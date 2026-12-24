@@ -193,8 +193,9 @@ pub mod xmeml_import;
 
 /// Starts the desktop app.
 pub fn run() {
-    // Only when asked for (--ui=native or AAE_UI=native): the native program starts instead. Otherwise,
-    // and whenever it cannot start, the web interface starts as before.
+    // Only when asked for (the Experimental switch, --ui=native or AAE_UI=native): the native
+    // interface opens in this program instead. Otherwise, and whenever it cannot open, the web
+    // interface starts as before.
     if ui_switch::native_took_over() {
         return;
     }

@@ -355,6 +355,30 @@ pub struct View {
     pub mt_selection: Option<(f32, f32)>,
     /// The video bar's grip being dragged: the video as it was and where the pointer went down.
     video_drag: Option<(crate::multitrack::SessionVideo, f32)>,
+    /// Stop puts the playhead back where playing began (Multitrack editor), as saved in Settings.
+    pub return_on_stop: bool,
+    /// Playing that began inside the time selection stops at its end.
+    pub stop_at_selection: bool,
+    /// The lanes turn the page with the playhead.
+    pub follow: bool,
+    /// Where the playhead was when playing began.
+    played_from: f32,
+    /// What waits for the Save question, or for the save itself.
+    pub leaving: Option<crate::window_commands::After>,
+    /// Closed with Don't Save: no recovery copy is wanted.
+    pub discard: bool,
+    pub want_exit: bool,
+    pub want_minimize: bool,
+    /// A Help page to open in the browser.
+    pub want_page: Option<&'static str>,
+    /// Save As was chosen: the window asks where.
+    pub want_save_as: bool,
+    /// Where Save writes, once a place has been picked.
+    pub save_to: Option<std::path::PathBuf>,
+    /// The session was made here and has no place of its own yet.
+    pub unsaved_new: bool,
+    /// The last menu command chosen that nothing here answers yet.
+    pub missing: Option<String>,
     /// A clip's edge or fade handle being dragged: track, clip, the clip as it was, and which.
     zone_drag: Option<(
         usize,
@@ -559,6 +583,19 @@ impl View {
             clip_drag: None,
             mt_selection: None,
             video_drag: None,
+            return_on_stop: true,
+            stop_at_selection: true,
+            follow: true,
+            played_from: 0.0,
+            leaving: None,
+            discard: false,
+            want_exit: false,
+            want_minimize: false,
+            want_page: None,
+            want_save_as: false,
+            save_to: None,
+            unsaved_new: false,
+            missing: None,
             zone_drag: None,
             export_clip_only: false,
             mt_view: Default::default(),
@@ -916,6 +953,7 @@ impl View {
     /// A transport button was pressed.
     pub fn press(&mut self, button: Transport) {
         let was_recording = self.recording;
+        let was_playing = self.playing;
         match button {
             Transport::Stop => {
                 self.playing = false;
@@ -937,12 +975,23 @@ impl View {
             }
             Transport::Loop => self.looping = !self.looping,
         }
+        if self.playing && !was_playing {
+            self.played_from = self.playhead;
+        }
+        if was_playing && !self.playing && !was_recording && self.returns() {
+            self.playhead = self.played_from;
+        }
         if self.recording != was_recording {
             self.sync_recorder();
         }
         if button != Transport::Loop {
             self.sync_sound();
         }
+    }
+
+    /// Only the Multitrack editor goes back to where playing began; the Waveform editor stays.
+    fn returns(&self) -> bool {
+        self.return_on_stop && self.scene == Scene::Multitrack
     }
 
     /// Starts or ends capturing from the sound input to match the Record button. A recording
@@ -2017,7 +2066,18 @@ impl View {
             .map(|s| s as f32)
             .or(heard);
         self.playhead = heard.unwrap_or(self.playhead + seconds);
-        if self.scene == Scene::Multitrack && self.scrub.is_none() {
+        // Playing that began before or inside the time selection stops at its end.
+        if self.scene == Scene::Multitrack && self.stop_at_selection && !self.recording {
+            if let Some((a, b)) = self.mt_selection {
+                if self.played_from >= a - 0.001 && self.played_from < b && self.playhead >= b {
+                    self.playing = false;
+                    self.playhead = if self.returns() { self.played_from } else { b };
+                    self.sync_sound();
+                    return;
+                }
+            }
+        }
+        if self.scene == Scene::Multitrack && self.follow && self.scrub.is_none() {
             let width = crate::multitrack::lane_width(layout(self.size.0, self.size.1).editor);
             self.mt_view = self.mt_view.following(self.playhead, width);
         }
@@ -3261,7 +3321,7 @@ impl View {
     /// written beside the opened file as "<name> (native edit).altaudio" and never over it.
     pub fn save_session(&mut self) -> bool {
         let Some((path, _)) = self.session_source.clone() else {
-            self.chosen = Some("Nothing to save: open a session with --session first".into());
+            self.chosen = Some("Nothing to save: open or make a session first".into());
             return false;
         };
         let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
@@ -3272,7 +3332,16 @@ impl View {
             || "session".to_string(),
             |s| s.to_string_lossy().into_owned(),
         );
-        let target = path.with_file_name(format!("{stem} (native edit).altaudio"));
+        if self.unsaved_new && self.save_to.is_none() {
+            // It has no place yet: the window asks for one, then saves.
+            self.want_save_as = true;
+            return true;
+        }
+        // A file this window did not write is never written over.
+        let target = self
+            .save_to
+            .clone()
+            .unwrap_or_else(|| path.with_file_name(format!("{stem} (native edit).altaudio")));
         self.session_save = Some(SaveRequest {
             original: path,
             target,
@@ -3283,6 +3352,16 @@ impl View {
         });
         true
     }
+
+    #[cfg(all(feature = "media", not(test)))]
+    fn make_session(&mut self, name: &str) {
+        if let Err(e) = self.new_session(name) {
+            self.chosen = Some(format!("Could not make a session: {e}"));
+        }
+    }
+
+    #[cfg(not(all(feature = "media", not(test))))]
+    fn make_session(&mut self, _name: &str) {}
 
     /// Copy: keeps the selected part of the open file for Paste.
     pub fn copy_selection(&mut self) -> bool {
@@ -3879,6 +3958,13 @@ impl View {
                 return;
             }
         }
+        let said = self.chosen.clone();
+        if self.window_command(path, w, h) {
+            if self.chosen == said && self.dialog.is_none() {
+                self.chosen = Some(path.rsplit(" > ").next().unwrap_or(path).to_string());
+            }
+            return;
+        }
         // These two measure and act at once: no dialog.
         if path == crate::videoops::MIXDOWN && self.master.video.is_some() {
             self.want_video_mix = true;
@@ -4139,11 +4225,16 @@ impl View {
             "Edit > Tool > Razor" => self.pick_tool(3),
             "Edit > Tool > Slip" => self.pick_tool(4),
             "Edit > Tool > Time Selection" => self.pick_tool(5),
-            _ =>
-            {
+            _ => {
                 #[cfg(all(feature = "media", not(test)))]
                 if self.dialog.is_none() && path.starts_with("Effects > ") {
                     self.run_effect(path);
+                }
+                // Said plainly, and counted by the parity check (tests/parity.rs).
+                if self.dialog.is_none() && self.chosen == said {
+                    let name = path.rsplit(" > ").next().unwrap_or(path);
+                    self.missing = Some(path.to_string());
+                    self.chosen = Some(format!("{name} is not in the native interface yet"));
                 }
             }
         }
@@ -4158,7 +4249,7 @@ impl View {
         }
     }
 
-    fn set_scene(&mut self, scene: Scene) {
+    pub(crate) fn set_scene(&mut self, scene: Scene) {
         if self.scene != scene {
             self.scene = scene;
             self.tool = default_tool(scene);
@@ -4817,6 +4908,19 @@ impl View {
                         #[cfg(all(feature = "media", not(test)))]
                         if key == "File > Publish Package..." && label == "Scan loudness" {
                             self.scan_for_package(d);
+                            return;
+                        }
+                        if key.starts_with(crate::window_commands::CLOSE_PROMPT) {
+                            self.answer_leave(&label);
+                            return;
+                        }
+                        if key == crate::window_commands::NEW_PROMPT {
+                            let text = self.first_text(d);
+                            self.dialog = None;
+                            self.text_focus = None;
+                            if label != "Cancel" {
+                                self.make_session(&text);
+                            }
                             return;
                         }
                         if key == crate::videoops::STARTS_PROMPT {

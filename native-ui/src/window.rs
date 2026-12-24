@@ -1,0 +1,1148 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The native interface in a window: the same drawing as the pictures, live. Built into the
+//! program with the app's `native-ui` feature and opened by the Experimental switch.
+//! `--file <audio file>` opens a file in the Waveform editor and `--session <file.altaudio>` opens a
+//! session file in the Multitrack view, both read with the app's own decoder.
+//!
+//! Keys: `W` shows the Waveform editor, `M` the Multitrack editor, `X` the Mixer, `E` the empty workspace.
+
+use crate::{autosave, keys, media, model, shell, shell::Scene, shell::View, sound, theme};
+
+/// The system's sound output, when this build has sound and the machine has an output.
+#[cfg(feature = "sound")]
+fn open_sound() -> Option<Box<dyn sound::Sink>> {
+    match crate::device::Output::open() {
+        Ok(o) => Some(Box::new(o)),
+        Err(e) => {
+            eprintln!("No sound: {e}");
+            None
+        }
+    }
+}
+
+/// The system's sound input, when this build has sound.
+#[cfg(feature = "sound")]
+fn open_input() -> Option<Box<dyn sound::Recorder>> {
+    Some(Box::new(crate::device::Input::new()))
+}
+
+#[cfg(not(feature = "sound"))]
+fn open_input() -> Option<Box<dyn sound::Recorder>> {
+    None
+}
+
+#[cfg(not(feature = "sound"))]
+fn open_sound() -> Option<Box<dyn sound::Sink>> {
+    None
+}
+
+/// Where an opened audio file goes.
+#[derive(Clone, Copy)]
+enum Place {
+    /// Opened in the Waveform editor.
+    Window,
+    /// A clip on the track under the pointer (a drop on the Multitrack editor).
+    Pointer(egui::Pos2),
+    /// A clip at the playhead on the selected track, or on a new track.
+    Insert { as_track: bool },
+}
+
+/// Work done off the window's thread: reading a file's peaks and decoding its sound.
+enum Job {
+    /// An audio file to open in the Waveform editor, or to drop on the track at the pointer.
+    Audio(std::path::PathBuf, Place),
+    /// A session file to open in the Multitrack editor.
+    Session(std::path::PathBuf),
+}
+
+/// A decoded audio file: its peaks and, with a sound output, its sound at the output's rate.
+type Decoded = (crate::waveform::WaveData, Option<crate::audio::Audio>);
+
+enum Done {
+    Audio {
+        path: std::path::PathBuf,
+        file: Result<Decoded, String>,
+        /// The file's other audio streams, for one opened in the Waveform editor.
+        others: Vec<Decoded>,
+        rate: u32,
+        drop: Place,
+    },
+    Session {
+        path: std::path::PathBuf,
+        text: Option<String>,
+        loaded: Result<model::Loaded, String>,
+        media: Vec<Option<Decoded>>,
+    },
+}
+
+fn decode_file(path: &std::path::Path, rate: Option<u32>) -> Result<Decoded, String> {
+    decode_stream_of(path, None, rate)
+}
+
+/// Like `decode_file`, for one audio stream of the file.
+fn decode_stream_of(
+    path: &std::path::Path,
+    stream: Option<u32>,
+    rate: Option<u32>,
+) -> Result<Decoded, String> {
+    let wave = media::wave_data_stream(path, stream)?;
+    let pcm = rate.and_then(|r| match sound::decode_stream(path, r, stream) {
+        Ok(p) => Some(p),
+        Err(e) => {
+            eprintln!("Could not play {}: {e}", path.display());
+            None
+        }
+    });
+    Ok((wave, pcm))
+}
+
+struct App {
+    view: View,
+    jobs: Vec<std::sync::mpsc::Receiver<Done>>,
+    /// A Publish Package being made on another thread: its answer comes here.
+    package: Option<std::sync::mpsc::Receiver<String>>,
+    /// A loudness scan being made on another thread.
+    scan: Option<std::sync::mpsc::Receiver<String>>,
+    /// A video being opened on another thread (the system's decoder takes a moment to start).
+    video_job: Option<std::sync::mpsc::Receiver<Result<crate::video::Player, String>>>,
+    /// The video file the open player belongs to.
+    video_for: Option<std::path::PathBuf>,
+    /// The video being opened becomes the session's once its pictures open.
+    video_attach: bool,
+    /// The open pictures are the session's video, so removing it closes them.
+    video_from_session: bool,
+    /// A Mixdown Into Video being written on another thread.
+    video_mix: Option<std::sync::mpsc::Receiver<String>>,
+    /// The crash-recovery copy of unsaved changes, and when it was last looked at.
+    autosave: autosave::Autosave,
+    /// The questions are answered and the window may close.
+    leaving_now: bool,
+    autosaved_at: std::time::Instant,
+}
+
+impl App {
+    /// Starts reading a file on another thread; the result is taken up in `finish_jobs`.
+    fn spawn(&mut self, job: Job, ctx: &egui::Context) {
+        let rate = self.view.sink.as_ref().map(|s| s.rate());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        let name = match &job {
+            Job::Audio(p, _) | Job::Session(p) => p
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        };
+        self.view.chosen = Some(format!("Opening {name}..."));
+        std::thread::spawn(move || {
+            let done = match job {
+                Job::Audio(path, drop) => Done::Audio {
+                    file: decode_file(&path, rate),
+                    others: match drop {
+                        Place::Window => media::other_streams(&path)
+                            .into_iter()
+                            .filter_map(|(id, label)| {
+                                let (mut wave, pcm) =
+                                    decode_stream_of(&path, Some(id), rate).ok()?;
+                                wave.name = format!("{} - {label}", wave.name);
+                                Some((wave, pcm))
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    },
+                    path,
+                    rate: rate.unwrap_or(48_000),
+                    drop,
+                },
+                Job::Session(path) => {
+                    let text = std::fs::read_to_string(&path).ok();
+                    let loaded = model::load(&path);
+                    let media = loaded
+                        .as_ref()
+                        .map(|s| {
+                            s.media_paths
+                                .iter()
+                                .zip(&s.media_streams)
+                                .map(|(p, stream)| {
+                                    decode_stream_of(std::path::Path::new(p), *stream, rate).ok()
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Done::Session {
+                        path,
+                        text,
+                        loaded,
+                        media,
+                    }
+                }
+            };
+            let _ = tx.send(done);
+            ctx.request_repaint();
+        });
+        self.jobs.push(rx);
+    }
+
+    /// Opens what a file is: a session, or an audio file.
+    fn open_by_kind(&mut self, path: &std::path::Path, drop: Place, ctx: &egui::Context) {
+        let job = if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"))
+        {
+            Job::Session(path.to_path_buf())
+        } else {
+            Job::Audio(path.to_path_buf(), drop)
+        };
+        let video = crate::video::looks_like_video(path);
+        // With a session in front a video becomes the session's video, and its sound goes on the
+        // first track only when the session has no clips yet.
+        let attach = video && self.view.scene == Scene::Multitrack;
+        match job {
+            Job::Audio(p, Place::Window) if attach => {
+                if self.view.tracks.iter().all(|t| t.clips.is_empty()) {
+                    self.spawn(Job::Audio(p, Place::Insert { as_track: false }), ctx);
+                }
+            }
+            job => self.spawn(job, ctx),
+        }
+        // A file that may have pictures also gets its video opened, beside its sound.
+        if video {
+            self.open_pictures(path, ctx);
+            self.video_attach = attach;
+        }
+    }
+
+    fn open_pictures(&mut self, path: &std::path::Path, ctx: &egui::Context) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.video_for = Some(path.to_path_buf());
+        self.video_attach = false;
+        let path = path.to_path_buf();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::video::Player::open(&path));
+            ctx.request_repaint();
+        });
+        self.video_job = Some(rx);
+    }
+
+    /// Keeps the open pictures the session's: after a session opens, an undo, or Remove.
+    fn follow_session_video(&mut self, ctx: &egui::Context) {
+        if self.view.scene != Scene::Multitrack {
+            return;
+        }
+        let want = self.view.master.video.as_ref().map(|v| v.path.clone());
+        match want {
+            Some(path) if self.video_for.as_ref() != Some(&path) => {
+                self.open_pictures(&path, ctx);
+                self.video_from_session = true;
+            }
+            // Removed from the session: close what was open for it.
+            None if self.video_from_session => {
+                self.video_from_session = false;
+                self.video_for = None;
+                self.video_job = None;
+                self.view.close_video();
+            }
+            _ => {}
+        }
+    }
+
+    /// Takes up the files the worker threads have finished with.
+    fn finish_jobs(&mut self, ctx: &egui::Context) {
+        let size = ctx.content_rect().size();
+        let mut finished = Vec::new();
+        self.jobs.retain(|rx| match rx.try_recv() {
+            Ok(done) => {
+                finished.push(done);
+                false
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => true,
+            Err(_) => false,
+        });
+        let view = &mut self.view;
+        for done in finished {
+            match done {
+                Done::Audio {
+                    path,
+                    file,
+                    others,
+                    rate,
+                    drop,
+                } => match file {
+                    Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
+                    Ok((wave, pcm)) => {
+                        view.last_dir = path.parent().map(std::path::Path::to_path_buf);
+                        let name = wave.name.clone();
+                        match drop {
+                            Place::Pointer(at) => {
+                                view.pending_src = Some(crate::audio::MediaSrc::File(path.clone()));
+                                view.drop_audio(size.x, size.y, at, wave, pcm.map(|p| (p, rate)));
+                            }
+                            Place::Insert { as_track } => {
+                                view.pending_src = Some(crate::audio::MediaSrc::File(path.clone()));
+                                view.insert_audio(as_track, wave, pcm.map(|p| (p, rate)));
+                            }
+                            Place::Window => {
+                                view.add_file(wave);
+                                let main = view.selected_file;
+                                if let Some(pcm) = pcm {
+                                    let open = view.wave.clone();
+                                    view.open_audio(&open, pcm, rate);
+                                }
+                                // Each other stream is listed under it, ready to open.
+                                let any = !others.is_empty();
+                                for (wave, pcm) in others {
+                                    view.add_file(wave);
+                                    if let Some(pcm) = pcm {
+                                        let open = view.wave.clone();
+                                        view.open_audio(&open, pcm, rate);
+                                    }
+                                }
+                                if let (true, Some(i)) = (any, main) {
+                                    view.selected_file = Some(i);
+                                    view.open_file(i);
+                                }
+                            }
+                        }
+                        view.chosen = Some(format!("Opened {name}"));
+                    }
+                },
+                Done::Session {
+                    path,
+                    text,
+                    loaded,
+                    media,
+                    ..
+                } => match loaded {
+                    Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
+                    Ok(s) => {
+                        view.last_dir = path.parent().map(std::path::Path::to_path_buf);
+                        view.session_source = text.map(|t| (path.clone(), t));
+                        view.scene = Scene::Multitrack;
+                        view.tool = shell::default_tool(Scene::Multitrack);
+                        view.name = s.name;
+                        view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
+                        view.tracks = s.tracks;
+                        view.master = s.master;
+                        view.picked_markers.clear();
+                        view.playhead = s.playhead;
+                        view.end = s.end;
+                        view.mt_view = Default::default();
+                        view.media_src.clear();
+                        view.save_to = None;
+                        view.unsaved_new = false;
+                        view.history.clear(Some("Open"));
+                        view.media = Vec::new();
+                        view.pcm.clear();
+                        for m in media {
+                            match m {
+                                Some((wave, pcm)) => {
+                                    let wave = std::sync::Arc::new(wave);
+                                    if let Some(pcm) = pcm {
+                                        view.set_pcm(&wave, pcm);
+                                    }
+                                    view.media.push(Some(wave));
+                                }
+                                None => view.media.push(None),
+                            }
+                        }
+                        view.chosen = Some(format!("Opened {}", path.display()));
+                    }
+                },
+            }
+        }
+    }
+}
+
+/// The app's autosave folder.
+fn autosave_dir(view: &View) -> Option<std::path::PathBuf> {
+    view.settings_dir.as_ref().map(|d| d.join("autosave"))
+}
+
+impl App {
+    fn keep_copy(&mut self) {
+        let Some(dir) = autosave_dir(&self.view) else {
+            return;
+        };
+        if let Err(e) = self.autosave.write(&self.view, &dir) {
+            self.view.chosen = Some(format!("Autosave did not work: {e}"));
+        }
+    }
+}
+
+impl App {
+    /// Asks for a name, then writes the copy of the video on another thread.
+    fn start_video_mix(&mut self, ctx: &egui::Context) {
+        let Some(video) = self.view.master.video.clone() else {
+            return;
+        };
+        let Some(out) = pick_video_copy(&video.path) else {
+            self.view.chosen = Some("Not saved".into());
+            return;
+        };
+        let rate = self.view.sink.as_ref().map_or(48_000, |s| s.rate());
+        let sources = self.view.sources(rate);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        self.view.chosen = Some("Writing the video...".into());
+        std::thread::spawn(move || {
+            let note = crate::video_mix::write(&video.path, video.offset, &sources, rate, &out)
+                .unwrap_or_else(|e| format!("Could not write the video: {e}"));
+            let _ = tx.send(note);
+            ctx.request_repaint();
+        });
+        self.video_mix = Some(rx);
+    }
+}
+
+/// Opens one of the Help pages in the person's own browser.
+fn open_page(url: &str) -> Result<(), String> {
+    let mut c = if cfg!(windows) {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    c.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Asks where to save a session.
+#[cfg(feature = "sound")]
+fn pick_session_place(name: &str) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Save Session As")
+        .set_file_name(format!("{name}.altaudio"))
+        .add_filter("Altered Audio session", &["altaudio"])
+        .save_file()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_session_place(_: &str) -> Option<std::path::PathBuf> {
+    None
+}
+
+#[cfg(feature = "sound")]
+fn pick_video() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Open Video")
+        .add_filter(
+            "Video files",
+            &["mp4", "m4v", "mov", "mkv", "wmv", "avi", "asf"],
+        )
+        .pick_file()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_video() -> Option<std::path::PathBuf> {
+    None
+}
+
+#[cfg(feature = "sound")]
+fn pick_video_copy(video: &std::path::Path) -> Option<std::path::PathBuf> {
+    let stem = video
+        .file_stem()
+        .map_or_else(|| "video".into(), |s| s.to_string_lossy().into_owned());
+    rfd::FileDialog::new()
+        .set_title("Mixdown Into Video")
+        .set_file_name(format!("{stem} mixed.mp4"))
+        .add_filter("MP4 video", &["mp4", "m4v", "mov"])
+        .save_file()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_video_copy(_: &std::path::Path) -> Option<std::path::PathBuf> {
+    None
+}
+
+impl eframe::App for App {
+    fn on_exit(&mut self) {
+        // A take still running is ended first, so it is in what gets kept.
+        if self.view.recording {
+            self.view.press(shell::Transport::Record);
+        }
+        if self.view.history.snapshot().dirty && !self.view.discard {
+            // Closed with unsaved changes: the app offers them at its next start.
+            self.keep_copy();
+        } else if let Some(dir) = autosave_dir(&self.view) {
+            self.autosave.clear(&dir);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let (size_now, pos_now) = (
+            ctx.content_rect().size(),
+            ctx.input(|i| i.pointer.hover_pos()),
+        );
+        let (sideways, scroll) = ctx.input(|i| (i.smooth_scroll_delta.x, i.smooth_scroll_delta.y));
+        if let Some(at) = pos_now {
+            self.view
+                .wheel_sideways(size_now.x, size_now.y, at, sideways);
+            self.view.wheel(size_now.x, size_now.y, at, scroll);
+            let pinch = ctx.input(|i| i.zoom_delta());
+            self.view.zoom_wheel(size_now.x, size_now.y, at, pinch);
+        }
+        for (key, what) in [
+            (egui::Key::Equals, shell::WaveKey::ZoomIn),
+            (egui::Key::Plus, shell::WaveKey::ZoomIn),
+            (egui::Key::Minus, shell::WaveKey::ZoomOut),
+            (egui::Key::ArrowLeft, shell::WaveKey::Left),
+            (egui::Key::ArrowRight, shell::WaveKey::Right),
+            (egui::Key::Home, shell::WaveKey::Start),
+            (egui::Key::End, shell::WaveKey::End),
+        ] {
+            // With Ctrl or Alt the key belongs to the menus and the playhead jumps below.
+            if ctx.input(|i| {
+                i.key_pressed(key) && !i.modifiers.ctrl && !i.modifiers.command && !i.modifiers.alt
+            }) {
+                self.view.wave_key(size_now.x, size_now.y, what);
+            }
+        }
+        let events = ctx.input(|i| i.events.clone());
+        for ev in events {
+            if let egui::Event::Text(t) = &ev {
+                self.view.type_text(t);
+            }
+            if let egui::Event::Key {
+                key: egui::Key::Backspace,
+                pressed: true,
+                ..
+            } = &ev
+            {
+                self.view.backspace();
+            }
+            if let egui::Event::Key {
+                key: egui::Key::Enter,
+                pressed: true,
+                ..
+            } = &ev
+            {
+                self.view.newline();
+            }
+            if let egui::Event::Key {
+                key: k @ (egui::Key::Enter | egui::Key::Escape),
+                pressed: true,
+                ..
+            } = &ev
+            {
+                if self.view.level_edit.is_some() {
+                    if *k == egui::Key::Enter {
+                        self.view.commit_level_edit();
+                    } else {
+                        self.view.cancel_level_edit();
+                    }
+                    continue;
+                }
+                if self.view.marker_typing() {
+                    if *k == egui::Key::Enter {
+                        self.view.commit_marker_edit();
+                    } else {
+                        self.view.cancel_marker_input();
+                    }
+                    continue;
+                }
+            }
+            if self.view.dialog.is_some() {
+                continue;
+            }
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                repeat: false,
+                ..
+            } = ev
+            {
+                if key == egui::Key::Escape {
+                    continue;
+                }
+                if let Some(name) = keys::key_name(key) {
+                    let press = keys::Press {
+                        ctrl: modifiers.ctrl || modifiers.command,
+                        alt: modifiers.alt,
+                        shift: modifiers.shift,
+                        key: name.clone(),
+                    };
+                    if (modifiers.ctrl || modifiers.command) && !modifiers.alt {
+                        match (name.as_str(), modifiers.shift) {
+                            ("Z", false) => {
+                                self.view.undo();
+                            }
+                            ("Y", false) | ("Z", true) => {
+                                self.view.redo();
+                            }
+                            ("X", false) => {
+                                self.view.cut_selection();
+                            }
+                            ("C", false) => {
+                                self.view.copy_selection();
+                            }
+                            ("V", false) => {
+                                self.view.paste_at_playhead();
+                            }
+                            _ => {}
+                        }
+                    }
+                    if name == "Delete" && !modifiers.any() {
+                        self.view.delete_selected();
+                    }
+                    // Shortcut text puts a plain letter in capitals and Shift in front of a symbol.
+                    self.view.key_pressed(&press, size_now.x, size_now.y);
+                }
+            }
+        }
+        if let Some(req) = self.view.session_save.take() {
+            self.view.chosen = Some(match save_session(&req) {
+                Ok(note) => {
+                    self.view.unsaved_new = false;
+                    self.view.saved();
+                    if let Some(dir) = autosave_dir(&self.view) {
+                        self.autosave.clear(&dir);
+                    }
+                    note
+                }
+                Err(e) => {
+                    // Not written, so nothing closes.
+                    self.view.leaving = None;
+                    format!("Could not save {}: {e}", req.target.display())
+                }
+            });
+        }
+        if self.view.history.snapshot().dirty {
+            // Wake even when nobody touches the window, so the copy is still made.
+            ctx.request_repaint_after(autosave::EVERY);
+            if self.autosaved_at.elapsed() >= autosave::EVERY {
+                self.autosaved_at = std::time::Instant::now();
+                self.keep_copy();
+            }
+        } else {
+            self.autosaved_at = std::time::Instant::now();
+        }
+        if self.view.settings_dir.is_none() {
+            self.view.settings_dir = crate::ui_switch::settings_dir();
+            self.view.scrub_audio = self
+                .view
+                .settings_dir
+                .as_deref()
+                .is_some_and(crate::scrub::setting);
+            if let Some(dir) = self.view.settings_dir.clone() {
+                let on = |key| crate::window_commands::app_setting(&dir, key, true);
+                self.view.return_on_stop = on("returnOnStop");
+                self.view.stop_at_selection = on("stopAtSelectionEnd");
+            }
+            self.view.load_user_presets();
+        }
+        if let Some(url) = self.view.want_page.take() {
+            if let Err(e) = open_page(url) {
+                self.view.chosen = Some(format!("The page did not open: {e}"));
+            }
+        }
+        if std::mem::take(&mut self.view.want_minimize) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
+        if std::mem::take(&mut self.view.want_save_as) {
+            match pick_session_place(&self.view.name) {
+                Some(p) if self.view.session_source.as_ref().is_some_and(|s| s.0 == p) => {
+                    self.view.leaving = None;
+                    self.view.chosen =
+                        Some("Pick another name: the opened file is never written over".into());
+                }
+                Some(p) => {
+                    self.view.save_to = Some(p);
+                    self.view.save_session();
+                }
+                None => {
+                    self.view.leaving = None;
+                    self.view.chosen = Some("Not saved".into());
+                }
+            }
+        }
+        // Closing the window asks about unsaved changes first, as Exit does.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.leaving_now {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if self.view.dialog.is_none() {
+                self.view.leave(crate::window_commands::After::Exit);
+            }
+        }
+        if std::mem::take(&mut self.view.want_exit) {
+            self.leaving_now = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if std::mem::take(&mut self.view.want_stems) {
+            self.view.chosen = Some(export_stems(&mut self.view));
+        }
+        if std::mem::take(&mut self.view.want_folder) {
+            match pick_folder() {
+                Some(dir) => self.view.set_dialog_folder(&dir),
+                None => self.view.chosen = Some("No folder picked".into()),
+            }
+        }
+        if let Some(t) = self.view.want_save_text.take() {
+            let result = save_text(&t);
+            match result {
+                Some(Ok(p)) => self.view.finished_save_text(Ok(p)),
+                Some(Err(e)) => self.view.finished_save_text(Err(e)),
+                None => self.view.chosen = Some("Not saved".into()),
+            }
+        }
+        if std::mem::take(&mut self.view.want_video_file) {
+            if let Some(path) = pick_video() {
+                self.view.set_video(path);
+            }
+        }
+        if std::mem::take(&mut self.view.want_video_mix) {
+            self.start_video_mix(&ctx);
+        }
+        if let Some(rx) = &self.video_mix {
+            match rx.try_recv() {
+                Ok(note) => {
+                    self.view.chosen = Some(note);
+                    self.video_mix = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                }
+                Err(_) => self.video_mix = None,
+            }
+        }
+        self.follow_session_video(&ctx);
+        if let Some(rx) = &self.video_job {
+            match rx.try_recv() {
+                Ok(Ok(player)) => {
+                    player.set_repaint(&ctx);
+                    self.view.open_video(player);
+                    if std::mem::take(&mut self.video_attach) {
+                        if let Some(path) = self.video_for.clone() {
+                            self.view.set_video(path);
+                            self.video_from_session = true;
+                        }
+                    }
+                    self.video_job = None;
+                }
+                Ok(Err(e)) => {
+                    // Only the sound opens; the Video tab says why there are no pictures.
+                    self.view.chosen = Some(format!("No pictures: {e}"));
+                    self.video_job = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                }
+                Err(_) => self.video_job = None,
+            }
+        }
+        self.view.video_follow();
+        if let Some((sources, rate, level)) = self.view.scan_loudness.take() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let note = match crate::package::measure(&sources, rate) {
+                    Ok((lufs, peak)) => {
+                        let mut note =
+                            format!("Loudness: {lufs:.1} LUFS, true peak {peak:.1} dBTP.");
+                        if let Some(l) = level {
+                            let g = crate::package::gain_for(lufs, peak, l);
+                            let db = 20.0 * g.log10();
+                            note.push_str(&format!(
+                                " To reach {} LUFS the file is {} by {:.1} dB, peaks under {} dBTP.",
+                                l.lufs,
+                                if db >= 0.0 { "raised" } else { "lowered" },
+                                db.abs(),
+                                l.peak
+                            ));
+                        }
+                        note
+                    }
+                    Err(e) => format!("Could not measure the loudness: {e}"),
+                };
+                let _ = tx.send(note);
+                ctx.request_repaint();
+            });
+            self.scan = Some(rx);
+        }
+        if let Some(rx) = &self.scan {
+            match rx.try_recv() {
+                Ok(note) => {
+                    self.view.chosen = Some(note);
+                    self.scan = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                }
+                Err(_) => self.scan = None,
+            }
+        }
+        if let Some(req) = self.view.publish.take() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let ctx = ctx.clone();
+            self.view.chosen = Some("Making the package: mixing, checking and writing...".into());
+            std::thread::spawn(move || {
+                let _ = tx.send(match crate::package::make(&req) {
+                    Ok(note) => note,
+                    Err(e) => format!("Could not make the package: {e}"),
+                });
+                ctx.request_repaint();
+            });
+            self.package = Some(rx);
+        }
+        if let Some(rx) = &self.package {
+            match rx.try_recv() {
+                Ok(note) => {
+                    self.view.chosen = Some(note);
+                    self.package = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                }
+                Err(_) => self.package = None,
+            }
+        }
+        if let Some(req) = self.view.export.take() {
+            self.view.chosen = Some(match media::write_export(&req) {
+                Ok(()) => format!("Saved {}", req.path.display()),
+                Err(e) => format!("Could not save {}: {e}", req.path.display()),
+            });
+        }
+        let dt = ctx.input(|i| i.stable_dt);
+        self.view.tick(dt);
+        // The meters fall back for a moment after a stop.
+        if self.view.playing || self.view.meters.peak != [0.0; 2] {
+            ctx.request_repaint();
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.view.close_dialog();
+            self.view.leaving = None;
+            self.view.open = None;
+            self.view.context = None;
+        }
+        let size = ctx.content_rect().size();
+        self.view.size = (size.x, size.y);
+        if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) {
+            self.view.pointer_moved(at);
+        }
+        if ctx.input(|i| i.pointer.secondary_pressed()) {
+            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+                self.view.right_click(size.x, size.y, at);
+            }
+        }
+        if ctx.input(|i| i.pointer.primary_down()) {
+            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+                self.view.pointer_dragged(size.x, size.y, at);
+            }
+        }
+        if ctx.input(|i| i.pointer.primary_released()) {
+            self.view.released();
+        }
+        let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect()
+        });
+        let at = ctx.input(|i| i.pointer.latest_pos());
+        for path in dropped {
+            // On the Multitrack editor an audio file lands on the track under the pointer.
+            let place = match (self.view.scene == Scene::Multitrack, at) {
+                (true, Some(at)) => Place::Pointer(at),
+                _ => Place::Window,
+            };
+            self.open_by_kind(&path, place, &ctx);
+        }
+        if std::mem::take(&mut self.view.want_open) {
+            match pick_file() {
+                Some(path) => self.open_by_kind(&path, Place::Window, &ctx),
+                None => self.view.chosen = Some("No file picked".into()),
+            }
+        }
+        if self.view.mics_poll() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if self.view.quickpass_poll() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if std::mem::take(&mut self.view.want_batch_files) {
+            if let Some(files) = pick_many() {
+                self.view.batch.add(files);
+            }
+        }
+        if std::mem::take(&mut self.view.want_batch_folder) {
+            if let Some(dir) = pick_folder() {
+                let files = crate::media::audio_files_in(&dir);
+                if files.is_empty() {
+                    self.view.batch.status = "No audio files in that folder.".into();
+                } else {
+                    self.view.batch.add(files);
+                }
+            }
+        }
+        if std::mem::take(&mut self.view.want_batch_output) {
+            self.view.batch.folder = pick_folder();
+        }
+        if let Some(want) = self.view.libs.want.take() {
+            use crate::libs::Want;
+            match want {
+                Want::New => {
+                    if let Some(dir) = pick_folder() {
+                        self.view.libs.create(&dir);
+                    }
+                }
+                Want::Open => {
+                    if let Some(dir) = pick_folder() {
+                        self.view.libs.open(&dir);
+                    }
+                }
+                Want::Add => {
+                    if let Some(files) = pick_many() {
+                        self.view.libs.add(&files);
+                    }
+                }
+                Want::Place(path) => {
+                    let place = if self.view.scene == Scene::Multitrack {
+                        Place::Insert { as_track: false }
+                    } else {
+                        Place::Window
+                    };
+                    self.open_by_kind(&path, place, &ctx);
+                }
+            }
+        }
+        if self.view.batch.poll() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if std::mem::take(&mut self.view.want_import_folder) {
+            match pick_folder() {
+                Some(dir) => {
+                    let files = crate::media::audio_files_in(&dir);
+                    if files.is_empty() {
+                        self.view.chosen = Some("No audio files in that folder".into());
+                    }
+                    for path in files {
+                        self.open_by_kind(&path, Place::Window, &ctx);
+                    }
+                }
+                None => self.view.chosen = Some("No folder picked".into()),
+            }
+        }
+        if let Some(as_track) = self.view.want_insert.take() {
+            match pick_file() {
+                Some(path) => self.open_by_kind(&path, Place::Insert { as_track }, &ctx),
+                None => self.view.chosen = Some("No file picked".into()),
+            }
+        }
+        self.finish_jobs(&ctx);
+        if !self.jobs.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if ctx.input(|i| {
+            i.pointer
+                .button_double_clicked(egui::PointerButton::Primary)
+        }) {
+            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+                self.view.double_click(size.x, size.y, at);
+            }
+        }
+        if ctx.input(|i| i.pointer.primary_pressed()) {
+            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+                self.view.click(size.x, size.y, at);
+            }
+        }
+        shell::draw_view(&ctx, size.x, size.y, &self.view);
+    }
+}
+
+#[cfg(feature = "sound")]
+fn pick_many() -> Option<Vec<std::path::PathBuf>> {
+    rfd::FileDialog::new()
+        .add_filter(
+            "Audio files",
+            &[
+                "wav", "mp3", "flac", "m4a", "aac", "ogg", "opus", "aif", "aiff", "caf",
+            ],
+        )
+        .pick_files()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_many() -> Option<Vec<std::path::PathBuf>> {
+    None
+}
+
+/// The file the person picks in the system's Open window: an audio file or a session.
+#[cfg(feature = "sound")]
+fn pick_file() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter(
+            "Audio files and sessions",
+            &[
+                "altaudio", "wav", "mp3", "flac", "m4a", "aac", "ogg", "opus", "aif", "aiff", "caf",
+            ],
+        )
+        .pick_file()
+}
+
+/// Asks where to put a text and writes it; None when the person cancelled.
+#[cfg(feature = "sound")]
+fn save_text(t: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> {
+    let path = rfd::FileDialog::new()
+        .set_title("Export Markers and Chapters")
+        .set_file_name(format!("{}.{}", t.name, t.ext))
+        .add_filter(t.filter, &[t.ext])
+        .save_file()?;
+    Some(
+        std::fs::write(&path, &t.content)
+            .map(|()| path.clone())
+            .map_err(|e| format!("Could not save {}: {e}", path.display())),
+    )
+}
+
+#[cfg(not(feature = "sound"))]
+fn save_text(_: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> {
+    None
+}
+
+#[cfg(feature = "sound")]
+fn pick_folder() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().pick_folder()
+}
+
+/// Picks a folder and writes the track stems there; says what happened.
+#[cfg(feature = "sound")]
+fn export_stems(view: &mut shell::View) -> String {
+    let Some(rate) = view.output_rate() else {
+        return "No sound output: the session cannot be mixed".into();
+    };
+    let Some(folder) = pick_folder() else {
+        return "No folder picked".into();
+    };
+    let requests = match view.stem_requests(&folder, rate) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    for r in &requests {
+        if let Err(e) = media::write_export(r) {
+            return format!("Could not save {}: {e}", r.path.display());
+        }
+    }
+    format!("Saved {} stems to {}", requests.len(), folder.display())
+}
+
+#[cfg(not(feature = "sound"))]
+fn export_stems(_view: &mut shell::View) -> String {
+    "Exporting stems needs the sound build".into()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_folder() -> Option<std::path::PathBuf> {
+    None
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_file() -> Option<std::path::PathBuf> {
+    None
+}
+
+/// Writes the session with the app's own saver and says how it went.
+fn save_session(req: &shell::SaveRequest) -> Result<String, String> {
+    let used = crate::session_save::MediaUse {
+        added: &req.added,
+        rate: req.rate,
+    };
+    let problems =
+        crate::session_save::save(&req.original, &req.target, &req.tracks, &req.master, &used)?;
+    if problems.is_empty() {
+        Ok(format!("Saved {}", req.target.display()))
+    } else {
+        Ok(format!(
+            "Saved {} but the app's check found: {}",
+            req.target.display(),
+            problems.join("; ")
+        ))
+    }
+}
+
+/// Opens the native interface and stays in it until its window closes. `args` are the program's
+/// arguments (`--file`, `--session`); `log` is the file the video playback log goes to, when it is
+/// switched on.
+pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String> {
+    // Empty, as the app opens. `--demo` shows the made up file, for work on the drawing.
+    let mut view = View::demo(if args.iter().any(|a| a == "--demo") {
+        Scene::Waveform
+    } else {
+        Scene::Empty
+    });
+    if let Some(path) = log {
+        if let Err(e) = altered_os_video::set_log(Some(path)) {
+            eprintln!("{e}");
+        }
+    }
+    view.sink = open_sound();
+    // Multitrack playback goes through the app's own engine; AAE_OLD_AUDIO=1 keeps the window's
+    // first, simpler path, to compare the two.
+    #[cfg(feature = "sound")]
+    if std::env::var_os("AAE_OLD_AUDIO").is_none() {
+        view.engine = Some(Default::default());
+    }
+    view.recorder = open_input();
+    let mut start = Vec::new();
+    // `--file <audio file>` opens it in the Waveform editor, read by the app's own decoder.
+    if let Some(path) = args
+        .iter()
+        .position(|a| a == "--file")
+        .and_then(|i| args.get(i + 1))
+    {
+        start.push(Job::Audio(std::path::PathBuf::from(path), Place::Window));
+    }
+    // `--session <file.altaudio>` opens a session file in the Multitrack view; each clip shows the
+    // waveform of its own file when the file can be read, and the made up one when it cannot.
+    if let Some(path) = args
+        .iter()
+        .position(|a| a == "--session")
+        .and_then(|i| args.get(i + 1))
+    {
+        start.push(Job::Session(std::path::PathBuf::from(path)));
+    }
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Altered Audio Editor")
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!(
+                    "../../src-tauri/icons/128x128.png"
+                ))
+                .unwrap_or_default(),
+            )
+            .with_inner_size([1600.0, 900.0])
+            .with_min_inner_size([1000.0, 600.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Altered Audio Editor (native)",
+        options,
+        Box::new(move |cc| {
+            theme::install_fonts(&cc.egui_ctx);
+            let mut app = App {
+                view,
+                jobs: Vec::new(),
+                package: None,
+                scan: None,
+                video_job: None,
+                video_for: None,
+                video_attach: false,
+                video_from_session: false,
+                video_mix: None,
+                autosave: autosave::Autosave::default(),
+                autosaved_at: std::time::Instant::now(),
+                leaving_now: false,
+            };
+            for job in start {
+                app.spawn(job, &cc.egui_ctx);
+            }
+            Ok(Box::new(app))
+        }),
+    )
+    .map_err(|e| e.to_string())
+}

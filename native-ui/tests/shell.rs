@@ -201,7 +201,8 @@ fn the_transport_buttons_play_stop_and_loop() {
     v.press(Transport::Stop);
     assert!(!v.playing);
     v.tick(5.0);
-    assert!((v.playhead - 4.2).abs() < 1e-4, "stopped, so it stays");
+    // Back where playing began, as on the web (Return to Start on Stop is on by default).
+    assert!((v.playhead - 3.2).abs() < 1e-4, "stopped, and it stays there");
     // To the end, then playing again starts from the beginning and stops at the end.
     v.press(Transport::ToEnd);
     assert!((v.playhead - v.end).abs() < 1e-4);

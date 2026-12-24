@@ -4,7 +4,8 @@
 
 //! The native interface, in progress. Panels are drawn with egui and checked against the web
 //! interface by pictures made on the processor (`raster`), so they can be compared on any
-//! computer. Nothing here is part of the app build, and nothing in the app calls it.
+//! computer. The app builds it in with its `native-ui` feature and opens it from the Experimental
+//! switch (`src-tauri/src/ui_switch.rs`).
 
 pub mod audio;
 #[cfg(all(feature = "media", not(test)))]
@@ -62,6 +63,9 @@ pub mod video_mix;
 pub mod videoops;
 pub mod waveedit;
 pub mod waveform;
+#[cfg(all(feature = "window", not(test)))]
+pub mod window;
+pub mod window_commands;
 
 /// The PNG writer shared with the main program's preview pictures.
 #[path = "../../src-tauri/src/native_wave_preview.rs"]

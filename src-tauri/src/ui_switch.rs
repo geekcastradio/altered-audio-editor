@@ -6,11 +6,11 @@
 //!
 //! Nothing happens unless it is asked for: with no `--ui=native` argument, no `AAE_UI=native`
 //! in the environment and the experimental setting off (Edit > Settings > General, saved as the
-//! preference `experimental.native-ui`) the web interface starts exactly as before. Asking for the native one
-//! starts the native program that sits beside this one (`aae-native`, built from `native-ui/`)
-//! and, if that starts, ends this start-up. If the program is not there or cannot start, the web
-//! interface starts as usual, so the old interface is always the fallback. `--ui=web` (or
-//! `AAE_UI=web`) asks for the web interface plainly, and wins over the environment.
+//! preference `experimental.native-ui`) the web interface starts exactly as before. Asking for the
+//! native one opens it in this same program (feature `native-ui`, from `native-ui/`): there is no
+//! second program. If it cannot open, the web interface starts as usual, so the old interface is
+//! always the fallback. `--ui=web` (or `AAE_UI=web`) asks for the web interface plainly, and wins
+//! over the environment.
 
 use std::path::{Path, PathBuf};
 
@@ -110,16 +110,7 @@ pub fn set_setting_native(dir: &Path, on: bool) -> Result<(), String> {
     crate::session::preferences::save_preferences(dir, values).map_err(|e| e.to_string())
 }
 
-/// Where the native program is expected: beside this program.
-pub fn native_program(exe_dir: &Path) -> PathBuf {
-    exe_dir.join(if cfg!(windows) {
-        "aae-native.exe"
-    } else {
-        "aae-native"
-    })
-}
-
-/// What to hand the native program from this program's arguments: a file given to open (as File
+/// What to hand the native interface from this program's arguments: a file given to open (as File
 /// Explorer does) becomes `--session` for a session file and `--file` for an audio file. Only the
 /// first is passed; options such as `--ui=native` are not.
 pub fn native_args(args: &[String]) -> Vec<String> {
@@ -136,27 +127,35 @@ pub fn native_args(args: &[String]) -> Vec<String> {
     ]
 }
 
-/// Starts the native program. `Ok` means it is running and this start-up should end.
-pub fn launch_native() -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let dir = exe.parent().ok_or("no program folder")?;
-    let program = native_program(dir);
-    if !program.exists() {
-        return Err(format!("{} is not there", program.display()));
-    }
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut command = std::process::Command::new(&program);
-    command.args(native_args(&args));
-    if let Some(log) = settings_dir().and_then(|d| video_log_for(&d)) {
-        command.env("AAE_VIDEO_LOG", log);
-    }
-    command
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("{} did not start: {e}", program.display()))
+/// True when this build has the native interface in it.
+pub const BUILT_IN: bool = cfg!(feature = "native-ui");
+
+/// Opens the native interface in this process and stays in it until its window closes.
+#[cfg(feature = "native-ui")]
+fn run_native(args: &[String]) -> Result<(), String> {
+    let log = settings_dir().and_then(|d| video_log_for(&d));
+    aae_native_ui::window::run(&native_args(args), log.as_deref())
 }
 
-/// Called first thing at start-up. Returns true when the native interface took over.
+#[cfg(not(feature = "native-ui"))]
+fn run_native(_args: &[String]) -> Result<(), String> {
+    Err("this build does not have it".into())
+}
+
+/// Opens a second window of this same program with the native interface, to compare the two.
+pub fn open_beside() -> Result<(), String> {
+    if !BUILT_IN {
+        return Err("this build does not have it".into());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    std::process::Command::new(exe)
+        .arg("--ui=native")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Called first thing at start-up. Returns true when the native interface ran and has closed.
 pub fn native_took_over() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let env = std::env::var("AAE_UI").ok();
@@ -166,7 +165,7 @@ pub fn native_took_over() -> bool {
     if resolve(env.as_deref(), &args, setting) != UiChoice::Native {
         return false;
     }
-    match launch_native() {
+    match run_native(&args) {
         Ok(()) => true,
         Err(e) => {
             eprintln!("The native interface did not start ({e}); starting the web interface.");
@@ -288,17 +287,6 @@ mod tests {
     }
 
     #[test]
-    fn the_native_program_sits_beside_this_one() {
-        let p = native_program(Path::new("app"));
-        assert!(p.starts_with("app"));
-        assert!(p
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .starts_with("aae-native"));
-    }
-
-    #[test]
     fn the_native_window_logs_only_when_the_log_is_on() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(video_log_for(dir.path()), None);
@@ -315,8 +303,22 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_program_is_an_error_not_a_crash() {
-        // No native program is built next to the test program.
-        assert!(launch_native().is_err());
+    #[cfg(not(feature = "native-ui"))]
+    fn a_build_without_it_says_so() {
+        assert!(run_native(&[]).is_err());
+        assert!(open_beside().is_err());
+    }
+
+    #[test]
+    fn a_file_given_to_the_program_is_handed_on() {
+        assert_eq!(
+            native_args(&args(&["--ui=native", "Show.ALTAUDIO"])),
+            args(&["--session", "Show.ALTAUDIO"])
+        );
+        assert_eq!(
+            native_args(&args(&["voice.wav"])),
+            args(&["--file", "voice.wav"])
+        );
+        assert!(native_args(&args(&["--ui=native"])).is_empty());
     }
 }

@@ -8,8 +8,8 @@ of the app, the app does not start it unless asked, and the web interface stays 
 ## Get it
 
 1. On the pull request (#671), open the check "Native interface window" for the newest commit and
-   press its run link. Download the artifact **aae-native-window-windows** from the bottom of the run
-   page. It holds `aae-native.exe` (about 7 MB).
+   press its run link. Download the artifact **aae-test-build-windows** from the bottom of the run
+   page. It holds `Altered Audio Editor.exe`, with the native interface inside.
 2. Unzip it into any folder, for example `C:\AAE-native`.
 
 ## Start it
@@ -17,10 +17,9 @@ of the app, the app does not start it unless asked, and the web interface stays 
 In PowerShell in that folder:
 
 ```powershell
-.\aae-native.exe                                   # the Waveform editor with a made up file
-.\aae-native.exe --file "C:\path\to\a-recording.mp3"   # a real file in the Waveform editor
-.\aae-native.exe --session "C:\path\to\a-session.altaudio"   # a real session in the Multitrack view
-.\aae-native.exe --empty                           # the empty workspace
+& ".\Altered Audio Editor.exe" --ui=native "C:\path\to\a-recording.mp3"   # a real file in the Waveform editor
+& ".\Altered Audio Editor.exe" --ui=native "C:\path\to\a-session.altaudio"   # a real session in the Multitrack view
+& ".\Altered Audio Editor.exe" --ui=native # the empty workspace
 ```
 
 A real file is read with the app's own decoder, so any file the app opens works. The first start on
@@ -91,7 +90,7 @@ Open a file (`--file` or drop it on the window), drag across the waveform to sel
 
 ## What to try in the Windows window build (2026-12-21)
 
-Start `aae-native.exe` by its full path (a copy of the app that is installed can swallow it). Add `--file C:\path\voice.wav` to open a file, or `--session C:\path\show.altaudio` to open a session. File > Open and dropping files on the window work too. While a file is opening the status line says "Opening ...".
+Start `"Altered Audio Editor.exe" --ui=native` by its full path (a copy of the app that is installed can swallow it). Add `C:\path\voice.wav` to open a file, or `--session C:\path\show.altaudio` to open a session. File > Open and dropping files on the window work too. While a file is opening the status line says "Opening ...".
 
 Sound: Space, or the Play button, plays; the playhead follows the sound; M and S on a track mute and solo it and you hear that at once. If you hear nothing, start it from a terminal and read the first lines ("No sound: ...").
 

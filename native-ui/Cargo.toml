@@ -3,7 +3,7 @@ name = "aae-native-ui"
 version = "0.0.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "The native interface, in progress: panels drawn with egui, checked against the web interface by pictures made on the processor. Not shipped, not part of the app build, off by default."
+description = "The native interface, in progress: panels drawn with egui, checked against the web interface by pictures made on the processor. Built into the app by its native-ui feature, off by default."
 publish = false
 
 # Its own workspace, so the app build never sees it.
@@ -56,8 +56,9 @@ rfd = { version = "0.15", default-features = false, optional = true }
 cpal = { version = "0.18.2", optional = true }
 rtrb = { version = "0.4", optional = true }
 
-[build-dependencies]
-tauri-winres = "0.3.6"
+# The Open window on Linux, through the same toolkit the app's window already needs there.
+[target.'cfg(target_os = "linux")'.dependencies]
+rfd = { version = "0.15", default-features = false, features = ["gtk3"], optional = true }
 
 [dev-dependencies]
 # Writes the little file the media test reads.
