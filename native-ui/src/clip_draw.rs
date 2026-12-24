@@ -1,0 +1,431 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Draws one clip in its lane, by the web page's rules: the body, the wave as loud as the clip
+//! plays it, fades, automation lines with their points, and the handles.
+
+use crate::envelope::{chip_box, chip_label, range_of, value_to_y, EnvKind};
+use crate::multitrack::{DemoClip, DemoTrack};
+use crate::shell::{r, P};
+use crate::theme::*;
+use crate::timeline::Timeline;
+use crate::waveform::{columns, WaveData};
+use egui::{pos2, vec2, Color32, FontId, Pos2, Rect, Shape, Stroke};
+
+/// The title's height; the wave is under it.
+pub const TITLE: f32 = 14.0;
+
+/// What of the clip is shown, and where.
+pub(crate) struct Lane<'a> {
+    pub left: f32,
+    pub right: f32,
+    /// The lane's top, and its height without the break under it.
+    pub top: f32,
+    pub high: f32,
+    pub track: &'a DemoTrack,
+    pub tl: Timeline,
+    pub selected: bool,
+    /// Muted, or another track is soloed: drawn in grey.
+    pub silent: bool,
+    pub amp: f32,
+}
+
+fn white(a: f32) -> Color32 {
+    Color32::from_white_alpha((a * 255.0) as u8)
+}
+
+fn black(a: f32) -> Color32 {
+    Color32::from_black_alpha((a * 255.0) as u8)
+}
+
+fn light(c: Color32, by: f32) -> Color32 {
+    let up = |v: u8| (f32::from(v) + (255.0 - f32::from(v)) * by) as u8;
+    Color32::from_rgb(up(c.r()), up(c.g()), up(c.b()))
+}
+
+/// The page's greyscale at 80 %, for a track that is not heard.
+fn grey(c: Color32) -> Color32 {
+    let v = 0.2126 * f32::from(c.r()) + 0.7152 * f32::from(c.g()) + 0.0722 * f32::from(c.b());
+    let v = (v * 0.8) as u8;
+    Color32::from_rgba_premultiplied(v, v, v, c.a())
+}
+
+/// The lanes' own colour under a clip that is half through.
+fn mixed(c: Color32, under: Color32, a: f32) -> Color32 {
+    let m = |x: u8, y: u8| (f32::from(x) * a + f32::from(y) * (1.0 - a)) as u8;
+    Color32::from_rgb(
+        m(c.r(), under.r()),
+        m(c.g(), under.g()),
+        m(c.b(), under.b()),
+    )
+}
+
+/// How loud the clip's fades leave it `t` seconds in.
+fn faded(k: &DemoClip, t: f32) -> f32 {
+    let (a, b) = (&k.look.fade_in, &k.look.fade_out);
+    let mut g = 1.0;
+    if a.length > 0.0 && t < a.length {
+        g *= a.gain(t.max(0.0) / a.length);
+    }
+    if b.length > 0.0 && t > k.length - b.length {
+        g *= b.gain((k.length - t).max(0.0) / b.length);
+    }
+    g
+}
+
+/// The handle for the clip's level, in its lower left corner.
+pub fn gain_box(x0: f32, x1: f32, high: f32) -> Option<Rect> {
+    if x1 - x0 < 40.0 || high - 2.0 - (1.0 + TITLE) < 30.0 {
+        return None;
+    }
+    Some(Rect::from_min_size(
+        pos2(x0 + 4.0, high - 2.0 - 16.0),
+        vec2(14.0, 12.0),
+    ))
+}
+
+pub(crate) fn clip(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under: Color32) {
+    let tl = l.tl;
+    let (x0, x1) = (tl.x(l.left, k.start), tl.x(l.left, k.start + k.length));
+    if x1 < l.left || x0 > l.right {
+        return;
+    }
+    let (left, right) = (x0.max(l.left), x1.min(l.right));
+    let colour = |c: Color32| if l.silent { grey(c) } else { c };
+    let own = k.more.tint.unwrap_or(l.track.colour);
+    let quiet = k.muted || k.take.as_ref().is_some_and(|t| !t.active);
+    let through = if quiet { 0.35 } else { 1.0 };
+    let y = |v: f32| l.top + v;
+    let bottom = l.high - 2.0;
+    // The body.
+    let fill = colour(mixed(own, under, 0.2 * through));
+    p.rect(r(left, y(1.0), right, y(1.0 + bottom)), fill);
+    let body = r(left, y(1.0 + TITLE), right, y(1.0 + bottom));
+    match file {
+        Some(f) => wave(
+            p,
+            l,
+            k,
+            f,
+            (x0, x1),
+            body,
+            colour(mixed(light(own, 0.55), fill, through)),
+        ),
+        None => {
+            let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(body));
+            let p = P { p: &inside };
+            p.text(
+                left + 6.0,
+                body.min.y + 8.0,
+                "Media offline",
+                11.0,
+                colour(DANGER),
+            );
+        }
+    }
+    title(
+        p,
+        l,
+        k,
+        (x0, x1),
+        (left, right),
+        if quiet { 0.35 } else { 1.0 },
+    );
+    fades(p, l, k, (x0, x1), body);
+    automation(p, l, k, (x0, x1), body);
+    // A raised edge, then the outline.
+    p.rect(r(left, y(1.0), right, y(2.0)), white(0.28 * through));
+    if x0 >= l.left {
+        p.rect(
+            r(x0 + 1.0, y(1.0), x0 + 2.0, y(bottom)),
+            white(0.28 * through),
+        );
+    }
+    p.rect(
+        r(left, y(bottom), right, y(bottom + 1.0)),
+        black(0.55 * through),
+    );
+    if x1 <= l.right {
+        p.rect(
+            r(x1 - 2.0, y(1.0), x1 - 1.0, y(bottom)),
+            black(0.55 * through),
+        );
+    }
+    let edge = r(x0, y(1.0), x1, y(1.0 + bottom));
+    let line = |w: f32, c: Color32| {
+        p.p.rect_stroke(edge, 0.0, Stroke::new(w, c), egui::StrokeKind::Middle);
+    };
+    if l.selected {
+        p.rect(r(left, y(1.0), right, y(1.0 + bottom)), white(0.14));
+        line(4.0, black(0.7));
+        line(2.0, Color32::WHITE);
+    } else {
+        p.p.rect_stroke(
+            edge,
+            0.0,
+            Stroke::new(1.0, colour(own)),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if let Some(b) = gain_box(x0.max(l.left), x1, l.high) {
+        gain(p, b.translate(vec2(0.0, l.top)), k.look.gain_db);
+    }
+}
+
+fn wave(
+    p: &P,
+    l: &Lane,
+    k: &DemoClip,
+    f: &WaveData,
+    (x0, x1): (f32, f32),
+    body: Rect,
+    ink: Color32,
+) {
+    let skip = (l.left - x0).max(0.0).floor();
+    let width = (x1.min(l.right) - x0 - skip).max(0.0).ceil() as usize;
+    let rate = f64::from(f.rate);
+    let per_px = rate / f64::from(l.tl.pps) / f64::from(k.ratio());
+    let from = f64::from(k.offset) * rate;
+    let scroll = from + f64::from(skip) * per_px;
+    let rows = f.channels.max(1);
+    let each = body.height() / rows as f32;
+    let level = 10f32.powf(k.look.gain_db / 20.0) * l.amp;
+    for ch in 0..rows {
+        let cols = match k.looped.filter(|q| q.1 > 0.0) {
+            None if k.more.reversed => {
+                // Read from the file's end, then turned round.
+                let long = f64::from(k.length) * rate / f64::from(k.ratio());
+                let end = f.length as f64 - from;
+                let at = end - long + (long - f64::from(skip) * per_px - width as f64 * per_px);
+                let mut cols = columns(f, ch, at, per_px, width);
+                cols.reverse();
+                cols
+            }
+            None => columns(f, ch, scroll, per_px, width),
+            // Each round of the loop is read from its place in the file.
+            Some((from, long)) => {
+                let (from, long) = (f64::from(from) * rate, f64::from(long) * rate);
+                let mut cols = Vec::with_capacity(width);
+                let mut at = (scroll - from).rem_euclid(long);
+                while cols.len() < width {
+                    let n =
+                        (((long - at) / per_px).ceil().max(1.0) as usize).min(width - cols.len());
+                    cols.extend(columns(f, ch, from + at, per_px, n));
+                    at = (at + n as f64 * per_px).rem_euclid(long);
+                }
+                cols
+            }
+        };
+        let mid = body.min.y + each * (ch as f32 + 0.5);
+        let half = each / 2.0 - 1.0;
+        for (i, (lo, hi)) in cols.iter().enumerate() {
+            let x = x0 + skip + i as f32;
+            let t = (x + 0.5 - x0) / l.tl.pps;
+            let g = level * faded(k, t);
+            let (lo, hi) = if k.inverted { (-hi, -lo) } else { (*lo, *hi) };
+            let a = mid - (hi * g).clamp(-1.0, 1.0) * half;
+            let b = mid - (lo * g).clamp(-1.0, 1.0) * half;
+            // Whole pixels, and never less than one: quiet sound is still a line.
+            let (a, b) = (a.floor(), b.ceil().max(a.floor() + 1.0));
+            p.rect(r(x.round(), a, x.round() + 1.0, b), ink);
+        }
+    }
+}
+
+fn title(
+    p: &P,
+    l: &Lane,
+    k: &DemoClip,
+    (x0, x1): (f32, f32),
+    (left, right): (f32, f32),
+    seen: f32,
+) {
+    let over = r(left, l.top + 1.0, right, l.top + TITLE + 4.0);
+    let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(over));
+    let q = P { p: &inside };
+    let mut name = k.name.clone();
+    if let Some(s) = k.stretch.filter(|_| k.looped.is_none()) {
+        let ratio = k.ratio();
+        if (ratio - 1.0).abs() > 1e-6 {
+            let shown = (f64::from(ratio) * 1000.0).round() / 10.0;
+            name += &format!("  {shown}%");
+        } else if s.pitch != 0.0 {
+            name += "  ";
+        }
+        if !s.keep_pitch {
+            name += " tape";
+        }
+        if s.keep_pitch && s.pitch != 0.0 {
+            let v = (s.pitch * 100.0).round() / 100.0;
+            name += &format!("  {}{v} st", if v > 0.0 { "+" } else { "" });
+        }
+    }
+    let ink = Color32::from_rgb(0xee, 0xf0, 0xf4).gamma_multiply(seen);
+    q.text(x0.max(l.left) + 7.0, l.top + 10.0, &name, 11.0, ink);
+    // Which automation lines show, and what else the clip is.
+    let label = chip_label(l.tl.volume, l.tl.pan, false);
+    let mut tag_right = right - 14.0;
+    if let Some((x, w)) = chip_box(f64::from(x0), f64::from(x1), &label) {
+        let (x, w) = (x as f32, w as f32);
+        if x >= left && x + w <= right {
+            let b = r(x, l.top + 2.0, x + w, l.top + TITLE);
+            p.p.rect_filled(b, 3.0, Color32::from_rgba_unmultiplied(14, 14, 16, 140));
+            let text = format!("{label} ▾");
+            p.text(x + 6.0, l.top + 8.0, &text, 10.0, Color32::from_gray(0xf2));
+            tag_right = x - 6.0;
+        }
+    }
+    let tag: Vec<&str> = [
+        (k.looped.is_some(), "Looped"),
+        (k.more.grouped, "Grouped"),
+        (k.locked, "Locked"),
+    ]
+    .iter()
+    .filter(|t| t.0)
+    .map(|t| t.1)
+    .collect();
+    if !tag.is_empty() {
+        let tag = tag.join("  ");
+        let w = crate::form::measure(&tag, 10.0, false);
+        if tag_right - left > w + 40.0 {
+            p.text(
+                tag_right - w,
+                l.top + 8.0,
+                &tag,
+                10.0,
+                Color32::from_rgb(0x0e, 0x0e, 0x10),
+            );
+        }
+    }
+}
+
+fn fades(p: &P, l: &Lane, k: &DemoClip, (x0, x1): (f32, f32), body: Rect) {
+    let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(body));
+    let (fi, fo) = (
+        x0 + k.look.fade_in.length * l.tl.pps,
+        x1 - k.look.fade_out.length * l.tl.pps,
+    );
+    let ends = [
+        (&k.look.fade_in, x0, fi, true),
+        (&k.look.fade_out, fo, x1, false),
+    ];
+    for (fade, from, to, rising) in ends {
+        if fade.length <= 0.0 || to - from < 1.0 {
+            continue;
+        }
+        // Only the part in view, a point for every two pixels.
+        let (a, b) = (from.max(body.min.x - 2.0), to.min(body.max.x + 2.0));
+        if b <= a {
+            continue;
+        }
+        let n = (((b - a) / 2.0).ceil() as usize).max(2);
+        let curve: Vec<Pos2> = (0..=n)
+            .map(|i| {
+                let x = a + (b - a) * i as f32 / n as f32;
+                let t = (x - from) / (to - from);
+                let g = fade.gain(if rising { t } else { 1.0 - t });
+                pos2(x, body.max.y - g * body.height())
+            })
+            .collect();
+        // The silent side is shaded.
+        for w in curve.windows(2) {
+            inside.rect_filled(r(w[0].x, body.min.y, w[1].x, w[0].y), 0.0, black(0.2));
+        }
+        inside.add(Shape::line(curve, Stroke::new(1.0, white(0.7))));
+    }
+    if x1 - x0 <= 30.0 {
+        return;
+    }
+    for (at, fade, rising) in [(fi, &k.look.fade_in, true), (fo, &k.look.fade_out, false)] {
+        if at < l.left - 8.0 || at > l.right + 8.0 {
+            continue;
+        }
+        let bx = at.clamp(x0 + 8.0, x1 - 8.0).round() - 6.0;
+        let b = Rect::from_min_size(pos2(bx, l.top + 1.0 + TITLE + 3.0), vec2(13.0, 13.0));
+        p.rect(b, Color32::from_rgba_unmultiplied(14, 14, 16, 153));
+        let light = Color32::from_rgba_unmultiplied(226, 232, 240, 184);
+        for i in 0..13 {
+            let t = (i as f32 + 0.5) / 13.0;
+            let g = fade.gain(if rising { t } else { 1.0 - t });
+            let x = b.min.x + i as f32;
+            p.rect(r(x, b.max.y - g * 13.0, x + 1.0, b.max.y), light);
+        }
+        p.outline(b, Color32::from_rgba_unmultiplied(235, 238, 244, 178));
+    }
+}
+
+/// The y of an automation value in a clip's or lane's box.
+pub(crate) fn value_y(kind: EnvKind, v: f64, body: Rect) -> f32 {
+    let (top, high) = (f64::from(body.min.y) + 2.0, f64::from(body.height()) - 4.0);
+    value_to_y(v, top, high, range_of(kind)) as f32
+}
+
+fn automation(p: &P, l: &Lane, k: &DemoClip, (x0, x1): (f32, f32), body: Rect) {
+    let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(body));
+    let lines = [
+        (
+            l.tl.volume,
+            EnvKind::Volume,
+            Color32::from_rgb(255, 215, 94),
+        ),
+        (l.tl.pan, EnvKind::Pan, Color32::from_rgb(120, 235, 255)),
+    ];
+    for (on, kind, c) in lines {
+        if !on {
+            continue;
+        }
+        let none = Vec::new();
+        let points = match kind {
+            EnvKind::Volume => &k.more.volume,
+            _ => &k.more.pan,
+        };
+        let points = if k.looped.is_some() { &none } else { points };
+        let stroke = |c| Stroke::new(1.5, c);
+        if points.is_empty() {
+            let y = value_y(kind, 0.0, body);
+            inside.line_segment([pos2(x0, y), pos2(x1, y)], stroke(c.gamma_multiply(0.8)));
+            continue;
+        }
+        let at = |q: &(f32, f64)| pos2(x0 + q.0 * l.tl.pps, value_y(kind, q.1, body));
+        let mut line = vec![pos2(x0, at(&points[0]).y)];
+        line.extend(points.iter().map(at));
+        line.push(pos2(x1, at(&points[points.len() - 1]).y));
+        inside.add(Shape::line(line, stroke(c)));
+        for q in points {
+            let q = at(q).round();
+            if (l.left - 4.0..l.right + 4.0).contains(&q.x) {
+                inside.rect_filled(Rect::from_center_size(q, vec2(6.0, 6.0)), 0.0, c);
+            }
+        }
+    }
+}
+
+fn gain(p: &P, b: Rect, db: f32) {
+    p.p.rect_filled(b, 3.0, Color32::from_rgba_unmultiplied(14, 14, 16, 128));
+    let s = Stroke::new(1.2, white(0.9));
+    let cx = b.center().x;
+    let line = |a: Pos2, c: Pos2| {
+        p.p.line_segment([a, c], s);
+    };
+    let (t, m) = (b.min.y, b.max.y);
+    line(pos2(cx, t + 2.5), pos2(cx, m - 2.5));
+    for dx in [-2.5, 2.5] {
+        line(pos2(cx + dx, t + 5.0), pos2(cx, t + 2.5));
+        line(pos2(cx + dx, m - 5.0), pos2(cx, m - 2.5));
+    }
+    let db = (f64::from(db) * 10.0).round() / 10.0;
+    if db != 0.0 {
+        let text = format!("{}{db:.1} dB", if db > 0.0 { "+" } else { "" });
+        let w = crate::form::measure(&text, 10.0, false);
+        let back = r(b.max.x + 3.0, t, b.max.x + 11.0 + w, m);
+        p.p.rect_filled(back, 3.0, Color32::from_rgba_unmultiplied(14, 14, 16, 140));
+        p.p.text(
+            pos2(b.max.x + 7.0, b.center().y),
+            egui::Align2::LEFT_CENTER,
+            text,
+            FontId::proportional(10.0),
+            Color32::from_gray(0xf2),
+        );
+    }
+}

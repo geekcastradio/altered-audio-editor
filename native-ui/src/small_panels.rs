@@ -780,6 +780,16 @@ impl View {
         if id == crate::modal::ID {
             return self.modal_act(act);
         }
+        if id == crate::row_press::ID {
+            match (what, n) {
+                ("vis", _) => {
+                    let n = rest.trim_end_matches(':').parse().unwrap_or(0);
+                    self.vis_load(n);
+                }
+                _ => self.row_act(act),
+            }
+            return;
+        }
         match (id, what) {
             ("soundboard", "pad") => {
                 if let Some(i) = n {

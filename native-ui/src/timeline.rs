@@ -23,6 +23,8 @@ pub struct Timeline {
     pub head: f32,
     /// The clips show their volume line.
     pub volume: bool,
+    /// And their pan line.
+    pub pan: bool,
 }
 
 /// The height of the video bar's row.
@@ -38,6 +40,7 @@ impl Default for Timeline {
             down: 0.0,
             head: 0.0,
             volume: true,
+            pan: false,
         }
     }
 }
@@ -80,6 +83,7 @@ impl Timeline {
             down: 0.0,
             head: 0.0,
             volume: true,
+            pan: false,
         }
     }
 

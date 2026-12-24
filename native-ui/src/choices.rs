@@ -48,6 +48,8 @@ pub struct Choices {
     pub volume: bool,
     pub pan: bool,
     pub format: TimeFormat,
+    /// Frames a second for timecode, a setting of the program.
+    pub fps: f64,
 }
 
 impl Default for Choices {
@@ -64,6 +66,7 @@ impl Default for Choices {
             volume: true,
             pan: false,
             format: TimeFormat::Time,
+            fps: 30.0,
         }
     }
 }
@@ -103,6 +106,7 @@ impl Choices {
                 // Bars and beats are not drawn here yet: minutes and seconds stand in.
                 _ => TimeFormat::Time,
             },
+            fps: d.fps,
         }
     }
 
@@ -381,9 +385,28 @@ impl View {
     /// Reads the saved choices.
     #[cfg(all(feature = "media", not(test)))]
     pub fn load_choices(&mut self, dir: &std::path::Path) {
-        if let Some(v) = crate::session::preferences::load_preferences(dir).get(KEY) {
+        let all = crate::session::preferences::load_preferences(dir);
+        if let Some(v) = all.get(KEY) {
             self.choices = Choices::from_saved(v);
         }
+        if let Some(app) = all.get("app.settings") {
+            if let Some(fps) = app["timecodeFps"].as_f64().filter(|f| *f > 0.0) {
+                self.choices.fps = fps;
+            }
+            self.speed_allowed = app["playbackSpeed"] == true;
+        }
+    }
+
+    /// How a typed time is read: in the format the readouts show.
+    pub(crate) fn time_reading(&self) -> (crate::time_input::TimeFormat, f64) {
+        use crate::time_input::TimeFormat as T;
+        let format = match self.choices.format {
+            TimeFormat::Time => T::Time,
+            TimeFormat::Seconds => T::Seconds,
+            TimeFormat::Samples => T::Samples,
+            TimeFormat::Timecode => T::Timecode,
+        };
+        (format, self.choices.fps)
     }
 
     /// The rate and format the readouts are shown in from now on.
@@ -393,7 +416,7 @@ impl View {
         } else {
             f64::from(self.session_rate)
         };
-        show_times_in(self.choices.format, rate, 30.0);
+        show_times_in(self.choices.format, rate, self.choices.fps);
     }
 }
 

@@ -31,6 +31,84 @@ struct FileSession {
     markers: Vec<FileMarker>,
     #[serde(default)]
     video: Option<FileVideo>,
+    #[serde(default)]
+    buses: Vec<FileBus>,
+}
+
+/// Where a track's or bus's sound goes.
+#[derive(Deserialize, Default)]
+struct FileOutput {
+    #[serde(default, rename = "type")]
+    kind: String,
+    #[serde(default)]
+    bus_id: String,
+}
+
+impl FileOutput {
+    fn name(&self) -> String {
+        match self.kind.as_str() {
+            "bus" => self.bus_id.clone(),
+            "none" => "none".into(),
+            _ => String::new(),
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct FileLine {
+    #[serde(default)]
+    target: FileOutput,
+    #[serde(default = "on")]
+    enabled: bool,
+    #[serde(default)]
+    points: Vec<FilePoint>,
+}
+
+#[derive(Deserialize, Default)]
+struct FilePoint {
+    #[serde(default)]
+    position: f64,
+    #[serde(default)]
+    value: f64,
+}
+
+/// The automation mode a header shows.
+fn mode_of(record: Option<&str>, lines: &[FileLine]) -> String {
+    match record {
+        Some(m) => m.to_string(),
+        None if !lines.is_empty() && lines.iter().all(|l| !l.enabled) => "off".into(),
+        None => "read".into(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct FileBus {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    color: Option<String>,
+    #[serde(default)]
+    height: f32,
+    #[serde(default)]
+    volume_db: f64,
+    #[serde(default)]
+    pan: f64,
+    #[serde(default)]
+    muted: bool,
+    #[serde(default)]
+    solo: bool,
+    #[serde(default)]
+    mono: bool,
+    #[serde(default)]
+    output: FileOutput,
+    #[serde(default)]
+    envelopes: Vec<FileLine>,
+    #[serde(default)]
+    record_mode: Option<String>,
+    #[serde(default)]
+    position: Option<usize>,
 }
 
 #[derive(Deserialize, Default)]
@@ -59,6 +137,8 @@ struct FileVideo {
 
 #[derive(Deserialize, Default)]
 struct FileMaster {
+    #[serde(default)]
+    mono: bool,
     #[serde(default)]
     effects: Option<FileChain>,
     #[serde(default)]
@@ -112,6 +192,24 @@ struct FileTrack {
     mono: bool,
     #[serde(default)]
     effects: Option<FileChain>,
+    #[serde(default)]
+    height: Option<f32>,
+    #[serde(default)]
+    collapsed: bool,
+    #[serde(default)]
+    hidden: bool,
+    #[serde(default)]
+    monitor_input: bool,
+    #[serde(default)]
+    sync_lock: bool,
+    #[serde(default)]
+    input: Option<String>,
+    #[serde(default)]
+    output: FileOutput,
+    #[serde(default)]
+    envelopes: Vec<FileLine>,
+    #[serde(default)]
+    record_mode: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -148,6 +246,14 @@ fn on() -> bool {
 
 #[derive(Deserialize, Default)]
 struct FileClip {
+    #[serde(default)]
+    envelopes: Vec<FileLine>,
+    #[serde(default)]
+    reversed: bool,
+    #[serde(default)]
+    group: Option<serde_json::Value>,
+    #[serde(default)]
+    color: Option<String>,
     #[serde(default)]
     muted: bool,
     #[serde(default)]
@@ -301,7 +407,20 @@ pub fn new_track(index: usize, name: &str) -> DemoTrack {
         origin: None,
         chain: Vec::new(),
         levels: crate::multitrack::Levels::default(),
+        // As high as the page makes a new track.
+        row: crate::rows::RowLook {
+            height: 124.0,
+            ..Default::default()
+        },
     }
+}
+
+/// A clip's automation points for `what`, in seconds.
+fn line_of(lines: &[FileLine], what: &str, rate: f64) -> Vec<(f32, f64)> {
+    let line = lines.iter().find(|l| l.target.kind == what && l.enabled);
+    let point = |p: &FilePoint| ((p.position / rate) as f32, p.value);
+    line.map(|l| l.points.iter().map(point).collect())
+        .unwrap_or_default()
 }
 
 /// Reads the JSON text of a session file.
@@ -415,6 +534,13 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                 mix: e.mix as f32,
                             })
                             .unwrap_or_default(),
+                        more: crate::multitrack::ClipMore {
+                            volume: line_of(&c.envelopes, "volume", rate),
+                            pan: line_of(&c.envelopes, "pan", rate),
+                            reversed: c.reversed,
+                            grouped: c.group.as_ref().is_some_and(|g| !g.is_null()),
+                            tint: c.color.as_deref().and_then(parse_hex),
+                        },
                         look: crate::multitrack::ClipLook {
                             gain_db: c.gain_db as f32,
                             fade_in: crate::multitrack::DemoFade {
@@ -446,6 +572,16 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 pan: t.pan as f32,
                 mono: t.mono,
                 origin: Some(i),
+                row: crate::rows::RowLook {
+                    height: t.height.unwrap_or(124.0),
+                    folded: t.collapsed,
+                    hidden: t.hidden,
+                    monitor: t.monitor_input,
+                    sync_lock: t.sync_lock,
+                    output: t.output.name(),
+                    input: t.input.clone().unwrap_or_default(),
+                    auto: mode_of(t.record_mode.as_deref(), &t.envelopes),
+                },
                 chain: t
                     .effects
                     .as_ref()
@@ -486,6 +622,29 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
             base: None,
             media_ids: Vec::new(),
             volume_db: f.master.as_ref().map_or(0.0, |m| m.volume_db as f32),
+            mono: f.master.as_ref().is_some_and(|m| m.mono),
+            buses: f
+                .buses
+                .iter()
+                .map(|b| crate::multitrack::DemoBus {
+                    id: b.id.clone(),
+                    name: b.name.clone(),
+                    colour: b
+                        .color
+                        .as_deref()
+                        .and_then(parse_hex)
+                        .unwrap_or(crate::multitrack::DemoBus::default().colour),
+                    volume_db: b.volume_db as f32,
+                    pan: b.pan as f32,
+                    muted: b.muted,
+                    solo: b.solo,
+                    mono: b.mono,
+                    height: b.height,
+                    position: b.position,
+                    output: b.output.name(),
+                    auto: mode_of(b.record_mode.as_deref(), &b.envelopes),
+                })
+                .collect(),
             playlist: f.playlist.clone(),
             video: f.video.filter(|v| !v.path.is_empty()).map(|v| {
                 crate::multitrack::SessionVideo {

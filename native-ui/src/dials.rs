@@ -7,7 +7,7 @@
 //! press on the number lets a value be typed.
 
 use crate::edits::Edit;
-use crate::multitrack::{scrolled, volume_text, DemoTrack, HEADER_W, PITCH, TRACK_H};
+use crate::multitrack::{scrolled, volume_text, DemoBus, DemoTrack, HEADER_W};
 use crate::shell::{layout, Scene, View};
 use crate::timeline::Timeline;
 use egui::{Pos2, Rect};
@@ -86,24 +86,35 @@ pub fn angle(v: f32, lo: f32, hi: f32) -> f32 {
 
 /// The knob, or the number beside one, at `at` in the Multitrack editor: which, and whether it is
 /// the number.
-pub fn at(rect: Rect, list: &[DemoTrack], tl: Timeline, at: Pos2) -> Option<(Dial, bool)> {
+pub fn at(
+    rect: Rect,
+    list: &[DemoTrack],
+    buses: &[DemoBus],
+    tl: Timeline,
+    at: Pos2,
+) -> Option<(Dial, bool)> {
     let x = at.x - rect.min.x;
     let top = rect.min.y + 96.0 + tl.head;
     if !(0.0..HEADER_W).contains(&x) || at.y < top || at.y >= rect.max.y - 32.0 {
         return None;
     }
-    let y = at.y - top + scrolled(rect, list.len(), tl);
-    let i = (y / PITCH).floor() as usize;
-    let master = i >= list.len();
-    let y_in = y - i.min(list.len()) as f32 * PITCH;
-    if !(26.0..45.0).contains(&y_in) || (!master && y_in >= TRACK_H) {
+    let end = crate::rows::length(list, buses);
+    let y = at.y - top + scrolled(rect, end, tl);
+    let (i, y_in) = match crate::rows::at(list, buses, y) {
+        Some((p, y_in)) => match p.what {
+            crate::rows::What::Track(i) if !list[i].row.folded => (Some(i), y_in),
+            _ => return None,
+        },
+        None => (None, y - end),
+    };
+    if !(26.0..45.0).contains(&y_in) {
         return None;
     }
-    let dial = |pan: bool| match (master, pan) {
-        (true, false) => Some(Dial::Master),
-        (true, true) => None,
-        (false, false) => Some(Dial::Volume(i)),
-        (false, true) => Some(Dial::Pan(i)),
+    let dial = |pan: bool| match (i, pan) {
+        (None, false) => Some(Dial::Master),
+        (None, true) => None,
+        (Some(i), false) => Some(Dial::Volume(i)),
+        (Some(i), true) => Some(Dial::Pan(i)),
     };
     let (d, number) = match x {
         x if (13.0..48.0).contains(&x) => (dial(false), false),
@@ -121,7 +132,13 @@ impl View {
         if self.scene != Scene::Multitrack {
             return false;
         }
-        let Some((d, number)) = at(layout(w, h).editor, &self.tracks, self.timeline(), p) else {
+        let Some((d, number)) = at(
+            layout(w, h).editor,
+            &self.tracks,
+            &self.master.buses,
+            self.timeline(),
+            p,
+        ) else {
             return false;
         };
         let Some(now) = d.get(&self.tracks, &self.master) else {
@@ -169,7 +186,13 @@ impl View {
         if self.scene != Scene::Multitrack {
             return false;
         }
-        match at(layout(w, h).editor, &self.tracks, self.timeline(), p) {
+        match at(
+            layout(w, h).editor,
+            &self.tracks,
+            &self.master.buses,
+            self.timeline(),
+            p,
+        ) {
             Some((d, false)) => {
                 self.dial_drag = None;
                 self.set_dial(d, 0.0);
