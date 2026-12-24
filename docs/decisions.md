@@ -4311,3 +4311,7 @@ Project lead: take what is needed from the approved sources that are Rust, inclu
 ## 2026-12-23: snapping, crossfades, time formats and dragging between tracks in the Rust window
 
 The Snapping, Automatic Crossfades, Time Format, Clip Volume and Follow Playhead rows work and their check marks show the choice. They are read from and saved to the same setting the web interface uses, so both agree. Clips, clip edges, markers and time selections snap; Shift lets go. A clip can be dragged to another track, and a drop that overlaps another clip crossfades, as one undo step. Time readouts past an hour show the hour.
+
+## 2026-12-23: panels, tabs and workspaces in the Rust window
+
+The panels had fixed places. They now live in a tree of splits and tab groups (`native-ui/src/dock.rs`), built from the same list of steps as the web interface's workspaces (`src-tauri/src/docking.rs`), so all eleven workspaces and every panel row of the Window menu work. Lines between panels drag, tabs drag to another group or to the side of one, and each workspace keeps the arrangement it was left in (saved apart from the web interface's own, which has another form). The Default comes out in the same place as before to the pixel, held by a test. Panels not built yet open where they belong and say so.

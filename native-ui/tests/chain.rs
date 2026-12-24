@@ -684,17 +684,17 @@ fn markers_are_added_at_the_playhead_picked_deleted_and_undone() {
     assert_eq!(v.master.markers[0].position, 4.0);
     // The Window menu shows the tab; a press on a row picks it and Delete takes it out.
     v.choose("Window > Markers", w, h);
-    assert!(v.markers_panel);
+    assert!(v.dock.is_front("markers"));
     let l = layout(w, h);
-    let first_row = egui::pos2(l.voice.min.x + 60.0, l.voice.min.y + 28.0 + 73.0 + 11.0);
+    let first_row = egui::pos2(l.markers.min.x + 60.0, l.markers.min.y + 28.0 + 73.0 + 11.0);
     v.click(w, h, first_row);
     assert_eq!(v.picked_markers, [v.master.markers[0].id.clone()]);
     v.click(
         w,
         h,
         egui::pos2(
-            l.voice.min.x + 6.0 + 46.0 + 4.0 + 58.0 + 4.0 + 20.0,
-            l.voice.min.y + 38.0,
+            l.markers.min.x + 6.0 + 46.0 + 4.0 + 58.0 + 4.0 + 20.0,
+            l.markers.min.y + 38.0,
         ),
     );
     assert_eq!(v.master.markers.len(), 2);

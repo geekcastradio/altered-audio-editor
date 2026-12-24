@@ -111,3 +111,12 @@ fn a_new_session_can_be_edited_and_asks_where_to_be_saved() {
     assert_eq!((back.name.as_str(), back.tracks.len()), ("Episode 12", 1));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn the_program_opens_with_nothing_of_the_demo_in_it() {
+    let v = View::empty();
+    assert_eq!(v.scene, Scene::Empty);
+    assert!(v.tracks.is_empty() && v.files.is_empty() && v.master.markers.is_empty());
+    assert_eq!((v.playhead, v.end), (0.0, 0.0));
+    assert!(!v.history.snapshot().dirty);
+}

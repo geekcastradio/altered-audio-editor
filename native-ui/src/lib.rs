@@ -28,6 +28,10 @@ pub mod context;
 #[cfg(feature = "sound")]
 pub mod device;
 pub mod dialogs;
+pub mod dock;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/docking.rs"]
+pub mod docking;
 pub mod edits;
 #[cfg(all(feature = "sound", not(test)))]
 pub mod engine_audio;
@@ -50,6 +54,7 @@ pub mod model;
 pub mod multitrack;
 #[cfg(all(feature = "media", not(test)))]
 pub mod package;
+pub mod panel_tabs;
 pub mod panels;
 pub mod presets;
 pub mod profiles;

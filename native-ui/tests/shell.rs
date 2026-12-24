@@ -551,7 +551,8 @@ fn shortcuts_and_menu_choices_do_what_the_window_can() {
     assert_eq!(v.tool, 3);
     v.choose("Window > Mixer", w, h);
     assert_eq!(v.scene, Scene::Mixer);
-    // The Mixer tab of the Editor panel is a place to press.
+    // The Mixer tab of the Editor panel is a place to press (drawing lays the tabs out).
+    render_view_pixels(&v);
     let l = aae_native_ui::shell::layout(w, h);
     v.click(
         w,
@@ -816,7 +817,7 @@ fn history_panel_rows_jump_back_and_forward() {
     let l = layout(w, h);
     let mut v = View::demo(Scene::Multitrack);
     v.choose("Window > History", w, h);
-    assert!(v.history_panel);
+    assert!(v.dock.is_front("history"));
     let had = v.tracks[1].clips.len();
     v.selected_clip = Some((1, 0));
     v.delete_selected();
@@ -840,7 +841,7 @@ fn history_panel_rows_jump_back_and_forward() {
     );
     assert_eq!(v.tracks[1].clips.len(), had - 1);
     v.choose("Window > History", w, h);
-    assert!(!v.history_panel);
+    assert!(!v.dock.is_open("history"));
 }
 
 #[test]
@@ -878,10 +879,12 @@ fn left_bottom_tabs_switch_their_bodies() {
     let mut v = View::demo(Scene::Multitrack);
     let first = render_view_pixels(&v);
     // The first draw records where the tabs are.
-    let tabs = v.voice_tabs.borrow().clone();
-    assert_eq!(tabs.len(), 3);
-    v.click(w, h, tabs[2].center());
-    assert_eq!(v.voice_tab, 2);
+    let tab = |v: &View, id: &str| {
+        let tabs = v.tabs.borrow();
+        tabs.iter().find(|t| t.0 == id).expect("a tab").1.center()
+    };
+    v.click(w, h, tab(&v, "quickpass"));
+    assert!(v.dock.is_front("quickpass"));
     let quick = render_view_pixels(&v);
     let mut changed = 0;
     for y in (l.voice.min.y as usize + 30)..(l.voice.max.y as usize - 30) {
@@ -890,9 +893,8 @@ fn left_bottom_tabs_switch_their_bodies() {
         }
     }
     assert!(changed > 1000, "the body changed ({changed} pixels)");
-    let tabs = v.voice_tabs.borrow().clone();
-    v.click(w, h, tabs[0].center());
-    assert_eq!(v.voice_tab, 0);
+    v.click(w, h, tab(&v, "voice-chain"));
+    assert!(v.dock.is_front("voice-chain"));
 }
 
 struct FakeSink {
@@ -1747,7 +1749,7 @@ fn quickpass_finds_a_silence_and_strips_it_as_one_step() {
     let found = v.quickpass.found.clone();
     let (w, h) = (1600.0, 900.0);
     let rect = aae_native_ui::shell::layout(w, h).voice;
-    v.voice_tab = 2;
+    v.show_panel("quickpass");
     let fix_all = aae_native_ui::quickpass::place(rect, aae_native_ui::quickpass::Hit::FixAll);
     v.click(w, h, fix_all.center());
     let clips = &v.tracks[ti].clips;
@@ -1772,7 +1774,7 @@ fn quickpass_offers_only_the_fixes_the_window_can_do() {
     let (w, h) = (1600.0, 900.0);
     let rect = layout(w, h).voice;
     let mut v = View::demo(Scene::Multitrack);
-    v.voice_tab = 2;
+    v.show_panel("quickpass");
     let mut seen = Vec::new();
     for _ in 0..3 {
         seen.push(v.quickpass.settings.scan.clone());
@@ -1815,7 +1817,7 @@ fn batch_convert_presses_cycle_the_choices_and_need_files() {
     let (w, h) = (1600.0, 900.0);
     let rect = layout(w, h).voice;
     let mut v = View::demo(Scene::Multitrack);
-    v.voice_tab = 1;
+    v.show_panel("batch-convert");
     let press = |v: &mut View, hit| v.click(w, h, place(rect, hit).center());
     press(&mut v, Hit::Run);
     assert_eq!(v.batch.status, "Add files first.");

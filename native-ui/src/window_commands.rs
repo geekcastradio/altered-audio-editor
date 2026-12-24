@@ -106,6 +106,9 @@ pub fn set_app_setting(dir: &std::path::Path, key: &str, on: bool) -> Result<(),
 impl View {
     /// Runs one of these commands. False when it is not one of them.
     pub(crate) fn window_command(&mut self, path: &str, w: f32, h: f32) -> bool {
+        if self.panel_command(path) {
+            return true;
+        }
         if self.choice_command(path) {
             return true;
         }
@@ -332,6 +335,17 @@ impl View {
         } else {
             self.set_scene(Scene::Empty);
         }
+    }
+
+    /// The window as the program opens it: nothing in it, and nothing of the demo either.
+    pub fn empty() -> Self {
+        let mut v = Self::demo(Scene::Empty);
+        v.clear_session();
+        v.files.clear();
+        v.selected_file = None;
+        v.wave_doc = None;
+        v.chosen = None;
+        v
     }
 
     /// Forgets the open session, so nothing of it can reach the next one.

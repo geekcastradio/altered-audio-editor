@@ -22,6 +22,11 @@ pub struct Layout {
     pub tools: Rect,
     pub files: Rect,
     pub voice: Rect,
+    pub batch: Rect,
+    pub quickpass: Rect,
+    pub history: Rect,
+    pub markers: Rect,
+    pub video: Rect,
     pub editor: Rect,
     pub levels: Rect,
     pub fx: Rect,
@@ -31,32 +36,32 @@ pub struct Layout {
 }
 
 pub fn layout(w: f32, h: f32) -> Layout {
-    let top = 56.0;
-    let status_top = h - 22.0;
-    let bottom = status_top - 2.0;
-    let left_w = 266.0;
-    let right_x = w - 268.0;
-    let center_l = 272.0;
-    let center_r = w - 272.0;
-    // Left column: Files takes the top, Voice Chain the bottom 409 px.
-    let voice_top = bottom - 409.0;
-    // Center: the Levels panel is 124 px tall under the editor.
-    let levels_top = bottom - 124.0;
-    // Right column: Audio FX above, Libraries, then Time Info (124 px).
-    let time_top = levels_top;
-    let libs_top = top + 340.0;
-    Layout {
-        menu: r(0.0, 0.0, w, 24.0),
-        tools: r(0.0, 24.0, w, 54.0),
-        files: r(2.0, top, 2.0 + left_w, voice_top - 4.0),
-        voice: r(2.0, voice_top, 2.0 + left_w, bottom),
-        editor: r(center_l, top, center_r, levels_top - 4.0),
-        levels: r(center_l, levels_top, center_r, bottom),
-        fx: r(right_x, top, w - 2.0, libs_top - 4.0),
-        libs: r(right_x, libs_top, w - 2.0, time_top - 4.0),
-        time: r(right_x, time_top, w - 2.0, bottom),
-        status: r(0.0, status_top, w, h),
-    }
+    crate::dock::now(|d| {
+        let at = |id: &str| d.rect(w, h, id);
+        // The Mixer is the Editor's other tab: either way the group's box is the one meant.
+        let editor = at("editor");
+        Layout {
+            menu: r(0.0, 0.0, w, 24.0),
+            tools: r(0.0, 24.0, w, 54.0),
+            files: at("files"),
+            voice: at("voice-chain"),
+            batch: at("batch-convert"),
+            quickpass: at("quickpass"),
+            history: at("history"),
+            markers: at("markers"),
+            video: at("video"),
+            editor: if editor == crate::dock::HIDDEN {
+                at("mixer")
+            } else {
+                editor
+            },
+            levels: at("levels"),
+            fx: at("audio-fx"),
+            libs: at("libraries"),
+            time: at("time-info"),
+            status: r(0.0, h - 22.0, w, h),
+        }
+    })
 }
 
 pub(crate) struct P<'a> {
@@ -417,16 +422,10 @@ pub struct View {
     pub select_open: Option<(usize, Rect, Vec<String>, usize)>,
     /// Text typed into the dialog's text boxes, and the box that has the caret.
     pub dialog_texts: crate::dialogs::Texts,
-    /// The History tab is shown in the left bottom group (Window > History).
-    pub history_panel: bool,
-    /// The Markers tab is shown next to Voice Chain.
-    pub markers_panel: bool,
     /// The markers picked in the Markers tab (their ids).
     pub picked_markers: Vec<String>,
     /// The Markers tab's search text, and whether the search box has the keyboard.
     pub marker_query: String,
-    /// The Video tab is shown, and the video that is open.
-    pub video_panel: bool,
     /// The video is shown large over the editor (a press on its picture switches).
     pub video_large: bool,
     #[cfg(all(feature = "video", not(test)))]
@@ -545,10 +544,18 @@ pub struct View {
         std::sync::Arc<crate::waveform::WaveData>,
         crate::audio::Audio,
     )>,
-    /// The tab at the front of the left bottom group: 0 Voice Chain, 1 Batch Convert, 2 QuickPass, 3 History.
-    pub voice_tab: usize,
-    /// Where the group's tabs were drawn last, for presses.
-    pub voice_tabs: std::cell::RefCell<Vec<Rect>>,
+    /// Where the panels are.
+    pub dock: crate::dock::Dock,
+    /// Arrangements of the other workspaces, kept as they were left.
+    pub docks: std::collections::BTreeMap<String, crate::dock::Dock>,
+    /// The arrangement changed and is to be saved.
+    pub dock_changed: bool,
+    /// A line between panels being dragged.
+    divider: Option<crate::dock::Divider>,
+    /// A panel's tab held: its panel, where it was pressed, where it is now, and whether it moved.
+    pub tab_drag: Option<(String, Pos2, Pos2, bool)>,
+    /// The tabs as last drawn: the panel and its box.
+    pub tabs: std::cell::RefCell<Vec<(String, Rect)>>,
     pub text_focus: Option<usize>,
     /// The right-click menu that is open, if any.
     pub context: Option<crate::context::OpenContext>,
@@ -620,11 +627,8 @@ impl View {
             dialog_fields: Default::default(),
             select_open: None,
             dialog_texts: Default::default(),
-            history_panel: false,
-            markers_panel: false,
             picked_markers: Vec::new(),
             marker_query: String::new(),
-            video_panel: false,
             video_large: false,
             #[cfg(all(feature = "video", not(test)))]
             video: None,
@@ -690,8 +694,16 @@ impl View {
             wave_doc: None,
             sink: None,
             pcm: Vec::new(),
-            voice_tab: 0,
-            voice_tabs: Default::default(),
+            dock: {
+                let d = crate::dock::Dock::default();
+                crate::dock::set_now(&d);
+                d
+            },
+            docks: Default::default(),
+            dock_changed: false,
+            divider: None,
+            tab_drag: None,
+            tabs: Default::default(),
             text_focus: None,
             context: None,
             open: None,
@@ -849,16 +861,16 @@ impl View {
             self.libs.wheel(if lines > 0.0 { -3 } else { 3 });
             return;
         }
-        if self.voice_tab == 1 && lines != 0.0 && layout(w, h).voice.contains(at) {
+        if lines != 0.0 && layout(w, h).batch.contains(at) {
             self.batch_wheel(lines);
             return;
         }
-        if self.voice_tab == 2 && lines != 0.0 && layout(w, h).voice.contains(at) {
+        if lines != 0.0 && layout(w, h).quickpass.contains(at) {
             self.quickpass_wheel(lines);
             return;
         }
         // Over the level boxes of the Voice Chain panel the wheel changes the gain by half a dB.
-        if self.scene == Scene::Multitrack && self.voice_tab == 0 && lines != 0.0 {
+        if self.scene == Scene::Multitrack && lines != 0.0 && layout(w, h).voice.contains(at) {
             if let (Some(track), Some(hit)) =
                 (self.chain_target(), self.panel_hit(layout(w, h).voice, at))
             {
@@ -1344,16 +1356,6 @@ impl View {
         }
     }
 
-    /// The tab number of the Markers tab (it comes after History when that is shown).
-    fn markers_tab(&self) -> usize {
-        3 + usize::from(self.history_panel)
-    }
-
-    /// The tab number of the Video tab (after History and Markers when those are shown).
-    fn video_tab(&self) -> usize {
-        3 + usize::from(self.history_panel) + usize::from(self.markers_panel)
-    }
-
     /// The session's video was removed: its pictures go with it.
     #[cfg(all(feature = "video", not(test)))]
     pub fn close_video(&mut self) {
@@ -1369,9 +1371,8 @@ impl View {
         self.video_serial.set(0);
         *self.video_texture.borrow_mut() = None;
         self.video = Some(player);
-        self.video_panel = true;
         self.video_large = false;
-        self.voice_tab = self.video_tab();
+        self.show_panel("video");
         self.video_follow();
     }
 
@@ -3443,9 +3444,9 @@ impl View {
     /// Deletes the selected clip.
     pub fn delete_selected(&mut self) {
         // With a Voice Chain slot picked in the panel, Delete takes the slot out.
-        if let (Scene::Multitrack, 0, Some(slot), Some(track)) = (
+        if let (Scene::Multitrack, true, Some(slot), Some(track)) = (
             self.scene,
-            self.voice_tab,
+            self.dock.is_front("voice-chain"),
             self.chain_slot,
             self.selected_track,
         ) {
@@ -3872,12 +3873,9 @@ impl View {
             }
         }
         // A double press on a marker's row in the Markers tab lets its name be typed.
-        if self.markers_panel
-            && self.voice_tab == self.markers_tab()
-            && layout(w, h).voice.contains(at)
-        {
+        if layout(w, h).markers.contains(at) {
             if let Some(crate::panels::MarkersHit::Row(id)) = crate::panels::markers_hit(
-                layout(w, h).voice,
+                layout(w, h).markers,
                 &self.master.markers,
                 &self.marker_query,
                 at,
@@ -3890,7 +3888,7 @@ impl View {
             }
         }
         // The dial beside a gain box goes back to 0 dB.
-        if self.scene == Scene::Multitrack && self.voice_tab == 0 {
+        if self.scene == Scene::Multitrack && layout(w, h).voice.contains(at) {
             let v = layout(w, h).voice;
             if let Some(track) = self.chain_target() {
                 if let Some((_, mut levels, _)) = self.chain_of(track) {
@@ -3959,7 +3957,7 @@ impl View {
 
     /// The Video tab is the one in front of the left bottom group.
     fn video_tab_front(&self) -> bool {
-        self.video_panel && self.voice_tab == self.video_tab()
+        self.dock.is_front("video")
     }
 
     /// Whether the large video view is up and over `at`, so nothing under it takes the pointer.
@@ -4093,27 +4091,7 @@ impl View {
         match path {
             "View > Waveform Editor" => self.set_scene(Scene::Waveform),
             "View > Multitrack Editor" => self.set_scene(Scene::Multitrack),
-            "Window > History" => {
-                self.history_panel = !self.history_panel;
-                self.voice_tab = if self.history_panel { 3 } else { 0 };
-            }
             p if p.starts_with("Edit > Markers > ") && self.scene != Scene::Multitrack => {}
-            "Window > Video" => {
-                self.video_panel = !self.video_panel;
-                self.voice_tab = if self.video_panel {
-                    self.video_tab()
-                } else {
-                    0
-                };
-            }
-            "Window > Markers" => {
-                self.markers_panel = !self.markers_panel;
-                self.voice_tab = if self.markers_panel {
-                    self.markers_tab()
-                } else {
-                    0
-                };
-            }
             "Edit > Markers > Add Cue Marker" => {
                 self.add_marker(crate::multitrack::MarkKind::Cue, "Marker", "Add Marker");
             }
@@ -4181,24 +4159,12 @@ impl View {
                 if let [id] = self.picked_markers.as_slice() {
                     if let Some(m) = self.master.markers.iter().find(|m| &m.id == id) {
                         self.marker_edit = Some((id.clone(), m.name.clone(), true));
-                        if !self.markers_panel {
-                            self.markers_panel = true;
-                        }
-                        self.voice_tab = self.markers_tab();
+                        self.show_panel("markers");
                     }
                 }
             }
             "Edit > Markers > Delete Selected Markers" => self.delete_picked_markers(),
             "Edit > Markers > Delete All Markers" => self.delete_all_markers(),
-            "Window > Batch Convert" => self.voice_tab = 1,
-            "Window > QuickPass" => self.voice_tab = 2,
-            "Window > Voice Chain" => self.voice_tab = 0,
-            "Window > Mixer" => self.set_scene(Scene::Mixer),
-            "Window > Editor" => {
-                if self.scene == Scene::Mixer {
-                    self.set_scene(Scene::Multitrack);
-                }
-            }
             "View > Zoom > Zoom to Selection" => self.zoom_to_selection(w, h),
             "View > Zoom > Zoom to Session" if self.scene == Scene::Multitrack => {
                 let width = crate::multitrack::lane_width(layout(w, h).editor);
@@ -4325,6 +4291,11 @@ impl View {
             if let Some(on) = self.choices.checked("", &row.label) {
                 row.check = mark(on);
             }
+            if menu.label == "Window" {
+                if let Some(id) = crate::panel_tabs::panel_named(&row.label) {
+                    row.check = mark(self.dock.is_open(id));
+                }
+            }
         }
         for (k, sub) in &mut menu.subs {
             let parent = k
@@ -4337,6 +4308,11 @@ impl View {
                     (_, "Return to Start on Stop") => Some(self.return_on_stop),
                     (_, "Stop at End of Selection") => Some(self.stop_at_selection),
                     (_, "Loop Playback") => Some(self.looping),
+                    ("Workspace", l) => crate::docking::registry()
+                        .presets
+                        .iter()
+                        .find(|p| p.name == l)
+                        .map(|p| p.id == self.dock.workspace),
                     (p, l) => self.choices.checked(p, l),
                 };
                 if let Some(on) = on {
@@ -4635,6 +4611,16 @@ impl View {
 
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
+        if let Some(d) = self.divider.clone() {
+            self.dock.drag_divider(&d, at);
+            self.dock_now();
+            return;
+        }
+        if let Some((_, from, now, moved)) = &mut self.tab_drag {
+            *now = at;
+            *moved |= from.distance(at) >= 6.0;
+            return;
+        }
         if self.large_video_covers(w, h, at) {
             return;
         }
@@ -4819,6 +4805,8 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        self.divider = None;
+        self.tab_released();
         // A trim or fade drag becomes one history entry when it is let go.
         if let Some((i, j, before, z)) = self.zone_drag.take() {
             self.commit_clip(i, j, before, z);
@@ -5326,9 +5314,18 @@ impl View {
             crate::menus::Outcome::Ignored => {}
         }
         {
-            let hit = self.voice_tabs.borrow().iter().position(|b| b.contains(at));
-            if let Some(i) = hit {
-                self.voice_tab = i;
+            let hit = self
+                .tabs
+                .borrow()
+                .iter()
+                .find(|(_, b)| b.contains(at))
+                .map(|(id, _)| id.clone());
+            if let Some(id) = hit {
+                self.tab_pressed(&id, at);
+                return;
+            }
+            if let Some(d) = self.dock.divider_at(w, h, at) {
+                self.divider = Some(d);
                 return;
             }
         }
@@ -5337,14 +5334,14 @@ impl View {
                 self.video_large = false;
                 return;
             }
-            if let Some(i) = crate::videoops::buttons(layout(w, h).voice)
+            if let Some(i) = crate::videoops::buttons(layout(w, h).video)
                 .iter()
                 .position(|b| b.contains(at))
             {
                 self.video_button(i);
                 return;
             }
-            if small_video_box(layout(w, h).voice).contains(at) {
+            if small_video_box(layout(w, h).video).contains(at) {
                 self.video_large = !self.video_large;
                 return;
             }
@@ -5353,14 +5350,14 @@ impl View {
             self.libs_click(layout(w, h).libs, at);
             return;
         }
-        if self.voice_tab == 1 && layout(w, h).voice.contains(at) {
-            self.batch_click(layout(w, h).voice, at);
+        if layout(w, h).batch.contains(at) {
+            self.batch_click(layout(w, h).batch, at);
         }
-        if self.voice_tab == 2 && layout(w, h).voice.contains(at) {
-            self.quickpass_click(layout(w, h).voice, at);
+        if layout(w, h).quickpass.contains(at) {
+            self.quickpass_click(layout(w, h).quickpass, at);
             return;
         }
-        if self.scene == Scene::Multitrack && self.voice_tab == 0 {
+        if self.scene == Scene::Multitrack && self.dock.is_front("voice-chain") {
             let l = layout(w, h);
             let (x0, y) = (l.voice.min.x, l.voice.min.y + 31.0);
             if self.selected_track.is_some_and(|t| t < self.tracks.len())
@@ -5393,12 +5390,12 @@ impl View {
                 self.chain_slot = None;
             }
         }
-        if self.markers_panel && self.voice_tab == self.markers_tab() {
+        {
             let l = layout(w, h);
-            if l.voice.contains(at) {
+            if l.markers.contains(at) {
                 // A press anywhere else keeps a name being typed.
                 let hit = crate::panels::markers_hit(
-                    l.voice,
+                    l.markers,
                     &self.master.markers,
                     &self.marker_query,
                     at,
@@ -5459,10 +5456,10 @@ impl View {
                 return;
             }
         }
-        if self.history_panel && self.voice_tab == 3 {
+        {
             let l = layout(w, h);
-            if l.voice.contains(at) {
-                let row = ((at.y - (l.voice.min.y + 24.0 + 4.0)) / 22.0).floor();
+            if l.history.contains(at) {
+                let row = ((at.y - (l.history.min.y + 24.0 + 4.0)) / 22.0).floor();
                 if row >= 0.0 {
                     self.jump_to(row as usize);
                 }
@@ -5478,10 +5475,7 @@ impl View {
             self.press_files_tool(button, w, h);
             return;
         }
-        if self.scene == Scene::Multitrack
-            && self.voice_tab == 0
-            && chain_power(l.voice).contains(at)
-        {
+        if self.scene == Scene::Multitrack && chain_power(l.voice).contains(at) {
             self.toggle_all_effects();
             return;
         }
@@ -5508,12 +5502,7 @@ impl View {
             let l = layout(w, h);
             if at.y >= l.editor.min.y && at.y < l.editor.min.y + 24.0 {
                 let dx = at.x - l.editor.min.x;
-                if (0.0..140.0).contains(&dx) {
-                    self.set_scene(Scene::Multitrack);
-                    return;
-                }
-                if (140.0..200.0).contains(&dx) {
-                    self.set_scene(Scene::Mixer);
+                if dx >= 0.0 && dx < l.editor.width() {
                     return;
                 }
             }
@@ -5669,6 +5658,7 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
 /// The whole picture for `view`.
 pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     view.set_readouts();
+    crate::dock::set_now(&view.dock);
     let (panel_chain, panel_levels) = view
         .selected_track
         .and_then(|t| view.chain_of(t))
@@ -5685,71 +5675,89 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     menu_bar(&p, &l, w, &view.live_menus());
     tool_strip(&p, &l, w, scene, view.tool);
     let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
-    files_panel(
-        &p,
-        l.files,
-        session,
-        scene == Scene::Waveform,
-        if scene == Scene::Waveform {
-            &view.wave.name
-        } else {
-            &view.name
-        },
-        &view.files,
-        view.selected_file,
-        if scene == Scene::Waveform {
-            view.files
-                .iter()
-                .position(|f| std::sync::Arc::ptr_eq(&f.wave, &view.wave))
-        } else {
-            None
-        },
-    );
-    let large = view.video_large && view.video_panel;
+    if l.files != crate::dock::HIDDEN {
+        files_panel(
+            &p,
+            l.files,
+            session,
+            scene == Scene::Waveform,
+            if scene == Scene::Waveform {
+                &view.wave.name
+            } else {
+                &view.name
+            },
+            &view.files,
+            view.selected_file,
+            if scene == Scene::Waveform {
+                view.files
+                    .iter()
+                    .position(|f| std::sync::Arc::ptr_eq(&f.wave, &view.wave))
+            } else {
+                None
+            },
+        );
+    }
+    let large = view.video_large && view.dock.is_front("video");
     let video = video_draw(
         ctx,
         view,
         if large {
             large_video_box(l.editor).width()
         } else {
-            l.voice.width() - 12.0
+            l.video.width().max(12.0) - 12.0
         },
     );
     let large_picture = video
         .as_ref()
         .filter(|_| large && view.video_tab_front())
         .map(|v| v.picture);
-    voice_panel(
-        &p,
-        l.voice,
-        session,
-        if view.selected_track == Some(crate::multitrack::MASTER) {
-            "Master"
-        } else {
+    if view.dock.is_front("voice-chain") {
+        voice_panel(
+            &p,
+            l.voice,
+            session,
+            if view.selected_track == Some(crate::multitrack::MASTER) {
+                "Master"
+            } else {
+                view.selected_track
+                    .and_then(|i| view.tracks.get(i))
+                    .map_or("", |t| t.name.as_str())
+            },
+            (scene == Scene::Waveform).then_some(view.selection.is_some()),
+            &panel_chain,
+            view.chain_slot,
+            panel_levels,
             view.selected_track
-                .and_then(|i| view.tracks.get(i))
-                .map_or("", |t| t.name.as_str())
-        },
-        (scene == Scene::Waveform).then_some(view.selection.is_some()),
-        view.history_panel.then(|| view.history.snapshot()),
-        view.voice_tab,
-        &view.voice_tabs,
-        &panel_chain,
-        view.chain_slot,
-        panel_levels,
-        view.selected_track
-            .and_then(|t| view.preset_of.get(&t))
-            .map(String::as_str),
-        view.clip_scope,
-        view.selected_track
-            .is_some_and(|t| view.chain_of(t).is_some()),
-        view.level_edit.as_ref().map(|e| (e.0, e.1.as_str())),
-        (!panel_chain.is_empty(), view.preset_is_user()),
-        video,
-        view.markers_panel.then_some((
-            view.master.markers.as_slice(),
-            view.picked_markers.as_slice(),
-            crate::panels::MarkersState {
+                .and_then(|t| view.preset_of.get(&t))
+                .map(String::as_str),
+            view.clip_scope,
+            view.selected_track
+                .is_some_and(|t| view.chain_of(t).is_some()),
+            view.level_edit.as_ref().map(|e| (e.0, e.1.as_str())),
+            (!panel_chain.is_empty(), view.preset_is_user()),
+        );
+    }
+    let shown = |b: Rect| b != crate::dock::HIDDEN;
+    if shown(l.batch) {
+        p.rect(l.batch, SURFACE_1);
+        crate::batch::draw(&p, l.batch, &view.batch);
+    }
+    if shown(l.quickpass) {
+        p.rect(l.quickpass, SURFACE_1);
+        crate::quickpass::draw(&p, l.quickpass, &view.quickpass);
+    }
+    if shown(l.history) {
+        p.rect(l.history, SURFACE_1);
+        crate::panels::history(&p, l.history, &view.history.snapshot());
+    }
+    if shown(l.markers) {
+        p.rect(l.markers, SURFACE_1);
+        crate::panels::markers(
+            &p,
+            l.markers,
+            &view.master.markers,
+            &view.picked_markers,
+            &crate::panels::MarkersState {
                 query: &view.marker_query,
                 searching: view.marker_search,
                 editing: view
@@ -5758,10 +5766,12 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                     .map(|e| (e.0.as_str(), e.1.as_str())),
                 range_ok: view.mt_selection.is_some(),
             },
-        )),
-        &view.quickpass,
-        &view.batch,
-    );
+        );
+    }
+    if let Some(v) = &video {
+        p.rect(l.video, SURFACE_1);
+        video_tab_body(&p, l.video, v);
+    }
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
         Scene::Mixer => crate::panels::mixer(&p, l.editor, &view.tracks),
@@ -5801,10 +5811,19 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if let Some(picture) = large_picture {
         large_video(&p, large_video_box(l.editor), picture);
     }
-    levels_panel(&p, l.levels, &view.meters);
-    fx_panel(&p, l.fx, (scene == Scene::Waveform).then_some(&view.fx));
-    libs_panel(&p, l.libs, &view.libs);
-    time_panel(&p, l.time, view.time_info(w).as_ref());
+    if shown(l.levels) {
+        levels_panel(&p, l.levels, &view.meters);
+    }
+    if shown(l.fx) {
+        fx_panel(&p, l.fx, (scene == Scene::Waveform).then_some(&view.fx));
+    }
+    if shown(l.libs) {
+        libs_panel(&p, l.libs, &view.libs);
+    }
+    if shown(l.time) {
+        time_panel(&p, l.time, view.time_info(w).as_ref());
+    }
+    crate::panel_tabs::draw(&p, w, h, view);
     status_line(&p, l.status, session, view.chosen.as_deref());
     if let Some(key) = &view.dialog {
         if let Some(d) = crate::dialogs::dialog_for(scene, key) {
@@ -5842,7 +5861,10 @@ fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu]) {
     let sel = r(w - 130.0, 2.0, w - 10.0, 21.0);
     p.rect(sel, SURFACE_1);
     p.outline(sel, BORDER);
-    p.text(sel.min.x + 4.0, 11.5, "Default", FONT_SIZE_SMALL, TEXT);
+    let name = crate::dock::now(|d| {
+        crate::docking::preset_by_id(&d.workspace).map_or("Default", |p| p.name.as_str())
+    });
+    p.text(sel.min.x + 4.0, 11.5, name, FONT_SIZE_SMALL, TEXT);
     p.chevron(sel.max.x - 8.0, 11.5, TEXT);
 }
 
@@ -6131,7 +6153,7 @@ pub(crate) struct VideoDraw {
 /// The Video tab's content for `view`, when the tab is on.
 #[allow(unused_variables)]
 fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw> {
-    if !view.video_panel {
+    if !view.dock.is_front("video") {
         return None;
     }
     let session = (view.scene == Scene::Multitrack).then(|| view.master.video.is_some());
@@ -6306,9 +6328,6 @@ fn voice_panel(
     session: bool,
     track_name: &str,
     wave: Option<bool>,
-    history: Option<crate::undo_history::Snapshot>,
-    tab: usize,
-    tabs_out: &std::cell::RefCell<Vec<Rect>>,
     chain: &[crate::multitrack::Slot],
     selected_slot: Option<usize>,
     levels: crate::multitrack::Levels,
@@ -6317,61 +6336,8 @@ fn voice_panel(
     clip_picked: bool,
     typing: Option<(bool, &str)>,
     icons: (bool, bool),
-    video: Option<VideoDraw>,
-    markers: Option<(
-        &[crate::multitrack::DemoMarker],
-        &[String],
-        crate::panels::MarkersState,
-    )>,
-    quickpass: &crate::quickpass::Panel,
-    batch: &crate::batch::Panel,
 ) {
     p.rect(rect, SURFACE_1);
-    let mut names = vec!["Voice Chain", "Batch Convert", "QuickPass"];
-    if history.is_some() {
-        names.push("History");
-    }
-    if markers.is_some() {
-        names.push("Markers");
-    }
-    if video.is_some() {
-        names.push("Video");
-    }
-    let tab = tab.min(names.len() - 1);
-    let (_, boxes) = tab_strip_rects(p, rect, &names, tab, false);
-    *tabs_out.borrow_mut() = boxes;
-    if names[tab] == "Batch Convert" {
-        crate::batch::draw(p, rect, batch);
-        return;
-    }
-    if names[tab] == "QuickPass" {
-        crate::quickpass::draw(p, rect, quickpass);
-        return;
-    }
-    if names[tab] == "History" {
-        if let Some(snap) = history {
-            crate::panels::history(p, rect, &snap);
-        }
-        return;
-    }
-    if names[tab] == "Video" {
-        if let Some(v) = video {
-            video_tab_body(p, rect, &v);
-        }
-        return;
-    }
-    if names[tab] == "Markers" {
-        if let Some((list, picked, state)) = markers {
-            crate::panels::markers(p, rect, list, picked, &state);
-        }
-        return;
-    }
-    if tab > 0 {
-        if let Some(d) = crate::dialogs::panel_for(names[tab]) {
-            crate::dialogs::draw(p, d, &Default::default(), &Default::default(), None);
-        }
-        return;
-    }
     if let Some(selection) = wave {
         crate::panels::voice_wave(p, rect, selection);
         return;

@@ -39,6 +39,9 @@ fn open_sound() -> Option<Box<dyn sound::Sink>> {
     None
 }
 
+/// The preference the panels' arrangement is kept under. The web interface keeps its own.
+const DOCKS: &str = "native.docks";
+
 /// Where an opened audio file goes.
 #[derive(Clone, Copy)]
 enum Place {
@@ -633,11 +636,30 @@ impl eframe::App for App {
                 .is_some_and(crate::scrub::setting);
             if let Some(dir) = self.view.settings_dir.clone() {
                 self.view.load_choices(&dir);
+                if let Some(v) = crate::session::preferences::load_preferences(&dir).get(DOCKS) {
+                    self.view.restore_docks(v);
+                }
                 let on = |key| crate::window_commands::app_setting(&dir, key, true);
                 self.view.return_on_stop = on("returnOnStop");
                 self.view.stop_at_selection = on("stopAtSelectionEnd");
             }
             self.view.load_user_presets();
+        }
+        // Saved once a drag has ended, not on every step of it.
+        if self.view.dock_changed && !ctx.input(|i| i.pointer.primary_down()) {
+            self.view.dock_changed = false;
+            if let Some(dir) = self.view.settings_dir.clone() {
+                let mut all = crate::session::preferences::load_preferences(&dir);
+                all.insert(DOCKS.to_string(), self.view.saved_docks());
+                if let Err(e) = crate::session::preferences::save_preferences(&dir, all) {
+                    self.view.chosen = Some(format!("The arrangement was not saved: {e}"));
+                }
+            }
+        }
+        if let Some(shape) =
+            pos_now.and_then(|at| self.view.pointer_shape(size_now.x, size_now.y, at))
+        {
+            ctx.set_cursor_icon(shape);
         }
         if let Some(url) = self.view.want_page.take() {
             if let Err(e) = open_page(url) {
@@ -1073,11 +1095,11 @@ fn save_session(req: &shell::SaveRequest) -> Result<String, String> {
 /// switched on.
 pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String> {
     // Empty, as the app opens. `--demo` shows the made up file, for work on the drawing.
-    let mut view = View::demo(if args.iter().any(|a| a == "--demo") {
-        Scene::Waveform
+    let mut view = if args.iter().any(|a| a == "--demo") {
+        View::demo(Scene::Waveform)
     } else {
-        Scene::Empty
-    });
+        View::empty()
+    };
     if let Some(path) = log {
         if let Err(e) = altered_os_video::set_log(Some(path)) {
             eprintln!("{e}");
