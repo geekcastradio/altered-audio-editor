@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The Clip menu's groups, Loop Clip and Make Unique Copy. The rules are the app's own
+//! (`clip_edit.rs` and the session operations), so both interfaces change clips the same way.
+//! Merge Clips is rendered in `bounce.rs`.
+
+use serde_json::{json, Value};
+
+use crate::clip_edit;
+use crate::shell::{Scene, View};
+
+impl View {
+    /// Whether this Clip menu row can be used now, and its check mark. None when it is not one
+    /// of them.
+    pub(crate) fn arrange_row(&self, label: &str) -> Option<(bool, Option<bool>)> {
+        if self.scene != Scene::Multitrack {
+            return None;
+        }
+        let chosen = self.chosen_clips();
+        let clips = || chosen.iter().map(|(i, j)| &self.tracks[*i].clips[*j]);
+        let free = clips().any(|c| !c.locked);
+        Some(match label {
+            "Group Clips" => (chosen.len() > 1, None),
+            "Suspend Groups" => (true, Some(self.groups_suspended)),
+            "Remove Focus Clip from Group" => {
+                (clips().next().is_some_and(|c| c.more.grouped), None)
+            }
+            "Ungroup Selected Clips" => (clips().any(|c| c.more.grouped), None),
+            "Loop Clip" => (
+                free,
+                Some(!chosen.is_empty() && clips().all(|c| c.looped.is_some())),
+            ),
+            "Make Unique Copy" => (free, None),
+            "Merge Clips" => (
+                chosen.len() > 1
+                    && chosen.iter().all(|c| c.0 == chosen[0].0)
+                    && clips().all(|c| !c.locked),
+                None,
+            ),
+            _ => return None,
+        })
+    }
+
+    /// Runs one of these commands. False when `path` is none of them, or not here.
+    pub(crate) fn arrange_command(&mut self, path: &str) -> bool {
+        if self.scene != Scene::Multitrack {
+            return false;
+        }
+        match path {
+            "Clip > Group > Group Clips" => {
+                if self.chosen_clips().len() > 1 {
+                    let group = crate::session::model::new_id().to_string();
+                    self.set_on_chosen(
+                        "Group Clips",
+                        self.chosen_clips(),
+                        |id| json!({ "id": id, "group": group }),
+                    );
+                }
+            }
+            "Clip > Group > Suspend Groups" => {
+                self.groups_suspended = !self.groups_suspended;
+                self.chosen = Some(
+                    if self.groups_suspended {
+                        "Groups are suspended: clicking a grouped clip picks only that clip."
+                    } else {
+                        "Groups are back on."
+                    }
+                    .to_string(),
+                );
+            }
+            "Clip > Group > Remove Focus Clip from Group" => {
+                let focus = self.chosen_clips().into_iter().take(1).collect();
+                self.set_on_chosen(
+                    "Remove Clip from Group",
+                    focus,
+                    |id| json!({ "id": id, "ungroup": true }),
+                );
+            }
+            "Clip > Group > Ungroup Selected Clips" => {
+                let grouped = self
+                    .chosen_clips()
+                    .into_iter()
+                    .filter(|(i, j)| self.tracks[*i].clips[*j].more.grouped)
+                    .collect();
+                self.set_on_chosen(
+                    "Ungroup Clips",
+                    grouped,
+                    |id| json!({ "id": id, "ungroup": true }),
+                );
+            }
+            "Clip > Loop Clip" => self.loop_clips(),
+            "Clip > Make Unique Copy" => {
+                if let Err(e) = self.make_unique() {
+                    self.chosen = Some(e);
+                }
+            }
+            "Clip > Merge Clips" => {
+                if let Err(e) = self.start_merge() {
+                    self.chosen = Some(e);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// One change for each of these clips, as one undo step.
+    fn set_on_chosen(
+        &mut self,
+        label: &'static str,
+        at: Vec<(usize, usize)>,
+        change: impl Fn(String) -> Value,
+    ) {
+        if at.is_empty() {
+            return;
+        }
+        let keep = self.chosen_clips();
+        self.run_ops_said(label, "Nothing changed", |s, _| {
+            let changes: Vec<Value> = at
+                .iter()
+                .filter_map(|c| View::clip_id(s, *c))
+                .map(&change)
+                .collect();
+            Ok(vec![json!({ "op": "set_clips", "changes": changes })])
+        });
+        self.choose_clips(&keep);
+    }
+
+    fn loop_clips(&mut self) {
+        let keep = self.chosen_clips();
+        if keep.is_empty() {
+            return;
+        }
+        let looped = keep
+            .iter()
+            .all(|(i, j)| self.tracks[*i].clips[*j].looped.is_some());
+        let label = if looped {
+            "Stop Looping Clip"
+        } else {
+            "Loop Clip"
+        };
+        let at = keep.clone();
+        self.run_ops_said(label, "A locked or stretched clip cannot loop", |s, doc| {
+            let ids: Vec<String> = at.iter().filter_map(|c| View::clip_id(s, *c)).collect();
+            let (changes, _) = clip_edit::loop_changes(doc, &ids);
+            Ok(if changes.is_empty() {
+                Vec::new()
+            } else {
+                vec![json!({ "op": "set_clips", "changes": changes })]
+            })
+        });
+        self.choose_clips(&keep);
+    }
+
+    /// A click on a grouped clip selects its whole group, unless groups are suspended.
+    pub(crate) fn follow_group(&mut self, at: (usize, usize)) {
+        if self.groups_suspended
+            || !self
+                .tracks
+                .get(at.0)
+                .and_then(|t| t.clips.get(at.1))
+                .is_some_and(|c| c.more.grouped)
+        {
+            return;
+        }
+        let Ok(s) = self.session_now() else {
+            return;
+        };
+        let (Ok(doc), Some(id)) = (serde_json::to_value(&s), View::clip_id(&s, at)) else {
+            return;
+        };
+        let want = clip_edit::with_groups(&doc, std::slice::from_ref(&id), false);
+        let mut picked = vec![at];
+        for (i, t) in s.tracks.iter().enumerate() {
+            for (j, c) in t.clips.iter().enumerate() {
+                if (i, j) != at && want.contains(&c.id.to_string()) {
+                    picked.push((i, j));
+                }
+            }
+        }
+        self.choose_clips(&picked);
+    }
+
+    /// Gives each selected clip a file of its own holding just the part it plays.
+    fn make_unique(&mut self) -> Result<(), String> {
+        let place = self
+            .save_to
+            .clone()
+            .or_else(|| {
+                (!self.unsaved_new)
+                    .then(|| self.session_source.as_ref().map(|s| s.0.clone()))
+                    .flatten()
+            })
+            .and_then(|p| Some(p.parent()?.join("Clip Copies")))
+            .ok_or("Save the session first. Clip copies are kept in a folder next to it.")?;
+        let at: Vec<_> = self
+            .chosen_clips()
+            .into_iter()
+            .filter(|(i, j)| !self.tracks[*i].clips[*j].locked)
+            .collect();
+        if at.is_empty() {
+            return Err("Select a clip that is not locked.".into());
+        }
+        let rate = self.session_now()?.sample_rate;
+        let s = self.session_on_disk(rate)?;
+        std::fs::create_dir_all(&place)
+            .map_err(|e| format!("Could not create {}: {e}", place.display()))?;
+        let play_at = self.sink.as_ref().map(|s| s.rate());
+        let mut tracks = self.tracks.clone();
+        for &(i, j) in &at {
+            let clip = s
+                .tracks
+                .get(i)
+                .and_then(|t| t.clips.get(j))
+                .ok_or("The clip is not there")?;
+            let media = s
+                .media
+                .iter()
+                .find(|m| m.id == clip.media_id)
+                .ok_or_else(|| format!("The file for \"{}\" is missing.", clip.name))?;
+            let path =
+                crate::export::mixdown::unique_path(&place, &format!("{} Copy", clip.name), "wav");
+            crate::export::region::copy_region_stream(
+                std::path::Path::new(&media.path),
+                media.stream,
+                clip.source_in,
+                clip.source_out,
+                &path,
+            )
+            .map_err(|e| e.to_string())?;
+            let wave = std::sync::Arc::new(crate::media::wave_data_stream(&path, None)?);
+            self.media.push(Some(wave.clone()));
+            let number = self.media.len() - 1;
+            if let Some(out) = play_at {
+                if let Ok(pcm) = crate::sound::decode_stream(&path, out, None) {
+                    self.set_pcm(&wave, pcm);
+                }
+            }
+            self.media_src
+                .push((number, crate::audio::MediaSrc::File(path)));
+            let c = &mut tracks[i].clips[j];
+            c.media = Some(number);
+            c.origin = None;
+            c.offset = 0.0;
+        }
+        let label = if at.len() == 1 {
+            "Make Unique Copy"
+        } else {
+            "Make Unique Copies"
+        };
+        self.replace_tracks(label, tracks);
+        self.choose_clips(&at);
+        self.chosen = Some(format!(
+            "Copied to {}",
+            place.file_name().unwrap_or_default().to_string_lossy()
+        ));
+        Ok(())
+    }
+}
