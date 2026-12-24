@@ -654,6 +654,10 @@ fn reads_forward(last: Option<f64>, seconds: f64, frame_len: f64, ahead: f64) ->
     }
 }
 
+/// The most pictures read past on the way to a request that are kept for one arriving late: the
+/// panel has three requests out at most.
+const PASSED_PICTURES: usize = 2;
+
 /// The picture at `seconds`. When the last picture given was a short way
 /// before it, reads forward from there; otherwise (a jump, a step back, the
 /// first picture, the end of the file) seeks.
@@ -663,6 +667,7 @@ fn raw_at<B: Backend>(
     seconds: f64,
     frame_len: f64,
     ahead: f64,
+    passed: &mut VecDeque<RawFrame>,
 ) -> Result<RawFrame, String> {
     if reads_forward(last, seconds, frame_len, ahead) {
         let half = frame_len / 2.0;
@@ -674,18 +679,25 @@ fn raw_at<B: Backend>(
                     if f.time + half >= seconds {
                         return Ok(f);
                     }
+                    if passed.len() == PASSED_PICTURES {
+                        passed.pop_front();
+                    }
+                    passed.push_back(f);
                 }
             }
         }
+        passed.clear();
     }
     dec.frame_at(seconds)
 }
 
-/// What one picture cost, in milliseconds: getting it from the decoder, and turning and shrinking it.
+/// What one picture cost, in milliseconds, and what was read on the way: getting it from the decoder, and turning and shrinking it.
 #[derive(Default)]
 struct Cost {
     get_ms: f64,
     scale_ms: f64,
+    /// The last pictures read past on the way.
+    passed: VecDeque<RawFrame>,
 }
 
 fn picture_at(
@@ -699,7 +711,7 @@ fn picture_at(
 ) -> Result<Frame, String> {
     let q = dec.quarter_turns();
     let t = Instant::now();
-    let raw = raw_at(dec, last, seconds, frame_len, ahead)?;
+    let raw = raw_at(dec, last, seconds, frame_len, ahead, &mut cost.passed)?;
     cost.get_ms = t.elapsed().as_secs_f64() * 1000.0;
     let t = Instant::now();
     let pic = scale(&rotate(raw, q), max_width);
@@ -732,6 +744,7 @@ fn line_cap(info: &VideoInfo, width: u32) -> usize {
 /// is not there (or was scaled to another width).
 fn take_ready(
     line: &mut VecDeque<Ready>,
+    recent: &mut Recent,
     seconds: f64,
     max_width: u32,
     frame_len: f64,
@@ -766,8 +779,69 @@ fn take_ready(
             k
         }
     };
-    line.drain(..i);
-    line.pop_front().map(|r| r.pic)
+    // The ones passed over are kept a moment: requests can arrive out of order.
+    for r in line.drain(..i) {
+        recent.keep(r.asked, r.pic);
+    }
+    let pic = line.pop_front().map(|r| r.pic)?;
+    recent.keep(max_width, pic.clone());
+    Some(pic)
+}
+
+/// Most pictures, and most bytes, kept after they were given or passed over.
+const RECENT_PICTURES: usize = 12;
+const RECENT_BYTES: usize = 32 * 1024 * 1024;
+
+/// The pictures just given or passed over, oldest first. The panel
+/// has several requests out at once, each on a thread of its own, so one can arrive after the
+/// request that follows it, and the playhead's clock can step back a little. A seek for that goes
+/// back to the key frame, costs up to a second in a file with far-apart key frames, and throws the
+/// line away. The picture is still here, so it is handed over and the decoder stays where it is.
+#[derive(Default)]
+struct Recent {
+    kept: VecDeque<Ready>,
+    bytes: usize,
+}
+
+impl Recent {
+    fn keep(&mut self, asked: u32, pic: Frame) {
+        // Another size, or a time that does not follow: what was kept no longer lines up.
+        if self
+            .kept
+            .back()
+            .is_some_and(|r| r.asked != asked || r.pic.time >= pic.time)
+        {
+            self.clear();
+        }
+        self.bytes += pic.rgba.len();
+        self.kept.push_back(Ready { asked, pic });
+        while self.kept.len() > RECENT_PICTURES
+            || (self.kept.len() > 1 && self.bytes > RECENT_BYTES)
+        {
+            if let Some(r) = self.kept.pop_front() {
+                self.bytes -= r.pic.rgba.len();
+            }
+        }
+    }
+
+    fn clear(&mut self) {
+        self.kept.clear();
+        self.bytes = 0;
+    }
+
+    /// The kept picture for `seconds`: the nearest within half a frame, the earlier of two equally
+    /// near ones, as `take_ready` picks. None when it is not here.
+    fn find(&self, seconds: f64, max_width: u32, frame_len: f64) -> Option<Frame> {
+        let half = frame_len / 2.0 + 1e-6;
+        let mut best: Option<(&Ready, f64)> = None;
+        for r in self.kept.iter().filter(|r| r.asked == max_width) {
+            let d = (seconds - r.pic.time).abs();
+            if best.is_none_or(|(_, bd)| d < bd - 1e-6) {
+                best = Some((r, d));
+            }
+        }
+        best.filter(|(_, d)| *d <= half).map(|(r, _)| r.pic.clone())
+    }
 }
 
 fn picture_next(dec: &mut Decoder, max_width: u32) -> Result<Option<Frame>, String> {
@@ -810,6 +884,7 @@ impl VideoReader {
                 // Pictures after the last one given, decoded and scaled while nobody was waiting, so a
                 // request for the next frame of playback only has to be taken from the line and sent.
                 let mut line: VecDeque<Ready> = VecDeque::new();
+                let mut recent = Recent::default();
                 let mut last_width: u32 = 0;
                 let mut read_ahead = false;
                 let mut pace = Pace::new(budget);
@@ -874,8 +949,16 @@ impl VideoReader {
                                 let _ = reply.send(Ok(f));
                                 continue;
                             }
+                            // One given or passed over a moment ago. The decoder, its line and the
+                            // newest picture given all stay as they are.
+                            if let Some(f) = recent.find(seconds, max_width, frame_len) {
+                                tally(Count::FromLine, 0.0, line.len());
+                                let _ = reply.send(Ok(f));
+                                continue;
+                            }
                             let mut hit = true;
-                            let mut r = match take_ready(&mut line, seconds, max_width, frame_len) {
+                            let mut passed = VecDeque::new();
+                            let mut r = match take_ready(&mut line, &mut recent, seconds, max_width, frame_len) {
                                 Some(p) => {
                                     tally(Count::FromLine, 0.0, line.len());
                                     Ok(p)
@@ -894,7 +977,10 @@ impl VideoReader {
                                             .as_ref()
                                             .map_or("none".to_string(), |(_, f)| format!("{:.3}", f.time))
                                     );
-                                    line.clear();
+                                    // The picture just before this one may still be asked for.
+                                    for r in line.drain(..) {
+                                        recent.keep(r.asked, r.pic);
+                                    }
                                     let ahead = pace.ahead(frame_len);
                                     let forward =
                                         reads_forward(dec_time, seconds, frame_len, ahead);
@@ -917,6 +1003,7 @@ impl VideoReader {
                                             st.record_path(forward, n, cost.get_ms);
                                             st.scale_ms += cost.scale_ms;
                                         }
+                                        passed = std::mem::take(&mut cost.passed);
                                         if forward {
                                             tally(Count::ReadOn, cost.get_ms, line.len());
                                         } else if logging() {
@@ -959,6 +1046,15 @@ impl VideoReader {
                             let counted = r.is_ok();
                             read_ahead = counted;
                             let _ = reply.send(r);
+                            // After the answer, so nobody waits for it: the pictures read past on
+                            // the way, then the one given.
+                            if let (false, Some((_, f))) = (hit, &shown) {
+                                let q = dec.quarter_turns();
+                                for raw in passed {
+                                    recent.keep(max_width, scale(&rotate(raw, q), max_width));
+                                }
+                                recent.keep(max_width, f.clone());
+                            }
                             counted
                         }
                         Cmd::Next { max_width, reply } => {
@@ -987,6 +1083,9 @@ impl VideoReader {
                                     Ok(Some(f)) => Some(f.time),
                                     _ => None,
                                 };
+                            }
+                            if let Ok(Some(f)) = &r {
+                                recent.keep(max_width, f.clone());
                             }
                             shown = match &r {
                                 Ok(Some(f)) => Some((max_width, f.clone())),
@@ -1126,7 +1225,8 @@ mod tests {
     fn a_request_between_two_pictures_is_taken_from_the_line() {
         // Frames 40 ms apart; the request sits exactly between 0.662 and 0.702.
         let mut line = line_of(&[0.622, 0.662, 0.702, 0.742]);
-        let got = take_ready(&mut line, 0.682, 640, 0.04).expect("a hit, not a seek");
+        let got = take_ready(&mut line, &mut Recent::default(), 0.682, 640, 0.04)
+            .expect("a hit, not a seek");
         // The earlier of the two, as a seek to that time would give.
         assert!((got.time - 0.662).abs() < 1e-9);
         // The pictures before it are dropped, the ones after stay.
@@ -1134,9 +1234,40 @@ mod tests {
     }
 
     #[test]
+    fn pictures_just_given_or_passed_over_are_still_there() {
+        let mut line = line_of(&[1.00, 1.04, 1.08, 1.12]);
+        let mut recent = Recent::default();
+        // 1.08 arrives before 1.04: 1.00 and 1.04 are passed over.
+        assert_eq!(
+            take_ready(&mut line, &mut recent, 1.08, 640, 0.04).map(|f| f.time),
+            Some(1.08)
+        );
+        let find = |t: f64, w: u32| recent.find(t, w, 0.04).map(|f| f.time);
+        assert_eq!(find(1.04, 640), Some(1.04));
+        assert_eq!(find(1.00, 640), Some(1.00));
+        // Not here: another size, before the first kept, and after the last given.
+        assert_eq!(find(1.04, 320), None);
+        assert_eq!(find(0.90, 640), None);
+        assert_eq!(find(1.12, 640), None);
+        assert_eq!(line.len(), 1, "the line is left alone");
+    }
+
+    #[test]
+    fn what_is_kept_stays_small_and_starts_over_after_a_step_back() {
+        let mut recent = Recent::default();
+        for k in 0..100 {
+            recent.keep(640, ready(f64::from(k) * 0.04, 640).pic);
+        }
+        assert_eq!(recent.kept.len(), RECENT_PICTURES);
+        assert_eq!(recent.bytes, RECENT_PICTURES * 4);
+        recent.keep(640, ready(1.0, 640).pic);
+        assert_eq!((recent.kept.len(), recent.bytes), (1, 4));
+    }
+
+    #[test]
     fn a_request_near_a_picture_takes_that_picture() {
         let mut line = line_of(&[0.622, 0.662, 0.702]);
-        let got = take_ready(&mut line, 0.665, 640, 0.04).unwrap();
+        let got = take_ready(&mut line, &mut Recent::default(), 0.665, 640, 0.04).unwrap();
         assert!((got.time - 0.662).abs() < 1e-9);
         assert_eq!(line.len(), 1);
     }
@@ -1145,12 +1276,12 @@ mod tests {
     fn a_gap_in_the_line_is_covered_by_the_picture_before_it() {
         // 1.422 never came from the decoder.
         let mut line = line_of(&[1.342, 1.382, 1.462, 1.502]);
-        let got = take_ready(&mut line, 1.42, 640, 0.04).unwrap();
+        let got = take_ready(&mut line, &mut Recent::default(), 1.42, 640, 0.04).unwrap();
         assert!((got.time - 1.382).abs() < 1e-9);
         assert_eq!(line.len(), 2);
         // Closer to the later picture, it takes that one.
         let mut line = line_of(&[1.342, 1.382, 1.462, 1.502]);
-        let got = take_ready(&mut line, 1.45, 640, 0.04).unwrap();
+        let got = take_ready(&mut line, &mut Recent::default(), 1.45, 640, 0.04).unwrap();
         assert!((got.time - 1.462).abs() < 1e-9);
     }
 
@@ -1158,14 +1289,14 @@ mod tests {
     fn a_request_the_line_cannot_cover_is_a_miss() {
         // Behind the line (a jump back).
         let mut line = line_of(&[2.0, 2.04, 2.08]);
-        assert!(take_ready(&mut line, 1.5, 640, 0.04).is_none());
+        assert!(take_ready(&mut line, &mut Recent::default(), 1.5, 640, 0.04).is_none());
         assert_eq!(line.len(), 3);
         // Past the end of the line (a jump forward).
-        assert!(take_ready(&mut line, 3.0, 640, 0.04).is_none());
+        assert!(take_ready(&mut line, &mut Recent::default(), 3.0, 640, 0.04).is_none());
         // A different width asks for a new scale.
-        assert!(take_ready(&mut line, 2.04, 320, 0.04).is_none());
+        assert!(take_ready(&mut line, &mut Recent::default(), 2.04, 320, 0.04).is_none());
         // Just past the last picture, within half a frame, is still a hit.
-        assert!(take_ready(&mut line, 2.09, 640, 0.04).is_some());
+        assert!(take_ready(&mut line, &mut Recent::default(), 2.09, 640, 0.04).is_some());
     }
 
     #[test]
@@ -1415,31 +1546,68 @@ mod tests {
         let mut d = Counting::new();
         let len = d.len;
         // The first picture has nothing before it, so it seeks.
-        let mut last = raw_at(&mut d, None, 10.0, len, STEP_AHEAD_SECONDS)
-            .unwrap()
-            .time;
+        let mut last = raw_at(
+            &mut d,
+            None,
+            10.0,
+            len,
+            STEP_AHEAD_SECONDS,
+            &mut VecDeque::new(),
+        )
+        .unwrap()
+        .time;
         assert_eq!(d.seeks, 1);
         // Twenty frames of playback: one picture each, no seeks.
         for i in 1..=20 {
             let want = 10.0 + i as f64 * len;
-            last = raw_at(&mut d, Some(last), want, len, STEP_AHEAD_SECONDS)
-                .unwrap()
-                .time;
+            last = raw_at(
+                &mut d,
+                Some(last),
+                want,
+                len,
+                STEP_AHEAD_SECONDS,
+                &mut VecDeque::new(),
+            )
+            .unwrap()
+            .time;
             assert!((last - want).abs() < 1e-9, "frame {i} at {last}");
         }
         assert_eq!(d.seeks, 1);
         assert_eq!(d.reads, 20);
         // A request a few frames ahead steps through them without a seek.
         let want = last + 4.0 * len;
-        let got = raw_at(&mut d, Some(last), want, len, STEP_AHEAD_SECONDS)
-            .unwrap()
-            .time;
+        let got = raw_at(
+            &mut d,
+            Some(last),
+            want,
+            len,
+            STEP_AHEAD_SECONDS,
+            &mut VecDeque::new(),
+        )
+        .unwrap()
+        .time;
         assert!((got - want).abs() < 1e-9);
         assert_eq!(d.seeks, 1);
         // A jump far ahead, and a step back, seek.
-        raw_at(&mut d, Some(got), got + 30.0, len, STEP_AHEAD_SECONDS).unwrap();
+        raw_at(
+            &mut d,
+            Some(got),
+            got + 30.0,
+            len,
+            STEP_AHEAD_SECONDS,
+            &mut VecDeque::new(),
+        )
+        .unwrap();
         assert_eq!(d.seeks, 2);
-        raw_at(&mut d, Some(got + 30.0), 2.0, len, STEP_AHEAD_SECONDS).unwrap();
+        raw_at(
+            &mut d,
+            Some(got + 30.0),
+            2.0,
+            len,
+            STEP_AHEAD_SECONDS,
+            &mut VecDeque::new(),
+        )
+        .unwrap();
         assert_eq!(d.seeks, 3);
     }
 
@@ -1450,7 +1618,15 @@ mod tests {
         let end = (d.count - 1) as f64 * len;
         d.at = d.count - 1;
         // Asked for a time just past the last picture: the read finds nothing, the seek returns the last picture.
-        let got = raw_at(&mut d, Some(end), end + 0.5, len, STEP_AHEAD_SECONDS).unwrap();
+        let got = raw_at(
+            &mut d,
+            Some(end),
+            end + 0.5,
+            len,
+            STEP_AHEAD_SECONDS,
+            &mut VecDeque::new(),
+        )
+        .unwrap();
         assert!((got.time - end).abs() < 1e-9);
         assert_eq!(d.seeks, 1);
     }
@@ -1478,12 +1654,27 @@ mod tests {
     fn a_longer_reach_reads_on_instead_of_seeking() {
         let mut d = Counting::new();
         let len = d.len;
-        let last = raw_at(&mut d, None, 10.0, len, STEP_AHEAD_SECONDS)
-            .unwrap()
-            .time;
+        let last = raw_at(
+            &mut d,
+            None,
+            10.0,
+            len,
+            STEP_AHEAD_SECONDS,
+            &mut VecDeque::new(),
+        )
+        .unwrap()
+        .time;
         assert_eq!(d.seeks, 1);
         // Four seconds on: a seek by the one second rule, a read forward when seeks are dear.
-        raw_at(&mut d, Some(last), last + 4.0, len, 8.0).unwrap();
+        raw_at(
+            &mut d,
+            Some(last),
+            last + 4.0,
+            len,
+            8.0,
+            &mut VecDeque::new(),
+        )
+        .unwrap();
         assert_eq!(d.seeks, 1);
         raw_at(
             &mut d,
@@ -1491,6 +1682,7 @@ mod tests {
             last + 8.5,
             len,
             STEP_AHEAD_SECONDS,
+            &mut VecDeque::new(),
         )
         .unwrap();
         assert_eq!(d.seeks, 2);

@@ -468,7 +468,10 @@ impl eframe::App for App {
             (egui::Key::Home, shell::WaveKey::Start),
             (egui::Key::End, shell::WaveKey::End),
         ] {
-            if ctx.input(|i| i.key_pressed(key)) {
+            // With Ctrl or Alt the key belongs to the menus and the playhead jumps below.
+            if ctx.input(|i| {
+                i.key_pressed(key) && !i.modifiers.ctrl && !i.modifiers.command && !i.modifiers.alt
+            }) {
                 self.view.wave_key(size_now.x, size_now.y, what);
             }
         }
@@ -544,9 +547,6 @@ impl eframe::App for App {
                             }
                             ("Y", false) | ("Z", true) => {
                                 self.view.redo();
-                            }
-                            ("S", false) if self.view.scene != Scene::Waveform => {
-                                self.view.save_session();
                             }
                             ("X", false) => {
                                 self.view.cut_selection();
