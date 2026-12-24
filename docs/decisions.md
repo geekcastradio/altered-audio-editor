@@ -4388,3 +4388,7 @@ Decision: found while checking what is behind what is drawn, and fixed first bec
 ## 2026-12-24: native Bounce to New Track and Mix Down to New File
 
 The native interface renders these with the same mixdown code as the web view, off the window's thread. One difference: a native bounce does not ask for a file path. The audio is saved with the session, and Save Audio As on a new mix keeps it as a file.
+
+## 2026-12-24: a written file never goes silent for a missing source
+
+Playback leaves a clip silent when its file is not there. A mixdown, export or loudness check did the same, with no warning, so a show could be written with a voice missing. They now stop and name the clips. Muted tracks and clips, and tracks left out by Solo, do not count. The idea that a missing file must never be turned into silence came from a fix in SoundCraft's history; the code is our own.
