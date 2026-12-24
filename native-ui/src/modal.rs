@@ -67,6 +67,7 @@ pub enum Kind {
     About(crate::modal_help::About),
     Log,
     Add(crate::modal_add::AddTracks),
+    Start(crate::modal_start::Start),
 }
 
 pub struct Modal {
@@ -122,6 +123,7 @@ impl Modal {
             Kind::About(_) => "About Altered Audio Editor",
             Kind::Log => "Log",
             Kind::Add(_) => "Add Tracks",
+            Kind::Start(s) => s.title(),
         }
     }
 
@@ -138,6 +140,7 @@ impl Modal {
             Kind::About(_) => 500.0,
             Kind::Log => 640.0,
             Kind::Add(_) => 400.0,
+            Kind::Start(s) => s.width(),
         }
     }
 
@@ -158,6 +161,7 @@ impl Modal {
             Kind::About(a) => a.body(view, f),
             Kind::Log => crate::modal_help::log_body(view, f),
             Kind::Add(a) => a.body(view, f),
+            Kind::Start(s) => s.body(f),
         }
     }
 
@@ -177,6 +181,7 @@ impl Modal {
             Kind::About(a) => a.feet(),
             Kind::Log => crate::modal_help::log_feet(),
             Kind::Add(_) => crate::modal_add::AddTracks::feet(),
+            Kind::Start(s) => s.feet(),
         }
     }
 }
@@ -204,6 +209,12 @@ pub fn working(f: &mut Form, share: f32, what: &str) {
 impl View {
     /// Opens the dialog of a menu item that has one here. False when it has not.
     pub(crate) fn open_modal(&mut self, path: &str) -> bool {
+        if let Some(k) = self.start_dialog(path) {
+            self.close_modal();
+            self.dialog = None;
+            self.modal = Some(Modal { kind: k, job: None });
+            return true;
+        }
         let kind = match path {
             crate::modal_add::PATH => Kind::Add(Default::default()),
             "Effects > Loudness Match..." => match self.new_match() {
@@ -376,6 +387,7 @@ impl View {
         match self.modal.as_ref().map(|m| &m.kind) {
             Some(Kind::Match(m)) => m.list(which),
             Some(Kind::Add(_)) => crate::modal_add::AddTracks::list(),
+            Some(Kind::Start(s)) => s.list(which),
             Some(Kind::MatchEq(m)) => m.list(which),
             Some(Kind::MicMix(m)) => m.list(which),
             Some(Kind::Bleed(b)) => b.list(which),
@@ -403,6 +415,7 @@ impl View {
                 self.help_act(what, rest);
             }
             Some(Kind::Add(_)) => self.add_act(what, rest),
+            Some(Kind::Start(_)) => self.start_act(what, rest),
             Some(_) => self.mics_act(what, rest),
             None => {}
         }
@@ -416,6 +429,12 @@ impl View {
         match self.modal.as_mut().map(|m| &mut m.kind) {
             Some(Kind::Match(m)) => m.typed(what, text),
             Some(Kind::Add(a)) => a.typed(what.trim_start_matches("words:"), text),
+            Some(Kind::Start(s)) => {
+                let what = what
+                    .trim_start_matches("words:")
+                    .trim_start_matches("number:");
+                s.typed(what, text);
+            }
             Some(Kind::Isolated(l)) => l.typed(what, text),
             _ => {}
         }

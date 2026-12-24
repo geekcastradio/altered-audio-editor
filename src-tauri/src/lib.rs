@@ -147,6 +147,7 @@ mod ses_import;
 pub mod session;
 pub mod session_backups;
 pub mod session_rules;
+pub mod session_start;
 pub mod sesx;
 pub mod settings_clean;
 pub mod settings_draft;

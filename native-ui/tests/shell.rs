@@ -535,11 +535,16 @@ fn shortcuts_and_menu_choices_do_what_the_window_can() {
     // Ctrl+Shift+N opens the New Audio File dialog.
     let mut v = View::demo(Scene::Waveform);
     v.key_pressed(&press(true, false, true, "N"), w, h);
+    #[cfg(feature = "media")]
+    assert!(v.modal.is_some(), "the New Audio File dialog is open");
+    #[cfg(not(feature = "media"))]
     assert_eq!(v.dialog.as_deref(), Some("File > New Audio File..."));
     // While a dialog is open the keys do nothing else.
     v.key_pressed(&press(true, false, false, "A"), w, h);
     assert!(v.selection.is_none());
     v.dialog = None;
+    #[cfg(feature = "media")]
+    v.close_modal();
     // Select All selects the whole file, Deselect All clears it.
     v.choose("Edit > Select > Select All", w, h);
     assert_eq!(v.selection, Some((0.0, 12.0 * 48000.0)));

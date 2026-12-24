@@ -4354,3 +4354,9 @@ Decision: found while checking what is behind what is drawn, and fixed first bec
 - Press a volume or pan line to add a point, drag a point to move it, Delete to take it away. Shift keeps its time, Alt turns off the snap to no change.
 - The level handle in a clip's lower left corner raises and lowers the clip; a double press puts it back.
 - Not yet: picking several points at once, lines for one effect's value, and stretch handles.
+
+## 2026-12-24: Native New Session, templates and recording options
+
+- New Session, New Audio File, Save as Session Template and Recording Options are live dialogs in the native window. New Session now starts with six tracks, as the web one does; before, the native one started empty.
+- The code that makes a session or a template moved to `session_start.rs`, so both interfaces share it.
+- Native recording now follows Recording Options: the latency trim, punching into the time selection with a run-up, stopping at its end, and replacing what was there. Before, it ignored them. Not yet: silencing the replaced part while the punch records, and several armed tracks at once.

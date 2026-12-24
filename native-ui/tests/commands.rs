@@ -84,10 +84,8 @@ fn a_new_session_can_be_edited_and_asks_where_to_be_saved() {
     let mut v = View::demo(Scene::Empty);
     v.history.clear(None);
     v.choose("File > New Session...", W, H);
-    assert_eq!(
-        v.dialog.as_deref(),
-        Some(aae_native_ui::window_commands::NEW_PROMPT)
-    );
+    assert!(v.modal.is_some(), "the New Session dialog is open");
+    v.close_modal();
     v.new_session("Episode 12").unwrap();
     assert_eq!(
         (v.scene, v.name.as_str()),

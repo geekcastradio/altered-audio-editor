@@ -443,6 +443,11 @@ pub struct View {
     pub save_to: Option<std::path::PathBuf>,
     /// The session was made here and has no place of its own yet.
     pub unsaved_new: bool,
+    /// A session just made, for the window to load: its file, and whether it has no place of its
+    /// own yet.
+    pub want_session: Option<(std::path::PathBuf, bool)>,
+    /// The file of a new session without a place, while it loads.
+    pub made_at: Option<std::path::PathBuf>,
     /// The saved editor choices: snapping, crossfades, the time format.
     pub choices: crate::choices::Choices,
     /// Shift is held: nothing snaps.
@@ -556,6 +561,8 @@ pub struct View {
     pub last_dir: Option<std::path::PathBuf>,
     /// Where the playhead was when recording began, in seconds.
     pub record_from: f32,
+    /// Where this take is meant to go, and the sample rate its numbers are in.
+    pub(crate) record_plan: Option<(crate::recording::RecordPlan, f64)>,
     /// File > Open was chosen: the window program shows the system's Open window.
     pub want_open: bool,
     /// Import Folder was pressed: the window asks for one and opens its audio files.
@@ -723,6 +730,8 @@ impl View {
             want_save_as: false,
             save_to: None,
             unsaved_new: false,
+            want_session: None,
+            made_at: None,
             missing: None,
             zone_drag: None,
             line_drag: None,
@@ -777,6 +786,7 @@ impl View {
             want_insert: None,
             last_dir: None,
             record_from: 0.0,
+            record_plan: None,
             want_open: false,
             want_import_folder: false,
             quickpass: Default::default(),
@@ -1185,6 +1195,8 @@ impl View {
         };
         if self.recording {
             self.record_from = self.playhead;
+            let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
+            self.plan_take(rate);
             let Some(rec) = self.recorder.as_mut() else {
                 return;
             };
@@ -1205,13 +1217,21 @@ impl View {
             self.chosen = Some("Nothing was recorded".into());
             return;
         }
+        let Some(crate::punch::Take { start, pcm }) = self.placed_take(pcm, rate) else {
+            self.chosen = Some(
+                "The take was shorter than the recording offset, so nothing was added.".into(),
+            );
+            return;
+        };
         self.takes += 1;
         let name = format!("Recording {}.wav", self.takes);
         let wave = crate::waveedit::wave_data(&name, &pcm, rate, taken.channels.min(2));
         // In the Multitrack editor a take lands on the first armed track, where recording began.
         if self.scene == Scene::Multitrack {
             if let Some(track) = self.tracks.iter().position(|t| t.armed) {
-                self.add_clip(track, self.record_from, wave, Some((pcm.into(), rate)));
+                let long = (pcm.len() / 2) as f32 / rate.max(1) as f32;
+                self.clear_for_take(track, start, long);
+                self.add_clip(track, start, wave, Some((pcm.into(), rate)));
                 self.playing = false;
                 self.sync_sound();
                 self.chosen = Some(format!("Recorded {name} on {}", self.tracks[track].name));
@@ -2322,6 +2342,10 @@ impl View {
             .map(|s| s as f32)
             .or(heard);
         self.playhead = heard.unwrap_or(self.playhead + seconds);
+        if self.recording && self.punch_done() {
+            self.press(Transport::Record);
+            return;
+        }
         // Playing that began before or inside the time selection stops at its end.
         if self.scene == Scene::Multitrack && self.stop_at_selection && !self.recording {
             if let Some((a, b)) = self.mt_selection {
@@ -4953,6 +4977,10 @@ impl View {
     /// A key was pressed: the menu item with that shortcut is chosen, if it is on.
     pub fn key_pressed(&mut self, press: &crate::keys::Press, w: f32, h: f32) {
         if self.dialog.is_some() {
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.modal.is_some() {
             return;
         }
         if !press.ctrl

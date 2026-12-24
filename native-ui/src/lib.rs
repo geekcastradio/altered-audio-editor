@@ -68,6 +68,8 @@ pub mod modal_help;
 pub mod modal_match;
 #[cfg(all(feature = "media", not(test)))]
 pub mod modal_mics;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal_start;
 pub mod model;
 pub mod multitrack;
 #[cfg(all(feature = "media", not(test)))]
@@ -309,6 +311,7 @@ pub mod picked;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/playlist.rs"]
 pub mod playlist;
+pub mod punch;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/review.rs"]
 pub mod review;
@@ -380,7 +383,6 @@ pub mod guide;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/isolated_clips.rs"]
 pub mod isolated_clips;
-#[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/js_compat.rs"]
 pub mod js_compat;
 #[allow(warnings, clippy::all)]
@@ -429,12 +431,24 @@ pub mod quickpass_edit;
 #[path = "../../src-tauri/src/quickpass_scan.rs"]
 pub mod quickpass_scan;
 #[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/recording.rs"]
+#[allow(warnings, clippy::all)]
+pub mod recording;
+#[cfg(all(feature = "media", not(test)))]
+#[path = "../../src-tauri/src/session_start.rs"]
+#[allow(warnings, clippy::all)]
+pub mod session_start;
+#[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/shortcut_import.rs"]
 pub mod shortcut_import;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/speaker_balance.rs"]
 pub mod speaker_balance;
+#[cfg(all(feature = "media", not(test)))]
+#[path = "../../src-tauri/src/commands/template_starters.rs"]
+#[allow(warnings, clippy::all)]
+pub mod template_starters;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/tempo_map.rs"]
 pub mod tempo_map;

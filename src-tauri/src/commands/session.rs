@@ -136,23 +136,7 @@ fn next_free_name(folder: &std::path::Path, base: &str) -> String {
         .unwrap_or_else(|| base.to_string())
 }
 
-/// Empty tracks a new session starts with, so files can go straight onto a track.
-pub const NEW_SESSION_TRACKS: usize = 6;
-
-/// A new, empty session with `NEW_SESSION_TRACKS` stereo tracks named Track 1, Track 2, and so on.
-pub fn fresh_session(name: String, sample_rate: u32) -> Session {
-    use crate::session::model::{ChannelLayout, Track};
-    let mut s = Session::new(name, sample_rate);
-    // New sessions pan with the constant power law; older files keep the balance law they were mixed with.
-    s.pan_law = crate::session::model::PanLaw::ConstantPower;
-    for i in 1..=NEW_SESSION_TRACKS {
-        let mut t = Track::new(format!("Track {i}"), ChannelLayout::Stereo);
-        // New sessions keep their tracks in step when a gap is closed; older files are left as they were.
-        t.sync_lock = true;
-        s.tracks.push(t);
-    }
-    s
-}
+pub use crate::session_start::{fresh_session, NEW_SESSION_TRACKS};
 
 #[derive(Debug, Serialize)]
 pub struct Applied {

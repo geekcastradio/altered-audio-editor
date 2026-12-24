@@ -338,8 +338,10 @@ impl App {
                         view.mt_view = Default::default();
                         view.media_src.clear();
                         view.save_to = None;
-                        view.unsaved_new = false;
-                        view.history.clear(Some("Open"));
+                        let new = view.made_at.take().is_some_and(|p| p == path);
+                        view.unsaved_new = new;
+                        view.history
+                            .clear(Some(if new { "New Session" } else { "Open" }));
                         view.media = Vec::new();
                         view.pcm.clear();
                         for m in media {
@@ -650,6 +652,10 @@ impl eframe::App for App {
                     self.view.key_pressed(&press, size_now.x, size_now.y);
                 }
             }
+        }
+        if let Some((path, temporary)) = self.view.want_session.take() {
+            self.view.made_at = temporary.then(|| path.clone());
+            self.spawn(Job::Session(path), &ctx);
         }
         if let Some(req) = self.view.session_save.take() {
             self.view.chosen = Some(match save_session(&req) {
