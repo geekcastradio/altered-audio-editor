@@ -488,6 +488,8 @@ pub mod quickpass_edit;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/quickpass_scan.rs"]
 pub mod quickpass_scan;
+#[cfg(all(feature = "media", not(test)))]
+pub mod recent;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/recording.rs"]
 #[allow(warnings, clippy::all)]

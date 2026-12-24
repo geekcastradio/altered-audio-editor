@@ -8,13 +8,9 @@
 - Saving waits a moment when another program (antivirus, cloud sync) is holding the file, instead of failing.
 - The editor asks before closing while a recording is running.
 - Old Cool Edit session import: track pan and clip pan lines were 100 times too small.
-- Experimental Rust interface: opening a file in the Waveform editor no longer loses the session's undo history or its unsaved flag.
-- Experimental Rust interface: opening another session now asks to save the changed one first.
-- Experimental Rust interface: sound plays to the output picked in the settings.
 
 ## New, experimental
 
-- More menu rows work there, including Mix Paste, Paste with Crossfade, Paste to New File, both Fill commands and the stereo track rows.
 - The interface written fully in Rust is inside the program for testing. It is off by default. Turn it on in Edit > Settings > General > Experimental, then restart. Untick the same box to go back. It is not finished: some menu rows are still greyed, and Save writes a separate "(native edit)" copy of the session. Use a copy of your session while testing.
 
 ## Known

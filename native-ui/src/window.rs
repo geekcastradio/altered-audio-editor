@@ -283,6 +283,9 @@ impl App {
                     Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
                     Ok((wave, pcm)) => {
                         view.last_dir = path.parent().map(std::path::Path::to_path_buf);
+                        if matches!(drop, Place::Window) {
+                            view.note_recent(&path);
+                        }
                         let name = wave.name.clone();
                         match drop {
                             Place::Pointer(at) => {
@@ -331,6 +334,10 @@ impl App {
                     Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
                     Ok(s) => {
                         view.last_dir = path.parent().map(std::path::Path::to_path_buf);
+                        // A recovered copy is not a file to come back to.
+                        if view.made_at.as_ref() != Some(&path) {
+                            view.note_recent(&path);
+                        }
                         view.session_source = text.map(|t| (path.clone(), t));
                         view.scene = Scene::Multitrack;
                         view.follow_history();
@@ -664,6 +671,9 @@ impl eframe::App for App {
                 }
             }
         }
+        if let Some(path) = self.view.want_recent.take() {
+            self.open_by_kind(&path, Place::Window, &ctx);
+        }
         if let Some((path, temporary)) = self.view.take_wanted_session() {
             self.view.made_at = temporary.then(|| path.clone());
             self.spawn(Job::Session(path), &ctx);
@@ -673,6 +683,7 @@ impl eframe::App for App {
                 Ok(note) => {
                     self.view.unsaved_new = false;
                     self.view.saved();
+                    self.view.note_recent(&req.target);
                     if let Some(dir) = autosave_dir(&self.view) {
                         self.autosave.clear(&dir);
                     }
@@ -703,6 +714,7 @@ impl eframe::App for App {
         }
         if self.view.settings_dir.is_none() {
             self.view.settings_dir = crate::ui_switch::settings_dir();
+            self.view.read_recent();
             self.view.load_shortcuts();
             self.view.scrub_audio = self
                 .view
