@@ -598,6 +598,14 @@ pub struct View {
     pub takes: u32,
     /// What Copy or Cut took from the open file, and the audio it came from.
     pub clipboard: Option<(serde_json::Value, crate::audio::Audio)>,
+    /// The copied clips, and the clipboards not in use.
+    pub clip_board: Option<crate::clip_board::ClipBoard>,
+    pub boards: Vec<crate::clip_board::Slot>,
+    pub board_now: usize,
+    /// Convert Sample Type at work, and the file it made, for the window to open.
+    #[cfg(all(feature = "media", not(test)))]
+    pub converting: Option<crate::convert_dialog::Running>,
+    pub want_converted: Option<std::path::PathBuf>,
     /// A file the window has been asked to write (File > Save Audio As), taken by the window program.
     pub export: Option<ExportRequest>,
     /// A Publish Package waiting for the window to make it.
@@ -808,6 +816,12 @@ impl View {
             recorder: None,
             takes: 0,
             clipboard: None,
+            clip_board: None,
+            boards: Vec::new(),
+            board_now: 0,
+            #[cfg(all(feature = "media", not(test)))]
+            converting: None,
+            want_converted: None,
             export: None,
             #[cfg(all(feature = "media", not(test)))]
             publish: None,
@@ -2920,17 +2934,23 @@ impl View {
 
     /// The Browse button's answer: the folder goes in the dialog's Folder box.
     pub fn set_dialog_folder(&mut self, folder: &std::path::Path) {
-        if self.dialog.as_deref() != Some("File > Publish Package...") {
+        let Some(key) = self.dialog.clone() else {
             return;
-        }
-        if let Some(d) = crate::dialogs::dialog_for(self.scene, "File > Publish Package...") {
+        };
+        // Which of the dialog's boxes holds the folder.
+        let place = match key.as_str() {
+            "File > Publish Package..." => 4,
+            "File > Save Audio As..." | "File > Export > Session Mixdown..." => 1,
+            _ => return,
+        };
+        if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
             let at = d
                 .ops
                 .iter()
                 .enumerate()
                 .filter(|(_, o)| matches!(o, crate::dialogs::Op::Text { input: true, .. }))
                 .map(|(i, _)| i)
-                .nth(4);
+                .nth(place);
             if let Some(i) = at {
                 self.dialog_texts.insert(i, folder.display().to_string());
             }
@@ -4688,6 +4708,10 @@ impl View {
                         .iter()
                         .find(|p| p.name == l)
                         .map(|p| p.id == self.dock.workspace),
+                    ("Set Current Clipboard", l) => l
+                        .strip_prefix("Clipboard ")
+                        .and_then(|n| n.parse::<usize>().ok())
+                        .map(|n| n == self.board_now + 1),
                     (p, l) => self.choices.checked(p, l),
                 };
                 if let Some(on) = on {
@@ -4789,6 +4813,16 @@ impl View {
                                     | ("Edit", "Silence Time Selection in Selected Clips")
                                     | ("Effects", "Silence")
                             )
+                        {
+                            row.disabled = false;
+                        }
+                        if self.scene == Scene::Multitrack
+                            && menu.label == "Edit"
+                            && match row.label.as_str() {
+                                "Cut" | "Copy" => self.selected_clip.is_some(),
+                                "Paste" => self.clip_board.is_some(),
+                                _ => false,
+                            }
                         {
                             row.disabled = false;
                         }
@@ -5462,7 +5496,13 @@ impl View {
                             self.save_chapters();
                             return;
                         }
-                        if key == "File > Publish Package..." && label == "Browse\u{2026}" {
+                        if matches!(
+                            key.as_str(),
+                            "File > Publish Package..."
+                                | "File > Save Audio As..."
+                                | "File > Export > Session Mixdown..."
+                        ) && label == "Browse\u{2026}"
+                        {
                             self.want_folder = true;
                             return;
                         }

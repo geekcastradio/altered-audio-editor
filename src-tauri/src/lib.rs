@@ -167,6 +167,7 @@ pub mod startup;
 pub mod store_rules;
 pub mod stretch_mix;
 pub mod stretch_settings;
+pub mod system_sound;
 pub mod tags;
 pub mod takes;
 pub mod tempo_map;

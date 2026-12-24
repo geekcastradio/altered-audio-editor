@@ -39,6 +39,7 @@ pub enum Start {
     Audio(NewAudio),
     Template(String),
     Record(crate::recording::RecordOptions),
+    Convert(crate::convert_dialog::Convert),
 }
 
 #[derive(Clone, Debug)]
@@ -132,6 +133,7 @@ impl Start {
             Start::Audio(_) => "New Audio File",
             Start::Template(_) => "Save as Session Template",
             Start::Record(_) => "Recording Options",
+            Start::Convert(_) => "Convert Sample Type",
         }
     }
 
@@ -146,6 +148,7 @@ impl Start {
     pub(crate) fn body(&self, f: &mut Form) {
         match self {
             Start::Session(s) => s.body(f),
+            Start::Convert(c) => c.body(f),
             Start::Audio(a) => {
                 let b = f.row("Name", NAMES);
                 f.search(b, &a.name, "Name", "words:name");
@@ -200,6 +203,7 @@ impl Start {
             Start::Audio(a) => ("OK", !a.name.trim().is_empty()),
             Start::Template(n) => ("OK", !n.trim().is_empty()),
             Start::Record(_) => ("OK", true),
+            Start::Convert(_) => ("Convert", true),
         };
         vec![
             foot("Cancel", "close"),
@@ -214,6 +218,9 @@ impl Start {
                 (b.to_string(), y.to_string()),
             ]
         };
+        if let Start::Convert(c) = self {
+            return c.list(which);
+        }
         match (which, self) {
             ("rate", _) => rates(),
             ("depth", _) => depths(),
@@ -231,6 +238,9 @@ impl Start {
     }
 
     pub(crate) fn typed(&mut self, what: &str, text: &str) {
+        if let Start::Convert(c) = self {
+            return c.typed(what, text);
+        }
         match (what, self) {
             ("name", Start::Session(s)) => s.name = text.to_string(),
             ("folder", Start::Session(s)) => s.folder = text.to_string(),
@@ -253,6 +263,9 @@ impl Start {
     }
 
     fn choose(&mut self, what: &str, rest: &str) {
+        if let Start::Convert(c) = self {
+            return c.choose(what, rest);
+        }
         match (what, self) {
             ("rate", Start::Session(s)) => s.rate = rest.parse().unwrap_or(s.rate),
             ("depth", Start::Session(s)) => s.depth = rest.parse().unwrap_or(s.depth),
@@ -340,6 +353,10 @@ impl View {
                     Ok(said) => said,
                     Err(e) => e,
                 });
+            }
+            Start::Convert(c) => {
+                self.close_modal();
+                self.start_convert(c);
             }
             Start::Record(o) => {
                 self.close_modal();

@@ -26,8 +26,11 @@ pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;
 pub mod choices;
+pub mod clip_board;
 pub mod clipops;
 pub mod context;
+#[cfg(all(feature = "media", not(test)))]
+pub mod convert_dialog;
 #[cfg(feature = "sound")]
 pub mod device;
 pub mod dialogs;
@@ -85,6 +88,10 @@ pub mod session_mix;
 pub mod session_save;
 pub mod shell;
 pub mod sound;
+/// The system's sound settings, from the app's own source.
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/system_sound.rs"]
+pub mod system_sound;
 pub mod theme;
 pub mod timeline;
 #[cfg(all(feature = "video", not(test)))]

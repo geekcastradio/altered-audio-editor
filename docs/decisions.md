@@ -4360,3 +4360,18 @@ Decision: found while checking what is behind what is drawn, and fixed first bec
 - New Session, New Audio File, Save as Session Template and Recording Options are live dialogs in the native window. New Session now starts with six tracks, as the web one does; before, the native one started empty.
 - The code that makes a session or a template moved to `session_start.rs`, so both interfaces share it.
 - Native recording now follows Recording Options: the latency trim, punching into the time selection with a run-up, stopping at its end, and replacing what was there. Before, it ignored them. Not yet: silencing the replaced part while the punch records, and several armed tracks at once.
+
+## 2026-12-24: native interface: clip clipboard, five clipboards and Browse
+
+- Cut, Copy and Paste of clips did nothing in the native multitrack view (they only worked on an
+  open Waveform file). They work now, with Paste at the playhead on the selected track.
+- Also added: Set Current Clipboard 1 to 5, Clips to Start and End of Session, Copy Bug Report
+  Details, and Zoom to Session in the Waveform editor. Browse works in Save Audio As and Session
+  Mixdown.
+- Not the same as the web view yet: clips cannot be pasted into another session, and pasted copies
+  of grouped clips are not grouped.
+- Convert Sample Type works in the native interface: the Sample Settings choices, saved as
+  "<name> (converted).<ext>" beside the source, then opened. It asks you to save first when the
+  file has edits that are not on disk.
+- Settings pages: Reset (Channel Routing), Open System Sound Settings, Open Download Page and Open
+  the Native Window Now answer in the native interface.

@@ -34,6 +34,9 @@ struct Row {
     max: f64,
 }
 
+/// Where the Music Remover model files are, as `src/app/music-remover.ts` has it.
+const MODEL_PAGE: &str = "https://huggingface.co/set-soft/audio_separation/tree/main/Demucs";
+
 fn rows(page: &str) -> &'static [Row] {
     static D: OnceLock<std::collections::BTreeMap<String, Vec<Row>>> = OnceLock::new();
     let all = D.get_or_init(|| {
@@ -276,6 +279,26 @@ impl View {
             "Cancel" | "×" => {
                 self.settings_draft = None;
                 self.close_dialog();
+            }
+            // Channel Routing's Reset: the first two outputs, and no speaker chosen by name.
+            "Reset" => {
+                self.keep_settings(key);
+                if let Some(all) = self.settings_draft.as_mut() {
+                    put(all, "app/outputPair", json!([0, 1]));
+                    put(all, "app/speakerOutputs", json!({}));
+                }
+                self.dialog_fields.clear();
+                self.dialog_texts.clear();
+                self.fill_settings(key);
+            }
+            "Open System Sound Settings" => {
+                if let Err(e) = crate::system_sound::open() {
+                    self.chosen = Some(e);
+                }
+            }
+            "Open Download Page" => self.want_page = Some(MODEL_PAGE),
+            "Open the Native Window Now" => {
+                self.chosen = Some("This is the native window".into());
             }
             "Reset This Page" => {
                 let base = json!({ "app": default_settings(), "other": {} });
