@@ -4397,3 +4397,7 @@ Same rules as the web view (`clip_edit.rs` and the session operations), one undo
 
 The effect entries now add to the selected track's (or clip's) Voice Chain, as the web view does. A native effect with settings opens them first and adds the effect on OK; the web view adds it and then opens its window.
 This replaces the unused native path that processed the selected clip's audio for these entries: their rows were greyed, so it could not be reached from the menu.
+
+## 2026-12-24: native menu rows for clip selections
+
+Select All, Delete, Silence Time Selection in Selected Clips, Make Takes, Flatten Takes and Export Selected Clips are now switched on in the native Multitrack menus when they can be used.

@@ -43,12 +43,49 @@ impl View {
         })
     }
 
+    /// The same for rows of the Edit and File menus whose commands work from clips. `parent` is
+    /// the menu or submenu the row is in.
+    pub(crate) fn clip_edit_row(&self, parent: &str, label: &str) -> Option<bool> {
+        if self.scene != Scene::Multitrack {
+            return None;
+        }
+        let chosen = self.chosen_clips();
+        let clips = || chosen.iter().map(|(i, j)| &self.tracks[*i].clips[*j]);
+        let some = !chosen.is_empty();
+        let time = self.mt_selection.is_some();
+        Some(match (parent, label) {
+            ("Edit", "Delete") => some,
+            ("Edit", "Silence Time Selection in Selected Clips") => some && time,
+            ("Select", "Select All") => self.tracks.iter().any(|t| !t.clips.is_empty()),
+            ("Select", "Deselect All") => some || time,
+            ("Select", "Clear Time Selection") => time,
+            ("Clip", "Make Takes from Selected Clips") => {
+                chosen.len() > 1
+                    && chosen.iter().all(|c| c.0 == chosen[0].0)
+                    && clips().all(|c| !c.locked && c.take.is_none())
+            }
+            ("Clip", "Flatten Takes") => clips().any(|c| c.take.is_some()),
+            ("Export", "Selected Clips...") => some,
+            _ => return None,
+        })
+    }
+
     /// Runs one of these commands. False when `path` is none of them, or not here.
     pub(crate) fn arrange_command(&mut self, path: &str) -> bool {
         if self.scene != Scene::Multitrack {
             return false;
         }
         match path {
+            "Edit > Select > Select All" => {
+                let all: Vec<_> = self
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(i, t)| (0..t.clips.len()).map(move |j| (i, j)))
+                    .collect();
+                self.choose_clips(&all);
+            }
+            "Edit > Silence Time Selection in Selected Clips" => self.silence_in_clips(),
             "Clip > Group > Group Clips" => {
                 if self.chosen_clips().len() > 1 {
                     let group = crate::session::model::new_id().to_string();
@@ -104,6 +141,35 @@ impl View {
             _ => return false,
         }
         true
+    }
+
+    /// Draws the selected clips' volume down to silence over the time selection.
+    fn silence_in_clips(&mut self) {
+        let Some((a, b)) = self.mt_selection else {
+            return;
+        };
+        let keep = self.chosen_clips();
+        let at = keep.clone();
+        self.run_ops_said(
+            "Silence Time Selection",
+            "The time selection does not reach any selected clip that is not locked.",
+            |s, doc| {
+                let ids = at.iter().filter_map(|c| View::clip_id(s, *c)).collect();
+                let rate = f64::from(s.sample_rate);
+                let changes = crate::edit_ops::silence_changes(
+                    doc,
+                    &ids,
+                    (f64::from(a) * rate).round(),
+                    (f64::from(b) * rate).round(),
+                );
+                Ok(if changes.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![json!({ "op": "set_clips", "changes": changes })]
+                })
+            },
+        );
+        self.choose_clips(&keep);
     }
 
     /// One change for each of these clips, as one undo step.

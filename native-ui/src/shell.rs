@@ -4758,6 +4758,11 @@ impl View {
                 }
             }
             #[cfg(all(feature = "media", not(test)))]
+            if let Some(on) = self.clip_edit_row(&menu.label, &row.label) {
+                row.disabled = !on;
+                continue;
+            }
+            #[cfg(all(feature = "media", not(test)))]
             if menu.label == "Clip" {
                 if let Some((on, checked)) = self.arrange_row(&row.label) {
                     row.disabled = !on;
@@ -4792,6 +4797,11 @@ impl View {
                 }
                 #[cfg(all(feature = "media", not(test)))]
                 if let Some(on) = self.bounce_row(parent, &row.label) {
+                    row.disabled = !on;
+                    continue;
+                }
+                #[cfg(all(feature = "media", not(test)))]
+                if let Some(on) = self.clip_edit_row(parent, &row.label) {
                     row.disabled = !on;
                     continue;
                 }
