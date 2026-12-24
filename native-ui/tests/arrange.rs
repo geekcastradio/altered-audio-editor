@@ -139,3 +139,51 @@ fn a_mix_still_being_made_is_dropped_with_its_session() {
     v.wait_bounce();
     assert!(v.tracks.is_empty());
 }
+
+#[test]
+fn a_clip_takes_a_color_and_gives_it_back() {
+    let mut v = setup();
+    let t = v.selected_track.unwrap();
+    run(&mut v, "Clip > Clip Color...");
+    v.modal_act("swatch:--clip-3");
+    let tint = v.tracks[t].clips[0].more.tint;
+    assert!(tint.is_some(), "{:?}", v.chosen);
+    assert_eq!(tint, v.tracks[t].clips[1].more.tint);
+    run(&mut v, "Clip > Clip Color...");
+    v.modal_act("swatch:");
+    assert_eq!(v.tracks[t].clips[0].more.tint, None);
+    run(&mut v, "Edit > Undo");
+    assert_eq!(v.tracks[t].clips[0].more.tint, tint);
+}
+
+#[test]
+fn a_two_channel_clip_splits_onto_two_tracks() {
+    let mut v = setup();
+    let t = v.selected_track.unwrap();
+    let before = v.tracks.len();
+    run(&mut v, "Clip > Split Channels to Tracks");
+    assert_eq!(v.tracks.len(), before + 2, "{:?}", v.chosen);
+    assert!(v.tracks[t].clips.iter().all(|c| c.muted));
+    assert_eq!(v.tracks[t + 1].clips.len(), 2);
+    assert_eq!(v.tracks[t + 2].clips.len(), 2);
+    run(&mut v, "Edit > Undo");
+    assert_eq!(v.tracks.len(), before);
+}
+
+#[test]
+fn a_sessions_audio_is_listed_once_and_leaves_with_the_next_session() {
+    let mut v = setup();
+    let t = v.selected_track.unwrap();
+    let m = v.tracks[t].clips[0].media.unwrap();
+    v.files.clear();
+    let mut paths = vec![String::new(); m + 1];
+    paths[m] = "/show/host.wav".into();
+    v.list_session_files(&paths);
+    v.list_session_files(&paths);
+    assert_eq!(v.files.len(), 1);
+    assert!(v.files[0].doc.is_some(), "it can be edited");
+    run(&mut v, "Clip > Show in Files Panel");
+    assert_eq!(v.selected_file, Some(0), "{:?}", v.chosen);
+    v.list_session_files(&[]);
+    assert!(v.files.is_empty());
+}

@@ -31,6 +31,8 @@ pub mod chain;
 pub mod chapters_export;
 pub mod choices;
 pub mod clip_board;
+#[cfg(all(feature = "media", not(test)))]
+pub mod clip_rows;
 pub mod clipops;
 pub mod context;
 #[cfg(all(feature = "media", not(test)))]
@@ -354,6 +356,10 @@ pub mod small_panels;
 #[path = "../../src-tauri/src/sound_types.rs"]
 pub mod sound_types;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/split_channels.rs"]
+pub mod split_channels;
+#[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/stretch_mix.rs"]
 pub mod stretch_mix;
 #[allow(warnings, clippy::all)]
@@ -388,6 +394,10 @@ pub mod bleed_copy;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/bug_info.rs"]
 pub mod bug_info;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/channel_rules.rs"]
+pub mod channel_rules;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/chord.rs"]
 pub mod chord;

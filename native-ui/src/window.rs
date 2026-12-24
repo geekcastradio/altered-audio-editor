@@ -356,6 +356,7 @@ impl App {
                                 None => view.media.push(None),
                             }
                         }
+                        view.list_session_files(&s.media_paths);
                         view.chosen = Some(format!("Opened {}", path.display()));
                     }
                 },
