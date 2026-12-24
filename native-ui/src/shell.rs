@@ -3355,9 +3355,14 @@ impl View {
         if self.profile_command(path) {
             return;
         }
-        if ["Clip > ", "clip > ", "Multitrack > Tracks > "]
-            .iter()
-            .any(|p| path.starts_with(p))
+        if [
+            "Clip > ",
+            "clip > ",
+            "Multitrack > Tracks > ",
+            "track-header > ",
+        ]
+        .iter()
+        .any(|p| path.starts_with(p))
         {
             let said = self.chosen.clone();
             if self.clip_command(path) {

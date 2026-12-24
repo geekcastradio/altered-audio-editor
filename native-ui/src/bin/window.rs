@@ -10,7 +10,7 @@
 //!
 //! Keys: `W` shows the Waveform editor, `M` the Multitrack editor, `X` the Mixer, `E` the empty workspace, `Esc` closes the window.
 
-use aae_native_ui::{keys, media, model, shell, shell::Scene, shell::View, sound, theme};
+use aae_native_ui::{autosave, keys, media, model, shell, shell::Scene, shell::View, sound, theme};
 
 /// The system's sound output, when this build has sound and the machine has an output.
 #[cfg(feature = "sound")]
@@ -101,6 +101,9 @@ struct App {
     scan: Option<std::sync::mpsc::Receiver<String>>,
     /// A video being opened on another thread (the system's decoder takes a moment to start).
     video_job: Option<std::sync::mpsc::Receiver<Result<aae_native_ui::video::Player, String>>>,
+    /// The crash-recovery copy of unsaved changes, and when it was last looked at.
+    autosave: autosave::Autosave,
+    autosaved_at: std::time::Instant,
 }
 
 impl App {
@@ -263,7 +266,32 @@ impl App {
     }
 }
 
+/// The app's autosave folder.
+fn autosave_dir(view: &View) -> Option<std::path::PathBuf> {
+    view.settings_dir.as_ref().map(|d| d.join("autosave"))
+}
+
+impl App {
+    fn keep_copy(&mut self) {
+        let Some(dir) = autosave_dir(&self.view) else {
+            return;
+        };
+        if let Err(e) = self.autosave.write(&self.view, &dir) {
+            self.view.chosen = Some(format!("Autosave did not work: {e}"));
+        }
+    }
+}
+
 impl eframe::App for App {
+    fn on_exit(&mut self) {
+        if self.view.history.snapshot().dirty {
+            // Closed with unsaved changes: the app offers them at its next start.
+            self.keep_copy();
+        } else if let Some(dir) = autosave_dir(&self.view) {
+            self.autosave.clear(&dir);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let (size_now, pos_now) = (
@@ -388,9 +416,25 @@ impl eframe::App for App {
         }
         if let Some(req) = self.view.session_save.take() {
             self.view.chosen = Some(match save_session(&req) {
-                Ok(note) => note,
+                Ok(note) => {
+                    self.view.history.mark_saved();
+                    if let Some(dir) = autosave_dir(&self.view) {
+                        self.autosave.clear(&dir);
+                    }
+                    note
+                }
                 Err(e) => format!("Could not save {}: {e}", req.target.display()),
             });
+        }
+        if self.view.history.snapshot().dirty {
+            // Wake even when nobody touches the window, so the copy is still made.
+            ctx.request_repaint_after(autosave::EVERY);
+            if self.autosaved_at.elapsed() >= autosave::EVERY {
+                self.autosaved_at = std::time::Instant::now();
+                self.keep_copy();
+            }
+        } else {
+            self.autosaved_at = std::time::Instant::now();
         }
         if self.view.settings_dir.is_none() {
             self.view.settings_dir = aae_native_ui::ui_switch::settings_dir();
@@ -804,6 +848,8 @@ fn main() -> eframe::Result {
                 package: None,
                 scan: None,
                 video_job: None,
+                autosave: autosave::Autosave::default(),
+                autosaved_at: std::time::Instant::now(),
             };
             for job in start {
                 app.spawn(job, &cc.egui_ctx);
