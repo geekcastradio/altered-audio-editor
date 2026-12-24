@@ -508,7 +508,12 @@ fn takes_are_made_chosen_and_flattened_by_the_apps_own_rules() {
         c.iter().map(|c| c.start).collect::<Vec<_>>(),
         [48_000, 144_000, 240_000]
     );
-    assert_eq!(c[1].source_in, 480_000 + 96_000);
+    // Clips that start together are numbered by their ids, so any of them can be take 2. The middle
+    // is another take than what is around it, at the same place in its recording.
+    let take = |k: usize| c[k].source_in / 480_000;
+    assert_eq!(c[1].source_in % 480_000, 96_000);
+    assert_eq!(take(0), take(2));
+    assert_ne!(take(0), take(1));
     assert_eq!(c.iter().filter(|c| c.gain_db == -3.0).count(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }

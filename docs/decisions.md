@@ -2,17 +2,6 @@
 
 Newest first. Each entry: date, decision, reason.
 
-## 2026-12-23: Native interface: six more panels, several clips at once, and edits by the app's own operations
-
-Decision: Properties, Soundboard, Playlist, Review, Takes and Metadata work in the native interface, and new session edits there go through the app's own operations.
-
-- **One way to edit a session.** What the window shows is put into the app's session type, the operations the web page sends (`session/ops.rs`) run on it, and the window shows the result, as one undo step (`native-ui/src/doc.rs`). Rules already written in Rust for the web page (takes first) are used as they are, and everything a session holds that is not shown yet goes along. Reason: every feature still to come would otherwise need its rules written a second time.
-- **Fixed: saving could change clips.** A stretched or looped clip, or one whose file has another sample rate than the session, was shown with the wrong length, and saving from the native window wrote that length. Clips now show and save as they are, to the sample when nothing was changed.
-- **Track and master knobs** drag, reset with a double press, and take a typed value. Pan, Mono and the master's volume were shown as if always at rest; they show and save their real values.
-- **Several clips.** Ctrl and a press adds a clip to the selection; moving, deleting, muting, locking, gain and Properties act on all of them.
-- **Panels are described once** (`native-ui/src/form.rs`): the same description is drawn and is what a press is looked up in, so a button cannot be drawn in one place and work in another.
-- Not there yet: Remix and Source Channels in Properties, and a picture of the cover in Metadata (it says whether there is one).
-
 ## 2026-10-26: Hearing effects while recording, ASIO monitoring, and progress when applying a chain
 
 Decision: three fixes from the same user report.
@@ -4330,3 +4319,14 @@ The panels had fixed places. They now live in a tree of splits and tab groups (`
 ## 2026-12-23: the Rust window's lanes drawn to match the web page
 
 Checked by putting the two pictures of one session side by side. Added: the overview strip (drag the window to scroll, its grips to zoom, a press beside it to jump, and the button that shows the session), the tracks' scroll bar in the tracks' colours, the playhead's triangle, fade handles as boxes, the ribbed colour bars, the sample rate, and tabs that do not fit going into a list. Quiet sound is always at least a one pixel line. Numbers use the system's Cascadia Mono or Consolas, the faces the web page asks for; nothing is bundled for it. Panels are cut off at their own edge.
+
+## 2026-12-23: Native interface: six more panels, several clips at once, and edits by the app's own operations
+
+Decision: Properties, Soundboard, Playlist, Review, Takes and Metadata work in the native interface, and new session edits there go through the app's own operations.
+
+- **One way to edit a session.** What the window shows is put into the app's session type, the operations the web page sends (`session/ops.rs`) run on it, and the window shows the result, as one undo step (`native-ui/src/doc.rs`). Rules already written in Rust for the web page (takes first) are used as they are, and everything a session holds that is not shown yet goes along. Reason: every feature still to come would otherwise need its rules written a second time.
+- **Fixed: saving could change clips.** A stretched or looped clip, or one whose file has another sample rate than the session, was shown with the wrong length, and saving from the native window wrote that length. Clips now show and save as they are, to the sample when nothing was changed.
+- **Track and master knobs** drag, reset with a double press, and take a typed value. Pan, Mono and the master's volume were shown as if always at rest; they show and save their real values.
+- **Several clips.** Ctrl and a press adds a clip to the selection; moving, deleting, muting, locking, gain and Properties act on all of them.
+- **Panels are described once** (`native-ui/src/form.rs`): the same description is drawn and is what a press is looked up in, so a button cannot be drawn in one place and work in another.
+- Not there yet: Remix and Source Channels in Properties, and a picture of the cover in Metadata (it says whether there is one).
