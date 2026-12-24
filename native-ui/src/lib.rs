@@ -25,6 +25,7 @@ pub mod breath_detect;
 pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;
+pub mod clip_board;
 pub mod choices;
 pub mod clipops;
 pub mod context;

@@ -109,6 +109,9 @@ impl View {
         if self.panel_command(path) || self.go_command(path, w, h) {
             return true;
         }
+        if self.board_command(path) {
+            return true;
+        }
         if self.takes_command(path) || self.small_command(path) {
             return true;
         }
