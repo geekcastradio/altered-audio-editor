@@ -305,6 +305,12 @@ pub mod dead_space;
 #[path = "../../src-tauri/src/dial_input.rs"]
 pub mod dial_input;
 pub mod dialog_acts;
+#[cfg(all(feature = "media", not(test)))]
+#[path = "../../src-tauri/src/edit_ops.rs"]
+pub mod edit_ops;
+#[cfg(all(feature = "media", not(test)))]
+#[path = "../../src-tauri/src/editor_rules.rs"]
+pub mod editor_rules;
 pub mod form;
 #[cfg(all(feature = "media", not(test)))]
 pub mod fx_menu;
@@ -347,6 +353,9 @@ pub mod small_panels;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/sound_types.rs"]
 pub mod sound_types;
+#[cfg(all(feature = "media", not(test)))]
+#[path = "../../src-tauri/src/stretch_mix.rs"]
+pub mod stretch_mix;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/tags.rs"]
 pub mod tags;

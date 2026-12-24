@@ -4401,3 +4401,11 @@ Same rules as the web view (`clip_edit.rs` and the session operations), one undo
 
 The effect entries now add to the selected track's (or clip's) Voice Chain, as the web view does. A native effect with settings opens them first and adds the effect on OK; the web view adds it and then opens its window.
 This replaces the unused native path that processed the selected clip's audio for these entries: their rows were greyed, so it could not be reached from the menu.
+
+## 2026-12-24: native menu rows for clip selections
+
+Select All, Delete, Silence Time Selection in Selected Clips, Make Takes, Flatten Takes and Export Selected Clips are now switched on in the native Multitrack menus when they can be used.
+
+## 2026-12-24: more native clip commands
+
+Add Social Clip, Remove Stretch, Open in Waveform Editor, Export Time Selection and Insert Selected Files as Tracks now work in the native Multitrack menus. Export Time Selection opens the Session Mixdown dialog and writes only the selected part.

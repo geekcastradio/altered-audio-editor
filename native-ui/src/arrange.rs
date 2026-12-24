@@ -43,12 +43,73 @@ impl View {
         })
     }
 
+    /// The same for rows of the Edit and File menus whose commands work from clips. `parent` is
+    /// the menu or submenu the row is in.
+    pub(crate) fn clip_edit_row(&self, parent: &str, label: &str) -> Option<bool> {
+        if self.scene != Scene::Multitrack {
+            return None;
+        }
+        let chosen = self.chosen_clips();
+        let clips = || chosen.iter().map(|(i, j)| &self.tracks[*i].clips[*j]);
+        let some = !chosen.is_empty();
+        let time = self.mt_selection.is_some();
+        Some(match (parent, label) {
+            ("Edit", "Delete") => some,
+            ("Edit", "Silence Time Selection in Selected Clips") => some && time,
+            ("Select", "Select All") => self.tracks.iter().any(|t| !t.clips.is_empty()),
+            ("Select", "Deselect All") => some || time,
+            ("Select", "Clear Time Selection") => time,
+            ("Clip", "Make Takes from Selected Clips") => {
+                chosen.len() > 1
+                    && chosen.iter().all(|c| c.0 == chosen[0].0)
+                    && clips().all(|c| !c.locked && c.take.is_none())
+            }
+            ("Clip", "Flatten Takes") => clips().any(|c| c.take.is_some()),
+            ("Export", "Selected Clips...") => some,
+            ("Export", "Time Selection...") => time,
+            ("Markers", "Add Social Clip") => time,
+            ("Stretch", "Remove Stretch") => clips().any(|c| c.stretch.is_some() && !c.locked),
+            ("Clip", "Open in Waveform Editor") => chosen.len() == 1,
+            ("Multitrack", "Insert Selected Files as Tracks") => self.selected_file.is_some(),
+            _ => return None,
+        })
+    }
+
     /// Runs one of these commands. False when `path` is none of them, or not here.
     pub(crate) fn arrange_command(&mut self, path: &str) -> bool {
         if self.scene != Scene::Multitrack {
             return false;
         }
         match path {
+            "Edit > Select > Select All" => {
+                let all: Vec<_> = self
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(i, t)| (0..t.clips.len()).map(move |j| (i, j)))
+                    .collect();
+                self.choose_clips(&all);
+            }
+            "Edit > Silence Time Selection in Selected Clips" => self.silence_in_clips(),
+            "Edit > Markers > Add Social Clip" => {
+                if self.mt_selection.is_some() {
+                    self.add_marker(
+                        crate::multitrack::MarkKind::SocialClip,
+                        "Social Clip",
+                        "Add Social Clip",
+                    );
+                } else {
+                    self.chosen =
+                        Some("Select the part to share with the Time Selection tool first.".into());
+                }
+            }
+            "Clip > Stretch > Remove Stretch" => self.remove_stretch(),
+            "Clip > Open in Waveform Editor" => {
+                if let Err(e) = self.open_clip_file() {
+                    self.chosen = Some(e);
+                }
+            }
+            "Multitrack > Insert Selected Files as Tracks" => self.insert_selected_file(),
             "Clip > Group > Group Clips" => {
                 if self.chosen_clips().len() > 1 {
                     let group = crate::session::model::new_id().to_string();
@@ -104,6 +165,110 @@ impl View {
             _ => return false,
         }
         true
+    }
+
+    fn remove_stretch(&mut self) {
+        let keep = self.chosen_clips();
+        let at = keep.clone();
+        self.run_ops_said("Remove Stretch", "Select a stretched clip.", |s, doc| {
+            let rate = f64::from(s.sample_rate);
+            let ids: Vec<String> = at.iter().filter_map(|c| View::clip_id(s, *c)).collect();
+            let changes: Vec<Value> = clip_edit::find_clips(doc, &ids)
+                .into_iter()
+                .filter_map(|f| {
+                    let media = clip_edit::media_by_id(doc, f.clip["media_id"].as_str()?);
+                    crate::stretch_mix::unstretch(&f.clip, media, rate)
+                })
+                .collect();
+            Ok(if changes.is_empty() {
+                Vec::new()
+            } else {
+                vec![json!({ "op": "set_clips", "changes": changes })]
+            })
+        });
+        self.choose_clips(&keep);
+    }
+
+    /// Opens the file behind the selected clip in the Waveform editor.
+    fn open_clip_file(&mut self) -> Result<(), String> {
+        let at = match self.chosen_clips().as_slice() {
+            [one] => *one,
+            _ => return Err("Select one clip.".into()),
+        };
+        let rate = self.session_now()?.sample_rate;
+        let s = self.session_on_disk(rate)?;
+        let clip = s
+            .tracks
+            .get(at.0)
+            .and_then(|t| t.clips.get(at.1))
+            .ok_or("The clip is not there")?;
+        let path = s
+            .media
+            .iter()
+            .find(|m| m.id == clip.media_id)
+            .map(|m| std::path::PathBuf::from(&m.path))
+            .filter(|p| p.is_file())
+            .ok_or_else(|| format!("The file for \"{}\" is missing.", clip.name))?;
+        // Open already: show it, with what was done to it.
+        match self
+            .files
+            .iter()
+            .position(|f| f.path.as_deref() == Some(path.as_path()))
+        {
+            Some(i) => {
+                self.selected_file = Some(i);
+                self.open_file(i);
+            }
+            None => self.want_converted = Some(path),
+        }
+        Ok(())
+    }
+
+    /// The file selected in the Files panel, on a new track of its own.
+    fn insert_selected_file(&mut self) {
+        let Some((wave, path)) = self
+            .selected_file
+            .and_then(|i| self.files.get(i))
+            .map(|f| (f.wave.clone(), f.path.clone()))
+        else {
+            self.chosen = Some("Select files in the Files panel first.".into());
+            return;
+        };
+        let rate = self.sink.as_ref().map(|s| s.rate()).unwrap_or(wave.rate);
+        let pcm = self.pcm_of(&wave).map(|p| (p, rate));
+        self.pending_src = path.map(crate::audio::MediaSrc::File);
+        let at = std::mem::replace(&mut self.playhead, 0.0);
+        self.insert_audio(true, (*wave).clone(), pcm);
+        self.playhead = at;
+    }
+
+    /// Draws the selected clips' volume down to silence over the time selection.
+    fn silence_in_clips(&mut self) {
+        let Some((a, b)) = self.mt_selection else {
+            return;
+        };
+        let keep = self.chosen_clips();
+        let at = keep.clone();
+        self.run_ops_said(
+            "Silence Time Selection",
+            "The time selection does not reach any selected clip that is not locked.",
+            |s, doc| {
+                let ids = at.iter().filter_map(|c| View::clip_id(s, *c)).collect();
+                let rate = f64::from(s.sample_rate);
+                let changes = crate::edit_ops::silence_changes(
+                    doc,
+                    &ids,
+                    (f64::from(a) * rate).round(),
+                    (f64::from(b) * rate).round(),
+                );
+                Ok(if changes.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![json!({ "op": "set_clips", "changes": changes })]
+                })
+            },
+        );
+        self.choose_clips(&keep);
     }
 
     /// One change for each of these clips, as one undo step.
@@ -241,9 +406,16 @@ impl View {
             self.media_src
                 .push((number, crate::audio::MediaSrc::File(path)));
             let c = &mut tracks[i].clips[j];
+            // It stays the same clip (its group, take and the rest), on a file that now begins
+            // where its old part did.
             c.media = Some(number);
-            c.origin = None;
-            c.offset = 0.0;
+            match c.looped {
+                Some((from, long)) => {
+                    c.offset -= from;
+                    c.looped = Some((0.0, long));
+                }
+                None => c.offset = 0.0,
+            }
         }
         let label = if at.len() == 1 {
             "Make Unique Copy"
