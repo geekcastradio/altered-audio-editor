@@ -113,6 +113,7 @@ impl View {
         if self.ripple_command(path)
             || self.bounce_command(path)
             || self.arrange_command(path)
+            || self.file_rows_command(path)
             || self.fx_command(path)
         {
             return true;

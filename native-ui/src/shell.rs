@@ -637,6 +637,9 @@ pub struct View {
     #[cfg(all(feature = "media", not(test)))]
     pub converting: Option<crate::convert_dialog::Running>,
     pub want_converted: Option<std::path::PathBuf>,
+    /// Collect Session Media at work.
+    #[cfg(all(feature = "media", not(test)))]
+    pub collecting: Option<crate::file_rows::Collecting>,
     /// A Bounce or Mix Down at work.
     #[cfg(all(feature = "media", not(test)))]
     pub bouncing: Option<crate::bounce::Bounce>,
@@ -861,6 +864,8 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             converting: None,
             want_converted: None,
+            #[cfg(all(feature = "media", not(test)))]
+            collecting: None,
             #[cfg(all(feature = "media", not(test)))]
             bouncing: None,
             groups_suspended: false,
@@ -4815,6 +4820,13 @@ impl View {
                 }
             }
             #[cfg(all(feature = "media", not(test)))]
+            if menu.label == "File" {
+                if let Some(on) = self.file_row(&row.label) {
+                    row.disabled = !on;
+                    continue;
+                }
+            }
+            #[cfg(all(feature = "media", not(test)))]
             if let Some(on) = self.clip_edit_row(&menu.label, &row.label) {
                 row.disabled = !on;
                 continue;
@@ -4889,7 +4901,11 @@ impl View {
                         .map(|f| f == self.choices.fps),
                     (_, "Return to Start on Stop") => Some(self.return_on_stop),
                     (_, "Stop at End of Selection") => Some(self.stop_at_selection),
-                    (_, "Loop Playback") => Some(self.looping),
+                    (_, "Loop Playback") => {
+                        // The row does what the Loop button does, so it is never greyed.
+                        row.disabled = false;
+                        Some(self.looping)
+                    }
                     ("Workspace", l) => crate::docking::registry()
                         .presets
                         .iter()

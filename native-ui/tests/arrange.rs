@@ -187,3 +187,78 @@ fn a_sessions_audio_is_listed_once_and_leaves_with_the_next_session() {
     v.list_session_files(&[]);
     assert!(v.files.is_empty());
 }
+
+#[test]
+fn music_ducks_under_the_voice_and_the_effect_comes_off_again() {
+    let mut v = setup();
+    let voice = v.selected_track.unwrap();
+    let tone = vec![0.1f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("bed", &tone, 48_000, 2);
+    let audio = Audio::from(tone);
+    v.pending_src = Some(MediaSrc::Audio(audio.clone(), "bed".into()));
+    v.playhead = 0.0;
+    v.insert_audio(true, wave, Some((audio, 48_000)));
+    let music = v.selected_track.unwrap();
+    assert_ne!(music, voice);
+    run(&mut v, "Multitrack > Duck Music Under Voice...");
+    v.modal_act("duck:medium");
+    assert!(!v.tracks[music].chain.is_empty(), "{:?}", v.chosen);
+    assert!(v.tracks[voice].chain.is_empty());
+    let slots = v.tracks[music].chain.len();
+    run(&mut v, "Multitrack > Duck Music Under Voice...");
+    v.modal_act("duck:deep");
+    assert_eq!(v.tracks[music].chain.len(), slots, "a second run replaces");
+    run(&mut v, "Multitrack > Duck Music Under Voice...");
+    v.modal_act("duck:remove");
+    assert!(v.tracks[music].chain.is_empty(), "{:?}", v.chosen);
+}
+
+#[test]
+fn time_stretch_opens_the_properties_panel_for_one_clip() {
+    let mut v = setup();
+    let t = v.selected_track.unwrap();
+    v.choose_clips(&[(t, 0)]);
+    run(&mut v, "Clip > Stretch > Time Stretch...");
+    assert!(v.dock.is_front("properties"), "{:?}", v.chosen);
+}
+
+#[test]
+fn collecting_copies_the_audio_beside_the_session_and_uses_the_copies() {
+    let dir = std::env::temp_dir().join(format!("aae-collect-{}", std::process::id()));
+    let outside = dir.join("outside");
+    let show = dir.join("show");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::create_dir_all(&show).unwrap();
+    let src = outside.join("host.wav");
+    std::fs::write(&src, b"audio").unwrap();
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    v.scene = Scene::Multitrack;
+    let tone = vec![0.1f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("host", &tone, 48_000, 2);
+    v.pending_src = Some(MediaSrc::File(src.clone()));
+    v.insert_audio(false, wave, Some((Audio::from(tone), 48_000)));
+    v.save_to = Some(show.join("show.altaudio"));
+    run(&mut v, "File > Collect Session Media");
+    for _ in 0..500 {
+        if !v.poll_collect() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let s = v.session_now().unwrap();
+    assert_eq!(
+        std::path::Path::new(&s.media[0].path),
+        show.join("Audio").join("host.wav"),
+        "{:?}",
+        v.chosen
+    );
+    assert!(show.join("Audio").join("host.wav").is_file());
+    assert!(src.is_file(), "the original stays");
+    run(&mut v, "Edit > Undo");
+    assert_eq!(
+        std::path::Path::new(&v.session_now().unwrap().media[0].path),
+        src
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
