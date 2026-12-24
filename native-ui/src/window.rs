@@ -715,6 +715,7 @@ impl eframe::App for App {
         if self.view.settings_dir.is_none() {
             self.view.settings_dir = crate::ui_switch::settings_dir();
             self.view.read_recent();
+            self.view.read_workspaces();
             self.view.load_shortcuts();
             self.view.scrub_audio = self
                 .view

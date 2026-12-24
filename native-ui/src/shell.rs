@@ -707,6 +707,8 @@ pub struct View {
     pub dock: crate::dock::Dock,
     /// Arrangements of the other workspaces, kept as they were left.
     pub docks: std::collections::BTreeMap<String, crate::dock::Dock>,
+    /// The workspaces the user saved, by name.
+    pub workspaces: std::collections::BTreeMap<String, crate::dock::Dock>,
     /// The arrangement changed and is to be saved.
     pub dock_changed: bool,
     /// The overview's window or the tracks' scroll bar being dragged.
@@ -921,6 +923,7 @@ impl View {
                 d
             },
             docks: Default::default(),
+            workspaces: Default::default(),
             dock_changed: false,
             view_drag: None,
             tab_lists: Default::default(),
@@ -4878,6 +4881,8 @@ impl View {
         let mark = |on: bool| if on { "✓".to_string() } else { String::new() };
         #[cfg(all(feature = "media", not(test)))]
         self.fill_recent(menu);
+        #[cfg(all(feature = "media", not(test)))]
+        self.fill_workspaces(menu);
         for row in &mut menu.dropdown.rows {
             #[cfg(all(feature = "media", not(test)))]
             if menu.label == "Effects" {
@@ -5895,6 +5900,16 @@ impl View {
                             return;
                         }
                         #[cfg(all(feature = "media", not(test)))]
+                        if key == "prompt:save-workspace" {
+                            let typed = self.dialog_boxes(d).first().cloned().unwrap_or_default();
+                            self.dialog = None;
+                            self.text_focus = None;
+                            if label == "Save" {
+                                self.save_workspace_as(&typed);
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
                         if key == "prompt:preset-name" {
                             if label == "Save" {
                                 self.save_user_preset(d);
@@ -6870,10 +6885,12 @@ fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu]) {
     let sel = r(w - 130.0, 2.0, w - 10.0, 21.0);
     p.rect(sel, SURFACE_1);
     p.outline(sel, BORDER);
-    let name = crate::dock::now(|d| {
-        crate::docking::preset_by_id(&d.workspace).map_or("Default", |p| p.name.as_str())
+    let name = crate::dock::now(|d| match d.workspace.strip_prefix("user:") {
+        Some(name) => name.to_string(),
+        None => crate::docking::preset_by_id(&d.workspace)
+            .map_or_else(|| "Default".to_string(), |p| p.name.clone()),
     });
-    p.text(sel.min.x + 4.0, 11.5, name, FONT_SIZE_SMALL, TEXT);
+    p.text(sel.min.x + 4.0, 11.5, &name, FONT_SIZE_SMALL, TEXT);
     p.chevron(sel.max.x - 8.0, 11.5, TEXT);
 }
 

@@ -584,3 +584,23 @@ fn a_recent_file_moves_to_the_top_and_is_listed_once() {
     assert_eq!(list, ["c:/a/two.wav", "C:\\a\\One.wav"]);
     assert_eq!(with_first(list, "C:\\a\\Three.wav", 2).len(), 2);
 }
+
+#[test]
+fn a_saved_workspace_can_be_left_returned_to_and_reset() {
+    let mut view = View::empty();
+    view.choose("Window > History", 1600.0, 900.0);
+    let mine = view.dock.root.clone();
+    view.save_workspace_as("Editing day");
+    assert_eq!(view.dock.workspace, "user:Editing day");
+    view.save_workspace_as("editing day");
+    assert_eq!(view.workspaces.len(), 1, "one name, one workspace");
+    view.choose("Window > Workspace > Mixing", 1600.0, 900.0);
+    view.choose("Window > Workspace > Editing day", 1600.0, 900.0);
+    assert_eq!(view.dock.root, mine);
+    view.choose("Window > Markers", 1600.0, 900.0);
+    view.choose("Window > Workspace > Reset Workspace", 1600.0, 900.0);
+    assert_eq!(view.dock.root, mine);
+    view.choose("Window > Workspace > Delete Workspace", 1600.0, 900.0);
+    assert_eq!(view.dock.workspace, "default");
+    assert!(view.workspaces.is_empty());
+}
