@@ -109,3 +109,16 @@ fn zoom_to_selection_and_double_click_on_the_waveform() {
     v.choose("View > Zoom > Zoom to Selection", w, h);
     assert_eq!(v.zoom.map(|z| z.0), Some(quarter));
 }
+
+#[test]
+fn export_selected_clips_needs_a_clip_and_opens_the_mixdown_box() {
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    v.choose("File > Export > Selected Clips...", w, h);
+    assert!(v.dialog.is_none());
+    v.selected_clip = Some((0, 1));
+    v.choose("File > Export > Selected Clips...", w, h);
+    assert!(v.dialog.is_some());
+    assert!(v.selected_clip_sources(48000).len() <= 1);
+    assert_eq!(v.tracks[0].clips.len(), 2, "the session is left as it was");
+}

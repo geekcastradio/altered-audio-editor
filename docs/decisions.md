@@ -4271,3 +4271,7 @@ When a session has a video, the native Multitrack adds a row under the ruler wit
 ## 2026-12-23: Zoom to Selection and double-click select in the Rust window
 
 View > Zoom > Zoom to Selection fills the editor with the time selection (or the selected clip in the Multitrack), Zoom to Session shows the whole session, and a double press on the waveform selects the part in view, as on the web.
+
+## 2026-12-23: Export Selected Clips in the Rust window
+
+File > Export > Selected Clips... opens the Session Mixdown box for the selected clip alone, starting at zero, with its gain, fades, effects and track fader. The Rust window selects one clip at a time, so it exports one.

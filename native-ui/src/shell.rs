@@ -355,6 +355,8 @@ pub struct View {
     pub mt_selection: Option<(f32, f32)>,
     /// The video bar's grip being dragged: the video as it was and where the pointer went down.
     video_drag: Option<(crate::multitrack::SessionVideo, f32)>,
+    /// The open mixdown dialog is for the selected clip only.
+    export_clip_only: bool,
     /// The Multitrack lanes' scroll and zoom.
     pub mt_view: crate::timeline::Timeline,
     /// A time selection being dragged out: where it started, where the pointer went down and
@@ -548,6 +550,7 @@ impl View {
             clip_drag: None,
             mt_selection: None,
             video_drag: None,
+            export_clip_only: false,
             mt_view: Default::default(),
             range_drag: None,
             scrub: None,
@@ -3380,6 +3383,32 @@ impl View {
         self.selected_clip = None;
     }
 
+    /// What the selected clip alone sounds like (its gain, fades and chains, and its track's
+    /// fader), starting at zero. Mute and solo do not silence it: it was asked for by name.
+    pub fn selected_clip_sources(&mut self, rate: u32) -> Vec<crate::sound::Source> {
+        let Some((i, j)) = self.selected_clip else {
+            return Vec::new();
+        };
+        let Some(mut clip) = self.tracks.get(i).and_then(|t| t.clips.get(j)).cloned() else {
+            return Vec::new();
+        };
+        clip.start = 0.0;
+        clip.muted = false;
+        let all = self.tracks.clone();
+        for (ti, t) in self.tracks.iter_mut().enumerate() {
+            t.solo = false;
+            t.muted = false;
+            t.clips = if ti == i {
+                vec![clip.clone()]
+            } else {
+                Vec::new()
+            };
+        }
+        let out = self.sources(rate);
+        self.tracks = all;
+        out
+    }
+
     /// The Multitrack's scroll and zoom, with room for the video bar when the session has one.
     pub fn timeline(&self) -> crate::timeline::Timeline {
         crate::timeline::Timeline {
@@ -3573,6 +3602,16 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        if path == "File > Export > Selected Clips..." {
+            if self.scene != Scene::Multitrack || self.selected_clip.is_none() {
+                self.chosen = Some("Select a clip first".into());
+                return;
+            }
+            self.choose("File > Export > Session Mixdown...", w, h);
+            self.export_clip_only = true;
+            return;
+        }
+        self.export_clip_only = false;
         if self.profile_command(path) {
             return;
         }
@@ -4568,7 +4607,11 @@ impl View {
                                     Some("No sound output: the session cannot be mixed".into());
                                 return;
                             };
-                            let sources = self.sources(rate);
+                            let sources = if self.export_clip_only {
+                                self.selected_clip_sources(rate)
+                            } else {
+                                self.sources(rate)
+                            };
                             if sources.is_empty() {
                                 self.chosen =
                                     Some("Nothing to export: no clip has audio that plays".into());
