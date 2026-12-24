@@ -141,7 +141,12 @@ impl View {
             let from = frame.saturating_sub(reach);
             let mut block = vec![0.0f32; (frame + reach - from) as usize * 2];
             crate::sound::mix_into(&sources, from, &mut block, &mut scratch, false);
-            let mono: Vec<f32> = block.chunks_exact(2).map(|p| (p[0] + p[1]) / 2.0).collect();
+            let mono: Vec<f32> = block
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|p| (p[0] + p[1]) / 2.0)
+                .collect();
             crate::export::analysis::nearest_zero_crossing(
                 &mono,
                 (frame - from) as usize,
