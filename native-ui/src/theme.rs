@@ -32,6 +32,17 @@ pub const DANGER: Color32 = hex(0xe5534b);
 pub const FONT_SIZE: f32 = 13.0;
 pub const FONT_SIZE_SMALL: f32 = 12.0;
 
+/// Where the web page's `--font-mono` faces are: Cascadia Mono, then Consolas, then what other
+/// systems use.
+const NUMBER_FONTS: [&str; 6] = [
+    "C:\\Windows\\Fonts\\CascadiaMono.ttf",
+    "C:\\Windows\\Fonts\\consola.ttf",
+    "/System/Library/Fonts/Menlo.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+    "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf",
+];
+
 /// The family for semibold text.
 pub fn semibold() -> FontFamily {
     FontFamily::Name("semibold".into())
@@ -58,6 +69,17 @@ pub fn install_fonts(ctx: &egui::Context) {
     fonts
         .families
         .insert(FontFamily::Monospace, vec!["source-sans-3-semibold".into()]);
+    // The numbers' font is the system's own, the one the web page asks for by name. Nothing is
+    // shipped for it: without one, the semibold face stands in.
+    if let Some(data) = NUMBER_FONTS.iter().find_map(|p| std::fs::read(p).ok()) {
+        fonts
+            .font_data
+            .insert("numbers".into(), Arc::new(FontData::from_owned(data)));
+        fonts.families.insert(
+            FontFamily::Monospace,
+            vec!["numbers".into(), "source-sans-3-semibold".into()],
+        );
+    }
     fonts
         .families
         .insert(semibold(), vec!["source-sans-3-semibold".into()]);

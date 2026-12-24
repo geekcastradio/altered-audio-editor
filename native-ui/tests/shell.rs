@@ -232,7 +232,8 @@ fn the_transport_buttons_play_stop_and_loop() {
     assert!(v.playing);
     // The readout shows the playhead.
     let c = render(1600, 900, 1.6, Scene::Multitrack);
-    assert_ne!(px(&c, 300, 734), [0x29, 0x29, 0x2e], "the readout is drawn");
+    let lit = (284..350).filter(|x| px(&c, *x, 734) != [0x29, 0x29, 0x2e]);
+    assert!(lit.count() > 10, "the readout is drawn");
 }
 
 #[test]

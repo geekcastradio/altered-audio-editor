@@ -38,6 +38,7 @@ pub mod engine_audio;
 mod icon_data;
 pub mod icons;
 pub mod keys;
+pub mod lanes_look;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/library/mod.rs"]

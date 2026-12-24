@@ -75,7 +75,13 @@ fn every_workspace_draws_and_comes_back_as_it_was_left() {
         assert_eq!(v.dock.workspace, p.id);
         shown(&v);
         for s in &p.steps {
-            assert!(tab_point(&v, &s.id).is_some(), "{} in {}", s.id, p.id);
+            let listed = v.tab_lists.borrow().iter().any(|l| l.1.contains(&s.id));
+            assert!(
+                listed || tab_point(&v, &s.id).is_some(),
+                "{} in {}",
+                s.id,
+                p.id
+            );
         }
     }
     v.choose("Window > Workspace > Focused Edit", W, H);
@@ -85,4 +91,46 @@ fn every_workspace_draws_and_comes_back_as_it_was_left() {
     assert!(v.dock.is_open("libraries"));
     v.choose("Window > Workspace > Reset Workspace", W, H);
     assert!(!v.dock.is_open("libraries"));
+}
+
+#[test]
+fn the_overview_moves_and_zooms_the_lanes() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.size = (W, H);
+    let e = layout(W, H).editor;
+    let y = e.min.y + 60.0;
+    let (_, w0) = aae_native_ui::lanes_look::window(e, v.timeline(), v.end);
+    // The right grip pulled in to half: the lanes show half as much, from the same start.
+    let shown = v.mt_view.pps;
+    v.click(W, H, egui::pos2(e.min.x + w0, y));
+    v.pointer_dragged(W, H, egui::pos2(e.min.x + w0 / 2.0, y));
+    v.released();
+    assert!(
+        (v.mt_view.pps / shown - 2.0).abs() < 0.02,
+        "{} {shown} {w0}",
+        v.mt_view.pps
+    );
+    assert_eq!(v.mt_view.start, 0.0);
+    // Held in its middle, the window follows the pointer.
+    v.click(W, H, egui::pos2(e.min.x + w0 / 4.0, y));
+    v.pointer_dragged(W, H, egui::pos2(e.min.x + w0 / 4.0 + 100.0, y));
+    v.released();
+    let k = aae_native_ui::lanes_look::strip(e).width() / 60.0;
+    assert!((v.mt_view.start - 100.0 / k).abs() < 0.02);
+}
+
+#[test]
+fn tabs_that_do_not_fit_are_in_a_list() {
+    let mut v = View::demo(Scene::Multitrack);
+    for p in ["markers", "history", "takes"] {
+        v.show_panel(p);
+    }
+    shown(&v);
+    let (at, ids) = v.tab_lists.borrow()[0].clone();
+    assert!(!ids.is_empty() && !ids.contains(&"takes".to_string()));
+    v.click(W, H, at.center());
+    v.released();
+    v.click(W, H, egui::pos2(at.max.x - 40.0, at.max.y + 12.0));
+    v.released();
+    assert!(v.dock.is_front(&ids[0]));
 }

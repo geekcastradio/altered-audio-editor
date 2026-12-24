@@ -93,6 +93,17 @@ impl P<'_> {
         rect.width()
     }
 
+    /// Text in the numbers' font, left edge at `x`, vertical middle at `y`.
+    pub(crate) fn mono(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+        self.p.text(
+            pos2(x, y),
+            Align2::LEFT_CENTER,
+            s,
+            FontId::new(size, egui::FontFamily::Monospace),
+            c,
+        );
+    }
+
     pub(crate) fn text_right(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
         self.p.text(
             pos2(x, y),
@@ -550,6 +561,11 @@ pub struct View {
     pub docks: std::collections::BTreeMap<String, crate::dock::Dock>,
     /// The arrangement changed and is to be saved.
     pub dock_changed: bool,
+    /// The overview's window or the tracks' scroll bar being dragged.
+    view_drag: Option<(crate::lanes_look::Hold, f32)>,
+    /// The arrows of groups with more tabs than fit, as last drawn, and the one whose list is open.
+    pub tab_lists: std::cell::RefCell<Vec<(Rect, Vec<String>)>>,
+    pub tab_list: Option<usize>,
     /// A line between panels being dragged.
     divider: Option<crate::dock::Divider>,
     /// A panel's tab held: its panel, where it was pressed, where it is now, and whether it moved.
@@ -701,6 +717,9 @@ impl View {
             },
             docks: Default::default(),
             dock_changed: false,
+            view_drag: None,
+            tab_lists: Default::default(),
+            tab_list: None,
             divider: None,
             tab_drag: None,
             tabs: Default::default(),
@@ -4616,6 +4635,18 @@ impl View {
             self.dock_now();
             return;
         }
+        if let Some((hold, all)) = self.view_drag {
+            let tl = self.timeline();
+            self.mt_view = crate::lanes_look::dragged(
+                layout(w, h).editor,
+                self.tracks.len(),
+                tl,
+                all,
+                hold,
+                at,
+            );
+            return;
+        }
         if let Some((_, from, now, moved)) = &mut self.tab_drag {
             *now = at;
             *moved |= from.distance(at) >= 6.0;
@@ -4806,6 +4837,7 @@ impl View {
     /// The button was let go.
     pub fn released(&mut self) {
         self.divider = None;
+        self.view_drag = None;
         self.tab_released();
         // A trim or fade drag becomes one history entry when it is let go.
         if let Some((i, j, before, z)) = self.zone_drag.take() {
@@ -5314,6 +5346,9 @@ impl View {
             crate::menus::Outcome::Ignored => {}
         }
         {
+            if self.tab_list_pressed(at) {
+                return;
+            }
             let hit = self
                 .tabs
                 .borrow()
@@ -5323,6 +5358,27 @@ impl View {
             if let Some(id) = hit {
                 self.tab_pressed(&id, at);
                 return;
+            }
+            let editor = layout(w, h).editor;
+            if self.scene == Scene::Multitrack {
+                let whole = r(
+                    editor.max.x - 27.0,
+                    editor.min.y + 51.0,
+                    editor.max.x,
+                    editor.min.y + 73.0,
+                );
+                if whole.contains(at) {
+                    self.choose("View > Zoom > Zoom to Session", w, h);
+                    return;
+                }
+                let tl = self.timeline();
+                if let Some((hold, next)) =
+                    crate::lanes_look::pressed(editor, self.tracks.len(), tl, self.end, at)
+                {
+                    self.mt_view = next;
+                    self.view_drag = Some((hold, crate::lanes_look::total(editor, tl, self.end)));
+                    return;
+                }
             }
             if let Some(d) = self.dock.divider_at(w, h, at) {
                 self.divider = Some(d);
@@ -5711,9 +5767,12 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         .as_ref()
         .filter(|_| large && view.video_tab_front())
         .map(|v| v.picture);
+    let shown = |b: Rect| b != crate::dock::HIDDEN;
+    // A panel made shorter than what it holds is cut off at its own edge.
+    let boxed = |b: Rect| p.p.with_clip_rect(p.p.clip_rect().intersect(b));
     if view.dock.is_front("voice-chain") {
         voice_panel(
-            &p,
+            &P { p: &boxed(l.voice) },
             l.voice,
             session,
             if view.selected_track == Some(crate::multitrack::MASTER) {
@@ -5737,23 +5796,36 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             (!panel_chain.is_empty(), view.preset_is_user()),
         );
     }
-    let shown = |b: Rect| b != crate::dock::HIDDEN;
     if shown(l.batch) {
         p.rect(l.batch, SURFACE_1);
-        crate::batch::draw(&p, l.batch, &view.batch);
+        crate::batch::draw(&P { p: &boxed(l.batch) }, l.batch, &view.batch);
     }
     if shown(l.quickpass) {
         p.rect(l.quickpass, SURFACE_1);
-        crate::quickpass::draw(&p, l.quickpass, &view.quickpass);
+        crate::quickpass::draw(
+            &P {
+                p: &boxed(l.quickpass),
+            },
+            l.quickpass,
+            &view.quickpass,
+        );
     }
     if shown(l.history) {
         p.rect(l.history, SURFACE_1);
-        crate::panels::history(&p, l.history, &view.history.snapshot());
+        crate::panels::history(
+            &P {
+                p: &boxed(l.history),
+            },
+            l.history,
+            &view.history.snapshot(),
+        );
     }
     if shown(l.markers) {
         p.rect(l.markers, SURFACE_1);
         crate::panels::markers(
-            &p,
+            &P {
+                p: &boxed(l.markers),
+            },
             l.markers,
             &view.master.markers,
             &view.picked_markers,
@@ -5770,7 +5842,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
     if let Some(v) = &video {
         p.rect(l.video, SURFACE_1);
-        video_tab_body(&p, l.video, v);
+        video_tab_body(&P { p: &boxed(l.video) }, l.video, v);
     }
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
@@ -5789,6 +5861,21 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.master.markers,
                 view.mt_selection,
                 view.timeline(),
+            );
+            crate::lanes_look::draw(
+                &p,
+                l.editor,
+                &view.tracks,
+                view.timeline(),
+                view.playhead,
+                view.end,
+            );
+            p.text_right(
+                l.editor.max.x - 10.0,
+                l.editor.min.y + 37.0,
+                &format!("{} kHz", f64::from(view.session_rate) / 1000.0),
+                11.0,
+                TEXT_FAINT,
             );
             if let Some(v) = &view.master.video {
                 let name = v
@@ -5812,16 +5899,26 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         large_video(&p, large_video_box(l.editor), picture);
     }
     if shown(l.levels) {
-        levels_panel(&p, l.levels, &view.meters);
+        levels_panel(
+            &P {
+                p: &boxed(l.levels),
+            },
+            l.levels,
+            &view.meters,
+        );
     }
     if shown(l.fx) {
-        fx_panel(&p, l.fx, (scene == Scene::Waveform).then_some(&view.fx));
+        fx_panel(
+            &P { p: &boxed(l.fx) },
+            l.fx,
+            (scene == Scene::Waveform).then_some(&view.fx),
+        );
     }
     if shown(l.libs) {
-        libs_panel(&p, l.libs, &view.libs);
+        libs_panel(&P { p: &boxed(l.libs) }, l.libs, &view.libs);
     }
     if shown(l.time) {
-        time_panel(&p, l.time, view.time_info(w).as_ref());
+        time_panel(&P { p: &boxed(l.time) }, l.time, view.time_info(w).as_ref());
     }
     crate::panel_tabs::draw(&p, w, h, view);
     status_line(&p, l.status, session, view.chosen.as_deref());

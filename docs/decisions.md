@@ -4315,3 +4315,7 @@ The Snapping, Automatic Crossfades, Time Format, Clip Volume and Follow Playhead
 ## 2026-12-23: panels, tabs and workspaces in the Rust window
 
 The panels had fixed places. They now live in a tree of splits and tab groups (`native-ui/src/dock.rs`), built from the same list of steps as the web interface's workspaces (`src-tauri/src/docking.rs`), so all eleven workspaces and every panel row of the Window menu work. Lines between panels drag, tabs drag to another group or to the side of one, and each workspace keeps the arrangement it was left in (saved apart from the web interface's own, which has another form). The Default comes out in the same place as before to the pixel, held by a test. Panels not built yet open where they belong and say so.
+
+## 2026-12-23: the Rust window's lanes drawn to match the web page
+
+Checked by putting the two pictures of one session side by side. Added: the overview strip (drag the window to scroll, its grips to zoom, a press beside it to jump, and the button that shows the session), the tracks' scroll bar in the tracks' colours, the playhead's triangle, fade handles as boxes, the ribbed colour bars, the sample rate, and tabs that do not fit going into a list. Quiet sound is always at least a one pixel line. Numbers use the system's Cascadia Mono or Consolas, the faces the web page asks for; nothing is bundled for it. Panels are cut off at their own edge.

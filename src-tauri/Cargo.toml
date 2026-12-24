@@ -106,7 +106,8 @@ altered-audio-mcp = { path = "mcp" }
 members = ["plughost", "mcp"]
 # The Music Remover separator has its own workspace: its graphics libraries are large, and the
 # editor and its checks never need to build them.
-exclude = ["separator"]
+# The Opus decoder kept here is also used by native-ui, which is built into this program.
+exclude = ["separator", "vendor/opus-decoder"]
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -6,9 +6,9 @@
 //! workspaces.
 
 use crate::dock::Dock;
-use crate::shell::{tab_strip_rects, Scene, View, P};
+use crate::shell::{r, tab_strip_rects, Scene, View, P};
 use crate::theme::*;
-use egui::{pos2, Color32, Pos2};
+use egui::{pos2, Color32, Pos2, Rect};
 
 /// The panels this interface does not draw yet. They open where they belong and say so.
 const TO_COME: [&str; 12] = [
@@ -41,6 +41,7 @@ pub fn panel_named(label: &str) -> Option<&'static str> {
 
 pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
     let mut all = Vec::new();
+    let mut lists = Vec::new();
     for g in view.dock.groups(w, h) {
         let center = g.ids.iter().any(|i| i == "editor" || i == "mixer");
         let front = g.ids.get(g.front).map_or("", String::as_str);
@@ -69,10 +70,68 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         } else {
             g.front
         };
-        let (_, boxes) = tab_strip_rects(p, g.rect, &names, at, center);
-        all.extend(g.ids.into_iter().zip(boxes));
+        // Tabs that do not fit are left out from the end, but never the one in front; the arrow and
+        // their number at the right open the list of them.
+        let room = |some: &[usize], full: f32| {
+            let used: f32 = some
+                .iter()
+                .map(|i| p.width(names[*i], FONT_SIZE) + if *i == at { 28.0 } else { 14.0 })
+                .sum();
+            used + 5.0 <= full
+        };
+        let mut fit: Vec<usize> = (0..names.len()).collect();
+        if !room(&fit, g.rect.width()) {
+            while fit.len() > 1 && !room(&fit, g.rect.width() - 28.0) {
+                let last = fit.iter().rposition(|i| *i != at).unwrap_or(fit.len() - 1);
+                fit.remove(last);
+            }
+        }
+        let some: Vec<&str> = fit.iter().map(|i| names[*i]).collect();
+        let front = fit.iter().position(|i| *i == at).unwrap_or(0);
+        let clipped = p.p.with_clip_rect(p.p.clip_rect().intersect(g.rect));
+        let strip = P { p: &clipped };
+        let (_, boxes) = tab_strip_rects(&strip, g.rect, &some, front, center);
+        all.extend(fit.iter().map(|i| g.ids[*i].clone()).zip(boxes));
+        if fit.len() < names.len() {
+            let more: Vec<String> = (0..names.len())
+                .filter(|i| !fit.contains(i))
+                .map(|i| g.ids[i].clone())
+                .collect();
+            let b = r(
+                g.rect.max.x - 26.0,
+                g.rect.min.y,
+                g.rect.max.x,
+                g.rect.min.y + 24.0,
+            );
+            strip.chevron(b.min.x + 7.0, b.center().y, TEXT_DIM);
+            strip.text(
+                b.min.x + 15.0,
+                b.center().y,
+                &more.len().to_string(),
+                FONT_SIZE,
+                TEXT_DIM,
+            );
+            lists.push((b, more));
+        }
     }
     *view.tabs.borrow_mut() = all;
+    if let Some(n) = view.tab_list {
+        if let Some((from, ids)) = lists.get(n) {
+            let b = list_box(*from, ids.len());
+            p.rect(b, SURFACE_2);
+            p.outline(b, BORDER_STRONG);
+            for (i, id) in ids.iter().enumerate() {
+                p.text(
+                    b.min.x + 10.0,
+                    b.min.y + 14.0 + i as f32 * 22.0,
+                    title(id),
+                    FONT_SIZE,
+                    TEXT,
+                );
+            }
+        }
+    }
+    *view.tab_lists.borrow_mut() = lists;
     // A tab being moved: where it would go lights up, with its name under the pointer.
     if let Some((id, _, at, true)) = &view.tab_drag {
         if let Some((_, lit)) = view.dock.drop_at(w, h, id, *at) {
@@ -81,6 +140,16 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         }
         p.text(at.x + 12.0, at.y + 4.0, title(id), FONT_SIZE, TEXT);
     }
+}
+
+/// The list a group's arrow opens, under it.
+fn list_box(from: Rect, rows: usize) -> Rect {
+    r(
+        from.max.x - 160.0,
+        from.max.y,
+        from.max.x,
+        from.max.y + 6.0 + rows as f32 * 22.0,
+    )
 }
 
 fn editor_title(view: &View) -> String {
@@ -112,6 +181,26 @@ impl View {
             self.dock.show(id);
         }
         self.dock_now();
+    }
+
+    /// A press on a group's arrow, or in the list it opened. True when it was one.
+    pub(crate) fn tab_list_pressed(&mut self, at: Pos2) -> bool {
+        let lists = self.tab_lists.borrow().clone();
+        if let Some(n) = self.tab_list.take() {
+            if let Some((from, ids)) = lists.get(n) {
+                let b = list_box(*from, ids.len());
+                if b.contains(at) {
+                    let i = ((at.y - b.min.y - 3.0) / 22.0).max(0.0) as usize;
+                    if let Some(id) = ids.get(i) {
+                        let id = id.clone();
+                        self.show_panel(&id);
+                    }
+                }
+            }
+            return true;
+        }
+        self.tab_list = lists.iter().position(|(b, _)| b.contains(at));
+        self.tab_list.is_some()
     }
 
     pub(crate) fn tab_pressed(&mut self, id: &str, at: Pos2) {

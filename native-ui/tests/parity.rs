@@ -6,6 +6,9 @@
 //! Multitrack editors is chosen here, and the ones nothing answers are counted. The count may only
 //! go down: a change that adds one fails. `PARITY_OUT=<file>` writes the list out as a table.
 
+// The effects are in the media build only, so only that one is counted.
+#![cfg(feature = "media")]
+
 use aae_native_ui::menus::{menus_for, Kind};
 use aae_native_ui::shell::{Scene, View};
 use std::fmt::Write as _;
