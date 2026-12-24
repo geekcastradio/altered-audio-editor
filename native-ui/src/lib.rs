@@ -7,6 +7,9 @@
 //! computer. The app builds it in with its `native-ui` feature and opens it from the Experimental
 //! switch (`src-tauri/src/ui_switch.rs`).
 
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/timeline.rs"]
+pub mod app_timeline;
 pub mod audio;
 #[cfg(all(feature = "media", not(test)))]
 pub mod autosave;
@@ -19,6 +22,7 @@ pub mod breath_detect;
 pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;
+pub mod choices;
 pub mod clipops;
 pub mod context;
 #[cfg(feature = "sound")]

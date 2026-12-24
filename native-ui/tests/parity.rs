@@ -61,8 +61,8 @@ fn missing(scene: Scene) -> (usize, Vec<String>) {
 fn menu_commands_nothing_answers_only_go_down() {
     let mut table = String::new();
     for (name, scene, most) in [
-        ("Multitrack editor", Scene::Multitrack, 94),
-        ("Waveform editor", Scene::Waveform, 85),
+        ("Multitrack editor", Scene::Multitrack, 78),
+        ("Waveform editor", Scene::Waveform, 69),
     ] {
         let (all, gone) = missing(scene);
         let _ = writeln!(

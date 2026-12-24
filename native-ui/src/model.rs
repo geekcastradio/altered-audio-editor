@@ -177,6 +177,8 @@ struct FileFade {
 /// A session ready to draw.
 pub struct Loaded {
     pub name: String,
+    /// The session's sample rate, for the readouts.
+    pub rate: u32,
     pub tracks: Vec<DemoTrack>,
     pub playhead: f32,
     /// The master's Voice Chain.
@@ -376,6 +378,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         .collect();
     let master_effects = f.master.as_ref().and_then(|m| m.effects.as_ref());
     Ok(Loaded {
+        rate: rate as u32,
         name: if f.name.is_empty() {
             "Untitled Session".into()
         } else {

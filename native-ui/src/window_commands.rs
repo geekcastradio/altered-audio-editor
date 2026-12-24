@@ -106,6 +106,9 @@ pub fn set_app_setting(dir: &std::path::Path, key: &str, on: bool) -> Result<(),
 impl View {
     /// Runs one of these commands. False when it is not one of them.
     pub(crate) fn window_command(&mut self, path: &str, w: f32, h: f32) -> bool {
+        if self.choice_command(path) {
+            return true;
+        }
         const PLAY: &str = "Multitrack > Playback and Recording > ";
         if let Some(name) = path.strip_prefix(PLAY) {
             match name {
@@ -164,10 +167,6 @@ impl View {
                     "View > Waveform Editor"
                 };
                 self.choose(to, w, h);
-            }
-            "View > Follow Playhead" => {
-                self.follow = !self.follow;
-                self.say_switch("Follow Playhead", self.follow);
             }
             "Window > Minimize" => self.want_minimize = true,
             "Edit > Select > Set In Point" | "Edit > Select > Set Out Point" => {

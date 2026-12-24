@@ -359,8 +359,6 @@ pub struct View {
     pub return_on_stop: bool,
     /// Playing that began inside the time selection stops at its end.
     pub stop_at_selection: bool,
-    /// The lanes turn the page with the playhead.
-    pub follow: bool,
     /// Where the playhead was when playing began.
     played_from: f32,
     /// What waits for the Save question, or for the save itself.
@@ -377,6 +375,16 @@ pub struct View {
     pub save_to: Option<std::path::PathBuf>,
     /// The session was made here and has no place of its own yet.
     pub unsaved_new: bool,
+    /// The saved editor choices: snapping, crossfades, the time format.
+    pub choices: crate::choices::Choices,
+    /// Shift is held: nothing snaps.
+    pub shift: bool,
+    /// The open session's sample rate.
+    pub session_rate: u32,
+    /// The tracks as they were when a clip was picked up.
+    drag_before: Option<Vec<crate::multitrack::DemoTrack>>,
+    /// The track and place the clip was picked up from.
+    drag_home: Option<(usize, usize)>,
     /// The last menu command chosen that nothing here answers yet.
     pub missing: Option<String>,
     /// A clip's edge or fade handle being dragged: track, clip, the clip as it was, and which.
@@ -585,7 +593,11 @@ impl View {
             video_drag: None,
             return_on_stop: true,
             stop_at_selection: true,
-            follow: true,
+            choices: Default::default(),
+            shift: false,
+            session_rate: 48_000,
+            drag_before: None,
+            drag_home: None,
             played_from: 0.0,
             leaving: None,
             discard: false,
@@ -2077,7 +2089,7 @@ impl View {
                 }
             }
         }
-        if self.scene == Scene::Multitrack && self.follow && self.scrub.is_none() {
+        if self.scene == Scene::Multitrack && self.choices.follow && self.scrub.is_none() {
             let width = crate::multitrack::lane_width(layout(self.size.0, self.size.1).editor);
             self.mt_view = self.mt_view.following(self.playhead, width);
         }
@@ -3675,6 +3687,54 @@ impl View {
         c.look.fade_out.length = c.look.fade_out.length.min(c.length);
     }
 
+    /// A dragged clip was let go: one undo step, with the crossfades it made or took away.
+    fn finish_move(
+        &mut self,
+        before: Vec<crate::multitrack::DemoTrack>,
+        i: usize,
+        j: usize,
+        from: f32,
+    ) {
+        let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) else {
+            return;
+        };
+        let stayed = self.drag_home == Some((i, j));
+        if stayed && (c.start - from).abs() <= 1e-4 {
+            return;
+        }
+        let to = c.start;
+        let mut after = self.tracks.clone();
+        if self.choices.crossfade {
+            crate::choices::crossfade(before.get(i), &mut after[i], j);
+        }
+        let fades = |t: &[crate::multitrack::DemoTrack]| {
+            t[i].clips.iter().map(|c| c.look).collect::<Vec<_>>()
+        };
+        if stayed && fades(&after) == fades(&self.tracks) {
+            self.record(crate::edits::Edit::MoveClip {
+                track: i,
+                index: j,
+                from,
+                to,
+            });
+            return;
+        }
+        self.tracks = before.clone();
+        let markers = self.master.markers.clone();
+        self.edit(crate::edits::Edit::Arrange {
+            tracks_before: before,
+            tracks_after: after,
+            markers_before: markers.clone(),
+            markers_after: markers,
+            label: if stayed {
+                "Move Clip"
+            } else {
+                "Move Clip to Track"
+            },
+        });
+        self.selected_clip = Some((i, j));
+    }
+
     fn commit_clip(
         &mut self,
         i: usize,
@@ -3713,6 +3773,7 @@ impl View {
             } else {
                 0.0
             },
+            volume: self.choices.volume,
             ..self.mt_view
         }
     }
@@ -4257,6 +4318,34 @@ impl View {
         }
     }
 
+    /// Puts the check marks where the choices are, not where they were when the menus were read.
+    fn check_rows(&self, menu: &mut crate::menus::Menu) {
+        let mark = |on: bool| if on { "✓".to_string() } else { String::new() };
+        for row in &mut menu.dropdown.rows {
+            if let Some(on) = self.choices.checked("", &row.label) {
+                row.check = mark(on);
+            }
+        }
+        for (k, sub) in &mut menu.subs {
+            let parent = k
+                .parse::<usize>()
+                .ok()
+                .and_then(|i| menu.dropdown.rows.get(i))
+                .map_or("", |r| r.label.as_str());
+            for row in &mut sub.rows {
+                let on = match (parent, row.label.as_str()) {
+                    (_, "Return to Start on Stop") => Some(self.return_on_stop),
+                    (_, "Stop at End of Selection") => Some(self.stop_at_selection),
+                    (_, "Loop Playback") => Some(self.looping),
+                    (p, l) => self.choices.checked(p, l),
+                };
+                if let Some(on) = on {
+                    row.check = mark(on);
+                }
+            }
+        }
+    }
+
     /// The menus as they stand now: Edit > Undo and Redo are on, with the edit's name, when the
     /// history has something to take back or do again.
     pub fn live_menus(&self) -> std::borrow::Cow<'static, [crate::menus::Menu]> {
@@ -4270,18 +4359,9 @@ impl View {
         let any_markers = self.scene == Scene::Multitrack
             && (!self.master.markers.is_empty() || self.mt_selection.is_some());
         let picked_markers = self.scene == Scene::Multitrack && !self.picked_markers.is_empty();
-        if !snap.can_undo
-            && !snap.can_redo
-            && !selected
-            && !pasteable
-            && !track_chosen
-            && !any_markers
-            && self.master.video.is_none()
-        {
-            return std::borrow::Cow::Borrowed(base);
-        }
         let mut menus = base.to_vec();
         for menu in &mut menus {
+            self.check_rows(menu);
             if menu.label == "File"
                 && self.scene == Scene::Multitrack
                 && self.master.video.is_some()
@@ -4594,6 +4674,7 @@ impl View {
             if moved {
                 let t =
                     crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0);
+                let t = self.snapped(w, h, t, None, Some(&id)).unwrap_or(t);
                 if let Some(m) = self.master.markers.iter_mut().find(|m| m.id == id) {
                     m.position = t;
                 }
@@ -4603,6 +4684,15 @@ impl View {
         }
         if let Some((i, j, before, z)) = self.zone_drag.clone() {
             let t = crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x);
+            let edge = matches!(
+                z,
+                crate::multitrack::Zone::Start | crate::multitrack::Zone::End
+            );
+            let t = if edge {
+                self.snapped(w, h, t, Some((i, j)), None).unwrap_or(t)
+            } else {
+                t
+            };
             self.drag_zone(i, j, &before, z, t);
             return;
         }
@@ -4631,16 +4721,41 @@ impl View {
             if d.moved {
                 let t =
                     crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0);
+                let t = self.snapped(w, h, t, None, None).unwrap_or(t);
                 self.mt_selection = Some((d.anchor.min(t), d.anchor.max(t)));
             }
             self.range_drag = Some(d);
             return;
         }
-        if let Some((i, j, _, grab)) = self.clip_drag {
+        if let Some((i, j, from, grab)) = self.clip_drag {
             let l = layout(w, h);
             let start = (crate::multitrack::time_at(l.editor, self.mt_view, at.x) - grab).max(0.0);
+            let length = self
+                .tracks
+                .get(i)
+                .and_then(|t| t.clips.get(j))
+                .map_or(0.0, |c| c.length);
+            let start = self.snapped_clip(w, h, start, length, (i, j));
             if let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) {
                 c.start = start;
+            }
+            // Over another track, the clip goes there.
+            let over =
+                crate::multitrack::row_at(l.editor, self.tracks.len(), self.timeline(), at.y);
+            if let Some(to) = over.filter(|to| *to != i) {
+                if self.tracks.get(i).is_some_and(|t| j < t.clips.len()) {
+                    let clip = self.tracks[i].clips.remove(j);
+                    // Back over its own track it takes its old place in the list.
+                    let home = self
+                        .drag_home
+                        .filter(|(t, _)| *t == to)
+                        .map_or(self.tracks[to].clips.len(), |(_, k)| k)
+                        .min(self.tracks[to].clips.len());
+                    self.tracks[to].clips.insert(home, clip);
+                    self.clip_drag = Some((to, home, from, grab));
+                    self.selected_clip = Some((to, home));
+                    self.selected_track = Some(to);
+                }
             }
         }
         if let Some(a) = self.anchor {
@@ -4779,16 +4894,8 @@ impl View {
             }
         }
         if let Some((i, j, from, _)) = self.clip_drag.take() {
-            if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
-                if (c.start - from).abs() > 1e-4 {
-                    let to = c.start;
-                    self.record(crate::edits::Edit::MoveClip {
-                        track: i,
-                        index: j,
-                        from,
-                        to,
-                    });
-                }
+            if let Some(before) = self.drag_before.take() {
+                self.finish_move(before, i, j, from);
             }
         }
         self.dragging = None;
@@ -5522,6 +5629,8 @@ impl View {
                 if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
                     if !c.locked {
                         self.clip_drag = Some((i, j, c.start, at_s - c.start));
+                        self.drag_before = Some(self.tracks.clone());
+                        self.drag_home = Some((i, j));
                     }
                 }
             }
@@ -5561,6 +5670,7 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
 
 /// The whole picture for `view`.
 pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
+    view.set_readouts();
     let (panel_chain, panel_levels) = view
         .selected_track
         .and_then(|t| view.chain_of(t))
@@ -6814,8 +6924,7 @@ fn unused(_: Pos2) -> egui::Vec2 {
     vec2(0.0, 0.0)
 }
 
-/// Seconds as minutes, seconds and thousandths, like the web page's time readouts.
+/// A time in the chosen format, like the web page's time readouts.
 pub(crate) fn clock(seconds: f32) -> String {
-    let ms = (seconds.max(0.0) * 1000.0).round() as u64;
-    format!("{}:{:02}.{:03}", ms / 60_000, (ms / 1000) % 60, ms % 1000)
+    crate::choices::readout(f64::from(seconds.max(0.0)))
 }

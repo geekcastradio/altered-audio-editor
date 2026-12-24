@@ -4303,3 +4303,11 @@ Measured on this build box with a 1280x720 H.264 file, a key frame every 10 seco
 ## 2026-12-23: one program, with the native interface inside it
 
 Project lead: no separate app, and the web view interface is to be removed once the native one looks and works the same. The native interface was a second program (`aae-native.exe`) that the editor started. It is now built into the editor (feature `native-ui`, on in release and test builds): the Experimental switch, `--ui=native` and "Open the Native Window Now" all open it from the same file. It opens empty, as the app does. If it cannot open, the web interface starts as before, and `--ui=web` always brings that back. A small stand-alone program stays in the source for quick work on the drawing and is not shipped. A failed native build now fails the release instead of leaving it out silently.
+
+## 2026-12-23: Rust code may be taken from more of the approved sources
+
+Project lead: take what is needed from the approved sources that are Rust, including ones that were ideas only, when their Rust code helps. So AudiForm 2, ProWave (both GPL-3.0-or-later) and FormWav (Apache-2.0) join SoundCraft and craft-libs as sources whose Rust code may be ported. Each file's own licence header is read first, the notice is kept, and `ATTRIBUTION.md` names what was taken. Their interfaces, names and themes are still not copied. Not possible whatever the use: ses2als (no licence) and Gtk Wave Cleaner (GPL-2.0 only).
+
+## 2026-12-23: snapping, crossfades, time formats and dragging between tracks in the Rust window
+
+The Snapping, Automatic Crossfades, Time Format, Clip Volume and Follow Playhead rows work and their check marks show the choice. They are read from and saved to the same setting the web interface uses, so both agree. Clips, clip edges, markers and time selections snap; Shift lets go. A clip can be dragged to another track, and a drop that overlaps another clip crossfades, as one undo step. Time readouts past an hour show the hour.

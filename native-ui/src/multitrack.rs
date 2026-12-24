@@ -639,7 +639,9 @@ fn clip(
             p.p.line_segment([pos2(x, a), pos2(x, b)], Stroke::new(1.0, t.wave));
         }
     }
-    p.hline(top + 28.5, cx0, cx1, LEVEL_LINE);
+    if tl.volume {
+        p.hline(top + 28.5, cx0, cx1, LEVEL_LINE);
+    }
     p.outline(body, if selected { ACCENT } else { t.colour });
     // Name, fade handles and the lane tag.
     let mut title = k.name.clone();
@@ -996,6 +998,16 @@ pub fn zone(
     None
 }
 
+/// The track whose row is at height `y`, if any.
+pub fn row_at(rect: Rect, count: usize, tl: Timeline, y: f32) -> Option<usize> {
+    let top = rect.min.y + 96.0 + tl.head;
+    if y < top || y >= rect.max.y - 32.0 {
+        return None;
+    }
+    let i = ((y - top + scrolled(rect, count, tl)) / PITCH).floor() as usize;
+    (i < count).then_some(i)
+}
+
 /// The width of the lanes in the Editor panel `rect`.
 pub fn lane_width(rect: Rect) -> f32 {
     (rect.width() - 14.0 - HEADER_W).max(1.0)
@@ -1041,16 +1053,33 @@ pub(crate) fn video_bar(p: &P, rect: Rect, tl: Timeline, offset: f32, duration: 
     P { p: &inside }.text(a + VIDEO_GRIP + 6.0, y + 9.0, name, FONT_SIZE_SMALL, TEXT);
 }
 
+/// The times of the ruler's marks across `width` pixels, for snapping.
+pub fn ruler_marks(tl: Timeline, width: f32) -> Vec<f32> {
+    let minor = ruler_step(tl) / 4.0;
+    let mut n = (f64::from(tl.start) / minor).ceil();
+    let end = f64::from(tl.start + width / tl.pps);
+    let mut out = Vec::new();
+    while n * minor <= end {
+        out.push((n * minor) as f32);
+        n += 1.0;
+    }
+    out
+}
+
+fn ruler_step(tl: Timeline) -> f64 {
+    crate::waveform::RULER_STEPS
+        .iter()
+        .copied()
+        .find(|s| *s * f64::from(tl.pps) >= 80.0)
+        .unwrap_or(3600.0)
+}
+
 /// The ruler over the lanes: labelled steps at least 80 pixels apart, with quarter ticks.
 fn ruler_ticks(p: &P, ruler: Rect, tl: Timeline) {
     let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(ruler));
     let p = P { p: &inside };
     p.rect(ruler, SURFACE_2);
-    let major = crate::waveform::RULER_STEPS
-        .iter()
-        .copied()
-        .find(|s| *s * f64::from(tl.pps) >= 80.0)
-        .unwrap_or(3600.0);
+    let major = ruler_step(tl);
     let minor = major / 4.0;
     let start = f64::from(tl.start);
     let mut tick = (start / minor).floor() * minor;

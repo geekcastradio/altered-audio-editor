@@ -322,6 +322,7 @@ impl App {
                         view.scene = Scene::Multitrack;
                         view.tool = shell::default_tool(Scene::Multitrack);
                         view.name = s.name;
+                        view.session_rate = s.rate;
                         view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
                         view.tracks = s.tracks;
                         view.master = s.master;
@@ -478,6 +479,7 @@ impl eframe::App for App {
             ctx.content_rect().size(),
             ctx.input(|i| i.pointer.hover_pos()),
         );
+        self.view.shift = ctx.input(|i| i.modifiers.shift);
         let (sideways, scroll) = ctx.input(|i| (i.smooth_scroll_delta.x, i.smooth_scroll_delta.y));
         if let Some(at) = pos_now {
             self.view
@@ -630,6 +632,7 @@ impl eframe::App for App {
                 .as_deref()
                 .is_some_and(crate::scrub::setting);
             if let Some(dir) = self.view.settings_dir.clone() {
+                self.view.load_choices(&dir);
                 let on = |key| crate::window_commands::app_setting(&dir, key, true);
                 self.view.return_on_stop = on("returnOnStop");
                 self.view.stop_at_selection = on("stopAtSelectionEnd");

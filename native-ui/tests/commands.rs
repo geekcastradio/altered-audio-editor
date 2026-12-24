@@ -4,8 +4,8 @@
 
 //! The window's own commands: playing, stopping, closing with the Save question, new sessions.
 
-use aae_native_ui::window_commands::After;
 use aae_native_ui::shell::{Scene, Transport, View};
+use aae_native_ui::window_commands::After;
 
 const W: f32 = 1600.0;
 const H: f32 = 900.0;
