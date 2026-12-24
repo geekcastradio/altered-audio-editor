@@ -59,6 +59,9 @@ impl View {
             ("Multitrack", "Duck Music Under Voice...") => self.can_duck(),
             ("Clip", "Show in Files Panel") => some,
             ("Clip", "Split Channels to Tracks") => self.can_split_channels(),
+            ("Tracks", "Swap Stereo Channels" | "Split Stereo to Center Mono") => {
+                self.can_track_stereo()
+            }
             ("Clip", "Phase Align") => self.align_pair().is_some(),
             ("Clip", "Split into Frequency Bands...") => self.can_split_bands(),
             ("Edit", "Silence Time Selection in Selected Clips") => some && time,
@@ -104,6 +107,12 @@ impl View {
             "Clip > Split into Frequency Bands..." => self.open_bands(),
             "Clip > Show in Files Panel" => self.show_clip_file(),
             "Clip > Split Channels to Tracks" => self.split_clip_channels(),
+            "Multitrack > Tracks > Swap Stereo Channels" => {
+                self.set_track_channels("Swap Stereo Channels", true);
+            }
+            "Multitrack > Tracks > Split Stereo to Center Mono" => {
+                self.set_track_channels("Split Stereo to Center Mono", false);
+            }
             "Edit > Select > Select All" => {
                 let all: Vec<_> = self
                     .tracks

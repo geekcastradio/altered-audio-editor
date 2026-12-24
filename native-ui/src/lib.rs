@@ -642,3 +642,5 @@ pub mod export {
 }
 #[cfg(all(feature = "media", not(test)))]
 pub mod wave_fill;
+#[cfg(all(feature = "media", not(test)))]
+pub mod wave_paste;

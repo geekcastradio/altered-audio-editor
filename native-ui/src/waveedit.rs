@@ -24,6 +24,8 @@ pub struct WaveDoc {
     /// How many channels the file has (the pictures show one or two lanes).
     pub channels: usize,
     pub name: String,
+    /// Set once the audio or its edit has been changed here.
+    pub edited: bool,
     ids: u32,
 }
 
@@ -54,6 +56,7 @@ impl WaveDoc {
             rate,
             channels,
             name: name.to_string(),
+            edited: false,
             ids: 0,
         }
     }
@@ -77,6 +80,7 @@ impl WaveDoc {
         let mut doc = (*self.doc).clone();
         apply(&mut doc, &op).ok()?;
         self.ids = next;
+        self.edited = true;
         let before = std::mem::replace(&mut self.doc, Arc::new(doc));
         Some(before)
     }
@@ -144,6 +148,7 @@ impl WaveDoc {
         let before = (self.doc.clone(), self.source.clone());
         self.doc = fresh.doc;
         self.source = fresh.source;
+        self.edited = true;
         Some(before)
     }
 
