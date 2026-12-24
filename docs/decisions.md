@@ -4457,3 +4457,7 @@ The web view warns when a mix goes over full scale; the native window held the s
 ## 2026-12-24: Analysis in the native Waveform editor
 
 The native menus were recorded with no file open, so Analysis was greyed for a single file. It now measures the open file or its selection: the audio is written to a temporary float WAV and handed to the same analysis the app uses, then removed. Add Hum Cut stays a Multitrack action and says so.
+
+## 2026-12-24: Save Selection As in the native Waveform editor
+
+The selection of the open file is written through the same dialog as Save Audio As, with "(selection)" in the name. A format with a fixed ceiling now reports clipping there too. Zoom to Selection and the Select rows, recorded greyed with no file open, are on when a file is.

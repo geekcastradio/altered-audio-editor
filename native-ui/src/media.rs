@@ -87,6 +87,12 @@ pub fn write_export(req: &crate::shell::ExportRequest) -> Result<f32, String> {
             while at < total {
                 let n = step.min(total - at) as usize;
                 audio.read(at, &mut block[..n * 2]);
+                if fmt.bit_depth != Some(32) {
+                    for s in block[..n * 2].iter_mut() {
+                        peak = peak.max(s.abs());
+                        *s = s.clamp(-1.0, 1.0);
+                    }
+                }
                 w.write(&block[..n * 2]).map_err(|e| e.to_string())?;
                 at += n as u64;
             }
@@ -120,7 +126,7 @@ pub fn export_note(path: &std::path::Path, peak: f32) -> String {
     let mut note = format!("Saved {}", path.display());
     if peak > 1.0 {
         note.push_str(&format!(
-            ". The mix clipped (peak +{:.1} dB); turn the Master down and export again.",
+            ". It clipped (peak +{:.1} dB); turn it down and export again.",
             20.0 * peak.log10()
         ));
     }

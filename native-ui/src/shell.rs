@@ -467,6 +467,8 @@ pub struct View {
     pub want_page: Option<&'static str>,
     /// Save As was chosen: the window asks where.
     pub want_save_as: bool,
+    /// Frames File > Save Selection As is to write; None saves the whole file.
+    save_range: Option<(u64, u64)>,
     /// Where Save writes, once a place has been picked.
     pub save_to: Option<std::path::PathBuf>,
     /// How many older copies Save keeps in the Backups folder (0 keeps none).
@@ -779,6 +781,7 @@ impl View {
             want_minimize: false,
             want_page: None,
             want_save_as: false,
+            save_range: None,
             save_to: None,
             keep_copies: 0,
             unsaved_new: false,
@@ -2780,6 +2783,9 @@ impl View {
     fn prepare_dialog(&mut self, path: &str) {
         self.fill_dialog(path);
         // A save starts in the folder of what was opened, named for it.
+        if path == "File > Save Audio As..." {
+            self.save_range = None;
+        }
         if path == "File > Save Audio As..." || path == "File > Export > Session Mixdown..." {
             if let Some(d) = crate::dialogs::dialog_for(self.scene, path) {
                 let mut boxes = d
@@ -4737,6 +4743,20 @@ impl View {
             }
             // The file has no place of its own to be written over, so Save asks where to put a copy.
             "File > Save Audio" => self.choose("File > Save Audio As...", w, h),
+            "File > Save Selection As..." | "File > Export > Save Selection As..."
+                if self.scene == Scene::Waveform =>
+            {
+                match self.doc_range() {
+                    Some(range) => {
+                        self.choose("File > Save Audio As...", w, h);
+                        self.save_range = Some(range);
+                        for text in self.dialog_texts.values_mut() {
+                            *text = text.replace(" (edited)", " (selection)");
+                        }
+                    }
+                    None => self.chosen = Some("Make a selection first".into()),
+                }
+            }
             "File > Save" | "File > Save As..." => {
                 self.save_session();
             }
@@ -4848,6 +4868,14 @@ impl View {
             if let Some(on) = self.choices.checked("", &row.label) {
                 row.check = mark(on);
             }
+            if self.scene == Scene::Waveform && self.wave_doc.is_some() {
+                match (menu.label.as_str(), row.label.as_str()) {
+                    ("File", "Save Selection As...") => row.disabled = self.selection.is_none(),
+                    ("File", "Export") => row.disabled = false,
+                    ("View", "Zoom to Selection") => row.disabled = self.selection.is_none(),
+                    _ => {}
+                }
+            }
             // The menus were recorded with no file open, so the Waveform editor turns these on.
             if menu.label == "Analysis" && self.scene == Scene::Waveform {
                 row.disabled = self.wave_doc.is_none();
@@ -4869,6 +4897,16 @@ impl View {
             };
             let parent = path.rsplit(" > ").next().unwrap_or_default();
             for row in &mut sub.rows {
+                if self.scene == Scene::Waveform && self.wave_doc.is_some() {
+                    let picked = self.selection.is_some();
+                    match (parent, row.label.as_str()) {
+                        ("Select", "Select All Time") => row.disabled = false,
+                        ("Select", "Deselect All" | "Clear Time Selection")
+                        | ("Export", "Save Selection As...")
+                        | ("Zoom", "Zoom to Selection") => row.disabled = !picked,
+                        _ => {}
+                    }
+                }
                 #[cfg(all(feature = "media", not(test)))]
                 if let Some(on) = self.ripple_row(parent, &row.label) {
                     row.disabled = !on;
@@ -5919,9 +5957,23 @@ impl View {
                                     ));
                                     return;
                                 }
+                                let what = match self.save_range.take() {
+                                    Some((a, b)) => {
+                                        let mut out = vec![0.0; (b - a) as usize * 2];
+                                        crate::sound::mix_into(
+                                            &pcm,
+                                            a,
+                                            &mut out,
+                                            &mut Vec::new(),
+                                            false,
+                                        );
+                                        ExportWhat::Audio(crate::audio::Audio::from(out))
+                                    }
+                                    None => ExportWhat::Mix(pcm),
+                                };
                                 self.export = Some(ExportRequest {
                                     path: target,
-                                    what: ExportWhat::Mix(pcm),
+                                    what,
                                     rate,
                                 });
                             } else {
