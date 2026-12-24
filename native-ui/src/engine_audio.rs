@@ -7,14 +7,12 @@
 //! plays, mixes and runs Voice Chains exactly as the app does. When it cannot (a clip with no
 //! audio behind it, no output device), the window plays on its own path and says why.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
-use crate::audio::MediaSrc;
 use crate::engine::transport::Transport;
-use crate::multitrack::{DemoTrack, Master};
-use crate::session::model::{MediaRef, Session};
-use crate::session_save::{build, media_ref, MediaUse};
+use crate::session::model::Session;
+use crate::session_mix::PlayFiles;
+pub use crate::session_mix::Shown;
 
 /// A press further than this from where the engine is (seconds) starts playback again there.
 const JUMP: f64 = 0.25;
@@ -22,60 +20,29 @@ const JUMP: f64 = 0.25;
 #[derive(Default)]
 pub struct EngineAudio {
     transport: Transport,
-    /// The session file the window opened, read once.
-    base: Option<(PathBuf, Session)>,
-    /// The media entry made for each piece of added audio, so a WAV is written only once.
-    files: HashMap<usize, MediaRef>,
-}
-
-/// What the window shows.
-pub struct Shown<'a> {
-    pub original: Option<&'a std::path::Path>,
-    pub tracks: &'a [DemoTrack],
-    pub master: &'a Master,
-    pub added: &'a [(usize, MediaSrc)],
-    pub rate: u32,
-}
-
-/// Where audio that only lives in memory is written so the engine can read it.
-fn cache_dir() -> PathBuf {
-    std::env::temp_dir().join(format!("aae-native-play-{}", std::process::id()))
+    files: Arc<Mutex<PlayFiles>>,
+    /// The rate of the session that plays: positions come in its samples.
+    rate: u32,
 }
 
 impl EngineAudio {
-    fn session(&mut self, shown: &Shown) -> Result<Session, String> {
-        if let Some(path) = shown.original {
-            if self.base.as_ref().is_none_or(|b| b.0 != path) {
-                let opened = crate::session::file::open(path).map_err(|e| e.to_string())?;
-                self.base = Some((path.to_path_buf(), opened.session));
-                self.files.clear();
-            }
-        } else if self.base.as_ref().is_none_or(|b| b.0 != PathBuf::new()) {
-            self.base = Some((PathBuf::new(), Session::new("Playback", shown.rate)));
-            self.files.clear();
+    /// Shares the files the window already keeps for its mixes.
+    pub fn new(files: Arc<Mutex<PlayFiles>>) -> Self {
+        Self {
+            transport: Transport::default(),
+            files,
+            rate: 0,
         }
-        let Some((_, base)) = self.base.as_ref() else {
-            return Err("there is no session to play".into());
-        };
-        let media = MediaUse {
-            added: shown.added,
-            rate: shown.rate,
-        };
-        let files = &mut self.files;
-        let dir = cache_dir();
-        build(base, shown.tracks, shown.master, &media, &mut |idx, src| {
-            if let Some(entry) = files.get(&idx) {
-                return Ok(entry.clone());
-            }
-            let entry = media_ref(src, shown.rate, &dir)?;
-            files.insert(idx, entry.clone());
-            Ok(entry)
-        })
+    }
+
+    fn session(&mut self, shown: &Shown) -> Result<Session, String> {
+        self.files.lock().map_err(|e| e.to_string())?.session(shown)
     }
 
     /// Plays `shown` from `seconds`, or brings a running playback up to date with it.
     pub fn play(&mut self, shown: &Shown, seconds: f64) -> Result<(), String> {
         let session = self.session(shown)?;
+        self.rate = session.sample_rate;
         let near = self
             .position()
             .is_some_and(|at| (at - seconds).abs() < JUMP);
@@ -102,7 +69,7 @@ impl EngineAudio {
         if !self.transport.is_playing() {
             return None;
         }
-        let rate = self.base.as_ref()?.1.sample_rate.max(1);
+        let rate = self.rate.max(1);
         Some(self.transport.status().position as f64 / f64::from(rate))
     }
 }
@@ -110,6 +77,5 @@ impl EngineAudio {
 impl Drop for EngineAudio {
     fn drop(&mut self) {
         self.transport.stop();
-        let _ = std::fs::remove_dir_all(cache_dir());
     }
 }

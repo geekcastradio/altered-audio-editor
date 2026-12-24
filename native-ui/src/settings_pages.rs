@@ -1,0 +1,398 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The Settings pages: each control shows and sets the same saved setting as on the web page. Which
+//! control is which setting was found out from the web page itself (`reference/settings-map.cjs`).
+//! Changes are held until OK, over all the pages, and cleaned by the app's own rules.
+
+use crate::dialogs::{Op, Snapshot};
+use crate::settings_clean::{default_settings, sanitize_settings};
+use crate::shell::View;
+use serde_json::{json, Map, Value};
+use std::sync::OnceLock;
+
+const PAGE: &str = "Edit > Settings > ";
+const APP: &str = "app.settings";
+
+#[derive(serde::Deserialize)]
+struct Row {
+    /// Which control of the page, counted from its top.
+    n: usize,
+    kind: String,
+    /// Where it is saved: `app/...` in the app's settings, `other/...` in the other preferences.
+    at: String,
+    /// The value a radio button stands for.
+    #[serde(default)]
+    is: Value,
+    /// The values of a list's rows.
+    #[serde(default)]
+    values: Vec<Value>,
+    #[serde(default)]
+    min: f64,
+    #[serde(default)]
+    max: f64,
+}
+
+fn rows(page: &str) -> &'static [Row] {
+    static D: OnceLock<std::collections::BTreeMap<String, Vec<Row>>> = OnceLock::new();
+    let all = D.get_or_init(|| {
+        serde_json::from_str(include_str!("../data/settings-map.json")).expect("settings-map.json")
+    });
+    let page = if page == "Settings..." {
+        "General"
+    } else {
+        page
+    };
+    all.get(page).map_or(&[], Vec::as_slice)
+}
+
+/// The settings page a dialog key names.
+pub fn page_of(key: &str) -> Option<&str> {
+    key.strip_prefix(PAGE)
+}
+
+/// The places in a dialog's list of the things a person can set, in order.
+fn controls(d: &Snapshot) -> Vec<usize> {
+    d.ops
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| {
+            matches!(
+                o,
+                Op::Check { .. }
+                    | Op::Radio { .. }
+                    | Op::Range { .. }
+                    | Op::Arrow { .. }
+                    | Op::Text { input: true, .. }
+            )
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// Everything saved, with the app's settings complete and clean.
+fn whole(saved: Map<String, Value>) -> Value {
+    let app = sanitize_settings(saved.get(APP).unwrap_or(&Value::Null));
+    json!({ "app": app, "other": saved })
+}
+
+fn get<'a>(all: &'a Value, at: &str) -> &'a Value {
+    let mut v = all;
+    for k in at.split('/') {
+        v = match k.parse::<usize>() {
+            Ok(i) if v.is_array() => &v[i],
+            _ => &v[k],
+        };
+    }
+    v
+}
+
+fn put(all: &mut Value, at: &str, to: Value) {
+    let mut v = all;
+    let parts: Vec<&str> = at.split('/').collect();
+    for (n, k) in parts.iter().enumerate() {
+        if let (Ok(i), true) = (k.parse::<usize>(), v.is_array()) {
+            if let Some(x) = v.get_mut(i) {
+                *x = to;
+            }
+            return;
+        }
+        if !v.is_object() {
+            *v = json!({});
+        }
+        let Some(o) = v.as_object_mut() else { return };
+        if n + 1 == parts.len() {
+            if to.is_null() {
+                o.remove(*k);
+            } else {
+                o.insert(k.to_string(), to);
+            }
+            return;
+        }
+        v = o.entry(k.to_string()).or_insert(json!({}));
+    }
+}
+
+/// Settings kept outside the app's own that have a value before they are first saved.
+fn other_default(at: &str) -> Value {
+    match at {
+        "other/editor.settings/followPlayhead" | "other/editor.settings/autoCrossfade" => {
+            json!(true)
+        }
+        "other/editor.settings/timeFormat" => json!("time"),
+        "other/record.options/offsetMs" => json!(0),
+        "other/record.options/prerollSec" => json!(2),
+        "other/record.options/punch" => json!(true),
+        "other/loudness.region" => json!("us"),
+        "other/loudness.target" => json!("podcast-stereo"),
+        "other/experimental.rust-rules" => json!("off"),
+        _ => Value::Null,
+    }
+}
+
+fn now(all: &Value, at: &str) -> Value {
+    match get(all, at) {
+        Value::Null => other_default(at),
+        v => v.clone(),
+    }
+}
+
+/// Whole numbers written whole, as the web page writes them.
+#[cfg(all(feature = "media", not(test)))]
+fn plain(v: Value) -> Value {
+    match v {
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 9e15 => json!(f as i64),
+            _ => Value::Number(n),
+        },
+        Value::Array(a) => a.into_iter().map(plain).collect(),
+        Value::Object(o) => o.into_iter().map(|(k, v)| (k, plain(v))).collect(),
+        v => v,
+    }
+}
+
+fn number_text(v: &Value) -> String {
+    match v.as_f64() {
+        Some(f) if f.fract() == 0.0 => format!("{f:.0}"),
+        Some(f) => f.to_string(),
+        None => String::new(),
+    }
+}
+
+impl View {
+    fn saved_preferences(&self) -> Map<String, Value> {
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(dir) = &self.settings_dir {
+            return crate::session::preferences::load_preferences(dir)
+                .into_iter()
+                .collect();
+        }
+        Map::new()
+    }
+
+    /// Shows a page as the settings are, with the changes made on other pages since it was opened.
+    pub(crate) fn fill_settings(&mut self, key: &str) {
+        let (Some(page), Some(d)) = (page_of(key), crate::dialogs::dialog_for(self.scene, key))
+        else {
+            return;
+        };
+        if self.settings_draft.is_none() {
+            self.settings_draft = Some(whole(self.saved_preferences()));
+        }
+        let Some(all) = self.settings_draft.clone() else {
+            return;
+        };
+        let at = controls(d);
+        for r in rows(page) {
+            let Some(i) = at.get(r.n).copied() else {
+                continue;
+            };
+            let v = now(&all, &r.at);
+            match r.kind.as_str() {
+                "check" => {
+                    let on = v.as_bool().unwrap_or(false);
+                    self.dialog_fields.insert(i, f32::from(on));
+                }
+                "radio" => {
+                    self.dialog_fields.insert(i, f32::from(v == r.is));
+                }
+                "select" => {
+                    if let Some(k) = r.values.iter().position(|x| *x == v) {
+                        self.dialog_fields.insert(i, k as f32);
+                    }
+                }
+                "range" => {
+                    let share = (v.as_f64().unwrap_or(r.min) - r.min) / (r.max - r.min).max(1e-9);
+                    self.dialog_fields.insert(i, share.clamp(0.0, 1.0) as f32);
+                }
+                "number" => {
+                    self.dialog_texts.insert(i, number_text(&v));
+                }
+                _ => {
+                    if let Some(t) = v.as_str().filter(|t| !t.is_empty()) {
+                        self.dialog_texts.insert(i, t.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    /// Takes what is on the page into the changes that wait for OK.
+    pub(crate) fn keep_settings(&mut self, key: &str) {
+        let (Some(page), Some(d), Some(mut all)) = (
+            page_of(key),
+            crate::dialogs::dialog_for(self.scene, key),
+            self.settings_draft.take(),
+        ) else {
+            return;
+        };
+        let at = controls(d);
+        for r in rows(page) {
+            let Some(i) = at.get(r.n).copied() else {
+                continue;
+            };
+            let field = self.dialog_fields.get(&i).copied();
+            let text = self.dialog_texts.get(&i).map(|t| t.trim());
+            let to = match r.kind.as_str() {
+                "check" => field.map(|v| json!(v > 0.5)),
+                "radio" => field.filter(|v| *v > 0.5).map(|_| r.is.clone()),
+                "select" => field.and_then(|v| r.values.get(v as usize).cloned()),
+                "range" => field.map(|v| {
+                    let v = r.min + f64::from(v) * (r.max - r.min);
+                    json!((v * 10.0).round() / 10.0)
+                }),
+                "number" => text
+                    .and_then(|t| t.replace(',', ".").parse::<f64>().ok())
+                    .map(|v| {
+                        if v.fract() == 0.0 {
+                            json!(v as i64)
+                        } else {
+                            json!(v)
+                        }
+                    }),
+                _ => text.map(|t| json!(t)),
+            };
+            if let Some(to) = to {
+                if now(&all, &r.at) != to {
+                    put(&mut all, &r.at, to);
+                }
+            }
+        }
+        self.settings_draft = Some(all);
+    }
+
+    /// OK, Cancel and Reset This Page. False for the page's other buttons.
+    pub(crate) fn settings_act(&mut self, key: &str, label: &str) -> bool {
+        let Some(page) = page_of(key) else {
+            return false;
+        };
+        match label {
+            "OK" => {
+                self.keep_settings(key);
+                self.save_settings();
+                self.close_dialog();
+            }
+            "Cancel" | "×" => {
+                self.settings_draft = None;
+                self.close_dialog();
+            }
+            "Reset This Page" => {
+                let base = json!({ "app": default_settings(), "other": {} });
+                if let Some(all) = self.settings_draft.as_mut() {
+                    for r in rows(page) {
+                        let to = now(&base, &r.at);
+                        put(all, &r.at, to);
+                    }
+                }
+                self.dialog_fields.clear();
+                self.dialog_texts.clear();
+                self.fill_settings(key);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    #[cfg(all(feature = "media", not(test)))]
+    fn save_settings(&mut self) {
+        let Some(mut all) = self.settings_draft.take() else {
+            return;
+        };
+        let app = plain(sanitize_settings(&all["app"]));
+        let Some(mut saved) = all["other"].as_object_mut().map(std::mem::take) else {
+            return;
+        };
+        saved.insert(APP.into(), app.clone());
+        self.use_settings(&app);
+        let Some(dir) = self.settings_dir.clone() else {
+            self.chosen = Some("There is no settings folder, so nothing was saved".into());
+            return;
+        };
+        if let Err(e) =
+            crate::session::preferences::save_preferences(&dir, saved.into_iter().collect())
+        {
+            self.chosen = Some(format!("The settings were not saved: {e}"));
+            return;
+        }
+        self.load_choices(&dir);
+        self.chosen = Some("Settings saved".into());
+    }
+
+    #[cfg(not(all(feature = "media", not(test))))]
+    fn save_settings(&mut self) {
+        self.settings_draft = None;
+    }
+
+    /// What this window does by the app's settings.
+    pub(crate) fn use_settings(&mut self, app: &Value) {
+        let on = |k: &str| app[k].as_bool().unwrap_or(false);
+        self.return_on_stop = on("returnOnStop");
+        self.stop_at_selection = on("stopAtSelectionEnd");
+        self.scrub_audio = on("scrubAudio");
+        self.solo_exclusive = on("soloExclusive");
+        self.autosave_minutes =
+            on("autosave").then(|| app["autosaveMinutes"].as_f64().unwrap_or(2.0));
+        self.zoom_step = app["zoomStep"].as_f64().unwrap_or(25.0) as f32;
+        self.wheel_zooms = on("wheelZooms");
+        self.new_fade = app["fadeShape"].as_str().unwrap_or("cosine").to_string();
+    }
+
+    /// Reads the saved settings when the window starts.
+    pub fn load_settings(&mut self) {
+        let all = whole(self.saved_preferences());
+        self.use_settings(&all["app"]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_control_of_the_map_is_on_its_page_and_is_of_its_kind() {
+        use crate::shell::Scene;
+        for scene in [Scene::Multitrack, Scene::Waveform] {
+            for page in [
+                "General",
+                "Appearance",
+                "Time Display",
+                "Audio Devices",
+                "Channel Routing",
+                "Playback and Recording",
+                "Video",
+                "Multitrack",
+                "Effects",
+                "Loudness",
+                "Music Remover",
+                "Network Library",
+                "Autosave",
+                "Session Media",
+                "Privacy",
+                "MCP and Tools",
+            ] {
+                let key = format!("{PAGE}{page}");
+                let d = crate::dialogs::dialog_for(scene, &key).expect(page);
+                let at = controls(d);
+                assert!(!rows(page).is_empty(), "{page}");
+                for r in rows(page) {
+                    let o = &d.ops[at[r.n]];
+                    let right = match r.kind.as_str() {
+                        "check" => matches!(o, Op::Check { .. }),
+                        "radio" => matches!(o, Op::Radio { .. }),
+                        "range" => matches!(o, Op::Range { .. }),
+                        "select" => {
+                            matches!(o, Op::Arrow { options, .. } if options.len() == r.values.len())
+                        }
+                        _ => matches!(o, Op::Text { input: true, .. }),
+                    };
+                    assert!(right, "{page} {} {} {o:?}", r.n, r.kind);
+                    if let Some(app) = r.at.strip_prefix("app/") {
+                        let first = app.split('/').next().unwrap_or("");
+                        assert!(default_settings().get(first).is_some(), "{}", r.at);
+                    }
+                }
+            }
+        }
+    }
+}

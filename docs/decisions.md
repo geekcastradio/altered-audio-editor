@@ -4319,3 +4319,23 @@ The panels had fixed places. They now live in a tree of splits and tab groups (`
 ## 2026-12-23: the Rust window's lanes drawn to match the web page
 
 Checked by putting the two pictures of one session side by side. Added: the overview strip (drag the window to scroll, its grips to zoom, a press beside it to jump, and the button that shows the session), the tracks' scroll bar in the tracks' colours, the playhead's triangle, fade handles as boxes, the ribbed colour bars, the sample rate, and tabs that do not fit going into a list. Quiet sound is always at least a one pixel line. Numbers use the system's Cascadia Mono or Consolas, the faces the web page asks for; nothing is bundled for it. Panels are cut off at their own edge.
+
+## 2026-12-23: Native interface: six more panels, several clips at once, and edits by the app's own operations
+
+Decision: Properties, Soundboard, Playlist, Review, Takes and Metadata work in the native interface, and new session edits there go through the app's own operations.
+
+- **One way to edit a session.** What the window shows is put into the app's session type, the operations the web page sends (`session/ops.rs`) run on it, and the window shows the result, as one undo step (`native-ui/src/doc.rs`). Rules already written in Rust for the web page (takes first) are used as they are, and everything a session holds that is not shown yet goes along. Reason: every feature still to come would otherwise need its rules written a second time.
+- **Fixed: saving could change clips.** A stretched or looped clip, or one whose file has another sample rate than the session, was shown with the wrong length, and saving from the native window wrote that length. Clips now show and save as they are, to the sample when nothing was changed.
+- **Track and master knobs** drag, reset with a double press, and take a typed value. Pan, Mono and the master's volume were shown as if always at rest; they show and save their real values.
+- **Several clips.** Ctrl and a press adds a clip to the selection; moving, deleting, muting, locking, gain and Properties act on all of them.
+- **Panels are described once** (`native-ui/src/form.rs`): the same description is drawn and is what a press is looked up in, so a button cannot be drawn in one place and work in another.
+- Not there yet: Remix and Source Channels in Properties, and a picture of the cover in Metadata (it says whether there is one).
+
+## 2026-12-23: Native interface: exports are the app's own mix, the open file's Voice Chain works, and dead buttons are counted
+
+Decision: found while checking what is behind what is drawn, and fixed first because it changes files people make.
+
+- **Exports, stems, the package, the video's sound and Check Loudness** used the native window's own simple mixer, which knew gain and fades but not pan, volume lines, buses, sends, ducking, stretch or loops. They now come from the app's engine, the one that plays (`native-ui/src/session_mix.rs`).
+- **The Voice Chain and Audio FX panels for an open file** were pictures. The chain is now heard while the file plays and Apply writes it as one undo step. Audio FX and Sound Types work on tracks and clips too.
+- **Settings.** Every control on every page shows and saves the setting the web page does. Which control is which setting was read off the web page itself by a script (`native-ui/reference/settings-map.cjs`), not by hand. Colors, the light theme and text size are saved but do not change the native window yet.
+- **Dialogs.** A test opens every dialog, presses every button and counts the ones that do nothing (`native-ui/tests/dialog_buttons.rs`). The count may only go down: 30 dialogs in the Multitrack editor and 24 in the Waveform editor have at least one such button today. The older count of menu commands (170 of 214) did not see these, so it was too kind.

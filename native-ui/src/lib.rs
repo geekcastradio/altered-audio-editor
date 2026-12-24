@@ -7,6 +7,9 @@
 //! computer. The app builds it in with its `native-ui` feature and opens it from the Experimental
 //! switch (`src-tauri/src/ui_switch.rs`).
 
+// The app's default settings are one long JSON literal.
+#![recursion_limit = "512"]
+
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/timeline.rs"]
 pub mod app_timeline;
@@ -28,6 +31,8 @@ pub mod context;
 #[cfg(feature = "sound")]
 pub mod device;
 pub mod dialogs;
+pub mod dials;
+pub mod doc;
 pub mod dock;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/docking.rs"]
@@ -60,6 +65,8 @@ pub mod panels;
 pub mod presets;
 pub mod profiles;
 pub mod raster;
+#[cfg(all(feature = "media", not(test)))]
+pub mod session_mix;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_save;
 pub mod shell;
@@ -174,12 +181,10 @@ pub mod session {
     pub mod file;
     #[path = "../../../src-tauri/src/session/model.rs"]
     pub mod model;
-    #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/session/ops.rs"]
     pub mod ops;
     #[path = "../../../src-tauri/src/session/preferences.rs"]
     pub mod preferences;
-    #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/session/routing.rs"]
     pub mod routing;
     #[path = "../../../src-tauri/src/session/validate.rs"]
@@ -187,7 +192,7 @@ pub mod session {
 }
 
 /// What the engine takes from the app's commands: neither is in the native window yet.
-#[cfg(all(feature = "sound", not(test)))]
+#[cfg(all(feature = "media", not(test)))]
 pub mod commands {
     pub mod wave_fx {
         /// A clip mask runs a chain over its clip first; that is not here yet.
@@ -212,7 +217,7 @@ pub mod commands {
 }
 
 // The app's own playback engine, from its source (spike).
-#[cfg(all(feature = "sound", not(test)))]
+#[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 pub mod engine {
     #[path = "../../../src-tauri/src/engine/automation.rs"]
@@ -223,10 +228,12 @@ pub mod engine {
     pub mod fx;
     #[path = "../../../src-tauri/src/engine/graph.rs"]
     pub mod graph;
+    #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/host.rs"]
     pub mod host;
     #[path = "../../../src-tauri/src/engine/metronome.rs"]
     pub mod metronome;
+    #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/output.rs"]
     pub mod output;
     #[path = "../../../src-tauri/src/engine/plan.rs"]
@@ -237,8 +244,10 @@ pub mod engine {
     pub mod reverse;
     #[path = "../../../src-tauri/src/engine/scope.rs"]
     pub mod scope;
+    #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/speed.rs"]
     pub mod speed;
+    #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/transport.rs"]
     pub mod transport;
 }
@@ -251,9 +260,59 @@ pub mod undo_history;
 
 // The start-up switch between the web and native interfaces, from the app's own source: the
 // native window reads and writes the same saved setting the web Settings page does.
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/audio_looks.rs"]
+pub mod audio_looks;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/dead_space.rs"]
+pub mod dead_space;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/dial_input.rs"]
+pub mod dial_input;
+pub mod dialog_acts;
+pub mod form;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/dsp/generate.rs"]
+pub mod generate;
+pub mod looks_panel;
+pub mod metadata_panel;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/metadata_rules.rs"]
+pub mod metadata_rules;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/pads_bins.rs"]
+pub mod pads_bins;
+pub mod picked;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/playlist.rs"]
+pub mod playlist;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/review.rs"]
+pub mod review;
 pub mod scrub;
 #[path = "../../src-tauri/src/scrubber.rs"]
 pub mod scrubber;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/session_rules.rs"]
+pub mod session_rules;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/settings_clean.rs"]
+pub mod settings_clean;
+pub mod settings_pages;
+pub mod small_panels;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/sound_types.rs"]
+pub mod sound_types;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/tags.rs"]
+pub mod tags;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/takes.rs"]
+pub mod takes;
+pub mod takes_panel;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/time_input.rs"]
+pub mod time_input;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/ui_switch.rs"]

@@ -86,7 +86,7 @@ impl View {
         true
     }
 
-    fn rate_now(&self) -> u32 {
+    pub(crate) fn rate_now(&self) -> u32 {
         self.sink.as_ref().map_or(RATE, |s| s.rate())
     }
 

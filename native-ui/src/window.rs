@@ -76,7 +76,7 @@ enum Done {
     Session {
         path: std::path::PathBuf,
         text: Option<String>,
-        loaded: Result<model::Loaded, String>,
+        loaded: Box<Result<model::Loaded, String>>,
         media: Vec<Option<Decoded>>,
     },
 }
@@ -176,7 +176,7 @@ impl App {
                     Done::Session {
                         path,
                         text,
-                        loaded,
+                        loaded: Box::new(loaded),
                         media,
                     }
                 }
@@ -289,6 +289,9 @@ impl App {
                             Place::Window => {
                                 view.add_file(wave);
                                 let main = view.selected_file;
+                                if let Some(f) = main.and_then(|i| view.files.get_mut(i)) {
+                                    f.path = Some(path.clone());
+                                }
                                 if let Some(pcm) = pcm {
                                     let open = view.wave.clone();
                                     view.open_audio(&open, pcm, rate);
@@ -317,7 +320,7 @@ impl App {
                     loaded,
                     media,
                     ..
-                } => match loaded {
+                } => match *loaded {
                     Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
                     Ok(s) => {
                         view.last_dir = path.parent().map(std::path::Path::to_path_buf);
@@ -386,7 +389,7 @@ impl App {
             return;
         };
         let rate = self.view.sink.as_ref().map_or(48_000, |s| s.rate());
-        let sources = self.view.sources(rate);
+        let sources = self.view.mix_sources(rate);
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         self.view.chosen = Some("Writing the video...".into());
@@ -483,6 +486,7 @@ impl eframe::App for App {
             ctx.input(|i| i.pointer.hover_pos()),
         );
         self.view.shift = ctx.input(|i| i.modifiers.shift);
+        self.view.ctrl = ctx.input(|i| i.modifiers.ctrl || i.modifiers.command);
         let (sideways, scroll) = ctx.input(|i| (i.smooth_scroll_delta.x, i.smooth_scroll_delta.y));
         if let Some(at) = pos_now {
             self.view
@@ -534,6 +538,14 @@ impl eframe::App for App {
                 ..
             } = &ev
             {
+                if self.view.small.typing.is_some() || self.view.small.list.is_some() {
+                    if *k == egui::Key::Enter {
+                        self.view.small_commit();
+                    } else {
+                        self.view.small_cancel();
+                    }
+                    continue;
+                }
                 if self.view.level_edit.is_some() {
                     if *k == egui::Key::Enter {
                         self.view.commit_level_edit();
@@ -619,8 +631,14 @@ impl eframe::App for App {
         }
         if self.view.history.snapshot().dirty {
             // Wake even when nobody touches the window, so the copy is still made.
-            ctx.request_repaint_after(autosave::EVERY);
-            if self.autosaved_at.elapsed() >= autosave::EVERY {
+            let every = self
+                .view
+                .autosave_minutes
+                .map(|m| std::time::Duration::from_secs_f64(m.clamp(1.0, 120.0) * 60.0));
+            if let Some(every) = every {
+                ctx.request_repaint_after(every);
+            }
+            if every.is_some_and(|e| self.autosaved_at.elapsed() >= e) {
                 self.autosaved_at = std::time::Instant::now();
                 self.keep_copy();
             }
@@ -635,7 +653,24 @@ impl eframe::App for App {
                 .as_deref()
                 .is_some_and(crate::scrub::setting);
             if let Some(dir) = self.view.settings_dir.clone() {
+                self.view.load_settings();
                 self.view.load_choices(&dir);
+                let off = |key: &str| {
+                    crate::session::preferences::load_preferences(&dir).get(key)
+                        == Some(&serde_json::Value::Bool(false))
+                };
+                self.view.looks.fx_by_hand = off("audiofx.auto");
+                self.view.looks.sound_by_hand = off("soundtypes.auto");
+                if let Some(v) = crate::session::preferences::load_preferences(&dir)
+                    .get(crate::metadata_panel::SETS_KEY)
+                {
+                    self.view.meta.sets = crate::metadata_rules::sanitize_sets(v);
+                }
+                if let Some(v) = crate::session::preferences::load_preferences(&dir)
+                    .get(crate::small_panels::PADS_KEY)
+                {
+                    self.view.load_pads(v);
+                }
                 if let Some(v) = crate::session::preferences::load_preferences(&dir).get(DOCKS) {
                     self.view.restore_docks(v);
                 }
@@ -890,6 +925,63 @@ impl eframe::App for App {
         if self.view.quickpass_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        if let Some(i) = self.view.small.want_pad.take() {
+            if let Some(path) = pick_file() {
+                self.view.set_pad(i, Some(&path.to_string_lossy()));
+            }
+        }
+        if let Some(path) = self.view.small.play_pad.take() {
+            if path.exists() {
+                self.open_by_kind(&path, Place::Insert { as_track: false }, &ctx);
+            } else {
+                self.view.chosen = Some(format!("The pad's file is not there: {}", path.display()));
+            }
+        }
+        if std::mem::take(&mut self.view.looks.changed) {
+            if let Some(dir) = self.view.settings_dir.clone() {
+                let mut all = crate::session::preferences::load_preferences(&dir);
+                let (fx, sound) = (!self.view.looks.fx_by_hand, !self.view.looks.sound_by_hand);
+                all.insert("audiofx.auto".into(), fx.into());
+                all.insert("soundtypes.auto".into(), sound.into());
+                if let Err(e) = crate::session::preferences::save_preferences(&dir, all) {
+                    self.view.chosen = Some(format!("Auto was not saved: {e}"));
+                }
+            }
+        }
+        if std::mem::take(&mut self.view.meta.want_files) {
+            if let Some(files) = pick_many() {
+                self.view.add_tag_files(&files);
+            }
+        }
+        if std::mem::take(&mut self.view.meta.want_cover) {
+            if let Some(path) = pick_picture() {
+                self.view.set_cover(&path);
+            }
+        }
+        if std::mem::take(&mut self.view.meta.sets_changed) {
+            if let Some(dir) = self.view.settings_dir.clone() {
+                let mut all = crate::session::preferences::load_preferences(&dir);
+                all.insert(
+                    crate::metadata_panel::SETS_KEY.to_string(),
+                    self.view.meta.sets_json(),
+                );
+                if let Err(e) = crate::session::preferences::save_preferences(&dir, all) {
+                    self.view.chosen = Some(format!("The tag sets were not saved: {e}"));
+                }
+            }
+        }
+        if std::mem::take(&mut self.view.small.pads_changed) {
+            if let Some(dir) = self.view.settings_dir.clone() {
+                let mut all = crate::session::preferences::load_preferences(&dir);
+                all.insert(
+                    crate::small_panels::PADS_KEY.to_string(),
+                    self.view.pads_json(),
+                );
+                if let Err(e) = crate::session::preferences::save_preferences(&dir, all) {
+                    self.view.chosen = Some(format!("The pads were not saved: {e}"));
+                }
+            }
+        }
         if std::mem::take(&mut self.view.want_batch_files) {
             if let Some(files) = pick_many() {
                 self.view.batch.add(files);
@@ -978,6 +1070,18 @@ impl eframe::App for App {
         }
         shell::draw_view(&ctx, size.x, size.y, &self.view);
     }
+}
+
+#[cfg(feature = "sound")]
+fn pick_picture() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Choose Cover Art")
+        .add_filter("Pictures", &["jpg", "jpeg", "png"])
+        .pick_file()
+}
+#[cfg(not(feature = "sound"))]
+fn pick_picture() -> Option<std::path::PathBuf> {
+    None
 }
 
 #[cfg(feature = "sound")]
@@ -1110,7 +1214,9 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
     // first, simpler path, to compare the two.
     #[cfg(feature = "sound")]
     if std::env::var_os("AAE_OLD_AUDIO").is_none() {
-        view.engine = Some(Default::default());
+        view.engine = Some(crate::engine_audio::EngineAudio::new(
+            view.play_files.clone(),
+        ));
     }
     view.recorder = open_input();
     let mut start = Vec::new();

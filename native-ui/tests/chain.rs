@@ -352,6 +352,7 @@ fn a_live_track_plays_through_its_chain_and_follows_a_change_while_it_plays() {
         effect: "altaudio.hum_cut".into(),
         enabled: true,
         params: Default::default(),
+        preset: None,
     }];
     let track = LiveTrack::new(
         vec![source],
@@ -507,6 +508,7 @@ fn the_mix_and_gain_around_a_chain_change_what_a_live_track_plays() {
         effect: "altaudio.hum_cut".into(),
         enabled: true,
         params: Default::default(),
+        preset: None,
     }];
     let level = |levels: Levels| {
         let t = LiveTrack::new(vec![src()], cut.clone(), levels, rate);

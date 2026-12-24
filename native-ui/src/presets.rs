@@ -87,6 +87,7 @@ pub fn builtin() -> &'static [Preset] {
                         effect: s.effect,
                         enabled: s.enabled,
                         params: s.params,
+                        preset: None,
                     })
                     .collect(),
             })
@@ -135,6 +136,7 @@ fn from_entry(e: Entry) -> Preset {
                 effect: s.effect,
                 enabled: s.enabled,
                 params: s.params,
+                preset: None,
             })
             .collect(),
     }

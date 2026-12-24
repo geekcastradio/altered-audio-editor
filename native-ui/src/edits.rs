@@ -9,13 +9,43 @@
 
 use crate::multitrack::{DemoClip, DemoTrack};
 
+/// What the window shows at a point in the history.
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    pub name: String,
+    pub rate: u32,
+    pub tracks: Vec<DemoTrack>,
+    pub master: crate::multitrack::Master,
+}
+
 /// One recorded edit, with what it needs to be undone and done again.
 #[derive(Clone, Debug)]
+// The history holds a few hundred of these at most, so a large one costs nothing that matters.
+#[allow(clippy::large_enum_variant)]
 pub enum Edit {
     /// A header or Mixer button: the track and 0 for M, 1 for S, 2 for R.
     Toggle { track: usize, which: usize },
     /// A fader or knob: from and to, in dB.
     Volume { track: usize, from: f32, to: f32 },
+    /// A knob: from and to.
+    Dial {
+        dial: crate::dials::Dial,
+        from: f32,
+        to: f32,
+    },
+    /// An edit made by the app's own session operations: everything the window shows, before and
+    /// after.
+    Session {
+        before: std::sync::Arc<Snapshot>,
+        after: std::sync::Arc<Snapshot>,
+        label: &'static str,
+    },
+    /// The order of the playlist's range markers, by marker id.
+    Playlist {
+        before: Vec<String>,
+        after: Vec<String>,
+        label: &'static str,
+    },
     /// A clip removed from a track.
     DeleteClip {
         track: usize,
@@ -102,7 +132,11 @@ impl Edit {
         match self {
             Edit::Toggle { which: 0, .. } => "Mute Track",
             Edit::Toggle { which: 1, .. } => "Solo Track",
+            Edit::Toggle { which: 3, .. } => "Track Mono",
             Edit::Toggle { .. } => "Arm Track",
+            Edit::Dial { dial, .. } => dial.label(),
+            Edit::Playlist { label, .. } => label,
+            Edit::Session { label, .. } => label,
             Edit::Volume { .. } => "Track Volume",
             Edit::DeleteClip { .. } => "Delete Clip",
             Edit::SplitClip { .. } => "Split Clip",
@@ -124,6 +158,7 @@ fn toggle(t: &mut DemoTrack, which: usize) {
     match which {
         0 => t.muted = !t.muted,
         1 => t.solo = !t.solo,
+        3 => t.mono = !t.mono,
         _ => t.armed = !t.armed,
     }
 }
@@ -136,6 +171,12 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
                 toggle(t, *which);
             }
         }
+        Edit::Dial { dial, to, .. } => dial.set(tracks, master, *to),
+        Edit::Session { after, .. } => {
+            tracks.clone_from(&after.tracks);
+            master.clone_from(&after.master);
+        }
+        Edit::Playlist { after, .. } => master.playlist.clone_from(after),
         Edit::Volume { track, to, .. } => {
             if let Some(t) = tracks.get_mut(*track) {
                 t.volume_db = *to;
@@ -238,6 +279,12 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Maste
                 toggle(t, *which);
             }
         }
+        Edit::Dial { dial, from, .. } => dial.set(tracks, master, *from),
+        Edit::Session { before, .. } => {
+            tracks.clone_from(&before.tracks);
+            master.clone_from(&before.master);
+        }
+        Edit::Playlist { before, .. } => master.playlist.clone_from(before),
         Edit::Volume { track, from, .. } => {
             if let Some(t) = tracks.get_mut(*track) {
                 t.volume_db = *from;
@@ -339,16 +386,16 @@ pub fn split(c: &DemoClip, at: f32) -> (DemoClip, DemoClip) {
         },
         ..c.clone()
     };
-    let second = DemoClip {
+    let mut second = DemoClip {
         start: at,
         length: c.start + c.length - at,
-        offset: c.offset + (at - c.start),
         look: crate::multitrack::ClipLook {
             fade_in: Default::default(),
             ..c.look
         },
         ..c.clone()
     };
+    second.move_in(at - c.start);
     (first, second)
 }
 
