@@ -63,8 +63,6 @@ pub async fn template_delete(core: State<'_, AppCore>, path: PathBuf) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::Template;
-    use crate::session::document;
     use crate::session::model::Session;
     use crate::session::model::{ChannelLayout, Track};
 
