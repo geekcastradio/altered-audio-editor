@@ -333,6 +333,11 @@ impl View {
                 self.selection = None;
                 self.show_after_close(false);
             }
+            #[cfg(all(feature = "media", not(test)))]
+            After::NewSession => {
+                self.open_modal("File > New Session...");
+            }
+            #[cfg(not(all(feature = "media", not(test))))]
             After::NewSession => self.ask_text(
                 NEW_PROMPT,
                 "New Session",

@@ -1,0 +1,417 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! New Session, New Audio File, Save as Session Template and Recording Options.
+
+use crate::form::Form;
+use crate::modal::{foot, Foot, Kind};
+use crate::session_start::TemplateEntry;
+use crate::shell::View;
+use crate::theme::*;
+
+const RATES: [u32; 6] = [22_050, 32_000, 44_100, 48_000, 88_200, 96_000];
+const DEPTHS: [(u16, &str); 3] = [(16, "16-bit"), (24, "24-bit"), (32, "32-bit float")];
+const NAMES: f32 = 90.0;
+
+fn rate_name(r: u32) -> String {
+    format!("{} Hz", r)
+}
+
+fn depth_name(d: u16) -> &'static str {
+    DEPTHS.iter().find(|x| x.0 == d).map_or("24-bit", |x| x.1)
+}
+
+fn rates() -> Vec<(String, String)> {
+    let row = |r: &u32| (rate_name(*r), format!("rate:{r}"));
+    RATES.iter().map(row).collect()
+}
+
+fn depths() -> Vec<(String, String)> {
+    let row = |d: &(u16, &str)| (d.1.to_string(), format!("depth:{}", d.0));
+    DEPTHS.iter().map(row).collect()
+}
+
+/// The dialogs here.
+#[derive(Clone, Debug)]
+pub enum Start {
+    Session(NewSession),
+    Audio(NewAudio),
+    Template(String),
+    Record(crate::recording::RecordOptions),
+}
+
+#[derive(Clone, Debug)]
+pub struct NewSession {
+    name: String,
+    folder: String,
+    templates: Vec<TemplateEntry>,
+    template: Option<usize>,
+    rate: u32,
+    depth: u16,
+    mono: bool,
+    error: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct NewAudio {
+    name: String,
+    rate: u32,
+    channels: u16,
+    depth: u16,
+}
+
+impl NewSession {
+    fn body(&self, f: &mut Form) {
+        let b = f.row("Name", NAMES);
+        f.search(b, &self.name, "Untitled Session", "words:name");
+        let b = f.row("Folder", NAMES);
+        f.search(
+            b,
+            &self.folder,
+            "Choose later, when you first save",
+            "words:folder",
+        );
+        let b = f.row("Template", NAMES);
+        let chosen = self.template.and_then(|i| self.templates.get(i));
+        let shown = chosen.map_or("None (six empty tracks)", |t| t.name.as_str());
+        f.pick(b, shown, true, "list:template");
+        let free = chosen.is_none();
+        let b = f.row("Sample rate", NAMES);
+        f.pick(b, &rate_name(self.rate), free, "list:rate");
+        let b = f.row("Bit depth", NAMES);
+        f.pick(b, depth_name(self.depth), free, "list:depth");
+        let b = f.row("Mix", NAMES);
+        f.pick(
+            b,
+            if self.mono { "Mono" } else { "Stereo" },
+            free,
+            "list:mix",
+        );
+        if let Some(t) = chosen {
+            let s = |n: usize| if n == 1 { "" } else { "s" };
+            let clips = if t.clips > 0 {
+                format!(", {} clip{}", t.clips, s(t.clips))
+            } else {
+                String::new()
+            };
+            let note = format!(
+                "{}: {} track{}{clips}, {}. {} The template sets the rate, depth and mix.",
+                t.name,
+                t.tracks,
+                s(t.tracks),
+                rate_name(t.sample_rate),
+                t.description
+            );
+            f.para(&note, TEXT_DIM);
+        }
+        let name = self.name.trim();
+        if self.folder.trim().is_empty() {
+            f.para(
+                "No folder: the session stays unsaved until you save it.",
+                TEXT_DIM,
+            );
+        } else {
+            let path = std::path::Path::new(self.folder.trim()).join(if name.is_empty() {
+                "..."
+            } else {
+                name
+            });
+            f.para(&format!("Saved as {}", path.display()), TEXT_DIM);
+        }
+        if !self.error.is_empty() {
+            f.para(&self.error, TEXT);
+        }
+    }
+}
+
+impl Start {
+    pub(crate) fn title(&self) -> &'static str {
+        match self {
+            Start::Session(_) => "New Session",
+            Start::Audio(_) => "New Audio File",
+            Start::Template(_) => "Save as Session Template",
+            Start::Record(_) => "Recording Options",
+        }
+    }
+
+    pub(crate) fn width(&self) -> f32 {
+        match self {
+            Start::Session(_) => 500.0,
+            Start::Record(_) => 460.0,
+            _ => 420.0,
+        }
+    }
+
+    pub(crate) fn body(&self, f: &mut Form) {
+        match self {
+            Start::Session(s) => s.body(f),
+            Start::Audio(a) => {
+                let b = f.row("Name", NAMES);
+                f.search(b, &a.name, "Name", "words:name");
+                let b = f.row("Sample rate", NAMES);
+                f.pick(b, &rate_name(a.rate), true, "list:rate");
+                let b = f.row("Channels", NAMES);
+                let ch = if a.channels == 1 { "Mono" } else { "Stereo" };
+                f.pick(b, ch, true, "list:channels");
+                let b = f.row("Bit depth", NAMES);
+                f.pick(b, depth_name(a.depth), true, "list:depth");
+                f.para(
+                    "The file starts empty. Paste audio into it, then use Save Audio As to choose where it goes.",
+                    TEXT_DIM,
+                );
+            }
+            Start::Template(name) => {
+                let b = f.row("Template name", 100.0);
+                f.search(b, name, "Name", "words:name");
+            }
+            Start::Record(o) => {
+                f.para("Latency offset", TEXT_DIM);
+                let b = f.row("Trim from each take, ms", 160.0);
+                f.field(b, &format!("{}", o.offset_ms), "number:offset");
+                f.para("Takes can land slightly late against the music or other tracks. To find the number: record a clap or a click track through your mic, zoom in, and measure how far the recorded clap sits after the original. Most USB interfaces land between 5 and 30 ms.", TEXT_DIM);
+                f.para("Punch-in", TEXT_DIM);
+                let b = f.at(0.0, f.width(), 18.0);
+                f.tick(
+                    b,
+                    o.punch,
+                    "With a time selection, record only into the selection",
+                    "punch",
+                );
+                f.y += 24.0;
+                let b = f.row("Play before it, seconds", 160.0);
+                f.field(b, &format!("{}", o.preroll_sec), "number:preroll");
+                let b = f.at(0.0, f.width(), 18.0);
+                f.tick(
+                    b,
+                    o.replace,
+                    "Replace what was in the selection on the recorded tracks",
+                    "replace",
+                );
+                f.y += 24.0;
+                f.para("Recording stops by itself at the end of the selection. Without a time selection, recording works as usual from the playhead.", TEXT_DIM);
+            }
+        }
+    }
+
+    pub(crate) fn feet(&self) -> Vec<Foot> {
+        let (label, on) = match self {
+            Start::Session(s) => ("Create", !s.name.trim().is_empty()),
+            Start::Audio(a) => ("OK", !a.name.trim().is_empty()),
+            Start::Template(n) => ("OK", !n.trim().is_empty()),
+            Start::Record(_) => ("OK", true),
+        };
+        vec![
+            foot("Cancel", "close"),
+            foot(label, "apply").when(on).main(),
+        ]
+    }
+
+    pub(crate) fn list(&self, which: &str) -> Vec<(String, String)> {
+        let two = |a: &str, x: &str, b: &str, y: &str| {
+            vec![
+                (a.to_string(), x.to_string()),
+                (b.to_string(), y.to_string()),
+            ]
+        };
+        match (which, self) {
+            ("rate", _) => rates(),
+            ("depth", _) => depths(),
+            ("channels", _) => two("Mono", "channels:1", "Stereo", "channels:2"),
+            ("mix", _) => two("Stereo", "mix:stereo", "Mono", "mix:mono"),
+            ("template", Start::Session(s)) => {
+                let mut rows = vec![("None (six empty tracks)".to_string(), "template:".into())];
+                let named =
+                    |(i, t): (usize, &TemplateEntry)| (t.name.clone(), format!("template:{i}"));
+                rows.extend(s.templates.iter().enumerate().map(named));
+                rows
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    pub(crate) fn typed(&mut self, what: &str, text: &str) {
+        match (what, self) {
+            ("name", Start::Session(s)) => s.name = text.to_string(),
+            ("folder", Start::Session(s)) => s.folder = text.to_string(),
+            ("name", Start::Audio(a)) => a.name = text.to_string(),
+            ("name", Start::Template(n)) => *n = text.to_string(),
+            ("offset", Start::Record(o)) => {
+                o.offset_ms = text
+                    .trim()
+                    .parse::<f64>()
+                    .map_or(0.0, |v| v.clamp(0.0, 1000.0));
+            }
+            ("preroll", Start::Record(o)) => {
+                o.preroll_sec = text
+                    .trim()
+                    .parse::<f64>()
+                    .map_or(0.0, |v| v.clamp(0.0, 10.0));
+            }
+            _ => {}
+        }
+    }
+
+    fn choose(&mut self, what: &str, rest: &str) {
+        match (what, self) {
+            ("rate", Start::Session(s)) => s.rate = rest.parse().unwrap_or(s.rate),
+            ("depth", Start::Session(s)) => s.depth = rest.parse().unwrap_or(s.depth),
+            ("mix", Start::Session(s)) => s.mono = rest == "mono",
+            ("template", Start::Session(s)) => s.template = rest.parse().ok(),
+            ("rate", Start::Audio(a)) => a.rate = rest.parse().unwrap_or(a.rate),
+            ("depth", Start::Audio(a)) => a.depth = rest.parse().unwrap_or(a.depth),
+            ("channels", Start::Audio(a)) => a.channels = rest.parse().unwrap_or(a.channels),
+            ("punch", Start::Record(o)) => o.punch = !o.punch,
+            ("replace", Start::Record(o)) => o.replace = !o.replace,
+            _ => {}
+        }
+    }
+}
+
+impl View {
+    /// The folder session templates are kept in, beside the other settings.
+    fn templates_dir(&self) -> Option<std::path::PathBuf> {
+        self.settings_dir.as_ref().map(|d| d.join("templates"))
+    }
+
+    /// The dialog for a menu item, when it is one of these.
+    pub(crate) fn start_dialog(&mut self, path: &str) -> Option<Kind> {
+        let rate = self.output_rate().unwrap_or(48_000);
+        let start = match path {
+            "File > New Session..." => {
+                let templates = self.templates_dir().map_or_else(Vec::new, |d| {
+                    crate::template_starters::seed_in(&d);
+                    crate::session_start::list_in(&d)
+                });
+                Start::Session(NewSession {
+                    name: "Untitled Session".into(),
+                    folder: String::new(),
+                    templates,
+                    template: None,
+                    rate: 48_000,
+                    depth: 24,
+                    mono: false,
+                    error: String::new(),
+                })
+            }
+            "File > New Audio File..." => Start::Audio(NewAudio {
+                name: "Untitled.wav".into(),
+                rate,
+                channels: 2,
+                depth: 24,
+            }),
+            "File > Save as Session Template..." => Start::Template(self.name.clone()),
+            "Multitrack > Playback and Recording > Recording Options..." => {
+                Start::Record(self.record_options())
+            }
+            _ => return None,
+        };
+        Some(Kind::Start(start))
+    }
+
+    pub(crate) fn start_act(&mut self, what: &str, rest: &str) {
+        let Some(Kind::Start(s)) = self.modal.as_mut().map(|m| &mut m.kind) else {
+            return;
+        };
+        if what != "apply" {
+            return s.choose(what, rest);
+        }
+        match s.clone() {
+            Start::Session(n) => match self.build_session(&n) {
+                Ok(()) => self.close_modal(),
+                Err(e) => {
+                    if let Some(Kind::Start(Start::Session(s))) =
+                        self.modal.as_mut().map(|m| &mut m.kind)
+                    {
+                        s.error = e;
+                    }
+                }
+            },
+            Start::Audio(a) => {
+                self.close_modal();
+                let name = a.name.trim().to_string();
+                let channels = usize::from(a.channels);
+                let wave = crate::waveedit::wave_data(&name, &[], a.rate, channels);
+                self.add_file(wave);
+            }
+            Start::Template(name) => {
+                self.close_modal();
+                self.chosen = Some(match self.save_template(&name) {
+                    Ok(said) => said,
+                    Err(e) => e,
+                });
+            }
+            Start::Record(o) => {
+                self.close_modal();
+                self.save_value(
+                    "record.options",
+                    serde_json::json!({
+                        "offsetMs": o.offset_ms,
+                        "punch": o.punch,
+                        "prerollSec": o.preroll_sec,
+                        "replace": o.replace,
+                    }),
+                );
+            }
+        }
+    }
+
+    fn save_template(&mut self, name: &str) -> Result<String, String> {
+        let dir = self.templates_dir().ok_or("No settings folder.")?;
+        let session = self.session_now()?;
+        let t = crate::session_start::save_in(&dir, name.trim(), "", &session)?;
+        let clips = if t.clips > 0 {
+            format!(", {} clips", t.clips)
+        } else {
+            String::new()
+        };
+        Ok(format!(
+            "Saved the template \"{}\": {} tracks{clips}. Pick it in File > New Session.",
+            t.name, t.tracks
+        ))
+    }
+
+    /// Makes the session the dialog describes and shows it.
+    fn build_session(&mut self, n: &NewSession) -> Result<(), String> {
+        let name = n.name.trim();
+        let name = if name.is_empty() {
+            "Untitled Session"
+        } else {
+            name
+        };
+        let made = match n.template.and_then(|i| n.templates.get(i)) {
+            Some(t) => crate::session_start::session_from(&t.path, name)?,
+            None => {
+                let mut s = crate::session_start::fresh_session(name.to_string(), n.rate);
+                s.bit_depth = n.depth;
+                if n.mono {
+                    s.master.channels = crate::session::model::ChannelLayout::Mono;
+                }
+                s
+            }
+        };
+        let folder = n.folder.trim();
+        let (path, temporary) = if folder.is_empty() {
+            let dir = std::env::temp_dir().join(format!("aae-new-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            (dir.join(format!("{}.altaudio", made.id)), true)
+        } else {
+            let dir = std::path::Path::new(folder).join(name);
+            std::fs::create_dir_all(&dir)
+                .map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+            let target = dir.join(format!("{name}.altaudio"));
+            if target.exists() {
+                return Err(format!(
+                    "{} already exists. Pick another name or folder.",
+                    target.display()
+                ));
+            }
+            (target, false)
+        };
+        crate::session::file::save(&made, &path, &[]).map_err(|e| e.to_string())?;
+        // The window loads it as it loads any session, so a template's clips bring their audio.
+        self.chosen = Some(format!("Made {name}."));
+        self.want_session = Some((path, temporary));
+        Ok(())
+    }
+}

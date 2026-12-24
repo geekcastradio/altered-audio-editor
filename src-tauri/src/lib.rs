@@ -145,6 +145,7 @@ pub mod scrubber;
 pub mod selection;
 mod ses_import;
 pub mod session;
+pub mod session_start;
 pub mod session_backups;
 pub mod session_rules;
 pub mod sesx;

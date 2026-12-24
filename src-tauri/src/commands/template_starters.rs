@@ -9,8 +9,8 @@
 
 use std::path::Path;
 
-use crate::commands::template::{save_in, TemplateEntry};
 use crate::session::model::{ChannelLayout, MixRole, Session, Track};
+use crate::session_start::{save_in, TemplateEntry};
 
 /// Written into the templates folder once the starters are there.
 const MARKER: &str = ".starters-seeded";
@@ -118,7 +118,7 @@ pub fn seed_in(dir: &Path) -> Vec<TemplateEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::template::{list_in, session_from};
+    use crate::session_start::{list_in, session_from};
 
     #[test]
     fn written_once_and_deleting_one_keeps_it_deleted() {
