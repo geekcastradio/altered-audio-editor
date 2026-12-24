@@ -4487,3 +4487,7 @@ The same fix covers Delete: with nothing selected in the Waveform editor it remo
 ## 2026-12-24: the native interface keeps one undo history per thing
 
 Opening a file in the Waveform editor cleared the only undo history, which also held the session unsaved flag, so closing afterwards did not ask to save. The session and each file now have their own history, as in the web view. Leaving asks about each unsaved thing in turn, and autosave follows the session.
+
+## 2026-12-24: the native interface asks before another session replaces an unsaved one
+
+Opening a session, by any route, silently dropped unsaved changes in the open one. It now asks to save first. The web view keeps several sessions open, so it did not have this.

@@ -486,6 +486,10 @@ pub struct View {
     /// A session just made, for the window to load: its file, and whether it has no place of its
     /// own yet.
     pub want_session: Option<(std::path::PathBuf, bool)>,
+    /// A session waiting for the answer about unsaved changes.
+    pub pending_open: Option<(std::path::PathBuf, bool)>,
+    /// The next session may take the open one's place without asking again.
+    pub may_replace: bool,
     /// The file of a new session without a place, while it loads.
     pub made_at: Option<std::path::PathBuf>,
     /// The saved editor choices: snapping, crossfades, the time format.
@@ -796,6 +800,8 @@ impl View {
             keep_copies: 0,
             unsaved_new: false,
             want_session: None,
+            pending_open: None,
+            may_replace: false,
             made_at: None,
             missing: None,
             zone_drag: None,

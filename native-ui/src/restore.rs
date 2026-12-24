@@ -137,7 +137,11 @@ impl View {
         let target = r.target.clone();
         self.close_modal();
         match crate::session_backups::restore(&target, &copy, chrono::Local::now()) {
-            Ok(()) => self.want_session = Some((target, false)),
+            Ok(()) => {
+                // The dialog already warned about unsaved changes.
+                self.may_replace = true;
+                self.want_session = Some((target, false));
+            }
             Err(e) => self.went_wrong(&e),
         }
     }

@@ -16,6 +16,8 @@ pub enum After {
     CloseFile,
     CloseAll,
     NewSession,
+    /// Another session is about to take this one's place.
+    OpenSession,
     Exit,
 }
 
@@ -278,7 +280,7 @@ impl View {
             .filter(|i| self.file_dirty(*i))
             .map(Unsaved::File);
         let mut lost: Box<dyn Iterator<Item = Unsaved> + '_> = match after {
-            After::CloseSession | After::NewSession => Box::new(session),
+            After::CloseSession | After::NewSession | After::OpenSession => Box::new(session),
             After::CloseFile => Box::new(
                 files.filter(|u| matches!(u, Unsaved::File(i) if Some(*i) == self.selected_file)),
             ),
@@ -320,7 +322,7 @@ impl View {
     }
 
     /// The answer to the Save question. With Save, the rest waits until the file is written.
-    pub(crate) fn answer_leave(&mut self, label: &str) {
+    pub fn answer_leave(&mut self, label: &str) {
         self.dialog = None;
         let Some(after) = self.leaving.take() else {
             return;
@@ -370,8 +372,24 @@ impl View {
         }
     }
 
+    /// The session to open now, if any. With unsaved changes in the one that is open it asks
+    /// first, and gives it on a later call.
+    pub fn take_wanted_session(&mut self) -> Option<(std::path::PathBuf, bool)> {
+        let wanted = self.want_session.take()?;
+        if std::mem::take(&mut self.may_replace) || !self.session_dirty() {
+            return Some(wanted);
+        }
+        self.pending_open = Some(wanted);
+        self.leave(After::OpenSession);
+        None
+    }
+
     fn go_on(&mut self, after: After) {
         match after {
+            After::OpenSession => {
+                self.may_replace = true;
+                self.want_session = self.pending_open.take();
+            }
             After::Exit => self.want_exit = true,
             After::CloseSession => {
                 self.clear_session();

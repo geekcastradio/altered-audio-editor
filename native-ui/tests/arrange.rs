@@ -562,3 +562,16 @@ fn opening_a_file_keeps_the_sessions_undo_and_unsaved_changes() {
     v.open_file(i);
     assert_eq!(v.undo().as_deref(), Some("Delete Selection"));
 }
+
+#[test]
+fn opening_another_session_asks_about_unsaved_changes_first() {
+    let mut v = setup();
+    assert!(v.session_dirty());
+    v.want_session = Some(("other.altaudio".into(), false));
+    assert!(v.take_wanted_session().is_none());
+    assert!(v.dialog.as_deref().unwrap().starts_with("ask:close"));
+    // Don't Save lets it through, once.
+    v.dialog = None;
+    v.answer_leave("Don't Save");
+    assert!(v.take_wanted_session().is_some());
+}
