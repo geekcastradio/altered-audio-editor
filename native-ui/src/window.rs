@@ -76,7 +76,7 @@ enum Done {
     Session {
         path: std::path::PathBuf,
         text: Option<String>,
-        loaded: Result<model::Loaded, String>,
+        loaded: Box<Result<model::Loaded, String>>,
         media: Vec<Option<Decoded>>,
     },
 }
@@ -176,7 +176,7 @@ impl App {
                     Done::Session {
                         path,
                         text,
-                        loaded,
+                        loaded: Box::new(loaded),
                         media,
                     }
                 }
@@ -320,7 +320,7 @@ impl App {
                     loaded,
                     media,
                     ..
-                } => match loaded {
+                } => match *loaded {
                     Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
                     Ok(s) => {
                         view.last_dir = path.parent().map(std::path::Path::to_path_buf);
