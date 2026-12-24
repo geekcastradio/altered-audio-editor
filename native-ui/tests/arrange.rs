@@ -507,3 +507,24 @@ fn next_and_previous_step_through_what_is_open() {
     run(&mut v, "File > Previous Session or File");
     assert_eq!(v.scene, Scene::Multitrack);
 }
+
+#[test]
+fn a_marker_key_in_the_waveform_editor_leaves_the_session_alone() {
+    let mut v = setup();
+    v.scene = Scene::Waveform;
+    let before = v.master.markers.len();
+    run(&mut v, "Edit > Markers > Add Cue Marker");
+    assert_eq!(v.master.markers.len(), before);
+}
+
+#[test]
+fn delete_in_the_waveform_editor_never_takes_a_session_clip() {
+    let mut v = setup();
+    let t = v.selected_track.unwrap();
+    v.selected_clip = Some((t, 0));
+    let clips = v.tracks[t].clips.len();
+    v.scene = Scene::Waveform;
+    v.selection = None;
+    v.delete_selected();
+    assert_eq!(v.tracks[t].clips.len(), clips);
+}

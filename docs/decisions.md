@@ -4477,3 +4477,9 @@ Multitrack > Tracks > Swap Stereo Channels and Split Stereo to Center Mono now w
 ## 2026-12-24: more File and selection rows in the native interface
 
 Next and Previous Session or File, Close Unused Media and Snap Selection to Zero Crossings now work in the native window. Close Unused Media is more careful than the web view: it keeps files that are open, changed here or not saved on disk.
+
+## 2026-12-24: marker commands in the native Waveform editor
+
+They added markers to the multitrack session, not to the open file. The native window has no file markers yet, so these commands now say so and change nothing.
+
+The same fix covers Delete: with nothing selected in the Waveform editor it removed the selected clip from the hidden session.

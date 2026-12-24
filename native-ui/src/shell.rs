@@ -3913,7 +3913,9 @@ impl View {
                 return;
             }
         }
-        if self.scene == Scene::Waveform && self.delete_range() {
+        // In the Waveform editor Delete is about the file only, never the session behind it.
+        if self.scene == Scene::Waveform {
+            self.delete_range();
             return;
         }
         if self.chosen_clips().len() > 1 {
@@ -4505,6 +4507,11 @@ impl View {
             return;
         }
         self.export_clip_only = false;
+        // A file's markers are not in this window yet, and the list here is the session's.
+        if self.scene == Scene::Waveform && path.starts_with("Edit > Markers > ") {
+            self.chosen = Some("Markers on a file are not in the native window yet.".into());
+            return;
+        }
         if path == "File > Export > Time Selection..." {
             let Some(range) = self
                 .mt_selection
@@ -4912,6 +4919,7 @@ impl View {
                     let picked = self.selection.is_some();
                     match (parent, row.label.as_str()) {
                         ("Select", "Select All Time") => row.disabled = false,
+                        ("Markers", _) => row.disabled = true,
                         ("Zero Crossings", "Snap Selection to Zero Crossings") => {
                             row.disabled = !picked
                         }
