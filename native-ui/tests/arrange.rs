@@ -448,3 +448,12 @@ fn the_waveform_editor_pastes_the_other_ways() {
     assert_eq!(v.files.len(), files + 1);
     assert_eq!(v.wave_doc.as_ref().unwrap().length(), 4800);
 }
+
+#[test]
+fn a_tracks_stereo_channels_swap() {
+    let mut v = setup();
+    run(&mut v, "Multitrack > Tracks > Swap Stereo Channels");
+    assert_eq!(v.chosen.as_deref(), Some("Swap Stereo Channels"));
+    run(&mut v, "Multitrack > Tracks > Split Stereo to Center Mono");
+    assert_eq!(v.chosen.as_deref(), Some("Split Stereo to Center Mono"));
+}

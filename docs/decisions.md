@@ -4465,3 +4465,7 @@ The selection of the open file is written through the same dialog as Save Audio 
 ## 2026-12-24: the other ways to paste in the native Waveform editor
 
 The native interface now has Mix Paste, Paste with Crossfade and Paste to New File in the Waveform editor. They use the same edits as the web view (`wave_edit`). Paste with Crossfade is one undo step here. Paste to New File writes the copied audio out a piece at a time, so a long copy does not have to fit in memory. Not yet in the native window: pasting into one channel only, and Paste to New File from clips in the Multitrack.
+
+## 2026-12-24: stereo track commands in the native interface
+
+Multitrack > Tracks > Swap Stereo Channels and Split Stereo to Center Mono now work in the native window. They set the same channel mix on the same clips as the web view.
