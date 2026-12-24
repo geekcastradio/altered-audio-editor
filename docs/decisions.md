@@ -4348,3 +4348,9 @@ Decision: found while checking what is behind what is drawn, and fixed first bec
 - **Shortcuts** follow the user's own keymap, second keys included, and changes are kept in the same file.
 - **The Log in the native window** measures how it keeps up while playing, with the same rules as the web one, so the two can be compared on the same session.
 - **Track rows** have heights, fold, hide, and show their input, output and automation as there is room; buses have rows. Clips are drawn by the page's rules: gain and fades shape the wave, mono files have one lane, automation shows its points, takes that wait are pale. A clip cut in two now keeps its own part of its automation; before, both halves got all of it.
+
+## 2026-12-24: Lines and the level handle can be dragged in the native Multitrack
+
+- Press a volume or pan line to add a point, drag a point to move it, Delete to take it away. Shift keeps its time, Alt turns off the snap to no change.
+- The level handle in a clip's lower left corner raises and lowers the clip; a double press puts it back.
+- Not yet: picking several points at once, lines for one effect's value, and stretch handles.
