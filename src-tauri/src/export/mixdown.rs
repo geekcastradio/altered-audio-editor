@@ -156,6 +156,8 @@ pub enum MixdownError {
     Empty,
     #[error("Bit depth must be 16, 24 or 32.")]
     BadBitDepth,
+    #[error("The files for these clips are missing, so they would be silent: {0}. Put the files back, or mute or remove the clips, then try again.")]
+    Missing(String),
     #[error("Could not write the file: {0}")]
     Write(String),
 }
@@ -274,6 +276,35 @@ fn prepare(session: &Session, req: &MixdownRequest) -> Result<Prepared, MixdownE
     Ok(Prepared { s, bed, start, end })
 }
 
+/// Names of the clips that should be heard between `start` and `end` but whose file is not
+/// there. Playback leaves such a clip silent. A written file must not, without saying so.
+fn missing_clips(s: &Session, plan: &plan::Plan, start: u64, end: u64) -> Vec<String> {
+    let solo = s.tracks.iter().any(|t| t.solo);
+    let mut lost = Vec::new();
+    for (t, planned) in s.tracks.iter().filter_map(|t| {
+        let planned = plan.tracks.iter().find(|p| p.id == t.id)?;
+        Some((t, planned))
+    }) {
+        if t.muted || (solo && !t.solo) {
+            continue;
+        }
+        for c in &planned.clips {
+            let heard = c.gain > 0.0 && c.start < end && c.start + c.len > start;
+            if heard && !c.path.is_file() {
+                let name = t
+                    .clips
+                    .iter()
+                    .find(|k| k.id == c.id)
+                    .map_or_else(|| t.name.clone(), |k| k.name.clone());
+                if !lost.contains(&name) {
+                    lost.push(name);
+                }
+            }
+        }
+    }
+    lost
+}
+
 fn render_mix_inner(
     session: &Session,
     req: &MixdownRequest,
@@ -286,7 +317,12 @@ fn render_mix_inner(
     let total = end - start;
 
     let master = plan::master_gain(&s);
-    let renderer = Renderer::new(plan::build(&s, rate), start);
+    let plan = plan::build(&s, rate);
+    let lost = missing_clips(&s, &plan, start, end);
+    if !lost.is_empty() {
+        return Err(MixdownError::Missing(lost.join(", ")));
+    }
+    let renderer = Renderer::new(plan, start);
     let mut graph = Graph::new(&s, rate, true);
     graph.set_want_bed(bed > 0);
     let mut mix = Mix::new(renderer, graph);
@@ -537,6 +573,34 @@ mod tests {
         }
         w.finalize().unwrap();
         path
+    }
+
+    #[test]
+    fn a_missing_file_stops_the_export_unless_it_would_not_be_heard() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut s, _, _) = session_with(dir.path());
+        // The second track's clip plays a file of its own, which is not there.
+        let gone = MediaRef {
+            id: new_id(),
+            path: dir.path().join("gone.wav"),
+            ..s.media[0].clone()
+        };
+        s.tracks[1].clips[0].media_id = gone.id;
+        s.tracks[1].clips[0].name = "Guest".into();
+        s.media.push(gone);
+        let run = |s: &Session| {
+            render_mix(
+                s,
+                &MixdownRequest::default(),
+                &AtomicBool::new(false),
+                |_, _| {},
+                |_| Ok(()),
+            )
+        };
+        let said = run(&s).err().expect("an error").to_string();
+        assert!(said.contains("Guest"), "{said}");
+        s.tracks[1].muted = true;
+        assert!(run(&s).is_ok());
     }
 
     #[test]
