@@ -3299,6 +3299,15 @@
   }
 
   async function exitSafely() {
+    // A take that is still running is ended first, so it lands in the session and the save questions see it.
+    if (take) {
+      const v = await ask("Stop recording and close?", "A recording is running. It is stopped and kept, then you are asked about saving.", [
+        { label: "Keep Recording", value: "cancel", primary: true },
+        { label: "Stop and Close", value: "stop" },
+      ]);
+      if (v !== "stop") return;
+      if (take) await finishRecord();
+    }
     if (!(await confirmCloseAll())) return;
     await saveWindowBounds();
     files.stopAutosave();
