@@ -889,7 +889,12 @@ fn apply_one(s: &mut Session, op: &Op) -> Result<Op, OpError> {
             }
             for (track_id, c) in clips {
                 let ti = track_index(s, *track_id)?;
-                s.tracks[ti].clips.push(c.clone());
+                let mut c = c.clone();
+                // Where it was in the track's stack, noted when it was removed.
+                let at = c.extra.remove(STACK_AT).and_then(|v| v.as_u64());
+                let list = &mut s.tracks[ti].clips;
+                let at = at.map_or(list.len(), |i| (i as usize).min(list.len()));
+                list.insert(at, c);
             }
             Ok(Op::RemoveClips {
                 ids: clips.iter().map(|(_, c)| c.id).collect(),
@@ -903,10 +908,16 @@ fn apply_one(s: &mut Session, op: &Op) -> Result<Op, OpError> {
             }
             let mut removed = Vec::new();
             for t in &mut s.tracks {
-                let (gone, keep): (Vec<_>, Vec<_>) =
-                    t.clips.drain(..).partition(|c| ids.contains(&c.id));
+                let mut keep = Vec::with_capacity(t.clips.len());
+                for (i, mut c) in std::mem::take(&mut t.clips).into_iter().enumerate() {
+                    if ids.contains(&c.id) {
+                        c.extra.insert(STACK_AT.into(), i.into());
+                        removed.push((t.id, c));
+                    } else {
+                        keep.push(c);
+                    }
+                }
                 t.clips = keep;
-                removed.extend(gone.into_iter().map(|c| (t.id, c)));
             }
             Ok(Op::RestoreClips { clips: removed })
         }
@@ -1293,13 +1304,95 @@ fn apply_one(s: &mut Session, op: &Op) -> Result<Op, OpError> {
         Op::Batch { ops } => {
             // Work on a copy so a failure part way leaves nothing half done.
             let mut work = s.clone();
+            let before = stacks(s);
             let mut inverses = Vec::with_capacity(ops.len());
             for op in ops {
                 inverses.push(apply(&mut work, op)?);
             }
+            keep_stacks(&mut work, &before);
             *s = work;
             inverses.reverse();
             Ok(Op::Batch { ops: inverses })
+        }
+    }
+}
+
+/// The field a removed clip carries so that putting it back keeps its place in the stack.
+const STACK_AT: &str = "_at";
+
+/// What a clip played and where, before a batch of changes.
+struct Was {
+    id: Id,
+    media: Id,
+    start: u64,
+    source: (u64, u64),
+    loop_length: Option<u64>,
+}
+
+/// Each track's clips in stack order: a later clip is on top and covers an earlier one.
+fn stacks(s: &Session) -> Vec<(Id, Vec<Was>)> {
+    s.tracks
+        .iter()
+        .map(|t| {
+            let list = t.clips.iter().map(|c| Was {
+                id: c.id,
+                media: c.media_id,
+                start: c.start,
+                source: (c.source_in, c.source_out),
+                loop_length: c.looped.map(|l| l.length),
+            });
+            (t.id, list.collect())
+        })
+        .collect()
+}
+
+/// Splitting and cutting are made of changes, removals and additions, and an addition goes on
+/// top. This puts each clip that was there, and each piece cut from one, back at that clip's
+/// height, so a cut never changes which of two overlapping clips is heard. Other new clips
+/// stay where they are.
+fn keep_stacks(s: &mut Session, before: &[(Id, Vec<Was>)]) {
+    for t in &mut s.tracks {
+        let Some((_, was)) = before.iter().find(|(id, _)| *id == t.id) else {
+            continue;
+        };
+        // Clips that were cut down or taken out: a new clip may be a piece of one of them.
+        let cut: Vec<bool> = was
+            .iter()
+            .map(|w| {
+                t.clips.iter().find(|c| c.id == w.id).is_none_or(|c| {
+                    c.start != w.start
+                        || (c.source_in, c.source_out) != w.source
+                        || c.looped.map(|l| l.length) != w.loop_length
+                })
+            })
+            .collect();
+        let height = |c: &Clip| {
+            if let Some(i) = was.iter().position(|w| w.id == c.id) {
+                return Some((i, false));
+            }
+            was.iter()
+                .enumerate()
+                .filter(|(i, w)| {
+                    cut[*i]
+                        && w.media == c.media_id
+                        && c.source_in >= w.source.0
+                        && c.source_out <= w.source.1
+                })
+                .min_by_key(|(_, w)| w.source.1 - w.source.0)
+                .map(|(i, _)| (i, true))
+        };
+        let heights: Vec<_> = t.clips.iter().map(&height).collect();
+        let slots: Vec<usize> = (0..t.clips.len())
+            .filter(|i| heights[*i].is_some())
+            .collect();
+        let mut order = slots.clone();
+        order.sort_by_key(|i| heights[*i]);
+        if order == slots {
+            continue;
+        }
+        let old = t.clips.clone();
+        for (slot, from) in slots.into_iter().zip(order) {
+            t.clips[slot] = old[from].clone();
         }
     }
 }
@@ -1810,6 +1903,92 @@ mod tests {
         assert_eq!(*s, before, "undo of {op:?}");
         apply(s, &redo).unwrap();
         assert_eq!(*s, after, "redo of {op:?}");
+    }
+
+    /// A track with a clip on top of the second half of another.
+    fn stacked() -> (Session, Id, [Id; 2]) {
+        let mut s = Session::new("Test", 48_000);
+        let (m, other) = (new_id(), new_id());
+        s.media.push(media(m));
+        s.media.push(media(other));
+        s.tracks.push(Track::new("A", ChannelLayout::Stereo));
+        let track = s.tracks[0].id;
+        let (under, over) = (new_id(), new_id());
+        for (id, media_id, start) in [(under, m, 0), (over, other, 24_000)] {
+            apply(
+                &mut s,
+                &Op::AddClips {
+                    track_id: track,
+                    clips: vec![ClipSpec {
+                        id,
+                        name: "c".into(),
+                        media_id,
+                        start,
+                        source_in: 0,
+                        source_out: 48_000,
+                    }],
+                },
+            )
+            .unwrap();
+        }
+        (s, track, [under, over])
+    }
+
+    fn order(s: &Session) -> Vec<Id> {
+        s.tracks[0].clips.iter().map(|c| c.id).collect()
+    }
+
+    #[test]
+    fn splitting_the_clip_underneath_leaves_its_pieces_underneath() {
+        let (mut s, track, [under, over]) = stacked();
+        let mut right = s.tracks[0].clips[0].clone();
+        right.id = new_id();
+        right.start = 30_000;
+        right.source_in = 30_000;
+        let mut change: ClipChange =
+            serde_json::from_value(serde_json::json!({ "id": under })).unwrap();
+        change.source_out = Some(30_000);
+        let piece = right.id;
+        roundtrip(
+            &mut s,
+            Op::Batch {
+                ops: vec![
+                    Op::SetClips {
+                        changes: vec![change],
+                    },
+                    Op::RestoreClips {
+                        clips: vec![(track, right)],
+                    },
+                ],
+            },
+        );
+        assert_eq!(order(&s), vec![under, piece, over]);
+    }
+
+    #[test]
+    fn undoing_a_removal_puts_a_clip_back_under_the_ones_above_it() {
+        let (mut s, _, [under, over]) = stacked();
+        roundtrip(&mut s, Op::RemoveClips { ids: vec![under] });
+        // Left removed here; the round trip has already undone it once.
+        assert_eq!(order(&s), vec![over]);
+    }
+
+    #[test]
+    fn a_clip_taken_out_and_put_back_in_one_step_keeps_its_height() {
+        let (mut s, track, [under, over]) = stacked();
+        let again = s.tracks[0].clips[0].clone();
+        roundtrip(
+            &mut s,
+            Op::Batch {
+                ops: vec![
+                    Op::RemoveClips { ids: vec![under] },
+                    Op::RestoreClips {
+                        clips: vec![(track, again)],
+                    },
+                ],
+            },
+        );
+        assert_eq!(order(&s), vec![under, over]);
     }
 
     #[test]

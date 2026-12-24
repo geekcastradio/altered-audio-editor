@@ -4402,6 +4402,10 @@ Same rules as the web view (`clip_edit.rs` and the session operations), one undo
 The effect entries now add to the selected track's (or clip's) Voice Chain, as the web view does. A native effect with settings opens them first and adds the effect on OK; the web view adds it and then opens its window.
 This replaces the unused native path that processed the selected clip's audio for these entries: their rows were greyed, so it could not be reached from the menu.
 
+## 2026-12-24: a cut never changes which of two overlapping clips is heard
+
+On a track a later clip covers an earlier one. Splitting, range cuts and their undo added pieces at the end of the list, so a piece of the clip underneath came out on top. The session core now keeps each clip, and each piece cut from one, at that clip's height, and a removed clip goes back where it was. It is done once in `session/ops.rs`, so no editing command changes. SoundCraft's history showed the same class of bug; the code is our own.
+
 ## 2026-12-24: native menu rows for clip selections
 
 Select All, Delete, Silence Time Selection in Selected Clips, Make Takes, Flatten Takes and Export Selected Clips are now switched on in the native Multitrack menus when they can be used.
