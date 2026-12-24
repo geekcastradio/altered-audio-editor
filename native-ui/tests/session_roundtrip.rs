@@ -276,6 +276,9 @@ fn a_window_session_with_no_file_behind_it_is_built_for_the_engine() {
         locked: true,
         inverted: true,
         kind: aae_native_ui::multitrack::ClipKind::Music,
+        stretch: None,
+        looped: None,
+        take: None,
         start: 1.5,
         length: 0.5,
         name: "take".into(),
@@ -316,4 +319,246 @@ fn a_window_session_with_no_file_behind_it_is_built_for_the_engine() {
         Some(aae_native_ui::session::model::AudioType::Music)
     );
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn stretch_loops_file_rates_and_pan_come_back_as_they_were() {
+    use aae_native_ui::session::model::{ClipLoop, ClipStretch};
+    let dir = std::env::temp_dir().join(format!("aae-stretch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new("Episode", 48_000);
+    let media = aae_native_ui::session::model::new_id();
+    // A file at 44.1 kHz in a 48 kHz session.
+    s.media.push(MediaRef {
+        id: media,
+        path: dir.join("song.wav"),
+        relative_path: None,
+        sample_rate: 44_100,
+        channels: 2,
+        length: 60 * 44_100,
+        stream: None,
+    });
+    let clip = |start: u64| {
+        let mut c = aae_native_ui::session_save::new_clip(media, "song").unwrap();
+        c.start = start;
+        c.source_in = 44_101;
+        c.source_out = 44_101 + 5 * 44_100 + 7;
+        c
+    };
+    let mut t = Track::new("Music", ChannelLayout::Stereo);
+    t.pan = -35.0;
+    t.mono = true;
+    let mut stretched = clip(480_013);
+    stretched.stretch = Some(ClipStretch {
+        ratio: 1.25,
+        pitch: -2.0,
+        ..Default::default()
+    });
+    let mut looped = clip(1_000_003);
+    looped.looped = Some(ClipLoop {
+        length: 960_001,
+        phase: 22_050,
+    });
+    // An hour in, where seconds alone cannot hold every sample.
+    t.clips = vec![clip(3), stretched, looped, clip(200_000_001)];
+    s.tracks.push(t);
+    s.master.volume_db = -2.5;
+    let original = dir.join("ep.altaudio");
+    file::save(&s, &original, &[]).unwrap();
+
+    let l = aae_native_ui::model::load(&original).unwrap();
+    let shown = &l.tracks[0].clips;
+    assert_eq!(l.tracks[0].pan, -35.0);
+    assert_eq!(l.master.volume_db, -2.5);
+    assert!((shown[0].length - 5.0).abs() < 1e-3, "{}", shown[0].length);
+    assert!((shown[0].offset - 1.0).abs() < 1e-3);
+    assert!((shown[1].length - 6.25).abs() < 1e-3);
+    assert!((shown[2].length - 20.0).abs() < 1e-3);
+    let mut none = |_: usize, _: &MediaSrc| -> Result<MediaRef, String> { Err("none".into()) };
+    let used = aae_native_ui::session_save::MediaUse {
+        added: &[],
+        rate: 48_000,
+    };
+    let base = file::open(&original).unwrap().session;
+    let same =
+        aae_native_ui::session_save::build(&base, &l.tracks, &l.master, &used, &mut none).unwrap();
+    assert_eq!(same.tracks, base.tracks, "nothing changed, to the sample");
+
+    // Cut the stretched clip and the loop in the window: the halves play on where the cut was.
+    let mut tracks = l.tracks.clone();
+    let (a, b) = aae_native_ui::edits::split(&tracks[0].clips[1], 12.5);
+    let (c, d) = aae_native_ui::edits::split(&tracks[0].clips[2], 1_000_003.0 / 48_000.0 + 12.0);
+    tracks[0].clips = vec![a, b, c, d];
+    let cut =
+        aae_native_ui::session_save::build(&base, &tracks, &l.master, &used, &mut none).unwrap();
+    let k = &cut.tracks[0].clips;
+    assert!(k[0].source_out.abs_diff(k[1].source_in) <= 2);
+    assert_eq!(k[1].stretch.unwrap().ratio, 1.25);
+    assert!(k[1].source_out.abs_diff(base.tracks[0].clips[1].source_out) <= 2);
+    let l2 = k[3].looped.unwrap();
+    // Half a second into the part, then twelve more over a part just past five seconds long.
+    assert!(l2.phase.abs_diff((22_050 + 12 * 44_100) % 220_507) <= 3);
+    assert_eq!(k[3].source_in, base.tracks[0].clips[2].source_in);
+    assert!((k[2].looped.unwrap().length + l2.length).abs_diff(960_001) <= 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A view showing the session at `path`, with nothing behind its media but their lengths.
+fn shown(path: &Path) -> View {
+    let l = aae_native_ui::model::load(path).unwrap();
+    let mut v = View::demo(Scene::Multitrack);
+    v.tracks = l.tracks;
+    v.master = l.master;
+    v.media.clear();
+    for _ in &l.media_paths {
+        v.media.push(Some(Arc::new(aae_native_ui::media_less_wave(
+            "a", 48_000, 48_000,
+        ))));
+    }
+    v.session_source = Some((path.to_path_buf(), String::new()));
+    v
+}
+
+#[test]
+fn takes_are_made_chosen_and_flattened_by_the_apps_own_rules() {
+    let dir = std::env::temp_dir().join(format!("aae-takes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new("Episode", 48_000);
+    let media = aae_native_ui::session::model::new_id();
+    s.media.push(MediaRef {
+        id: media,
+        path: dir.join("a.wav"),
+        relative_path: None,
+        sample_rate: 48_000,
+        channels: 2,
+        length: 60 * 48_000,
+        stream: None,
+    });
+    let mut t = Track::new("Host", ChannelLayout::Stereo);
+    // Something the window does not show must still be there afterwards.
+    t.pan = 12.0;
+    for k in 0..3u64 {
+        let mut c = aae_native_ui::session_save::new_clip(media, "a").unwrap();
+        c.start = 48_000;
+        c.source_in = k * 480_000;
+        c.source_out = c.source_in + 480_000;
+        t.clips.push(c);
+    }
+    s.tracks.push(t);
+    let path = dir.join("ep.altaudio");
+    file::save(&s, &path, &[]).unwrap();
+
+    let mut v = shown(&path);
+    v.choose_clips(&[(0, 0), (0, 1), (0, 2)]);
+    v.choose("Clip > Make Takes from Selected Clips", 1600.0, 900.0);
+    let sets = v.take_sets();
+    assert_eq!(sets.len(), 1, "{:?}", v.chosen);
+    let lanes = |v: &View| {
+        v.take_sets()[0]
+            .lanes
+            .iter()
+            .map(|l| (l.1 * 100.0).round() as i32)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lanes(&v), [100, 0, 0]);
+    assert!(v.tracks[0].clips.iter().all(|c| c.media == Some(0)));
+
+    // The second take over two to four seconds in.
+    v.mt_selection = Some((3.0, 5.0));
+    let id = sets[0].id.clone();
+    let press = |v: &mut View, act: String| {
+        v.show_panel("takes");
+        let rect = v.dock.rect(1600.0, 900.0, "takes");
+        let f = v.small_form("takes", rect);
+        let at = (0..rect.height() as i32)
+            .flat_map(|y| (0..rect.width() as i32).step_by(4).map(move |x| (x, y)))
+            .map(|(x, y)| egui::pos2(rect.min.x + x as f32, rect.min.y + y as f32))
+            .find(|p| f.hit(*p).as_deref() == Some(act.as_str()))
+            .unwrap_or_else(|| panic!("nothing does {act}"));
+        v.click(1600.0, 900.0, at);
+        v.released();
+    };
+    press(&mut v, format!("use:2:{id}"));
+    assert_eq!(lanes(&v), [80, 20, 0], "{:?}", v.chosen);
+    v.undo();
+    assert_eq!(lanes(&v), [100, 0, 0]);
+    v.redo();
+    press(&mut v, format!("flatten:{id}"));
+    assert!(v.take_sets().is_empty());
+    assert_eq!(v.tracks[0].clips.len(), 3, "before, the take, and after");
+
+    // An ordinary edit on top, then the app reads all of it back.
+    v.tracks[0].clips[0].look.gain_db = -3.0;
+    let used = aae_native_ui::session_save::MediaUse {
+        added: &v.media_src,
+        rate: 48_000,
+    };
+    let target = dir.join("out.altaudio");
+    let problems =
+        aae_native_ui::session_save::save(&path, &target, &v.tracks, &v.master, &used).unwrap();
+    assert!(problems.is_empty(), "{problems:?}");
+    let back = file::open(&target).unwrap().session;
+    assert_eq!(back.media.len(), 1);
+    assert_eq!(back.tracks[0].pan, 12.0);
+    let mut c = back.tracks[0].clips.clone();
+    c.sort_by_key(|c| c.start);
+    assert_eq!(
+        c.iter().map(|c| c.start).collect::<Vec<_>>(),
+        [48_000, 144_000, 240_000]
+    );
+    assert_eq!(c[1].source_in, 480_000 + 96_000);
+    assert_eq!(c.iter().filter(|c| c.gain_db == -3.0).count(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn tags_are_written_emptied_and_kept_as_a_set() {
+    let dir = std::env::temp_dir().join(format!("aae-tags-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a, b) = (dir.join("a.wav"), dir.join("b.wav"));
+    write_tone(&a, 1, 200.0);
+    write_tone(&b, 1, 300.0);
+    let mut v = View::demo(Scene::Multitrack);
+    v.show_panel("metadata");
+    v.add_tag_files(&[a.clone(), b.clone(), a.clone()]);
+    assert_eq!(v.meta.files.len(), 2);
+    let rect = v.dock.rect(1600.0, 900.0, "metadata");
+    let press = |v: &mut View, act: &str| {
+        for down in 0..60 {
+            let f = v.small_form("metadata", rect);
+            for y in 0..rect.height() as i32 {
+                for x in (0..rect.width() as i32).step_by(4) {
+                    let at = egui::pos2(rect.min.x + x as f32, rect.min.y + y as f32);
+                    if f.hit(at).as_deref() == Some(act) {
+                        v.click(1600.0, 900.0, at);
+                        v.released();
+                        return;
+                    }
+                }
+            }
+            v.small
+                .scroll
+                .insert("metadata".into(), (down + 1) as f32 * 20.0);
+        }
+        panic!("nothing does {act}");
+    };
+    press(&mut v, "number:title");
+    v.type_text("Episode 12");
+    press(&mut v, "number:artist");
+    v.type_text("The GCRN");
+    v.small.scroll.clear();
+    press(&mut v, "save:");
+    let tags = aae_native_ui::export::tags::read_tags(&a);
+    assert_eq!(tags.title.as_deref(), Some("Episode 12"));
+    assert_eq!(tags.artist.as_deref(), Some("The GCRN"), "{:?}", v.chosen);
+    v.small.scroll.clear();
+    press(&mut v, "number:title");
+    v.backspace();
+    v.small_commit();
+    press(&mut v, "save:");
+    assert_eq!(aae_native_ui::export::tags::read_tags(&a).title, None);
+    let _ = std::fs::remove_dir_all(&dir);
 }

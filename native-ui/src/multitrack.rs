@@ -14,7 +14,7 @@ use crate::waveform::{columns, WaveData};
 use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
 
 /// One clip: start and length in seconds, a name and where in the source file it begins.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DemoClip {
     pub start: f32,
     pub length: f32,
@@ -37,6 +37,62 @@ pub struct DemoClip {
     /// Plays with its polarity flipped.
     pub inverted: bool,
     pub kind: ClipKind,
+    /// Plays longer or shorter, or higher or lower, than its file. Not used while it loops.
+    pub stretch: Option<Stretch>,
+    /// Repeats a part of its file: where the part starts and how long it is, in the file's seconds.
+    /// `offset` is then where in the file the clip's left edge falls.
+    pub looped: Option<(f32, f32)>,
+    /// One of several takes of a passage.
+    pub take: Option<Take>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Take {
+    pub set: String,
+    pub number: u32,
+    /// The one that is heard; the others wait on the track, silent.
+    pub active: bool,
+}
+
+/// How a stretched or pitch shifted clip plays, as the session file holds it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch {
+    /// Its length over its natural length.
+    pub ratio: f64,
+    pub keep_pitch: bool,
+    pub pitch: f64,
+    pub polyphonic: bool,
+    pub rendered: bool,
+    /// The analysis window in ms, transients, voice character and high precision, when set.
+    pub advanced: Option<(f64, f64, bool, bool)>,
+}
+
+impl DemoClip {
+    /// Seconds on the timeline for one second of the file.
+    pub fn ratio(&self) -> f32 {
+        match (self.looped, self.stretch) {
+            (None, Some(s)) => s.ratio.clamp(0.25, 4.0) as f32,
+            _ => 1.0,
+        }
+    }
+
+    /// How long it would play with no stretch.
+    pub fn natural(&self) -> f32 {
+        self.length / self.ratio()
+    }
+
+    /// Whether it is a take that is not the one playing.
+    pub fn waiting(&self) -> bool {
+        self.take.as_ref().is_some_and(|t| !t.active)
+    }
+
+    /// Moves its left edge `by` seconds along the timeline within its file.
+    pub fn move_in(&mut self, by: f32) {
+        self.offset += by / self.ratio();
+        if let Some((from, long)) = self.looped {
+            self.offset = from + (self.offset - from).rem_euclid(long.max(0.001));
+        }
+    }
 }
 
 /// What a clip is, as the session file holds it.
@@ -184,7 +240,15 @@ impl DemoFade {
 pub struct Master {
     pub chain: Vec<Slot>,
     pub levels: Levels,
+    pub volume_db: f32,
     pub markers: Vec<DemoMarker>,
+    /// The range markers in the playlist, by id, in order.
+    pub playlist: Vec<String>,
+    /// The session as the last edit made by the app's own operations left it (see `doc`). None
+    /// until there is one: the file that was opened is then what the window's edits are put in.
+    pub base: crate::doc::Base,
+    /// The media entry's id for each of the window's media numbers, once `base` is set.
+    pub media_ids: Vec<(usize, String)>,
     /// The reference video the session is scored against.
     pub video: Option<SessionVideo>,
 }
@@ -328,7 +392,7 @@ pub fn signature(slots: &[Slot]) -> String {
 }
 
 /// One track, with the colours the page derives from the track colour.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DemoTrack {
     pub name: String,
     /// The host profile applied to it, as the session file names it; empty without one.
@@ -347,6 +411,10 @@ pub struct DemoTrack {
     pub solo: bool,
     pub armed: bool,
     pub volume_db: f32,
+    /// -1 is all left, 1 all right.
+    pub pan: f32,
+    /// Folded to one centred signal before the fader.
+    pub mono: bool,
     /// This track's place in the session file that was opened; None for one made in the window.
     pub origin: Option<usize>,
     /// The track's Voice Chain, first effect first.
@@ -384,6 +452,8 @@ pub fn demo() -> Vec<DemoTrack> {
             solo: false,
             armed: false,
             volume_db: 0.0,
+            pan: 0.0,
+            mono: false,
             origin: None,
             chain: Vec::new(),
             levels: Levels::default(),
@@ -393,6 +463,9 @@ pub fn demo() -> Vec<DemoTrack> {
                     locked: false,
                     inverted: false,
                     kind: Default::default(),
+                    stretch: None,
+                    looped: None,
+                    take: None,
                     start: 0.5,
                     length: 6.0,
                     name: "host-intro".into(),
@@ -408,6 +481,9 @@ pub fn demo() -> Vec<DemoTrack> {
                     locked: false,
                     inverted: false,
                     kind: Default::default(),
+                    stretch: None,
+                    looped: None,
+                    take: None,
                     start: 8.0,
                     length: 7.5,
                     name: "host-main".into(),
@@ -431,6 +507,8 @@ pub fn demo() -> Vec<DemoTrack> {
             solo: false,
             armed: false,
             volume_db: 0.0,
+            pan: 0.0,
+            mono: false,
             origin: None,
             chain: Vec::new(),
             levels: Levels::default(),
@@ -439,6 +517,9 @@ pub fn demo() -> Vec<DemoTrack> {
                 locked: false,
                 inverted: false,
                 kind: Default::default(),
+                stretch: None,
+                looped: None,
+                take: None,
                 start: 5.0,
                 length: 9.0,
                 name: "guest-answer".into(),
@@ -461,6 +542,8 @@ pub fn demo() -> Vec<DemoTrack> {
             solo: false,
             armed: false,
             volume_db: 0.0,
+            pan: 0.0,
+            mono: false,
             origin: None,
             chain: Vec::new(),
             levels: Levels::default(),
@@ -469,6 +552,9 @@ pub fn demo() -> Vec<DemoTrack> {
                 locked: false,
                 inverted: false,
                 kind: Default::default(),
+                stretch: None,
+                looped: None,
+                take: None,
                 start: 0.0,
                 length: 12.0,
                 name: "theme-bed".into(),
@@ -485,9 +571,9 @@ pub fn demo() -> Vec<DemoTrack> {
 
 use crate::timeline::{Timeline, VIDEO_GRIP};
 
-const HEADER_W: f32 = 214.0;
+pub(crate) const HEADER_W: f32 = 214.0;
 const HEAD_INNER: f32 = 211.0;
-const TRACK_H: f32 = 93.0;
+pub(crate) const TRACK_H: f32 = 93.0;
 pub(crate) const PITCH: f32 = 96.0;
 pub const PX_PER_SECOND: f32 = crate::timeline::DEFAULT_PPS;
 const HEAD_ODD: Color32 = c(0x30, 0x30, 0x36);
@@ -499,21 +585,31 @@ const LEVEL_LINE: Color32 = c(0xf5, 0xd2, 0x6e);
 const MASTER_HEAD: Color32 = c(0x33, 0x48, 0x5c);
 const MASTER_LANE: Color32 = c(0x20, 0x26, 0x2d);
 
-fn button(p: &P, x: f32, y: f32, w: f32, h: f32, label: &str) {
-    let b = r(x, y, x + w, y + h);
-    p.rect(b, SURFACE_3);
+/// The Mono buttons, whose words are smaller than the other buttons'.
+fn small_toggle(p: &P, b: Rect, label: &str, on: bool) {
+    p.rect(b, if on { ACCENT_DIM } else { SURFACE_3 });
     p.outline(b, BORDER_STRONG);
-    p.text_center(x + w / 2.0, y + h / 2.0, label, FONT_SIZE_SMALL, TEXT_DIM);
+    let ink = if on { Color32::WHITE } else { TEXT_DIM };
+    p.text_center(b.center().x, b.center().y, label, 9.0, ink);
 }
 
-/// The knob; its pointer turns with the value (up at 0 dB, further for a bigger change).
-fn knob(p: &P, cx: f32, cy: f32, db: f32) {
-    p.p.circle_filled(pos2(cx, cy), 8.0, c(0x2a, 0x2a, 0x2e));
-    p.p.circle_stroke(pos2(cx, cy), 8.0, Stroke::new(1.5, c(0x6d, 0x6d, 0x71)));
-    let deg = if db >= 0.0 { db * 9.0 } else { db * 4.0 }.clamp(-135.0, 135.0);
+/// The knob; its pointer turns `deg` degrees from straight up, with an arc from there to it.
+fn knob(p: &P, cx: f32, cy: f32, deg: f32) {
+    p.p.circle_filled(pos2(cx, cy), 7.2, SURFACE_0);
+    p.p.circle_stroke(pos2(cx, cy), 6.5, Stroke::new(1.4, c(0x55, 0x55, 0x5a)));
+    if deg.abs() >= 0.5 {
+        let n = (deg.abs() / 9.0).ceil().max(1.0) as usize;
+        let arc = (0..=n)
+            .map(|i| {
+                let a = (deg * i as f32 / n as f32).to_radians();
+                pos2(cx + 6.5 * a.sin(), cy - 6.5 * a.cos())
+            })
+            .collect();
+        p.p.add(egui::Shape::line(arc, Stroke::new(1.6, VALUE)));
+    }
     let a = deg.to_radians();
     p.p.line_segment(
-        [pos2(cx, cy), pos2(cx + 6.0 * a.sin(), cy - 6.0 * a.cos())],
+        [pos2(cx, cy), pos2(cx + 4.5 * a.sin(), cy - 4.5 * a.cos())],
         Stroke::new(1.5, TEXT),
     );
 }
@@ -563,7 +659,11 @@ fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
         p.outline(rect, ACCENT);
     }
     crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
-    p.text(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
+    if selected {
+        p.strong(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
+    } else {
+        p.text(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
+    }
     for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
         let bx = x0 + 75.0 + k as f32 * 23.5;
         let on = [t.muted, t.solo, t.armed, false, false][k];
@@ -588,11 +688,32 @@ fn header(p: &P, x0: f32, y0: f32, t: &DemoTrack, odd: bool, selected: bool) {
             );
         }
     }
-    knob(p, x0 + 37.0, y0 + 35.0, t.volume_db);
+    knob(
+        p,
+        x0 + 37.0,
+        y0 + 35.0,
+        crate::dials::angle(t.volume_db, -60.0, 12.0),
+    );
     p.mono(x0 + 50.0, y0 + 35.0, &volume_text(t.volume_db), 12.0, VALUE);
-    knob(p, x0 + 113.0, y0 + 35.0, 0.0);
-    p.mono(x0 + 126.0, y0 + 35.0, "C", 12.0, VALUE);
-    button(p, x0 + 166.0, y0 + 26.0, 20.0, 17.0, "MO");
+    knob(
+        p,
+        x0 + 113.0,
+        y0 + 35.0,
+        crate::dials::angle(t.pan, -100.0, 100.0),
+    );
+    p.mono(
+        x0 + 126.0,
+        y0 + 35.0,
+        &crate::dials::pan_text(t.pan),
+        12.0,
+        VALUE,
+    );
+    small_toggle(
+        p,
+        r(x0 + 166.0, y0 + 27.0, x0 + 185.0, y0 + 42.0),
+        "MO",
+        t.mono,
+    );
     let sel = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
     p.rect(sel, c(0x29, 0x29, 0x2e));
     p.outline(sel, BORDER_STRONG);
@@ -639,16 +760,29 @@ fn clip(
     // Only the columns in view are read, so a long clip zoomed close costs no more.
     let skip = (lane_x - cx0).max(0.0).floor();
     let width = (cx1 - cx0 - skip).max(0.0).floor() as usize;
-    let frames_per_px = f64::from(file.rate) / f64::from(tl.pps);
+    let frames_per_px = f64::from(file.rate) / f64::from(tl.pps) / f64::from(k.ratio());
     let scroll = f64::from(k.offset) * f64::from(file.rate) + f64::from(skip) * frames_per_px;
     for (ch, centre) in [28.0_f32, 72.0].iter().enumerate() {
-        let cols = columns(
-            file,
-            ch.min(file.channels.saturating_sub(1)),
-            scroll,
-            frames_per_px,
-            width,
-        );
+        let ch = ch.min(file.channels.saturating_sub(1));
+        let cols = match k.looped.filter(|l| l.1 > 0.0) {
+            None => columns(file, ch, scroll, frames_per_px, width),
+            // Each round of the loop is read from its place in the file.
+            Some((from, long)) => {
+                let (from, long) = (
+                    f64::from(from) * f64::from(file.rate),
+                    f64::from(long) * f64::from(file.rate),
+                );
+                let mut cols = Vec::with_capacity(width);
+                let mut at = (scroll - from).rem_euclid(long);
+                while cols.len() < width {
+                    let n = (((long - at) / frames_per_px).ceil().max(1.0) as usize)
+                        .min(width - cols.len());
+                    cols.extend(columns(file, ch, from + at, frames_per_px, n));
+                    at = (at + n as f64 * frames_per_px).rem_euclid(long);
+                }
+                cols
+            }
+        };
         let mid = top + centre;
         for (i, (lo, hi)) in cols.iter().enumerate() {
             let x = cx0 + skip + i as f32 + 0.5;
@@ -671,12 +805,23 @@ fn clip(
     if k.locked {
         title.push_str(" (locked)");
     }
+    if let Some(t) = &k.take {
+        title.push_str(&format!(
+            " (take {}{})",
+            t.number,
+            if t.active { "" } else { ", not playing" }
+        ));
+    }
     p.text(
         cx0.max(lane_x) + 7.0,
         top + 7.0,
         &title,
         11.0,
-        if k.muted { TEXT_DIM } else { TEXT },
+        if k.muted || k.waiting() {
+            TEXT_DIM
+        } else {
+            TEXT
+        },
     );
     let handle = c(0xa9, 0xaf, 0xb5);
     let fin = cx0 + k.look.fade_in.length * tl.pps;
@@ -728,9 +873,10 @@ pub(crate) fn tracks(
     synthetic: &WaveData,
     playhead_seconds: f32,
     selected_track: Option<usize>,
-    selected_clip: Option<(usize, usize)>,
+    selected: &[(usize, usize)],
     markers: &[DemoMarker],
     selection: Option<(f32, f32)>,
+    master_db: f32,
     tl: Timeline,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
@@ -777,7 +923,7 @@ pub(crate) fn tracks(
                     t,
                     k,
                     file,
-                    selected_clip == Some((i, j)),
+                    selected.contains(&(i, j)),
                     tl,
                 );
             }
@@ -791,9 +937,19 @@ pub(crate) fn tracks(
         let fx = r(x0 + 167.0, my + 3.0, x0 + 187.0, my + 20.0);
         p.outline_round(fx, BORDER_STRONG, 3.0);
         p.text_center(fx.center().x, fx.center().y, "fx", 11.0, TEXT_DIM);
-        knob(p, x0 + 37.0, my + 35.0, 0.0);
-        p.mono(x0 + 50.0, my + 35.0, "0.0", 12.0, VALUE);
-        button(p, x0 + 90.0, my + 26.0, 40.0, 17.0, "MONO");
+        knob(
+            p,
+            x0 + 37.0,
+            my + 35.0,
+            crate::dials::angle(master_db, -60.0, 12.0),
+        );
+        p.mono(x0 + 50.0, my + 35.0, &volume_text(master_db), 12.0, VALUE);
+        small_toggle(
+            p,
+            r(x0 + 90.0, my + 27.0, x0 + 120.0, my + 42.0),
+            "MONO",
+            false,
+        );
         meter(p, x0 + 192.0, my + 24.0, 51.0);
         p.rect(r(lane_x, my, x1, my + 69.0), MASTER_LANE);
         p.p.text(
@@ -944,6 +1100,9 @@ pub fn hit(rect: Rect, list: &[DemoTrack], tl: Timeline, at: egui::Pos2) -> Hit 
                 }
             }
         }
+        if (26.0..43.0).contains(&y_in) && (166.0..186.0).contains(&(at.x - rect.min.x)) {
+            return Hit::Button(i, 3);
+        }
         return Hit::Header(i);
     }
     let s = tl.time(lane_x, at.x);
@@ -966,7 +1125,7 @@ pub fn max_down(rect: Rect, count: usize, head: f32) -> f32 {
 }
 
 /// The scroll in effect: never past the last row, so deleting tracks cannot leave an empty view.
-fn scrolled(rect: Rect, count: usize, tl: Timeline) -> f32 {
+pub(crate) fn scrolled(rect: Rect, count: usize, tl: Timeline) -> f32 {
     tl.down.clamp(0.0, max_down(rect, count, tl.head))
 }
 

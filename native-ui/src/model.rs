@@ -18,6 +18,8 @@ struct FileSession {
     #[serde(default)]
     sample_rate: Option<f64>,
     #[serde(default)]
+    playlist: Vec<String>,
+    #[serde(default)]
     tracks: Vec<FileTrack>,
     #[serde(default)]
     media: Vec<FileMedia>,
@@ -59,6 +61,8 @@ struct FileVideo {
 struct FileMaster {
     #[serde(default)]
     effects: Option<FileChain>,
+    #[serde(default)]
+    volume_db: f64,
 }
 
 #[derive(Deserialize, Default)]
@@ -66,6 +70,8 @@ struct FileMedia {
     /// The chosen audio stream of a file with more than one (some videos).
     #[serde(default)]
     stream: Option<u32>,
+    #[serde(default)]
+    sample_rate: f64,
     #[serde(default)]
     id: String,
     #[serde(default)]
@@ -100,6 +106,10 @@ struct FileTrack {
     record_armed: bool,
     #[serde(default)]
     volume_db: f64,
+    #[serde(default)]
+    pan: f64,
+    #[serde(default)]
+    mono: bool,
     #[serde(default)]
     effects: Option<FileChain>,
 }
@@ -162,6 +172,49 @@ struct FileClip {
     fade_in: FileFade,
     #[serde(default)]
     fade_out: FileFade,
+    #[serde(default)]
+    looped: Option<FileLoop>,
+    #[serde(default)]
+    stretch: Option<FileStretch>,
+    #[serde(default)]
+    take: Option<FileTake>,
+}
+
+#[derive(Deserialize)]
+struct FileTake {
+    set: String,
+    number: u32,
+    active: bool,
+}
+
+#[derive(Deserialize, Default)]
+struct FileLoop {
+    #[serde(default)]
+    length: f64,
+    #[serde(default)]
+    phase: f64,
+}
+
+#[derive(Deserialize)]
+struct FileStretch {
+    ratio: f64,
+    keep_pitch: bool,
+    #[serde(default)]
+    pitch: f64,
+    #[serde(default)]
+    polyphonic: bool,
+    #[serde(default)]
+    rendered: bool,
+    #[serde(default)]
+    advanced: Option<FileStretchFine>,
+}
+
+#[derive(Deserialize)]
+struct FileStretchFine {
+    window_ms: f64,
+    transient_sensitivity: f64,
+    preserve_formants: bool,
+    high_precision: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -241,6 +294,8 @@ pub fn new_track(index: usize, name: &str) -> DemoTrack {
         solo: false,
         armed: false,
         volume_db: 0.0,
+        pan: 0.0,
+        mono: false,
         origin: None,
         chain: Vec::new(),
         levels: crate::multitrack::Levels::default(),
@@ -281,13 +336,49 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 .iter()
                 .enumerate()
                 .map(|(j, c)| {
-                    let length = secs((c.source_out - c.source_in).max(0.0));
+                    // Places in a file count in its own samples, which can differ from the session's.
+                    let own = f
+                        .media
+                        .iter()
+                        .find(|m| m.id == c.media_id)
+                        .map(|m| m.sample_rate)
+                        .filter(|r| *r > 0.0)
+                        .unwrap_or(rate);
+                    let in_file = |v: f64| (v / own) as f32;
+                    let region = in_file((c.source_out - c.source_in).max(0.0));
+                    let stretch = c.stretch.as_ref().map(|s| crate::multitrack::Stretch {
+                        ratio: s.ratio,
+                        keep_pitch: s.keep_pitch,
+                        pitch: s.pitch,
+                        polyphonic: s.polyphonic,
+                        rendered: s.rendered,
+                        advanced: s.advanced.as_ref().map(|a| {
+                            (
+                                a.window_ms,
+                                a.transient_sensitivity,
+                                a.preserve_formants,
+                                a.high_precision,
+                            )
+                        }),
+                    });
+                    let length = match (&c.looped, &stretch) {
+                        (Some(l), _) => secs(l.length),
+                        (None, Some(s)) => region * s.ratio.clamp(0.25, 4.0) as f32,
+                        (None, None) => region,
+                    };
                     end = end.max(secs(c.start) + length);
                     DemoClip {
                         start: secs(c.start),
                         length,
                         name: c.name.clone(),
-                        offset: secs(c.source_in),
+                        offset: in_file(c.source_in + c.looped.as_ref().map_or(0.0, |l| l.phase)),
+                        stretch,
+                        take: c.take.as_ref().map(|t| crate::multitrack::Take {
+                            set: t.set.clone(),
+                            number: t.number,
+                            active: t.active,
+                        }),
+                        looped: c.looped.as_ref().map(|_| (in_file(c.source_in), region)),
                         media: f.media.iter().position(|m| m.id == c.media_id),
                         origin: Some((i, j)),
                         muted: c.muted,
@@ -349,6 +440,8 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 solo: t.solo,
                 armed: t.record_armed,
                 volume_db: t.volume_db as f32,
+                pan: t.pan as f32,
+                mono: t.mono,
                 origin: Some(i),
                 chain: t
                     .effects
@@ -386,6 +479,10 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         },
         tracks,
         master: crate::multitrack::Master {
+            base: None,
+            media_ids: Vec::new(),
+            volume_db: f.master.as_ref().map_or(0.0, |m| m.volume_db as f32),
+            playlist: f.playlist.clone(),
             video: f.video.filter(|v| !v.path.is_empty()).map(|v| {
                 crate::multitrack::SessionVideo {
                     path: v.path.into(),

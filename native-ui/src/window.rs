@@ -289,6 +289,9 @@ impl App {
                             Place::Window => {
                                 view.add_file(wave);
                                 let main = view.selected_file;
+                                if let Some(f) = main.and_then(|i| view.files.get_mut(i)) {
+                                    f.path = Some(path.clone());
+                                }
                                 if let Some(pcm) = pcm {
                                     let open = view.wave.clone();
                                     view.open_audio(&open, pcm, rate);
@@ -483,6 +486,7 @@ impl eframe::App for App {
             ctx.input(|i| i.pointer.hover_pos()),
         );
         self.view.shift = ctx.input(|i| i.modifiers.shift);
+        self.view.ctrl = ctx.input(|i| i.modifiers.ctrl || i.modifiers.command);
         let (sideways, scroll) = ctx.input(|i| (i.smooth_scroll_delta.x, i.smooth_scroll_delta.y));
         if let Some(at) = pos_now {
             self.view
@@ -534,6 +538,14 @@ impl eframe::App for App {
                 ..
             } = &ev
             {
+                if self.view.small.typing.is_some() || self.view.small.list.is_some() {
+                    if *k == egui::Key::Enter {
+                        self.view.small_commit();
+                    } else {
+                        self.view.small_cancel();
+                    }
+                    continue;
+                }
                 if self.view.level_edit.is_some() {
                     if *k == egui::Key::Enter {
                         self.view.commit_level_edit();
@@ -636,6 +648,16 @@ impl eframe::App for App {
                 .is_some_and(crate::scrub::setting);
             if let Some(dir) = self.view.settings_dir.clone() {
                 self.view.load_choices(&dir);
+                if let Some(v) = crate::session::preferences::load_preferences(&dir)
+                    .get(crate::metadata_panel::SETS_KEY)
+                {
+                    self.view.meta.sets = crate::metadata_rules::sanitize_sets(v);
+                }
+                if let Some(v) = crate::session::preferences::load_preferences(&dir)
+                    .get(crate::small_panels::PADS_KEY)
+                {
+                    self.view.load_pads(v);
+                }
                 if let Some(v) = crate::session::preferences::load_preferences(&dir).get(DOCKS) {
                     self.view.restore_docks(v);
                 }
@@ -890,6 +912,52 @@ impl eframe::App for App {
         if self.view.quickpass_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        if let Some(i) = self.view.small.want_pad.take() {
+            if let Some(path) = pick_file() {
+                self.view.set_pad(i, Some(&path.to_string_lossy()));
+            }
+        }
+        if let Some(path) = self.view.small.play_pad.take() {
+            if path.exists() {
+                self.open_by_kind(&path, Place::Insert { as_track: false }, &ctx);
+            } else {
+                self.view.chosen = Some(format!("The pad's file is not there: {}", path.display()));
+            }
+        }
+        if std::mem::take(&mut self.view.meta.want_files) {
+            if let Some(files) = pick_many() {
+                self.view.add_tag_files(&files);
+            }
+        }
+        if std::mem::take(&mut self.view.meta.want_cover) {
+            if let Some(path) = pick_picture() {
+                self.view.set_cover(&path);
+            }
+        }
+        if std::mem::take(&mut self.view.meta.sets_changed) {
+            if let Some(dir) = self.view.settings_dir.clone() {
+                let mut all = crate::session::preferences::load_preferences(&dir);
+                all.insert(
+                    crate::metadata_panel::SETS_KEY.to_string(),
+                    self.view.meta.sets_json(),
+                );
+                if let Err(e) = crate::session::preferences::save_preferences(&dir, all) {
+                    self.view.chosen = Some(format!("The tag sets were not saved: {e}"));
+                }
+            }
+        }
+        if std::mem::take(&mut self.view.small.pads_changed) {
+            if let Some(dir) = self.view.settings_dir.clone() {
+                let mut all = crate::session::preferences::load_preferences(&dir);
+                all.insert(
+                    crate::small_panels::PADS_KEY.to_string(),
+                    self.view.pads_json(),
+                );
+                if let Err(e) = crate::session::preferences::save_preferences(&dir, all) {
+                    self.view.chosen = Some(format!("The pads were not saved: {e}"));
+                }
+            }
+        }
         if std::mem::take(&mut self.view.want_batch_files) {
             if let Some(files) = pick_many() {
                 self.view.batch.add(files);
@@ -978,6 +1046,18 @@ impl eframe::App for App {
         }
         shell::draw_view(&ctx, size.x, size.y, &self.view);
     }
+}
+
+#[cfg(feature = "sound")]
+fn pick_picture() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Choose Cover Art")
+        .add_filter("Pictures", &["jpg", "jpeg", "png"])
+        .pick_file()
+}
+#[cfg(not(feature = "sound"))]
+fn pick_picture() -> Option<std::path::PathBuf> {
+    None
 }
 
 #[cfg(feature = "sound")]

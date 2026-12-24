@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The volume and pan knobs in the track headers and on the master row. They work as the web
+//! page's dials do: drag up or right to raise, Shift for fine steps, a double press resets, and a
+//! press on the number lets a value be typed.
+
+use crate::edits::Edit;
+use crate::multitrack::{scrolled, volume_text, DemoTrack, HEADER_W, PITCH, TRACK_H};
+use crate::shell::{layout, Scene, View};
+use crate::timeline::Timeline;
+use egui::{Pos2, Rect};
+
+pub const DIAL_PROMPT: &str = "prompt:dial";
+
+/// What a knob sets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dial {
+    Volume(usize),
+    Pan(usize),
+    Master,
+}
+
+impl Dial {
+    pub fn label(self) -> &'static str {
+        match self {
+            Dial::Volume(_) => "Track Volume",
+            Dial::Pan(_) => "Track Pan",
+            Dial::Master => "Master Volume",
+        }
+    }
+
+    /// Lowest, highest, and the change for one pixel of a drag.
+    fn span(self) -> (f32, f32, f32) {
+        match self {
+            Dial::Pan(_) => (-100.0, 100.0, 1.0),
+            _ => (-60.0, 12.0, 0.1),
+        }
+    }
+
+    pub fn get(self, tracks: &[DemoTrack], master: &crate::multitrack::Master) -> Option<f32> {
+        match self {
+            Dial::Volume(i) => tracks.get(i).map(|t| t.volume_db),
+            Dial::Pan(i) => tracks.get(i).map(|t| t.pan),
+            Dial::Master => Some(master.volume_db),
+        }
+    }
+
+    pub fn set(self, tracks: &mut [DemoTrack], master: &mut crate::multitrack::Master, v: f32) {
+        match self {
+            Dial::Volume(i) => {
+                if let Some(t) = tracks.get_mut(i) {
+                    t.volume_db = v;
+                }
+            }
+            Dial::Pan(i) => {
+                if let Some(t) = tracks.get_mut(i) {
+                    t.pan = v;
+                }
+            }
+            Dial::Master => master.volume_db = v,
+        }
+    }
+}
+
+/// "C", "L20" or "R35".
+pub fn pan_text(p: f32) -> String {
+    let v = p.round() as i32;
+    match v {
+        0 => "C".to_string(),
+        v if v < 0 => format!("L{}", -v),
+        v => format!("R{v}"),
+    }
+}
+
+/// How far the knob's pointer is turned from straight up, in degrees.
+pub fn angle(v: f32, lo: f32, hi: f32) -> f32 {
+    let v = v.clamp(lo, hi);
+    if v >= 0.0 {
+        v / hi * 135.0
+    } else {
+        v / -lo * -135.0
+    }
+}
+
+/// The knob, or the number beside one, at `at` in the Multitrack editor: which, and whether it is
+/// the number.
+pub fn at(rect: Rect, list: &[DemoTrack], tl: Timeline, at: Pos2) -> Option<(Dial, bool)> {
+    let x = at.x - rect.min.x;
+    let top = rect.min.y + 96.0 + tl.head;
+    if !(0.0..HEADER_W).contains(&x) || at.y < top || at.y >= rect.max.y - 32.0 {
+        return None;
+    }
+    let y = at.y - top + scrolled(rect, list.len(), tl);
+    let i = (y / PITCH).floor() as usize;
+    let master = i >= list.len();
+    let y_in = y - i.min(list.len()) as f32 * PITCH;
+    if !(26.0..45.0).contains(&y_in) || (!master && y_in >= TRACK_H) {
+        return None;
+    }
+    let dial = |pan: bool| match (master, pan) {
+        (true, false) => Some(Dial::Master),
+        (true, true) => None,
+        (false, false) => Some(Dial::Volume(i)),
+        (false, true) => Some(Dial::Pan(i)),
+    };
+    let (d, number) = match x {
+        x if (13.0..48.0).contains(&x) => (dial(false), false),
+        x if (48.0..88.0).contains(&x) => (dial(false), true),
+        x if (90.0..124.0).contains(&x) => (dial(true), false),
+        x if (124.0..160.0).contains(&x) => (dial(true), true),
+        _ => (None, false),
+    };
+    d.map(|d| (d, number))
+}
+
+impl View {
+    /// A press on a knob picks it up; on its number, a box asks for the value.
+    pub(crate) fn dial_pressed(&mut self, w: f32, h: f32, p: Pos2) -> bool {
+        if self.scene != Scene::Multitrack {
+            return false;
+        }
+        let Some((d, number)) = at(layout(w, h).editor, &self.tracks, self.timeline(), p) else {
+            return false;
+        };
+        let Some(now) = d.get(&self.tracks, &self.master) else {
+            return false;
+        };
+        if let Dial::Volume(i) | Dial::Pan(i) = d {
+            self.selected_track = Some(i);
+        }
+        if number {
+            self.dial_asked = Some(d);
+            let (title, what, text) = match d {
+                Dial::Pan(_) => ("Pan", "L100 to R100, or C", pan_text(now)),
+                _ => ("Volume", "Volume in dB (-60 to +12)", volume_text(now)),
+            };
+            self.ask_text(DIAL_PROMPT, title, what, "Apply", text);
+        } else {
+            self.dial_drag = Some((d, p, now));
+        }
+        true
+    }
+
+    pub(crate) fn dial_dragged(&mut self, to: Pos2, fine: bool) -> bool {
+        let Some((d, from, start)) = self.dial_drag else {
+            return false;
+        };
+        let (lo, hi, step) = d.span();
+        let k = if step < 1.0 { 10.0 } else { 1.0 };
+        let by = (to.x - from.x) - (to.y - from.y);
+        let v = start + by * if fine { step / 5.0 } else { step };
+        let v = ((v * k).round() / k).clamp(lo, hi);
+        d.set(&mut self.tracks, &mut self.master, v);
+        true
+    }
+
+    /// Lets go of a knob: one undo step for the whole drag.
+    pub(crate) fn dial_released(&mut self) {
+        if let Some((d, _, from)) = self.dial_drag.take() {
+            if let Some(to) = d.get(&self.tracks, &self.master).filter(|v| *v != from) {
+                self.record(Edit::Dial { dial: d, from, to });
+            }
+        }
+    }
+
+    pub(crate) fn dial_double(&mut self, w: f32, h: f32, p: Pos2) -> bool {
+        if self.scene != Scene::Multitrack {
+            return false;
+        }
+        match at(layout(w, h).editor, &self.tracks, self.timeline(), p) {
+            Some((d, false)) => {
+                self.dial_drag = None;
+                self.set_dial(d, 0.0);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn set_dial(&mut self, d: Dial, v: f32) {
+        let (lo, hi, _) = d.span();
+        let to = v.clamp(lo, hi);
+        if let Some(from) = d.get(&self.tracks, &self.master).filter(|f| *f != to) {
+            self.edit(Edit::Dial { dial: d, from, to });
+        }
+    }
+
+    /// The OK of the box a press on a knob's number opened. What is not a value changes nothing.
+    pub(crate) fn dial_typed(&mut self, text: &str) {
+        let Some(d) = self.dial_asked.take() else {
+            return;
+        };
+        let v = match d {
+            Dial::Pan(_) => crate::dial_input::parse_pan(text),
+            _ => crate::dial_input::parse_number(text),
+        };
+        if let Some(v) = v {
+            self.set_dial(d, v as f32);
+        }
+    }
+}

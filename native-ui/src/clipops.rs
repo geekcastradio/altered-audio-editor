@@ -61,7 +61,7 @@ impl View {
         Some((i, j, self.tracks.get(i)?.clips.get(j)?.clone()))
     }
 
-    fn arrange(&mut self, label: &'static str, after: Vec<DemoTrack>) {
+    pub(crate) fn arrange(&mut self, label: &'static str, after: Vec<DemoTrack>) {
         self.edit(Edit::Arrange {
             tracks_before: self.tracks.clone(),
             tracks_after: after,
@@ -71,13 +71,15 @@ impl View {
         });
     }
 
-    /// Replaces the selected clip and records it.
-    fn change_clip(&mut self, label: &'static str, f: impl FnOnce(&mut DemoClip)) {
-        let Some((i, j, _)) = self.chosen_clip() else {
-            return;
-        };
+    /// Changes every selected clip, as one step.
+    pub(crate) fn change_clip(&mut self, label: &'static str, mut f: impl FnMut(&mut DemoClip)) {
         let mut after = self.tracks.clone();
-        f(&mut after[i].clips[j]);
+        for (i, j) in self.chosen_clips() {
+            f(&mut after[i].clips[j]);
+        }
+        if after == self.tracks {
+            return;
+        }
         self.arrange(label, after);
     }
 
@@ -160,9 +162,11 @@ impl View {
                 Some((a, b)) => self.trim_clip(a.max(clip.start), b.min(end), "Trim Clip"),
                 None => self.chosen = Some("Make a time selection first".into()),
             },
-            "Mute Clip" => self.change_clip("Mute Clip", |c| c.muted = !c.muted),
-            "Lock Position" => self.change_clip("Lock Position", |c| c.locked = !c.locked),
-            "Invert Polarity" => self.change_clip("Invert Polarity", |c| c.inverted = !c.inverted),
+            "Mute Clip" => self.change_clip("Mute Clip", |c| c.muted = !clip.muted),
+            "Lock Position" => self.change_clip("Lock Position", |c| c.locked = !clip.locked),
+            "Invert Polarity" => {
+                self.change_clip("Invert Polarity", |c| c.inverted = !clip.inverted)
+            }
             "Fade In" | "Fade Out" => {
                 let length = FADE_SECONDS.min(clip.length);
                 let toggle = |f: &mut DemoFade| {
@@ -267,7 +271,7 @@ impl View {
         self.change_clip(label, |c| {
             let cut = a - c.start;
             c.start = a;
-            c.offset += cut;
+            c.move_in(cut);
             c.length = b - a;
             c.look.fade_in.length = c.look.fade_in.length.min(c.length);
             c.look.fade_out.length = c.look.fade_out.length.min(c.length);

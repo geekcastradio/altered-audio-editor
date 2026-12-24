@@ -150,8 +150,18 @@ pub fn build(
     media: &MediaUse,
     file_of: &mut dyn FnMut(usize, &MediaSrc) -> Result<MediaRef, String>,
 ) -> Result<Session, String> {
+    // After an edit by the app's own operations, the window's session is what that left.
+    let base = master.base.as_deref().unwrap_or(base);
     let mut s = base.clone();
-    let session_media = base.media.len();
+    let known = |idx: usize| -> Option<Id> {
+        let (_, id) = master.media_ids.iter().find(|(i, _)| *i == idx)?;
+        id.parse().ok()
+    };
+    let session_media = if master.base.is_some() {
+        0
+    } else {
+        base.media.len()
+    };
     // The media the clips made in the window need: one entry each.
     let mut ids: Vec<Option<Id>> = (0..session_media).map(|i| Some(base.media[i].id)).collect();
     ids.resize(
@@ -159,8 +169,19 @@ pub fn build(
             .max(media.added.iter().map(|(i, _)| i + 1).max().unwrap_or(0)),
         None,
     );
+    for (idx, id) in &master.media_ids {
+        if ids.len() <= *idx {
+            ids.resize(*idx + 1, None);
+        }
+        ids[*idx] = id.parse().ok();
+    }
     for (idx, src) in media.added {
-        let entry = file_of(*idx, src)?;
+        let mut entry = file_of(*idx, src)?;
+        // Audio the session already names keeps its name there; only where it is stored is new.
+        if let Some(id) = known(*idx) {
+            entry.id = id;
+            s.media.retain(|m| m.id != id);
+        }
         ids[*idx] = Some(entry.id);
         s.media.push(entry);
     }
@@ -219,6 +240,21 @@ pub fn build(
         }
         markers.push(m);
     }
+    // The playlist names markers by id: a marker made in the window keeps the id it was given here.
+    let ids_now: std::collections::HashMap<String, crate::session::model::Id> = master
+        .markers
+        .iter()
+        .zip(&markers)
+        .map(|(k, m)| (k.id.clone(), m.id))
+        .collect();
+    s.playlist = master
+        .playlist
+        .iter()
+        .filter_map(|id| ids_now.get(id).copied())
+        .collect();
+    if s.master.volume_db as f32 != master.volume_db {
+        s.master.volume_db = f64::from(master.volume_db);
+    }
     s.markers = markers;
     s.video = master
         .video
@@ -256,7 +292,13 @@ pub fn build(
         t.muted = shown.muted;
         t.solo = shown.solo;
         t.record_armed = shown.armed;
-        t.volume_db = f64::from(shown.volume_db);
+        if t.volume_db as f32 != shown.volume_db {
+            t.volume_db = f64::from(shown.volume_db);
+        }
+        if t.pan as f32 != shown.pan {
+            t.pan = f64::from(shown.pan);
+        }
+        t.mono = shown.mono;
         write_chain(&mut t.effects, &shown.chain, shown.levels)?;
         for c in &shown.clips {
             let media_id = c
@@ -280,9 +322,54 @@ pub fn build(
             let rate = f64::from(rate_of(media_id));
             write_chain(&mut clip.effects, &c.chain, c.levels)?;
             clip.media_id = media_id;
-            clip.start = (f64::from(c.start) * session_rate).round().max(0.0) as u64;
-            clip.source_in = (f64::from(c.offset) * rate).round().max(0.0) as u64;
-            clip.source_out = clip.source_in + (f64::from(c.length) * rate).round().max(0.0) as u64;
+            // What the window did not change stays to the sample: seconds as f32 cannot hold every
+            // sample of a long session.
+            let put = |v: &mut u64, shown: f32, rate: f64| {
+                if (*v as f64 / rate) as f32 != shown {
+                    *v = (f64::from(shown) * rate).round().max(0.0) as u64;
+                }
+            };
+            put(&mut clip.start, c.start, session_rate);
+            if let Some((from, long)) = c.looped {
+                let mut region = clip.source_out.saturating_sub(clip.source_in);
+                put(&mut clip.source_in, from, rate);
+                put(&mut region, long, rate);
+                clip.source_out = clip.source_in + region;
+                let mut l = clip.looped.unwrap_or(crate::session::model::ClipLoop {
+                    length: 0,
+                    phase: 0,
+                });
+                put(&mut l.length, c.length, session_rate);
+                let mut left = clip.source_in + l.phase;
+                put(&mut left, c.offset, rate);
+                l.phase = left.saturating_sub(clip.source_in) % region.max(1);
+                clip.looped = Some(l);
+            } else {
+                let was = clip.source_out.saturating_sub(clip.source_in);
+                let was_ratio = clip.stretch_ratio();
+                put(&mut clip.source_in, c.offset, rate);
+                let shown_was = (was as f64 / rate) as f32 * was_ratio as f32;
+                let region = if clip.looped.is_none() && shown_was == c.length {
+                    was
+                } else {
+                    (f64::from(c.natural()) * rate).round().max(0.0) as u64
+                };
+                clip.source_out = clip.source_in + region;
+                clip.looped = None;
+            }
+            clip.stretch = c.stretch.map(|s| crate::session::model::ClipStretch {
+                ratio: s.ratio,
+                keep_pitch: s.keep_pitch,
+                pitch: s.pitch,
+                polyphonic: s.polyphonic,
+                rendered: s.rendered,
+                advanced: s.advanced.map(|a| crate::session::model::StretchAdvanced {
+                    window_ms: a.0,
+                    transient_sensitivity: a.1,
+                    preserve_formants: a.2,
+                    high_precision: a.3,
+                }),
+            });
             clip.muted = c.muted;
             clip.locked = c.locked;
             clip.inverted = c.inverted;

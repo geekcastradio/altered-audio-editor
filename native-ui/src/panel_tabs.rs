@@ -11,16 +11,10 @@ use crate::theme::*;
 use egui::{pos2, Color32, Pos2, Rect};
 
 /// The panels this interface does not draw yet. They open where they belong and say so.
-const TO_COME: [&str; 12] = [
+const TO_COME: [&str; 6] = [
     "sound-types",
-    "soundboard",
-    "takes",
     "drive-manager",
-    "review",
-    "metadata",
-    "playlist",
     "loudness-match",
-    "properties",
     "phase-wheel",
     "spectrum-controls",
     "space",

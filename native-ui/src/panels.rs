@@ -322,8 +322,8 @@ pub fn mixer_hit(rect: Rect, count: usize, at: Pos2) -> Option<MixerHit> {
         let x = rect.min.x + 4.0 + i as f32 * 94.0;
         let by = (top + 99.0)..(top + 115.0);
         if by.contains(&at.y) {
-            // M, S, MO, R: the third has no state yet.
-            for (k, which) in [(0, Some(0)), (1, Some(1)), (3, Some(2))] {
+            // M, S, MO, R.
+            for (k, which) in [(0, Some(0)), (1, Some(1)), (2, Some(3)), (3, Some(2))] {
                 let bx = x + 6.0 + k as f32 * 23.5;
                 if let Some(w) = which {
                     if (bx..bx + 20.0).contains(&at.x) {
@@ -391,13 +391,24 @@ fn strip(
         p.chevron(sel.max.x - 8.0, sel.center().y, TEXT);
         p.text(x + 6.0, top + 57.0, "No buses yet", 9.0, TEXT_DIM);
         p.hline(top + 76.0, x + 10.0, x + 82.0, BORDER_STRONG);
-        p.p.circle_filled(pos2(x + 50.0, top + 77.0), 3.5, ACCENT);
-        p.text_center(x + 50.0, top + 86.0, "C", 9.0, TEXT_DIM);
+        p.p.circle_filled(
+            pos2(x + 46.0 + 0.36 * track.map_or(0.0, |t| t.pan), top + 77.0),
+            3.5,
+            ACCENT,
+        );
+        p.text_center(
+            x + 50.0,
+            top + 86.0,
+            &crate::dials::pan_text(track.map_or(0.0, |t| t.pan)),
+            9.0,
+            TEXT_DIM,
+        );
         for (k, l) in ["M", "S", "MO", "R"].iter().enumerate() {
             let bx = x + 6.0 + k as f32 * 23.5;
             let on = track.is_some_and(|t| match k {
                 0 => t.muted,
                 1 => t.solo,
+                2 => t.mono,
                 3 => t.armed,
                 _ => false,
             });
