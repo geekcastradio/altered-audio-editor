@@ -117,7 +117,12 @@ fn a_breath_between_two_phrases_gets_one_marker() {
     v.choose(aae_native_ui::mics::BREATHS, width, h);
     v.mics_wait();
     assert_eq!(v.master.markers.len(), before + 1, "{:?}", v.chosen);
-    let m = v.master.markers.iter().find(|m| m.name == "Breath 1").unwrap();
+    let m = v
+        .master
+        .markers
+        .iter()
+        .find(|m| m.name == "Breath 1")
+        .unwrap();
     let at = m.position - start;
     assert!(at > 1.35 && at < 2.05, "{at}");
     v.undo();

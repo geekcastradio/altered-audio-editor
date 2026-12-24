@@ -332,7 +332,7 @@ fn measure_breaths(sources: &[Source], rate: u32) -> Found {
         let piece = &mut buf[..n * 2];
         piece.fill(0.0);
         crate::sound::mix_into(sources, at, piece, &mut read, false);
-        mono.extend(piece.chunks_exact(2).map(|c| (c[0] + c[1]) * 0.5));
+        mono.extend(piece.as_chunks::<2>().0.iter().map(|c| (c[0] + c[1]) * 0.5));
         at += n as u64;
     }
     let start = from as f64 / f64::from(rate);
