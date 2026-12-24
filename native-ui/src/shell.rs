@@ -273,6 +273,10 @@ pub struct FileRow {
     /// Set for a row listed because the open session uses the file: the audio it was listed
     /// with. A row edited since holds other audio and is kept when another session opens.
     pub of_session: Option<std::sync::Arc<crate::waveform::WaveData>>,
+    /// The file's own undo history while another is in front.
+    pub history: Option<crate::histories::Undo>,
+    /// Its history is the one in front now.
+    pub live: bool,
 }
 
 /// The file types the Format list of the export dialogs offers, in its order.
@@ -461,6 +465,10 @@ pub struct View {
     pub leaving: Option<crate::window_commands::After>,
     /// Closed with Don't Save: no recovery copy is wanted.
     pub discard: bool,
+    /// The session's undo history while a file's is in front.
+    pub parked: Option<crate::histories::Undo>,
+    /// What was answered Don't Save while leaving.
+    pub skipped: Vec<crate::histories::Unsaved>,
     pub want_exit: bool,
     pub want_minimize: bool,
     /// A Help page to open in the browser.
@@ -777,6 +785,8 @@ impl View {
             played_from: 0.0,
             leaving: None,
             discard: false,
+            parked: None,
+            skipped: Vec::new(),
             want_exit: false,
             want_minimize: false,
             want_page: None,
@@ -2514,7 +2524,12 @@ impl View {
     pub(crate) fn record(&mut self, e: crate::edits::Edit) {
         let label = e.label();
         let next = e.clone();
-        self.history.record(label, Self::now_ms(), e, |top| {
+        // A change to the session belongs in the session's history even with a file in front.
+        let history = match (&e, self.parked.as_mut()) {
+            (crate::edits::Edit::Doc { .. }, _) | (_, None) => &mut self.history,
+            (_, Some(session)) => session,
+        };
+        history.record(label, Self::now_ms(), e, |top| {
             crate::edits::merge(top, &next)
         });
         // What is playing follows an edit at once.
@@ -4284,6 +4299,8 @@ impl View {
     pub fn add_file(&mut self, wave: crate::waveform::WaveData) {
         let wave = std::sync::Arc::new(wave);
         self.files.push(FileRow {
+            history: None,
+            live: false,
             path: None,
             chain: Default::default(),
             name: wave.name.clone(),
@@ -4317,6 +4334,8 @@ impl View {
                 .pcm_of(&wave)
                 .map(|pcm| crate::waveedit::WaveDoc::new(&wave.name, pcm, rate, wave.channels));
             self.files.push(FileRow {
+                history: None,
+                live: false,
                 name: wave.name.clone(),
                 path: Some(path),
                 chain: Default::default(),
@@ -4333,7 +4352,6 @@ impl View {
         let Some(f) = self.files.get(i) else { return };
         self.wave = f.wave.clone();
         self.wave_doc = f.doc.clone();
-        self.history.clear(Some("Open"));
         self.zoom = None;
         self.selection = None;
         self.playhead = 0.0;
@@ -4341,6 +4359,7 @@ impl View {
         self.scene = Scene::Waveform;
         self.tool = default_tool(Scene::Waveform);
         self.open = None;
+        self.follow_history();
     }
 
     /// A double press at `at`: a file row opens in the Waveform editor.
@@ -4838,6 +4857,7 @@ impl View {
             self.scene = scene;
             self.tool = default_tool(scene);
             self.open = None;
+            self.follow_history();
         }
     }
 
@@ -6390,6 +6410,7 @@ impl View {
                     Scene::Multitrack
                 };
                 self.tool = default_tool(self.scene);
+                self.follow_history();
                 self.open = None;
                 return;
             }

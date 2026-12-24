@@ -528,3 +528,37 @@ fn delete_in_the_waveform_editor_never_takes_a_session_clip() {
     v.delete_selected();
     assert_eq!(v.tracks[t].clips.len(), clips);
 }
+
+#[test]
+fn opening_a_file_keeps_the_sessions_undo_and_unsaved_changes() {
+    let mut v = setup();
+    assert!(v.session_dirty());
+    let tone = vec![0.25f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    assert_eq!(v.scene, Scene::Waveform);
+    assert!(v.session_dirty(), "the session is still unsaved");
+    // The file has a history of its own, empty so far.
+    assert_eq!(v.undo(), None);
+
+    // Closing asks about the session first, then about the changed file.
+    v.selection = Some((0.0, 4800.0));
+    v.delete_selected();
+    v.choose("File > Exit", 1600.0, 900.0);
+    assert!(!v.want_exit);
+    assert!(v.dialog.as_deref().unwrap().starts_with("ask:close"));
+
+    // Back in the session its edits can still be undone, and the file keeps its own.
+    v.dialog = None;
+    v.leaving = None;
+    v.choose("View > Multitrack Editor", 1600.0, 900.0);
+    let clips: usize = v.tracks.iter().map(|t| t.clips.len()).sum();
+    assert!(v.undo().is_some());
+    assert_ne!(v.tracks.iter().map(|t| t.clips.len()).sum::<usize>(), clips);
+    let i = v.files.iter().position(|f| f.name == "b").unwrap();
+    assert!(v.file_dirty(i));
+    v.open_file(i);
+    assert_eq!(v.undo().as_deref(), Some("Delete Selection"));
+}

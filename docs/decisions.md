@@ -4483,3 +4483,7 @@ Next and Previous Session or File, Close Unused Media and Snap Selection to Zero
 They added markers to the multitrack session, not to the open file. The native window has no file markers yet, so these commands now say so and change nothing.
 
 The same fix covers Delete: with nothing selected in the Waveform editor it removed the selected clip from the hidden session.
+
+## 2026-12-24: the native interface keeps one undo history per thing
+
+Opening a file in the Waveform editor cleared the only undo history, which also held the session unsaved flag, so closing afterwards did not ask to save. The session and each file now have their own history, as in the web view. Leaving asks about each unsaved thing in turn, and autosave follows the session.

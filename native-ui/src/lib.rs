@@ -335,6 +335,7 @@ pub mod fx_menu;
 pub mod generate;
 pub mod go_commands;
 pub mod guide_art;
+pub mod histories;
 pub mod line_edit;
 pub mod looks_panel;
 pub mod metadata_panel;
