@@ -42,6 +42,9 @@ impl View {
                     && self.tracks.iter().any(|t| !t.clips.is_empty())
             }
             "Restore From Backup..." => self.can_restore(),
+            // The snapshot of the menus was taken with no file open, so the Waveform editor
+            // has to turn this on itself.
+            "Check Loudness..." if self.scene == Scene::Waveform => self.wave_doc.is_some(),
             _ => return None,
         })
     }

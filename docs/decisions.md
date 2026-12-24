@@ -4445,3 +4445,7 @@ Clip > Phase Align uses the same correlation and notice line as the web view. On
 ## 2026-12-24: Split into Frequency Bands in the native window
 
 Uses the same split as the web view (`band_split.rs`): a track per band with Precision Filters, the original clip muted, one undo step.
+
+## 2026-12-24: Check Loudness was greyed in the native Waveform editor
+
+The command worked but its menu row stayed off with a file open. Fixed. The Analysis menu is also off in the native Waveform editor, and that one is a real gap: it can only measure the session so far.
