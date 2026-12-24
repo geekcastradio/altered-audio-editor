@@ -457,3 +457,18 @@ fn a_tracks_stereo_channels_swap() {
     run(&mut v, "Multitrack > Tracks > Split Stereo to Center Mono");
     assert_eq!(v.chosen.as_deref(), Some("Split Stereo to Center Mono"));
 }
+
+#[test]
+fn next_and_previous_step_through_what_is_open() {
+    let mut v = setup();
+    let tone = vec![0.25f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    v.scene = Scene::Multitrack;
+    run(&mut v, "File > Next Session or File");
+    assert_eq!(v.scene, Scene::Waveform);
+    run(&mut v, "File > Previous Session or File");
+    assert_eq!(v.scene, Scene::Multitrack);
+}

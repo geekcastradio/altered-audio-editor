@@ -4469,3 +4469,7 @@ The native interface now has Mix Paste, Paste with Crossfade and Paste to New Fi
 ## 2026-12-24: stereo track commands in the native interface
 
 Multitrack > Tracks > Swap Stereo Channels and Split Stereo to Center Mono now work in the native window. They set the same channel mix on the same clips as the web view.
+
+## 2026-12-24: more File and selection rows in the native interface
+
+Next and Previous Session or File, Close Unused Media and Snap Selection to Zero Crossings now work in the native window. Close Unused Media is more careful than the web view: it keeps files that are open, changed here or not saved on disk.
