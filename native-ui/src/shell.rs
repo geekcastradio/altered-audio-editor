@@ -452,6 +452,18 @@ pub struct View {
     pub(crate) scrub: Option<crate::scrub::Scrub>,
     /// "Play audio while scrubbing" in the saved settings.
     pub scrub_audio: bool,
+    /// The Settings pages' changes, until OK or Cancel.
+    pub settings_draft: Option<serde_json::Value>,
+    /// S on a track turns the others' S off.
+    pub solo_exclusive: bool,
+    /// Minutes between automatic copies; none when they are off.
+    pub autosave_minutes: Option<f64>,
+    /// How much one press of a zoom key or button zooms, in percent.
+    pub zoom_step: f32,
+    /// The wheel zooms (it scrolls when off).
+    pub wheel_zooms: bool,
+    /// The shape a new fade has, as the settings name it.
+    pub new_fade: String,
     /// A fader of the Mixer being dragged: the track.
     pub dragging: Option<usize>,
     /// The window's size, set by the window each frame (the pictures are 1600 x 900).
@@ -676,6 +688,12 @@ impl View {
             range_drag: None,
             scrub: None,
             scrub_audio: false,
+            settings_draft: None,
+            solo_exclusive: false,
+            autosave_minutes: Some(2.0),
+            zoom_step: 25.0,
+            wheel_zooms: true,
+            new_fade: "cosine".into(),
             dragging: None,
             size: (1600.0, 900.0),
             dialog: None,
@@ -974,7 +992,8 @@ impl View {
             let editor = layout(w, h).editor;
             if editor.contains(at) {
                 if at.y < editor.min.y + 96.0 {
-                    self.zoom_wheel(w, h, at, if lines > 0.0 { 1.25 } else { 0.8 });
+                    let step = 1.0 + self.zoom_step.clamp(1.0, 100.0) / 100.0;
+                    self.zoom_wheel(w, h, at, if lines > 0.0 { step } else { 1.0 / step });
                 } else {
                     let head = self.timeline().head;
                     let max = crate::multitrack::max_down(editor, self.tracks.len(), head);
@@ -990,7 +1009,8 @@ impl View {
         if at.y < top || at.y >= bottom || at.x < x0 || at.x >= x0 + width as f32 {
             return;
         }
-        let factor = if lines > 0.0 { 0.8 } else { 1.25 };
+        let step = 1.0 + f64::from(self.zoom_step.clamp(1.0, 100.0)) / 100.0;
+        let factor = if lines > 0.0 { 1.0 / step } else { step };
         let v = self
             .wave_view()
             .zoomed(&self.wave, width, factor, f64::from(at.x - x0));
@@ -2296,6 +2316,10 @@ impl View {
     /// Does an edit and records it.
     pub fn edit(&mut self, e: crate::edits::Edit) {
         crate::edits::apply(&mut self.tracks, &mut self.master, &e);
+        if let crate::edits::Edit::Session { after, .. } = &e {
+            self.name.clone_from(&after.name);
+            self.session_rate = after.rate;
+        }
         if matches!(
             e,
             crate::edits::Edit::DeleteClip { .. } | crate::edits::Edit::SplitClip { .. }
@@ -2310,7 +2334,11 @@ impl View {
         let label = self.history.snapshot().undo_label?;
         let (tracks, master) = (&mut self.tracks, &mut self.master);
         let mut doc_back = None;
+        let mut shown = None;
         let done = self.history.step(crate::undo_history::Step::Undo, |e| {
+            if let crate::edits::Edit::Session { before, .. } = e {
+                shown = Some(before.clone());
+            }
             match e {
                 crate::edits::Edit::Doc {
                     before, src_before, ..
@@ -2321,6 +2349,10 @@ impl View {
         });
         if let Some((d, src)) = doc_back {
             self.set_doc(d, src);
+        }
+        if let Some(s) = shown {
+            self.name.clone_from(&s.name);
+            self.session_rate = s.rate;
         }
         if done == Ok(true) {
             self.selected_clip = None;
@@ -2338,7 +2370,11 @@ impl View {
         let label = self.history.snapshot().redo_label?;
         let (tracks, master) = (&mut self.tracks, &mut self.master);
         let mut doc_back = None;
+        let mut shown = None;
         let done = self.history.step(crate::undo_history::Step::Redo, |e| {
+            if let crate::edits::Edit::Session { after, .. } = e {
+                shown = Some(after.clone());
+            }
             match e {
                 crate::edits::Edit::Doc {
                     after, src_after, ..
@@ -2349,6 +2385,10 @@ impl View {
         });
         if let Some((d, src)) = doc_back {
             self.set_doc(d, src);
+        }
+        if let Some(s) = shown {
+            self.name.clone_from(&s.name);
+            self.session_rate = s.rate;
         }
         if done == Ok(true) {
             self.selected_clip = None;
@@ -2531,6 +2571,7 @@ impl View {
     /// Fills a dialog's numbers from the open file where the web dialog shows them: the Normalize
     /// dialog's table of peak, average and loudness for the left, right and both sides.
     fn prepare_dialog(&mut self, path: &str) {
+        self.fill_dialog(path);
         // A save starts in the folder of what was opened, named for it.
         if path == "File > Save Audio As..." || path == "File > Export > Session Mixdown..." {
             if let Some(d) = crate::dialogs::dialog_for(self.scene, path) {
@@ -5198,11 +5239,13 @@ impl View {
                         if key.starts_with("Edit > Settings > ")
                             && crate::dialogs::dialog_for(self.scene, &page).is_some()
                         {
+                            self.keep_settings(&key);
                             self.dialog = Some(page.clone());
                             self.dialog_fields.clear();
                             self.select_open = None;
                             self.dialog_texts.clear();
                             self.text_focus = None;
+                            self.fill_settings(&page);
                             #[cfg(all(feature = "media", not(test)))]
                             if page == "Edit > Settings > General" {
                                 self.show_native_switch();
@@ -5232,6 +5275,9 @@ impl View {
                             } else {
                                 self.end_chain_preview();
                             }
+                            return;
+                        }
+                        if self.settings_act(&key, &label) || self.dialog_act(&key, &label, d) {
                             return;
                         }
                         if key == "File > Check Loudness..." && label == "Measure" {
@@ -5838,7 +5884,7 @@ impl View {
             let l = layout(w, h);
             match crate::panels::mixer_hit(l.editor, self.tracks.len(), at) {
                 Some(crate::panels::MixerHit::Button(i, k)) => {
-                    self.edit(crate::edits::Edit::Toggle { track: i, which: k });
+                    self.press_toggle(i, k);
                 }
                 Some(crate::panels::MixerHit::Fader(i, db)) => {
                     if let Some(t) = self.tracks.get_mut(i) {
@@ -5930,7 +5976,7 @@ impl View {
             }
             crate::multitrack::Hit::Button(i, k) => {
                 self.selected_track = Some(i);
-                self.edit(crate::edits::Edit::Toggle { track: i, which: k });
+                self.press_toggle(i, k);
             }
             crate::multitrack::Hit::Ruler(t) => {
                 // A marker's flag is picked up (a click on it goes to it).

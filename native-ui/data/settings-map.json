@@ -1,0 +1,153 @@
+{
+ "General": [
+  {"n": 1, "kind": "check", "at": "app/showSettingsMenu"},
+  {"n": 2, "kind": "check", "at": "app/wheelZooms"},
+  {"n": 3, "kind": "number", "at": "app/zoomStep"},
+  {"n": 4, "kind": "radio", "at": "app/wheelAnchor", "is": "mouse"},
+  {"n": 5, "kind": "radio", "at": "app/wheelAnchor", "is": "between"},
+  {"n": 6, "kind": "radio", "at": "app/wheelAnchor", "is": "playhead"},
+  {"n": 7, "kind": "radio", "at": "app/dropMany", "is": "sequence"},
+  {"n": 8, "kind": "radio", "at": "app/dropMany", "is": "tracks"},
+  {"n": 9, "kind": "radio", "at": "app/fadeShape", "is": "cosine"},
+  {"n": 10, "kind": "radio", "at": "app/fadeShape", "is": "linear"},
+  {"n": 11, "kind": "radio", "at": "app/fadeShape", "is": "logarithmic"},
+  {"n": 12, "kind": "radio", "at": "app/fadeShape", "is": "exponential"},
+  {"n": 13, "kind": "radio", "at": "app/fadeShape", "is": "equal_power"},
+  {"n": 15, "kind": "select", "at": "other/experimental.rust-rules", "values": ["off", "shadow", "swap"]},
+  {"n": 16, "kind": "check", "at": "app/nativeWaveformTest"}
+ ],
+ "Appearance": [
+  {"n": 1, "kind": "color", "at": "app/colors/wave"},
+  {"n": 2, "kind": "color", "at": "app/colors/playhead"},
+  {"n": 3, "kind": "color", "at": "app/colors/accent"},
+  {"n": 4, "kind": "color", "at": "app/colors/laneSelected"},
+  {"n": 5, "kind": "color", "at": "app/colors/editorBg"},
+  {"n": 6, "kind": "color", "at": "app/colors/selectionBg"},
+  {"n": 7, "kind": "color", "at": "app/colors/selectionWave"},
+  {"n": 8, "kind": "color", "at": "app/colors/spectrumLow"},
+  {"n": 9, "kind": "color", "at": "app/colors/spectrumHigh"},
+  {"n": 10, "kind": "color", "at": "app/colors/phaseLow"},
+  {"n": 11, "kind": "color", "at": "app/colors/phaseHigh"},
+  {"n": 12, "kind": "select", "at": "app/theme", "values": ["dark", "light", "system", "classic"]},
+  {"n": 13, "kind": "select", "at": "app/textSize", "values": [90, 100, 110, 125, 150, 175, 200]}
+ ],
+ "Time Display": [
+  {"n": 1, "kind": "select", "at": "other/editor.settings/timeFormat", "values": ["time", "timecode", "samples"]},
+  {"n": 2, "kind": "select", "at": "app/timecodeFps", "values": [24, 25, 30, 50, 60]}
+ ],
+ "Audio Devices": [
+  {"n": 4, "kind": "select", "at": "app/bufferFrames", "values": [0, 64, 128, 256, 512, 1024, 2048]}
+ ],
+ "Channel Routing": [
+  {"n": 1, "kind": "select", "at": "app/outputPair/0", "values": [0, 1]},
+  {"n": 2, "kind": "select", "at": "app/outputPair/1", "values": [0, 1]},
+  {"n": 4, "kind": "select", "at": "app/speakerOutputs/L", "values": [null, 0, 1]},
+  {"n": 5, "kind": "select", "at": "app/speakerOutputs/R", "values": [null, 0, 1]},
+  {"n": 6, "kind": "select", "at": "app/speakerOutputs/C", "values": [null, 0, 1]},
+  {"n": 7, "kind": "select", "at": "app/speakerOutputs/LFE", "values": [null, 0, 1]},
+  {"n": 8, "kind": "select", "at": "app/speakerOutputs/Ls", "values": [null, 0, 1]},
+  {"n": 9, "kind": "select", "at": "app/speakerOutputs/Rs", "values": [null, 0, 1]},
+  {"n": 10, "kind": "select", "at": "app/speakerOutputs/Lrs", "values": [null, 0, 1]},
+  {"n": 11, "kind": "select", "at": "app/speakerOutputs/Rrs", "values": [null, 0, 1]},
+  {"n": 12, "kind": "select", "at": "app/speakerOutputs/Lss", "values": [null, 0, 1]},
+  {"n": 13, "kind": "select", "at": "app/speakerOutputs/Rss", "values": [null, 0, 1]},
+  {"n": 14, "kind": "select", "at": "app/speakerOutputs/Ltm", "values": [null, 0, 1]},
+  {"n": 15, "kind": "select", "at": "app/speakerOutputs/Rtm", "values": [null, 0, 1]},
+  {"n": 16, "kind": "select", "at": "app/speakerOutputs/Ltf", "values": [null, 0, 1]},
+  {"n": 17, "kind": "select", "at": "app/speakerOutputs/Rtf", "values": [null, 0, 1]},
+  {"n": 18, "kind": "select", "at": "app/speakerOutputs/Ltr", "values": [null, 0, 1]},
+  {"n": 19, "kind": "select", "at": "app/speakerOutputs/Rtr", "values": [null, 0, 1]}
+ ],
+ "Playback and Recording": [
+  {"n": 1, "kind": "check", "at": "other/editor.settings/followPlayhead"},
+  {"n": 2, "kind": "check", "at": "app/stopAtSelectionEnd"},
+  {"n": 3, "kind": "check", "at": "app/playbackSpeed"},
+  {"n": 4, "kind": "check", "at": "app/scrubAudio"},
+  {"n": 5, "kind": "number", "at": "app/meterYellowDb"},
+  {"n": 6, "kind": "number", "at": "app/meterRedDb"},
+  {"n": 7, "kind": "select", "at": "app/meterRangeDb", "values": [24, 48, 60, 72, 96, 120]},
+  {"n": 8, "kind": "select", "at": "app/meterSpeed", "values": ["fast", "medium", "slow"]},
+  {"n": 9, "kind": "range", "at": "app/autoThinPercent", "min": 0.0, "max": 2.0},
+  {"n": 10, "kind": "number", "at": "other/record.options/offsetMs"},
+  {"n": 11, "kind": "number", "at": "other/record.options/prerollSec"},
+  {"n": 12, "kind": "check", "at": "other/record.options/punch"},
+  {"n": 13, "kind": "check", "at": "app/waveMonitor"},
+  {"n": 14, "kind": "select", "at": "app/countdownSec", "values": [0, 3, 5]}
+ ],
+ "Video": [
+  {"n": 1, "kind": "check", "at": "app/videoPicture"},
+  {"n": 2, "kind": "select", "at": "app/videoPlayer", "values": ["system", "frames"]},
+  {"n": 3, "kind": "select", "at": "app/videoResolution", "values": ["auto", "full", "half", "quarter"]},
+  {"n": 4, "kind": "check", "at": "app/videoBuiltIn"},
+  {"n": 5, "kind": "check", "at": "app/videoFastRoute"},
+  {"n": 6, "kind": "check", "at": "app/videoLog"}
+ ],
+ "Multitrack": [
+  {"n": 1, "kind": "radio", "at": "app/soloExclusive", "is": false},
+  {"n": 2, "kind": "radio", "at": "app/soloExclusive", "is": true},
+  {"n": 3, "kind": "check", "at": "app/takeLanes"},
+  {"n": 4, "kind": "check", "at": "other/editor.settings/autoCrossfade"},
+  {"n": 5, "kind": "check", "at": "app/clipEditPart"},
+  {"n": 6, "kind": "check", "at": "app/attachMarkersToClips"},
+  {"n": 7, "kind": "text", "at": "app/markerName"}
+ ],
+ "Effects": [
+  {"n": 1, "kind": "check", "at": "app/openChainOnAdd"},
+  {"n": 2, "kind": "radio", "at": "app/fillClickTexture", "is": "natural"},
+  {"n": 3, "kind": "radio", "at": "app/fillClickTexture", "is": "smooth"},
+  {"n": 4, "kind": "check", "at": "app/ampModelAlways"},
+  {"n": 5, "kind": "check", "at": "app/revealAfterExport"},
+  {"n": 6, "kind": "check", "at": "app/realtimePlugins"}
+ ],
+ "Loudness": [
+  {"n": 1, "kind": "select", "at": "other/loudness.region", "values": ["us", "canada", "europe", "uk", "australia", "japan"]},
+  {"n": 2, "kind": "select", "at": "other/loudness.target", "values": ["podcast-stereo", "podcast-mono", "spotify", "broadcast", "custom"]},
+  {"n": 3, "kind": "number", "at": "app/customLufs"},
+  {"n": 4, "kind": "number", "at": "app/customPeak"},
+  {"n": 5, "kind": "radio", "at": "app/exportScan", "is": "ask"},
+  {"n": 6, "kind": "radio", "at": "app/exportScan", "is": "quick"},
+  {"n": 7, "kind": "radio", "at": "app/exportScan", "is": "always"},
+  {"n": 8, "kind": "radio", "at": "app/exportScan", "is": "never"}
+ ],
+ "Music Remover": [
+  {"n": 1, "kind": "radio", "at": "app/musicRemoverEngine", "is": "demucs"},
+  {"n": 2, "kind": "radio", "at": "app/musicRemoverEngine", "is": "mdx"}
+ ],
+ "Network Library": [
+  {"n": 2, "kind": "check", "at": "app/networkLibraryReadOnly"},
+  {"n": 3, "kind": "check", "at": "app/networkLibraryCheckOnOpen"}
+ ],
+ "Autosave": [
+  {"n": 1, "kind": "check", "at": "app/autosave"},
+  {"n": 2, "kind": "number", "at": "app/autosaveMinutes"},
+  {"n": 3, "kind": "check", "at": "app/backups"},
+  {"n": 4, "kind": "number", "at": "app/backupCount"},
+  {"n": 5, "kind": "check", "at": "app/askBeforeSave"},
+  {"n": 6, "kind": "check", "at": "app/askBeforeReencode"},
+  {"n": 7, "kind": "number", "at": "app/recentCount"}
+ ],
+ "Session Media": [
+  {"n": 1, "kind": "radio", "at": "app/copyMedia", "is": "never"},
+  {"n": 2, "kind": "radio", "at": "app/copyMedia", "is": "ask"},
+  {"n": 3, "kind": "radio", "at": "app/copyMedia", "is": "always"},
+  {"n": 4, "kind": "text", "at": "app/mediaFolder"},
+  {"n": 5, "kind": "check", "at": "app/collectOnSave"},
+  {"n": 6, "kind": "check", "at": "app/leaveLibraryFiles"}
+ ],
+ "Cache and Files": [
+
+ ],
+ "Backup and Restore": [
+
+ ],
+ "Privacy": [
+  {"n": 1, "kind": "check", "at": "app/updateCheck"},
+  {"n": 2, "kind": "radio", "at": "app/updateEvery", "is": "launch"},
+  {"n": 3, "kind": "radio", "at": "app/updateEvery", "is": "week"},
+  {"n": 4, "kind": "check", "at": "app/updateAutoInstall"}
+ ],
+ "MCP and Tools": [
+  {"n": 1, "kind": "check", "at": "app/assistantRead"},
+  {"n": 2, "kind": "check", "at": "app/assistantChange"}
+ ]
+}

@@ -631,8 +631,14 @@ impl eframe::App for App {
         }
         if self.view.history.snapshot().dirty {
             // Wake even when nobody touches the window, so the copy is still made.
-            ctx.request_repaint_after(autosave::EVERY);
-            if self.autosaved_at.elapsed() >= autosave::EVERY {
+            let every = self
+                .view
+                .autosave_minutes
+                .map(|m| std::time::Duration::from_secs_f64(m.clamp(1.0, 120.0) * 60.0));
+            if let Some(every) = every {
+                ctx.request_repaint_after(every);
+            }
+            if every.is_some_and(|e| self.autosaved_at.elapsed() >= e) {
                 self.autosaved_at = std::time::Instant::now();
                 self.keep_copy();
             }
@@ -647,6 +653,7 @@ impl eframe::App for App {
                 .as_deref()
                 .is_some_and(crate::scrub::setting);
             if let Some(dir) = self.view.settings_dir.clone() {
+                self.view.load_settings();
                 self.view.load_choices(&dir);
                 let off = |key: &str| {
                     crate::session::preferences::load_preferences(&dir).get(key)

@@ -7,6 +7,9 @@
 //! computer. The app builds it in with its `native-ui` feature and opens it from the Experimental
 //! switch (`src-tauri/src/ui_switch.rs`).
 
+// The app's default settings are one long JSON literal.
+#![recursion_limit = "512"]
+
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/timeline.rs"]
 pub mod app_timeline;
@@ -259,9 +262,16 @@ pub mod undo_history;
 #[path = "../../src-tauri/src/audio_looks.rs"]
 pub mod audio_looks;
 #[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/dead_space.rs"]
+pub mod dead_space;
+#[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/dial_input.rs"]
 pub mod dial_input;
+pub mod dialog_acts;
 pub mod form;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/dsp/generate.rs"]
+pub mod generate;
 pub mod looks_panel;
 pub mod metadata_panel;
 #[allow(warnings, clippy::all)]
@@ -280,6 +290,13 @@ pub mod review;
 pub mod scrub;
 #[path = "../../src-tauri/src/scrubber.rs"]
 pub mod scrubber;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/session_rules.rs"]
+pub mod session_rules;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/settings_clean.rs"]
+pub mod settings_clean;
+pub mod settings_pages;
 pub mod small_panels;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/sound_types.rs"]
@@ -291,6 +308,9 @@ pub mod tags;
 #[path = "../../src-tauri/src/takes.rs"]
 pub mod takes;
 pub mod takes_panel;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/time_input.rs"]
+pub mod time_input;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/ui_switch.rs"]

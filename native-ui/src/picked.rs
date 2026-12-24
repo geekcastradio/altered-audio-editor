@@ -11,6 +11,26 @@ use crate::shell::View;
 pub type Also = ((usize, usize), Vec<(usize, usize)>);
 
 impl View {
+    /// M, S, R or Mono on a track (`which` as in `Edit::Toggle`). With one solo at a time, S on a
+    /// track takes the others' off, in the same step.
+    pub fn press_toggle(&mut self, track: usize, which: usize) {
+        let on = self.tracks.get(track).is_some_and(|t| t.solo);
+        let others = self
+            .tracks
+            .iter()
+            .enumerate()
+            .any(|(i, t)| i != track && t.solo);
+        if which == 1 && self.solo_exclusive && !on && others {
+            let mut after = self.tracks.clone();
+            for (i, t) in after.iter_mut().enumerate() {
+                t.solo = i == track;
+            }
+            self.arrange("Solo Track", after);
+            return;
+        }
+        self.edit(crate::edits::Edit::Toggle { track, which });
+    }
+
     /// Every selected clip, as track and place, the first being the one last pressed.
     pub fn chosen_clips(&self) -> Vec<(usize, usize)> {
         let there = |c: &(usize, usize)| self.tracks.get(c.0).is_some_and(|t| c.1 < t.clips.len());

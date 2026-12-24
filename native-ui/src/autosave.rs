@@ -9,10 +9,8 @@ use crate::session::model::{Id, MediaRef};
 use crate::shell::View;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 /// How often unsaved changes are copied, the app's own interval.
-pub const EVERY: Duration = Duration::from_secs(120);
 
 #[derive(Default)]
 pub struct Autosave {

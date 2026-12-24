@@ -169,8 +169,14 @@ impl View {
             }
             "Fade In" | "Fade Out" => {
                 let length = FADE_SECONDS.min(clip.length);
+                let shape = crate::multitrack::FadeShape::from_file(&self.new_fade);
                 let toggle = |f: &mut DemoFade| {
-                    f.length = if f.length > 0.0 { 0.0 } else { length };
+                    f.length = if f.length > 0.0 {
+                        0.0
+                    } else {
+                        f.shape = shape;
+                        length
+                    };
                 };
                 if name == "Fade In" {
                     self.change_clip("Fade In", |c| toggle(&mut c.look.fade_in));

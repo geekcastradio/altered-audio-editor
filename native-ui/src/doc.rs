@@ -109,12 +109,16 @@ mod real {
             master.base = Some(Arc::new(s));
             master.media_ids = ids;
             let before = Snapshot {
+                name: self.name.clone(),
+                rate: self.session_rate,
                 tracks: self.tracks.clone(),
                 master: self.master.clone(),
             };
             self.edit(Edit::Session {
                 before: Arc::new(before),
                 after: Arc::new(Snapshot {
+                    name: l.name,
+                    rate: l.rate,
                     tracks: l.tracks,
                     master,
                 }),

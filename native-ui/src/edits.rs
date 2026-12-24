@@ -12,6 +12,8 @@ use crate::multitrack::{DemoClip, DemoTrack};
 /// What the window shows at a point in the history.
 #[derive(Clone, Debug)]
 pub struct Snapshot {
+    pub name: String,
+    pub rate: u32,
     pub tracks: Vec<DemoTrack>,
     pub master: crate::multitrack::Master,
 }
