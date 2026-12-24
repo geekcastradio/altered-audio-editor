@@ -306,6 +306,8 @@ pub mod dead_space;
 pub mod dial_input;
 pub mod dialog_acts;
 pub mod form;
+#[cfg(all(feature = "media", not(test)))]
+pub mod fx_menu;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/dsp/generate.rs"]
 pub mod generate;

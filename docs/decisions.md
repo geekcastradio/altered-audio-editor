@@ -4392,3 +4392,8 @@ The native interface renders these with the same mixdown code as the web view, o
 ## 2026-12-24: native groups, Loop Clip, Make Unique Copy and Merge Clips
 
 Same rules as the web view (`clip_edit.rs` and the session operations), one undo step each. Make Unique Copy writes to a "Clip Copies" folder beside the saved session, like the web view. Merge Clips keeps the merged audio with the session, like a native bounce, and does not write a "Merged Clips" folder.
+
+## 2026-12-24: native Effects menu in the Multitrack editor
+
+The effect entries now add to the selected track's (or clip's) Voice Chain, as the web view does. A native effect with settings opens them first and adds the effect on OK; the web view adds it and then opens its window.
+This replaces the unused native path that processed the selected clip's audio for these entries: their rows were greyed, so it could not be reached from the menu.

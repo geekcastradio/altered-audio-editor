@@ -2137,7 +2137,15 @@ impl View {
     /// effect in at once when it has none.
     #[cfg(all(feature = "media", not(test)))]
     fn pick_effect(&mut self, label: &str) {
-        let (Some(track), Some(id)) = (self.chain_target(), crate::chain::effect_id(label)) else {
+        if let Some(id) = crate::chain::effect_id(label) {
+            self.add_effect(id);
+        }
+    }
+
+    /// Puts `id` in the Voice Chain the panel shows, through its settings when it has any.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn add_effect(&mut self, id: &str) {
+        let Some(track) = self.chain_target() else {
             return;
         };
         match crate::chain::open(id) {
@@ -4743,6 +4751,13 @@ impl View {
         let mark = |on: bool| if on { "✓".to_string() } else { String::new() };
         for row in &mut menu.dropdown.rows {
             #[cfg(all(feature = "media", not(test)))]
+            if menu.label == "Effects" {
+                if let Some(on) = self.fx_row(&row.label) {
+                    row.disabled = !on;
+                    continue;
+                }
+            }
+            #[cfg(all(feature = "media", not(test)))]
             if menu.label == "Clip" {
                 if let Some((on, checked)) = self.arrange_row(&row.label) {
                     row.disabled = !on;
@@ -4785,6 +4800,13 @@ impl View {
                     if let Some((on, checked)) = self.arrange_row(&row.label) {
                         row.disabled = !on;
                         row.check = mark(checked == Some(true));
+                        continue;
+                    }
+                }
+                #[cfg(all(feature = "media", not(test)))]
+                if menu.label == "Effects" {
+                    if let Some(on) = self.fx_row(&row.label) {
+                        row.disabled = !on;
                         continue;
                     }
                 }

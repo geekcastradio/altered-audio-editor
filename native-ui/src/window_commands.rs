@@ -110,7 +110,11 @@ impl View {
             return true;
         }
         #[cfg(all(feature = "media", not(test)))]
-        if self.ripple_command(path) || self.bounce_command(path) || self.arrange_command(path) {
+        if self.ripple_command(path)
+            || self.bounce_command(path)
+            || self.arrange_command(path)
+            || self.fx_command(path)
+        {
             return true;
         }
         if self.board_command(path) {
