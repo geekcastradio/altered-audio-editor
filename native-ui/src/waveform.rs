@@ -13,12 +13,12 @@ use crate::theme::*;
 use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
 
 /// The steps the ruler's labels may be apart, in seconds.
-const RULER_STEPS: [f64; 14] = [
+pub(crate) const RULER_STEPS: [f64; 14] = [
     0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1800.0, 3600.0,
 ];
 
 /// A ruler label: minutes and seconds, with hours when there are any.
-fn ruler_label(seconds: f64) -> String {
+pub(crate) fn ruler_label(seconds: f64) -> String {
     let s = seconds.round() as u64;
     if s >= 3600 {
         format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)

@@ -4259,3 +4259,7 @@ It uses the app's own autosave files, so recovery is the web interface's and not
 - Opening a file with several audio streams in the Waveform editor lists each other stream in Files, named by its title.
 - Not yet: stream rows as a tree, and dragging a stream to a track.
 
+
+## 2026-12-23: the Rust window's Multitrack lanes zoom and scroll
+
+The native Multitrack showed one fixed stretch of about 25 seconds with a painted ruler, so a real episode could not be tested in it. The scroll and zoom now live in one place (`native-ui/src/timeline.rs`) that drawing, hit testing, dragging and the keys all read. The wheel zooms at the pointer, sideways scroll moves the lanes, the zoom keys and Zoom Out Full work, the ruler labels follow the zoom, and playback turns the page when the playhead leaves the view. There is no scroll bar and no vertical scroll yet.

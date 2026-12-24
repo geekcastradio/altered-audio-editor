@@ -483,11 +483,13 @@ pub fn demo() -> Vec<DemoTrack> {
     ]
 }
 
+use crate::timeline::Timeline;
+
 const HEADER_W: f32 = 214.0;
 const HEAD_INNER: f32 = 211.0;
 const TRACK_H: f32 = 93.0;
 const PITCH: f32 = 96.0;
-pub const PX_PER_SECOND: f32 = 46.875;
+pub const PX_PER_SECOND: f32 = crate::timeline::DEFAULT_PPS;
 const HEAD_ODD: Color32 = c(0x30, 0x30, 0x36);
 const HEAD_EVEN: Color32 = c(0x37, 0x37, 0x3e);
 const LANE_ODD: Color32 = c(0x23, 0x23, 0x28);
@@ -603,19 +605,23 @@ fn clip(
     k: &DemoClip,
     file: &WaveData,
     selected: bool,
+    tl: Timeline,
 ) {
-    let cx0 = lane_x + k.start * PX_PER_SECOND;
-    let cx1 = (cx0 + k.length * PX_PER_SECOND).min(x1);
-    if cx0 >= x1 {
+    let cx0 = tl.x(lane_x, k.start);
+    let end = tl.x(lane_x, k.start + k.length);
+    let cx1 = end.min(x1);
+    if cx0 >= x1 || end <= lane_x {
         return;
     }
     let top = y0 + 1.0;
     let body = r(cx0, top, cx1, y0 + TRACK_H - 1.0);
     p.rect(body, t.fill);
     // Two channels, each centred at 28 and 72 px under the clip's top edge.
-    let width = (cx1 - cx0).floor() as usize;
-    let frames_per_px = f64::from(file.rate) / f64::from(PX_PER_SECOND);
-    let scroll = f64::from(k.offset) * f64::from(file.rate);
+    // Only the columns in view are read, so a long clip zoomed close costs no more.
+    let skip = (lane_x - cx0).max(0.0).floor();
+    let width = (cx1 - cx0 - skip).max(0.0).floor() as usize;
+    let frames_per_px = f64::from(file.rate) / f64::from(tl.pps);
+    let scroll = f64::from(k.offset) * f64::from(file.rate) + f64::from(skip) * frames_per_px;
     for (ch, centre) in [28.0_f32, 72.0].iter().enumerate() {
         let cols = columns(
             file,
@@ -626,7 +632,7 @@ fn clip(
         );
         let mid = top + centre;
         for (i, (lo, hi)) in cols.iter().enumerate() {
-            let x = cx0 + i as f32 + 0.5;
+            let x = cx0 + skip + i as f32 + 0.5;
             let a = mid - hi * 20.0;
             let b = mid - lo * 20.0;
             let b = if b - a < 1.0 { a + 1.0 } else { b };
@@ -644,7 +650,7 @@ fn clip(
         title.push_str(" (locked)");
     }
     p.text(
-        cx0 + 6.0,
+        cx0.max(lane_x) + 6.0,
         top + 10.0,
         &title,
         FONT_SIZE,
@@ -693,6 +699,7 @@ pub(crate) fn tracks(
     selected_clip: Option<(usize, usize)>,
     markers: &[DemoMarker],
     selection: Option<(f32, f32)>,
+    tl: Timeline,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
     let top = rect.min.y + 96.0;
@@ -715,7 +722,24 @@ pub(crate) fn tracks(
                 .and_then(|n| media.get(n))
                 .and_then(|f| f.as_deref())
                 .unwrap_or(synthetic);
-            clip(p, lane_x, x1, y0, t, k, file, selected_clip == Some((i, j)));
+            let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(r(
+                lane_x,
+                top,
+                x1 + 14.0,
+                rect.max.y,
+            )));
+            let lanes = P { p: &inside };
+            clip(
+                &lanes,
+                lane_x,
+                x1,
+                y0,
+                t,
+                k,
+                file,
+                selected_clip == Some((i, j)),
+                tl,
+            );
         }
     }
     // The Master row.
@@ -737,12 +761,10 @@ pub(crate) fn tracks(
         FontId::proportional(FONT_SIZE),
         TEXT_FAINT,
     );
+    ruler_ticks(p, r(lane_x, top - 22.0, x1 + 14.0, top), tl);
     // The time selection: a pale band over the lanes with a line at each edge, and over the ruler.
     if let Some((a, b)) = selection {
-        let (ax, bx) = (
-            (lane_x + a * PX_PER_SECOND).max(lane_x),
-            (lane_x + b * PX_PER_SECOND).min(x1 + 14.0),
-        );
+        let (ax, bx) = (tl.x(lane_x, a).max(lane_x), tl.x(lane_x, b).min(x1 + 14.0));
         if bx > ax {
             let white = |alpha: u8| Color32::from_rgba_unmultiplied(255, 255, 255, alpha);
             p.rect(r(ax, top, bx, bottom), white(26));
@@ -754,7 +776,7 @@ pub(crate) fn tracks(
     }
     // Marker lines over the lanes (dashed, a little faded), and their flags on the ruler.
     for k in markers {
-        let mx = (lane_x + k.position * PX_PER_SECOND).round();
+        let mx = tl.x(lane_x, k.position).round();
         if mx >= lane_x && mx <= x1 {
             let colour = k.shown_colour().gamma_multiply(0.6);
             let mut y = top;
@@ -766,10 +788,10 @@ pub(crate) fn tracks(
     }
     let ruler = r(lane_x, top - 22.0, x1 + 14.0, top);
     for k in markers {
-        let mx = (lane_x + k.position * PX_PER_SECOND).round();
+        let mx = tl.x(lane_x, k.position).round();
         let colour = k.shown_colour();
         if k.duration > 0.0 {
-            let ex = lane_x + (k.position + k.duration) * PX_PER_SECOND;
+            let ex = tl.x(lane_x, k.position + k.duration);
             let (a, b) = (mx.max(ruler.min.x), ex.min(ruler.max.x));
             if b > a {
                 p.rect(
@@ -801,9 +823,9 @@ pub(crate) fn tracks(
         p.text(mx + 9.0, top_y + 6.0, &k.name, FONT_SIZE_SMALL, TEXT);
     }
     // The playhead over the lanes.
-    let px = lane_x + playhead_seconds * PX_PER_SECOND;
-    if px < x1 {
-        p.vline(px, top, bottom, PLAYHEAD);
+    let px = tl.x(lane_x, playhead_seconds);
+    if px >= lane_x && px < x1 {
+        p.vline(px, top - 14.0, bottom, PLAYHEAD);
     }
 }
 
@@ -824,7 +846,7 @@ pub enum Hit {
 }
 
 /// What lies under the point `at` in the Editor panel `rect` with `list` open.
-pub fn hit(rect: Rect, list: &[DemoTrack], at: egui::Pos2) -> Hit {
+pub fn hit(rect: Rect, list: &[DemoTrack], tl: Timeline, at: egui::Pos2) -> Hit {
     let lane_x = rect.min.x + HEADER_W;
     let ruler_top = rect.min.y + 74.0;
     let top = rect.min.y + 96.0;
@@ -833,7 +855,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], at: egui::Pos2) -> Hit {
     }
     if at.y >= ruler_top && at.y < top {
         return if at.x >= lane_x {
-            Hit::Ruler(((at.x - lane_x) / PX_PER_SECOND).max(0.0))
+            Hit::Ruler(tl.time(lane_x, at.x).max(0.0))
         } else {
             Hit::Nothing
         };
@@ -858,7 +880,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], at: egui::Pos2) -> Hit {
         }
         return Hit::Header(i);
     }
-    let s = (at.x - lane_x) / PX_PER_SECOND;
+    let s = tl.time(lane_x, at.x);
     for (j, k) in list[i].clips.iter().enumerate() {
         if s >= k.start && s < k.start + k.length {
             return Hit::Clip(i, j);
@@ -868,6 +890,46 @@ pub fn hit(rect: Rect, list: &[DemoTrack], at: egui::Pos2) -> Hit {
 }
 
 /// The time in seconds at pixel column `x` of the lanes in the Editor panel `rect`.
-pub fn time_at(rect: Rect, x: f32) -> f32 {
-    (x - (rect.min.x + HEADER_W)) / PX_PER_SECOND
+pub fn time_at(rect: Rect, tl: Timeline, x: f32) -> f32 {
+    tl.time(rect.min.x + HEADER_W, x)
+}
+
+/// The width of the lanes in the Editor panel `rect`.
+pub fn lane_width(rect: Rect) -> f32 {
+    (rect.width() - 14.0 - HEADER_W).max(1.0)
+}
+
+/// The ruler over the lanes: labelled steps at least 80 pixels apart, with quarter ticks.
+fn ruler_ticks(p: &P, ruler: Rect, tl: Timeline) {
+    let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(ruler));
+    let p = P { p: &inside };
+    p.rect(ruler, SURFACE_2);
+    let major = crate::waveform::RULER_STEPS
+        .iter()
+        .copied()
+        .find(|s| *s * f64::from(tl.pps) >= 80.0)
+        .unwrap_or(3600.0);
+    let minor = major / 4.0;
+    let start = f64::from(tl.start);
+    let mut tick = (start / minor).floor() * minor;
+    loop {
+        let x = ruler.min.x + ((tick - start) * f64::from(tl.pps)) as f32;
+        if x > ruler.max.x {
+            break;
+        }
+        if ((tick / minor).round() as i64) % 4 == 0 {
+            p.vline(x, ruler.min.y + 8.0, ruler.max.y, BORDER_STRONG);
+            p.text(
+                x + 3.0,
+                ruler.min.y + 8.0,
+                &crate::waveform::ruler_label(tick),
+                11.0,
+                TEXT_DIM,
+            );
+        } else {
+            p.vline(x, ruler.min.y + 15.0, ruler.max.y, BORDER);
+        }
+        tick += minor;
+    }
+    p.hline(ruler.max.y - 1.0, ruler.min.x, ruler.max.x, BORDER);
 }

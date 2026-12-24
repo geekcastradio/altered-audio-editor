@@ -353,6 +353,8 @@ pub struct View {
     pub clip_drag: Option<(usize, usize, f32, f32)>,
     /// The time selection of the Multitrack editor, in seconds (start, end).
     pub mt_selection: Option<(f32, f32)>,
+    /// The Multitrack lanes' scroll and zoom.
+    pub mt_view: crate::timeline::Timeline,
     /// A time selection being dragged out: where it started, where the pointer went down and
     /// where the playhead was (put back when the press turns into a drag).
     range_drag: Option<RangeDrag>,
@@ -543,6 +545,7 @@ impl View {
             fader_from: None,
             clip_drag: None,
             mt_selection: None,
+            mt_view: Default::default(),
             range_drag: None,
             scrub: None,
             scrub_audio: false,
@@ -683,6 +686,41 @@ impl View {
         (scroll + f64::from(x - x0) * spp).clamp(0.0, self.wave.length as f64)
     }
 
+    /// Zoom and move keys in the Multitrack editor. Zoom keeps the playhead still when it is in
+    /// view, and the middle when it is not.
+    fn timeline_key(&mut self, w: f32, h: f32, key: WaveKey) {
+        let width = crate::multitrack::lane_width(layout(w, h).editor);
+        let tl = self.mt_view;
+        let head = (self.playhead - tl.start) * tl.pps;
+        let held = if (0.0..=width).contains(&head) {
+            head
+        } else {
+            width / 2.0
+        };
+        let step = width / tl.pps / 10.0;
+        self.mt_view = match key {
+            WaveKey::ZoomIn => tl.zoomed(2.0, held),
+            WaveKey::ZoomOut => tl.zoomed(0.5, held),
+            WaveKey::Left => tl.moved(-step),
+            WaveKey::Right => tl.moved(step),
+            WaveKey::Start => {
+                self.seek_sound(0.0);
+                crate::timeline::Timeline { start: 0.0, ..tl }
+            }
+            WaveKey::End => {
+                self.seek_sound(self.end);
+                tl.following(self.end, width)
+            }
+        };
+    }
+
+    /// The wheel turned sideways over the Multitrack lanes: `pixels` of travel moves the view.
+    pub fn wheel_sideways(&mut self, w: f32, h: f32, at: Pos2, pixels: f32) {
+        if self.scene == Scene::Multitrack && layout(w, h).editor.contains(at) && pixels != 0.0 {
+            self.mt_view = self.mt_view.moved(-pixels / self.mt_view.pps);
+        }
+    }
+
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
         if self.large_video_covers(w, h, at) {
@@ -720,6 +758,16 @@ impl View {
                 return;
             }
         }
+        if self.scene == Scene::Multitrack && lines != 0.0 {
+            let editor = layout(w, h).editor;
+            if editor.contains(at) {
+                let width = crate::multitrack::lane_width(editor);
+                let into = (at.x - (editor.max.x - 14.0 - width)).clamp(0.0, width);
+                let factor = if lines > 0.0 { 1.25 } else { 0.8 };
+                self.mt_view = self.mt_view.zoomed(factor, into);
+            }
+            return;
+        }
         if self.scene != Scene::Waveform || lines == 0.0 {
             return;
         }
@@ -736,6 +784,10 @@ impl View {
 
     /// Zooms the Waveform editor around its middle (keys), or moves the view by a part of its width.
     pub fn wave_key(&mut self, w: f32, h: f32, key: WaveKey) {
+        if self.scene == Scene::Multitrack {
+            self.timeline_key(w, h, key);
+            return;
+        }
         if self.scene != Scene::Waveform {
             return;
         }
@@ -860,7 +912,7 @@ impl View {
             return false;
         }
         let l = layout(w, h);
-        let track = match crate::multitrack::hit(l.editor, &self.tracks, at) {
+        let track = match crate::multitrack::hit(l.editor, &self.tracks, self.mt_view, at) {
             crate::multitrack::Hit::Header(i)
             | crate::multitrack::Hit::Clip(i, _)
             | crate::multitrack::Hit::Lane(i)
@@ -868,7 +920,7 @@ impl View {
             _ => self.selected_track.unwrap_or(0).min(self.tracks.len() - 1),
         };
         let start = if l.editor.contains(at) {
-            crate::multitrack::time_at(l.editor, at.x).max(0.0)
+            crate::multitrack::time_at(l.editor, self.mt_view, at.x).max(0.0)
         } else {
             0.0
         };
@@ -1865,6 +1917,10 @@ impl View {
             .map(|s| s as f32)
             .or(heard);
         self.playhead = heard.unwrap_or(self.playhead + seconds);
+        if self.scene == Scene::Multitrack && self.scrub.is_none() {
+            let width = crate::multitrack::lane_width(layout(self.size.0, self.size.1).editor);
+            self.mt_view = self.mt_view.following(self.playhead, width);
+        }
         // Loop with a time selection repeats the selection (Waveform editor).
         if self.looping && self.scene == Scene::Waveform {
             if let Some((a, b)) = self.selection {
@@ -3587,6 +3643,10 @@ impl View {
             "View > Zoom > Zoom In" => self.wave_key(w, h, WaveKey::ZoomIn),
             "View > Zoom > Zoom Out" => self.wave_key(w, h, WaveKey::ZoomOut),
             "View > Zoom > Zoom Out Full" | "View > Zoom > Zoom Reset (All Axes)" => {
+                if self.scene == Scene::Multitrack {
+                    let width = crate::multitrack::lane_width(layout(w, h).editor);
+                    self.mt_view = crate::timeline::Timeline::fit(self.end, width);
+                }
                 self.zoom = None;
             }
             "Edit > Select > Select All" | "Edit > Select > Select All Time" => {
@@ -4007,7 +4067,8 @@ impl View {
         if let Some((before, id, x, moved)) = self.marker_drag.take() {
             let moved = moved || (at.x - x).abs() >= 3.0;
             if moved {
-                let t = crate::multitrack::time_at(layout(w, h).editor, at.x).max(0.0);
+                let t =
+                    crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0);
                 if let Some(m) = self.master.markers.iter_mut().find(|m| m.id == id) {
                     m.position = t;
                 }
@@ -4019,7 +4080,7 @@ impl View {
             let t = if self.scene == Scene::Waveform {
                 (self.wave_frame(w, h, at.x) / f64::from(self.wave.rate.max(1))) as f32
             } else {
-                crate::multitrack::time_at(layout(w, h).editor, at.x).max(0.0)
+                crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0)
             };
             self.scrub_to(t);
             return;
@@ -4030,7 +4091,8 @@ impl View {
                 self.playhead = d.playhead;
             }
             if d.moved {
-                let t = crate::multitrack::time_at(layout(w, h).editor, at.x).max(0.0);
+                let t =
+                    crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0);
                 self.mt_selection = Some((d.anchor.min(t), d.anchor.max(t)));
             }
             self.range_drag = Some(d);
@@ -4038,7 +4100,7 @@ impl View {
         }
         if let Some((i, j, _, grab)) = self.clip_drag {
             let l = layout(w, h);
-            let start = (crate::multitrack::time_at(l.editor, at.x) - grab).max(0.0);
+            let start = (crate::multitrack::time_at(l.editor, self.mt_view, at.x) - grab).max(0.0);
             if let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) {
                 c.start = start;
             }
@@ -4068,7 +4130,7 @@ impl View {
         }
         let l = layout(w, h);
         let target = if self.scene == Scene::Multitrack {
-            match crate::multitrack::hit(l.editor, &self.tracks, at) {
+            match crate::multitrack::hit(l.editor, &self.tracks, self.mt_view, at) {
                 crate::multitrack::Hit::Clip(i, j) => {
                     self.selected_track = Some(i);
                     self.selected_clip = Some((i, j));
@@ -4855,19 +4917,19 @@ impl View {
             return;
         }
         let l = layout(w, h);
-        match crate::multitrack::hit(l.editor, &self.tracks, at) {
+        match crate::multitrack::hit(l.editor, &self.tracks, self.mt_view, at) {
             crate::multitrack::Hit::Header(i) | crate::multitrack::Hit::Lane(i) => {
                 self.selected_track = Some(i);
                 self.selected_clip = None;
                 // With the Time Selection tool a drag on empty lane space selects a stretch of time.
                 if self.tool == 5
                     && matches!(
-                        crate::multitrack::hit(l.editor, &self.tracks, at),
+                        crate::multitrack::hit(l.editor, &self.tracks, self.mt_view, at),
                         crate::multitrack::Hit::Lane(_)
                     )
                 {
                     self.range_drag = Some(RangeDrag {
-                        anchor: crate::multitrack::time_at(l.editor, at.x).max(0.0),
+                        anchor: crate::multitrack::time_at(l.editor, self.mt_view, at.x).max(0.0),
                         start_x: at.x,
                         moved: false,
                         playhead: self.playhead,
@@ -4877,7 +4939,7 @@ impl View {
             crate::multitrack::Hit::Clip(i, j) => {
                 self.selected_track = Some(i);
                 self.selected_clip = Some((i, j));
-                let at_s = crate::multitrack::time_at(l.editor, at.x);
+                let at_s = crate::multitrack::time_at(l.editor, self.mt_view, at.x);
                 if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
                     if !c.locked {
                         self.clip_drag = Some((i, j, c.start, at_s - c.start));
@@ -4890,7 +4952,7 @@ impl View {
             }
             crate::multitrack::Hit::Ruler(t) => {
                 // A marker's flag is picked up (a click on it goes to it).
-                let px = 1.0 / 46.875;
+                let px = 1.0 / self.mt_view.pps;
                 if let Some(m) = self
                     .master
                     .markers
@@ -5028,6 +5090,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 view.selected_clip,
                 &view.master.markers,
                 view.mt_selection,
+                view.mt_view,
             );
         }
         Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view()),

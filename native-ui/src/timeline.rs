@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Where time sits across the Multitrack lanes: how far they are scrolled and zoomed.
+
+/// The zoom the window starts with.
+pub const DEFAULT_PPS: f32 = 46.875;
+/// The closest zoom (one second is this many pixels).
+pub const MAX_PPS: f32 = 4000.0;
+/// The widest zoom: a four hour session still fits a narrow window.
+pub const MIN_PPS: f32 = 0.05;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timeline {
+    /// The time at the left edge of the lanes, in seconds.
+    pub start: f32,
+    /// Pixels for one second.
+    pub pps: f32,
+}
+
+impl Default for Timeline {
+    fn default() -> Self {
+        Self {
+            start: 0.0,
+            pps: DEFAULT_PPS,
+        }
+    }
+}
+
+impl Timeline {
+    /// The pixel column of time `t` in lanes that begin at `lane_x`.
+    pub fn x(&self, lane_x: f32, t: f32) -> f32 {
+        lane_x + (t - self.start) * self.pps
+    }
+
+    /// The time at pixel column `x`.
+    pub fn time(&self, lane_x: f32, x: f32) -> f32 {
+        self.start + (x - lane_x) / self.pps
+    }
+
+    /// Zoomed by `factor` (above 1 is closer), keeping the time `at` pixels into the lanes still.
+    pub fn zoomed(&self, factor: f32, at: f32) -> Self {
+        let held = self.start + at / self.pps;
+        let pps = (self.pps * factor).clamp(MIN_PPS, MAX_PPS);
+        Self {
+            start: (held - at / pps).max(0.0),
+            pps,
+        }
+    }
+
+    /// Moved by `seconds`, never before the start of the session.
+    pub fn moved(&self, seconds: f32) -> Self {
+        Self {
+            start: (self.start + seconds).max(0.0),
+            ..*self
+        }
+    }
+
+    /// The whole of a session `end` seconds long in lanes `width` pixels wide.
+    pub fn fit(end: f32, width: f32) -> Self {
+        Self {
+            start: 0.0,
+            pps: (width / end.max(1.0)).clamp(MIN_PPS, MAX_PPS),
+        }
+    }
+
+    /// During playback: the next screenful when the playhead has left the lanes.
+    pub fn following(&self, playhead: f32, width: f32) -> Self {
+        let shown = width / self.pps;
+        if playhead < self.start || playhead > self.start + shown {
+            Self {
+                start: (playhead - shown * 0.05).max(0.0),
+                ..*self
+            }
+        } else {
+            *self
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoom_keeps_the_time_under_the_pointer() {
+        let a = Timeline::default().moved(10.0);
+        let b = a.zoomed(2.0, 100.0);
+        assert!((a.time(214.0, 314.0) - b.time(214.0, 314.0)).abs() < 1e-4);
+        assert!((b.x(214.0, b.time(214.0, 500.0)) - 500.0).abs() < 1e-3);
+        assert_eq!(a.zoomed(1e9, 0.0).pps, MAX_PPS);
+    }
+
+    #[test]
+    fn playback_pages_and_fit_shows_everything() {
+        let t = Timeline::default();
+        assert_eq!(t.following(5.0, 938.0), t);
+        assert!(t.following(30.0, 938.0).start > 28.0);
+        assert_eq!(Timeline::fit(100.0, 1000.0).pps, 10.0);
+        assert_eq!(t.moved(-5.0).start, 0.0);
+    }
+}

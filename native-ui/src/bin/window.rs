@@ -332,6 +332,7 @@ impl App {
                         view.picked_markers.clear();
                         view.playhead = s.playhead;
                         view.end = s.end;
+                        view.mt_view = Default::default();
                         view.history.clear(Some("Open"));
                         view.media = Vec::new();
                         view.pcm.clear();
@@ -450,8 +451,10 @@ impl eframe::App for App {
             ctx.content_rect().size(),
             ctx.input(|i| i.pointer.hover_pos()),
         );
-        let scroll = ctx.input(|i| i.smooth_scroll_delta.y);
+        let (sideways, scroll) = ctx.input(|i| (i.smooth_scroll_delta.x, i.smooth_scroll_delta.y));
         if let Some(at) = pos_now {
+            self.view
+                .wheel_sideways(size_now.x, size_now.y, at, sideways);
             self.view.wheel(size_now.x, size_now.y, at, scroll);
         }
         for (key, what) in [
