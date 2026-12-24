@@ -1074,6 +1074,9 @@ impl eframe::App for App {
                 }
             }
         }
+        if self.view.poll_bounce() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if self.view.poll_convert() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }

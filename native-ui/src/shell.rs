@@ -344,6 +344,29 @@ pub enum ExportWhat {
     Mix(Vec<crate::sound::Source>),
 }
 
+/// A clip that plays the whole of the window's media `number`, with nothing done to it.
+fn plain_clip(name: String, start: f32, length: f32, number: usize) -> crate::multitrack::DemoClip {
+    crate::multitrack::DemoClip {
+        more: Default::default(),
+        muted: false,
+        locked: false,
+        inverted: false,
+        kind: Default::default(),
+        stretch: None,
+        looped: None,
+        take: None,
+        start,
+        length,
+        name,
+        offset: 0.0,
+        media: Some(number),
+        origin: None,
+        chain: Vec::new(),
+        levels: crate::multitrack::Levels::default(),
+        look: Default::default(),
+    }
+}
+
 /// What the window shows and what is selected in it.
 pub struct View {
     pub scene: Scene,
@@ -606,6 +629,9 @@ pub struct View {
     #[cfg(all(feature = "media", not(test)))]
     pub converting: Option<crate::convert_dialog::Running>,
     pub want_converted: Option<std::path::PathBuf>,
+    /// A Bounce or Mix Down at work.
+    #[cfg(all(feature = "media", not(test)))]
+    pub bouncing: Option<crate::bounce::Bounce>,
     /// A file the window has been asked to write (File > Save Audio As), taken by the window program.
     pub export: Option<ExportRequest>,
     /// A Publish Package waiting for the window to make it.
@@ -822,6 +848,8 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             converting: None,
             want_converted: None,
+            #[cfg(all(feature = "media", not(test)))]
+            bouncing: None,
             export: None,
             #[cfg(all(feature = "media", not(test)))]
             publish: None,
@@ -1341,29 +1369,37 @@ impl View {
         } else if let Some(src) = from_file {
             self.media_src.push((number, src));
         }
-        let clip = crate::multitrack::DemoClip {
-            more: Default::default(),
-            muted: false,
-            locked: false,
-            inverted: false,
-            kind: Default::default(),
-            stretch: None,
-            looped: None,
-            take: None,
-            start,
-            length,
-            name,
-            offset: 0.0,
-            media: Some(number),
-            origin: None,
-            chain: Vec::new(),
-            levels: crate::multitrack::Levels::default(),
-            look: Default::default(),
-        };
+        let clip = plain_clip(name, start, length, number);
         let index = self.tracks[track].clips.len();
         self.edit(crate::edits::Edit::AddClip { track, index, clip });
         self.end = self.end.max(start + length);
         self.selected_track = Some(track);
+    }
+
+    /// Puts a mix on a new track of its own at `start` seconds, as one undo step.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn bounced_track(
+        &mut self,
+        name: &str,
+        start: f32,
+        wave: crate::waveform::WaveData,
+        audio: crate::audio::Audio,
+    ) {
+        let length = wave.length as f32 / wave.rate.max(1) as f32;
+        let wave = std::sync::Arc::new(wave);
+        self.media.push(Some(wave.clone()));
+        let number = self.media.len() - 1;
+        self.set_pcm(&wave, audio.clone());
+        let src = crate::audio::MediaSrc::Audio(audio, name.to_string());
+        self.media_src.push((number, src));
+        let mut track = crate::model::new_track(self.tracks.len(), name);
+        track
+            .clips
+            .push(plain_clip(name.to_string(), start, length, number));
+        let index = self.tracks.len();
+        self.edit(crate::edits::Edit::AddTrack { index, track });
+        self.end = self.end.max(start + length);
+        self.selected_track = Some(index);
     }
 
     /// Keeps the audio of an opened file, to be played with it.
@@ -4692,6 +4728,11 @@ impl View {
             for row in &mut sub.rows {
                 #[cfg(all(feature = "media", not(test)))]
                 if let Some(on) = self.ripple_row(parent, &row.label) {
+                    row.disabled = !on;
+                    continue;
+                }
+                #[cfg(all(feature = "media", not(test)))]
+                if let Some(on) = self.bounce_row(parent, &row.label) {
                     row.disabled = !on;
                     continue;
                 }
