@@ -14,7 +14,12 @@ use crate::{autosave, keys, media, model, shell, shell::Scene, shell::View, soun
 /// The system's sound output, when this build has sound and the machine has an output.
 #[cfg(feature = "sound")]
 fn open_sound() -> Option<Box<dyn sound::Sink>> {
-    match crate::device::Output::open() {
+    // The same choice the web view saved.
+    let chosen = crate::ui_switch::settings_dir().and_then(|d| {
+        let all = crate::session::preferences::load_preferences(&d);
+        Some(all.get("app.settings")?["output"].as_str()?.to_string())
+    });
+    match crate::device::Output::open(chosen.as_deref()) {
         Ok(o) => Some(Box::new(o)),
         Err(e) => {
             eprintln!("No sound: {e}");
