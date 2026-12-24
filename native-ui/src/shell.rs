@@ -389,6 +389,12 @@ pub struct View {
     pub dial_asked: Option<crate::dials::Dial>,
     /// The Soundboard, Playlist, Review and Properties panels.
     pub small: crate::small_panels::Small,
+    /// The open dialog that has results of its own.
+    #[cfg(all(feature = "media", not(test)))]
+    pub modal: Option<crate::modal::Modal>,
+    /// What Loudness Match was last set to.
+    #[cfg(all(feature = "media", not(test)))]
+    pub match_choices: crate::modal_match::Choices,
     /// The files and tags of the Metadata panel.
     pub meta: crate::metadata_panel::Meta,
     /// Clips selected besides `selected_clip`, and the clip they were selected with: another
@@ -662,6 +668,10 @@ impl View {
             dial_drag: None,
             dial_asked: None,
             small: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            modal: None,
+            #[cfg(all(feature = "media", not(test)))]
+            match_choices: Default::default(),
             meta: Default::default(),
             also: None,
             ctrl: false,
@@ -935,6 +945,10 @@ impl View {
 
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.modal_wheel(w, h, lines * 40.0) {
+            return;
+        }
         if self.large_video_covers(w, h, at) {
             return;
         }
@@ -4327,6 +4341,10 @@ impl View {
                 .insert(all, if chapters { 0.0 } else { 1.0 });
             self.refresh_chapters_dialog();
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.open_modal(path) {
+            return;
+        }
         if crate::dialogs::dialog_for(self.scene, path).is_some() {
             self.dialog = Some(path.to_string());
             #[cfg(all(feature = "media", not(test)))]
@@ -5211,6 +5229,10 @@ impl View {
     }
 
     fn click_inner(&mut self, w: f32, h: f32, at: Pos2) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.modal_pressed(w, h, at) {
+            return;
+        }
         if self.level_edit.is_some() {
             let same = self.scene == Scene::Multitrack
                 && matches!(
@@ -6241,6 +6263,11 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 crate::dialogs::draw_list(&p, *b, opts, *cur, h);
             }
         }
+    }
+    #[cfg(all(feature = "media", not(test)))]
+    if view.modal.is_some() {
+        crate::modal::draw(&p, w, h, view);
+        crate::small_panels::draw_list(&p, h, view);
     }
     if let Some(c) = &view.context {
         crate::context::draw(&p, c, w, h);

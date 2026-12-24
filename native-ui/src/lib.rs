@@ -56,6 +56,12 @@ pub mod loudness;
 pub mod media;
 pub mod menus;
 pub mod mics;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal_analysis;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal_match;
 pub mod model;
 pub mod multitrack;
 #[cfg(all(feature = "media", not(test)))]
@@ -322,6 +328,10 @@ pub mod ui_switch;
 // change it, and the Waveform editor edits that build those operations. Native edits are these.
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/analysis.rs"]
+pub mod analysis;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/batch_carry.rs"]
 pub mod batch_carry;
 #[allow(warnings, clippy::all)]
@@ -411,6 +421,10 @@ pub mod plugins {
     }
     pub mod instance {
         use crate::session::model::{EffectSlot, Tempo};
+        /// Plug-ins of their own for an export: there are none to start.
+        pub fn fresh<T>(f: impl FnOnce() -> T) -> T {
+            f()
+        }
         // What the engine tells plug-ins and instruments about the block it is making. There are
         // none here, so instruments stay silent.
         pub fn set_block_tempo(_tempo: Option<std::sync::Arc<Tempo>>) {}
@@ -458,6 +472,8 @@ pub mod export {
     pub mod adpcm;
     #[path = "../../../src-tauri/src/export/aiff.rs"]
     pub mod aiff;
+    #[path = "../../../src-tauri/src/export/analysis.rs"]
+    pub mod analysis;
     #[path = "../../../src-tauri/src/export/caf.rs"]
     pub mod caf;
     #[path = "../../../src-tauri/src/export/chapters.rs"]
@@ -468,8 +484,12 @@ pub mod export {
     pub mod cover;
     #[path = "../../../src-tauri/src/export/encode.rs"]
     pub mod encode;
+    #[path = "../../../src-tauri/src/export/loudness.rs"]
+    pub mod loudness;
     #[path = "../../../src-tauri/src/export/m4a_tags.rs"]
     pub mod m4a_tags;
+    #[path = "../../../src-tauri/src/export/mixdown.rs"]
+    pub mod mixdown;
     #[path = "../../../src-tauri/src/export/mp4mux.rs"]
     pub mod mp4mux;
     #[path = "../../../src-tauri/src/export/parts.rs"]
@@ -478,4 +498,6 @@ pub mod export {
     pub mod tags;
     #[path = "../../../src-tauri/src/export/verify.rs"]
     pub mod verify;
+    #[path = "../../../src-tauri/src/export/wav_multi.rs"]
+    pub mod wav_multi;
 }

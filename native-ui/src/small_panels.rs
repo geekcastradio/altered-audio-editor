@@ -601,6 +601,8 @@ impl View {
         };
         let what = what.trim_start_matches("number:").to_string();
         match id {
+            #[cfg(all(feature = "media", not(test)))]
+            crate::modal::ID => self.modal_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
             _ => self.number_typed(&what, &text),
         }
@@ -766,6 +768,10 @@ impl View {
     fn small_act(&mut self, id: &str, act: &str, w: f32, h: f32) {
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
         let n = rest.parse::<usize>().ok();
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::modal::ID {
+            return self.modal_act(act);
+        }
         match (id, what) {
             ("soundboard", "pad") => {
                 if let Some(i) = n {

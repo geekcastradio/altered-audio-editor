@@ -511,6 +511,9 @@ impl eframe::App for App {
                 self.view.wave_key(size_now.x, size_now.y, what);
             }
         }
+        if self.view.modal_tick() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(60));
+        }
         let events = ctx.input(|i| i.events.clone());
         for ev in events {
             if let egui::Event::Text(t) = &ev {
@@ -546,6 +549,10 @@ impl eframe::App for App {
                     }
                     continue;
                 }
+                if self.view.modal.is_some() {
+                    self.view.modal_key(*k == egui::Key::Enter);
+                    continue;
+                }
                 if self.view.level_edit.is_some() {
                     if *k == egui::Key::Enter {
                         self.view.commit_level_edit();
@@ -563,7 +570,7 @@ impl eframe::App for App {
                     continue;
                 }
             }
-            if self.view.dialog.is_some() {
+            if self.view.dialog.is_some() || self.view.modal.is_some() {
                 continue;
             }
             if let egui::Event::Key {

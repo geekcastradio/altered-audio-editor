@@ -1,0 +1,429 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Dialogs with results of their own: ones that measure, list what they found and act on it. Each
+//! is described with a `Form`, so what is drawn is what a press finds, in the frame every dialog of
+//! the web page has. Long work runs beside the window, with its share shown and a Cancel button.
+
+use crate::form::{Face, Form};
+use crate::shell::{r, View, P};
+use crate::theme::*;
+use egui::{pos2, Color32, Pos2, Rect};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{mpsc, Arc};
+
+/// The id the panels' typing and lists use for the open dialog.
+pub const ID: &str = "modal";
+const TITLE: Color32 = Color32::from_rgb(26, 26, 30);
+const BAR: Color32 = Color32::from_rgb(198, 199, 206);
+
+/// What the finished work does to the window.
+pub type Done = Box<dyn FnOnce(&mut View) + Send>;
+
+/// Handed to the work: where it says how far it is, and hears that it is to stop.
+#[derive(Clone, Default)]
+pub struct Told {
+    share: Arc<AtomicU32>,
+    pub stop: Arc<AtomicBool>,
+}
+
+impl Told {
+    pub fn share(&self, v: f32) {
+        self.share
+            .store((v.clamp(0.0, 1.0) * 1e6) as u32, Ordering::Relaxed);
+    }
+    pub fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+}
+
+pub struct Job {
+    told: Told,
+    done: mpsc::Receiver<Done>,
+}
+
+impl Job {
+    pub fn share(&self) -> f32 {
+        self.told.share.load(Ordering::Relaxed) as f32 / 1e6
+    }
+}
+
+pub enum Kind {
+    Match(crate::modal_match::Match),
+    Analysis(crate::modal_analysis::Analysis),
+}
+
+pub struct Modal {
+    pub kind: Kind,
+    pub job: Option<Job>,
+}
+
+impl std::fmt::Debug for Modal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Modal")
+    }
+}
+
+/// One button at the bottom.
+pub struct Foot {
+    pub label: String,
+    pub act: String,
+    pub on: bool,
+    pub main: bool,
+}
+
+pub fn foot(label: &str, act: &str) -> Foot {
+    Foot {
+        label: label.into(),
+        act: act.into(),
+        on: true,
+        main: false,
+    }
+}
+
+impl Foot {
+    pub fn main(mut self) -> Self {
+        self.main = true;
+        self
+    }
+    pub fn when(mut self, on: bool) -> Self {
+        self.on = on;
+        self
+    }
+}
+
+impl Modal {
+    fn title(&self) -> &'static str {
+        match &self.kind {
+            Kind::Match(_) => "Loudness Match",
+            Kind::Analysis(_) => "Analysis",
+        }
+    }
+
+    fn width(&self) -> f32 {
+        match &self.kind {
+            Kind::Match(_) => 560.0,
+            Kind::Analysis(_) => 620.0,
+        }
+    }
+
+    pub fn share(&self) -> Option<f32> {
+        self.job.as_ref().map(Job::share)
+    }
+
+    fn body(&self, view: &View, f: &mut Form) {
+        match &self.kind {
+            Kind::Match(m) => m.body(self.share(), f),
+            Kind::Analysis(a) => a.body(self.share(), f),
+        }
+        let _ = view;
+    }
+
+    fn feet(&self) -> Vec<Foot> {
+        if self.job.is_some() {
+            return vec![foot("Cancel", "stop")];
+        }
+        match &self.kind {
+            Kind::Match(m) => m.feet(),
+            Kind::Analysis(a) => a.feet(),
+        }
+    }
+}
+
+/// Where the open dialog and its parts are.
+pub struct Placed {
+    pub outer: Rect,
+    pub inside: Rect,
+    pub body: Form,
+    pub feet: Form,
+    pub close: Rect,
+}
+
+/// The progress bar of a dialog that is working, and the words under it.
+pub fn working(f: &mut Form, share: f32, what: &str) {
+    let b = f.at(0.0, f.width(), 6.0);
+    f.bar(b, share);
+    f.y += 16.0;
+    f.para(
+        &format!("{what}... {}%", (share * 100.0).round() as i32),
+        TEXT_DIM,
+    );
+}
+
+impl View {
+    /// Opens the dialog of a menu item that has one here. False when it has not.
+    pub(crate) fn open_modal(&mut self, path: &str) -> bool {
+        let kind = match path {
+            "Effects > Loudness Match..." => match self.new_match() {
+                Some(m) => Kind::Match(m),
+                None => return true,
+            },
+            _ => match crate::modal_analysis::Analysis::for_item(path) {
+                Some(a) => Kind::Analysis(a),
+                None => return false,
+            },
+        };
+        self.close_modal();
+        self.dialog = None;
+        self.modal = Some(Modal { kind, job: None });
+        if path == "Effects > Loudness Match..." || path.starts_with("Analysis > ") {
+            self.modal_act("measure");
+        }
+        true
+    }
+
+    pub fn close_modal(&mut self) {
+        if let Some(j) = self.modal.take().and_then(|m| m.job) {
+            j.told.stop.store(true, Ordering::Relaxed);
+        }
+        self.small.scroll.remove(ID);
+        if self.small.typing.as_ref().is_some_and(|t| t.0 == ID) {
+            self.small.typing = None;
+        }
+        if self.small.list.as_ref().is_some_and(|l| l.0 == ID) {
+            self.small.list = None;
+        }
+    }
+
+    pub fn modal_placed(&self, w: f32, h: f32) -> Option<Placed> {
+        let m = self.modal.as_ref()?;
+        let wide = m.width().min(w * 0.94);
+        let typing = self
+            .small
+            .typing
+            .as_ref()
+            .filter(|t| t.0 == ID)
+            .map(|t| (t.1.clone(), t.2.clone()));
+        let mut probe = Form::dialog(r(0.0, 0.0, wide - 30.0, 10_000.0), 0.0, None);
+        m.body(self, &mut probe);
+        let long = probe.y;
+        let most = h * 0.94 - 51.0 - 41.0;
+        let high = long.min(most);
+        let all = 51.0 + high + 41.0;
+        let (x, y) = (((w - wide) / 2.0).round(), ((h - all) / 2.0).round());
+        let outer = r(x, y, x + wide, y + all);
+        let inside = r(x + 15.0, y + 51.0, x + wide - 15.0, y + 51.0 + high);
+        let scroll = self
+            .small
+            .scroll
+            .get(ID)
+            .copied()
+            .unwrap_or(0.0)
+            .min((long - high).max(0.0));
+        let mut body = Form::dialog(inside, scroll, typing);
+        m.body(self, &mut body);
+        let mut feet = Form::dialog(
+            r(x + 15.0, y + all - 41.0, x + wide - 15.0, y + all - 15.0),
+            0.0,
+            None,
+        );
+        let mut right = x + wide - 15.0;
+        for b in m.feet().iter().rev() {
+            let bw = (b.label.chars().count() as f32 * 5.45 + 26.0).max(76.0);
+            let at = r(right - bw, y + all - 41.0, right, y + all - 15.0);
+            if b.main {
+                feet.main_button(at, &b.label, b.on, &b.act);
+            } else {
+                feet.button(at, &b.label, b.on, &b.act);
+            }
+            right -= bw + 8.0;
+        }
+        Some(Placed {
+            outer,
+            inside,
+            body,
+            feet,
+            close: r(x + wide - 36.0, y + 8.0, x + wide - 15.0, y + 34.0),
+        })
+    }
+
+    /// A press while a dialog is open. False when none is.
+    pub(crate) fn modal_pressed(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let Some(p) = self.modal_placed(w, h) else {
+            return false;
+        };
+        if self.small.list.is_some() {
+            return self.small_pressed(w, h, at);
+        }
+        let busy = self.modal.as_ref().is_some_and(|m| m.job.is_some());
+        if p.close.contains(at) || !p.outer.contains(at) {
+            if !busy {
+                self.close_modal();
+            }
+            return true;
+        }
+        if let Some(act) = p.feet.hit(at) {
+            self.modal_act(&act);
+            return true;
+        }
+        let Some(act) = p.body.hit(at).filter(|_| p.inside.contains(at)) else {
+            return true;
+        };
+        if act.starts_with("number:") || act.starts_with("words:") {
+            let now = p.body.field_text(&act);
+            self.small.typing = Some((ID, act, now, true));
+            return true;
+        }
+        match (act.strip_prefix("list:"), p.body.under(at)) {
+            (Some(which), Some(from)) => {
+                let rows = self.modal_list(which);
+                self.small.list = Some((ID, from, rows));
+            }
+            _ => self.modal_act(&act),
+        }
+        true
+    }
+
+    pub(crate) fn modal_wheel(&mut self, w: f32, h: f32, lines: f32) -> bool {
+        let Some(p) = self.modal_placed(w, h) else {
+            return false;
+        };
+        let most = (p.body.most() - 8.0).max(0.0);
+        let s = self.small.scroll.entry(ID.to_string()).or_default();
+        *s = (*s - lines).clamp(0.0, most);
+        true
+    }
+
+    fn modal_list(&self, which: &str) -> Vec<(String, String)> {
+        match self.modal.as_ref().map(|m| &m.kind) {
+            Some(Kind::Match(m)) => m.list(which),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Does what a button, a list's row or a tick of the open dialog asks for.
+    pub fn modal_act(&mut self, act: &str) {
+        let (what, rest) = act.split_once(':').unwrap_or((act, ""));
+        match what {
+            "close" => return self.close_modal(),
+            "stop" => {
+                if let Some(j) = self.modal.as_ref().and_then(|m| m.job.as_ref()) {
+                    j.told.stop.store(true, Ordering::Relaxed);
+                }
+                return;
+            }
+            _ => {}
+        }
+        match self.modal.as_ref().map(|m| &m.kind) {
+            Some(Kind::Match(_)) => self.match_act(what, rest),
+            Some(Kind::Analysis(_)) => self.analysis_act(what, rest),
+            None => {}
+        }
+    }
+
+    /// A field of the open dialog was typed in.
+    pub(crate) fn modal_typed(&mut self, what: &str, text: &str) {
+        if let Some(Kind::Match(m)) = self.modal.as_mut().map(|m| &mut m.kind) {
+            m.typed(what, text);
+        }
+    }
+
+    /// Enter or Escape with the dialog open and nothing being typed.
+    pub fn modal_key(&mut self, enter: bool) {
+        if !enter && self.modal.as_ref().is_some_and(|m| m.job.is_none()) {
+            self.close_modal();
+        }
+    }
+
+    /// Runs `work` beside the window for the open dialog. What it gives back is done to the window
+    /// when it ends, unless the dialog was closed.
+    pub fn modal_work(&mut self, work: impl FnOnce(&Told) -> Done + Send + 'static) {
+        let Some(m) = self.modal.as_mut() else { return };
+        if m.job.is_some() {
+            return;
+        }
+        let told = Told::default();
+        let (send, done) = mpsc::channel();
+        let mine = told.clone();
+        std::thread::spawn(move || {
+            let _ = send.send(work(&mine));
+        });
+        m.job = Some(Job { told, done });
+    }
+
+    /// Once a frame: takes in work that ended. True while some is running.
+    pub fn modal_tick(&mut self) -> bool {
+        let Some(m) = self.modal.as_mut() else {
+            return false;
+        };
+        let Some(j) = &m.job else { return false };
+        match j.done.try_recv() {
+            Ok(done) => {
+                m.job = None;
+                done(self);
+                self.modal.as_ref().is_some_and(|m| m.job.is_some())
+            }
+            Err(mpsc::TryRecvError::Empty) => true,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                m.job = None;
+                self.chosen = Some("That could not be finished".into());
+                false
+            }
+        }
+    }
+
+    /// The session's channel of work: a span in session samples when time is selected.
+    pub(crate) fn selected_span(&self, rate: u32) -> Option<(u64, u64)> {
+        let (a, b) = self.mt_selection?;
+        let at = |v: f32| (f64::from(v.max(0.0)) * f64::from(rate)).round() as u64;
+        let (a, b) = (at(a.min(b)), at(a.max(b)));
+        (b > a).then_some((a, b))
+    }
+}
+
+pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
+    let (Some(m), Some(at)) = (&view.modal, view.modal_placed(w, h)) else {
+        return;
+    };
+    p.rect(r(0.0, 0.0, w, h), Color32::from_black_alpha(128));
+    let o = at.outer;
+    p.p.rect_filled(o, 5.0, SURFACE_2);
+    p.p.rect_filled(
+        r(o.min.x + 1.0, o.min.y + 1.0, o.max.x - 1.0, o.min.y + 41.0),
+        egui::CornerRadius {
+            nw: 4,
+            ne: 4,
+            sw: 0,
+            se: 0,
+        },
+        BAR,
+    );
+    p.outline_round(o, BORDER_STRONG, 5.0);
+    p.p.text(
+        pos2(o.min.x + 15.0, o.min.y + 21.0),
+        egui::Align2::LEFT_CENTER,
+        m.title(),
+        egui::FontId::new(14.0, semibold()),
+        TITLE,
+    );
+    let shade = if m.job.is_some() {
+        TITLE.gamma_multiply(0.5)
+    } else {
+        TITLE
+    };
+    p.text_center(
+        at.close.center().x,
+        at.close.center().y,
+        "\u{d7}",
+        18.0,
+        shade,
+    );
+    at.body.draw_in(p, at.inside.expand(1.0));
+    at.feet.draw_in(p, at.feet.body.expand(1.0));
+}
+
+/// A name and value in a table's cells, right-aligned numbers after a left-aligned name.
+pub fn cells(f: &mut Form, cols: &[f32], texts: &[&str], colour: Color32, high: f32) {
+    let mut x = 0.0;
+    for (i, (w, t)) in cols.iter().zip(texts).enumerate() {
+        let b = f.at(x + 8.0, w - 16.0, high);
+        if i == 0 {
+            f.text(b, t, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        } else {
+            f.text_right(b, t, FONT_SIZE_SMALL, colour, Face::Number);
+        }
+        x += w;
+    }
+    f.y += high;
+}
