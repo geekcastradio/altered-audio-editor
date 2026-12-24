@@ -122,6 +122,14 @@ fn on() -> bool {
 #[derive(Deserialize, Default)]
 struct FileClip {
     #[serde(default)]
+    muted: bool,
+    #[serde(default)]
+    locked: bool,
+    #[serde(default)]
+    inverted: bool,
+    #[serde(default)]
+    audio_type: Option<String>,
+    #[serde(default)]
     name: String,
     #[serde(default)]
     start: f64,
@@ -262,6 +270,14 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                         offset: secs(c.source_in),
                         media: f.media.iter().position(|m| m.id == c.media_id),
                         origin: Some((i, j)),
+                        muted: c.muted,
+                        locked: c.locked,
+                        inverted: c.inverted,
+                        kind: c
+                            .audio_type
+                            .as_deref()
+                            .map(crate::multitrack::ClipKind::from_file)
+                            .unwrap_or_default(),
                         chain: c
                             .effects
                             .as_ref()

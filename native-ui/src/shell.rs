@@ -910,6 +910,10 @@ impl View {
             self.media_src.push((number, src));
         }
         let clip = crate::multitrack::DemoClip {
+            muted: false,
+            locked: false,
+            inverted: false,
+            kind: Default::default(),
             start,
             length,
             name,
@@ -978,7 +982,7 @@ impl View {
             };
             let chained = chain.iter().any(|s| s.enabled);
             let mut own = Vec::new();
-            for (ci, c) in t.clips.iter().enumerate() {
+            for (ci, c) in t.clips.iter().enumerate().filter(|(_, c)| !c.muted) {
                 let Some(pcm) = c
                     .media
                     .and_then(|i| self.media.get(i))
@@ -998,7 +1002,8 @@ impl View {
                     _ => c.chain.as_slice(),
                 };
                 // The clip's own gain and fades come first, before its chain and the track's fader.
-                let clip_gain = 10f32.powf(c.look.gain_db / 20.0);
+                let clip_gain =
+                    10f32.powf(c.look.gain_db / 20.0) * if c.inverted { -1.0 } else { 1.0 };
                 let mut source = crate::sound::Source::plain(
                     pcm,
                     start,
@@ -1277,6 +1282,41 @@ impl View {
             Some(PanelHit::Mix)
         } else {
             None
+        }
+    }
+
+    /// What is in the first text box of a dialog.
+    fn first_text(&self, d: &crate::dialogs::Snapshot) -> String {
+        d.ops
+            .iter()
+            .enumerate()
+            .find_map(|(i, o)| match o {
+                crate::dialogs::Op::Text {
+                    input: true, text, ..
+                } => Some(
+                    self.dialog_texts
+                        .get(&i)
+                        .cloned()
+                        .unwrap_or_else(|| text.clone()),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    /// Asks for one line of text, starting with `now` and the keyboard in the box.
+    pub(crate) fn ask_text(&mut self, key: &str, title: &str, label: &str, ok: &str, now: String) {
+        let d = crate::dialogs::prompt(key, title, label, ok);
+        self.dialog = Some(key.to_string());
+        self.dialog_fields.clear();
+        self.select_open = None;
+        self.dialog_texts.clear();
+        self.text_focus = d
+            .ops
+            .iter()
+            .position(|o| matches!(o, crate::dialogs::Op::Text { input: true, .. }));
+        if let Some(i) = self.text_focus {
+            self.dialog_texts.insert(i, now);
         }
     }
 
@@ -3308,6 +3348,18 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        if ["Clip > ", "clip > ", "Multitrack > Tracks > "]
+            .iter()
+            .any(|p| path.starts_with(p))
+        {
+            let said = self.chosen.clone();
+            if self.clip_command(path) {
+                if self.chosen == said {
+                    self.chosen = Some(path.to_string());
+                }
+                return;
+            }
+        }
         // These two measure and act at once: no dialog.
         if path == crate::mics::BALANCE || path == crate::mics::SYNC {
             self.chosen = Some(path.to_string());
@@ -3634,6 +3686,9 @@ impl View {
                         }
                     }
                 }
+            }
+            if self.scene == Scene::Multitrack {
+                crate::clipops::enable(menu, self.selected_clip.is_some(), track_chosen);
             }
             if track_chosen && menu.label == "Multitrack" {
                 for sub in menu.subs.values_mut() {
@@ -4160,6 +4215,16 @@ impl View {
                             self.scan_for_package(d);
                             return;
                         }
+                        if key == crate::clipops::GAIN_PROMPT || key == crate::clipops::NAME_PROMPT
+                        {
+                            if label != "Cancel" {
+                                let text = self.first_text(d);
+                                self.clip_prompt(&key, &text);
+                            }
+                            self.dialog = None;
+                            self.text_focus = None;
+                            return;
+                        }
                         #[cfg(all(feature = "media", not(test)))]
                         if key == "prompt:preset-name" {
                             if label == "Save" {
@@ -4410,12 +4475,17 @@ impl View {
         if self.context.is_some() {
             match crate::context::pressed(&mut self.context, at, w, h) {
                 crate::context::Outcome::Chose(what) => {
+                    let said = self.chosen.clone();
                     match what.as_str() {
                         "clip > Delete Clip" => self.delete_selected(),
                         "clip > Split at Playhead" => self.split_at_playhead(),
-                        _ => {}
+                        _ => {
+                            self.clip_command(&what);
+                        }
                     }
-                    self.chosen = Some(what);
+                    if self.chosen == said {
+                        self.chosen = Some(what);
+                    }
                 }
                 crate::context::Outcome::Kept | crate::context::Outcome::Closed => {}
             }
@@ -4705,7 +4775,9 @@ impl View {
                 self.selected_clip = Some((i, j));
                 let at_s = crate::multitrack::time_at(l.editor, at.x);
                 if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
-                    self.clip_drag = Some((i, j, c.start, at_s - c.start));
+                    if !c.locked {
+                        self.clip_drag = Some((i, j, c.start, at_s - c.start));
+                    }
                 }
             }
             crate::multitrack::Hit::Button(i, k) => {
