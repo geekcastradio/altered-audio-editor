@@ -26,6 +26,7 @@ dependencies = [
  "pathdiff",
  "realfft",
  "rfd 0.15.4",
+ "roxmltree",
  "rtrb",
  "rubato",
  "schemars 1.2.2",

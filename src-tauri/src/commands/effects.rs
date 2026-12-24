@@ -222,7 +222,7 @@ pub async fn learn_noise_print(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::model::{ChannelLayout, Track};
+    use crate::session::model::{ChannelLayout, Session, Track};
 
     #[test]
     fn graphs_an_eq_and_skips_others() {
