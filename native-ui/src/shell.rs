@@ -721,6 +721,16 @@ impl View {
         }
     }
 
+    /// Ctrl and the wheel (or a pinch) over the Multitrack lanes zooms in time at the pointer.
+    pub fn zoom_wheel(&mut self, w: f32, h: f32, at: Pos2, factor: f32) {
+        let editor = layout(w, h).editor;
+        if self.scene == Scene::Multitrack && factor != 1.0 && editor.contains(at) {
+            let width = crate::multitrack::lane_width(editor);
+            let into = (at.x - (editor.max.x - 14.0 - width)).clamp(0.0, width);
+            self.mt_view = self.mt_view.zoomed(factor, into);
+        }
+    }
+
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
         if self.large_video_covers(w, h, at) {
@@ -758,13 +768,16 @@ impl View {
                 return;
             }
         }
+        // Over the ruler the wheel zooms in time; over the lanes and headers it scrolls the tracks.
         if self.scene == Scene::Multitrack && lines != 0.0 {
             let editor = layout(w, h).editor;
             if editor.contains(at) {
-                let width = crate::multitrack::lane_width(editor);
-                let into = (at.x - (editor.max.x - 14.0 - width)).clamp(0.0, width);
-                let factor = if lines > 0.0 { 1.25 } else { 0.8 };
-                self.mt_view = self.mt_view.zoomed(factor, into);
+                if at.y < editor.min.y + 96.0 {
+                    self.zoom_wheel(w, h, at, if lines > 0.0 { 1.25 } else { 0.8 });
+                } else {
+                    let max = crate::multitrack::max_down(editor, self.tracks.len());
+                    self.mt_view.down = (self.mt_view.down.min(max) - lines).clamp(0.0, max);
+                }
             }
             return;
         }
@@ -3304,6 +3317,39 @@ impl View {
         }
     }
 
+    /// Cuts every clip the playhead passes through, on all tracks, as one step. Locked clips too,
+    /// as a cut does not move them.
+    pub fn split_all_at_playhead(&mut self) {
+        let at = self.playhead;
+        let mut after = self.tracks.clone();
+        let mut cut = 0;
+        for t in &mut after {
+            let mut i = 0;
+            while i < t.clips.len() {
+                if crate::edits::can_split(&t.clips[i], at) {
+                    let (a, b) = crate::edits::split(&t.clips[i], at);
+                    t.clips[i] = a;
+                    t.clips.insert(i + 1, b);
+                    cut += 1;
+                    i += 1;
+                }
+                i += 1;
+            }
+        }
+        if cut == 0 {
+            self.chosen = Some("No clip is under the playhead".into());
+            return;
+        }
+        self.edit(crate::edits::Edit::Arrange {
+            tracks_before: self.tracks.clone(),
+            tracks_after: after,
+            markers_before: self.master.markers.clone(),
+            markers_after: self.master.markers.clone(),
+            label: "Split All Clips",
+        });
+        self.selected_clip = None;
+    }
+
     /// Adds a file to the Files panel and opens it in the Waveform editor.
     pub fn add_file(&mut self, wave: crate::waveform::WaveData) {
         let wave = std::sync::Arc::new(wave);
@@ -3711,6 +3757,7 @@ impl View {
                 self.fade_range("out", true);
             }
             "Clip > Split at Playhead" => self.split_at_playhead(),
+            "Clip > Split All Clips at Playhead" => self.split_all_at_playhead(),
             "Edit > Undo" => {
                 self.undo();
             }

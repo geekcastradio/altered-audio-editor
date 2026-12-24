@@ -705,62 +705,70 @@ pub(crate) fn tracks(
     let top = rect.min.y + 96.0;
     let bottom = rect.max.y - 32.0;
     let lane_x = x0 + HEADER_W;
+    let down = scrolled(rect, list.len(), tl);
     // The area under the tracks: header column darker, lanes plain.
     p.rect(r(x0, top, lane_x, bottom), BELOW);
     p.rect(r(lane_x, top, x1 + 14.0, bottom), SURFACE_0);
-    for (i, t) in list.iter().enumerate() {
-        let y0 = top + i as f32 * PITCH;
-        let odd = i % 2 == 0;
-        header(p, x0, y0, t, odd, selected_track == Some(i));
-        p.rect(
-            r(lane_x, y0, x1, y0 + TRACK_H),
-            if odd { LANE_ODD } else { LANE_EVEN },
-        );
-        for (j, k) in t.clips.iter().enumerate() {
-            let file = k
-                .media
-                .and_then(|n| media.get(n))
-                .and_then(|f| f.as_deref())
-                .unwrap_or(synthetic);
-            let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(r(
-                lane_x,
-                top,
-                x1 + 14.0,
-                rect.max.y,
-            )));
-            let lanes = P { p: &inside };
-            clip(
-                &lanes,
-                lane_x,
-                x1,
-                y0,
-                t,
-                k,
-                file,
-                selected_clip == Some((i, j)),
-                tl,
+    // Rows scrolled out of the area are clipped away.
+    {
+        let area =
+            p.p.with_clip_rect(p.p.clip_rect().intersect(r(x0, top, x1 + 14.0, bottom)));
+        let p = &P { p: &area };
+        let first = top - down;
+        for (i, t) in list.iter().enumerate() {
+            let y0 = first + i as f32 * PITCH;
+            let odd = i % 2 == 0;
+            header(p, x0, y0, t, odd, selected_track == Some(i));
+            p.rect(
+                r(lane_x, y0, x1, y0 + TRACK_H),
+                if odd { LANE_ODD } else { LANE_EVEN },
             );
+            for (j, k) in t.clips.iter().enumerate() {
+                let file = k
+                    .media
+                    .and_then(|n| media.get(n))
+                    .and_then(|f| f.as_deref())
+                    .unwrap_or(synthetic);
+                let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(r(
+                    lane_x,
+                    top,
+                    x1 + 14.0,
+                    rect.max.y,
+                )));
+                let lanes = P { p: &inside };
+                clip(
+                    &lanes,
+                    lane_x,
+                    x1,
+                    y0,
+                    t,
+                    k,
+                    file,
+                    selected_clip == Some((i, j)),
+                    tl,
+                );
+            }
         }
+        // The Master row.
+        let my = first + list.len() as f32 * PITCH;
+        p.rect(r(x0, my, x0 + HEAD_INNER, my + 69.0), MASTER_HEAD);
+        p.rect(r(x0, my, x0 + 10.0, my + 69.0), ACCENT);
+        p.outline(r(x0 + 17.0, my + 6.0, x0 + 51.0, my + 18.0), BORDER_STRONG);
+        p.text_center(x0 + 34.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
+        p.text(x0 + 57.0, my + 11.0, "Master", FONT_SIZE + 1.0, TEXT);
+        knob(p, x0 + 37.0, my + 35.0, 0.0);
+        p.text(x0 + 50.0, my + 35.0, "0.0", FONT_SIZE, VALUE);
+        button(p, x0 + 90.0, my + 26.0, 40.0, 17.0, "MONO");
+        meter(p, x0 + 192.0, my + 24.0, 51.0);
+        p.rect(r(lane_x, my, x1, my + 69.0), MASTER_LANE);
+        p.p.text(
+            pos2(lane_x + 12.0, my + 35.0),
+            Align2::LEFT_CENTER,
+            "Master: the whole mix, after every track and bus. Its fader and effects",
+            FontId::proportional(FONT_SIZE),
+            TEXT_FAINT,
+        );
     }
-    // The Master row.
-    let my = top + list.len() as f32 * PITCH;
-    p.rect(r(x0, my, x0 + HEAD_INNER, my + 69.0), MASTER_HEAD);
-    p.rect(r(x0, my, x0 + 10.0, my + 69.0), ACCENT);
-    p.outline(r(x0 + 17.0, my + 6.0, x0 + 51.0, my + 18.0), BORDER_STRONG);
-    p.text_center(x0 + 34.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
-    p.text(x0 + 57.0, my + 11.0, "Master", FONT_SIZE + 1.0, TEXT);
-    knob(p, x0 + 37.0, my + 35.0, 0.0);
-    p.text(x0 + 50.0, my + 35.0, "0.0", FONT_SIZE, VALUE);
-    button(p, x0 + 90.0, my + 26.0, 40.0, 17.0, "MONO");
-    meter(p, x0 + 192.0, my + 24.0, 51.0);
-    p.rect(r(lane_x, my, x1, my + 69.0), MASTER_LANE);
-    p.p.text(
-        pos2(lane_x + 12.0, my + 35.0),
-        Align2::LEFT_CENTER,
-        "Master: the whole mix, after every track and bus. Its fader and effects",
-        FontId::proportional(FONT_SIZE),
-        TEXT_FAINT,
-    );
     ruler_ticks(p, r(lane_x, top - 22.0, x1 + 14.0, top), tl);
     // The time selection: a pale band over the lanes with a line at each edge, and over the ruler.
     if let Some((a, b)) = selection {
@@ -863,8 +871,12 @@ pub fn hit(rect: Rect, list: &[DemoTrack], tl: Timeline, at: egui::Pos2) -> Hit 
     if at.y < top {
         return Hit::Nothing;
     }
-    let i = ((at.y - top) / PITCH).floor() as usize;
-    let y_in = (at.y - top) - i as f32 * PITCH;
+    if at.y >= rect.max.y - 32.0 {
+        return Hit::Nothing;
+    }
+    let from_top = at.y - top + scrolled(rect, list.len(), tl);
+    let i = (from_top / PITCH).floor() as usize;
+    let y_in = from_top - i as f32 * PITCH;
     if i >= list.len() || y_in >= TRACK_H {
         return Hit::Nothing;
     }
@@ -892,6 +904,16 @@ pub fn hit(rect: Rect, list: &[DemoTrack], tl: Timeline, at: egui::Pos2) -> Hit 
 /// The time in seconds at pixel column `x` of the lanes in the Editor panel `rect`.
 pub fn time_at(rect: Rect, tl: Timeline, x: f32) -> f32 {
     tl.time(rect.min.x + HEADER_W, x)
+}
+
+/// How far down `count` tracks can scroll in the Editor panel `rect` (the Master row included).
+pub fn max_down(rect: Rect, count: usize) -> f32 {
+    ((count as f32 + 1.0) * PITCH - (rect.height() - 96.0 - 32.0)).max(0.0)
+}
+
+/// The scroll in effect: never past the last row, so deleting tracks cannot leave an empty view.
+fn scrolled(rect: Rect, count: usize, tl: Timeline) -> f32 {
+    tl.down.clamp(0.0, max_down(rect, count))
 }
 
 /// The width of the lanes in the Editor panel `rect`.

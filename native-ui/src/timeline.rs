@@ -17,6 +17,8 @@ pub struct Timeline {
     pub start: f32,
     /// Pixels for one second.
     pub pps: f32,
+    /// How far the tracks are scrolled down, in pixels.
+    pub down: f32,
 }
 
 impl Default for Timeline {
@@ -24,6 +26,7 @@ impl Default for Timeline {
         Self {
             start: 0.0,
             pps: DEFAULT_PPS,
+            down: 0.0,
         }
     }
 }
@@ -46,6 +49,7 @@ impl Timeline {
         Self {
             start: (held - at / pps).max(0.0),
             pps,
+            ..*self
         }
     }
 
@@ -62,6 +66,7 @@ impl Timeline {
         Self {
             start: 0.0,
             pps: (width / end.max(1.0)).clamp(MIN_PPS, MAX_PPS),
+            down: 0.0,
         }
     }
 

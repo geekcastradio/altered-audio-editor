@@ -456,6 +456,8 @@ impl eframe::App for App {
             self.view
                 .wheel_sideways(size_now.x, size_now.y, at, sideways);
             self.view.wheel(size_now.x, size_now.y, at, scroll);
+            let pinch = ctx.input(|i| i.zoom_delta());
+            self.view.zoom_wheel(size_now.x, size_now.y, at, pinch);
         }
         for (key, what) in [
             (egui::Key::Equals, shell::WaveKey::ZoomIn),
