@@ -4441,3 +4441,7 @@ Native Save wrote over its own file with no copy kept, whatever the Keep older c
 ## 2026-12-24: Phase Align in the native window
 
 Clip > Phase Align uses the same correlation and notice line as the web view. One difference: when the best match is upside down, the native window flips the moved clip, not its whole track, because the native window keeps polarity on clips.
+
+## 2026-12-24: Split into Frequency Bands in the native window
+
+Uses the same split as the web view (`band_split.rs`): a track per band with Precision Filters, the original clip muted, one undo step.

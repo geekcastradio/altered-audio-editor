@@ -317,3 +317,19 @@ fn phase_align_moves_the_lower_clip_into_line() {
     run(&mut v, "Edit > Undo");
     assert!((v.tracks[tracks[1]].clips[0].start - 1.01).abs() < 0.000_1);
 }
+
+#[test]
+fn split_into_frequency_bands_makes_a_track_per_band() {
+    let mut v = setup();
+    let t = v.selected_track.unwrap();
+    let before = v.tracks.len();
+    v.choose_clips(&[(t, 0)]);
+    run(&mut v, "Clip > Split into Frequency Bands...");
+    v.bands_act("apply");
+    assert_eq!(v.tracks.len(), before + 3, "{:?}", v.chosen);
+    assert!(v.tracks[t].clips[0].muted);
+    assert_eq!(v.tracks[t + 1].chain.len(), 2);
+    run(&mut v, "Edit > Undo");
+    assert_eq!(v.tracks.len(), before);
+    assert!(!v.tracks[t].clips[0].muted);
+}

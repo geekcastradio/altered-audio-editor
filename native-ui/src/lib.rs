@@ -399,6 +399,12 @@ pub mod align_note;
 #[path = "../../src-tauri/src/analysis.rs"]
 pub mod analysis;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/band_split.rs"]
+pub mod band_split;
+#[cfg(all(feature = "media", not(test)))]
+pub mod bands;
+#[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/batch_carry.rs"]
 pub mod batch_carry;

@@ -60,6 +60,7 @@ impl View {
             ("Clip", "Show in Files Panel") => some,
             ("Clip", "Split Channels to Tracks") => self.can_split_channels(),
             ("Clip", "Phase Align") => self.align_pair().is_some(),
+            ("Clip", "Split into Frequency Bands...") => self.can_split_bands(),
             ("Edit", "Silence Time Selection in Selected Clips") => some && time,
             ("Select", "Select All") => self.tracks.iter().any(|t| !t.clips.is_empty()),
             ("Select", "Deselect All") => some || time,
@@ -100,6 +101,7 @@ impl View {
             }
             "Multitrack > Duck Music Under Voice..." => self.open_duck(),
             "Clip > Phase Align" => self.phase_align(),
+            "Clip > Split into Frequency Bands..." => self.open_bands(),
             "Clip > Show in Files Panel" => self.show_clip_file(),
             "Clip > Split Channels to Tracks" => self.split_clip_channels(),
             "Edit > Select > Select All" => {

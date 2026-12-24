@@ -69,6 +69,7 @@ pub enum Kind {
     Add(crate::modal_add::AddTracks),
     Start(crate::modal_start::Start),
     Color(crate::clip_rows::ClipColor),
+    Bands(crate::bands::Bands),
     Duck(crate::duck::Duck),
     Restore(crate::restore::Restore),
 }
@@ -128,6 +129,7 @@ impl Modal {
             Kind::Add(_) => "Add Tracks",
             Kind::Start(s) => s.title(),
             Kind::Color(_) => "Clip Color",
+            Kind::Bands(_) => "Split into Frequency Bands",
             Kind::Duck(_) => "Duck Music Under Voice",
             Kind::Restore(_) => "Restore From Backup",
         }
@@ -148,6 +150,7 @@ impl Modal {
             Kind::Add(_) => 400.0,
             Kind::Start(s) => s.width(),
             Kind::Color(_) => 330.0,
+            Kind::Bands(_) => 460.0,
             Kind::Duck(_) => 560.0,
             Kind::Restore(_) => 560.0,
         }
@@ -172,6 +175,7 @@ impl Modal {
             Kind::Add(a) => a.body(view, f),
             Kind::Start(s) => s.body(f),
             Kind::Color(c) => c.body(f),
+            Kind::Bands(b) => b.body(f),
             Kind::Duck(d) => d.body(f),
             Kind::Restore(d) => d.body(f),
         }
@@ -195,6 +199,7 @@ impl Modal {
             Kind::Add(_) => crate::modal_add::AddTracks::feet(),
             Kind::Start(s) => s.feet(),
             Kind::Color(c) => c.feet(),
+            Kind::Bands(b) => b.feet(),
             Kind::Duck(d) => d.feet(),
             Kind::Restore(d) => d.feet(),
         }
@@ -437,6 +442,7 @@ impl View {
             Some(Kind::Add(_)) => self.add_act(what, rest),
             Some(Kind::Start(_)) => self.start_act(what, rest),
             Some(Kind::Color(_)) => self.color_act(what, rest),
+            Some(Kind::Bands(_)) => self.bands_act(what),
             Some(Kind::Duck(_)) => self.duck_act(what, rest),
             Some(Kind::Restore(_)) => self.restore_act(what, rest),
             Some(_) => self.mics_act(what, rest),
@@ -460,6 +466,7 @@ impl View {
             }
             Some(Kind::Isolated(l)) => l.typed(what, text),
             Some(Kind::Color(c)) => c.typed(text),
+            Some(Kind::Bands(b)) => b.typed(text),
             _ => {}
         }
     }
