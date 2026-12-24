@@ -4414,6 +4414,10 @@ Select All, Delete, Silence Time Selection in Selected Clips, Make Takes, Flatte
 
 Add Social Clip, Remove Stretch, Open in Waveform Editor, Export Time Selection and Insert Selected Files as Tracks now work in the native Multitrack menus. Export Time Selection opens the Session Mixdown dialog and writes only the selected part.
 
+## 2026-12-24: saving waits out a file another program holds
+
+A save writes a temporary file and renames it over the session. On Windows that rename is refused while a virus scanner, the indexer or a folder sync holds the file, and the save failed. It is now tried again for about a second. Other errors fail at once. The idea came from reviewing recent fixes in an approved source; the code is our own.
+
 ## 2026-12-24: native clip colors, session audio in the Files panel, three Clip rows
 
 The native window drew a clip colored from the palette in its track color, because it only read `#rrggbb` and the page saves palette tokens. It now reads both. After opening a session it also lists the session audio in the Files panel, as the web view does; a listed file that was edited stays when another session opens. Clip Color, Split Channels to Tracks and Show in Files Panel now work there. The split uses the same Rust code as the page. Close Unused Media stays off in the native window until it can tell whether a listed file has unsaved edits.
