@@ -4491,3 +4491,7 @@ Opening a file in the Waveform editor cleared the only undo history, which also 
 ## 2026-12-24: the native interface asks before another session replaces an unsaved one
 
 Opening a session, by any route, silently dropped unsaved changes in the open one. It now asks to save first. The web view keeps several sessions open, so it did not have this.
+
+## 2026-12-24: the native interface plays to the chosen output
+
+It always played to the system's default. It now opens the output picked in Settings > Audio Devices (in the web view), falling back to the default. A change takes effect after a restart. Recording in the native window still uses the system's default input, and the Audio Devices page there does not list devices yet.

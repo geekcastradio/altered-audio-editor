@@ -32,10 +32,17 @@ pub struct Output {
 const CHUNK: usize = 4096;
 
 impl Output {
-    /// Opens the system's default output.
-    pub fn open() -> Result<Self, String> {
-        let device = cpal::default_host()
-            .default_output_device()
+    /// Opens the output named in Settings > Audio Devices, or the system's default when none is
+    /// named or that one is not connected.
+    pub fn open(name: Option<&str>) -> Result<Self, String> {
+        let host = cpal::default_host();
+        let named = name.and_then(|name| {
+            host.output_devices()
+                .ok()?
+                .find(|d| d.description().ok().is_some_and(|x| x.name() == name))
+        });
+        let device = named
+            .or_else(|| host.default_output_device())
             .ok_or("no sound output device")?;
         let supported = device.default_output_config().map_err(|e| e.to_string())?;
         let format = supported.sample_format();
