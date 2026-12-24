@@ -101,6 +101,7 @@ pub mod match_eq;
 pub mod mcp_bridge;
 pub mod menu_model;
 pub mod metadata_rules;
+pub mod mic_tools;
 pub mod midi_edit;
 pub mod midi_file;
 pub mod mix_routing;

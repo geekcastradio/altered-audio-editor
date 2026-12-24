@@ -52,6 +52,10 @@ impl Job {
 pub enum Kind {
     Match(crate::modal_match::Match),
     Analysis(crate::modal_analysis::Analysis),
+    MatchEq(crate::modal_mics::MatchEq),
+    MicMix(crate::modal_mics::MicMix),
+    Bleed(crate::modal_mics::Bleed),
+    Isolated(crate::modal_mics::Lone),
 }
 
 pub struct Modal {
@@ -98,6 +102,10 @@ impl Modal {
         match &self.kind {
             Kind::Match(_) => "Loudness Match",
             Kind::Analysis(_) => "Analysis",
+            Kind::MatchEq(_) => "Match EQ",
+            Kind::MicMix(_) => "Auto Mic Mix",
+            Kind::Bleed(_) => "Reduce Bleed",
+            Kind::Isolated(_) => "Find Isolated Short Clips",
         }
     }
 
@@ -105,6 +113,10 @@ impl Modal {
         match &self.kind {
             Kind::Match(_) => 560.0,
             Kind::Analysis(_) => 620.0,
+            Kind::MatchEq(_) => 440.0,
+            Kind::MicMix(_) => 480.0,
+            Kind::Bleed(_) => 500.0,
+            Kind::Isolated(_) => 560.0,
         }
     }
 
@@ -116,8 +128,11 @@ impl Modal {
         match &self.kind {
             Kind::Match(m) => m.body(self.share(), f),
             Kind::Analysis(a) => a.body(self.share(), f),
+            Kind::MatchEq(m) => m.body(self.share(), view, f),
+            Kind::MicMix(m) => m.body(self.share(), f),
+            Kind::Bleed(b) => b.body(self.share(), f),
+            Kind::Isolated(l) => l.body(f),
         }
-        let _ = view;
     }
 
     fn feet(&self) -> Vec<Foot> {
@@ -127,6 +142,10 @@ impl Modal {
         match &self.kind {
             Kind::Match(m) => m.feet(),
             Kind::Analysis(a) => a.feet(),
+            Kind::MatchEq(m) => m.feet(),
+            Kind::MicMix(m) => m.feet(),
+            Kind::Bleed(b) => b.feet(),
+            Kind::Isolated(l) => l.feet(),
         }
     }
 }
@@ -161,7 +180,11 @@ impl View {
             },
             _ => match crate::modal_analysis::Analysis::for_item(path) {
                 Some(a) => Kind::Analysis(a),
-                None => return false,
+                None => match self.mic_dialog(path) {
+                    Some(Some(k)) => k,
+                    Some(None) => return true,
+                    None => return false,
+                },
             },
         };
         self.close_modal();
@@ -288,6 +311,9 @@ impl View {
     fn modal_list(&self, which: &str) -> Vec<(String, String)> {
         match self.modal.as_ref().map(|m| &m.kind) {
             Some(Kind::Match(m)) => m.list(which),
+            Some(Kind::MatchEq(m)) => m.list(which),
+            Some(Kind::MicMix(m)) => m.list(which),
+            Some(Kind::Bleed(b)) => b.list(which),
             _ => Vec::new(),
         }
     }
@@ -308,14 +334,17 @@ impl View {
         match self.modal.as_ref().map(|m| &m.kind) {
             Some(Kind::Match(_)) => self.match_act(what, rest),
             Some(Kind::Analysis(_)) => self.analysis_act(what, rest),
+            Some(_) => self.mics_act(what, rest),
             None => {}
         }
     }
 
     /// A field of the open dialog was typed in.
     pub(crate) fn modal_typed(&mut self, what: &str, text: &str) {
-        if let Some(Kind::Match(m)) = self.modal.as_mut().map(|m| &mut m.kind) {
-            m.typed(what, text);
+        match self.modal.as_mut().map(|m| &mut m.kind) {
+            Some(Kind::Match(m)) => m.typed(what, text),
+            Some(Kind::Isolated(l)) => l.typed(what, text),
+            _ => {}
         }
     }
 

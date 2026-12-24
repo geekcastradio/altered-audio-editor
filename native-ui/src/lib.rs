@@ -62,6 +62,8 @@ pub mod modal;
 pub mod modal_analysis;
 #[cfg(all(feature = "media", not(test)))]
 pub mod modal_match;
+#[cfg(all(feature = "media", not(test)))]
+pub mod modal_mics;
 pub mod model;
 pub mod multitrack;
 #[cfg(all(feature = "media", not(test)))]
@@ -157,8 +159,12 @@ pub mod dsp {
     // The Voice Chain's effects, the app's own source.
     #[path = "../../../src-tauri/src/dsp/align.rs"]
     pub mod align;
+    #[path = "../../../src-tauri/src/dsp/automix.rs"]
+    pub mod automix;
     #[path = "../../../src-tauri/src/dsp/biquad.rs"]
     pub mod biquad;
+    #[path = "../../../src-tauri/src/dsp/bleed.rs"]
+    pub mod bleed;
     #[path = "../../../src-tauri/src/dsp/convolve.rs"]
     pub mod convolve;
     #[path = "../../../src-tauri/src/dsp/effects/mod.rs"]
@@ -334,6 +340,10 @@ pub mod analysis;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/batch_carry.rs"]
 pub mod batch_carry;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/bleed_copy.rs"]
+pub mod bleed_copy;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/clip_edit.rs"]
 pub mod clip_edit;
@@ -343,6 +353,10 @@ pub mod clip_math;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/envelope.rs"]
 pub mod envelope;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/isolated_clips.rs"]
+pub mod isolated_clips;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/js_compat.rs"]
 pub mod js_compat;
@@ -357,6 +371,14 @@ pub mod loudness_match;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/markers.rs"]
 pub mod markers;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/match_eq.rs"]
+pub mod match_eq;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/mic_tools.rs"]
+pub mod mic_tools;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/mix_routing.rs"]
 pub mod mix_routing;
@@ -494,6 +516,8 @@ pub mod export {
     pub mod mp4mux;
     #[path = "../../../src-tauri/src/export/parts.rs"]
     pub mod parts;
+    #[path = "../../../src-tauri/src/export/region.rs"]
+    pub mod region;
     #[path = "../../../src-tauri/src/export/tags.rs"]
     pub mod tags;
     #[path = "../../../src-tauri/src/export/verify.rs"]
