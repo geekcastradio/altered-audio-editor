@@ -602,6 +602,10 @@ pub struct View {
     pub clip_board: Option<crate::clip_board::ClipBoard>,
     pub boards: Vec<crate::clip_board::Slot>,
     pub board_now: usize,
+    /// Convert Sample Type at work, and the file it made, for the window to open.
+    #[cfg(all(feature = "media", not(test)))]
+    pub converting: Option<crate::convert_dialog::Running>,
+    pub want_converted: Option<std::path::PathBuf>,
     /// A file the window has been asked to write (File > Save Audio As), taken by the window program.
     pub export: Option<ExportRequest>,
     /// A Publish Package waiting for the window to make it.
@@ -815,6 +819,9 @@ impl View {
             clip_board: None,
             boards: Vec::new(),
             board_now: 0,
+            #[cfg(all(feature = "media", not(test)))]
+            converting: None,
+            want_converted: None,
             export: None,
             #[cfg(all(feature = "media", not(test)))]
             publish: None,

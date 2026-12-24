@@ -26,6 +26,8 @@ pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;
 pub mod clip_board;
+#[cfg(all(feature = "media", not(test)))]
+pub mod convert_dialog;
 pub mod choices;
 pub mod clipops;
 pub mod context;

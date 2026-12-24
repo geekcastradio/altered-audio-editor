@@ -4370,3 +4370,6 @@ Decision: found while checking what is behind what is drawn, and fixed first bec
   Mixdown.
 - Not the same as the web view yet: clips cannot be pasted into another session, and pasted copies
   of grouped clips are not grouped.
+- Convert Sample Type works in the native interface: the Sample Settings choices, saved as
+  "<name> (converted).<ext>" beside the source, then opened. It asks you to save first when the
+  file has edits that are not on disk.

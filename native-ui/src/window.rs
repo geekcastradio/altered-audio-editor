@@ -1074,6 +1074,12 @@ impl eframe::App for App {
                 }
             }
         }
+        if self.view.poll_convert() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if let Some(path) = self.view.want_converted.take() {
+            self.open_by_kind(&path, Place::Window, &ctx);
+        }
         if self.view.batch.poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
