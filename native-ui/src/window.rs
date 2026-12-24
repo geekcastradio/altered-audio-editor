@@ -482,6 +482,8 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // How long this frame holds the window's thread, for Help > Show Log.
+        let (frame_began, frame_start) = (std::time::Instant::now(), crate::modal::now_ms());
         let ctx = ui.ctx().clone();
         let (size_now, pos_now) = (
             ctx.content_rect().size(),
@@ -1135,6 +1137,10 @@ impl eframe::App for App {
         self.view
             .perf
             .record_draw("The window", took, now + took, now + took);
+        #[cfg(all(feature = "video", not(test)))]
+        if let Some(t) = self.view.video_timing.take() {
+            t.record(&mut self.view.perf, crate::modal::now_ms());
+        }
         if let Some(text) = self.view.want_copy.take() {
             ctx.copy_text(text);
         }
@@ -1145,6 +1151,13 @@ impl eframe::App for App {
                     Err(e) => self.view.went_wrong(&format!("{}: {e}", path.display())),
                 }
             }
+        }
+        // Counted like the web view's long tasks: anything over 50 ms, while playing.
+        let held = frame_began.elapsed().as_secs_f64() * 1000.0;
+        if held > 50.0 && (self.view.playing || self.view.recording) {
+            self.view
+                .perf
+                .long_task(frame_start, held, crate::modal::now_ms());
         }
     }
 }

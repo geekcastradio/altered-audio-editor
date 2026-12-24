@@ -31,6 +31,36 @@ pub fn is_small_step_back(last: f64, next: f64) -> bool {
     next < last && last - next < SMALL_STEP_BACK
 }
 
+/// What showing one picture cost, for Help > Show Log.
+#[derive(Clone, Copy, Debug)]
+pub struct Timing {
+    /// Decoding it.
+    pub get_ms: f64,
+    /// Handing it to the graphics card.
+    pub paint_ms: f64,
+    /// From asking for it to having it on screen.
+    pub took_ms: f64,
+    /// How long one picture may take at this frame rate.
+    pub budget_ms: f64,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Timing {
+    /// Adds it to the log under the names the web interface uses, so the two reports match.
+    pub fn record(&self, perf: &mut crate::perf_log::PerfLog, now: f64) {
+        perf.record_draw(
+            "video picture get (decode and transfer)",
+            self.get_ms,
+            now,
+            now,
+        );
+        perf.record_draw("video paint", self.paint_ms, now, now);
+        perf.record_picture_size(f64::from(self.width), f64::from(self.height));
+        perf.record_picture(self.took_ms, self.budget_ms, now);
+    }
+}
+
 /// One second of pictures shown, for the playback log. The line has the web panel's fields, so
 /// the two can be laid side by side.
 #[derive(Default)]
@@ -135,13 +165,16 @@ impl Stats {
 
 #[derive(Default)]
 struct Shared {
-    want: Mutex<Option<f64>>,
+    /// The newest ask: the time wanted, and when it was asked.
+    want: Mutex<Option<(f64, Instant)>>,
     cv: Condvar,
     frame: Mutex<Option<(u64, Frame)>>,
     /// The width to decode at, 0 until the panel has said.
     width: AtomicU32,
     /// How long the newest picture took to decode.
     last_ms: Mutex<f64>,
+    /// When the newest picture was asked for.
+    asked: Mutex<Option<Instant>>,
     serial: AtomicU64,
     stats: Mutex<Stats>,
     stop: AtomicBool,
@@ -181,7 +214,7 @@ impl Player {
         let thread = std::thread::Builder::new()
             .name("video pictures".into())
             .spawn(move || loop {
-                let t = {
+                let (t, asked) = {
                     let mut want = work.want.lock().expect("video ask");
                     loop {
                         if work.stop.load(Ordering::Relaxed) {
@@ -212,6 +245,9 @@ impl Player {
                         let n = work.serial.fetch_add(1, Ordering::Relaxed) + 1;
                         if let Ok(mut last) = work.last_ms.lock() {
                             *last = ms;
+                        }
+                        if let Ok(mut a) = work.asked.lock() {
+                            *a = Some(asked);
                         }
                         if let Ok(mut f) = work.frame.lock() {
                             *f = Some((n, frame));
@@ -244,7 +280,7 @@ impl Player {
     /// Asks for the picture at `seconds`. An ask the decoder has not taken up yet is replaced.
     pub fn request(&self, seconds: f64) {
         if let Ok(mut want) = self.shared.want.lock() {
-            if want.replace(seconds).is_some() {
+            if want.replace((seconds, Instant::now())).is_some() {
                 if let Ok(mut s) = self.shared.stats.lock() {
                     s.skipped += 1;
                 }
@@ -262,6 +298,16 @@ impl Player {
     /// How long the newest picture took to decode, in milliseconds.
     pub fn last_ms(&self) -> f64 {
         self.shared.last_ms.lock().map(|m| *m).unwrap_or_default()
+    }
+
+    /// Milliseconds since the newest picture was asked for.
+    pub fn since_asked_ms(&self) -> f64 {
+        self.shared
+            .asked
+            .lock()
+            .ok()
+            .and_then(|a| *a)
+            .map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0)
     }
 
     /// The newest picture, if it is newer than `seen`: (its number, the picture).
