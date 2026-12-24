@@ -2,8 +2,9 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! The swap seam's commands. With `AAE_TWIN_CHECK` unset every one of them refuses, so a normal
-//! run never reaches the Rust copies. See `crate::twin_check` for the modes.
+//! The swap seam's commands. Unless it is switched on (Settings, Experimental, or
+//! `AAE_TWIN_CHECK`) they refuse, so a normal run never reaches the Rust copies. See
+//! `crate::twin_check` for the modes.
 
 use std::io::Write;
 
@@ -18,10 +19,16 @@ const LOG_FILE: &str = "twin-parity.log";
 /// Stop writing when the log is this big, so it can never fill the disk.
 const LOG_LIMIT: u64 = 1_000_000;
 
-/// `off`, `shadow` or `swap`, from the environment.
+/// `off`, `shadow` or `swap`.
 #[tauri::command]
 pub fn twin_mode() -> String {
     twin_check::mode().id().to_string()
+}
+
+/// Opens the native window beside this one, so the two can be compared side by side.
+#[tauri::command]
+pub fn open_native_ui() -> Result<(), String> {
+    crate::ui_switch::launch_native()
 }
 
 /// Works out the Rust answer for `name` and compares it with the TypeScript one. Returns the

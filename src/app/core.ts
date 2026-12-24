@@ -22,7 +22,12 @@ export interface AppInfo {
   sessionSchemaVersion: number;
 }
 
-/** How the swap seam runs: `off`, `shadow` or `swap`. Set by the `AAE_TWIN_CHECK` environment variable; see `twin.ts`. */
+/** Opens the native window beside this one (experimental). Fails with the reason if it cannot. */
+export async function openNativeUi(): Promise<void> {
+  await invoke("open_native_ui");
+}
+
+/** How the swap seam runs: `off`, `shadow` or `swap`. Set under Experimental in Settings or by `AAE_TWIN_CHECK`; see `twin.ts`. */
 export async function twinMode(): Promise<string> {
   return invoke<string>("twin_mode");
 }

@@ -21,7 +21,7 @@ pub fn default_settings() -> Value {
             "wave": "", "playhead": "", "accent": "", "laneSelected": "", "editorBg": "", "selectionBg": "", "selectionWave": "", "spectrumLow": "",
             "spectrumHigh": "", "spectrumScheme": "", "phaseLow": "", "phaseHigh": ""
         },
-        "theme": "dark", "textSize": 100, "videoBuiltIn": false, "videoPicture": true, "videoResolution": "auto", "videoAutoRev": 1, "videoPlayer": "system", "nativeWaveform": false, "output": null, "outputPair": [0, 1],
+        "theme": "dark", "textSize": 100, "videoBuiltIn": false, "videoPicture": true, "videoResolution": "auto", "videoAutoRev": 1, "videoPlayer": "system", "nativeWaveformTest": false, "output": null, "outputPair": [0, 1],
         "speakerOutputs": {}, "waveInput": null, "waveMonitor": false, "driver": "system",
         "bufferFrames": 0, "meterSpeed": "fast", "meterRangeDb": 60, "customLufs": -18, "customPeak": -1, "exportScan": "ask", "assistantRead": false, "assistantChange": false, "networkLibraryPath": "", "networkLibraryReadOnly": true, "networkLibraryCheckOnOpen": false, "showSettingsMenu": false, "videoLog": false, "videoFastRoute": true,
         "autosave": true, "autosaveMinutes": 2, "openChainOnAdd": true,
@@ -297,7 +297,7 @@ pub fn sanitize_settings(raw: &Value) -> Value {
         },
         "videoAutoRev": 1,
         "videoPlayer": pick(g("videoPlayer"), &["frames"], "system"),
-        "nativeWaveform": g("nativeWaveform").and_then(Value::as_bool) == Some(true),
+        "nativeWaveformTest": g("nativeWaveformTest").and_then(Value::as_bool) == Some(true),
         "colors": {
             "wave": color(c.get("wave")),
             "playhead": color(c.get("playhead")),

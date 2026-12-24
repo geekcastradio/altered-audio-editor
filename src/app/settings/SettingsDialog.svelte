@@ -27,12 +27,15 @@
   import { DEFAULT_SETTINGS, METER_RANGES, NO_COLORS, TEXT_SIZES, TIMECODE_RATES, type AppColors } from "../../stores/settings";
   import { cleanDraft, LATER_PAGES, PAGES, sizeText, type Page, type SettingsDraft } from "./pages";
   import { prefs } from "../../stores/prefs";
-  import { NATIVE_UI_KEY, nativeUiOn } from "../experimental";
+  import { NATIVE_UI_KEY, nativeUiOn, RUST_RULES_KEY, rustRulesChoice } from "../experimental";
+  import { openNativeUi } from "../core";
 
   // The experimental switch saves the moment it is changed (it is read when the program starts),
   // not with OK.
   // svelte-ignore state_referenced_locally
   let nativeUi = $state(nativeUiOn(prefs));
+  // svelte-ignore state_referenced_locally
+  let rustRules = $state(rustRulesChoice(prefs));
 
   interface Props {
     initial: SettingsDraft;
@@ -272,7 +275,7 @@
   }
   function resetPage() {
     const def = DEFAULT_SETTINGS;
-    if (page === "General") Object.assign(d.app, { zoomStep: def.zoomStep, wheelAnchor: def.wheelAnchor, wheelZooms: def.wheelZooms, fadeShape: def.fadeShape, dropMany: def.dropMany, nativeWaveform: def.nativeWaveform, showSettingsMenu: def.showSettingsMenu });
+    if (page === "General") Object.assign(d.app, { zoomStep: def.zoomStep, wheelAnchor: def.wheelAnchor, wheelZooms: def.wheelZooms, fadeShape: def.fadeShape, dropMany: def.dropMany, nativeWaveformTest: def.nativeWaveformTest, showSettingsMenu: def.showSettingsMenu });
     else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, theme: def.theme, textSize: def.textSize });
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
@@ -470,7 +473,25 @@
             <label>
               <input type="checkbox" bind:checked={nativeUi} onchange={() => prefs.set(NATIVE_UI_KEY, nativeUi)} />
               Start the native interface instead of this one
-              <span class="why">For testing. It needs the native program beside this one, which only test builds have; without it this interface starts as usual. Takes effect the next time the program starts, and saves at once, not with OK. Files, sessions and settings are the same in both. Start the program with --ui=web to get this interface back whatever is set here. Off by default.</span>
+              <span class="why">For testing. It needs the native program beside this one (Windows only); without it this interface starts as usual. Much of the editor is not built there yet. Takes effect the next time the program starts, and saves at once, not with OK. Files, sessions and settings are the same in both. Start the program with --ui=web to get this interface back whatever is set here. Off by default.</span>
+            </label>
+            <p>
+              <button type="button" onclick={() => openNativeUi().catch((e) => onNotice(`The native window did not open: ${e}`))}>Open the Native Window Now</button>
+              <span class="why">Opens it beside this one to compare the two. Work on a copy of a session, and do not save the same one from both: the native window has no autosave or crash recovery yet.</span>
+            </p>
+            <label>
+              <select bind:value={rustRules} onchange={() => prefs.set(RUST_RULES_KEY, rustRules)}>
+                <option value="off">Off</option>
+                <option value="shadow">Compare</option>
+                <option value="swap">Use Rust</option>
+              </select>
+              Rust rule checks
+              <span class="why">For testing. Compare works out each covered rule both ways, keeps the usual answer and logs differences to twin-parity.log. Use Rust also takes the Rust answer where that is wired. Only a few rules are covered. Saves at once; applies the next time the program starts.</span>
+            </label>
+            <label>
+              <input type="checkbox" bind:checked={d.app.nativeWaveformTest} />
+              Draw the Waveform editor natively
+              <span class="why">For testing, Windows only. It has drawn a broken or blank waveform on some computers; turn it off if you see that. Off by default.</span>
             </label>
           </fieldset>
         {:else if page === "Appearance"}

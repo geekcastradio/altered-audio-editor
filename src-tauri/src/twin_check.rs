@@ -8,7 +8,7 @@
 //! The interface asks for a mode once (`mode`): `off` (the default; nothing here is ever called),
 //! `shadow` (the TypeScript answer is used, the Rust answer is worked out as well and any
 //! difference is logged) or `swap` (async callers may use the Rust answer and fall back to the
-//! TypeScript when it fails). The mode comes from the environment variable `AAE_TWIN_CHECK`:
+//! TypeScript when it fails). The mode comes from the choice under Experimental in Settings, or the environment variable `AAE_TWIN_CHECK`:
 //! `1` or `shadow`, or `swap`. Anything else, or nothing, is off.
 //!
 //! `rust_output` answers by rule name with the same JSON the TypeScript returns, so the
@@ -53,9 +53,32 @@ pub fn mode_from(value: Option<&str>) -> Mode {
     }
 }
 
-/// The mode this run is in, from the environment.
+/// The preference the choice under Experimental keeps: `shadow` or `swap`.
+pub const PREF_KEY: &str = "experimental.rust-rules";
+
+/// The variable wins when it is set to anything; otherwise the saved preference counts.
+pub fn resolve(env: Option<&str>, saved: Option<&str>) -> Mode {
+    match env.filter(|v| !v.trim().is_empty()) {
+        Some(v) => mode_from(Some(v)),
+        None => mode_from(saved),
+    }
+}
+
+/// The mode this run is in. The saved preference is read once, so a change applies from the next
+/// start, the same as the interface asking once.
 pub fn mode() -> Mode {
-    mode_from(std::env::var("AAE_TWIN_CHECK").ok().as_deref())
+    static SAVED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let saved = SAVED.get_or_init(|| {
+        let dir = crate::ui_switch::settings_dir()?;
+        crate::session::preferences::load_preferences(&dir)
+            .get(PREF_KEY)
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    });
+    resolve(
+        std::env::var("AAE_TWIN_CHECK").ok().as_deref(),
+        saved.as_deref(),
+    )
 }
 
 /// The rules the seam can answer.
@@ -386,4 +409,17 @@ pub fn log_line(when: &str, name: &str, message: &str, input: &Value) -> String 
         shown = shown.chars().take(2000).collect::<String>() + "...";
     }
     format!("{when} {name}: {message} | input {shown}\n")
+}
+
+#[cfg(test)]
+mod choice_tests {
+    use super::*;
+
+    #[test]
+    fn the_variable_wins_over_the_saved_choice() {
+        assert_eq!(resolve(None, None), Mode::Off);
+        assert_eq!(resolve(None, Some("swap")), Mode::Swap);
+        assert_eq!(resolve(Some(""), Some("shadow")), Mode::Shadow);
+        assert_eq!(resolve(Some("off"), Some("swap")), Mode::Off);
+    }
 }

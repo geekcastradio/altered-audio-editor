@@ -73,6 +73,14 @@ for (const f of walk(join(root, "src-tauri", "src"), [".rs"])) {
   if (/std::net::|TcpStream|UdpSocket/.test(text)) problems.push(`${relative(root, f)}: opens network sockets`);
 }
 
+// The native interface ships beside the program, so it is held to the same rule.
+const nativeCargo = readFileSync(join(root, "native-ui", "Cargo.toml"), "utf8").match(crateBanned);
+if (nativeCargo) problems.push(`native-ui/Cargo.toml: depends on ${nativeCargo[1]}`);
+for (const f of walk(join(root, "native-ui", "src"), [".rs"])) {
+  const text = readFileSync(f, "utf8");
+  if (/std::net::|TcpStream|UdpSocket/.test(text)) problems.push(`${relative(root, f)}: opens network sockets`);
+}
+
 // The updater plugin is allowed for one purpose: reading the project's own
 // signed latest.json from GitHub releases when the user asks (or has
 // turned on the weekly check). It must stay pointed at that one place and

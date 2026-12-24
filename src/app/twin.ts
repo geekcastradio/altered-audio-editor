@@ -5,7 +5,7 @@
 /**
  * The swap seam: a way to run the Rust copy of an interface rule next to the TypeScript one.
  *
- * The mode comes from the environment variable `AAE_TWIN_CHECK` (read by the core):
+ * The mode comes from Settings (Experimental) or the variable `AAE_TWIN_CHECK` (read by the core):
  *   - unset, or anything else: `off`. Nothing here does anything, and nothing is sent to the core.
  *   - `1` or `shadow`: the TypeScript answer is always the one used. The Rust answer is worked out
  *     as well, in the background, and any difference is written to `twin-parity.log` in the

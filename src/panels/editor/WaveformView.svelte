@@ -152,9 +152,9 @@
   let nativeOk = $state(false);
   let nativeFailed = $state(false);
   let nativeCovered = $state(false);
-  // Hidden for now (2026-12-14): the setting is kept in the file but the native lanes never start.
-  const NATIVE_WAVEFORM_SHOWN = false;
-  $effect(() => settings.subscribe((v) => (nativeSetting = NATIVE_WAVEFORM_SHOWN && v.nativeWaveform)));
+  // Off unless switched on under Experimental. A new key, so an "on" saved before it was
+  // hidden (2026-12-14) does not switch it back on by itself.
+  $effect(() => settings.subscribe((v) => (nativeSetting = v.nativeWaveformTest)));
   $effect(() => {
     if (!nativeSetting || nativeOk || nativeFailed) return;
     void nativeWaveStart().then(
