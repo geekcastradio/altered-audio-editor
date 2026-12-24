@@ -4234,6 +4234,12 @@ It runs with the same detector (`breath_detect.rs`), so both interfaces find the
 The project lead asked for all built Rust to be ready under the experimental switches. Windows releases now carry the native window (`aae-native.exe`) beside the program, in the installer and the portable zip; the web interface stays the default, and a failed native build does not stop a release. The native Waveform drawing has its checkbox back, off by default, under a new setting key so an old saved "on" (hidden 2026-12-14) does not return by itself; the 2026-12-22 fixes have not been seen on real hardware, and this is how they get tried. The privacy check now covers `native-ui`. Alternative considered: keep both in test builds only, which keeps untried code away from users but left the switch doing nothing in a release.
 The Rust rule checks (the swap seam) are a choice there too, not only an environment variable, and a button opens the native window beside the web one. A button was chosen over running both from one switch: two programs keep the web interface untouched while comparing.
 
+## 2026-12-23: Closing during a recording asks first
+
+- Closing the window or Quit while a take runs now asks. Keep Recording is the default.
+- Stop and Close ends the take, puts it in the session, then asks about saving as usual.
+- Reason: closing mid-take could lose the take. Seen while reading a reference editor's release notes.
+
 ## 2026-12-23: Autosave in the native window
 
 It uses the app's own autosave files, so recovery is the web interface's and nothing new is needed to read them. The copy has an id derived from the session's, so it cannot overwrite the app's copy of the same session when both are open, and it recovers to the "(native edit)" file, never over the original.
