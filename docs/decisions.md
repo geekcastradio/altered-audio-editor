@@ -4433,3 +4433,7 @@ Collect uses the app's own copy code on a worker thread. A file the session alre
 ## 2026-12-24: native Save keeps backups, and Restore From Backup works there
 
 Native Save wrote over its own file with no copy kept, whatever the Keep older copies setting said. It now keeps copies the same way the web view does; the copy code moved to `session_backups.rs` so both use it. File > Restore From Backup is built in the native window (the newest 12 copies). Native Save still never writes over the session file that was opened.
+
+## 2026-12-24: Phase Align in the native window
+
+Clip > Phase Align uses the same correlation and notice line as the web view. One difference: when the best match is upside down, the native window flips the moved clip, not its whole track, because the native window keeps polarity on clips.

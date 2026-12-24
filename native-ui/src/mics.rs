@@ -29,6 +29,9 @@ enum Found {
     Balance(Vec<(usize, f32)>, String),
     /// The track to move, how far (seconds, positive is earlier) and the line to show.
     Sync(usize, f64, String),
+    /// Phase Align: the clip to move, how far (seconds, positive is earlier), whether to flip
+    /// it, and the line to show.
+    Align((usize, usize), f64, bool, String),
     Failed(String),
     /// Where each breath is (start and length in seconds).
     Breaths(Vec<(f32, f32)>),
@@ -159,19 +162,67 @@ impl View {
         });
     }
 
-    /// Effects > Mark Breaths: a marker over each breath found in the selected clip, as it plays.
-    pub fn mark_breaths(&mut self) {
+    /// The two clips Phase Align works on: the one that stays (higher up) and the one that
+    /// moves. None unless two unlocked clips on two tracks are picked.
+    pub(crate) fn align_pair(&self) -> Option<((usize, usize), (usize, usize))> {
+        let mut picked = self.chosen_clips();
+        picked.sort_unstable();
+        let [a, b] = picked[..] else { return None };
+        let locked = |(i, j): (usize, usize)| self.tracks[i].clips[j].locked;
+        (a.0 != b.0 && !locked(a) && !locked(b)).then_some((a, b))
+    }
+
+    /// Clip > Phase Align: lines the lower clip up with the higher one.
+    pub fn phase_align(&mut self) {
         if !self.can_measure() {
             return;
         }
-        let Some((i, j)) = self
-            .selected_clip
-            .filter(|(i, j)| self.tracks.get(*i).and_then(|t| t.clips.get(*j)).is_some())
-        else {
-            self.chosen = Some("Select a clip first. Mark Breaths looks only at that one.".into());
+        let Some((fixed, moving)) = self.align_pair() else {
+            self.chosen = Some("Select two unlocked clips on two tracks.".into());
             return;
         };
         let rate = self.rate_now();
+        let span = |(i, j): (usize, usize)| {
+            let c = &self.tracks[i].clips[j];
+            (f64::from(c.start), f64::from(c.start + c.length))
+        };
+        let ((a0, a1), (b0, b1)) = (span(fixed), span(moving));
+        if a0.max(b0) >= a1.min(b1) {
+            self.chosen = Some(
+                "The two clips do not play at the same time, so there is nothing to line up."
+                    .into(),
+            );
+            return;
+        }
+        let wide = crate::align_note::ALIGN_MAX_MS / 1000.0;
+        let start = (a0.max(b0) - wide).max(0.0);
+        let end = (a1.min(b1) + wide).min(start + ALIGN_COMPARE_SECONDS);
+        let frame = |s: f64| (s * f64::from(rate)) as u64;
+        let window = (frame(start), frame(end), frame(wide));
+        let name = self.tracks[moving.0].clips[moving.1].name.clone();
+        let track = self.tracks[moving.0].name.clone();
+        let fixed_src = self.clip_alone(fixed, rate);
+        let moving_src = self.clip_alone(moving, rate);
+        self.chosen = Some(format!("Lining up {name}..."));
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.mic_job = Some(Job {
+            rx,
+            seen: seen(&self.tracks),
+        });
+        std::thread::spawn(move || {
+            let _ = tx.send(measure_align(
+                moving,
+                &name,
+                &track,
+                (&fixed_src, &moving_src),
+                window,
+                rate,
+            ));
+        });
+    }
+
+    /// One clip by itself, without any Voice Chain or fader.
+    fn clip_alone(&mut self, (i, j): (usize, usize), rate: u32) -> Vec<Source> {
         let clip = self.tracks[i].clips[j].clone();
         let mut only = self.tracks[i].clone();
         only.muted = false;
@@ -185,9 +236,26 @@ impl View {
         }];
         let all = std::mem::replace(&mut self.tracks, vec![only]);
         let preview = self.chain_preview.take();
-        let sources = self.sources(rate);
+        let out = self.sources(rate);
         self.chain_preview = preview;
         self.tracks = all;
+        out
+    }
+
+    /// Effects > Mark Breaths: a marker over each breath found in the selected clip, as it plays.
+    pub fn mark_breaths(&mut self) {
+        if !self.can_measure() {
+            return;
+        }
+        let Some((i, j)) = self
+            .selected_clip
+            .filter(|(i, j)| self.tracks.get(*i).and_then(|t| t.clips.get(*j)).is_some())
+        else {
+            self.chosen = Some("Select a clip first. Mark Breaths looks only at that one.".into());
+            return;
+        };
+        let rate = self.rate_now();
+        let sources = self.clip_alone((i, j), rate);
         if sources.is_empty() {
             self.chosen = Some("That clip has no audio to look at.".into());
             return;
@@ -295,6 +363,15 @@ impl View {
                     c.start -= shift;
                 }
                 ("Sync Tracks", after, line)
+            }
+            Found::Align((track, clip), earlier, flip, line) => {
+                let mut after = self.tracks.clone();
+                let c = &mut after[track].clips[clip];
+                c.start = (c.start - earlier as f32).max(0.0);
+                if flip {
+                    c.inverted = !c.inverted;
+                }
+                ("Phase Align", after, line)
             }
             Found::Breaths(spans) => {
                 self.add_breaths(&spans);
@@ -458,5 +535,59 @@ fn measure_sync(
     _rate: u32,
 ) -> Found {
     let _ = (SYNC_RATE, SYNC_MAX_SECONDS);
+    Found::Failed("This build cannot measure audio.".into())
+}
+
+/// The longest stretch Phase Align compares.
+const ALIGN_COMPARE_SECONDS: f64 = 30.0;
+
+/// `window` is the first and last frame compared and the furthest the clip may move.
+#[cfg(all(feature = "media", not(test)))]
+fn measure_align(
+    clip: (usize, usize),
+    name: &str,
+    track: &str,
+    (fixed, moving): (&[Source], &[Source]),
+    (from, to, max_lag): (u64, u64, u64),
+    rate: u32,
+) -> Found {
+    let part = |sources: &[Source]| {
+        let mut buf = vec![0.0f32; (to - from) as usize * 2];
+        crate::sound::mix_into(sources, from, &mut buf, &mut Vec::new(), false);
+        buf.as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| (c[0] + c[1]) * 0.5)
+            .collect::<Vec<f32>>()
+    };
+    let Some(found) = crate::dsp::align::align(&part(fixed), &part(moving), max_lag as usize)
+    else {
+        return Found::Failed("One of the clips is silent there.".into());
+    };
+    let found = crate::align_note::Alignment {
+        lag: found.lag as f64,
+        score: f64::from(found.score),
+        inverted: found.inverted,
+    };
+    let mut line = crate::align_note::describe_align(found, f64::from(rate), name, track);
+    // This window flips the clip; the web view flips its whole track.
+    if found.inverted {
+        line = line.replace(
+            &format!("polarity of {track}"),
+            &format!("polarity of {name}"),
+        );
+    }
+    Found::Align(clip, found.lag / f64::from(rate), found.inverted, line)
+}
+
+#[cfg(not(all(feature = "media", not(test))))]
+fn measure_align(
+    _clip: (usize, usize),
+    _name: &str,
+    _track: &str,
+    _sources: (&[Source], &[Source]),
+    _window: (u64, u64, u64),
+    _rate: u32,
+) -> Found {
     Found::Failed("This build cannot measure audio.".into())
 }
