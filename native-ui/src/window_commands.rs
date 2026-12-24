@@ -109,6 +109,10 @@ impl View {
         if self.panel_command(path) || self.go_command(path, w, h) {
             return true;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.ripple_command(path) {
+            return true;
+        }
         if self.board_command(path) {
             return true;
         }

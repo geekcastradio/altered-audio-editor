@@ -4690,6 +4690,11 @@ impl View {
             };
             let parent = path.rsplit(" > ").next().unwrap_or_default();
             for row in &mut sub.rows {
+                #[cfg(all(feature = "media", not(test)))]
+                if let Some(on) = self.ripple_row(parent, &row.label) {
+                    row.disabled = !on;
+                    continue;
+                }
                 if let Some((on, checked)) = self.go_row(parent, &row.label) {
                     row.disabled = !on;
                     row.check = mark(checked);
