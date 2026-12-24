@@ -4265,3 +4265,9 @@ It uses the app's own autosave files, so recovery is the web interface's and not
 - Opening a file with several audio streams in the Waveform editor lists each other stream in Files, named by its title.
 - Not yet: stream rows as a tree, and dragging a stream to a track.
 
+
+## 2026-12-23: a video request that arrives out of order no longer seeks (issue 493)
+
+The playback logs showed the frame decoder sent back to a key frame about once a second during plain playback, 100 to 850 ms each time, with the read-ahead thrown away. The panel has up to three requests out at once, each on a thread of its own, so two can swap places, and the panel's clock can step back a little. 0.75.17 only guarded the clock. The decoder now keeps the last few pictures it gave or passed over (at most 12, about 32 MB) and answers a small step back from those, so neither cause makes it seek. A real jump still seeks. The fix is in the shared decoder, so the web panel and the Rust window both get it.
+
+Measured on this build box with a 1280x720 H.264 file, a key frame every 10 seconds, 499 pictures at 25 a second, two neighbours swapped once a second: 20 seeks and a worst wait of 836 ms before, 1 seek and 1 ms after. In order, both give 1 seek. Not yet tried on the reporter's file or on Windows' own decoder.
