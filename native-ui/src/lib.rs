@@ -41,6 +41,7 @@ pub mod multitrack;
 pub mod package;
 pub mod panels;
 pub mod presets;
+pub mod profiles;
 pub mod raster;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_save;

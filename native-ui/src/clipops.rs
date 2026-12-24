@@ -338,8 +338,12 @@ pub(crate) fn enable(menu: &mut crate::menus::Menu, clip: bool, track: bool) {
                         || n == "Fade Out"
                 })
             }
-            "Multitrack" => command(&path)
-                .is_some_and(|n| n == "Delete Empty Tracks" || (track && TRACK.contains(&n))),
+            "Multitrack" => {
+                (track && path.starts_with("Multitrack > Host Profile > "))
+                    || command(&path).is_some_and(|n| {
+                        n == "Delete Empty Tracks" || (track && TRACK.contains(&n))
+                    })
+            }
             _ => false,
         }
     };

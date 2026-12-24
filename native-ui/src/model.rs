@@ -72,6 +72,8 @@ struct FileView {
 #[derive(Deserialize, Default)]
 struct FileTrack {
     #[serde(default)]
+    host_profile_id: Option<String>,
+    #[serde(default)]
     name: String,
     #[serde(default)]
     color: Option<String>,
@@ -211,6 +213,7 @@ pub fn new_track(index: usize, name: &str) -> DemoTrack {
         )
     };
     DemoTrack {
+        profile: String::new(),
         name: name.to_string(),
         colour,
         bar: mix(head, colour, 0.62),
@@ -318,6 +321,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 })
                 .collect();
             DemoTrack {
+                profile: t.host_profile_id.clone().unwrap_or_default(),
                 name: t.name.clone(),
                 colour,
                 bar: mix(head, colour, 0.62),

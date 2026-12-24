@@ -236,6 +236,16 @@ pub fn build(
             None => Track::new(shown.name.clone(), ChannelLayout::Stereo),
         };
         t.name = shown.name.clone();
+        let profile = (!shown.profile.is_empty()).then(|| shown.profile.clone());
+        if t.host_profile_id.clone().filter(|p| !p.is_empty()) != profile {
+            use crate::session::model::TrackRole;
+            t.role = if shown.profile == "remote-guest" {
+                TrackRole::Guest
+            } else {
+                TrackRole::Standard
+            };
+            t.host_profile_id = profile;
+        }
         t.muted = shown.muted;
         t.solo = shown.solo;
         t.record_armed = shown.armed;

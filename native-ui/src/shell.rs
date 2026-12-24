@@ -3348,6 +3348,9 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        if self.profile_command(path) {
+            return;
+        }
         if ["Clip > ", "clip > ", "Multitrack > Tracks > "]
             .iter()
             .any(|p| path.starts_with(p))

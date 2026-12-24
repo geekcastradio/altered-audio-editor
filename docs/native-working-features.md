@@ -69,3 +69,4 @@ Update 2026-12-23: Speaker Balance and Sync Tracks work, with the app's own arit
 Libraries in the native window uses the app's library files. Bins, search, preview, pictures, remove, the remembered list and Network Libraries are not built.
 The Levels panel shows the master peaks and a clip light while the Multitrack editor plays through the engine. Track meters and meters in the Waveform editor are not shown yet.
 The clip right-click menu and the Clip menu now run Trim, Fade In and Out, fade shapes, Mute, Lock, Invert Polarity, Audio Type, Clip Gain, Nudge, Move to Track, Bring to Front, Send to Back and Ripple Delete on the selected clip. Duplicate, Rename and Delete Empty Tracks work too. Still greyed: merge, group, loop, takes, stretch, masks, channel split and working on several clips at once.
+Multitrack > Host Profile works, with the web interface's three profiles and chains.
