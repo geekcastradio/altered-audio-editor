@@ -185,6 +185,15 @@ pub struct Master {
     pub chain: Vec<Slot>,
     pub levels: Levels,
     pub markers: Vec<DemoMarker>,
+    /// The reference video the session is scored against.
+    pub video: Option<SessionVideo>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SessionVideo {
+    pub path: std::path::PathBuf,
+    /// Session time, in seconds, at which the video's first picture plays.
+    pub offset: f64,
 }
 
 /// What a marker marks. The names and colours are the app's.

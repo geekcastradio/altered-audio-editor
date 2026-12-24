@@ -477,6 +477,10 @@ pub struct View {
     )>,
     /// The Browse button of the Publish Package dialog was pressed: the window picks a folder.
     pub want_folder: bool,
+    /// Open Video in the Video tab: the window shows the system's Open box.
+    pub want_video_file: bool,
+    /// Mixdown Into Video: the window asks for a name and writes it.
+    pub want_video_mix: bool,
     /// The folder the saved preferences live in (set by the window; the Settings page for the
     /// experimental interface switch reads and writes the same file the web page does).
     pub settings_dir: Option<std::path::PathBuf>,
@@ -604,6 +608,8 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             scan_loudness: None,
             want_folder: false,
+            want_video_file: false,
+            want_video_mix: false,
             settings_dir: None,
             want_save_text: None,
             wave_doc: None,
@@ -1129,6 +1135,14 @@ impl View {
         3 + usize::from(self.history_panel) + usize::from(self.markers_panel)
     }
 
+    /// The session's video was removed: its pictures go with it.
+    #[cfg(all(feature = "video", not(test)))]
+    pub fn close_video(&mut self) {
+        self.video_asked = None;
+        *self.video_texture.borrow_mut() = None;
+        self.video = None;
+    }
+
     /// A video is open: its Video tab comes to the front.
     #[cfg(all(feature = "video", not(test)))]
     pub fn open_video(&mut self, player: crate::video::Player) {
@@ -1149,15 +1163,26 @@ impl View {
         let Some(v) = self.video.as_ref() else {
             return;
         };
+        // The session's video starts where the session says; a video opened by itself at 0.
+        let offset = match &self.master.video {
+            Some(m) if self.scene == Scene::Multitrack => m.offset,
+            _ => 0.0,
+        };
+        let Some(at) =
+            crate::videoops::video_time(f64::from(self.playhead), offset, v.info.duration)
+        else {
+            return;
+        };
+        let at = at as f32;
         let small_back = self.playing
             && self.video_asked.is_some_and(|last| {
-                crate::video::is_small_step_back(f64::from(last), f64::from(self.playhead))
+                crate::video::is_small_step_back(f64::from(last), f64::from(at))
             });
         if small_back {
             self.video_window.borrow_mut().held_back += 1;
-        } else if self.video_asked != Some(self.playhead) {
-            self.video_asked = Some(self.playhead);
-            v.request(f64::from(self.playhead));
+        } else if self.video_asked != Some(at) {
+            self.video_asked = Some(at);
+            v.request(f64::from(at));
         }
     }
 
@@ -3373,6 +3398,10 @@ impl View {
             }
         }
         // These two measure and act at once: no dialog.
+        if path == crate::videoops::MIXDOWN && self.master.video.is_some() {
+            self.want_video_mix = true;
+            return;
+        }
         if path == crate::mics::BREATHS {
             self.chosen = Some(path.to_string());
             self.mark_breaths();
@@ -3664,11 +3693,24 @@ impl View {
             && !pasteable
             && !track_chosen
             && !any_markers
+            && self.master.video.is_none()
         {
             return std::borrow::Cow::Borrowed(base);
         }
         let mut menus = base.to_vec();
         for menu in &mut menus {
+            if menu.label == "File"
+                && self.scene == Scene::Multitrack
+                && self.master.video.is_some()
+            {
+                for sub in menu.subs.values_mut() {
+                    for row in &mut sub.rows {
+                        if row.label == "Mixdown Into Video..." {
+                            row.disabled = false;
+                        }
+                    }
+                }
+            }
             if menu.label == "File" && any_markers {
                 for sub in menu.subs.values_mut() {
                     for row in &mut sub.rows {
@@ -4232,6 +4274,14 @@ impl View {
                             self.scan_for_package(d);
                             return;
                         }
+                        if key == crate::videoops::STARTS_PROMPT {
+                            if label != "Cancel" {
+                                let text = self.first_text(d);
+                                self.set_video_start(&text);
+                            }
+                            self.dialog = None;
+                            return;
+                        }
                         if key == crate::clipops::GAIN_PROMPT || key == crate::clipops::NAME_PROMPT
                         {
                             if label != "Cancel" {
@@ -4527,6 +4577,13 @@ impl View {
         if self.video_tab_front() {
             if self.large_video_covers(w, h, at) {
                 self.video_large = false;
+                return;
+            }
+            if let Some(i) = crate::videoops::buttons(layout(w, h).voice)
+                .iter()
+                .position(|b| b.contains(at))
+            {
+                self.video_button(i);
                 return;
             }
             if small_video_box(layout(w, h).voice).contains(at) {
@@ -5275,6 +5332,10 @@ fn files_panel(
 /// What the Video tab shows: the picture (as a texture the painter can draw) and some lines.
 pub(crate) struct VideoDraw {
     pub picture: Option<(egui::TextureId, [usize; 2])>,
+    /// Drawn over the picture.
+    pub timecode: Option<String>,
+    /// A session is open (its video can be set), and whether it has one.
+    pub session: Option<bool>,
     pub lines: Vec<String>,
 }
 
@@ -5284,11 +5345,14 @@ fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw
     if !view.video_panel {
         return None;
     }
+    let session = (view.scene == Scene::Multitrack).then(|| view.master.video.is_some());
     #[cfg(all(feature = "video", not(test)))]
     {
         let Some(player) = view.video.as_ref() else {
             return Some(VideoDraw {
                 picture: None,
+                timecode: None,
+                session,
                 lines: vec![
                     "No video open.".into(),
                     "Open a video file (mp4, mov, mkv) and its pictures show here.".into(),
@@ -5354,16 +5418,40 @@ fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw
         } else {
             "Press the picture for a large view.".to_string()
         });
+        let offset = match &view.master.video {
+            Some(m) if view.scene == Scene::Multitrack => m.offset,
+            _ => 0.0,
+        };
+        let now = f64::from(view.playhead);
+        let waiting = crate::videoops::waiting(now, offset, i.duration);
+        if let Some(why) = waiting {
+            lines.insert(0, why.into());
+        }
+        let timecode = Some(
+            crate::videoops::video_time(now, offset, i.duration).map_or_else(
+                || "--:--:--:--".into(),
+                |t| crate::videoops::timecode(t, i.fps),
+            ),
+        );
+        // Outside the video there is black, not a stale picture.
         let picture = view
             .video_texture
             .borrow()
             .as_ref()
+            .filter(|_| waiting.is_none())
             .map(|t| (t.id(), t.resolution()));
-        Some(VideoDraw { picture, lines })
+        Some(VideoDraw {
+            picture,
+            timecode,
+            session,
+            lines,
+        })
     }
     #[cfg(not(all(feature = "video", not(test))))]
     Some(VideoDraw {
         picture: None,
+        timecode: None,
+        session,
         lines: vec!["Video pictures are not in this build.".into()],
     })
 }
@@ -5400,9 +5488,25 @@ fn video_tab_body(p: &P, rect: Rect, v: &VideoDraw) {
         p.rect(at, egui::Color32::BLACK);
         y = at.max.y + 8.0;
     }
+    if let Some(tc) = &v.timecode {
+        p.text(rect.min.x + 8.0, y + 2.0, tc, FONT_SIZE_SMALL, TEXT_DIM);
+        y += 16.0;
+    }
     for line in &v.lines {
         p.text(rect.min.x + 8.0, y + 7.0, line, FONT_SIZE_SMALL, TEXT_DIM);
         y += 16.0;
+    }
+    if let Some(has) = v.session {
+        let names = [
+            if has { "Change..." } else { "Open..." },
+            "Starts at...",
+            "Remove",
+        ];
+        for (i, (b, name)) in crate::videoops::buttons(rect).iter().zip(names).enumerate() {
+            p.rect(*b, SURFACE_2);
+            let ink = if has || i == 0 { TEXT } else { TEXT_DIM };
+            p.text_center(b.center().x, b.center().y, name, FONT_SIZE_SMALL, ink);
+        }
     }
 }
 

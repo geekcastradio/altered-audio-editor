@@ -53,6 +53,12 @@ pub enum Edit {
         levels_after: crate::multitrack::Levels,
     },
     /// The markers changed: the whole list before and after.
+    /// The session's video opened, moved or removed.
+    Video {
+        before: Option<crate::multitrack::SessionVideo>,
+        after: Option<crate::multitrack::SessionVideo>,
+        label: &'static str,
+    },
     Markers {
         before: Vec<crate::multitrack::DemoMarker>,
         after: Vec<crate::multitrack::DemoMarker>,
@@ -103,7 +109,9 @@ impl Edit {
             Edit::MoveClip { .. } => "Move Clip",
             Edit::AddClip { .. } => "Add Clip",
             Edit::Chain { .. } => "Voice Chain",
-            Edit::Markers { label, .. } | Edit::Arrange { label, .. } => label,
+            Edit::Markers { label, .. }
+            | Edit::Arrange { label, .. }
+            | Edit::Video { label, .. } => label,
             Edit::AddTrack { .. } => "Add Track",
             Edit::DeleteTrack { .. } => "Delete Track",
             Edit::SwapClip { label, .. } => label,
@@ -200,6 +208,7 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
             }
         }
         Edit::Markers { after, .. } => master.markers = after.clone(),
+        Edit::Video { after, .. } => master.video = after.clone(),
         Edit::Arrange {
             tracks_after,
             markers_after,
@@ -297,6 +306,7 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Maste
             }
         }
         Edit::Markers { before, .. } => master.markers = before.clone(),
+        Edit::Video { before, .. } => master.video = before.clone(),
         Edit::Arrange {
             tracks_before,
             markers_before,

@@ -101,6 +101,14 @@ struct App {
     scan: Option<std::sync::mpsc::Receiver<String>>,
     /// A video being opened on another thread (the system's decoder takes a moment to start).
     video_job: Option<std::sync::mpsc::Receiver<Result<aae_native_ui::video::Player, String>>>,
+    /// The video file the open player belongs to.
+    video_for: Option<std::path::PathBuf>,
+    /// The video being opened becomes the session's once its pictures open.
+    video_attach: bool,
+    /// The open pictures are the session's video, so removing it closes them.
+    video_from_session: bool,
+    /// A Mixdown Into Video being written on another thread.
+    video_mix: Option<std::sync::mpsc::Receiver<String>>,
     /// The crash-recovery copy of unsaved changes, and when it was last looked at.
     autosave: autosave::Autosave,
     autosaved_at: std::time::Instant,
@@ -162,17 +170,57 @@ impl App {
         } else {
             Job::Audio(path.to_path_buf(), drop)
         };
-        self.spawn(job, ctx);
+        let video = aae_native_ui::video::looks_like_video(path);
+        // With a session in front a video becomes the session's video, and its sound goes on the
+        // first track only when the session has no clips yet.
+        let attach = video && self.view.scene == Scene::Multitrack;
+        match job {
+            Job::Audio(p, Place::Window) if attach => {
+                if self.view.tracks.iter().all(|t| t.clips.is_empty()) {
+                    self.spawn(Job::Audio(p, Place::Insert { as_track: false }), ctx);
+                }
+            }
+            job => self.spawn(job, ctx),
+        }
         // A file that may have pictures also gets its video opened, beside its sound.
-        if aae_native_ui::video::looks_like_video(path) {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let path = path.to_path_buf();
-            let ctx = ctx.clone();
-            std::thread::spawn(move || {
-                let _ = tx.send(aae_native_ui::video::Player::open(&path));
-                ctx.request_repaint();
-            });
-            self.video_job = Some(rx);
+        if video {
+            self.open_pictures(path, ctx);
+            self.video_attach = attach;
+        }
+    }
+
+    fn open_pictures(&mut self, path: &std::path::Path, ctx: &egui::Context) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.video_for = Some(path.to_path_buf());
+        self.video_attach = false;
+        let path = path.to_path_buf();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(aae_native_ui::video::Player::open(&path));
+            ctx.request_repaint();
+        });
+        self.video_job = Some(rx);
+    }
+
+    /// Keeps the open pictures the session's: after a session opens, an undo, or Remove.
+    fn follow_session_video(&mut self, ctx: &egui::Context) {
+        if self.view.scene != Scene::Multitrack {
+            return;
+        }
+        let want = self.view.master.video.as_ref().map(|v| v.path.clone());
+        match want {
+            Some(path) if self.video_for.as_ref() != Some(&path) => {
+                self.open_pictures(&path, ctx);
+                self.video_from_session = true;
+            }
+            // Removed from the session: close what was open for it.
+            None if self.video_from_session => {
+                self.video_from_session = false;
+                self.video_for = None;
+                self.video_job = None;
+                self.view.close_video();
+            }
+            _ => {}
         }
     }
 
@@ -280,6 +328,65 @@ impl App {
             self.view.chosen = Some(format!("Autosave did not work: {e}"));
         }
     }
+}
+
+impl App {
+    /// Asks for a name, then writes the copy of the video on another thread.
+    fn start_video_mix(&mut self, ctx: &egui::Context) {
+        let Some(video) = self.view.master.video.clone() else {
+            return;
+        };
+        let Some(out) = pick_video_copy(&video.path) else {
+            self.view.chosen = Some("Not saved".into());
+            return;
+        };
+        let rate = self.view.sink.as_ref().map_or(48_000, |s| s.rate());
+        let sources = self.view.sources(rate);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        self.view.chosen = Some("Writing the video...".into());
+        std::thread::spawn(move || {
+            let note =
+                aae_native_ui::video_mix::write(&video.path, video.offset, &sources, rate, &out)
+                    .unwrap_or_else(|e| format!("Could not write the video: {e}"));
+            let _ = tx.send(note);
+            ctx.request_repaint();
+        });
+        self.video_mix = Some(rx);
+    }
+}
+
+#[cfg(feature = "sound")]
+fn pick_video() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Open Video")
+        .add_filter(
+            "Video files",
+            &["mp4", "m4v", "mov", "mkv", "wmv", "avi", "asf"],
+        )
+        .pick_file()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_video() -> Option<std::path::PathBuf> {
+    None
+}
+
+#[cfg(feature = "sound")]
+fn pick_video_copy(video: &std::path::Path) -> Option<std::path::PathBuf> {
+    let stem = video
+        .file_stem()
+        .map_or_else(|| "video".into(), |s| s.to_string_lossy().into_owned());
+    rfd::FileDialog::new()
+        .set_title("Mixdown Into Video")
+        .set_file_name(format!("{stem} mixed.mp4"))
+        .add_filter("MP4 video", &["mp4", "m4v", "mov"])
+        .save_file()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_video_copy(_: &std::path::Path) -> Option<std::path::PathBuf> {
+    None
 }
 
 impl eframe::App for App {
@@ -454,11 +561,38 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("Not saved".into()),
             }
         }
+        if std::mem::take(&mut self.view.want_video_file) {
+            if let Some(path) = pick_video() {
+                self.view.set_video(path);
+            }
+        }
+        if std::mem::take(&mut self.view.want_video_mix) {
+            self.start_video_mix(&ctx);
+        }
+        if let Some(rx) = &self.video_mix {
+            match rx.try_recv() {
+                Ok(note) => {
+                    self.view.chosen = Some(note);
+                    self.video_mix = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                }
+                Err(_) => self.video_mix = None,
+            }
+        }
+        self.follow_session_video(&ctx);
         if let Some(rx) = &self.video_job {
             match rx.try_recv() {
                 Ok(Ok(player)) => {
                     player.set_repaint(&ctx);
                     self.view.open_video(player);
+                    if std::mem::take(&mut self.video_attach) {
+                        if let Some(path) = self.video_for.clone() {
+                            self.view.set_video(path);
+                            self.video_from_session = true;
+                        }
+                    }
                     self.video_job = None;
                 }
                 Ok(Err(e)) => {
@@ -848,6 +982,10 @@ fn main() -> eframe::Result {
                 package: None,
                 scan: None,
                 video_job: None,
+                video_for: None,
+                video_attach: false,
+                video_from_session: false,
+                video_mix: None,
                 autosave: autosave::Autosave::default(),
                 autosaved_at: std::time::Instant::now(),
             };

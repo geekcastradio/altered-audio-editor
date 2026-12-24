@@ -4237,3 +4237,13 @@ The Rust rule checks (the swap seam) are a choice there too, not only an environ
 ## 2026-12-23: Autosave in the native window
 
 It uses the app's own autosave files, so recovery is the web interface's and nothing new is needed to read them. The copy has an id derived from the session's, so it cannot overwrite the app's copy of the same session when both are open, and it recovers to the "(native edit)" file, never over the original.
+
+## 2026-12-23: Native window, the session's video
+
+- The native window reads, keeps and saves a session's video and its start time.
+- Video tab: Open or Change, Starts at, Remove, timecode, and black with a reason outside the video.
+- A video opened over a session becomes its video. Its sound goes on the first track only when the session is empty.
+- File > Export > Mixdown Into Video writes a copy with the mix from the video's first picture.
+- The native mix uses the native window's own playback mix, so it carries the same limits as what that window plays.
+- Still web only: audible scrubbing, the Video Reference bar, choosing a video's audio track.
+
