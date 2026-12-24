@@ -69,6 +69,8 @@ enum Done {
     Audio {
         path: std::path::PathBuf,
         file: Result<Decoded, String>,
+        /// The file's other audio streams, for one opened in the Waveform editor.
+        others: Vec<Decoded>,
         rate: u32,
         drop: Place,
     },
@@ -81,8 +83,17 @@ enum Done {
 }
 
 fn decode_file(path: &std::path::Path, rate: Option<u32>) -> Result<Decoded, String> {
-    let wave = media::wave_data(path)?;
-    let pcm = rate.and_then(|r| match sound::decode(path, r) {
+    decode_stream_of(path, None, rate)
+}
+
+/// Like `decode_file`, for one audio stream of the file.
+fn decode_stream_of(
+    path: &std::path::Path,
+    stream: Option<u32>,
+    rate: Option<u32>,
+) -> Result<Decoded, String> {
+    let wave = media::wave_data_stream(path, stream)?;
+    let pcm = rate.and_then(|r| match sound::decode_stream(path, r, stream) {
         Ok(p) => Some(p),
         Err(e) => {
             eprintln!("Could not play {}: {e}", path.display());
@@ -130,6 +141,18 @@ impl App {
             let done = match job {
                 Job::Audio(path, drop) => Done::Audio {
                     file: decode_file(&path, rate),
+                    others: match drop {
+                        Place::Window => media::other_streams(&path)
+                            .into_iter()
+                            .filter_map(|(id, label)| {
+                                let (mut wave, pcm) =
+                                    decode_stream_of(&path, Some(id), rate).ok()?;
+                                wave.name = format!("{} - {label}", wave.name);
+                                Some((wave, pcm))
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    },
                     path,
                     rate: rate.unwrap_or(48_000),
                     drop,
@@ -142,7 +165,10 @@ impl App {
                         .map(|s| {
                             s.media_paths
                                 .iter()
-                                .map(|p| decode_file(std::path::Path::new(p), rate).ok())
+                                .zip(&s.media_streams)
+                                .map(|(p, stream)| {
+                                    decode_stream_of(std::path::Path::new(p), *stream, rate).ok()
+                                })
                                 .collect()
                         })
                         .unwrap_or_default();
@@ -242,6 +268,7 @@ impl App {
                 Done::Audio {
                     path,
                     file,
+                    others,
                     rate,
                     drop,
                 } => match file {
@@ -262,9 +289,23 @@ impl App {
                             }
                             Place::Window => {
                                 view.add_file(wave);
+                                let main = view.selected_file;
                                 if let Some(pcm) = pcm {
                                     let open = view.wave.clone();
                                     view.open_audio(&open, pcm, rate);
+                                }
+                                // Each other stream is listed under it, ready to open.
+                                let any = !others.is_empty();
+                                for (wave, pcm) in others {
+                                    view.add_file(wave);
+                                    if let Some(pcm) = pcm {
+                                        let open = view.wave.clone();
+                                        view.open_audio(&open, pcm, rate);
+                                    }
+                                }
+                                if let (true, Some(i)) = (any, main) {
+                                    view.selected_file = Some(i);
+                                    view.open_file(i);
                                 }
                             }
                         }
