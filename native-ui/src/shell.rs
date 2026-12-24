@@ -637,6 +637,9 @@ pub struct View {
     #[cfg(all(feature = "media", not(test)))]
     pub converting: Option<crate::convert_dialog::Running>,
     pub want_converted: Option<std::path::PathBuf>,
+    /// Collect Session Media at work.
+    #[cfg(all(feature = "media", not(test)))]
+    pub collecting: Option<crate::file_rows::Collecting>,
     /// A Bounce or Mix Down at work.
     #[cfg(all(feature = "media", not(test)))]
     pub bouncing: Option<crate::bounce::Bounce>,
@@ -861,6 +864,8 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             converting: None,
             want_converted: None,
+            #[cfg(all(feature = "media", not(test)))]
+            collecting: None,
             #[cfg(all(feature = "media", not(test)))]
             bouncing: None,
             groups_suspended: false,
@@ -4810,6 +4815,13 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             if menu.label == "Effects" {
                 if let Some(on) = self.fx_row(&row.label) {
+                    row.disabled = !on;
+                    continue;
+                }
+            }
+            #[cfg(all(feature = "media", not(test)))]
+            if menu.label == "File" {
+                if let Some(on) = self.file_row(&row.label) {
                     row.disabled = !on;
                     continue;
                 }

@@ -4425,3 +4425,7 @@ Same rules as the page (`mix_routing.rs`). The tracks are read and changed in on
 ## 2026-12-24: native Stretch and Loop Playback menu rows
 
 Clip > Stretch > Time Stretch and Stretch and Pitch open the Properties panel, as on the page. The native window was listening for an older menu path, so the rows were greyed. Loop Playback was greyed although the Loop button worked.
+
+## 2026-12-24: native Show in File Manager and Collect Session Media
+
+Collect uses the app's own copy code on a worker thread. A file the session already names is now taken from the session, not from where the window first opened it, so the copy is what plays and saves.

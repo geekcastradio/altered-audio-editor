@@ -179,6 +179,14 @@ pub fn build(
         ids[*idx] = id.parse().ok();
     }
     for (idx, src) in media.added {
+        // A file the session already names is where the session says it is now: Collect
+        // Session Media may have pointed it at a copy.
+        if matches!(src, MediaSrc::File(_)) {
+            if let Some(id) = known(*idx).filter(|id| s.media.iter().any(|m| m.id == *id)) {
+                ids[*idx] = Some(id);
+                continue;
+            }
+        }
         let mut entry = file_of(*idx, src)?;
         // Audio the session already names keeps its name there; only where it is stored is new.
         if let Some(id) = known(*idx) {

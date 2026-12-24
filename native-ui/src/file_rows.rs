@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! File > Show in File Manager and File > Collect Session Media. The copying is the app's own
+//! (`session/collect.rs`), on its own thread so a long file never holds up the window.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+
+use serde_json::json;
+
+use crate::session::collect::{copy_in, media_dir, CopyResult};
+use crate::shell::{Scene, View};
+
+/// A copy of the session's audio at work.
+#[derive(Debug)]
+pub struct Collecting {
+    /// The session file the copies belong to.
+    session: PathBuf,
+    done: Receiver<(Vec<PathBuf>, CopyResult)>,
+}
+
+impl View {
+    /// The file the open session is saved in.
+    pub(crate) fn session_file(&self) -> Option<PathBuf> {
+        self.save_to.clone().or_else(|| {
+            (!self.unsaved_new)
+                .then(|| self.session_source.as_ref().map(|s| s.0.clone()))
+                .flatten()
+        })
+    }
+
+    /// Whether this File menu row can be used. None when it is not one of them.
+    pub(crate) fn file_row(&self, label: &str) -> Option<bool> {
+        Some(match label {
+            "Show in File Manager" => self.selected_path().is_some(),
+            "Collect Session Media" => {
+                self.scene == Scene::Multitrack
+                    && self.collecting.is_none()
+                    && self.session_file().is_some()
+                    && self.tracks.iter().any(|t| !t.clips.is_empty())
+            }
+            _ => return None,
+        })
+    }
+
+    fn selected_path(&self) -> Option<PathBuf> {
+        self.files.get(self.selected_file?)?.path.clone()
+    }
+
+    pub(crate) fn file_rows_command(&mut self, path: &str) -> bool {
+        match path {
+            "File > Show in File Manager" => match self.selected_path() {
+                Some(p) => {
+                    if let Err(e) = reveal(&p) {
+                        self.went_wrong(&format!("Could not show the file: {e}"));
+                    }
+                }
+                None => self.chosen = Some("Select one file in the Files panel.".into()),
+            },
+            "File > Collect Session Media" => {
+                if let Err(e) = self.start_collect() {
+                    self.chosen = Some(e);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn start_collect(&mut self) -> Result<(), String> {
+        if self.collecting.is_some() {
+            return Err("The session's audio is already being copied.".into());
+        }
+        let session = self
+            .session_file()
+            .ok_or("Save the session first: its audio is copied into the folder beside it.")?;
+        let paths: Vec<PathBuf> = self
+            .session_now()?
+            .media
+            .iter()
+            .map(|m| PathBuf::from(&m.path))
+            .filter(|p| p.is_file())
+            .collect();
+        if paths.is_empty() {
+            return Err("No audio in the session.".into());
+        }
+        let folder = self
+            .settings_dir
+            .as_ref()
+            .and_then(|d| {
+                let all = crate::session::preferences::load_preferences(d);
+                Some(
+                    all.get("app.settings")?["mediaFolder"]
+                        .as_str()?
+                        .to_string(),
+                )
+            })
+            .unwrap_or_default();
+        let dir = media_dir(&session, &folder);
+        let keep = session.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let (tx, done) = channel();
+        std::thread::spawn(move || {
+            let result = copy_in(&paths, &dir, &keep);
+            let _ = tx.send((paths, result));
+        });
+        self.collecting = Some(Collecting { session, done });
+        self.chosen = Some("Copying the session's audio...".into());
+        Ok(())
+    }
+
+    /// Takes up a finished copy. True while one is still at work.
+    pub fn poll_collect(&mut self) -> bool {
+        let Some(job) = self.collecting.as_ref() else {
+            return false;
+        };
+        let (paths, result) = match job.done.try_recv() {
+            Ok(done) => done,
+            Err(TryRecvError::Empty) => return true,
+            Err(TryRecvError::Disconnected) => {
+                self.collecting = None;
+                return false;
+            }
+        };
+        let session = job.session.clone();
+        self.collecting = None;
+        // Another session opened meanwhile: the copies stay on disk, nothing is changed.
+        if self.session_file() != Some(session) {
+            return false;
+        }
+        self.use_copies(&paths, &result);
+        false
+    }
+
+    fn use_copies(&mut self, paths: &[PathBuf], result: &CopyResult) {
+        let moved: Vec<(&PathBuf, &PathBuf)> = paths
+            .iter()
+            .zip(&result.paths)
+            .filter(|(from, to)| from != to)
+            .collect();
+        let mut count = 0;
+        let ran = self.run_ops("Collect Session Media", |s, doc| {
+            let mut ops = Vec::new();
+            for (i, m) in s.media.iter().enumerate() {
+                let Some((_, to)) = moved.iter().find(|(from, _)| Path::new(&m.path) == **from)
+                else {
+                    continue;
+                };
+                let mut media = doc["media"][i].clone();
+                media["path"] = json!(to);
+                if let Some(o) = media.as_object_mut() {
+                    o.remove("relative_path");
+                }
+                ops.push(json!({ "op": "set_media", "media": media }));
+            }
+            count = ops.len();
+            Ok(ops)
+        });
+        if let Err(e) = ran {
+            return self.went_wrong(&e);
+        }
+        for f in &mut self.files {
+            let to = f
+                .path
+                .as_ref()
+                .and_then(|p| moved.iter().find(|(from, _)| *from == p));
+            if let Some((_, to)) = to {
+                f.path = Some((*to).clone());
+            }
+        }
+        self.chosen = Some(if !result.failed.is_empty() {
+            format!(
+                "{} could not be copied into the session folder. The session still uses them where \
+                 they are.",
+                result.failed.len()
+            )
+        } else if count == 0 {
+            "Every file is already in the session folder.".into()
+        } else {
+            let s = if count == 1 { "" } else { "s" };
+            format!(
+                "Copied {count} file{s} into the session folder. The session now uses the copies."
+            )
+        });
+    }
+}
+
+/// Opens the system's file browser with this file picked (its folder on Linux).
+fn reveal(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{}\"", path.display()))
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path.parent().unwrap_or(Path::new(".")))
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}

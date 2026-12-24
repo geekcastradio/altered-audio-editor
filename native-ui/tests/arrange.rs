@@ -221,3 +221,44 @@ fn time_stretch_opens_the_properties_panel_for_one_clip() {
     run(&mut v, "Clip > Stretch > Time Stretch...");
     assert!(v.dock.is_front("properties"), "{:?}", v.chosen);
 }
+
+#[test]
+fn collecting_copies_the_audio_beside_the_session_and_uses_the_copies() {
+    let dir = std::env::temp_dir().join(format!("aae-collect-{}", std::process::id()));
+    let outside = dir.join("outside");
+    let show = dir.join("show");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::create_dir_all(&show).unwrap();
+    let src = outside.join("host.wav");
+    std::fs::write(&src, b"audio").unwrap();
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    v.scene = Scene::Multitrack;
+    let tone = vec![0.1f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("host", &tone, 48_000, 2);
+    v.pending_src = Some(MediaSrc::File(src.clone()));
+    v.insert_audio(false, wave, Some((Audio::from(tone), 48_000)));
+    v.save_to = Some(show.join("show.altaudio"));
+    run(&mut v, "File > Collect Session Media");
+    for _ in 0..500 {
+        if !v.poll_collect() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let s = v.session_now().unwrap();
+    assert_eq!(
+        std::path::Path::new(&s.media[0].path),
+        show.join("Audio").join("host.wav"),
+        "{:?}",
+        v.chosen
+    );
+    assert!(show.join("Audio").join("host.wav").is_file());
+    assert!(src.is_file(), "the original stays");
+    run(&mut v, "Edit > Undo");
+    assert_eq!(
+        std::path::Path::new(&v.session_now().unwrap().media[0].path),
+        src
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

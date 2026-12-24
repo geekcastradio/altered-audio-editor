@@ -51,6 +51,8 @@ pub mod duck;
 pub mod edits;
 #[cfg(all(feature = "sound", not(test)))]
 pub mod engine_audio;
+#[cfg(all(feature = "media", not(test)))]
+pub mod file_rows;
 mod icon_data;
 pub mod icons;
 pub mod keys;
@@ -210,6 +212,8 @@ pub mod dsp {
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 pub mod session {
+    #[path = "../../../src-tauri/src/session/collect.rs"]
+    pub mod collect;
     #[path = "../../../src-tauri/src/session/document.rs"]
     pub mod document;
     #[path = "../../../src-tauri/src/session/file.rs"]
