@@ -2751,7 +2751,7 @@ impl View {
         false
     }
 
-    fn bake_between(
+    pub(crate) fn bake_between(
         &mut self,
         label: &'static str,
         a: u64,
@@ -4840,6 +4840,10 @@ impl View {
         for row in &mut menu.dropdown.rows {
             #[cfg(all(feature = "media", not(test)))]
             if menu.label == "Effects" {
+                if let Some(on) = self.wave_fill_row(&row.label) {
+                    row.disabled = !on;
+                    continue;
+                }
                 if let Some(on) = self.fx_row(&row.label) {
                     row.disabled = !on;
                     continue;

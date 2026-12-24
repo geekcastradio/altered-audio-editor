@@ -4461,3 +4461,7 @@ The native menus were recorded with no file open, so Analysis was greyed for a s
 ## 2026-12-24: Save Selection As in the native Waveform editor
 
 The selection of the open file is written through the same dialog as Save Audio As, with "(selection)" in the name. A format with a fixed ceiling now reports clipping there too. Zoom to Selection and the Select rows, recorded greyed with no file open, are on when a file is.
+
+## 2026-12-24: the two fills in the native Waveform editor
+
+Fill Single Click and Fill with Room Tone now work in the native window, with the sound made by the same code as the web view and the same limits. The room tone scan has no progress bar or Cancel here yet.

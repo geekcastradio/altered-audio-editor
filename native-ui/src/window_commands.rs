@@ -115,6 +115,7 @@ impl View {
             || self.arrange_command(path)
             || self.file_rows_command(path)
             || self.fx_command(path)
+            || self.wave_fill_command(path)
         {
             return true;
         }

@@ -183,6 +183,8 @@ pub mod dsp {
     pub mod channels;
     #[path = "../../../src-tauri/src/dsp/diffuse.rs"]
     pub mod diffuse;
+    #[path = "../../../src-tauri/src/dsp/roomtone.rs"]
+    pub mod roomtone;
     #[path = "../../../src-tauri/src/dsp/space.rs"]
     pub mod space;
     #[path = "../../../src-tauri/src/dsp/spectral.rs"]
@@ -638,3 +640,5 @@ pub mod export {
     #[path = "../../../src-tauri/src/export/wav_multi.rs"]
     pub mod wav_multi;
 }
+#[cfg(all(feature = "media", not(test)))]
+pub mod wave_fill;

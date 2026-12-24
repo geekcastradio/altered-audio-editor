@@ -418,3 +418,38 @@ fn a_selection_of_the_open_file_is_saved_on_its_own() {
         req.path
     );
 }
+
+#[test]
+fn the_waveform_editor_fills_a_click_and_a_gap() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    // Two seconds of quiet noise with a click in it.
+    let mut seed = 1u32;
+    let mut tone = vec![0.0f32; 96_000 * 2];
+    for s in &mut tone {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        *s = ((seed >> 16) as f32 / 65_536.0 - 0.5) * 0.004;
+    }
+    for f in 48_000..48_100 {
+        tone[f * 2] = 0.9;
+        tone[f * 2 + 1] = 0.9;
+    }
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    v.scene = Scene::Waveform;
+
+    v.selection = Some((47_990.0, 48_110.0));
+    v.choose("Effects > Fill Single Click", 1600.0, 900.0);
+    assert_eq!(v.chosen.as_deref(), Some("Fill Single Click"));
+    let doc = v.wave_doc.as_ref().unwrap();
+    assert_eq!(doc.length(), 96_000);
+    let peak = doc.render_all().iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(peak < 0.1, "{peak}");
+
+    v.selection = Some((10_000.0, 20_000.0));
+    v.choose("Effects > Fill with Room Tone", 1600.0, 900.0);
+    assert_eq!(v.chosen.as_deref(), Some("Fill with Room Tone"));
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), 96_000);
+}
