@@ -2673,7 +2673,7 @@ impl View {
     }
 
     /// Does an edit of the open file: `make` changes the session and returns the one before.
-    fn edit_doc(
+    pub(crate) fn edit_doc(
         &mut self,
         label: &'static str,
         make: impl FnOnce(&mut crate::waveedit::WaveDoc) -> Option<std::sync::Arc<serde_json::Value>>,
@@ -4853,6 +4853,13 @@ impl View {
                 }
             }
             #[cfg(all(feature = "media", not(test)))]
+            if menu.label == "Edit" {
+                if let Some(on) = self.wave_paste_row(&row.label) {
+                    row.disabled = !on;
+                    continue;
+                }
+            }
+            #[cfg(all(feature = "media", not(test)))]
             if let Some(on) = self.clip_edit_row(&menu.label, &row.label) {
                 row.disabled = !on;
                 continue;
@@ -5824,6 +5831,18 @@ impl View {
                             }
                             self.dialog = None;
                             self.text_focus = None;
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with("prompt:mix-paste")
+                            || key.starts_with("prompt:paste-crossfade")
+                        {
+                            let typed = self.dialog_boxes(d).first().cloned().unwrap_or_default();
+                            self.dialog = None;
+                            self.text_focus = None;
+                            if label == "Paste" {
+                                self.wave_paste_answer(&key, &typed);
+                            }
                             return;
                         }
                         #[cfg(all(feature = "media", not(test)))]

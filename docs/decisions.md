@@ -4461,3 +4461,7 @@ The native menus were recorded with no file open, so Analysis was greyed for a s
 ## 2026-12-24: Save Selection As in the native Waveform editor
 
 The selection of the open file is written through the same dialog as Save Audio As, with "(selection)" in the name. A format with a fixed ceiling now reports clipping there too. Zoom to Selection and the Select rows, recorded greyed with no file open, are on when a file is.
+
+## 2026-12-24: the other ways to paste in the native Waveform editor
+
+The native interface now has Mix Paste, Paste with Crossfade and Paste to New File in the Waveform editor. They use the same edits as the web view (`wave_edit`). Paste with Crossfade is one undo step here. Paste to New File writes the copied audio out a piece at a time, so a long copy does not have to fit in memory. Not yet in the native window: pasting into one channel only, and Paste to New File from clips in the Multitrack.

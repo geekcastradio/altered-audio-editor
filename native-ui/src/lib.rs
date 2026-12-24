@@ -638,3 +638,5 @@ pub mod export {
     #[path = "../../../src-tauri/src/export/wav_multi.rs"]
     pub mod wav_multi;
 }
+#[cfg(all(feature = "media", not(test)))]
+pub mod wave_paste;

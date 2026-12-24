@@ -418,3 +418,33 @@ fn a_selection_of_the_open_file_is_saved_on_its_own() {
         req.path
     );
 }
+
+#[test]
+fn the_waveform_editor_pastes_the_other_ways() {
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    let tone = vec![0.25f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    v.scene = Scene::Waveform;
+    let length = v.wave_doc.as_ref().unwrap().length();
+    v.selection = Some((0.0, 4800.0));
+    assert!(v.copy_selection());
+
+    // Mix Paste lays the copy over what is there, so the file keeps its length.
+    v.selection = None;
+    v.playhead = 0.0;
+    v.choose("Edit > Mix Paste...", 1600.0, 900.0);
+    assert_eq!(v.dialog.as_deref(), Some("prompt:mix-paste"));
+    assert!(v.wave_paste_answer("prompt:mix-paste", "-6"));
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), length);
+    assert_eq!(v.chosen.as_deref(), Some("Mix Paste"));
+
+    // Paste to New File opens the copy by itself.
+    let files = v.files.len();
+    v.choose("Edit > Paste to New File", 1600.0, 900.0);
+    assert_eq!(v.files.len(), files + 1);
+    assert_eq!(v.wave_doc.as_ref().unwrap().length(), 4800);
+}
