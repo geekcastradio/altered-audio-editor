@@ -360,7 +360,21 @@ fn mix(a: Color32, b: Color32, k: f32) -> Color32 {
     Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
 }
 
-fn parse_hex(s: &str) -> Option<Color32> {
+/// The clip colours of the palette, as `src/styles/tokens.css` has them.
+pub const CLIP_TOKENS: [(&str, Color32); 6] = [
+    ("--clip-1", Color32::from_rgb(0x3d, 0x8f, 0x6a)),
+    ("--clip-2", Color32::from_rgb(0x3f, 0x73, 0xb8)),
+    ("--clip-3", Color32::from_rgb(0x8a, 0x5b, 0xb8)),
+    ("--clip-4", Color32::from_rgb(0xb8, 0x69, 0x3f)),
+    ("--clip-5", Color32::from_rgb(0xb8, 0xa2, 0x3f)),
+    ("--clip-6", Color32::from_rgb(0xb8, 0x4f, 0x6e)),
+];
+
+/// A colour as a session writes it: a palette token or `#rrggbb`.
+pub fn parse_hex(s: &str) -> Option<Color32> {
+    if let Some((_, c)) = CLIP_TOKENS.iter().find(|(name, _)| *name == s) {
+        return Some(*c);
+    }
     let h = s.strip_prefix('#')?;
     if h.len() != 6 {
         return None;

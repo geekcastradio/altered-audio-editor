@@ -55,6 +55,9 @@ impl View {
         let time = self.mt_selection.is_some();
         Some(match (parent, label) {
             ("Edit", "Delete") => some,
+            ("Clip", "Clip Color...") => some,
+            ("Clip", "Show in Files Panel") => some,
+            ("Clip", "Split Channels to Tracks") => self.can_split_channels(),
             ("Edit", "Silence Time Selection in Selected Clips") => some && time,
             ("Select", "Select All") => self.tracks.iter().any(|t| !t.clips.is_empty()),
             ("Select", "Deselect All") => some || time,
@@ -81,6 +84,9 @@ impl View {
             return false;
         }
         match path {
+            "Clip > Clip Color..." => self.open_clip_color(),
+            "Clip > Show in Files Panel" => self.show_clip_file(),
+            "Clip > Split Channels to Tracks" => self.split_clip_channels(),
             "Edit > Select > Select All" => {
                 let all: Vec<_> = self
                     .tracks

@@ -68,6 +68,7 @@ pub enum Kind {
     Log,
     Add(crate::modal_add::AddTracks),
     Start(crate::modal_start::Start),
+    Color(crate::clip_rows::ClipColor),
 }
 
 pub struct Modal {
@@ -124,6 +125,7 @@ impl Modal {
             Kind::Log => "Log",
             Kind::Add(_) => "Add Tracks",
             Kind::Start(s) => s.title(),
+            Kind::Color(_) => "Clip Color",
         }
     }
 
@@ -141,6 +143,7 @@ impl Modal {
             Kind::Log => 640.0,
             Kind::Add(_) => 400.0,
             Kind::Start(s) => s.width(),
+            Kind::Color(_) => 330.0,
         }
     }
 
@@ -162,6 +165,7 @@ impl Modal {
             Kind::Log => crate::modal_help::log_body(view, f),
             Kind::Add(a) => a.body(view, f),
             Kind::Start(s) => s.body(f),
+            Kind::Color(c) => c.body(f),
         }
     }
 
@@ -182,6 +186,7 @@ impl Modal {
             Kind::Log => crate::modal_help::log_feet(),
             Kind::Add(_) => crate::modal_add::AddTracks::feet(),
             Kind::Start(s) => s.feet(),
+            Kind::Color(c) => c.feet(),
         }
     }
 }
@@ -421,6 +426,7 @@ impl View {
             }
             Some(Kind::Add(_)) => self.add_act(what, rest),
             Some(Kind::Start(_)) => self.start_act(what, rest),
+            Some(Kind::Color(_)) => self.color_act(what, rest),
             Some(_) => self.mics_act(what, rest),
             None => {}
         }
@@ -441,6 +447,7 @@ impl View {
                 s.typed(what, text);
             }
             Some(Kind::Isolated(l)) => l.typed(what, text),
+            Some(Kind::Color(c)) => c.typed(text),
             _ => {}
         }
     }

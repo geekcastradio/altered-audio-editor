@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Clip menu rows with their own rules: Clip Color, Split Channels to Tracks and Show in Files
+//! Panel. The split uses the app's own `split_channels.rs`, so both interfaces do the same.
+
+use serde_json::{json, Value};
+
+use crate::clip_edit;
+use crate::form::Form;
+use crate::modal::{foot, Foot, Kind, Modal};
+use crate::model::{parse_hex, CLIP_TOKENS};
+use crate::shell::View;
+use crate::theme::*;
+
+/// The Clip Color dialog.
+#[derive(Clone, Debug)]
+pub struct ClipColor {
+    at: Vec<(usize, usize)>,
+    /// What has been typed in "Other color".
+    hex: String,
+}
+
+impl ClipColor {
+    pub(crate) fn body(&self, f: &mut Form) {
+        let row = f.at(0.0, f.width(), 24.0);
+        for (i, (token, colour)) in CLIP_TOKENS.iter().enumerate() {
+            let x = row.min.x + i as f32 * 40.0;
+            let b = egui::Rect::from_min_size(egui::pos2(x, row.min.y), egui::vec2(32.0, 24.0));
+            f.fill(b, *colour);
+            f.press(b, &format!("swatch:{token}"));
+        }
+        f.y += 34.0;
+        let b = f.row("Other color", 96.0);
+        f.search(b, &self.hex, "#rrggbb", "words:hex");
+        if !self.hex.is_empty() && parse_hex(&self.hex).is_none() {
+            f.para(
+                "Type a color as # and six digits, such as #7fa7d9.",
+                TEXT_DIM,
+            );
+        }
+    }
+
+    pub(crate) fn feet(&self) -> Vec<Foot> {
+        vec![
+            foot("Use Track Color", "swatch:"),
+            foot("Cancel", "close"),
+            foot("Use Other", "apply")
+                .main()
+                .when(parse_hex(&self.hex).is_some()),
+        ]
+    }
+
+    pub(crate) fn typed(&mut self, text: &str) {
+        let text = text.trim().to_lowercase();
+        self.hex = if text.is_empty() || text.starts_with('#') {
+            text
+        } else {
+            format!("#{text}")
+        };
+    }
+}
+
+impl View {
+    pub(crate) fn color_act(&mut self, what: &str, rest: &str) {
+        let Some(Kind::Color(c)) = self.modal.as_ref().map(|m| &m.kind) else {
+            return;
+        };
+        let (at, hex) = (c.at.clone(), c.hex.clone());
+        let color = match what {
+            "swatch" => rest.to_string(),
+            "apply" if parse_hex(&hex).is_some() => hex,
+            _ => return,
+        };
+        self.close_modal();
+        let keep = at.clone();
+        self.run_ops_said("Clip Color", "The color did not change.", |s, _| {
+            let changes: Vec<Value> = at
+                .iter()
+                .filter_map(|c| View::clip_id(s, *c))
+                .map(|id| json!({ "id": id, "color": color }))
+                .collect();
+            Ok(vec![json!({ "op": "set_clips", "changes": changes })])
+        });
+        self.choose_clips(&keep);
+    }
+
+    pub(crate) fn open_clip_color(&mut self) {
+        let at = self.chosen_clips();
+        if at.is_empty() {
+            return;
+        }
+        self.close_modal();
+        self.dialog = None;
+        self.modal = Some(Modal {
+            kind: Kind::Color(ClipColor {
+                at,
+                hex: String::new(),
+            }),
+            job: None,
+        });
+    }
+
+    /// Selected clips of files with two or more channels, locked ones left out.
+    pub(crate) fn can_split_channels(&self) -> bool {
+        self.chosen_clips().into_iter().any(|(i, j)| {
+            let c = &self.tracks[i].clips[j];
+            !c.locked
+                && c.media
+                    .and_then(|m| self.media.get(m)?.as_ref())
+                    .is_some_and(|w| w.channels >= 2)
+        })
+    }
+
+    pub(crate) fn split_clip_channels(&mut self) {
+        let at = self.chosen_clips();
+        self.run_ops_said(
+            "Split Channels to Tracks",
+            "Select a clip from a file with two or more channels.",
+            |s, doc| {
+                let ids: Vec<String> = at.iter().filter_map(|c| View::clip_id(s, *c)).collect();
+                let found: Vec<_> = clip_edit::find_clips(doc, &ids)
+                    .into_iter()
+                    .filter(|f| f.clip.get("locked").and_then(Value::as_bool) != Some(true))
+                    .collect();
+                let mut uuid = || crate::session::model::new_id().to_string();
+                let op = crate::split_channels::split_channels_op(doc, &found, &mut uuid);
+                Ok(op.into_iter().collect())
+            },
+        );
+    }
+
+    /// Brings up the Files panel with the focus clip's file picked.
+    pub(crate) fn show_clip_file(&mut self) {
+        let Some(wave) = self.chosen_clips().first().and_then(|(i, j)| {
+            let m = self.tracks[*i].clips[*j].media?;
+            self.media.get(m)?.clone()
+        }) else {
+            self.chosen = Some("The clip's file is missing.".into());
+            return;
+        };
+        let row = self
+            .files
+            .iter()
+            .position(|f| std::sync::Arc::ptr_eq(&f.wave, &wave) || f.wave.name == wave.name);
+        self.show_panel("files");
+        match row {
+            Some(i) => self.selected_file = Some(i),
+            None => self.chosen = Some("That file is not in the Files panel.".into()),
+        }
+    }
+}

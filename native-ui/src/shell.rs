@@ -270,6 +270,9 @@ pub struct FileRow {
     pub wave: std::sync::Arc<crate::waveform::WaveData>,
     /// The file as a session of clips over its audio, once the audio is decoded.
     pub doc: Option<crate::waveedit::WaveDoc>,
+    /// Set for a row listed because the open session uses the file: the audio it was listed
+    /// with. A row edited since holds other audio and is kept when another session opens.
+    pub of_session: Option<std::sync::Arc<crate::waveform::WaveData>>,
 }
 
 /// The file types the Format list of the export dialogs offers, in its order.
@@ -4267,10 +4270,43 @@ impl View {
             name: wave.name.clone(),
             wave,
             doc: None,
+            of_session: None,
         });
         let i = self.files.len() - 1;
         self.selected_file = Some(i);
         self.open_file(i);
+    }
+
+    /// Lists the audio of a session that has just opened in the Files panel, one row a file.
+    /// The rows the session before it listed go first, unless they were edited since.
+    pub fn list_session_files(&mut self, paths: &[String]) {
+        self.files.retain(|f| {
+            f.of_session
+                .as_ref()
+                .is_none_or(|w| !std::sync::Arc::ptr_eq(w, &f.wave))
+        });
+        for (i, path) in paths.iter().enumerate() {
+            let Some(Some(wave)) = self.media.get(i).cloned() else {
+                continue;
+            };
+            let path = std::path::PathBuf::from(path);
+            if self.files.iter().any(|f| f.path.as_ref() == Some(&path)) {
+                continue;
+            }
+            let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
+            let doc = self
+                .pcm_of(&wave)
+                .map(|pcm| crate::waveedit::WaveDoc::new(&wave.name, pcm, rate, wave.channels));
+            self.files.push(FileRow {
+                name: wave.name.clone(),
+                path: Some(path),
+                chain: Default::default(),
+                of_session: Some(wave.clone()),
+                wave,
+                doc,
+            });
+        }
+        self.selected_file = None;
     }
 
     /// Opens the file in row `i` of the Files panel in the Waveform editor.
