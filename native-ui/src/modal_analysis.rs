@@ -8,6 +8,7 @@
 use crate::analysis::*;
 use crate::export::analysis::AnalysisReport;
 use crate::export::mixdown::MixdownRequest;
+use crate::shell::Scene;
 use crate::form::{Face, Form};
 use crate::modal::{cells, foot, working, Foot, Kind};
 use crate::shell::{r, View};
@@ -386,6 +387,11 @@ fn problems(f: &mut Form, rep: &AnalysisReport) {
 }
 
 impl View {
+    /// The left channel's peak in the shown report (tests).
+    pub fn analysis_peak(&mut self) -> Option<f64> {
+        Some(self.the_analysis()?.report.as_ref()?.left.peak_db)
+    }
+
     fn the_analysis(&mut self) -> Option<&mut Analysis> {
         match self.modal.as_mut().map(|m| &mut m.kind) {
             Some(Kind::Analysis(a)) => Some(a),
@@ -407,6 +413,9 @@ impl View {
     }
 
     fn analyze(&mut self) {
+        if self.scene == Scene::Waveform {
+            return self.analyze_file();
+        }
         let rate = self.rate_now();
         let s = match self.session_on_disk(rate) {
             Ok(s) => s,
@@ -440,6 +449,45 @@ impl View {
         });
     }
 
+    /// The Waveform editor's measurement: the open file as it sounds, or its selection.
+    fn analyze_file(&mut self) {
+        let Some(doc) = self.wave_doc.as_ref() else {
+            self.chosen = Some("Open an audio file first".into());
+            return;
+        };
+        let (sources, rate, length) = (doc.clip_sources(), doc.rate, doc.length());
+        let range = self.doc_range();
+        if let Some(a) = self.the_analysis() {
+            a.scope = if range.is_some() {
+                "the selection"
+            } else {
+                "the whole file"
+            };
+        }
+        self.modal_work(move |told| {
+            let req = MixdownRequest {
+                range,
+                ..Default::default()
+            };
+            let out = file_session(&sources, rate, length).and_then(|(s, scratch)| {
+                let out = crate::export::analysis::analyze(&s, &req, &told.stop, |d, all| {
+                    told.share(d as f32 / all.max(1) as f32);
+                });
+                let _ = std::fs::remove_file(scratch);
+                out.map_err(|e| e.to_string())
+            });
+            Box::new(move |v| match out {
+                Ok(rep) if rep.cancelled => {}
+                Ok(rep) => {
+                    if let Some(a) = v.the_analysis() {
+                        a.report = Some(rep);
+                    }
+                }
+                Err(e) => v.chosen = Some(e),
+            })
+        });
+    }
+
     /// Adds Hum Cut, set for the hum that was found, to the selected track (the first one with
     /// clips when none is).
     fn fix_hum(&mut self) {
@@ -451,6 +499,13 @@ impl View {
             return;
         };
         self.close_modal();
+        if self.scene == Scene::Waveform {
+            self.chosen = Some(
+                "Add Hum Cut from the Multitrack editor. It is not added to a single file here."
+                    .into(),
+            );
+            return;
+        }
         let at = self
             .selected_track
             .or_else(|| self.tracks.iter().position(|t| !t.clips.is_empty()));
@@ -470,4 +525,58 @@ impl View {
             self.chosen = Some(format!("Added Hum Cut to {name}"));
         }
     }
+}
+
+/// The open file as a session of one clip, for the app's analysis: its audio is written to a
+/// temporary float WAV a second at a time. The second value is that file, to be removed after.
+fn file_session(
+    sources: &[crate::sound::Source],
+    rate: u32,
+    length: u64,
+) -> Result<(crate::session::model::Session, std::path::PathBuf), String> {
+    use crate::session::model::{new_id, ChannelLayout, MediaRef, Session, Track};
+    let id = new_id();
+    let path = std::env::temp_dir().join(format!("aae-analysis-{id}.wav"));
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: rate,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut wav = hound::WavWriter::create(&path, spec).map_err(|e| e.to_string())?;
+    let step = u64::from(rate.max(1));
+    let mut buf = vec![0.0f32; step as usize * 2];
+    let mut read = Vec::new();
+    let mut at = 0;
+    while at < length {
+        let n = step.min(length - at) as usize;
+        let piece = &mut buf[..n * 2];
+        piece.fill(0.0);
+        crate::sound::mix_into(sources, at, piece, &mut read, false);
+        for v in piece.iter() {
+            wav.write_sample(*v).map_err(|e| e.to_string())?;
+        }
+        at += n as u64;
+    }
+    wav.finalize().map_err(|e| e.to_string())?;
+    let mut s = Session::new("analysis", rate);
+    let track = Track::new("File", ChannelLayout::Stereo);
+    let track_id = track.id;
+    s.tracks.push(track);
+    s.media.push(MediaRef {
+        id,
+        path: path.clone(),
+        relative_path: None,
+        sample_rate: rate,
+        channels: 2,
+        length,
+        stream: None,
+    });
+    let op = serde_json::json!({ "op": "add_clips", "track_id": track_id.to_string(), "clips": [{
+        "id": new_id().to_string(), "name": "File", "media_id": id.to_string(),
+        "start": 0, "source_in": 0, "source_out": length,
+    }] });
+    let op = serde_json::from_value(op).map_err(|e| e.to_string())?;
+    crate::session::ops::apply(&mut s, &op).map_err(|e| e.to_string())?;
+    Ok((s, path))
 }
