@@ -205,3 +205,28 @@ fn a_mov_file_with_h264_opens_and_seeks() {
     let f = r.frame_at(1.0, 320).unwrap();
     assert!((f.time - 1.0).abs() < 0.05, "{}", f.time);
 }
+
+/// Playback with the requests of two neighbouring pictures swapped every so often, as threads can
+/// swap them (issue 493). Each gets its own picture, and none of them makes the decoder seek.
+#[test]
+fn requests_that_arrive_out_of_order_do_not_seek() {
+    set_prefer_built_in(true);
+    let all: Vec<_> = {
+        let r = VideoReader::open(&clip()).unwrap();
+        std::iter::from_fn(|| r.next_frame(320).unwrap()).collect()
+    };
+    let r = VideoReader::open(&clip()).unwrap();
+    let mut order: Vec<usize> = (0..100).collect();
+    for k in (5..98).step_by(10) {
+        order.swap(k, k + 1);
+    }
+    order.swap(50, 52);
+    for k in order {
+        let got = r.frame_at(all[k].time, 320).unwrap();
+        assert_eq!(got.time, all[k].time);
+        assert_eq!(got.rgba, all[k].rgba, "picture {k}");
+    }
+    assert_eq!(r.stats().seeks, 1, "only the first picture seeks");
+    // A real jump back still lands on the right picture.
+    assert_eq!(r.frame_at(all[10].time, 320).unwrap().rgba, all[10].rgba);
+}
