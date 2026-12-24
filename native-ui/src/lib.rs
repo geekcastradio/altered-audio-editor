@@ -13,6 +13,8 @@
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/timeline.rs"]
 pub mod app_timeline;
+#[cfg(all(feature = "media", not(test)))]
+pub mod arrange;
 pub mod audio;
 #[cfg(all(feature = "media", not(test)))]
 pub mod autosave;

@@ -4388,3 +4388,7 @@ Decision: found while checking what is behind what is drawn, and fixed first bec
 ## 2026-12-24: native Bounce to New Track and Mix Down to New File
 
 The native interface renders these with the same mixdown code as the web view, off the window's thread. One difference: a native bounce does not ask for a file path. The audio is saved with the session, and Save Audio As on a new mix keeps it as a file.
+
+## 2026-12-24: native groups, Loop Clip, Make Unique Copy and Merge Clips
+
+Same rules as the web view (`clip_edit.rs` and the session operations), one undo step each. Make Unique Copy writes to a "Clip Copies" folder beside the saved session, like the web view. Merge Clips keeps the merged audio with the session, like a native bounce, and does not write a "Merged Clips" folder.

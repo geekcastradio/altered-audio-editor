@@ -72,6 +72,8 @@ impl View {
             self.choose_clips(&now);
         } else {
             self.selected_clip = Some(at);
+            #[cfg(all(feature = "media", not(test)))]
+            self.follow_group(at);
         }
         false
     }
