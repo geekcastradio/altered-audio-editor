@@ -241,10 +241,39 @@ fn save_with<T: Document>(doc: &T, path: &Path, verify: bool) -> Result<(), Docu
             )));
         }
     }
-    fs::rename(&tmp_path, path).map_err(|source| {
+    rename_over(&tmp_path, path, |from, to| fs::rename(from, to)).map_err(|source| {
         let _ = fs::remove_file(&tmp_path);
         io_err(source)
     })
+}
+
+/// How often a refused rename is tried, and how long it waits between tries.
+const RENAME_TRIES: u32 = 10;
+const RENAME_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// Renames `from` over `to`. On Windows a virus scanner, the search indexer or a folder sync
+/// can hold either file for a moment, and the rename is refused while it does. That is waited
+/// out for about a second; any other error is returned at once.
+fn rename_over(
+    from: &Path,
+    to: &Path,
+    mut rename: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let mut tries = 1;
+    loop {
+        match rename(from, to) {
+            Err(e) if tries < RENAME_TRIES && held_for_now(&e) => {
+                tries += 1;
+                std::thread::sleep(RENAME_WAIT);
+            }
+            done => return done,
+        }
+    }
+}
+
+/// Access denied, or a sharing or lock violation, as Windows reports them.
+fn held_for_now(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 33))
 }
 
 /// Generates the pretty JSON Schema for a document type.
@@ -260,6 +289,31 @@ mod tests {
     use super::*;
     use schemars::JsonSchema;
     use serde::Deserialize;
+
+    #[test]
+    fn a_rename_held_for_a_moment_is_tried_again_and_a_real_error_is_not() {
+        let held = || std::io::Error::from_raw_os_error(32);
+        let mut calls = 0;
+        let done = rename_over(Path::new("a"), Path::new("b"), |_, _| {
+            calls += 1;
+            if calls < 3 {
+                Err(held())
+            } else {
+                Ok(())
+            }
+        });
+        // Only Windows reports a held file this way.
+        assert_eq!(done.is_ok(), cfg!(windows));
+        assert_eq!(calls, if cfg!(windows) { 3 } else { 1 });
+
+        let mut calls = 0;
+        let done = rename_over(Path::new("a"), Path::new("b"), |_, _| {
+            calls += 1;
+            Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+        });
+        assert!(done.is_err());
+        assert_eq!(calls, 1);
+    }
 
     /// A made-up format with two versions, so the upgrade path is
     /// exercised before the real session format needs its first bump.
