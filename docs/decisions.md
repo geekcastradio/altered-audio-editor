@@ -4375,3 +4375,16 @@ Decision: found while checking what is behind what is drawn, and fixed first bec
   file has edits that are not on disk.
 - Settings pages: Reset (Channel Routing), Open System Sound Settings, Open Download Page and Open
   the Native Window Now answer in the native interface.
+
+## 2026-12-24: native interface: Ripple Delete and clip selection
+
+- The five Ripple Delete commands now use the app's own rules (`clip_edit.rs`, `wave_edit.rs`).
+  Before this, Ripple Delete of selected clips removed them without closing the gap.
+- Added: Select All Clips in Track, Clips to End of Track, Next Clip in Selected Track, Time Around
+  Selected Clips, Clear In and Out Point.
+- The menu check (`tests/parity.rs`) only counts rows that are on in a fresh view, so it overstated
+  parity: many rows that need a selection are still not built natively.
+
+## 2026-12-24: native Bounce to New Track and Mix Down to New File
+
+The native interface renders these with the same mixdown code as the web view, off the window's thread. One difference: a native bounce does not ask for a file path. The audio is saved with the session, and Save Audio As on a new mix keeps it as a file.

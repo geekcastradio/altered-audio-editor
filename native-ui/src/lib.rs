@@ -18,6 +18,8 @@ pub mod audio;
 pub mod autosave;
 pub mod batch;
 #[cfg(all(feature = "media", not(test)))]
+pub mod bounce;
+#[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/breath_detect.rs"]
 pub mod breath_detect;
@@ -82,6 +84,8 @@ pub mod panels;
 pub mod presets;
 pub mod profiles;
 pub mod raster;
+#[cfg(all(feature = "media", not(test)))]
+pub mod ripple;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_mix;
 #[cfg(all(feature = "media", not(test)))]
