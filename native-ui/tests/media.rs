@@ -197,3 +197,24 @@ fn exports_are_written_in_the_chosen_format_and_read_back() {
     assert!(aae_native_ui::media::write_export(&bad).is_err());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn a_mix_over_full_scale_says_it_clipped() {
+    use aae_native_ui::shell::{ExportRequest, ExportWhat};
+    use aae_native_ui::sound::Source;
+    let dir = std::env::temp_dir().join(format!("aae-native-clip-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("loud.wav");
+    let src = || Source::plain(vec![0.75f32; 2 * 800].into(), 0, 0, 800, 1.0);
+    let req = ExportRequest {
+        path: path.clone(),
+        what: ExportWhat::Mix(vec![src(), src()]),
+        rate: 8000,
+    };
+    let peak = aae_native_ui::media::write_export(&req).unwrap();
+    assert!((peak - 1.5).abs() < 0.000_1, "{peak}");
+    let note = aae_native_ui::media::export_note(&path, peak);
+    assert!(note.contains("clipped (peak +3.5 dB)"), "{note}");
+    assert!(!aae_native_ui::media::export_note(&path, 1.0).contains("clipped"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -911,7 +911,7 @@ impl eframe::App for App {
         }
         if let Some(req) = self.view.export.take() {
             self.view.chosen = Some(match media::write_export(&req) {
-                Ok(()) => format!("Saved {}", req.path.display()),
+                Ok(peak) => media::export_note(&req.path, peak),
                 Err(e) => format!("Could not save {}: {e}", req.path.display()),
             });
         }
@@ -1258,12 +1258,18 @@ fn export_stems(view: &mut shell::View) -> String {
         Ok(r) => r,
         Err(e) => return e,
     };
+    let mut clipped = 0;
     for r in &requests {
-        if let Err(e) = media::write_export(r) {
-            return format!("Could not save {}: {e}", r.path.display());
+        match media::write_export(r) {
+            Ok(peak) => clipped += usize::from(peak > 1.0),
+            Err(e) => return format!("Could not save {}: {e}", r.path.display()),
         }
     }
-    format!("Saved {} stems to {}", requests.len(), folder.display())
+    let note = format!("Saved {} stems to {}", requests.len(), folder.display());
+    match clipped {
+        0 => note,
+        n => format!("{note}. {n} of them clipped; turn those tracks down and export again."),
+    }
 }
 
 #[cfg(not(feature = "sound"))]

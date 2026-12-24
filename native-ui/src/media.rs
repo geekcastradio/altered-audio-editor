@@ -55,7 +55,9 @@ pub fn other_streams(path: &Path) -> Vec<(u32, String)> {
 /// aac), with the app's own writers: WAV as 32-bit float, FLAC, AIFF and CAF at 24 bits, MP3 at
 /// 192 kbps. A session is mixed a second at a time as it is written, so a long one needs no
 /// big buffer.
-pub fn write_export(req: &crate::shell::ExportRequest) -> Result<(), String> {
+/// Writes the file. Gives the highest sample before it was held to full scale: above 1.0 the
+/// mix clipped.
+pub fn write_export(req: &crate::shell::ExportRequest) -> Result<f32, String> {
     use crate::export::encode::{FormatKind, OutputFormat, Writer};
     use crate::shell::ExportWhat;
     let kind = req
@@ -75,6 +77,7 @@ pub fn write_export(req: &crate::shell::ExportRequest) -> Result<(), String> {
     };
     let resolved = fmt.resolve(req.rate, 2, 32).map_err(|e| e.to_string())?;
     let mut w = Writer::create(&req.path, &resolved, req.rate, 2).map_err(|e| e.to_string())?;
+    let mut peak = 0.0f32;
     match &req.what {
         ExportWhat::Audio(audio) => {
             let total = audio.frames();
@@ -100,6 +103,7 @@ pub fn write_export(req: &crate::shell::ExportRequest) -> Result<(), String> {
                 buf.fill(0.0);
                 crate::sound::mix_into(sources, at, buf, &mut read, false);
                 for s in buf.iter_mut() {
+                    peak = peak.max(s.abs());
                     *s = s.clamp(-1.0, 1.0);
                 }
                 w.write(buf).map_err(|e| e.to_string())?;
@@ -107,7 +111,20 @@ pub fn write_export(req: &crate::shell::ExportRequest) -> Result<(), String> {
             }
         }
     }
-    w.finish().map(|_| ()).map_err(|e| e.to_string())
+    w.finish().map_err(|e| e.to_string())?;
+    Ok(peak)
+}
+
+/// What the status line says once a file is written: the web view's clipping warning.
+pub fn export_note(path: &std::path::Path, peak: f32) -> String {
+    let mut note = format!("Saved {}", path.display());
+    if peak > 1.0 {
+        note.push_str(&format!(
+            ". The mix clipped (peak +{:.1} dB); turn the Master down and export again.",
+            20.0 * peak.log10()
+        ));
+    }
+    note
 }
 
 /// The audio files directly in `dir` (not in subfolders), in name order.
