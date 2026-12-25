@@ -10,7 +10,7 @@
 
 use crate::shell::{r, tab_strip, P};
 use crate::theme::*;
-use egui::{pos2, Align2, Color32, FontId, Rect, Stroke};
+use egui::{pos2, Color32, Rect, Stroke};
 
 /// The steps the ruler's labels may be apart, in seconds.
 pub(crate) const RULER_STEPS: [f64; 14] = [
@@ -211,6 +211,7 @@ pub(crate) fn editor(
     d: &WaveData,
     vw: &WaveView,
     marks: &[crate::waveedit::Mark],
+    amp: f32,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y0 = rect.min.y;
@@ -293,7 +294,10 @@ pub(crate) fn editor(
         let mid_y = top + (lane_h / 2.0).floor() + 0.5 * if ch == 0 { 1.0 } else { 0.0 };
         // Level lines, then the centre line.
         for db in [0.0f32, -3.0, -6.0, -9.0, -12.0, -18.0] {
-            let f = 10f32.powf(db / 20.0);
+            let f = 10f32.powf(db / 20.0) * amp;
+            if f > 1.0001 {
+                continue;
+            }
             for sign in [-1.0f32, 1.0] {
                 let y = (mid_y + sign * f * half).round();
                 p.hline(y, wave_x0, strip_x - 1.0, LINE);
@@ -315,8 +319,8 @@ pub(crate) fn editor(
         let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, wave_w);
         for (i, (lo, hi)) in cols.iter().enumerate() {
             let xx = wave_x0 + i as f32;
-            let y_hi = (mid_y - hi * half).floor();
-            let y_lo = (mid_y - lo * half).ceil().max(y_hi + 1.0);
+            let y_hi = (mid_y - (hi * amp).min(1.0) * half).floor();
+            let y_lo = (mid_y - (lo * amp).max(-1.0) * half).ceil().max(y_hi + 1.0);
             p.rect(r(xx, y_hi, xx + 1.0, y_lo), WAVE);
         }
         if ch + 1 < lanes {
@@ -341,7 +345,10 @@ pub(crate) fn editor(
             (-12.0, "-12"),
             (-18.0, "-18"),
         ] {
-            let f = 10f32.powf(db / 20.0);
+            let f = 10f32.powf(db / 20.0) * amp;
+            if f > 1.0001 {
+                continue;
+            }
             for sign in [-1.0f32, 1.0] {
                 if ch == 0 && sign < 0.0 && db == -3.0 {
                     // the first lane's top label sits just under its badge
@@ -471,12 +478,4 @@ pub(crate) fn editor(
         BORDER_STRONG,
     );
     p.hline(sy + 14.0, x0, x1, BORDER);
-    p.rect(r(x0, sy + 15.0, x1, rect.max.y), SURFACE_1);
-    p.p.text(
-        pos2(x0 + 12.0, sy + 31.0),
-        Align2::LEFT_CENTER,
-        crate::shell::clock((vw.playhead / f64::from(d.rate.max(1))) as f32),
-        FontId::new(19.0, egui::FontFamily::Monospace),
-        VALUE,
-    );
 }

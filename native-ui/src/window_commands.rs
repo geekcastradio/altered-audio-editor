@@ -143,6 +143,7 @@ impl View {
                 "Stop" => self.press(Transport::Stop),
                 "Record" | "Stop Recording" => self.press(Transport::Record),
                 "Loop Playback" => self.press(Transport::Loop),
+                "Skip Selection" => self.toggle_skip(),
                 "Return to Start on Stop" => {
                     self.return_on_stop = !self.return_on_stop;
                     self.keep_setting("returnOnStop", self.return_on_stop);

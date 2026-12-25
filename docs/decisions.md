@@ -4547,3 +4547,7 @@ Track, bus, master, Mixer and Voice Chain meters move in the native window, with
 ## 2026-12-24: the native Mixer matches the web one
 
 The native Mixer has a strip for each track and bus that shows, scrolls when there are more than fit, and has outputs, sends (level, pre-fader, on and off, remove), pan, mono, a working master fader and MONO listening check, the wheel over faders, double press for 0 dB, and Rename and Delete on a bus's right-click menu. It uses the app's own fader travel and routing rules. Bus volume and pan knobs in the track headers can be turned, and faders and knobs are heard while they move. Playing with the Mixer in front goes through the app's engine like the Editor tab; before, it used the window's simpler path. Not yet: fader and pan moves recorded as automation, and the 3D label in 3D Space sessions.
+
+## 2026-12-24: one transport bar under both native editors
+
+The native Waveform editor had no transport buttons, and in the Multitrack editor Skip Selection, the L, R and M listening checks, the wave height, row height and zoom buttons were drawn but did nothing. Both editors now share one bar (`native-ui/src/transport_bar.rs`), laid out from the panel's middle and right edge so it is in place at any window size. Loop Playback and Skip Selection work in both editors, the engine doing it for a session. Playing starts inside a time selection. The clock can be pressed to type a time and right-pressed for the time format. The count before a recording is shown.

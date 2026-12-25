@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! The bar under both editors (`src/panels/editor/TransportBar.svelte`): the clock, the transport,
+//! the listening checks and the zoom buttons. The transport stays in the middle and the zooms at
+//! the right, however wide the panel is.
+
+use crate::shell::{clock, layout, r, Scene, Transport, View, WaveKey, P};
+use crate::theme::*;
+use egui::{pos2, Align2, Color32, FontId, Pos2, Rect};
+
+pub const CLOCK_PROMPT: &str = "prompt:clock";
+
+/// What a button does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    Transport(Transport),
+    /// Skip Selection: play around the time selection.
+    Skip,
+    /// Hear the left (0) or right (1) side only.
+    Side(usize),
+    Mono,
+    /// Taller or flatter waves.
+    Amp(bool),
+    /// Taller or shorter tracks.
+    Rows(bool),
+    ZoomIn,
+    ZoomOut,
+    ZoomSelection,
+    ZoomFull,
+}
+
+/// How far each button of the transport is from the bar's middle.
+const MIDDLE: [(Press, &str, f32); 9] = [
+    (Press::Transport(Transport::Stop), "tp0", -181.0),
+    (Press::Transport(Transport::Play), "tp2", -153.0),
+    (Press::Transport(Transport::ToStart), "tp3", -114.0),
+    (Press::Transport(Transport::Rewind), "tp4", -86.0),
+    (Press::Transport(Transport::Forward), "tp5", -58.0),
+    (Press::Transport(Transport::ToEnd), "tp6", -30.0),
+    (Press::Transport(Transport::Record), "tp7", 9.0),
+    (Press::Transport(Transport::Loop), "tp8", 37.0),
+    (Press::Skip, "tp9", 65.0),
+];
+const LISTEN: [(Press, &str, f32); 3] = [
+    (Press::Side(0), "L", 123.0),
+    (Press::Side(1), "R", 151.0),
+    (Press::Mono, "M", 179.0),
+];
+/// How far each zoom button is from the bar's right end.
+const ZOOMS: [(Press, &str, f32); 4] = [
+    (Press::ZoomIn, "tp15", 104.0),
+    (Press::ZoomOut, "tp16", 76.0),
+    (Press::ZoomSelection, "tp17", 48.0),
+    (Press::ZoomFull, "tp18", 20.0),
+];
+const ROWS: [(Press, &str, f32); 2] = [
+    (Press::Rows(true), "tp13", 171.0),
+    (Press::Rows(false), "tp14", 143.0),
+];
+/// The wave height buttons, beside the row height ones or in their place.
+const AMPS: [(Press, &str, f32); 2] = [
+    (Press::Amp(true), "tp11", 239.0),
+    (Press::Amp(false), "tp12", 210.0),
+];
+const ROWS_WIDE: f32 = 67.0;
+
+/// The bar at the bottom of the Editor panel.
+pub fn bar(editor: Rect) -> Rect {
+    r(
+        editor.min.x,
+        editor.max.y - 31.0,
+        editor.max.x,
+        editor.max.y,
+    )
+}
+
+/// Every button with its picture (a letter for the listening checks) and its middle.
+pub fn buttons(editor: Rect, wave: bool) -> Vec<(Press, &'static str, f32)> {
+    let b = bar(editor);
+    // The clock keeps its place when the panel is narrow.
+    let mid = b.center().x.max(b.min.x + 150.0 + 194.0);
+    let right = b.max.x;
+    let mut out: Vec<_> = MIDDLE
+        .iter()
+        .chain(&LISTEN)
+        .map(|(p, i, dx)| (*p, *i, mid + dx))
+        .collect();
+    let by = if wave { ROWS_WIDE } else { 0.0 };
+    let rows: &[_] = if wave { &[] } else { &ROWS };
+    let zooms = AMPS
+        .iter()
+        .map(|(p, i, dx)| (*p, *i, right - dx + by))
+        .chain(rows.iter().map(|(p, i, dx)| (*p, *i, right - dx)))
+        .chain(ZOOMS.iter().map(|(p, i, dx)| (*p, *i, right - dx)));
+    // Zooms that would lie over the transport are left out: the View menu and the keys have them.
+    let zooms: Vec<_> = zooms.collect();
+    let cramped = |z: &(Press, &str, f32)| z.2 <= mid + 206.0;
+    // Two that belong together go together.
+    let flat = zooms
+        .iter()
+        .any(|z| matches!(z.0, Press::Amp(_)) && cramped(z));
+    out.extend(
+        zooms
+            .into_iter()
+            .filter(|z| !cramped(z) && !(flat && matches!(z.0, Press::Amp(_)))),
+    );
+    out
+}
+
+impl View {
+    /// True when there is nothing open: only Record works then.
+    fn bar_idle(&self) -> bool {
+        self.scene == Scene::Empty
+    }
+
+    /// Whether what plays has two sides to listen to.
+    fn bar_mono(&self) -> bool {
+        self.scene == Scene::Waveform && self.wave.channels < 2
+    }
+
+    fn bar_works(&self, what: Press) -> bool {
+        match what {
+            Press::Transport(Transport::Record) => true,
+            _ if self.bar_idle() => false,
+            Press::Side(k) => !self.bar_mono() || self.listen_side == Some(k),
+            Press::Mono => !self.bar_mono() || self.listen_mono,
+            Press::ZoomSelection => match self.scene {
+                Scene::Waveform => self.selection.is_some(),
+                _ => self.mt_selection.is_some() || self.selected_clip.is_some(),
+            },
+            _ => true,
+        }
+    }
+
+    fn bar_on(&self, what: Press) -> bool {
+        match what {
+            Press::Transport(Transport::Loop) => self.looping,
+            Press::Transport(Transport::Play) => self.playing,
+            Press::Transport(Transport::Record) => self.recording || self.count_in.is_some(),
+            Press::Skip => self.skipping,
+            Press::Side(k) => self.listen_side == Some(k),
+            Press::Mono => self.listen_mono,
+            _ => false,
+        }
+    }
+
+    /// A press on the bar. True when it was on it.
+    pub(crate) fn bar_pressed(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let editor = layout(w, h).editor;
+        if self.scene == Scene::Mixer || !bar(editor).contains(at) {
+            return false;
+        }
+        let hit = buttons(editor, self.scene == Scene::Waveform)
+            .into_iter()
+            .find(|b| (at.x - b.2).abs() <= 13.0);
+        let Some((what, ..)) = hit else {
+            if at.x < editor.min.x + 140.0 && !self.bar_idle() {
+                let now = clock(self.playhead);
+                self.ask_text(CLOCK_PROMPT, "Go to Time", "Time", "Go", now);
+            }
+            return true;
+        };
+        if !self.bar_works(what) {
+            return true;
+        }
+        match what {
+            Press::Transport(t) => self.press(t),
+            Press::Skip => self.toggle_skip(),
+            Press::Side(k) => self.press_listen(k),
+            Press::Mono => self.press_master_mono(),
+            Press::Amp(up) => self.zoom_amp(up),
+            Press::Rows(up) => {
+                let name = if up { "In" } else { "Out" };
+                self.choose(&format!("View > Zoom > Zoom {name} Vertically"), w, h);
+            }
+            Press::ZoomIn => self.wave_key(w, h, WaveKey::ZoomIn),
+            Press::ZoomOut => self.wave_key(w, h, WaveKey::ZoomOut),
+            Press::ZoomSelection => self.zoom_to_selection(w, h),
+            Press::ZoomFull => self.choose("View > Zoom > Zoom Out Full", w, h),
+        }
+        true
+    }
+
+    /// Skip Selection on or off. It and Loop Playback take each other's place.
+    pub(crate) fn toggle_skip(&mut self) {
+        self.skipping = !self.skipping;
+        if self.skipping {
+            self.looping = false;
+        }
+        if self.playing {
+            self.sync_sound();
+        }
+    }
+
+    /// Twice as tall waves in the editor in front, or half; never flatter than they are.
+    pub(crate) fn zoom_amp(&mut self, up: bool) {
+        let amp = match self.scene {
+            Scene::Waveform => &mut self.wave_amp,
+            _ => &mut self.lane_amp,
+        };
+        *amp = (*amp * if up { 2.0 } else { 0.5 }).clamp(1.0, 16.0);
+    }
+
+    /// The time typed in the clock's box: the playhead goes there.
+    pub(crate) fn clock_typed(&mut self, text: &str) {
+        let (format, fps) = self.time_reading();
+        let rate = match self.scene {
+            Scene::Waveform => f64::from(self.wave.rate),
+            _ => f64::from(self.session_rate),
+        };
+        match crate::time_input::parse_time(text, rate, format, fps) {
+            Some(at) => {
+                let to = (at / rate.max(1.0)) as f32;
+                self.seek_sound(to.clamp(0.0, self.end));
+            }
+            None => {
+                self.chosen = Some("Not a time. Try 90 (seconds), 1:30 or 1:02:03.5.".into());
+            }
+        }
+    }
+
+    /// A right press on the clock: the ways to show a time.
+    pub(crate) fn clock_right(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let editor = layout(w, h).editor;
+        if self.scene == Scene::Mixer || !bar(editor).contains(at) {
+            return false;
+        }
+        if at.x < editor.min.x + 140.0 {
+            let rows = ["Minutes and Seconds", "Seconds", "Samples", "Timecode"]
+                .map(|f| (f.to_string(), format!("format:0:{f}")));
+            let from = Rect::from_min_size(at, egui::vec2(150.0, 0.0));
+            self.small.list = Some((crate::row_press::ID, from, rows.to_vec()));
+        }
+        true
+    }
+}
+
+pub(crate) fn draw(p: &P, editor: Rect, view: &View) {
+    let b = bar(editor);
+    p.rect(b, SURFACE_1);
+    let y = b.center().y;
+    let wave = view.scene == Scene::Waveform;
+    let all = buttons(editor, wave);
+    for (what, icon, x) in &all {
+        let (what, x) = (*what, *x);
+        let on = view.bar_on(what);
+        let colour = match what {
+            Press::Transport(Transport::Record) => DANGER,
+            _ if !view.bar_works(what) => TEXT_FAINT,
+            Press::Transport(Transport::Play) if on => TEXT,
+            _ if on => ACCENT,
+            _ => TEXT_DIM,
+        };
+        if on && !matches!(what, Press::Transport(Transport::Play)) {
+            p.outline(r(x - 13.0, y - 12.0, x + 13.0, y + 12.0), colour);
+        }
+        match what {
+            Press::Side(_) | Press::Mono => {
+                p.text_center(x, y, icon, FONT_SIZE_SMALL, colour);
+            }
+            _ => {
+                let icon = match what {
+                    Press::Transport(Transport::Play) if on => "tp1",
+                    _ => icon,
+                };
+                crate::icons::draw(p, icon, x + 1.0, y, 14.0, colour);
+            }
+        }
+    }
+    let of = |what: Press| all.iter().find(|b| b.0 == what).map(|b| b.2);
+    let listening = view.listen_mono || view.listen_side.is_some();
+    if let Some(x) = of(Press::Side(0)) {
+        let ink = if listening { YELLOW } else { TEXT_FAINT };
+        crate::icons::draw(p, "tp10", x - 24.0, y, 14.0, ink);
+    }
+    // A line between the groups.
+    for (what, dx) in [
+        (Press::Transport(Transport::ToStart), -20.0),
+        (Press::Transport(Transport::Record), -19.0),
+        (Press::Side(0), -40.0),
+        (Press::Rows(true), -21.0),
+        (Press::ZoomIn, -21.0),
+    ] {
+        if let Some(x) = of(what) {
+            p.vline(x + dx, y - 11.0, y + 11.0, BORDER);
+        }
+    }
+    p.p.text(
+        pos2(b.min.x + 12.0, y),
+        Align2::LEFT_CENTER,
+        clock(view.playhead),
+        FontId::new(19.0, egui::FontFamily::Monospace),
+        VALUE,
+    );
+    // The count before a recording, over the middle of the lanes.
+    if let Some(left) = view.count_in {
+        let at = pos2(editor.center().x, editor.center().y);
+        p.p.circle_filled(at, 64.0, Color32::from_black_alpha(190));
+        p.p.text(
+            at,
+            Align2::CENTER_CENTER,
+            format!("{}", left.ceil().max(1.0) as u32),
+            FontId::new(72.0, egui::FontFamily::Proportional),
+            TEXT,
+        );
+    }
+}
+
+const YELLOW: Color32 = Color32::from_rgb(0xd9, 0xa4, 0x41);

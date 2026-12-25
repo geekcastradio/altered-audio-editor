@@ -242,6 +242,10 @@ impl View {
             "busout" => self.set_bus_output(n, to),
             "send" => self.add_send(crate::mixer::Who::Track(n), to),
             "bussend" => self.add_send(crate::mixer::Who::Bus(n), to),
+            "format" => {
+                let (w, h) = self.size;
+                self.choose(&format!("View > Time Format > {to}"), w, h);
+            }
             "busname" => self.ask_bus_name(n),
             "busdelete" => self.delete_bus(n),
             _ => {}

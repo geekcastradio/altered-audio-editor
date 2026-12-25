@@ -400,6 +400,11 @@ pub struct View {
     pub playing: bool,
     pub recording: bool,
     pub looping: bool,
+    /// Playing goes around the time selection (Skip Selection).
+    pub skipping: bool,
+    /// How many times taller than life the waves are, in each editor.
+    pub lane_amp: f32,
+    pub wave_amp: f32,
     /// The file the Waveform editor shows, and the files the clips of a session play.
     pub wave: std::sync::Arc<crate::waveform::WaveData>,
     pub media: Vec<Option<std::sync::Arc<crate::waveform::WaveData>>>,
@@ -797,6 +802,9 @@ impl View {
             playing: false,
             recording: false,
             looping: false,
+            skipping: false,
+            lane_amp: 1.0,
+            wave_amp: 1.0,
             wave: std::sync::Arc::new(crate::waveform::demo()),
             media: Vec::new(),
             synthetic: std::sync::Arc::new(crate::waveform::demo()),
@@ -1293,14 +1301,6 @@ impl View {
         self.zoom = next.zoom;
     }
 
-    pub(crate) fn transport(&self) -> TransportState {
-        TransportState {
-            time: clock(self.playhead),
-            playing: self.playing,
-            looping: self.looping,
-        }
-    }
-
     /// A transport button was pressed.
     pub fn press(&mut self, button: Transport) {
         if !self.counting(button) {
@@ -1332,6 +1332,29 @@ impl View {
         }
     }
 
+    /// Rewind and fast forward go 5 seconds, or 1 with Shift.
+    fn nudge(&self) -> f32 {
+        if self.shift {
+            1.0
+        } else {
+            5.0
+        }
+    }
+
+    /// The time selection of the editor in front, in seconds.
+    pub(crate) fn play_span(&self) -> Option<(f32, f32)> {
+        let span = match self.scene {
+            Scene::Waveform => {
+                let rate = f64::from(self.wave.rate.max(1));
+                let secs = |f: f64| (f / rate) as f32;
+                self.selection.map(|(a, b)| (secs(a), secs(b)))
+            }
+            _ => self.mt_selection,
+        };
+        span.map(|(a, b)| (a.min(b), a.max(b)))
+            .filter(|(a, b)| b > a)
+    }
+
     fn press_now(&mut self, button: Transport) {
         let was_recording = self.recording;
         let was_playing = self.playing;
@@ -1341,20 +1364,31 @@ impl View {
                 self.recording = false;
             }
             Transport::Play => {
-                if !self.playing && self.playhead >= self.end {
-                    self.playhead = 0.0;
+                if !self.playing {
+                    if self.playhead >= self.end {
+                        self.playhead = 0.0;
+                    }
+                    // With a selection, playing starts inside it (unless it is to be skipped).
+                    if let Some((a, b)) = self.play_span().filter(|_| !self.skipping) {
+                        if self.playhead < a || self.playhead >= b {
+                            self.playhead = a;
+                        }
+                    }
                 }
                 self.playing = !self.playing;
             }
             Transport::ToStart => self.playhead = 0.0,
-            Transport::Rewind => self.playhead = (self.playhead - 5.0).max(0.0),
-            Transport::Forward => self.playhead = (self.playhead + 5.0).min(self.end),
+            Transport::Rewind => self.playhead = (self.playhead - self.nudge()).max(0.0),
+            Transport::Forward => self.playhead = (self.playhead + self.nudge()).min(self.end),
             Transport::ToEnd => self.playhead = self.end,
             Transport::Record => {
                 self.recording = !self.recording;
                 self.playing = self.recording || self.playing;
             }
-            Transport::Loop => self.looping = !self.looping,
+            Transport::Loop => {
+                self.looping = !self.looping;
+                self.skipping = false;
+            }
         }
         if self.playing && !was_playing {
             self.played_from = self.playhead;
@@ -1365,7 +1399,7 @@ impl View {
         if self.recording != was_recording {
             self.sync_recorder();
         }
-        if button != Transport::Loop {
+        if button != Transport::Loop || self.playing {
             self.sync_sound();
         }
     }
@@ -2528,7 +2562,15 @@ impl View {
                 added: &self.media_src,
                 rate: self.sink.as_ref().map_or(48_000, |s| s.rate()),
             };
-            match engine.play(&shown, f64::from(self.playhead)) {
+            match engine.play(
+                &shown,
+                f64::from(self.playhead),
+                (
+                    self.looping && !self.recording,
+                    self.skipping && !self.recording,
+                ),
+                self.play_span(),
+            ) {
                 Ok(()) => {
                     if let Some(sink) = self.sink.as_mut() {
                         sink.stop();
@@ -2598,7 +2640,7 @@ impl View {
         }
         // Playing that began before or inside the time selection stops at its end.
         let session = matches!(self.scene, Scene::Multitrack | Scene::Mixer);
-        if session && self.stop_at_selection && !self.recording {
+        if session && self.stop_at_selection && !self.recording && !self.looping && !self.skipping {
             if let Some((a, b)) = self.mt_selection {
                 if self.played_from >= a - 0.001 && self.played_from < b && self.playhead >= b {
                     self.playing = false;
@@ -2611,6 +2653,15 @@ impl View {
         if self.scene == Scene::Multitrack && self.choices.follow && self.scrub.is_none() {
             let width = crate::multitrack::lane_width(layout(self.size.0, self.size.1).editor);
             self.mt_view = self.mt_view.following(self.playhead, width);
+        }
+        // Skip Selection jumps over it (Waveform editor; the engine does it for a session).
+        if self.skipping && self.scene == Scene::Waveform && !self.recording {
+            if let Some((a, b)) = self.play_span() {
+                if self.playhead >= a && self.playhead < b {
+                    self.playhead = b;
+                    self.sync_sound();
+                }
+            }
         }
         // Loop with a time selection repeats the selection (Waveform editor).
         if self.looping && self.scene == Scene::Waveform && !self.recording {
@@ -5178,6 +5229,10 @@ impl View {
                         row.disabled = false;
                         Some(self.looping)
                     }
+                    (_, "Skip Selection") => {
+                        row.disabled = false;
+                        Some(self.skipping)
+                    }
                     ("Workspace", l) => crate::docking::registry()
                         .presets
                         .iter()
@@ -5719,6 +5774,7 @@ impl View {
         if self.large_video_covers(w, h, at)
             || self.drive_right(w, h, at)
             || self.mixer_right(w, h, at)
+            || self.clock_right(w, h, at)
         {
             return;
         }
@@ -6001,6 +6057,7 @@ impl View {
                         }
                         if key == crate::dials::DIAL_PROMPT
                             || key == crate::mixer::BUS_NAME_PROMPT
+                            || key == crate::transport_bar::CLOCK_PROMPT
                             || key == crate::metadata_panel::SET_PROMPT
                         {
                             let text = self.first_text(d);
@@ -6009,6 +6066,8 @@ impl View {
                             if label != "Cancel" {
                                 if key == crate::dials::DIAL_PROMPT {
                                     self.dial_typed(&text);
+                                } else if key == crate::transport_bar::CLOCK_PROMPT {
+                                    self.clock_typed(&text);
                                 } else if key == crate::mixer::BUS_NAME_PROMPT {
                                     self.bus_named(&text);
                                 } else {
@@ -6633,16 +6692,8 @@ impl View {
                 }
             }
         }
-        if matches!(self.scene, Scene::Multitrack | Scene::Empty) {
-            let l = layout(w, h);
-            let bar_top = l.editor.max.y - 31.0;
-            if at.y >= bar_top && at.y < l.editor.max.y {
-                let dx = at.x - l.editor.min.x;
-                if let Some(b) = TRANSPORT_BUTTONS.iter().find(|b| (dx - b.dx).abs() <= 13.0) {
-                    self.press(b.action);
-                    return;
-                }
-            }
+        if self.bar_pressed(w, h, at) {
+            return;
         }
         if self.small_pressed(w, h, at) || self.dial_pressed(w, h, at) {
             return;
@@ -6929,10 +6980,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         video_tab_body(&P { p: &boxed(l.video) }, l.video, v);
     }
     match scene {
-        Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
+        Scene::Empty => editor_frame(&p, l.editor),
         Scene::Mixer => crate::mixer::draw(&p, l.editor, view),
         Scene::Multitrack => {
-            editor_frame(&p, l.editor, &view.transport());
+            editor_frame(&p, l.editor);
             crate::multitrack::tracks(
                 &p,
                 l.editor,
@@ -6950,6 +7001,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 view.timeline(),
                 &view.board,
                 &view.live_now(),
+                view.lane_amp,
             );
             crate::lanes_look::draw(
                 &p,
@@ -6985,8 +7037,18 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         }
         Scene::Waveform => {
             let marks = view.wave_doc.as_ref().map(|d| d.cues()).unwrap_or_default();
-            crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view(), &marks)
+            crate::waveform::editor(
+                &p,
+                l.editor,
+                &view.wave,
+                &view.wave_view(),
+                &marks,
+                view.wave_amp,
+            )
         }
+    }
+    if scene != Scene::Mixer {
+        crate::transport_bar::draw(&p, l.editor, view);
     }
     if let Some(picture) = large_picture {
         large_video(&p, large_video_box(l.editor), picture);
@@ -7613,7 +7675,7 @@ fn voice_panel(
     );
 }
 
-pub(crate) fn editor_frame(p: &P, rect: Rect, t: &TransportState) {
+pub(crate) fn editor_frame(p: &P, rect: Rect) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Editor - Untitled Session", "Mixer"], true);
@@ -7704,59 +7766,6 @@ pub(crate) fn editor_frame(p: &P, rect: Rect, t: &TransportState) {
         Color32::from_rgb(0xb4, 0xb4, 0xbc),
     );
     p.hline(lb, x0, x1, BORDER);
-    // The transport bar with the time readout.
-    p.rect(r(x0, lb + 1.0, x1, rect.max.y), SURFACE_1);
-    let ty = (lb + 1.0 + rect.max.y) / 2.0 + 0.5;
-    for (name, dx, col) in TRANSPORT_BUTTONS.iter().map(|b| {
-        let name = match b.action {
-            Transport::Play if t.playing => "tp1",
-            _ => b.icon,
-        };
-        let col = match b.action {
-            Transport::Record => DANGER,
-            Transport::Loop if t.looping => ACCENT,
-            Transport::Play if t.playing => TEXT,
-            _ => TEXT_DIM,
-        };
-        (name, b.dx, col)
-    }) {
-        crate::icons::draw(p, name, x0 + dx + 1.0, ty - 1.0, 14.0, col);
-    }
-    crate::icons::draw(p, "tp9", x0 + 594.0, ty - 1.0, 14.0, TEXT_DIM);
-    for (name, x) in [
-        ("tp10", 899.0),
-        ("tp11", 1089.0),
-        ("tp12", 1118.0),
-        ("tp13", 1157.0),
-        ("tp14", 1185.0),
-        ("tp15", 1224.0),
-        ("tp16", 1252.0),
-        ("tp17", 1280.0),
-        ("tp18", 1308.0),
-    ] {
-        let col = if name == "tp17" { TEXT_FAINT } else { TEXT_DIM };
-        crate::icons::draw(p, name, x - 272.0 + x0 + 1.0, ty - 1.0, 14.0, col);
-    }
-    for (t, x) in [("L", 923.0), ("R", 951.0), ("M", 979.0)] {
-        p.text_center(x - 272.0 + x0, ty - 1.0, t, FONT_SIZE_SMALL, TEXT_DIM);
-    }
-    for x in [666.0, 789.0, 883.0, 1136.0, 1203.0] {
-        p.vline(x - 272.0 + x0, ty - 11.0, ty + 11.0, BORDER);
-    }
-    p.p.text(
-        pos2(x0 + 12.0, lb + 16.0),
-        Align2::LEFT_CENTER,
-        &t.time,
-        FontId::new(19.0, egui::FontFamily::Monospace),
-        VALUE,
-    );
-}
-
-/// What the transport bar shows.
-pub(crate) struct TransportState {
-    pub(crate) time: String,
-    pub(crate) playing: bool,
-    pub(crate) looping: bool,
 }
 
 /// The transport buttons that do something.
@@ -7771,56 +7780,6 @@ pub enum Transport {
     Record,
     Loop,
 }
-
-pub(crate) struct TransportButton {
-    pub(crate) action: Transport,
-    pub(crate) icon: &'static str,
-    /// Centre, in pixels from the Editor panel's left edge.
-    pub(crate) dx: f32,
-}
-
-pub(crate) const TRANSPORT_BUTTONS: [TransportButton; 8] = [
-    TransportButton {
-        action: Transport::Stop,
-        icon: "tp0",
-        dx: 347.0,
-    },
-    TransportButton {
-        action: Transport::Play,
-        icon: "tp2",
-        dx: 375.0,
-    },
-    TransportButton {
-        action: Transport::ToStart,
-        icon: "tp3",
-        dx: 414.0,
-    },
-    TransportButton {
-        action: Transport::Rewind,
-        icon: "tp4",
-        dx: 442.0,
-    },
-    TransportButton {
-        action: Transport::Forward,
-        icon: "tp5",
-        dx: 470.0,
-    },
-    TransportButton {
-        action: Transport::ToEnd,
-        icon: "tp6",
-        dx: 498.0,
-    },
-    TransportButton {
-        action: Transport::Record,
-        icon: "tp7",
-        dx: 537.0,
-    },
-    TransportButton {
-        action: Transport::Loop,
-        icon: "tp8",
-        dx: 565.0,
-    },
-];
 
 fn hex_dark() -> Color32 {
     Color32::from_rgb(0x14, 0x14, 0x17)
