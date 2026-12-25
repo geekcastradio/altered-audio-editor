@@ -181,5 +181,14 @@ fn a_merge_in_a_session_at_another_rate_keeps_its_length() {
         c.length,
         v.chosen
     );
+    // Its sound is at the output's rate, like all sound the window holds.
+    let Some((_, MediaSrc::Audio(a, _))) = v.media_src.last() else {
+        panic!("the merged sound is kept")
+    };
+    assert!(
+        (a.frames() as f64 - 960_000.0).abs() < 8.0,
+        "{}",
+        a.frames()
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
