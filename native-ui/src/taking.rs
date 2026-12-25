@@ -115,6 +115,7 @@ impl View {
             self.playing = false;
             self.taking = None;
             self.record_plan = None;
+            self.live_takes.clear();
             self.chosen = Some(said);
         }
     }
@@ -183,11 +184,30 @@ impl View {
             self.monitor_note = Some(note.clone());
             self.chosen = Some(note);
         }
+        if self.recording {
+            for (key, channels, blocks) in &now.live {
+                self.live_takes
+                    .entry(key.clone())
+                    .or_default()
+                    .push(*channels, now.rate, now.block, blocks);
+            }
+        }
+        self.track_inputs = self
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.armed)
+            .map(|(i, _)| {
+                let v = now.peaks.get(&i.to_string()).copied();
+                (i, v.unwrap_or(0.0))
+            })
+            .collect();
         self.input_levels = now.peaks;
         let done = self.recorder.as_mut()?.finished()?;
         let takes = match done {
             Ok(takes) => takes,
             Err(e) => {
+                self.live_takes.clear();
                 self.taking = None;
                 self.record_plan = None;
                 self.chosen = Some(format!("The recording was not finished: {e}"));
@@ -196,6 +216,7 @@ impl View {
         };
         let takes: Vec<TakeDone> = takes.into_iter().filter(|t| t.frames > 0).collect();
         if takes.is_empty() {
+            self.live_takes.clear();
             if let Some(t) = self.taking.take() {
                 self.playhead = t.from;
             }
@@ -204,6 +225,16 @@ impl View {
             return None;
         }
         Some(takes)
+    }
+
+    /// The takes in progress for the Multitrack editor: the track, where it starts, and its
+    /// waveform so far.
+    pub(crate) fn live_now(&self) -> Vec<(usize, f32, &WaveData)> {
+        let from = self.taking.as_ref().map_or(0.0, |t| t.from);
+        self.live_takes
+            .iter()
+            .filter_map(|(k, l)| Some((k.parse().ok()?, from, l.wave.as_ref()?)))
+            .collect()
     }
 
     /// Opens the armed tracks' inputs for their meters while not recording, and closes them.
@@ -236,6 +267,7 @@ impl View {
     /// to undo, however many tracks there were.
     pub fn land_takes(&mut self, takes: Vec<Landed>, rate: u32) {
         let plan = self.record_plan.take();
+        self.live_takes.clear();
         let Some(taking) = self.taking.take() else {
             return;
         };

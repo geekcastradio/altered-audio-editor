@@ -8,6 +8,7 @@
 //! (`shell::editor_frame`). Geometry and colours are measured from the web page's picture of the
 //! same session (`reference/mock-core.js` with `__AAE_MULTITRACK__`, picture `multitrack-*.png`).
 
+use crate::meters::{Level, Manner};
 use crate::shell::{r, P};
 use crate::theme::*;
 use crate::waveform::WaveData;
@@ -744,12 +745,25 @@ pub(crate) fn toggle(p: &P, x: f32, y: f32, w: f32, h: f32, label: &str, kind: u
     p.text_center(x + w / 2.0, y + h / 2.0, label, FONT_SIZE_SMALL, ink);
 }
 
-fn meter(p: &P, x: f32, y: f32, h: f32) {
+fn meter(p: &P, x: f32, y: f32, h: f32, levels: [Level; 2], m: Manner, armed: bool) {
     p.rect(r(x, y, x + 14.0, y + h), c(0x1f, 0x1f, 0x23));
-    p.outline(r(x, y, x + 14.0, y + h), BORDER_STRONG);
-    p.outline(r(x - 1.0, y - 9.0, x + 6.0, y - 3.0), BORDER_STRONG);
-    p.outline(r(x + 7.0, y - 9.0, x + 14.0, y - 3.0), BORDER_STRONG);
+    for (k, l) in levels.into_iter().enumerate() {
+        let left = x + 2.0 + k as f32 * 5.5;
+        let b = r(left, y + 2.0, left + 4.5, y + h - 2.0);
+        crate::meters::bar(p, b, l, m, true, |v| crate::meters::share(v, -60.0));
+        let left = x - 1.0 + k as f32 * 8.0;
+        let light = r(left, y - 9.0, left + 7.0, y - 3.0);
+        if l.over {
+            p.rect(light, DANGER);
+        }
+        p.outline(light, if l.over { DANGER } else { BORDER_STRONG });
+    }
+    let edge = if armed { ARMED_EDGE } else { BORDER_STRONG };
+    p.outline(r(x, y, x + 14.0, y + h), edge);
 }
+
+/// A meter's edge while it shows the input of an armed track.
+const ARMED_EDGE: Color32 = c(0xa0, 0x4e, 0x4b);
 
 /// The colour strip at a header's left, ribbed: every fourth line a little darker.
 fn strip(p: &P, x0: f32, y0: f32, w: f32, high: f32, colour: Color32) {
@@ -830,7 +844,17 @@ pub fn output_name(buses: &[DemoBus], to: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn header(p: &P, x0: f32, y0: f32, full: f32, t: &DemoTrack, odd: bool, selected: bool, to: &str) {
+fn header(
+    p: &P,
+    x0: f32,
+    y0: f32,
+    full: f32,
+    t: &DemoTrack,
+    odd: bool,
+    selected: bool,
+    to: &str,
+    levels: ([Level; 2], Manner),
+) {
     let high = full - crate::rows::GAP;
     let rect = r(x0, y0, x0 + HEAD_INNER, y0 + high);
     p.rect(rect, if odd { HEAD_ODD } else { HEAD_EVEN });
@@ -913,7 +937,15 @@ fn header(p: &P, x0: f32, y0: f32, full: f32, t: &DemoTrack, odd: bool, selected
         let zig = zig.map(|(x, y)| pos2(b.min.x + x, b.min.y + y)).to_vec();
         p.p.add(egui::Shape::line(zig, Stroke::new(1.3, TEXT_DIM)));
     }
-    meter(p, x0 + 192.0, y0 + 14.0, high - 25.0);
+    meter(
+        p,
+        x0 + 192.0,
+        y0 + 14.0,
+        high - 25.0,
+        levels.0,
+        levels.1,
+        t.armed,
+    );
     if t.armed {
         p.outline(
             r(x0 + 192.0, y0 + 14.0, x0 + 206.0, y0 + high - 11.0),
@@ -922,7 +954,17 @@ fn header(p: &P, x0: f32, y0: f32, full: f32, t: &DemoTrack, odd: bool, selected
     }
 }
 
-fn bus_header(p: &P, x0: f32, y0: f32, full: f32, b: &DemoBus, selected: bool, to: &str) {
+#[allow(clippy::too_many_arguments)]
+fn bus_header(
+    p: &P,
+    x0: f32,
+    y0: f32,
+    full: f32,
+    b: &DemoBus,
+    selected: bool,
+    to: &str,
+    levels: ([Level; 2], Manner),
+) {
     let high = full - crate::rows::GAP;
     let rect = r(x0, y0, x0 + HEAD_INNER, y0 + high);
     p.rect(rect, c(0x40, 0x38, 0x4d));
@@ -949,7 +991,15 @@ fn bus_header(p: &P, x0: f32, y0: f32, full: f32, b: &DemoBus, selected: bool, t
         let b = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
         picker(p, b, "←", to, false);
     }
-    meter(p, x0 + 192.0, y0 + 14.0, high - 25.0);
+    meter(
+        p,
+        x0 + 192.0,
+        y0 + 14.0,
+        high - 25.0,
+        levels.0,
+        levels.1,
+        false,
+    );
 }
 
 /// The lane of a bus: it holds no clips, and says so over faint stripes.
@@ -1002,6 +1052,8 @@ pub(crate) fn tracks(
     selection: Option<(f32, f32)>,
     (master_db, master_mono): (f32, bool),
     tl: Timeline,
+    board: &crate::meters::Board,
+    live: &[(usize, f32, &WaveData)],
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
     let base = rect.min.y + 96.0;
@@ -1038,6 +1090,10 @@ pub(crate) fn tracks(
                         bus,
                         on,
                         &output_name(buses, &bus.output),
+                        (
+                            board.buses.get(b).copied().unwrap_or_default(),
+                            board.manner,
+                        ),
                     );
                     p.rect(r(lane_x, y0, x1, y0 + high), SURFACE_0);
                     bus_lane(p, r(lane_x, y0, x1, y0 + high), bus, on);
@@ -1057,6 +1113,10 @@ pub(crate) fn tracks(
                 odd,
                 selected_track == Some(i),
                 &to,
+                (
+                    board.tracks.get(i).copied().unwrap_or_default(),
+                    board.manner,
+                ),
             );
             let under = if selected_track == Some(i) {
                 LANE_SELECTED
@@ -1092,6 +1152,23 @@ pub(crate) fn tracks(
                 };
                 crate::clip_draw::clip(&lanes, &lane, k, file, under);
             }
+            // A take that records grows on its track.
+            for (_, start, wave) in live.iter().filter(|l| l.0 == i) {
+                let long = wave.length as f32 / wave.rate.max(1) as f32;
+                let k = crate::shell::plain_clip("Recording".into(), *start, long, 0);
+                let lane = crate::clip_draw::Lane {
+                    left: lane_x,
+                    right: x1,
+                    top: y0,
+                    high,
+                    track: t,
+                    tl,
+                    selected: true,
+                    silent: false,
+                    amp: 1.0,
+                };
+                crate::clip_draw::clip(&lanes, &lane, &k, Some(wave), under);
+            }
         }
         // The Master row.
         let my = first + crate::rows::length(list, buses);
@@ -1115,7 +1192,15 @@ pub(crate) fn tracks(
             "MONO",
             master_mono,
         );
-        meter(p, x0 + 192.0, my + 24.0, 51.0);
+        meter(
+            p,
+            x0 + 192.0,
+            my + 24.0,
+            51.0,
+            board.master,
+            board.manner,
+            false,
+        );
         p.rect(r(lane_x, my, x1, my + 69.0), MASTER_LANE);
         p.p.text(
             pos2(lane_x + 12.0, my + 35.0),

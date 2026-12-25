@@ -73,6 +73,7 @@ pub mod loudness;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
 pub mod menus;
+pub mod meters;
 pub mod mics;
 #[cfg(all(feature = "media", not(test)))]
 pub mod modal;

@@ -11,7 +11,7 @@ use crate::sound::{mix_into, Devices, Sink, Source};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 use rtrb::{Consumer, Producer, RingBuffer};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 enum Cmd {
@@ -26,6 +26,7 @@ pub struct Output {
     freed: Consumer<Vec<Source>>,
     frame: Arc<AtomicU64>,
     playing: Arc<AtomicBool>,
+    peaks: Arc<[AtomicU32; 2]>,
 }
 
 /// Frames mixed per pass of the audio callback.
@@ -52,6 +53,7 @@ impl Output {
         let (back, freed) = RingBuffer::<Vec<Source>>::new(16);
         let frame = Arc::new(AtomicU64::new(0));
         let playing = Arc::new(AtomicBool::new(false));
+        let peaks = Arc::new([AtomicU32::new(0), AtomicU32::new(0)]);
         let state = State {
             rx,
             back,
@@ -62,6 +64,7 @@ impl Output {
             read: vec![0.0; CHUNK * 2],
             frame: frame.clone(),
             flag: playing.clone(),
+            peaks: peaks.clone(),
         };
         let stream = match format {
             SampleFormat::F32 => build::<f32>(&device, config, state),
@@ -79,6 +82,7 @@ impl Output {
             freed,
             frame,
             playing,
+            peaks,
         })
     }
 }
@@ -94,6 +98,7 @@ struct State {
     read: Vec<f32>,
     frame: Arc<AtomicU64>,
     flag: Arc<AtomicBool>,
+    peaks: Arc<[AtomicU32; 2]>,
 }
 
 fn build<T>(
@@ -140,6 +145,12 @@ where
         if st.playing {
             mix_into(&st.sources, st.at, buf, &mut st.read, true);
             st.at += frames as u64;
+            for (c, kept) in st.peaks.iter().enumerate() {
+                let side = buf.iter().skip(c).step_by(2);
+                let top = side.fold(0.0f32, |m, v| m.max(v.abs()));
+                // The bits of positive numbers are in the numbers' own order.
+                kept.fetch_max(top.to_bits(), Ordering::Relaxed);
+            }
         }
         for (f, frame) in chunk.chunks_mut(channels).enumerate() {
             for (c, s) in frame.iter_mut().enumerate() {
@@ -171,6 +182,10 @@ impl Sink for Output {
         while self.freed.pop().is_ok() {}
         self.playing.store(false, Ordering::Relaxed);
         let _ = self.commands.push(Cmd::Stop);
+    }
+
+    fn peaks(&self) -> [f32; 2] {
+        [0, 1].map(|c| f32::from_bits(self.peaks[c].swap(0, Ordering::Relaxed)))
     }
 
     fn position(&self) -> Option<u64> {

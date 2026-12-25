@@ -109,6 +109,16 @@ impl Recorder for AppRecorder {
             peak: s.peak,
             peaks: s.live.iter().map(|(k, l)| (k.clone(), l.peak)).collect(),
             note: s.monitor_note,
+            rate: s.rate,
+            block: engine::LIVE_BLOCK,
+            live: match s.recording {
+                true => s
+                    .live
+                    .into_iter()
+                    .map(|(k, l)| (k, l.channels, l.blocks))
+                    .collect(),
+                false => Vec::new(),
+            },
         }
     }
 

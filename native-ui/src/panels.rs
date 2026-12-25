@@ -350,7 +350,13 @@ pub(crate) fn voice_session(
 
 /// The Mixer tab of the Editor panel with three track strips and the Master strip. The
 /// geometry is measured from the web picture of the demo session (`mixer-*.png`).
-pub(crate) fn mixer(p: &P, rect: Rect, tracks: &[crate::multitrack::DemoTrack]) {
+pub(crate) fn mixer(
+    p: &P,
+    rect: Rect,
+    tracks: &[crate::multitrack::DemoTrack],
+    master: (f32, bool),
+    board: &crate::meters::Board,
+) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     p.rect(rect, SURFACE_0);
     p.rect(r(x0, rect.min.y, x1, rect.min.y + 24.0), SURFACE_0);
@@ -384,11 +390,23 @@ pub(crate) fn mixer(p: &P, rect: Rect, tracks: &[crate::multitrack::DemoTrack]) 
             top,
             bottom,
             &t.name,
-            false,
+            None,
             Some(t),
+            board.tracks.get(i).copied().unwrap_or_default(),
+            board.manner,
         );
     }
-    strip(p, x1 - 102.0, top, bottom, "Master", true, None);
+    strip(
+        p,
+        x1 - 102.0,
+        top,
+        bottom,
+        "Master",
+        Some(master),
+        None,
+        board.master,
+        board.manner,
+    );
 }
 
 /// Where the fader of a track sits for a volume: 0 dB is 120 px under the top of its slot and a
@@ -401,6 +419,27 @@ fn fader_y(ft: f32, fb: f32, db: f32) -> f32 {
         let start = ft + 240.0;
         start + (-12.0 - db) / 48.0 * (fb - 10.0 - start)
     }
+}
+
+/// The master strip's scale: each mark and how far under the strip's top it is.
+const MASTER_SCALE: [(f32, f32); 7] = [
+    (12.0, 54.0),
+    (6.0, 121.0),
+    (0.0, 188.0),
+    (-6.0, 256.0),
+    (-12.0, 323.0),
+    (-24.0, 457.0),
+    (-48.0, 572.0),
+];
+
+fn master_y(top: f32, db: f32) -> f32 {
+    let db = db.clamp(-60.0, 12.0);
+    let pair = MASTER_SCALE
+        .windows(2)
+        .find(|w| db >= w[1].0)
+        .unwrap_or(&MASTER_SCALE[5..]);
+    let share = (pair[0].0 - db) / (pair[0].0 - pair[1].0);
+    top + pair[0].1 + share * (pair[1].1 - pair[0].1)
 }
 
 /// The volume a fader height stands for: the other way round from `fader_y`.
@@ -469,15 +508,20 @@ pub fn mixer_drag_db(rect: Rect, at: Pos2) -> f32 {
     db_at(ft, fb, at.y - 5.0)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn strip(
     p: &P,
     x: f32,
     top: f32,
     bottom: f32,
     name: &str,
-    master: bool,
+    whole: Option<(f32, bool)>,
     track: Option<&crate::multitrack::DemoTrack>,
+    levels: [crate::meters::Level; 2],
+    manner: crate::meters::Manner,
 ) {
+    let master = whole.is_some();
+    let volume = whole.map_or_else(|| track.map_or(0.0, |t| t.volume_db), |w| w.0);
     let card = r(x, top, x + 92.0, bottom);
     p.rect(card, SURFACE_1);
     p.outline(card, BORDER);
@@ -500,7 +544,12 @@ fn strip(
         },
     );
     if master {
-        p.text_center(sel.center().x, sel.center().y, "MONO", 9.0, TEXT_DIM);
+        let on = whole.is_some_and(|w| w.1);
+        if on {
+            p.rect(sel, ACCENT);
+        }
+        let ink = if on { Color32::WHITE } else { TEXT_DIM };
+        p.text_center(sel.center().x, sel.center().y, "MONO", 9.0, ink);
     } else {
         p.text(sel.min.x + 6.0, sel.center().y, "To Master", 9.0, TEXT);
         p.chevron(sel.max.x - 8.0, sel.center().y, TEXT);
@@ -560,10 +609,24 @@ fn strip(
         r(mx0 + 6.0, ft, mx0 + 11.0, fb),
         Color32::from_rgb(0x1f, 0x1f, 0x23),
     );
+    for (k, l) in levels.into_iter().enumerate() {
+        let left = mx0 + k as f32 * 6.0;
+        // The meter is on the fader's own scale.
+        crate::meters::bar(p, r(left, ft, left + 5.0, fb), l, manner, true, |v| {
+            let db = 20.0 * v.max(1e-6).log10();
+            match db <= -60.0 {
+                true => 0.0,
+                false if master => (fb - master_y(top, db)) / (fb - ft),
+                false => (fb - fader_y(ft, fb, db)) / (fb - ft),
+            }
+        });
+    }
+    // The master's slot starts lower than its scale's 0 dB would have it, so its handle is placed
+    // by the scale.
     let hy = if master {
-        top + 183.0
+        master_y(top, volume) - 5.0
     } else {
-        fader_y(ft, fb, track.map_or(0.0, |t| t.volume_db)) - 5.0
+        fader_y(ft, fb, volume) - 5.0
     };
     let h = r(fx - 12.0, hy, fx + 10.0, hy + 10.0);
     p.rect(h, Color32::from_rgb(0x35, 0x35, 0x3c));
@@ -577,7 +640,7 @@ fn strip(
     p.p.text(
         pos2(x + 46.0, bottom - 12.0),
         Align2::CENTER_CENTER,
-        crate::multitrack::volume_text(track.map_or(0.0, |t| t.volume_db)),
+        crate::multitrack::volume_text(volume),
         FontId::new(10.0, egui::FontFamily::Monospace),
         VALUE,
     );
@@ -893,5 +956,23 @@ pub fn markers_hit(
         Some(MarkersHit::Type(m.id.clone()))
     } else {
         Some(MarkersHit::Row(m.id.clone()))
+    }
+}
+
+/// The Voice Chain panel's level bars beside its Input and Output boxes: left over right.
+pub(crate) fn chain_meters(
+    p: &P,
+    rect: Rect,
+    wave: bool,
+    levels: [crate::meters::Level; 4],
+    m: crate::meters::Manner,
+) {
+    let at = VoicePlaces::of(wave);
+    for (row, pair) in [(at.input, &levels[..2]), (at.output, &levels[2..])] {
+        for (k, l) in pair.iter().enumerate() {
+            let y = rect.min.y + row + 3.0 + k as f32 * 7.0;
+            let b = r(rect.min.x + 144.0, y, rect.min.x + 256.0, y + 6.0);
+            crate::meters::bar(p, b, *l, m, false, |v| crate::meters::share(v, -60.0));
+        }
     }
 }

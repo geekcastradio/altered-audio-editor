@@ -1946,19 +1946,33 @@ fn batch_convert_presses_cycle_the_choices_and_need_files() {
 }
 
 #[test]
-fn the_levels_meter_shows_peaks_falls_and_holds_a_clip() {
-    use aae_native_ui::shell::Meters;
-    let mut m = Meters::default();
-    m.feed(Some([1.0, 0.5]), 0.0);
-    assert_eq!(m.clipped, [true, false]);
-    assert_eq!(Meters::place(1.0), 1.0);
+fn the_meters_show_levels_fall_and_hold_an_over() {
+    use aae_native_ui::meters::{Board, Readings};
+    use aae_native_ui::shell::meter_place;
+    let mut b = Board::default();
+    let loud = Readings {
+        master: [1.1, 0.5],
+        tracks: vec![[0.4, 0.2]],
+        ..Default::default()
+    };
+    // The second track is armed and shows its input.
+    let inputs = std::collections::BTreeMap::from([(1, 0.3)]);
+    b.feed(Some(&loud), &inputs, (2, 0), 0.033);
+    assert_eq!(b.master.map(|l| l.over), [true, false]);
+    assert_eq!(b.tracks[0].map(|l| l.level), [0.4, 0.2]);
+    assert_eq!(b.tracks[1].map(|l| l.level), [0.3, 0.3]);
+    assert_eq!(meter_place(1.0), 1.0);
     assert!(
-        (Meters::place(0.5) - 0.9).abs() < 0.01,
+        (meter_place(0.5) - 0.9).abs() < 0.01,
         "-6 dB sits at its mark"
     );
-    assert_eq!(Meters::place(0.0), 0.0);
-    m.feed(None, 1.0);
-    assert!(m.peak[0] < 0.07 && m.clipped[0]);
-    m.feed(Some([0.1, 0.1]), 0.0);
-    assert!(!m.clipped[0], "a new playback clears the clip light");
+    assert_eq!(meter_place(0.0), 0.0);
+    b.feed(None, &Default::default(), (2, 0), 1.0);
+    assert!(b.master[0].level < 0.07 && b.master[0].over && b.moving());
+    let soft = Readings {
+        master: [0.1, 0.1],
+        ..Default::default()
+    };
+    b.feed(Some(&soft), &Default::default(), (2, 0), 0.033);
+    assert!(!b.master[0].over, "a new playback clears the light");
 }

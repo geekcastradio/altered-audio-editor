@@ -416,6 +416,12 @@ impl View {
         let text = |k: &str| app[k].as_str().map(str::to_string);
         self.wave_input = text("waveInput");
         self.wave_monitor = on("waveMonitor");
+        let db = |k: &str, usual: f64| app[k].as_f64().unwrap_or(usual) as f32;
+        self.board.manner = crate::meters::Manner::of(
+            app["meterSpeed"].as_str().unwrap_or("fast"),
+            db("meterYellowDb", -12.0),
+            db("meterRedDb", -3.0),
+        );
         self.count_secs = app["countdownSec"].as_u64().unwrap_or(0).min(10) as u32;
         let output = text("output");
         self.devices_changed |= output != self.output_name;
