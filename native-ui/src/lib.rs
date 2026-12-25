@@ -105,6 +105,7 @@ pub mod fit_plan;
 pub mod follow;
 #[cfg(all(feature = "media", not(test)))]
 pub mod format_fields;
+pub mod history_panel;
 mod icon_data;
 pub mod icons;
 pub mod keys;
@@ -126,6 +127,7 @@ pub mod loudness;
 #[cfg(all(feature = "media", not(test)))]
 pub mod loudness_box;
 pub mod marker_clips;
+pub mod markers_panel;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
 pub mod menus;
@@ -180,6 +182,8 @@ pub mod restore;
 #[cfg(all(feature = "media", not(test)))]
 pub mod ripple;
 #[cfg(all(feature = "media", not(test)))]
+pub mod save_over;
+#[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/session_backups.rs"]
 pub mod session_backups;
@@ -197,6 +201,7 @@ pub mod source_channels;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/space_ui.rs"]
 pub mod space_ui;
+pub mod status_bar;
 /// The system's sound settings, from the app's own source.
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/system_sound.rs"]
@@ -204,6 +209,7 @@ pub mod system_sound;
 #[path = "../../src-tauri/src/text_rules.rs"]
 pub mod text_rules;
 pub mod theme;
+pub mod time_panel;
 pub mod timeline;
 pub mod transport_bar;
 pub mod typing;

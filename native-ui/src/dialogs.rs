@@ -343,7 +343,23 @@ pub fn replace(key: &str, snapshot: Snapshot) -> &'static Snapshot {
 /// the buttons at the bottom right; the last button is the main one). Kept under `key`, which must
 /// start with `ask:` and name the question, so one question is built once.
 pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static Snapshot {
-    let (w, h) = (440.0f32, 140.0f32);
+    // The message, a line at a time (about 60 letters to a line).
+    let mut line = String::new();
+    let mut lines = Vec::new();
+    for word in message.split_whitespace() {
+        if !line.is_empty() && line.len() + 1 + word.len() > 58 {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    // As high as the message needs.
+    let (w, h) = (440.0f32, 100.0 + 20.0 * lines.len().max(2) as f32);
     let (x0, y0) = ((1600.0 - w) / 2.0, (900.0 - h) / 2.0);
     let text = |t: &str, x: f32, y: f32, c: [u8; 4], s: f32, bold: bool| Op::Text {
         text: t.to_string(),
@@ -396,22 +412,7 @@ pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static 
         },
         text(title, x0 + 15.0, y0 + 11.0, [26, 26, 30, 255], 14.0, true),
     ];
-    // The message, a line at a time (about 60 letters to a line).
-    let mut line = String::new();
-    let mut lines = Vec::new();
-    for word in message.split_whitespace() {
-        if !line.is_empty() && line.len() + 1 + word.len() > 58 {
-            lines.push(std::mem::take(&mut line));
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(word);
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    for (i, l) in lines.iter().take(3).enumerate() {
+    for (i, l) in lines.iter().enumerate() {
         ops.push(text(
             l,
             x0 + 15.0,

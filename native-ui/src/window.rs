@@ -1006,6 +1006,10 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.view.plug.owner = window_handle(frame);
+        // Settings > Appearance > Interface size.
+        if ui.ctx().zoom_factor() != self.view.prefs.size {
+            ui.ctx().set_zoom_factor(self.view.prefs.size);
+        }
         // How long this frame holds the window's thread, for Help > Show Log.
         let (frame_began, frame_start) = (std::time::Instant::now(), crate::modal::now_ms());
         let ctx = ui.ctx().clone();
@@ -1146,14 +1150,6 @@ impl eframe::App for App {
                         self.view.commit_level_edit();
                     } else {
                         self.view.cancel_level_edit();
-                    }
-                    continue;
-                }
-                if self.view.marker_typing() {
-                    if *k == egui::Key::Enter {
-                        self.view.commit_marker_edit();
-                    } else {
-                        self.view.cancel_marker_input();
                     }
                     continue;
                 }
@@ -1298,6 +1294,8 @@ impl eframe::App for App {
                 {
                     self.view.load_pads(v);
                 }
+                let columns = self.view.saved_value("markers.columns");
+                self.view.load_marker_columns(&columns);
                 if let Some(v) = crate::session::preferences::load_preferences(&dir).get(DOCKS) {
                     self.view.restore_docks(v);
                 }
@@ -1553,6 +1551,8 @@ impl eframe::App for App {
             self.view.released();
             let at = ctx.input(|i| i.pointer.latest_pos());
             let rows = at.and_then(|at| self.view.drive_dropped(size.x, size.y, at));
+            let rows =
+                rows.filter(|r| !at.is_some_and(|a| self.view.cover_dropped(size.x, size.y, a, r)));
             if let Some((rows, at)) = rows.zip(at) {
                 let l = crate::shell::layout(size.x, size.y);
                 let on_editor = l.editor.contains(at);
@@ -1600,7 +1600,11 @@ impl eframe::App for App {
             }
         };
         let at = ctx.input(|i| i.pointer.latest_pos());
-        let took = !dropped.is_empty() && at.is_some_and(|a| self.view.library_drop(&dropped, a));
+        let took = !dropped.is_empty()
+            && at.is_some_and(|a| {
+                self.view.cover_dropped(size.x, size.y, a, &dropped)
+                    || self.view.library_drop(&dropped, a)
+            });
         let files = self.view.dock.rect(size.x, size.y, "files");
         for path in dropped.into_iter().filter(|_| !took) {
             // On the Files panel it is listed. On the Multitrack editor an audio file lands on the

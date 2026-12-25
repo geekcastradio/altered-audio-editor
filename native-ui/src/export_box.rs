@@ -90,6 +90,8 @@ pub struct ExportBox {
     replace: Option<PathBuf>,
     failed: Option<String>,
     doing: &'static str,
+    /// Save writes over this file, in this format, instead of making another.
+    over: Option<(PathBuf, crate::export::encode::OutputFormat)>,
 }
 
 /// A name a file can have.
@@ -631,6 +633,7 @@ impl View {
             replace: None,
             failed: None,
             doing: "Exporting",
+            over: None,
         }
     }
 
@@ -995,9 +998,30 @@ impl View {
             *self.wave_chain_mut() = chain;
             return;
         }
-        let path = own.path();
+        let path = match &own.over {
+            Some((p, _)) => p.clone(),
+            None => own.path(),
+        };
         self.modal = Some(Modal::of(Kind::Export(own.clone())));
         self.write_wave(*own, path);
+    }
+
+    /// Writes the open file, its Voice Chain in it, over the one at `path`.
+    pub(crate) fn save_wave_over(
+        &mut self,
+        path: PathBuf,
+        format: crate::export::encode::OutputFormat,
+    ) {
+        let mut own = match self.save_box(false) {
+            Ok(b) => b,
+            Err(why) => return self.chosen = Some(why),
+        };
+        own.verify = false;
+        own.over = Some((path.clone(), format));
+        if !self.chain_into_file(&own) {
+            self.modal = Some(Modal::of(Kind::Export(Box::new(own.clone()))));
+            self.write_wave(own, path);
+        }
     }
 
     fn write_wave(&mut self, own: ExportBox, path: PathBuf) {
@@ -1019,7 +1043,11 @@ impl View {
             chapters: whole,
             verify: own.verify,
         };
-        let format = export_run::encoder_format(&own.format);
+        let format = match &own.over {
+            Some((_, f)) => Ok(f.clone()),
+            None => export_run::encoder_format(&own.format),
+        };
+        let (over, rate, shown) = (own.over.is_some(), doc.rate, self.wave.clone());
         let was = doc.doc.clone();
         let Some(e) = self.export_box() else { return };
         let format = match format {
@@ -1028,9 +1056,25 @@ impl View {
         };
         self.modal_work(move |told| {
             let out = export_run::write_wave(&job, &format, told);
+            // Clips that play a file that was written over play what is in it now.
+            let mut again = None;
+            if over && matches!(out, Ok(Some(_))) {
+                let wave = crate::media::wave_data(&job.path);
+                again = wave
+                    .and_then(|w| Ok((w, crate::sound::decode(&job.path, rate)?)))
+                    .ok();
+            }
             Box::new(move |v| match out {
                 Ok(Some(said)) => {
                     v.close_modal();
+                    if over {
+                        let name = path.file_name().unwrap_or_default().to_string_lossy();
+                        v.chosen = Some(format!("Saved {name}.{said}"));
+                        if let Some((wave, audio)) = again {
+                            v.part_saved(&path, &shown, wave, audio);
+                        }
+                        return;
+                    }
                     v.last_dir = path.parent().map(Path::to_path_buf);
                     let name = path.file_name().unwrap_or_default().to_string_lossy();
                     v.chosen = Some(match whole {
@@ -1042,7 +1086,18 @@ impl View {
                         v.file_written(&path);
                     }
                 }
-                Ok(None) => v.chosen = Some("Cancelled. Nothing was saved.".into()),
+                Ok(None) => {
+                    v.chosen = Some("Cancelled. Nothing was saved.".into());
+                    if over {
+                        v.close_modal();
+                        v.leaving = None;
+                    }
+                }
+                Err(why) if over => {
+                    v.close_modal();
+                    v.leaving = None;
+                    v.went_wrong(&why);
+                }
                 Err(why) => match v.export_box() {
                     Some(e) => e.failed = Some(why),
                     None => v.went_wrong(&why),

@@ -35,7 +35,7 @@ fn wav(path: &Path) {
 }
 
 fn wait(v: &mut View) {
-    while v.poll_part_work() {
+    while v.poll_part_work() || v.modal_tick() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
@@ -88,7 +88,7 @@ fn a_clips_part_is_copied_edited_and_saved_back() {
     let left = v.wave_doc.as_ref().unwrap().length();
     v.choose("File > Save Audio", W, H);
     wait(&mut v);
-    assert_eq!(v.chosen.as_deref(), Some("Saved take.wav Part.wav"));
+    assert_eq!(v.chosen.as_deref(), Some("Saved take.wav Part.wav."));
     let r = hound::WavReader::open(&part).unwrap();
     assert_eq!((r.spec().channels, r.spec().sample_rate), (1, 44_100));
     let want = left as f64 * 44_100.0 / 48_000.0;
@@ -96,7 +96,7 @@ fn a_clips_part_is_copied_edited_and_saved_back() {
     let s = v.session_on_disk(48_000).unwrap();
     let used = s.media.iter().find(|m| m.path == part).unwrap();
     assert_eq!(used.length, u64::from(r.duration()));
-    // The first file was not touched, and Save there asks for a place.
+    // The first file was not touched.
     assert_eq!(
         hound::WavReader::open(dir.join("take.wav"))
             .unwrap()

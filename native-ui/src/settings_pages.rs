@@ -164,6 +164,42 @@ fn number_text(v: &Value) -> String {
     }
 }
 
+/// Settings that are looked up where they matter.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Prefs {
+    /// How large the whole interface is, 1 as it is made.
+    pub size: f32,
+    /// An added effect shows the Voice Chain panel.
+    pub chain_on_add: bool,
+    /// What new markers are called, before their number.
+    pub marker: String,
+    /// The Takes panel and its commands.
+    pub take_lanes: bool,
+    /// Editing a clip in the Waveform editor opens only its part.
+    pub clip_part: bool,
+    /// The Amp Model is offered without Music Mode.
+    pub amp_always: bool,
+    /// Settings has a menu of its own on the bar.
+    pub settings_menu: bool,
+    /// A found update installs at the start of the program.
+    pub install: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            size: 1.0,
+            chain_on_add: true,
+            marker: "Marker".into(),
+            take_lanes: true,
+            clip_part: false,
+            amp_always: false,
+            settings_menu: false,
+            install: false,
+        }
+    }
+}
+
 impl View {
     fn saved_preferences(&self) -> Map<String, Value> {
         #[cfg(all(feature = "media", not(test)))]
@@ -420,9 +456,37 @@ impl View {
         self.settings_draft = None;
     }
 
+    /// The settings that are looked up where they matter.
+    fn read_prefs(&mut self, app: &Value) {
+        let on = |k: &str| app[k] == true;
+        let unless_off = |k: &str| app[k] != false;
+        let name = app["markerName"].as_str().map(str::trim);
+        let size = app["textSize"].as_f64().unwrap_or(100.0) as f32;
+        self.prefs = Prefs {
+            size: if (50.0..=300.0).contains(&size) {
+                size / 100.0
+            } else {
+                1.0
+            },
+            chain_on_add: unless_off("openChainOnAdd"),
+            marker: name
+                .filter(|n| !n.is_empty())
+                .unwrap_or("Marker")
+                .chars()
+                .take(40)
+                .collect(),
+            take_lanes: unless_off("takeLanes"),
+            clip_part: on("clipEditPart"),
+            amp_always: on("ampModelAlways"),
+            settings_menu: on("showSettingsMenu"),
+            install: on("updateAutoInstall"),
+        };
+    }
+
     /// What this window does by the app's settings.
     pub(crate) fn use_settings(&mut self, app: &Value) {
         let on = |k: &str| app[k].as_bool().unwrap_or(false);
+        self.read_prefs(app);
         self.return_on_stop = on("returnOnStop");
         self.stop_at_selection = on("stopAtSelectionEnd");
         self.scrub_audio = on("scrubAudio");

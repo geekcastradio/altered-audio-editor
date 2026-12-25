@@ -78,6 +78,10 @@ impl View {
     }
 
     pub(crate) fn takes_form(&self, f: &mut Form) {
+        if !self.prefs.take_lanes {
+            f.empty("Take lanes are off. Turn them on in Settings > Multitrack. Sessions with takes still play the chosen takes.");
+            return;
+        }
         let b = f.at(0.0, f.width().min(210.0), 22.0);
         f.button(
             b,
@@ -152,6 +156,9 @@ impl View {
             .strip_prefix("Clip > ")
             .or_else(|| path.strip_prefix("clip > "));
         match name {
+            Some("Make Takes from Selected Clips" | "Flatten Takes") if !self.prefs.take_lanes => {
+                self.chosen = Some("Take lanes are off in Settings > Multitrack.".into());
+            }
             Some("Make Takes from Selected Clips") => {
                 self.make_takes();
                 self.show_panel("takes");

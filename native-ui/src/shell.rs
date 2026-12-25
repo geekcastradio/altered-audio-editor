@@ -624,7 +624,10 @@ pub struct View {
     /// The markers picked in the Markers tab (their ids).
     pub picked_markers: Vec<String>,
     /// The Markers tab's search text, and whether the search box has the keyboard.
-    pub marker_query: String,
+    pub marks: crate::markers_panel::Markers,
+    pub times: crate::time_panel::Times,
+    pub status: crate::status_bar::Status,
+    pub prefs: crate::settings_pages::Prefs,
     /// The video is shown large over the editor (a press on its picture switches).
     pub video_large: bool,
     #[cfg(all(feature = "video", not(test)))]
@@ -643,9 +646,6 @@ pub struct View {
     /// The Voice Chain presets the person saved (shared with the web page through the preferences).
     #[cfg(all(feature = "media", not(test)))]
     pub user_presets: Vec<crate::presets::Preset>,
-    pub(crate) marker_search: bool,
-    /// A marker's name being typed: its id, the text and whether the first key replaces it.
-    pub(crate) marker_edit: Option<(String, String, bool)>,
     /// A marker flag being dragged on the ruler: the list as it was, the marker and the pointer's
     /// press, and whether it has moved.
     marker_drag: Option<(Vec<crate::multitrack::DemoMarker>, String, f32, bool)>,
@@ -709,6 +709,11 @@ pub struct View {
     /// was, and the chain.
     #[cfg(all(feature = "media", not(test)))]
     pub(crate) save_next: Option<SaveNext>,
+    /// What was asked before a save over a file, and what was answered with yes.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) save_asks: Option<crate::save_over::Question>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) save_yes: Vec<crate::save_over::Question>,
     /// Files that could not be read, to be read again.
     pub want_retry: Vec<std::path::PathBuf>,
     /// How many files are being read, and that no more of them are wanted.
@@ -1026,7 +1031,10 @@ impl View {
             select_open: None,
             dialog_texts: Default::default(),
             picked_markers: Vec::new(),
-            marker_query: String::new(),
+            marks: Default::default(),
+            times: Default::default(),
+            status: Default::default(),
+            prefs: Default::default(),
             video_large: false,
             #[cfg(all(feature = "video", not(test)))]
             video: None,
@@ -1042,8 +1050,6 @@ impl View {
             video_timing: std::cell::Cell::new(None),
             #[cfg(all(feature = "media", not(test)))]
             user_presets: Vec::new(),
-            marker_search: false,
-            marker_edit: None,
             marker_drag: None,
             marker_serial: 0,
             chain_slot: None,
@@ -1073,6 +1079,10 @@ impl View {
             imported: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
             save_next: None,
+            #[cfg(all(feature = "media", not(test)))]
+            save_asks: None,
+            #[cfg(all(feature = "media", not(test)))]
+            save_yes: Vec::new(),
             want_retry: Vec::new(),
             reading: 0,
             stop_reading: false,
@@ -1189,39 +1199,6 @@ impl View {
             sides: self.spectrum.sides,
             #[cfg(not(all(feature = "media", not(test))))]
             sides: [true; 2],
-        }
-    }
-
-    /// The selection Time Info shows, in seconds.
-    pub fn time_info_selection(&self) -> Option<(f32, f32)> {
-        self.time_info(1600.0).and_then(|t| t.selection)
-    }
-
-    /// What Time Info shows; nothing with no session or file open.
-    pub(crate) fn time_info(&self, w: f32) -> Option<TimeInfo> {
-        match self.scene {
-            Scene::Empty => None,
-            Scene::Multitrack | Scene::Mixer => Some(TimeInfo {
-                playhead: self.playhead,
-                selection: self.mt_selection,
-                view: (0.0, self.end),
-            }),
-            Scene::Waveform => {
-                let d = &self.wave;
-                let rate = f64::from(d.rate.max(1));
-                let l = layout(w, 900.0);
-                let (_, width, _, _) = crate::waveform::lane_box(l.editor);
-                let (scroll, spp) = self.wave_view().resolved(d.length, width);
-                let secs = |f: f64| (f / rate) as f32;
-                Some(TimeInfo {
-                    playhead: self.playhead,
-                    selection: self.selection.map(|(a, b)| (secs(a), secs(b))),
-                    view: (
-                        secs(scroll),
-                        secs((scroll + width as f64 * spp).min(d.length as f64)),
-                    ),
-                })
-            }
         }
     }
 
@@ -2160,8 +2137,7 @@ impl View {
             kind,
             position,
             duration,
-            colour: None,
-            clip: String::new(),
+            ..Default::default()
         };
         self.picked_markers = vec![marker.id.clone()];
         let mut after = self.master.markers.clone();
@@ -2180,7 +2156,7 @@ impl View {
         let label = match path {
             "Edit > Markers > Add Cue Marker" => {
                 let at = playhead.min(doc.length());
-                cues.push((at, 0, next_mark_name(&cues)));
+                cues.push((at, 0, next_mark_name(&cues, &self.prefs.marker)));
                 "Add Marker"
             }
             "Edit > Markers > Add Range Marker" => {
@@ -2188,7 +2164,7 @@ impl View {
                     self.chosen = Some("Select a time range first.".into());
                     return;
                 };
-                cues.push((a, b - a, next_mark_name(&cues)));
+                cues.push((a, b - a, next_mark_name(&cues, "Range")));
                 "Add Range Marker"
             }
             "Edit > Markers > Delete All Markers" if !cues.is_empty() => {
@@ -2196,6 +2172,11 @@ impl View {
                 "Delete All Markers"
             }
             "Edit > Markers > Delete All Markers" => return,
+            "Edit > Markers > Delete Selected Markers" => {
+                let ids = self.picked_markers.clone();
+                return self.delete_markers(&ids);
+            }
+            "Edit > Markers > Rename Selected Marker..." => return self.rename_picked_marker(),
             _ => {
                 self.chosen = Some("A file keeps plain and range markers only.".into());
                 return;
@@ -2229,14 +2210,11 @@ impl View {
             .collect();
         let n = self.master.markers.len() - after.len();
         if n > 0 {
-            self.change_markers(
-                if n == 1 {
-                    "Delete Marker"
-                } else {
-                    "Delete Markers"
-                },
-                after,
-            );
+            let label = match n {
+                1 => "Delete Marker",
+                n => crate::fx_line::kept(format!("Delete {n} Markers")),
+            };
+            self.change_markers(label, after);
         }
     }
 
@@ -2548,6 +2526,14 @@ impl View {
         self.open_context("voice-slot", at);
     }
 
+    /// An added effect shows the Voice Chain panel, unless Settings says not to.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn show_chain_after_add(&mut self) {
+        if self.prefs.chain_on_add {
+            self.show_panel("voice-chain");
+        }
+    }
+
     /// Puts `id` in the Voice Chain the panel shows, through its settings when it has any.
     #[cfg(all(feature = "media", not(test)))]
     pub(crate) fn add_effect(&mut self, id: &str) {
@@ -2555,7 +2541,8 @@ impl View {
             return;
         };
         if crate::plugins::is_plugin(id) {
-            return self.add_plugin(track, id);
+            self.add_plugin(track, id);
+            return self.show_chain_after_add();
         }
         let Some(info) = crate::fx_window::Info::of(id) else {
             return;
@@ -2580,6 +2567,7 @@ impl View {
         chain.push(slot);
         self.chain_slot = Some(chain.len() - 1);
         self.set_chain(track, chain);
+        self.show_chain_after_add();
         self.open_fx(new);
         self.chosen = Some(if track == crate::multitrack::WAVE {
             format!(
@@ -2856,6 +2844,9 @@ impl View {
     /// device the playhead follows the device, so it stays with what is heard.
     pub fn tick(&mut self, seconds: f32) {
         self.rows_settle(false);
+        self.markers_follow();
+        self.history_follow();
+        self.status_tick();
         self.preview_tick();
         #[cfg(all(feature = "media", not(test)))]
         {
@@ -4299,7 +4290,14 @@ impl View {
                     self.timeline(),
                     at,
                 ) {
-                    if let Err(e) = self.open_clip_at((i, j)) {
+                    let open = match self.prefs.clip_part {
+                        true => {
+                            self.choose_clips(&[(i, j)]);
+                            self.edit_clip_part()
+                        }
+                        false => self.open_clip_at((i, j)),
+                    };
+                    if let Err(e) = open {
                         self.chosen = Some(e);
                     }
                     return;
@@ -4317,19 +4315,8 @@ impl View {
             }
         }
         // A double press on a marker's row in the Markers tab lets its name be typed.
-        if layout(w, h).markers.contains(at) {
-            if let Some(crate::panels::MarkersHit::Row(id)) = crate::panels::markers_hit(
-                layout(w, h).markers,
-                &self.master.markers,
-                &self.marker_query,
-                at,
-            ) {
-                if let Some(m) = self.master.markers.iter().find(|m| m.id == id) {
-                    self.picked_markers = vec![id.clone()];
-                    self.marker_edit = Some((id, m.name.clone(), true));
-                    return;
-                }
-            }
+        if self.nothing_open() && self.marker_double(w, h, at) {
+            return;
         }
         // The dial beside a gain box goes back to 0 dB.
         if self.scene == Scene::Multitrack && layout(w, h).voice.contains(at) {
@@ -4411,6 +4398,10 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        // The menu Settings can have on the bar is the Edit menu's.
+        if path.starts_with("Settings > ") {
+            return self.choose(&format!("Edit > {path}"), w, h);
+        }
         // Repeat runs one with no box of its own; Repeat Dialog opens the box again too.
         if path == "Edit > Repeat Last Command" || path == "Edit > Repeat Last Command Dialog" {
             let again = self
@@ -4565,7 +4556,8 @@ impl View {
             "View > Multitrack Editor" => self.set_scene(Scene::Multitrack),
             p if p.starts_with("Edit > Markers > ") && self.scene != Scene::Multitrack => {}
             "Edit > Markers > Add Cue Marker" => {
-                self.add_marker(crate::multitrack::MarkKind::Cue, "Marker", "Add Marker");
+                let base = self.prefs.marker.clone();
+                self.add_marker(crate::multitrack::MarkKind::Cue, &base, "Add Marker");
             }
             "Edit > Markers > Add Retake Marker" => {
                 self.add_marker(
@@ -4628,12 +4620,7 @@ impl View {
                 );
             }
             "Edit > Markers > Rename Selected Marker..." => {
-                if let [id] = self.picked_markers.as_slice() {
-                    if let Some(m) = self.master.markers.iter().find(|m| &m.id == id) {
-                        self.marker_edit = Some((id.clone(), m.name.clone(), true));
-                        self.show_panel("markers");
-                    }
-                }
+                self.rename_picked_marker();
             }
             "Edit > Markers > Delete Selected Markers" => self.delete_picked_markers(),
             "Edit > Markers > Delete All Markers" => self.delete_all_markers(),
@@ -4680,7 +4667,7 @@ impl View {
             "Multitrack > Tracks > Delete Track" => {
                 self.delete_track();
             }
-            // A file this window did not write is never written over: Save asks where to put a copy.
+            // Not a file Save can write as it was: it asks where to put a copy.
             "File > Save Audio" => self.choose("File > Save Audio As...", w, h),
             "File > Save" | "File > Save As..." => {
                 self.save_session();
@@ -4877,6 +4864,14 @@ impl View {
                         ("Markers", "Add Cue Marker") => row.disabled = false,
                         ("Markers", "Add Range Marker") => row.disabled = !picked,
                         ("Markers", "Delete All Markers") => row.disabled = !marked,
+                        ("Markers", "Delete Selected Markers") => {
+                            row.disabled =
+                                !self.picked_markers.iter().any(|m| m.starts_with("cue:"));
+                        }
+                        ("Markers", "Rename Selected Marker...") => {
+                            let one = self.picked_markers.len() == 1;
+                            row.disabled = !(one && self.picked_markers[0].starts_with("cue:"));
+                        }
                         ("Markers", _) => row.disabled = true,
                         ("Zero Crossings", "Snap Selection to Zero Crossings") => {
                             row.disabled = !picked
@@ -4973,6 +4968,9 @@ impl View {
         let picked_markers = self.scene == Scene::Multitrack && !self.picked_markers.is_empty();
         let mut menus = base.to_vec();
         self.music_rows(&mut menus);
+        if self.prefs.settings_menu {
+            crate::menus::with_settings(&mut menus);
+        }
         for menu in &mut menus {
             self.check_rows(menu);
             if menu.label == "File"
@@ -5150,44 +5148,6 @@ impl View {
         self.set_levels(track, levels);
     }
 
-    /// Enter in a marker's name box: the typed name is kept (one undo step); an empty one is not.
-    pub fn commit_marker_edit(&mut self) {
-        let Some((id, text, _)) = self.marker_edit.take() else {
-            return;
-        };
-        let name = text.trim().to_string();
-        if name.is_empty() {
-            return;
-        }
-        let after: Vec<_> = self
-            .master
-            .markers
-            .iter()
-            .map(|m| {
-                if m.id == id {
-                    crate::multitrack::DemoMarker {
-                        name: name.clone(),
-                        ..m.clone()
-                    }
-                } else {
-                    m.clone()
-                }
-            })
-            .collect();
-        self.change_markers("Rename Marker", after);
-    }
-
-    /// Escape in the Markers tab: the name box or the search box lets go.
-    pub fn cancel_marker_input(&mut self) {
-        self.marker_edit = None;
-        self.marker_search = false;
-    }
-
-    /// Is a marker's name or the search text being typed?
-    pub fn marker_typing(&self) -> bool {
-        self.marker_edit.is_some() || self.marker_search
-    }
-
     /// Escape in a gain box: the old level stays.
     pub fn cancel_level_edit(&mut self) {
         self.level_edit = None;
@@ -5278,6 +5238,8 @@ impl View {
         if self.edge_dragged(at)
             || self.head_dragged(w, h, at)
             || self.small_slide(at)
+            || self.marker_dragged(w, h, at)
+            || self.time_dragged(at)
             || self.dial_dragged(at, self.shift)
             || self.mixer_dragged(w, h, at, self.shift)
         {
@@ -5570,6 +5532,8 @@ impl View {
         self.dial_released();
         self.small.slide = None;
         self.small.slide_act = None;
+        self.marker_let_go();
+        self.time_let_go();
         #[cfg(all(feature = "media", not(test)))]
         self.fx_released();
         self.tab_released();
@@ -5803,6 +5767,7 @@ impl View {
                         }
                         if key == crate::dials::DIAL_PROMPT
                             || key == crate::mixer::BUS_NAME_PROMPT
+                            || key == crate::markers_panel::COLOUR_PROMPT
                             || key == crate::transport_bar::CLOCK_PROMPT
                             || key == crate::context_rows::CUE_PROMPT
                             || key == crate::metadata_panel::SET_PROMPT
@@ -5817,6 +5782,8 @@ impl View {
                                     self.cue_named(&text);
                                 } else if key == crate::transport_bar::CLOCK_PROMPT {
                                     self.clock_typed(&text);
+                                } else if key == crate::markers_panel::COLOUR_PROMPT {
+                                    self.marker_coloured(&text);
                                 } else if key == crate::mixer::BUS_NAME_PROMPT {
                                     self.bus_named(&text);
                                 } else {
@@ -5841,6 +5808,11 @@ impl View {
                             if label == "Remove All" {
                                 self.clear_favs();
                             }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with(crate::save_over::PROMPT) {
+                            self.save_answer(&label);
                             return;
                         }
                         if key.starts_with(crate::window_commands::CLOSE_PROMPT) {
@@ -6186,82 +6158,6 @@ impl View {
                 self.chain_slot = None;
             }
         }
-        {
-            let l = layout(w, h);
-            if l.markers.contains(at) {
-                // A press anywhere else keeps a name being typed.
-                let hit = crate::panels::markers_hit(
-                    l.markers,
-                    &self.master.markers,
-                    &self.marker_query,
-                    at,
-                );
-                if let Some((id, _, _)) = &self.marker_edit {
-                    if hit != Some(crate::panels::MarkersHit::Row(id.clone())) {
-                        self.commit_marker_edit();
-                    }
-                }
-                self.marker_search = hit == Some(crate::panels::MarkersHit::Search);
-                match hit {
-                    Some(crate::panels::MarkersHit::Search) => {}
-                    Some(crate::panels::MarkersHit::Type(id)) => {
-                        let kinds = crate::multitrack::MarkKind::ALL;
-                        let after: Vec<_> = self
-                            .master
-                            .markers
-                            .iter()
-                            .map(|m| {
-                                if m.id == id {
-                                    let next = kinds[(kinds
-                                        .iter()
-                                        .position(|k| *k == m.kind)
-                                        .unwrap_or(0)
-                                        + 1)
-                                        % kinds.len()];
-                                    crate::multitrack::DemoMarker {
-                                        kind: next,
-                                        ..m.clone()
-                                    }
-                                } else {
-                                    m.clone()
-                                }
-                            })
-                            .collect();
-                        self.picked_markers = vec![id];
-                        self.change_markers("Marker Type", after);
-                    }
-                    Some(crate::panels::MarkersHit::AddCue) => {
-                        self.choose("Edit > Markers > Add Cue Marker", w, h);
-                    }
-                    Some(crate::panels::MarkersHit::AddRange) => {
-                        self.choose("Edit > Markers > Add Range Marker", w, h);
-                    }
-                    Some(crate::panels::MarkersHit::Delete) => self.delete_picked_markers(),
-                    Some(crate::panels::MarkersHit::DeleteAll) => self.delete_all_markers(),
-                    Some(crate::panels::MarkersHit::Row(id)) => {
-                        if self.marker_edit.as_ref().map(|e| &e.0) != Some(&id) {
-                            self.picked_markers = vec![id];
-                        }
-                    }
-                    Some(crate::panels::MarkersHit::Remove(id)) => {
-                        self.picked_markers = vec![id];
-                        self.delete_picked_markers();
-                    }
-                    None => {}
-                }
-                return;
-            }
-        }
-        {
-            let l = layout(w, h);
-            if l.history.contains(at) {
-                let row = ((at.y - (l.history.min.y + 24.0 + 4.0)) / 22.0).floor();
-                if row >= 0.0 {
-                    self.jump_to(row as usize);
-                }
-                return;
-            }
-        }
         if self.files_pressed(w, h, at) {
             return;
         }
@@ -6576,36 +6472,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             &view.quickpass,
         );
     }
-    if shown(l.history) {
-        p.rect(l.history, SURFACE_1);
-        crate::panels::history(
-            &P {
-                p: &boxed(l.history),
-            },
-            l.history,
-            &view.history.snapshot(),
-        );
-    }
-    if shown(l.markers) {
-        p.rect(l.markers, SURFACE_1);
-        crate::panels::markers(
-            &P {
-                p: &boxed(l.markers),
-            },
-            l.markers,
-            &view.master.markers,
-            &view.picked_markers,
-            &crate::panels::MarkersState {
-                query: &view.marker_query,
-                searching: view.marker_search,
-                editing: view
-                    .marker_edit
-                    .as_ref()
-                    .map(|e| (e.0.as_str(), e.1.as_str())),
-                range_ok: view.mt_selection.is_some(),
-            },
-        );
-    }
     if let Some(v) = &video {
         p.rect(l.video, SURFACE_1);
         video_tab_body(&P { p: &boxed(l.video) }, l.video, v);
@@ -6712,13 +6578,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             view,
         );
     }
-    if shown(l.time) {
-        time_panel(&P { p: &boxed(l.time) }, l.time, view.time_info(w).as_ref());
-    }
     crate::small_panels::draw(&p, w, h, view);
     crate::panel_tabs::draw(&p, w, h, view);
     crate::small_panels::draw_list(&p, h, view);
-    status_line(&p, l.status, session, view.chosen.as_deref());
+    crate::status_bar::draw(&p, l.status, view);
     #[cfg(all(feature = "media", not(test)))]
     if view.fx.is_some() {
         let pointer = ctx.input(|i| i.pointer.hover_pos());
@@ -7465,81 +7328,8 @@ pub enum WaveKey {
     End,
 }
 
-/// What the Time Info panel shows, in seconds.
-pub(crate) struct TimeInfo {
-    pub(crate) playhead: f32,
-    pub(crate) selection: Option<(f32, f32)>,
-    pub(crate) view: (f32, f32),
-}
-
-fn time_panel(p: &P, rect: Rect, info: Option<&TimeInfo>) {
-    p.rect(rect, SURFACE_1);
-    tab_strip(p, rect, &["Time Info"], false);
-    let (x0, x1) = (rect.min.x, rect.max.x);
-    p.text(
-        x0 + 10.0,
-        rect.min.y + 38.0,
-        "Playhead",
-        FONT_SIZE_SMALL,
-        TEXT_DIM,
-    );
-    p.p.text(
-        pos2(x1 - 12.0, rect.min.y + 38.0),
-        Align2::RIGHT_CENTER,
-        clock(info.map_or(0.0, |i| i.playhead)),
-        FontId::new(14.0, egui::FontFamily::Monospace),
-        VALUE,
-    );
-    p.text_right(
-        x1 - 56.0,
-        rect.min.y + 57.0,
-        "Selection",
-        FONT_SIZE_SMALL,
-        TEXT_DIM,
-    );
-    p.text_right(
-        x1 - 12.0,
-        rect.min.y + 57.0,
-        "View",
-        FONT_SIZE_SMALL,
-        TEXT_DIM,
-    );
-    let mono = |x: f32, y: f32, text: &str| {
-        p.p.text(
-            pos2(x, y),
-            Align2::RIGHT_CENTER,
-            text,
-            FontId::new(12.0, egui::FontFamily::Monospace),
-            VALUE,
-        );
-    };
-    for (i, t) in ["Start", "End", "Duration"].iter().enumerate() {
-        let y = rect.min.y + 75.0 + i as f32 * 18.0;
-        p.text(x0 + 10.0, y, t, 10.0, TEXT_FAINT);
-        match info.and_then(|n| n.selection) {
-            Some((a, b)) => mono(x1 - 119.0, y, &clock([a, b, b - a][i])),
-            None => p.text_right(x1 - 60.0, y, "-", 10.0, TEXT_FAINT),
-        }
-        match info {
-            Some(n) => mono(
-                x1 - 12.0,
-                y,
-                &clock([n.view.0, n.view.1, n.view.1 - n.view.0][i]),
-            ),
-            None => p.text_right(x1 - 14.0, y, "-", 10.0, TEXT_FAINT),
-        }
-    }
-    p.text(
-        x0 + 10.0,
-        rect.min.y + 132.0,
-        "0:00.000   48,000 Hz   32-bit   0 B",
-        9.0,
-        TEXT_FAINT,
-    );
-}
-
 /// Whether the text is a menu choice that nothing ran behind (as opposed to a message).
-fn is_menu_path(text: &str) -> bool {
+pub(crate) fn is_menu_path(text: &str) -> bool {
     [
         "File",
         "Edit",
@@ -7576,56 +7366,6 @@ fn draw_back_button(p: &P, status: Rect) {
     p.text_center(c.x, c.y, "Back to the Normal View", FONT_SIZE_SMALL, TEXT);
 }
 
-fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
-    p.hline(rect.min.y, rect.min.x, rect.max.x, BORDER);
-    p.rect(
-        r(rect.min.x, rect.min.y + 1.0, rect.max.x, rect.max.y),
-        SURFACE_2,
-    );
-    // The core's version and the session format, as the web interface shows them once the core
-    // answers. The numbers stand in until this interface talks to the real core.
-    let end = rect.min.x
-        + 8.0
-        + p.text(
-            rect.min.x + 8.0,
-            rect.min.y + 11.0,
-            concat!("Core ", env!("AAE_VERSION")),
-            FONT_SIZE_SMALL,
-            TEXT_DIM,
-        );
-    p.text(
-        end + 14.0,
-        rect.min.y + 11.0,
-        "Session format v1",
-        FONT_SIZE_SMALL,
-        TEXT_DIM,
-    );
-    if let Some(c) = chosen {
-        // What was done last; a menu item by its own name.
-        p.text(
-            end + 190.0,
-            rect.min.y + 11.0,
-            &if is_menu_path(c) {
-                let name = c.rsplit(" > ").next().unwrap_or(c);
-                name.trim_end_matches("...").to_string()
-            } else {
-                c.to_string()
-            },
-            FONT_SIZE_SMALL,
-            TEXT_FAINT,
-        );
-    }
-    if session {
-        p.text_right(
-            back_button(rect).min.x - 14.0,
-            rect.min.y + 11.0,
-            "48 kHz, 32-bit",
-            FONT_SIZE_SMALL,
-            TEXT_DIM,
-        );
-    }
-}
-
 #[allow(dead_code)]
 fn unused(_: Pos2) -> egui::Vec2 {
     vec2(0.0, 0.0)
@@ -7637,10 +7377,10 @@ pub(crate) fn clock(seconds: f32) -> String {
 }
 
 /// "Marker 3", or the next number no other marker in the file has.
-fn next_mark_name(cues: &[crate::waveedit::Mark]) -> String {
+fn next_mark_name(cues: &[crate::waveedit::Mark], base: &str) -> String {
     let mut n = cues.len() + 1;
     loop {
-        let name = format!("Marker {n}");
+        let name = format!("{base} {n}");
         if !cues.iter().any(|c| c.2 == name) {
             break name;
         }

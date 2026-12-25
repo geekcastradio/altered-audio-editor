@@ -20,6 +20,7 @@ use crate::music_remover::{self as remover, Engine};
 use crate::settings_pages::{get, page_of, put};
 use crate::shell::{r, View, P};
 use crate::theme::*;
+use crate::time_panel::size_text;
 
 pub const ID: &str = "settings-page";
 const PAGES: [&str; 5] = [
@@ -104,24 +105,6 @@ struct Models {
     separator: bool,
     ready: [bool; 2],
     bundled: bool,
-}
-
-fn size_text(bytes: u64) -> String {
-    if bytes < 1024 {
-        return format!("{bytes} B");
-    }
-    let mut v = bytes as f64 / 1024.0;
-    let mut unit = "KB";
-    for next in ["MB", "GB"] {
-        if v >= 1024.0 {
-            v /= 1024.0;
-            unit = next;
-        }
-    }
-    match v < 10.0 {
-        true => format!("{v:.1} {unit}"),
-        false => format!("{v:.0} {unit}"),
-    }
 }
 
 fn size_of(dir: &Path) -> u64 {

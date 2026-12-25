@@ -26,6 +26,9 @@ const FIELDS: [(&str, &str); 7] = [
     ("comment", "Comment"),
 ];
 
+/// How wide and high the cover art is drawn.
+const COVER: f32 = 84.0;
+
 pub type Tags = BTreeMap<String, String>;
 
 #[derive(Clone, Debug, Default)]
@@ -36,7 +39,8 @@ pub struct Meta {
     pub selected: Option<String>,
     /// The fields as typed, for the selected file.
     pub draft: Tags,
-    pub has_cover: bool,
+    /// The cover art in the selected file, as a picture file of its own.
+    pub cover: Option<PathBuf>,
     pub sets: Vec<TagSet>,
     pub set: String,
     pub want_files: bool,
@@ -160,7 +164,11 @@ impl View {
             f.text(b, label, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
             let b = f.at(64.0, w - 64.0, 20.0);
             let now = m.draft.get(key).map_or("", String::as_str);
-            if can {
+            if can && key == "comment" {
+                let b = f.at(64.0, w - 64.0, 40.0);
+                f.area(b, now, "area:comment");
+                f.gap(20.0);
+            } else if can {
                 f.field(b, now, &format!("number:{key}"));
             } else {
                 f.text(b, now, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
@@ -176,23 +184,23 @@ impl View {
         f.note("Filled-in fields are written; fields you empty are removed from the file.");
         f.gap(6.0);
         if takes_cover(path) {
-            let b = f.at(0.0, 74.0, 20.0);
-            f.text(
-                b,
-                if m.has_cover {
-                    "Has a cover"
-                } else {
-                    "No cover"
-                },
-                FONT_SIZE_SMALL,
-                TEXT_FAINT,
-                Face::Plain,
-            );
-            let b = f.at(78.0, 96.0, 20.0);
+            let b = f.at(0.0, COVER, COVER);
+            match &m.cover {
+                Some(c) => f.picture(b, c.clone()),
+                None => {
+                    f.fill(b, SURFACE_0);
+                    let b = f.at(16.0, COVER - 16.0, COVER);
+                    f.text(b, "No cover", FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
+                }
+            }
+            f.edge(b, BORDER_STRONG);
+            f.press(b, "cover:");
+            let b = f.at(COVER + 8.0, 96.0, 20.0);
             f.button(b, "Choose Cover...", true, "cover:");
-            let b = f.at(178.0, 56.0, 20.0);
-            f.button(b, "Remove", m.has_cover, "uncover:");
-            f.gap(26.0);
+            f.gap(24.0);
+            let b = f.at(COVER + 8.0, 56.0, 20.0);
+            f.button(b, "Remove", m.cover.is_some(), "uncover:");
+            f.gap(COVER - 24.0 + 8.0);
         }
         let b = f.at(0.0, 72.0, 20.0);
         f.button(b, "Save Tags", can && wrong.is_empty(), "save:");
@@ -244,6 +252,7 @@ impl View {
     }
 
     pub(crate) fn tag_typed(&mut self, field: &str, text: &str) {
+        let field = field.trim_start_matches("area:");
         if field == "query" {
             self.meta.query = text.to_string();
         } else {
@@ -258,7 +267,7 @@ impl View {
                 self.meta.files.clear();
                 self.meta.selected = None;
                 self.meta.draft.clear();
-                self.meta.has_cover = false;
+                self.meta.cover = None;
             }
             "file" => self.select_tag_file(rest),
             "cover" => self.meta.want_cover = !self.tag_file_open(),
@@ -309,7 +318,9 @@ impl View {
             .find(|f| f.0 == path)
             .map(|f| f.1.clone())
             .unwrap_or_default();
-        self.meta.has_cover = takes_cover(path) && has_cover(Path::new(path));
+        self.meta.cover = Some(path)
+            .filter(|p| takes_cover(p))
+            .and_then(|p| cover_of(Path::new(p)));
     }
 
     /// Writing into a file that is open in the Waveform editor would change it under the editor.
@@ -417,6 +428,29 @@ impl View {
         self.chosen = Some(format!("Saved the set \"{name}\"."));
     }
 
+    /// Files let go over the cover art: a picture becomes the file's cover. False when they landed
+    /// elsewhere.
+    pub fn cover_dropped(&mut self, w: f32, h: f32, at: egui::Pos2, files: &[PathBuf]) -> bool {
+        let rect = self.dock.rect(w, h, "metadata");
+        if !rect.contains(at) {
+            return false;
+        }
+        let form = self.small_form("metadata", rect);
+        if !form.hits_of("cover:").is_some_and(|b| b.contains(at)) {
+            return false;
+        }
+        if !self.tag_file_open() {
+            let picture = |p: &&PathBuf| ends(&p.to_string_lossy(), &["jpg", "jpeg", "png"]);
+            match files.iter().find(picture).cloned() {
+                Some(p) => self.set_cover(&p),
+                None => {
+                    self.chosen = Some("Drop a JPEG or PNG picture to use it as cover art.".into());
+                }
+            }
+        }
+        true
+    }
+
     pub fn set_cover(&mut self, picture: &Path) {
         let Some(path) = self.meta.selected.clone() else {
             return;
@@ -426,7 +460,7 @@ impl View {
             Ok(false) => "This format can't hold cover art here.".into(),
             Err(e) => e,
         });
-        self.meta.has_cover = has_cover(Path::new(&path));
+        self.meta.cover = cover_of(Path::new(&path));
     }
 
     fn remove_cover(&mut self) {
@@ -440,14 +474,14 @@ impl View {
             Ok(_) => "Cover art removed.".into(),
             Err(e) => e,
         });
-        self.meta.has_cover = has_cover(Path::new(&path));
+        self.meta.cover = cover_of(Path::new(&path));
     }
 }
 
 #[cfg(all(feature = "media", not(test)))]
 mod files {
     use super::Tags;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     pub fn read(path: &Path) -> Tags {
         let t = crate::export::tags::read_tags(path);
@@ -461,8 +495,21 @@ mod files {
         crate::export::tags::write_tags(path, &t).map_err(|e| e.to_string())
     }
 
-    pub fn has_cover(path: &Path) -> bool {
-        crate::export::cover::read_cover(path).is_some()
+    /// The cover art in `path`, put in a temporary file that the panel can draw. Each picture has
+    /// a file of its own, named by what is in it.
+    pub fn cover_of(path: &Path) -> Option<PathBuf> {
+        use std::hash::{Hash, Hasher};
+        let (kind, bytes) = crate::export::cover::read_cover(path)?;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        bytes.hash(&mut h);
+        let dir = std::env::temp_dir().join(format!("aae-covers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).ok()?;
+        let end = if kind.contains("png") { "png" } else { "jpg" };
+        let to = dir.join(format!("{:016x}.{end}", h.finish()));
+        if !to.exists() {
+            std::fs::write(&to, bytes).ok()?;
+        }
+        Some(to)
     }
 
     pub fn cover(path: &Path, picture: Option<&Path>) -> Result<bool, String> {
@@ -484,7 +531,7 @@ mod files {
 #[cfg(not(all(feature = "media", not(test))))]
 mod files {
     use super::Tags;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     pub fn read(_: &Path) -> Tags {
         Tags::new()
@@ -492,11 +539,11 @@ mod files {
     pub fn write(_: &Path, _: &Tags) -> Result<bool, String> {
         Ok(false)
     }
-    pub fn has_cover(_: &Path) -> bool {
-        false
+    pub fn cover_of(_: &Path) -> Option<PathBuf> {
+        None
     }
     pub fn cover(_: &Path, _: Option<&Path>) -> Result<bool, String> {
         Ok(false)
     }
 }
-use files::{cover, has_cover, read, write};
+use files::{cover, cover_of, read, write};

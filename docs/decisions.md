@@ -4810,3 +4810,37 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - The Mixer opens from the Waveform editor while a session is open, and leaving it goes back there.
 - In a 3D Space session the Levels panel, the Mixer's master and the master's header show a meter for
   every speaker, and the Mixer's strips say 3D in place of the pan.
+
+## 2026-12-25: The Markers and History panels in the Rust interface
+
+- The Markers panel is the web's table: a press picks a marker and goes there, Ctrl and Shift pick
+  more, columns are sized by their edges, and the name, description and a chapter's link and picture
+  are typed in place. Types and colors are picked from lists. The list of colors is our own; Other
+  Color takes a `#` code, because the system's color picker belongs to the web view.
+- Descriptions, chapter links, colors and agreed ad lengths are read from and written to the session.
+  Before, the Rust interface kept what the file had but could not show or change it.
+- With the Waveform editor in front the panel lists the open file's markers.
+- The History panel scrolls, keeps the step you are at in view, and has its Undo and Redo buttons. A
+  press under the last row used to redo everything; it does nothing now.
+
+## 2026-12-25: Time Info in the Rust interface
+
+- Its times are the web's: drag one sideways, turn the wheel over it, or press it to type. The view
+  row shows the part of the timeline in sight; it used to say the whole session. Without a time
+  selection it shows the span of the picked clips. The line under it is read from the session; it
+  was a picture that always said 48,000 Hz and 0 B.
+- Metadata shows the cover art and takes a picture dropped on it, and a comment has two lines.
+
+## 2026-12-25: Save, and settings that were not listened to, in the Rust interface
+
+- Every setting the web page reads was looked up in the Rust interface's code. Eight did nothing there
+  and now do: interface size, the Settings menu on the bar, showing the Voice Chain when an effect is
+  added, the name of new markers, take lanes, opening only a clip's part, the Amp Model without Music
+  Mode, and installing an update at start. Asking before a save and before an MP3 is encoded again
+  work too. Copying media into the session folder on import and on save is still to come.
+- Save in the Waveform editor writes over the open file as the web does: same kind, rate, channels and
+  bit depth, through a file beside it, with the Voice Chain in it. It asks first when clips play the
+  file. It used to open Save Audio As for any file the window had not made. A file with more than two
+  channels still does, because this window works in stereo.
+- The line at the foot shows the session's real format, free disk space and dropouts. The format was a
+  fixed "48 kHz, 32-bit".

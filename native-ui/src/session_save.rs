@@ -264,6 +264,20 @@ pub fn build(
         m.name = k.name.clone();
         m.kind = kind;
         m.clip_id = k.clip.parse().ok();
+        m.description = k.description.clone();
+        let colour = m.color.as_deref().and_then(crate::model::parse_hex);
+        if colour != k.colour {
+            m.color = k.colour.map(|c| {
+                let [r, g, b, _] = c.to_srgba_unmultiplied();
+                format!("#{r:02x}{g:02x}{b:02x}")
+            });
+        }
+        let part = |t: &str| (!t.is_empty()).then(|| t.to_string());
+        if m.chapter.is_some() || !k.url.is_empty() || !k.image.is_empty() {
+            let c = m.chapter.get_or_insert_default();
+            c.url = part(&k.url);
+            c.image = part(&k.image);
+        }
         // A position the window did not move stays exactly as the file had it (seconds as f32
         // cannot hold every sample of a long session).
         let same = |v: u64, shown: f32| (v as f64 / session_rate_f) as f32 == shown;
@@ -272,6 +286,12 @@ pub fn build(
         }
         if !same(m.duration, k.duration) {
             m.duration = samples(k.duration);
+        }
+        let agreed = m.contracted_duration;
+        if agreed.is_some() != k.contracted.is_some()
+            || agreed.zip(k.contracted).is_some_and(|(v, s)| !same(v, s))
+        {
+            m.contracted_duration = k.contracted.map(samples);
         }
         markers.push(m);
     }

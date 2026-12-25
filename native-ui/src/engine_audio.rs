@@ -29,6 +29,8 @@ pub struct EngineAudio {
     heard: Option<Readings>,
     /// The loop or skip that plays.
     jump: Option<Jump>,
+    /// How often the sound broke up in this playback.
+    pub dropouts: u64,
 }
 
 impl EngineAudio {
@@ -40,6 +42,7 @@ impl EngineAudio {
             rate: 0,
             heard: None,
             jump: None,
+            dropouts: 0,
         }
     }
 
@@ -100,6 +103,7 @@ impl EngineAudio {
             return None;
         }
         let now = self.transport.status();
+        self.dropouts = now.underruns;
         let heard = self.heard.get_or_insert_default();
         let more = |kept: &mut [f32; 2], new: [f32; 2]| {
             for (k, n) in kept.iter_mut().zip(new) {

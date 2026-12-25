@@ -234,6 +234,14 @@ impl View {
                     env!("AAE_VERSION")
                 ));
             }
+            // Chosen in Settings. It asks about unsaved work first, as File > Exit does.
+            Some(n) if quiet && self.prefs.install && n.can_install => {
+                self.chosen = Some(format!(
+                    "Installing version {} and restarting...",
+                    n.version
+                ));
+                self.update_act("update-install");
+            }
             // Nothing opens over the work when nobody asked.
             Some(n) if quiet => {
                 self.chosen = Some(format!(

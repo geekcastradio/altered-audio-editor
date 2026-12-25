@@ -19,7 +19,10 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 11] = [
+pub const BUILT: [&str; 14] = [
+    crate::time_panel::ID,
+    crate::history_panel::ID,
+    crate::markers_panel::ID,
     "libraries",
     "drive-manager",
     "audio-fx",
@@ -61,6 +64,8 @@ pub struct Small {
     pub slide: Option<Rect>,
     /// The slider of an open dialog, by what it asks for.
     pub slide_act: Option<String>,
+    /// How many steps the history had, and which it was at, when its panel last followed it.
+    pub(crate) stepped: (usize, usize),
 }
 
 /// Stretch's modes: as the list names them and as the section's head does.
@@ -192,6 +197,9 @@ impl View {
         match id {
             "drive-manager" => self.drive_form(&mut f),
             crate::libs::ID => self.library_form(&mut f),
+            crate::markers_panel::ID => self.markers_form(&mut f),
+            crate::history_panel::ID => self.history_form(&mut f),
+            crate::time_panel::ID => self.time_form(&mut f),
             "soundboard" => self.soundboard(&mut f),
             "playlist" => self.playlist(&mut f),
             "review" => self.review(&mut f),
@@ -585,6 +593,12 @@ impl View {
                 }
                 return;
             }
+            if *_id == crate::markers_panel::ID {
+                if what == "words:query" {
+                    self.marks.query = text.clone();
+                }
+                return;
+            }
             if what == "number:query" {
                 match *_id {
                     crate::drive_panel::ID => self.drive.query = text.clone(),
@@ -611,6 +625,8 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             crate::tempo_rows::ID => self.tempo_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
+            crate::markers_panel::ID => self.marker_typed(&what, &text),
+            crate::time_panel::ID => self.time_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
             crate::libs::ID => self.library_field(&what, &text),
             #[cfg(all(feature = "media", not(test)))]
@@ -711,7 +727,16 @@ impl View {
                 if self.drive_pressed(&act, form.under(at), at) {
                     return true;
                 }
-                if act.starts_with("number:") {
+                if id == crate::time_panel::ID && self.time_pressed(&act, at) {
+                    return true;
+                }
+                if id == crate::markers_panel::ID && self.marker_held(&act, at) {
+                    return true;
+                }
+                if ["number:", "words:", "area:"]
+                    .iter()
+                    .any(|k| act.starts_with(k))
+                {
                     let now = form.field_text(&act);
                     self.small.typing = Some((id, act, now, true));
                     return true;
@@ -757,6 +782,9 @@ impl View {
     /// The rows of a panel's list.
     fn list_of(&self, which: &str) -> Vec<(String, String)> {
         let row = |label: String, act: String| (label, act);
+        if let Some(rows) = self.marker_lists(which) {
+            return rows;
+        }
         match which {
             "places" => self.drive_places(),
             #[cfg(all(feature = "media", not(test)))]
@@ -810,6 +838,12 @@ impl View {
         for id in BUILT {
             let rect = self.dock.rect(w, h, id);
             if rect.contains(at) {
+                if id == crate::time_panel::ID && self.time_wheel(rect, at, lines > 0.0) {
+                    return true;
+                }
+                if id == crate::markers_panel::ID && self.markers_wheel(rect.width(), lines) {
+                    return true;
+                }
                 let form = self.small_form(id, rect);
                 // The box under the pointer, or the panel's first, or the panel.
                 let under = form.panes.iter().find(|p| p.rect.contains(at));
@@ -868,6 +902,12 @@ impl View {
         }
         if id == crate::libs::ID {
             return self.library_act(act);
+        }
+        if id == crate::markers_panel::ID {
+            return self.markers_act(act, w, h);
+        }
+        if id == crate::history_panel::ID {
+            return self.history_act(act);
         }
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::live_pages::ID {

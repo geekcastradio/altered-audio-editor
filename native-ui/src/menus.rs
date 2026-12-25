@@ -138,6 +138,31 @@ pub fn menus_for(scene: Scene) -> &'static [Menu] {
     }
 }
 
+/// Puts the Edit menu's Settings on the bar too, before Help.
+pub fn with_settings(menus: &mut Vec<Menu>) {
+    let edit = menus.iter().find(|m| m.label == "Edit");
+    let own = edit.and_then(|m| {
+        let i = m.dropdown.rows.iter().position(|r| r.label == "Settings")?;
+        m.subs.get(&i.to_string()).cloned()
+    });
+    let (Some(mut dropdown), Some(at)) = (own, menus.iter().position(|m| m.label == "Help")) else {
+        return;
+    };
+    let help = &mut menus[at];
+    let (x, y, width) = (help.bar.x, help.dropdown.y, 60.0);
+    help.bar.x += width;
+    help.dropdown.x += width;
+    help.subs.values_mut().for_each(|d| d.x += width);
+    (dropdown.x, dropdown.y) = (x, y);
+    let menu = Menu {
+        label: "Settings".into(),
+        bar: Bar { x, width },
+        dropdown,
+        subs: HashMap::new(),
+    };
+    menus.insert(at, menu);
+}
+
 /// Which menu is open, which row of it is under the pointer, and which submenu is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Open {

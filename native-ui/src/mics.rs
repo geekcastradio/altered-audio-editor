@@ -296,8 +296,7 @@ impl View {
                 kind: crate::multitrack::MarkKind::Cue,
                 position: *position,
                 duration: *duration,
-                colour: None,
-                clip: String::new(),
+                ..Default::default()
             });
         }
         after.sort_by(|a, b| a.position.total_cmp(&b.position));

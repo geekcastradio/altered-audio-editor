@@ -126,6 +126,15 @@ struct FileBus {
     effects: Option<FileChain>,
 }
 
+/// What a chapter marker carries besides its name.
+#[derive(Deserialize)]
+struct FileChapter {
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    image: Option<String>,
+}
+
 #[derive(Deserialize, Default)]
 struct FileMarker {
     #[serde(default)]
@@ -142,6 +151,12 @@ struct FileMarker {
     duration: f64,
     #[serde(default)]
     color: Option<String>,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    chapter: Option<FileChapter>,
+    #[serde(default)]
+    contracted_duration: Option<f64>,
 }
 
 /// Source Channels.
@@ -467,6 +482,12 @@ pub const CLIP_TOKENS: [(&str, Color32); 6] = [
     ("--clip-5", Color32::from_rgb(0xb8, 0xa2, 0x3f)),
     ("--clip-6", Color32::from_rgb(0xb8, 0x4f, 0x6e)),
 ];
+
+/// Part of what a chapter marker carries, or nothing.
+fn link(m: &FileMarker, part: impl Fn(&FileChapter) -> &Option<String>) -> String {
+    let c = m.chapter.as_ref();
+    c.and_then(|c| part(c).clone()).unwrap_or_default()
+}
 
 /// A colour as a session writes it: a palette token or `#rrggbb`.
 pub fn parse_hex(s: &str) -> Option<Color32> {
@@ -854,6 +875,10 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                     duration: secs(k.duration),
                     colour: k.color.as_deref().and_then(parse_hex),
                     clip: k.clip_id.clone().unwrap_or_default(),
+                    description: k.description.clone(),
+                    url: link(k, |c| &c.url),
+                    image: link(k, |c| &c.image),
+                    contracted: k.contracted_duration.map(secs),
                 })
                 .collect(),
             chain: master_effects

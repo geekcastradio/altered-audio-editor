@@ -248,12 +248,6 @@ impl View {
         if let Some((id, what, text, fresh)) = &self.small.typing {
             return Some((format!("{id}/{what}"), text.clone(), *fresh));
         }
-        if let Some((id, text, fresh)) = &self.marker_edit {
-            return Some((format!("marker/{id}"), text.clone(), *fresh));
-        }
-        if self.marker_search {
-            return Some(("markers".into(), self.marker_query.clone(), false));
-        }
         if let Some((input, text, fresh)) = &self.level_edit {
             return Some((format!("level/{input}"), text.clone(), *fresh));
         }
@@ -271,10 +265,6 @@ impl View {
         if let Some((_, _, text, fresh)) = self.small.typing.as_mut() {
             (*text, *fresh) = (new, false);
             self.small_typed_live();
-        } else if let Some((_, text, fresh)) = self.marker_edit.as_mut() {
-            (*text, *fresh) = (new, false);
-        } else if self.marker_search {
-            self.marker_query = new;
         } else if let Some((_, text, fresh)) = self.level_edit.as_mut() {
             (*text, *fresh) = (new, false);
         } else if let (Some(i), true) = (self.text_focus, self.dialog.is_some()) {
@@ -452,8 +442,6 @@ impl View {
     fn text_seen(&mut self) {
         if let Some((_, _, _, fresh)) = self.small.typing.as_mut() {
             *fresh = false;
-        } else if let Some((_, _, fresh)) = self.marker_edit.as_mut() {
-            *fresh = false;
         } else if let Some((_, _, fresh)) = self.level_edit.as_mut() {
             *fresh = false;
         }
@@ -468,15 +456,12 @@ impl View {
         };
         let inside = DRAWN.with_borrow(|d| d.rect.is_some_and(|b| b.contains(at)));
         if before == Some(field.as_str()) && !inside {
-            // A press elsewhere lets go of the search box; the other fields see to that themselves.
-            self.marker_search = false;
             self.caret.want = None;
             return;
         }
         let whole = field.contains("/number:")
             || field.contains("/fx:")
             || field.starts_with("level/")
-            || field.starts_with("marker/")
             || field.starts_with("prompt:");
         if !whole || before == Some(field.as_str()) {
             let reach = match self.shift {
