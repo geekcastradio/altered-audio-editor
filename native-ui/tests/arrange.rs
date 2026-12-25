@@ -738,3 +738,26 @@ fn the_drive_manager_lists_a_folder_and_imports_what_is_double_pressed() {
     let words = v.small_form(panel::ID, rect).words();
     assert!(words.iter().any(|w| w == "intro.wav"), "{words:?}");
 }
+
+#[test]
+fn a_double_press_on_a_clip_asks_for_its_file() {
+    use aae_native_ui::multitrack::Hit;
+    let mut v = setup();
+    v.scene = Scene::Multitrack;
+    let editor = aae_native_ui::shell::layout(1600.0, 900.0).editor;
+    let tl = v.timeline();
+    let found = (0..600)
+        .flat_map(|y| (0..900).step_by(9).map(move |x| (x as f32, y as f32)))
+        .map(|(x, y)| editor.min + egui::vec2(x, y))
+        .find(|at| {
+            matches!(
+                aae_native_ui::multitrack::hit(editor, &v.tracks, &v.master.buses, tl, *at),
+                Hit::Clip(..)
+            )
+        })
+        .expect("a clip is in view");
+    // Inside it, clear of the handles and the volume line: the window is asked to open its file.
+    v.double_click(1600.0, 900.0, found + egui::vec2(40.0, 8.0));
+    let asked = v.want_converted.clone().expect("the file is asked for");
+    assert!(asked.extension().is_some_and(|e| e == "wav"), "{asked:?}");
+}

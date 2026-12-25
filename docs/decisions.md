@@ -4523,3 +4523,7 @@ Settings > Audio Devices in the native window lists the machine's outputs and in
 ## 2026-12-24: Drive Manager in the native window
 
 The native window has the Drive Manager: places, back, forward and up, a path box, filter, audio only, preview with auto-play, and import by button or double press. Folders are listed by the app's own browse code off the window's thread, and the choices are saved where the web view keeps them. Not there yet: dragging rows onto the Files panel or a track, picking several rows, the format line and position bar under the list, and Show in File Manager.
+
+## 2026-12-24: double press opens a clip in the native window
+
+A double press on a clip in the native Multitrack editor opens its file in the Waveform editor, as in the web view. Fade handles and the volume line keep their own double press. Opening only the clip's part (the "Edit Clip Part" setting) is not built there.

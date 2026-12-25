@@ -223,10 +223,14 @@ impl View {
 
     /// Opens the file behind the selected clip in the Waveform editor.
     fn open_clip_file(&mut self) -> Result<(), String> {
-        let at = match self.chosen_clips().as_slice() {
-            [one] => *one,
-            _ => return Err("Select one clip.".into()),
-        };
+        match self.chosen_clips().as_slice() {
+            [one] => self.open_clip_at(*one),
+            _ => Err("Select one clip.".into()),
+        }
+    }
+
+    /// Opens the whole file of the clip at (track, clip) in the Waveform editor.
+    pub(crate) fn open_clip_at(&mut self, at: (usize, usize)) -> Result<(), String> {
         let rate = self.session_now()?.sample_rate;
         let s = self.session_on_disk(rate)?;
         let clip = s

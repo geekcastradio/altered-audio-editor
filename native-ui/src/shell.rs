@@ -4502,6 +4502,22 @@ impl View {
             if self.line_double(w, h, at) {
                 return;
             }
+            #[cfg(all(feature = "media", not(test)))]
+            {
+                // A double press on a clip opens its file in the Waveform editor.
+                if let crate::multitrack::Hit::Clip(i, j) = crate::multitrack::hit(
+                    editor,
+                    &self.tracks,
+                    &self.master.buses,
+                    self.timeline(),
+                    at,
+                ) {
+                    if let Err(e) = self.open_clip_at((i, j)) {
+                        self.chosen = Some(e);
+                    }
+                    return;
+                }
+            }
         }
         // A double press on the waveform selects the part in view.
         if self.scene == Scene::Waveform {
