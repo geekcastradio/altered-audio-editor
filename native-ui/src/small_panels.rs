@@ -820,6 +820,9 @@ impl View {
     fn small_act(&mut self, id: &str, act: &str, w: f32, h: f32) {
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
         let n = rest.parse::<usize>().ok();
+        if id == crate::corner::ID {
+            return self.corner_act(act, w, h);
+        }
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::modal::ID {
             return self.modal_act(act);
@@ -827,6 +830,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::phase_wheel::ID {
             return self.wheel_act(what, rest);
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::auto_acts::ID {
+            return self.auto_act(act);
         }
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::midi_acts::ID {

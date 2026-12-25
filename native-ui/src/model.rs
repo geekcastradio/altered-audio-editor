@@ -173,6 +173,12 @@ struct FileView {
 #[derive(Deserialize, Default)]
 struct FileTrack {
     #[serde(default)]
+    show_automation: bool,
+    #[serde(default)]
+    space: serde_json::Value,
+    #[serde(default)]
+    channels: Option<String>,
+    #[serde(default)]
     host_profile_id: Option<String>,
     #[serde(default)]
     name: String,
@@ -209,7 +215,7 @@ struct FileTrack {
     #[serde(default)]
     output: FileOutput,
     #[serde(default)]
-    envelopes: Vec<FileLine>,
+    envelopes: Vec<serde_json::Value>,
     #[serde(default)]
     record_mode: Option<String>,
     #[serde(default)]
@@ -456,6 +462,7 @@ pub fn new_track(index: usize, name: &str) -> DemoTrack {
         chain: Vec::new(),
         levels: crate::multitrack::Levels::default(),
         midi: None,
+        auto: Default::default(),
         // As high as the page makes a new track.
         row: crate::rows::RowLook {
             height: 124.0,
@@ -626,6 +633,11 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                     }
                 })
                 .collect();
+            let lines: Vec<FileLine> = t
+                .envelopes
+                .iter()
+                .filter_map(|e| serde_json::from_value(e.clone()).ok())
+                .collect();
             DemoTrack {
                 profile: t.host_profile_id.clone().unwrap_or_default(),
                 name: t.name.clone(),
@@ -640,6 +652,12 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 volume_db: t.volume_db as f32,
                 pan: t.pan as f32,
                 mono: t.mono,
+                auto: crate::auto_rows::Auto {
+                    shown: t.show_automation,
+                    lanes: t.envelopes.clone(),
+                    space: t.space.clone(),
+                    one_side: t.channels.as_deref() == Some("mono"),
+                },
                 midi: (t.kind.as_deref() == Some("midi")).then(|| crate::midi_lane::Midi {
                     clips: t.midi_clips.clone(),
                     instrument: t
@@ -664,7 +682,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                     sync_lock: t.sync_lock,
                     output: t.output.name(),
                     input: t.input.clone().unwrap_or_default(),
-                    auto: mode_of(t.record_mode.as_deref(), &t.envelopes),
+                    auto: mode_of(t.record_mode.as_deref(), &lines),
                 },
                 chain: t
                     .effects

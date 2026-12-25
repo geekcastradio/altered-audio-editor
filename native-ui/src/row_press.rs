@@ -76,6 +76,11 @@ impl View {
                     }
                 });
             }
+            #[cfg(all(feature = "media", not(test)))]
+            Hit::Lanes(i) => {
+                self.toggle_lanes(i);
+                return true;
+            }
             Hit::Button(i, 4) => {
                 self.selected_track = Some(i);
                 self.edit_rows("Monitor Input", |k, r| {

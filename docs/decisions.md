@@ -4608,3 +4608,7 @@ The Phase Wheel is built, with the app's own analysis. The native Waveform edito
 ## 2026-12-25: MIDI tracks and the piano roll in the native interface
 
 `native-ui/src/midi_lane.rs` draws MIDI lanes, `midi_acts.rs` does what a press on them asks for, and `piano_roll.rs` is Edit Notes. The sums are the app's own `midi_edit.rs`, `midi_file.rs` and `tempo_map.rs`, and every change is one of its session operations. Adding a MIDI track needs View > Music Mode, as in the web interface; tracks a session already has show without it. Instruments a session plays with are now kept running too: the native interface used to let go of them because it only counted effects.
+
+## 2026-12-25: Automation lanes, header effects and the ruler's corner in the native interface
+
+Counting menu commands missed what is only pressed: the buttons left of the native ruler were drawn and did nothing. They work now (`native-ui/src/corner.rs`): the headers' mix and effects views, Follow and Follow Smooth, stretch handles, Snapping with its strengths, and a cue marker. Alt and a clip's edge stretches it, which the shortcut table always promised. A track's automation lanes (`auto_rows.rs`, `auto_acts.rs`) use the app's own lane rules. The status line no longer calls a command that ran "only noted here".

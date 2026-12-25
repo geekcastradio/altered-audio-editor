@@ -541,7 +541,7 @@ pub struct View {
     /// The last menu command chosen that nothing here answers yet.
     pub missing: Option<String>,
     /// A clip's edge or fade handle being dragged: track, clip, the clip as it was, and which.
-    zone_drag: Option<(
+    pub(crate) zone_drag: Option<(
         usize,
         usize,
         crate::multitrack::DemoClip,
@@ -772,6 +772,13 @@ pub struct View {
     pub space: crate::space_panel::SpacePanel,
     #[cfg(all(feature = "media", not(test)))]
     pub midi: crate::midi_acts::Acts,
+    /// Where the pointer last was with its button down.
+    pub last_at: Option<Pos2>,
+    /// The corner by the ruler and what the headers show.
+    pub corner: crate::corner::Corner,
+    /// The automation lanes: what is picked and held there, and what the open menu is for.
+    pub auto: crate::auto_rows::Look,
+    pub auto_menu: Option<(usize, usize, Option<usize>)>,
     /// The MIDI lanes: what is chosen and held there.
     pub lanes: crate::midi_lane::Lanes,
     /// File > Edit File Tags: a file is to be asked for.
@@ -1057,6 +1064,10 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             midi: Default::default(),
             lanes: Default::default(),
+            auto: Default::default(),
+            corner: Default::default(),
+            last_at: None,
+            auto_menu: None,
             want_chain: false,
             want_split_files: false,
             want_split_folder: false,
@@ -2468,7 +2479,7 @@ impl View {
 
     /// Opens the settings of an existing slot, showing the values it has.
     #[cfg(all(feature = "media", not(test)))]
-    fn open_slot_settings(&mut self, track: usize, row: usize) {
+    pub(crate) fn open_slot_settings(&mut self, track: usize, row: usize) {
         if self.open_plugin(track, row) {
             return;
         }
@@ -2789,7 +2800,11 @@ impl View {
         }
         if self.scene == Scene::Multitrack && self.choices.follow && self.scrub.is_none() {
             let width = crate::multitrack::lane_width(layout(self.size.0, self.size.1).editor);
-            self.mt_view = self.mt_view.following(self.playhead, width);
+            self.mt_view = if self.choices.smooth && self.playing {
+                self.mt_view.gliding(self.playhead, width)
+            } else {
+                self.mt_view.following(self.playhead, width)
+            };
         }
         // Skip Selection jumps over it (Waveform editor; the engine does it for a session).
         if self.skipping && self.scene == Scene::Waveform && !self.recording {
@@ -4280,7 +4295,7 @@ impl View {
     /// Deletes the selected clip.
     pub fn delete_selected(&mut self) {
         #[cfg(all(feature = "media", not(test)))]
-        if self.delete_midi() {
+        if self.delete_auto_points() || self.delete_midi() {
             return;
         }
         // With a Voice Chain slot picked in the panel, Delete takes the slot out.
@@ -4605,9 +4620,19 @@ impl View {
             return;
         };
         let after = std::mem::replace(c, before.clone());
-        if (after.start, after.offset, after.length, after.look)
-            == (before.start, before.offset, before.length, before.look)
-        {
+        if (
+            after.start,
+            after.offset,
+            after.length,
+            after.look,
+            after.stretch,
+        ) == (
+            before.start,
+            before.offset,
+            before.length,
+            before.look,
+            before.stretch,
+        ) {
             return;
         }
         self.edit(crate::edits::Edit::SwapClip {
@@ -4616,6 +4641,7 @@ impl View {
             before,
             after,
             label: match zone {
+                Zone::Start | Zone::End if self.corner.stretch => "Stretch Clip",
                 Zone::Start | Zone::End => "Trim Clip",
                 Zone::FadeIn => "Fade In",
                 Zone::FadeOut => "Fade Out",
@@ -4752,7 +4778,7 @@ impl View {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
-        if self.midi_double(w, h, at) {
+        if self.midi_double(w, h, at) || self.auto_double(w, h, at) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -5851,13 +5877,18 @@ impl View {
 
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
+        self.last_at = Some(at);
         if let Some(d) = self.divider.clone() {
             self.dock.drag_divider(&d, at);
             self.dock_now();
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
-        if self.roll_dragged(at) || self.midi_dragged(w, h, at) || self.space_dragged(w, h, at) {
+        if self.roll_dragged(at)
+            || self.midi_dragged(w, h, at)
+            || self.auto_dragged(w, h, at)
+            || self.space_dragged(w, h, at)
+        {
             return;
         }
         if self.edge_dragged(at)
@@ -5951,7 +5982,12 @@ impl View {
             } else {
                 t
             };
-            self.drag_zone(i, j, &before, z, t);
+            if self.corner.stretch {
+                let start = z == crate::multitrack::Zone::Start;
+                self.stretch_clip_to(i, j, &before, start, t);
+            } else {
+                self.drag_zone(i, j, &before, z, t);
+            }
             return;
         }
         if let Some((before, from)) = &self.video_drag {
@@ -6064,8 +6100,11 @@ impl View {
         {
             return;
         }
+        if self.corner_right(w, h, at) {
+            return;
+        }
         #[cfg(all(feature = "media", not(test)))]
-        if self.midi_right(w, h, at) {
+        if self.midi_right(w, h, at) || self.auto_right(w, h, at) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -6130,6 +6169,7 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         {
             self.midi_released();
+            self.auto_released();
             self.roll_released();
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -6143,6 +6183,9 @@ impl View {
         // A trim or fade drag becomes one history entry when it is let go.
         if let Some((i, j, before, z)) = self.zone_drag.take() {
             self.commit_clip(i, j, before, z);
+        }
+        if let Some(at) = self.last_at {
+            self.corner_released(self.size.0, self.size.1, at);
         }
         // A dragged video start becomes one history entry when it is let go.
         if let Some((before, _)) = self.video_drag.take() {
@@ -6226,6 +6269,7 @@ impl View {
 
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
+        self.last_at = Some(at);
         #[cfg(all(feature = "media", not(test)))]
         if self.in_program && back_button(layout(w, h).status).contains(at) {
             self.back_to_web();
@@ -7054,7 +7098,10 @@ impl View {
         if self.bar_pressed(w, h, at) {
             return;
         }
-        if self.small_pressed(w, h, at) || self.dial_pressed(w, h, at) {
+        if self.small_pressed(w, h, at)
+            || self.corner_pressed(w, h, at)
+            || self.dial_pressed(w, h, at)
+        {
             return;
         }
         if self.scene == Scene::Mixer {
@@ -7089,6 +7136,9 @@ impl View {
         if self.scene != Scene::Multitrack {
             return;
         }
+        if self.stretch_pressed(w, h, at) {
+            return;
+        }
         let l = layout(w, h);
         let zone = crate::multitrack::zone(
             l.editor,
@@ -7121,7 +7171,7 @@ impl View {
             at,
         );
         #[cfg(all(feature = "media", not(test)))]
-        if self.midi_pressed(w, h, at, hit) {
+        if self.midi_pressed(w, h, at, hit) || self.auto_pressed(w, h, at, hit) {
             return;
         }
         if self.row_pressed(w, h, at, hit) {
@@ -7235,6 +7285,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             scene == Scene::Waveform,
             if scene == Scene::Waveform {
                 &view.wave.name
+            } else if view.name.is_empty() {
+                "Untitled Session"
             } else {
                 &view.name
             },
@@ -7355,10 +7407,14 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         video_tab_body(&P { p: &boxed(l.video) }, l.video, v);
     }
     match scene {
-        Scene::Empty => editor_frame(&p, l.editor),
+        Scene::Empty => {
+            editor_frame(&p, l.editor);
+            crate::corner::draw(&p, l.editor, view);
+        }
         Scene::Mixer => crate::mixer::draw(&p, l.editor, view),
         Scene::Multitrack => {
             editor_frame(&p, l.editor);
+            crate::corner::draw(&p, l.editor, view);
             crate::multitrack::tracks(
                 &p,
                 l.editor,
@@ -7378,6 +7434,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.live_now(),
                 view.lane_amp,
                 &view.lanes,
+                (&view.auto, f64::from(view.session_rate)),
+                (view.corner.effects, view.choices.handles),
                 &view
                     .master
                     .tempo
@@ -8121,28 +8179,6 @@ pub(crate) fn editor_frame(p: &P, rect: Rect) {
         }
     }
     p.hline(ry + 21.0, x0, x1, BORDER);
-    // The view buttons in the ruler row's header cell.
-    for (bx, bw, on) in [
-        (4.0_f32, 22.0_f32, true),
-        (118.0, 21.5, true),
-        (164.0, 22.0, true),
-    ] {
-        if on {
-            p.outline_round(r(x0 + bx, ry + 2.0, x0 + bx + bw, ry + 19.5), ACCENT, 3.0);
-        }
-    }
-    for (name, dx, col) in [
-        ("ep1", 15.0, TEXT),
-        ("ep2", 37.0, TEXT_FAINT),
-        ("ep4", 84.0, TEXT_FAINT),
-        ("ep6", 129.0, TEXT),
-        ("ep7", 152.0, TEXT_DIM),
-        ("ep8", 175.0, TEXT),
-        ("ep9", 198.0, TEXT_DIM),
-    ] {
-        crate::icons::draw(p, name, x0 + dx, ry + 11.0, 14.0, col);
-    }
-    p.text_center(x0 + 59.0, ry + 12.0, "fx", FONT_SIZE_SMALL, TEXT_FAINT);
     // The lanes area with its header column darker.
     let ly = ry + 22.0;
     let lb = rect.max.y - 32.0;
@@ -8401,12 +8437,13 @@ fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
         TEXT_DIM,
     );
     if let Some(c) = chosen {
-        // What was chosen last: little runs behind the menu items yet, so the window says so.
+        // What was done last; a menu item by its own name.
         p.text(
             end + 190.0,
             rect.min.y + 11.0,
             &if is_menu_path(c) {
-                format!("{c} (only noted here)")
+                let name = c.rsplit(" > ").next().unwrap_or(c);
+                name.trim_end_matches("...").to_string()
             } else {
                 c.to_string()
             },
