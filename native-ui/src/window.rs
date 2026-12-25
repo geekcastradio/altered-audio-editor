@@ -1210,6 +1210,7 @@ impl eframe::App for App {
             }
         }
         self.view.tick(dt);
+        self.view.mixer_refresh();
         self.view.sync_meters();
         if let Some(takes) = self.view.takes_done() {
             self.spawn(Job::Takes(takes), &ctx);

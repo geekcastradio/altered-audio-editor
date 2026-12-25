@@ -9,7 +9,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::engine::transport::Transport;
+use crate::engine::transport::{Jump, Transport};
 use crate::meters::Readings;
 use crate::session::model::Session;
 use crate::session_mix::PlayFiles;
@@ -27,6 +27,8 @@ pub struct EngineAudio {
     /// The levels heard since they were last taken. Asking the transport for its position takes
     /// its levels too, so they are kept here until the meters are fed.
     heard: Option<Readings>,
+    /// The loop or skip that plays.
+    jump: Option<Jump>,
 }
 
 impl EngineAudio {
@@ -37,6 +39,7 @@ impl EngineAudio {
             files,
             rate: 0,
             heard: None,
+            jump: None,
         }
     }
 
@@ -44,18 +47,40 @@ impl EngineAudio {
         self.files.lock().map_err(|e| e.to_string())?.session(shown)
     }
 
-    /// Plays `shown` from `seconds`, or brings a running playback up to date with it.
-    pub fn play(&mut self, shown: &Shown, seconds: f64) -> Result<(), String> {
+    /// Plays `shown` from `seconds`, or brings a running playback up to date with it. `span` is the
+    /// time selection, which a loop repeats (the whole session without one) and Skip Selection
+    /// leaves out.
+    pub fn play(
+        &mut self,
+        shown: &Shown,
+        seconds: f64,
+        (looping, skipping): (bool, bool),
+        span: Option<(f32, f32)>,
+    ) -> Result<(), String> {
         let session = self.session(shown)?;
         self.rate = session.sample_rate;
+        let at = |s: f32| (f64::from(s.max(0.0)) * f64::from(session.sample_rate)) as u64;
+        let span = span.map(|(a, b)| (at(a), at(b)));
+        let whole = crate::export::mixdown::session_end(&session);
+        let jump = match span {
+            Some((start, end)) if looping => Some(Jump::Loop { start, end }),
+            Some((start, end)) if skipping => Some(Jump::Skip { start, end }),
+            None if looping && whole > 0 => Some(Jump::Loop {
+                start: 0,
+                end: whole,
+            }),
+            _ => None,
+        };
+        let same = self.jump == jump;
+        self.jump = jump;
         let near = self
             .position()
             .is_some_and(|at| (at - seconds).abs() < JUMP);
-        if near {
+        if near && same {
             return self.transport.sync(&session);
         }
         let from = (seconds.max(0.0) * f64::from(session.sample_rate)) as u64;
-        self.transport.play(&session, from, None)
+        self.transport.play(&session, from, jump)
     }
 
     pub fn stop(&mut self) {

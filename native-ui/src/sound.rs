@@ -130,9 +130,26 @@ pub trait Sink {
     fn stop(&mut self);
     /// The output frame the device is at while playing.
     fn position(&self) -> Option<u64>;
+    /// Hears what plays folded to mono, or with a side muted. The file is not changed.
+    fn listen(&mut self, _mono: bool, _mute: [bool; 2]) {}
     /// The highest left and right samples played since the last time.
     fn peaks(&self) -> [f32; 2] {
         [0.0; 2]
+    }
+}
+
+/// One stereo frame as the listening checks make it, by the engine's rule: with one side muted and
+/// mono on, the side that is left is heard on both.
+pub fn listen_to(frame: &mut [f32], mono: bool, mute: [bool; 2]) {
+    for (v, off) in frame.iter_mut().zip(mute) {
+        if off {
+            *v = 0.0;
+        }
+    }
+    if mono {
+        let share = if mute[0] != mute[1] { 1.0 } else { 0.5 };
+        let both = (frame[0] + frame[1]) * share;
+        frame.fill(both);
     }
 }
 
