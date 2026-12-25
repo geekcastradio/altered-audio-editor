@@ -222,15 +222,18 @@ impl View {
         let share = Arc::new(AtomicU32::new(0));
         let told = share.clone();
         let (tx, rx) = std::sync::mpsc::channel();
+        // Audio the window holds is at the output's rate, which may not be the session's.
+        let play = self.rate_now();
         std::thread::spawn(move || {
-            let _ = tx.send(render(&s, &req, &told));
+            let made = render(&s, &req, &told);
+            let _ = tx.send(made.and_then(|m| crate::clip_parts::at_rate(m, rate, play)));
         });
         self.bouncing = Some(Bounce {
             name,
             goes,
             share,
             done: rx,
-            rate,
+            rate: play,
         });
         self.chosen = Some("Mixing\u{2026}".into());
     }

@@ -86,6 +86,8 @@ impl View {
             ("Markers", "Add Social Clip") => time,
             ("Stretch", "Remove Stretch") => clips().any(|c| c.stretch.is_some() && !c.locked),
             ("Clip", "Open in Waveform Editor") => chosen.len() == 1,
+            ("Clip", "Edit Clip Part in Waveform Editor") => chosen.len() == 1,
+            ("Multitrack", "Insert Session as Clip...") => true,
             ("Multitrack", "Insert Selected Files as Tracks") => self.selected_file.is_some(),
             _ => return None,
         })

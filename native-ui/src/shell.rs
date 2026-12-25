@@ -277,6 +277,8 @@ pub struct FileRow {
     pub history: Option<crate::histories::Undo>,
     /// Its history is the one in front now.
     pub live: bool,
+    /// This window wrote it, so Save may write over it.
+    pub own: bool,
 }
 
 /// The file types the Format list of the export dialogs offers, in its order.
@@ -748,6 +750,10 @@ pub struct View {
     pub settings_dir: Option<std::path::PathBuf>,
     /// The Save button of the Markers and Chapters dialog: the window asks where to put the text.
     pub want_save_text: Option<SaveText>,
+    /// A session is to be asked for, to go in as one clip.
+    pub want_insert_session: bool,
+    #[cfg(all(feature = "media", not(test)))]
+    pub part_work: crate::clip_parts::Work,
     /// File > Edit File Tags: a file is to be asked for.
     pub want_tags: bool,
     /// Bytes freed by Clear Cache, once its thread is done.
@@ -1022,6 +1028,9 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             updates: Default::default(),
             want_tags: false,
+            want_insert_session: false,
+            #[cfg(all(feature = "media", not(test)))]
+            part_work: Default::default(),
             clearing: None,
             wave_doc: None,
             sink: None,
@@ -4615,6 +4624,7 @@ impl View {
         self.files.push(FileRow {
             history: None,
             live: false,
+            own: false,
             path: None,
             chain: Default::default(),
             name: wave.name.clone(),
@@ -4650,6 +4660,7 @@ impl View {
             self.files.push(FileRow {
                 history: None,
                 live: false,
+                own: false,
                 name: wave.name.clone(),
                 path: Some(path),
                 chain: Default::default(),
@@ -4918,6 +4929,7 @@ impl View {
             if self.spectrum_command(path)
                 || self.plug_command(path)
                 || self.noise_command(path)
+                || self.part_command(path)
                 || self.file_command(path)
                 || self.update_command(path)
             {
@@ -5136,7 +5148,7 @@ impl View {
             "Multitrack > Tracks > Delete Track" => {
                 self.delete_track();
             }
-            // The file has no place of its own to be written over, so Save asks where to put a copy.
+            // A file this window did not write is never written over: Save asks where to put a copy.
             "File > Save Audio" => self.choose("File > Save Audio As...", w, h),
             "File > Save Selection As..." | "File > Export > Save Selection As..."
                 if self.scene == Scene::Waveform =>

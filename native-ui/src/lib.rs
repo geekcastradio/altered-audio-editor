@@ -658,6 +658,8 @@ pub mod export {
     pub mod wav_multi;
 }
 #[cfg(all(feature = "media", not(test)))]
+pub mod clip_parts;
+#[cfg(all(feature = "media", not(test)))]
 pub mod file_tags;
 #[cfg(all(feature = "media", not(test)))]
 pub mod mask;

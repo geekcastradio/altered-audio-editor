@@ -378,6 +378,14 @@ impl View {
         };
         let front = self.files.iter().position(|f| f.live);
         if let (true, Some(i)) = (whole && self.scene == Scene::Waveform, front) {
+            // The editor moves to the copy, as in a Save As anywhere: Save writes over that.
+            let f = &mut self.files[i];
+            f.own = true;
+            f.of_session = None;
+            if let Some(name) = req.path.file_name() {
+                f.name = name.to_string_lossy().into_owned();
+            }
+            f.path = Some(req.path.clone());
             if let Some(h) = self.file_history_mut(i) {
                 h.mark_saved();
             }

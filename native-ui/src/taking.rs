@@ -425,6 +425,7 @@ impl View {
         self.files.push(FileRow {
             history: None,
             live: false,
+            own: false,
             name: wave.name.clone(),
             path,
             chain: Default::default(),
