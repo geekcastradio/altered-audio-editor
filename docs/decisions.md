@@ -4576,3 +4576,7 @@ The native Waveform editor had no transport buttons, and in the Multitrack edito
 ## 2026-12-25: controls in the native window that looked alive and were not
 
 The + Mono, + Stereo and + Bus row, the level box over the waveform, the Files panel's search and Edit > Find did nothing when pressed. They work now, as in the web view. The Files list scrolls. Show HUD, Show Average Level (RMS), Snap Selections to Zero Crossings (Always) and the Music, Podcast and Voiceover modes are built, saved where the web view saves them.
+
+## 2026-12-25: the Phase Wheel in the native window
+
+The Phase Wheel is built, with the app's own analysis. The native Waveform editor's player now feeds it as the engine does. While the Multitrack editor is stopped it shows the last sound heard rather than the sound at the playhead, which would need the whole mix worked out again for each move. The Loudness Match panel opens its dialog.

@@ -691,6 +691,17 @@ impl View {
             }
             return true;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            if self.wheel_pressed(w, h, at) {
+                return true;
+            }
+            let b = self.dock.rect(w, h, "loudness-match");
+            if b.contains(at) && at.y > b.min.y + 24.0 {
+                self.choose("Effects > Loudness Match...", w, h);
+                return true;
+            }
+        }
         for id in BUILT {
             let rect = self.dock.rect(w, h, id);
             if !rect.contains(at) {
@@ -803,6 +814,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::modal::ID {
             return self.modal_act(act);
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::phase_wheel::ID {
+            return self.wheel_act(what, rest);
         }
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::spectrum::ID {
@@ -1104,6 +1119,8 @@ pub(crate) fn draw_list(p: &crate::shell::P, h: f32, view: &View) {
 }
 
 pub(crate) fn draw(p: &crate::shell::P, w: f32, h: f32, view: &View) {
+    #[cfg(all(feature = "media", not(test)))]
+    crate::phase_wheel::draw(p, w, h, view);
     for id in BUILT {
         let rect = view.dock.rect(w, h, id);
         if rect != crate::dock::HIDDEN {

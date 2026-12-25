@@ -642,6 +642,8 @@ pub mod export {
     pub mod wav_multi;
 }
 #[cfg(all(feature = "media", not(test)))]
+pub mod phase_wheel;
+#[cfg(all(feature = "media", not(test)))]
 pub mod plug;
 #[cfg(all(feature = "media", not(test)))]
 pub mod spectral_work;
