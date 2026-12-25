@@ -204,6 +204,10 @@ fn read_takes(takes: Vec<sound::TakeDone>, rate: Option<u32>) -> Vec<crate::taki
 }
 
 struct App {
+    /// Files let go over the window, until the pointer says where.
+    dropped: Option<(Vec<std::path::PathBuf>, std::time::Instant)>,
+    /// Files being read for the Files panel. They join the session together.
+    importing: usize,
     view: View,
     /// Files being read. Finished takes (true) are never cancelled.
     jobs: Vec<(bool, std::sync::mpsc::Receiver<Done>)>,
@@ -239,6 +243,9 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let take = matches!(job, Job::Takes(_));
+        if matches!(job, Job::Audio(_, Place::List)) {
+            self.importing += 1;
+        }
         let name = match &job {
             Job::Audio(p, _) | Job::Session(p) | Job::Link(_, p) => p
                 .file_name()
@@ -630,6 +637,12 @@ impl App {
         });
         let view = &mut self.view;
         for done in finished {
+            if let Done::Audio {
+                drop: Place::List, ..
+            } = &done
+            {
+                self.importing = self.importing.saturating_sub(1);
+            }
             match done {
                 Done::Takes(takes, rate) => {
                     view.land_takes(takes, rate);
@@ -650,7 +663,7 @@ impl App {
                     }
                     Ok((wave, pcm)) => {
                         view.last_dir = path.parent().map(std::path::Path::to_path_buf);
-                        if matches!(drop, Place::Window) {
+                        if matches!(drop, Place::Window | Place::List) {
                             view.note_recent(&path);
                         }
                         let name = wave.name.clone();
@@ -766,6 +779,9 @@ impl App {
                     }
                 },
             }
+        }
+        if self.importing == 0 {
+            self.view.join_imported();
         }
     }
 }
@@ -1565,6 +1581,29 @@ impl eframe::App for App {
                 .filter(|p| !p.as_os_str().is_empty())
                 .collect()
         });
+        // While files are dragged over the window the system does not say where the pointer is, so
+        // the last place known is from before the drag. The first move after the drop is waited for.
+        if !dropped.is_empty() {
+            let held = self.dropped.take().map_or(Vec::new(), |d| d.0);
+            let all = held.into_iter().chain(dropped).collect();
+            self.dropped = Some((all, std::time::Instant::now()));
+        }
+        let moved = ctx.input(|i| {
+            let mut all = i.events.iter();
+            i.raw.dropped_files.is_empty() && all.any(|e| matches!(e, egui::Event::PointerMoved(_)))
+        });
+        let waited = std::time::Duration::from_millis(400);
+        let ready = |d: &(Vec<_>, std::time::Instant)| moved || d.1.elapsed() > waited;
+        let dropped = match self.dropped.take() {
+            Some(d) if ready(&d) => d.0,
+            wait => {
+                if wait.is_some() {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                }
+                self.dropped = wait;
+                Vec::new()
+            }
+        };
         let at = ctx.input(|i| i.pointer.latest_pos());
         let took = !dropped.is_empty() && at.is_some_and(|a| self.view.library_drop(&dropped, a));
         let files = self.view.dock.rect(size.x, size.y, "files");
@@ -1625,6 +1664,7 @@ impl eframe::App for App {
         if std::mem::take(&mut self.view.stop_reading) {
             let n = self.jobs.iter().filter(|j| !j.0).count();
             self.jobs.retain(|j| j.0);
+            self.importing = 0;
             self.view.chosen = Some(match n {
                 0 => "Nothing was waiting.".into(),
                 1 => "Cancelled 1 waiting read.".into(),
@@ -2238,6 +2278,8 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
         Box::new(move |cc| {
             theme::install_fonts(&cc.egui_ctx);
             let mut app = App {
+                dropped: None,
+                importing: 0,
                 view,
                 jobs: Vec::new(),
                 video_job: None,

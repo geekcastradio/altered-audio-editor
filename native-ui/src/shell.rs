@@ -702,6 +702,11 @@ pub struct View {
     pub want_export_folder: bool,
     /// Files this window wrote that are to be listed in the Files panel.
     pub want_added: Vec<std::path::PathBuf>,
+    /// Files just listed that are still to join the session.
+    pub(crate) imported: Vec<(
+        std::path::PathBuf,
+        std::sync::Arc<crate::waveform::WaveData>,
+    )>,
     /// A save that waits for the Voice Chain to be put into the file: the dialog, the file as it
     /// was, and the chain.
     #[cfg(all(feature = "media", not(test)))]
@@ -1059,6 +1064,7 @@ impl View {
             want_edit_folder: false,
             want_export_folder: false,
             want_added: Vec::new(),
+            imported: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
             save_next: None,
             want_retry: Vec::new(),
@@ -3000,6 +3006,8 @@ impl View {
         if let Some((d, src)) = doc_back {
             self.set_doc(d, src);
         }
+        #[cfg(all(feature = "media", not(test)))]
+        let whole = shown.is_some();
         if let Some(s) = shown {
             self.name.clone_from(&s.name);
             self.session_rate = s.rate;
@@ -3011,6 +3019,10 @@ impl View {
             }
             self.chosen = Some(format!("Undo {label}"));
             self.libraries_back();
+            #[cfg(all(feature = "media", not(test)))]
+            if whole {
+                self.files_follow_session();
+            }
             return Some(label);
         }
         None
@@ -3037,6 +3049,8 @@ impl View {
         if let Some((d, src)) = doc_back {
             self.set_doc(d, src);
         }
+        #[cfg(all(feature = "media", not(test)))]
+        let whole = shown.is_some();
         if let Some(s) = shown {
             self.name.clone_from(&s.name);
             self.session_rate = s.rate;
@@ -3048,6 +3062,10 @@ impl View {
             }
             self.chosen = Some(format!("Redo {label}"));
             self.libraries_back();
+            #[cfg(all(feature = "media", not(test)))]
+            if whole {
+                self.files_follow_session();
+            }
             return Some(label);
         }
         None
@@ -3057,6 +3075,7 @@ impl View {
     pub fn jump_to(&mut self, position: usize) {
         let (tracks, master) = (&mut self.tracks, &mut self.master);
         let mut doc_back = None;
+        let mut shown = None;
         let _ = self.history.jump_to(position, |step, e| {
             match (step, e) {
                 (
@@ -3071,15 +3090,36 @@ impl View {
                         after, src_after, ..
                     },
                 ) => doc_back = Some((after.clone(), src_after.clone())),
-                (crate::undo_history::Step::Undo, e) => crate::edits::revert(tracks, master, e),
-                (crate::undo_history::Step::Redo, e) => crate::edits::apply(tracks, master, e),
+                (crate::undo_history::Step::Undo, e) => {
+                    if let crate::edits::Edit::Session { before, .. } = e {
+                        shown = Some(before.clone());
+                    }
+                    crate::edits::revert(tracks, master, e);
+                }
+                (crate::undo_history::Step::Redo, e) => {
+                    if let crate::edits::Edit::Session { after, .. } = e {
+                        shown = Some(after.clone());
+                    }
+                    crate::edits::apply(tracks, master, e);
+                }
             }
             Ok::<(), ()>(())
         });
         if let Some((d, src)) = doc_back {
             self.set_doc(d, src);
         }
+        #[cfg(all(feature = "media", not(test)))]
+        let whole = shown.is_some();
+        if let Some(s) = shown {
+            self.name.clone_from(&s.name);
+            self.session_rate = s.rate;
+        }
         self.selected_clip = None;
+        self.libraries_back();
+        #[cfg(all(feature = "media", not(test)))]
+        if whole {
+            self.files_follow_session();
+        }
     }
 
     /// Keeps the audio of the file opened in the Waveform editor and makes it editable: its

@@ -254,3 +254,55 @@ fn a_file_that_moved_is_listed_and_linked() {
     v.context_act("file:dismiss", W, H);
     assert_eq!(v.files.len(), 1);
 }
+
+#[test]
+fn imported_files_join_the_session_and_undo_takes_them_out() {
+    let dir = Folder::new("import");
+    let (a, b, c) = (
+        dir.0.join("a.wav"),
+        dir.0.join("b.wav"),
+        dir.0.join("c.wav"),
+    );
+    for f in [&a, &b, &c] {
+        tone(f, 1);
+    }
+    let mut v = view(&dir.0, &a);
+    let steps = v.history.snapshot().entries.len();
+    let names = |v: &View| v.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>();
+    for f in [&b, &c] {
+        let (wave, pcm) = read(f);
+        v.list_read(Some(f), wave, Some(pcm.into()), 48_000);
+    }
+    v.join_imported();
+    // What was open stays open, and it is one step.
+    assert_eq!(v.scene, Scene::Multitrack);
+    assert_eq!(v.history.snapshot().entries.len(), steps + 1);
+    assert_eq!(
+        v.history.snapshot().undo_label.as_deref(),
+        Some("Import 2 Files")
+    );
+    assert_eq!(names(&v), ["a.wav", "b.wav", "c.wav"]);
+    let saved = |v: &View| {
+        let s = v.session_on_disk(48_000).unwrap();
+        s.media
+            .iter()
+            .filter(|m| m.path == b || m.path == c)
+            .count()
+    };
+    assert_eq!(saved(&v), 2, "they are saved with the session");
+    v.undo();
+    assert_eq!(names(&v), ["a.wav"]);
+    assert_eq!(saved(&v), 0);
+    v.redo();
+    assert_eq!(names(&v).len(), 3);
+    // One of them on a track plays the same file, and is not there twice.
+    let i = v.files.iter().position(|f| f.name == "b.wav").unwrap();
+    v.playhead = 5.0;
+    v.pick_files(&[i]);
+    v.context_act("insert:here", W, H);
+    assert_eq!(v.tracks[0].clips.len(), 2, "{:?}", v.chosen);
+    assert_eq!(saved(&v), 2);
+    // The History panel's rows do the same as Undo.
+    v.jump_to(0);
+    assert!(!names(&v).contains(&"c.wav".to_string()), "{:?}", names(&v));
+}

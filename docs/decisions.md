@@ -4787,3 +4787,6 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - Every field has a caret that goes where it is pressed, a selection (drag, Shift, double press,
   Ctrl+A), word jumps, the clipboard, undo inside the field, and Tab to the next one. The rules are
   in one place (`typing.rs`), whichever part of the window keeps the text.
+- Imported files join the session as one undo step, so they are saved with it, as on the web.
+- A file dropped from the system's file browser waits for the first move of the pointer: Windows does
+  not say where the pointer is while files are dragged, so a drop landed where the pointer had been.
