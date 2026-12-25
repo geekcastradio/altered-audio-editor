@@ -459,6 +459,7 @@ impl View {
                 self.choices.fps = fps;
             }
             self.speed_allowed = app["playbackSpeed"] == true;
+            self.attach_markers = app["attachMarkersToClips"] == true;
         }
         self.load_theme(all.get("app.settings"));
         self.load_space(all.get("app.settings"));

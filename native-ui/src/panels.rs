@@ -666,7 +666,7 @@ pub(crate) fn chain_meters(
         for (k, l) in pair.iter().enumerate() {
             let y = rect.min.y + row + 3.0 + k as f32 * 7.0;
             let b = r(rect.min.x + 144.0, y, rect.min.x + 256.0, y + 6.0);
-            crate::meters::bar(p, b, *l, m, false, |v| crate::meters::share(v, -60.0));
+            crate::meters::bar(p, b, *l, m, false, |v| crate::meters::share(v, -m.range));
         }
     }
 }

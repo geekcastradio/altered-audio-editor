@@ -63,6 +63,7 @@ fn mark(id: &str, name: &str, position: f32, duration: f32) -> DemoMarker {
         position,
         duration,
         colour: None,
+        clip: String::new(),
     }
 }
 

@@ -452,6 +452,9 @@ pub struct View {
     /// How fast the session plays, in percent, and whether Settings lets it change.
     pub speed: u32,
     pub speed_allowed: bool,
+    /// New markers over a clip go with it.
+    pub attach_markers: bool,
+    pub(crate) following: crate::follow::Following,
     /// The keyboard shortcuts in use.
     pub shortcuts: crate::shortcuts::Shortcuts,
     /// How the window kept up while playing, and the errors it showed: Help > Show Log.
@@ -902,6 +905,8 @@ impl View {
             head_edge: None,
             speed: 100,
             speed_allowed: false,
+            attach_markers: false,
+            following: Default::default(),
             shortcuts: Default::default(),
             perf: Default::default(),
             errors: Vec::new(),
@@ -2026,9 +2031,10 @@ impl View {
     pub(crate) fn change_markers(
         &mut self,
         label: &'static str,
-        after: Vec<crate::multitrack::DemoMarker>,
+        mut after: Vec<crate::multitrack::DemoMarker>,
     ) {
         let before = self.master.markers.clone();
+        self.attach_new(&before, &mut after);
         if before == after {
             return;
         }
@@ -2088,6 +2094,7 @@ impl View {
             position,
             duration,
             colour: None,
+            clip: String::new(),
         };
         self.picked_markers = vec![marker.id.clone()];
         let mut after = self.master.markers.clone();
@@ -2674,6 +2681,7 @@ impl View {
     /// Puts the playhead at `t` seconds and, while playing, moves the sound there.
     pub(crate) fn seek_sound(&mut self, t: f32) {
         self.playhead = t;
+        self.following.fresh();
         if self.playing {
             self.sync_sound();
         }
@@ -2801,6 +2809,7 @@ impl View {
             return;
         }
         if !self.playing {
+            self.following.fresh();
             return;
         }
         let heard = self.sink.as_ref().and_then(|s| {
@@ -2831,14 +2840,7 @@ impl View {
                 }
             }
         }
-        if self.scene == Scene::Multitrack && self.choices.follow && self.scrub.is_none() {
-            let width = crate::multitrack::lane_width(layout(self.size.0, self.size.1).editor);
-            self.mt_view = if self.choices.smooth && self.playing {
-                self.mt_view.gliding(self.playhead, width)
-            } else {
-                self.mt_view.following(self.playhead, width)
-            };
-        }
+        self.follow_tick(Self::now_ms());
         // Skip Selection jumps over it (Waveform editor; the engine does it for a session).
         if self.skipping && self.scene == Scene::Waveform && !self.recording {
             if let Some((a, b)) = self.play_span() {
@@ -2882,6 +2884,7 @@ impl View {
     /// Notes an edit that has already been done (a fader dragged live, say) in the history.
     pub(crate) fn record(&mut self, e: crate::edits::Edit) {
         self.rows_settle(true);
+        let e = self.with_markers(e);
         let label = e.label();
         let next = e.clone();
         // A change to the session belongs in the session's history even with a file in front.
@@ -6059,6 +6062,7 @@ impl View {
         if self.large_video_covers(w, h, at)
             || self.drive_right(w, h, at)
             || self.library_right(w, h, at)
+            || self.levels_right(w, h, at)
             || self.mixer_right(w, h, at)
             || self.clock_right(w, h, at)
         {
@@ -6889,6 +6893,9 @@ impl View {
                 return;
             }
         }
+        if self.levels_pressed(w, h, at) || self.header_light(w, h, at) {
+            return;
+        }
         if layout(w, h).batch.contains(at) {
             self.batch_click(layout(w, h).batch, at);
         }
@@ -7459,12 +7466,12 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         large_video(&p, large_video_box(l.editor), picture);
     }
     if shown(l.levels) {
-        levels_panel(
+        crate::levels_panel::draw(
             &P {
                 p: &boxed(l.levels),
             },
             l.levels,
-            &view.board,
+            view,
         );
     }
     if shown(l.time) {
@@ -8179,66 +8186,6 @@ pub enum Transport {
 
 fn hex_dark() -> Color32 {
     Color32::from_rgb(0x14, 0x14, 0x17)
-}
-
-/// Where each printed level sits along a meter, and its dB.
-const METER_MARKS: [(f32, f32); 10] = [
-    (-60.0, 0.0),
-    (-48.0, 0.2),
-    (-36.0, 0.4),
-    (-24.0, 0.6),
-    (-18.0, 0.7),
-    (-12.0, 0.8),
-    (-9.0, 0.85),
-    (-6.0, 0.9),
-    (-3.0, 0.95),
-    (0.0, 1.0),
-];
-
-/// Where `linear` falls along the meter, 0 to 1.
-pub fn meter_place(linear: f32) -> f32 {
-    let db = 20.0 * linear.max(1e-6).log10();
-    if db >= 0.0 {
-        return 1.0;
-    }
-    METER_MARKS
-        .windows(2)
-        .find(|w| db < w[1].0)
-        .map_or(1.0, |w| {
-            let t = ((db - w[0].0) / (w[1].0 - w[0].0)).max(0.0);
-            w[0].1 + t * (w[1].1 - w[0].1)
-        })
-}
-
-fn levels_panel(p: &P, rect: Rect, board: &crate::meters::Board) {
-    p.rect(rect, SURFACE_1);
-    tab_strip(p, rect, &["Levels"], false);
-    let (x0, x1) = (rect.min.x, rect.max.x);
-    for (i, ch) in ["L", "R"].iter().enumerate() {
-        let y = rect.min.y + 55.5 + i as f32 * 21.0;
-        p.text(x0 + 10.0, y, ch, FONT_SIZE_SMALL, TEXT_DIM);
-        let bar = r(x0 + 44.0, y - 5.0, x1 - 80.0, y + 5.0);
-        p.rect(bar, SURFACE_0);
-        let level = board.master[i];
-        let peak = level.peak;
-        crate::meters::bar(p, bar, level, board.manner, false, meter_place);
-        let clip = r(x1 - 74.0, y - 5.0, x1 - 63.0, y + 4.0);
-        if level.over {
-            p.rect(clip, Color32::from_rgb(0xd9, 0x4a, 0x4a));
-        }
-        p.outline(clip, BORDER_STRONG);
-        let value = if peak > 0.0 {
-            format!("{:.1}", 20.0 * peak.log10())
-        } else {
-            "-inf".into()
-        };
-        p.text_right(x1 - 12.0, y, &value, FONT_SIZE_SMALL, VALUE);
-    }
-    let sy = rect.min.y + 95.0;
-    for (db, f) in METER_MARKS {
-        let x = x0 + 44.0 + f * (x1 - 80.0 - (x0 + 44.0));
-        p.text_center(x, sy, &format!("{db:.0}"), 9.0, TEXT_FAINT);
-    }
 }
 
 /// Keys the Waveform editor answers.

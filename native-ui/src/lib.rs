@@ -91,10 +91,12 @@ pub mod file_rows;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/fit_plan.rs"]
 pub mod fit_plan;
+pub mod follow;
 mod icon_data;
 pub mod icons;
 pub mod keys;
 pub mod lanes_look;
+pub mod levels_panel;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/library/mod.rs"]
@@ -105,6 +107,7 @@ pub mod libs_form;
 #[cfg(all(feature = "media", not(test)))]
 pub mod live;
 pub mod loudness;
+pub mod marker_clips;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
 pub mod menus;
@@ -164,7 +167,11 @@ pub mod session_mix;
 pub mod session_save;
 pub mod shell;
 pub mod skin;
+#[path = "../../src-tauri/src/small_rules.rs"]
+pub mod small_rules;
 pub mod sound;
+#[cfg(all(feature = "media", not(test)))]
+pub mod source_channels;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/space_ui.rs"]

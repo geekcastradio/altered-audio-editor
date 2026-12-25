@@ -428,6 +428,7 @@ impl View {
             if open("remix") {
                 self.remix_section(f, clip);
             }
+            self.source_section(f, !open("channels"));
         }
     }
 
@@ -636,6 +637,8 @@ impl View {
             crate::quick_controls::FILES => self.quick.query = text,
             #[cfg(all(feature = "media", not(test)))]
             "properties" if what == "words:remix" => self.remix_typed(&text),
+            #[cfg(all(feature = "media", not(test)))]
+            "properties" if what.starts_with("send:") => self.mix_typed(&what[5..], &text),
             _ => self.number_typed(&what, &text),
         }
     }
@@ -784,6 +787,8 @@ impl View {
                 ]
             }
             "sets" => self.set_rows(),
+            #[cfg(all(feature = "media", not(test)))]
+            "mixes" => self.mix_rows(),
             "presets" => self.sound_presets(),
             _ => {
                 let markers = self.plain_markers();
@@ -886,6 +891,10 @@ impl View {
                 _ => self.row_act(act),
             }
             return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if let ("properties", Some(act)) = (id, act.strip_prefix("mix:")) {
+            return self.mix_act(act);
         }
         match (id, what) {
             ("soundboard", "pad") => {

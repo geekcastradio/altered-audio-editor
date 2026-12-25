@@ -59,6 +59,7 @@ fn a_package_holds_the_checked_episode_with_its_chapters_and_the_host_files() {
         position: at,
         duration: 0.0,
         colour: None,
+        clip: String::new(),
     };
     let req = PublishRequest {
         episode: episode("Ep 7: The Cafe"),

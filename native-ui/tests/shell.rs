@@ -1979,7 +1979,7 @@ fn batch_convert_presses_cycle_the_choices_and_need_files() {
 #[test]
 fn the_meters_show_levels_fall_and_hold_an_over() {
     use aae_native_ui::meters::{Board, Readings};
-    use aae_native_ui::shell::meter_place;
+    let meter_place = |v: f32| aae_native_ui::levels_panel::place(v, 60.0);
     let mut b = Board::default();
     let loud = Readings {
         master: [1.1, 0.5],

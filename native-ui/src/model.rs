@@ -129,6 +129,8 @@ struct FileBus {
 #[derive(Deserialize, Default)]
 struct FileMarker {
     #[serde(default)]
+    clip_id: Option<String>,
+    #[serde(default)]
     id: String,
     #[serde(default)]
     name: String,
@@ -140,6 +142,18 @@ struct FileMarker {
     duration: f64,
     #[serde(default)]
     color: Option<String>,
+}
+
+/// Source Channels.
+#[derive(Deserialize)]
+struct FileMix {
+    sends: Vec<FileSend>,
+}
+
+#[derive(Deserialize)]
+struct FileSend {
+    left: f64,
+    right: f64,
 }
 
 #[derive(Deserialize, Default)]
@@ -321,6 +335,10 @@ struct FileMaskBox {
 
 #[derive(Deserialize, Default)]
 struct FileClip {
+    #[serde(default)]
+    channel_mix: Option<FileMix>,
+    #[serde(default)]
+    id: String,
     #[serde(default)]
     spectral_mask: Option<FileMask>,
     #[serde(default)]
@@ -651,6 +669,14 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                             })
                             .unwrap_or_default(),
                         more: crate::multitrack::ClipMore {
+                            id: c.id.clone(),
+                            mix: c.channel_mix.as_ref().map(|m| {
+                                let send = |s: &FileSend| crate::channel_rules::Send {
+                                    left: s.left,
+                                    right: s.right,
+                                };
+                                m.sends.iter().map(send).collect()
+                            }),
                             volume: line_of(&c.envelopes, "volume", rate),
                             pan: line_of(&c.envelopes, "pan", rate),
                             fx: fx_lines(&c.envelopes, rate),
@@ -823,6 +849,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                     position: secs(k.position),
                     duration: secs(k.duration),
                     colour: k.color.as_deref().and_then(parse_hex),
+                    clip: k.clip_id.clone().unwrap_or_default(),
                 })
                 .collect(),
             chain: master_effects

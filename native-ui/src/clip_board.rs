@@ -73,6 +73,26 @@ impl View {
         true
     }
 
+    /// The copied clips on one track, from its start. None when their files are gone.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn copied_track(&self) -> Option<crate::multitrack::DemoTrack> {
+        let board = self.clip_board.as_ref()?;
+        let mut t = crate::model::new_track(0, "Untitled");
+        let kept = same_base(&board.base, &self.master.base);
+        for (_, clip, data) in &board.items {
+            let now = clip.media.and_then(|m| self.media.get(m)?.as_ref());
+            if !matches!((data, now), (Some(a), Some(b)) if Arc::ptr_eq(a, b)) {
+                return None;
+            }
+            let mut clip = clip.clone();
+            if !kept {
+                clip.origin = None;
+            }
+            t.clips.push(clip);
+        }
+        Some(t)
+    }
+
     /// Cut: copies the selected clips and takes them out.
     pub fn cut_clips(&mut self) -> bool {
         if !self.copy_clips() {
