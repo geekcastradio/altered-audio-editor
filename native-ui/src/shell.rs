@@ -568,6 +568,9 @@ pub struct View {
     pub settings_draft: Option<serde_json::Value>,
     #[cfg(all(feature = "media", not(test)))]
     pub pages: crate::live_pages::Pages,
+    /// The window of an effect, when one is open.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fx: Option<crate::fx_window::FxWindow>,
     /// S on a track turns the others' S off.
     pub solo_exclusive: bool,
     /// Minutes between automatic copies; none when they are off.
@@ -659,7 +662,6 @@ pub struct View {
     /// A gain box in the Voice Chain panel being typed into: (true for Input, the text, whether the
     /// first key replaces the old text).
     pub level_edit: Option<(bool, String, bool)>,
-    pub chain_edit: Option<(usize, Option<usize>, String)>,
     /// The tracks with a Voice Chain on, played through it as they go: the track, a stamp of its
     /// clips, and the live audio. Kept so the chain's state lasts while the clips stay as they are.
     pub live: std::cell::RefCell<LiveTracks>,
@@ -967,6 +969,8 @@ impl View {
             settings_draft: None,
             #[cfg(all(feature = "media", not(test)))]
             pages: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            fx: None,
             solo_exclusive: false,
             autosave_minutes: Some(2.0),
             zoom_step: 25.0,
@@ -1022,7 +1026,6 @@ impl View {
             to_web: false,
             levels_drag: None,
             level_edit: None,
-            chain_edit: None,
             live: Default::default(),
             chain_preview: None,
             clip_scope: false,
@@ -1350,6 +1353,10 @@ impl View {
             return;
         }
         if self.dialog_wheel(w, h, lines) {
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.fx_wheel(w, h, at, lines) {
             return;
         }
         if lines != 0.0 && self.files_wheel(w, h, at, lines) {
@@ -2510,28 +2517,38 @@ impl View {
         if crate::plugins::is_plugin(id) {
             return self.add_plugin(track, id);
         }
-        match crate::chain::open(id) {
-            Some(key) => {
-                self.dialog = Some(key.clone());
-                self.dialog_fields.clear();
-                self.select_open = None;
-                self.dialog_texts.clear();
-                self.text_focus = None;
-                self.chain_edit = Some((track, None, id.to_string()));
-                self.refresh_effect_texts(&key);
-            }
-            None => {
-                let mut chain = self.chain_of(track).map(|c| c.0).unwrap_or_default();
-                chain.push(crate::multitrack::Slot {
-                    effect: id.to_string(),
-                    enabled: true,
-                    params: Default::default(),
-                    preset: None,
-                    ..Default::default()
-                });
-                self.set_chain(track, chain);
-            }
+        let Some(info) = crate::fx_window::Info::of(id) else {
+            return;
+        };
+        let Some((mut chain, _, _)) = self.chain_of(track) else {
+            return;
+        };
+        if chain.len() >= 16 {
+            self.chosen = Some("That Voice Chain is full: it holds 16 effects.".into());
+            return;
         }
+        let slot = crate::multitrack::Slot {
+            effect: id.to_string(),
+            params: info
+                .params
+                .iter()
+                .map(|p| (p.rule.key.clone(), p.rule.default))
+                .collect(),
+            ..Default::default()
+        };
+        let new = slot.id;
+        chain.push(slot);
+        self.chain_slot = Some(chain.len() - 1);
+        self.set_chain(track, chain);
+        self.open_fx(new);
+        self.chosen = Some(if track == crate::multitrack::WAVE {
+            format!(
+                "Added {}. Apply in the Voice Chain panel writes it into the file.",
+                info.name
+            )
+        } else {
+            format!("Added {} to {}.", info.name, self.chain_owner())
+        });
     }
 
     /// Opens the settings of an existing slot, showing the values it has.
@@ -2540,36 +2557,9 @@ impl View {
         if self.open_plugin(track, row) {
             return;
         }
-        let Some(slot) = self.chain_of(track).and_then(|c| c.0.get(row).cloned()) else {
-            return;
-        };
-        let Some(key) = crate::chain::open(&slot.effect) else {
-            self.chosen = Some(format!(
-                "{} has no settings",
-                crate::panels::slot_label(&slot.effect)
-            ));
-            return;
-        };
-        self.dialog = Some(key.clone());
-        self.dialog_fields.clear();
-        self.select_open = None;
-        self.dialog_texts.clear();
-        self.text_focus = None;
-        for b in crate::chain::bindings(&key).iter().flat_map(|v| v.iter()) {
-            let Some(v) = slot.params.get(b.key) else {
-                continue;
-            };
-            let at = if b.toggle {
-                f32::from(*v >= 0.5)
-            } else if b.choice {
-                (*v - b.min).max(0.0) as f32
-            } else {
-                crate::chain::position_of(b, *v) as f32
-            };
-            self.dialog_fields.insert(b.control, at);
+        if let Some(slot) = self.chain_of(track).and_then(|c| c.0.get(row).cloned()) {
+            self.open_fx(slot.id);
         }
-        self.chain_edit = Some((track, Some(row), slot.effect));
-        self.refresh_effect_texts(&key);
     }
 
     /// Key of the live audio of a track (clip None) or of one of its clips.
@@ -2638,6 +2628,27 @@ impl View {
         let Some((committed, levels, clip)) = self.chain_of(track) else {
             return;
         };
+        self.push_this(track, clip, committed, levels);
+    }
+
+    /// The same for the chain of a track, or of one of its clips, whatever the panel shows.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn push_chain_at(&mut self, track: usize, clip: Option<usize>) {
+        let (chain, levels) = self.fx_chain(crate::fx_window::Spot {
+            track,
+            clip,
+            row: 0,
+        });
+        self.push_this(track, clip, chain, levels);
+    }
+
+    fn push_this(
+        &mut self,
+        track: usize,
+        clip: Option<usize>,
+        committed: Vec<crate::multitrack::Slot>,
+        levels: crate::multitrack::Levels,
+    ) {
         let chain = match &self.chain_preview {
             Some((i, c, p)) if *i == track && *c == clip => p.clone(),
             _ => committed,
@@ -2693,6 +2704,7 @@ impl View {
             after,
             levels_before,
             levels_after,
+            label: "Voice Chain",
         });
         self.push_chain(track);
     }
@@ -2807,6 +2819,7 @@ impl View {
         self.preview_tick();
         #[cfg(all(feature = "media", not(test)))]
         {
+            self.fx_tick();
             self.auto_take_tick();
             self.push_metronome();
         }
@@ -3846,256 +3859,9 @@ impl View {
         self.change_over("Stretch", (a, b), false, Some(said), f)
     }
 
-    /// An Effects menu item that names one of the app's built-in effects: runs it with its default
-    /// settings over the selection (the whole file without one) in the Waveform editor, as one
-    /// undoable edit. Items that are not effects (or have no effect in the app) are left alone.
-    #[cfg(all(feature = "media", not(test)))]
-    fn run_effect(&mut self, path: &str) -> bool {
-        let label = path.rsplit(" > ").next().unwrap_or(path);
-        let Some(id) = crate::chain::effect_id(label) else {
-            return false;
-        };
-        let Some(name) = crate::chain::effect_name(id) else {
-            return false;
-        };
-        let multitrack = self.scene == Scene::Multitrack;
-        let rate = if multitrack {
-            if self.selected_clip.is_none() {
-                self.chosen = Some(format!("{name}: select a clip first"));
-                return false;
-            }
-            self.sink.as_ref().map(|s| s.rate())
-        } else {
-            self.wave_doc.as_ref().map(|d| d.rate)
-        };
-        let Some(rate) = rate else {
-            self.chosen = Some(format!(
-                "{name}: open an audio file in the Waveform editor first"
-            ));
-            return false;
-        };
-        if let Some(key) = crate::chain::open(id) {
-            self.dialog = Some(key);
-            self.dialog_fields.clear();
-            self.select_open = None;
-            self.dialog_texts.clear();
-            self.text_focus = None;
-            return true;
-        }
-        if multitrack {
-            return self.process_clip(id, &Default::default(), rate);
-        }
-        self.effect_over(name, id.to_string(), Default::default(), rate)
-    }
-
-    /// Runs an effect over the selected clip of the Multitrack editor: the clip's audio is
-    /// processed into a new audio file in memory and the clip plays that instead, as one undoable
-    /// edit. The original file is not touched.
-    #[cfg(all(feature = "media", not(test)))]
-    fn process_clip(
-        &mut self,
-        id: &str,
-        settings: &std::collections::BTreeMap<String, f64>,
-        rate: u32,
-    ) -> bool {
-        let Some(name) = crate::chain::effect_name(id) else {
-            return false;
-        };
-        let Some((track, index)) = self.selected_clip else {
-            return false;
-        };
-        let Some(clip) = self
-            .tracks
-            .get(track)
-            .and_then(|t| t.clips.get(index))
-            .cloned()
-        else {
-            return false;
-        };
-        let pcm = clip
-            .media
-            .and_then(|i| self.media.get(i))
-            .and_then(|m| m.as_ref())
-            .and_then(|w| self.pcm_of(w));
-        let Some(pcm) = pcm else {
-            self.chosen = Some(format!("{name}: this clip has no audio that plays"));
-            return false;
-        };
-        // The part of the file the clip plays, run through the effect a piece at a time into a new
-        // audio file; the clip then plays that.
-        let first = (f64::from(clip.offset) * f64::from(rate)) as u64;
-        let last = (((f64::from(clip.offset) + f64::from(clip.natural())) * f64::from(rate))
-            as u64)
-            .min(pcm.frames());
-        let mut run = match crate::chain::running(id, settings, rate) {
-            Ok(r) => r,
-            Err(e) => {
-                self.chosen = Some(format!("{name}: {e}"));
-                return false;
-            }
-        };
-        let Some(new) = crate::waveedit::bake_stream(
-            last,
-            rate,
-            &mut |at, out| pcm.read(at, out),
-            first,
-            last,
-            &mut run,
-        ) else {
-            self.chosen = Some(format!("{name}: nothing to process"));
-            return false;
-        };
-        // The new file holds the whole source up to the clip's end; the clip starts where it did.
-        let wave = std::sync::Arc::new(crate::waveedit::wave_data_audio(&clip.name, &new, rate, 2));
-        self.media.push(Some(wave.clone()));
-        self.media_src.push((
-            self.media.len() - 1,
-            crate::audio::MediaSrc::Audio(new.clone(), format!("{} ({name})", clip.name)),
-        ));
-        self.set_pcm(&wave, new);
-        let after = crate::multitrack::DemoClip {
-            media: Some(self.media.len() - 1),
-            offset: clip.offset,
-            ..clip.clone()
-        };
-        self.edit(crate::edits::Edit::SwapClip {
-            track,
-            index,
-            before: clip,
-            after,
-            label: name,
-        });
-        self.chosen = Some(name.to_string());
-        true
-    }
-
-    /// The settings of the open effect dialog as the person set them: by key, in the effect's units.
-    #[cfg(all(feature = "media", not(test)))]
-    fn effect_settings(&self, key: &str) -> std::collections::BTreeMap<String, f64> {
-        let mut out = std::collections::BTreeMap::new();
-        for b in crate::chain::bindings(key).iter().flat_map(|v| v.iter()) {
-            let set = self.dialog_fields.get(&b.control).copied();
-            let v = match set {
-                None => b.default,
-                Some(x) if b.toggle => {
-                    if x > 0.5 {
-                        1.0
-                    } else {
-                        0.0
-                    }
-                }
-                Some(x) if b.choice => b.min + f64::from(x.round()),
-                Some(x) => crate::chain::value_at(b, f64::from(x)),
-            };
-            out.insert(b.key.to_string(), v);
-        }
-        out
-    }
-
-    /// Keeps the numbers shown beside an effect dialog's controls in step with them.
-    #[cfg(all(feature = "media", not(test)))]
-    fn refresh_effect_texts(&mut self, key: &str) {
-        if !key.starts_with("effect:") {
-            return;
-        }
-        let settings = self.effect_settings(key);
-        for b in crate::chain::bindings(key).iter().flat_map(|v| v.iter()) {
-            let (Some(at), Some(v)) = (b.value, settings.get(b.key)) else {
-                continue;
-            };
-            let text = if b.toggle {
-                if *v >= 0.5 { "On" } else { "Off" }.to_string()
-            } else {
-                crate::chain::show(*v, b.step, b.unit)
-            };
-            self.dialog_texts.insert(at, text);
-        }
-        // A chain slot's settings are heard as they are moved.
-        if let Some((track, slot, effect)) = self.chain_edit.clone() {
-            if let Some((mut chain, _, clip)) = self.chain_of(track) {
-                match slot.filter(|i| *i < chain.len()) {
-                    Some(i) => chain[i].params = settings.clone(),
-                    None => chain.push(crate::multitrack::Slot {
-                        effect,
-                        enabled: true,
-                        params: settings.clone(),
-                        preset: None,
-                        ..Default::default()
-                    }),
-                }
-                self.chain_preview = Some((track, clip, chain));
-                self.push_chain(track);
-            }
-        }
-    }
-
-    /// Ends the trying of a chain: what was heard goes back to the chain as it is.
-    pub fn end_chain_preview(&mut self) {
-        self.chain_edit = None;
-        if let Some((track, _, _)) = self.chain_preview.take() {
-            self.push_chain(track);
-        }
-    }
-
     /// Closes the open dialog without doing what it asks.
     pub fn close_dialog(&mut self) {
         self.dialog = None;
-        self.end_chain_preview();
-    }
-
-    /// The effect dialog's Apply: runs the effect with those settings as one undoable edit.
-    #[cfg(all(feature = "media", not(test)))]
-    fn apply_effect_dialog(&mut self, key: &str) {
-        let id = key.trim_start_matches("effect:").to_string();
-        let Some(name) = crate::chain::effect_name(&id) else {
-            return;
-        };
-        let settings = self.effect_settings(key);
-        // Opened from a Voice Chain slot: the settings go into the slot.
-        if let Some((track, slot, effect)) = self.chain_edit.take() {
-            self.chain_preview = None;
-            if let Some((mut chain, _, _)) = self.chain_of(track) {
-                match slot.filter(|i| *i < chain.len()) {
-                    Some(i) => chain[i].params = settings,
-                    None => chain.push(crate::multitrack::Slot {
-                        effect,
-                        enabled: true,
-                        params: settings,
-                        preset: None,
-                        ..Default::default()
-                    }),
-                }
-                self.set_chain(track, chain);
-            }
-            return;
-        }
-        if self.scene == Scene::Multitrack {
-            if let Some(rate) = self.sink.as_ref().map(|s| s.rate()) {
-                self.process_clip(&id, &settings, rate);
-            }
-            return;
-        }
-        let Some(rate) = self.wave_doc.as_ref().map(|d| d.rate) else {
-            return;
-        };
-        self.effect_over(name, id, settings, rate);
-    }
-
-    /// Runs an effect over the selection of the open file, or all of it.
-    #[cfg(all(feature = "media", not(test)))]
-    fn effect_over(
-        &mut self,
-        name: &'static str,
-        id: String,
-        settings: std::collections::BTreeMap<String, f64>,
-        rate: u32,
-    ) -> bool {
-        let Some(range) = self.work_range() else {
-            return false;
-        };
-        self.bake_work(name, range, false, None, move || {
-            Ok(Box::new(crate::chain::running(&id, &settings, rate)?))
-        })
     }
 
     /// Invert: flips the sign of every sample of the selection.
@@ -4866,6 +4632,10 @@ impl View {
             self.roll_double(at);
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.dialog.is_none() && self.fx_double(w, h, at) {
+            return;
+        }
         if self.large_video_covers(w, h, at) {
             return;
         }
@@ -5382,10 +5152,6 @@ impl View {
             "Edit > Tool > Slip" => self.pick_tool(4),
             "Edit > Tool > Time Selection" => self.pick_tool(5),
             _ => {
-                #[cfg(all(feature = "media", not(test)))]
-                if self.dialog.is_none() && path.starts_with("Effects > ") {
-                    self.run_effect(path);
-                }
                 // Said plainly, and counted by the parity check (tests/parity.rs).
                 if self.dialog.is_none() && self.chosen == said {
                     let name = path.rsplit(" > ").next().unwrap_or(path);
@@ -5926,6 +5692,10 @@ impl View {
         if self.modal.is_some() {
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if press.key == "Escape" && self.fx.is_some() {
+            return self.close_fx();
+        }
         if self.files_key(w, h, press) || self.library_key(press) {
             return;
         }
@@ -5975,7 +5745,8 @@ impl View {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
-        if self.roll_dragged(at)
+        if self.fx_dragged(w, h, at)
+            || self.roll_dragged(at)
             || self.tempo_dragged(w, h, at)
             || self.midi_dragged(w, h, at)
             || self.auto_dragged(w, h, at)
@@ -6042,10 +5813,6 @@ impl View {
         {
             // A range follows the pointer while the button is down.
             crate::dialogs::drag_range(&d.0, &mut self.dialog_fields, at);
-            #[cfg(all(feature = "media", not(test)))]
-            if let Some(key) = self.dialog.clone() {
-                self.refresh_effect_texts(&key);
-            }
             return;
         }
         if let Some((before, id, x, moved)) = self.marker_drag.take() {
@@ -6144,6 +5911,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if self.modal.is_some() {
             self.roll_right(at);
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.dialog.is_none() && self.fx_right(w, h, at) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -6277,6 +6048,8 @@ impl View {
         self.dial_released();
         self.small.slide = None;
         self.small.slide_act = None;
+        #[cfg(all(feature = "media", not(test)))]
+        self.fx_released();
         self.tab_released();
         self.line_released();
         // A trim or fade drag becomes one history entry when it is let go.
@@ -6302,6 +6075,7 @@ impl View {
                         after: slots,
                         levels_before: before,
                         levels_after: after,
+                        label: "Voice Chain",
                     });
                 }
             }
@@ -6459,16 +6233,6 @@ impl View {
                             }
                             return;
                         }
-                        #[cfg(all(feature = "media", not(test)))]
-                        if key.starts_with("effect:") {
-                            self.dialog = None;
-                            if label == "Apply" {
-                                self.apply_effect_dialog(&key);
-                            } else {
-                                self.end_chain_preview();
-                            }
-                            return;
-                        }
                         if self.settings_act(&key, &label) || self.dialog_act(&key, &label, d) {
                             return;
                         }
@@ -6521,6 +6285,16 @@ impl View {
                             self.text_focus = None;
                             if label != "Cancel" {
                                 self.spectrum_typed(&key, &text);
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key == crate::fx_window::SAVE {
+                            let text = self.first_text(d);
+                            self.dialog = None;
+                            self.text_focus = None;
+                            if label != "Cancel" {
+                                self.fx_save(&text);
                             }
                             return;
                         }
@@ -6896,7 +6670,6 @@ impl View {
                         self.dialog = None;
                     }
                     crate::dialogs::Outcome::Outside => {
-                        self.end_chain_preview();
                         self.dialog = None;
                         self.select_open = None;
                         self.dialog_texts.clear();
@@ -6904,8 +6677,6 @@ impl View {
                     }
                     crate::dialogs::Outcome::Kept => {
                         let edited = crate::dialogs::edit_field(d, &mut self.dialog_fields, at);
-                        #[cfg(all(feature = "media", not(test)))]
-                        self.refresh_effect_texts(&key);
                         #[cfg(all(feature = "media", not(test)))]
                         if edited && key == "Edit > Settings > General" {
                             if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
@@ -6941,6 +6712,10 @@ impl View {
                 return;
             }
             crate::menus::Outcome::Ignored => {}
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.fx_pressed(w, h, at) {
+            return;
         }
         {
             if self.tab_list_pressed(at) {
@@ -7591,6 +7366,19 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     crate::panel_tabs::draw(&p, w, h, view);
     crate::small_panels::draw_list(&p, h, view);
     status_line(&p, l.status, session, view.chosen.as_deref());
+    #[cfg(all(feature = "media", not(test)))]
+    if view.fx.is_some() {
+        let pointer = ctx.input(|i| i.pointer.hover_pos());
+        crate::fx_window::draw(&p, w, h, view, pointer);
+        if view
+            .small
+            .list
+            .as_ref()
+            .is_some_and(|l| l.0 == crate::fx_window::ID)
+        {
+            crate::small_panels::draw_list(&p, h, view);
+        }
+    }
     if let Some(key) = &view.dialog {
         if let Some((d, pane)) = view.dialog_shown(w, h) {
             let live = crate::dialogs::live(key, &d, &view.dialog_texts);

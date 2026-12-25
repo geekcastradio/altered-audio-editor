@@ -778,19 +778,61 @@ pub mod export {
     pub mod wav_multi;
 }
 #[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/batch_recipes.rs"]
+pub mod batch_recipes;
+#[cfg(all(feature = "media", not(test)))]
 pub mod chain_runs;
 #[cfg(all(feature = "media", not(test)))]
 pub mod clip_parts;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/dynamics_curve.rs"]
+pub mod dynamics_curve;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/effect_presets.rs"]
+pub mod effect_presets;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/effect_ui.rs"]
+pub mod effect_ui;
+#[cfg(all(feature = "media", not(test)))]
 pub mod favs;
 #[cfg(all(feature = "media", not(test)))]
 pub mod file_tags;
+#[cfg(all(feature = "media", not(test)))]
+mod fx_acts;
+#[cfg(all(feature = "media", not(test)))]
+pub mod fx_dressed;
+#[cfg(all(feature = "media", not(test)))]
+pub mod fx_faces;
+#[cfg(all(feature = "media", not(test)))]
+pub mod fx_files;
+#[cfg(all(feature = "media", not(test)))]
+pub mod fx_graphs;
+#[cfg(all(feature = "media", not(test)))]
+pub mod fx_noise;
+#[cfg(all(feature = "media", not(test)))]
+pub mod fx_window;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/graph.rs"]
+pub mod graph;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/knob.rs"]
+pub mod knob;
 #[cfg(all(feature = "media", not(test)))]
 pub mod mask;
 #[cfg(all(feature = "media", not(test)))]
 pub mod music_split;
 #[cfg(all(feature = "media", not(test)))]
 pub mod noise_and_sesx;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/phase_curve_ui.rs"]
+pub mod phase_curve_ui;
 #[cfg(all(feature = "media", not(test)))]
 pub mod phase_wheel;
 #[cfg(all(feature = "media", not(test)))]

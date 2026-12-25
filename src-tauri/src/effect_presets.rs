@@ -176,6 +176,22 @@ fn numbers_of(v: &Value) -> Option<BTreeMap<String, f64>> {
     Some(out)
 }
 
+/// The bank as the preferences keep it.
+#[allow(dead_code)] // The native interface saves with it; the web page has its own.
+pub fn bank_json(bank: &Bank) -> Value {
+    let one = |p: &EffectPreset| {
+        let mut v = serde_json::json!({ "name": p.name, "params": p.params });
+        if let Some(d) = &p.data {
+            v["data"] = d.as_str().into();
+        }
+        v
+    };
+    bank.iter()
+        .map(|(k, l)| (k.clone(), l.iter().map(one).collect::<Value>()))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
 /// Saved presets read back from preferences, keeping only what is well formed.
 pub fn sanitize_bank(raw: &Value) -> Bank {
     let mut out = Bank::new();

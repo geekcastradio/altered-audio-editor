@@ -20,6 +20,8 @@ use crate::shell::View;
 enum Ask {
     /// A volume or pan put at a value with no undo step.
     Set(String, Value),
+    /// The settings of an effect in a chain.
+    Chain(Value),
     Commit(Value),
 }
 
@@ -41,6 +43,10 @@ impl AutoTakeDeps for Deps {
         self.thin
     }
     fn apply_direct(&mut self, op: &Value) {
+        if op["op"] == "set_effects" {
+            self.asks.push(Ask::Chain(op["chain"].clone()));
+            return;
+        }
         let id = op["id"].as_str().unwrap_or_default().to_string();
         self.asks.push(Ask::Set(id, op["changes"].clone()));
     }
@@ -51,6 +57,14 @@ impl AutoTakeDeps for Deps {
         let key = match target["type"].as_str() {
             Some("volume") => LiveKey::Volume,
             Some("pan") => LiveKey::Pan,
+            Some("effect_param") => {
+                let slot = serde_json::from_value::<Id>(target["slot_id"].clone());
+                let param = target["param"].as_str();
+                let (Ok(slot), Some(param)) = (slot, param) else {
+                    return;
+                };
+                LiveKey::Param(slot, param.into())
+            }
             _ => return,
         };
         if let Ok(id) = serde_json::from_value::<Id>(json!(owner)) {
@@ -139,6 +153,32 @@ impl View {
         has
     }
 
+    /// The same for a setting of an effect in the chain of a track or bus.
+    pub(crate) fn auto_effect(
+        &mut self,
+        track: usize,
+        slot: crate::multitrack::SlotId,
+        param: &str,
+        phase: Phase,
+        value: f64,
+    ) -> bool {
+        let Some(mut take) = self.auto_take.take() else {
+            return false;
+        };
+        let (list, i) = match crate::multitrack::bus_number(track) {
+            Some(b) => ("buses", b),
+            None => ("tracks", track),
+        };
+        let id = take.deps().doc[list][i]["id"].as_str().unwrap_or_default();
+        let id = id.to_string();
+        take.deps_mut().position = self.samples_now();
+        let target = json!({ "type": "effect_param", "slot_id": slot.0, "param": param });
+        let has = take.control(&id, &target, phase, value);
+        self.auto_asked(&mut take);
+        self.auto_take = Some(take);
+        has
+    }
+
     /// Does what the rules asked for.
     fn auto_asked(&mut self, take: &mut Taking) {
         let asks = std::mem::take(&mut take.deps_mut().asks);
@@ -166,6 +206,30 @@ impl View {
                     for (dial, key) in [(volume, "volume_db"), (pan, "pan")] {
                         if let Some(v) = changes[key].as_f64() {
                             dial.set(&mut self.tracks, &mut self.master, v as f32);
+                        }
+                    }
+                }
+                Ask::Chain(chain) => {
+                    let mut all: Vec<&mut crate::multitrack::Slot> = self
+                        .tracks
+                        .iter_mut()
+                        .flat_map(|t| t.chain.iter_mut())
+                        .chain(
+                            self.master
+                                .buses
+                                .iter_mut()
+                                .flat_map(|b| b.chain.iter_mut()),
+                        )
+                        .collect();
+                    for s in chain["slots"].as_array().into_iter().flatten() {
+                        let id = s["id"].as_str().unwrap_or_default();
+                        let Some(own) = all.iter_mut().find(|o| o.id.0.to_string() == id) else {
+                            continue;
+                        };
+                        for (k, v) in s["params"].as_object().into_iter().flatten() {
+                            if let Some(v) = v.as_f64() {
+                                own.params.insert(k.clone(), v);
+                            }
                         }
                     }
                 }

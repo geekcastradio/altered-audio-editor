@@ -21,16 +21,6 @@ fn rms(a: &[f32]) -> f32 {
 }
 
 #[test]
-fn menu_names_find_their_effects() {
-    assert_eq!(chain::effect_id("Hum Cut"), Some("altaudio.hum_cut"));
-    assert_eq!(
-        chain::effect_id("Speech Leveler"),
-        Some("altaudio.speech_leveler")
-    );
-    assert!(chain::effect_id("Not An Effect").is_none());
-}
-
-#[test]
 fn hum_cut_takes_the_hum_out_and_leaves_the_voice_band() {
     let rate = 48_000;
     // 60 Hz hum.
@@ -71,11 +61,11 @@ fn an_effects_menu_item_runs_the_effect_on_the_open_file_and_undo_takes_it_back(
     let heard = |v: &View| v.wave_doc.as_ref().unwrap().render_all();
     let before = rms(&heard(&v)[rate as usize * 2..]);
     v.choose("Effects > EQ and Filters > Hum Cut", 1600.0, 900.0);
-    // The effect's settings come up first; Apply runs it with them.
-    assert_eq!(v.dialog.as_deref(), Some("effect:altaudio.hum_cut"));
-    press(&mut v, "Apply");
-    assert!(v.dialog.is_none());
-    assert_eq!(v.history.snapshot().undo_label.as_deref(), Some("Hum Cut"));
+    // It joins the chain the file is heard through, with its window open; the file changes when
+    // the chain is applied.
+    assert!(v.fx.is_some());
+    assert!((rms(&heard(&v)[rate as usize * 2..]) / before - 1.0).abs() < 1e-3);
+    v.apply_wave_chain();
     let after = rms(&heard(&v)[rate as usize * 2..]);
     assert!(after < before * 0.2, "{before} -> {after}");
     v.undo();
@@ -109,75 +99,6 @@ fn every_effect_in_the_catalog_runs_or_says_why_not() {
     }
     eprintln!("ran {ran}, said no to {}: {said:?}", said.len());
     assert!(ran >= 30, "only {ran} effects ran");
-}
-
-/// Presses a button of the open dialog by its label.
-fn press(v: &mut aae_native_ui::shell::View, label: &str) {
-    use aae_native_ui::dialogs::{dialog_for, Op};
-    let d = dialog_for(v.scene, v.dialog.as_deref().unwrap()).unwrap();
-    let at = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            Op::Button {
-                x,
-                y,
-                w,
-                h,
-                label: l,
-                ..
-            } if l == label => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    v.click(1600.0, 900.0, at);
-}
-
-#[test]
-fn an_effects_settings_are_set_in_its_dialog_and_used() {
-    use aae_native_ui::dialogs::{dialog_for, Op};
-    use aae_native_ui::shell::{Scene, View};
-    use std::sync::Arc;
-    let rate = 48_000u32;
-    let mut v = View::demo(Scene::Waveform);
-    let wave = v.wave.clone();
-    v.open_audio(&wave, Arc::new(tone(rate, 3.0, 440.0, 0.9)), rate);
-    let peak = |v: &View| {
-        v.wave_doc.as_ref().unwrap().render_all()[rate as usize * 2..]
-            .iter()
-            .fold(0f32, |m, x| m.max(x.abs()))
-    };
-    v.choose("Effects > Dynamics > Limiter", 1600.0, 900.0);
-    let key = v.dialog.clone().unwrap();
-    let d = dialog_for(Scene::Waveform, &key).unwrap();
-    let bindings = aae_native_ui::chain::bindings(&key).unwrap();
-    // The ceiling setting is a range; push it all the way up (0 dB) and the limiter lets 0.9 pass.
-    let ceiling = bindings
-        .iter()
-        .find(|b| b.key.contains("ceiling"))
-        .expect("a ceiling");
-    let Op::Range { x, y, w, h, .. } = d.ops[ceiling.control] else {
-        panic!("not a range")
-    };
-    v.click(1600.0, 900.0, egui::pos2(x + w - 6.0, y + h / 2.0));
-    assert!(
-        v.dialog_texts.values().any(|t| t.contains("dB")),
-        "the value text follows"
-    );
-    press(&mut v, "Apply");
-    let high = peak(&v);
-    v.undo();
-    // Defaults: -6 dB ceiling.
-    v.choose("Effects > Dynamics > Limiter", 1600.0, 900.0);
-    press(&mut v, "Apply");
-    let low = peak(&v);
-    assert!(high > 0.7 && low < 0.6, "ceiling up {high}, default {low}");
-    // Cancel closes without changing anything.
-    v.undo();
-    v.choose("Effects > Dynamics > Limiter", 1600.0, 900.0);
-    press(&mut v, "Cancel");
-    assert!(v.dialog.is_none());
-    assert!(v.history.snapshot().undo_label.is_none());
 }
 
 #[test]
@@ -214,7 +135,6 @@ fn an_effects_menu_item_in_the_multitrack_adds_to_the_tracks_chain() {
     ));
     v.selected_track = Some(1);
     v.choose("Effects > EQ and Filters > Hum Cut", w, h);
-    press(&mut v, "Apply");
     let names: Vec<_> = v.tracks[1]
         .chain
         .iter()
@@ -278,7 +198,7 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
         rms(&out)
     };
     let before = level(&v);
-    // The first empty slot opens the list of effects; Hum Cut opens its settings; Apply adds it.
+    // The first empty slot opens the list of effects; Hum Cut is added and its window opens.
     v.click(w, h, row(0));
     let list = v.modal_placed(w, h).expect("the list of effects").body;
     let (_, _, hum) = list
@@ -293,8 +213,8 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
     } else {
         v.click(w, h, hum);
     }
-    assert_eq!(v.dialog.as_deref(), Some("effect:altaudio.hum_cut"));
-    press(&mut v, "Apply");
+    assert!(v.fx.is_some());
+    v.close_fx();
     assert_eq!(v.tracks[track].chain.len(), 1);
     assert_eq!(v.tracks[track].chain[0].effect, "altaudio.hum_cut");
     // The track now plays through its chain, as it goes.
@@ -321,8 +241,8 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
     v.redo();
     v.click(w, h, row(0));
     v.released();
-    assert!(v.dialog.is_some(), "its settings open");
-    press(&mut v, "Cancel");
+    assert!(v.fx.is_some(), "its settings open");
+    v.close_fx();
     assert_eq!(v.chain_slot, Some(0));
     v.delete_selected();
     assert!(v.tracks[track].chain.is_empty());

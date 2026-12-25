@@ -4708,3 +4708,22 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - **Stretch goes by the selection.** It stretched the whole file whatever was selected. Markers move
   with it. An effect leaves its stretch selected, as on the web.
 - **Pitch Tune and Pitch Curve** have their dialog in the native interface.
+
+## 2026-12-25: Effect windows in the native interface
+
+- An effect opens a window that floats over the editor, as on the web: it moves by its title, what is
+  set in it is heard at once, and the rest of the app can be used beside it. The box with sliders and
+  an Apply button it replaces is gone, and so is its code.
+- One change is one undo step with the setting's name ("Limiter Ceiling"). A drag is a step when it
+  is let go, the wheel when it rests. The open file's chain in the Waveform editor is a preview until
+  Apply writes it, so it makes no steps.
+- The windows have the web ones' faces: the Parametric EQ's graph over the sound, response graphs,
+  the points of Dynamics Curve and Phase Curve, Dynamics, Speech Leveler, Opto Leveler, Tube Preamp,
+  Convolution Reverb, Vox Strip, Amp Model and Shaped Noise Reducer. Response curves are measured
+  from the effect itself, away from the window's thread.
+- Presets for one effect, the star, bypass, "Listen to" (sidechain), Learn, and the help text are in
+  the window. Turning a dial while a track records automation writes the move into its lane.
+- Reading an impulse response, an amp capture or a cabinet moved from the web commands into the
+  effects, so both interfaces read the same files the same way.
+- Two faults of the web windows found while comparing: Dynamics was too narrow for its numbers, and
+  the levers on the Opto Leveler and Tube Preamp pointed away from the side that was on.

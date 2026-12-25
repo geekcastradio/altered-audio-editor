@@ -578,6 +578,9 @@ pub struct Slot {
     pub preset: Option<String>,
     /// What was set in a plug-in's own window, as the plug-in gave it.
     pub state: Option<String>,
+    /// What an effect has loaded that is no setting (an amp capture, a room), as the session file
+    /// keeps it.
+    pub data: Option<std::sync::Arc<str>>,
 }
 
 impl Default for Slot {
@@ -589,6 +592,7 @@ impl Default for Slot {
             params: Default::default(),
             preset: None,
             state: None,
+            data: None,
         }
     }
 }

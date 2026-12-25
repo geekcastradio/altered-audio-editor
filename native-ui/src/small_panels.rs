@@ -639,6 +639,8 @@ impl View {
             crate::libs::ID => self.library_field(&what, &text),
             #[cfg(all(feature = "media", not(test)))]
             crate::live_pages::ID => self.live_page_typed(&what, &text),
+            #[cfg(all(feature = "media", not(test)))]
+            crate::fx_window::ID => self.fx_typed(&what, &text),
             crate::quick_controls::FILES => self.quick.query = text,
             #[cfg(all(feature = "media", not(test)))]
             "properties" if what == "words:remix" => self.remix_typed(&text),
@@ -894,6 +896,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::live_pages::ID {
             return self.live_page_act(act, None);
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::fx_window::ID {
+            return self.fx_does(act, egui::Rect::NOTHING);
         }
         if id == crate::drive_panel::ID {
             return self.drive_act(what, rest);

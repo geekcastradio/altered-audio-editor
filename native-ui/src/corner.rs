@@ -392,6 +392,7 @@ impl View {
             after,
             levels_before: levels,
             levels_after: levels,
+            label: "Voice Chain",
         });
     }
 

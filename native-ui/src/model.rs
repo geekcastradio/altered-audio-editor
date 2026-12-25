@@ -277,6 +277,7 @@ fn slots_of(e: &FileChain) -> Vec<crate::multitrack::Slot> {
             preset: s.preset.clone(),
             id: s.slot_id(),
             state: s.plugin_state.clone(),
+            data: s.data.as_deref().map(Into::into),
         })
         .collect()
 }
@@ -299,6 +300,8 @@ struct FileSlot {
     id: Option<uuid::Uuid>,
     #[serde(default)]
     plugin_state: Option<String>,
+    #[serde(default)]
+    data: Option<String>,
     #[serde(default)]
     effect: String,
     #[serde(default = "on")]
@@ -655,6 +658,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                         preset: s.preset.clone(),
                                         id: s.slot_id(),
                                         state: s.plugin_state.clone(),
+                                        data: s.data.as_deref().map(Into::into),
                                     })
                                     .collect()
                             })
@@ -745,6 +749,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                             preset: s.preset.clone(),
                             id: s.slot_id(),
                             state: s.plugin_state.clone(),
+                            data: s.data.as_deref().map(Into::into),
                         })
                         .collect(),
                 }),
@@ -774,6 +779,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                 preset: s.preset.clone(),
                                 id: s.slot_id(),
                                 state: s.plugin_state.clone(),
+                                data: s.data.as_deref().map(Into::into),
                             })
                             .collect()
                     })
@@ -861,6 +867,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                             preset: s.preset.clone(),
                             id: s.slot_id(),
                             state: s.plugin_state.clone(),
+                            data: s.data.as_deref().map(Into::into),
                         })
                         .collect()
                 })

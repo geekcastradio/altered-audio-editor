@@ -1590,6 +1590,9 @@ impl eframe::App for App {
             self.view.batch.folder = pick_folder();
         }
         self.view.libraries_tick();
+        if self.view.fx_tick() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        }
         if self.view.poll_pages() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -1807,6 +1810,10 @@ fn pick_for_page(want: &crate::live_pages::Want) -> Option<std::path::PathBuf> {
             .set_title("Import Theme")
             .add_filter("Altered Audio theme", &["aaetheme", "json"])
             .pick_file(),
+        Want::ForEffect(kind) => {
+            let (title, name, kinds) = kind.asks();
+            d.set_title(title).add_filter(name, kinds).pick_file()
+        }
     }
 }
 

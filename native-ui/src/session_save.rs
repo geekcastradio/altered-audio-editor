@@ -112,9 +112,10 @@ fn write_chain(
         if slot.state.is_some() {
             e.plugin_state = slot.state.clone();
         }
-        if slot.preset.is_some() {
-            e.preset = slot.preset.clone();
+        if slot.data.is_some() {
+            e.data = slot.data.as_deref().map(str::to_string);
         }
+        e.preset = slot.preset.clone();
         effects.slots.push(e);
     }
     Ok(())

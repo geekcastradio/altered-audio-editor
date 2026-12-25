@@ -394,9 +394,7 @@ impl View {
 
     /// The settings of a slot and every plug-in's own window.
     fn hide_effect_windows(&mut self) {
-        if self.chain_edit.is_some() {
-            self.close_dialog();
-        }
+        self.close_fx();
         for id in std::mem::take(&mut self.plug.windows) {
             if let Some(h) = instance::running(id) {
                 std::thread::spawn(move || {
@@ -741,6 +739,7 @@ impl View {
                 after,
                 levels_before: levels,
                 levels_after: levels,
+                label: "Voice Chain",
             });
         }
     }

@@ -95,6 +95,7 @@ pub enum Edit {
         after: Vec<crate::multitrack::Slot>,
         levels_before: crate::multitrack::Levels,
         levels_after: crate::multitrack::Levels,
+        label: &'static str,
     },
     /// The markers changed: the whole list before and after.
     /// The session's video opened, moved or removed.
@@ -158,7 +159,7 @@ impl Edit {
             Edit::SplitClip { .. } => "Split Clip",
             Edit::MoveClip { .. } => "Move Clip",
             Edit::AddClip { .. } => "Add Clip",
-            Edit::Chain { .. } => "Voice Chain",
+            Edit::Chain { label, .. } => label,
             Edit::Markers { label, .. }
             | Edit::Arrange { label, .. }
             | Edit::Video { label, .. } => label,
