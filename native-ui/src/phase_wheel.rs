@@ -47,7 +47,13 @@ pub struct Wheel {
     fps: u32,
     palette: Vec<Color32>,
     now: RefCell<Option<(Instant, Look, Phase)>>,
+    /// The pictures before it while playing, newest first: they fade behind it.
+    trail: RefCell<std::collections::VecDeque<Phase>>,
 }
+
+/// How much one picture dims the one before it, and how many are still seen.
+const FADE: f32 = 0.35;
+const TRAIL: usize = 7;
 
 /// What a still picture was made of.
 #[derive(Clone, PartialEq)]
@@ -69,6 +75,7 @@ impl Default for Wheel {
             fps: 60,
             palette: palette("", ""),
             now: RefCell::new(None),
+            trail: Default::default(),
         }
     }
 }
@@ -247,6 +254,14 @@ impl View {
             _ => crate::engine::scope::rate(),
         };
         let phase = analyse(&self.wheel_sound(), signal(&w.a), signal(&w.b), rate);
+        let mut trail = w.trail.borrow_mut();
+        match now.take() {
+            Some((_, of, was)) if self.playing && of.playing => {
+                trail.push_front(was);
+                trail.truncate(TRAIL);
+            }
+            _ => trail.clear(),
+        }
         *now = Some((Instant::now(), look, phase));
     }
 }
@@ -295,7 +310,11 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
     p.text_center(mid.x, mid.y + ring + 7.0, "opposite", 10.0, ink);
     p.text_right(mid.x + ring - 4.0, mid.y - 7.0, "+90\u{b0}", 10.0, ink);
     p.text(mid.x - ring + 4.0, mid.y - 7.0, "-90\u{b0}", 10.0, ink);
-    for b in &phase.bins {
+    let trail = view.wheel.trail.borrow();
+    let faded = |n: usize| (1.0 - FADE).powi(n as i32);
+    let old = trail.iter().enumerate().rev();
+    let all = old.map(|(n, q)| (faded(n + 1), q)).chain([(1.0, phase)]);
+    for (seen, b) in all.flat_map(|(s, q)| q.bins.iter().map(move |b| (s, b))) {
         if b.level <= 0.0 {
             continue;
         }
@@ -303,7 +322,7 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         let at = pos2(mid.x + far * b.phase.sin(), mid.y - far * b.phase.cos());
         let c = view.wheel.palette[((b.pitch * 63.0).round() as usize).min(63)];
         let shine = ((0.15 + 1.1 * b.level) * (0.5 + 0.5 * b.coherence)).min(0.85);
-        p.p.circle_filled(at, 1.2 + 2.4 * b.level, c.gamma_multiply(shine));
+        p.p.circle_filled(at, 1.2 + 2.4 * b.level, c.gamma_multiply(shine * seen));
     }
     if !view.playing {
         let said = "Stopped: the audio at the playhead.";

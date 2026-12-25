@@ -171,7 +171,7 @@ fn a_click_is_repaired_in_a_copy() {
         "{:?}",
         v.chosen
     );
-    let made = dir.join("Repaired/talk.wav Repaired.wav");
+    let made = dir.join("Repaired/talk Repaired.wav");
     let kept: Vec<f32> = hound::WavReader::open(&made)
         .unwrap()
         .samples::<f32>()
@@ -243,4 +243,17 @@ fn the_open_file_is_scanned_in_the_waveform_editor() {
     let long = v.wave_doc.as_ref().unwrap().length() as f32 / RATE as f32;
     assert!(long < 2.5, "{long}");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A track left out stays the one left out when the tracks are put in another order.
+#[test]
+fn a_track_left_out_is_known_by_its_name() {
+    let mut v = View::demo(Scene::Multitrack);
+    let all = v.quickpass_clips();
+    v.tracks[1].name = "Guest".into();
+    v.quickpass.skipped.insert(v.called(1));
+    assert!(v.quickpass_clips().len() < all.len());
+    v.tracks.swap(0, 1);
+    assert!(v.quickpass_clips().iter().all(|(t, _)| *t != 0));
+    assert!(v.quickpass_clips().iter().any(|(t, _)| *t == 1));
 }

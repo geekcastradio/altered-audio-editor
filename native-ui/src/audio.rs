@@ -42,6 +42,11 @@ pub trait LiveSource: Send + Sync + std::fmt::Debug {
     fn dropouts(&self) -> u64;
     /// Makes what is at `frame` before it is asked for. Not for the sound thread.
     fn ready(&self, _frame: u64) {}
+    /// The highest samples between two frames that were just heard: left and right going into its
+    /// chain, then coming out. None when it has no meter, or no longer keeps them.
+    fn peaks(&self, _from: u64, _to: u64) -> Option<[f32; 4]> {
+        None
+    }
     /// Gives it the chain to run (settings can change while it plays).
     fn set_chain(&self, _slots: &[crate::multitrack::Slot], _levels: crate::multitrack::Levels) {}
 }

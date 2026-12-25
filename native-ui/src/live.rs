@@ -405,6 +405,21 @@ impl LiveSource for LiveTrack {
         false
     }
 
+    fn peaks(&self, from: u64, to: u64) -> Option<[f32; 4]> {
+        let n = to.min(self.total).checked_sub(from).filter(|n| *n > 0)? as usize;
+        let mut out = vec![0.0f32; n * 2];
+        if self.window.copy_out(from, &mut out) != Some(n as u64) {
+            return None;
+        }
+        let mut dry = vec![0.0f32; n * 2];
+        mix_into(&self.sources, from, &mut dry, &mut Vec::new(), false);
+        let high = |b: &[f32], side: usize| {
+            let one = b.iter().skip(side).step_by(2);
+            one.fold(0.0f32, |m, v| m.max(v.abs()))
+        };
+        Some([high(&dry, 0), high(&dry, 1), high(&out, 0), high(&out, 1)])
+    }
+
     fn dropouts(&self) -> u64 {
         self.dropouts.load(Ordering::Relaxed)
     }

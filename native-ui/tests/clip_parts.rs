@@ -66,7 +66,7 @@ fn a_clips_part_is_copied_edited_and_saved_back() {
     v.choose("Edit > Select > Select All", W, H);
     v.choose("Clip > Edit Clip Part in Waveform Editor", W, H);
     wait(&mut v);
-    let part = dir.join("Clip Parts/take.wav Part.wav");
+    let part = dir.join("Clip Parts/take Part.wav");
     assert!(part.is_file(), "{:?}", v.chosen);
     assert_eq!(
         hound::WavReader::open(&part).unwrap().duration(),
@@ -88,7 +88,7 @@ fn a_clips_part_is_copied_edited_and_saved_back() {
     let left = v.wave_doc.as_ref().unwrap().length();
     v.choose("File > Save Audio", W, H);
     wait(&mut v);
-    assert_eq!(v.chosen.as_deref(), Some("Saved take.wav Part.wav."));
+    assert_eq!(v.chosen.as_deref(), Some("Saved take Part.wav."));
     let r = hound::WavReader::open(&part).unwrap();
     assert_eq!((r.spec().channels, r.spec().sample_rate), (1, 44_100));
     let want = left as f64 * 44_100.0 / 48_000.0;

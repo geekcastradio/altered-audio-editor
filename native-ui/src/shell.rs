@@ -403,6 +403,8 @@ pub struct View {
     pub list: crate::files_list::FilesList,
     /// Several files dropped together go on a track each instead of one after another.
     pub(crate) drop_side_by_side: bool,
+    /// How far the open file's Voice Chain meter has got.
+    wave_metered: u64,
     /// How long dragged files play, as it becomes known.
     pub probed: std::cell::RefCell<
         std::collections::HashMap<std::path::PathBuf, std::sync::Arc<std::sync::OnceLock<f32>>>,
@@ -927,6 +929,7 @@ impl View {
             selected_file: None,
             list: Default::default(),
             drop_side_by_side: true,
+            wave_metered: 0,
             probed: Default::default(),
             landings: Vec::new(),
             dropped: None,
@@ -2456,6 +2459,18 @@ impl View {
         None
     }
 
+    /// The levels going into and coming out of the open file's Voice Chain since the last look.
+    fn wave_chain_heard(&mut self) -> Option<[f32; 4]> {
+        let sink = self.sink.as_ref().filter(|_| self.playing)?;
+        let (at, rate) = (sink.position()?, u64::from(sink.rate()));
+        // Not more than a tenth of a second back, so a jump costs nothing.
+        let from =
+            std::mem::replace(&mut self.wave_metered, at).clamp(at.saturating_sub(rate / 10), at);
+        let key = Self::live_key(crate::multitrack::WAVE, None);
+        let live = self.live.borrow().get(&key).map(|(_, l)| l.clone())?;
+        live.peaks(from, at)
+    }
+
     /// Brings the live audio of a track up to date with its chain (or the chain being tried), so a
     /// change is heard without stopping. A track that has just got its first effect starts again.
     pub(crate) fn push_chain(&mut self, track: usize) {
@@ -2699,6 +2714,7 @@ impl View {
         let now = now
             .or(own.map(|master| crate::meters::Readings {
                 master,
+                wave_chain: self.wave_chain_heard(),
                 ..Default::default()
             }))
             .filter(|_| self.playing);

@@ -50,8 +50,9 @@ pub struct Panel {
     pub done: HashMap<String, &'static str>,
     pub picked: HashSet<String>,
     pub scanned: bool,
-    /// Tracks the scan leaves alone, by number.
-    pub skipped: HashSet<usize>,
+    /// Tracks the scan leaves alone, by name and which of that name, so moving tracks about does
+    /// not leave out another one.
+    pub skipped: HashSet<(String, usize)>,
     /// The list has the keyboard.
     pub focus: bool,
     pub steps: Vec<Step>,
@@ -331,6 +332,13 @@ impl View {
         self.scene == Scene::Waveform && self.wave_doc.is_some()
     }
 
+    /// How a track is known to the list of those left out.
+    pub fn called(&self, i: usize) -> (String, usize) {
+        let name = self.tracks.get(i).map_or("", |t| t.name.as_str());
+        let same = self.tracks.iter().take(i).filter(|t| t.name == name);
+        (name.to_string(), same.count())
+    }
+
     /// The tracks that hold audio, by number.
     fn scannable(&self) -> Vec<usize> {
         let with =
@@ -349,7 +357,7 @@ impl View {
                     true => !t.muted && !c.muted,
                     false => chosen.contains(&(i, j)),
                 };
-                if wanted && !c.locked && !self.quickpass.skipped.contains(&i) {
+                if wanted && !c.locked && !self.quickpass.skipped.contains(&self.called(i)) {
                     out.push((i, j));
                 }
             }
@@ -473,7 +481,10 @@ impl View {
         row(f, "Fix by", fix_by(&s.action), "list:qp-fixes");
         let tracks = self.scannable();
         if tracks.len() > 1 && !self.quickpass_of_file() {
-            let left_out = tracks.iter().filter(|t| q.skipped.contains(t)).count();
+            let left_out = tracks
+                .iter()
+                .filter(|t| q.skipped.contains(&self.called(**t)))
+                .count();
             let shown = match left_out {
                 0 => "All tracks".to_string(),
                 n => format!("{} of {} tracks", tracks.len() - n, tracks.len()),
@@ -640,7 +651,7 @@ impl View {
                 .collect(),
             _ => {
                 let row = |i: &usize| {
-                    let on = if q.skipped.contains(i) {
+                    let on = if q.skipped.contains(&self.called(*i)) {
                         "\u{2003}"
                     } else {
                         "✓"
@@ -660,6 +671,7 @@ impl View {
     /// What a press in the panel asks for.
     pub(crate) fn quickpass_act(&mut self, act: &str, w: f32, h: f32) {
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
+        let who = rest.parse::<usize>().map(|i| self.called(i));
         let q = &mut self.quickpass;
         match what {
             "view" => q.settings_view = rest == "1",
@@ -667,10 +679,10 @@ impl View {
             "preset" => q.take_preset(rest),
             "action" => q.set("action", json!(rest)),
             "ripple" => q.set("ripple", json!(rest)),
-            "track" => match rest.parse::<usize>() {
-                Ok(i) => {
-                    if !q.skipped.remove(&i) {
-                        q.skipped.insert(i);
+            "track" => match who {
+                Ok(who) => {
+                    if !q.skipped.remove(&who) {
+                        q.skipped.insert(who);
                     }
                 }
                 Err(_) => q.skipped.clear(),
