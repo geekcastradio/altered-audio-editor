@@ -20,6 +20,8 @@ pub struct Collecting {
     session: PathBuf,
     /// A save that waits for the copies.
     save: bool,
+    /// The files were not copied but made smaller, in the cache.
+    shrunk: bool,
     done: Receiver<(Vec<PathBuf>, CopyResult)>,
 }
 
@@ -280,10 +282,67 @@ impl View {
         self.collecting = Some(Collecting {
             session,
             save,
+            shrunk: false,
             done,
         });
         self.chosen = Some("Copying the session's audio...".into());
         Ok(())
+    }
+
+    /// Settings > Cache: before a save, recordings and untitled files that are still in the cache
+    /// are written as FLAC, each checked against its WAV. True when the save waits for that.
+    pub(crate) fn shrink_before_save(&mut self) -> bool {
+        if self.collecting.is_some() || self.saved_value("app.settings")["compressCache"] != true {
+            return false;
+        }
+        let root = crate::taking::cache_root(self.settings_dir.as_deref());
+        let (Some(session), Some(root), Ok(s)) = (self.session_file(), root, self.session_now())
+        else {
+            return false;
+        };
+        let homes = [root.join("untitled"), root.join("recordings")];
+        let mut paths: Vec<PathBuf> = s.media.iter().map(|m| m.path.clone()).collect();
+        paths.retain(|p| {
+            let wav = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav"));
+            wav && homes.iter().any(|h| p.starts_with(h))
+        });
+        paths.sort();
+        paths.dedup();
+        if paths.is_empty() {
+            return false;
+        }
+        // What a session behind plays, or a file with edits of its own, stays as it is.
+        let key = crate::cache_clean::key;
+        let behind = self.asides.iter().flat_map(|a| &a.media_src);
+        let mut busy: std::collections::HashSet<PathBuf> = behind
+            .filter_map(|(_, s)| match s {
+                crate::audio::MediaSrc::File(p) => Some(key(p)),
+                crate::audio::MediaSrc::Audio(..) => None,
+            })
+            .collect();
+        let edited = (0..self.files.len()).filter(|i| self.file_dirty(*i));
+        busy.extend(edited.filter_map(|i| self.files[i].path.as_deref().map(key)));
+        let (tx, done) = channel();
+        std::thread::spawn(move || {
+            let small = crate::export::cache_flac::compress_files(&root, &paths, &busy);
+            let now = |p: &PathBuf| {
+                let c = small.iter().find(|c| c.from == *p);
+                c.map_or_else(|| p.clone(), |c| c.to.clone())
+            };
+            let result = CopyResult {
+                paths: paths.iter().map(now).collect(),
+                ..CopyResult::default()
+            };
+            let _ = tx.send((paths, result));
+        });
+        self.collecting = Some(Collecting {
+            session,
+            save: true,
+            shrunk: true,
+            done,
+        });
+        self.chosen = Some("Saving recordings as FLAC...".into());
+        true
     }
 
     /// Takes up a finished copy. True while one is still at work.
@@ -299,14 +358,31 @@ impl View {
                 return false;
             }
         };
-        let (session, save) = (job.session.clone(), job.save);
+        let (session, save, shrunk) = (job.session.clone(), job.save, job.shrunk);
         self.collecting = None;
         // Another session opened meanwhile: the copies stay on disk, nothing is changed.
         if self.session_file() != Some(session) {
             return false;
         }
-        self.use_copies(&paths, &result);
+        let label = match shrunk {
+            true => "Compress Recordings",
+            false => "Collect Session Media",
+        };
+        self.use_copies(label, &paths, &result);
         if save {
+            if shrunk {
+                let n = paths
+                    .iter()
+                    .zip(&result.paths)
+                    .filter(|(a, b)| a != b)
+                    .count();
+                let s = if n == 1 { "" } else { "s" };
+                self.chosen =
+                    (n > 0).then(|| format!("Saved {n} recording{s} as FLAC to save disk space."));
+                if self.collect_before_save() {
+                    return true;
+                }
+            }
             // What could not be copied is still saved, where it is.
             let said = self.chosen.take();
             if self.write_session() {
@@ -316,14 +392,14 @@ impl View {
         false
     }
 
-    fn use_copies(&mut self, paths: &[PathBuf], result: &CopyResult) {
+    fn use_copies(&mut self, label: &'static str, paths: &[PathBuf], result: &CopyResult) {
         let moved: Vec<(&PathBuf, &PathBuf)> = paths
             .iter()
             .zip(&result.paths)
             .filter(|(from, to)| from != to)
             .collect();
         let mut count = 0;
-        let ran = self.run_ops("Collect Session Media", |s, doc| {
+        let ran = self.run_ops(label, |s, doc| {
             let mut ops = Vec::new();
             for (i, m) in s.media.iter().enumerate() {
                 let Some((_, to)) = moved.iter().find(|(from, _)| Path::new(&m.path) == **from)

@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Starting: work left behind by a run that did not end well is offered back, and files opened
+//! from outside go to the window that is open.
+#![cfg(feature = "media")]
+
+use aae_native_ui::session::file;
+use aae_native_ui::shell::{Scene, View};
+use aae_native_ui::startup::{files_in, only_one};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+fn folder(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("aae-start-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Unsaved work of another run, whose program is gone.
+fn left_behind(dir: &Path, name: &str, original: Option<&Path>) {
+    let s = aae_native_ui::session_start::fresh_session(name.into(), 48_000);
+    let autosaves = dir.join("autosave");
+    let made = file::autosave(&autosaves, &s, original, &[]).unwrap();
+    let note = made.with_extension("json");
+    let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(&note).unwrap()).unwrap();
+    v.as_object_mut().unwrap().remove("owner_pid");
+    std::fs::write(&note, v.to_string()).unwrap();
+}
+
+fn says(v: &View) -> String {
+    let p = v.modal_placed(1600.0, 900.0).expect("a question");
+    p.body.words().join(" ")
+}
+
+#[test]
+fn unsaved_work_is_offered_and_opened_as_not_saved() {
+    let dir = folder("recover");
+    let show = dir.join("Show.altaudio");
+    left_behind(&dir, "Show", Some(&show));
+    let mut v = View::empty();
+    v.settings_dir = Some(dir.clone());
+    assert!(v.offer_recovery());
+    assert!(
+        says(&v).contains("\"Show\" has unsaved work"),
+        "{}",
+        says(&v)
+    );
+    v.modal_act("recover");
+    let (path, new) = v.take_wanted_session().expect("a session to open");
+    assert!(new && path.is_file());
+    // The window has read it.
+    v.set_aside();
+    v.scene = Scene::Multitrack;
+    v.name = "Show".into();
+    v.session_source = Some((path.clone(), std::fs::read_to_string(&path).unwrap()));
+    v.recovered_opened(&path);
+    assert!(v.session_dirty(), "it is not saved yet");
+    assert_eq!(v.window_title(), "Show * - Altered Audio Editor");
+    // Save never writes over the session it was made from.
+    let to = v.save_to.clone().unwrap();
+    assert_eq!(to, dir.join("Show (native edit).altaudio"));
+    // The copy it came from is gone, and it has one of its own.
+    let left: Vec<_> = std::fs::read_dir(dir.join("autosave"))
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "altaudio"))
+        .collect();
+    assert_eq!(left.len(), 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn work_that_is_discarded_is_gone_and_the_next_is_asked_about() {
+    let dir = folder("discard");
+    left_behind(&dir, "One", None);
+    std::thread::sleep(Duration::from_millis(5));
+    left_behind(&dir, "Two", None);
+    let mut v = View::empty();
+    v.settings_dir = Some(dir.clone());
+    v.save_value("app.settings", serde_json::json!({ "welcomeRev": 1000 }));
+    assert!(v.offer_recovery());
+    assert!(says(&v).contains("Two"), "the newest first");
+    v.modal_act("discard");
+    assert!(says(&v).contains("One"));
+    v.modal_act("discard");
+    assert!(v.modal.is_none());
+    assert!(!v.offer_recovery());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_second_window_hands_its_files_to_the_first() {
+    let dir = folder("only");
+    let first = only_one(&dir, &[], || {})
+        .unwrap()
+        .expect("it is the first");
+    let file = dir.join("a talk.wav");
+    assert!(only_one(&dir, std::slice::from_ref(&file), || {})
+        .unwrap()
+        .is_none());
+    let wait = Duration::from_secs(10);
+    assert_eq!(first.asked.recv_timeout(wait).unwrap(), [file]);
+    // Asked with nothing to open, it only comes to the front.
+    assert!(only_one(&dir, &[], || {}).unwrap().is_none());
+    assert!(first.asked.recv_timeout(wait).unwrap().is_empty());
+    drop(first);
+    assert!(only_one(&dir, &[], || {}).unwrap().is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn every_file_given_at_the_start_is_opened() {
+    let args = [
+        "--file",
+        "/a/b c.wav",
+        "--demo",
+        "--session",
+        "/a/d.altaudio",
+    ];
+    let args = args.map(String::from);
+    let want = ["/a/b c.wav", "/a/d.altaudio"].map(PathBuf::from);
+    assert_eq!(files_in(&args), want);
+}

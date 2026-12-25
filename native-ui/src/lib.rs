@@ -176,6 +176,8 @@ pub mod presets;
 pub mod profiles;
 #[cfg(all(feature = "media", not(test)))]
 pub mod publish_box;
+#[cfg(all(feature = "media", not(test)))]
+pub mod quick_box;
 pub mod raster;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
@@ -450,7 +452,6 @@ pub mod dead_space;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/dial_input.rs"]
 pub mod dial_input;
-pub mod dialog_acts;
 #[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/edit_ops.rs"]
 pub mod edit_ops;
@@ -467,6 +468,7 @@ pub mod fx_menu;
 pub mod generate;
 pub mod go_commands;
 pub mod guide_art;
+pub mod hints;
 pub mod histories;
 pub mod lane_tools;
 pub mod line_edit;
@@ -537,6 +539,7 @@ pub mod ui_switch;
 pub mod update_notes;
 pub mod wave_tools;
 pub mod wheel;
+pub mod whynot;
 
 // The app's own session model and edits, from its source: the data model and the operations that
 // change it, and the Waveform editor edits that build those operations. Native edits are these.
@@ -598,6 +601,7 @@ pub mod bleed_copy;
 pub mod bug_info;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chain_edit;
+pub mod chain_json;
 pub mod chain_panel;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
@@ -616,6 +620,8 @@ pub mod clip_gain;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/clip_math.rs"]
 pub mod clip_math;
+#[cfg(all(feature = "media", not(test)))]
+pub mod color_pair;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/colors.rs"]
@@ -740,6 +746,8 @@ pub mod row_order;
 #[path = "../../src-tauri/src/session_start.rs"]
 #[allow(warnings, clippy::all)]
 pub mod session_start;
+#[cfg(all(feature = "media", not(test)))]
+pub mod shared_box;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/shortcut_import.rs"]
 pub mod shortcut_import;
@@ -755,6 +763,8 @@ pub mod spectrum_box;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/spectrum_view.rs"]
 pub mod spectrum_view;
+#[cfg(all(feature = "media", not(test)))]
+pub mod startup;
 #[cfg(all(feature = "media", not(test)))]
 pub mod surface;
 #[cfg(all(feature = "sound", not(test)))]
@@ -778,6 +788,15 @@ pub mod visibility;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/wave_edit.rs"]
 pub mod wave_edit;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/welcome.rs"]
+pub mod welcome;
+#[cfg(all(feature = "media", not(test)))]
+pub mod welcome_box;
+#[cfg(feature = "window")]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/window_bounds.rs"]
+pub mod window_bounds;
 
 // What Normalize measures: the app's own rules for the gain, and the measuring of the audio.
 #[allow(warnings, clippy::all)]
@@ -873,6 +892,8 @@ pub mod export {
     pub mod aiff;
     #[path = "../../../src-tauri/src/export/analysis.rs"]
     pub mod analysis;
+    #[path = "../../../src-tauri/src/export/cache_flac.rs"]
+    pub mod cache_flac;
     #[path = "../../../src-tauri/src/export/caf.rs"]
     pub mod caf;
     #[path = "../../../src-tauri/src/export/chapters.rs"]
@@ -891,6 +912,8 @@ pub mod export {
     pub mod fcpxml;
     #[path = "../../../src-tauri/src/export/interchange.rs"]
     pub mod interchange;
+    #[path = "../../../src-tauri/src/export/kept.rs"]
+    pub mod kept;
     #[path = "../../../src-tauri/src/export/loudness.rs"]
     pub mod loudness;
     #[path = "../../../src-tauri/src/export/m4a_tags.rs"]

@@ -64,7 +64,7 @@ impl View {
         if self.scene != Scene::Waveform || self.wave_doc.is_none() {
             return None;
         }
-        let f = self.files.get(self.selected_file?)?;
+        let f = self.files.get(self.shown_file()?)?;
         let path = f.path.clone()?;
         (writable(&path) && path.is_file()).then_some(path)
     }

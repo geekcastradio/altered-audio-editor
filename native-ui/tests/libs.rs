@@ -438,6 +438,50 @@ fn the_network_library_is_read_shared_to_and_copied_from() {
     assert_eq!(v.libs.active, Some(home));
     assert_eq!(names(&v).len(), 4);
     assert!(lib(&v)["items"][3]["origin"]["hash"].is_string());
+    // It is a copy now: nothing newer, and no bins to pull.
+    for (row, said) in [
+        ("Update from Network Library...", "is up to date"),
+        ("Pull from Network Library...", "has no bins yet"),
+    ] {
+        let at = place(&mut v, "lib:menu");
+        click(&mut v, at);
+        pick(&mut v, row);
+        let words = v.modal_placed(1600.0, 900.0).expect(row).body.words();
+        assert!(words.join(" ").contains(said), "{words:?}");
+        v.close_modal();
+    }
+}
+
+#[test]
+fn only_the_ticked_shared_bins_are_copied() {
+    use aae_native_ui::shared_box::{Goes, Line, Shared};
+    let dir = Folder::new("ticks");
+    let mut v = filled(&dir);
+    let line = |name: &str, ids: &[&str]| Line {
+        name: name.into(),
+        note: String::new(),
+        on: false,
+        goes: Goes::Items(ids.iter().map(|i| serde_json::json!({ "id": i })).collect()),
+    };
+    let all = [("Beds", &["a", "b"][..]), ("Old", &[]), ("Promos", &["b"])];
+    v.open_shared(Shared {
+        into: Some((dir.0.clone(), "My Show".into())),
+        lines: all.iter().map(|(n, i)| line(n, i)).collect(),
+    });
+    let feet = |v: &View| {
+        let p = v.modal_placed(1600.0, 900.0).unwrap();
+        p.feet
+            .buttons()
+            .iter()
+            .map(|b| b.0.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(!feet(&v).iter().any(|b| b.starts_with("Copy")));
+    v.modal_act("tick:0");
+    v.modal_act("tick:1");
+    v.modal_act("tick:2");
+    // The one in two bins is copied once, and a bin with nothing new cannot be ticked.
+    assert!(feet(&v).contains(&"Copy 2".to_string()), "{:?}", feet(&v));
 }
 
 #[test]

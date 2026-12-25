@@ -428,6 +428,15 @@ pub struct View {
     pub wheel: crate::phase_wheel::Wheel,
     pub drive: crate::drive_panel::Drive,
     pub mixer: crate::mixer::Mixer,
+    pub(crate) rest: crate::hints::Rest,
+    /// Recovered work on its way to the window, and what is looked after since the start.
+    #[cfg(all(feature = "media", not(test)))]
+    pub recovered: Option<crate::startup::Recovered>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) tidy: crate::startup::Tidy,
+    /// The Voice Chain being written into a long file goes once that is done.
+    #[cfg_attr(any(test, not(feature = "media")), allow(dead_code))]
+    pub(crate) chain_waits: bool,
     /// Hear the mix folded to mono, or one side only (0 left, 1 right). Listening only: files and
     /// exports are not changed.
     pub listen_mono: bool,
@@ -487,6 +496,10 @@ pub struct View {
     pub discard: bool,
     /// The session's undo history while a file's is in front.
     pub parked: Option<crate::histories::Undo>,
+    /// Save All (true) or Don't Save Any (false) was the answer while leaving.
+    pub(crate) leave_all: Option<bool>,
+    /// Those two are offered: more than one audio file has unsaved edits.
+    pub(crate) leave_many: bool,
     /// What was answered Don't Save while leaving.
     pub skipped: Vec<crate::histories::Unsaved>,
     pub want_exit: bool,
@@ -727,6 +740,8 @@ pub struct View {
     /// The open sessions behind the one in front, oldest first.
     pub asides: Vec<crate::sessions::Aside>,
     pub(crate) aside_ids: u64,
+    /// The number of the session in front, among those.
+    pub(crate) front_id: u64,
     /// The session row picked in the Files panel.
     pub(crate) picked_session: Option<usize>,
     /// The editor the Mixer was opened from.
@@ -912,6 +927,12 @@ impl View {
             dial_asked: None,
             drive: Default::default(),
             mixer: Default::default(),
+            rest: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            recovered: None,
+            #[cfg(all(feature = "media", not(test)))]
+            tidy: Default::default(),
+            chain_waits: false,
             listen_mono: false,
             listen_side: None,
             small: Default::default(),
@@ -954,6 +975,8 @@ impl View {
             session_rate: 48_000,
             played_from: 0.0,
             leaving: None,
+            leave_all: None,
+            leave_many: false,
             discard: false,
             parked: None,
             skipped: Vec::new(),
@@ -1090,6 +1113,7 @@ impl View {
             autosave: Default::default(),
             asides: Vec::new(),
             aside_ids: 0,
+            front_id: 0,
             picked_session: None,
             behind_mixer: Scene::Multitrack,
             session_save: None,
@@ -2467,11 +2491,21 @@ impl View {
 
     /// Changes a track's Voice Chain as one undoable edit and starts the processing it needs.
     pub fn set_chain(&mut self, track: usize, after: Vec<crate::multitrack::Slot>) {
+        self.set_chain_as("Voice Chain", track, after);
+    }
+
+    /// The same, called `label` in the history. A run of changes by one panel is one step.
+    pub(crate) fn set_chain_as(
+        &mut self,
+        label: &'static str,
+        track: usize,
+        after: Vec<crate::multitrack::Slot>,
+    ) {
         if !self.clip_scope {
             self.preset_of.remove(&track);
         }
         let levels = self.chain_of(track).map_or_else(Default::default, |c| c.1);
-        self.change_chain(track, after, levels);
+        self.change_chain(label, track, after, levels);
     }
 
     /// Changes the chain and its levels as one undo step.
@@ -2485,17 +2519,18 @@ impl View {
         if !self.clip_scope {
             self.preset_of.remove(&track);
         }
-        self.change_chain(track, after, levels);
+        self.change_chain("Voice Chain", track, after, levels);
     }
 
     /// Changes the levels around a track's Voice Chain (gain in, gain out, mix) as one undo step.
     pub fn set_levels(&mut self, track: usize, levels: crate::multitrack::Levels) {
         let slots = self.chain_of(track).map(|c| c.0).unwrap_or_default();
-        self.change_chain(track, slots, levels);
+        self.change_chain("Voice Chain", track, slots, levels);
     }
 
     fn change_chain(
         &mut self,
+        label: &'static str,
         track: usize,
         after: Vec<crate::multitrack::Slot>,
         levels_after: crate::multitrack::Levels,
@@ -2519,7 +2554,7 @@ impl View {
             after,
             levels_before,
             levels_after,
-            label: "Voice Chain",
+            label,
         });
         self.push_chain(track);
     }
@@ -3073,53 +3108,18 @@ impl View {
         self.chosen = Some(label.to_string());
     }
 
-    /// Fills a dialog's numbers from the open file where the web dialog shows them: the Normalize
-    /// dialog's table of peak, average and loudness for the left, right and both sides.
+    /// Puts what is true now in a dialog that is about to be shown.
     fn prepare_dialog(&mut self, path: &str) {
-        self.fill_dialog(path);
+        if crate::settings_pages::page_of(path).is_some() {
+            self.settings_draft = None;
+            self.fill_settings(path);
+        }
         #[cfg(all(feature = "media", not(test)))]
         if path == "Edit > Settings > General" || path == "Edit > Settings > Settings..." {
             self.show_native_switch();
         }
-        if path != "Effects > Amplitude > Normalize..." {
-            return;
-        }
-        let Some(doc) = self.wave_doc.as_ref() else {
-            return;
-        };
-        let whole = (0, doc.length());
-        let (a, b) = self.doc_range().unwrap_or(whole);
-        let l = crate::loudness::measure_sources(&doc.clip_sources(), a, b, doc.rate);
-        let Some(d) = crate::dialogs::dialog_for(self.scene, path) else {
-            return;
-        };
-        // After each row's label come the numbers for the left side, the right side and both.
-        let rows = [
-            ("Peak (dB)", [l.peak[0], l.peak[1], l.peak_both]),
-            ("Average (RMS) (dB)", [l.rms[0], l.rms[1], l.rms_both]),
-            ("Loudness (LUFS)", [l.lufs[0], l.lufs[1], l.lufs_both]),
-        ];
-        for (label, values) in rows {
-            let Some(at) = d
-                .ops
-                .iter()
-                .position(|o| matches!(o, crate::dialogs::Op::Text { text, .. } if text == label))
-            else {
-                continue;
-            };
-            let slots = d.ops[at + 1..]
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| matches!(o, crate::dialogs::Op::Text { .. }))
-                .take(3);
-            for ((k, _), v) in slots.zip(values) {
-                self.dialog_texts
-                    .insert(at + 1 + k, crate::normalize::show(v));
-            }
-        }
     }
 
-    #[cfg(all(feature = "media", not(test)))]
     /// The Check of the experimental interface switch on the General settings page, and its label.
     #[cfg(all(feature = "media", not(test)))]
     fn native_switch_check(d: &crate::dialogs::Snapshot) -> Option<(usize, bool)> {
@@ -3192,68 +3192,18 @@ impl View {
         self.leave(crate::window_commands::After::Exit);
     }
 
-    /// Makes the Markers and Chapters dialog show what its choices give (the preview and the
-    /// warnings), and keeps its first choice off when there are no chapter markers.
-    #[cfg(all(feature = "media", not(test)))]
-    pub fn refresh_chapters_dialog(&mut self) {
-        if self
-            .dialog
-            .as_deref()
-            .is_some_and(|k| k != crate::chapters_export::KEY)
-            && self.dialog.is_some()
-        {
-            return;
-        }
-        let (arrow, only, all) = crate::chapters_export::field_ops();
-        let chapters = crate::chapters_export::has_chapters(&self.master.markers);
-        let on = |f: &crate::dialogs::Fields, i: usize| f.get(&i).is_some_and(|v| *v > 0.5);
-        let mut chapters_only = on(&self.dialog_fields, only) && chapters;
-        if !chapters && on(&self.dialog_fields, only) {
-            chapters_only = false;
-            self.dialog_fields.insert(only, 0.0);
-            self.dialog_fields.insert(all, 1.0);
-        }
-        let format = self.dialog_fields.get(&arrow).map_or(0, |v| *v as usize);
-        crate::dialogs::set_chapters(crate::chapters_export::snapshot(
-            &self.master.markers,
-            format,
-            chapters_only,
-        ));
-    }
-
-    /// Save... in the Markers and Chapters dialog: hands the window the text and a name for it.
-    #[cfg(all(feature = "media", not(test)))]
-    fn save_chapters(&mut self) {
-        let (arrow, only, _) = crate::chapters_export::field_ops();
-        let format = self.dialog_fields.get(&arrow).map_or(0, |v| *v as usize);
-        let chapters_only = self.dialog_fields.get(&only).is_some_and(|v| *v > 0.5);
-        let (content, _) =
-            crate::chapters_export::content(&self.master.markers, format, chapters_only);
-        let (kind, ext, filter) = crate::chapters_export::FORMATS.get(format).map_or(
-            (crate::markers::ChapterFormat::Timestamps, "txt", "Text"),
-            |f| (f.0, f.1, f.2),
-        );
-        if content.is_empty() {
-            return;
-        }
-        let word = if kind == crate::markers::ChapterFormat::PodcastJson {
-            "chapters"
-        } else {
-            "markers"
-        };
-        self.want_save_text = Some(SaveText {
-            name: format!("{} {word}", self.name),
-            ext,
-            filter,
-            content,
-        });
-    }
-
     /// The window saved (or did not save) the chapter text.
     pub fn finished_save_text(&mut self, saved: Result<std::path::PathBuf, String>) {
         match saved {
             Ok(p) => {
                 self.dialog = None;
+                #[cfg(all(feature = "media", not(test)))]
+                if matches!(
+                    self.modal.as_ref().map(|m| &m.kind),
+                    Some(crate::modal::Kind::Markers(_))
+                ) {
+                    self.close_modal();
+                }
                 self.chosen = Some(format!(
                     "Saved {}.",
                     p.file_name()
@@ -3453,41 +3403,6 @@ impl View {
         self.edit_doc("Amplify", |d| d.amplify(a, b, db))
     }
 
-    /// Normalize: measures the selection (the whole file without one) and raises or lowers it to
-    /// the target (kind 0 peak, 1 average, 2 loudness), by the app's own `normalize` rules. The
-    /// status line says what was done or why not.
-    pub fn normalize(&mut self, kind: usize, target: Option<f64>, per_side: bool) -> bool {
-        use crate::normalize::{plan_normalize, NormalizeKind};
-        let Some(doc) = self.wave_doc.as_ref() else {
-            self.chosen = Some("Nothing to normalize: open an audio file first".into());
-            return false;
-        };
-        let Some(target) = target else {
-            self.chosen = Some("Enter a target level to normalize to".into());
-            return false;
-        };
-        let rate = doc.rate;
-        let whole = (0, doc.length());
-        let (a, b) = self.doc_range().unwrap_or(whole);
-        let levels = crate::loudness::measure_sources(&doc.clip_sources(), a, b, rate);
-        let kind = [NormalizeKind::Peak, NormalizeKind::Rms, NormalizeKind::Lufs]
-            .get(kind)
-            .copied()
-            .unwrap_or(NormalizeKind::Peak);
-        match plan_normalize(&levels, kind, target, per_side) {
-            Err(why) => {
-                self.chosen = Some(why);
-                false
-            }
-            Ok(plan) if (plan.gains[0] - plan.gains[1]).abs() > 0.005 => {
-                self.chosen =
-                    Some("Normalizing each side on its own is not in the native window yet".into());
-                false
-            }
-            Ok(plan) => self.edit_doc("Normalize", |d| d.amplify(a, b, plan.gains[0])),
-        }
-    }
-
     /// Multitrack > Tracks > Add Track: an empty track after the selected one (at the end without
     /// one). Undoable.
     pub fn add_track(&mut self) -> bool {
@@ -3529,7 +3444,7 @@ impl View {
     pub fn save_session(&mut self) -> bool {
         // The copies come first, so the file names them.
         #[cfg(all(feature = "media", not(test)))]
-        if self.collect_before_save() {
+        if self.shrink_before_save() || self.collect_before_save() {
             return true;
         }
         self.write_session()
@@ -4246,7 +4161,7 @@ impl View {
             }
             return;
         }
-        // These two measure and act at once: no dialog.
+        // These measure and act at once: no dialog.
         if path == crate::videoops::MIXDOWN && self.master.video.is_some() {
             self.want_video_mix = true;
             return;
@@ -4256,32 +4171,10 @@ impl View {
             self.mark_breaths();
             return;
         }
-        if path == crate::mics::BALANCE || path == crate::mics::SYNC {
+        if path == crate::mics::BALANCE {
             self.chosen = Some(path.to_string());
-            if path == crate::mics::BALANCE {
-                self.speaker_balance();
-            } else {
-                self.sync_tracks();
-            }
+            self.speaker_balance();
             return;
-        }
-        #[cfg(all(feature = "media", not(test)))]
-        if path == crate::chapters_export::KEY {
-            if self.master.markers.is_empty() || self.scene != Scene::Multitrack {
-                self.chosen = Some("There are no markers to export".into());
-                return;
-            }
-            // The Chapter markers only choice is on when there are chapters; the list shows the first
-            // format.
-            self.dialog_fields.clear();
-            let (arrow, only, all) = crate::chapters_export::field_ops();
-            let chapters = crate::chapters_export::has_chapters(&self.master.markers);
-            self.dialog_fields.insert(arrow, 0.0);
-            self.dialog_fields
-                .insert(only, if chapters { 1.0 } else { 0.0 });
-            self.dialog_fields
-                .insert(all, if chapters { 0.0 } else { 1.0 });
-            self.refresh_chapters_dialog();
         }
         #[cfg(all(feature = "media", not(test)))]
         if self.open_modal(path) {
@@ -4289,14 +4182,7 @@ impl View {
         }
         if crate::dialogs::dialog_for(self.scene, path).is_some() {
             self.dialog = Some(path.to_string());
-            #[cfg(all(feature = "media", not(test)))]
-            let kept = (path == crate::chapters_export::KEY).then(|| self.dialog_fields.clone());
-            #[cfg(not(all(feature = "media", not(test))))]
-            let kept: Option<crate::dialogs::Fields> = None;
             self.dialog_fields.clear();
-            if let Some(k) = kept {
-                self.dialog_fields = k;
-            }
             self.select_open = None;
             self.dialog_texts.clear();
             self.text_focus = None;
@@ -5113,7 +4999,7 @@ impl View {
         if self.scene != Scene::Waveform {
             return None;
         }
-        self.files.get(self.selected_file?)?.path.as_deref()
+        self.files.get(self.shown_file()?)?.path.as_deref()
     }
 
     /// A right press at `at`: opens the right-click menu of what is there, if it has one.
@@ -5142,6 +5028,10 @@ impl View {
             || self.mixer_right(w, h, at)
             || self.clock_right(w, h, at)
         {
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.wheel_right(w, h, at) {
             return;
         }
         if self.corner_right(w, h, at) {
@@ -5330,6 +5220,7 @@ impl View {
 
     /// The pointer moved to `at`: tracks the open menu.
     pub fn pointer_moved(&mut self, at: Pos2) {
+        self.hint_moved(at);
         self.small.over = Some(at);
         #[cfg(all(feature = "media", not(test)))]
         {
@@ -5342,6 +5233,7 @@ impl View {
 
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
+        self.hint_pressed();
         self.last_at = Some(at);
         self.list.focus = false;
         self.libs.focus = false;
@@ -5359,10 +5251,6 @@ impl View {
         }
         self.click_inner(w, h, at);
         self.text_pressed(before.as_deref(), at);
-        #[cfg(all(feature = "media", not(test)))]
-        if self.dialog.as_deref() == Some(crate::chapters_export::KEY) {
-            self.refresh_chapters_dialog();
-        }
     }
 
     fn click_inner(&mut self, w: f32, h: f32, at: Pos2) {
@@ -5430,12 +5318,7 @@ impl View {
                             }
                             return;
                         }
-                        if self.settings_act(&key, &label) || self.dialog_act(&key, &label, d) {
-                            return;
-                        }
-                        #[cfg(all(feature = "media", not(test)))]
-                        if key == crate::chapters_export::KEY && label == "Save..." {
-                            self.save_chapters();
+                        if self.settings_act(&key, &label) {
                             return;
                         }
                         if let crate::go_commands::TIME_PROMPT | crate::go_commands::VIS_SAVE =
@@ -5591,109 +5474,6 @@ impl View {
                             self.text_focus = None;
                             return;
                         }
-                        if key == "Effects > Amplitude > Normalize..." && label == "Normalize" {
-                            let kind_at = d
-                                .ops
-                                .iter()
-                                .position(|o| matches!(o, crate::dialogs::Op::Arrow { .. }));
-                            let kind = kind_at
-                                .map(|i| match (self.dialog_fields.get(&i), &d.ops[i]) {
-                                    (Some(v), _) => *v as usize,
-                                    (None, crate::dialogs::Op::Arrow { sel, .. }) => *sel,
-                                    _ => 0,
-                                })
-                                .unwrap_or(0);
-                            let target = d
-                                .ops
-                                .iter()
-                                .enumerate()
-                                .find_map(|(i, o)| match o {
-                                    crate::dialogs::Op::Text {
-                                        input: true, text, ..
-                                    } => Some(
-                                        self.dialog_texts
-                                            .get(&i)
-                                            .cloned()
-                                            .unwrap_or_else(|| text.clone()),
-                                    ),
-                                    _ => None,
-                                })
-                                .and_then(|t| t.trim().parse::<f64>().ok());
-                            let per_side = d
-                                .ops
-                                .iter()
-                                .enumerate()
-                                .find_map(|(i, o)| match o {
-                                    crate::dialogs::Op::Check { on, .. } => {
-                                        Some(self.dialog_fields.get(&i).map_or(*on, |v| *v > 0.5))
-                                    }
-                                    _ => None,
-                                })
-                                .unwrap_or(false);
-                            self.dialog = None;
-                            self.normalize(kind, target, per_side);
-                            return;
-                        }
-                        if key == "Effects > Pitch and Time > Stretch Selection or File..."
-                            && label == "OK"
-                        {
-                            let seconds = d
-                                .ops
-                                .iter()
-                                .enumerate()
-                                .find_map(|(i, o)| match o {
-                                    crate::dialogs::Op::Text {
-                                        input: true, text, ..
-                                    } => Some(
-                                        self.dialog_texts
-                                            .get(&i)
-                                            .cloned()
-                                            .unwrap_or_else(|| text.clone()),
-                                    ),
-                                    _ => None,
-                                })
-                                .and_then(|t| crate::waveedit::parse_length(&t));
-                            self.dialog = None;
-                            match seconds {
-                                Some(s) => {
-                                    self.stretch_to(s);
-                                }
-                                None => {
-                                    self.chosen =
-                                        Some("Enter a new length, such as 90 or 1:30".into())
-                                }
-                            }
-                            return;
-                        }
-                        if key == "Effects > Amplitude > Amplify..." && label == "OK" {
-                            let db = d
-                                .ops
-                                .iter()
-                                .enumerate()
-                                .find_map(|(i, o)| match o {
-                                    crate::dialogs::Op::Text {
-                                        input: true, text, ..
-                                    } => Some(
-                                        self.dialog_texts
-                                            .get(&i)
-                                            .cloned()
-                                            .unwrap_or_else(|| text.clone()),
-                                    ),
-                                    _ => None,
-                                })
-                                .and_then(|t| t.trim().parse::<f64>().ok());
-                            self.dialog = None;
-                            if let Some(db) = db {
-                                if self.amplify_range(db) {
-                                    return;
-                                }
-                            }
-                            self.chosen = Some(match db {
-                                Some(_) => "There is no audio to change. Open a file first.".into(),
-                                None => "Type the change in dB, like -3 or 2.5.".into(),
-                            });
-                            return;
-                        }
                         if !matches!(label.as_str(), "\u{d7}" | "Cancel" | "Close") {
                             self.chosen = Some(format!("{key} > {label}"));
                         }
@@ -5735,6 +5515,15 @@ impl View {
             return;
         }
         let menus = self.live_menus();
+        // A greyed command says why, and what to do first.
+        let off = self
+            .open
+            .and_then(|o| crate::menus::off_under(&menus, &o, at));
+        if let Some(path) = off {
+            self.open = None;
+            self.chosen = Some(self.why_off(&path));
+            return;
+        }
         match crate::menus::pressed(&menus, &mut self.open, at) {
             crate::menus::Outcome::Handled => return,
             crate::menus::Outcome::Chose(what) => {
@@ -5748,7 +5537,7 @@ impl View {
             return;
         }
         {
-            if self.tab_list_pressed(at) {
+            if self.tab_list_pressed(at) || self.session_tab_pressed(layout(w, h).editor, at) {
                 return;
             }
             let hit = self
@@ -6162,6 +5951,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         }
     }
     crate::panel_tabs::draw(&p, w, h, view);
+    view.draw_session_tabs(&p, l.editor);
     crate::small_panels::draw_list(&p, h, view);
     crate::status_bar::draw(&p, l.status, view);
     #[cfg(all(feature = "media", not(test)))]
@@ -6227,6 +6017,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if let Some(open) = &view.open {
         crate::menus::draw(&p, &view.live_menus(), open);
     }
+    view.draw_hint(&p, w, h, pointer);
     crate::skin::finish(ctx, view.theme, view.system_light);
 }
 

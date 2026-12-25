@@ -2,7 +2,7 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! Multitrack > Speaker Balance and Sync Tracks in the native window. The arithmetic is the app's
+//! Multitrack > Speaker Balance and what Sync Tracks hears. The arithmetic is the app's
 //! own (`speaker_balance.rs` and `dsp/sync.rs`); this renders each track by itself for them and
 //! makes the result one undoable edit. The work runs on its own thread.
 
@@ -16,7 +16,9 @@ use crate::sound::Source;
 /// The rate a session is measured at when there is no sound output to set it.
 const RATE: u32 = 48_000;
 /// Speech lives well below 8 kHz, and a lower rate keeps long tracks small.
+#[cfg(all(feature = "media", not(test)))]
 const SYNC_RATE: u32 = 16_000;
+#[cfg(all(feature = "media", not(test)))]
 const SYNC_MAX_SECONDS: u64 = 1_800;
 
 pub const BALANCE: &str = "Multitrack > Speaker Balance";
@@ -27,8 +29,6 @@ pub const BREATHS: &str = "Effects > Mark Breaths (experimental)";
 enum Found {
     /// Track index and gain change in dB, with the line to show.
     Balance(Vec<(usize, f32)>, String),
-    /// The track to move, how far (seconds, positive is earlier) and the line to show.
-    Sync(usize, f64, String),
     /// Phase Align: the clip to move, how far (seconds, positive is earlier), whether to flip
     /// it, and the line to show.
     Align((usize, usize), f64, bool, String),
@@ -59,7 +59,7 @@ fn voice(c: &DemoClip) -> bool {
 impl View {
     /// Track `i` by itself: its voice clips with their gain and fades, no Voice Chain and no
     /// fader. Music, sound effects and ambience are left out.
-    fn alone(&mut self, i: usize, rate: u32) -> Vec<Source> {
+    pub(crate) fn alone(&mut self, i: usize, rate: u32) -> Vec<Source> {
         let mut only = self.tracks[i].clone();
         only.muted = false;
         only.solo = false;
@@ -122,43 +122,6 @@ impl View {
         });
         std::thread::spawn(move || {
             let _ = tx.send(measure_balance(voices, rate));
-        });
-    }
-
-    /// Sync Tracks: moves the selected track into line with the first other voice track.
-    pub fn sync_tracks(&mut self) {
-        if !self.can_measure() {
-            return;
-        }
-        let rate = self.rate_now();
-        let Some(other) = self.selected_track.filter(|i| *i < self.tracks.len()) else {
-            self.chosen = Some("Select the track to move, then run Sync Tracks.".into());
-            return;
-        };
-        let moving = self.alone(other, rate);
-        let mut reference = None;
-        for i in 0..self.tracks.len() {
-            if i != other && !self.tracks[i].muted {
-                let sources = self.alone(i, rate);
-                if !sources.is_empty() {
-                    reference = Some((self.tracks[i].name.clone(), sources));
-                    break;
-                }
-            }
-        }
-        let Some((ref_name, fixed)) = reference.filter(|_| !moving.is_empty()) else {
-            self.chosen = Some("Sync Tracks needs two voice tracks with audio.".into());
-            return;
-        };
-        let name = self.tracks[other].name.clone();
-        self.chosen = Some(format!("Comparing {name} with {ref_name}..."));
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.mic_job = Some(Job {
-            rx,
-            seen: seen(&self.tracks),
-        });
-        std::thread::spawn(move || {
-            let _ = tx.send(measure_sync(other, &name, &ref_name, &fixed, &moving, rate));
         });
     }
 
@@ -350,20 +313,6 @@ impl View {
                 }
                 ("Speaker Balance", after, line)
             }
-            Found::Sync(track, earlier, line) => {
-                let shift = earlier as f32;
-                let mut after = self.tracks.clone();
-                if after[track].clips.iter().any(|c| c.start - shift < 0.0) {
-                    self.chosen = Some(format!(
-                        "{line} That would move a clip before the start, so nothing moved."
-                    ));
-                    return;
-                }
-                for c in &mut after[track].clips {
-                    c.start -= shift;
-                }
-                ("Sync Tracks", after, line)
-            }
             Found::Align((track, clip), earlier, flip, line) => {
                 let mut after = self.tracks.clone();
                 let c = &mut after[track].clips[clip];
@@ -484,58 +433,26 @@ fn mono(sources: &[Source], end: u64, factor: usize) -> Vec<f32> {
     out
 }
 
+/// Listens to two tracks for the same talk: how late the second one is, in frames at `rate`.
 #[cfg(all(feature = "media", not(test)))]
-fn measure_sync(
-    track: usize,
-    name: &str,
-    ref_name: &str,
+pub(crate) fn hear_sync(
     fixed: &[Source],
     moving: &[Source],
     rate: u32,
-) -> Found {
+) -> Result<crate::mix_routing::TrackSync, String> {
     let end = crate::sound::end_frame(fixed)
         .max(crate::sound::end_frame(moving))
         .min(SYNC_MAX_SECONDS * u64::from(rate));
     let factor = (rate / SYNC_RATE).max(1) as usize;
     let a = mono(fixed, end, factor);
     let b = mono(moving, end, factor);
-    let found = match crate::dsp::sync::sync(&a, &b, rate / factor as u32) {
-        Ok(f) => f,
-        Err(e) => return Found::Failed(e.to_string()),
-    };
-    let secs = (found.offset * factor as i64) as f64 / f64::from(rate);
-    let mut line = if found.offset == 0 {
-        format!("{name} already lines up with {ref_name}.")
-    } else {
-        let way = if secs > 0.0 { "earlier" } else { "later" };
-        format!(
-            "Moved {name} {:.3} s {way} to match {ref_name}.",
-            secs.abs()
-        )
-    };
-    if found.drift_ppm.abs() >= 5.0 {
-        line.push_str(&format!(
-            " The two drift {:.0} ms an hour.",
-            found.drift_ppm.abs() * 3.6
-        ));
-    }
-    if found.confidence < 0.25 {
-        line.push_str(" Weak match: check it by ear.");
-    }
-    Found::Sync(track, secs, line)
-}
-
-#[cfg(not(all(feature = "media", not(test))))]
-fn measure_sync(
-    _track: usize,
-    _name: &str,
-    _ref_name: &str,
-    _fixed: &[Source],
-    _moving: &[Source],
-    _rate: u32,
-) -> Found {
-    let _ = (SYNC_RATE, SYNC_MAX_SECONDS);
-    Found::Failed("This build cannot measure audio.".into())
+    let r = crate::dsp::sync::sync(&a, &b, rate / factor as u32).map_err(|e| e.to_string())?;
+    Ok(crate::mix_routing::TrackSync {
+        offset: (r.offset * factor as i64) as f64,
+        drift_ppm: r.drift_ppm,
+        confidence: f64::from(r.confidence),
+        inverted: r.inverted,
+    })
 }
 
 /// The longest stretch Phase Align compares.

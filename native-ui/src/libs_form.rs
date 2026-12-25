@@ -770,7 +770,6 @@ impl View {
             "library-sort" => choice(&SORTS, &l.view.sort_by, "sort"),
             "library-list" => self.library_list_rows(),
             "library-bin" => self.library_bin_rows(),
-            "library-pull" => self.library_pull_rows(),
             _ => self.library_menu_rows(),
         }
     }
@@ -900,23 +899,11 @@ impl View {
         out
     }
 
-    fn library_pull_rows(&self) -> Vec<Item> {
-        let row = |(n, (name, items)): (usize, &(String, Vec<Value>))| {
-            let said = match items.len() {
-                0 => format!("{name}  (nothing new)"),
-                k => format!("{name}  ({k} new)"),
-            };
-            Item::new(&said, &format!("lib:pull:{n}")).on(!items.is_empty())
-        };
-        self.libs.pull.iter().enumerate().map(row).collect()
-    }
-
     /// A press or a chosen menu row.
     pub(crate) fn library_act(&mut self, act: &str) {
         let act = act.strip_prefix("lib:").unwrap_or(act);
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
         let n = rest.parse::<usize>().unwrap_or(usize::MAX);
-        let mine = self.libs.shown().is_some_and(|o| !o.network);
         match what {
             "new" => self.library_ask("new", "New Show Library", "Show name", "Create", ""),
             "open" => self.libs.want = Some(Want::Open),
@@ -990,7 +977,7 @@ impl View {
                 }
             }
             #[cfg(all(feature = "media", not(test)))]
-            "show-color" if mine => self.open_library_color("show".into()),
+            "show-color" if self.libs.shown().is_some_and(|o| !o.network) => self.open_library_color("show".into()),
             "color" => {
                 let id = self.libs.picked().first().map(|i| text(i, "id").to_string());
                 if let Some(id) = id {
@@ -1033,13 +1020,9 @@ impl View {
                 }
             }
             #[cfg(all(feature = "media", not(test)))]
-            "update" => self.update_from_network(false),
-            "pull" if rest.is_empty() => {
-                if mine && self.read_pull() {
-                    self.library_menu("library-pull");
-                }
-            }
-            "pull" => self.pull_from_network(n),
+            "update" => self.update_from_network(&[]),
+            #[cfg(all(feature = "media", not(test)))]
+            "pull" if self.libs.shown().is_some_and(|o| !o.network) => self.pull_from_network(),
             "export-network" if self.libs.network.is_some() => {
                 self.libs.want = Some(Want::ExportNetwork);
             }

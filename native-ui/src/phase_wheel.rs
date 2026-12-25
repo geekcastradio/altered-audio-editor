@@ -99,7 +99,7 @@ fn pickers(rect: Rect, w: &Wheel) -> [(&'static str, &'static str, String, Rect)
     };
     [
         ("a", "Signal", name_of(&w.a).into(), at(0)),
-        ("b", "Compare", name_of(&w.b).into(), at(1)),
+        ("b", "Compare to", name_of(&w.b).into(), at(1)),
         ("size", "Samples", w.size.to_string(), at(2)),
         ("fps", "Refresh", format!("{} fps", w.fps), at(3)),
     ]
@@ -154,6 +154,36 @@ impl View {
         true
     }
 
+    /// A right press on the wheel: its two colours.
+    pub(crate) fn wheel_right(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let rect = self.dock.rect(w, h, ID);
+        let on = rect.contains(at) && at.y > rect.min.y + 24.0;
+        if on {
+            let c = self.saved_value("app.settings")["colors"].clone();
+            let own = |k: &str| c[k].as_str().unwrap_or_default().to_string();
+            let pair = [own("phaseLow"), own("phaseHigh")];
+            self.modal = Some(crate::modal::Modal::of(crate::modal::Kind::Pair(
+                crate::color_pair::Pair {
+                    own: pair,
+                    spectrum: false,
+                },
+            )));
+        }
+        on
+    }
+
+    /// Shows the wheel in these colours and keeps them. Empty is the built-in one.
+    pub(crate) fn wheel_colours(&mut self, [low, high]: [String; 2]) {
+        self.wheel.palette = palette(&low, &high);
+        self.save_preference("app.settings", |v| {
+            if !v["colors"].is_object() {
+                v["colors"] = json!({});
+            }
+            v["colors"]["phaseLow"] = json!(low);
+            v["colors"]["phaseHigh"] = json!(high);
+        });
+    }
+
     pub(crate) fn wheel_act(&mut self, what: &str, rest: &str) {
         let w = &mut self.wheel;
         let n: usize = rest.parse().unwrap_or(0);
@@ -177,14 +207,16 @@ impl View {
             .wave_doc
             .as_ref()
             .filter(|_| !self.playing && self.scene == Scene::Waveform);
-        let Some(doc) = file else {
-            return latest(n);
+        let (sources, rate) = match file {
+            Some(doc) => (doc.clip_sources(), doc.rate),
+            None if self.playing => return latest(n),
+            None => (self.sources(self.session_rate), self.session_rate),
         };
-        let at = (f64::from(self.playhead) * f64::from(doc.rate)) as u64;
+        let at = (f64::from(self.playhead) * f64::from(rate)) as u64;
         let from = at.saturating_sub(n as u64);
         let mut buf = vec![0.0f32; n * 2];
         let mut scratch = Vec::new();
-        crate::sound::mix_into(&doc.clip_sources(), from, &mut buf, &mut scratch, false);
+        crate::sound::mix_into(&sources, from, &mut buf, &mut scratch, false);
         buf.as_chunks::<2>().0.to_vec()
     }
 
@@ -211,6 +243,7 @@ impl View {
         }
         let rate = match &self.wave_doc {
             Some(d) if self.scene == Scene::Waveform => d.rate,
+            _ if !self.playing => self.session_rate,
             _ => crate::engine::scope::rate(),
         };
         let phase = analyse(&self.wheel_sound(), signal(&w.a), signal(&w.b), rate);
@@ -271,6 +304,10 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         let c = view.wheel.palette[((b.pitch * 63.0).round() as usize).min(63)];
         let shine = ((0.15 + 1.1 * b.level) * (0.5 + 0.5 * b.coherence)).min(0.85);
         p.p.circle_filled(at, 1.2 + 2.4 * b.level, c.gamma_multiply(shine));
+    }
+    if !view.playing {
+        let said = "Stopped: the audio at the playhead.";
+        p.text(space.min.x + 6.0, space.min.y + 9.0, said, 10.0, TEXT_DIM);
     }
     // The colours by frequency.
     let y = rect.max.y - FOOT + 10.0;

@@ -740,7 +740,10 @@ pub async fn wave_save(
     let view = session.view.clone();
     let markers = session.markers.clone();
     let saved = target.clone();
+    let from = source.clone();
     spawn_blocking(move || -> Result<(), String> {
+        // Its tags, cover art and broadcast information, before anything takes its place.
+        let kept = crate::export::kept::Kept::of(&from);
         let dir = saved.parent().map(Path::to_path_buf).unwrap_or_default();
         let stem = saved
             .file_stem()
@@ -776,6 +779,8 @@ pub async fn wave_save(
                 return Err(format!("Could not save the markers: {e}"));
             }
         }
+        // The sound is what matters: a file whose tags cannot go over is saved without them.
+        let _ = kept.put(&tmp);
         std::fs::rename(&tmp, &saved).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
             format!("Could not replace {}: {e}", saved.display())

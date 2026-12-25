@@ -92,6 +92,7 @@ impl View {
     /// Once a frame: a take begins when playback does, if a track or bus records its moves, and
     /// ends with it.
     pub(crate) fn auto_take_tick(&mut self) {
+        self.wheel_let_go(!self.playing);
         if self.playing == self.auto_take.is_some() {
             return;
         }

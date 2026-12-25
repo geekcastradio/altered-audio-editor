@@ -136,6 +136,57 @@ fn same_audio(a: &Path, b: &Path, channels: usize, bits: u16) -> Result<bool, St
     }
 }
 
+/// One working file that was shrunk: the session should use `to` from now on.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Compressed {
+    pub from: PathBuf,
+    pub to: PathBuf,
+}
+
+/// Files this young may still be written to, so they are left for the next save.
+const MIN_AGE_SECS: u64 = 10;
+
+/// Shrinks those of `paths` that are in the Recordings or Untitled folder of the cache at
+/// `root`, are not in `busy`, and have settled. Returns the pairs that worked.
+pub fn compress_files(
+    root: &Path,
+    paths: &[PathBuf],
+    busy: &std::collections::HashSet<PathBuf>,
+) -> Vec<Compressed> {
+    use crate::cache_clean::key;
+    let homes: Vec<PathBuf> = ["untitled", "recordings"]
+        .iter()
+        .map(|f| key(&root.join(f)))
+        .collect();
+    let min_age = std::time::Duration::from_secs(MIN_AGE_SECS);
+    let mut done = Vec::new();
+    for p in paths {
+        let k = key(p);
+        let ours = homes.iter().any(|h| k.starts_with(h));
+        let settled = std::fs::metadata(&k)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|a| a >= min_age);
+        if !ours || !settled || busy.contains(&k) {
+            continue;
+        }
+        match compress(&k) {
+            // Named like the path the session already uses (not the canonical form, which
+            // on Windows has a \\?\ prefix).
+            Ok(_) => done.push(Compressed {
+                from: p.clone(),
+                to: p.with_extension("flac"),
+            }),
+            Err(Skip::Failed(e)) => {
+                eprintln!("cache compress skipped {}: {e}", p.display());
+            }
+            Err(_) => {}
+        }
+    }
+    done
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

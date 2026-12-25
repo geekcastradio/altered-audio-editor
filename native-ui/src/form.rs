@@ -647,6 +647,27 @@ impl Form {
         self.y += LINE + 10.0;
     }
 
+    /// The whole of a text at `at` that its box cuts off.
+    pub fn hint(&self, at: Pos2) -> Option<String> {
+        let inside = (self.body.min.y..self.body.max.y).contains(&at.y);
+        let here =
+            |i: &&Item| inside && i.rect.contains(at) && i.within.is_none_or(|w| w.contains(at));
+        self.items.iter().rev().filter(here).find_map(|i| {
+            let (text, size, strong, room) = match &i.kind {
+                Kind::Text {
+                    text,
+                    size,
+                    face,
+                    wrap: false,
+                    ..
+                } => (text, *size, *face == Face::Strong, 0.0),
+                Kind::Pick(text) => (text, FONT_SIZE, false, 26.0),
+                _ => return None,
+            };
+            (measure(text, size, strong) > i.rect.width() - room).then(|| text.clone())
+        })
+    }
+
     /// How far down it can scroll.
     pub fn most(&self) -> f32 {
         (self.y + self.scroll + 8.0 - self.body.max.y).max(0.0)

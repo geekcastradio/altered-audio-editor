@@ -276,6 +276,23 @@ impl View {
         true
     }
 
+    /// What a button of the preview's strip is for.
+    pub(crate) fn preview_hint(&self, rect: Rect, at: Pos2) -> Option<&'static str> {
+        if at.y > rect.max.y - 22.0 {
+            return None;
+        }
+        if seek_bar(rect).expand(3.0).contains(at) {
+            return Some("Seek in the preview: drag to hear the file from that spot");
+        }
+        match ((at.x - rect.min.x - 4.0) / 24.0).floor() as i32 {
+            0 if self.list.heard.is_some() => Some("Stop Preview"),
+            0 => Some("Play Preview of the selected file"),
+            1 => Some("Loop Preview"),
+            2 => Some("Auto-Play: preview a file when you select it"),
+            _ => None,
+        }
+    }
+
     /// The file the preview plays: the one picked, when it is alone and on disk.
     fn preview_file(&self) -> Option<(PathBuf, f32)> {
         let picked = self.picked_files();

@@ -915,7 +915,7 @@ impl View {
         false
     }
 
-    fn small_act(&mut self, id: &str, act: &str, w: f32, h: f32) {
+    pub fn small_act(&mut self, id: &str, act: &str, w: f32, h: f32) {
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
         let n = rest.parse::<usize>().ok();
         if id == crate::fx_line::ID {

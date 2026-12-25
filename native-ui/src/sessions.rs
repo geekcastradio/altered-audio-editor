@@ -34,7 +34,7 @@ pub struct Aside {
     tracks: Vec<DemoTrack>,
     master: Master,
     media: Vec<Option<Arc<WaveData>>>,
-    media_src: Vec<(usize, MediaSrc)>,
+    pub(crate) media_src: Vec<(usize, MediaSrc)>,
     history: Undo,
     seconds: f32,
     playhead: f32,
@@ -71,7 +71,88 @@ pub(crate) struct Row {
     pub rate: u32,
 }
 
+/// How wide a session's tab is at most, with the button that closes it.
+const TAB: f32 = 190.0;
+const SHUT: f32 = 20.0;
+
 impl View {
+    /// The tabs of the open sessions, in the Editor's title row after its own: only with two or
+    /// more, and as many as fit. Each has its place in the list and its box.
+    pub fn session_tabs(&self, editor: Rect) -> Vec<(usize, Rect)> {
+        let rows = self.session_list();
+        if rows.len() < 2 || !matches!(self.scene, Scene::Multitrack | Scene::Mixer) {
+            return Vec::new();
+        }
+        let row = r(
+            editor.min.x,
+            editor.min.y,
+            editor.max.x,
+            editor.min.y + 24.0,
+        );
+        let tabs = self.tabs.borrow();
+        let own = tabs.iter().filter(|t| row.contains(t.1.center()));
+        let from = own.map(|t| t.1.max.x).fold(row.min.x, f32::max) + 16.0;
+        // The front one keeps its place when another comes to the front: they go by when they
+        // were opened.
+        let mut order: Vec<usize> = (0..rows.len()).collect();
+        order.sort_by_key(|i| rows[*i].id.unwrap_or(self.front_id));
+        let wide = ((row.max.x - 34.0 - from) / rows.len() as f32).min(TAB);
+        let most = match wide >= 70.0 {
+            true => rows.len(),
+            false => ((row.max.x - 34.0 - from) / 70.0).max(0.0) as usize,
+        };
+        let wide = wide.max(70.0);
+        let one = |(n, i): (usize, usize)| {
+            let x = from + n as f32 * wide;
+            (i, r(x, row.min.y + 2.0, x + wide - 3.0, row.max.y))
+        };
+        order.into_iter().take(most).enumerate().map(one).collect()
+    }
+
+    /// A press on one of those tabs: it comes to the front, or its button closes it.
+    pub(crate) fn session_tab_pressed(&mut self, editor: Rect, at: egui::Pos2) -> bool {
+        let tabs = self.session_tabs(editor);
+        let Some((i, b)) = tabs.into_iter().find(|t| t.1.contains(at)) else {
+            return false;
+        };
+        match (at.x > b.max.x - SHUT, self.session_list()[i].id) {
+            (true, _) => self.close_session_row(i),
+            (_, Some(id)) => self.bring_session(id),
+            _ => {}
+        }
+        true
+    }
+
+    pub(crate) fn session_tab_hint(&self, editor: Rect, at: egui::Pos2) -> Option<String> {
+        let tabs = self.session_tabs(editor);
+        let (i, b) = tabs.into_iter().find(|t| t.1.contains(at))?;
+        let name = self.session_list().swap_remove(i).name;
+        Some(match at.x > b.max.x - SHUT {
+            true => format!("Close {name} (asks to save first)"),
+            false => name,
+        })
+    }
+
+    pub(crate) fn draw_session_tabs(&self, p: &P, editor: Rect) {
+        let rows = self.session_list();
+        for (i, b) in self.session_tabs(editor) {
+            let row = &rows[i];
+            let front = row.id.is_none();
+            p.rect(b, if front { SURFACE_0 } else { SURFACE_2 });
+            p.outline(b, if front { BORDER_STRONG } else { BORDER });
+            if front {
+                p.rect(r(b.min.x, b.min.y, b.max.x, b.min.y + 2.0), ACCENT);
+            }
+            let name = r(b.min.x + 9.0, b.min.y, b.max.x - SHUT, b.max.y);
+            let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(name));
+            let star = if row.dirty { " *" } else { "" };
+            let ink = if front { TEXT } else { TEXT_DIM };
+            let said = format!("{}{star}", row.name);
+            P { p: &cut }.text(name.min.x, b.center().y, &said, FONT_SIZE_SMALL, ink);
+            p.text_center(b.max.x - 11.0, b.center().y, "\u{d7}", 13.0, TEXT_DIM);
+        }
+    }
+
     /// A session is open, whichever editor shows.
     pub(crate) fn has_session(&self) -> bool {
         matches!(self.scene, Scene::Multitrack | Scene::Mixer)
@@ -137,7 +218,7 @@ impl View {
         let seconds = self.session_list().first().map_or(0.0, |r| r.seconds);
         self.aside_ids += 1;
         let aside = Aside {
-            id: self.aside_ids,
+            id: std::mem::replace(&mut self.front_id, self.aside_ids),
             name,
             source: self.session_source.take(),
             save_to: self.save_to.take(),
@@ -205,6 +286,7 @@ impl View {
     }
 
     fn take_front(&mut self, a: Aside) {
+        self.front_id = a.id;
         self.name = a.name;
         self.session_source = a.source;
         self.save_to = a.save_to;

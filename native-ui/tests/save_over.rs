@@ -82,9 +82,24 @@ fn asked(v: &View) -> String {
     v.dialog.clone().unwrap_or_default()
 }
 
+/// The buttons of the open question.
+fn buttons(v: &View) -> Vec<String> {
+    let d = aae_native_ui::dialogs::dialog_for(v.scene, &asked(v)).expect("a question");
+    let label = |o: &aae_native_ui::dialogs::Op| match o {
+        aae_native_ui::dialogs::Op::Button { label, .. } => Some(label.clone()),
+        _ => None,
+    };
+    d.ops.iter().filter_map(label).collect()
+}
+
 #[test]
 fn a_file_is_written_over_as_it_was() {
     let (dir, path, mut v) = setup("plain", serde_json::json!({}));
+    let said = aae_native_ui::export::tags::Tags {
+        title: Some("Episode 12".into()),
+        ..Default::default()
+    };
+    aae_native_ui::export::tags::write_tags(&path, &said).unwrap();
     cut(&mut v);
     save(&mut v);
     assert!(
@@ -98,11 +113,14 @@ fn a_file_is_written_over_as_it_was() {
         (44_100, 1, Some(24))
     );
     assert!(now.length.abs_diff(44_100 * 3) < 8, "{}", now.length);
+    let title = || aae_native_ui::export::tags::read_tags(&path).title;
+    assert_eq!(title().as_deref(), Some("Episode 12"));
     assert!(!v.file_dirty(0));
     // The edit can still be undone and saved again.
     assert!(v.undo().is_some());
     save(&mut v);
     assert!(probe(&path).unwrap().length.abs_diff(44_100 * 4) < 8);
+    assert_eq!(title().as_deref(), Some("Episode 12"));
     let left = std::fs::read_dir(&dir).unwrap().flatten();
     let odd = left.filter(|e| e.file_name().to_string_lossy().contains(".saving"));
     assert_eq!(odd.count(), 0, "nothing is left beside it");
@@ -176,4 +194,77 @@ fn a_file_that_cannot_be_written_as_it_was_goes_to_save_as() {
     v.choose("File > Save Audio", W, H);
     assert!(v.export_box().is_some(), "{:?}", v.chosen);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Closing with several edited files: Save All covers every one after the first answer.
+#[test]
+fn save_all_writes_every_edited_file_and_then_leaves() {
+    let (dir, path, mut v) = setup("all", serde_json::json!({}));
+    cut(&mut v);
+    let second = dir.join("second.wav");
+    wav(&second);
+    open(&mut v, &second);
+    cut(&mut v);
+    v.leave(aae_native_ui::window_commands::After::Exit);
+    assert!(asked(&v).starts_with(aae_native_ui::window_commands::CLOSE_PROMPT));
+    let words = buttons(&v);
+    let has = |t: &str| words.iter().any(|w| w == t);
+    assert!(has("Save All") && has("Don't Save Any"), "{words:?}");
+    if let Ok(to) = std::env::var("SHOT") {
+        let c = aae_native_ui::render_view(W as usize, H as usize, 1.0, &v);
+        let png = aae_native_ui::encode_png(W as u32, H as u32, &c.to_rgba());
+        std::fs::write(Path::new(&to).join("saveall.png"), png).unwrap();
+    }
+    v.answer_leave("Save All");
+    for _ in 0..4 {
+        work(&mut v);
+    }
+    assert!(v.want_exit, "{:?} {:?}", v.dialog, v.chosen);
+    for p in [&path, &second] {
+        assert!(probe(p).unwrap().length.abs_diff(44_100 * 3) < 8);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn one_edited_file_is_saved_where_it_is_and_can_be_left() {
+    let (dir, path, mut v) = setup("one", serde_json::json!({}));
+    cut(&mut v);
+    v.leave(aae_native_ui::window_commands::After::Exit);
+    assert!(!buttons(&v).iter().any(|b| b == "Save All"));
+    v.answer_leave("Save");
+    work(&mut v);
+    assert!(v.want_exit);
+    assert!(probe(&path).unwrap().length.abs_diff(44_100 * 3) < 8);
+    // Closing the place question without an answer keeps the program open.
+    v.want_exit = false;
+    cut(&mut v);
+    v.files[0].path = None;
+    v.leave(aae_native_ui::window_commands::After::Exit);
+    v.answer_leave("Save");
+    assert!(v.modal.is_some(), "it asks where");
+    v.modal_act("close");
+    assert!(!v.want_exit && v.leaving.is_none());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A click on another row of the Files panel only picks it: Save still writes the open file.
+#[test]
+fn save_writes_the_open_file_whatever_row_is_picked() {
+    let (dir, path, mut v) = setup("picked", serde_json::json!({}));
+    let second = dir.join("second.wav");
+    wav(&second);
+    open(&mut v, &second);
+    cut(&mut v);
+    v.selected_file = Some(0);
+    save(&mut v);
+    assert!(probe(&path).unwrap().length == 44_100 * 4, "not touched");
+    assert!(probe(&second).unwrap().length.abs_diff(44_100 * 3) < 8);
+    // Closing the picked row leaves the open file where it is.
+    v.selected_file = Some(0);
+    v.leave(aae_native_ui::window_commands::After::CloseFile);
+    assert_eq!(v.files.len(), 1);
+    assert!(v.scene == Scene::Waveform && v.wave_doc.is_some());
+    assert_eq!(v.open_file_path(), Some(second.as_path()));
+    let _ = std::fs::remove_dir_all(dir);
 }

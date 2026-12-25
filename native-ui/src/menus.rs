@@ -267,6 +267,14 @@ pub fn row_under(menus: &[Menu], o: &Open, at: Pos2) -> Option<String> {
     })
 }
 
+/// The command of a greyed row under `at`.
+pub fn off_under(menus: &[Menu], o: &Open, at: Pos2) -> Option<String> {
+    let m = &menus[o.menu];
+    let (_, d) = m.shown(o).into_iter().rev().find(|(_, d)| inside(d, at))?;
+    let row = &d.rows[row_at(d, at)?];
+    row.disabled.then(|| row_under(menus, o, at)).flatten()
+}
+
 /// A press at `at`.
 pub fn pressed(menus: &[Menu], open: &mut Option<Open>, at: Pos2) -> Outcome {
     if let Some(i) = bar_at(menus, at) {

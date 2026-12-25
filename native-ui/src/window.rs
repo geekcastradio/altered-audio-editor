@@ -206,6 +206,10 @@ fn read_takes(takes: Vec<sound::TakeDone>, rate: Option<u32>) -> Vec<crate::taki
 }
 
 struct App {
+    /// Files opened from outside come here, as this is the window that is open.
+    only: Option<crate::startup::Only>,
+    /// What the title bar says.
+    title: String,
     /// Files that wait for the answer whether they are copied into the session's folder.
     placing: Vec<(std::path::PathBuf, Place)>,
     /// The question was asked. Closed without an answer, the files stay where they are.
@@ -832,6 +836,7 @@ impl App {
                             Some((_, said)) => said,
                             None => format!("Opened {}", path.display()),
                         });
+                        view.recovered_opened(&path);
                     }
                 },
             }
@@ -1190,6 +1195,9 @@ impl eframe::App for App {
                 if self.view.small.typing.is_some() || self.view.small.list.is_some() {
                     if *k == egui::Key::Enter {
                         self.view.small_commit();
+                        if self.view.quick_box().is_some() {
+                            self.view.modal_key(true);
+                        }
                     } else if self.view.searching() {
                         self.view.close_modal();
                     } else {
@@ -1354,6 +1362,9 @@ impl eframe::App for App {
                 let on = |key| crate::window_commands::app_setting(&dir, key, true);
                 self.view.return_on_stop = on("returnOnStop");
                 self.view.stop_at_selection = on("stopAtSelectionEnd");
+                if !self.view.offer_recovery() {
+                    self.view.open_welcome();
+                }
             }
             self.view.load_user_presets();
         }
@@ -1406,12 +1417,31 @@ impl eframe::App for App {
             }
         }
         self.view.look_for_updates();
+        if let Some(wait) = self.view.tidy_tick() {
+            ctx.request_repaint_after(wait);
+        }
+        let asked: Vec<_> = self.only.iter().flat_map(|o| o.asked.try_iter()).collect();
+        for files in asked {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            for f in files {
+                self.open_by_kind(&f, Place::Window, &ctx);
+            }
+        }
+        let title = self.view.window_title();
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
         self.view.system_light = ctx.input(|i| i.raw.system_theme) == Some(egui::Theme::Light);
         if self.view.poll_updates() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
         if std::mem::take(&mut self.view.want_exit) && !self.view.update_instead() {
             self.leaving_now = true;
+            if let Some(w) = frame.winit_window() {
+                keep_place(w);
+            }
             if std::mem::take(&mut self.view.to_web) {
                 if let Ok(exe) = std::env::current_exe() {
                     let _ = std::process::Command::new(exe).arg("--ui=web").spawn();
@@ -1575,6 +1605,11 @@ impl eframe::App for App {
         self.view.size = (size.x, size.y);
         if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) {
             self.view.pointer_moved(at);
+        } else {
+            self.view.hint_gone();
+        }
+        if let Some(wait) = self.view.hint_due() {
+            ctx.request_repaint_after(wait);
         }
         if ctx.input(|i| i.pointer.secondary_pressed()) {
             if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
@@ -2261,6 +2296,80 @@ fn window_handle(frame: &eframe::Frame) -> u64 {
     }
 }
 
+/// Where the window was when it closed, by the web interface's own rules. The two keep a place
+/// each: one counts the window's frame in its size and the other does not.
+const PLACE: &str = "window.bounds.native";
+const PLACE_WEB: &str = "window.bounds";
+
+/// Puts the window where it was. A screen that is not there any more does not take it along.
+fn put_back(w: &winit::window::Window) {
+    use crate::window_bounds::{plan_restore, sanitize_bounds, Screen};
+    let Some(dir) = crate::ui_switch::settings_dir() else {
+        return;
+    };
+    let all = crate::session::preferences::load_preferences(&dir);
+    let saved = [PLACE, PLACE_WEB]
+        .iter()
+        .find_map(|k| sanitize_bounds(all.get(*k)?));
+    let screens: Vec<Screen> = w
+        .available_monitors()
+        .map(|m| Screen {
+            x: m.position().x.into(),
+            y: m.position().y.into(),
+            width: m.size().width.into(),
+            height: m.size().height.into(),
+        })
+        .collect();
+    let Some(plan) = plan_restore(saved.as_ref(), &screens) else {
+        return;
+    };
+    let mut size = w.inner_size();
+    (size.width, size.height) = (plan.size.0 as u32, plan.size.1 as u32);
+    let _ = w.request_inner_size(size);
+    if let (Some((x, y)), Ok(mut at)) = (plan.position, w.outer_position()) {
+        (at.x, at.y) = (x as i32, y as i32);
+        w.set_outer_position(at);
+    }
+    w.set_maximized(plan.maximized);
+}
+
+/// Keeps where the window is. Maximized, it keeps the place it goes back to.
+fn keep_place(w: &winit::window::Window) {
+    use crate::window_bounds::sanitize_bounds;
+    let Some(dir) = crate::ui_switch::settings_dir() else {
+        return;
+    };
+    let mut all = crate::session::preferences::load_preferences(&dir);
+    let had = [PLACE, PLACE_WEB].iter().find_map(|k| {
+        all.get(*k)
+            .filter(|v| sanitize_bounds(v).is_some())
+            .cloned()
+    });
+    // Minimized, it says nowhere sensible.
+    if w.is_minimized() == Some(true) {
+        return;
+    }
+    let maximized = w.is_maximized();
+    let now = match (maximized, had) {
+        (true, Some(mut v)) => {
+            v["maximized"] = true.into();
+            v
+        }
+        _ => {
+            let (size, at) = (w.inner_size(), w.outer_position().ok());
+            let (x, y) = at.map_or((0, 0), |p| (p.x, p.y));
+            serde_json::json!({
+                "x": x, "y": y, "width": size.width, "height": size.height,
+                "maximized": maximized,
+            })
+        }
+    };
+    if sanitize_bounds(&now).is_some() {
+        all.insert(PLACE.into(), now);
+        let _ = crate::session::preferences::save_preferences(&dir, all);
+    }
+}
+
 fn save_session(req: &shell::SaveRequest) -> Result<String, String> {
     let used = crate::session_save::MediaUse {
         added: &req.added,
@@ -2304,6 +2413,23 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
             eprintln!("{e}");
         }
     }
+    // Another window that is open takes the files, and this one has nothing to do.
+    let ctx_later = std::sync::Arc::new(std::sync::OnceLock::<egui::Context>::new());
+    let mut only = None;
+    if let Some(dir) = crate::ui_switch::settings_dir() {
+        let wake = ctx_later.clone();
+        let wake = move || {
+            if let Some(c) = wake.get() {
+                c.request_repaint();
+            }
+        };
+        match crate::startup::only_one(&dir, &crate::startup::files_in(args), wake) {
+            Ok(None) => return Ok(()),
+            Ok(Some(o)) => only = Some(o),
+            // Without the folder there is no telling: two windows are better than none.
+            Err(e) => eprintln!("{e}"),
+        }
+    }
     view.sink = open_sound();
     #[cfg(feature = "sound")]
     {
@@ -2318,24 +2444,9 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
         ));
     }
     view.recorder = open_input();
-    let mut start = Vec::new();
-    // `--file <audio file>` opens it in the Waveform editor, read by the app's own decoder.
-    if let Some(path) = args
-        .iter()
-        .position(|a| a == "--file")
-        .and_then(|i| args.get(i + 1))
-    {
-        start.push(Job::Audio(std::path::PathBuf::from(path), Place::Window));
-    }
-    // `--session <file.altaudio>` opens a session file in the Multitrack view; each clip shows the
-    // waveform of its own file when the file can be read, and the made up one when it cannot.
-    if let Some(path) = args
-        .iter()
-        .position(|a| a == "--session")
-        .and_then(|i| args.get(i + 1))
-    {
-        start.push(Job::Session(std::path::PathBuf::from(path)));
-    }
+    // `--file` opens audio in the Waveform editor and `--session` a session file, any number of
+    // each. They go the way of files opened later.
+    let files = crate::startup::files_in(args);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Altered Audio Editor")
@@ -2354,7 +2465,13 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
         options,
         Box::new(move |cc| {
             theme::install_fonts(&cc.egui_ctx);
+            let _ = ctx_later.set(cc.egui_ctx.clone());
+            if let Some(w) = cc.winit_window() {
+                put_back(w);
+            }
             let mut app = App {
+                only,
+                title: String::new(),
                 dropped: None,
                 importing: 0,
                 view,
@@ -2374,8 +2491,8 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 placing_asked: false,
                 leaving_now: false,
             };
-            for job in start {
-                app.spawn(job, &cc.egui_ctx);
+            for f in &files {
+                app.open_by_kind(f, Place::Window, &cc.egui_ctx);
             }
             if let Some(dir) = app.view.settings_dir.clone() {
                 let ctx = cc.egui_ctx.clone();

@@ -6,6 +6,10 @@ The app carries two interfaces for now: the normal one, and the new one written 
 
 You do not need to do anything. The Rust interface is off unless you turn it on in Settings.
 
+## Fixed
+
+- Saving an MP3, FLAC or WAV in the Waveform editor keeps its title, artist and other tags, its cover art, and a WAV's broadcast information. Save and Save Audio As both lost them before.
+
 ## New, experimental Rust interface
 
 - The Voice Chain panel is rebuilt: a power button on every effect and one for the whole chain, sixteen numbered slots you can drag between, presets by group with favorites, and preset files in and out. An effect dragged onto a track's header goes to that track as a copy.
@@ -16,6 +20,19 @@ You do not need to do anything. The Rust interface is off unless you turn it on 
 - Cover art in the Metadata panel.
 - The Drive Manager list shows dates and works from the keyboard. The Video tab fits its picture to the panel, with the start time as a number to type.
 - Settings for copying audio into the session's folder.
+- Normalize shows the levels, the change and the new peak before you apply it, and can raise each side by itself.
+- Insert Silence can silence the time selection without moving anything.
+- Sync Tracks lets you pick both tracks, and shows how strong the match is before it moves one.
+- Generate, Session Properties, Close Dead Space, Add Ad Slot, Amplify and Stretch check what you type as you type it. Export Markers and Chapters works on an open file too.
+- Unsaved work is offered back after a crash.
+- The window opens where you left it, and its title names the session. Double-clicking a file opens it in the window that is already open.
+- The cache is tidied after the start and kept under your limit.
+- Each open session has a tab in the Editor's title row.
+- Rest the pointer on a button to see what it does and its shortcut. A greyed menu command tells you why and what to do first.
+- Moving a fader with the mouse wheel records into an automation take.
+- The welcome pages, the Phase Wheel's colors, and picking what to copy from the Network Library.
+- Closing with several edited files offers Save All and Don't Save Any. Saving an edited file on the way out writes it where it is, then goes on closing.
+- Settings > Cache can store recordings as FLAC when you save, and New Session can delete a template.
 
 ## Fixed, experimental Rust interface
 
@@ -23,5 +40,7 @@ You do not need to do anything. The Rust interface is off unless you turn it on 
 - A Voice Chain that was switched off in a session stays off, and effects keep their numbered slots.
 - Lists longer than the window scroll with the wheel. Their last rows could not be reached.
 - A session can be saved on a computer with no sound output.
+- Cancelling Apply Voice Chain on a long file leaves the chain in place. It was cleared.
+- Audio FX and Sound Types no longer reset the plug-ins that share the Voice Chain with them.
 
 The Rust interface is off by default. Use a copy of your session.

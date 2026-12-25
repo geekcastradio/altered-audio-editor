@@ -84,3 +84,39 @@ fn nothing_is_copied_otherwise() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// Settings > Cache: a recording still in the cache becomes a checked FLAC when it is saved.
+#[test]
+fn a_save_writes_recordings_in_the_cache_as_flac_when_settings_say_so() {
+    let (dir, mut v) = setup("flac", json!({ "compressCache": true }));
+    let cache = dir.join("cache");
+    std::fs::create_dir_all(cache.join("recordings")).unwrap();
+    std::fs::write(
+        dir.join("cache-folder.txt"),
+        cache.to_string_lossy().as_ref(),
+    )
+    .unwrap();
+    let file = cache.join("recordings/take 1.wav");
+    wav(&file);
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    let open = std::fs::File::options().write(true).open(&file).unwrap();
+    open.set_modified(old).unwrap();
+    drop(open);
+    let wave = aae_native_ui::media::wave_data(&file).unwrap();
+    let pcm = aae_native_ui::sound::decode(&file, 48_000).unwrap();
+    v.pending_src = Some(MediaSrc::File(file.clone()));
+    v.insert_audio(false, wave, Some((pcm, 48_000)));
+    assert!(v.save_session());
+    assert!(v.session_save.is_none(), "the FLAC comes first");
+    while v.poll_collect() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(v.session_save.is_some());
+    let flac = file.with_extension("flac");
+    assert!(flac.is_file() && file.is_file(), "the WAV stays for Undo");
+    let s = v.session_now().unwrap();
+    assert!(s.media.iter().any(|m| m.path == flac));
+    assert!(s.media.iter().all(|m| m.path != file));
+    assert!(s.media.iter().any(|m| m.path == dir.join("take.wav")));
+    let _ = std::fs::remove_dir_all(dir);
+}

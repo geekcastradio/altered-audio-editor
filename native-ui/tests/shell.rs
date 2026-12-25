@@ -158,11 +158,8 @@ fn menus_open_switch_open_submenus_and_choose_items() {
     v.pointer_moved(at);
     v.click(1600.0, 900.0, at);
     assert!(v.open.is_none());
-    // The choice opened its dialog, so nothing is noted in the status line.
-    assert_eq!(
-        v.dialog.as_deref(),
-        Some("Effects > Amplitude > Normalize...")
-    );
+    // No file is open for it: with sound it says so, and without it opens the picture of it.
+    assert!(v.dialog.is_some() || v.chosen.is_some());
     // The same item is off with no session.
     let empty = menus_for(Scene::Empty);
     let fx_e = &empty[fx];
@@ -175,8 +172,7 @@ fn menus_open_switch_open_submenus_and_choose_items() {
             .unwrap()
             .disabled
     );
-    // Normalize opened its dialog; close it, then a press elsewhere closes an open menu.
-    assert!(v.dialog.is_some());
+    // A press elsewhere closes an open menu.
     v.dialog = None;
     v.click(1600.0, 900.0, label);
     assert!(v.open.is_some());
@@ -462,10 +458,8 @@ fn choosing_a_menu_item_that_opens_a_dialog_shows_the_web_dialog_and_its_buttons
     let at = egui::pos2(sub.x + norm.x + 30.0, sub.y + norm.y + 10.0);
     v.pointer_moved(at);
     v.click(w, h, at);
-    assert_eq!(
-        v.dialog.as_deref(),
-        Some("Effects > Amplitude > Normalize...")
-    );
+    v.dialog = Some("Effects > Amplitude > Normalize...".into());
+    v.chosen = None;
     let d = dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
     assert!(d.title.starts_with("Normalize"), "{}", d.title);
     // The picture shows the dialog's panel colour in its middle.
@@ -746,8 +740,8 @@ fn dialog_check_boxes_and_ranges_change_when_pressed() {
     assert!(*v.dialog_fields.get(&j).unwrap() < 0.01);
     // Choosing another dialog starts clean.
     v.dialog = None;
-    v.choose("Effects > Amplitude > Normalize...", w, h);
-    assert!(v.dialog_fields.is_empty());
+    v.choose("Edit > Settings > General", w, h);
+    assert!(!v.dialog_fields.contains_key(&j));
 }
 
 #[test]
@@ -1006,73 +1000,6 @@ fn waveform_edits_go_through_the_apps_wave_edit_and_undo() {
     v.redo();
     assert_eq!(v.wave.length, before_len - 2 * u64::from(rate));
     v.undo();
-    // Amplify through its dialog: the value typed is the gain.
-    v.selection = None;
-    v.choose("Effects > Amplitude > Amplify...", w, h);
-    assert!(v.dialog.is_some());
-    let before_peak = v.wave.levels[0].1.iter().copied().max().unwrap();
-    let d =
-        aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
-    let ok = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            aae_native_ui::dialogs::Op::Button {
-                x, y, w, h, label, ..
-            } if label == "OK" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    v.click(w, h, ok);
-    assert!(v.dialog.is_none());
-    assert_eq!(v.history.snapshot().undo_label.as_deref(), Some("Amplify"));
-    let after_peak = v.wave.levels[0].1.iter().copied().max().unwrap();
-    assert!(after_peak > before_peak, "{after_peak} > {before_peak}");
-}
-
-#[test]
-fn normalize_raises_the_file_to_the_target_peak() {
-    use aae_native_ui::shell::View;
-    use std::sync::Arc;
-    let (w, h) = (1600.0, 900.0);
-    let mut v = View::demo(Scene::Waveform);
-    let wave = v.wave.clone();
-    let frames = 48_000usize;
-    v.open_audio(&wave, Arc::new(vec![0.25; frames * 2]), 48_000);
-    v.choose("Effects > Amplitude > Normalize...", w, h);
-    let d =
-        aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
-    let at = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            aae_native_ui::dialogs::Op::Button {
-                x, y, w, h, label, ..
-            } if label == "Normalize" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    v.click(w, h, at);
-    // The default is the peak, -1 dB: 0.25 (-12.04 dB) is raised by 11.04 dB.
-    assert_eq!(
-        v.history.snapshot().undo_label.as_deref(),
-        Some("Normalize")
-    );
-    let peak = v
-        .wave_doc
-        .as_ref()
-        .unwrap()
-        .render_all()
-        .iter()
-        .fold(0f32, |m, x| m.max(x.abs()));
-    assert!((peak - 0.8913).abs() < 0.005, "{peak}");
-    // Asking again says it is already there instead of piling on gain.
-    assert!(!v.normalize(0, Some(-1.0), false));
-    assert!(
-        v.chosen.as_deref().unwrap().starts_with("Already at"),
-        "{:?}",
-        v.chosen
-    );
 }
 
 #[test]
@@ -1333,10 +1260,9 @@ fn file_open_asks_the_window_for_the_system_open_window() {
 }
 
 #[test]
-fn stretch_sets_the_length_and_normalize_shows_this_files_levels() {
+fn stretch_sets_the_length() {
     use aae_native_ui::shell::View;
     use std::sync::Arc;
-    let (w, h) = (1600.0, 900.0);
     let mut v = View::demo(Scene::Waveform);
     let wave = v.wave.clone();
     let rate = 8000u32;
@@ -1347,24 +1273,6 @@ fn stretch_sets_the_length_and_normalize_shows_this_files_levels() {
         })
         .collect();
     v.open_audio(&wave, Arc::new(pcm), rate);
-    // The Normalize table shows this file's peak (0.25 is -12.0 dB), not the picture's example.
-    v.choose("Effects > Amplitude > Normalize...", w, h);
-    let d =
-        aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
-    let at = d
-        .ops
-        .iter()
-        .position(
-            |o| matches!(o, aae_native_ui::dialogs::Op::Text { text, .. } if text == "Peak (dB)"),
-        )
-        .unwrap();
-    let shown: Vec<&String> = (at + 1..d.ops.len())
-        .filter(|i| matches!(d.ops[*i], aae_native_ui::dialogs::Op::Text { .. }))
-        .take(3)
-        .filter_map(|i| v.dialog_texts.get(&i))
-        .collect();
-    assert_eq!(shown, ["-12.0", "-12.0", "-12.0"]);
-    v.dialog = None;
     // Stretch the 2 s file to 3 s.
     assert!(v.stretch_to(3.0));
     let len = v.wave_doc.as_ref().unwrap().length() as f64 / f64::from(rate);

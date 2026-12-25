@@ -63,7 +63,11 @@ fn voices_balance_to_the_quietest_and_line_up() {
     v.tracks[0].clips[0].start = 1.0;
     v.tracks[1].clips[0].start = 1.0;
     v.choose(aae_native_ui::mics::SYNC, w, h);
-    v.mics_wait();
+    v.modal_act("measure");
+    while v.modal_tick() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    v.modal_act("apply");
     let start = v.tracks[1].clips[0].start;
     assert!((start - 0.5).abs() < 0.01, "{start}: {:?}", v.chosen);
     std::fs::remove_dir_all(&dir).unwrap();

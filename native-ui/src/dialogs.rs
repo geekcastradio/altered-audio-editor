@@ -152,23 +152,6 @@ pub fn register(key: &str, snapshot: Snapshot) -> &'static Snapshot {
         .or_insert_with(|| Box::leak(Box::new(snapshot)))
 }
 
-static CHAPTERS: OnceLock<std::sync::Mutex<Option<&'static Snapshot>>> = OnceLock::new();
-
-/// Keeps the Markers and Chapters dialog as it is drawn now (its preview follows the choices); a
-/// new one is kept only when it differs, so a long run keeps few.
-pub fn set_chapters(snapshot: Snapshot) -> &'static Snapshot {
-    let cell = CHAPTERS.get_or_init(Default::default);
-    let mut cell = cell.lock().expect("dialog registry");
-    if let Some(now) = *cell {
-        if format!("{:?}", now.ops) == format!("{:?}", snapshot.ops) {
-            return now;
-        }
-    }
-    let kept: &'static Snapshot = Box::leak(Box::new(snapshot));
-    *cell = Some(kept);
-    kept
-}
-
 /// A small dialog with one text box (a name), Cancel and an OK button, in the look of the page's
 /// dialogs. The text box is the first (and only) text input. Kept under `key` (start it `prompt:`).
 pub fn prompt(key: &str, title: &str, label: &str, ok: &str) -> &'static Snapshot {
@@ -359,7 +342,12 @@ pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static 
         lines.push(line);
     }
     // As high as the message needs.
-    let (w, h) = (440.0f32, 100.0 + 20.0 * lines.len().max(2) as f32);
+    let wide = |label: &str| 84.0f32.max(label.len() as f32 * 8.0 + 26.0);
+    let row: f32 = buttons.iter().map(|b| wide(b) + 8.0).sum();
+    let (w, h) = (
+        440.0f32.max(row + 22.0),
+        100.0 + 20.0 * lines.len().max(2) as f32,
+    );
     let (x0, y0) = ((1600.0 - w) / 2.0, (900.0 - h) / 2.0);
     let text = |t: &str, x: f32, y: f32, c: [u8; 4], s: f32, bold: bool| Op::Text {
         text: t.to_string(),
@@ -425,7 +413,7 @@ pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static 
     let mut right = x0 + w - 15.0;
     for (i, label) in buttons.iter().enumerate().rev() {
         let main = i + 1 == buttons.len();
-        let bw = 84.0f32.max(label.len() as f32 * 8.0 + 26.0);
+        let bw = wide(label);
         let bx = right - bw;
         let by = y0 + h - 40.0;
         ops.push(Op::Rect {
@@ -525,9 +513,6 @@ pub fn set_device_choices(scene: Scene, outputs: &[String], inputs: &[String]) {
 pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
     if choice.starts_with("ask:") || choice.starts_with("prompt:") {
         return DYNAMIC.get()?.lock().ok()?.get(choice).copied();
-    }
-    if choice == "File > Export > Markers and Chapters..." {
-        return *CHAPTERS.get()?.lock().ok()?;
     }
     if choice == "preset-picker" {
         return DYNAMIC.get()?.lock().ok()?.get(choice).copied();

@@ -195,6 +195,20 @@ fn a_long_change_runs_beside_the_window_and_can_be_stopped() {
     assert!((first(&v) - sample(LONG - 1)).abs() < 1e-5);
     v.choose("Edit > Undo", 1600.0, 900.0);
     assert!((first(&v) - sample(0)).abs() < 1e-5);
+    // A Voice Chain that is stopped while it is written stays in the panel. Done, it goes.
+    let slot = aae_native_ui::multitrack::Slot {
+        effect: "altaudio.limiter".into(),
+        ..Default::default()
+    };
+    v.set_chain(aae_native_ui::multitrack::WAVE, vec![slot]);
+    v.apply_wave_chain();
+    v.modal_act("stop");
+    wait(&mut v);
+    assert_eq!(v.wave_chain_now().0.len(), 1, "{:?}", v.chosen);
+    v.apply_wave_chain();
+    wait(&mut v);
+    assert_eq!(v.wave_chain_now().0.len(), 0, "{:?}", v.chosen);
+    assert!(v.chosen.as_deref().unwrap().contains("done"));
 }
 
 #[test]
