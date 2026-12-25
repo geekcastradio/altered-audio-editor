@@ -1374,6 +1374,9 @@ impl View {
 
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
+        if lines != 0.0 && self.small.list_wheel(h, lines) {
+            return;
+        }
         #[cfg(all(feature = "media", not(test)))]
         if self.modal_wheel(w, h, at, lines * 40.0) {
             return;
@@ -1414,10 +1417,6 @@ impl View {
             return;
         }
         if lines != 0.0 && self.mixer_wheel(w, h, at, lines) {
-            return;
-        }
-        if lines != 0.0 && layout(w, h).batch.contains(at) {
-            self.batch_wheel(lines);
             return;
         }
         // Over the level boxes of the Voice Chain panel the wheel changes the gain by half a dB.
@@ -5179,7 +5178,11 @@ impl View {
         if press.key == "Escape" && self.fx.is_some() {
             return self.close_fx();
         }
-        if self.files_key(w, h, press) || self.library_key(press) || self.quickpass_key(press) {
+        if self.files_key(w, h, press)
+            || self.library_key(press)
+            || self.quickpass_key(press)
+            || self.batch_key(press)
+        {
             return;
         }
         if !press.ctrl
@@ -5623,6 +5626,7 @@ impl View {
 
     /// The pointer moved to `at`: tracks the open menu.
     pub fn pointer_moved(&mut self, at: Pos2) {
+        self.small.over = Some(at);
         #[cfg(all(feature = "media", not(test)))]
         {
             self.spectrum.hover = Some(at);
@@ -5638,6 +5642,7 @@ impl View {
         self.list.focus = false;
         self.libs.focus = false;
         self.quickpass.focus = false;
+        self.batch.focus = false;
         #[cfg(all(feature = "media", not(test)))]
         if self.in_program && back_button(layout(w, h).status).contains(at) {
             self.back_to_web();
@@ -6128,9 +6133,6 @@ impl View {
         if self.levels_pressed(w, h, at) || self.header_light(w, h, at) {
             return;
         }
-        if layout(w, h).batch.contains(at) {
-            self.batch_click(layout(w, h).batch, at);
-        }
         if matches!(self.scene, Scene::Multitrack | Scene::Waveform)
             && self.dock.is_front("voice-chain")
         {
@@ -6477,10 +6479,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             let p = P { p: &boxed(l.voice) };
             crate::panels::chain_meters(&p, l.voice, false, bars, b.manner);
         }
-    }
-    if shown(l.batch) {
-        p.rect(l.batch, SURFACE_1);
-        crate::batch::draw(&P { p: &boxed(l.batch) }, l.batch, &view.batch);
     }
     if let Some(v) = &video {
         p.rect(l.video, SURFACE_1);

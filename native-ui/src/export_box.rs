@@ -804,6 +804,9 @@ impl View {
 
     /// Enter does what the main button does. Escape closes the small window over the dialog first.
     pub(crate) fn export_key(&mut self, enter: bool) -> bool {
+        if self.output_key(enter) {
+            return true;
+        }
         let main = match self.modal.as_ref().map(|m| &m.kind) {
             Some(Kind::Export(e)) => e.feet(),
             Some(Kind::Publish(p)) => p.feet(),

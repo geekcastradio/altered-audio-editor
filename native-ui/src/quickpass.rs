@@ -10,14 +10,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use egui::{Pos2, Rect};
+use egui::Pos2;
 use serde_json::{json, Value};
 
 use crate::choices::readout;
 use crate::context::Item;
 use crate::form::{Face, Form};
 use crate::quickpass_scan::{data, sanitize_settings, scan_actions, Finding, Settings};
-use crate::shell::{Scene, View, P};
+use crate::shell::{Scene, View};
 use crate::theme::*;
 
 pub const ID: &str = "quickpass";
@@ -868,37 +868,4 @@ impl View {
     pub fn quickpass_scan(&mut self, _: bool) {}
     fn quickpass_stop(&mut self) {}
     fn quickpass_fix(&mut self, _: Vec<Finding>, _: &str) {}
-}
-
-pub(crate) fn button(p: &P, rect: Rect, label: &str, on: bool, strong: bool) {
-    p.rect(rect, if strong && on { ACCENT } else { SURFACE_2 });
-    p.outline(rect, BORDER);
-    let colour = match (on, strong) {
-        (false, _) => TEXT_FAINT,
-        (true, true) => GUTTER,
-        _ => TEXT,
-    };
-    p.text_center(
-        rect.center().x,
-        rect.center().y,
-        label,
-        FONT_SIZE_SMALL,
-        colour,
-    );
-}
-
-pub(crate) fn picker(p: &P, rect: Rect, value: &str) {
-    p.rect(rect, SURFACE_1);
-    p.outline(rect, BORDER);
-    let clipped = P {
-        p: &p.p.with_clip_rect(rect.shrink2(egui::vec2(2.0, 0.0))),
-    };
-    clipped.text(
-        rect.min.x + 6.0,
-        rect.center().y,
-        value,
-        FONT_SIZE_SMALL,
-        TEXT,
-    );
-    p.chevron(rect.max.x - 10.0, rect.center().y, TEXT_DIM);
 }

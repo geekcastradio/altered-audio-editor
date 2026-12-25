@@ -4858,3 +4858,9 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   presets. Clips are heard as they play, Voice Chain included. Fixes go through the app's own
   operations, so locked clips and clip links are treated the same in both.
 - After an Undo of a fix, the findings go back to how they were before it.
+
+## 2026-12-25: Batch Convert in full in the Rust interface
+
+- The panel has the web one's chains, steps, saved settings, zips, dropped files, naming, tags and
+  Output Settings, by the same rules. A file with something in its way says why when it is picked.
+- A list longer than the window scrolls with the wheel. Before, its last rows could not be reached.

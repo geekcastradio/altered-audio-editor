@@ -1352,6 +1352,7 @@ impl eframe::App for App {
                     self.view.load_pads(v);
                 }
                 self.view.quickpass_kept();
+                self.view.batch_kept();
                 let columns = self.view.saved_value("markers.columns");
                 self.view.load_marker_columns(&columns);
                 if let Some(v) = crate::session::preferences::load_preferences(&dir).get(DOCKS) {
@@ -1662,6 +1663,7 @@ impl eframe::App for App {
             && at.is_some_and(|a| {
                 self.view.cover_dropped(size.x, size.y, a, &dropped)
                     || self.view.library_drop(&dropped, a)
+                    || self.view.batch_drop(&dropped, a)
             });
         let files = self.view.dock.rect(size.x, size.y, "files");
         for path in dropped.into_iter().filter(|_| !took) {
@@ -1795,21 +1797,19 @@ impl eframe::App for App {
         }
         if std::mem::take(&mut self.view.want_batch_files) {
             if let Some(files) = pick_many() {
-                self.view.batch.add(files);
+                self.view.batch_add(files);
             }
         }
         if std::mem::take(&mut self.view.want_batch_folder) {
             if let Some(dir) = pick_folder() {
-                let files = crate::media::audio_files_in(&dir);
-                if files.is_empty() {
-                    self.view.batch.status = "No audio files in that folder.".into();
-                } else {
-                    self.view.batch.add(files);
-                }
+                self.view.batch_add(vec![dir]);
             }
         }
         if std::mem::take(&mut self.view.want_batch_output) {
-            self.view.batch.folder = pick_folder();
+            let from = self.view.batch_folder().map(std::path::Path::to_path_buf);
+            if let Some(dir) = pick_folder_from(from.as_deref()) {
+                self.view.batch_into(&dir);
+            }
         }
         self.view.libraries_tick();
         if self.view.fx_tick() {
@@ -1853,7 +1853,7 @@ impl eframe::App for App {
         if let Some(path) = self.view.want_converted.take() {
             self.open_by_kind(&path, Place::Window, &ctx);
         }
-        if self.view.batch.poll() {
+        if self.view.batch_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         self.run_drive(size, &ctx);

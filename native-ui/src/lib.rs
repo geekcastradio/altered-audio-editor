@@ -23,6 +23,10 @@ pub mod autosave;
 pub mod backup;
 pub mod batch;
 #[cfg(all(feature = "media", not(test)))]
+pub mod batch_output;
+#[cfg(all(feature = "media", not(test)))]
+pub mod batch_run;
+#[cfg(all(feature = "media", not(test)))]
 pub mod bounce;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
@@ -902,6 +906,9 @@ pub mod export {
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/batch_recipes.rs"]
 pub mod batch_recipes;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/batch_rules.rs"]
+pub mod batch_rules;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chain_runs;
 #[cfg(all(feature = "media", not(test)))]

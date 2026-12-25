@@ -2,536 +2,723 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! The Batch Convert panel of the native window: a list of files, an output format, a folder and
-//! an optional built-in Voice Chain preset, converted one after another on a worker thread. The
-//! conversion is the app's own `export/convert.rs`, and tags and markers carry over through its
-//! `batch_carry.rs`. A file that is already there is never replaced: the new one gets a number.
+//! The Batch Convert panel (`src/panels/batch/BatchConvertPanel.svelte`): a list of files, the
+//! steps that run on each, and where they go. Naming, saved chains and what stops a file are the
+//! app's own rules (`batch_rules.rs`); the converting is in `batch_run.rs` and the Output Settings
+//! dialog in `batch_output.rs`.
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, TryRecvError};
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::path::PathBuf;
 
-use egui::{Pos2, Rect};
+use serde_json::{json, Value};
 
-use crate::quickpass::{button, picker};
-use crate::shell::{r, View, P};
+use crate::batch_rules as rules;
+use crate::batch_rules::{Chain, Level, NameContext, Naming, Settings, TAG_KEYS};
+use crate::form::{Face, Form};
+use crate::output_format::{self as of, Kind as Format};
+use crate::shell::View;
 use crate::theme::*;
 
-pub const FORMATS: [(&str, &str); 5] = [
-    ("WAV", "wav"),
-    ("MP3", "mp3"),
-    ("FLAC", "flac"),
-    ("M4A", "m4a"),
-    ("AIFF", "aiff"),
-];
+pub const ID: &str = "batch-convert";
+pub const KEY: &str = "batch.settings";
+pub const CHAINS_KEY: &str = "batch.chains";
+pub const OPEN_KEY: &str = "batch.stepsOpen";
+const ROWS: &str = "batch:rows";
+const STEPS: &str = "batch:steps";
 const ROW: f32 = 20.0;
-const FIRST_ROW: f32 = 244.0;
-/// The loudness targets offered: podcast stereo, podcast mono and Spotify.
-pub const LOUDNESS: [Option<f64>; 4] = [None, Some(-16.0), Some(-19.0), Some(-14.0)];
-pub const ENDS: [&str; 3] = ["Leave as they are", "Trim silence", "Trim and short fades"];
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum State {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Status {
+    #[default]
+    Ready,
     Waiting,
-    Running(f64),
-    Done(PathBuf),
-    Failed(String),
+    Running,
+    Done,
+    Failed,
     Stopped,
 }
 
+#[derive(Debug, Clone, Default)]
 pub struct Item {
-    pub source: PathBuf,
-    pub state: State,
+    pub id: String,
+    pub source: String,
+    pub status: Status,
+    /// 0 to 1 while running.
+    pub share: f64,
+    pub stage: &'static str,
+    /// Why it failed, or a note on a file that is done.
+    pub note: Option<String>,
 }
 
-/// What the worker reports: which file, and where it stands.
-pub type Report = (usize, State);
-
-#[derive(Default)]
 pub struct Panel {
+    pub settings: Settings,
+    pub chains: Vec<Chain>,
+    /// The chain that was picked last.
+    pub picked: String,
+    pub name: String,
+    pub with_format: bool,
+    pub steps: bool,
     pub files: Vec<Item>,
-    /// Index into `FORMATS`.
-    pub format: usize,
-    /// 0 is no processing; otherwise a built-in Voice Chain preset.
-    pub preset: usize,
-    /// Peak normalize each file to -1 dB.
-    pub normalize: bool,
-    /// Index into `LOUDNESS`.
-    pub loudness: usize,
-    /// Index into `ENDS`.
-    pub ends: usize,
-    /// Where the new files go. None: beside each source.
-    pub folder: Option<PathBuf>,
-    pub scroll: usize,
-    pub status: String,
-    running: Option<Receiver<Report>>,
-    stop: Arc<AtomicBool>,
+    pub selected: HashSet<String>,
+    anchor: Option<String>,
+    /// The list has the keyboard.
+    pub focus: bool,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) running: Option<crate::batch_run::Running>,
 }
 
-/// The names of the built-in Voice Chain presets, in their file order.
-fn presets() -> &'static [(String, serde_json::Value)] {
-    static LIST: std::sync::OnceLock<Vec<(String, serde_json::Value)>> = std::sync::OnceLock::new();
-    LIST.get_or_init(|| {
-        let file: serde_json::Value =
-            serde_json::from_str(include_str!("../../src-tauri/data/voice-presets.json"))
-                .unwrap_or_default();
-        file["builtin"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|e| Some((e["name"].as_str()?.to_string(), e["chain"].clone())))
-            .collect()
+impl Default for Panel {
+    fn default() -> Self {
+        Self {
+            settings: rules::sanitize_batch(&Value::Null),
+            chains: Vec::new(),
+            picked: String::new(),
+            name: String::new(),
+            with_format: false,
+            steps: false,
+            files: Vec::new(),
+            selected: HashSet::new(),
+            anchor: None,
+            focus: false,
+            #[cfg(all(feature = "media", not(test)))]
+            running: None,
+        }
+    }
+}
+
+pub fn level_json(l: &Level) -> Value {
+    json!({
+        "normalize": l.normalize, "normalizeDb": l.normalize_db,
+        "fadeInMs": l.fade_in_ms, "fadeOutMs": l.fade_out_ms,
+        "loudness": l.loudness, "loudnessLufs": l.loudness_lufs, "ceilingDb": l.ceiling_db,
+        "trim": l.trim, "trimDb": l.trim_db, "trimKeepMs": l.trim_keep_ms,
     })
 }
 
-/// Where `source` converts to: its own name in `folder`, with a number when that is taken.
-pub fn destination(source: &Path, folder: Option<&Path>, ext: &str) -> PathBuf {
-    let dir = folder.or_else(|| source.parent()).unwrap_or(Path::new("."));
-    let stem = source
-        .file_stem()
-        .map_or_else(|| "audio".to_string(), |s| s.to_string_lossy().into_owned());
-    let mut out = dir.join(format!("{stem}.{ext}"));
-    let mut n = 2;
-    while out.exists() {
-        out = dir.join(format!("{stem} {n}.{ext}"));
-        n += 1;
+/// The settings as both interfaces keep them.
+pub fn settings_json(s: &Settings) -> Value {
+    let tags = TAG_KEYS.iter().zip(&s.tags);
+    let tags: serde_json::Map<_, _> = tags.map(|(k, v)| (k.to_string(), json!(v))).collect();
+    json!({
+        "format": of::to_json(&s.format),
+        "naming": if s.naming == Naming::Template { "template" } else { "affix" },
+        "prefix": s.prefix, "suffix": s.suffix, "template": s.template,
+        "process": s.process, "level": level_json(&s.level), "folder": s.folder,
+        "overwrite": s.overwrite, "removeDone": s.remove_done, "copyTags": s.copy_tags,
+        "tags": tags,
+    })
+}
+
+fn chain_json(c: &Chain) -> Value {
+    json!({
+        "name": c.name, "process": c.process, "level": level_json(&c.level),
+        "format": c.format.as_ref().map(of::to_json),
+    })
+}
+
+/// Today, for the name tokens.
+pub(crate) fn context(number: usize, count: usize) -> NameContext {
+    use chrono::Datelike;
+    let now = chrono::Local::now();
+    NameContext {
+        number: number as i64,
+        count: count as i64,
+        year: i64::from(now.year()),
+        month: i64::from(now.month()),
+        day: i64::from(now.day()),
     }
-    out
+}
+
+pub(crate) fn stem(name: &str) -> &str {
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => &name[..dot],
+        _ => name,
+    }
+}
+
+fn number(v: f64) -> String {
+    crate::js_compat::js_number_to_string((v * 100.0).round() / 100.0)
 }
 
 impl Panel {
     pub fn busy(&self) -> bool {
-        self.running.is_some()
+        #[cfg(all(feature = "media", not(test)))]
+        return self.running.is_some();
+        #[cfg(not(all(feature = "media", not(test))))]
+        false
     }
 
-    pub fn add(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
-        for source in paths {
-            if !self.files.iter().any(|f| f.source == source) {
-                self.files.push(Item {
-                    source,
-                    state: State::Waiting,
-                });
-            }
+    /// Puts files on the list. How many of them were there already.
+    pub fn add(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> usize {
+        let paths: Vec<String> = paths.into_iter().map(|p| p.display().to_string()).collect();
+        let new_id = || uuid::Uuid::new_v4().to_string();
+        let (rows, added) = rules::add_rows(&self.rows(), &paths, new_id);
+        for r in rows.into_iter().skip(self.files.len()) {
+            self.files.push(Item {
+                id: r.id,
+                source: r.source,
+                ..Default::default()
+            });
         }
-        self.status.clear();
+        paths.len() - added
     }
 
-    pub fn preset_name(&self) -> &str {
-        match self.preset.checked_sub(1).and_then(|i| presets().get(i)) {
-            Some((name, _)) => name,
-            None => "None",
-        }
-    }
-
-    /// Starts converting every file in the list.
-    pub fn start(&mut self) {
-        if self.busy() {
-            return;
-        }
-        if self.files.is_empty() {
-            self.status = "Add files first.".into();
-            return;
-        }
-        for f in &mut self.files {
-            f.state = State::Waiting;
-        }
-        let chain = self
-            .preset
-            .checked_sub(1)
-            .and_then(|i| presets().get(i))
-            .map(|(_, c)| c.clone());
-        let job = Job {
-            sources: self.files.iter().map(|f| f.source.clone()).collect(),
-            folder: self.folder.clone(),
-            ext: FORMATS[self.format % FORMATS.len()].1,
-            chain,
-            normalize: self.normalize,
-            loudness: LOUDNESS[self.loudness % LOUDNESS.len()],
-            ends: self.ends % ENDS.len(),
+    fn rows(&self) -> Vec<rules::Row> {
+        let row = |f: &Item| rules::Row {
+            id: f.id.clone(),
+            source: f.source.clone(),
         };
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.stop = Arc::new(AtomicBool::new(false));
-        let stop = self.stop.clone();
-        self.status.clear();
-        self.running = Some(rx);
-        std::thread::spawn(move || run(job, &stop, &tx));
+        self.files.iter().map(row).collect()
     }
 
-    pub fn cancel(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+    /// Each file's id and where it converts to.
+    pub fn dests(&self) -> Vec<(String, String)> {
+        let s = &self.settings;
+        let template = rules::effective_template(s.naming, &s.prefix, &s.suffix, &s.template);
+        let one = |(i, f): (usize, &Item)| {
+            let about = context(i + 1, self.files.len());
+            let folder = s.folder.as_deref();
+            let to = rules::dest_for(&f.source, &template, folder, s.format.kind, &about);
+            (f.id.clone(), to)
+        };
+        self.files.iter().enumerate().map(one).collect()
     }
 
-    fn take(&mut self, (i, state): Report) {
-        if let Some(f) = self.files.get_mut(i) {
-            f.state = state;
+    /// What stops a file: its id and why.
+    pub fn problems(&self) -> Vec<(String, String)> {
+        rules::conflicts(&self.rows(), &self.dests(), self.settings.overwrite)
+    }
+
+    /// The files Convert would take.
+    pub fn waiting(&self) -> Vec<String> {
+        let bad = self.problems();
+        let free = |f: &&Item| f.status != Status::Done && !bad.iter().any(|b| b.0 == f.id);
+        self.files
+            .iter()
+            .filter(free)
+            .map(|f| f.id.clone())
+            .collect()
+    }
+
+    fn remove(&mut self, gone: impl Fn(&Item) -> bool) {
+        self.files.retain(|f| !gone(f));
+        self.selected.clear();
+    }
+
+    fn all_chains(&self) -> Vec<Chain> {
+        let own = self.chains.iter().cloned();
+        rules::builtin_chains().into_iter().chain(own).collect()
+    }
+
+    fn own_picked(&self) -> bool {
+        self.chains.iter().any(|c| c.name == self.picked)
+    }
+
+    /// What runs on each file, in plain words.
+    pub fn summary(&self) -> String {
+        let l = &self.settings.level;
+        let mut parts: Vec<String> = self.settings.process.iter().cloned().collect();
+        if l.trim {
+            parts.push(format!("trim below {} dB", number(l.trim_db)));
+        }
+        if l.loudness {
+            let (lufs, top) = (number(l.loudness_lufs), number(l.ceiling_db));
+            parts.push(format!("{lufs} LUFS, peaks under {top} dB"));
+        }
+        if l.normalize {
+            parts.push(format!("normalize to {} dB", number(l.normalize_db)));
+        }
+        if l.fade_in_ms > 0.0 || l.fade_out_ms > 0.0 {
+            let (a, b) = (number(l.fade_in_ms), number(l.fade_out_ms));
+            parts.push(format!("fades {a}/{b} ms"));
+        }
+        match parts.is_empty() {
+            true => {
+                "No processing. Files are converted as they are. Pick a chain or open the steps."
+                    .into()
+            }
+            false => format!("Runs: {}.", parts.join(", ")),
         }
     }
 
-    fn finish(&mut self) {
-        self.running = None;
-        let done = self
-            .files
-            .iter()
-            .filter(|f| matches!(f.state, State::Done(_)))
-            .count();
-        let failed = self
-            .files
-            .iter()
-            .filter(|f| matches!(f.state, State::Failed(_)))
-            .count();
-        self.status = format!("{done} converted, {failed} failed");
-    }
-
-    /// Takes what the worker has reported. True while it is still at work.
-    pub fn poll(&mut self) -> bool {
-        loop {
-            let Some(rx) = self.running.as_ref() else {
-                return false;
-            };
-            match rx.try_recv() {
-                Ok(report) => self.take(report),
-                Err(TryRecvError::Empty) => return true,
-                Err(TryRecvError::Disconnected) => self.finish(),
+    /// The format and folder, for the foot of the panel.
+    pub fn output(&self) -> String {
+        let f = &self.settings.format;
+        let kind = match f.kind {
+            Format::Mp3 if f.mp3_vbr => format!("MP3 VBR q{}", f.mp3_quality),
+            Format::Mp3 => format!("MP3 {} kbps", f.mp3_bitrate),
+            Format::M4a => format!("AAC {} kbps", f.aac_bitrate),
+            Format::Aac => format!("Raw AAC {} kbps", f.aac_bitrate),
+            k => k.as_str().to_uppercase(),
+        };
+        match &self.settings.folder {
+            None => format!("{kind}, next to each original"),
+            Some(at) => {
+                let name = rules::file_name(at);
+                format!("{kind}, into {}", if name.is_empty() { at } else { name })
             }
         }
     }
 
-    /// Waits for the whole run (tests and picture rendering).
-    pub fn wait(&mut self) {
-        while let Some(rx) = self.running.as_ref() {
-            match rx.recv() {
-                Ok(report) => self.take(report),
-                Err(_) => self.finish(),
+    /// The Voice Chain presets offered, by group. The person's own come first.
+    pub fn presets(own: Vec<Value>) -> Vec<(&'static str, Vec<Value>)> {
+        const FIRST: [&str; 5] = ["Voice chains", "Processing", "Breath gates", "Repair", "EQ"];
+        let mut all = crate::voice_chain::batch_presets(&crate::voice_chain::builtin_presets());
+        all.extend(crate::batch_recipes::batch_recipes());
+        let only = crate::batch_recipes::RECIPE_ONLY_GROUPS.iter().copied();
+        let of = |g: &'static str| {
+            let mine = all.iter().filter(|p| p["group"] == g).cloned().collect();
+            (g, mine)
+        };
+        let mut out = vec![("Yours", own)];
+        out.extend(FIRST.into_iter().chain(only).map(of));
+        out.retain(|g| !g.1.is_empty());
+        out
+    }
+
+    pub fn load(&mut self, get: impl Fn(&str) -> Value) {
+        self.settings = rules::sanitize_batch(&get(KEY));
+        self.chains = rules::sanitize_chains(&get(CHAINS_KEY));
+        self.steps = get(OPEN_KEY) == true;
+    }
+
+    fn state(&self, f: &Item, problem: Option<&String>) -> String {
+        if let (Some(p), true) = (problem, f.status != Status::Done) {
+            return p.clone();
+        }
+        let note = f.note.as_deref();
+        match f.status {
+            Status::Running => format!("{:.0}%", f.share * 100.0),
+            Status::Done => note.map_or("Done".into(), |n| format!("Done. {n}")),
+            Status::Failed => note.unwrap_or("Failed").to_string(),
+            Status::Stopped => "Stopped".into(),
+            _ if self.busy() => "Waiting".into(),
+            _ => "Ready".into(),
+        }
+    }
+}
+
+/// Words and number fields that stand on one line, broken where they no longer fit.
+enum Part {
+    Say(&'static str),
+    /// The setting, its value.
+    Num(&'static str, f64),
+}
+
+fn parts(f: &mut Form, x0: f32, on: bool, all: &[Part]) {
+    let mut x = x0;
+    for p in all {
+        let wide = match p {
+            Part::Say(t) => crate::form::measure(t, FONT_SIZE_SMALL, false) + 5.0,
+            Part::Num(..) => 50.0,
+        };
+        if x > x0 && x + wide > f.width() {
+            (x, f.y) = (x0, f.y + 24.0);
+        }
+        let b = f.at(x, wide - 5.0, 21.0);
+        match p {
+            Part::Say(t) => f.text(b, t, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain),
+            Part::Num(key, v) => {
+                let act = format!("number:{key}");
+                f.field(b, &number(*v), if on { &act } else { "none" });
             }
         }
+        x += wide;
     }
+    f.gap(27.0);
 }
 
-struct Job {
-    sources: Vec<PathBuf>,
-    folder: Option<PathBuf>,
-    ext: &'static str,
-    chain: Option<serde_json::Value>,
-    normalize: bool,
-    loudness: Option<f64>,
-    ends: usize,
-}
+impl View {
+    fn own_presets(&self) -> Vec<Value> {
+        crate::voice_chain::sanitize_presets(&self.saved_value(crate::presets::USER_KEY))
+    }
 
-#[cfg(all(feature = "media", not(test)))]
-fn whole(mut chain: serde_json::Value) -> serde_json::Value {
-    let blank = |v: &mut serde_json::Value, key: &str, with: serde_json::Value| {
-        if v.get(key).is_none() {
-            v[key] = with;
+    /// A preset by its name, the person's own first.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn batch_preset(&self, name: &str) -> Option<Value> {
+        let all = Panel::presets(self.own_presets());
+        let mut all = all.into_iter().flat_map(|g| g.1);
+        all.find(|p| p["name"] == name)
+    }
+
+    pub(crate) fn batch_form(&self, f: &mut Form) {
+        let b = &self.batch;
+        let free = !b.busy();
+        let w = f.width();
+        let (x0, x1) = (f.body.min.x - 8.0, f.body.max.x + 8.0);
+        let edge = |a: f32, b: f32| crate::shell::r(x0, a, x1, b);
+        let listed = !self.picked_files().is_empty();
+        let done = b.files.iter().any(|i| i.status == Status::Done);
+        let tools = [
+            (0.0, "files2", "add-files:", free),
+            (26.0, "files3", "add-folder:", free),
+            (52.0, "bc-files", "add-listed:", free && listed),
+            (
+                w - 50.0,
+                "bc-remove",
+                "remove:",
+                free && !b.selected.is_empty(),
+            ),
+            (w - 24.0, "bc-done", "clear:", free && done),
+        ];
+        for (x, icon, act, on) in tools {
+            let at = f.at(x, 24.0, 22.0);
+            let ink = if on { TEXT_DIM } else { BORDER_STRONG };
+            f.icon(at, icon, ink, if on { act } else { "" });
         }
-    };
-    blank(&mut chain, "enabled", true.into());
-    for slot in chain["slots"].as_array_mut().into_iter().flatten() {
-        blank(slot, "id", uuid::Uuid::new_v4().to_string().into());
-        blank(slot, "enabled", true.into());
-        blank(slot, "params", serde_json::json!({}));
-        blank(slot, "preset", serde_json::Value::Null);
+        f.gap(27.0);
+        let at = f.at(0.0, 40.0, 22.0);
+        f.text(at, "Chain", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        let shown = match b.picked.as_str() {
+            "" => "Pick a chain",
+            n => n,
+        };
+        let at = f.at(44.0, w - 44.0 - 76.0, 22.0);
+        f.pick(at, shown, free, "list:bc-chains");
+        let at = f.at(w - 72.0, 72.0, 22.0);
+        f.button(
+            at,
+            if b.steps { "Hide steps" } else { "Edit steps" },
+            true,
+            "steps:",
+        );
+        f.gap(25.0);
+        let at = f.at(0.0, w, 16.0);
+        f.text(at, &b.summary(), 11.0, TEXT_FAINT, Face::Plain);
+        f.gap(18.0);
+        let foot = f.body.max.y - 48.0;
+        if b.steps {
+            // The steps take what they need, but never all of the list's room.
+            let room = ((foot - f.y) * 0.62).min(252.0).max(60.0);
+            let at = edge(f.y, f.y + room);
+            f.fill(edge(f.y, f.y + 1.0), BORDER);
+            let scroll = self.small.scroll.get(STEPS).copied().unwrap_or(0.0);
+            f.pane(STEPS, at, 8.0, scroll, |f| self.batch_steps(f));
+            f.y = at.max.y;
+        }
+        f.fill(edge(f.y, f.y + 1.0), BORDER);
+        f.gap(1.0);
+        let rows = edge(f.y, foot.max(f.y));
+        self.batch_list(f, rows);
+        f.fill(edge(foot, foot + 1.0), BORDER);
+        f.y = foot + 3.0;
+        let bad = b.problems().len();
+        let files = b.files.len();
+        let mut said = format!("{files} {}", if files == 1 { "file" } else { "files" });
+        if bad > 0 {
+            said.push_str(&format!(", {bad} need attention"));
+        }
+        said.push_str(&format!(" \u{00b7} {}", b.output()));
+        let at = f.at(0.0, w, 16.0);
+        f.text(at, &said, 11.0, TEXT_FAINT, Face::Plain);
+        f.gap(18.0);
+        let at = f.at(0.0, 112.0, 22.0);
+        f.button(at, "Output Settings\u{2026}", free, "output:");
+        let at = f.at(w - 92.0, 92.0, 22.0);
+        match (free, b.waiting().len()) {
+            (false, _) => f.button(at, "Stop", true, "stop:"),
+            (_, 0) => f.main_button(at, "Convert", false, ""),
+            (_, n) => f.main_button(at, &format!("Convert {n}"), true, "run:"),
+        }
     }
-    chain
-}
 
-#[cfg(all(feature = "media", not(test)))]
-fn run(job: Job, stop: &AtomicBool, tx: &std::sync::mpsc::Sender<Report>) {
-    use crate::batch_carry::{carry, finish_tags, BatchJob};
-    use crate::export::convert::{convert_with, Converted, Shaping};
-    use crate::export::encode::{FormatKind, OutputFormat};
-    let chain = match job.chain {
-        // The preset file leaves out what a chain in a session needs: ids and the slot switches.
-        Some(v) => match serde_json::from_value::<crate::session::model::EffectChain>(whole(v)) {
-            Ok(c) => Some(c),
-            Err(e) => {
-                let why = format!("The preset could not be read: {e}");
-                for i in 0..job.sources.len() {
-                    let _ = tx.send((i, State::Failed(why.clone())));
-                }
+    fn batch_steps(&self, f: &mut Form) {
+        let b = &self.batch;
+        let (s, l) = (&b.settings, &b.settings.level);
+        let free = !b.busy();
+        let w = f.width();
+        let on = |act: &'static str| if free { act } else { "none" };
+        let at = f.at(0.0, 76.0, 22.0);
+        f.text(at, "Process with", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        let at = f.at(80.0, w - 80.0, 22.0);
+        let shown = s.process.as_deref().unwrap_or("Nothing (convert only)");
+        f.pick(at, shown, free, "list:bc-process");
+        f.gap(27.0);
+        let tick = |f: &mut Form, ticked: bool, label: &str, act: &'static str| {
+            let at = f.at(0.0, w, 20.0);
+            f.tick(at, ticked, label, on(act));
+            f.gap(23.0);
+        };
+        use Part::{Num, Say};
+        tick(f, l.trim, "Trim silence", "trim:");
+        let trim = [
+            Say("below"),
+            Num("trimDb", l.trim_db),
+            Say("dB, keep"),
+            Num("trimKeepMs", l.trim_keep_ms),
+            Say("ms"),
+        ];
+        parts(f, 22.0, free && l.trim, &trim);
+        tick(f, l.loudness, "Loudness", "loudness:");
+        let loud = [
+            Num("loudnessLufs", l.loudness_lufs),
+            Say("LUFS, peaks under"),
+            Num("ceilingDb", l.ceiling_db),
+            Say("dB"),
+        ];
+        parts(f, 22.0, free && l.loudness, &loud);
+        tick(f, l.normalize, "Normalize", "normalize:");
+        let peak = [Say("to"), Num("normalizeDb", l.normalize_db), Say("dB")];
+        parts(f, 22.0, free && l.normalize, &peak);
+        let at = f.at(0.0, w, 20.0);
+        f.text(at, "Fades", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        f.gap(20.0);
+        let fades = [
+            Say("in"),
+            Num("fadeInMs", l.fade_in_ms),
+            Say("out"),
+            Num("fadeOutMs", l.fade_out_ms),
+            Say("ms"),
+        ];
+        parts(f, 22.0, free, &fades);
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            let at = f.at(0.0, w, 22.0);
+            f.search(at, &b.name, "Save these steps as a chain", on("words:name"));
+        }
+        f.gap(27.0);
+        let at = f.at(0.0, 80.0, 22.0);
+        f.tick(at, b.with_format, "Format", on("with-format:"));
+        let named = !b.name.trim().is_empty() || f.is_typing("words:name");
+        let at = f.at(w - 116.0, 50.0, 22.0);
+        f.button(at, "Save", free && named, "save:");
+        let at = f.at(w - 62.0, 62.0, 22.0);
+        f.button(at, "Delete", free && b.own_picked(), "delete:");
+        f.gap(24.0);
+    }
+
+    fn batch_list(&self, f: &mut Form, rect: egui::Rect) {
+        let b = &self.batch;
+        let bad = b.problems();
+        let scroll = self.small.scroll.get(ROWS).copied().unwrap_or(0.0);
+        f.pane(ROWS, rect, 0.0, scroll, |f| {
+            let w = f.width();
+            if b.files.is_empty() {
+                f.gap(6.0);
+                f.empty("Drop audio files, folders or zips here, or use the buttons above. A call recorder's per-speaker files convert in one go.");
                 return;
             }
-        },
-        None => None,
-    };
-    let Some(kind) = FormatKind::from_extension(job.ext) else {
-        return;
-    };
-    let format = OutputFormat {
-        kind,
-        ..OutputFormat::default()
-    };
-    // Trim level and kept pause are the app's own Batch Convert defaults (batch_rules.rs).
-    let fade = if job.ends == 2 { 10.0 } else { 0.0 };
-    let shape = Shaping {
-        // A loudness target sets the level itself, with its own -1 dB ceiling.
-        normalize_db: (job.normalize && job.loudness.is_none()).then_some(-1.0),
-        loudness_lufs: job.loudness,
-        ceiling_db: job.loudness.map(|_| -1.0),
-        trim_db: (job.ends > 0).then_some(-50.0),
-        trim_keep_ms: 150.0,
-        fade_in_ms: fade,
-        fade_out_ms: fade,
-    };
-    for (i, source) in job.sources.iter().enumerate() {
-        if stop.load(Ordering::Relaxed) {
-            let _ = tx.send((i, State::Stopped));
-            continue;
-        }
-        let _ = tx.send((i, State::Running(0.0)));
-        let one = BatchJob {
-            id: i.to_string(),
-            source: source.clone(),
-            dest: destination(source, job.folder.as_deref(), job.ext),
-            tags: None,
-        };
-        let carried = carry(&one, true);
-        let mut last = 0.0;
-        let result = convert_with(
-            &one.source,
-            &one.dest,
-            &format,
-            false,
-            chain.as_ref(),
-            &shape,
-            stop,
-            |d, t| {
-                let p = if t > 0 { d as f64 / t as f64 } else { 0.0 };
-                if p - last >= 0.02 {
-                    last = p;
-                    let _ = tx.send((i, State::Running(p)));
-                }
-            },
-        );
-        let state = match result {
-            Ok(Converted::Done { .. }) => {
-                // A tag problem is a note on a finished file, not a failure.
-                let _ = finish_tags(&one, carried);
-                State::Done(one.dest)
+            let half = (w - 16.0) * 0.46;
+            let cells = [(8.0, half - 6.0), (8.0 + half, w - 80.0 - half), (w - 68.0, 64.0)];
+            let head = f.at(0.0, w, ROW);
+            f.fill(head, SURFACE_2);
+            for ((x, wide), name) in cells.iter().zip(["Name", "Status", "Stage"]) {
+                let at = f.at(*x, *wide, ROW);
+                f.text(at, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
             }
-            Ok(Converted::Cancelled) => State::Stopped,
-            Err(e) => State::Failed(e.to_string()),
+            f.gap(ROW);
+            for i in &b.files {
+                let problem = bad.iter().find(|p| p.0 == i.id).map(|p| &p.1);
+                let at = f.at(0.0, w, ROW);
+                if b.selected.contains(&i.id) {
+                    f.fill(at, ACCENT_DIM);
+                }
+                f.press(at, &format!("row:{}", i.id));
+                let stuck = problem.is_some() && i.status != Status::Done;
+                let ink = match i.status {
+                    _ if stuck => DANGER,
+                    Status::Failed => DANGER,
+                    Status::Done => TEXT_DIM,
+                    _ => TEXT,
+                };
+                let stage = match (i.stage, problem) {
+                    ("", Some(_)) => "Needs a fix",
+                    (s, _) => s,
+                };
+                let shown = [
+                    rules::file_name(&i.source).to_string(),
+                    b.state(i, problem),
+                    stage.to_string(),
+                ];
+                if i.status == Status::Running {
+                    let (x, wide) = cells[1];
+                    let mut line = f.at(x, wide * i.share as f32, 2.0);
+                    line = line.translate(egui::vec2(0.0, ROW - 3.0));
+                    f.fill(line, ACCENT);
+                }
+                for ((x, wide), text) in cells.iter().zip(&shown) {
+                    let at = f.at(*x, *wide, ROW);
+                    f.text(at, text, FONT_SIZE_SMALL, ink, Face::Plain);
+                }
+                f.gap(ROW);
+            }
+        });
+    }
+
+    /// The rows of one of the panel's lists. A row that does nothing is a heading.
+    pub(crate) fn batch_lists(&self, which: &str) -> Vec<(String, String)> {
+        let head = |t: &str| (t.to_string(), String::new());
+        let mut out = Vec::new();
+        if which == "chains" {
+            let row = |c: &Chain| (c.name.clone(), format!("chain:{}", c.name));
+            out.push(head("Starters"));
+            out.extend(rules::builtin_chains().iter().map(row));
+            if !self.batch.chains.is_empty() {
+                out.push(head("Yours"));
+                out.extend(self.batch.chains.iter().map(row));
+            }
+            return out;
+        }
+        out.push(("Nothing (convert only)".into(), "process:".into()));
+        for (group, all) in Panel::presets(self.own_presets()) {
+            out.push(head(group));
+            for p in all {
+                let name = p["name"].as_str().unwrap_or("");
+                out.push((name.into(), format!("process:{name}")));
+            }
+        }
+        out
+    }
+
+    pub(crate) fn batch_act(&mut self, act: &str) {
+        let (what, rest) = act.split_once(':').unwrap_or((act, ""));
+        let b = &mut self.batch;
+        let l = &mut b.settings.level;
+        match what {
+            "add-files" => return self.want_batch_files = true,
+            "add-folder" => return self.want_batch_folder = true,
+            "add-listed" => {
+                let all = self.picked_files();
+                let path = |i: usize| self.files[i].path.clone();
+                let paths: Vec<_> = all.into_iter().filter_map(path).collect();
+                return self.batch_add(paths);
+            }
+            "remove" => {
+                let gone = b.selected.clone();
+                return b.remove(|f| gone.contains(&f.id));
+            }
+            "clear" => return b.remove(|f| f.status == Status::Done),
+            "row" => return self.batch_pick(rest),
+            "steps" => {
+                b.steps = !b.steps;
+                let on = json!(b.steps);
+                return self.save_value(OPEN_KEY, on);
+            }
+            "chain" => {
+                let Some(c) = b.all_chains().into_iter().find(|c| c.name == rest) else {
+                    return;
+                };
+                b.settings = rules::apply_chain(&b.settings, &c);
+                b.picked = c.name;
+                b.name = match b.own_picked() {
+                    true => b.picked.clone(),
+                    false => String::new(),
+                };
+            }
+            "process" => b.settings.process = (!rest.is_empty()).then(|| rest.to_string()),
+            "trim" => l.trim = !l.trim,
+            "loudness" => l.loudness = !l.loudness,
+            "normalize" => l.normalize = !l.normalize,
+            "with-format" => return b.with_format = !b.with_format,
+            "save" => {
+                let c = rules::chain_from(&b.name, &b.settings, b.with_format);
+                let Some(next) = rules::save_chain(&b.chains, &c) else {
+                    self.chosen = Some("Name the chain first.".into());
+                    return;
+                };
+                b.picked = next.last().map_or(String::new(), |c| c.name.clone());
+                b.chains = next;
+                self.chosen = Some(format!("Saved the chain \"{}\".", b.picked));
+                return self.batch_keep_chains();
+            }
+            "delete" => {
+                b.chains = rules::remove_chain(&b.chains, &b.picked);
+                self.chosen = Some(format!("Deleted the chain \"{}\".", b.picked));
+                b.picked.clear();
+                return self.batch_keep_chains();
+            }
+            "output" => return self.open_batch_output(),
+            "run" => return self.batch_start(),
+            "stop" => return self.batch_stop(),
+            _ => return,
+        }
+        self.batch_keep();
+    }
+
+    pub(crate) fn batch_keep(&mut self) {
+        let v = settings_json(&self.batch.settings);
+        self.save_value(KEY, v);
+    }
+
+    fn batch_keep_chains(&mut self) {
+        let v = self.batch.chains.iter().map(chain_json).collect();
+        self.save_value(CHAINS_KEY, v);
+    }
+
+    /// What was kept from before.
+    pub fn batch_kept(&mut self) {
+        let mut kept = std::mem::take(&mut self.batch);
+        kept.load(|key| self.saved_value(key));
+        self.batch = kept;
+    }
+
+    pub(crate) fn batch_typed(&mut self, key: &str, text: &str) {
+        if key == "words:name" {
+            self.batch.name = text.to_string();
+            return;
+        }
+        let Some(v) = crate::dial_input::parse_number(text) else {
+            return;
         };
-        let _ = tx.send((i, state));
+        let mut all = level_json(&self.batch.settings.level);
+        all[key] = json!(v);
+        self.batch.settings.level = rules::sanitize_level(&all);
+        self.batch_keep();
+    }
+
+    fn batch_pick(&mut self, id: &str) {
+        let (ctrl, shift) = (self.ctrl, self.shift);
+        let b = &mut self.batch;
+        b.focus = true;
+        let all: Vec<String> = b.files.iter().map(|f| f.id.clone()).collect();
+        let now: Vec<String> = b.selected.iter().cloned().collect();
+        let anchor = b.anchor.as_deref();
+        let next = crate::panel_nav::click_selection(&now, anchor, id, &all, ctrl, shift);
+        b.selected = next.0.into_iter().collect();
+        b.anchor = Some(next.1);
+        // The Status column is narrow: what is wrong with a file is said in full when it is picked.
+        let wrong = b.problems().into_iter().find(|p| p.0 == id);
+        let file = b.files.iter().find(|f| f.id == id);
+        let note = file.and_then(|f| f.note.clone());
+        if let Some(said) = wrong.map(|p| p.1).or(note) {
+            self.chosen = Some(said);
+        }
+    }
+
+    /// Delete takes the picked files off the list and Ctrl+A picks them all. The list has to have
+    /// been pressed last.
+    pub(crate) fn batch_key(&mut self, press: &crate::keys::Press) -> bool {
+        let b = &mut self.batch;
+        if !b.focus || press.alt || press.shift {
+            return false;
+        }
+        match (press.key.as_str(), press.ctrl) {
+            ("Delete" | "Backspace", false) if !b.busy() && !b.selected.is_empty() => {
+                self.batch_act("remove:");
+            }
+            ("a" | "A", true) => b.selected = b.files.iter().map(|f| f.id.clone()).collect(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Files dropped on the panel go on its list. False when they fell elsewhere.
+    pub fn batch_drop(&mut self, paths: &[PathBuf], at: egui::Pos2) -> bool {
+        let (w, h) = self.size;
+        if !self.dock.rect(w, h, ID).contains(at) || self.batch.busy() {
+            return false;
+        }
+        self.batch_add(paths.to_vec());
+        true
     }
 }
 
 #[cfg(not(all(feature = "media", not(test))))]
-fn run(job: Job, _stop: &AtomicBool, tx: &std::sync::mpsc::Sender<Report>) {
-    let _ = (job.folder, job.ext, job.chain, job.normalize);
-    let _ = (job.loudness, job.ends);
-    for i in 0..job.sources.len() {
-        let _ = tx.send((i, State::Failed("This build cannot convert audio.".into())));
-    }
-}
-
-/// The parts of the panel that take a press.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Hit {
-    AddFiles,
-    AddFolder,
-    Clear,
-    Format,
-    Preset,
-    Normalize,
-    Loudness,
-    Ends,
-    Folder,
-    Run,
-    Row(usize),
-}
-
-fn boxed(rect: Rect, x0: f32, y0: f32, x1: f32, y1: f32) -> Rect {
-    r(
-        rect.min.x + x0,
-        rect.min.y + y0,
-        rect.min.x + x1,
-        rect.min.y + y1,
-    )
-}
-
-/// Where a part of the panel is.
-pub fn place(rect: Rect, hit: Hit) -> Rect {
-    let b = |x0, y0, x1, y1| boxed(rect, x0, y0, x1, y1);
-    match hit {
-        Hit::AddFiles => b(6.0, 30.0, 88.0, 51.0),
-        Hit::AddFolder => b(92.0, 30.0, 188.0, 51.0),
-        Hit::Clear => b(192.0, 30.0, 262.0, 51.0),
-        Hit::Format => b(80.0, 57.0, 258.0, 79.0),
-        Hit::Preset => b(80.0, 84.0, 258.0, 106.0),
-        Hit::Normalize => b(80.0, 111.0, 258.0, 133.0),
-        Hit::Loudness => b(80.0, 138.0, 258.0, 160.0),
-        Hit::Ends => b(80.0, 165.0, 258.0, 187.0),
-        Hit::Folder => b(80.0, 192.0, 258.0, 214.0),
-        Hit::Run => b(6.0, 219.0, 70.0, 240.0),
-        Hit::Row(i) => {
-            let y = FIRST_ROW + ROW * i as f32;
-            b(0.0, y, rect.width(), y + ROW)
-        }
-    }
-}
-
-/// What is under `at`.
-pub fn hit(rect: Rect, at: Pos2) -> Option<Hit> {
-    [
-        Hit::AddFiles,
-        Hit::AddFolder,
-        Hit::Clear,
-        Hit::Format,
-        Hit::Preset,
-        Hit::Normalize,
-        Hit::Loudness,
-        Hit::Ends,
-        Hit::Folder,
-        Hit::Run,
-    ]
-    .into_iter()
-    .find(|h| place(rect, *h).contains(at))
-}
-
-fn name_of(p: &Path) -> String {
-    p.file_name()
-        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-}
-
-pub(crate) fn draw(p: &P, rect: Rect, panel: &Panel) {
-    let free = !panel.busy();
-    let label = |y: f32, text: &str| {
-        p.text(
-            rect.min.x + 8.0,
-            rect.min.y + y,
-            text,
-            FONT_SIZE_SMALL,
-            TEXT_DIM,
-        );
-    };
-    button(p, place(rect, Hit::AddFiles), "Add Files", free, false);
-    button(p, place(rect, Hit::AddFolder), "Add Folder", free, false);
-    button(
-        p,
-        place(rect, Hit::Clear),
-        "Clear",
-        free && !panel.files.is_empty(),
-        false,
-    );
-    label(68.0, "Format");
-    picker(
-        p,
-        place(rect, Hit::Format),
-        FORMATS[panel.format % FORMATS.len()].0,
-    );
-    label(95.0, "Run");
-    picker(p, place(rect, Hit::Preset), panel.preset_name());
-    label(122.0, "Peak");
-    let peak = if LOUDNESS[panel.loudness % LOUDNESS.len()].is_some() {
-        "Set by loudness"
-    } else if panel.normalize {
-        "Normalize to -1 dB"
-    } else {
-        "Leave as it is"
-    };
-    picker(p, place(rect, Hit::Normalize), peak);
-    label(149.0, "Loudness");
-    let loud = LOUDNESS[panel.loudness % LOUDNESS.len()]
-        .map_or_else(|| "Leave as it is".to_string(), |v| format!("{v:.0} LUFS"));
-    picker(p, place(rect, Hit::Loudness), &loud);
-    label(176.0, "Ends");
-    picker(p, place(rect, Hit::Ends), ENDS[panel.ends % ENDS.len()]);
-    label(203.0, "Save to");
-    let folder = panel
-        .folder
-        .as_deref()
-        .map_or_else(|| "Beside each file".to_string(), name_of);
-    picker(p, place(rect, Hit::Folder), &folder);
-    let run = if free { "Start" } else { "Stop" };
-    button(p, place(rect, Hit::Run), run, true, true);
-    let rows = ((rect.height() - FIRST_ROW - 24.0) / ROW).max(0.0) as usize;
-    for (i, f) in panel.files.iter().skip(panel.scroll).take(rows).enumerate() {
-        let row = place(rect, Hit::Row(i));
-        let y = row.center().y;
-        let state = match &f.state {
-            State::Waiting => "Waiting".to_string(),
-            State::Running(v) => format!("{:.0}%", v * 100.0),
-            State::Done(_) => "Done".to_string(),
-            State::Failed(_) => "Failed".to_string(),
-            State::Stopped => "Stopped".to_string(),
-        };
-        p.text(rect.min.x + 8.0, y, &state, FONT_SIZE_SMALL, TEXT_DIM);
-        let clipped = P {
-            p: &p.p.with_clip_rect(row),
-        };
-        clipped.text(
-            rect.min.x + 66.0,
-            y,
-            &name_of(&f.source),
-            FONT_SIZE_SMALL,
-            TEXT,
-        );
-    }
-    let foot = rect.max.y - 24.0;
-    p.hline(foot, rect.min.x, rect.max.x, BORDER);
-    let why = panel.files.iter().find_map(|f| match &f.state {
-        State::Failed(e) => Some(e.as_str()),
-        _ => None,
-    });
-    let text = if !free {
-        "Converting...".to_string()
-    } else if let Some(e) = why {
-        e.to_string()
-    } else if !panel.status.is_empty() {
-        panel.status.clone()
-    } else {
-        "A file that is already there is never replaced.".to_string()
-    };
-    let clipped = P {
-        p: &p.p.with_clip_rect(rect),
-    };
-    clipped.text(
-        rect.min.x + 8.0,
-        foot + 12.0,
-        &text,
-        FONT_SIZE_SMALL,
-        TEXT_DIM,
-    );
-}
-
 impl View {
-    /// A press on the panel. The dialogs are the window's, so the three that need one only ask.
-    pub(crate) fn batch_click(&mut self, rect: Rect, at: Pos2) {
-        let Some(hit) = hit(rect, at) else {
-            return;
-        };
-        let b = &mut self.batch;
-        if b.busy() && hit != Hit::Run {
-            return;
-        }
-        match hit {
-            Hit::AddFiles => self.want_batch_files = true,
-            Hit::AddFolder => self.want_batch_folder = true,
-            Hit::Folder => self.want_batch_output = true,
-            Hit::Clear => {
-                b.files.clear();
-                b.scroll = 0;
-                b.status.clear();
-            }
-            Hit::Format => b.format = (b.format + 1) % FORMATS.len(),
-            Hit::Preset => b.preset = (b.preset + 1) % (presets().len() + 1),
-            Hit::Normalize => b.normalize = !b.normalize,
-            Hit::Loudness => b.loudness = (b.loudness + 1) % LOUDNESS.len(),
-            Hit::Ends => b.ends = (b.ends + 1) % ENDS.len(),
-            Hit::Run if b.busy() => b.cancel(),
-            Hit::Run => b.start(),
-            Hit::Row(_) => {}
-        }
+    pub fn batch_add(&mut self, paths: Vec<PathBuf>) {
+        self.batch.add(paths);
     }
-
-    /// The wheel over the list.
-    pub(crate) fn batch_wheel(&mut self, lines: f32) {
-        let b = &mut self.batch;
-        let step = if lines > 0.0 { -1 } else { 1 };
-        b.scroll = b
-            .scroll
-            .saturating_add_signed(step)
-            .min(b.files.len().saturating_sub(1));
-    }
+    fn open_batch_output(&mut self) {}
+    fn batch_start(&mut self) {}
+    fn batch_stop(&mut self) {}
 }
