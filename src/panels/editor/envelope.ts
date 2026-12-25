@@ -12,6 +12,7 @@
 
 import type { ClipChange, ClipDoc, EnvelopePointDoc } from "../../stores/session";
 import type { EffectInfo, EffectParamInfo } from "../../app/core";
+import { CHAIN_INFO, CHAIN_SLOT, chainValue } from "./chain-lanes";
 
 export const DB_MIN = -60;
 export const DB_MAX = 12;
@@ -52,6 +53,10 @@ export function setFxCatalog(list: readonly EffectInfo[]): void {
 /** The control behind `lane` on `clip`, if that effect is still in its chain. */
 export function fxParam(clip: ClipDoc, lane: FxLane | null): { info: EffectInfo; param: EffectParamInfo; value: number } | null {
   if (!lane) return null;
+  if (lane.slot === CHAIN_SLOT) {
+    const own = CHAIN_INFO.params.find((p) => p.key === lane.param);
+    return own ? { info: CHAIN_INFO, param: own, value: chainValue(clip.effects, own.key) } : null;
+  }
   const slot = clip.effects?.slots.find((s) => s.id === lane.slot);
   const info = slot ? fxCatalog.get(slot.effect) : undefined;
   const param = info?.params.find((p) => p.key === lane.param && !p.hidden);

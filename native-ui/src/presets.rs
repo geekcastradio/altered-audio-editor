@@ -79,6 +79,7 @@ pub fn builtin() -> &'static [Preset] {
                     output_db: e.chain.output_gain_db as f32,
                     mix: e.chain.mix as f32,
                     on: true,
+                    after: false,
                 },
                 slots: e
                     .chain
@@ -130,6 +131,7 @@ fn from_entry(e: Entry) -> Preset {
             output_db: e.chain.output_gain_db as f32,
             mix: e.chain.mix as f32,
             on: true,
+            after: false,
         },
         slots: e
             .chain

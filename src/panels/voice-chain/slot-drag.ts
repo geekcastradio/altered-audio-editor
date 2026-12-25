@@ -130,9 +130,6 @@ export function startSlotDrag(e: PointerEvent, onDrop: (to: SlotSpot) => void, o
   window.addEventListener("pointerup", up, true);
 }
 
-/** Why VST (version 2) plug-ins are not offered. */
-export const NO_VST2 = "Not supported: Steinberg no longer licenses VST2. Most plug-ins also come as VST3.";
-
 /**
  * The VST3 plug-ins found by a scan, as menu rows: type, then maker,
  * then the plug-ins, every list alphabetical. Empty when none were found.
@@ -198,7 +195,6 @@ export function effectMenu(catalog: readonly EffectInfo[], plugins: readonly Men
           .map((e): MenuItem => ({ kind: "item", label: e.name, run: () => pick(e.id) })),
       })),
     { kind: "sep" },
-    { kind: "item", label: "VST", disabled: true, reason: NO_VST2, run: () => {} },
     vst,
   ];
 }

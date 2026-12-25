@@ -31,11 +31,12 @@ const PAGES: [&str; 5] = [
     "MCP and Tools",
 ];
 /// What each folder of the cache holds.
-const FOLDERS: [(&str, &str); 6] = [
+const FOLDERS: [(&str, &str); 7] = [
     ("peaks", "Waveform drawings"),
     ("spectral", "Spectrum edit results"),
     ("wave-fx", "Voice Chain apply results"),
     ("streams", "Audio streams copied out of videos"),
+    ("pre-render", "Pre-rendered tracks"),
     ("untitled", "Untitled Waveform files"),
     ("recordings", "Recordings not yet saved with a session"),
 ];
@@ -834,6 +835,9 @@ impl View {
             Ok(()) => "Working files will go to the new folder from now on. Waveform drawings are rebuilt as files are shown.".into(),
             Err(e) => e,
         });
+        if let Some(root) = crate::taking::cache_root(Some(&own)) {
+            crate::prerender::set_cache(&root);
+        }
         self.read_cache();
     }
 

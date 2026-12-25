@@ -71,11 +71,12 @@ fn choices_and_per_target() {
             "{what}"
         );
         let r = auto_range(o, catalog, t);
-        ok(
-            &json!({ "top": r.top, "bottom": r.bottom, "step": r.step, "log": r.log, "unit": r.unit }),
-            &c["range"],
-            &what,
-        );
+        let mut got = json!({ "top": r.top, "bottom": r.bottom, "step": r.step, "log": r.log, "unit": r.unit });
+        // Left out by the interface when it is off.
+        if r.steps {
+            got["steps"] = json!(true);
+        }
+        ok(&got, &c["range"], &what);
         ok(&json!(auto_rest(o, catalog, t)), &c["rest"], &what);
     }
     for (t, want) in targets.iter().zip(fx["keys"].as_array().unwrap()) {

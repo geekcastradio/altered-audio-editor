@@ -54,6 +54,9 @@ pub struct NodeLevel {
     /// 3D Space sessions: where it plays in the room, when it feeds the
     /// master.
     pub place: Option<Arc<Place>>,
+    /// Effects after the fader: the fader and pan the chain's input gets, left and right. `main`
+    /// and the sends after the fader then leave them out.
+    pub early: Option<[f32; 2]>,
 }
 
 /// A source's spot in a 3D Space session, worked out as gains: per side
@@ -210,7 +213,8 @@ pub fn levels(s: &Session) -> Levels {
                 pan: f64,
                 sends: &[crate::session::model::Send],
                 mono: bool,
-                place: Option<Arc<Place>>| {
+                place: Option<Arc<Place>>,
+                after: bool| {
         let on = if heard { sign } else { 0.0 };
         let fader = db(volume_db);
         // In a 3D Space session the spot does what the pan would.
@@ -219,7 +223,14 @@ pub fn levels(s: &Session) -> Levels {
         } else {
             balance(pan, s.pan_law)
         };
+        let early = after.then_some([fader * l, fader * r]);
+        let (fader, l, r) = if after {
+            (1.0, 1.0, 1.0)
+        } else {
+            (fader, l, r)
+        };
         NodeLevel {
+            early,
             main: [on * fader * l, on * fader * r],
             sends: sends
                 .iter()
@@ -256,7 +267,16 @@ pub fn levels(s: &Session) -> Levels {
                 let place = (t.output == crate::session::model::Output::Master)
                     .then(|| Place::new(s, t.space.as_ref(), stereo))
                     .flatten();
-                node(h, sign, vol, pan, &t.sends, t.mono, place)
+                node(
+                    h,
+                    sign,
+                    vol,
+                    pan,
+                    &t.sends,
+                    t.mono,
+                    place,
+                    t.effects.after_fader,
+                )
             })
             .collect(),
         buses: s
@@ -278,7 +298,16 @@ pub fn levels(s: &Session) -> Levels {
                 let place = (b.output == crate::session::model::Output::Master)
                     .then(|| Place::new(s, b.space.as_ref(), stereo))
                     .flatten();
-                node(h, 1.0, vol, pan, &b.sends, b.mono, place)
+                node(
+                    h,
+                    1.0,
+                    vol,
+                    pan,
+                    &b.sends,
+                    b.mono,
+                    place,
+                    b.effects.after_fader,
+                )
             })
             .collect(),
     }
@@ -327,6 +356,12 @@ struct Strip {
     auto: Option<super::automation::StripAuto>,
     /// 3D Space sessions: the decorrelators for Spread and Spatialize.
     diffuse: Option<Box<[crate::dsp::diffuse::Decorrelator; 2]>>,
+    /// Effects after the fader: the sound before the fader, for sends that are taken there, held
+    /// back by the chain's look-ahead so it lines up with the rest.
+    before: Vec<f32>,
+    before_delay: Delay,
+    /// Per send: taken before the fader.
+    pre_sends: Vec<bool>,
 }
 
 /// Peaks since the last read, 0 to 1 (and above on overs).
@@ -478,6 +513,7 @@ impl Graph {
                     a.law = s.pan_law;
                     a
                 }),
+                pre_sends: t.sends.iter().map(|x| x.pre_fader).collect(),
                 ..Strip::default()
             })
             .collect();
@@ -499,12 +535,17 @@ impl Graph {
                         a.law = s.pan_law;
                         a
                     }),
+                    pre_sends: b.sends.iter().map(|x| x.pre_fader).collect(),
                     ..Strip::default()
                 })
                 .collect()
         } else {
             Vec::new()
         };
+        for st in tracks.iter_mut().chain(buses.iter_mut()) {
+            let look_ahead = st.fx.as_ref().map_or(0, |f| f.latency) as usize;
+            st.before_delay = Delay::new(look_ahead);
+        }
         if s.space.is_some() {
             // Made here, so playing never allocates them.
             for (k, st) in tracks.iter_mut().chain(buses.iter_mut()).enumerate() {
@@ -878,7 +919,6 @@ impl Graph {
                     fold_mono(&mut st.input);
                 }
                 self.fill_keys(&mut st.keys, n);
-                run_strip_at(&mut st, self.pos);
             }
             if let Some(a) = st.auto.as_mut().filter(|a| a.moves_level()) {
                 a.fill(self.pos, frames);
@@ -887,7 +927,25 @@ impl Graph {
                 Node::Track(i) => (&self.applied.tracks[i], &self.levels.tracks[i]),
                 Node::Bus(i) => (&self.applied.buses[i], &self.levels.buses[i]),
             };
-            if to.mono {
+            let after = self.routed && to.early.is_some();
+            if self.routed && (after || from.early.is_some()) {
+                // Effects after the fader: the fader, pan and their automation come first.
+                if to.mono && after {
+                    fold_mono(&mut st.input);
+                }
+                st.before.clone_from(&st.input);
+                st.before_delay.run(&mut st.before);
+                let one = [1.0; 2];
+                let (a, b) = (from.early.unwrap_or(one), to.early.unwrap_or(one));
+                ramp(&mut st.input, a, b, frames);
+                if let Some(au) = st.auto.as_ref().filter(|_| after) {
+                    au.apply(0, &mut st.input);
+                }
+            }
+            if !ran {
+                run_strip_at(&mut st, self.pos);
+            }
+            if to.mono && !after {
                 // After the chain (and its keys), before the fader, pan and sends.
                 fold_mono(&mut st.pre);
             }
@@ -898,7 +956,8 @@ impl Graph {
             };
             for (r, route) in st.routes.iter_mut().enumerate() {
                 scratch.clear();
-                scratch.extend_from_slice(&st.pre);
+                let early_send = after && r > 0 && st.pre_sends.get(r - 1) == Some(&true);
+                scratch.extend_from_slice(if early_send { &st.before } else { &st.pre });
                 if self.routed {
                     let (a, b) = if r == 0 {
                         (from.main, to.main)
@@ -909,7 +968,7 @@ impl Graph {
                         )
                     };
                     ramp(&mut scratch, a, b, frames);
-                    if let Some(au) = st.auto.as_ref() {
+                    if let Some(au) = st.auto.as_ref().filter(|_| !after) {
                         au.apply(r, &mut scratch);
                     }
                     if r == 0 {
@@ -1056,7 +1115,9 @@ impl Graph {
         let heavy: Vec<usize> = (0..self.tracks.len().min(raw.len()))
             .filter(|&i| {
                 let t = &self.tracks[i];
-                t.keys.is_empty() && t.fx.as_ref().is_some_and(|f| f.chain.has_plugins())
+                let after = |l: &Levels| l.tracks.get(i).is_some_and(|n| n.early.is_some());
+                let late = after(&self.levels) || after(&self.applied);
+                !late && t.keys.is_empty() && t.fx.as_ref().is_some_and(|f| f.chain.has_plugins())
             })
             .collect();
         if heavy.len() < 2 {
@@ -1462,6 +1523,65 @@ mod tests {
         s.tracks[0].effects = chain("altaudio.gain", &[("gain", -6.0206)]);
         let out = render(&s, false, 5_000, 1_024);
         assert!((peak(&out[0], 0, 1_024) - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn effects_after_the_fader_hear_the_fader_and_the_pan() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = click(dir.path());
+        let mut s = Session::new("t", RATE);
+        track(&mut s, &path, 5_000, 500, 10_000);
+        // The click is at full level; the limiter holds it to -12 dB.
+        s.tracks[0].effects = chain(
+            "altaudio.limiter",
+            &[("ceiling", -12.0412), ("lookahead", 5.0)],
+        );
+        s.tracks[0].volume_db = -6.0206;
+        let out = render(&s, true, 0, 12_000);
+        assert!((peak(&out[0], 5_490, 5_510) - 0.125).abs() < 0.01);
+        s.tracks[0].effects.after_fader = true;
+        assert!(crate::session::routing::is_routed(&s));
+        let out = render(&s, true, 0, 12_000);
+        assert!((peak(&out[0], 5_490, 5_510) - 0.25).abs() < 0.01);
+        assert_eq!(clicks(&out[0], 0.2), vec![5_500], "still in time");
+        // A volume lane takes the fader's place there too.
+        s.tracks[0].envelopes = vec![crate::session::model::Envelope {
+            id: new_id(),
+            target: crate::session::model::EnvelopeTarget::Volume,
+            enabled: true,
+            points: vec![crate::session::model::EnvelopePoint {
+                position: 0,
+                value: -20.0,
+                curve: crate::session::model::EnvelopeCurve::Linear,
+            }],
+            height: None,
+        }];
+        let out = render(&s, true, 0, 12_000);
+        assert!((peak(&out[0], 5_490, 5_510) - 0.1).abs() < 0.01);
+        s.tracks[0].envelopes.clear();
+        // The pan comes before them: all the way left leaves the right side silent.
+        s.tracks[0].pan = -100.0;
+        let out = render(&s, true, 0, 12_000);
+        assert!(out[0].as_chunks::<2>().0.iter().all(|f| f[1].abs() < 1e-6));
+        // A send before the fader has neither the fader nor the effects, and stays in time.
+        s.tracks[0].muted = false;
+        s.buses.push(Bus::new("Room", ChannelLayout::Stereo));
+        s.tracks[0].output = Output::None;
+        s.tracks[0].sends.push(crate::session::model::Send {
+            id: new_id(),
+            bus_id: s.buses[0].id,
+            level_db: 0.0,
+            pan: 0.0,
+            pre_fader: true,
+            enabled: true,
+        });
+        let out = render(&s, true, 0, 12_000);
+        assert_eq!(clicks(&out[0], 0.9), vec![5_500]);
+        // After the fader it has both.
+        s.tracks[0].sends[0].pre_fader = false;
+        s.tracks[0].pan = 0.0;
+        let out = render(&s, true, 0, 12_000);
+        assert!((peak(&out[0], 5_490, 5_510) - 0.25).abs() < 0.01);
     }
 
     #[test]

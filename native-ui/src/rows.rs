@@ -31,6 +31,8 @@ pub struct RowLook {
     pub hidden: bool,
     pub monitor: bool,
     pub sync_lock: bool,
+    /// Plays its clips and Voice Chain from a file made ahead of time.
+    pub pre_render: bool,
     /// Plays with its polarity flipped.
     pub inverted: bool,
     /// The bus its sound goes to, by id; empty is the master and "none" nowhere.
@@ -50,6 +52,7 @@ impl Default for RowLook {
             hidden: false,
             monitor: false,
             sync_lock: false,
+            pre_render: false,
             inverted: false,
             output: String::new(),
             input: String::new(),

@@ -48,11 +48,12 @@ fn size(p: &Path) -> u64 {
 }
 
 /// Folders the app writes, with what each one holds.
-const FOLDERS: [(&str, bool); 6] = [
+const FOLDERS: [(&str, bool); 7] = [
     ("peaks", true),
     ("spectral", false),
     ("wave-fx", false),
     ("streams", false),
+    (crate::prerender::FOLDER, false),
     ("untitled", false),
     ("recordings", false),
 ];
@@ -72,7 +73,7 @@ pub fn cache_set_folder(app: State<'_, AppCore>, path: Option<String>) -> Result
     let cfg = app.config_dir()?;
     std::fs::create_dir_all(&cfg).map_err(|e| e.to_string())?;
     let file = cfg.join(FOLDER_SETTING);
-    match path.filter(|p| !p.trim().is_empty()) {
+    let set = match path.filter(|p| !p.trim().is_empty()) {
         Some(p) => {
             let dir = PathBuf::from(&p);
             std::fs::create_dir_all(&dir).map_err(|e| format!("Can't use that folder: {e}"))?;
@@ -86,7 +87,11 @@ pub fn cache_set_folder(app: State<'_, AppCore>, path: Option<String>) -> Result
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(e.to_string()),
         },
+    };
+    if let Ok(root) = app.cache_root() {
+        crate::prerender::set_cache(&root);
     }
+    set
 }
 
 #[tauri::command]
@@ -358,7 +363,7 @@ pub async fn cache_clear_unused(
             let age = std::time::Duration::from_secs(60);
             return RESULT_FOLDERS
                 .iter()
-                .chain(["untitled", "recordings"].iter())
+                .chain(["untitled", "recordings", crate::prerender::FOLDER].iter())
                 .map(|f| clear_unused_in(&root.join(f), &keep, age))
                 .sum();
         }

@@ -49,6 +49,7 @@ pub(crate) fn from_json(v: &Value, was: &[Slot]) -> (Vec<Slot>, Levels) {
         output_db: num("output_gain_db", 0.0),
         mix: num("mix", 1.0),
         on: v["enabled"] != false,
+        after: v["after_fader"] == true,
     };
     (slots, levels)
 }

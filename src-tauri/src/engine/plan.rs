@@ -173,6 +173,10 @@ impl ParamLane {
         }
         let i = pts.partition_point(|p| p.0 <= rel);
         let (a, b) = (pts[i - 1], pts[i]);
+        // Power is on or off: it holds until the next point.
+        if self.slot.is_nil() && self.param == "power" {
+            return a.1;
+        }
         let t = (rel - a.0) as f32 / (b.0 - a.0).max(1) as f32;
         a.1 + (b.1 - a.1) * t
     }

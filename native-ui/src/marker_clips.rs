@@ -158,7 +158,7 @@ impl View {
 }
 
 /// The clip's id, given to it now when it has none: the session is written with it.
-fn name_clip(c: &mut DemoClip) -> String {
+pub(crate) fn name_clip(c: &mut DemoClip) -> String {
     if c.more.id.is_empty() {
         c.more.id = uuid::Uuid::new_v4().to_string();
     }

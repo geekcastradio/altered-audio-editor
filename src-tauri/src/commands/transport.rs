@@ -128,6 +128,25 @@ pub fn transport_set_metronome(settings: crate::engine::metronome::Settings) {
     crate::engine::metronome::set(settings);
 }
 
+/// What the Pre-render switch of a track is doing, and None when it is off. Asking also has a
+/// missing file made.
+#[tauri::command]
+pub async fn prerender_state(
+    app: tauri::AppHandle,
+    track: crate::session::model::Id,
+) -> Result<Option<crate::prerender::Said>, String> {
+    let session = {
+        let open = tauri::Manager::state::<OpenSession>(&app);
+        let s = open.0.lock().map_err(|e| e.to_string())?;
+        if !s.session.tracks.iter().any(|t| t.pre_render) {
+            return Ok(None);
+        }
+        s.session.clone()
+    };
+    crate::prerender::look(&session);
+    Ok(crate::prerender::state(&session, track).map(|s| s.said()))
+}
+
 #[tauri::command]
 pub fn transport_status(transport: State<'_, Transport>) -> TransportStatus {
     transport.status()

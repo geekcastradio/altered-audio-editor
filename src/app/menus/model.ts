@@ -607,9 +607,6 @@ export const MENUS: readonly Menu[] = [
         item("fx.add.stereo-expander", "Stereo Expander"),
       ]),
       sep,
-      item("fx.vst", "VST", {
-        pending: "Not supported: Steinberg no longer licenses VST2. Most plug-ins also come as VST3.",
-      }),
       popup("fx.vst3", "VST3"),
       item("fx.plugin-manager", "Plug-in Manager..."),
     ],

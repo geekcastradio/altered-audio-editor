@@ -706,6 +706,10 @@ pub mod piano_roll;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/playhead_keys.rs"]
 pub mod playhead_keys;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/prerender.rs"]
+pub mod prerender;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/preset_menu.rs"]
 pub mod preset_menu;

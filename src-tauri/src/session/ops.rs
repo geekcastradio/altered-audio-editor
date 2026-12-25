@@ -134,6 +134,9 @@ pub struct TrackChanges {
     /// Folds the track to mono after its Voice Chain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mono: Option<bool>,
+    /// Plays the track's clips and Voice Chain from a file made ahead of time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pre_render: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collapsed: Option<bool>,
     /// Shows or hides its automation lanes.
@@ -730,6 +733,9 @@ fn apply_one(s: &mut Session, op: &Op) -> Result<Op, OpError> {
             }
             if let Some(v) = changes.polarity_inverted {
                 old.polarity_inverted = Some(std::mem::replace(&mut t.polarity_inverted, v));
+            }
+            if let Some(v) = changes.pre_render {
+                old.pre_render = Some(std::mem::replace(&mut t.pre_render, v));
             }
             if let Some(v) = changes.sync_lock {
                 old.sync_lock = Some(std::mem::replace(&mut t.sync_lock, v));
@@ -1771,6 +1777,13 @@ fn set_points(
     let (lo, hi) = match &target {
         EnvelopeTarget::Pan => (PAN_MIN, PAN_MAX),
         EnvelopeTarget::Volume => (VOLUME_DB_MIN, VOLUME_DB_MAX),
+        // The chain's own gains, mix and power.
+        EnvelopeTarget::EffectParam { slot_id, param } if slot_id.is_nil() => {
+            crate::dsp::effects::CHAIN_LANES
+                .iter()
+                .find(|l| l.0 == param)
+                .map_or((f64::MIN, f64::MAX), |l| (l.1, l.2))
+        }
         // An effect setting keeps to that control's range.
         EnvelopeTarget::EffectParam { slot_id, param } => c
             .effects

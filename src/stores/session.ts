@@ -66,6 +66,8 @@ export interface EffectChainDoc {
   output_gain_db: number;
   /** 0 dry to 1 wet. */
   mix: number;
+  /** Tracks and buses: the effects come after the fader and pan. Missing in files where they come before. */
+  after_fader?: boolean;
   slots: EffectSlotDoc[];
   /** Effects from an imported .sesx with no equivalent here. They never play; an export writes them back. */
   foreign?: { name: string; enabled: boolean; position: number; xml: string }[];
@@ -266,6 +268,8 @@ export interface TrackDoc {
   polarity_inverted?: boolean;
   /** Ripple edits move every track that has this on together. Missing in files where it is off. */
   sync_lock?: boolean;
+  /** Plays its clips and Voice Chain from a file made ahead of time. Missing in files where it is off. */
+  pre_render?: boolean;
   /** What the track does in the mix. Missing in files where it is normal. */
   mix_role?: MixRole;
   /** Folded to mono after its Voice Chain. Missing in files where it is off. */
@@ -523,6 +527,7 @@ export interface TrackChanges {
   pan?: number;
   polarity_inverted?: boolean;
   sync_lock?: boolean;
+  pre_render?: boolean;
   /** `normal` clears the role. */
   mix_role?: MixRole;
   mono?: boolean;

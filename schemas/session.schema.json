@@ -623,6 +623,10 @@
       "description": "A Voice Chain: an ordered list of effect slots on a clip, track,\nbus, or the master.",
       "type": "object",
       "properties": {
+        "after_fader": {
+          "description": "Tracks and buses: the effects work on the sound after the fader and pan instead of before\nthem. Left out of the file when off.",
+          "type": "boolean"
+        },
         "enabled": {
           "description": "Chain power. Off bypasses every slot.",
           "type": "boolean"
@@ -1865,6 +1869,10 @@
         },
         "polarity_inverted": {
           "description": "Flips the track's polarity (multiplies it by -1). Left out of the\nfile when off.",
+          "type": "boolean"
+        },
+        "pre_render": {
+          "description": "Plays the track's clips and Voice Chain from a file made ahead of time, while that file\nstill matches them. Left out of the file when off.",
           "type": "boolean"
         },
         "record_armed": {

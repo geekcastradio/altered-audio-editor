@@ -15,6 +15,7 @@
 <script lang="ts">
   import type { EnvelopeDoc, EnvelopePointDoc } from "../../stores/session";
   import { autoAdd, autoAt, autoFormat, autoMove, autoMoveMany, autoSnap, autoValue, autoY, type AutoRange } from "./automation";
+  import { stepPoints } from "./chain-lanes";
   import { sampleAt, xOf, TRACK_GAP, type Viewport } from "./timeline";
 
   interface Props {
@@ -44,6 +45,8 @@
   let sel = $state<number[]>([]);
   let root = $state<HTMLElement | null>(null);
   const pts = $derived(draft ?? lane.points);
+  /** The line itself, with the steps of a line that holds its values. */
+  const drawn = $derived(range.steps ? stepPoints(pts) : pts);
 
   const top = 5;
   const h = $derived(Math.max(8, height - TRACK_GAP - 10));
@@ -52,9 +55,8 @@
 
   const path = $derived.by(() => {
     if (pts.length === 0) return `M0 ${restY} L${width} ${restY}`;
-    const xs = pts.map((p) => xOf(p.position, view));
     let d = `M0 ${y(pts[0]!.value)}`;
-    for (let i = 0; i < pts.length; i++) d += ` L${xs[i]} ${y(pts[i]!.value)}`;
+    for (const p of drawn) d += ` L${xOf(p.position, view)} ${y(p.value)}`;
     return `${d} L${width} ${y(pts[pts.length - 1]!.value)}`;
   });
   const visible = $derived(
@@ -156,7 +158,7 @@
     const [px, py] = local(e);
     hover = hit(px, py);
     const p = hover >= 0 ? pts[hover] : undefined;
-    showTip(px, p ? y(p.value) : py, p ? p.value : autoAt(pts, sampleAt(px, view), rest));
+    showTip(px, p ? y(p.value) : py, p ? p.value : autoAt(drawn, sampleAt(px, view), rest));
   }
 
   function onDouble(e: MouseEvent) {

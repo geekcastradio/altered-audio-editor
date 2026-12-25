@@ -132,6 +132,7 @@ pub mod playhead_keys;
 pub mod playlist;
 pub mod plugin_sync;
 pub mod plugins;
+pub mod prerender;
 pub mod preset_menu;
 pub mod preset_pack;
 pub mod preset_picker;
@@ -339,6 +340,7 @@ pub fn run() {
             if let Ok(root) = commands::cache::cache_root(app.handle()) {
                 engine::reverse::set_dir(root.join("Reversed"));
                 engine::clip_mask::set_dir(root.join("Masked"));
+                prerender::set_cache(&root);
             }
             startup::mark("setup done");
             Ok(())
@@ -432,6 +434,7 @@ pub fn run() {
             commands::transport::transport_play,
             commands::transport::transport_stop,
             commands::transport::transport_status,
+            commands::transport::prerender_state,
             commands::transport::transport_set_mono_check,
             commands::transport::transport_set_record_silence,
             commands::transport::transport_set_listen_mute,

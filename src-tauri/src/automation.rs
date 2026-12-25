@@ -42,6 +42,8 @@ pub struct AutoRange {
     /// Drawn on a log scale (frequencies).
     pub log: bool,
     pub unit: String,
+    /// Holds each value until the next point: an on and off line.
+    pub steps: bool,
 }
 
 fn range(top: f64, bottom: f64, step: f64, unit: &str) -> AutoRange {
@@ -51,6 +53,7 @@ fn range(top: f64, bottom: f64, step: f64, unit: &str) -> AutoRange {
         step,
         log: false,
         unit: unit.to_string(),
+        steps: false,
     }
 }
 
@@ -160,6 +163,7 @@ pub fn auto_format(t: &Target, v: f64, r: &AutoRange) -> String {
                 format!("R {}", js_number_to_string(p))
             }
         }
+        Target::EffectParam { .. } if r.steps => if v >= 0.5 { "On" } else { "Off" }.to_string(),
         Target::EffectParam { .. } => {
             let digits = if v.abs() >= 100.0 {
                 0
@@ -176,6 +180,24 @@ pub fn auto_format(t: &Target, v: f64, r: &AutoRange) -> String {
             }
         }
     }
+}
+
+/// The points to draw for a line that holds its values: a step just before each new one.
+pub fn step_points(points: &[Point]) -> Vec<Point> {
+    let mut out: Vec<Point> = Vec::with_capacity(points.len() * 2);
+    for p in points {
+        if let Some(was) = out.last() {
+            if was.value != p.value && p.position - 1.0 > was.position {
+                out.push(Point {
+                    position: p.position - 1.0,
+                    value: was.value,
+                    curve: p.curve.clone(),
+                });
+            }
+        }
+        out.push(p.clone());
+    }
+    out
 }
 
 /// The value at timeline sample `pos`, or `rest` with no points.

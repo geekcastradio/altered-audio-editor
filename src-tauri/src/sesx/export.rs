@@ -211,7 +211,8 @@ fn rack_xml(out: &mut String, indent: &str, chain: &EffectChain, report: &mut Se
         entries.push((f.position, Entry::Foreign(f)));
     }
     entries.sort_by_key(|(i, _)| *i);
-    let _ = writeln!(out, r#"{indent}<effectsRack preFader="true">"#);
+    let before = !chain.after_fader;
+    let _ = writeln!(out, r#"{indent}<effectsRack preFader="{before}">"#);
     let mut floor = 0u32;
     for (i, entry) in entries {
         let i = i.max(floor);

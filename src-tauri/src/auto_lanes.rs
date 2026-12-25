@@ -80,6 +80,43 @@ pub fn target_key(t: &Value) -> String {
     }
 }
 
+/// The slot of a line that belongs to the whole Voice Chain.
+pub const CHAIN_SLOT: &str = "00000000-0000-0000-0000-000000000000";
+
+/// The chain described the way an effect is: its gains, mix and power (`chain-lanes.ts`).
+pub fn chain_info() -> &'static Value {
+    static INFO: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    let gain = |key: &str, name: &str| json!({ "key": key, "name": name, "unit": "dB", "min": -24, "max": 24, "default": 0, "step": 0.1 });
+    INFO.get_or_init(|| {
+        json!({ "id": "chain", "name": "Chain", "params": [
+            gain("input_gain", "Input Gain"),
+            gain("output_gain", "Output Gain"),
+            { "key": "mix", "name": "Mix", "unit": "%", "min": 0, "max": 100, "default": 100, "step": 1 },
+            { "key": "power", "name": "Power", "unit": "", "min": 0, "max": 1, "default": 1, "step": 1, "toggle": true },
+        ] })
+    })
+}
+
+/// True for a line that holds each value until the next point.
+pub fn holds(slot: &str, param: &str) -> bool {
+    slot == CHAIN_SLOT && param == "power"
+}
+
+fn chain_value(owner: &Value, key: &str) -> f64 {
+    let chain = owner.get("effects");
+    let own = |k: &str, usual: f64| {
+        let v = chain.and_then(|c| c.get(k)).and_then(Value::as_f64);
+        v.unwrap_or(usual)
+    };
+    match key {
+        "input_gain" => own("input_gain_db", 0.0),
+        "output_gain" => own("output_gain_db", 0.0),
+        "mix" => own("mix", 1.0) * 100.0,
+        _ if chain.is_some_and(|c| c.get("enabled") == Some(&Value::Bool(false))) => 0.0,
+        _ => 1.0,
+    }
+}
+
 struct Found<'a> {
     info: &'a Value,
     param: &'a Value,
@@ -89,6 +126,13 @@ struct Found<'a> {
 fn param_of<'a>(owner: &'a Value, catalog: &'a [Value], t: &Value) -> Option<Found<'a>> {
     if text(t, "type") != "effect_param" {
         return None;
+    }
+    if text(t, "slot_id") == CHAIN_SLOT {
+        let info = chain_info();
+        let all = arr(info, "params").iter();
+        let param = all.clone().find(|p| text(p, "key") == text(t, "param"))?;
+        let value = chain_value(owner, text(param, "key"));
+        return Some(Found { info, param, value });
     }
     let slots = owner.get("effects").map_or(&[][..], |e| arr(e, "slots"));
     let slot = slots.iter().find(|s| text(s, "id") == text(t, "slot_id"))?;
@@ -139,6 +183,14 @@ pub fn auto_choices(owner: &Value, catalog: &[Value], in_3d: bool) -> Vec<Value>
             }));
         }
     }
+    for p in arr(chain_info(), "params") {
+        out.push(json!({
+            "target": { "type": "effect_param", "slot_id": CHAIN_SLOT, "param": p["key"] },
+            "label": format!("Chain: {}", text(p, "name")),
+            "group": "Voice Chain",
+            "name": p["name"],
+        }));
+    }
     out
 }
 
@@ -176,6 +228,7 @@ pub fn auto_range(owner: &Value, catalog: &[Value], t: &Value) -> AutoRange {
                 step: 0.01,
                 log: false,
                 unit: String::new(),
+                steps: false,
             },
             Some(p) => {
                 let (min, max, step) = (
@@ -189,6 +242,7 @@ pub fn auto_range(owner: &Value, catalog: &[Value], t: &Value) -> AutoRange {
                     step: if step > 0.0 { step } else { 0.01 },
                     log: on(p.param, "log") && min > 0.0,
                     unit: text(p.param, "unit").to_string(),
+                    steps: holds(text(t, "slot_id"), text(t, "param")),
                 }
             }
         },

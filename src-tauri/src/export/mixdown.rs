@@ -242,6 +242,9 @@ fn prepare(session: &Session, req: &MixdownRequest) -> Result<Prepared, MixdownE
         s.master.volume_db = 0.0;
         s.master.effects = Default::default();
     }
+    if let Some(ready) = crate::engine::automation::with_moved_chains(&s) {
+        s = ready;
+    }
     // 3D Space sessions: the layout and listening the export asked for.
     // Stems and clip mixes are placed as an ordinary stereo mix would be.
     let bed = match space_out(session, req) {

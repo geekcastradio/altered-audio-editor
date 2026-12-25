@@ -43,6 +43,7 @@ fn range(v: &Value) -> AutoRange {
         bottom: f(&v["bottom"]),
         step: f(&v["step"]),
         log: v["log"].as_bool().unwrap(),
+        steps: v["steps"] == true,
         unit: v["unit"].as_str().unwrap().into(),
     }
 }
@@ -85,6 +86,7 @@ fn lanes_ranges_and_keys() {
             bottom: -60.0,
             step: 0.1,
             log: false,
+            steps: false,
             unit: "dB".into()
         }
     );
@@ -95,6 +97,7 @@ fn lanes_ranges_and_keys() {
             bottom: 100.0,
             step: 1.0,
             log: false,
+            steps: false,
             unit: String::new()
         }
     );

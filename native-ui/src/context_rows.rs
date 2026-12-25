@@ -257,6 +257,7 @@ impl View {
             Item::new(lanes, &format!("lanes:{i}")),
             Item::new("Track Color...", &format!("color:track:{i}")),
             Item::new("Sync Lock", &format!("sync:{i}")).check(t.row.sync_lock),
+            Item::new("Pre-render Track", &format!("bake:{i}")).check(t.row.pre_render),
             Item::sub("Mix Role", roles.collect()),
             header("Duplicate Track"),
             header("Delete Track"),
@@ -494,6 +495,7 @@ impl View {
                 ),
             ),
             Item::sep(),
+            Item::new("Clip Properties", "props:"),
             bar.item(
                 "Session Properties...",
                 "Multitrack > Session Properties...",
@@ -737,6 +739,12 @@ impl View {
                         r.sync_lock = !on;
                     }
                 });
+            }
+            ("props", _) => self.dock.show("properties"),
+            ("bake", n) => {
+                if let Ok(n) = n.parse() {
+                    self.toggle_pre_render(n);
+                }
             }
             ("ruler", "cue") => {
                 self.seek_sound(self.ruler_at.max(0.0));

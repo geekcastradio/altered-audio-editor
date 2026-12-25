@@ -171,6 +171,8 @@ pub fn has_loop(s: &Session) -> bool {
 pub fn is_routed(s: &Session) -> bool {
     // 3D Space sessions place every track on the render thread.
     s.space.is_some()
+        // Effects after the fader need the fader on the render thread too.
+        || s.tracks.iter().any(|t| t.effects.after_fader)
         // Automation moves levels and settings on the render thread.
         || s.tracks.iter().any(|t| crate::engine::automation::has_automation(&t.envelopes))
         || s.buses.iter().any(|b| crate::engine::automation::has_automation(&b.envelopes))

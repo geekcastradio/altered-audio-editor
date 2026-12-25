@@ -26,6 +26,8 @@ pub struct Shown {
     pub range: EnvRange,
     /// Where the line sits while it has no points: the control's own setting.
     pub rest: f64,
+    /// Holds each value until the next point: the chain's power.
+    pub steps: bool,
 }
 
 impl Shown {
@@ -66,6 +68,7 @@ pub fn choices(k: &DemoClip) -> Vec<(usize, Shown)> {
                         step,
                     },
                     rest: s.params.get(&key).copied().unwrap_or(usual),
+                    steps: false,
                     param: key,
                 },
             ));
@@ -74,11 +77,48 @@ pub fn choices(k: &DemoClip) -> Vec<(usize, Shown)> {
     out
 }
 
+/// A setting of the clip's whole Voice Chain: its gains, mix or power.
+fn chain_line(k: &DemoClip, param: &str) -> Option<Shown> {
+    let info = crate::auto_lanes::chain_info();
+    let p = info["params"]
+        .as_array()?
+        .iter()
+        .find(|p| p["key"] == param)?;
+    let l = &k.levels;
+    Some(Shown {
+        slot: uuid::Uuid::nil(),
+        param: param.to_string(),
+        name: format!("Chain {}", p["name"].as_str()?),
+        unit: p["unit"].as_str()?.to_string(),
+        range: EnvRange {
+            top: p["max"].as_f64()?,
+            bottom: p["min"].as_f64()?,
+            step: p["step"].as_f64()?,
+        },
+        rest: match param {
+            "input_gain" => f64::from(l.input_db),
+            "output_gain" => f64::from(l.output_db),
+            "mix" => f64::from(l.mix) * 100.0,
+            _ => f64::from(u8::from(l.on)),
+        },
+        steps: param == "power",
+    })
+}
+
+/// What a picked chain line is kept under: the clip itself, since the chain has no slot of its own.
+fn own_key(k: &DemoClip) -> Option<uuid::Uuid> {
+    k.more.id.parse().ok()
+}
+
 impl crate::auto_rows::Look {
     /// The effect setting that shows on `k`: the one picked for it, or the first that moves.
     pub fn fx_line(&self, k: &DemoClip, on: bool) -> Option<Shown> {
-        if !on || k.chain.is_empty() {
+        if !on {
             return None;
+        }
+        let own = own_key(k).and_then(|id| self.fx_lanes.get(&id));
+        if let Some(param) = own {
+            return chain_line(k, param);
         }
         let picked = k
             .chain
@@ -89,6 +129,9 @@ impl crate::auto_rows::Look {
             Some((l.slot, l.param.clone()))
         };
         let (slot, param) = picked.or_else(first)?;
+        if slot.is_nil() {
+            return chain_line(k, &param);
+        }
         choices(k)
             .into_iter()
             .map(|(_, s)| s)
@@ -123,12 +166,25 @@ impl View {
         self.selected_track = Some(i);
         self.selected_clip = Some((i, j));
         let c = self.choices;
-        let rows = vec![
+        let mut rows = vec![
             (marked(c.volume, "Volume"), "volume".into()),
             (marked(c.pan, "Pan"), "pan".into()),
             (marked(c.fx, "Effect Setting..."), "settings".into()),
             ("Add or Remove Effects".into(), "chain".into()),
         ];
+        let now = self.picked_clip().and_then(|k| self.auto.fx_line(k, c.fx));
+        for p in crate::auto_lanes::chain_info()["params"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let key = p["key"].as_str().unwrap_or_default();
+            let on = now
+                .as_ref()
+                .is_some_and(|n| n.slot.is_nil() && n.param == key);
+            let label = format!("Chain {}", p["name"].as_str().unwrap_or_default());
+            rows.push((marked(on, &label), format!("own:{key}")));
+        }
         let from = Rect::from_min_size(chip.min, vec2(190.0, chip.height()));
         self.small.list = Some((ID, from, rows));
         true
@@ -208,12 +264,26 @@ impl View {
                 let Some(k) = self.picked_clip() else {
                     return;
                 };
-                let slots: Vec<_> = k.chain.iter().map(|s| s.id.0).collect();
+                let mut slots: Vec<_> = k.chain.iter().map(|s| s.id.0).collect();
+                slots.extend(own_key(k));
                 let Some((_, s)) = n.and_then(|n| choices(k).into_iter().nth(n)) else {
                     return;
                 };
                 self.auto.fx_lanes.retain(|id, _| !slots.contains(id));
                 self.auto.fx_lanes.insert(s.slot, s.param);
+                self.choices.fx = true;
+            }
+            "own" => {
+                let Some((i, j)) = self.selected_clip else {
+                    return;
+                };
+                let Some(k) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) else {
+                    return;
+                };
+                let id = crate::marker_clips::name_clip(k);
+                if let Ok(id) = id.parse() {
+                    self.auto.fx_lanes.insert(id, rest.to_string());
+                }
                 self.choices.fx = true;
             }
             _ => {}

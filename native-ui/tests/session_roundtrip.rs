@@ -141,6 +141,7 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
         output_db: -3.0,
         mix: 0.8,
         on: false,
+        after: false,
     };
 
     // The master gets a Voice Chain too.
@@ -153,6 +154,7 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
             output_db: -2.0,
             mix: 0.9,
             on: true,
+            after: false,
         },
     );
 
@@ -607,6 +609,7 @@ fn an_open_files_voice_chain_is_heard_and_then_written_as_one_undo_step() {
             output_db: 0.0,
             mix: 1.0,
             on: true,
+            after: false,
         },
     );
     let loud = |v: &View| {

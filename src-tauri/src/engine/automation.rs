@@ -15,7 +15,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use super::graph::Place;
 use super::plan::{to_out, ParamLane};
-use crate::session::model::{Envelope, EnvelopeTarget, Id, PanLaw, Send, SpaceParam};
+use crate::session::model::{
+    EffectChain, EffectSlot, Envelope, EnvelopeTarget, Id, PanLaw, Send, Session, SpaceParam, Track,
+};
 
 /// A setting that can be taken over by hand while its lane plays.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -74,6 +76,69 @@ const SILENT_DB: f32 = -59.9;
 /// The envelopes that play: on, and with at least one point.
 fn playing(envs: &[Envelope]) -> impl Iterator<Item = &Envelope> {
     envs.iter().filter(|e| e.enabled && !e.points.is_empty())
+}
+
+/// True when a lane moves the whole chain: its gains, its mix or its power.
+pub fn moves_chain(envs: &[Envelope]) -> bool {
+    playing(envs).any(|e| own_lane(e).is_some())
+}
+
+/// The setting of the whole chain an envelope moves, if it does. Its slot is a nil id.
+fn own_lane(e: &Envelope) -> Option<&str> {
+    match &e.target {
+        EnvelopeTarget::EffectParam { slot_id, param } if slot_id.is_nil() => Some(param),
+        _ => None,
+    }
+}
+
+/// The session made ready for lanes that move a whole chain. A chain that is switched off or empty
+/// takes no part in the mix, so such a lane would do nothing; here the chain is on when a power
+/// lane decides that, and has an effect that changes nothing when it is empty. None when no such
+/// lane plays.
+pub fn with_moved_chains(s: &Session) -> Option<Session> {
+    let clips = |t: &Track| t.clips.iter().any(|c| moves_chain(&c.envelopes));
+    let any = s
+        .tracks
+        .iter()
+        .any(|t| moves_chain(&t.envelopes) || clips(t))
+        || s.buses.iter().any(|b| moves_chain(&b.envelopes));
+    if !any {
+        return None;
+    }
+    let mut s = s.clone();
+    for t in &mut s.tracks {
+        ready(t.id, &mut t.effects, &t.envelopes);
+        for c in &mut t.clips {
+            ready(c.id, &mut c.effects, &c.envelopes);
+        }
+    }
+    for b in &mut s.buses {
+        ready(b.id, &mut b.effects, &b.envelopes);
+    }
+    Some(s)
+}
+
+fn ready(owner: Id, chain: &mut EffectChain, envs: &[Envelope]) {
+    if !moves_chain(envs) {
+        return;
+    }
+    chain.enabled |= playing(envs).any(|e| own_lane(e) == Some("power"));
+    if !chain.enabled || chain.slots.iter().any(|x| x.enabled) {
+        return;
+    }
+    let idle = EffectSlot {
+        // The same every time, so playback does not start over.
+        id: Id::from_u128(owner.as_u128() ^ 0x6368_6169_6e00),
+        effect: "altaudio.gain".into(),
+        enabled: true,
+        params: Default::default(),
+        preset: None,
+        sidechain: None,
+        plugin_state: None,
+        data: None,
+        position: None,
+    };
+    chain.slots.insert(0, idle);
 }
 
 /// True when any envelope of a track or bus plays.
@@ -332,6 +397,31 @@ mod tests {
         set_live(strip, LiveKey::Param(slot, "gain".into()), Some(9.0));
         assert_eq!(a.param_value(&a.held(), &lane, 500), 9.0);
         clear_live();
+    }
+
+    #[test]
+    fn a_lane_for_the_whole_chain_makes_it_ready() {
+        use crate::session::model::{ChannelLayout, Session, Track};
+        let mut s = Session::new("t", 48_000);
+        let mut t = Track::new("Voice", ChannelLayout::Mono);
+        t.effects.enabled = false;
+        s.tracks.push(t);
+        assert!(with_moved_chains(&s).is_none());
+        let own = |param: &str| {
+            let param = param.to_string();
+            let slot_id = Id::nil();
+            env(EnvelopeTarget::EffectParam { slot_id, param }, &[(0, 1.0)])
+        };
+        // A gain lane leaves a chain that is off alone.
+        s.tracks[0].envelopes = vec![own("input_gain")];
+        let r = with_moved_chains(&s).unwrap();
+        assert!(!r.tracks[0].effects.enabled && r.tracks[0].effects.slots.is_empty());
+        // A power lane decides for itself, and there is something to play it through.
+        s.tracks[0].envelopes.push(own("power"));
+        let (a, b) = (with_moved_chains(&s), with_moved_chains(&s));
+        let chain = &a.as_ref().unwrap().tracks[0].effects;
+        assert!(chain.enabled && chain.slots.len() == 1);
+        assert_eq!(a, b, "the same every time");
     }
 
     #[test]

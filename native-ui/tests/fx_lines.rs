@@ -80,11 +80,14 @@ fn y_of(v: &View, value: f64) -> f32 {
 
 /// How loud the mix is from `from` to `to` seconds.
 fn loud(v: &View, from: usize, to: usize) -> f32 {
-    let s = v.session_on_disk(48_000).unwrap();
+    loud_in(&v.session_on_disk(48_000).unwrap(), from, to)
+}
+
+fn loud_in(s: &aae_native_ui::session::model::Session, from: usize, to: usize) -> f32 {
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut out: Vec<f32> = Vec::new();
     aae_native_ui::export::mixdown::render_mix(
-        &s,
+        s,
         &Default::default(),
         &cancel,
         |_, _| {},
@@ -175,4 +178,69 @@ fn picked_points_move_and_go_together() {
     };
     v.key_pressed(&press, W, H);
     assert_eq!(v.tracks[0].clips[0].more.volume, vec![(5.0, 0.0)]);
+}
+
+/// Drags a new point to `value` on a line that goes from 0 at the bottom to `high`.
+fn point(v: &mut View, seconds: f32, value: f64, high: f64) {
+    let (x, top, bottom) = lane(v);
+    let (a, b) = (f64::from(top) + 17.0, f64::from(bottom) - 3.0);
+    let y = |share: f64| (a + (1.0 - share) * (b - a)) as f32;
+    let px = x + seconds * v.timeline().pps;
+    // On the line first, wherever that is now, then to its place.
+    let rest = v.tracks[0].clips[0]
+        .more
+        .fx
+        .iter()
+        .find(|l| l.slot.is_nil());
+    let now = rest.and_then(|l| l.points.last()).map_or(high, |p| p.1);
+    v.click(W, H, pos2(px, y(now / high)));
+    v.pointer_dragged(W, H, pos2(px, y(value / high)));
+    v.released();
+}
+
+#[test]
+fn the_whole_chain_switches_off_and_on_along_the_clip() {
+    let mut v = view();
+    v.tracks[0].clips[0].chain[0]
+        .params
+        .insert("gain".into(), -20.0);
+    let at = chip(&v);
+    v.click(W, H, at);
+    v.released();
+    pick(&mut v, "Chain Power");
+    assert!(v.choices.fx);
+    point(&mut v, 2.0, 1.0, 1.0);
+    point(&mut v, 4.0, 0.0, 1.0);
+    let l = &v.tracks[0].clips[0].more.fx[0];
+    assert!(l.slot.is_nil() && l.param == "power", "{l:?}");
+    let values: Vec<f64> = l.points.iter().map(|p| p.1).collect();
+    assert_eq!(values, [1.0, 0.0]);
+    // It holds until the next point: no fading between on and off.
+    let (on, late, off) = (loud(&v, 0, 2), loud(&v, 3, 4), loud(&v, 5, 8));
+    assert!((late / on - 1.0).abs() < 0.02, "{on} {late}");
+    assert!((off / on - 10.0).abs() < 0.5, "{on} {off}");
+}
+
+#[test]
+fn a_chain_with_no_effects_still_has_its_gains() {
+    let mut v = view();
+    v.tracks[0].clips[0].chain.clear();
+    let plain = loud(&v, 5, 8);
+    let line = aae_native_ui::multitrack::FxLine {
+        slot: uuid::Uuid::nil(),
+        param: "output_gain".into(),
+        points: vec![(0.0, -6.0206)],
+    };
+    v.tracks[0].clips[0].more.fx.push(line);
+    assert!((loud(&v, 5, 8) / plain - 0.5).abs() < 0.01);
+    // On a track too, from its automation lanes.
+    v.tracks[0].clips[0].more.fx.clear();
+    let mut s = v.session_on_disk(48_000).unwrap();
+    let lane = serde_json::json!({
+        "id": uuid::Uuid::new_v4(), "enabled": true,
+        "target": { "type": "effect_param", "slot_id": uuid::Uuid::nil(), "param": "input_gain" },
+        "points": [{ "position": 0, "value": -6.0206, "curve": "linear" }],
+    });
+    s.tracks[0].envelopes = vec![serde_json::from_value(lane).unwrap()];
+    assert!((loud_in(&s, 5, 8) / plain - 0.5).abs() < 0.01);
 }

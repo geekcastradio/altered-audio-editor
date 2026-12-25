@@ -305,7 +305,7 @@ impl Manager {
             }
         }
         f.para(
-            "Effects are added from the Voice Chain's effect list or Effects > VST3. An exclamation mark shows a plug-in that crashed while it was read; it is listed anyway. Each runs in a process of its own, so one that crashes is bypassed and the editor carries on. VST2 plug-ins are not supported.",
+            "Effects are added from the Voice Chain's effect list or Effects > VST3. An exclamation mark shows a plug-in that crashed while it was read; it is listed anyway. Each runs in a process of its own, so one that crashes is bypassed and the editor carries on.",
             TEXT_FAINT,
         );
     }
@@ -375,12 +375,6 @@ impl View {
                 } else {
                     self.open_effects(true);
                 }
-            }
-            "Effects > VST" => {
-                self.chosen = Some(
-                    "VST2 is not supported: it is no longer licensed. Most plug-ins also come as VST3."
-                        .into(),
-                );
             }
             _ if path.ends_with("Hide All Effect Windows") => self.hide_effect_windows(),
             _ => return false,

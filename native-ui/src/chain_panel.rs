@@ -24,6 +24,8 @@ const ROWS: &str = "vc:rows";
 const ROW: f32 = 24.0;
 /// How far a gain can be turned, in dB either way.
 const GAIN: f32 = 24.0;
+/// The Pre-render button while the effects still run live.
+const PENDING: egui::Color32 = egui::Color32::from_rgb(0xe0, 0xa0, 0x30);
 
 /// What the panel remembers besides the chains.
 #[derive(Clone, Debug, Default)]
@@ -34,8 +36,14 @@ pub struct Panel {
     pub stars: Vec<String>,
     /// The preset picked last, for the star.
     pub last: Option<String>,
+    /// Which side of the fader the effects are being moved to.
+    pub(crate) moving: Option<bool>,
     /// The level that is held: which, where it was pressed and what it was there.
     pub(crate) held: Option<(Level, Pos2, Levels)>,
+    /// How the pre-rendered file of the shown track is coming along: made or not, and in words.
+    pub baked: Option<(bool, String)>,
+    /// The track that is about, and when it was last asked.
+    pub(crate) bake_asked: Option<(usize, std::time::Instant)>,
     /// A file is to be picked for presets.
     pub want: Option<Want>,
 }
@@ -125,7 +133,85 @@ fn boxed_icon(f: &mut Form, b: Rect, icon: &'static str, on: bool, act: &str) {
     f.icon(b, icon, ink, act);
 }
 
+/// The tooltip of Pre-render Track while it is off.
+const BAKE: &str = "Pre-render Track: play this track's clips and effects from a file, to take load off the processor. Your clips and effects stay as they are, and exports always use them.";
+
 impl View {
+    /// Pre-render Track, on or off.
+    pub(crate) fn toggle_pre_render(&mut self, track: usize) {
+        let Some(on) = self.tracks.get(track).map(|t| t.row.pre_render) else {
+            return;
+        };
+        let label = if on {
+            "Turn Pre-render Off"
+        } else {
+            "Pre-render Track"
+        };
+        self.vc.baked = None;
+        self.vc.bake_asked = None;
+        self.edit_rows(label, |k, r| {
+            if k == track {
+                r.pre_render = !on;
+            }
+        });
+    }
+
+    /// The effects can sit on either side of a fader: a track's or a bus's, not a clip's, the
+    /// master's or the open file's.
+    fn can_move(&self, track: usize) -> bool {
+        let own = track != MASTER && track != WAVE;
+        own && !self.clip_scope && self.scene != Scene::Waveform
+    }
+
+    /// What the button for that says.
+    pub(crate) fn fader_hint(&self) -> &'static str {
+        let levels = self.chain_target().and_then(|t| self.chain_of(t));
+        if levels.is_some_and(|c| c.1.after) {
+            "Effects after the fader: they hear the sound at the level and pan you set. Click to put them before it."
+        } else {
+            "Effects before the fader, as usual: moving the fader does not change what they hear. Click to put them after it."
+        }
+    }
+
+    /// What the Pre-render button says when the pointer rests on it.
+    pub(crate) fn bake_hint(&self) -> String {
+        let track = self.chain_target().and_then(|t| self.tracks.get(t));
+        match (track, &self.vc.baked) {
+            (Some(t), Some((_, words))) if t.row.pre_render => words.clone(),
+            (Some(t), None) if t.row.pre_render => "Pre-render is on".into(),
+            _ => BAKE.into(),
+        }
+    }
+
+    /// Now and then, while a track has Pre-render on: has a missing file made, and asks how it
+    /// is coming along.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn bake_tick(&mut self) {
+        if !self.tracks.iter().any(|t| t.row.pre_render) {
+            if self.vc.bake_asked.take().is_some() {
+                self.vc.baked = None;
+                if let Ok(s) = self.session_on_disk(self.rate_now()) {
+                    crate::prerender::look(&s);
+                }
+            }
+            return;
+        }
+        let shown = self.chain_target().unwrap_or(MASTER);
+        let again = std::time::Duration::from_millis(700);
+        let asked = self.vc.bake_asked;
+        if asked.is_some_and(|(t, at)| t == shown && at.elapsed() < again) {
+            return;
+        }
+        self.vc.bake_asked = Some((shown, std::time::Instant::now()));
+        let Ok(s) = self.session_on_disk(self.rate_now()) else {
+            return;
+        };
+        crate::prerender::look(&s);
+        let state = s.tracks.get(shown).map(|t| t.id);
+        let state = state.and_then(|id| crate::prerender::state(&s, id));
+        self.vc.baked = state.map(|s| s.said()).map(|s| (s.ready, s.words));
+    }
+
     /// The panel is about the open file, whose chain is tried and then applied.
     fn chain_of_file(&self) -> bool {
         self.scene == Scene::Waveform
@@ -250,16 +336,30 @@ impl View {
             f.button(b, "Clear Preview", !chain.is_empty(), "clear:");
         }
         f.y = below.tools;
-        // The last two are not built in either interface yet.
         let tools = [
             ("vc8", levels.on, "power:"),
             ("vc9", !self.vc.hide_io, "io:"),
-            ("vc10", false, ""),
-            ("vc11", false, ""),
+            (
+                "vc10",
+                levels.after && self.can_move(track),
+                if self.can_move(track) { "fader:" } else { "" },
+            ),
         ];
         for (k, (icon, on, act)) in tools.into_iter().enumerate() {
             let b = f.at(28.0 * k as f32, 24.0, 22.0);
             boxed_icon(f, b, icon, on, act);
+        }
+        let b = f.at(84.0, 24.0, 22.0);
+        match self.tracks.get(track) {
+            Some(t) if t.row.pre_render => {
+                f.fill(b, SURFACE_0);
+                f.edge(b, BORDER_STRONG);
+                let made = self.vc.baked.as_ref().is_some_and(|b| b.0);
+                let ink = if made { ACCENT } else { PENDING };
+                f.icon(b, "vc11", ink, "bake:");
+            }
+            Some(_) => boxed_icon(f, b, "vc11", false, "bake:"),
+            None => boxed_icon(f, b, "vc11", false, ""),
         }
         f.gap(24.0);
     }
@@ -551,6 +651,11 @@ impl View {
                 l.on = !l.on;
                 self.set_levels(track, l);
             }
+            ("fader", _) if self.can_move(track) => {
+                let after = now.is_some_and(|c| c.1.after);
+                self.effects_after(track, !after);
+            }
+            ("bake", _) => self.toggle_pre_render(track),
             ("io", _) => {
                 self.vc.hide_io = !self.vc.hide_io;
                 let v = serde_json::json!(!self.vc.hide_io);

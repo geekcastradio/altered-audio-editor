@@ -20,7 +20,7 @@
   import Knob from "../../app/Knob.svelte";
   import ValueField from "./ValueField.svelte";
   import { presetMenu } from "./preset-menu";
-  import { exportText, effectsCatalog, learnNoisePrint, pluginOpenWindow, pluginRestart, pluginsRegistry, type EffectInfo, type EffectParamInfo, type LearnSource } from "../../app/core";
+  import { exportText, effectsCatalog, learnNoisePrint, pluginOpenWindow, pluginRestart, pluginsRegistry, prerenderState, type EffectInfo, type EffectParamInfo, type LearnSource, type PrerenderSaid } from "../../app/core";
   import { markStopped, pluginsVersion, stoppedPlugins } from "../../stores/plugins";
   import { editor, type EditorState } from "../../stores/editor";
   import { chainTarget } from "../../stores/chain-target";
@@ -264,6 +264,38 @@
     if (bus) return { kind: "bus", id: bus.id };
     return track ? { kind: "track", id: track.id } : null;
   });
+  /** The track the Pre-render button is about. */
+  const renderable = $derived(!inWave && !onMaster && !bus ? (tab === "clip" ? clipTrack : track) : undefined);
+  const renderOn = $derived(!!renderable?.pre_render);
+  const renderId = $derived(renderable?.id);
+  let renderSaid = $state<PrerenderSaid | null>(null);
+  // Asks how the file is coming along while the switch is on.
+  $effect(() => {
+    const id = renderId;
+    renderSaid = null;
+    if (!renderOn || !id) return;
+    let live = true;
+    const look = () =>
+      prerenderState(id)
+        .then((s) => {
+          if (live) renderSaid = s;
+        })
+        .catch(() => {});
+    void look();
+    const timer = setInterval(() => void look(), 700);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  });
+  const RENDER_OFF =
+    "Pre-render Track: play this track's clips and effects from a file, to take load off the processor. Your clips and effects stay as they are, and exports always use them.";
+  const renderTitle = $derived(!renderable ? "Only a track can be pre-rendered" : renderOn ? (renderSaid?.words ?? "Pre-render is on") : RENDER_OFF);
+  function toggleRender() {
+    if (!renderable) return;
+    const op = { op: "set_track" as const, id: renderable.id, changes: { pre_render: !renderOn } };
+    void session.edit(renderOn ? "Turn Pre-render Off" : "Pre-render Track", op, runner).catch(onError);
+  }
   /** Whose chain the sidechain choices are for: a track, bus or the master. */
   const keyOwner = $derived(onMaster ? MASTER_ID : (bus?.id ?? track?.id ?? null));
   const why = $derived(
@@ -281,6 +313,20 @@
   const chain = $derived(
     chainOf(inWave ? waveTrack?.effects : tab === "clip" ? clip?.effects : onMaster ? doc?.master?.effects : bus ? bus.effects : track?.effects),
   );
+
+  /** A clip's, the master's and the open file's effects have no fader to come after. */
+  const canMove = $derived(!inWave && tab === "track" && !onMaster && (!!bus || !!track));
+  const faderTitle = $derived(
+    !canMove
+      ? "Only a track's or a bus's effects can move to the other side of its fader"
+      : chain.after_fader
+        ? "Effects after the fader: they hear the sound at the level and pan you set. Click to put them before it."
+        : "Effects before the fader, as usual: moving the fader does not change what they hear. Click to put them after it.",
+  );
+  function toggleFader() {
+    const { after_fader: after, ...rest } = chain;
+    commit(after ? "Effects Before the Fader" : "Effects After the Fader", after ? rest : { ...rest, after_fader: true });
+  }
 
   let selectedSlot = $state<string | null>(null);
   const slot = $derived(chain.slots.find((s) => s.id === selectedSlot) ?? chain.slots[0] ?? null);
@@ -562,6 +608,9 @@
     if (!p) return;
     lastPreset = p.name;
     const next = applyPreset(chain, p, known, () => crypto.randomUUID());
+    // A preset brings effects, not where they sit.
+    if (next && chain.after_fader) next.after_fader = true;
+    else if (next) delete next.after_fader;
     selectedSlot = next?.slots[addsOne(p) ? next.slots.length - 1 : 0]?.id ?? null;
     commit(`Preset ${p.name}`, next);
   }
@@ -1146,10 +1195,29 @@
         >
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h2M6.5 4h7M2.5 8h2M6.5 8h7M2.5 12h2M6.5 12h7" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
         </button>
-        <button type="button" class="power" disabled title="Not built yet: choosing whether effects sit before or after the track's fader" aria-label="Effects before or after the fader">
+        <button
+          type="button"
+          class="power"
+          class:on={!!chain.after_fader && canMove}
+          disabled={!canMove}
+          title={faderTitle}
+          aria-label="Effects before or after the fader"
+          aria-pressed={!!chain.after_fader}
+          onclick={toggleFader}
+        >
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h7M6 5l3 3-3 3M11.5 3v10" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
         </button>
-        <button type="button" class="power" disabled title="Not built yet: Pre-render Track, which bakes the chain into the track's audio" aria-label="Pre-render track">
+        <button
+          type="button"
+          class="power"
+          class:on={renderOn && renderSaid?.ready}
+          class:pending={renderOn && !renderSaid?.ready}
+          disabled={!renderable}
+          title={renderTitle}
+          aria-label="Pre-render track"
+          aria-pressed={renderOn}
+          onclick={toggleRender}
+        >
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8Z" fill="currentColor" /></svg>
         </button>
       </div>
@@ -1249,6 +1317,9 @@
   }
   .power.on {
     color: var(--accent);
+  }
+  .power.pending {
+    color: #e0a030;
   }
   .power svg {
     width: 14px;

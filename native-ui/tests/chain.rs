@@ -947,3 +947,51 @@ fn a_live_file_tells_the_levels_going_into_and_out_of_its_chain() {
     assert!((out_l - 0.2506).abs() < 1e-3 && (out_r - 0.2506).abs() < 1e-3);
     assert!(live.peaks(1_000, 1_000).is_none());
 }
+
+#[test]
+fn pre_render_is_a_switch_that_is_saved_and_undone() {
+    use aae_native_ui::shell::{Scene, View};
+    let mut v = View::demo(Scene::Multitrack);
+    v.size = (1600.0, 900.0);
+    v.dock.show("voice-chain");
+    v.selected_track = Some(0);
+    v.selected_clip = None;
+    let at = part(&v, "bake:");
+    v.click(1600.0, 900.0, at);
+    v.released();
+    assert!(v.tracks[0].row.pre_render);
+    assert!(v.tracks.iter().skip(1).all(|t| !t.row.pre_render));
+    let undo = v.history.snapshot().undo_label;
+    assert_eq!(undo.as_deref(), Some("Pre-render Track"));
+    let hint = v.hint_at(1600.0, 900.0, at).expect("a tooltip");
+    assert!(hint.contains("Pre-render is on"), "{hint}");
+    v.click(1600.0, 900.0, at);
+    v.released();
+    assert!(!v.tracks[0].row.pre_render);
+}
+
+#[test]
+fn effects_go_after_the_fader_and_stay_there_through_a_preset() {
+    use aae_native_ui::multitrack::Slot;
+    use aae_native_ui::shell::{Scene, View};
+    let mut v = View::demo(Scene::Multitrack);
+    v.size = (1600.0, 900.0);
+    v.dock.show("voice-chain");
+    v.selected_track = Some(0);
+    v.selected_clip = None;
+    let at = part(&v, "fader:");
+    v.click(1600.0, 900.0, at);
+    v.released();
+    assert!(v.tracks[0].levels.after);
+    let undo = v.history.snapshot().undo_label;
+    assert_eq!(undo.as_deref(), Some("Effects After the Fader"));
+    let hint = v.hint_at(1600.0, 900.0, at).expect("a tooltip");
+    assert!(hint.starts_with("Effects after the fader"), "{hint}");
+    // Another chain in its place stays on that side.
+    v.set_chain(0, vec![Slot::default()]);
+    v.set_levels(0, Default::default());
+    assert!(v.tracks[0].levels.after);
+    v.click(1600.0, 900.0, at);
+    v.released();
+    assert!(!v.tracks[0].levels.after);
+}
