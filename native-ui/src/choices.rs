@@ -395,6 +395,7 @@ impl View {
             }
             self.speed_allowed = app["playbackSpeed"] == true;
         }
+        self.load_quick(all.get(KEY));
         self.load_spectrum(all.get(KEY), all.get("app.settings"));
     }
 

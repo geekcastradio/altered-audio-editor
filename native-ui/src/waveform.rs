@@ -150,6 +150,8 @@ const LABEL: Color32 = Color32::from_rgb(0x9a, 0x9a, 0xa2);
 /// shows the whole file), the selection and the playhead, all in frames.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WaveView {
+    /// The level box: hidden, or the decibels it is being dragged to.
+    pub level: Option<f32>,
     pub zoom: Option<(f64, f64)>,
     pub selection: Option<(f64, f64)>,
     pub playhead: f64,
@@ -223,6 +225,7 @@ pub(crate) fn editor(
     vw: &WaveView,
     marks: &[crate::waveedit::Mark],
     amp: f32,
+    averages: Option<&[[f32; 2]]>,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y0 = rect.min.y;
@@ -330,6 +333,16 @@ pub(crate) fn editor(
             let y_hi = (mid_y - (hi * amp).min(1.0) * half).floor();
             let y_lo = (mid_y - (lo * amp).max(-1.0) * half).ceil().max(y_hi + 1.0);
             p.rect(r(xx, y_hi, xx + 1.0, y_lo), wave);
+            if let Some(blocks) = averages {
+                // The average level, a darker bar inside the peaks.
+                let from = scroll + i as f64 * spp;
+                let v = crate::quick_controls::average(blocks, from, from + spp, ch) * amp;
+                let high = (v.min(1.0) * half).floor();
+                if high >= 1.0 {
+                    let bar = r(xx, mid_y - high, xx + 1.0, mid_y + high);
+                    p.rect(bar, Color32::from_black_alpha(90));
+                }
+            }
         }
         if ch + 1 < lanes {
             p.hline(top + lane_h, x0, x1, BORDER_STRONG);
@@ -447,30 +460,32 @@ pub(crate) fn editor(
         ));
     }
 
-    // The gain badge floating over the first lane.
-    let pill = r(x0 + 481.0, lane_top + 11.0, x0 + 575.0, lane_top + 34.0);
+    // The level box floating over the first lane: dragged, it turns the selection up or down.
+    let Some(db) = vw.level else { return };
+    let pill = crate::quick_controls::level_box(rect);
     p.p.rect_filled(pill, 5.0, PILL);
-    p.p.rect_stroke(
-        pill,
-        5.0,
-        Stroke::new(1.0, BORDER),
-        egui::StrokeKind::Inside,
-    );
-    p.p.circle_stroke(
-        pos2(pill.min.x + 14.0, pill.center().y),
-        5.0,
-        Stroke::new(1.3, TEXT),
-    );
+    let edge = if db == 0.0 { BORDER } else { ACCENT };
+    p.p.rect_stroke(pill, 5.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    let dial = pos2(pill.min.x + 14.0, pill.center().y);
+    p.p.circle_stroke(dial, 5.0, Stroke::new(1.3, TEXT));
+    let turn = db / 30.0 * 2.4;
+    let hand = egui::vec2(turn.sin(), -turn.cos()) * 4.0;
+    p.p.line_segment([dial, dial + hand], Stroke::new(1.3, TEXT));
+    let shown = if db > 0.0 {
+        format!("+{db:.1} dB")
+    } else {
+        format!("{db:.1} dB")
+    };
     p.text(
         pill.min.x + 27.0,
         pill.center().y,
-        "0.0 dB",
+        &shown,
         FONT_SIZE_SMALL,
         VALUE,
     );
 
     // The scroll bar and the transport.
-    let sy = lane_bottom;
+    let sy = rect.max.y - 46.0;
     p.rect(r(x0, sy, x1, sy + 14.0), SURFACE_1);
     let whole = d.length.max(1) as f64;
     let thumb_x0 = wave_x0 + (scroll / whole * wave_w as f64) as f32;

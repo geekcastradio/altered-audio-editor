@@ -4572,3 +4572,7 @@ The native Waveform editor had no transport buttons, and in the Multitrack edito
 
 - A tester found the native Settings page running past its box, over its own buttons and out of reach. Recorded dialogs stood where they were recorded, for a 1600 by 900 window. They are now put in the middle of any window, the backdrop covers all of it, and the Settings page is cut off at its edges and scrolls.
 - "Back to the Normal View" is always at the bottom right of the native window, over any dialog. It turns the native interface off, asks about unsaved work, closes and opens the usual interface. An experimental view must never be one someone cannot leave.
+
+## 2026-12-25: controls in the native window that looked alive and were not
+
+The + Mono, + Stereo and + Bus row, the level box over the waveform, the Files panel's search and Edit > Find did nothing when pressed. They work now, as in the web view. The Files list scrolls. Show HUD, Show Average Level (RMS), Snap Selections to Zero Crossings (Always) and the Music, Podcast and Voiceover modes are built, saved where the web view saves them.

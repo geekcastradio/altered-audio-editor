@@ -519,6 +519,7 @@ pub mod playhead_keys;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/publish.rs"]
 pub mod publish;
+pub mod quick_controls;
 pub mod quickpass;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/quickpass_edit.rs"]

@@ -365,6 +365,7 @@ pub(crate) fn files_wave_row(p: &P, rect: Rect, name: &str) {
 
 /// A row of the Files panel for an audio file that was added: a note mark and its name, and its
 /// state. The one selected is lit.
+/// A file of the list, `i` rows down.
 pub(crate) fn files_list_row(p: &P, rect: Rect, i: usize, name: &str, selected: bool, open: bool) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y = rect.min.y + 92.0 + i as f32 * 20.0;

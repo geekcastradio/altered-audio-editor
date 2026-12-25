@@ -604,6 +604,10 @@ impl View {
             if what == "number:query" {
                 match *_id {
                     crate::drive_panel::ID => self.drive.query = text.clone(),
+                    crate::quick_controls::FILES => {
+                        self.quick.query = text.clone();
+                        self.quick.first = 0;
+                    }
                     _ => self.meta.query = text.clone(),
                 }
             }
@@ -621,6 +625,7 @@ impl View {
             crate::modal::ID => self.modal_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
+            crate::quick_controls::FILES => self.quick.query = text,
             _ => self.number_typed(&what, &text),
         }
     }

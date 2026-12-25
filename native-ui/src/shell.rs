@@ -431,6 +431,7 @@ pub struct View {
     pub dial_asked: Option<crate::dials::Dial>,
     /// The Soundboard, Playlist, Review and Properties panels.
     pub small: crate::small_panels::Small,
+    pub quick: crate::quick_controls::Quick,
     #[cfg(all(feature = "media", not(test)))]
     pub spectrum: crate::spectrum::Spectrum,
     #[cfg(all(feature = "media", not(test)))]
@@ -834,6 +835,7 @@ impl View {
             listen_mono: false,
             listen_side: None,
             small: Default::default(),
+            quick: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             spectrum: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
@@ -1038,6 +1040,7 @@ impl View {
             #[cfg(not(all(feature = "media", not(test))))]
             share: None,
             follow: self.choices.follow,
+            level: (!self.quick.no_hud).then(|| self.quick.level.map_or(0.0, |l| l.1)),
             #[cfg(all(feature = "media", not(test)))]
             sides: self.spectrum.sides,
             #[cfg(not(all(feature = "media", not(test))))]
@@ -1223,6 +1226,9 @@ impl View {
             return;
         }
         if self.dialog_wheel(w, h, lines) {
+            return;
+        }
+        if lines != 0.0 && self.files_wheel(w, h, at, lines) {
             return;
         }
         if self.large_video_covers(w, h, at) {
@@ -4824,7 +4830,10 @@ impl View {
             return None;
         }
         let i = ((at.y - (l.files.min.y + 92.0)) / 20.0).floor();
-        (i >= 0.0 && (i as usize) < self.files.len()).then_some(i as usize)
+        if i < 0.0 || at.y > l.files.max.y - 46.0 {
+            return None;
+        }
+        self.shown_files().get(i as usize).copied()
     }
 
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
@@ -4881,7 +4890,7 @@ impl View {
             }
             return;
         }
-        if self.profile_command(path) {
+        if self.profile_command(path) || self.quick_command(path) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -5263,6 +5272,11 @@ impl View {
                 row.check = mark(ticked);
                 continue;
             }
+            if let Some((on, ticked)) = self.quick_row(&row.label) {
+                row.disabled = !on;
+                row.check = mark(ticked);
+                continue;
+            }
             if let Some(on) = self.choices.checked("", &row.label) {
                 row.check = mark(on);
             }
@@ -5295,6 +5309,11 @@ impl View {
             };
             let parent = path.rsplit(" > ").next().unwrap_or_default();
             for row in &mut sub.rows {
+                if let Some((on, ticked)) = self.quick_row(&row.label) {
+                    row.disabled = !on;
+                    row.check = mark(ticked);
+                    continue;
+                }
                 #[cfg(all(feature = "media", not(test)))]
                 if let Some((on, ticked)) = self.spectrum_row(&row.label) {
                     row.disabled = !on;
@@ -5735,6 +5754,9 @@ impl View {
         {
             return;
         }
+        if self.quick_dragged(at) {
+            return;
+        }
         #[cfg(all(feature = "media", not(test)))]
         if self.spectrum_dragged(w, h, at) {
             return;
@@ -5976,6 +5998,7 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        self.quick_released();
         #[cfg(all(feature = "media", not(test)))]
         self.spectrum_released();
         self.divider = None;
@@ -6815,6 +6838,9 @@ impl View {
             return;
         }
         let l = layout(w, h);
+        if self.quick_pressed(w, h, at) {
+            return;
+        }
         if let Some(button) = files_tool_at(l.files, at) {
             self.press_files_tool(button, w, h);
             return;
@@ -7044,6 +7070,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.name
             },
             &view.files,
+            &view.shown_files(),
+            (view.files_query(), view.finding_files()),
             view.selected_file,
             if scene == Scene::Waveform {
                 view.files
@@ -7222,6 +7250,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.wave_view(),
                 &marks,
                 view.wave_amp,
+                view.averages(),
             );
             #[cfg(all(feature = "media", not(test)))]
             crate::spectrum::draw(ctx, &p, w, h, view);
@@ -7495,6 +7524,8 @@ fn files_panel(
     wave: bool,
     name: &str,
     files: &[FileRow],
+    shown: &[usize],
+    (query, typing): (&str, bool),
     selected: Option<usize>,
     open_row: Option<usize>,
 ) {
@@ -7506,14 +7537,18 @@ fn files_panel(
     p.rect(r(x0, rect.min.y + 24.0, x1, rect.min.y + 50.0), SURFACE_1);
     let search = r(x0 + 128.0, rect.min.y + 29.0, x1 - 4.0, rect.min.y + 47.0);
     p.rect(search, SURFACE_0);
-    p.outline(search, BORDER);
-    p.text(
-        search.min.x + 6.0,
-        search.center().y,
-        "Search",
-        FONT_SIZE_SMALL,
-        TEXT_FAINT,
-    );
+    p.outline(search, if typing { ACCENT } else { BORDER });
+    let (words, ink) = if query.is_empty() && !typing {
+        ("Search", TEXT_FAINT)
+    } else {
+        (query, TEXT)
+    };
+    let x = search.min.x + 6.0;
+    let used = p.text(x, search.center().y, words, FONT_SIZE_SMALL, ink);
+    if typing {
+        let x = x + used + 1.0;
+        p.vline(x, search.min.y + 3.0, search.max.y - 3.0, TEXT);
+    }
     // New session, new audio file, import files, import folder, remove.
     for k in 0..5 {
         let ink = if k < 4 { TEXT_DIM } else { TEXT_FAINT };
@@ -7550,12 +7585,12 @@ fn files_panel(
     } else if wave && open_row.is_none() {
         crate::panels::files_wave_row(p, rect, name);
     }
-    for (i, f) in files.iter().enumerate() {
+    for (row, i) in shown.iter().copied().enumerate() {
         crate::panels::files_list_row(
             p,
             rect,
-            i,
-            &f.name,
+            row,
+            &files[i].name,
             selected == Some(i),
             open_row == Some(i),
         );

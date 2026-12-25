@@ -1408,6 +1408,9 @@ impl eframe::App for App {
         if let Some(soon) = self.view.poll_plugins() {
             ctx.request_repaint_after(soon);
         }
+        if self.view.poll_averages() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if self.view.poll_spectrum() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
