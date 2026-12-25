@@ -4650,3 +4650,12 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - Bins are listed under each other, so their menu says Move Up and Move Down.
 - Pull from Network Library shows the shared bins as a menu and takes one bin at a time. The web page has a box with ticks.
 - Pictures need a decoder: `image` (MIT or Apache-2.0) with its PNG and JPEG readers only. It was already in the program's dependency list for other platforms.
+
+## 2026-12-25: Track headers in the native interface
+
+- The headers' right edge drags to make them wider (214 to 520 pixels, kept under the web page's name). What sits at a header's right end moves with it.
+- A track or bus is dragged to another place by its header, with the app's own rules for it (`move_row_ops`), as one undo step.
+- New in the headers: Invert Polarity, the 3D button in a 3D Space session, a bus's automation mode when the header is wide enough, and picking the Master by its row, which shows its Voice Chain.
+- Tracks without a color of their own now have the same six default colors as the web page. They had four others.
+- Fixed in both interfaces: a header let go over its own upper half sent the track to the bottom. It now stays.
+- Fixed in the web page: in the narrowest headers the meter covered the Invert Polarity button.

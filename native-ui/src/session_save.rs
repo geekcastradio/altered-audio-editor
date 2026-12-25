@@ -510,6 +510,7 @@ fn write_row(t: &mut Track, row: &crate::rows::RowLook) {
     t.hidden = row.hidden;
     t.monitor_input = row.monitor;
     t.sync_lock = row.sync_lock;
+    t.polarity_inverted = row.inverted;
     t.input = (!row.input.is_empty()).then(|| row.input.clone());
     match row.output.as_str() {
         "" => t.output = Output::Master,

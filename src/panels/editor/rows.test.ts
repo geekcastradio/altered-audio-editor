@@ -39,6 +39,13 @@ describe("Editor rows", () => {
     ]);
   });
 
+  it("leaves a row let go over itself where it is", () => {
+    const d = doc([t("a"), t("b"), t("c")], [b("x", 1)]);
+    const all = new Set(["a", "b", "c"]);
+    expect(moveRowOps(d, all, "b", "b")).toEqual([]);
+    expect(moveRowOps(d, all, "x", "x")).toEqual([]);
+  });
+
   it("moves a track, keeping colors and the buses' places", () => {
     // a, x(bus), b, c: move a just above c. The bus stays on screen where
     // it was, now with no track above it.

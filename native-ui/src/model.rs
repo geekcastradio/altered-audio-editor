@@ -224,6 +224,8 @@ struct FileTrack {
     #[serde(default)]
     sync_lock: bool,
     #[serde(default)]
+    polarity_inverted: bool,
+    #[serde(default)]
     input: Option<String>,
     #[serde(default)]
     output: FileOutput,
@@ -458,16 +460,14 @@ pub fn parse_hex(s: &str) -> Option<Color32> {
     Some(Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
 }
 
-const PALETTE: [Color32; 4] = [
-    Color32::from_rgb(0x3d, 0x8f, 0x6a),
-    Color32::from_rgb(0x4a, 0x7f, 0xc4),
-    Color32::from_rgb(0xb0, 0x7a, 0x3a),
-    Color32::from_rgb(0xa0, 0x5c, 0x9c),
-];
+/// The color a track without one of its own has, by its place (`default_track_color`).
+fn default_colour(row: usize) -> Color32 {
+    CLIP_TOKENS[row % CLIP_TOKENS.len()].1
+}
 
 /// An empty track in the look the page gives track number `index`.
 pub fn new_track(index: usize, name: &str) -> DemoTrack {
-    let colour = PALETTE[index % PALETTE.len()];
+    let colour = default_colour(index);
     let (head, lane) = if index.is_multiple_of(2) {
         (
             Color32::from_rgb(0x30, 0x30, 0x36),
@@ -553,7 +553,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 .color
                 .as_deref()
                 .and_then(parse_hex)
-                .unwrap_or(PALETTE[i % PALETTE.len()]);
+                .unwrap_or(default_colour(i));
             let odd = i % 2 == 0;
             let (head, lane) = if odd {
                 (
@@ -732,6 +732,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                     hidden: t.hidden,
                     monitor: t.monitor_input,
                     sync_lock: t.sync_lock,
+                    inverted: t.polarity_inverted,
                     output: t.output.name(),
                     input: t.input.clone().unwrap_or_default(),
                     auto: mode_of(t.record_mode.as_deref(), &lines),

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use egui::{pos2, vec2, Color32, Pos2, Rect, Shape, Stroke};
 
-use crate::multitrack::{Hit, HEADER_W};
+use crate::multitrack::{header_w, Hit};
 use crate::panel_nav::{click_selection, step_selection};
 use crate::shell::{layout, r, FileRow, Scene, View, P};
 use crate::theme::*;
@@ -452,7 +452,7 @@ impl View {
             | Hit::Edge(i) => Some(i),
             _ => None,
         };
-        let start = if at.x < e.min.x + HEADER_W {
+        let start = if at.x < e.min.x + header_w() {
             0.0
         } else {
             let t = crate::multitrack::time_at(e, self.mt_view, at.x).max(0.0);
@@ -707,7 +707,7 @@ impl View {
                 Some(q) => (top + q.top, q.high - crate::rows::GAP),
                 None => (top + long, 60.0),
             };
-            let left = e.min.x + HEADER_W;
+            let left = e.min.x + header_w();
             let lanes = r(left, e.min.y + 96.0, e.max.x - 14.0, e.max.y - 32.0);
             let q = p.p.with_clip_rect(lanes);
             let mut t = start;

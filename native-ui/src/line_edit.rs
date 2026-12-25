@@ -12,7 +12,7 @@ use crate::envelope::{
     clamp_value, format_value, range_of, snap_value, y_to_value, EnvKind, EnvRange,
 };
 use crate::fx_line::Shown;
-use crate::multitrack::{DemoClip, HEADER_W};
+use crate::multitrack::{header_w, DemoClip};
 use crate::shell::{layout, View};
 
 /// The clip's title bar, which the lines stay under.
@@ -189,7 +189,7 @@ impl View {
     fn clip_under(&self, w: f32, h: f32, at: Pos2) -> Option<Found> {
         let rect = layout(w, h).editor;
         let tl = self.timeline();
-        let lane_x = rect.min.x + HEADER_W;
+        let lane_x = rect.min.x + header_w();
         let top = rect.min.y + 96.0 + tl.head;
         if at.x < lane_x || at.y < top || at.y >= rect.max.y - 32.0 {
             return None;
@@ -242,7 +242,7 @@ impl View {
         let place = places.iter().find(|p| p.what == what)?;
         let length = crate::rows::length(&self.tracks, &self.master.buses);
         let top = rect.min.y + 96.0 + tl.head - crate::multitrack::scrolled(rect, length, tl);
-        let lane_x = rect.min.x + HEADER_W;
+        let lane_x = rect.min.x + header_w();
         let (x0, x1) = (tl.x(lane_x, k.start), tl.x(lane_x, k.start + k.length));
         self.chip_rect(&Found {
             track: i,
@@ -272,7 +272,7 @@ impl View {
             return false;
         };
         let tl = self.timeline();
-        let lane_x = layout(w, h).editor.min.x + HEADER_W;
+        let lane_x = layout(w, h).editor.min.x + header_w();
         let Some(k) = self.tracks.get(f.track).and_then(|t| t.clips.get(f.clip)) else {
             return false;
         };
@@ -392,7 +392,7 @@ impl View {
         let Some(f) = self.clip_under(w, h, at) else {
             return false;
         };
-        let left = f.x0.max(layout(w, h).editor.min.x + HEADER_W);
+        let left = f.x0.max(layout(w, h).editor.min.x + header_w());
         let row_top = f.body.min.y - 1.0 - TITLE;
         let high = f.body.max.y + 1.0 - row_top;
         gain_box(left, f.x1, high).is_some_and(|b| {

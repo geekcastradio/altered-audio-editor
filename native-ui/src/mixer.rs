@@ -958,19 +958,20 @@ fn routing(p: &P, view: &View, who: Who, at: &Places, output: &str) {
 /// The boxes of `n` sends in a header, from its left edge and the height they start at, and of what
 /// adds one.
 pub(crate) fn header_sends(x0: f32, y: f32, n: usize) -> (Vec<[Rect; 5]>, Rect) {
+    let e = crate::multitrack::wider();
     let one = |k: usize| {
         let y = y + k as f32 * SEND_HIGH;
         let part = |a: f32, b: f32| r(x0 + a, y, x0 + b, y + 14.0);
         [
             part(14.0, 28.0),
-            part(30.0, 152.0),
-            part(154.0, 169.0),
-            part(171.0, 186.0),
-            r(x0 + 14.0, y + 15.0, x0 + 186.0, y + 27.0),
+            part(30.0, 152.0 + e),
+            part(154.0 + e, 169.0 + e),
+            part(171.0 + e, 186.0 + e),
+            r(x0 + 14.0, y + 15.0, x0 + 186.0 + e, y + 27.0),
         ]
     };
     let y = y + n as f32 * SEND_HIGH;
-    let add = r(x0 + 14.0, y, x0 + 186.0, y + 17.0);
+    let add = r(x0 + 14.0, y, x0 + 186.0 + e, y + 17.0);
     ((0..n).map(one).collect(), add)
 }
 

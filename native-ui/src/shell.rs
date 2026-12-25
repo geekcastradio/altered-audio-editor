@@ -446,6 +446,9 @@ pub struct View {
     /// The bus whose row is selected.
     pub selected_bus: Option<usize>,
     pub(crate) edge_drag: Option<crate::row_press::EdgeDrag>,
+    pub(crate) row_drag: Option<crate::row_press::RowDrag>,
+    /// The headers' right edge being dragged: where it was pressed and how wide they were.
+    pub(crate) head_edge: Option<(f32, f32)>,
     /// How fast the session plays, in percent, and whether Settings lets it change.
     pub speed: u32,
     pub speed_allowed: bool,
@@ -895,6 +898,8 @@ impl View {
             wheel: Default::default(),
             selected_bus: None,
             edge_drag: None,
+            row_drag: None,
+            head_edge: None,
             speed: 100,
             speed_allowed: false,
             shortcuts: Default::default(),
@@ -5883,6 +5888,7 @@ impl View {
             return;
         }
         if self.edge_dragged(at)
+            || self.head_dragged(w, h, at)
             || self.small_slide(at)
             || self.dial_dragged(at, self.shift)
             || self.mixer_dragged(w, h, at, self.shift)
@@ -6112,7 +6118,7 @@ impl View {
                 }
                 crate::multitrack::Hit::Bus(b)
                 | crate::multitrack::Hit::BusButton(b, _)
-                | crate::multitrack::Hit::BusPick(b) => {
+                | crate::multitrack::Hit::BusPick(b, _) => {
                     self.selected_track = None;
                     self.selected_clip = None;
                     self.selected_bus = Some(b);
@@ -6156,6 +6162,7 @@ impl View {
     pub fn released(&mut self) {
         self.files_released();
         self.library_released();
+        self.head_released();
         self.quick_released();
         #[cfg(all(feature = "media", not(test)))]
         self.space_released();
@@ -7387,7 +7394,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 view.lane_amp,
                 &view.lanes,
                 (&view.auto, f64::from(view.session_rate)),
-                (view.corner.effects, view.choices.handles),
+                (view.corner.effects, view.choices.handles, view.in_3d()),
                 &view
                     .master
                     .tempo
@@ -7397,6 +7404,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             view.draw_tools(&p, w, h, ctx.input(|i| i.pointer.hover_pos()));
             crate::tempo_rows::draw(&p, l.editor, view, view.timeline());
             crate::corner::draw_sends(&p, w, h, view);
+            crate::row_press::draw_held(&p, l.editor, view);
             crate::lanes_look::draw(
                 &p,
                 l.editor,
@@ -8112,7 +8120,7 @@ pub(crate) fn editor_frame(p: &P, rect: Rect) {
     // The ruler row.
     let ry = rect.min.y + 74.0;
     p.rect(r(x0, ry, x1, ry + 21.0), SURFACE_2);
-    let header_w = 214.0;
+    let header_w = crate::multitrack::header_w();
     for i in 0..9 {
         let x = x0 + header_w + i as f32 * 93.8;
         p.vline(x, ry + 8.0, ry + 21.0, BORDER_STRONG);

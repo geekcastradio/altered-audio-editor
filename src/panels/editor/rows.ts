@@ -52,6 +52,8 @@ export function laneRows(doc: SessionDoc | null, listed: ReadonlySet<string>): R
  * so every track keeps the color it had. Empty when nothing moves.
  */
 export function moveRowOps(doc: SessionDoc, listed: ReadonlySet<string>, id: string, beforeId: string | null): Op[] {
+  // Let go over its own upper half: it stays where it is.
+  if (beforeId === id) return [];
   const rows = allRows(doc, listed);
   const from = rows.findIndex((r) => r.id === id);
   if (from < 0) return [];

@@ -7,7 +7,7 @@
 //! press on the number lets a value be typed.
 
 use crate::edits::Edit;
-use crate::multitrack::{scrolled, volume_text, DemoBus, DemoTrack, HEADER_W};
+use crate::multitrack::{header_w, scrolled, volume_text, DemoBus, DemoTrack};
 use crate::shell::{layout, Scene, View};
 use crate::timeline::Timeline;
 use egui::{Pos2, Rect};
@@ -111,7 +111,7 @@ pub fn at(
 ) -> Option<(Dial, bool)> {
     let x = at.x - rect.min.x;
     let top = rect.min.y + 96.0 + tl.head;
-    if !(0.0..HEADER_W).contains(&x) || at.y < top || at.y >= rect.max.y - 32.0 {
+    if !(0.0..header_w()).contains(&x) || at.y < top || at.y >= rect.max.y - 32.0 {
         return None;
     }
     let end = crate::rows::length(list, buses);
@@ -159,6 +159,17 @@ impl View {
             && (90.0..120.0).contains(&(p.x - rect.min.x))
     }
 
+    /// Whether the session is in 3D Space.
+    pub(crate) fn in_3d(&self) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        return match self.master.base.as_ref() {
+            Some(b) => b.space.is_some(),
+            None => self.room_now().space.is_some(),
+        };
+        #[cfg(not(all(feature = "media", not(test))))]
+        false
+    }
+
     /// Whether a knob in a track's or bus's header is under `p`.
     pub(crate) fn dial_under(&self, w: f32, h: f32, p: Pos2) -> bool {
         let (rect, tl) = (layout(w, h).editor, self.timeline());
@@ -184,6 +195,15 @@ impl View {
         ) else {
             return false;
         };
+        if let (Dial::Pan(i), true) = (d, self.in_3d()) {
+            // The 3D button is where the knob would be.
+            self.selected_track = Some(i);
+            self.selected_bus = None;
+            if !number {
+                self.choose("Multitrack > 3D Space...", w, h);
+            }
+            return true;
+        }
         let Some(now) = d.get(&self.tracks, &self.master) else {
             return false;
         };
@@ -259,6 +279,7 @@ impl View {
             self.timeline(),
             p,
         ) {
+            Some((Dial::Pan(_), _)) if self.in_3d() => true,
             Some((d, false)) => {
                 self.dial_drag = None;
                 self.set_dial(d, 0.0);

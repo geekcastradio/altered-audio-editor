@@ -7,7 +7,7 @@
 //! that picks clips, the space between two clips, sliding the view, and the pointer's shape. The
 //! same rules as the web page.
 
-use crate::multitrack::{hit, time_at, DemoClip, DemoTrack, Hit, Zone, HEADER_W};
+use crate::multitrack::{header_w, hit, time_at, DemoClip, DemoTrack, Hit, Zone};
 use crate::rows::What;
 use crate::shell::{layout, Scene, View, P};
 use egui::{pos2, vec2, Color32, CursorIcon, Pos2, Rect, Shape, Stroke};
@@ -173,7 +173,7 @@ impl View {
         let e = layout(w, h).editor;
         let top = e.min.y + 96.0 + self.timeline().head;
         Rect::from_min_max(
-            pos2(e.min.x + HEADER_W, top),
+            pos2(e.min.x + header_w(), top),
             pos2(e.max.x - 14.0, e.max.y - 32.0),
         )
     }
@@ -698,14 +698,19 @@ impl View {
         let (across, down) = match &self.lane.hold {
             Some(Hold::Range { .. }) => (true, false),
             Some(Hold::Pick { .. } | Hold::Clips { .. }) => (true, true),
+            _ if self.row_moves() => (false, true),
             _ => (edge, false),
         };
-        if !moved || !across || self.scene != Scene::Multitrack {
+        let moved = moved || self.row_moves();
+        if !moved || !(across || down) || self.scene != Scene::Multitrack {
             return false;
         }
         let area = self.lanes_rect(w, h);
         let steps = (dt / 0.03).clamp(0.0, 3.0);
-        let x = pull(at.x, area.min.x, area.max.x, 40.0, 40.0, 4.0);
+        let x = match across {
+            true => pull(at.x, area.min.x, area.max.x, 40.0, 40.0, 4.0),
+            false => 0.0,
+        };
         let start = (self.mt_view.start + x * steps / self.mt_view.pps).max(0.0);
         let y = if down {
             pull(at.y, area.min.y, area.max.y, 36.0, 30.0, 3.0)
@@ -724,7 +729,7 @@ impl View {
     /// The middle button went down: it slides the timeline, and with Shift the tracks too.
     pub fn middle_pressed(&mut self, w: f32, h: f32, at: Pos2) {
         let e = layout(w, h).editor;
-        let lanes = Rect::from_min_max(pos2(e.min.x + HEADER_W, e.min.y + 74.0), e.max);
+        let lanes = Rect::from_min_max(pos2(e.min.x + header_w(), e.min.y + 74.0), e.max);
         if self.scene == Scene::Multitrack && self.nothing_open() && lanes.contains(at) {
             self.lane.slide = Some((at, self.mt_view.start, self.mt_view.down));
         } else if self.nothing_open() {
@@ -813,8 +818,13 @@ impl View {
             return None;
         }
         let under = self.lane_hit(w, h, at);
-        if let Hit::Edge(_) = under {
-            return Some(C::ResizeVertical);
+        if self.row_moves() {
+            return Some(C::Grabbing);
+        }
+        match under {
+            Hit::Edge(_) => return Some(C::ResizeVertical),
+            Hit::Grip => return Some(C::ResizeHorizontal),
+            _ => {}
         }
         let on = |c: C| Some(c);
         if self.dial_under(w, h, at) {
