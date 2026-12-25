@@ -488,6 +488,8 @@ pub struct View {
     pub want_session: Option<(std::path::PathBuf, bool)>,
     /// The Open Recent list.
     pub recent: Vec<String>,
+    /// The last Effects command chosen, for Repeat Last Command.
+    pub last_effect: Option<String>,
     /// An audio file picked from Open Recent, for the window to open.
     pub want_recent: Option<std::path::PathBuf>,
     /// A session waiting for the answer about unsaved changes.
@@ -731,6 +733,18 @@ pub struct View {
     pub chosen: Option<String>,
 }
 
+/// Whether a menu path is an effect, and not one of the rows there that shows a panel.
+fn is_effect(path: &str) -> bool {
+    path.starts_with("Effects > ")
+        && ![
+            "Effects > Voice Chain",
+            "Effects > Audio FX",
+            "Effects > Sound Types",
+        ]
+        .contains(&path)
+        && !path.starts_with("Effects > QuickPass")
+}
+
 impl View {
     /// The demo session the reference pictures show, with the first track selected.
     pub fn demo(scene: Scene) -> View {
@@ -807,6 +821,7 @@ impl View {
             unsaved_new: false,
             want_session: None,
             recent: Vec::new(),
+            last_effect: None,
             want_recent: None,
             pending_open: None,
             may_replace: false,
@@ -4531,6 +4546,21 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        // Repeat runs one with no box of its own; Repeat Dialog opens the box again too.
+        if path == "Edit > Repeat Last Command" || path == "Edit > Repeat Last Command Dialog" {
+            let again = self
+                .last_effect
+                .clone()
+                .filter(|last| path.ends_with("Dialog") || !last.ends_with("..."));
+            match again {
+                Some(last) => self.choose(&last, w, h),
+                None => self.chosen = Some("Run an effect first.".into()),
+            }
+            return;
+        }
+        if is_effect(path) {
+            self.last_effect = Some(path.to_string());
+        }
         if path == "File > Export > Selected Clips..." {
             if self.scene != Scene::Multitrack || self.selected_clip.is_none() {
                 self.chosen = Some("Select a clip first".into());
@@ -4879,6 +4909,18 @@ impl View {
     /// Puts the check marks where the choices are, not where they were when the menus were read.
     fn check_rows(&self, menu: &mut crate::menus::Menu) {
         let mark = |on: bool| if on { "✓".to_string() } else { String::new() };
+        if menu.label == "Edit" {
+            for row in &mut menu.dropdown.rows {
+                let last = self.last_effect.as_deref();
+                match row.label.as_str() {
+                    "Repeat Last Command" => {
+                        row.disabled = last.is_none_or(|l| l.ends_with("..."));
+                    }
+                    "Repeat Last Command Dialog" => row.disabled = last.is_none(),
+                    _ => {}
+                }
+            }
+        }
         #[cfg(all(feature = "media", not(test)))]
         self.fill_recent(menu);
         #[cfg(all(feature = "media", not(test)))]
