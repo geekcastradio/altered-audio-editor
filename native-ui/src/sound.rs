@@ -216,6 +216,10 @@ pub struct TakesNow {
     pub rate: u32,
     /// Why an input that was to be heard cannot be.
     pub note: Option<String>,
+    /// While recording: which inputs stopped sending sound, and what to do about it.
+    pub lost: Option<String>,
+    /// The targets that have had no sound at all, some seconds into the take.
+    pub silent: Vec<String>,
 }
 
 /// The sound inputs the window records from.

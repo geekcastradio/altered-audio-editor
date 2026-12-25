@@ -9,6 +9,8 @@ You do not need to do anything. The Rust interface is off unless you turn it on 
 ## Fixed
 
 - Saving an MP3, FLAC or WAV in the Waveform editor keeps its title, artist and other tags, its cover art, and a WAV's broadcast information. Save and Save Audio As both lost them before.
+- An input that is unplugged or stops while you record is said at once. What was recorded stays. Plug it back in and the take goes on, with silence for the part that was missed.
+- A track that gets no sound is named five seconds into the take, not after it.
 
 ## New, experimental Rust interface
 
@@ -34,6 +36,7 @@ You do not need to do anything. The Rust interface is off unless you turn it on 
 - Closing with several edited files offers Save All and Don't Save Any. Saving an edited file on the way out writes it where it is, then goes on closing.
 - Files dragged from outside, a library or the Drive Manager show where they will land, and land together as one step. Several at once go on the tracks below that have room.
 - The Voice Chain's meters move for the open file too, the Phase Wheel's dots leave a trail, and QuickPass keeps the right tracks left out when you move tracks.
+- A long session with thousands of cuts takes far fewer drawing steps, so scrolling and zooming should be lighter on the computer.
 - Settings > Cache can store recordings as FLAC when you save, and New Session can delete a template.
 
 ## Fixed, experimental Rust interface

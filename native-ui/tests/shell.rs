@@ -1768,3 +1768,23 @@ fn settings_fits_its_box_and_scrolls_in_any_window() {
         assert!(pane.at.contains(egui::pos2(pane.at.center().x, last(&v))));
     }
 }
+
+/// While recording: an input that goes away is said once, and again when it is back. A track with
+/// no sound at all is named once.
+#[test]
+fn what_goes_wrong_with_an_input_is_said_while_recording() {
+    let mut v = aae_native_ui::shell::View::demo(Scene::Multitrack);
+    let guest = v.tracks[1].name.clone();
+    let quiet = ["1".to_string()];
+    let said = v.record_note(None, &quiet).unwrap();
+    assert!(said.contains(&format!("Nothing is coming in on {guest} yet")));
+    assert!(v.record_note(None, &quiet).is_none());
+    let gone = Some("\"USB Mic\" stopped sending sound.".to_string());
+    assert_eq!(v.record_note(gone.clone(), &[]), gone);
+    assert!(v.record_note(gone, &quiet).is_none());
+    assert!(v
+        .record_note(None, &quiet)
+        .unwrap()
+        .contains("The input is back"));
+    assert!(v.record_note(None, &quiet).is_none());
+}

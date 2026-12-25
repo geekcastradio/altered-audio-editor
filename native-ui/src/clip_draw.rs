@@ -197,6 +197,10 @@ fn wave(
     let rows = f.channels.max(1);
     let each = body.height() / rows as f32;
     let level = 10f32.powf(k.look.gain_db / 20.0) * l.amp;
+    // One shape for the whole clip: a long session has thousands of clips and a line a pixel.
+    let mut mesh = egui::Mesh::default();
+    mesh.reserve_triangles(width * rows * 2);
+    mesh.reserve_vertices(width * rows * 4);
     for ch in 0..rows {
         let cols = match k.looped.filter(|q| q.1 > 0.0) {
             None if k.more.reversed => {
@@ -234,9 +238,10 @@ fn wave(
             let b = mid - (lo * g).clamp(-1.0, 1.0) * half;
             // Whole pixels, and never less than one: quiet sound is still a line.
             let (a, b) = (a.floor(), b.ceil().max(a.floor() + 1.0));
-            p.rect(r(x.round(), a, x.round() + 1.0, b), ink);
+            mesh.add_colored_rect(r(x.round(), a, x.round() + 1.0, b), ink);
         }
     }
+    p.p.add(mesh);
 }
 
 fn title(
@@ -248,8 +253,6 @@ fn title(
     seen: f32,
 ) {
     let over = r(left, l.top + 1.0, right, l.top + TITLE + 4.0);
-    let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(over));
-    let q = P { p: &inside };
     let mut name = k.name.clone();
     if let Some(s) = k.stretch.filter(|_| k.looped.is_none()) {
         let ratio = k.ratio();
@@ -268,13 +271,22 @@ fn title(
         }
     }
     let ink = Color32::from_rgb(0xee, 0xf0, 0xf4).gamma_multiply(seen);
-    let indent = if l.handles && k.looped.is_none() && !k.locked && x1 - x0 > 26.0 {
+    let handles = l.handles && k.looped.is_none() && !k.locked && x1 - x0 > 26.0;
+    let indent = if handles { 17.0 } else { 7.0 };
+    // Cut off only where it does not fit: each cut is a drawing step of its own.
+    let from = x0.max(l.left) + indent;
+    let fits = x0 >= l.left && from + crate::form::measure(&name, 11.0, false) + 2.0 < right;
+    let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(match fits {
+        true => Rect::EVERYTHING,
+        false => over,
+    }));
+    let q = P { p: &inside };
+    if handles {
         crate::corner::handles(&q, r(x0, l.top + 1.0, x1, l.top + 1.0 + TITLE), k);
-        17.0
-    } else {
-        7.0
-    };
-    q.text(x0.max(l.left) + indent, l.top + 10.0, &name, 11.0, ink);
+    }
+    if from < right {
+        q.text(from, l.top + 10.0, &name, 11.0, ink);
+    }
     // Which automation lines show, and what else the clip is.
     let label = chip_label(l.tl.volume, l.tl.pan, l.tl.fx);
     let mut tag_right = right - 14.0;
@@ -399,7 +411,8 @@ fn automation(p: &P, l: &Lane, k: &DemoClip, (x0, x1): (f32, f32), body: Rect) {
         let stroke = |c| Stroke::new(1.5, c);
         if points.is_empty() {
             let y = range_y(range, rest, body);
-            inside.line_segment([pos2(x0, y), pos2(x1, y)], stroke(c.gamma_multiply(0.8)));
+            let (a, b) = (x0.max(body.min.x), x1.min(body.max.x));
+            p.p.line_segment([pos2(a, y), pos2(b, y)], stroke(c.gamma_multiply(0.8)));
             continue;
         }
         let at = |q: &(f32, f64)| pos2(x0 + q.0 * l.tl.pps, range_y(range, q.1, body));

@@ -379,6 +379,7 @@
   import { kindInfo, normalizeLabel, planNormalize, type ChannelLevels, type NormalizeKind } from "../panels/editor/normalize";
   import NewSessionDialog, { type NewSessionSettings } from "./NewSessionDialog.svelte";
   import { offerSaveAll } from "./close-prompt";
+  import { RecordNotes } from "./record-notes";
   import { closeWaveFile, discardParked, forgetParked, parkedFiles, waveParkedChanged, newEmptyWaveFile, parkedUnsaved, newWaveFromClips, newWaveFromMix, openWaveFile, saveWaveFile, savesInPlace, spectralAudition, spectralChannel, spectralSelection, wave, waveFile, waveHistory, waveTransport, waveZoom } from "../stores/wave";
   import { get, writable } from "svelte/store";
   import { startScreen } from "../stores/start";
@@ -4994,6 +4995,7 @@
         void transport.play(at);
       }
       recPeakMax = 0;
+      recordNotes = new RecordNotes();
       recording.set({ active: true, seconds: 0, peak: 0 });
       startInputPoll();
     } catch (e) {
@@ -5009,6 +5011,7 @@
   // Input meters: armed tracks' inputs stay open for their meters while
   // not recording, and the same poll feeds the live waveform while recording.
   let lastMonitorNote = "";
+  let recordNotes = new RecordNotes();
   function startInputPoll() {
     if (recPoll) return;
     recPoll = setInterval(async () => {
@@ -5020,6 +5023,8 @@
       if (st.recording) {
         recPeakMax = Math.max(recPeakMax, st.peak);
         recording.set({ active: true, seconds: st.seconds, peak: st.peak });
+        const said = recordNotes.next(st.lostNote, st.silent, (k) => session.current?.tracks.find((t) => t.id === k)?.name ?? "");
+        if (said) showCenterNotice(said);
       }
       if (st.monitorNote && st.monitorNote !== lastMonitorNote) showNotice(st.monitorNote);
       lastMonitorNote = st.monitorNote ?? "";

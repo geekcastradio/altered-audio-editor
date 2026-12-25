@@ -1204,6 +1204,10 @@ export interface RecordStatus {
   overruns: number;
   /** Why input monitoring could not start, when it was asked for. */
   monitorNote?: string;
+  /** Set while recording when an input stopped sending sound. */
+  lostNote?: string;
+  /** Targets that have had no sound at all, some seconds into the take. */
+  silent: string[];
 }
 
 /** Starts recording. Returns the folder the takes go in. */

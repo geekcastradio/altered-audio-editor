@@ -166,8 +166,46 @@ impl View {
             peak: 0.0,
             seconds: 0.0,
         });
+        self.record_told = Default::default();
         self.chosen = Some("Recording...".into());
         Ok(())
+    }
+
+    /// What there is to say while recording: an input went away or is back, or a track gets no
+    /// sound at all. Each is said once in a take.
+    pub fn record_note(&mut self, lost: Option<String>, silent: &[String]) -> Option<String> {
+        let was = std::mem::replace(&mut self.record_told.0, lost.clone());
+        match (was, lost) {
+            (was, Some(now)) => return (was.as_ref() != Some(&now)).then_some(now),
+            (Some(_), None) => {
+                return Some(
+                    "The input is back, and the take goes on. What was missed is silence, so the tracks stay in step."
+                        .into(),
+                )
+            }
+            (None, None) => {}
+        }
+        let told = &mut self.record_told.1;
+        let fresh: Vec<&String> = silent
+            .iter()
+            .filter(|k| told.insert((*k).clone()))
+            .collect();
+        if fresh.is_empty() {
+            return None;
+        }
+        let track = |k: &&String| self.tracks.get(k.parse::<usize>().ok()?);
+        let names: Vec<&str> = fresh
+            .iter()
+            .filter_map(track)
+            .map(|t| t.name.as_str())
+            .collect();
+        let on = match names.is_empty() {
+            true => String::new(),
+            false => format!(" on {}", names.join(", ")),
+        };
+        Some(format!(
+            "Nothing is coming in{on} yet. Check the input, its cable and its gain. The recording goes on."
+        ))
     }
 
     /// The recorder's news, taken often: levels while it runs, and the takes once they are
@@ -184,6 +222,14 @@ impl View {
             self.chosen = Some(note);
         }
         if self.recording {
+            if let Some(said) = self.record_note(now.lost.clone(), &now.silent) {
+                #[cfg(all(feature = "media", not(test)))]
+                self.say_center(said, None);
+                #[cfg(not(all(feature = "media", not(test))))]
+                {
+                    self.chosen = Some(said);
+                }
+            }
             for (key, channels, blocks) in &now.live {
                 self.live_takes
                     .entry(key.clone())

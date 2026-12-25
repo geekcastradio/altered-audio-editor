@@ -82,3 +82,29 @@ fn menu_commands_nothing_answers_only_go_down() {
     }
     assert!(over.is_empty(), "{}", over.join("\n"));
 }
+
+/// Every shortcut the app ships with does something here too, in one editor or the other.
+#[test]
+fn every_shipped_shortcut_is_answered() {
+    let mut silent = Vec::new();
+    for (id, keys) in aae_native_ui::keymap_state::default_bindings() {
+        let path = aae_native_ui::shortcuts::path_of(&id);
+        let answered = |scene: Scene| {
+            let mut v = View::demo(scene);
+            v.selected_track = Some(0);
+            if scene == Scene::Multitrack {
+                v.selected_clip = Some((0, 0));
+            }
+            // The command list leaves out the dots of a menu row that opens a dialog.
+            [path.to_string(), format!("{path}...")].iter().any(|p| {
+                v.missing = None;
+                v.choose(p, 1600.0, 900.0);
+                v.missing.is_none()
+            })
+        };
+        if !path.contains(" > ") || !(answered(Scene::Multitrack) || answered(Scene::Waveform)) {
+            silent.push(format!("{id} ({path}): {keys:?}"));
+        }
+    }
+    assert!(silent.is_empty(), "{silent:#?}");
+}
