@@ -152,6 +152,8 @@ enum Done {
         others: Vec<Decoded>,
         rate: u32,
         drop: Place,
+        /// Why it was not copied into the session's folder, when it should have been.
+        stayed: Option<String>,
     },
     Session {
         path: std::path::PathBuf,
@@ -204,6 +206,10 @@ fn read_takes(takes: Vec<sound::TakeDone>, rate: Option<u32>) -> Vec<crate::taki
 }
 
 struct App {
+    /// Files that wait for the answer whether they are copied into the session's folder.
+    placing: Vec<(std::path::PathBuf, Place)>,
+    /// The question was asked. Closed without an answer, the files stay where they are.
+    placing_asked: bool,
     /// Files let go over the window, until the pointer says where.
     dropped: Option<(Vec<std::path::PathBuf>, std::time::Instant)>,
     /// Files being read for the Files panel. They join the session together.
@@ -238,6 +244,42 @@ struct App {
 impl App {
     /// Starts reading a file on another thread; the result is taken up in `finish_jobs`.
     fn spawn(&mut self, job: Job, ctx: &egui::Context) {
+        use crate::session_media::Copy;
+        // Settings > Session Media: a file from outside is copied into the session's folder first.
+        let rule = self.view.media_rules.copy;
+        if let (Job::Audio(p, place), true) = (&job, rule != Copy::Never) {
+            if !self.view.media_outside(std::slice::from_ref(p)).is_empty() {
+                if rule == Copy::Ask {
+                    self.placing.push((p.clone(), *place));
+                    ctx.request_repaint();
+                    return;
+                }
+                return self.start(job, self.view.media_into(), ctx);
+            }
+        }
+        self.start(job, None, ctx);
+    }
+
+    /// Asks about the files that wait, and starts them once that is answered.
+    fn place_waiting(&mut self, ctx: &egui::Context) {
+        if self.placing.is_empty() || self.view.modal.is_some() {
+            return;
+        }
+        if self.view.dialog.is_some() {
+            return;
+        }
+        if !std::mem::replace(&mut self.placing_asked, true) {
+            return self.view.ask_media_copy(self.placing.len());
+        }
+        self.placing_asked = false;
+        let copy = self.view.copy_said.take() == Some(true);
+        let into = self.view.media_into().filter(|_| copy);
+        for (path, place) in std::mem::take(&mut self.placing) {
+            self.start(Job::Audio(path, place), into.clone(), ctx);
+        }
+    }
+
+    fn start(&mut self, job: Job, into: Option<crate::session_media::Into>, ctx: &egui::Context) {
         let rate = self.view.sink.as_ref().map(|s| s.rate());
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
@@ -257,24 +299,31 @@ impl App {
         std::thread::spawn(move || {
             let done = match job {
                 Job::Takes(takes) => Done::Takes(read_takes(takes, rate), rate.unwrap_or(48_000)),
-                Job::Audio(path, drop) => Done::Audio {
-                    file: decode_file(&path, rate),
-                    others: match drop {
-                        Place::Window | Place::List => media::other_streams(&path)
-                            .into_iter()
-                            .filter_map(|(id, label)| {
-                                let (mut wave, pcm) =
-                                    decode_stream_of(&path, Some(id), rate).ok()?;
-                                wave.name = format!("{} - {label}", wave.name);
-                                Some((wave, pcm))
-                            })
-                            .collect(),
-                        _ => Vec::new(),
-                    },
-                    path,
-                    rate: rate.unwrap_or(48_000),
-                    drop,
-                },
+                Job::Audio(path, drop) => {
+                    let (path, failed) = match &into {
+                        Some(into) => into.take(&path),
+                        None => (path, None),
+                    };
+                    Done::Audio {
+                        file: decode_file(&path, rate),
+                        others: match drop {
+                            Place::Window | Place::List => media::other_streams(&path)
+                                .into_iter()
+                                .filter_map(|(id, label)| {
+                                    let (mut wave, pcm) =
+                                        decode_stream_of(&path, Some(id), rate).ok()?;
+                                    wave.name = format!("{} - {label}", wave.name);
+                                    Some((wave, pcm))
+                                })
+                                .collect(),
+                            _ => Vec::new(),
+                        },
+                        path,
+                        rate: rate.unwrap_or(48_000),
+                        drop,
+                        stayed: failed,
+                    }
+                }
                 Job::Link(old, new) => {
                     let file = decode_file(&new, rate);
                     Done::Link(old, new, file)
@@ -637,6 +686,12 @@ impl App {
         let view = &mut self.view;
         for done in finished {
             if let Done::Audio {
+                stayed: Some(why), ..
+            } = &done
+            {
+                view.say_center(format!("1 file could not be copied into the session folder. The session uses it where it is. {why}"), None);
+            }
+            if let Done::Audio {
                 drop: Place::List, ..
             } = &done
             {
@@ -655,6 +710,7 @@ impl App {
                     others,
                     rate,
                     drop,
+                    ..
                 } => match file {
                     Err(e) => {
                         view.chosen = Some(format!("Could not open {}: {e}", path.display()));
@@ -1220,6 +1276,7 @@ impl eframe::App for App {
         if let Some(path) = self.view.want_recent.take() {
             self.open_by_kind(&path, Place::Window, &ctx);
         }
+        self.place_waiting(&ctx);
         if let Some((path, temporary)) = self.view.take_wanted_session() {
             self.view.made_at = temporary.then(|| path.clone());
             self.spawn(Job::Session(path), &ctx);
@@ -1294,6 +1351,8 @@ impl eframe::App for App {
                 {
                     self.view.load_pads(v);
                 }
+                self.view.quickpass_kept();
+                self.view.batch_kept();
                 let columns = self.view.saved_value("markers.columns");
                 self.view.load_marker_columns(&columns);
                 if let Some(v) = crate::session::preferences::load_preferences(&dir).get(DOCKS) {
@@ -1604,6 +1663,7 @@ impl eframe::App for App {
             && at.is_some_and(|a| {
                 self.view.cover_dropped(size.x, size.y, a, &dropped)
                     || self.view.library_drop(&dropped, a)
+                    || self.view.batch_drop(&dropped, a)
             });
         let files = self.view.dock.rect(size.x, size.y, "files");
         for path in dropped.into_iter().filter(|_| !took) {
@@ -1674,6 +1734,7 @@ impl eframe::App for App {
         if self.view.mics_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        self.view.quickpass_follow();
         if self.view.quickpass_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -1736,21 +1797,19 @@ impl eframe::App for App {
         }
         if std::mem::take(&mut self.view.want_batch_files) {
             if let Some(files) = pick_many() {
-                self.view.batch.add(files);
+                self.view.batch_add(files);
             }
         }
         if std::mem::take(&mut self.view.want_batch_folder) {
             if let Some(dir) = pick_folder() {
-                let files = crate::media::audio_files_in(&dir);
-                if files.is_empty() {
-                    self.view.batch.status = "No audio files in that folder.".into();
-                } else {
-                    self.view.batch.add(files);
-                }
+                self.view.batch_add(vec![dir]);
             }
         }
         if std::mem::take(&mut self.view.want_batch_output) {
-            self.view.batch.folder = pick_folder();
+            let from = self.view.batch_folder().map(std::path::Path::to_path_buf);
+            if let Some(dir) = pick_folder_from(from.as_deref()) {
+                self.view.batch_into(&dir);
+            }
         }
         self.view.libraries_tick();
         if self.view.fx_tick() {
@@ -1794,7 +1853,7 @@ impl eframe::App for App {
         if let Some(path) = self.view.want_converted.take() {
             self.open_by_kind(&path, Place::Window, &ctx);
         }
-        if self.view.batch.poll() {
+        if self.view.batch_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         self.run_drive(size, &ctx);
@@ -2292,6 +2351,8 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 #[cfg(feature = "sound")]
                 wire: None,
                 autosaved_at: std::time::Instant::now(),
+                placing: Vec::new(),
+                placing_asked: false,
                 leaving_now: false,
             };
             for job in start {

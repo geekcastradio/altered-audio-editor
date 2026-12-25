@@ -23,6 +23,10 @@ pub mod autosave;
 pub mod backup;
 pub mod batch;
 #[cfg(all(feature = "media", not(test)))]
+pub mod batch_output;
+#[cfg(all(feature = "media", not(test)))]
+pub mod batch_run;
+#[cfg(all(feature = "media", not(test)))]
 pub mod bounce;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
@@ -187,6 +191,8 @@ pub mod save_over;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/session_backups.rs"]
 pub mod session_backups;
+#[cfg(all(feature = "media", not(test)))]
+pub mod session_media;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_mix;
 #[cfg(all(feature = "media", not(test)))]
@@ -700,6 +706,8 @@ pub mod quickpass;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/quickpass_edit.rs"]
 pub mod quickpass_edit;
+#[cfg(all(feature = "media", not(test)))]
+pub mod quickpass_run;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/quickpass_scan.rs"]
 pub mod quickpass_scan;
@@ -898,6 +906,9 @@ pub mod export {
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/batch_recipes.rs"]
 pub mod batch_recipes;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/batch_rules.rs"]
+pub mod batch_rules;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chain_runs;
 #[cfg(all(feature = "media", not(test)))]

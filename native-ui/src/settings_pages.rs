@@ -487,6 +487,10 @@ impl View {
     pub(crate) fn use_settings(&mut self, app: &Value) {
         let on = |k: &str| app[k].as_bool().unwrap_or(false);
         self.read_prefs(app);
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            self.media_rules = crate::session_media::Rules::read(app);
+        }
         self.return_on_stop = on("returnOnStop");
         self.stop_at_selection = on("stopAtSelectionEnd");
         self.scrub_audio = on("scrubAudio");

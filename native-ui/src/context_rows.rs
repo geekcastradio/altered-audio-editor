@@ -139,6 +139,7 @@ impl View {
             "file" | "files-blank" => self.files_rows(&bar, target == "file"),
             "voice-slot" => self.slot_rows(),
             "levels" => self.level_rows(),
+            "quickpass" => self.quickpass_rows(),
             t if t.starts_with("library") => self.library_rows(t),
             _ => Vec::new(),
         };
@@ -703,6 +704,7 @@ impl View {
             ("mark", rest) => self.mark_act(rest, w, h),
             ("levels", rest) => self.set_meter_range(rest),
             ("lib", rest) => self.library_act(rest),
+            ("qp", rest) => self.quickpass_act(rest, w, h),
             ("slot", rest) => self.slot_act(rest),
             ("do", "close-file") => self.close_picked_files(),
             ("session", what) => {

@@ -4844,3 +4844,23 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   channels still does, because this window works in stereo.
 - The line at the foot shows the session's real format, free disk space and dropouts. The format was a
   fixed "48 kHz, 32-bit".
+
+## 2026-12-25: Session media settings in the Rust interface
+
+- Audio brought into a saved session is copied into the folder beside it when Settings say always or
+  the question is answered with Copy, before it is read, so it is one undo step. A save copies in what
+  is still outside first. Files of open libraries stay when that is set.
+- A session can be saved on a computer with no sound output. It said there was nothing to save.
+
+## 2026-12-25: QuickPass in full in the Rust interface
+
+- The panel has every scan, fix, number and preset of the web one, and shares its saved settings and
+  presets. Clips are heard as they play, Voice Chain included. Fixes go through the app's own
+  operations, so locked clips and clip links are treated the same in both.
+- After an Undo of a fix, the findings go back to how they were before it.
+
+## 2026-12-25: Batch Convert in full in the Rust interface
+
+- The panel has the web one's chains, steps, saved settings, zips, dropped files, naming, tags and
+  Output Settings, by the same rules. A file with something in its way says why when it is picked.
+- A list longer than the window scrolls with the wheel. Before, its last rows could not be reached.

@@ -2,842 +2,870 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! The QuickPass panel of the native window: scans the selected clip (or every clip on the tracks
-//! that are not muted) and marks, splits or strips what it finds. The scanning rules, settings and
-//! presets are the app's own `quickpass_scan.rs`; where the list moves after a strip is its
-//! `quickpass_edit.rs`. A scan measures the clips with their gain and fades (not their Voice
-//! Chains yet) on its own thread, so the window never waits for it.
+//! The QuickPass panel (`src/panels/quickpass/QuickPassPanel.svelte`): finds silences, noises,
+//! clicks, clipping or sound in the clips, or in the open file while the Waveform editor is in
+//! front, lists them, and fixes the picked ones or all of them. The rules, settings and presets are
+//! the app's own (`quickpass_scan.rs`, `quickpass_edit.rs`); the scanning and fixing is in
+//! `quickpass_run.rs`.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::mpsc::{Receiver, TryRecvError};
 
-use egui::{Pos2, Rect};
+use egui::Pos2;
+use serde_json::{json, Value};
 
-use crate::multitrack::{DemoClip, DemoMarker, DemoTrack, MarkKind};
-use crate::quickpass_edit::{cut_range, shift_findings};
-use crate::quickpass_scan::{
-    data, find_all, sanitize_settings, scan_actions, suggest_levels, window_db, window_peak,
-    ClipInfo, ClipLevels, Finding, Settings,
-};
-use crate::shell::{r, Scene, View, P};
+use crate::choices::readout;
+use crate::context::Item;
+use crate::form::{Face, Form};
+use crate::quickpass_scan::{data, sanitize_settings, scan_actions, Finding, Settings};
+use crate::shell::{Scene, View};
 use crate::theme::*;
 
-/// The scans this window can run. Click and clip repair need the repair effects and come later.
-const SCANS: [&str; 3] = ["silence", "noise", "audio"];
-/// The fixes this window can do. Turn Down needs volume envelopes and comes later.
-const ACTIONS: [&str; 3] = ["remove", "split", "mark"];
-const WINDOW_MS: u32 = 10;
+pub const ID: &str = "quickpass";
+pub const KEY: &str = "quickpass.settings";
+pub const PRESETS_KEY: &str = "quickpass.presets";
+pub const PRESET_KEY: &str = "quickpass.preset";
+pub(crate) const PRESET_PROMPT: &str = "prompt:quickpass-preset";
+const ROWS: &str = "quickpass:rows";
 const ROW: f32 = 20.0;
-const FIRST_ROW: f32 = 256.0;
 
-/// Where each clip stood when the list was made: if that changes, the list is out of date.
-type Fingerprint = Vec<Vec<(u32, u32, u32)>>;
+/// What the list looked like before a fix, so an Undo puts the findings back as they were.
+#[derive(Clone, Debug)]
+pub struct Step {
+    /// Where the history was after the fix.
+    pub at: usize,
+    pub found: Vec<Finding>,
+    pub done: HashMap<String, &'static str>,
+}
 
+#[derive(Default)]
 pub struct Panel {
-    pub settings: Settings,
+    pub settings: Set,
     pub preset: String,
+    /// Presets saved here: name and settings.
+    pub mine: Vec<(String, Settings)>,
     /// The Settings view is in front of the Findings list.
     pub settings_view: bool,
     pub found: Vec<Finding>,
-    pub done: HashSet<String>,
+    /// What was done to each finding that is fixed.
+    pub done: HashMap<String, &'static str>,
     pub picked: HashSet<String>,
     pub scanned: bool,
-    pub scroll: usize,
-    pub status: String,
-    rate: f64,
-    print: Fingerprint,
-    running: Option<Receiver<Vec<ClipLevels>>>,
-    info: ClipInfo,
-    /// The scan that is running only suggests the two levels.
-    for_levels: bool,
+    /// Tracks the scan leaves alone, by number.
+    pub skipped: HashSet<usize>,
+    /// The list has the keyboard.
+    pub focus: bool,
+    pub steps: Vec<Step>,
+    /// The samples in a second of the times in the list.
+    pub rate: f64,
+    /// The list is of the open file, not of the session.
+    pub of_file: bool,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) running: Option<crate::quickpass_run::Running>,
 }
 
-impl Default for Panel {
+/// The settings, starting as the app's own.
+#[derive(Clone, Debug)]
+pub struct Set(pub Settings);
+
+impl Default for Set {
     fn default() -> Self {
-        Panel {
-            settings: crate::quickpass_scan::defaults(),
-            preset: "Default".to_string(),
-            settings_view: false,
-            found: Vec::new(),
-            done: HashSet::new(),
-            picked: HashSet::new(),
-            scanned: false,
-            scroll: 0,
-            status: String::new(),
-            rate: 48000.0,
-            print: Vec::new(),
-            running: None,
-            info: HashMap::new(),
-            for_levels: false,
-        }
+        Self(crate::quickpass_scan::defaults())
     }
 }
 
-impl Panel {
-    pub fn busy(&self) -> bool {
-        self.running.is_some()
-    }
-
-    /// Takes a preset by name. A fix this window cannot do becomes Mark, which changes no audio.
-    fn take_preset(&mut self, p: &serde_json::Value) {
-        self.preset = p["name"].as_str().unwrap_or("Default").to_string();
-        self.settings = sanitize_settings(&p["settings"]);
-        self.status.clear();
-        if !ACTIONS.contains(&self.settings.action.as_str()) {
-            self.status = "This preset's fix is not in the native window yet. Set to Mark.".into();
-            self.settings.action = "mark".into();
-        }
-    }
-
-    fn presets_for(scan: &str) -> Vec<&'static serde_json::Value> {
-        data()["presets"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|p| p["settings"]["scan"] == scan)
-            .collect()
-    }
-
-    fn next_scan(&mut self) {
-        let at = SCANS.iter().position(|s| *s == self.settings.scan);
-        let scan = SCANS[at.map_or(0, |i| (i + 1) % SCANS.len())];
-        if let Some(p) = Self::presets_for(scan).first() {
-            self.take_preset(p);
-        }
-        self.settings.scan = scan.to_string();
-        self.clear();
-    }
-
-    fn next_preset(&mut self) {
-        let list = Self::presets_for(&self.settings.scan);
-        let at = list.iter().position(|p| p["name"] == self.preset.as_str());
-        if let Some(p) = list.get(at.map_or(0, |i| (i + 1) % list.len().max(1))) {
-            self.take_preset(p);
-        }
-    }
-
-    fn next_action(&mut self) {
-        let offered: Vec<String> = scan_actions(&self.settings.scan)
-            .into_iter()
-            .filter(|a| ACTIONS.contains(&a.as_str()))
-            .collect();
-        let at = offered.iter().position(|a| *a == self.settings.action);
-        if let Some(a) = offered.get(at.map_or(0, |i| (i + 1) % offered.len().max(1))) {
-            self.settings.action = a.clone();
-        }
-    }
-
-    fn next_ripple(&mut self) {
-        self.settings.ripple = match self.settings.ripple.as_str() {
-            "none" => "track",
-            "track" => "all",
-            _ => "none",
-        }
-        .to_string();
-    }
-
-    fn clear(&mut self) {
-        self.found.clear();
-        self.done.clear();
-        self.picked.clear();
-        self.scanned = false;
-        self.scroll = 0;
-        self.running = None;
-    }
-
-    /// The findings not fixed yet.
-    fn waiting(&self) -> impl Iterator<Item = &Finding> {
-        self.found.iter().filter(|f| !self.done.contains(&f.id))
-    }
-
-    /// One step of a number on the Settings view.
-    fn step(&mut self, row: usize, up: bool) {
-        let d = if up { 1.0 } else { -1.0 };
-        let Some((key, _, step, _)) = rows(&self.settings.scan).get(row).copied() else {
-            return;
-        };
-        let mut v = self.settings.to_json();
-        let now = v[key].as_f64().unwrap_or(0.0);
-        let next = ((now + d * step) * 1000.0).round() / 1000.0;
-        v[key] = serde_json::json!(next.max(if key.ends_with("Db") { -100.0 } else { 0.0 }));
-        self.settings = sanitize_settings(&v);
-    }
+fn text<'a>(v: &'a Value, key: &str) -> &'a str {
+    v[key].as_str().unwrap_or("")
 }
 
-/// The numbers the Settings view shows: key, label, step and unit.
-fn rows(scan: &str) -> Vec<(&'static str, &'static str, f64, &'static str)> {
-    let mut v = vec![
-        ("quietDb", "Quiet below", 2.0, "dB"),
-        ("contentDb", "Sound above", 2.0, "dB"),
-    ];
-    match scan {
-        "noise" => v.push(("maxBurstSec", "Longest noise", 0.05, "s")),
-        "audio" => v.push(("minContentSec", "Shortest sound", 0.025, "s")),
-        _ => v.extend([
-            ("minQuietSec", "Shortest silence", 0.1, "s"),
-            ("minContentSec", "Shortest sound", 0.025, "s"),
-            ("keepMs", "Keep a pause of", 25.0, "ms"),
-        ]),
-    }
-    v
+fn list(key: &str) -> &'static [Value] {
+    data()[key].as_array().map_or(&[], Vec::as_slice)
 }
 
-fn fingerprint(tracks: &[DemoTrack]) -> Fingerprint {
-    tracks
-        .iter()
-        .map(|t| {
-            t.clips
-                .iter()
-                .map(|c| (c.start.to_bits(), c.length.to_bits(), c.offset.to_bits()))
-                .collect()
-        })
-        .collect()
+/// "click" and "clicks" for a scan.
+pub(crate) fn nouns(scan: &str) -> [&'static str; 2] {
+    let of = list("scanTypes").iter().find(|t| t["id"] == scan);
+    let noun = |i: usize| of.and_then(|t| t["noun"][i].as_str()).unwrap_or("");
+    [noun(0), noun(1)]
 }
 
-/// Takes the stretch from `a` to `b` (seconds) out of a track, leaving the gap.
-fn clear_stretch(track: &mut DemoTrack, a: f32, b: f32) {
-    let mut out: Vec<DemoClip> = Vec::with_capacity(track.clips.len() + 1);
-    for c in track.clips.drain(..) {
-        let end = c.start + c.length;
-        if end <= a || c.start >= b {
-            out.push(c);
-            continue;
-        }
-        if c.start < a - 0.001 {
-            out.push(crate::edits::split(&c, a).0);
-        }
-        if end > b + 0.001 {
-            out.push(crate::edits::split(&c, b).1);
-        }
-    }
-    track.clips = out;
-}
-
-/// Cuts every clip of a track at `at`.
-fn split_track(track: &mut DemoTrack, at: f32) {
-    let mut i = 0;
-    while i < track.clips.len() {
-        if crate::edits::can_split(&track.clips[i], at) {
-            let (first, second) = crate::edits::split(&track.clips[i], at);
-            track.clips[i] = first;
-            track.clips.insert(i + 1, second);
-            i += 1;
-        }
-        i += 1;
-    }
-}
-
-/// The parts of the panel that take a press.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Hit {
-    Scan,
-    Preset,
-    FindingsView,
-    SettingsView,
-    FixBy,
-    Gaps,
-    Run,
-    Fix,
-    FixAll,
-    ClearFixed,
-    FindLevels,
-    Down(usize),
-    Up(usize),
-    Row(usize),
-}
-
-fn boxed(rect: Rect, x0: f32, y0: f32, x1: f32, y1: f32) -> Rect {
-    r(
-        rect.min.x + x0,
-        rect.min.y + y0,
-        rect.min.x + x1,
-        rect.min.y + y1,
-    )
-}
-
-/// Where a part of the panel is.
-pub fn place(rect: Rect, hit: Hit) -> Rect {
-    let b = |x0, y0, x1, y1| boxed(rect, x0, y0, x1, y1);
-    match hit {
-        Hit::Scan => b(80.0, 30.0, 258.0, 52.0),
-        Hit::Preset => b(80.0, 57.0, 210.0, 79.0),
-        Hit::FindingsView => b(8.0, 88.0, 133.0, 107.0),
-        Hit::SettingsView => b(133.0, 88.0, 258.0, 107.0),
-        Hit::FixBy => b(80.0, 120.0, 258.0, 142.0),
-        Hit::Gaps => b(80.0, 174.0, 258.0, 196.0),
-        Hit::Run => b(6.0, 206.0, 70.0, 227.0),
-        Hit::Fix => b(92.0, 206.0, 132.0, 227.0),
-        Hit::FixAll => b(135.0, 206.0, 188.0, 227.0),
-        Hit::ClearFixed => b(192.0, 206.0, 262.0, 227.0),
-        Hit::FindLevels => b(8.0, 262.0, 100.0, 283.0),
-        Hit::Down(i) => {
-            let y = 118.0 + 24.0 * i as f32;
-            b(150.0, y, 170.0, y + 20.0)
-        }
-        Hit::Up(i) => {
-            let y = 118.0 + 24.0 * i as f32;
-            b(236.0, y, 256.0, y + 20.0)
-        }
-        Hit::Row(i) => {
-            let y = FIRST_ROW + ROW * i as f32;
-            b(0.0, y, rect.width(), y + ROW)
-        }
-    }
-}
-
-/// How many list rows fit above the status line.
-fn visible_rows(rect: Rect) -> usize {
-    ((rect.height() - FIRST_ROW - 24.0) / ROW).max(0.0) as usize
-}
-
-/// What is under `at`.
-pub fn hit(rect: Rect, panel: &Panel, at: Pos2) -> Option<Hit> {
-    let mut parts = vec![Hit::Scan, Hit::Preset, Hit::FindingsView, Hit::SettingsView];
-    if panel.settings_view {
-        for i in 0..rows(&panel.settings.scan).len() {
-            parts.extend([Hit::Down(i), Hit::Up(i)]);
-        }
-        parts.push(Hit::FindLevels);
-    } else {
-        parts.extend([
-            Hit::FixBy,
-            Hit::Gaps,
-            Hit::Run,
-            Hit::Fix,
-            Hit::FixAll,
-            Hit::ClearFixed,
-        ]);
-        parts.extend((0..visible_rows(rect)).map(Hit::Row));
-    }
-    parts.into_iter().find(|h| place(rect, *h).contains(at))
-}
-
-pub(crate) fn button(p: &P, rect: Rect, label: &str, on: bool, strong: bool) {
-    p.rect(rect, if strong && on { ACCENT } else { SURFACE_2 });
-    p.outline(rect, BORDER);
-    let colour = match (on, strong) {
-        (false, _) => TEXT_FAINT,
-        (true, true) => GUTTER,
-        _ => TEXT,
+/// Each word with a capital.
+pub fn capitals(text: &str) -> String {
+    let word = |w: &str| {
+        let mut c = w.chars();
+        c.next()
+            .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
     };
-    p.text_center(
-        rect.center().x,
-        rect.center().y,
-        label,
-        FONT_SIZE_SMALL,
-        colour,
-    );
+    text.split(' ').map(word).collect::<Vec<_>>().join(" ")
 }
 
-pub(crate) fn picker(p: &P, rect: Rect, value: &str) {
-    p.rect(rect, SURFACE_1);
-    p.outline(rect, BORDER);
-    let clipped = P {
-        p: &p.p.with_clip_rect(rect.shrink2(egui::vec2(2.0, 0.0))),
-    };
-    clipped.text(
-        rect.min.x + 6.0,
-        rect.center().y,
-        value,
-        FONT_SIZE_SMALL,
-        TEXT,
-    );
-    p.chevron(rect.max.x - 10.0, rect.center().y, TEXT_DIM);
-}
-
-fn verb(action: &str) -> &'static str {
+pub(crate) fn verb(action: &str) -> &'static str {
     match action {
+        "repair" => "Repair",
+        "duck" => "Turn Down",
         "split" => "Split",
         "mark" => "Mark",
         _ => "Strip",
     }
 }
 
-fn clock(seconds: f64) -> String {
-    let m = (seconds / 60.0).floor();
-    format!("{}:{:06.3}", m as u64, seconds - m * 60.0)
+fn fix_by(action: &str) -> &'static str {
+    match action {
+        "remove" => "Strip (leave a gap)",
+        a => verb(a),
+    }
 }
 
-pub(crate) fn draw(p: &P, rect: Rect, panel: &Panel) {
-    let s = &panel.settings;
-    let label = |y: f32, text: &str| {
-        p.text(
-            rect.min.x + 8.0,
-            rect.min.y + y,
-            text,
-            FONT_SIZE_SMALL,
-            TEXT_DIM,
-        );
-    };
-    label(41.0, "Scan for");
-    let name = data()["scanTypes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|t| t["id"] == s.scan.as_str())
-        .and_then(|t| t["label"].as_str())
-        .unwrap_or("");
-    picker(p, place(rect, Hit::Scan), name);
-    label(68.0, "Preset");
-    picker(p, place(rect, Hit::Preset), &panel.preset);
-    for (h, text, on) in [
-        (Hit::FindingsView, "Findings", !panel.settings_view),
-        (Hit::SettingsView, "Settings", panel.settings_view),
-    ] {
-        button(p, place(rect, h), text, true, on);
+fn action_text(action: &str) -> &'static str {
+    match action {
+        "repair" => "Repairing it (the clip gets a repaired copy of its audio)",
+        "remove" => "Stripping it (the audio goes, the gap stays so tracks stay in step)",
+        "duck" => "Turning it down (clips stay whole)",
+        "split" => "Splitting at it",
+        _ => "Marking it",
     }
-    p.hline(rect.min.y + 113.0, rect.min.x, rect.max.x, BORDER);
-    if panel.settings_view {
-        for (i, (key, text, _, unit)) in rows(&s.scan).into_iter().enumerate() {
-            let y = 128.0 + 24.0 * i as f32;
-            label(y, text);
-            button(p, place(rect, Hit::Down(i)), "-", true, false);
-            button(p, place(rect, Hit::Up(i)), "+", true, false);
-            let v = s.to_json()[key].as_f64().unwrap_or(0.0);
-            p.text_center(
-                rect.min.x + 203.0,
-                rect.min.y + y,
-                &format!("{} {unit}", (v * 1000.0).round() / 1000.0),
-                FONT_SIZE_SMALL,
-                VALUE,
-            );
-        }
-        button(
-            p,
-            place(rect, Hit::FindLevels),
-            "Find Levels",
-            !panel.busy(),
-            false,
-        );
+}
+
+const GAPS: [(&str, &str, &str); 3] = [
+    ("none", "Leave them open", "no, leave them open"),
+    ("track", "Close on that track", "this track only"),
+    ("all", "Close on all tracks", "all tracks"),
+];
+
+/// A number of the Settings view: its setting, the words before it, its unit, and what the setting
+/// is multiplied by to be shown.
+type Number = (&'static str, &'static str, &'static str, f64);
+
+/// The groups of the Settings view for a scan, and what stands under them.
+fn groups(scan: &str) -> (Vec<(&'static str, Vec<Number>)>, &'static str) {
+    match scan {
+        "clicks" => (
+            vec![(
+                "Define a click as",
+                vec![
+                    ("clickSensitivity", "Sensitivity", "%", 1.0),
+                    ("clickWidthMs", "No longer than", "ms", 1.0),
+                    ("clickFloorDb", "Smallest click", "dB", 1.0),
+                ],
+            )],
+            "Each click is filled from the sound on either side. Repair writes a copy of the clip's audio with the chosen clicks fixed; the original file is never changed, and undo puts the clip back.",
+        ),
+        "clipping" => (
+            vec![(
+                "Define clipping as",
+                vec![
+                    ("clipDb", "Samples at or above", "dBFS", 1.0),
+                    ("clipLongestMs", "Flat for no more than", "ms", 1.0),
+                ],
+            )],
+            "Repair rebuilds each flattened peak from the shape on either side, in a copy of the clip's audio. Rebuilt peaks can go above full scale, so lower the clip gain a little or add a Limiter afterward.",
+        ),
+        "noise" => (
+            vec![(
+                "Define a short noise as",
+                vec![
+                    ("quietDb", "Louder than", "dB", 1.0),
+                    ("maxBurstSec", "Lasting no more than", "ms", 1000.0),
+                    ("guardSec", "With quiet either side of", "ms", 1000.0),
+                ],
+            )],
+            "",
+        ),
+        _ => (
+            vec![
+                (
+                    "Define silence as",
+                    vec![
+                        ("quietDb", "Level below", "dB", 1.0),
+                        ("minQuietSec", "For more than", "ms", 1000.0),
+                    ],
+                ),
+                (
+                    "Define sound as",
+                    vec![
+                        ("contentDb", "Level above", "dB", 1.0),
+                        ("minContentSec", "For more than", "ms", 1000.0),
+                    ],
+                ),
+            ],
+            "",
+        ),
+    }
+}
+
+/// How many times a setting is shown bigger than it is kept.
+fn times(key: &str) -> f64 {
+    if key.ends_with("Sec") {
+        1000.0
     } else {
-        let fix = verb(&s.action);
-        label(131.0, "Fix by");
-        let by = match s.action.as_str() {
-            "remove" => "Strip",
-            "split" => "Split",
-            _ => "Mark",
-        };
-        picker(p, place(rect, Hit::FixBy), by);
-        label(158.0, "Tracks");
-        label(185.0, "Gaps");
-        p.text(
-            rect.min.x + 86.0,
-            rect.min.y + 158.0,
-            "All that are not muted",
-            FONT_SIZE_SMALL,
-            TEXT_DIM,
-        );
-        let gaps = match s.ripple.as_str() {
-            "track" => "Close on that track",
-            "all" => "Close on all tracks",
-            _ => "Leave them open",
-        };
-        picker(p, place(rect, Hit::Gaps), gaps);
-        p.hline(rect.min.y + 202.0, rect.min.x, rect.max.x, BORDER);
-        let waiting = panel.waiting().count();
-        let scan = if panel.busy() { "Stop" } else { "Scan" };
-        button(p, place(rect, Hit::Run), scan, true, true);
-        button(
-            p,
-            place(rect, Hit::Fix),
-            fix,
-            !panel.picked.is_empty(),
-            false,
-        );
-        button(
-            p,
-            place(rect, Hit::FixAll),
-            &format!("{fix} All"),
-            waiting > 0,
-            false,
-        );
-        button(
-            p,
-            place(rect, Hit::ClearFixed),
-            "Clear Fixed",
-            !panel.done.is_empty(),
-            false,
-        );
-        p.hline(rect.min.y + 232.0, rect.min.x, rect.max.x, BORDER);
-        for (x, text) in [
-            (8.0, "Fixed"),
-            (58.0, "Start"),
-            (126.0, "Length"),
-            (186.0, "Clip"),
-        ] {
-            p.text(
-                rect.min.x + x,
-                rect.min.y + 243.0,
-                text,
-                FONT_SIZE_SMALL,
-                TEXT_DIM,
-            );
+        1.0
+    }
+}
+
+impl Panel {
+    pub fn busy(&self) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        return self.running.is_some();
+        #[cfg(not(all(feature = "media", not(test))))]
+        false
+    }
+
+    pub fn s(&self) -> &Settings {
+        &self.settings.0
+    }
+
+    /// Every preset for the scan: the app's own, then the ones saved here.
+    fn presets(&self) -> Vec<(String, Settings)> {
+        let own = list("presets").iter().map(|p| {
+            (
+                text(p, "name").to_string(),
+                sanitize_settings(&p["settings"]),
+            )
+        });
+        own.chain(self.mine.iter().cloned())
+            .filter(|p| p.1.scan == self.s().scan)
+            .collect()
+    }
+
+    fn built_in(&self) -> bool {
+        list("presets").iter().any(|p| p["name"] == self.name())
+    }
+
+    fn name(&self) -> &str {
+        match self.preset.as_str() {
+            "" => "Default",
+            n => n,
         }
-        p.hline(rect.min.y + 254.0, rect.min.x, rect.max.x, BORDER);
-        for (i, f) in panel
-            .found
+    }
+
+    fn known(&self) -> bool {
+        self.presets().iter().any(|p| p.0 == self.name())
+    }
+
+    fn take_preset(&mut self, name: &str) {
+        if let Some((name, s)) = self.presets().into_iter().find(|p| p.0 == name) {
+            (self.preset, self.settings) = (name, Set(s));
+        }
+    }
+
+    fn set(&mut self, key: &str, v: Value) {
+        let mut all = self.s().to_json();
+        all[key] = v;
+        self.settings = Set(sanitize_settings(&all));
+    }
+
+    /// Another kind of scan starts from its own first preset, so the settings make sense for it.
+    fn choose_scan(&mut self, scan: &str) {
+        if scan == self.s().scan {
+            return;
+        }
+        self.set("scan", json!(scan));
+        let first = list("presets")
             .iter()
-            .skip(panel.scroll)
-            .take(visible_rows(rect))
-            .enumerate()
+            .find(|p| p["settings"]["scan"] == scan);
+        if let Some(p) = first {
+            self.take_preset(text(p, "name"));
+        }
+        self.clear();
+        #[cfg(all(feature = "media", not(test)))]
         {
-            let row = place(rect, Hit::Row(i));
-            if panel.picked.contains(&f.id) {
-                p.rect(row, ACCENT_DIM);
-            }
-            let y = row.center().y;
-            if panel.done.contains(&f.id) {
-                p.text(rect.min.x + 14.0, y, "yes", FONT_SIZE_SMALL, TEXT_DIM);
-            }
-            let cells = [
-                (58.0, clock(f.start / panel.rate)),
-                (126.0, format!("{:.2} s", (f.end - f.start) / panel.rate)),
-            ];
-            for (x, text) in cells {
-                p.text(rect.min.x + x, y, &text, FONT_SIZE_SMALL, TEXT);
-            }
-            let clipped = P {
-                p: &p.p.with_clip_rect(row),
-            };
-            clipped.text(rect.min.x + 186.0, y, &f.clip_name, FONT_SIZE_SMALL, TEXT);
+            self.running = None;
         }
     }
-    let foot = rect.max.y - 24.0;
-    p.hline(foot, rect.min.x, rect.max.x, BORDER);
-    let text = if panel.busy() {
-        "Scanning...".to_string()
-    } else if !panel.status.is_empty() {
-        panel.status.clone()
-    } else if panel.scanned {
-        format!("{} left to fix", panel.waiting().count())
-    } else {
-        "Press Scan. Nothing changes until you fix.".to_string()
-    };
-    let clipped = P {
-        p: &p.p.with_clip_rect(rect),
-    };
-    clipped.text(
-        rect.min.x + 8.0,
-        foot + 12.0,
-        &text,
-        FONT_SIZE_SMALL,
-        TEXT_DIM,
-    );
+
+    pub(crate) fn clear(&mut self) {
+        self.found.clear();
+        self.done.clear();
+        self.picked.clear();
+        self.steps.clear();
+        self.scanned = false;
+    }
+
+    /// The findings not fixed yet.
+    pub(crate) fn waiting(&self) -> impl Iterator<Item = &Finding> {
+        self.found.iter().filter(|f| !self.done.contains_key(&f.id))
+    }
+
+    /// The picked ones that are not fixed yet.
+    pub(crate) fn target(&self) -> Vec<Finding> {
+        let picked = |f: &&Finding| self.picked.contains(&f.id);
+        self.waiting().filter(picked).cloned().collect()
+    }
+
+    fn can_strip(&self) -> bool {
+        scan_actions(&self.s().scan).iter().any(|a| a == "remove")
+    }
+
+    /// The settings, the saved presets and the one that is chosen, as both interfaces keep them.
+    pub fn saved(&self) -> [(&'static str, Value); 3] {
+        let one = |(n, s): &(String, Settings)| json!({ "name": n, "settings": s.to_json() });
+        [
+            (KEY, self.s().to_json()),
+            (PRESETS_KEY, self.mine.iter().map(one).collect()),
+            (PRESET_KEY, json!(self.name())),
+        ]
+    }
+
+    pub fn load(&mut self, get: impl Fn(&str) -> Value) {
+        self.settings = Set(sanitize_settings(&get(KEY)));
+        let own = get(PRESETS_KEY);
+        let all = own.as_array().map_or(&[][..], Vec::as_slice);
+        self.mine = all
+            .iter()
+            .filter(|p| !text(p, "name").trim().is_empty())
+            .map(|p| {
+                (
+                    text(p, "name").to_string(),
+                    sanitize_settings(&p["settings"]),
+                )
+            })
+            .collect();
+        if let Some(n) = get(PRESET_KEY).as_str() {
+            self.preset = n.to_string();
+        }
+    }
 }
 
 impl View {
-    /// A press on the panel.
-    pub(crate) fn quickpass_click(&mut self, rect: Rect, at: Pos2) {
-        let Some(hit) = hit(rect, &self.quickpass, at) else {
-            return;
-        };
-        let q = &mut self.quickpass;
-        match hit {
-            Hit::Scan => q.next_scan(),
-            Hit::Preset => q.next_preset(),
-            Hit::FindingsView => q.settings_view = false,
-            Hit::SettingsView => q.settings_view = true,
-            Hit::FixBy => q.next_action(),
-            Hit::Gaps => q.next_ripple(),
-            Hit::Down(i) => q.step(i, false),
-            Hit::Up(i) => q.step(i, true),
-            Hit::ClearFixed => {
-                let done = std::mem::take(&mut q.done);
-                q.found.retain(|f| !done.contains(&f.id));
-                q.scroll = 0;
-            }
-            Hit::Run if q.busy() => {
-                q.running = None;
-                q.status = "Scan stopped.".into();
-            }
-            Hit::Run => self.quickpass_scan(false),
-            Hit::FindLevels => self.quickpass_scan(true),
-            Hit::Fix => {
-                let list: Vec<Finding> = q
-                    .waiting()
-                    .filter(|f| q.picked.contains(&f.id))
-                    .cloned()
-                    .collect();
-                self.quickpass_fix(list);
-            }
-            Hit::FixAll => {
-                let list: Vec<Finding> = q.waiting().cloned().collect();
-                self.quickpass_fix(list);
-            }
-            Hit::Row(i) => {
-                let Some(f) = q.found.get(q.scroll + i) else {
-                    return;
+    /// The Waveform editor is in front with a file: that is what is scanned.
+    pub(crate) fn quickpass_of_file(&self) -> bool {
+        self.scene == Scene::Waveform && self.wave_doc.is_some()
+    }
+
+    /// The tracks that hold audio, by number.
+    fn scannable(&self) -> Vec<usize> {
+        let with =
+            |(i, t): (usize, &crate::multitrack::DemoTrack)| (!t.clips.is_empty()).then_some(i);
+        self.tracks.iter().enumerate().filter_map(with).collect()
+    }
+
+    /// The clips a scan goes over: the picked ones, or all that play. Locked clips and the tracks
+    /// that were left out are never in it.
+    pub fn quickpass_clips(&self) -> Vec<(usize, usize)> {
+        let chosen = self.chosen_clips();
+        let mut out = Vec::new();
+        for (i, t) in self.tracks.iter().enumerate() {
+            for (j, c) in t.clips.iter().enumerate() {
+                let wanted = match chosen.is_empty() {
+                    true => !t.muted && !c.muted,
+                    false => chosen.contains(&(i, j)),
                 };
-                let (id, seconds) = (f.id.clone(), (f.start / q.rate) as f32);
-                q.picked.clear();
-                q.picked.insert(id);
-                self.playhead = seconds;
-            }
-        }
-    }
-
-    /// The wheel over the list.
-    pub(crate) fn quickpass_wheel(&mut self, lines: f32) {
-        let q = &mut self.quickpass;
-        let step = if lines > 0.0 { -1 } else { 1 };
-        q.scroll = q
-            .scroll
-            .saturating_add_signed(step)
-            .min(q.found.len().saturating_sub(1));
-    }
-
-    /// Starts measuring the clips on a thread of its own.
-    pub fn quickpass_scan(&mut self, for_levels: bool) {
-        if self.scene != Scene::Multitrack {
-            self.quickpass.status =
-                "Scanning the open file is not in the native window yet.".into();
-            return;
-        }
-        let device = self.sink.as_ref().map(|s| s.rate());
-        let mut jobs: Vec<(String, f32, crate::sound::Source)> = Vec::new();
-        let mut info = ClipInfo::new();
-        let mut rate = device.unwrap_or(0);
-        for (ti, t) in self.tracks.iter().enumerate() {
-            for (ci, c) in t.clips.iter().enumerate() {
-                let chosen = match self.selected_clip {
-                    Some(sel) => sel == (ti, ci),
-                    None => !t.muted,
-                };
-                let wave = c
-                    .media
-                    .and_then(|i| self.media.get(i))
-                    .and_then(|m| m.as_ref());
-                let Some((wave, pcm)) = wave.and_then(|w| Some((w, self.pcm_of(w)?))) else {
-                    continue;
-                };
-                if !chosen {
-                    continue;
+                if wanted && !c.locked && !self.quickpass.skipped.contains(&i) {
+                    out.push((i, j));
                 }
-                if rate == 0 {
-                    rate = wave.rate.max(1);
-                }
-                let r64 = f64::from(rate);
-                let offset = (f64::from(c.offset) * r64) as u64;
-                let frames =
-                    ((f64::from(c.length) * r64) as u64).min(pcm.frames().saturating_sub(offset));
-                let gain = 10f32.powf(c.look.gain_db / 20.0);
-                let mut source = crate::sound::Source::plain(pcm, 0, offset, frames, gain);
-                source.env = c.look.curve(c.length, rate).map(std::sync::Arc::new);
-                let id = format!("{ti}:{ci}");
-                info.insert(id.clone(), (ti.to_string(), c.name.clone()));
-                jobs.push((id, c.start, source));
             }
         }
-        if jobs.is_empty() {
-            self.quickpass.status = "There are no clips to scan.".into();
-            return;
-        }
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let window = (u64::from(rate) * u64::from(WINDOW_MS) / 1000).max(1) as usize;
-            let mut scratch = Vec::new();
-            let levels = jobs
-                .into_iter()
-                .map(|(clip_id, start, source)| {
-                    let mut audio = vec![0.0f32; source.frames as usize * 2];
-                    for (i, block) in audio.chunks_mut(8192).enumerate() {
-                        let from = (i * 4096) as u64;
-                        let one = std::slice::from_ref(&source);
-                        crate::sound::mix_into(one, from, block, &mut scratch, false);
-                    }
-                    ClipLevels {
-                        clip_id,
-                        start: (f64::from(start) * f64::from(rate)).round(),
-                        window: window as f64,
-                        db: window_db(&audio, window)
-                            .into_iter()
-                            .map(f64::from)
-                            .collect(),
-                        peak: window_peak(&audio, window)
-                            .into_iter()
-                            .map(f64::from)
-                            .collect(),
-                    }
-                })
-                .collect();
-            let _ = tx.send(levels);
-        });
-        let print = fingerprint(&self.tracks);
-        let q = &mut self.quickpass;
-        q.clear();
-        q.status.clear();
-        q.rate = f64::from(rate);
-        q.info = info;
-        q.print = print;
-        q.for_levels = for_levels;
-        q.running = Some(rx);
+        out
     }
 
-    /// Takes a finished scan, if one is there. True while one is still running.
-    pub fn quickpass_poll(&mut self) -> bool {
-        let Some(rx) = self.quickpass.running.as_ref() else {
-            return false;
-        };
-        match rx.try_recv() {
-            Err(TryRecvError::Empty) => true,
-            Err(TryRecvError::Disconnected) => {
-                self.quickpass.running = None;
-                self.quickpass.status = "The scan failed.".into();
-                false
-            }
-            Ok(levels) => {
-                self.quickpass_finish(levels);
-                false
-            }
-        }
-    }
-
-    /// Waits for the running scan (tests and picture rendering).
-    pub fn quickpass_wait(&mut self) {
-        if let Some(Ok(levels)) = self.quickpass.running.as_ref().map(|rx| rx.recv()) {
-            self.quickpass_finish(levels);
-        }
-    }
-
-    fn quickpass_finish(&mut self, levels: Vec<ClipLevels>) {
-        let q = &mut self.quickpass;
-        q.running = None;
-        if q.for_levels {
-            let all: Vec<f64> = levels.iter().flat_map(|l| l.db.iter().copied()).collect();
-            match suggest_levels(&all) {
-                Some((quiet, content)) => {
-                    let mut v = q.settings.to_json();
-                    v["quietDb"] = serde_json::json!(quiet);
-                    v["contentDb"] = serde_json::json!(content);
-                    q.settings = sanitize_settings(&v);
-                    q.status = "Levels set from the sound.".into();
-                }
-                None => q.status = "Not enough sound to suggest levels.".into(),
-            }
-            return;
-        }
-        q.found = find_all(&levels, &q.info, &q.settings, q.rate);
-        q.scanned = true;
-        q.settings_view = false;
-    }
-
-    /// Marks, splits or strips `list`, as one undo step.
-    pub(crate) fn quickpass_fix(&mut self, list: Vec<Finding>) {
-        if list.is_empty() {
-            return;
-        }
-        if fingerprint(&self.tracks) != self.quickpass.print {
-            self.quickpass.status = "The session changed. Press Scan again.".into();
-            return;
-        }
+    pub(crate) fn quickpass_form(&self, f: &mut Form) {
         let q = &self.quickpass;
-        let (rate, keep) = (q.rate, q.settings.keep_ms);
-        let (action, ripple) = (q.settings.action.clone(), q.settings.ripple.clone());
-        let secs = |v: f64| (v / rate) as f32;
-        let mut tracks = self.tracks.clone();
-        let mut markers = self.master.markers.clone();
-        let mut fixed: Vec<Finding> = Vec::new();
-        // Last first, so a closed gap never moves one still to be done.
-        let mut order = list;
-        order.sort_by(|a, b| b.start.total_cmp(&a.start));
-        for f in order {
-            let Ok(ti) = f.track_id.parse::<usize>() else {
-                continue;
-            };
-            if ti >= tracks.len() {
-                continue;
-            }
-            match action.as_str() {
-                "mark" => {
-                    self.marker_serial += 1;
-                    markers.push(DemoMarker {
-                        id: format!("new-{}", self.marker_serial),
-                        name: format!("QuickPass: {}", q_kind(&f.kind)),
-                        kind: MarkKind::Cue,
-                        position: secs(f.start),
-                        duration: secs(f.end - f.start),
-                        ..Default::default()
-                    });
-                }
-                "split" => {
-                    split_track(&mut tracks[ti], secs(f.end));
-                    split_track(&mut tracks[ti], secs(f.start));
-                }
-                _ => {
-                    let Some((a, b)) = cut_range(f.start, f.end, keep, rate) else {
-                        continue;
-                    };
-                    let (a, b) = (secs(a), secs(b));
-                    let which: Vec<usize> = match ripple.as_str() {
-                        "all" => (0..tracks.len()).collect(),
-                        _ => vec![ti],
-                    };
-                    for t in which {
-                        clear_stretch(&mut tracks[t], a, b);
-                        if ripple != "none" {
-                            for c in &mut tracks[t].clips {
-                                if c.start >= b - 0.001 {
-                                    c.start -= b - a;
-                                }
-                            }
-                        }
-                    }
-                    if ripple == "all" {
-                        for m in &mut markers {
-                            if m.position >= b {
-                                m.position -= b - a;
-                            } else if m.position > a {
-                                m.position = a;
-                            }
-                        }
-                    }
-                }
-            }
-            fixed.push(f);
+        let s = q.s();
+        let w = f.width();
+        let left = 72.0;
+        let name = |f: &mut Form, text: &str| {
+            let b = f.at(0.0, left - 8.0, 22.0);
+            f.text(b, text, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        };
+        name(f, "Scan for");
+        let label = list("scanTypes")
+            .iter()
+            .find(|t| t["id"] == s.scan.as_str())
+            .map_or("", |t| text(t, "label"));
+        let b = f.at(left, w - left, 22.0);
+        f.pick(b, label, true, "list:qp-scan");
+        f.gap(27.0);
+        name(f, "Preset");
+        let known = q.known();
+        let b = f.at(left, w - left - 48.0, 22.0);
+        f.pick(
+            b,
+            if known { q.name() } else { "Custom" },
+            true,
+            "list:qp-presets",
+        );
+        let own = known && !q.built_in();
+        let b = f.at(w - 46.0, 22.0, 22.0);
+        f.icon(b, "qp-save", TEXT_DIM, "save:");
+        let b = f.at(w - 22.0, 22.0, 22.0);
+        let ink = if own { TEXT_DIM } else { BORDER_STRONG };
+        f.icon(b, "qp-forget", ink, if own { "forget:" } else { "" });
+        f.gap(30.0);
+        let on = usize::from(q.settings_view);
+        f.choices(&["Findings", "Settings"], on, 20.0, |i| format!("view:{i}"));
+        f.gap(26.0);
+        let b = f.at(-8.0, w + 16.0, 1.0);
+        f.fill(b, BORDER);
+        f.gap(7.0);
+        match q.settings_view {
+            true => self.quickpass_settings(f),
+            false => self.quickpass_findings(f, left),
         }
-        if fixed.is_empty() {
-            self.quickpass.status = "Nothing to strip: shorter than the pause you keep.".into();
+    }
+
+    fn quickpass_settings(&self, f: &mut Form) {
+        let q = &self.quickpass;
+        let s = q.s();
+        let values = s.to_json();
+        let number = |f: &mut Form, (key, words, unit, by): Number| {
+            let b = f.at(0.0, 134.0, 22.0);
+            f.text(b, words, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            let v = values[key].as_f64().unwrap_or(0.0) * by;
+            let shown = format!("{}", (v * 100.0).round() / 100.0);
+            let b = f.at(138.0, 56.0, 22.0);
+            f.field(b, &shown, &format!("number:{key}"));
+            let b = f.at(198.0, 40.0, 22.0);
+            f.text(b, unit, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
+            f.gap(27.0);
+        };
+        let (groups, hint) = groups(&s.scan);
+        for (title, numbers) in groups {
+            f.section(title, |f| {
+                for n in numbers {
+                    number(f, n);
+                }
+            });
+        }
+        if hint.is_empty() {
+            let b = f.at(0.0, 100.0, 22.0);
+            f.button(b, "Find Levels", !q.busy(), "levels:");
+            f.gap(32.0);
+        } else {
+            f.note(hint);
+            f.gap(10.0);
+        }
+        f.section("Fix by", |f| {
+            let b = f.at(0.0, f.width(), 22.0);
+            f.pick(b, action_text(&s.action), true, "list:qp-does");
+            f.gap(27.0);
+            if s.action == "remove" {
+                number(f, ("keepMs", "Keep a pause of", "ms", 1.0));
+                let b = f.at(0.0, 134.0, 22.0);
+                f.text(
+                    b,
+                    "Close gaps after fixing",
+                    FONT_SIZE_SMALL,
+                    TEXT_DIM,
+                    Face::Plain,
+                );
+                f.gap(22.0);
+                let gap = GAPS.iter().find(|g| g.0 == s.ripple).unwrap_or(&GAPS[0]);
+                let b = f.at(0.0, f.width(), 22.0);
+                f.pick(b, gap.2, true, "list:qp-closes");
+                f.gap(27.0);
+            }
+            if s.action == "duck" {
+                number(f, ("duckDb", "Lower by", "dB", 1.0));
+            }
+        });
+    }
+
+    fn quickpass_findings(&self, f: &mut Form, left: f32) {
+        let q = &self.quickpass;
+        let s = q.s();
+        let w = f.width();
+        let row = |f: &mut Form, words: &str, shown: &str, act: &str| {
+            let b = f.at(0.0, left - 8.0, 22.0);
+            f.text(b, words, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            let b = f.at(left, w - left, 22.0);
+            f.pick(b, shown, true, act);
+            f.gap(27.0);
+        };
+        row(f, "Fix by", fix_by(&s.action), "list:qp-fixes");
+        let tracks = self.scannable();
+        if tracks.len() > 1 && !self.quickpass_of_file() {
+            let left_out = tracks.iter().filter(|t| q.skipped.contains(t)).count();
+            let shown = match left_out {
+                0 => "All tracks".to_string(),
+                n => format!("{} of {} tracks", tracks.len() - n, tracks.len()),
+            };
+            row(f, "Tracks", &shown, "list:qp-tracks");
+        }
+        if s.action == "remove" {
+            let gap = GAPS.iter().find(|g| g.0 == s.ripple).unwrap_or(&GAPS[0]);
+            row(f, "Gaps", gap.1, "list:qp-gaps");
+        }
+        let waiting = q.waiting().count();
+        let does = verb(&s.action);
+        let mut x = 0.0;
+        let mut put = |f: &mut Form, label: &str, on: bool, act: &str, main: bool| {
+            let wide = crate::form::measure(label, FONT_SIZE_SMALL, false) + 16.0;
+            if x > 0.0 && x + wide > w {
+                x = 0.0;
+                f.gap(25.0);
+            }
+            let b = f.at(x, wide, 21.0);
+            match main {
+                true => f.main_button(b, label, on, act),
+                false => f.button(b, label, on, act),
+            }
+            x += wide + 4.0;
+        };
+        if q.busy() {
+            put(f, &self.quickpass_progress(), false, "", true);
+            put(f, "Cancel", true, "cancel:", false);
+        } else {
+            put(f, "Scan", true, "scan:", true);
+        }
+        put(f, does, !q.target().is_empty(), "fix:", false);
+        put(f, &format!("{does} All"), waiting > 0, "fix-all:", false);
+        put(f, "Clear Fixed", !q.done.is_empty(), "clear:", false);
+        f.gap(27.0);
+        let (x0, x1) = (f.body.min.x - 8.0, f.body.max.x + 8.0);
+        let edge = |a: f32, b: f32| crate::shell::r(x0, a, x1, b);
+        f.fill(edge(f.y, f.y + 1.0), BORDER);
+        f.gap(1.0);
+        let cells = [
+            (0.0, 52.0),
+            (54.0, 66.0),
+            (122.0, 58.0),
+            (190.0, (w - 190.0).max(40.0)),
+        ];
+        let heads = ["Fixed", "Start", "Length", "Clip"];
+        f.fill(edge(f.y, f.y + ROW), SURFACE_2);
+        for (k, (x, wide)) in cells.iter().enumerate() {
+            let b = f.at(*x, *wide, ROW);
+            match k {
+                1 | 2 => f.text_right(b, heads[k], FONT_SIZE_SMALL, TEXT_DIM, Face::Plain),
+                _ => f.text(b, heads[k], FONT_SIZE_SMALL, TEXT_DIM, Face::Plain),
+            }
+        }
+        f.gap(ROW);
+        let foot = f.body.max.y - 22.0;
+        let rows = edge(f.y, foot.max(f.y));
+        let scroll = self.small.scroll.get(ROWS).copied().unwrap_or(0.0);
+        let many = nouns(&s.scan);
+        f.pane(ROWS, rows, 0.0, scroll, |f| {
+            if !q.scanned {
+                f.gap(6.0);
+                let chosen = self.chosen_clips().len();
+                let over = match (self.quickpass_of_file(), chosen) {
+                    (true, _) => "the open file".to_string(),
+                    (_, 0) => "all clips on tracks that play".into(),
+                    (_, 1) => "1 selected clip".into(),
+                    (_, n) => format!("{n} selected clips"),
+                };
+                f.empty(&format!(
+                    "Scans {over}. Press Scan to list the {}. Nothing changes until you fix them.",
+                    many[1]
+                ));
+            } else if q.found.is_empty() {
+                f.gap(6.0);
+                f.empty(&format!(
+                    "No {} found. Try adjusting the levels or times in Settings.",
+                    many[1]
+                ));
+            }
+            for d in &q.found {
+                let line = f.at(0.0, f.width(), ROW);
+                let done = q.done.get(&d.id);
+                if q.picked.contains(&d.id) {
+                    f.fill(line, ACCENT_DIM);
+                }
+                if done.is_none() {
+                    f.press(line, &format!("row:{}", d.id));
+                }
+                let ink = if done.is_some() { TEXT_FAINT } else { TEXT };
+                let time = |v: f64| readout(v / q.rate.max(1.0));
+                let shown = [
+                    done.map_or(String::new(), |d| d.to_string()),
+                    time(d.start),
+                    time(d.end - d.start),
+                    d.clip_name.clone(),
+                ];
+                for (k, (x, wide)) in cells.iter().enumerate() {
+                    let b = f.at(x + 8.0, *wide, ROW);
+                    match k {
+                        1 | 2 => f.text_right(b, &shown[k], 11.0, ink, Face::Number),
+                        _ => f.text(b, &shown[k], FONT_SIZE_SMALL, ink, Face::Plain),
+                    }
+                }
+                f.gap(ROW);
+            }
+        });
+        f.fill(edge(foot, foot + 1.0), BORDER);
+        let fixed = q.done.len();
+        let said = match q.scanned {
+            false => "Ready.".to_string(),
+            true => format!(
+                "{waiting} {} to fix{}.",
+                many[usize::from(waiting != 1)],
+                if fixed > 0 {
+                    format!(", {fixed} fixed")
+                } else {
+                    String::new()
+                }
+            ),
+        };
+        f.text(
+            edge(foot + 1.0, foot + 22.0).shrink2(egui::vec2(8.0, 0.0)),
+            &said,
+            FONT_SIZE_SMALL,
+            TEXT_DIM,
+            Face::Plain,
+        );
+    }
+
+    /// The rows of one of the panel's lists.
+    pub(crate) fn quickpass_lists(&self, which: &str) -> Vec<(String, String)> {
+        let q = &self.quickpass;
+        let actions = scan_actions(&q.s().scan);
+        let named = |name: &dyn Fn(&str) -> &'static str| {
+            let row = |a: &String| (name(a).to_string(), format!("action:{a}"));
+            actions.iter().map(row).collect()
+        };
+        match which {
+            "scan" => list("scanTypes")
+                .iter()
+                .map(|t| {
+                    (
+                        text(t, "label").into(),
+                        format!("scan-for:{}", text(t, "id")),
+                    )
+                })
+                .collect(),
+            "presets" => {
+                let all = q.presets().into_iter();
+                all.map(|p| (p.0.clone(), format!("preset:{}", p.0)))
+                    .collect()
+            }
+            "fixes" => named(&|a| fix_by(a)),
+            "does" => named(&|a| action_text(a)),
+            "gaps" => GAPS
+                .iter()
+                .map(|g| (g.1.into(), format!("ripple:{}", g.0)))
+                .collect(),
+            "closes" => GAPS
+                .iter()
+                .map(|g| (g.2.into(), format!("ripple:{}", g.0)))
+                .collect(),
+            _ => {
+                let row = |i: &usize| {
+                    let on = if q.skipped.contains(i) {
+                        "\u{2003}"
+                    } else {
+                        "✓"
+                    };
+                    (
+                        format!("{on} {}", self.tracks[*i].name),
+                        format!("track:{i}"),
+                    )
+                };
+                let mut out: Vec<_> = self.scannable().iter().map(row).collect();
+                out.push(("Scan All Tracks".into(), "track:all".into()));
+                out
+            }
+        }
+    }
+
+    /// What a press in the panel asks for.
+    pub(crate) fn quickpass_act(&mut self, act: &str, w: f32, h: f32) {
+        let (what, rest) = act.split_once(':').unwrap_or((act, ""));
+        let q = &mut self.quickpass;
+        match what {
+            "view" => q.settings_view = rest == "1",
+            "scan-for" => q.choose_scan(rest),
+            "preset" => q.take_preset(rest),
+            "action" => q.set("action", json!(rest)),
+            "ripple" => q.set("ripple", json!(rest)),
+            "track" => match rest.parse::<usize>() {
+                Ok(i) => {
+                    if !q.skipped.remove(&i) {
+                        q.skipped.insert(i);
+                    }
+                }
+                Err(_) => q.skipped.clear(),
+            },
+            "save" => {
+                let now = match q.known() && !q.built_in() {
+                    true => q.name().to_string(),
+                    false => String::new(),
+                };
+                return self.ask_text(PRESET_PROMPT, "Save Preset", "Preset name", "Save", now);
+            }
+            "forget" => {
+                let gone = q.name().to_string();
+                q.mine.retain(|p| p.0 != gone);
+                q.preset = "Default".into();
+                q.settings = Set::default();
+            }
+            "clear" => {
+                let done = std::mem::take(&mut q.done);
+                q.found.retain(|f| !done.contains_key(&f.id));
+                q.steps.clear();
+            }
+            "row" => return self.quickpass_pick(rest, w, h),
+            "scan" => return self.quickpass_scan(false),
+            "levels" => return self.quickpass_scan(true),
+            "cancel" => return self.quickpass_stop(),
+            "fix" | "strip" => {
+                let list = q.target();
+                let action = self.quickpass_action(what == "strip");
+                return self.quickpass_fix(list, &action);
+            }
+            "fix-all" | "strip-all" => {
+                let list = q.waiting().cloned().collect();
+                let action = self.quickpass_action(what == "strip-all");
+                return self.quickpass_fix(list, &action);
+            }
+            "all" => {
+                let all = q.waiting().map(|f| f.id.clone()).collect();
+                q.picked = all;
+                return;
+            }
+            _ => return,
+        }
+        self.quickpass_keep();
+    }
+
+    fn quickpass_action(&self, strip: bool) -> String {
+        match strip {
+            true => "remove".into(),
+            false => self.quickpass.s().action.clone(),
+        }
+    }
+
+    /// What was kept from before.
+    pub fn quickpass_kept(&mut self) {
+        let mut kept = std::mem::take(&mut self.quickpass);
+        kept.load(|key| self.saved_value(key));
+        self.quickpass = kept;
+    }
+
+    /// Keeps the settings for the next start.
+    fn quickpass_keep(&mut self) {
+        for (key, v) in self.quickpass.saved() {
+            self.save_value(key, v);
+        }
+    }
+
+    /// A number typed on the Settings view.
+    pub(crate) fn quickpass_typed(&mut self, key: &str, text: &str) {
+        if let Some(v) = crate::dial_input::parse_number(text) {
+            self.quickpass.set(key, json!(v / times(key)));
+            self.quickpass_keep();
+        }
+    }
+
+    /// The name typed for a preset.
+    pub fn quickpass_named(&mut self, name: &str) {
+        let name = name.trim();
+        if name.is_empty() {
             return;
         }
-        markers.sort_by(|a, b| a.position.total_cmp(&b.position));
-        let label = match action.as_str() {
-            "mark" => "QuickPass Mark",
-            "split" => "QuickPass Split",
-            _ => "QuickPass Strip",
-        };
-        self.edit(crate::edits::Edit::Arrange {
-            tracks_before: self.tracks.clone(),
-            tracks_after: tracks,
-            markers_before: self.master.markers.clone(),
-            markers_after: markers,
-            label,
-        });
-        self.selected_clip = None;
-        let print = fingerprint(&self.tracks);
-        let q = &mut self.quickpass;
-        if action == "remove" {
-            // `fixed` runs last to first, so each shift uses positions that have not moved yet.
-            let mut rest: Vec<Finding> = q.found.clone();
-            for gone in &fixed {
-                rest = shift_findings(&rest, gone, &ripple, keep, rate);
-            }
-            let gone: HashSet<&str> = fixed.iter().map(|f| f.id.as_str()).collect();
-            rest.retain(|f| !gone.contains(f.id.as_str()));
-            rest.extend(fixed.iter().cloned());
-            rest.sort_by(|a, b| a.start.total_cmp(&b.start));
-            q.found = rest;
+        if list("presets").iter().any(|p| p["name"] == name) {
+            self.chosen = Some("That name is used by a built-in preset. Pick another.".into());
+            return;
         }
-        q.done.extend(fixed.into_iter().map(|f| f.id));
-        q.picked.clear();
-        q.status.clear();
-        q.print = print;
+        let q = &mut self.quickpass;
+        q.mine.retain(|p| p.0 != name);
+        q.mine.push((name.to_string(), q.settings.0.clone()));
+        q.preset = name.to_string();
+        self.quickpass_keep();
+    }
+
+    /// A press on a finding picks it and goes there. Ctrl adds it or takes it out.
+    fn quickpass_pick(&mut self, id: &str, w: f32, h: f32) {
+        let q = &mut self.quickpass;
+        q.focus = true;
+        if !self.ctrl {
+            q.picked.clear();
+        }
+        if !q.picked.remove(id) {
+            q.picked.insert(id.to_string());
+        }
+        let Some(at) = q.found.iter().find(|f| f.id == id).map(|f| f.start) else {
+            return;
+        };
+        let at = (at / q.rate.max(1.0)) as f32;
+        match self.quickpass_of_file() {
+            true => self.seek_sound(at),
+            false => self.go_to(w, h, at),
+        }
+    }
+
+    /// Delete strips the picked findings, whatever Fix by is set to, and Ctrl+A picks them all. The
+    /// list has to have been pressed last.
+    pub(crate) fn quickpass_key(&mut self, press: &crate::keys::Press) -> bool {
+        let q = &self.quickpass;
+        if !q.focus || q.settings_view || press.alt {
+            return false;
+        }
+        let act = match (press.key.as_str(), press.ctrl) {
+            ("Delete" | "Backspace", false) if q.can_strip() && !q.target().is_empty() => "strip:",
+            ("a" | "A", true) if q.scanned => "all:",
+            _ => return false,
+        };
+        let (w, h) = self.size;
+        self.quickpass_act(act, w, h);
+        true
+    }
+
+    /// The finding under the pointer is picked for its menu. False when there is none.
+    pub(crate) fn quickpass_right(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let rect = self.dock.rect(w, h, ID);
+        if !rect.contains(at) || at.y < rect.min.y + 24.0 {
+            return false;
+        }
+        let act = self.small_form(ID, rect).hit(at).unwrap_or_default();
+        let Some(id) = act.strip_prefix("row:") else {
+            return true;
+        };
+        let q = &mut self.quickpass;
+        q.focus = true;
+        if !q.picked.contains(id) {
+            q.picked = HashSet::from([id.to_string()]);
+        }
+        self.open_context("quickpass", at);
+        true
+    }
+
+    pub(crate) fn quickpass_rows(&self) -> Vec<Item> {
+        let q = &self.quickpass;
+        let (n, all) = (q.target().len(), q.waiting().count());
+        let (strip, does) = (q.can_strip(), verb(&q.s().action));
+        let some = match n {
+            0 | 1 => "Strip Selected".to_string(),
+            n => format!("Strip {n} Selected"),
+        };
+        let with = |i: Item, keys: &str| Item {
+            shortcut: keys.into(),
+            ..i
+        };
+        vec![
+            with(Item::new(&some, "qp:strip:").on(strip && n > 0), "Delete"),
+            Item::new("Strip All", "qp:strip-all:").on(strip && all > 0),
+            Item::sep(),
+            Item::new(&format!("{does} Selected"), "qp:fix:").on(n > 0),
+            Item::new(&format!("{does} All"), "qp:fix-all:").on(all > 0),
+            Item::sep(),
+            with(Item::new("Select All", "qp:all:"), "Ctrl+A"),
+        ]
+    }
+
+    /// After an Undo of a fix the findings are what they were before it.
+    pub fn quickpass_follow(&mut self) {
+        if self.quickpass.steps.is_empty() || self.quickpass_of_file() != self.quickpass.of_file {
+            return;
+        }
+        let now = self.history.snapshot().position;
+        let q = &mut self.quickpass;
+        let mut back = None;
+        while q.steps.last().is_some_and(|s| s.at > now) {
+            back = q.steps.pop();
+        }
+        if let Some(s) = back {
+            (q.found, q.done) = (s.found, s.done);
+            q.picked.clear();
+        }
     }
 }
 
-fn q_kind(kind: &str) -> &'static str {
-    match kind {
-        "noise" => "noise",
-        "audio" => "sound",
-        _ => "silence",
+#[cfg(not(all(feature = "media", not(test))))]
+impl View {
+    fn quickpass_progress(&self) -> String {
+        String::new()
     }
+    pub fn quickpass_scan(&mut self, _: bool) {}
+    fn quickpass_stop(&mut self) {}
+    fn quickpass_fix(&mut self, _: Vec<Finding>, _: &str) {}
 }

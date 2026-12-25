@@ -628,6 +628,11 @@ pub struct View {
     pub times: crate::time_panel::Times,
     pub status: crate::status_bar::Status,
     pub prefs: crate::settings_pages::Prefs,
+    /// Settings > Session Media, and the answer when it asks.
+    #[cfg(all(feature = "media", not(test)))]
+    pub media_rules: crate::session_media::Rules,
+    #[cfg(all(feature = "media", not(test)))]
+    pub copy_said: Option<bool>,
     /// The video is shown large over the editor (a press on its picture switches).
     pub video_large: bool,
     #[cfg(all(feature = "video", not(test)))]
@@ -1035,6 +1040,10 @@ impl View {
             times: Default::default(),
             status: Default::default(),
             prefs: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            media_rules: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            copy_said: None,
             video_large: false,
             #[cfg(all(feature = "video", not(test)))]
             video: None,
@@ -1365,6 +1374,9 @@ impl View {
 
     /// The wheel turned over the Waveform editor: zooms around the pointer. `lines` above 0 zooms in.
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
+        if lines != 0.0 && self.small.list_wheel(h, lines) {
+            return;
+        }
         #[cfg(all(feature = "media", not(test)))]
         if self.modal_wheel(w, h, at, lines * 40.0) {
             return;
@@ -1405,14 +1417,6 @@ impl View {
             return;
         }
         if lines != 0.0 && self.mixer_wheel(w, h, at, lines) {
-            return;
-        }
-        if lines != 0.0 && layout(w, h).batch.contains(at) {
-            self.batch_wheel(lines);
-            return;
-        }
-        if lines != 0.0 && layout(w, h).quickpass.contains(at) {
-            self.quickpass_wheel(lines);
             return;
         }
         // Over the level boxes of the Voice Chain panel the wheel changes the gain by half a dB.
@@ -3740,16 +3744,24 @@ impl View {
     /// Save (Multitrack): asks the window to write the session with the changes made here. It is
     /// written beside the opened file as "<name> (native edit).altaudio" and never over it.
     pub fn save_session(&mut self) -> bool {
+        // The copies come first, so the file names them.
+        #[cfg(all(feature = "media", not(test)))]
+        if self.collect_before_save() {
+            return true;
+        }
+        self.write_session()
+    }
+
+    /// Asks the window to write the session as it is.
+    pub(crate) fn write_session(&mut self) -> bool {
         #[cfg(all(feature = "media", not(test)))]
         self.capture_plugins();
         let Some((path, _)) = self.session_source.clone() else {
             self.chosen = Some("Nothing to save: open or make a session first".into());
             return false;
         };
-        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
-            self.chosen = Some("Nothing to save: no sound output to work at".into());
-            return false;
-        };
+        // Without a sound output the audio was read at the usual rate.
+        let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
         let stem = path.file_stem().map_or_else(
             || "session".to_string(),
             |s| s.to_string_lossy().into_owned(),
@@ -5166,7 +5178,11 @@ impl View {
         if press.key == "Escape" && self.fx.is_some() {
             return self.close_fx();
         }
-        if self.files_key(w, h, press) || self.library_key(press) {
+        if self.files_key(w, h, press)
+            || self.library_key(press)
+            || self.quickpass_key(press)
+            || self.batch_key(press)
+        {
             return;
         }
         if !press.ctrl
@@ -5409,6 +5425,7 @@ impl View {
         if self.large_video_covers(w, h, at)
             || self.drive_right(w, h, at)
             || self.library_right(w, h, at)
+            || self.quickpass_right(w, h, at)
             || self.levels_right(w, h, at)
             || self.mixer_right(w, h, at)
             || self.clock_right(w, h, at)
@@ -5609,6 +5626,7 @@ impl View {
 
     /// The pointer moved to `at`: tracks the open menu.
     pub fn pointer_moved(&mut self, at: Pos2) {
+        self.small.over = Some(at);
         #[cfg(all(feature = "media", not(test)))]
         {
             self.spectrum.hover = Some(at);
@@ -5623,6 +5641,8 @@ impl View {
         self.last_at = Some(at);
         self.list.focus = false;
         self.libs.focus = false;
+        self.quickpass.focus = false;
+        self.batch.focus = false;
         #[cfg(all(feature = "media", not(test)))]
         if self.in_program && back_button(layout(w, h).status).contains(at) {
             self.back_to_web();
@@ -5771,6 +5791,7 @@ impl View {
                             || key == crate::transport_bar::CLOCK_PROMPT
                             || key == crate::context_rows::CUE_PROMPT
                             || key == crate::metadata_panel::SET_PROMPT
+                            || key == crate::quickpass::PRESET_PROMPT
                         {
                             let text = self.first_text(d);
                             self.dialog = None;
@@ -5786,6 +5807,8 @@ impl View {
                                     self.marker_coloured(&text);
                                 } else if key == crate::mixer::BUS_NAME_PROMPT {
                                     self.bus_named(&text);
+                                } else if key == crate::quickpass::PRESET_PROMPT {
+                                    self.quickpass_named(&text);
                                 } else {
                                     self.save_set(&text);
                                 }
@@ -5808,6 +5831,12 @@ impl View {
                             if label == "Remove All" {
                                 self.clear_favs();
                             }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with(crate::session_media::PROMPT) {
+                            self.dialog = None;
+                            self.copy_said = Some(label == "Copy");
                             return;
                         }
                         #[cfg(all(feature = "media", not(test)))]
@@ -6102,13 +6131,6 @@ impl View {
             }
         }
         if self.levels_pressed(w, h, at) || self.header_light(w, h, at) {
-            return;
-        }
-        if layout(w, h).batch.contains(at) {
-            self.batch_click(layout(w, h).batch, at);
-        }
-        if layout(w, h).quickpass.contains(at) {
-            self.quickpass_click(layout(w, h).quickpass, at);
             return;
         }
         if matches!(self.scene, Scene::Multitrack | Scene::Waveform)
@@ -6457,20 +6479,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             let p = P { p: &boxed(l.voice) };
             crate::panels::chain_meters(&p, l.voice, false, bars, b.manner);
         }
-    }
-    if shown(l.batch) {
-        p.rect(l.batch, SURFACE_1);
-        crate::batch::draw(&P { p: &boxed(l.batch) }, l.batch, &view.batch);
-    }
-    if shown(l.quickpass) {
-        p.rect(l.quickpass, SURFACE_1);
-        crate::quickpass::draw(
-            &P {
-                p: &boxed(l.quickpass),
-            },
-            l.quickpass,
-            &view.quickpass,
-        );
     }
     if let Some(v) = &video {
         p.rect(l.video, SURFACE_1);

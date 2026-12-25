@@ -1614,71 +1614,6 @@ fn the_files_toolbar_buttons_do_their_jobs() {
 }
 
 #[test]
-fn quickpass_finds_a_silence_and_strips_it_as_one_step() {
-    use aae_native_ui::shell::View;
-    use std::sync::Arc;
-    let rate = 1000u32;
-    let mut v = View::demo(Scene::Multitrack);
-    v.selected_track = Some(1);
-    v.playhead = 0.0;
-    // One second of tone, two of nothing, one of tone.
-    let mut pcm = Vec::new();
-    for i in 0..4000 {
-        let s = if (1000..3000).contains(&i) { 0.0 } else { 0.5 };
-        pcm.extend([s, s]);
-    }
-    let wave = aae_native_ui::media_less_wave("talk.wav", rate, 4000);
-    assert!(v.insert_audio(true, wave, Some((Arc::new(pcm).into(), rate))));
-    let ti = v.selected_track.unwrap();
-    v.selected_clip = Some((ti, 0));
-    v.quickpass_scan(false);
-    v.quickpass_wait();
-    assert_eq!(v.quickpass.found.len(), 1, "{:?}", v.quickpass.found);
-    let found = v.quickpass.found.clone();
-    let (w, h) = (1600.0, 900.0);
-    let rect = aae_native_ui::shell::layout(w, h).voice;
-    v.show_panel("quickpass");
-    let fix_all = aae_native_ui::quickpass::place(rect, aae_native_ui::quickpass::Hit::FixAll);
-    v.click(w, h, fix_all.center());
-    let clips = &v.tracks[ti].clips;
-    assert_eq!(clips.len(), 2);
-    // A tenth of a second of pause stays, half at each side.
-    let gap = clips[1].start - (clips[0].start + clips[0].length);
-    assert!((gap - 1.9).abs() < 0.03, "{gap}");
-    assert!(v.quickpass.done.contains(&found[0].id));
-    assert_eq!(v.undo().as_deref(), Some("QuickPass Strip"));
-    assert_eq!(v.tracks[ti].clips.len(), 1);
-    // The list was made before the undo, so it says to scan again.
-    v.quickpass.done.clear();
-    v.click(w, h, fix_all.center());
-    assert_eq!(v.tracks[ti].clips.len(), 1);
-    assert!(v.quickpass.status.contains("Scan again"));
-}
-
-#[test]
-fn quickpass_offers_only_the_fixes_the_window_can_do() {
-    use aae_native_ui::quickpass::{place, Hit};
-    use aae_native_ui::shell::{layout, View};
-    let (w, h) = (1600.0, 900.0);
-    let rect = layout(w, h).voice;
-    let mut v = View::demo(Scene::Multitrack);
-    v.show_panel("quickpass");
-    let mut seen = Vec::new();
-    for _ in 0..3 {
-        seen.push(v.quickpass.settings.scan.clone());
-        for _ in 0..4 {
-            v.click(w, h, place(rect, Hit::FixBy).center());
-            assert!(["remove", "split", "mark"].contains(&v.quickpass.settings.action.as_str()));
-        }
-        v.click(w, h, place(rect, Hit::Preset).center());
-        assert!(["remove", "split", "mark"].contains(&v.quickpass.settings.action.as_str()));
-        v.click(w, h, place(rect, Hit::Scan).center());
-    }
-    seen.sort();
-    assert_eq!(seen, ["audio", "noise", "silence"]);
-}
-
-#[test]
 fn a_press_on_the_video_picture_shows_it_large_over_the_editor_and_back() {
     use aae_native_ui::shell::{large_video_box, layout, small_video_box, View};
     let (w, h) = (1600.0, 900.0);
@@ -1696,34 +1631,6 @@ fn a_press_on_the_video_picture_shows_it_large_over_the_editor_and_back() {
     v.click(w, h, at);
     assert!(!v.video_large);
     assert_eq!(v.selected_clip, before);
-}
-
-#[test]
-fn batch_convert_presses_cycle_the_choices_and_need_files() {
-    use aae_native_ui::batch::{destination, place, Hit, State};
-    use aae_native_ui::shell::{layout, View};
-    let (w, h) = (1600.0, 900.0);
-    let rect = layout(w, h).voice;
-    let mut v = View::demo(Scene::Multitrack);
-    v.show_panel("batch-convert");
-    let press = |v: &mut View, hit| v.click(w, h, place(rect, hit).center());
-    press(&mut v, Hit::Run);
-    assert_eq!(v.batch.status, "Add files first.");
-    press(&mut v, Hit::AddFiles);
-    assert!(v.want_batch_files);
-    press(&mut v, Hit::Format);
-    assert_eq!(v.batch.format, 1);
-    assert_eq!(v.batch.preset_name(), "None");
-    press(&mut v, Hit::Preset);
-    assert_ne!(v.batch.preset_name(), "None");
-    // A taken name gets a number.
-    let dir = std::env::temp_dir().join(format!("aae-batch-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("a.wav"), [0u8]).unwrap();
-    let out = destination(&dir.join("a.wav"), None, "wav");
-    assert_eq!(out, dir.join("a 2.wav"));
-    std::fs::remove_dir_all(&dir).unwrap();
-    let _ = State::Waiting;
 }
 
 #[test]

@@ -19,7 +19,9 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 14] = [
+pub const BUILT: [&str; 16] = [
+    crate::batch::ID,
+    crate::quickpass::ID,
     crate::time_panel::ID,
     crate::history_panel::ID,
     crate::markers_panel::ID,
@@ -60,12 +62,40 @@ pub struct Small {
     /// replaces it.
     pub typing: Option<(&'static str, String, String, bool)>,
     pub list: Option<OpenList>,
+    /// How far an open list is scrolled, in rows, and which one that is of.
+    list_at: Option<(Rect, usize)>,
+    /// Where the pointer is.
+    pub(crate) over: Option<Pos2>,
     /// The slider being dragged.
     pub slide: Option<Rect>,
     /// The slider of an open dialog, by what it asks for.
     pub slide_act: Option<String>,
     /// How many steps the history had, and which it was at, when its panel last followed it.
     pub(crate) stepped: (usize, usize),
+}
+
+impl Small {
+    /// The first row an open list shows.
+    pub(crate) fn list_first(&self, from: Rect, n: usize, h: f32) -> usize {
+        let shown = ((list_box(from, n, h).height() - 4.0) / ROW).round() as usize;
+        let at = self.list_at.filter(|l| l.0 == from).map_or(0, |l| l.1);
+        at.min(n.saturating_sub(shown))
+    }
+
+    /// The wheel while a list is open scrolls it, wherever the pointer is. False when none is.
+    pub(crate) fn list_wheel(&mut self, h: f32, lines: f32) -> bool {
+        let Some((_, from, rows)) = &self.list else {
+            return false;
+        };
+        let now = self.list_first(*from, rows.len(), h);
+        let to = match lines > 0.0 {
+            true => now.saturating_sub(3),
+            false => now + 3,
+        };
+        self.list_at = Some((*from, to));
+        self.list_at = Some((*from, self.list_first(*from, rows.len(), h)));
+        true
+    }
 }
 
 /// Stretch's modes: as the list names them and as the section's head does.
@@ -196,6 +226,8 @@ impl View {
         );
         match id {
             "drive-manager" => self.drive_form(&mut f),
+            crate::quickpass::ID => self.quickpass_form(&mut f),
+            crate::batch::ID => self.batch_form(&mut f),
             crate::libs::ID => self.library_form(&mut f),
             crate::markers_panel::ID => self.markers_form(&mut f),
             crate::history_panel::ID => self.history_form(&mut f),
@@ -626,6 +658,8 @@ impl View {
             crate::tempo_rows::ID => self.tempo_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
             crate::markers_panel::ID => self.marker_typed(&what, &text),
+            crate::quickpass::ID => self.quickpass_typed(&what, &text),
+            crate::batch::ID => self.batch_typed(&what, &text),
             crate::time_panel::ID => self.time_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
             crate::libs::ID => self.library_field(&what, &text),
@@ -696,9 +730,13 @@ impl View {
         if let Some((id, from, rows)) = self.small.list.take() {
             let b = list_box(from, rows.len(), h);
             if b.contains(at) {
-                let n = ((at.y - b.min.y - 2.0) / ROW).max(0.0) as usize;
-                if let Some((_, act)) = rows.get(n) {
-                    self.small_act(id, act, w, h);
+                let first = self.small.list_first(from, rows.len(), h);
+                let n = ((at.y - b.min.y - 2.0) / ROW).max(0.0) as usize + first;
+                match rows.get(n.min(rows.len().saturating_sub(1))) {
+                    // A heading is no choice: the list stays open.
+                    Some((_, act)) if act.is_empty() => self.small.list = Some((id, from, rows)),
+                    Some((_, act)) => self.small_act(id, act, w, h),
+                    None => {}
                 }
             }
             return true;
@@ -784,6 +822,12 @@ impl View {
         let row = |label: String, act: String| (label, act);
         if let Some(rows) = self.marker_lists(which) {
             return rows;
+        }
+        if let Some(which) = which.strip_prefix("bc-") {
+            return self.batch_lists(which);
+        }
+        if let Some(which) = which.strip_prefix("qp-") {
+            return self.quickpass_lists(which);
         }
         match which {
             "places" => self.drive_places(),
@@ -902,6 +946,12 @@ impl View {
         }
         if id == crate::libs::ID {
             return self.library_act(act);
+        }
+        if id == crate::batch::ID {
+            return self.batch_act(act);
+        }
+        if id == crate::quickpass::ID {
+            return self.quickpass_act(act, w, h);
         }
         if id == crate::markers_panel::ID {
             return self.markers_act(act, w, h);
@@ -1184,10 +1234,15 @@ impl View {
 
 pub const ROW: f32 = 20.0;
 
-/// The box of a list with `n` rows hanging from `from`, or standing on it near the bottom.
+/// The box of a list with `n` rows hanging from `from`, or standing on it when there is more room
+/// over it. A list that fits neither way is as high as the room there is, and scrolls.
 pub fn list_box(from: Rect, n: usize, h: f32) -> Rect {
     let high = n as f32 * ROW + 4.0;
-    let top = if from.max.y + high > h {
+    let (over, under) = (from.min.y, h - from.max.y);
+    let up = high > under && over > under;
+    let room = if up { over } else { under }.max(3.0 * ROW + 4.0);
+    let high = high.min(((room - 4.0) / ROW).floor() * ROW + 4.0);
+    let top = if up {
         (from.min.y - high).max(0.0)
     } else {
         from.max.y
@@ -1208,13 +1263,23 @@ pub(crate) fn draw_list(p: &crate::shell::P, h: f32, view: &View) {
     let b = list_box(*from, rows.len(), h);
     p.rect(b, SURFACE_2);
     p.outline(b, BORDER_STRONG);
-    for (i, (label, _)) in rows.iter().enumerate() {
-        p.text(
-            b.min.x + 6.0,
-            b.min.y + 2.0 + (i as f32 + 0.5) * ROW,
-            label,
-            FONT_SIZE_SMALL,
-            TEXT,
+    let shown = ((b.height() - 4.0) / ROW).round() as usize;
+    let first = view.small.list_first(*from, rows.len(), h);
+    for (i, (label, act)) in rows.iter().skip(first).take(shown).enumerate() {
+        let y = b.min.y + 2.0 + i as f32 * ROW;
+        let line = r(b.min.x + 1.0, y, b.max.x - 1.0, y + ROW);
+        if view.small.over.is_some_and(|o| line.contains(o)) && !act.is_empty() {
+            p.rect(line, ACCENT_DIM);
+        }
+        let ink = if act.is_empty() { TEXT_FAINT } else { TEXT };
+        p.text(b.min.x + 6.0, y + 0.5 * ROW, label, FONT_SIZE_SMALL, ink);
+    }
+    if shown < rows.len() {
+        let share = |n: usize| n as f32 / rows.len() as f32 * (b.height() - 2.0);
+        let top = b.min.y + 1.0 + share(first);
+        p.rect(
+            r(b.max.x - 5.0, top, b.max.x - 1.0, top + share(shown)),
+            BORDER_STRONG,
         );
     }
 }
