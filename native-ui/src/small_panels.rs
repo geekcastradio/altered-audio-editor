@@ -19,7 +19,8 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 10] = [
+pub const BUILT: [&str; 11] = [
+    "libraries",
     "drive-manager",
     "audio-fx",
     "sound-types",
@@ -188,6 +189,7 @@ impl View {
         );
         match id {
             "drive-manager" => self.drive_form(&mut f),
+            crate::libs::ID => self.library_form(&mut f),
             "soundboard" => self.soundboard(&mut f),
             "playlist" => self.playlist(&mut f),
             "review" => self.review(&mut f),
@@ -630,6 +632,7 @@ impl View {
             crate::tempo_rows::ID => self.tempo_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
+            crate::libs::ID => self.library_field(&what, &text),
             crate::quick_controls::FILES => self.quick.query = text,
             #[cfg(all(feature = "media", not(test)))]
             "properties" if what == "words:remix" => self.remix_typed(&text),
@@ -716,6 +719,9 @@ impl View {
             }
             let form = self.small_form(id, rect);
             if let Some(act) = form.hit(at) {
+                if id == crate::libs::ID && self.library_pressed(&act, at) {
+                    return true;
+                }
                 if self.drive_pressed(&act, form.under(at), at) {
                     return true;
                 }
@@ -810,8 +816,13 @@ impl View {
             let rect = self.dock.rect(w, h, id);
             if rect.contains(at) {
                 let form = self.small_form(id, rect);
-                let most = form.panes.first().map_or_else(|| form.most(), |p| p.most);
-                let s = self.small.scroll.entry(id.to_string()).or_default();
+                // The box under the pointer, or the panel's first, or the panel.
+                let under = form.panes.iter().find(|p| p.rect.contains(at));
+                let (what, most) = match under.or(form.panes.first()) {
+                    Some(p) => (p.id.clone(), p.most),
+                    None => (id.to_string(), form.most()),
+                };
+                let s = self.small.scroll.entry(what).or_default();
                 *s = (*s - lines).clamp(0.0, most);
                 return true;
             }
@@ -859,6 +870,9 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::spectrum::ID {
             return self.spectral_act(act, w, h);
+        }
+        if id == crate::libs::ID {
+            return self.library_act(act);
         }
         if id == crate::drive_panel::ID {
             return self.drive_act(what, rest);

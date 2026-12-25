@@ -33,6 +33,7 @@ Most dependencies are MIT or Apache-2.0 and are listed in `Cargo.lock` and `pack
 | Library | License | Use |
 | --- | --- | --- |
 | egui 0.38 and its dependencies (emilk/egui; `native-ui/`, the experimental native interface, shipped beside the app on Windows) | MIT or Apache-2.0 (79 packages, all permissive; where a package offers a choice such as `Apache-2.0 OR GPL-2.0-only` or `MIT OR Apache-2.0 OR LGPL-2.1-or-later`, the MIT or Apache-2.0 option is used) | Drawing the native interface's panels, and a processor-only renderer that makes the comparison pictures. |
+| image 0.25 with zune-jpeg and png (image-rs/image, etemesi254/zune-image; `native-ui/`) | MIT or Apache-2.0 (zune-jpeg also Zlib) | Covers and pictures in the native Libraries panel. |
 | LAME 3.100 (via `mp3lame-sys` and `mp3lame-encoder`) | LGPL-2.0-or-later (LAME); LGPL-3.0 (the two Rust binding crates, as their `Cargo.toml` declares) | MP3 encoding. Built from source and linked into the app; LGPL-2.0-or-later and LGPL-3.0 are both compatible with the app's GPL-3.0-or-later. The app's source is public, which meets the relinking terms. |
 | `flacenc` | Apache-2.0 | FLAC encoding. |
 | `allocation-counter` (fornwall/allocation-counter) | MIT or Apache-2.0 | Test-only (a dev dependency, never shipped): counts heap allocations so a test can prove the audio callback never allocates. |

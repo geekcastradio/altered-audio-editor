@@ -100,6 +100,8 @@ pub mod lanes_look;
 #[path = "../../src-tauri/src/library/mod.rs"]
 pub mod library;
 pub mod libs;
+pub(crate) mod libs_art;
+pub mod libs_form;
 #[cfg(all(feature = "media", not(test)))]
 pub mod live;
 pub mod loudness;
@@ -135,6 +137,8 @@ pub mod music_midi_rules;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/music_remover.rs"]
 pub mod music_remover;
+#[path = "../../src-tauri/src/network_updates.rs"]
+pub mod network_updates;
 #[cfg(all(feature = "media", not(test)))]
 pub mod package;
 pub mod panel_tabs;
@@ -169,6 +173,8 @@ pub mod space_ui;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/system_sound.rs"]
 pub mod system_sound;
+#[path = "../../src-tauri/src/text_rules.rs"]
+pub mod text_rules;
 pub mod theme;
 pub mod timeline;
 pub mod transport_bar;

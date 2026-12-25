@@ -406,7 +406,8 @@ impl View {
         } else if l.batch.contains(at) {
             self.batch.add(paths);
         } else if l.libs.contains(at) {
-            self.libs.add(&paths);
+            let bin = self.library_bin_at(at);
+            self.add_to_library(&paths, bin.as_deref());
         } else if l.editor.contains(at) {
             match self.scene {
                 Scene::Multitrack => {

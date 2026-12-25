@@ -20,6 +20,8 @@ pub struct ClipColor {
     at: Vec<(usize, usize)>,
     /// A track (false) or a bus (true) instead, by its place.
     row: Option<(bool, usize)>,
+    /// A library ("show") or one of its bins ("bin:ID") instead.
+    lib: Option<String>,
     /// What has been typed in "Other color".
     hex: String,
 }
@@ -27,6 +29,8 @@ pub struct ClipColor {
 impl ClipColor {
     pub(crate) fn title(&self) -> &'static str {
         match self.row {
+            None if self.lib.as_deref() == Some("show") => "Show Color",
+            None if self.lib.is_some() => "Bin Color",
             None => "Clip Color",
             Some((false, _)) => "Track Color",
             Some((true, _)) => "Bus Color",
@@ -55,7 +59,7 @@ impl ClipColor {
     pub(crate) fn feet(&self) -> Vec<Foot> {
         vec![
             foot(
-                if self.row.is_some() {
+                if self.row.is_some() || self.lib.is_some() {
                     "Use Default Color"
                 } else {
                     "Use Track Color"
@@ -90,8 +94,11 @@ impl View {
             "apply" if parse_hex(&hex).is_some() => hex,
             _ => return,
         };
-        let row = c.row;
+        let (row, lib) = (c.row, c.lib.clone());
         self.close_modal();
+        if let Some(of) = lib {
+            return self.color_library(&of, &color);
+        }
         if let Some((bus, n)) = row {
             return self.color_row(bus, n, color);
         }
@@ -118,6 +125,7 @@ impl View {
             kind: Kind::Color(ClipColor {
                 at,
                 row: None,
+                lib: None,
                 hex: String::new(),
             }),
             job: None,
@@ -136,6 +144,22 @@ impl View {
             kind: Kind::Color(ClipColor {
                 at: Vec::new(),
                 row: Some((what == "bus", n)),
+                lib: None,
+                hex: String::new(),
+            }),
+            job: None,
+        });
+    }
+
+    /// Show Color... ("show") and Bin Color... ("bin:ID").
+    pub(crate) fn open_library_color(&mut self, of: String) {
+        self.close_modal();
+        self.dialog = None;
+        self.modal = Some(Modal {
+            kind: Kind::Color(ClipColor {
+                at: Vec::new(),
+                row: None,
+                lib: Some(of),
                 hex: String::new(),
             }),
             job: None,

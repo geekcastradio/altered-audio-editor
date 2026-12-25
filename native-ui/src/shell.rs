@@ -1331,10 +1331,6 @@ impl View {
         if self.large_video_covers(w, h, at) {
             return;
         }
-        if lines != 0.0 && layout(w, h).libs.contains(at) {
-            self.libs.wheel(if lines > 0.0 { -3 } else { 3 });
-            return;
-        }
         if lines != 0.0
             && self.dock.is_front("voice-chain")
             && self.slot_row_at(layout(w, h).voice, at).is_some()
@@ -2945,6 +2941,7 @@ impl View {
                 self.sync_sound();
             }
             self.chosen = Some(format!("Undo {label}"));
+            self.libraries_back();
             return Some(label);
         }
         None
@@ -2981,6 +2978,7 @@ impl View {
                 self.sync_sound();
             }
             self.chosen = Some(format!("Redo {label}"));
+            self.libraries_back();
             return Some(label);
         }
         None
@@ -4759,6 +4757,9 @@ impl View {
 
     /// A double press at `at`: a file row opens in the Waveform editor.
     pub fn double_click(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.library_double(w, h, at) {
+            return;
+        }
         #[cfg(all(feature = "media", not(test)))]
         if self.modal.is_some() {
             self.roll_double(at);
@@ -5824,7 +5825,7 @@ impl View {
         if self.modal.is_some() {
             return;
         }
-        if self.files_key(w, h, press) {
+        if self.files_key(w, h, press) || self.library_key(press) {
             return;
         }
         if !press.ctrl
@@ -5864,7 +5865,7 @@ impl View {
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
         self.last_at = Some(at);
-        if self.middle_dragged(at) || self.files_dragged(w, h, at) {
+        if self.middle_dragged(at) || self.files_dragged(w, h, at) || self.library_dragged(at) {
             return;
         }
         if let Some(d) = self.divider.clone() {
@@ -6051,6 +6052,7 @@ impl View {
         self.context = None;
         if self.large_video_covers(w, h, at)
             || self.drive_right(w, h, at)
+            || self.library_right(w, h, at)
             || self.mixer_right(w, h, at)
             || self.clock_right(w, h, at)
         {
@@ -6153,6 +6155,7 @@ impl View {
     /// The button was let go.
     pub fn released(&mut self) {
         self.files_released();
+        self.library_released();
         self.quick_released();
         #[cfg(all(feature = "media", not(test)))]
         self.space_released();
@@ -6254,6 +6257,7 @@ impl View {
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
         self.last_at = Some(at);
         self.list.focus = false;
+        self.libs.focus = false;
         #[cfg(all(feature = "media", not(test)))]
         if self.in_program && back_button(layout(w, h).status).contains(at) {
             self.back_to_web();
@@ -6482,6 +6486,13 @@ impl View {
                             if label == "Paste" {
                                 self.wave_paste_answer(&key, &typed);
                             }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        let typed = self.dialog_boxes(d).first().cloned();
+                        #[cfg(not(all(feature = "media", not(test))))]
+                        let typed = None;
+                        if self.library_dialog(&key, &label, typed) {
                             return;
                         }
                         #[cfg(all(feature = "media", not(test)))]
@@ -6870,10 +6881,6 @@ impl View {
                 self.video_large = !self.video_large;
                 return;
             }
-        }
-        if layout(w, h).libs.contains(at) {
-            self.libs_click(layout(w, h).libs, at);
-            return;
         }
         if layout(w, h).batch.contains(at) {
             self.batch_click(layout(w, h).batch, at);
@@ -7451,9 +7458,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             l.levels,
             &view.board,
         );
-    }
-    if shown(l.libs) {
-        libs_panel(&P { p: &boxed(l.libs) }, l.libs, &view.libs);
     }
     if shown(l.time) {
         time_panel(&P { p: &boxed(l.time) }, l.time, view.time_info(w).as_ref());
@@ -8227,12 +8231,6 @@ fn levels_panel(p: &P, rect: Rect, board: &crate::meters::Board) {
         let x = x0 + 44.0 + f * (x1 - 80.0 - (x0 + 44.0));
         p.text_center(x, sy, &format!("{db:.0}"), 9.0, TEXT_FAINT);
     }
-}
-
-fn libs_panel(p: &P, rect: Rect, libs: &crate::libs::Panel) {
-    p.rect(rect, SURFACE_1);
-    tab_strip(p, rect, &["Libraries"], false);
-    crate::libs::draw(p, rect, libs);
 }
 
 /// Keys the Waveform editor answers.

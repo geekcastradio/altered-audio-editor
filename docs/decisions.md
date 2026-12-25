@@ -4640,3 +4640,13 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 ## 2026-12-25: The Files panel's list in the native interface
 
 `native-ui/src/files_list.rs`. The list picked one file at a time, its preview buttons were drawn and did nothing, and a file could not be dragged from it to a track. Now files are picked with Ctrl, Shift, a box and the arrow keys; headings sort and size their columns; the strip plays, loops, follows the picked row and seeks; and files are dragged to a track, the Waveform editor, Batch Convert or a library. Several files land on a track each or one after another, by the setting the web view uses, as one step of the history. Delete closes files only while the list has the keyboard, and never one with changes that are not saved. Files dropped from outside the window follow the same setting; they used to land on top of each other.
+
+## 2026-12-25: The Libraries panel in the native interface
+
+- The native Libraries panel is now the web page's: several libraries and the list of known ones, bins that fold and take what is dropped on them, search, filter, group and sort, tiles, colors, covers, details and tags for one item or several, the starter bins, clean up, and the Network Library (open read only, add, copy, pull a bin, update, export).
+- A library is held as the JSON of its `library.json` and read and written by the app's own `library` module, so a field one window does not know is not lost. Every change is one step of the history. An undo writes the library back to its folder, as in the web page.
+- What is open, the list, the view and the details are kept under the same preference names as the web page, so switching between the two interfaces keeps them.
+- Waveforms and pictures in the list are read one at a time off the window's thread the first time they show.
+- Bins are listed under each other, so their menu says Move Up and Move Down.
+- Pull from Network Library shows the shared bins as a menu and takes one bin at a time. The web page has a box with ticks.
+- Pictures need a decoder: `image` (MIT or Apache-2.0) with its PNG and JPEG readers only. It was already in the program's dependency list for other platforms.

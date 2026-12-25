@@ -18,6 +18,7 @@ dependencies = [
  "egui",
  "flacenc",
  "hound",
+ "image",
  "mp3lame-encoder",
  "mp4",
  "ndarray",
@@ -1753,6 +1754,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

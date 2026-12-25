@@ -58,6 +58,12 @@ enum Kind {
     /// A picture of the guide, by name.
     Art(String),
     Logo,
+    /// One of the interface's icons, by name.
+    Icon(&'static str, Color32),
+    /// A picture file.
+    Picture(std::path::PathBuf),
+    /// An audio file's waveform.
+    Wave(std::path::PathBuf),
     /// A smaller button.
     Small {
         label: String,
@@ -310,6 +316,20 @@ impl Form {
     }
 
     /// One of the guide's pictures, as wide as the box.
+    /// An icon in the middle of a box that takes a press (none when `act` is empty).
+    pub fn icon(&mut self, b: Rect, name: &'static str, colour: Color32, act: &str) {
+        let act = Some(act).filter(|a| !a.is_empty());
+        self.push(b, Kind::Icon(name, colour), act);
+    }
+
+    pub fn picture(&mut self, b: Rect, path: std::path::PathBuf) {
+        self.push(b, Kind::Picture(path), None);
+    }
+
+    pub fn wave(&mut self, b: Rect, path: std::path::PathBuf) {
+        self.push(b, Kind::Wave(path), None);
+    }
+
     pub fn art(&mut self, b: Rect, name: &str) {
         self.push(b, Kind::Art(name.to_string()), None);
     }
@@ -787,6 +807,11 @@ impl Form {
                         VALUE,
                     );
                 }
+                Kind::Icon(name, c) => {
+                    crate::icons::draw(p, name, b.center().x, b.center().y, 13.0, *c);
+                }
+                Kind::Picture(path) => crate::libs_art::picture(p, b, path),
+                Kind::Wave(path) => crate::libs_art::wave(p, b, path, TEXT_DIM),
                 Kind::Art(name) => crate::guide_art::draw(p, b, name),
                 Kind::Logo => crate::dialogs::draw_logo(p, b),
                 Kind::Small { label, on } => {
