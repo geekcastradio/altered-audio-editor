@@ -592,6 +592,12 @@ pub fn media_less_wave(name: &str, rate: u32, length: u64) -> waveform::WaveData
 #[path = "../../src-tauri/src/loudness_check.rs"]
 pub mod loudness_check;
 
+/// The app's own writer of .sesx sessions.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/sesx/export.rs"]
+pub mod sesx_export;
+
 /// The app's own VST3 plug-in host: every plug-in runs in a process of its own, this program
 /// started again.
 #[cfg(all(feature = "media", not(test)))]
@@ -641,6 +647,8 @@ pub mod export {
     #[path = "../../../src-tauri/src/export/wav_multi.rs"]
     pub mod wav_multi;
 }
+#[cfg(all(feature = "media", not(test)))]
+pub mod noise_and_sesx;
 #[cfg(all(feature = "media", not(test)))]
 pub mod phase_wheel;
 #[cfg(all(feature = "media", not(test)))]

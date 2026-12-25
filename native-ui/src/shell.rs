@@ -748,6 +748,8 @@ pub struct View {
     pub settings_dir: Option<std::path::PathBuf>,
     /// The Save button of the Markers and Chapters dialog: the window asks where to put the text.
     pub want_save_text: Option<SaveText>,
+    /// A place for a .sesx copy of the session is to be asked for.
+    pub want_sesx: bool,
     /// The open file in the Waveform editor as a session of clips, when its audio is decoded.
     pub wave_doc: Option<crate::waveedit::WaveDoc>,
     /// The sound device, when the window has one, and the decoded audio of the opened files.
@@ -1010,6 +1012,7 @@ impl View {
             want_video_mix: false,
             settings_dir: None,
             want_save_text: None,
+            want_sesx: false,
             wave_doc: None,
             sink: None,
             pcm: Vec::new(),
@@ -4902,7 +4905,7 @@ impl View {
             if path.starts_with("File > Export") || path.starts_with("Multitrack > Bounce") {
                 self.capture_plugins();
             }
-            if self.spectrum_command(path) || self.plug_command(path) {
+            if self.spectrum_command(path) || self.plug_command(path) || self.noise_command(path) {
                 return;
             }
         }

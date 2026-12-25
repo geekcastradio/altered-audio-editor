@@ -1079,6 +1079,11 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("No folder picked".into()),
             }
         }
+        if std::mem::take(&mut self.view.want_sesx) {
+            if let Some(path) = pick_sesx(&self.view.sesx_name()) {
+                self.view.export_sesx(&path);
+            }
+        }
         if let Some(t) = self.view.want_save_text.take() {
             let result = save_text(&t);
             match result {
@@ -1575,6 +1580,25 @@ fn save_text(t: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> 
 
 #[cfg(not(feature = "sound"))]
 fn save_text(_: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> {
+    None
+}
+
+#[cfg(feature = "sound")]
+fn pick_sesx(name: &std::path::Path) -> Option<std::path::PathBuf> {
+    let path = rfd::FileDialog::new()
+        .set_title("Export Multitrack Session (.sesx)")
+        .set_file_name(name.to_string_lossy())
+        .add_filter("Multitrack session (.sesx)", &["sesx"])
+        .save_file()?;
+    Some(if path.extension().is_none() {
+        path.with_extension("sesx")
+    } else {
+        path
+    })
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_sesx(_: &std::path::Path) -> Option<std::path::PathBuf> {
     None
 }
 
