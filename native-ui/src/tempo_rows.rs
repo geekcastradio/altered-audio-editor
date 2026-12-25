@@ -111,7 +111,12 @@ fn field(p: &P, view: &View, b: Rect, what: &str, seg: &Segment) {
     p.rect(b, SURFACE_1);
     p.outline(b, if typed.is_some() { ACCENT } else { BORDER });
     let text = typed.map_or_else(|| text_of(what, seg), |t| t.2.clone());
-    p.mono(b.min.x + 5.0, b.center().y, &text, 11.0, VALUE);
+    if typed.is_some() {
+        let font = egui::FontId::monospace(11.0);
+        crate::typing::line(p, b, b.min.x + 5.0, b.center().y, &text, font, VALUE);
+    } else {
+        p.mono(b.min.x + 5.0, b.center().y, &text, 11.0, VALUE);
+    }
 }
 
 /// Draws both rows, whichever show.

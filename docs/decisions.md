@@ -4775,3 +4775,18 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   and length and not the file's. And FLAC's compression level could not be reached: the export
   dialog said FLAC had no settings.
 - The Rust copy of the output format rules knows AIFF and CAF, which only the web's copy did.
+
+## 2026-12-25: Typing in fields, and the clipboard keys, in the native interface
+
+- **Ctrl+C, Ctrl+X and Ctrl+V did nothing in the native window.** The windowing library sends them as
+  events of their own and not as keys, so no command ever saw them. They reach the commands now, and
+  so does Shift+Delete, which Windows sends as Cut.
+- **Letters typed in a panel's search box were also shortcuts:** an M added a marker and Space
+  played. While something is typed, the keyboard is that field's.
+- Undo, Redo and Delete each had two ways in and could run twice for one press. They have one.
+- Every field has a caret that goes where it is pressed, a selection (drag, Shift, double press,
+  Ctrl+A), word jumps, the clipboard, undo inside the field, and Tab to the next one. The rules are
+  in one place (`typing.rs`), whichever part of the window keeps the text.
+- Imported files join the session as one undo step, so they are saved with it, as on the web.
+- A file dropped from the system's file browser waits for the first move of the pointer: Windows does
+  not say where the pointer is while files are dragged, so a drop landed where the pointer had been.

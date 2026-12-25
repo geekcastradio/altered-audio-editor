@@ -560,6 +560,13 @@ impl Form {
         self.push(b, Kind::Tick(on, label.to_string()), Some(act));
     }
 
+    /// The fields that can be typed in, in order.
+    pub fn fields(&self) -> Vec<String> {
+        let field = |i: &&Item| matches!(i.kind, Kind::Field(..) | Kind::Area(..));
+        let act = |i: &Item| i.act.clone().filter(|a| a != "none");
+        self.items.iter().filter(field).filter_map(act).collect()
+    }
+
     /// What the field that does `act` shows now.
     pub fn field_text(&self, act: &str) -> String {
         self.items
@@ -764,41 +771,18 @@ impl Form {
                 Kind::Field(value, live) => {
                     p.p.rect_filled(b, round, boxed);
                     p.outline_round(b, if *live { ACCENT } else { BORDER_STRONG }, round);
-                    let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(b.shrink(2.0)));
-                    let p = P { p: &cut };
-                    p.text(b.min.x + pad, b.center().y, value, size, TEXT);
                     if *live {
-                        let x = b.min.x + pad + 1.0 + p.width(value, size);
-                        p.vline(x.min(b.max.x - 4.0), b.min.y + 4.0, b.max.y - 4.0, TEXT);
+                        let font = FontId::new(size, FontFamily::Proportional);
+                        crate::typing::line(p, b, b.min.x + pad, b.center().y, value, font, TEXT);
+                    } else {
+                        let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(b.shrink(2.0)));
+                        P { p: &cut }.text(b.min.x + pad, b.center().y, value, size, TEXT);
                     }
                 }
                 Kind::Area(value, live) => {
                     p.p.rect_filled(b, round, boxed);
                     p.outline_round(b, if *live { ACCENT } else { BORDER_STRONG }, round);
-                    let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(b.shrink(2.0)));
-                    let p = P { p: &cut };
-                    let all: Vec<String> = value
-                        .split('\n')
-                        .flat_map(|l| match l.is_empty() {
-                            true => vec![String::new()],
-                            false => crate::form::wrap(l, size, false, b.width() - 2.0 * pad),
-                        })
-                        .collect();
-                    // The end stays in sight while it is typed in.
-                    let fit = ((b.height() - 8.0) / 18.0).floor().max(1.0) as usize;
-                    let from = if *live {
-                        all.len().saturating_sub(fit)
-                    } else {
-                        0
-                    };
-                    for (n, l) in all.iter().skip(from).enumerate() {
-                        let y = b.min.y + 13.0 + n as f32 * 18.0;
-                        p.text(b.min.x + pad, y, l, size, TEXT);
-                        if *live && from + n + 1 == all.len() {
-                            let x = b.min.x + pad + 1.0 + p.width(l, size);
-                            p.vline(x.min(b.max.x - 4.0), y - 8.0, y + 8.0, TEXT);
-                        }
-                    }
+                    crate::typing::area(p, b, pad, value, size, *live);
                 }
                 Kind::Tick(on, label) => {
                     let top = b.center().y - 6.5;

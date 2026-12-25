@@ -204,6 +204,10 @@ fn read_takes(takes: Vec<sound::TakeDone>, rate: Option<u32>) -> Vec<crate::taki
 }
 
 struct App {
+    /// Files let go over the window, until the pointer says where.
+    dropped: Option<(Vec<std::path::PathBuf>, std::time::Instant)>,
+    /// Files being read for the Files panel. They join the session together.
+    importing: usize,
     view: View,
     /// Files being read. Finished takes (true) are never cancelled.
     jobs: Vec<(bool, std::sync::mpsc::Receiver<Done>)>,
@@ -239,6 +243,9 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let take = matches!(job, Job::Takes(_));
+        if matches!(job, Job::Audio(_, Place::List)) {
+            self.importing += 1;
+        }
         let name = match &job {
             Job::Audio(p, _) | Job::Session(p) | Job::Link(_, p) => p
                 .file_name()
@@ -630,6 +637,12 @@ impl App {
         });
         let view = &mut self.view;
         for done in finished {
+            if let Done::Audio {
+                drop: Place::List, ..
+            } = &done
+            {
+                self.importing = self.importing.saturating_sub(1);
+            }
             match done {
                 Done::Takes(takes, rate) => {
                     view.land_takes(takes, rate);
@@ -650,7 +663,7 @@ impl App {
                     }
                     Ok((wave, pcm)) => {
                         view.last_dir = path.parent().map(std::path::Path::to_path_buf);
-                        if matches!(drop, Place::Window) {
+                        if matches!(drop, Place::Window | Place::List) {
                             view.note_recent(&path);
                         }
                         let name = wave.name.clone();
@@ -766,6 +779,9 @@ impl App {
                     }
                 },
             }
+        }
+        if self.importing == 0 {
+            self.view.join_imported();
         }
     }
 }
@@ -925,6 +941,51 @@ fn pick_video_copy(_: &std::path::Path) -> Option<std::path::PathBuf> {
     None
 }
 
+impl App {
+    /// Copy, Cut and Paste come from the system as events with no key. In a field they are the
+    /// field's; anywhere else they become the keys the commands know. None when it was the field's.
+    fn clipboard_key(&mut self, ev: egui::Event, ctx: &egui::Context) -> Option<egui::Event> {
+        let held = ctx.input(|i| i.modifiers);
+        let (cut, key) = match &ev {
+            egui::Event::Copy => (false, egui::Key::C),
+            egui::Event::Cut => (true, egui::Key::X),
+            egui::Event::Paste(_) | egui::Event::PasteImage(_) => (false, egui::Key::V),
+            _ => return Some(ev),
+        };
+        if self.view.editing_text() {
+            match ev {
+                egui::Event::Paste(t) => self.view.type_text(&t),
+                egui::Event::PasteImage(_) => {}
+                _ => {
+                    if let Some(t) = self.view.text_copied(cut) {
+                        ctx.copy_text(t);
+                    }
+                }
+            }
+            return None;
+        }
+        // On Windows Shift+Delete is sent as Cut: here it is Ripple Delete.
+        if cut && held.shift && !held.ctrl {
+            return Some(plain_key(egui::Key::Delete, egui::Modifiers::SHIFT));
+        }
+        // Paste is only sent when the system's clipboard holds something, so a copy leaves a word.
+        if key != egui::Key::V && self.view.dialog.is_none() {
+            ctx.copy_text("Altered Audio Editor".into());
+        }
+        Some(plain_key(key, egui::Modifiers::CTRL))
+    }
+}
+
+fn plain_key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
 impl eframe::App for App {
     fn on_exit(&mut self) {
         // A take still running is ended first, so it is in what gets kept.
@@ -1003,6 +1064,7 @@ impl eframe::App for App {
         ] {
             // With Ctrl or Alt the key belongs to the menus and the playhead jumps below.
             if self.view.modal.is_none()
+                && !self.view.editing_text()
                 && ctx.input(|i| {
                     i.key_pressed(key)
                         && !i.modifiers.ctrl
@@ -1019,8 +1081,14 @@ impl eframe::App for App {
         if self.view.modal_tick() {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
+        self.view.text_settle();
         let events = ctx.input(|i| i.events.clone());
         for ev in events {
+            // The system's clipboard keys arrive as events of their own, not as keys.
+            let ev = match self.clipboard_key(ev, &ctx) {
+                Some(ev) => ev,
+                None => continue,
+            };
             // Keyboard Shortcuts is waiting for a command's new keys: they reach nothing else.
             if let egui::Event::Key {
                 key,
@@ -1047,14 +1115,6 @@ impl eframe::App for App {
             }
             if let egui::Event::Text(t) = &ev {
                 self.view.type_text(t);
-            }
-            if let egui::Event::Key {
-                key: egui::Key::Backspace,
-                pressed: true,
-                ..
-            } = &ev
-            {
-                self.view.backspace();
             }
             if let egui::Event::Key {
                 key: egui::Key::Enter,
@@ -1122,6 +1182,24 @@ impl eframe::App for App {
                     });
                 }
             }
+            // While something is typed the keyboard is that field's: no letter is a shortcut.
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = &ev
+            {
+                let press = keys::key_name(*key).map(|key| keys::Press {
+                    ctrl: modifiers.ctrl || modifiers.command,
+                    alt: modifiers.alt,
+                    shift: modifiers.shift,
+                    key,
+                });
+                if press.is_some_and(|p| self.view.text_key(&p)) {
+                    continue;
+                }
+            }
             if self.view.dialog.is_some() || self.view.modal.is_some() {
                 continue;
             }
@@ -1143,29 +1221,6 @@ impl eframe::App for App {
                         shift: modifiers.shift,
                         key: name.clone(),
                     };
-                    if (modifiers.ctrl || modifiers.command) && !modifiers.alt {
-                        match (name.as_str(), modifiers.shift) {
-                            ("Z", false) => {
-                                self.view.undo();
-                            }
-                            ("Y", false) | ("Z", true) => {
-                                self.view.redo();
-                            }
-                            ("X", false) => {
-                                self.view.cut_selection();
-                            }
-                            ("C", false) => {
-                                self.view.copy_selection();
-                            }
-                            ("V", false) => {
-                                self.view.paste_at_playhead();
-                            }
-                            _ => {}
-                        }
-                    }
-                    if name == "Delete" && !modifiers.any() {
-                        self.view.delete_selected();
-                    }
                     // Shortcut text puts a plain letter in capitals and Shift in front of a symbol.
                     self.view.key_pressed(&press, size_now.x, size_now.y);
                 }
@@ -1526,6 +1581,29 @@ impl eframe::App for App {
                 .filter(|p| !p.as_os_str().is_empty())
                 .collect()
         });
+        // While files are dragged over the window the system does not say where the pointer is, so
+        // the last place known is from before the drag. The first move after the drop is waited for.
+        if !dropped.is_empty() {
+            let held = self.dropped.take().map_or(Vec::new(), |d| d.0);
+            let all = held.into_iter().chain(dropped).collect();
+            self.dropped = Some((all, std::time::Instant::now()));
+        }
+        let moved = ctx.input(|i| {
+            let mut all = i.events.iter();
+            i.raw.dropped_files.is_empty() && all.any(|e| matches!(e, egui::Event::PointerMoved(_)))
+        });
+        let waited = std::time::Duration::from_millis(400);
+        let ready = |d: &(Vec<_>, std::time::Instant)| moved || d.1.elapsed() > waited;
+        let dropped = match self.dropped.take() {
+            Some(d) if ready(&d) => d.0,
+            wait => {
+                if wait.is_some() {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                }
+                self.dropped = wait;
+                Vec::new()
+            }
+        };
         let at = ctx.input(|i| i.pointer.latest_pos());
         let took = !dropped.is_empty() && at.is_some_and(|a| self.view.library_drop(&dropped, a));
         let files = self.view.dock.rect(size.x, size.y, "files");
@@ -1586,6 +1664,7 @@ impl eframe::App for App {
         if std::mem::take(&mut self.view.stop_reading) {
             let n = self.jobs.iter().filter(|j| !j.0).count();
             self.jobs.retain(|j| j.0);
+            self.importing = 0;
             self.view.chosen = Some(match n {
                 0 => "Nothing was waiting.".into(),
                 1 => "Cancelled 1 waiting read.".into(),
@@ -2199,6 +2278,8 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
         Box::new(move |cc| {
             theme::install_fonts(&cc.egui_ctx);
             let mut app = App {
+                dropped: None,
+                importing: 0,
                 view,
                 jobs: Vec::new(),
                 video_job: None,

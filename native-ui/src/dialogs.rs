@@ -784,6 +784,20 @@ pub fn text_at(d: &Snapshot, texts: &Texts, at: Pos2) -> Option<(usize, String)>
     })
 }
 
+/// The text boxes, in order, with what each starts as.
+pub fn text_boxes(d: &Snapshot) -> Vec<(usize, String)> {
+    let boxes = d.ops.iter().enumerate().filter_map(|(i, o)| match o {
+        Op::Text {
+            text,
+            input: true,
+            empty,
+            ..
+        } => Some((i, if *empty { String::new() } else { text.clone() })),
+        _ => None,
+    });
+    boxes.collect()
+}
+
 /// A press or drag at `at` on a check box, radio button or range of the dialog: changes `fields`.
 /// Returns true when a field took the press.
 pub fn edit_field(d: &Snapshot, fields: &mut Fields, at: Pos2) -> bool {
@@ -1104,6 +1118,16 @@ pub(crate) fn draw(
                 } else {
                     *c
                 };
+                if let (true, Op::Text { boxx, boxw, .. }) = (focus == Some(i), op) {
+                    let b = rect_of(*boxx, *y, *boxw, *h);
+                    let font = if *mono {
+                        egui::FontId::monospace(*s)
+                    } else {
+                        egui::FontId::proportional(*s)
+                    };
+                    crate::typing::line(p, b, *x, b.center().y, text, font, TEXT);
+                    continue;
+                }
                 let cy = y + h / 2.0;
                 // A box several lines tall (a description) shows its text from the top.
                 if *input && *h > 50.0 {
@@ -1135,14 +1159,6 @@ pub(crate) fn draw(
                     );
                 } else {
                     p.text_family(*x, cy - 0.5, text, *s, colour(*c), *wt >= 600.0);
-                }
-                if focus == Some(i) {
-                    // A caret after the text.
-                    let at = x + p.width(text, *s) + 1.0;
-                    p.p.line_segment(
-                        [pos2(at, cy - s * 0.6), pos2(at, cy + s * 0.6)],
-                        Stroke::new(1.0, TEXT),
-                    );
                 }
             }
             Op::Check { x, y, w, h, on } => {

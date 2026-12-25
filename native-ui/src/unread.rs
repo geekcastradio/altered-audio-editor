@@ -41,11 +41,94 @@ impl View {
             name: wave.name.clone(),
             path: path.map(Path::to_path_buf),
             chain: Default::default(),
-            of_session: None,
-            wave,
+            of_session: path.map(|_| wave.clone()),
+            wave: wave.clone(),
             doc,
         });
         self.selected_file = Some(self.files.len() - 1);
+        if let Some(path) = path {
+            self.imported.push((path.to_path_buf(), wave));
+        }
+    }
+
+    /// Once all the files of an import are read: they join the session, as one undo step, so they
+    /// are saved with it.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn join_imported(&mut self) {
+        if self.imported.is_empty() {
+            return;
+        }
+        let new = std::mem::take(&mut self.imported);
+        let Ok(mut s) = self.session_now() else {
+            return;
+        };
+        let mut ids = self.media_numbers(&s);
+        let mut n = 0;
+        for (path, wave) in new {
+            if s.media.iter().any(|m| m.path == path) {
+                continue;
+            }
+            let src = crate::audio::MediaSrc::File(path);
+            let Ok(m) = crate::session_save::media_ref(&src, 0, Path::new("")) else {
+                continue;
+            };
+            self.media.push(Some(wave));
+            ids.push((self.media.len() - 1, m.id.to_string()));
+            s.media.push(m);
+            n += 1;
+        }
+        if n == 0 {
+            return;
+        }
+        let label = match n {
+            1 => "Import File",
+            _ => crate::fx_line::kept(format!("Import {n} Files")),
+        };
+        if let Err(e) = self.take_session(label, s, ids) {
+            return self.went_wrong(&e);
+        }
+        self.chosen = Some(match n {
+            1 => "Imported 1 file.".into(),
+            n => format!("Imported {n} files."),
+        });
+    }
+
+    /// After Undo or Redo took files out of the session or put them back: the Files panel follows.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn files_follow_session(&mut self) {
+        let Ok(s) = self.session_now() else { return };
+        let has = |p: &Path| s.media.iter().any(|m| m.path == p);
+        self.files.retain(|f| {
+            let own = f.of_session.is_some() && f.error.is_none() && f.history.is_none();
+            !own || f.live || f.path.as_deref().is_none_or(has)
+        });
+        let rate = self.output_rate().unwrap_or(48_000);
+        for (n, id) in self.media_numbers(&s) {
+            let m = s.media.iter().find(|m| m.id.to_string() == id);
+            let Some((m, Some(wave))) = m.zip(self.media.get(n).cloned()) else {
+                continue;
+            };
+            let there = |f: &FileRow| f.path.as_deref() == Some(m.path.as_path());
+            if self.files.iter().any(there) {
+                continue;
+            }
+            let doc = self
+                .pcm_of(&wave)
+                .map(|pcm| crate::waveedit::WaveDoc::drawn(&wave, pcm, rate));
+            self.files.push(FileRow {
+                history: None,
+                live: false,
+                own: false,
+                error: None,
+                name: wave.name.clone(),
+                path: Some(m.path.clone()),
+                chain: Default::default(),
+                of_session: Some(wave.clone()),
+                wave,
+                doc,
+            });
+        }
+        self.selected_file = self.selected_file.filter(|i| *i < self.files.len());
     }
 
     /// Lists a file that could not be read. `of_session` marks one the open session uses.

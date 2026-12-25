@@ -645,9 +645,9 @@ pub struct View {
     /// The Voice Chain presets the person saved (shared with the web page through the preferences).
     #[cfg(all(feature = "media", not(test)))]
     pub user_presets: Vec<crate::presets::Preset>,
-    marker_search: bool,
+    pub(crate) marker_search: bool,
     /// A marker's name being typed: its id, the text and whether the first key replaces it.
-    marker_edit: Option<(String, String, bool)>,
+    pub(crate) marker_edit: Option<(String, String, bool)>,
     /// A marker flag being dragged on the ruler: the list as it was, the marker and the pointer's
     /// press, and whether it has moved.
     marker_drag: Option<(Vec<crate::multitrack::DemoMarker>, String, f32, bool)>,
@@ -702,6 +702,11 @@ pub struct View {
     pub want_export_folder: bool,
     /// Files this window wrote that are to be listed in the Files panel.
     pub want_added: Vec<std::path::PathBuf>,
+    /// Files just listed that are still to join the session.
+    pub(crate) imported: Vec<(
+        std::path::PathBuf,
+        std::sync::Arc<crate::waveform::WaveData>,
+    )>,
     /// A save that waits for the Voice Chain to be put into the file: the dialog, the file as it
     /// was, and the chain.
     #[cfg(all(feature = "media", not(test)))]
@@ -844,6 +849,8 @@ pub struct View {
     /// The tabs as last drawn: the panel and its box.
     pub tabs: std::cell::RefCell<Vec<(String, Rect)>>,
     pub text_focus: Option<usize>,
+    /// The caret of whichever field is being typed in.
+    pub caret: crate::typing::Caret,
     /// The right-click menu that is open, if any.
     pub context: Option<crate::context::OpenContext>,
     /// The marker of the open file a menu or a box is about.
@@ -1057,6 +1064,7 @@ impl View {
             want_edit_folder: false,
             want_export_folder: false,
             want_added: Vec::new(),
+            imported: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
             save_next: None,
             want_retry: Vec::new(),
@@ -1146,6 +1154,7 @@ impl View {
             tab_drag: None,
             tabs: Default::default(),
             text_focus: None,
+            caret: Default::default(),
             context: None,
             cue_menu: None,
             open: None,
@@ -2997,6 +3006,8 @@ impl View {
         if let Some((d, src)) = doc_back {
             self.set_doc(d, src);
         }
+        #[cfg(all(feature = "media", not(test)))]
+        let whole = shown.is_some();
         if let Some(s) = shown {
             self.name.clone_from(&s.name);
             self.session_rate = s.rate;
@@ -3008,6 +3019,10 @@ impl View {
             }
             self.chosen = Some(format!("Undo {label}"));
             self.libraries_back();
+            #[cfg(all(feature = "media", not(test)))]
+            if whole {
+                self.files_follow_session();
+            }
             return Some(label);
         }
         None
@@ -3034,6 +3049,8 @@ impl View {
         if let Some((d, src)) = doc_back {
             self.set_doc(d, src);
         }
+        #[cfg(all(feature = "media", not(test)))]
+        let whole = shown.is_some();
         if let Some(s) = shown {
             self.name.clone_from(&s.name);
             self.session_rate = s.rate;
@@ -3045,6 +3062,10 @@ impl View {
             }
             self.chosen = Some(format!("Redo {label}"));
             self.libraries_back();
+            #[cfg(all(feature = "media", not(test)))]
+            if whole {
+                self.files_follow_session();
+            }
             return Some(label);
         }
         None
@@ -3054,6 +3075,7 @@ impl View {
     pub fn jump_to(&mut self, position: usize) {
         let (tracks, master) = (&mut self.tracks, &mut self.master);
         let mut doc_back = None;
+        let mut shown = None;
         let _ = self.history.jump_to(position, |step, e| {
             match (step, e) {
                 (
@@ -3068,15 +3090,36 @@ impl View {
                         after, src_after, ..
                     },
                 ) => doc_back = Some((after.clone(), src_after.clone())),
-                (crate::undo_history::Step::Undo, e) => crate::edits::revert(tracks, master, e),
-                (crate::undo_history::Step::Redo, e) => crate::edits::apply(tracks, master, e),
+                (crate::undo_history::Step::Undo, e) => {
+                    if let crate::edits::Edit::Session { before, .. } = e {
+                        shown = Some(before.clone());
+                    }
+                    crate::edits::revert(tracks, master, e);
+                }
+                (crate::undo_history::Step::Redo, e) => {
+                    if let crate::edits::Edit::Session { after, .. } = e {
+                        shown = Some(after.clone());
+                    }
+                    crate::edits::apply(tracks, master, e);
+                }
             }
             Ok::<(), ()>(())
         });
         if let Some((d, src)) = doc_back {
             self.set_doc(d, src);
         }
+        #[cfg(all(feature = "media", not(test)))]
+        let whole = shown.is_some();
+        if let Some(s) = shown {
+            self.name.clone_from(&s.name);
+            self.session_rate = s.rate;
+        }
         self.selected_clip = None;
+        self.libraries_back();
+        #[cfg(all(feature = "media", not(test)))]
+        if whole {
+            self.files_follow_session();
+        }
     }
 
     /// Keeps the audio of the file opened in the Waveform editor and makes it editable: its
@@ -4154,6 +4197,9 @@ impl View {
 
     /// A double press at `at`: a file row opens in the Waveform editor.
     pub fn double_click(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.text_double(at) {
+            return;
+        }
         if self.library_double(w, h, at) {
             return;
         }
@@ -5030,83 +5076,21 @@ impl View {
 
     /// Typed text goes into the dialog's focused text box.
     pub fn type_text(&mut self, t: &str) {
-        if self.small_type(t) {
-            return;
-        }
-        if let Some((_, text, fresh)) = self.marker_edit.as_mut() {
-            if std::mem::take(fresh) {
-                text.clear();
-            }
-            text.extend(t.chars().filter(|c| !c.is_control()));
-            return;
-        }
-        if self.marker_search {
-            self.marker_query
-                .extend(t.chars().filter(|c| !c.is_control()));
-            return;
-        }
-        if let Some((_, text, fresh)) = self.level_edit.as_mut() {
-            if std::mem::take(fresh) {
-                text.clear();
-            }
-            text.extend(
-                t.chars()
-                    .filter(|c| c.is_ascii_digit() || matches!(c, '-' | '+' | '.')),
-            );
-            return;
-        }
-        if let Some(i) = self.text_focus {
-            if self.dialog.is_some() {
-                self.dialog_texts
-                    .entry(i)
-                    .or_default()
-                    .extend(t.chars().filter(|c| !c.is_control()));
-            }
-        }
+        self.text_typed(t);
     }
 
     /// Enter in a field of several lines starts a new one. False in any other.
     pub fn newline(&mut self) -> bool {
-        match self.small.typing.as_mut() {
-            Some((_, what, text, fresh)) if what.starts_with("area:") => {
-                *fresh = false;
-                text.push('\n');
-                true
-            }
-            _ => false,
-        }
+        let area = |t: &(_, String, _, _)| t.1.starts_with("area:");
+        self.small.typing.as_ref().is_some_and(area) && self.text_typed("\n")
     }
 
     /// Backspace in the dialog's focused text box.
     pub fn backspace(&mut self) {
-        if self.small_backspace() {
-            return;
-        }
-        if let Some((_, text, fresh)) = self.marker_edit.as_mut() {
-            if std::mem::take(fresh) {
-                text.clear();
-            } else {
-                text.pop();
-            }
-            return;
-        }
-        if self.marker_search {
-            self.marker_query.pop();
-            return;
-        }
-        if let Some((_, text, fresh)) = self.level_edit.as_mut() {
-            if std::mem::take(fresh) {
-                text.clear();
-            } else {
-                text.pop();
-            }
-            return;
-        }
-        if let Some(i) = self.text_focus {
-            if let Some(t) = self.dialog_texts.get_mut(&i) {
-                t.pop();
-            }
-        }
+        self.text_key(&crate::keys::Press {
+            key: "Backspace".into(),
+            ..Default::default()
+        });
     }
 
     /// Enter in a gain box: the typed number is the new level (one undo step); text that is not a
@@ -5209,6 +5193,14 @@ impl View {
             }
             return;
         }
+        // Delete has no menu row of its own either.
+        if !press.ctrl
+            && !press.alt
+            && !press.shift
+            && matches!(press.key.as_str(), "Delete" | "Backspace")
+        {
+            return self.delete_selected();
+        }
         // The playhead keys, which have no menu row in this window yet.
         if self.scene == Scene::Multitrack {
             let markers_only = press.ctrl;
@@ -5229,6 +5221,9 @@ impl View {
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
         self.last_at = Some(at);
+        if self.text_dragged(at) {
+            return;
+        }
         if self.middle_dragged(at) || self.files_dragged(w, h, at) || self.library_dragged(at) {
             return;
         }
@@ -5521,6 +5516,7 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        self.text_released();
         self.files_released();
         self.library_released();
         self.head_released();
@@ -5635,10 +5631,12 @@ impl View {
             self.back_to_web();
             return;
         }
+        let before = self.text_field();
         if self.small.typing.is_some() {
             self.small_commit();
         }
         self.click_inner(w, h, at);
+        self.text_pressed(before.as_deref(), at);
         #[cfg(all(feature = "media", not(test)))]
         if self.dialog.as_deref() == Some(crate::chapters_export::KEY) {
             self.refresh_chapters_dialog();
@@ -6439,6 +6437,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     let painter = ctx.layer_painter(egui::LayerId::background());
     let p = P { p: &painter };
 
+    crate::typing::begin(view.caret_now());
+
     // Gutter between everything.
     p.rect(r(0.0, 0.0, w, h), GUTTER);
 
@@ -6990,10 +6990,11 @@ fn files_panel(
         (query, TEXT)
     };
     let x = search.min.x + 6.0;
-    let used = p.text(x, search.center().y, words, FONT_SIZE_SMALL, ink);
     if typing {
-        let x = x + used + 1.0;
-        p.vline(x, search.min.y + 3.0, search.max.y - 3.0, TEXT);
+        let font = egui::FontId::proportional(FONT_SIZE_SMALL);
+        crate::typing::line(p, search, x, search.center().y, words, font, TEXT);
+    } else {
+        p.text(x, search.center().y, words, FONT_SIZE_SMALL, ink);
     }
     // New session, new audio file, import files, import folder, remove.
     for k in 0..5 {

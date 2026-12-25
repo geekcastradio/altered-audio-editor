@@ -26,6 +26,10 @@ pub(crate) fn files_session_row(p: &P, rect: Rect, name: &str) {
     p.text(x0 + 220.0, y + 10.0, "Session", FONT_SIZE_SMALL, TEXT);
 }
 
+fn small() -> egui::FontId {
+    egui::FontId::proportional(FONT_SIZE_SMALL)
+}
+
 fn level_box(p: &P, x0: f32, y: f32, label: &str, db: f32, typing: Option<&str>) {
     p.text(x0 + 10.0, y + 9.0, label, FONT_SIZE_SMALL, TEXT_DIM);
     p.p.circle_stroke(
@@ -43,11 +47,13 @@ fn level_box(p: &P, x0: f32, y: f32, label: &str, db: f32, typing: Option<&str>)
             BORDER_STRONG
         },
     );
-    let shown = match typing {
-        Some(t) => format!("{t}|"),
-        None => format!("{db:.1} dB"),
-    };
-    p.text_center(b.center().x, b.center().y, &shown, FONT_SIZE_SMALL, VALUE);
+    match typing {
+        Some(t) => crate::typing::centred(p, b, t, small(), VALUE),
+        None => {
+            let shown = format!("{db:.1} dB");
+            p.text_center(b.center().x, b.center().y, &shown, FONT_SIZE_SMALL, VALUE);
+        }
+    }
     let m = r(x0 + 143.0, y + 2.0, x0 + 257.0, y + 17.0);
     p.rect(m, Color32::from_rgb(0x1f, 0x1f, 0x23));
 }
@@ -540,18 +546,12 @@ pub(crate) fn markers(
             TEXT_FAINT,
         );
     } else {
-        let shown = if st.searching {
-            format!("{}|", st.query)
+        let (x, y) = (search.min.x + 6.0, search.center().y);
+        if st.searching {
+            crate::typing::line(p, search, x, y, st.query, small(), TEXT);
         } else {
-            st.query.to_string()
-        };
-        p.text(
-            search.min.x + 6.0,
-            search.center().y,
-            &shown,
-            FONT_SIZE_SMALL,
-            TEXT,
-        );
+            p.text(x, y, st.query, FONT_SIZE_SMALL, TEXT);
+        }
     }
     p.hline(ty + 50.0, x0, x1, BORDER);
     if list.is_empty() {
@@ -584,13 +584,7 @@ pub(crate) fn markers(
                 let box_ = r(x0 + 24.0, y + 2.0, x0 + 126.0, y + 20.0);
                 p.rect(box_, Color32::from_rgb(0x1f, 0x1f, 0x23));
                 p.outline(box_, TEXT);
-                p.text(
-                    x0 + 28.0,
-                    y + 11.0,
-                    &format!("{text}|"),
-                    FONT_SIZE_SMALL,
-                    TEXT,
-                );
+                crate::typing::line(p, box_, x0 + 28.0, y + 11.0, text, small(), TEXT);
             }
             _ => {
                 p.text(x0 + 26.0, y + 11.0, &m.name, FONT_SIZE_SMALL, TEXT);
