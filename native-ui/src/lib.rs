@@ -105,6 +105,7 @@ pub mod fit_plan;
 pub mod follow;
 #[cfg(all(feature = "media", not(test)))]
 pub mod format_fields;
+pub mod history_panel;
 mod icon_data;
 pub mod icons;
 pub mod keys;
@@ -126,6 +127,7 @@ pub mod loudness;
 #[cfg(all(feature = "media", not(test)))]
 pub mod loudness_box;
 pub mod marker_clips;
+pub mod markers_panel;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
 pub mod menus;

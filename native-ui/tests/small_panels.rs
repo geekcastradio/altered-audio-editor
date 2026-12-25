@@ -62,8 +62,7 @@ fn mark(id: &str, name: &str, position: f32, duration: f32) -> DemoMarker {
         kind: MarkKind::Cue,
         position,
         duration,
-        colour: None,
-        clip: String::new(),
+        ..Default::default()
     }
 }
 
@@ -269,4 +268,48 @@ fn audio_fx_and_sound_types_write_effects_where_they_aim() {
     assert_eq!(fewer.len() + 1, got.len());
     press(&mut v, "sound-types", "remove:");
     assert!(v.tracks[0].clips[0].chain.is_empty());
+}
+
+#[test]
+fn the_history_follows_the_step_it_is_at() {
+    let mut v = View::empty();
+    v.size = (W, H);
+    v.new_session("Show").unwrap();
+    v.show_panel("history");
+    for _ in 0..40 {
+        v.choose("Edit > Markers > Add Cue Marker", W, H);
+    }
+    v.tick(0.01);
+    let rect = v.dock.rect(W, H, "history");
+    let on = |v: &View, act: &str| {
+        v.small_form("history", rect)
+            .hits_of(act)
+            .map(|b| b.center())
+    };
+    let last = on(&v, "to:40").unwrap();
+    assert!(
+        rect.contains(last) && last.y < rect.max.y - 22.0,
+        "{last:?}"
+    );
+    if let Ok(to) = std::env::var("SHOT") {
+        let c = aae_native_ui::render_view(1600, 900, 1.0, &v);
+        let png = aae_native_ui::encode_png(1600, 900, &c.to_rgba());
+        std::fs::write(std::path::Path::new(&to).join("history.png"), png).unwrap();
+    }
+    // The buttons in its foot undo and do again; there is nothing to do again yet.
+    assert!(on(&v, "redo:").is_none());
+    let undo = on(&v, "undo:").unwrap();
+    v.click(W, H, undo);
+    assert_eq!(v.master.markers.len(), 39);
+    let redo = on(&v, "redo:").unwrap();
+    v.click(W, H, redo);
+    assert_eq!(v.master.markers.len(), 40);
+    // Beside the buttons nothing happens; a row goes to that step.
+    v.click(W, H, egui::pos2(rect.min.x + 100.0, rect.max.y - 10.0));
+    assert_eq!(v.master.markers.len(), 40);
+    let row = on(&v, "to:35").unwrap();
+    v.click(W, H, row);
+    assert_eq!(v.master.markers.len(), 35);
+    v.choose("Edit > Undo", W, H);
+    v.tick(0.01);
 }

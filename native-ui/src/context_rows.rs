@@ -132,6 +132,7 @@ impl View {
             "lane" => self.lane_rows(&bar),
             "ruler" => self.ruler_rows(&bar),
             "marker" | "marker-row" => self.mark_rows(&bar, target == "marker-row"),
+            "cue-row" => self.cue_rows(),
             "wave" => wave_rows(&bar),
             "wave-ruler" => self.wave_ruler_rows(&bar),
             "files" => self.session_rows(&bar),
@@ -540,21 +541,26 @@ impl View {
         rows
     }
 
+    /// The menu of a marker of the open file.
+    fn cue_rows(&self) -> Vec<Item> {
+        let cues = self.wave_doc.as_ref().map(|d| d.cues()).unwrap_or_default();
+        let Some(cue) = self.cue_menu.and_then(|n| cues.get(n)) else {
+            return Vec::new();
+        };
+        let mark = Mark {
+            range: cue.1 > 0,
+            kind: None,
+            listed: None,
+            clip: None,
+        };
+        marker_rows(&mark, true)
+    }
+
     /// The open file's ruler: the marker there, if there is one, and how time shows.
     fn wave_ruler_rows(&self, bar: &Bar) -> Vec<Item> {
-        let mut rows = Vec::new();
-        if let Some(c) = self.cue_menu {
-            let cues = self.wave_doc.as_ref().map(|d| d.cues()).unwrap_or_default();
-            if let Some(cue) = cues.get(c) {
-                let mark = Mark {
-                    range: cue.1 > 0,
-                    kind: None,
-                    listed: None,
-                    clip: None,
-                };
-                rows = marker_rows(&mark, true);
-                rows.push(Item::sep());
-            }
+        let mut rows = self.cue_rows();
+        if !rows.is_empty() {
+            rows.push(Item::sep());
         }
         rows.extend(self.time_rows(bar));
         rows
@@ -759,7 +765,7 @@ impl View {
             "kind" => {
                 let kind = rest.parse().ok().and_then(|n: usize| MarkKind::ALL.get(n));
                 if let Some(kind) = kind {
-                    self.change_marker("Marker Type", &id, |m| m.kind = *kind);
+                    self.set_marker_kind(&id, *kind);
                 }
             }
             "list" => {
@@ -781,7 +787,12 @@ impl View {
         }
     }
 
-    fn change_marker(&mut self, label: &'static str, id: &str, f: impl Fn(&mut DemoMarker)) {
+    pub(crate) fn change_marker(
+        &mut self,
+        label: &'static str,
+        id: &str,
+        f: impl Fn(&mut DemoMarker),
+    ) {
         let mut after = self.master.markers.clone();
         if let Some(m) = after.iter_mut().find(|m| m.id == id) {
             f(m);
@@ -890,11 +901,18 @@ impl View {
             return true;
         }
         if l.markers.contains(at) {
-            let list = &self.master.markers;
-            let hit = crate::panels::markers_hit(l.markers, list, &self.marker_query, at);
-            if let Some(crate::panels::MarkersHit::Row(id)) = hit {
-                self.picked_markers = vec![id];
-                self.open_context("marker-row", at);
+            if let Some(id) = self.marker_under(l.markers, at) {
+                let cue = id.strip_prefix("cue:").and_then(|n| n.parse().ok());
+                if !self.picked_markers.contains(&id) {
+                    self.picked_markers = vec![id];
+                }
+                self.cue_menu = cue;
+                let menu = if cue.is_some() {
+                    "cue-row"
+                } else {
+                    "marker-row"
+                };
+                self.open_context(menu, at);
             }
             return true;
         }

@@ -745,41 +745,62 @@ fn markers_are_renamed_searched_retyped_and_dragged_on_the_ruler() {
     v.playhead = 8.0;
     v.choose("Edit > Markers > Add Cue Marker", w, h);
     v.choose("Window > Markers", w, h);
-    let (x0, ty) = (l.voice.min.x, l.voice.min.y + 28.0);
-    let row = |n: usize| egui::pos2(x0 + 60.0, ty + 73.0 + 22.0 * n as f32 + 11.0);
-    // Double-click a row to type its name; Enter keeps it as one undo step.
-    v.click(w, h, row(1));
-    v.double_click(w, h, row(1));
+    let rect = v.dock.rect(w, h, "markers");
+    let id = |v: &View, n: usize| v.master.markers[n].id.clone();
+    let on = |v: &View, act: String| {
+        let b = v.small_form("markers", rect).hits_of(&act);
+        b.unwrap_or_else(|| panic!("nothing does {act}")).center()
+    };
+    // A press picks the marker and goes there.
+    let first = on(&v, format!("name:{}", id(&v, 0)));
+    v.click(w, h, first);
+    v.released();
+    assert_eq!(v.playhead, 3.0);
+    // Double-click its name to type another; Enter keeps it as one undo step.
+    let name = on(&v, format!("name:{}", id(&v, 1)));
+    v.click(w, h, name);
+    v.double_click(w, h, name);
     v.type_text("Guest joins");
-    v.commit_marker_edit();
+    v.small_commit();
     assert_eq!(v.master.markers[1].name, "Guest joins");
     v.undo();
     assert_eq!(v.master.markers[1].name, "Marker 2");
     // The menu does the same for the picked marker; Escape lets go.
     v.choose("Edit > Markers > Rename Selected Marker...", w, h);
-    assert!(v.marker_typing());
+    assert!(v.editing_text());
     v.type_text("x");
-    v.cancel_marker_input();
+    v.small_cancel();
     assert_eq!(v.master.markers[1].name, "Marker 2");
-    // The type goes to the next one in the list.
-    v.click(w, h, egui::pos2(x0 + 190.0, row(0).y));
+    // Its type is picked from a list.
+    let kind = format!("list:kind:{}", id(&v, 0));
+    v.shift = true;
+    while on(&v, kind.clone()).x > rect.max.x - 10.0 {
+        v.wheel(w, h, rect.center(), -1.0);
+    }
+    v.shift = false;
+    let kind = on(&v, kind);
+    v.click(w, h, kind);
+    let from = v.small.list.as_ref().unwrap().1;
+    v.click(
+        w,
+        h,
+        egui::pos2(from.min.x + 10.0, from.max.y + 2.0 + 20.0 * 1.5),
+    );
     assert_eq!(v.master.markers[0].kind, MarkKind::Subclip);
     v.undo();
     assert_eq!(v.master.markers[0].kind, MarkKind::Cue);
     // Search keeps only the rows whose name has the text.
     v.master.markers[1].name = "Guest joins".into();
-    v.click(w, h, egui::pos2(x0 + 100.0, ty + 36.0));
+    let search = on(&v, "words:query".into());
+    v.click(w, h, search);
     v.type_text("guest");
-    assert_eq!(
-        aae_native_ui::panels::visible_markers(&v.master.markers, &v.marker_query).len(),
-        1
-    );
-    v.click(w, h, egui::pos2(x0 + 100.0, ty + 36.0));
-    v.backspace();
-    v.backspace();
-    v.backspace();
-    v.backspace();
-    v.backspace();
+    assert_eq!(v.listed_markers(), ["Guest joins"]);
+    v.click(w, h, search);
+    for _ in 0..5 {
+        v.backspace();
+    }
+    assert_eq!(v.listed_markers().len(), 2);
+    v.small_commit();
     // A flag on the ruler is dragged to a new time (one undo step); a click on it goes there.
     let lane_x = l.editor.min.x + 214.0;
     let ruler_y = l.editor.min.y + 85.0;

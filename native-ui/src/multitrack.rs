@@ -476,7 +476,7 @@ impl MarkKind {
 }
 
 /// A marker on the session timeline. Times are in seconds.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct DemoMarker {
     /// The id the session file gives it (a new marker has one of its own until it is saved).
     pub id: String,
@@ -489,6 +489,12 @@ pub struct DemoMarker {
     pub colour: Option<Color32>,
     /// The id of the clip it moves with.
     pub clip: String,
+    pub description: String,
+    /// A chapter's link and the address of its picture; empty without one.
+    pub url: String,
+    pub image: String,
+    /// How long an ad slot is to be, in seconds.
+    pub contracted: Option<f32>,
 }
 
 impl DemoMarker {

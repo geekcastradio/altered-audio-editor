@@ -756,8 +756,7 @@ impl View {
                         kind: MarkKind::Cue,
                         position: secs(f.start),
                         duration: secs(f.end - f.start),
-                        colour: None,
-                        clip: String::new(),
+                        ..Default::default()
                     });
                 }
                 "split" => {

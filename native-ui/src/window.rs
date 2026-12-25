@@ -1149,14 +1149,6 @@ impl eframe::App for App {
                     }
                     continue;
                 }
-                if self.view.marker_typing() {
-                    if *k == egui::Key::Enter {
-                        self.view.commit_marker_edit();
-                    } else {
-                        self.view.cancel_marker_input();
-                    }
-                    continue;
-                }
             }
             if let (
                 true,
@@ -1298,6 +1290,8 @@ impl eframe::App for App {
                 {
                     self.view.load_pads(v);
                 }
+                let columns = self.view.saved_value("markers.columns");
+                self.view.load_marker_columns(&columns);
                 if let Some(v) = crate::session::preferences::load_preferences(&dir).get(DOCKS) {
                     self.view.restore_docks(v);
                 }

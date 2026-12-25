@@ -4810,3 +4810,15 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - The Mixer opens from the Waveform editor while a session is open, and leaving it goes back there.
 - In a 3D Space session the Levels panel, the Mixer's master and the master's header show a meter for
   every speaker, and the Mixer's strips say 3D in place of the pan.
+
+## 2026-12-25: The Markers and History panels in the Rust interface
+
+- The Markers panel is the web's table: a press picks a marker and goes there, Ctrl and Shift pick
+  more, columns are sized by their edges, and the name, description and a chapter's link and picture
+  are typed in place. Types and colors are picked from lists. The list of colors is our own; Other
+  Color takes a `#` code, because the system's color picker belongs to the web view.
+- Descriptions, chapter links, colors and agreed ad lengths are read from and written to the session.
+  Before, the Rust interface kept what the file had but could not show or change it.
+- With the Waveform editor in front the panel lists the open file's markers.
+- The History panel scrolls, keeps the step you are at in view, and has its Undo and Redo buttons. A
+  press under the last row used to redo everything; it does nothing now.
