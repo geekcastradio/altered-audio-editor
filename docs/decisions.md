@@ -4527,3 +4527,7 @@ The native window has the Drive Manager: places, back, forward and up, a path bo
 ## 2026-12-24: double press opens a clip in the native window
 
 A double press on a clip in the native Multitrack editor opens its file in the Waveform editor, as in the web view. Fade handles and the volume line keep their own double press. Opening only the clip's part (the "Edit Clip Part" setting) is not built there.
+
+## 2026-12-24: the Voice Chain over the waveform never runs a plug-in
+
+A user reported that applying effects became slow with heavy VST3 plug-ins. The picture of what the Voice Chain makes of the waveform (0.74.0, #443) ran the audio through the chain after every change of a setting or the view, and an older run was not stopped by a newer one. Now a chain with a plug-in switched on in it is not drawn, a newer run stops the older one, and View > Hide Voice Chain in Waveform turns the picture off. What is heard, Apply and export never needed it. In the menu and not in Settings because Average Level (RMS), the other picture over the waveform, is switched there too. No new shortcut.

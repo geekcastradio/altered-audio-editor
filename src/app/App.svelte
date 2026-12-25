@@ -5565,6 +5565,14 @@
         reason: () => NOT_WAVE,
       }),
       actions.register({
+        id: "view.chain-wave",
+        run: () => editor.setShowChainWave(!editor.current().showChainWave),
+        label: () => (editor.current().showChainWave ? "Hide Voice Chain in Waveform" : "Show Voice Chain in Waveform"),
+        checked: () => editor.current().showChainWave,
+        enabled: () => waveIsOpen(),
+        reason: () => NOT_WAVE,
+      }),
+      actions.register({
         id: "view.hud",
         run: () => editor.setShowHud(!editor.current().showHud),
         label: () => (editor.current().showHud ? "Hide HUD" : "Show HUD"),
