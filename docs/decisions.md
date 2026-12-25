@@ -4691,3 +4691,20 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   menu of lines work inside each clip's own band.
 - One clip dragged down to another band goes in front, dragged up it goes behind, as on the web.
 - Whether a track is unfolded is no part of an edit, so undo and redo leave it as it is.
+
+## 2026-12-25: Long files in the native Waveform editor
+
+- **An edit writes only what it changed.** Every effect, however short its selection, wrote the whole
+  file again, and every edit read the whole file for its picture, all on the window's thread: about a
+  second per half hour of audio. New audio now goes on the end of what is there (`Audio::Joined`),
+  its clip plays it from there, and the picture comes from peaks that are known already. Only the
+  blocks at a cut are read again.
+- **No silence at a cut or at the start.** A long file is read through one window around the
+  playhead, which could not follow a jump from one cut to the next, so playing over a cut in a file
+  over two minutes dropped a few hundredths of a second, and so did starting in the middle. Cuts are
+  now mixed ahead of the playhead, and what is heard first is read before it starts.
+- **Long work runs beside the window.** Effects, the Voice Chain, Stretch, Reverse and Invert over
+  more than 20 seconds show their share and a Cancel button.
+- **Stretch goes by the selection.** It stretched the whole file whatever was selected. Markers move
+  with it. An effect leaves its stretch selected, as on the web.
+- **Pitch Tune and Pitch Curve** have their dialog in the native interface.

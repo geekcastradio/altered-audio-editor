@@ -59,6 +59,8 @@ pub struct Small {
     pub list: Option<OpenList>,
     /// The slider being dragged.
     pub slide: Option<Rect>,
+    /// The slider of an open dialog, by what it asks for.
+    pub slide_act: Option<String>,
 }
 
 /// Stretch's modes: as the list names them and as the section's head does.
@@ -763,6 +765,13 @@ impl View {
             return false;
         };
         let share = ((at.x - b.min.x - 6.0) / (b.width() - 12.0)).clamp(0.0, 1.0);
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(what) = self.small.slide_act.clone() {
+            if let Some(crate::modal::Kind::Pitch(p)) = self.modal.as_mut().map(|m| &mut m.kind) {
+                p.slid(what.trim_start_matches("slide:"), share);
+            }
+            return true;
+        }
         self.sound_act("amount", "", share);
         true
     }

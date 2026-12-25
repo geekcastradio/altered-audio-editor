@@ -295,6 +295,8 @@ pub mod dsp {
     pub mod musicfit;
     #[path = "../../../src-tauri/src/dsp/nam.rs"]
     pub mod nam;
+    #[path = "../../../src-tauri/src/dsp/pitchedit.rs"]
+    pub mod pitchedit;
     #[path = "../../../src-tauri/src/dsp/stft.rs"]
     pub mod stft;
     #[path = "../../../src-tauri/src/dsp/stretch.rs"]
@@ -792,6 +794,11 @@ pub mod noise_and_sesx;
 #[cfg(all(feature = "media", not(test)))]
 pub mod phase_wheel;
 #[cfg(all(feature = "media", not(test)))]
+pub mod pitch_box;
+#[cfg(all(feature = "media", not(test)))]
+#[path = "../../src-tauri/src/pitch_edit.rs"]
+pub mod pitch_edit;
+#[cfg(all(feature = "media", not(test)))]
 pub mod plug;
 #[cfg(all(feature = "media", not(test)))]
 pub mod remix;
@@ -809,3 +816,5 @@ pub mod wave_fill;
 pub mod wave_paste;
 #[cfg(all(feature = "media", not(test)))]
 pub mod wave_sides;
+#[cfg(all(feature = "media", not(test)))]
+pub mod wave_work;

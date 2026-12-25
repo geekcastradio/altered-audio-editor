@@ -136,13 +136,20 @@ impl View {
             }
             "Clip > Stretch > Stretch Selection or File..."
             | "Effects > Pitch and Time > Stretch Selection or File..." => {
-                let now = format!("{:.3}", self.end);
+                let picked = self
+                    .selection
+                    .map(|(a, b)| (b - a).abs() as f32 / self.wave.rate.max(1) as f32);
+                let (what, long) = match picked.filter(|s| *s > 0.0) {
+                    Some(s) => ("the selection", s),
+                    None => ("the whole file", self.end),
+                };
+                let now = format!("{long:.3}");
                 for (i, o) in d.ops.iter().enumerate() {
                     if let Op::Text { text, .. } = o {
                         if text.starts_with("New length for the whole file, now ") {
                             self.dialog_texts.insert(
                                 i,
-                                format!("New length for the whole file, now {now} s. Seconds, or"),
+                                format!("New length for {what}, now {now} s. Seconds, or"),
                             );
                         }
                     }

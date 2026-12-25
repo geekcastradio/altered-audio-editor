@@ -31,7 +31,16 @@ pub struct WaveDoc {
     /// Set once the audio or its edit has been changed here.
     pub edited: bool,
     ids: u32,
+    pics: Pics,
 }
+
+/// The finest peaks of each piece of audio behind a long file: which audio, the frames in a block,
+/// and the lowest and highest of each block and channel. An edited file is drawn from these, so an
+/// edit does not read hours of audio again.
+type Pics = Vec<(usize, u32, Arc<Vec<i16>>)>;
+
+/// Files shorter than this are drawn straight from the audio.
+const DRAWN_SECONDS: u64 = crate::audio::MEMORY_SECONDS;
 
 fn clip(id: &str, start: u64, from: u64, to: u64) -> Value {
     json!({
@@ -62,7 +71,19 @@ impl WaveDoc {
             name: name.to_string(),
             edited: false,
             ids: 0,
+            pics: Vec::new(),
         }
+    }
+
+    /// The same for a file whose picture is made already.
+    pub fn drawn(wave: &WaveData, source: impl Into<Audio>, rate: u32) -> Self {
+        let mut doc = Self::new(&wave.name, source, rate, wave.channels);
+        let same = wave.rate == rate && wave.length == doc.source.frames();
+        if let (true, Some((block, peaks))) = (same, wave.levels.first()) {
+            let of = doc.source.ident();
+            doc.pics.push((of, *block, Arc::new(peaks.clone())));
+        }
+        doc
     }
 
     /// The file's markers as cue points, in this document's frames.
@@ -167,54 +188,51 @@ impl WaveDoc {
         f: &mut dyn FnMut(&[f32], bool) -> Vec<f32>,
     ) -> Option<(Arc<Value>, Audio)> {
         let sources = self.clip_sources();
-        let total = self.length();
         let mut scratch = Vec::new();
-        let audio = bake_stream(
-            total,
+        let add = bake_part(
+            self.length(),
             self.rate,
             &mut |at, out| {
                 out.fill(0.0);
                 crate::sound::mix_into(&sources, at, out, &mut scratch, false);
             },
-            a,
-            b,
+            (a, b),
             backwards,
             f,
         )?;
-        let mut fresh = WaveDoc::new(&self.name, audio, self.rate, self.channels);
-        let cues = self.cues();
-        fresh.set_cues(&cues);
-        let before = (self.doc.clone(), self.source.clone());
-        self.doc = fresh.doc;
-        self.source = fresh.source;
-        self.edited = true;
-        Some(before)
+        let (a, b) = (a as f64, b.min(self.length()) as f64);
+        let long = add.frames();
+        self.put_in(&add, |d, media, id| {
+            use crate::wave_edit::{replace_range, stretch_range};
+            if long as f64 == b - a {
+                replace_range(d, a, b, media, "Edit", id).ok()?
+            } else if long == 0 {
+                crate::wave_edit::delete_range(d, a, b, id).ok()?
+            } else {
+                stretch_range(d, a, b, media, "Edit", id).ok()?
+            }
+        })
     }
 
-    /// Puts other audio at the same rate in at `at`, moving what follows to the right. A file here
-    /// has one piece of audio behind it, so the new audio goes on the end of that and a clip plays
-    /// it from there. Returns the session and audio from before.
-    pub fn insert_audio(&mut self, at: u64, add: &Audio) -> Option<(Arc<Value>, Audio)> {
+    /// Does an edit that brings `add` in. A file here has one run of audio behind it, so the new
+    /// audio goes on the end of that and its clip plays it from there; what is there already is
+    /// not copied. Returns the session and audio from before.
+    fn put_in(
+        &mut self,
+        add: &Audio,
+        make: impl FnOnce(&Value, &Value, &mut dyn FnMut() -> String) -> Option<Value>,
+    ) -> Option<(Arc<Value>, Audio)> {
         let old = self.source.frames();
-        let mut sink = crate::audio::Sink::new(self.rate);
-        let mut block = vec![0.0f32; 65_536 * 2];
-        for audio in [&self.source, add] {
-            let mut frame = 0;
-            while frame < audio.frames() {
-                let n = (audio.frames() - frame).min(65_536) as usize;
-                audio.read(frame, &mut block[..n * 2]);
-                sink.push(&block[..n * 2]).ok()?;
-                frame += n as u64;
-            }
-        }
-        let source = sink.finish().ok()?;
         let media = json!({ "id": "take", "sample_rate": self.rate, "length": add.frames() });
         let before = self.edit(|d, id| {
-            let (mut op, _) = crate::wave_edit::insert_file(d, at as f64, &media, "Take", id)
-                .ok()
-                .flatten()?;
-            for op in op["ops"].as_array_mut()? {
-                for c in op["clips"].as_array_mut().into_iter().flatten() {
+            let mut op = make(d, &media, id)?;
+            if let Some(ops) = op.get_mut("ops").and_then(Value::as_array_mut) {
+                ops.retain(|o| o["op"] != "add_media");
+                for c in ops
+                    .iter_mut()
+                    .filter_map(|o| o.get_mut("clips")?.as_array_mut())
+                    .flatten()
+                {
                     if c["media_id"] == "take" {
                         c["media_id"] = json!("m1");
                         for k in ["source_in", "source_out"] {
@@ -225,10 +243,47 @@ impl WaveDoc {
             }
             Some(op)
         })?;
-        if let Some(doc) = Arc::make_mut(&mut self.doc).as_object_mut() {
-            doc["media"][0]["length"] = json!(source.frames());
+        let was = self.source.clone();
+        let doc = Arc::make_mut(&mut self.doc);
+        // Nothing of what was there plays any more: it need not be carried along.
+        let mut clips: Vec<&mut Value> = tracks_mut(doc)
+            .into_iter()
+            .filter_map(|t| t.get_mut("clips")?.as_array_mut())
+            .flatten()
+            .collect();
+        let alone = clips.iter().all(|c| num(c, "source_in") >= old as f64);
+        if alone {
+            for c in &mut clips {
+                for k in ["source_in", "source_out"] {
+                    c[k] = json!(num(c, k) - old as f64);
+                }
+            }
+            self.source = add.clone();
+        } else {
+            self.source = was.join(add);
         }
-        Some((before, std::mem::replace(&mut self.source, source)))
+        doc["media"][0]["length"] = json!(self.source.frames());
+        if !self.pics.is_empty() {
+            for (_, part) in add.parts() {
+                let data = wave_data_audio("", &part, self.rate, self.channels);
+                self.pics.retain(|p| p.0 != part.ident());
+                let (block, peaks) = data.levels.into_iter().next()?;
+                self.pics.push((part.ident(), block, Arc::new(peaks)));
+            }
+        }
+        Some((before, was))
+    }
+
+    /// Puts other audio at the same rate in at `at`, moving what follows to the right. A file here
+    /// has one piece of audio behind it, so the new audio goes on the end of that and a clip plays
+    /// it from there. Returns the session and audio from before.
+    pub fn insert_audio(&mut self, at: u64, add: &Audio) -> Option<(Arc<Value>, Audio)> {
+        self.put_in(add, |d, media, id| {
+            crate::wave_edit::insert_file(d, at as f64, media, "Take", id)
+                .ok()
+                .flatten()
+                .map(|(op, _)| op)
+        })
     }
 
     /// The clips of the session as sources over the file's audio, with their gain and fades.
@@ -293,6 +348,11 @@ impl WaveDoc {
     pub fn wave_data(&self) -> WaveData {
         let sources = self.clip_sources();
         let total = self.length();
+        if total > DRAWN_SECONDS * u64::from(self.rate) {
+            if let Some(quick) = self.wave_from_pics(&sources, total) {
+                return quick;
+            }
+        }
         let mut b = PeakBuilder::new(total, self.rate, self.channels);
         let mut buf = vec![0.0f32; 65_536 * 2];
         let mut scratch = Vec::new();
@@ -570,6 +630,92 @@ impl PeakBuilder {
     }
 }
 
+impl WaveDoc {
+    /// The picture of a long edited file from the peaks of the audio behind it. A block of it that
+    /// lies over two blocks of the audio shows the highest of both. The blocks at a cut, and where
+    /// clips lie over each other, are read from the audio. None when some peaks are not known.
+    fn wave_from_pics(&self, sources: &[Source], total: u64) -> Option<WaveData> {
+        let ch = self.channels.clamp(1, 2);
+        let stride = ch * 2;
+        let parts: Vec<(u64, u64, u64, &[i16])> = self
+            .source
+            .parts()
+            .iter()
+            .map(|(start, a)| {
+                let (_, block, peaks) = self.pics.iter().find(|p| p.0 == a.ident())?;
+                Some((*start, *start + a.frames(), u64::from(*block), &peaks[..]))
+            })
+            .collect::<Option<_>>()?;
+        let mut b = PeakBuilder::new(total, self.rate, self.channels);
+        let size = u64::from(b.sizes[0]);
+        let count = total.div_ceil(size) as usize;
+        let mut level = vec![0i16; count * stride];
+        // 0 has nothing in it yet, 1 is drawn, 2 has to be read.
+        let mut state = vec![0u8; count];
+        for s in sources {
+            let end = (s.start + s.frames).min(total);
+            if end <= s.start {
+                continue;
+            }
+            for n in s.start / size..end.div_ceil(size) {
+                let i = n as usize;
+                let (from, to) = (n * size, ((n + 1) * size).min(total));
+                let whole = from >= s.start && to <= end;
+                let at = s.offset + from.saturating_sub(s.start);
+                let part = parts.partition_point(|p| p.0 <= at).max(1) - 1;
+                let (first, last, block, peaks) = parts[part];
+                if state[i] != 0 || !whole || at + (to - from) > last {
+                    state[i] = 2;
+                    continue;
+                }
+                state[i] = 1;
+                let gain = match &s.env {
+                    None => s.gain,
+                    Some(env) => {
+                        let mid = (from + (to - from) / 2 - s.start) as f64;
+                        s.gain * crate::sound::env_gain(env, mid)
+                    }
+                };
+                let (k0, k1) = ((at - first) / block, (at - first + to - from - 1) / block);
+                let from = (k0 as usize * stride).min(peaks.len());
+                let to = ((k1 as usize + 1) * stride).min(peaks.len());
+                for c in 0..ch {
+                    let (mut lo, mut hi) = (i16::MAX, i16::MIN);
+                    for p in peaks[from..to].chunks_exact(stride) {
+                        lo = lo.min(p[c * 2]);
+                        hi = hi.max(p[c * 2 + 1]);
+                    }
+                    if lo > hi {
+                        (lo, hi) = (0, 0);
+                    }
+                    if gain != 1.0 {
+                        let louder = |v: i16| to_i16(f32::from(v) / 32767.0 * gain);
+                        (lo, hi) = (louder(lo), louder(hi));
+                    }
+                    level[i * stride + c * 2] = lo;
+                    level[i * stride + c * 2 + 1] = hi;
+                }
+            }
+        }
+        let mut buf = vec![0.0f32; size as usize * 2];
+        let mut scratch = Vec::new();
+        for i in (0..count).filter(|i| state[*i] == 2) {
+            let from = i as u64 * size;
+            let n = size.min(total - from) as usize * 2;
+            buf[..n].fill(0.0);
+            crate::sound::mix_into(sources, from, &mut buf[..n], &mut scratch, false);
+            for c in 0..ch {
+                let of = || buf[..n].iter().skip(c).step_by(2).copied();
+                level[i * stride + c * 2] = to_i16(of().fold(f32::MAX, f32::min));
+                level[i * stride + c * 2 + 1] = to_i16(of().fold(f32::MIN, f32::max));
+            }
+        }
+        b.level0 = level;
+        b.frames = total;
+        Some(b.finish(&self.name))
+    }
+}
+
 /// Peak levels of stereo audio, in the form the Waveform editor draws from (per block, per
 /// channel, min then max). A mono file shows its left channel.
 pub fn wave_data(name: &str, pcm: &[f32], rate: u32, channels: usize) -> WaveData {
@@ -596,37 +742,67 @@ pub fn wave_data_audio(name: &str, audio: &Audio, rate: u32, channels: usize) ->
 /// Writes a new audio file made from `read` (a file of `total` frames): what comes before `a` and
 /// after `b` is copied as it is and what is between is changed by `f` (backwards: read from the end
 /// and turned round first). Short results stay in memory, long ones go to a temporary file.
-#[allow(clippy::too_many_arguments)]
 pub fn bake_stream(
     total: u64,
     rate: u32,
     read: &mut dyn FnMut(u64, &mut [f32]),
     a: u64,
     b: u64,
+    f: &mut dyn FnMut(&[f32], bool) -> Vec<f32>,
+) -> Option<Audio> {
+    let mut sink = crate::audio::Sink::new(rate);
+    copy_into(&mut sink, 0, a.min(total), read)?;
+    change_into(&mut sink, total, read, (a, b), false, f)?;
+    copy_into(&mut sink, b.min(total), total, read)?;
+    sink.finish().ok()
+}
+
+/// Only what `range` becomes.
+pub fn bake_part(
+    total: u64,
+    rate: u32,
+    read: &mut dyn FnMut(u64, &mut [f32]),
+    range: (u64, u64),
     backwards: bool,
     f: &mut dyn FnMut(&[f32], bool) -> Vec<f32>,
 ) -> Option<Audio> {
-    const STEP: u64 = 65_536;
+    let mut sink = crate::audio::Sink::new(rate);
+    change_into(&mut sink, total, read, range, backwards, f)?;
+    sink.finish().ok()
+}
+
+/// How many frames are read at a time.
+const STEP: u64 = 65_536;
+
+fn copy_into(
+    sink: &mut crate::audio::Sink,
+    from: u64,
+    to: u64,
+    read: &mut dyn FnMut(u64, &mut [f32]),
+) -> Option<()> {
+    let mut buf = vec![0.0f32; STEP as usize * 2];
+    let mut at = from;
+    while at < to {
+        let n = STEP.min(to - at) as usize;
+        read(at, &mut buf[..n * 2]);
+        sink.push(&buf[..n * 2]).ok()?;
+        at += n as u64;
+    }
+    Some(())
+}
+
+fn change_into(
+    sink: &mut crate::audio::Sink,
+    total: u64,
+    read: &mut dyn FnMut(u64, &mut [f32]),
+    (a, b): (u64, u64),
+    backwards: bool,
+    f: &mut dyn FnMut(&[f32], bool) -> Vec<f32>,
+) -> Option<()> {
     let (a, b) = (a.min(total), b.min(total));
     if b <= a {
         return None;
     }
-    let mut sink = crate::audio::Sink::new(rate);
-    let mut buf = vec![0.0f32; STEP as usize * 2];
-    let mut copy = |sink: &mut crate::audio::Sink,
-                    from: u64,
-                    to: u64,
-                    read: &mut dyn FnMut(u64, &mut [f32])| {
-        let mut at = from;
-        while at < to {
-            let n = STEP.min(to - at) as usize;
-            read(at, &mut buf[..n * 2]);
-            sink.push(&buf[..n * 2]).ok()?;
-            at += n as u64;
-        }
-        Some(())
-    };
-    copy(&mut sink, 0, a, read)?;
     let mut piece = vec![0.0f32; STEP as usize * 2];
     if backwards {
         let mut end = b;
@@ -651,9 +827,7 @@ pub fn bake_stream(
             at += n as u64;
         }
     }
-    sink.push(&f(&[], true)).ok()?;
-    copy(&mut sink, b, total, read)?;
-    sink.finish().ok()
+    sink.push(&f(&[], true)).ok()
 }
 
 #[cfg(test)]

@@ -40,6 +40,8 @@ pub trait LiveSource: Send + Sync + std::fmt::Debug {
     /// For the sound thread: no waiting; silence when not ready.
     fn read_rt(&self, frame: u64, out: &mut [f32]) -> bool;
     fn dropouts(&self) -> u64;
+    /// Makes what is at `frame` before it is asked for. Not for the sound thread.
+    fn ready(&self, _frame: u64) {}
     /// Gives it the chain to run (settings can change while it plays).
     fn set_chain(&self, _slots: &[crate::multitrack::Slot], _levels: crate::multitrack::Levels) {}
 }
@@ -49,6 +51,37 @@ pub enum Audio {
     Mem(Arc<Vec<f32>>),
     File(Arc<FileAudio>),
     Live(Arc<dyn LiveSource>),
+    Joined(Arc<Joined>),
+}
+
+/// Audio one after another, read as one: a long file with what edits put in at its end, so an edit
+/// writes only what it changed.
+#[derive(Debug)]
+pub struct Joined {
+    /// Where each starts, and it.
+    parts: Vec<(u64, Audio)>,
+    frames: u64,
+}
+
+impl Joined {
+    /// Calls `f` with each part under `frame..`, the frame in it, and the place in `out`.
+    fn each(&self, frame: u64, out: &mut [f32], mut f: impl FnMut(&Audio, u64, &mut [f32])) {
+        let end = frame + (out.len() / 2) as u64;
+        let first = self.parts.partition_point(|p| p.0 <= frame).max(1) - 1;
+        let mut done = 0;
+        for (start, part) in &self.parts[first..] {
+            let (lo, hi) = (frame.max(*start), end.min(start + part.frames()));
+            if *start >= end {
+                break;
+            }
+            if hi > lo {
+                let (from, to) = ((lo - frame) as usize * 2, (hi - frame) as usize * 2);
+                f(part, lo - start, &mut out[from..to]);
+                done = to;
+            }
+        }
+        out[done..].fill(0.0);
+    }
 }
 
 impl From<Arc<Vec<f32>>> for Audio {
@@ -70,6 +103,54 @@ impl Audio {
             Audio::Mem(a) => Arc::as_ptr(a) as usize,
             Audio::File(a) => Arc::as_ptr(a) as usize,
             Audio::Live(a) => Arc::as_ptr(a).cast::<()>() as usize,
+            Audio::Joined(a) => Arc::as_ptr(a) as usize,
+        }
+    }
+
+    /// The pieces it is made of, with where each starts.
+    pub fn parts(&self) -> Vec<(u64, Audio)> {
+        match self {
+            Audio::Joined(j) => j.parts.clone(),
+            one => vec![(0, one.clone())],
+        }
+    }
+
+    /// This with `next` after it. Nothing is copied.
+    pub fn join(&self, next: &Audio) -> Audio {
+        let mut parts = self.parts();
+        let start = self.frames();
+        parts.extend(next.parts().into_iter().map(|(at, a)| (start + at, a)));
+        Audio::Joined(Arc::new(Joined {
+            parts,
+            frames: start + next.frames(),
+        }))
+    }
+
+    /// Whether the sound thread can read it anywhere without waiting for the disk.
+    pub fn at_hand(&self) -> bool {
+        match self {
+            Audio::Mem(_) => true,
+            Audio::File(_) | Audio::Live(_) => false,
+            Audio::Joined(j) => j.parts.iter().all(|p| p.1.at_hand()),
+        }
+    }
+
+    /// Gets what is at `frame` ready for the sound thread, so the first sound is not missed. Waits
+    /// for the disk: not for the sound thread.
+    pub fn ready(&self, frame: u64, rate: u32) {
+        match self {
+            Audio::Mem(_) => {}
+            Audio::File(f) => {
+                f.hint.store(frame, Ordering::Relaxed);
+                f.refill(u64::from(rate.max(1)));
+            }
+            Audio::Live(l) => l.ready(frame),
+            Audio::Joined(j) => {
+                let n = j.parts.partition_point(|p| p.0 <= frame).max(1) - 1;
+                if let Some((start, part)) = j.parts.get(n) {
+                    part.ready(frame - start, rate);
+                }
+            }
         }
     }
 
@@ -79,6 +160,7 @@ impl Audio {
             Audio::Mem(v) => (v.len() / 2) as u64,
             Audio::File(f) => f.frames,
             Audio::Live(l) => l.frames(),
+            Audio::Joined(j) => j.frames,
         }
     }
 
@@ -88,6 +170,7 @@ impl Audio {
             (Audio::Mem(a), Audio::Mem(b)) => Arc::ptr_eq(a, b),
             (Audio::File(a), Audio::File(b)) => Arc::ptr_eq(a, b),
             (Audio::Live(a), Audio::Live(b)) => std::ptr::addr_eq(Arc::as_ptr(a), Arc::as_ptr(b)),
+            (Audio::Joined(a), Audio::Joined(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -104,6 +187,7 @@ impl Audio {
             }
             Audio::File(f) => f.read_sync(frame, out),
             Audio::Live(l) => l.read(frame, out),
+            Audio::Joined(j) => j.each(frame, out, |a, at, out| a.read(at, out)),
         }
     }
 
@@ -117,6 +201,11 @@ impl Audio {
             }
             Audio::File(f) => f.read_window(frame, out),
             Audio::Live(l) => l.read_rt(frame, out),
+            Audio::Joined(j) => {
+                let mut all = true;
+                j.each(frame, out, |a, at, out| all &= a.read_rt(at, out));
+                all
+            }
         }
     }
 
@@ -133,6 +222,7 @@ impl Audio {
             Audio::Mem(_) => 0,
             Audio::File(f) => f.dropouts.load(Ordering::Relaxed),
             Audio::Live(l) => l.dropouts(),
+            Audio::Joined(j) => j.parts.iter().map(|p| p.1.dropouts()).sum(),
         }
     }
 }
