@@ -604,3 +604,17 @@ fn a_saved_workspace_can_be_left_returned_to_and_reset() {
     assert_eq!(view.dock.workspace, "default");
     assert!(view.workspaces.is_empty());
 }
+
+#[test]
+fn repeat_last_command_remembers_effects_and_not_panels() {
+    let mut view = View::empty();
+    view.choose("Edit > Repeat Last Command", 1600.0, 900.0);
+    assert_eq!(view.chosen.as_deref(), Some("Run an effect first."));
+    view.choose("Effects > Voice Chain", 1600.0, 900.0);
+    assert!(view.last_effect.is_none());
+    view.choose("Effects > Fill Single Click", 1600.0, 900.0);
+    assert_eq!(
+        view.last_effect.as_deref(),
+        Some("Effects > Fill Single Click")
+    );
+}

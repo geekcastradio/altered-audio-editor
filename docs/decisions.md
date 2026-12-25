@@ -4503,3 +4503,7 @@ The submenu now lists the same saved entries as the web view, sessions first, an
 ## 2026-12-24: user workspaces in the native interface
 
 Save as New Workspace, Save Changes, Reset and Delete now work, and saved ones are listed in Window > Workspace. They are stored apart from the web view's, because the two describe a panel arrangement differently, so they do not carry across.
+
+## 2026-12-24: Repeat Last Command in the native interface
+
+It remembers the last Effects command. Repeat runs one that has no box of its own; Repeat Last Command Dialog opens the box again. Unlike the web view it does not yet rerun a boxed command with the same values, so that row stays grey after one.
