@@ -1006,6 +1006,10 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.view.plug.owner = window_handle(frame);
+        // Settings > Appearance > Interface size.
+        if ui.ctx().zoom_factor() != self.view.prefs.size {
+            ui.ctx().set_zoom_factor(self.view.prefs.size);
+        }
         // How long this frame holds the window's thread, for Help > Show Log.
         let (frame_began, frame_start) = (std::time::Instant::now(), crate::modal::now_ms());
         let ctx = ui.ctx().clone();

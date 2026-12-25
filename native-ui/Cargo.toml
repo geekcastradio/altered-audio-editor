@@ -11,7 +11,7 @@ publish = false
 
 [features]
 # The window: needs a graphics card and a display, so it is built only on request.
-window = ["dep:eframe", "media", "video"]
+window = ["dep:eframe", "dep:fs4", "media", "video"]
 # Reading audio files with the app's own decoder and peak builder, so a real file can be shown.
 # Off for the pictures, on in the window. The same crates and versions as the app uses.
 media = ["dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror", "dep:image", "dep:interprocess", "dep:rusqlite"]
@@ -39,6 +39,8 @@ deep-filter-rt = "0.2.0"
 ndarray = "0.17"
 # Where Documents and the home folder are, as the app itself asks (already part of the app).
 dirs = "7"
+# The free space on a drive, for the line at the foot (already part of the app).
+fs4 = { version = "0.13", default-features = false, features = ["sync"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 schemars = { version = "1", features = ["uuid1", "chrono04"] }
 realfft = "3"

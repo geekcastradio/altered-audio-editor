@@ -270,6 +270,7 @@ fn audio_fx_and_sound_types_write_effects_where_they_aim() {
     assert!(v.tracks[0].clips[0].chain.is_empty());
 }
 
+#[cfg(feature = "media")]
 #[test]
 fn the_history_follows_the_step_it_is_at() {
     let mut v = View::empty();

@@ -347,11 +347,7 @@ impl View {
     pub(crate) fn open_effects(&mut self, plugins: bool) {
         self.close_modal();
         self.dialog = None;
-        let music = self.settings_dir.as_deref().is_some_and(|dir| {
-            crate::session::preferences::load_preferences(dir)
-                .get("app.settings")
-                .is_some_and(|s| s["musicMode"] == true)
-        });
+        let music = self.prefs.amp_always || self.app_switch("musicMode");
         self.modal = Some(Modal {
             kind: Kind::Effects(Picker {
                 music,

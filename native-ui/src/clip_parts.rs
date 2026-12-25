@@ -24,19 +24,10 @@ pub(crate) type Done = Box<dyn FnOnce(&mut View) + Send>;
 #[derive(Default)]
 pub struct Work(Option<Receiver<Done>>);
 
-fn in_parts(path: &Path) -> bool {
+pub(crate) fn in_parts(path: &Path) -> bool {
     path.parent()
         .and_then(Path::file_name)
         .is_some_and(|n| n == PARTS)
-}
-
-/// Whether Save can write this kind of file.
-fn writable(path: &Path) -> bool {
-    path.extension().is_some_and(|e| {
-        ["wav", "flac", "mp3"]
-            .iter()
-            .any(|k| e.eq_ignore_ascii_case(k))
-    })
 }
 
 /// `name` in `folder`, numbered when that is taken.
@@ -108,39 +99,6 @@ fn mix_session(path: &Path, rate: u32) -> Result<(WaveData, Audio, String), Stri
     Ok((wave, audio, notice))
 }
 
-/// Writes `audio` over the file at `path`, in the kind, rate, channels and depth it has. A failed
-/// write leaves the old file as it was.
-fn write_over(
-    path: &Path,
-    audio: Audio,
-    rate: u32,
-    mut cues: Vec<crate::waveedit::Mark>,
-) -> Result<(), String> {
-    let was = crate::codecs::probe(path).map_err(|e| e.to_string())?;
-    // Marks count in the file's own samples.
-    let own = |v: u64| (v as f64 * f64::from(was.sample_rate) / f64::from(rate)).round() as u64;
-    for c in &mut cues {
-        (c.0, c.1) = (own(c.0), own(c.1));
-    }
-    let ext = path.extension().unwrap_or_default().to_string_lossy();
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-    let tmp = path.with_file_name(format!(".{stem}.saving.{ext}"));
-    let req = crate::shell::ExportRequest {
-        path: tmp.clone(),
-        what: crate::shell::ExportWhat::Audio(audio),
-        rate,
-        cues,
-    };
-    crate::media::write_like(&req, was.sample_rate, was.channels)
-        .and_then(|_| {
-            std::fs::rename(&tmp, path)
-                .map_err(|e| format!("Could not replace {}: {e}", path.display()))
-        })
-        .inspect_err(|_| {
-            let _ = std::fs::remove_file(&tmp);
-        })
-}
-
 impl View {
     /// Runs one of these. False when `path` is none of them, or Save has to ask for a place.
     pub(crate) fn part_command(&mut self, path: &str) -> bool {
@@ -153,7 +111,7 @@ impl View {
             "Multitrack > Insert Session as Clip..." if self.scene == Scene::Multitrack => {
                 self.want_insert_session = true;
             }
-            "File > Save Audio" => return self.save_own_file(),
+            "File > Save Audio" => return self.save_open_file(),
             _ => return false,
         }
         true
@@ -230,7 +188,7 @@ impl View {
         place.parent().map(Path::to_path_buf)
     }
 
-    fn edit_clip_part(&mut self) -> Result<(), String> {
+    pub(crate) fn edit_clip_part(&mut self) -> Result<(), String> {
         let [at] = self.chosen_clips()[..] else {
             return Err("Select one clip.".into());
         };
@@ -358,41 +316,14 @@ impl View {
             Some("Edit the clip's part here. Save puts the change in the session.".into());
     }
 
-    /// File > Save in the Waveform editor. A file this window made (a clip's part, or a copy from
-    /// Save Audio As) is written over; any other is never touched, so Save asks for a place.
-    fn save_own_file(&mut self) -> bool {
-        let Some(i) = self.selected_file.filter(|_| self.scene == Scene::Waveform) else {
-            return false;
-        };
-        let Some((path, own)) = self
-            .files
-            .get(i)
-            .and_then(|f| Some((f.path.clone()?, f.own)))
-        else {
-            return false;
-        };
-        if !(own || in_parts(&path)) || !writable(&path) || !path.is_file() {
-            return false;
-        }
-        let Some(doc) = &self.wave_doc else {
-            return false;
-        };
-        let (samples, rate) = (doc.render_all(), doc.rate);
-        let cues = doc.cues();
-        let shown = self.wave.clone();
-        self.work("Saving\u{2026}", move || {
-            let audio = Audio::from(samples);
-            write_over(&path, audio.clone(), rate, cues)?;
-            let wave = crate::media::wave_data(&path)?;
-            Ok(Box::new(move |v: &mut View| {
-                v.part_saved(&path, &shown, wave, audio);
-            }))
-        });
-        true
-    }
-
     /// A file was written over: the clips that play it play the new sound.
-    fn part_saved(&mut self, path: &Path, shown: &Arc<WaveData>, wave: WaveData, audio: Audio) {
+    pub(crate) fn part_saved(
+        &mut self,
+        path: &Path,
+        shown: &Arc<WaveData>,
+        wave: WaveData,
+        audio: Audio,
+    ) {
         let wave = Arc::new(wave);
         let added = self.media_src.iter().filter_map(|(n, s)| match s {
             MediaSrc::File(p) if p == path => Some(*n),
@@ -425,8 +356,6 @@ impl View {
                 h.mark_saved();
             }
         }
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        self.chosen = Some(format!("Saved {name}"));
         if let Some(after) = self.leaving.take() {
             self.leave_next(after);
         }

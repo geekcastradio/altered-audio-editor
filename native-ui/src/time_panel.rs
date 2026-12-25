@@ -344,11 +344,15 @@ impl View {
         f.gap(12.0);
     }
 
-    /// The session's bit depth; an open file is worked on in 32 bits.
+    /// The bit depth of what is in front; an open file is worked on in 32 bits.
     fn time_depth(&self) -> u32 {
-        if self.scene == Scene::Waveform {
-            return 32;
+        match self.scene {
+            Scene::Waveform => 32,
+            _ => self.session_depth(),
         }
+    }
+
+    pub(crate) fn session_depth(&self) -> u32 {
         #[cfg(all(feature = "media", not(test)))]
         if let Some(b) = &self.master.base {
             return u32::from(b.bit_depth);

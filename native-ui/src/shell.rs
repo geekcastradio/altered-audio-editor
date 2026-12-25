@@ -626,6 +626,8 @@ pub struct View {
     /// The Markers tab's search text, and whether the search box has the keyboard.
     pub marks: crate::markers_panel::Markers,
     pub times: crate::time_panel::Times,
+    pub status: crate::status_bar::Status,
+    pub prefs: crate::settings_pages::Prefs,
     /// The video is shown large over the editor (a press on its picture switches).
     pub video_large: bool,
     #[cfg(all(feature = "video", not(test)))]
@@ -707,6 +709,11 @@ pub struct View {
     /// was, and the chain.
     #[cfg(all(feature = "media", not(test)))]
     pub(crate) save_next: Option<SaveNext>,
+    /// What was asked before a save over a file, and what was answered with yes.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) save_asks: Option<crate::save_over::Question>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) save_yes: Vec<crate::save_over::Question>,
     /// Files that could not be read, to be read again.
     pub want_retry: Vec<std::path::PathBuf>,
     /// How many files are being read, and that no more of them are wanted.
@@ -1026,6 +1033,8 @@ impl View {
             picked_markers: Vec::new(),
             marks: Default::default(),
             times: Default::default(),
+            status: Default::default(),
+            prefs: Default::default(),
             video_large: false,
             #[cfg(all(feature = "video", not(test)))]
             video: None,
@@ -1070,6 +1079,10 @@ impl View {
             imported: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
             save_next: None,
+            #[cfg(all(feature = "media", not(test)))]
+            save_asks: None,
+            #[cfg(all(feature = "media", not(test)))]
+            save_yes: Vec::new(),
             want_retry: Vec::new(),
             reading: 0,
             stop_reading: false,
@@ -2143,7 +2156,7 @@ impl View {
         let label = match path {
             "Edit > Markers > Add Cue Marker" => {
                 let at = playhead.min(doc.length());
-                cues.push((at, 0, next_mark_name(&cues)));
+                cues.push((at, 0, next_mark_name(&cues, &self.prefs.marker)));
                 "Add Marker"
             }
             "Edit > Markers > Add Range Marker" => {
@@ -2151,7 +2164,7 @@ impl View {
                     self.chosen = Some("Select a time range first.".into());
                     return;
                 };
-                cues.push((a, b - a, next_mark_name(&cues)));
+                cues.push((a, b - a, next_mark_name(&cues, "Range")));
                 "Add Range Marker"
             }
             "Edit > Markers > Delete All Markers" if !cues.is_empty() => {
@@ -2513,6 +2526,14 @@ impl View {
         self.open_context("voice-slot", at);
     }
 
+    /// An added effect shows the Voice Chain panel, unless Settings says not to.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn show_chain_after_add(&mut self) {
+        if self.prefs.chain_on_add {
+            self.show_panel("voice-chain");
+        }
+    }
+
     /// Puts `id` in the Voice Chain the panel shows, through its settings when it has any.
     #[cfg(all(feature = "media", not(test)))]
     pub(crate) fn add_effect(&mut self, id: &str) {
@@ -2520,7 +2541,8 @@ impl View {
             return;
         };
         if crate::plugins::is_plugin(id) {
-            return self.add_plugin(track, id);
+            self.add_plugin(track, id);
+            return self.show_chain_after_add();
         }
         let Some(info) = crate::fx_window::Info::of(id) else {
             return;
@@ -2545,6 +2567,7 @@ impl View {
         chain.push(slot);
         self.chain_slot = Some(chain.len() - 1);
         self.set_chain(track, chain);
+        self.show_chain_after_add();
         self.open_fx(new);
         self.chosen = Some(if track == crate::multitrack::WAVE {
             format!(
@@ -2823,6 +2846,7 @@ impl View {
         self.rows_settle(false);
         self.markers_follow();
         self.history_follow();
+        self.status_tick();
         self.preview_tick();
         #[cfg(all(feature = "media", not(test)))]
         {
@@ -4266,7 +4290,14 @@ impl View {
                     self.timeline(),
                     at,
                 ) {
-                    if let Err(e) = self.open_clip_at((i, j)) {
+                    let open = match self.prefs.clip_part {
+                        true => {
+                            self.choose_clips(&[(i, j)]);
+                            self.edit_clip_part()
+                        }
+                        false => self.open_clip_at((i, j)),
+                    };
+                    if let Err(e) = open {
                         self.chosen = Some(e);
                     }
                     return;
@@ -4367,6 +4398,10 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        // The menu Settings can have on the bar is the Edit menu's.
+        if path.starts_with("Settings > ") {
+            return self.choose(&format!("Edit > {path}"), w, h);
+        }
         // Repeat runs one with no box of its own; Repeat Dialog opens the box again too.
         if path == "Edit > Repeat Last Command" || path == "Edit > Repeat Last Command Dialog" {
             let again = self
@@ -4521,7 +4556,8 @@ impl View {
             "View > Multitrack Editor" => self.set_scene(Scene::Multitrack),
             p if p.starts_with("Edit > Markers > ") && self.scene != Scene::Multitrack => {}
             "Edit > Markers > Add Cue Marker" => {
-                self.add_marker(crate::multitrack::MarkKind::Cue, "Marker", "Add Marker");
+                let base = self.prefs.marker.clone();
+                self.add_marker(crate::multitrack::MarkKind::Cue, &base, "Add Marker");
             }
             "Edit > Markers > Add Retake Marker" => {
                 self.add_marker(
@@ -4631,7 +4667,7 @@ impl View {
             "Multitrack > Tracks > Delete Track" => {
                 self.delete_track();
             }
-            // A file this window did not write is never written over: Save asks where to put a copy.
+            // Not a file Save can write as it was: it asks where to put a copy.
             "File > Save Audio" => self.choose("File > Save Audio As...", w, h),
             "File > Save" | "File > Save As..." => {
                 self.save_session();
@@ -4932,6 +4968,9 @@ impl View {
         let picked_markers = self.scene == Scene::Multitrack && !self.picked_markers.is_empty();
         let mut menus = base.to_vec();
         self.music_rows(&mut menus);
+        if self.prefs.settings_menu {
+            crate::menus::with_settings(&mut menus);
+        }
         for menu in &mut menus {
             self.check_rows(menu);
             if menu.label == "File"
@@ -5771,6 +5810,11 @@ impl View {
                             }
                             return;
                         }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with(crate::save_over::PROMPT) {
+                            self.save_answer(&label);
+                            return;
+                        }
                         if key.starts_with(crate::window_commands::CLOSE_PROMPT) {
                             self.answer_leave(&label);
                             return;
@@ -6537,7 +6581,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     crate::small_panels::draw(&p, w, h, view);
     crate::panel_tabs::draw(&p, w, h, view);
     crate::small_panels::draw_list(&p, h, view);
-    status_line(&p, l.status, session, view.chosen.as_deref());
+    crate::status_bar::draw(&p, l.status, view);
     #[cfg(all(feature = "media", not(test)))]
     if view.fx.is_some() {
         let pointer = ctx.input(|i| i.pointer.hover_pos());
@@ -7285,7 +7329,7 @@ pub enum WaveKey {
 }
 
 /// Whether the text is a menu choice that nothing ran behind (as opposed to a message).
-fn is_menu_path(text: &str) -> bool {
+pub(crate) fn is_menu_path(text: &str) -> bool {
     [
         "File",
         "Edit",
@@ -7322,56 +7366,6 @@ fn draw_back_button(p: &P, status: Rect) {
     p.text_center(c.x, c.y, "Back to the Normal View", FONT_SIZE_SMALL, TEXT);
 }
 
-fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
-    p.hline(rect.min.y, rect.min.x, rect.max.x, BORDER);
-    p.rect(
-        r(rect.min.x, rect.min.y + 1.0, rect.max.x, rect.max.y),
-        SURFACE_2,
-    );
-    // The core's version and the session format, as the web interface shows them once the core
-    // answers. The numbers stand in until this interface talks to the real core.
-    let end = rect.min.x
-        + 8.0
-        + p.text(
-            rect.min.x + 8.0,
-            rect.min.y + 11.0,
-            concat!("Core ", env!("AAE_VERSION")),
-            FONT_SIZE_SMALL,
-            TEXT_DIM,
-        );
-    p.text(
-        end + 14.0,
-        rect.min.y + 11.0,
-        "Session format v1",
-        FONT_SIZE_SMALL,
-        TEXT_DIM,
-    );
-    if let Some(c) = chosen {
-        // What was done last; a menu item by its own name.
-        p.text(
-            end + 190.0,
-            rect.min.y + 11.0,
-            &if is_menu_path(c) {
-                let name = c.rsplit(" > ").next().unwrap_or(c);
-                name.trim_end_matches("...").to_string()
-            } else {
-                c.to_string()
-            },
-            FONT_SIZE_SMALL,
-            TEXT_FAINT,
-        );
-    }
-    if session {
-        p.text_right(
-            back_button(rect).min.x - 14.0,
-            rect.min.y + 11.0,
-            "48 kHz, 32-bit",
-            FONT_SIZE_SMALL,
-            TEXT_DIM,
-        );
-    }
-}
-
 #[allow(dead_code)]
 fn unused(_: Pos2) -> egui::Vec2 {
     vec2(0.0, 0.0)
@@ -7383,10 +7377,10 @@ pub(crate) fn clock(seconds: f32) -> String {
 }
 
 /// "Marker 3", or the next number no other marker in the file has.
-fn next_mark_name(cues: &[crate::waveedit::Mark]) -> String {
+fn next_mark_name(cues: &[crate::waveedit::Mark], base: &str) -> String {
     let mut n = cues.len() + 1;
     loop {
-        let name = format!("Marker {n}");
+        let name = format!("{base} {n}");
         if !cues.iter().any(|c| c.2 == name) {
             break name;
         }

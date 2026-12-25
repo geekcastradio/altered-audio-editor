@@ -76,11 +76,12 @@ impl View {
             ("Select", "Deselect All") => some || time,
             ("Select", "Clear Time Selection") => time,
             ("Clip", "Make Takes from Selected Clips") => {
-                chosen.len() > 1
+                self.prefs.take_lanes
+                    && chosen.len() > 1
                     && chosen.iter().all(|c| c.0 == chosen[0].0)
                     && clips().all(|c| !c.locked && c.take.is_none())
             }
-            ("Clip", "Flatten Takes") => clips().any(|c| c.take.is_some()),
+            ("Clip", "Flatten Takes") => self.prefs.take_lanes && clips().any(|c| c.take.is_some()),
             ("Export", "Selected Clips...") => some,
             // Stretch lives in the Properties panel, as on the page.
             ("Stretch" | "Pitch and Time", "Time Stretch...") => {
@@ -255,6 +256,7 @@ impl View {
     /// Opens the file behind the selected clip in the Waveform editor.
     fn open_clip_file(&mut self) -> Result<(), String> {
         match self.chosen_clips().as_slice() {
+            [_] if self.prefs.clip_part => self.edit_clip_part(),
             [one] => self.open_clip_at(*one),
             _ => Err("Select one clip.".into()),
         }

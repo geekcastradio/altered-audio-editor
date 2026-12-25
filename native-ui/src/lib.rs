@@ -182,6 +182,8 @@ pub mod restore;
 #[cfg(all(feature = "media", not(test)))]
 pub mod ripple;
 #[cfg(all(feature = "media", not(test)))]
+pub mod save_over;
+#[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/session_backups.rs"]
 pub mod session_backups;
@@ -199,6 +201,7 @@ pub mod source_channels;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/space_ui.rs"]
 pub mod space_ui;
+pub mod status_bar;
 /// The system's sound settings, from the app's own source.
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/system_sound.rs"]
