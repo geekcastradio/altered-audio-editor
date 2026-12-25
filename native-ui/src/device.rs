@@ -7,7 +7,9 @@
 //! lock-free queue, and sources it is done with go back over another so they are freed on the
 //! window's thread.
 
-use crate::sound::{mix_into, Recorder, Recording, Sink, Source};
+use crate::sound::{
+    mix_into, parse_input, pick_channels, Devices, Recorder, Recording, Sink, Source,
+};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 use rtrb::{Consumer, Producer, RingBuffer};
@@ -187,6 +189,28 @@ pub struct Input {
     rate: u32,
     channels: usize,
     samples: Vec<f32>,
+    /// The input saved in Settings, and the channels of it this take keeps.
+    choice: Option<String>,
+    pick: Option<(usize, usize)>,
+}
+
+/// The machine's inputs and outputs by name.
+pub fn list() -> Devices {
+    let host = cpal::default_host();
+    let name = |d: &cpal::Device| d.description().ok().map(|x| x.name().to_string());
+    Devices {
+        outputs: host
+            .output_devices()
+            .map(|all| all.filter_map(|d| name(&d)).collect())
+            .unwrap_or_default(),
+        inputs: host
+            .input_devices()
+            .map(|all| {
+                all.filter_map(|d| Some((name(&d)?, d.default_input_config().ok()?.channels())))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
 }
 
 impl Input {
@@ -198,6 +222,8 @@ impl Input {
             rate: 48_000,
             channels: 1,
             samples: Vec::new(),
+            choice: None,
+            pick: None,
         }
     }
 
@@ -245,8 +271,20 @@ where
 
 impl Recorder for Input {
     fn start(&mut self) -> Result<(), String> {
-        let device = cpal::default_host()
-            .default_input_device()
+        // The chosen input, or the system's default when it is not connected.
+        let host = cpal::default_host();
+        let chosen = self.choice.as_deref().and_then(parse_input);
+        let named = chosen.and_then(|(name, first, count)| {
+            let found = host
+                .input_devices()
+                .ok()?
+                .find(|d| d.description().ok().is_some_and(|x| x.name() == name))?;
+            Some((found, (first, count)))
+        });
+        self.pick = named.as_ref().map(|n| n.1);
+        let device = named
+            .map(|n| n.0)
+            .or_else(|| host.default_input_device())
             .ok_or("no sound input device")?;
         let supported = device.default_input_config().map_err(|e| e.to_string())?;
         let config: StreamConfig = supported.config();
@@ -277,10 +315,18 @@ impl Recorder for Input {
         drop(self.stream.take()?);
         self.drain();
         self.consumer = None;
-        Some(Recording {
+        let all = Recording {
             rate: self.rate,
             channels: self.channels,
             samples: std::mem::take(&mut self.samples),
+        };
+        Some(match self.pick {
+            Some((first, count)) => pick_channels(all, first, count),
+            None => all,
         })
+    }
+
+    fn choose(&mut self, input: Option<&str>) {
+        self.choice = input.map(str::to_string);
     }
 }

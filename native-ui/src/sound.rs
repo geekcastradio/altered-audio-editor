@@ -140,6 +140,56 @@ pub struct Recording {
     pub samples: Vec<f32>,
 }
 
+/// The machine's sound devices by name, inputs with how many channels each has.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Devices {
+    pub outputs: Vec<String>,
+    pub inputs: Vec<(String, u16)>,
+}
+
+impl Devices {
+    /// Every channel and pair of every input, written as the app saves the choice:
+    /// "Mono: Name 1" or "Stereo: Name 1-2".
+    pub fn input_choices(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (name, channels) in &self.inputs {
+            out.extend((1..=*channels).map(|c| format!("Mono: {name} {c}")));
+            out.extend(
+                (1..*channels)
+                    .step_by(2)
+                    .map(|c| format!("Stereo: {name} {c}-{}", c + 1)),
+            );
+        }
+        out
+    }
+}
+
+/// A saved input choice as (device name, first channel from 0, how many channels).
+pub fn parse_input(choice: &str) -> Option<(&str, usize, usize)> {
+    let (count, rest) = match choice.split_once(": ")? {
+        ("Mono", rest) => (1, rest),
+        ("Stereo", rest) => (2, rest),
+        _ => return None,
+    };
+    let (name, channels) = rest.rsplit_once(' ')?;
+    let first: usize = channels.split('-').next()?.parse().ok()?;
+    Some((name, first.checked_sub(1)?, count))
+}
+
+/// Keeps `count` channels from `first` of a recording. It is left whole when it lacks them.
+pub fn pick_channels(mut rec: Recording, first: usize, count: usize) -> Recording {
+    if count == 0 || first + count > rec.channels || count == rec.channels {
+        return rec;
+    }
+    rec.samples = rec
+        .samples
+        .chunks_exact(rec.channels)
+        .flat_map(|frame| frame[first..first + count].iter().copied())
+        .collect();
+    rec.channels = count;
+    rec
+}
+
 /// A sound input the window records from.
 pub trait Recorder {
     /// Starts capturing.
@@ -148,6 +198,8 @@ pub trait Recorder {
     fn stop(&mut self) -> Option<Recording>;
     /// Called every frame while recording, to move what was captured out of the device's buffer.
     fn poll(&mut self) {}
+    /// The saved input to record from at the next start; None is the system's default.
+    fn choose(&mut self, _input: Option<&str>) {}
 }
 
 /// Turns a recording into stereo, interleaved audio at `rate` (a mono input is put on both sides;

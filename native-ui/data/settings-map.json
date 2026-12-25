@@ -35,7 +35,7 @@
   {"n": 1, "kind": "select", "at": "other/editor.settings/timeFormat", "values": ["time", "timecode", "samples"]},
   {"n": 2, "kind": "select", "at": "app/timecodeFps", "values": [24, 25, 30, 50, 60]}
  ],
- "Audio Devices": [
+ "Audio Devices": [{"n": 1, "kind": "device-out", "at": "app/output"}, {"n": 2, "kind": "device-in", "at": "app/waveInput"}, 
   {"n": 4, "kind": "select", "at": "app/bufferFrames", "values": [0, 64, 128, 256, 512, 1024, 2048]}
  ],
  "Channel Routing": [

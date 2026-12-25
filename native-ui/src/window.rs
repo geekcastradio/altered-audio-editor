@@ -941,6 +941,11 @@ impl eframe::App for App {
             });
         }
         let dt = ctx.input(|i| i.stable_dt);
+        // Another playback device chosen in Settings opens once nothing is playing.
+        if self.view.devices_changed && !self.view.playing {
+            self.view.devices_changed = false;
+            self.view.sink = open_sound();
+        }
         self.view.tick(dt);
         // The meters fall back for a moment after a stop.
         if self.view.playing || self.view.meters.peak != [0.0; 2] {
@@ -1357,6 +1362,10 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
         }
     }
     view.sink = open_sound();
+    #[cfg(feature = "sound")]
+    {
+        view.list_devices = Some(crate::device::list);
+    }
     // Multitrack playback goes through the app's own engine; AAE_OLD_AUDIO=1 keeps the window's
     // first, simpler path, to compare the two.
     #[cfg(feature = "sound")]

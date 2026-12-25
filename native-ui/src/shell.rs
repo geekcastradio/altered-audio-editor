@@ -549,6 +549,14 @@ pub struct View {
     pub wheel_zooms: bool,
     /// The shape a new fade has, as the settings name it.
     pub new_fade: String,
+    /// The saved playback device and Waveform recording input (None is the system's default).
+    pub output_name: Option<String>,
+    pub wave_input: Option<String>,
+    /// Lists the machine's devices, when this build has sound, and what it last found.
+    pub list_devices: Option<fn() -> crate::sound::Devices>,
+    pub(crate) devices: crate::sound::Devices,
+    /// Set when another playback device was chosen, for the window to open it.
+    pub devices_changed: bool,
     /// A fader of the Mixer being dragged: the track.
     pub dragging: Option<usize>,
     /// The window's size, set by the window each frame (the pictures are 1600 x 900).
@@ -845,6 +853,11 @@ impl View {
             zoom_step: 25.0,
             wheel_zooms: true,
             new_fade: "cosine".into(),
+            output_name: None,
+            wave_input: None,
+            list_devices: None,
+            devices: Default::default(),
+            devices_changed: false,
             dragging: None,
             size: (1600.0, 900.0),
             dialog: None,
@@ -1308,9 +1321,15 @@ impl View {
             self.record_from = self.playhead;
             let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
             self.plan_take(rate);
+            // The Waveform editor records from the input chosen in Settings.
+            let input = self
+                .wave_input
+                .clone()
+                .filter(|_| self.scene == Scene::Waveform);
             let Some(rec) = self.recorder.as_mut() else {
                 return;
             };
+            rec.choose(input.as_deref());
             if let Err(e) = rec.start() {
                 self.chosen = Some(format!("Could not record: {e}"));
                 self.recording = false;
