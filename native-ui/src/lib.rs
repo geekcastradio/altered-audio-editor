@@ -119,6 +119,7 @@ pub mod sound;
 pub mod system_sound;
 pub mod theme;
 pub mod timeline;
+pub mod transport_bar;
 #[cfg(all(feature = "video", not(test)))]
 pub mod video;
 #[cfg(all(feature = "media", not(test)))]

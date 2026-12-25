@@ -1054,6 +1054,7 @@ pub(crate) fn tracks(
     tl: Timeline,
     board: &crate::meters::Board,
     live: &[(usize, f32, &WaveData)],
+    amp: f32,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
     let base = rect.min.y + 96.0;
@@ -1148,7 +1149,7 @@ pub(crate) fn tracks(
                     tl,
                     selected: selected.contains(&(i, j)),
                     silent: t.muted || (soloed && !t.solo),
-                    amp: 1.0,
+                    amp,
                 };
                 crate::clip_draw::clip(&lanes, &lane, k, file, under);
             }
@@ -1165,7 +1166,7 @@ pub(crate) fn tracks(
                     tl,
                     selected: true,
                     silent: false,
-                    amp: 1.0,
+                    amp,
                 };
                 crate::clip_draw::clip(&lanes, &lane, &k, Some(wave), under);
             }

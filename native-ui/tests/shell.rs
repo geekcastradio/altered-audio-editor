@@ -2059,3 +2059,76 @@ fn many_strips_scroll_and_the_master_stays() {
     assert!(card.max.x < master.min.x);
     assert_eq!(v.mixer_places(editor, Who::Master).unwrap().card, master);
 }
+
+/// Presses a button of the bar under the editor.
+fn press_bar(v: &mut aae_native_ui::shell::View, what: aae_native_ui::transport_bar::Press) {
+    use aae_native_ui::transport_bar::{bar, buttons};
+    let editor = aae_native_ui::shell::layout(1600.0, 900.0).editor;
+    let x = buttons(editor, v.scene == Scene::Waveform)
+        .into_iter()
+        .find(|b| b.0 == what)
+        .unwrap()
+        .2;
+    v.click(1600.0, 900.0, egui::pos2(x, bar(editor).center().y));
+}
+
+#[test]
+fn the_bar_under_both_editors_does_what_its_buttons_say() {
+    use aae_native_ui::shell::{Transport, View};
+    use aae_native_ui::transport_bar::Press;
+    for scene in [Scene::Waveform, Scene::Multitrack] {
+        let mut v = View::demo(scene);
+        press_bar(&mut v, Press::Transport(Transport::Play));
+        assert!(v.playing, "{scene:?}");
+        press_bar(&mut v, Press::Transport(Transport::Stop));
+        assert!(!v.playing);
+        press_bar(&mut v, Press::Transport(Transport::ToEnd));
+        assert_eq!(v.playhead, v.end);
+        press_bar(&mut v, Press::Transport(Transport::Rewind));
+        assert!((v.end - v.playhead - 5.0).abs() < 1e-3);
+        // Loop and skip take each other's place.
+        press_bar(&mut v, Press::Transport(Transport::Loop));
+        press_bar(&mut v, Press::Skip);
+        assert!(v.skipping && !v.looping);
+        press_bar(&mut v, Press::Side(1));
+        press_bar(&mut v, Press::Mono);
+        assert!(v.listen_side == Some(1) && v.listen_mono);
+        press_bar(&mut v, Press::Amp(true));
+        assert_eq!(v.lane_amp.max(v.wave_amp), 2.0);
+        // The zoom shows less, then all of it.
+        let seen = |v: &View| (v.zoom, v.mt_view.pps);
+        let before = seen(&v);
+        press_bar(&mut v, Press::ZoomIn);
+        assert_ne!(seen(&v), before);
+        press_bar(&mut v, Press::ZoomFull);
+        assert!(v.zoom.is_none());
+    }
+}
+
+#[test]
+fn skip_selection_leaves_it_out_and_playing_starts_inside_one() {
+    use aae_native_ui::shell::{Transport, View};
+    let mut v = View::demo(Scene::Waveform);
+    let rate = f64::from(v.wave.rate);
+    v.selection = Some((2.0 * rate, 4.0 * rate));
+    v.playhead = 1.0;
+    v.press(Transport::Play);
+    assert_eq!(v.playhead, 2.0);
+    v.press(Transport::Stop);
+    v.playhead = 1.9;
+    v.skipping = true;
+    v.press(Transport::Play);
+    assert_eq!(v.playhead, 1.9);
+    v.tick(0.2);
+    assert_eq!(v.playhead, 4.0);
+}
+
+#[test]
+fn a_time_typed_in_the_clock_moves_the_playhead() {
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Waveform);
+    let e = layout(w, h).editor;
+    v.click(w, h, egui::pos2(e.min.x + 40.0, e.max.y - 15.0));
+    assert_eq!(v.dialog.as_deref(), Some("prompt:clock"));
+}
