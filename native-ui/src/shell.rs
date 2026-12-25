@@ -436,6 +436,8 @@ pub struct View {
     pub spectrum: crate::spectrum::Spectrum,
     #[cfg(all(feature = "media", not(test)))]
     pub plug: crate::plug::Plug,
+    #[cfg(all(feature = "media", not(test)))]
+    pub wheel: crate::phase_wheel::Wheel,
     pub drive: crate::drive_panel::Drive,
     pub mixer: crate::mixer::Mixer,
     /// Hear the mix folded to mono, or one side only (0 left, 1 right). Listening only: files and
@@ -840,6 +842,8 @@ impl View {
             spectrum: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             plug: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            wheel: Default::default(),
             selected_bus: None,
             edge_drag: None,
             speed: 100,

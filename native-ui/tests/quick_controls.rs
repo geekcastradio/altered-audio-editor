@@ -87,3 +87,38 @@ fn the_average_level_is_worked_out() {
     let plain = aae_native_ui::render_view(W as usize, H as usize, 1.0, &v).to_rgba();
     assert_ne!(shot, plain);
 }
+
+#[test]
+fn the_phase_wheel_draws_dots_and_its_pickers_open() {
+    let mut v = open(&["a"]);
+    // The same sound on both sides: every dot is straight up, at "in phase".
+    let mut n = 1u32;
+    let noise: Vec<f32> = (0..48_000)
+        .flat_map(|_| {
+            n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            [((n >> 16) as f32 / 65_536.0 - 0.5) * 0.5; 2]
+        })
+        .collect();
+    v.add_file(wave_data("noise", &noise, 48_000, 2));
+    let wave = v.wave.clone();
+    v.open_audio(&wave, Audio::from(noise), 48_000);
+    v.playhead = 0.5;
+    v.show_panel("phase-wheel");
+    let b = v.dock.rect(W, H, "phase-wheel");
+    let shot = aae_native_ui::render_view(W as usize, H as usize, 1.0, &v).to_rgba();
+    let colourful = |x: f32, y: f32| {
+        let i = (y as usize * W as usize + x as usize) * 4;
+        let c = &shot[i..i + 3];
+        c.iter().max().unwrap() - c.iter().min().unwrap() > 90
+    };
+    let mid = b.center().x;
+    let count = |x: f32| {
+        (b.min.y as usize + 50..b.max.y as usize - 120)
+            .filter(|y| colourful(x, *y as f32))
+            .count()
+    };
+    assert!(count(mid) > 20, "{}", count(mid));
+    assert!(count(mid + 25.0) < 8);
+    v.click(W, H, pos2(b.min.x + 90.0, b.max.y - 40.0));
+    assert!(v.small.list.is_some());
+}

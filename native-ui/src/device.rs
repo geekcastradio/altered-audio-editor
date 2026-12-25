@@ -157,6 +157,9 @@ where
                     crate::sound::listen_to(f, how & 1 != 0, [how & 2 != 0, how & 4 != 0]);
                 }
             }
+            for f in buf.as_chunks::<2>().0 {
+                crate::engine::scope::push(f[0], f[1]);
+            }
             for (c, kept) in st.peaks.iter().enumerate() {
                 let side = buf.iter().skip(c).step_by(2);
                 let top = side.fold(0.0f32, |m, v| m.max(v.abs()));
