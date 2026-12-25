@@ -449,6 +449,7 @@ impl View {
     #[cfg(all(feature = "media", not(test)))]
     pub fn load_choices(&mut self, dir: &std::path::Path) {
         let all = crate::session::preferences::load_preferences(dir);
+        self.load_libraries(&all);
         if let Some(v) = all.get(KEY) {
             self.choices = Choices::from_saved(v);
         }

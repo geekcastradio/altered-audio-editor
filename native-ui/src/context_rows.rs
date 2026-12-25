@@ -128,6 +128,7 @@ impl View {
             "files" => self.session_rows(&bar),
             "file" | "files-blank" => self.files_rows(&bar, target == "file"),
             "voice-slot" => self.slot_rows(),
+            t if t.starts_with("library") => self.library_rows(t),
             _ => Vec::new(),
         };
         self.context = (!rows.is_empty()).then(|| OpenContext::new(target, at, rows));
@@ -656,6 +657,7 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             ("ruler", "tempo") => self.add_tempo_at(self.ruler_at),
             ("mark", rest) => self.mark_act(rest, w, h),
+            ("lib", rest) => self.library_act(rest),
             ("slot", rest) => self.slot_act(rest),
             ("do", "close-file") => self.close_picked_files(),
             ("do", "edit-file") => {

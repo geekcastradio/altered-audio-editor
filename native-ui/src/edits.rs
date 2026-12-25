@@ -46,6 +46,14 @@ pub enum Edit {
         after: Vec<crate::rows::RowLook>,
         label: &'static str,
     },
+    /// A library changed. It is not of the session: what an undo or a redo puts back waits in
+    /// `Master::libraries` for the window to write.
+    Library {
+        dir: std::path::PathBuf,
+        before: std::sync::Arc<serde_json::Value>,
+        after: std::sync::Arc<serde_json::Value>,
+        label: &'static str,
+    },
     /// The order of the playlist's range markers, by marker id.
     Playlist {
         before: Vec<String>,
@@ -141,7 +149,9 @@ impl Edit {
             Edit::Toggle { which: 3, .. } => "Track Mono",
             Edit::Toggle { .. } => "Arm Track",
             Edit::Dial { dial, .. } => dial.label(),
-            Edit::Playlist { label, .. } | Edit::Rows { label, .. } => label,
+            Edit::Playlist { label, .. }
+            | Edit::Rows { label, .. }
+            | Edit::Library { label, .. } => label,
             Edit::Session { label, .. } => label,
             Edit::Volume { .. } => "Track Volume",
             Edit::DeleteClip { .. } => "Delete Clip",
@@ -184,6 +194,7 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
         }
         Edit::Rows { after, .. } => put_rows(tracks, after),
         Edit::Playlist { after, .. } => master.playlist.clone_from(after),
+        Edit::Library { dir, after, .. } => master.libraries.push((dir.clone(), after.clone())),
         Edit::Volume { track, to, .. } => {
             if let Some(t) = tracks.get_mut(*track) {
                 t.volume_db = *to;
@@ -283,6 +294,7 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Maste
         }
         Edit::Rows { before, .. } => put_rows(tracks, before),
         Edit::Playlist { before, .. } => master.playlist.clone_from(before),
+        Edit::Library { dir, before, .. } => master.libraries.push((dir.clone(), before.clone())),
         Edit::Volume { track, from, .. } => {
             if let Some(t) = tracks.get_mut(*track) {
                 t.volume_db = *from;

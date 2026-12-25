@@ -378,6 +378,8 @@ pub struct Master {
     pub markers: Vec<DemoMarker>,
     /// The range markers in the playlist, by id, in order.
     pub playlist: Vec<String>,
+    /// Libraries an undo or a redo put back, for the window to write.
+    pub libraries: Vec<(std::path::PathBuf, std::sync::Arc<serde_json::Value>)>,
     /// The session as the last edit made by the app's own operations left it (see `doc`). None
     /// until there is one: the file that was opened is then what the window's edits are put in.
     pub base: crate::doc::Base,

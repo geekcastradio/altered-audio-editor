@@ -286,6 +286,67 @@ impl App {
         self.jobs.push(rx);
     }
 
+    /// The Libraries panel asked for something the system's windows are needed for.
+    fn library_want(&mut self, want: crate::libs::Want, ctx: &egui::Context) {
+        use crate::libs::Want;
+        match want {
+            Want::Open => {
+                if let Some(dir) = pick_folder() {
+                    self.view.open_library(&dir);
+                }
+            }
+            Want::Find => {
+                if let Some(dir) = pick_folder() {
+                    self.view.find_libraries(&dir);
+                }
+            }
+            Want::Locate(was) => {
+                if let Some(dir) = pick_folder() {
+                    self.view.locate_library(&was, &dir);
+                }
+            }
+            Want::AddFiles => {
+                if let Some(files) = pick_many() {
+                    self.view.add_to_library(&files, None);
+                }
+            }
+            Want::AddPictures => {
+                if let Some(files) = pick_pictures() {
+                    self.view.add_to_library(&files, None);
+                }
+            }
+            Want::ExportNetwork => {
+                if let Some(dir) = pick_folder() {
+                    self.view.export_network(&dir);
+                }
+            }
+            Want::ExportList => {
+                let known = &self.view.libs.known;
+                let n = known.len();
+                if let Some(done) = save_library_list(&crate::libs::pack_list(known)) {
+                    self.view.chosen = Some(match done {
+                        Ok(()) => format!("Exported a list of {n} libraries. Copy the library folders to the other computer too."),
+                        Err(e) => e,
+                    });
+                }
+            }
+            Want::ImportList => match pick_library_list().map(std::fs::read_to_string) {
+                Some(Ok(text)) => self.view.import_library_list(&text),
+                Some(Err(e)) => self.view.chosen = Some(format!("Could not read that file: {e}")),
+                None => {}
+            },
+            Want::Drop(files, at) => {
+                for path in files {
+                    let place = match self.view.on_tracks() {
+                        true => Place::Pointer(at),
+                        false => Place::Window,
+                    };
+                    self.open_by_kind(&path, place, ctx);
+                }
+            }
+        }
+    }
+
     /// Opens what a file is: a session, or an audio file.
     fn open_by_kind(&mut self, path: &std::path::Path, drop: Place, ctx: &egui::Context) {
         if path
@@ -1432,7 +1493,8 @@ impl eframe::App for App {
                 .collect()
         });
         let at = ctx.input(|i| i.pointer.latest_pos());
-        for path in dropped {
+        let took = !dropped.is_empty() && at.is_some_and(|a| self.view.library_drop(&dropped, a));
+        for path in dropped.into_iter().filter(|_| !took) {
             // On the Multitrack editor an audio file lands on the track under the pointer.
             let place = match (self.view.scene == Scene::Multitrack, at) {
                 (true, Some(at)) => Place::Pointer(at),
@@ -1527,33 +1589,9 @@ impl eframe::App for App {
         if std::mem::take(&mut self.view.want_batch_output) {
             self.view.batch.folder = pick_folder();
         }
+        self.view.libraries_tick();
         if let Some(want) = self.view.libs.want.take() {
-            use crate::libs::Want;
-            match want {
-                Want::New => {
-                    if let Some(dir) = pick_folder() {
-                        self.view.libs.create(&dir);
-                    }
-                }
-                Want::Open => {
-                    if let Some(dir) = pick_folder() {
-                        self.view.libs.open(&dir);
-                    }
-                }
-                Want::Add => {
-                    if let Some(files) = pick_many() {
-                        self.view.libs.add(&files);
-                    }
-                }
-                Want::Place(path) => {
-                    let place = if self.view.scene == Scene::Multitrack {
-                        Place::Insert { as_track: false }
-                    } else {
-                        Place::Window
-                    };
-                    self.open_by_kind(&path, place, &ctx);
-                }
-            }
+            self.library_want(want, &ctx);
         }
         if self.view.poll_clearing() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -1709,6 +1747,47 @@ fn pick_file() -> Option<std::path::PathBuf> {
             ],
         )
         .pick_file()
+}
+
+#[cfg(feature = "sound")]
+fn pick_pictures() -> Option<Vec<std::path::PathBuf>> {
+    rfd::FileDialog::new()
+        .set_title("Add Pictures")
+        .add_filter("Pictures", &["jpg", "jpeg", "png"])
+        .pick_files()
+}
+
+#[cfg(feature = "sound")]
+fn pick_library_list() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Import Library List")
+        .add_filter("Altered Audio library list", &["json"])
+        .pick_file()
+}
+
+#[cfg(feature = "sound")]
+fn save_library_list(text: &str) -> Option<Result<(), String>> {
+    let path = rfd::FileDialog::new()
+        .set_title("Export Library List")
+        .set_file_name("My Libraries.json")
+        .add_filter("Altered Audio library list", &["json"])
+        .save_file()?;
+    Some(std::fs::write(&path, text).map_err(|e| format!("Could not save the list: {e}")))
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_pictures() -> Option<Vec<std::path::PathBuf>> {
+    None
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_library_list() -> Option<std::path::PathBuf> {
+    None
+}
+
+#[cfg(not(feature = "sound"))]
+fn save_library_list(_: &str) -> Option<Result<(), String>> {
+    None
 }
 
 /// Asks where to put a text and writes it; None when the person cancelled.

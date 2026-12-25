@@ -326,9 +326,24 @@ fn fill(pts: &[Pos2], colour: Color32) -> Option<Shape> {
     Some(Shape::mesh(mesh))
 }
 
+/// The Libraries panel's icons, as in `LibrariesPanel.svelte`.
+const MORE: &[(&str, f32, &str)] = &[
+    ("lib-filter", 16.0, "<path d=\"M2 3h12l-4.5 5.5V13l-3-1.5V8.5z\" fill=\"currentColor\" />"),
+    ("lib-group", 16.0, "<path d=\"M2 3h12v2H2zM2 7h12v2H2zM2 11h8v2H2z\" fill=\"currentColor\" />"),
+    ("lib-sort", 16.0, "<path d=\"M5 2v10M2 9.5l3 3 3-3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" /><path d=\"M10 3h5v2h-5zM10 7h4v2h-4zM10 11h3v2h-3z\" fill=\"currentColor\" />"),
+    ("lib-tiles", 16.0, "<path d=\"M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z\" fill=\"currentColor\" />"),
+    ("lib-rows", 16.0, "<path d=\"M2 3h12v2H2zM2 7h12v2H2zM2 11h12v2H2z\" fill=\"currentColor\" />"),
+    ("lib-add", 16.0, "<path d=\"M8 2v12M2 8h12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" />"),
+    ("lib-down", 16.0, "<path d=\"M4 6l4 4 4-4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" />"),
+    ("lib-right", 16.0, "<path d=\"M6 4l4 4-4 4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" />"),
+    ("lib-more", 16.0, "<path d=\"M7 2.5h2v2H7zM7 7h2v2H7zM7 11.5h2v2H7z\" fill=\"currentColor\" />"),
+    ("lib-play", 16.0, "<path d=\"M5 3.5v9l7-4.5z\" fill=\"currentColor\" />"),
+    ("lib-stop", 16.0, "<path d=\"M4 4h8v8H4z\" fill=\"currentColor\" />"),
+];
+
 /// Draws icon `name` centred at (`cx`, `cy`), `size` pixels square, in `colour`.
 pub(crate) fn draw(p: &P, name: &str, cx: f32, cy: f32, size: f32, colour: Color32) {
-    let Some((_, view, markup)) = ICONS.iter().find(|(n, _, _)| *n == name) else {
+    let Some((_, view, markup)) = ICONS.iter().chain(MORE).find(|(n, _, _)| *n == name) else {
         return;
     };
     let k = size / view;

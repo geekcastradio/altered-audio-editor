@@ -329,7 +329,7 @@ pub fn places() -> Vec<Place> {
 }
 
 /// The system's own file browser, by name.
-const REVEAL: &str = if cfg!(target_os = "windows") {
+pub(crate) const REVEAL: &str = if cfg!(target_os = "windows") {
     "Show in Explorer"
 } else if cfg!(target_os = "macos") {
     "Show in Finder"

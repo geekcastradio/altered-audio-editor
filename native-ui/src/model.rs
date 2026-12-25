@@ -775,6 +775,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         },
         tracks,
         master: crate::multitrack::Master {
+            libraries: Vec::new(),
             base: None,
             media_ids: Vec::new(),
             tempo: f.tempo,
