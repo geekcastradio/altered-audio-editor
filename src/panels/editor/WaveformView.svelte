@@ -37,11 +37,12 @@
   import { levelAt, pointsOf } from "./envelope";
   import { snapToMarkers } from "./clip-edit";
   import { exactSampleLimit, fit, formatIn, peakRange, pickLevel, smoothPeakRange, rulerTicks, ticksFor, sampleAt, SAMPLE_SPP, xOf, zoomAround, type Viewport } from "./timeline";
-  import { mediaFrames, mediaRms, wavePreviewColumns, waveZeroCrossings } from "../../app/core";
+  import { mediaFrames, mediaRms, wavePreviewCancel, wavePreviewColumns, waveZeroCrossings } from "../../app/core";
   import { rmsOver, type RmsOverview } from "./rms";
   import TransportBar from "./TransportBar.svelte";
   import SpectrumView from "./SpectrumView.svelte";
   import { themeTick } from "../../app/theme";
+  import { chainCanBeDrawn } from "./chain-wave";
   import { boxKey, coveredBySomething, modsOf, nativeEligible, parseColor } from "./native-wave";
   import { nativeWaveRect, nativeWaveScene, nativeWaveStart, nativeWaveVisible, type NativeWaveScene } from "../../app/core";
 
@@ -413,7 +414,8 @@
   /**
    * What the previewed Voice Chain makes of the audio around the view, drawn over the waveform so the
    * picture follows what is heard. Made by the core as soon as the chain or the view changes (the old picture stays
-   * until the new one is ready), for one pixel a column.
+   * until the new one is ready), for one pixel a column. Not made for a chain with a plug-in in it: the audio has
+   * to be run through the plug-in again after every change, which a heavy one takes many seconds for.
    */
   interface PreviewCols {
     from: number;
@@ -425,6 +427,7 @@
   }
   let previewCols = $state<PreviewCols | null>(null);
   let previewSeq = 0;
+  let previewBusy = false;
   let previewTimer: ReturnType<typeof setTimeout> | null = null;
   /** The longest stretch the preview is made for (the core allows five minutes). */
   const PREVIEW_MAX_SECONDS = 300;
@@ -434,8 +437,9 @@
     const scroll = view.scroll;
     const w = width;
     const chain = d?.tracks[0]?.effects;
-    const active = !!d && !!chain && chain.enabled && chain.slots.length > 0 && w > 0;
+    const active = !!d && !!chain && chain.enabled && chain.slots.length > 0 && w > 0 && chainCanBeDrawn(chain, ed.showChainWave);
     if (!active || !chain) {
+      if (previewBusy) void wavePreviewCancel().catch(() => {});
       previewSeq += 1;
       if (previewTimer) clearTimeout(previewTimer);
       if (previewCols) previewCols = null;
@@ -455,12 +459,16 @@
     previewTimer = setTimeout(() => {
       const from = Math.max(0, Math.floor((scroll - span / 2) / spp) * spp);
       const columns = Math.max(1, Math.ceil((span * 2) / spp));
+      previewBusy = true;
       void wavePreviewColumns(chain, from, from + columns * spp, columns)
         .then((r) => {
           if (seq === previewSeq) previewCols = r && r.columns > 0 ? { ...r, from, spp, key } : null;
         })
         .catch(() => {
           if (seq === previewSeq) previewCols = null;
+        })
+        .finally(() => {
+          if (seq === previewSeq) previewBusy = false;
         });
     }, 30);
   });

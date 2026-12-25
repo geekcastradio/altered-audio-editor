@@ -359,6 +359,11 @@ export async function wavePreviewColumns(chain: import("../stores/session").Effe
   return { channels: view.getUint32(0, true) || 1, columns: view.getUint32(4, true), data: new Float32Array(bytes.buffer.slice(bytes.byteOffset + 8, bytes.byteOffset + 8 + n * 4)) };
 }
 
+/** Stops making a waveform preview that is not wanted any more. */
+export function wavePreviewCancel(): Promise<void> {
+  return invoke<void>("wave_preview_cancel");
+}
+
 /** Makes the reversed copy a reversed clip of `path` plays from (once). */
 export function clipReversePrepare(path: string, stream?: number | null): Promise<void> {
   return invoke<void>("clip_reverse_prepare", { path, stream: stream ?? null });

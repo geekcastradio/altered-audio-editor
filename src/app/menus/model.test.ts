@@ -366,7 +366,7 @@ describe("menu model", () => {
       "edit.marker.cut-this",
       "edit.marker.great-bit",
       "view.hud",
-      "view.rms", "help.log",
+      "view.rms", "view.chain-wave", "help.log",
       "edit.marker.range",
       "edit.marker.rename",
       "edit.marker.delete",
