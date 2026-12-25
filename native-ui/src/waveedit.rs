@@ -191,6 +191,46 @@ impl WaveDoc {
         Some(before)
     }
 
+    /// Puts other audio at the same rate in at `at`, moving what follows to the right. A file here
+    /// has one piece of audio behind it, so the new audio goes on the end of that and a clip plays
+    /// it from there. Returns the session and audio from before.
+    pub fn insert_audio(&mut self, at: u64, add: &Audio) -> Option<(Arc<Value>, Audio)> {
+        let old = self.source.frames();
+        let mut sink = crate::audio::Sink::new(self.rate);
+        let mut block = vec![0.0f32; 65_536 * 2];
+        for audio in [&self.source, add] {
+            let mut frame = 0;
+            while frame < audio.frames() {
+                let n = (audio.frames() - frame).min(65_536) as usize;
+                audio.read(frame, &mut block[..n * 2]);
+                sink.push(&block[..n * 2]).ok()?;
+                frame += n as u64;
+            }
+        }
+        let source = sink.finish().ok()?;
+        let media = json!({ "id": "take", "sample_rate": self.rate, "length": add.frames() });
+        let before = self.edit(|d, id| {
+            let (mut op, _) = crate::wave_edit::insert_file(d, at as f64, &media, "Take", id)
+                .ok()
+                .flatten()?;
+            for op in op["ops"].as_array_mut()? {
+                for c in op["clips"].as_array_mut().into_iter().flatten() {
+                    if c["media_id"] == "take" {
+                        c["media_id"] = json!("m1");
+                        for k in ["source_in", "source_out"] {
+                            c[k] = json!(num(c, k) + old as f64);
+                        }
+                    }
+                }
+            }
+            Some(op)
+        })?;
+        if let Some(doc) = Arc::make_mut(&mut self.doc).as_object_mut() {
+            doc["media"][0]["length"] = json!(source.frames());
+        }
+        Some((before, std::mem::replace(&mut self.source, source)))
+    }
+
     /// The clips of the session as sources over the file's audio, with their gain and fades.
     pub fn clip_sources(&self) -> Vec<Source> {
         let mut out = Vec::new();
@@ -379,6 +419,27 @@ pub fn apply(doc: &mut Value, op: &Value) -> Result<(), String> {
             if let Some(list) = doc.get_mut("markers").and_then(Value::as_array_mut) {
                 list.retain(|m| !ids.into_iter().flatten().any(|id| m.get("id") == Some(id)));
             }
+        }
+        "add_clips" => {
+            let to = op.get("track_id").and_then(Value::as_str);
+            let new = op.get("clips").and_then(Value::as_array);
+            let track = tracks_mut(doc)
+                .into_iter()
+                .find(|t| t.get("id").and_then(Value::as_str) == to)
+                .ok_or("no such track")?;
+            let list = track
+                .get_mut("clips")
+                .and_then(Value::as_array_mut)
+                .ok_or("no clips")?;
+            for given in new.into_iter().flatten().filter_map(Value::as_object) {
+                // What a clip has when nothing is said about it.
+                let mut whole = clip("", 0, 0, 0);
+                if let Some(whole) = whole.as_object_mut() {
+                    whole.extend(given.clone());
+                }
+                list.push(whole);
+            }
+            list.sort_by(|a, b| num(a, "start").total_cmp(&num(b, "start")));
         }
         "add_media" => {
             // Media does not change what is heard.

@@ -667,8 +667,8 @@ fn markers_can_be_added_to_an_open_file_and_undone() {
 }
 
 #[test]
-fn a_saved_input_names_its_device_and_channels() {
-    use aae_native_ui::sound::{parse_input, pick_channels, Devices, Recording};
+fn every_channel_and_pair_of_an_input_can_be_picked() {
+    use aae_native_ui::sound::Devices;
     let devices = Devices {
         outputs: Vec::new(),
         inputs: vec![("USB Mixer 8".into(), 3)],
@@ -683,14 +683,6 @@ fn a_saved_input_names_its_device_and_channels() {
             "Stereo: USB Mixer 8 1-2"
         ]
     );
-    assert_eq!(parse_input(&all[3]), Some(("USB Mixer 8", 0, 2)));
-    let take = Recording {
-        rate: 48_000,
-        channels: 3,
-        samples: vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
-    };
-    let one = pick_channels(take, 1, 1);
-    assert_eq!((one.channels, one.samples), (1, vec![2.0, 5.0]));
 }
 
 #[test]

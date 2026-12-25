@@ -1187,49 +1187,119 @@ fn invert_and_reverse_change_the_audio_and_undo_brings_it_back() {
     assert!((heard(&v)[0] - 0.999).abs() < 1e-6);
 }
 
+/// A recorder whose takes are two seconds long, one for each thing asked of it.
+#[derive(Default)]
 struct FakeInput {
-    started: std::rc::Rc<std::cell::Cell<bool>>,
+    asked: std::rc::Rc<std::cell::RefCell<Vec<aae_native_ui::sound::TakeAsk>>>,
+    ended: bool,
 }
 
 impl aae_native_ui::sound::Recorder for FakeInput {
-    fn start(&mut self) -> Result<(), String> {
-        self.started.set(true);
+    fn start(
+        &mut self,
+        asks: Vec<aae_native_ui::sound::TakeAsk>,
+        dir: Option<&std::path::Path>,
+    ) -> Result<(), String> {
+        assert!(dir.is_some());
+        *self.asked.borrow_mut() = asks;
         Ok(())
     }
-    fn stop(&mut self) -> Option<aae_native_ui::sound::Recording> {
-        Some(aae_native_ui::sound::Recording {
-            rate: 50,
-            channels: 1,
-            samples: vec![0.25; 100],
+    fn stop(&mut self) {
+        self.ended = true;
+    }
+    fn finished(&mut self) -> Option<Result<Vec<aae_native_ui::sound::TakeDone>, String>> {
+        std::mem::take(&mut self.ended).then(|| {
+            let done = |a: &aae_native_ui::sound::TakeAsk| aae_native_ui::sound::TakeDone {
+                key: a.key.clone(),
+                path: format!("/takes/{}.wav", a.name).into(),
+                rate: 100,
+                channels: 1,
+                frames: 200,
+            };
+            Ok(self.asked.borrow().iter().map(done).collect())
         })
     }
 }
 
+/// Ends the recording and puts its takes in, as the window does.
+fn land(v: &mut aae_native_ui::shell::View) {
+    v.press(aae_native_ui::shell::Transport::Record);
+    assert!(!v.recording);
+    let takes = v.takes_done().expect("the takes are written");
+    let landed = takes
+        .into_iter()
+        .map(|t| {
+            let pcm = vec![0.25f32; 400];
+            let name = t.path.file_name().unwrap().to_string_lossy().into_owned();
+            let wave = aae_native_ui::waveedit::wave_data(&name, &pcm, 100, 1);
+            (t, wave, Some(pcm.into()))
+        })
+        .collect();
+    v.land_takes(landed, 100);
+}
+
 #[test]
-fn recording_becomes_a_new_editable_file() {
+fn recording_goes_into_the_open_file_at_the_playhead() {
     use aae_native_ui::shell::{Transport, View};
     let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let started = std::rc::Rc::new(std::cell::Cell::new(false));
     let mut v = View::demo(Scene::Waveform);
-    v.sink = Some(Box::new(FakeSink { log, at: Some(0) }));
-    v.recorder = Some(Box::new(FakeInput {
-        started: started.clone(),
-    }));
+    v.sink = Some(Box::new(FakeSink { log, at: None }));
+    v.recorder = Some(Box::<FakeInput>::default());
+    // With no audio open the take becomes a file.
     let files = v.files.len();
     v.press(Transport::Record);
-    assert!(started.get() && v.recording);
-    v.press(Transport::Record);
-    assert!(!v.recording);
-    // Two seconds of a 50 Hz mono input, made stereo at the device's 100 Hz.
+    assert!(v.recording);
+    land(&mut v);
     assert_eq!(v.files.len(), files + 1);
-    assert_eq!(v.wave.name, "Recording 1.wav");
     assert_eq!(v.wave.length, 200);
     assert!(v.wave_doc.is_some(), "it can be edited");
+    // Recording again puts the take in where the playhead is, and moves the rest on.
+    v.playhead = 0.5;
+    v.press(Transport::Record);
+    land(&mut v);
+    assert_eq!(v.files.len(), files + 1);
+    assert_eq!(v.wave.length, 400);
+    assert_eq!(v.selection, Some((50.0, 250.0)));
+    assert!((v.playhead - 2.5).abs() < 1e-4);
+    v.undo();
+    assert_eq!(v.wave.length, 200);
     // With no input in the build, Record says so and does not stay on.
     let mut v = View::demo(Scene::Waveform);
     v.press(Transport::Record);
-    assert!(!v.recording);
+    assert!(!v.recording && !v.playing);
     assert!(v.chosen.as_deref().unwrap().starts_with("No sound input"));
+}
+
+#[test]
+fn a_recording_runs_on_past_the_end_and_is_not_lost() {
+    use aae_native_ui::shell::{Transport, View};
+    let mut v = View::demo(Scene::Multitrack);
+    v.recorder = Some(Box::<FakeInput>::default());
+    v.playhead = v.end - 0.1;
+    v.press(Transport::Record);
+    for _ in 0..20 {
+        v.tick(0.1);
+    }
+    assert!(v.recording, "still recording past the end");
+    land(&mut v);
+    assert!(v.end > 0.0 && !v.playing);
+}
+
+#[test]
+fn a_count_comes_before_recording_and_can_be_called_off() {
+    use aae_native_ui::shell::{Transport, View};
+    let mut v = View::demo(Scene::Multitrack);
+    v.recorder = Some(Box::<FakeInput>::default());
+    v.count_secs = 3;
+    v.press(Transport::Record);
+    v.tick(1.0);
+    assert!(!v.recording && v.count_in.is_some());
+    v.press(Transport::Record);
+    v.tick(5.0);
+    assert!(!v.recording && v.count_in.is_none());
+    v.press(Transport::Record);
+    v.tick(3.5);
+    assert!(v.recording);
 }
 
 #[test]
@@ -1449,28 +1519,53 @@ fn check_loudness_measures_the_mix_and_keeps_the_dialog_open() {
 }
 
 #[test]
-fn recording_in_the_multitrack_editor_lands_on_the_armed_track() {
+fn every_armed_track_records_its_own_input() {
     use aae_native_ui::shell::{Transport, View};
     let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let started = std::rc::Rc::new(std::cell::Cell::new(false));
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let mut v = View::demo(Scene::Multitrack);
-    v.sink = Some(Box::new(FakeSink { log, at: Some(0) }));
-    v.recorder = Some(Box::new(FakeInput { started }));
-    let armed = v.tracks.iter().position(|t| t.armed).unwrap_or(1);
-    v.tracks[armed].armed = true;
-    let clips = v.tracks[armed].clips.len();
+    v.sink = Some(Box::new(FakeSink { log, at: Some(400) }));
+    v.recorder = Some(Box::new(FakeInput {
+        asked: asked.clone(),
+        ended: false,
+    }));
+    for t in &mut v.tracks {
+        t.armed = false;
+    }
+    v.tracks[0].armed = true;
+    v.tracks[1].armed = true;
+    v.tracks[1].row.input = "Mono: Mixer 2".into();
+    let before: Vec<usize> = v.tracks.iter().map(|t| t.clips.len()).collect();
     v.playhead = 4.0;
     v.press(Transport::Record);
+    assert_eq!(asked.borrow()[1].input.as_deref(), Some("Mono: Mixer 2"));
+    land(&mut v);
+    for i in 0..2 {
+        assert_eq!(v.tracks[i].clips.len(), before[i] + 1);
+        let c = v.tracks[i].clips.last().unwrap();
+        assert!((c.start - 4.0).abs() < 1e-4 && (c.length - 2.0).abs() < 1e-4);
+    }
+    // The playhead rests where the take ends, and one undo takes both out.
+    assert!((v.playhead - 6.0).abs() < 1e-4);
+    v.undo();
+    let after: Vec<usize> = v.tracks.iter().map(|t| t.clips.len()).collect();
+    assert_eq!(after, before);
+}
+
+#[test]
+fn record_with_nothing_armed_arms_the_selected_track() {
+    use aae_native_ui::shell::{Transport, View};
+    let mut v = View::demo(Scene::Multitrack);
+    v.recorder = Some(Box::<FakeInput>::default());
+    for t in &mut v.tracks {
+        t.armed = false;
+    }
+    v.selected_track = None;
     v.press(Transport::Record);
-    assert_eq!(v.tracks[armed].clips.len(), clips + 1);
-    let c = v.tracks[armed].clips.last().unwrap();
-    assert!(
-        (c.start - 4.0).abs() < 1e-4 && c.name == "Recording 1.wav",
-        "{} {}",
-        c.start,
-        c.name
-    );
-    assert!(v.chosen.as_deref().unwrap().starts_with("Recorded"));
+    assert!(!v.recording && v.chosen.as_deref().unwrap().starts_with("Arm a track"));
+    v.selected_track = Some(1);
+    v.press(Transport::Record);
+    assert!(v.recording && v.tracks[1].armed);
 }
 
 #[test]

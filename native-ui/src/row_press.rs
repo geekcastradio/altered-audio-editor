@@ -102,8 +102,23 @@ impl View {
             }
             Hit::Pick(i, 0) => {
                 self.selected_track = Some(i);
-                self.dialog = None;
-                self.choose("Edit > Settings > Audio Devices", w, h);
+                if self.devices.inputs.is_empty() {
+                    if let Some(list) = self.list_devices {
+                        self.devices = list();
+                    }
+                }
+                let mut rows = vec![
+                    ("Default Stereo Input".to_string(), format!("in:{i}:")),
+                    ("None".to_string(), format!("in:{i}:none")),
+                ];
+                let now = &self.tracks[i].row.input;
+                let mut found = self.devices.input_choices();
+                if !now.is_empty() && now != "none" && !found.contains(now) {
+                    rows.push((format!("{now} (not connected)"), format!("in:{i}:{now}")));
+                }
+                rows.extend(found.drain(..).map(|c| (c.clone(), format!("in:{i}:{c}"))));
+                rows.push(("Audio Devices...".to_string(), format!("devices:{i}:")));
+                self.open_row_list(w, h, i, 49.0, 300.0, rows);
             }
             Hit::Pick(i, 1) => {
                 self.selected_track = Some(i);
@@ -197,6 +212,25 @@ impl View {
                     let name = output_name(&self.master.buses, to);
                     self.chosen = Some(format!("{} goes to {name}", self.tracks[n].name));
                 }
+            }
+            "in" => {
+                if self.edit_rows("Track Input", |k, r| {
+                    if k == n {
+                        r.input = to.to_string();
+                    }
+                }) {
+                    let name = match to {
+                        "" => "the default input",
+                        "none" => "nothing",
+                        name => name,
+                    };
+                    self.chosen = Some(format!("{} records from {name}", self.tracks[n].name));
+                }
+            }
+            "devices" => {
+                self.dialog = None;
+                let (w, h) = self.size;
+                self.choose("Edit > Settings > Audio Devices", w, h);
             }
             "auto" => {
                 self.edit_rows("Automation Mode", |k, r| {
