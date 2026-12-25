@@ -30,6 +30,20 @@ pub fn place(linear: f32, range: f32) -> f32 {
     ((db + range) / range).clamp(0.0, 1.0)
 }
 
+/// The marks along a meter that reaches `range` dB down, as in `src/panels/levels/scale.ts`.
+fn ticks(range: f32) -> &'static [f32] {
+    match range as u32 {
+        24 => &[-24.0, -18.0, -12.0, -9.0, -6.0, -3.0, 0.0],
+        48 => &[-48.0, -36.0, -24.0, -18.0, -12.0, -6.0, -3.0, 0.0],
+        72 => &[-72.0, -60.0, -48.0, -36.0, -24.0, -12.0, -6.0, 0.0],
+        96 => &[-96.0, -84.0, -72.0, -60.0, -48.0, -36.0, -24.0, -12.0, 0.0],
+        120 => &[-120.0, -96.0, -72.0, -48.0, -24.0, -12.0, 0.0],
+        _ => &[
+            -60.0, -48.0, -36.0, -24.0, -18.0, -12.0, -9.0, -6.0, -3.0, 0.0,
+        ],
+    }
+}
+
 /// The meter and the light of row `k`.
 fn boxes(rect: Rect, k: usize) -> (Rect, Rect) {
     let k = k as f32;
@@ -89,8 +103,8 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
         }
     }
     let (bar, _) = boxes(rect, 1);
-    for db in crate::small_rules::meter_ticks(f64::from(range)) {
-        let at = 1.0 + db as f32 / range;
+    for db in ticks(range) {
+        let at = 1.0 + db / range;
         let said = format!("{db:.0}");
         if stands {
             let y = bar.max.y - at * bar.height();

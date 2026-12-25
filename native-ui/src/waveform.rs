@@ -219,6 +219,61 @@ impl WaveView {
     }
 }
 
+/// What the line over the ruler says of the open file, and the take that is being recorded into it.
+#[derive(Default)]
+pub(crate) struct About<'a> {
+    /// "16-bit", when it is known.
+    pub depth: String,
+    pub unsaved: bool,
+    pub smooth: bool,
+    /// The average levels, when they show.
+    pub averages: Option<&'a [[f32; 2]]>,
+    /// Where in the file the take starts, in frames, and its waveform so far.
+    pub live: Option<(f64, &'a WaveData)>,
+}
+
+/// The take that grows, over what is there until it stops.
+#[allow(clippy::too_many_arguments)]
+fn growing(
+    p: &P,
+    (at, take): (f64, &WaveData),
+    d: &WaveData,
+    ch: usize,
+    (scroll, spp): (f64, f64),
+    lane: Rect,
+    (mid_y, half, amp): (f32, f32, f32),
+    grid: &[f32],
+) {
+    let step = f64::from(take.rate) / f64::from(d.rate.max(1));
+    let end = at + take.length as f64 / step;
+    let x = |frame: f64| (f64::from(lane.min.x) + (frame - scroll) / spp) as f32;
+    let (a, b) = (
+        x(at).clamp(lane.min.x, lane.max.x).floor(),
+        x(end).clamp(lane.min.x, lane.max.x).ceil(),
+    );
+    if b <= a {
+        return;
+    }
+    p.rect(r(a, lane.min.y, b, lane.max.y), SURFACE_0);
+    for gx in grid.iter().filter(|g| (a..b).contains(g)) {
+        p.vline(*gx, lane.min.y, lane.max.y, LINE);
+    }
+    p.hline(mid_y.round(), a, b, LINE);
+    let from = scroll + f64::from(a - lane.min.x) * spp - at;
+    let cols = columns(
+        take,
+        ch.min(take.channels.saturating_sub(1)),
+        from * step,
+        spp * step,
+        (b - a) as usize,
+    );
+    for (i, (lo, hi)) in cols.iter().enumerate() {
+        let y_hi = (mid_y - (hi * amp).min(1.0) * half).floor();
+        let y_lo = (mid_y - (lo * amp).max(-1.0) * half).ceil().max(y_hi + 1.0);
+        p.rect(r(a + i as f32, y_hi, a + i as f32 + 1.0, y_lo), WAVE);
+    }
+}
+
 pub(crate) fn editor(
     p: &P,
     rect: Rect,
@@ -226,7 +281,7 @@ pub(crate) fn editor(
     vw: &WaveView,
     marks: &[crate::waveedit::Mark],
     amp: f32,
-    averages: Option<&[[f32; 2]]>,
+    about: &About,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y0 = rect.min.y;
@@ -249,19 +304,23 @@ pub(crate) fn editor(
         2 => "Stereo".to_string(),
         n => format!("{n} channels"),
     };
-    for part in [khz, layout_name, "32-bit".to_string()] {
-        x += p.text(x, mid, &part, FONT_SIZE_SMALL, TEXT_FAINT) + 5.0;
+    for part in [&khz, &layout_name, &about.depth] {
+        x += p.text(x, mid, part, FONT_SIZE_SMALL, TEXT_FAINT) + 5.0;
     }
-    p.text(x + 3.0, mid, "Not saved yet", FONT_SIZE_SMALL, AMBER);
+    if about.unsaved {
+        p.text(x + 3.0, mid, "Not saved yet", FONT_SIZE_SMALL, AMBER);
+    }
     // Follow (on), Spectrum, Save, Close.
-    let follow = r(x1 - 238.0, ly + 3.0, x1 - 187.0, ly + 23.0);
+    let smooth = vw.follow && about.smooth;
+    let wide = if smooth { 90.0 } else { 51.0 };
+    let follow = r(x1 - 187.0 - wide, ly + 3.0, x1 - 187.0, ly + 23.0);
     p.rect(follow, SURFACE_0);
     let edge = if vw.follow { ACCENT } else { SURFACE_0 };
     p.outline_round(follow, edge, 3.0);
     p.text_center(
         follow.center().x,
         follow.center().y,
-        "Follow",
+        if smooth { "Follow Smooth" } else { "Follow" },
         FONT_SIZE_SMALL,
         if vw.follow { TEXT } else { TEXT_DIM },
     );
@@ -334,7 +393,7 @@ pub(crate) fn editor(
             let y_hi = (mid_y - (hi * amp).min(1.0) * half).floor();
             let y_lo = (mid_y - (lo * amp).max(-1.0) * half).ceil().max(y_hi + 1.0);
             p.rect(r(xx, y_hi, xx + 1.0, y_lo), wave);
-            if let Some(blocks) = averages {
+            if let Some(blocks) = about.averages {
                 // The average level, a darker bar inside the peaks.
                 let from = scroll + i as f64 * spp;
                 let v = crate::quick_controls::average(blocks, from, from + spp, ch) * amp;
@@ -344,6 +403,16 @@ pub(crate) fn editor(
                     p.rect(bar, Color32::from_black_alpha(90));
                 }
             }
+        }
+        if let Some(live) = about.live {
+            let lane = r(wave_x0, top, wave_x0 + wave_w as f32, top + lane_h);
+            let grid: Vec<f32> = ticks
+                .iter()
+                .filter(|t| t.1.is_some() && t.0 >= 0.0)
+                .map(|t| (wave_x0 as f64 + t.0).floor() as f32)
+                .collect();
+            let to = (mid_y, half, amp);
+            growing(p, live, d, ch, (scroll, spp), lane, to, &grid);
         }
         if ch + 1 < lanes {
             p.hline(top + lane_h, x0, x1, BORDER_STRONG);

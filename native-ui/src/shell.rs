@@ -455,6 +455,8 @@ pub struct View {
     /// New markers over a clip go with it.
     pub attach_markers: bool,
     pub(crate) following: crate::follow::Following,
+    /// The bit depth read from a file, for the line over the Waveform editor.
+    pub(crate) depth_of: std::cell::RefCell<Option<(std::path::PathBuf, String)>>,
     /// The keyboard shortcuts in use.
     pub shortcuts: crate::shortcuts::Shortcuts,
     /// How the window kept up while playing, and the errors it showed: Help > Show Log.
@@ -907,6 +909,7 @@ impl View {
             speed_allowed: false,
             attach_markers: false,
             following: Default::default(),
+            depth_of: Default::default(),
             shortcuts: Default::default(),
             perf: Default::default(),
             errors: Vec::new(),
@@ -7453,7 +7456,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.wave_view(),
                 &marks,
                 view.wave_amp,
-                view.averages(),
+                &view.about_file(),
             );
             #[cfg(all(feature = "media", not(test)))]
             crate::spectrum::draw(ctx, &p, w, h, view);

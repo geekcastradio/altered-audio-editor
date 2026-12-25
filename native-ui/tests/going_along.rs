@@ -184,3 +184,66 @@ fn the_levels_panel_clears_its_lights_and_changes_its_range() {
     let tall = egui::Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(120.0, 500.0));
     assert!(levels_panel::upright(tall) && !levels_panel::upright(l));
 }
+
+#[test]
+fn the_waveform_editor_says_what_the_file_is_and_shows_a_take_as_it_grows() {
+    use aae_native_ui::meters::LiveWave;
+    let dir = std::env::temp_dir().join(format!("aae-about-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("talk.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 48_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    (0..48_000 * 4).for_each(|_| w.write_sample(0i16).unwrap());
+    w.finalize().unwrap();
+    let mut v = View::demo(Scene::Waveform);
+    v.size = (W, H);
+    v.add_file(aae_native_ui::media::wave_data(&path).unwrap());
+    let green = |v: &View| {
+        let all = aae_native_ui::render_view(1600, 900, 1.0, v).to_rgba();
+        let e = layout(W, H).editor;
+        let row = |y: usize| &all[y * 1600 * 4..(y + 1) * 1600 * 4];
+        (e.min.y as usize + 75..e.max.y as usize - 80)
+            .map(|y| {
+                let px = row(y).chunks(4).enumerate();
+                px.filter(|(x, p)| {
+                    e.contains(pos2(*x as f32, y as f32)) && p[..3] == [0x3d, 0x8f, 0x6a]
+                })
+                .count()
+            })
+            .sum::<usize>()
+    };
+    let words = |v: &View| {
+        let a = v.about_open_file();
+        (a.0, a.1)
+    };
+    assert_eq!(words(&v), ("32-bit".into(), true));
+    let row = v.files.len() - 1;
+    v.files[row].path = Some(path);
+    assert_eq!(words(&v), ("16-bit".into(), false));
+    let quiet = green(&v);
+    // A take from the first second on.
+    v.recording = true;
+    v.taking = Some(aae_native_ui::taking::Taking {
+        wave: None,
+        multitrack: false,
+        from: 1.0,
+        peak: 0.0,
+        seconds: 1.0,
+    });
+    let mut live = LiveWave::default();
+    let block: Vec<i16> = [-16_000, 16_000].repeat(48_000 / 32);
+    live.push(1, 48_000, 32, &block);
+    v.live_takes.insert("wave".into(), live);
+    assert!(green(&v) > quiet + 50_000, "{} {quiet}", green(&v));
+    if let Ok(dir) = std::env::var("SHOT") {
+        let c = aae_native_ui::render_view(1600, 900, 1.0, &v);
+        let png = aae_native_ui::encode_png(1600, 900, &c.to_rgba());
+        std::fs::write(format!("{dir}/take.png"), png).unwrap();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

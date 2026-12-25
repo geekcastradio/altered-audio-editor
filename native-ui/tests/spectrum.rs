@@ -217,9 +217,9 @@ fn the_buttons_of_the_file_line_work() {
     };
     press(&mut v, 145.0);
     assert!(!v.spectrum.show);
-    let follow = v.choices.follow;
+    let follow = (v.choices.follow, v.choices.smooth);
     press(&mut v, 210.0);
-    assert_ne!(v.choices.follow, follow);
+    assert_ne!((v.choices.follow, v.choices.smooth), follow);
     v.chosen = None;
     press(&mut v, 82.0);
     let said = v.chosen.clone().unwrap_or_default();

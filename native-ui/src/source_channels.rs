@@ -20,6 +20,16 @@ fn doc_of(mix: &[Send]) -> Value {
     json!({ "sends": mix.iter().map(one).collect::<Vec<_>>() })
 }
 
+/// What a clip plays its file's channels with now.
+fn own_mix(c: &DemoClip, n: usize) -> Vec<Send> {
+    let send = |s: &(f64, f64)| Send {
+        left: s.0,
+        right: s.1,
+    };
+    let own: Option<Vec<Send>> = c.more.mix.as_ref().map(|m| m.iter().map(send).collect());
+    mix_of(own.as_deref(), n)
+}
+
 fn percent(v: f64) -> String {
     let v = (v * 1000.0).round() / 10.0;
     format!("{v}")
@@ -61,7 +71,7 @@ impl View {
             f.note("The selected clips' files have different channels. Select clips of one kind to set their Source Channels.");
             return;
         }
-        let mix = mix_of(clips[0].more.mix.as_deref(), n);
+        let mix = own_mix(clips[0], n);
         let s = if n == 1 { "" } else { "s" };
         f.note(&format!("{n} channel{s}. How much of each goes to the track's left and right. Negative flips polarity."));
         f.gap(6.0);
@@ -137,7 +147,7 @@ impl View {
     fn mix_now(&self) -> Option<(Vec<Send>, usize)> {
         let (at, n) = self.many_channels()?;
         let c = &self.tracks[at[0].0].clips[at[0].1];
-        Some((mix_of(c.more.mix.as_deref(), n), n))
+        Some((own_mix(c, n), n))
     }
 
     /// "preset:ID", "flip:CHANNEL" or "reset".

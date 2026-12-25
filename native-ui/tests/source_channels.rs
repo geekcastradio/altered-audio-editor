@@ -82,8 +82,7 @@ fn press(v: &mut View, act: &str) {
 }
 
 fn sends(v: &View) -> Option<Vec<(f64, f64)>> {
-    let mix = v.tracks[0].clips[0].more.mix.as_ref()?;
-    Some(mix.iter().map(|s| (s.left, s.right)).collect())
+    v.tracks[0].clips[0].more.mix.clone()
 }
 
 #[test]

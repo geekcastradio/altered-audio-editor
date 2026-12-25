@@ -167,8 +167,6 @@ pub mod session_mix;
 pub mod session_save;
 pub mod shell;
 pub mod skin;
-#[path = "../../src-tauri/src/small_rules.rs"]
-pub mod small_rules;
 pub mod sound;
 #[cfg(all(feature = "media", not(test)))]
 pub mod source_channels;

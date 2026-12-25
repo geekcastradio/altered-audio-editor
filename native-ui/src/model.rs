@@ -670,13 +670,10 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                             .unwrap_or_default(),
                         more: crate::multitrack::ClipMore {
                             id: c.id.clone(),
-                            mix: c.channel_mix.as_ref().map(|m| {
-                                let send = |s: &FileSend| crate::channel_rules::Send {
-                                    left: s.left,
-                                    right: s.right,
-                                };
-                                m.sends.iter().map(send).collect()
-                            }),
+                            mix: c
+                                .channel_mix
+                                .as_ref()
+                                .map(|m| m.sends.iter().map(|s| (s.left, s.right)).collect()),
                             volume: line_of(&c.envelopes, "volume", rate),
                             pan: line_of(&c.envelopes, "pan", rate),
                             fx: fx_lines(&c.envelopes, rate),

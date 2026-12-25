@@ -44,6 +44,56 @@ impl Following {
 }
 
 impl View {
+    /// The open file's bit depth as it is shown, and whether it was never saved.
+    pub fn about_open_file(&self) -> (String, bool) {
+        let a = self.about_file();
+        (a.depth, a.unsaved)
+    }
+
+    /// What the line over the Waveform editor's ruler says of the file.
+    pub(crate) fn about_file(&self) -> crate::waveform::About<'_> {
+        let same = |f: &&crate::shell::FileRow| std::sync::Arc::ptr_eq(&f.wave, &self.wave);
+        let path = self.files.iter().find(same).and_then(|f| f.path.as_ref());
+        let depth = match path {
+            Some(path) => self.depth(path),
+            // Audio of the window's own is held as 32-bit numbers.
+            None => "32-bit".into(),
+        };
+        let rate = f64::from(self.wave.rate);
+        let took = self.taking.as_ref().filter(|_| self.recording);
+        let live = took.and_then(|t| {
+            let wave = self.live_takes.get("wave")?.wave.as_ref()?;
+            Some((f64::from(t.from) * rate, wave))
+        });
+        crate::waveform::About {
+            depth,
+            unsaved: path.is_none(),
+            smooth: self.choices.smooth,
+            averages: self.averages(),
+            live: live.filter(|l| l.1.length > 0),
+        }
+    }
+
+    /// "16-bit", or the format's name for a file that has no bit depth. Read once for a file.
+    fn depth(&self, path: &std::path::Path) -> String {
+        let mut kept = self.depth_of.borrow_mut();
+        if let Some((_, said)) = kept.as_ref().filter(|k| k.0 == path) {
+            return said.clone();
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        let said = crate::codecs::probe(path).map_or_else(
+            |_| String::new(),
+            |i| match i.bit_depth {
+                Some(b) => format!("{b}-bit"),
+                None => i.format.to_uppercase(),
+            },
+        );
+        #[cfg(not(all(feature = "media", not(test))))]
+        let said = String::new();
+        *kept = Some((path.to_path_buf(), said.clone()));
+        said
+    }
+
     /// Moves the view with the playhead, when it should.
     pub fn follow_tick(&mut self, now: i64) {
         if !self.choices.follow || self.scrub.is_some() {
@@ -88,7 +138,11 @@ impl View {
                         return;
                     }
                 }
-                let most = (self.wave.length as f64 - wide * spp).max(0.0);
+                let most = match self.recording {
+                    // The take is not in the file yet: its end may go past the file's.
+                    true => at,
+                    false => (self.wave.length as f64 - wide * spp).max(0.0),
+                };
                 let to = if self.choices.smooth {
                     if x(at) >= 0.0 && x(at) < wide / 2.0 {
                         return;
