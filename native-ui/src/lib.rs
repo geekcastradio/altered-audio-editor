@@ -302,6 +302,9 @@ pub mod engine {
     pub mod scope;
 
     #[cfg(feature = "sound")]
+    #[path = "../../../src-tauri/src/engine/preview.rs"]
+    pub mod preview;
+    #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/speed.rs"]
     pub mod speed;
     #[cfg(feature = "sound")]

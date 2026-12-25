@@ -115,7 +115,7 @@ unsafe_code = "forbid"
 [features]
 # ASIO drivers on Windows. Needs LLVM (for bindgen) to build; the ASIO SDK
 # is fetched by cpal's build script. Release builds turn it on.
-asio = ["cpal/asio"]
+asio = ["cpal/asio", "aae-native-ui?/asio"]
 # Video pictures on macOS (AVFoundation). Off until the decoder has been built on a Mac.
 apple-video = ["altered-os-video/apple"]
 # AAC (M4A and .aac) written by a pure-Rust encoder on every system, instead of the

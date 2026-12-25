@@ -18,6 +18,8 @@ media = ["dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapte
 # Sound for the window: plays the transport through the system's output (cpal and rtrb, the
 # same crates and versions the app's own engine uses). Windows build only for now.
 sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd"]
+# ASIO on Windows, on when the main program's build has it.
+asio = ["sound", "cpal/asio"]
 # Video pictures for the window, through the app's own video reader (the system's decoder on
 # Windows, and the pure Rust H.264 one the app's builds turn on).
 video = ["dep:altered-os-video"]

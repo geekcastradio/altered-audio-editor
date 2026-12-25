@@ -4522,8 +4522,12 @@ Settings > Audio Devices in the native window lists the machine's outputs and in
 
 ## 2026-12-24: Drive Manager in the native window
 
-The native window has the Drive Manager: places, back, forward and up, a path box, filter, audio only, preview with auto-play, and import by button or double press. Folders are listed by the app's own browse code off the window's thread, and the choices are saved where the web view keeps them. Not there yet: dragging rows onto the Files panel or a track, picking several rows, the format line and position bar under the list, and Show in File Manager.
+The native window has the Drive Manager: places, back, forward and up, a path box, filter, audio only, preview with auto-play, and import by button or double press. Folders are listed by the app's own browse code off the window's thread, and the choices are saved where the web view keeps them. Several rows can be picked and dragged onto Files or a track, the right-click menu is there, and the preview uses the app's own preview player. Not there yet: the arrow keys in the list and the date column.
 
 ## 2026-12-24: double press opens a clip in the native window
 
 A double press on a clip in the native Multitrack editor opens its file in the Waveform editor, as in the web view. Fade handles and the volume line keep their own double press. Opening only the clip's part (the "Edit Clip Part" setting) is not built there.
+
+## 2026-12-24: the native window plays through the chosen device everywhere
+
+The native Multitrack editor played through the app's engine, which was never told the choices in Settings, so it always used the system's default output. It is now told the driver, buffer size, output and channel routing when settings load or change. A new output whose sample rate differs from the one open files were decoded at waits for the next start in the Waveform editor, because those files would play at the wrong speed. The native window builds with ASIO when the main program does. The native Waveform editor's own output does not use ASIO yet and plays through the system driver. Not checked on real hardware.

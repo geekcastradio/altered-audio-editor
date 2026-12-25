@@ -735,6 +735,10 @@ fn the_drive_manager_lists_a_folder_and_imports_what_is_double_pressed() {
 
     v.show_panel("drive-manager");
     let rect = v.dock.rect(1600.0, 900.0, panel::ID);
+    // Ctrl adds a row, and what is picked is kept in the folder's order.
+    v.drive.press_row(1, false, false);
+    v.drive.press_row(0, true, false);
+    assert_eq!(v.drive.picked(), [dir.join("Takes"), dir.join("intro.wav")]);
     let words = v.small_form(panel::ID, rect).words();
     assert!(words.iter().any(|w| w == "intro.wav"), "{words:?}");
 }
@@ -760,4 +764,30 @@ fn a_double_press_on_a_clip_asks_for_its_file() {
     v.double_click(1600.0, 900.0, found + egui::vec2(40.0, 8.0));
     let asked = v.want_converted.clone().expect("the file is asked for");
     assert!(asked.extension().is_some_and(|e| e == "wav"), "{asked:?}");
+}
+
+#[test]
+fn rows_dragged_out_of_the_drive_manager_are_dropped_where_the_pointer_lets_go() {
+    use aae_native_ui::drive_panel as panel;
+    let mut v = setup();
+    v.drive.listed(
+        "/x".into(),
+        Ok(vec![panel::Item {
+            name: "a.wav".into(),
+            path: "/x/a.wav".into(),
+            is_dir: false,
+            size: 1,
+            audio: true,
+        }]),
+    );
+    v.show_panel("drive-manager");
+    let rect = v.dock.rect(1600.0, 900.0, panel::ID);
+    let from = egui::pos2(rect.min.x + 60.0, rect.min.y + 24.0 + 3.0 + 78.0 + 10.0);
+    v.click(1600.0, 900.0, from);
+    assert_eq!(v.drive.picked().len(), 1);
+    // Let go where it was pressed: nothing is dropped.
+    assert_eq!(v.drive_dropped(1600.0, 900.0, from), None);
+    v.click(1600.0, 900.0, from);
+    let dropped = v.drive_dropped(1600.0, 900.0, egui::pos2(800.0, 300.0));
+    assert_eq!(dropped.map(|d| d.len()), Some(1));
 }

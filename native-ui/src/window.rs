@@ -47,6 +47,53 @@ fn open_sound() -> Option<Box<dyn sound::Sink>> {
 /// The preference the panels' arrangement is kept under. The web interface keeps its own.
 const DOCKS: &str = "native.docks";
 
+/// The app's own preview player, started off the window's thread because opening a file and the
+/// device can take a moment.
+#[derive(Default)]
+struct Preview {
+    #[cfg(feature = "sound")]
+    player: std::sync::Arc<crate::engine::preview::PreviewPlayer>,
+    starting: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
+}
+
+#[cfg(feature = "sound")]
+impl Preview {
+    fn start(&mut self, path: std::path::PathBuf, from: f64, ctx: &egui::Context) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (player, ctx) = (self.player.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(player.play(&path, from, None));
+            ctx.request_repaint();
+        });
+        self.starting = Some(rx);
+    }
+
+    fn stop(&self) {
+        self.player.stop();
+    }
+
+    /// Seconds into the file, while it plays.
+    fn position(&self) -> Option<f64> {
+        let now = self.player.status();
+        now.playing.then_some(now.position)
+    }
+}
+
+#[cfg(not(feature = "sound"))]
+impl Preview {
+    fn start(&mut self, _: std::path::PathBuf, _: f64, _: &egui::Context) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send(Err("this build has no sound".to_string()));
+        self.starting = Some(rx);
+    }
+
+    fn stop(&self) {}
+
+    fn position(&self) -> Option<f64> {
+        None
+    }
+}
+
 /// A folder the Drive Manager asked for, with the places when they were not known yet.
 type Listing = (
     std::path::PathBuf,
@@ -127,7 +174,9 @@ struct App {
     video_for: Option<std::path::PathBuf>,
     /// The Drive Manager's folder being listed, and its preview being decoded.
     listing: Option<std::sync::mpsc::Receiver<Listing>>,
-    previewing: Option<std::sync::mpsc::Receiver<Result<crate::audio::Audio, String>>>,
+    preview: Preview,
+    /// What the file picked there is, being read.
+    probing: Option<std::sync::mpsc::Receiver<crate::drive_panel::About>>,
     /// The video being opened becomes the session's once its pictures open.
     video_attach: bool,
     /// The open pictures are the session's video, so removing it closes them.
@@ -244,16 +293,14 @@ impl App {
                 .settings_dir
                 .as_ref()
                 .map(|d| crate::session::preferences::load_preferences(d));
-            let text = |k: &str| {
-                saved
-                    .as_ref()
-                    .and_then(|m| m.get(k)?.as_str().map(str::to_string))
-            };
+            let saved = |k: &str| saved.as_ref().and_then(|m| m.get(k));
             let d = &mut self.view.drive;
-            d.audio_only = text(panel::AUDIO_ONLY_KEY).is_none_or(|v| v != "false");
-            d.autoplay = text(panel::AUTOPLAY_KEY).is_some_and(|v| v == "true");
+            let yes = |k: &str| saved(k).and_then(|v| v.as_bool());
+            d.audio_only = yes(panel::AUDIO_ONLY_KEY).unwrap_or(true);
+            d.autoplay = yes(panel::AUTOPLAY_KEY).unwrap_or(false);
             if d.want.is_none() {
-                d.want = Some(text(panel::FOLDER_KEY).unwrap_or_default().into());
+                let folder = saved(panel::FOLDER_KEY).and_then(|v| v.as_str());
+                d.want = Some(folder.unwrap_or_default().into());
             }
         }
         if let Some(folder) = self
@@ -309,11 +356,14 @@ impl App {
                 let mut all = crate::session::preferences::load_preferences(&dir);
                 let d = &self.view.drive;
                 for (key, value) in [
-                    (panel::FOLDER_KEY, d.folder.to_string_lossy().into_owned()),
-                    (panel::AUDIO_ONLY_KEY, d.audio_only.to_string()),
-                    (panel::AUTOPLAY_KEY, d.autoplay.to_string()),
+                    (
+                        panel::FOLDER_KEY,
+                        serde_json::json!(d.folder.to_string_lossy()),
+                    ),
+                    (panel::AUDIO_ONLY_KEY, d.audio_only.into()),
+                    (panel::AUTOPLAY_KEY, d.autoplay.into()),
                 ] {
-                    all.insert(key.to_string(), value.into());
+                    all.insert(key.to_string(), value);
                 }
                 if let Err(e) = crate::session::preferences::save_preferences(&dir, all) {
                     self.view.chosen = Some(format!("The settings were not saved: {e}"));
@@ -329,48 +379,63 @@ impl App {
                 self.open_by_kind(&file, Place::Window, ctx);
             }
         }
-        if let Some(want) = self.view.drive.want_preview.take() {
-            if self.view.drive.playing.take().is_some() && !self.view.playing {
-                if let Some(sink) = self.view.sink.as_mut() {
-                    sink.stop();
-                }
+        // What the one picked file is, read once for each.
+        if let Some(got) = self.probing.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.probing = None;
+            self.view.drive.about = Some(got);
+        }
+        let d = &self.view.drive;
+        let single = d.single().filter(|i| i.audio).map(|i| i.path.clone());
+        let known = d.about.as_ref().map(|a| &a.path);
+        if let Some(path) = single.filter(|p| self.probing.is_none() && known != Some(p)) {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(panel::about(&path));
+                ctx.request_repaint();
+            });
+            self.probing = Some(rx);
+        }
+        self.run_preview(ctx);
+    }
+
+    /// Starts, follows and ends the Drive Manager's preview. One is started at a time, so stepping
+    /// quickly through a folder ends on the last file picked.
+    fn run_preview(&mut self, ctx: &egui::Context) {
+        let busy = self.view.playing || self.view.recording;
+        if let Some(rx) = &self.preview.starting {
+            let Ok(got) = rx.try_recv() else { return };
+            self.preview.starting = None;
+            if let Err(e) = got {
+                self.view.drive.playing = None;
+                self.view.chosen = Some(format!("Could not preview: {e}"));
             }
-            self.previewing = None;
-            let rate = self.view.sink.as_ref().map(|s| s.rate());
-            if let Some((path, rate)) = want.zip(rate).filter(|_| !self.view.recording) {
+        }
+        match self.view.drive.want_preview.take() {
+            Some(Some((path, from))) if !self.view.recording => {
                 // One thing plays at a time.
                 if self.view.playing {
                     self.view.press(crate::shell::Transport::Stop);
                 }
                 self.view.drive.playing = Some(path.clone());
-                let (tx, rx) = std::sync::mpsc::channel();
-                let ctx = ctx.clone();
-                std::thread::spawn(move || {
-                    let got = decode_file(&path, Some(rate))
-                        .and_then(|(_, pcm)| pcm.ok_or("no sound in the file".to_string()));
-                    let _ = tx.send(got);
-                    ctx.request_repaint();
-                });
-                self.previewing = Some(rx);
+                self.view.drive.position = from;
+                self.preview.start(path, from, ctx);
+                return;
             }
-        }
-        if let Some(got) = self.previewing.as_ref().and_then(|r| r.try_recv().ok()) {
-            self.previewing = None;
-            match (got, self.view.sink.as_mut()) {
-                (Ok(pcm), Some(sink)) => {
-                    let frames = pcm.frames();
-                    sink.play(vec![sound::Source::plain(pcm, 0, 0, frames, 1.0)], 0);
-                }
-                (Err(e), _) => {
-                    self.view.drive.playing = None;
-                    self.view.chosen = Some(format!("Could not preview: {e}"));
-                }
-                _ => {}
+            Some(_) => {
+                self.view.drive.playing = None;
+                self.preview.stop();
             }
+            // The transport takes the output over.
+            None if busy && self.view.drive.playing.take().is_some() => self.preview.stop(),
+            None => {}
         }
-        // The transport takes the output over.
-        if self.view.playing || self.view.recording {
-            self.view.drive.playing = None;
+        if self.view.drive.playing.is_some() {
+            match self.preview.position() {
+                Some(at) => self.view.drive.position = at,
+                None => self.view.drive.playing = None,
+            }
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
     }
 
@@ -876,6 +941,8 @@ impl eframe::App for App {
                 .is_some_and(crate::scrub::setting);
             if let Some(dir) = self.view.settings_dir.clone() {
                 self.view.load_settings();
+                // The output was opened by the same settings when the window started.
+                self.view.devices_changed = false;
                 self.view.load_choices(&dir);
                 let off = |key: &str| {
                     crate::session::preferences::load_preferences(&dir).get(key)
@@ -1093,9 +1160,18 @@ impl eframe::App for App {
         }
         let dt = ctx.input(|i| i.stable_dt);
         // Another playback device chosen in Settings opens once nothing is playing.
-        if self.view.devices_changed && !self.view.playing {
+        if self.view.devices_changed && !self.view.playing && !self.view.recording {
             self.view.devices_changed = false;
-            self.view.sink = open_sound();
+            let was = self.view.sink.as_ref().map(|s| s.rate());
+            let next = open_sound();
+            // What is open was decoded at the old device's rate, and would play at the wrong speed.
+            if self.view.pcm.is_empty() || was == next.as_ref().map(|s| s.rate()) {
+                self.view.sink = next;
+            } else {
+                self.view.chosen = Some(
+                    "That device runs at another sample rate. The Waveform editor uses it the next time this window opens.".into(),
+                );
+            }
         }
         self.view.tick(dt);
         // The meters fall back for a moment after a stop.
@@ -1125,6 +1201,20 @@ impl eframe::App for App {
         }
         if ctx.input(|i| i.pointer.primary_released()) {
             self.view.released();
+            let at = ctx.input(|i| i.pointer.latest_pos());
+            let rows = at.and_then(|at| self.view.drive_dropped(size.x, size.y, at));
+            if let Some((rows, at)) = rows.zip(at) {
+                let l = crate::shell::layout(size.x, size.y);
+                let on_editor = l.editor.contains(at);
+                let on_tracks = on_editor && self.view.scene == Scene::Multitrack;
+                for path in rows {
+                    if on_tracks && path.is_file() {
+                        self.open_by_kind(&path, Place::Pointer(at), &ctx);
+                    } else if on_editor || l.files.contains(at) {
+                        self.view.drive.import.push(path);
+                    }
+                }
+            }
         }
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {
             i.raw
@@ -1571,7 +1661,8 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 video_job: None,
                 video_for: None,
                 listing: None,
-                previewing: None,
+                preview: Preview::default(),
+                probing: None,
                 video_attach: false,
                 video_from_session: false,
                 video_mix: None,

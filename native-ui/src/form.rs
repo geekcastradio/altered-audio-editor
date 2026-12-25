@@ -633,6 +633,10 @@ impl Form {
             if i.within.is_some_and(|w| !w.intersects(b)) {
                 continue;
             }
+            // Far outside what shows (wrapped text can be taller than its box).
+            if b.min.y > inside.max.y || b.max.y < inside.min.y - 400.0 {
+                continue;
+            }
             match &i.kind {
                 Kind::Text {
                     text,
