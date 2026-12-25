@@ -1615,12 +1615,13 @@ fn the_files_toolbar_buttons_do_their_jobs() {
 
 #[test]
 fn a_press_on_the_video_picture_shows_it_large_over_the_editor_and_back() {
-    use aae_native_ui::shell::{large_video_box, layout, small_video_box, View};
+    use aae_native_ui::shell::{large_video_box, layout, View};
     let (w, h) = (1600.0, 900.0);
     let l = layout(w, h);
     let mut v = View::demo(Scene::Multitrack);
     v.choose("Window > Video", w, h);
-    let small = small_video_box(l.voice).center();
+    v.set_video("interview.mp4".into());
+    let small = v.video_stage(l.voice).unwrap().center();
     v.click(w, h, small);
     assert!(v.video_large);
     // Presses on the large picture go back and do not reach the timeline under it.

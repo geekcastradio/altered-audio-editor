@@ -14,6 +14,7 @@ You do not need to do anything. The Rust interface is off unless you turn it on 
 - The Markers, History and Time Info panels and the status bar do what the normal ones do.
 - Save writes over an open WAV, FLAC or MP3 in its own format, after asking.
 - Cover art in the Metadata panel.
+- The Drive Manager list shows dates and works from the keyboard. The Video tab fits its picture to the panel, with the start time as a number to type.
 - Settings for copying audio into the session's folder.
 
 ## Fixed, experimental Rust interface

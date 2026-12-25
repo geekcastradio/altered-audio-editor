@@ -38,7 +38,17 @@ fn the_video_is_kept_with_the_session() {
     v.undo();
     assert_eq!(v.master.video.as_ref().unwrap().offset, 0.0);
     v.redo();
-    v.video_button(2);
+    // The tab shows where it starts and removes it.
+    let (w, h) = (1600.0, 900.0);
+    let id = aae_native_ui::videoops::ID;
+    v.show_panel(id);
+    let form = v.small_form(id, v.dock.rect(w, h, id));
+    assert_eq!(form.field_text("number:starts"), "2.5");
+    let stage = v.video_stage(v.dock.rect(w, h, id)).unwrap();
+    v.click(w, h, stage.center());
+    assert!(v.video_large);
+    v.video_large = false;
+    v.click(w, h, form.hits_of("video:remove").unwrap().center());
     assert!(v.master.video.is_none());
     v.undo();
 

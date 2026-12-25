@@ -140,6 +140,7 @@ impl View {
             "voice-slot" => self.slot_rows(),
             "levels" => self.level_rows(),
             "quickpass" => self.quickpass_rows(),
+            "drive" => self.drive_rows(),
             #[cfg(all(feature = "media", not(test)))]
             "vc-presets" => self.chain_preset_rows(),
             "vc-delete" => self.chain_delete_rows(),
@@ -748,6 +749,7 @@ impl View {
             ("lib", rest) => self.library_act(rest),
             #[cfg(all(feature = "media", not(test)))]
             ("vc", rest) => self.chain_menu_act(rest),
+            ("drive", rest) => self.drive_act("drive", rest),
             ("qp", rest) => self.quickpass_act(rest, w, h),
             ("slot", rest) => self.slot_act(rest),
             ("do", "close-file") => self.close_picked_files(),

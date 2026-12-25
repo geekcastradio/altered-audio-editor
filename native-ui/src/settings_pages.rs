@@ -183,6 +183,8 @@ pub struct Prefs {
     pub settings_menu: bool,
     /// A found update installs at the start of the program.
     pub install: bool,
+    /// The session's video shows its pictures.
+    pub video_picture: bool,
 }
 
 impl Default for Prefs {
@@ -194,6 +196,7 @@ impl Default for Prefs {
             take_lanes: true,
             clip_part: false,
             amp_always: false,
+            video_picture: true,
             settings_menu: false,
             install: false,
         }
@@ -480,6 +483,7 @@ impl View {
             amp_always: on("ampModelAlways"),
             settings_menu: on("showSettingsMenu"),
             install: on("updateAutoInstall"),
+            video_picture: unless_off("videoPicture"),
         };
     }
 

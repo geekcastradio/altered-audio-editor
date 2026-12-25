@@ -29,6 +29,8 @@ pub struct Item {
     pub is_dir: bool,
     pub size: u64,
     pub audio: bool,
+    /// When it was last changed, in milliseconds since 1970.
+    pub modified: Option<u64>,
 }
 
 /// A drive or a common folder.
@@ -72,6 +74,8 @@ pub struct Drive {
     pub position: f64,
     /// Rows held by the pointer, and where it went down.
     pub drag: Option<(Vec<PathBuf>, Pos2)>,
+    /// The list has the keyboard.
+    pub focus: bool,
     /// The panel's choices changed and are to be saved.
     pub changed: bool,
 }
@@ -97,6 +101,7 @@ impl Default for Drive {
             playing: None,
             position: 0.0,
             drag: None,
+            focus: false,
             changed: false,
         }
     }
@@ -237,6 +242,13 @@ fn size_text(bytes: u64) -> String {
     }
 }
 
+/// A day as the list shows it: "Oct 13, 2026", by this computer's clock.
+fn date_text(ms: u64) -> String {
+    let utc = chrono::DateTime::from_timestamp_millis(ms as i64).unwrap_or_default();
+    let here = utc.with_timezone(&chrono::Local);
+    here.format("%b %-d, %Y").to_string()
+}
+
 #[cfg(all(feature = "media", not(test)))]
 /// Seconds as m:ss.mmm, or h:mm:ss.mmm past an hour.
 fn length_text(seconds: f64) -> String {
@@ -295,6 +307,7 @@ pub fn list(folder: &Path, audio_only: bool) -> Result<Vec<Item>, String> {
             is_dir: e.is_dir,
             size: e.size,
             audio: e.audio,
+            modified: e.modified,
         })
         .collect())
 }
@@ -346,15 +359,16 @@ impl View {
         f.y = f.body.min.y + 3.0;
         let w = f.width();
         for (i, (label, on, act)) in [
-            ("‹", !d.back.is_empty(), "drive:back"),
-            ("›", !d.forward.is_empty(), "drive:forward"),
-            ("↑", d.folder.parent().is_some(), "drive:up"),
+            ("dm-back", !d.back.is_empty(), "drive:back"),
+            ("dm-forward", !d.forward.is_empty(), "drive:forward"),
+            ("dm-up", d.folder.parent().is_some(), "drive:up"),
         ]
         .into_iter()
         .enumerate()
         {
             let b = f.at(i as f32 * 25.0, 22.0, 20.0);
-            f.button(b, label, on, act);
+            let ink = if on { TEXT_DIM } else { BORDER_STRONG };
+            f.icon(b, label, ink, if on { act } else { "" });
         }
         let b = f.at(78.0, w - 78.0, 20.0);
         let place = d.place().map_or("Choose", |p| p.label.as_str());
@@ -364,9 +378,11 @@ impl View {
         f.field(b, &d.folder.to_string_lossy(), "number:path");
         f.gap(26.0);
         let b = f.at(0.0, 22.0, 20.0);
-        match d.playing {
-            Some(_) => f.button(b, "■", true, "drive:stop"),
-            None => f.button(b, "▶", d.single().is_some_and(|i| i.audio), "drive:play"),
+        let can = d.single().is_some_and(|i| i.audio);
+        match (&d.playing, can) {
+            (Some(_), _) => f.icon(b, "files5", ACCENT, "drive:stop"),
+            (None, true) => f.icon(b, "files6", TEXT_DIM, "drive:play"),
+            _ => f.icon(b, "files6", BORDER_STRONG, ""),
         }
         let b = f.at(27.0, 74.0, 20.0);
         f.tick(b, d.autoplay, "Auto-play", "drive:autoplay");
@@ -449,16 +465,31 @@ impl View {
             (true, _) => TEXT,
             (false, _) => TEXT_FAINT,
         };
-        if item.is_dir {
-            let b = f.at(4.0, 12.0, ROW);
-            f.text(b, "▸", FONT_SIZE, TEXT_DIM, Face::Plain);
-        }
-        let b = f.at(18.0, (w - 84.0).max(40.0), ROW);
+        let picked = d.selected.contains(&item.path);
+        let quiet = match picked {
+            true => egui::Color32::from_rgb(0xe6, 0xf2, 0xfc),
+            false => TEXT_DIM,
+        };
+        let icon = match (item.is_dir, item.audio) {
+            (true, _) => "dm-folder",
+            (_, true) => "dm-audio",
+            _ => "dm-file",
+        };
+        let at = f.at(4.0, 14.0, ROW);
+        f.icon(at, icon, quiet, "");
+        // The date goes first when the panel is too narrow for a name beside both.
+        let dated = w >= 230.0;
+        let end = if dated { w - 78.0 } else { w - 4.0 };
+        let b = f.at(24.0, (end - 62.0 - 24.0).max(40.0), ROW);
         f.text(b, &item.name, FONT_SIZE, colour, Face::Plain);
         if !item.is_dir {
-            let b = f.at(0.0, w - 4.0, ROW);
+            let b = f.at(end - 62.0, 58.0, ROW);
             let size = size_text(item.size);
-            f.text_right(b, &size, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            f.text_right(b, &size, FONT_SIZE_SMALL, quiet, Face::Plain);
+        }
+        if let Some(ms) = item.modified.filter(|_| dated) {
+            let b = f.at(end, 74.0, ROW);
+            f.text_right(b, &date_text(ms), FONT_SIZE_SMALL, quiet, Face::Plain);
         }
     }
 
@@ -521,6 +552,7 @@ impl View {
             }
             ("drive", "row") => {
                 let n = rest.rsplit(':').next().and_then(|n| n.parse().ok());
+                d.focus = true;
                 if let Some(n) = n {
                     d.press_row(n, self.ctrl, self.shift);
                 }
@@ -573,7 +605,7 @@ impl View {
         (away && !self.dock.rect(w, h, ID).contains(at)).then_some(rows)
     }
 
-    /// A right press in the panel: its menu, hung from the pointer.
+    /// A right press in the panel: its menu.
     pub(crate) fn drive_right(&mut self, w: f32, h: f32, at: Pos2) -> bool {
         let rect = self.dock.rect(w, h, ID);
         if !rect.contains(at) {
@@ -583,27 +615,85 @@ impl View {
         if let Some(n) = act.strip_prefix("drive:row:").and_then(|n| n.parse().ok()) {
             self.drive.press_row(n, false, false);
         }
-        let d = &self.drive;
-        let mut rows = Vec::new();
-        let mut row = |label: &str, act: &str| rows.push((label.to_string(), act.to_string()));
-        if !d.picked().is_empty() {
-            row("Import to Files", "drive:import");
-        }
-        match (&d.playing, d.single()) {
-            (Some(_), _) => row("Stop Preview", "drive:stop"),
-            (None, Some(i)) if i.audio => row("Preview", "drive:play"),
-            _ => {}
-        }
-        if let Some(i) = d.single() {
-            if i.is_dir {
-                row("Open Folder", "drive:open");
-            }
-            row(REVEAL, "drive:reveal");
-        }
-        row("Refresh", "drive:refresh");
-        let from = Rect::from_min_size(at, egui::vec2(190.0, 0.0));
-        self.small.list = Some((ID, from, rows));
+        self.drive.focus = true;
+        self.open_context("drive", at);
         true
+    }
+
+    pub(crate) fn drive_rows(&self) -> Vec<crate::context::Item> {
+        use crate::context::Item as Row;
+        let d = &self.drive;
+        let one = d.single();
+        let (label, act) = match d.playing {
+            Some(_) => ("Stop Preview", "drive:stop"),
+            None => ("Preview", "drive:play"),
+        };
+        let can = d.playing.is_some() || one.is_some_and(|i| i.audio);
+        vec![
+            Row::new("Import to Files", "drive:import").on(!d.picked().is_empty()),
+            Row {
+                shortcut: "Space".into(),
+                ..Row::new(label, act).on(can)
+            },
+            Row::sep(),
+            Row::new("Open Folder", "drive:open").on(one.is_some_and(|i| i.is_dir)),
+            Row::new(REVEAL, "drive:reveal").on(one.is_some()),
+            Row::sep(),
+            Row::new("Refresh", "drive:refresh"),
+        ]
+    }
+
+    /// The list has the keyboard: the arrows step, Enter opens or brings in, Space plays and
+    /// Backspace goes up a folder.
+    pub(crate) fn drive_key(&mut self, press: &crate::keys::Press) -> bool {
+        if !self.drive.focus || press.ctrl || press.alt || press.shift {
+            return false;
+        }
+        match press.key.as_str() {
+            "ArrowDown" | "ArrowUp" => self.drive_step(press.key == "ArrowDown"),
+            "Enter" => match self.drive.single().cloned() {
+                Some(i) if i.is_dir => self.drive.open(i.path),
+                Some(i) if i.audio => self.drive.import.push(i.path),
+                _ => {}
+            },
+            "Space" => match self.drive.playing {
+                Some(_) => self.drive_act("drive", "stop"),
+                None => self.drive_act("drive", "play"),
+            },
+            "Backspace" => self.drive_act("drive", "up"),
+            _ => return false,
+        }
+        true
+    }
+
+    fn drive_step(&mut self, down: bool) {
+        let paths: Vec<PathBuf> = self
+            .drive
+            .visible()
+            .iter()
+            .map(|i| i.path.clone())
+            .collect();
+        let Some(last) = paths.len().checked_sub(1) else {
+            return;
+        };
+        let anchor = self.drive.anchor.as_ref();
+        let now = anchor.and_then(|a| paths.iter().position(|p| p == a));
+        let n = match (now, down) {
+            (Some(n), true) => (n + 1).min(last),
+            (Some(n), false) => n.saturating_sub(1),
+            (None, true) => 0,
+            (None, false) => last,
+        };
+        self.drive.selected.clear();
+        self.drive_act("drive", &format!("row:{n}"));
+        // The list scrolls so the row shows.
+        let (w, h) = self.size;
+        let form = self.small_form(ID, self.dock.rect(w, h, ID));
+        if let Some(list) = form.panes.iter().find(|p| p.id == ID).map(|p| p.rect) {
+            let (top, high) = (n as f32 * ROW, list.height());
+            let s = self.small.scroll.entry(ID.to_string()).or_default();
+            *s = s.min(top).max(top + ROW - high);
+        }
     }
 
     /// The lines of the Places list.
