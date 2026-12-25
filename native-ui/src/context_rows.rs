@@ -78,6 +78,8 @@ struct Mark {
     range: bool,
     kind: Option<MarkKind>,
     listed: Option<bool>,
+    /// Whether a clip is under it, and whether it goes with one.
+    clip: Option<(bool, bool)>,
 }
 
 fn marker_rows(m: &Mark, in_panel: bool) -> Vec<Item> {
@@ -107,6 +109,13 @@ fn marker_rows(m: &Mark, in_panel: bool) -> Vec<Item> {
         let kinds = MarkKind::ALL.iter().enumerate().map(one).collect();
         rows.push(Item::sub("Change Marker Type", kinds));
     }
+    if let Some((can, on)) = m.clip {
+        rows.push(if on {
+            Item::new("Detach from Clip", "mark:detach")
+        } else {
+            Item::new("Attach to Clip", "mark:attach").on(can)
+        });
+    }
     rows.push(Item::sep());
     rows.push(Item::new("Delete Marker", "mark:delete"));
     rows
@@ -128,6 +137,7 @@ impl View {
             "files" => self.session_rows(&bar),
             "file" | "files-blank" => self.files_rows(&bar, target == "file"),
             "voice-slot" => self.slot_rows(),
+            "levels" => self.level_rows(),
             t if t.starts_with("library") => self.library_rows(t),
             _ => Vec::new(),
         };
@@ -520,6 +530,7 @@ impl View {
             range: m.duration > 0.0,
             kind: Some(m.kind),
             listed: Some(self.master.playlist.contains(&m.id)),
+            clip: Some(self.marker_clip(m)),
         };
         let mut rows = marker_rows(&mark, in_panel);
         if !in_panel {
@@ -539,6 +550,7 @@ impl View {
                     range: cue.1 > 0,
                     kind: None,
                     listed: None,
+                    clip: None,
                 };
                 rows = marker_rows(&mark, true);
                 rows.push(Item::sep());
@@ -657,6 +669,7 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             ("ruler", "tempo") => self.add_tempo_at(self.ruler_at),
             ("mark", rest) => self.mark_act(rest, w, h),
+            ("levels", rest) => self.set_meter_range(rest),
             ("lib", rest) => self.library_act(rest),
             ("slot", rest) => self.slot_act(rest),
             ("do", "close-file") => self.close_picked_files(),
@@ -702,6 +715,7 @@ impl View {
                 self.picked_markers = vec![id];
                 self.delete_picked_markers();
             }
+            "attach" | "detach" => self.attach_marker(&id, what == "attach"),
             "point" => self.change_marker("Convert to Point Marker", &id, |m| m.duration = 0.0),
             "range" => {
                 let end = self.mt_selection.map(|s| s.1).filter(|e| *e > m.position);

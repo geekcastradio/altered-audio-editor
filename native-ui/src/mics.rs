@@ -297,6 +297,7 @@ impl View {
                 position: *position,
                 duration: *duration,
                 colour: None,
+                clip: String::new(),
             });
         }
         after.sort_by(|a, b| a.position.total_cmp(&b.position));

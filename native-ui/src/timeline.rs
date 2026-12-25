@@ -114,7 +114,20 @@ impl Timeline {
         }
     }
 
-    /// During playback: the next screenful when the playhead has left the lanes.
+    /// During playback: pages on when the playhead nears the right edge or is out of view.
+    pub fn paging(&self, playhead: f32, width: f32) -> Self {
+        let shown = width / self.pps;
+        let x = (playhead - self.start) / shown.max(1e-6);
+        if (0.0..=0.92).contains(&x) {
+            return *self;
+        }
+        Self {
+            start: (playhead - shown * 0.08).max(0.0),
+            ..*self
+        }
+    }
+
+    /// After a jump: the next screenful when the playhead has left the lanes.
     pub fn following(&self, playhead: f32, width: f32) -> Self {
         let shown = width / self.pps;
         if playhead < self.start || playhead > self.start + shown {

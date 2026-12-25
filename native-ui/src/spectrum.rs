@@ -499,8 +499,12 @@ impl View {
             return false;
         }
         let back = e.max.x - at.x;
+        let smooth = self.choices.follow && self.choices.smooth;
+        if back >= 187.0 && back <= if smooth { 277.0 } else { 238.0 } {
+            self.next_follow();
+            return true;
+        }
         let path = match back {
-            187.0..=238.0 => "View > Follow Playhead",
             112.0..=178.0 => "View > Show Spectrum",
             62.0..=102.0 => "File > Save Audio",
             12.0..=56.0 => "File > Close Audio File",

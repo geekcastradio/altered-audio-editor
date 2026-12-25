@@ -25,6 +25,8 @@ pub struct Manner {
     pub hold: f32,
     pub yellow_db: f32,
     pub red_db: f32,
+    /// How far down the meters of the Levels and Voice Chain panels reach, in dB.
+    pub range: f32,
 }
 
 impl Default for Manner {
@@ -46,6 +48,7 @@ impl Manner {
             hold,
             yellow_db,
             red_db,
+            range: 60.0,
         }
     }
 }
@@ -129,6 +132,30 @@ fn fold_all<const N: usize>(
 }
 
 impl Board {
+    /// Puts out the lights that say something went over full scale.
+    pub fn clear_over(&mut self) {
+        let two = [&mut self.master]
+            .into_iter()
+            .chain(self.tracks.iter_mut())
+            .chain(self.buses.iter_mut());
+        two.flatten().for_each(|l| l.over = false);
+        let four = [&mut self.master_chain]
+            .into_iter()
+            .chain(self.track_chains.iter_mut())
+            .chain(self.bus_chains.iter_mut());
+        four.flatten().for_each(|l| l.over = false);
+    }
+
+    pub fn clear_track(&mut self, i: usize) {
+        let all = self.tracks.get_mut(i).into_iter();
+        all.flatten().for_each(|l| l.over = false);
+    }
+
+    pub fn clear_bus(&mut self, i: usize) {
+        let all = self.buses.get_mut(i).into_iter();
+        all.flatten().for_each(|l| l.over = false);
+    }
+
     /// Takes what was heard (None when nothing plays) after `seconds`. A track in `inputs` shows
     /// its input instead.
     pub fn feed(

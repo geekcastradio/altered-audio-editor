@@ -424,6 +424,7 @@ impl View {
             db("meterYellowDb", -12.0),
             db("meterRedDb", -3.0),
         );
+        self.board.manner.range = db("meterRangeDb", 60.0).max(24.0);
         self.count_secs = app["countdownSec"].as_u64().unwrap_or(0).min(10) as u32;
         let output = text("output");
         self.devices_changed |= output != self.output_name;

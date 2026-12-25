@@ -51,6 +51,10 @@ pub struct DemoClip {
 /// What a clip shows that few clips have.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClipMore {
+    /// Its Source Channels, when it has its own: how much of each goes left and right.
+    pub mix: Option<Vec<(f64, f64)>>,
+    /// The id the session gives it; empty for one it has not been given yet.
+    pub id: String,
     /// The volume line's points: seconds into the clip, and dB.
     pub volume: Vec<(f32, f64)>,
     /// The pan line's points: seconds into the clip, and -100 to 100.
@@ -483,6 +487,8 @@ pub struct DemoMarker {
     pub duration: f32,
     /// Its own colour, when it has one.
     pub colour: Option<Color32>,
+    /// The id of the clip it moves with.
+    pub clip: String,
 }
 
 impl DemoMarker {

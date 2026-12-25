@@ -262,6 +262,7 @@ pub fn build(
             });
         m.name = k.name.clone();
         m.kind = kind;
+        m.clip_id = k.clip.parse().ok();
         // A position the window did not move stays exactly as the file had it (seconds as f32
         // cannot hold every sample of a long session).
         let same = |v: u64, shown: f32| (v as f64 / session_rate_f) as f32 == shown;
@@ -299,6 +300,11 @@ pub fn build(
     let mut out_tracks: Vec<Track> = Vec::new();
     let mut used = std::collections::HashSet::new();
     let mut used_tracks = std::collections::HashSet::new();
+    let mut named = std::collections::HashSet::new();
+    let in_file = |id: &crate::session::model::Id| {
+        let mut all = base.tracks.iter().flat_map(|t| &t.clips);
+        all.any(|c| c.id == *id)
+    };
     for shown in tracks {
         let mut t = match shown.origin.and_then(|i| base.tracks.get(i)) {
             Some(orig) => {
@@ -358,7 +364,20 @@ pub fn build(
                     }
                     k
                 }
-                None => new_clip(media_id, &c.name)?,
+                None => {
+                    let mut k = new_clip(media_id, &c.name)?;
+                    // One a marker goes with was given its id in the window.
+                    if let Some(id) = c
+                        .more
+                        .id
+                        .parse()
+                        .ok()
+                        .filter(|id| !in_file(id) && named.insert(*id))
+                    {
+                        k.id = id;
+                    }
+                    k
+                }
             };
             let rate = f64::from(rate_of(media_id));
             write_chain(&mut clip.effects, &c.chain, c.levels)?;

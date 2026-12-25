@@ -349,20 +349,22 @@ impl View {
         self.clip_scope = false;
     }
 
+    /// Off, then page by page, then smooth, then off again.
+    pub(crate) fn next_follow(&mut self) {
+        let c = &mut self.choices;
+        (c.follow, c.smooth) = match (c.follow, c.smooth) {
+            (false, _) => (true, false),
+            (true, false) => (true, true),
+            (true, true) => (false, false),
+        };
+        self.keep_choices(false);
+    }
+
     fn corner_button(&mut self, what: Button, w: f32, h: f32) {
         match what {
             Button::Mix => self.corner.effects = false,
             Button::Effects => self.corner.effects = true,
-            // Off, then page by page, then smooth, then off again.
-            Button::Follow => {
-                let c = &mut self.choices;
-                (c.follow, c.smooth) = match (c.follow, c.smooth) {
-                    (false, _) => (true, false),
-                    (true, false) => (true, true),
-                    (true, true) => (false, false),
-                };
-                self.keep_choices(false);
-            }
+            Button::Follow => self.next_follow(),
             Button::Metronome => {
                 #[cfg(all(feature = "media", not(test)))]
                 self.toggle_metronome();

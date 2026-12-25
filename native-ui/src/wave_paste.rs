@@ -33,6 +33,11 @@ impl View {
 
     /// Whether `label` of the Edit menu works here; None when it is not one of these.
     pub(crate) fn wave_paste_row(&self, label: &str) -> Option<bool> {
+        // Copied clips make a file from either editor, unless audio was copied in this one.
+        let clips = self.clip_board.is_some();
+        if label == "Paste to New File" && clips && !self.copied_audio() {
+            return Some(true);
+        }
         if self.scene != Scene::Waveform {
             return None;
         }
@@ -46,6 +51,12 @@ impl View {
 
     /// Runs one of these. False when `path` is none of them.
     pub(crate) fn wave_paste_command(&mut self, path: &str) -> bool {
+        if path == "Edit > Paste to New File" && self.clip_board.is_some() && !self.copied_audio() {
+            if let Err(e) = self.start_clips_file() {
+                self.chosen = Some(e);
+            }
+            return true;
+        }
         if self.scene != Scene::Waveform {
             return false;
         }
@@ -69,6 +80,10 @@ impl View {
             _ => return false,
         }
         true
+    }
+
+    fn copied_audio(&self) -> bool {
+        self.scene == Scene::Waveform && self.wave_doc.is_some() && self.clipboard.is_some()
     }
 
     /// Opens a box for one value, with `start` already in it.

@@ -4659,3 +4659,13 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - Tracks without a color of their own now have the same six default colors as the web page. They had four others.
 - Fixed in both interfaces: a header let go over its own upper half sent the track to the bottom. It now stays.
 - Fixed in the web page: in the narrowest headers the meter covered the Invert Polarity button.
+
+## 2026-12-25: What goes along with something else, in the native interface
+
+- Markers attached to a clip move with it, in the same undo step, however the clip was moved. They can be attached and let go from the marker's right-click menu, and new ones attach themselves when the setting says so. A clip made in the window is given its id then, and the session is written with it.
+- Follow Playhead lets go of the view when it is scrolled by hand, and not when it is zoomed, by the web page's rules. The Waveform editor did not follow at all; it now does.
+- The Levels panel stands its meters up in a tall panel, a press on a light puts it out, and a right press sets how far down the meters reach. The lights in the track headers go out the same way.
+- Properties has Source Channels for files of more than two channels.
+- Paste to New File works with copied clips.
+- A take that is recorded into the Waveform editor grows there.
+- Fixed: the line over the Waveform editor said "Not saved yet" and "32-bit" for every file.

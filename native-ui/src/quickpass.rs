@@ -757,6 +757,7 @@ impl View {
                         position: secs(f.start),
                         duration: secs(f.end - f.start),
                         colour: None,
+                        clip: String::new(),
                     });
                 }
                 "split" => {

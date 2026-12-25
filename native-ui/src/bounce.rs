@@ -294,6 +294,28 @@ impl View {
         Ok(())
     }
 
+    /// Paste to New File: the copied clips with their own settings, as a file in the Waveform editor.
+    pub(crate) fn start_clips_file(&mut self) -> Result<(), String> {
+        if self.bouncing.is_some() {
+            return Err("A mix is already being made".into());
+        }
+        let track = self
+            .copied_track()
+            .ok_or("The copied clips' files are no longer in this session")?;
+        let rate = self.session_now()?.sample_rate;
+        let own = std::mem::replace(&mut self.tracks, vec![track]);
+        let made = self.session_on_disk(rate);
+        self.tracks = own;
+        let mut s = made?;
+        s.markers.clear();
+        let req = MixdownRequest {
+            clip_only: true,
+            ..Default::default()
+        };
+        self.render_on_a_thread(s, req, "Untitled".into(), Goes::File, rate);
+        Ok(())
+    }
+
     /// Takes the finished mix. True while it is still at work.
     pub fn poll_bounce(&mut self) -> bool {
         let Some(b) = self.bouncing.as_ref() else {
