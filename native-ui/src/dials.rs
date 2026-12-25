@@ -159,6 +159,13 @@ impl View {
             && (90.0..120.0).contains(&(p.x - rect.min.x))
     }
 
+    /// Whether a knob in a track's or bus's header is under `p`.
+    pub(crate) fn dial_under(&self, w: f32, h: f32, p: Pos2) -> bool {
+        let (rect, tl) = (layout(w, h).editor, self.timeline());
+        let found = at(rect, &self.tracks, &self.master.buses, tl, p);
+        found.is_some_and(|(_, number)| !number)
+    }
+
     /// A press on a knob picks it up; on its number, a box asks for the value.
     pub(crate) fn dial_pressed(&mut self, w: f32, h: f32, p: Pos2) -> bool {
         if self.scene != Scene::Multitrack {

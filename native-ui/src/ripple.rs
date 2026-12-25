@@ -225,7 +225,11 @@ impl View {
             self.chosen = Some("Select a track first.".into());
             return;
         };
-        let at = self.playhead;
+        self.close_gap_at(track, self.playhead);
+    }
+
+    /// Closes the empty space around `at` on a track.
+    pub(crate) fn close_gap_at(&mut self, track: usize, at: f32) {
         let nothing = "Put the playhead in an empty space between two clips on the track.";
         if self.run_ops_said("Close Gap", nothing, |s, doc| {
             let Some(t) = s.tracks.get(track) else {

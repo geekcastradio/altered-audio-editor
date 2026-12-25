@@ -195,6 +195,11 @@ impl View {
             "settings" => self.settings_list(None, from),
             "of" => self.settings_list(n, from),
             "hide" => self.choices.fx = false,
+            "point" => {
+                self.delete_point();
+            }
+            "reset" => self.reset_line(),
+            "clip" => self.context = self.last_at.and_then(|at| crate::context::open("clip", at)),
             "pick" => {
                 let Some(k) = self.picked_clip() else {
                     return;

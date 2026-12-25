@@ -1632,12 +1632,13 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         return Hit::Nothing;
     }
     let s = tl.time(lane_x, at.x);
-    for (j, k) in list[i].clips.iter().enumerate() {
-        if s >= k.start && s < k.start + k.length {
-            return Hit::Clip(i, j);
-        }
-    }
-    Hit::Lane(i)
+    // The one on top: later clips are drawn over earlier ones, and takes that wait under all.
+    let there = |k: &DemoClip| s >= k.start && s < k.start + k.length;
+    let clips = || list[i].clips.iter().enumerate().rev();
+    let top = clips()
+        .find(|(_, k)| there(k) && !k.waiting())
+        .or_else(|| clips().find(|(_, k)| there(k)));
+    top.map_or(Hit::Lane(i), |(j, _)| Hit::Clip(i, j))
 }
 
 /// The time in seconds at pixel column `x` of the lanes in the Editor panel `rect`.

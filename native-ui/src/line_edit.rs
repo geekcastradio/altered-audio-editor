@@ -5,7 +5,7 @@
 //! Dragging what sits on a clip: the points of its volume, pan and effect setting lines, and the
 //! level handle in its lower left corner. The same rules as the web page.
 
-use egui::{pos2, Align2, Color32, FontId, Pos2, Rect};
+use egui::{pos2, Pos2, Rect};
 
 use crate::clip_draw::{gain_box, range_y};
 use crate::envelope::{
@@ -387,6 +387,109 @@ impl View {
         true
     }
 
+    /// Whether the level handle of a clip is under `at`.
+    pub(crate) fn over_gain(&self, w: f32, h: f32, at: Pos2) -> bool {
+        let Some(f) = self.clip_under(w, h, at) else {
+            return false;
+        };
+        let left = f.x0.max(layout(w, h).editor.min.x + HEADER_W);
+        let row_top = f.body.min.y - 1.0 - TITLE;
+        let high = f.body.max.y + 1.0 - row_top;
+        gain_box(left, f.x1, high).is_some_and(|b| {
+            let b = b.translate(egui::vec2(0.0, row_top));
+            b.expand(2.0).contains(at)
+        })
+    }
+
+    /// The line of a clip under `at`, with the point there if there is one.
+    fn line_under(&self, w: f32, h: f32, at: Pos2) -> Option<(Found, EnvKind, Option<usize>)> {
+        let f = self.clip_under(w, h, at)?;
+        let k = self.tracks.get(f.track)?.clips.get(f.clip)?;
+        if k.locked || k.looped.is_some() || at.y <= f.body.min.y - 1.0 {
+            return None;
+        }
+        let tl = self.timeline();
+        let fx = self.auto.fx_line(k, tl.fx);
+        let shown = fx.as_ref();
+        let lines = [
+            (tl.volume, EnvKind::Volume),
+            (tl.pan, EnvKind::Pan),
+            (fx.is_some(), EnvKind::Fx),
+        ];
+        let shows = || lines.iter().filter(|l| l.0).map(|l| l.1);
+        for kind in shows() {
+            let y = |v: f64| range_y(range(kind, shown), v, f.body);
+            let on = |p: &(f32, f64)| {
+                (f.x0 + p.0 * tl.pps - at.x).abs() <= 5.0 && (y(p.1) - at.y).abs() <= 5.0
+            };
+            if let Some(n) = line(k, kind, shown).iter().position(on) {
+                return Some((f, kind, Some(n)));
+            }
+        }
+        let t = (at.x - f.x0) / tl.pps;
+        let on = |kind: &EnvKind| {
+            let rest = shown
+                .filter(|_| *kind == EnvKind::Fx)
+                .map_or(0.0, |s| s.rest);
+            let v = level(line(k, *kind, shown), t, rest);
+            (range_y(range(*kind, shown), v, f.body) - at.y).abs() <= 4.0
+        };
+        let kind = shows().find(on)?;
+        Some((f, kind, None))
+    }
+
+    pub(crate) fn over_line(&self, w: f32, h: f32, at: Pos2) -> bool {
+        self.line_under(w, h, at).is_some()
+    }
+
+    /// A right press on a line of a clip: its own short menu.
+    pub(crate) fn line_right(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let Some((f, kind, point)) = self.line_under(w, h, at) else {
+            return false;
+        };
+        let k = &self.tracks[f.track].clips[f.clip];
+        let fx = self.auto.fx_line(k, true);
+        let name = name(kind, fx.as_ref());
+        let mut rows = Vec::new();
+        if let Some(n) = point {
+            rows.push((format!("Delete {name} Point"), format!("point:{n}")));
+        }
+        if !line(k, kind, fx.as_ref()).is_empty() {
+            rows.push((format!("Reset {name} Envelope"), "reset".to_string()));
+        }
+        rows.push(("Clip Menu...".to_string(), "clip".to_string()));
+        self.auto.clip_points = Some(Picked {
+            track: f.track,
+            clip: f.clip,
+            kind,
+            at: point.into_iter().collect(),
+        });
+        let from = Rect::from_min_size(at, egui::vec2(210.0, 1.0));
+        self.small.list = Some((crate::fx_line::ID, from, rows));
+        true
+    }
+
+    /// Takes every point off the line the menu was opened on.
+    pub(crate) fn reset_line(&mut self) {
+        let Some(p) = self.auto.clip_points.take() else {
+            return;
+        };
+        let Some(before) = self.tracks.get(p.track).and_then(|t| t.clips.get(p.clip)) else {
+            return;
+        };
+        let before = before.clone();
+        let fx = self.auto.fx_line(&before, true);
+        let mut after = before.clone();
+        line_mut(&mut after, p.kind, fx.as_ref()).clear();
+        self.edit(crate::edits::Edit::SwapClip {
+            track: p.track,
+            index: p.clip,
+            before,
+            after,
+            label: said(format!("Reset {} Envelope", name(p.kind, fx.as_ref()))),
+        });
+    }
+
     /// The pointer moved with the handle or a point held. True when there was one.
     pub(crate) fn line_dragged(&mut self, at: Pos2) -> bool {
         let Some(mut d) = self.line_drag.clone() else {
@@ -566,15 +669,6 @@ impl View {
                 }
             }
         };
-        let wide = crate::form::measure(&text, 11.0, false) + 12.0;
-        let back = Rect::from_min_size(at + egui::vec2(12.0, -24.0), egui::vec2(wide, 18.0));
-        p.rect_filled(back, 3.0, Color32::from_rgba_unmultiplied(14, 14, 16, 230));
-        p.text(
-            back.center(),
-            Align2::CENTER_CENTER,
-            text,
-            FontId::proportional(11.0),
-            Color32::from_gray(0xf2),
-        );
+        crate::lane_tools::tip(p, at, &text);
     }
 }

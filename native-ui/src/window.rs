@@ -1350,6 +1350,9 @@ impl eframe::App for App {
             self.view.leaving = None;
             self.view.open = None;
             self.view.context = None;
+            self.view.auto.clip_points = None;
+            self.view.lane.gap = None;
+            self.view.small.list = None;
         }
         let size = ctx.content_rect().size();
         self.view.size = (size.x, size.y);
@@ -1361,8 +1364,21 @@ impl eframe::App for App {
                 self.view.right_click(size.x, size.y, at);
             }
         }
+        if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+            let middle = egui::PointerButton::Middle;
+            if ctx.input(|i| i.pointer.button_pressed(middle)) {
+                self.view.middle_pressed(size.x, size.y, at);
+            }
+            self.view.middle_dragged(at);
+        }
+        if ctx.input(|i| i.pointer.button_released(egui::PointerButton::Middle)) {
+            self.view.middle_released();
+        }
         if ctx.input(|i| i.pointer.primary_down()) {
             if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+                if self.view.edge_scroll(size.x, size.y, at, dt) {
+                    ctx.request_repaint();
+                }
                 self.view.pointer_dragged(size.x, size.y, at);
             }
         }
