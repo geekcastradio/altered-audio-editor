@@ -163,7 +163,7 @@ fn view(reg: &Registry) -> RegistryView {
             .plugins
             .iter()
             .map(|p| PluginView {
-                effect: format!("{}{}", plugins::PREFIX, p.info.cid),
+                effect: p.effect(),
                 name: p.info.name.clone(),
                 vendor: p.info.vendor.clone(),
                 version: p.info.version.clone(),

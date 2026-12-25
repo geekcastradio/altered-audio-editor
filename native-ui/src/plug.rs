@@ -68,7 +68,7 @@ enum Place {
 #[derive(Clone, Debug, Default)]
 pub struct Picker {
     query: String,
-    /// Only the plug-ins (Effects > VST3).
+    /// Only the plug-ins (Effects > VST3 and CLAP).
     plugins: bool,
     /// Music Mode is on, so its effects are listed.
     music: bool,
@@ -152,7 +152,7 @@ impl Picker {
                 "" => "Other",
                 m => m,
             };
-            let id = format!("{}{}", plugins::PREFIX, i.cid);
+            let id = p.effect();
             makers
                 .entry(maker.to_string())
                 .or_default()
@@ -161,12 +161,12 @@ impl Picker {
         for (maker, mut rows) in makers {
             any = true;
             rows.sort_by_key(|r| r.0.to_lowercase());
-            heading(f, &format!("{maker} (VST3)"));
+            heading(f, &maker);
             three(f, &rows);
         }
         if !reg.plugins.iter().any(|p| !p.info.instrument) {
             f.para(
-                "No VST3 plug-ins found yet. Scan for them in the Plug-in Manager.",
+                "No plug-ins found yet. Scan for them in the Plug-in Manager.",
                 TEXT_DIM,
             );
         } else if !any {
@@ -231,7 +231,7 @@ impl Manager {
         heading(f, &format!("Plug-ins ({})", reg.plugins.len()));
         if reg.plugins.is_empty() {
             f.para(
-                "No plug-ins yet. Install VST3 plug-ins (or add the folder they are in) and press Scan.",
+                "No plug-ins yet. Install VST3 or CLAP plug-ins (or add the folder they are in) and press Scan.",
                 TEXT_DIM,
             );
         } else {
@@ -305,7 +305,7 @@ impl Manager {
             }
         }
         f.para(
-            "Effects are added from the Voice Chain's effect list or Effects > VST3. An exclamation mark shows a plug-in that crashed while it was read; it is listed anyway. Each runs in a process of its own, so one that crashes is bypassed and the editor carries on.",
+            "Effects are added from the Voice Chain's effect list or Effects > VST3 and CLAP. An exclamation mark shows a plug-in that crashed while it was read; it is listed anyway. Each runs in a process of its own, so one that crashes is bypassed and the editor carries on.",
             TEXT_FAINT,
         );
     }
@@ -369,7 +369,7 @@ impl View {
                     job: None,
                 });
             }
-            "Effects > VST3" => {
+            "Effects > VST3 and CLAP" => {
                 if self.chain_target().is_none() {
                     self.chosen = Some("Select a track or one clip first.".into());
                 } else {

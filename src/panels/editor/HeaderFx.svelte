@@ -12,6 +12,7 @@
 -->
 <script lang="ts">
   import type { EffectInfo } from "../../app/core";
+  import { isPluginEffect } from "../../app/plugin-sync";
   import type { EffectChainDoc, EffectSlotDoc, EffectTarget, Op, SessionDoc } from "../../stores/session";
   import { addSlotAt, chainOf, layoutSlots, newSlot, removeSlot, replaceSlot, setSlot, type MenuPlugin } from "../voice-chain/chain";
   import { dropEdit, effectMenu, ownerKey, slotOver, startSlotDrag, type MenuItem, type SlotSpot } from "../voice-chain/slot-drag";
@@ -139,7 +140,7 @@
           >
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v6" stroke="currentColor" stroke-width="1.8" /><path d="M4.6 4.4a5 5 0 1 0 6.8 0" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
           </button>
-          <span class="name" class:stopped={$stoppedPlugins.has(s.id)}>{info?.name ?? (s.effect.startsWith("vst3:") ? "Missing plug-in" : s.effect)}</span>
+          <span class="name" class:stopped={$stoppedPlugins.has(s.id)}>{info?.name ?? (isPluginEffect(s.effect) ? "Missing plug-in" : s.effect)}</span>
         {:else}
           <span class="name empty"></span>
         {/if}

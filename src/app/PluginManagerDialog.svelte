@@ -3,7 +3,7 @@
   Copyright (c) The GeekCast Radio Network, LLC.
   This file is part of Altered Audio Editor.
 
-  Effects > Plug-in Manager: where VST3 plug-ins are looked for (the
+  Effects > Plug-in Manager: where VST3 and CLAP plug-ins are looked for (the
   standard folders, which can be turned off, and the user's own), a scan,
   every plug-in found, and every bundle that could not be read and why.
   Each bundle is read in a process of its own, so one that crashes is
@@ -176,7 +176,7 @@
       {#if !reg}
         <p class="note">Loading...</p>
       {:else if reg.plugins.length === 0}
-        <p class="note">No plug-ins yet. Install VST3 plug-ins (or add the folder they are in) and press Scan.</p>
+        <p class="note">No plug-ins yet. Install VST3 or CLAP plug-ins (or add the folder they are in) and press Scan.</p>
       {:else}
         <div class="table" role="table" aria-label="Plug-ins">
           <div class="tr th" role="row">
@@ -213,7 +213,7 @@
     </section>
 
     <p class="note">
-      Effects appear in the Voice Chain's Add effect list under Plug-ins (VST3); instruments in MIDI track headers. ⚠ marks a plug-in that crashed while being read: it is
+      Effects appear in the Voice Chain's Add effect list under VST3 and CLAP; instruments in MIDI track headers. ⚠ marks a plug-in that crashed while being read: it is
       listed anyway, and hover it to see where it stopped. Each runs in a process of its own (or its maker's, when set to run together), so one that crashes is
       bypassed and the editor carries on.
     </p>

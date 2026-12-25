@@ -54,7 +54,7 @@ pub fn has_plugins(s: &Session) -> bool {
     let of = |c: &crate::session::model::EffectChain| {
         c.slots
             .iter()
-            .any(|x| x.enabled && x.effect.starts_with(crate::plugins::PREFIX))
+            .any(|x| x.enabled && crate::plugins::is_plugin(&x.effect))
     };
     s.tracks
         .iter()
