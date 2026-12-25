@@ -1270,6 +1270,7 @@ fn recording_goes_into_the_open_file_at_the_playhead() {
     assert!(v.chosen.as_deref().unwrap().starts_with("No sound input"));
 }
 
+#[cfg(feature = "media")]
 #[test]
 fn every_tracks_input_can_show_on_its_meter() {
     use aae_native_ui::shell::View;
