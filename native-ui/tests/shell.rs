@@ -1200,7 +1200,7 @@ impl aae_native_ui::sound::Recorder for FakeInput {
         asks: Vec<aae_native_ui::sound::TakeAsk>,
         dir: Option<&std::path::Path>,
     ) -> Result<(), String> {
-        assert!(dir.is_some());
+        let _ = dir; // None opens only the meters.
         *self.asked.borrow_mut() = asks;
         Ok(())
     }
@@ -1268,6 +1268,32 @@ fn recording_goes_into_the_open_file_at_the_playhead() {
     v.press(Transport::Record);
     assert!(!v.recording && !v.playing);
     assert!(v.chosen.as_deref().unwrap().starts_with("No sound input"));
+}
+
+#[cfg(feature = "media")]
+#[test]
+fn every_tracks_input_can_show_on_its_meter() {
+    use aae_native_ui::shell::View;
+    let mut v = View::demo(Scene::Multitrack);
+    let input = FakeInput::default();
+    let asked = input.asked.clone();
+    v.recorder = Some(Box::new(input));
+    let n = v.tracks.len();
+    v.tracks[0].armed = true;
+    v.tracks[1].row.monitor = true;
+    v.sync_meters();
+    assert_eq!(asked.borrow().len(), 1);
+    let row = "Multitrack > Playback and Recording > Meter Input Signal";
+    v.choose(row, 1600.0, 900.0);
+    v.sync_meters();
+    assert_eq!(asked.borrow().len(), n);
+    assert!(
+        !asked.borrow()[1].monitor,
+        "a track that is not armed is not heard"
+    );
+    v.choose(row, 1600.0, 900.0);
+    v.sync_meters();
+    assert_eq!(asked.borrow().len(), 1);
 }
 
 #[test]

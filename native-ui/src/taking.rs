@@ -84,7 +84,7 @@ impl View {
         self.tracks
             .iter()
             .enumerate()
-            .filter(|(_, t)| t.armed)
+            .filter(|(_, t)| t.armed || (!named && self.meter_all))
             .map(|(i, t)| TakeAsk {
                 key: i.to_string(),
                 input: (!t.row.input.is_empty()).then(|| t.row.input.clone()),
@@ -93,8 +93,13 @@ impl View {
                     true => format!("{} {at}", plain_name(&t.name)),
                     false => t.name.clone(),
                 },
-                monitor: t.row.monitor,
-                chain: chains.get(i).cloned().flatten().filter(|_| t.row.monitor),
+                // An input opened only for its meter is never heard.
+                monitor: t.armed && t.row.monitor,
+                chain: chains
+                    .get(i)
+                    .cloned()
+                    .flatten()
+                    .filter(|_| t.armed && t.row.monitor),
             })
             .collect()
     }
@@ -196,7 +201,7 @@ impl View {
             .tracks
             .iter()
             .enumerate()
-            .filter(|(_, t)| t.armed)
+            .filter(|(_, t)| t.armed || self.meter_all)
             .map(|(i, _)| {
                 let v = now.peaks.get(&i.to_string()).copied();
                 (i, v.unwrap_or(0.0))
@@ -425,6 +430,7 @@ impl View {
         self.files.push(FileRow {
             history: None,
             live: false,
+            own: false,
             name: wave.name.clone(),
             path,
             chain: Default::default(),

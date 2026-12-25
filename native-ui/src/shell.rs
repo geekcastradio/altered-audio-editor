@@ -277,6 +277,8 @@ pub struct FileRow {
     pub history: Option<crate::histories::Undo>,
     /// Its history is the one in front now.
     pub live: bool,
+    /// This window wrote it, so Save may write over it.
+    pub own: bool,
 }
 
 /// The file types the Format list of the export dialogs offers, in its order.
@@ -575,6 +577,8 @@ pub struct View {
     pub wave_input: Option<String>,
     /// Hear the input while recording in the Waveform editor.
     pub wave_monitor: bool,
+    /// Every track's input shows on its meter, armed or not.
+    pub meter_all: bool,
     /// Seconds counted down before recording starts, and what is left of a count that runs.
     pub count_secs: u32,
     pub count_in: Option<f32>,
@@ -748,10 +752,18 @@ pub struct View {
     pub settings_dir: Option<std::path::PathBuf>,
     /// The Save button of the Markers and Chapters dialog: the window asks where to put the text.
     pub want_save_text: Option<SaveText>,
+    /// A session is to be asked for, to go in as one clip.
+    pub want_insert_session: bool,
+    #[cfg(all(feature = "media", not(test)))]
+    pub part_work: crate::clip_parts::Work,
+    #[cfg(all(feature = "media", not(test)))]
+    pub remix: crate::remix::Remix,
     /// File > Edit File Tags: a file is to be asked for.
     pub want_tags: bool,
     /// Bytes freed by Clear Cache, once its thread is done.
     pub clearing: Option<std::sync::mpsc::Receiver<u64>>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub updates: crate::updates::Updates,
     /// A place for a .sesx copy of the session is to be asked for.
     pub want_sesx: bool,
     /// The open file in the Waveform editor as a session of clips, when its audio is decoded.
@@ -916,6 +928,7 @@ impl View {
             output_name: None,
             wave_input: None,
             wave_monitor: false,
+            meter_all: false,
             count_secs: 0,
             count_in: None,
             taking: None,
@@ -1017,7 +1030,14 @@ impl View {
             settings_dir: None,
             want_save_text: None,
             want_sesx: false,
+            #[cfg(all(feature = "media", not(test)))]
+            updates: Default::default(),
             want_tags: false,
+            want_insert_session: false,
+            #[cfg(all(feature = "media", not(test)))]
+            remix: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            part_work: Default::default(),
             clearing: None,
             wave_doc: None,
             sink: None,
@@ -4611,6 +4631,7 @@ impl View {
         self.files.push(FileRow {
             history: None,
             live: false,
+            own: false,
             path: None,
             chain: Default::default(),
             name: wave.name.clone(),
@@ -4646,6 +4667,7 @@ impl View {
             self.files.push(FileRow {
                 history: None,
                 live: false,
+                own: false,
                 name: wave.name.clone(),
                 path: Some(path),
                 chain: Default::default(),
@@ -4914,7 +4936,9 @@ impl View {
             if self.spectrum_command(path)
                 || self.plug_command(path)
                 || self.noise_command(path)
+                || self.part_command(path)
                 || self.file_command(path)
+                || self.update_command(path)
             {
                 return;
             }
@@ -5131,7 +5155,7 @@ impl View {
             "Multitrack > Tracks > Delete Track" => {
                 self.delete_track();
             }
-            // The file has no place of its own to be written over, so Save asks where to put a copy.
+            // A file this window did not write is never written over: Save asks where to put a copy.
             "File > Save Audio" => self.choose("File > Save Audio As...", w, h),
             "File > Save Selection As..." | "File > Export > Save Selection As..."
                 if self.scene == Scene::Waveform =>

@@ -43,6 +43,11 @@ pub struct PlayFiles {
 }
 
 impl PlayFiles {
+    /// The file at `path` was written over: what is known of it is no longer true.
+    pub fn forget(&mut self, path: &std::path::Path) {
+        self.files.retain(|_, m| m.path != path);
+    }
+
     pub fn session(&mut self, shown: &Shown) -> Result<Session, String> {
         if let Some(path) = shown.original {
             if self.base.as_ref().is_none_or(|b| b.0 != path) {

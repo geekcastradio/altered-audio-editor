@@ -4587,3 +4587,10 @@ The Phase Wheel is built, with the app's own analysis. The native Waveform edito
 - What Clear Cache may delete moved to `cache_clean.rs`, and running a chain over a stretch moved to `chain_range.rs`. Both interfaces use them; nothing changed in the web view.
 - The native view now plays a clip mask made in the web view. Before, it ran the chain over the whole clip.
 - In the native view a mask keeps its place in the sound when a clip is cut or its left edge is moved. The web view keeps the box at the clip's left edge, which masks the wrong part of the right half after a split. Left as it is there, since that view is being replaced.
+
+## 2026-12-25: Native view: updates, clip parts, Remix, and saving a file made here
+
+- Help > Check for Updates works in the native view. It starts this same program without a window (`update_helper.rs`) and that runs the app's signed updater, so there is one updater, one address and one signature check. The download finishes first; the installer starts only when the window has closed. The optional check at start only says a version is out in the status line; "install it for me" is not done from the native view yet.
+- Edit Clip Part, Insert Session as Clip, Meter Input Signal and Fit Music to Length (Remix) work there. An inserted session's mix is kept in the session's own audio, not in a folder of its own.
+- Save in the native Waveform editor writes over a file the native view made (a copy from Save Audio As, or a clip's part). Any other file is still never written over while the native view is experimental: Save asks for a place.
+- Fixed: in a session whose rate is not the sound card's, Merge Clips, Bounce and Mix Down gave sound at the wrong speed in the native view (44.1 kHz sessions on a 48 kHz card played fast).

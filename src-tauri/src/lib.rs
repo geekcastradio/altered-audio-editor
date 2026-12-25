@@ -78,6 +78,7 @@ pub mod fader;
 pub mod favorites;
 pub mod fcpxml_import;
 pub mod file_format;
+pub mod fit_plan;
 pub mod follow_rules;
 pub mod graph;
 pub mod guide;
@@ -184,6 +185,7 @@ pub mod typeahead;
 pub mod ui_switch;
 pub mod undo_history;
 pub mod undo_stack;
+mod update_helper;
 pub mod update_notes;
 pub mod video_view;
 pub mod view_helpers;
@@ -196,8 +198,18 @@ pub mod welcome;
 pub mod window_bounds;
 pub mod xmeml_import;
 
+/// The program's settings and files, built in once.
+fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
 /// Starts the desktop app.
 pub fn run() {
+    // Started by the native interface to check for an update, or to install one.
+    if let Some(job) = update_helper::asked() {
+        update_helper::run(job, context());
+        return;
+    }
     // Only when asked for (the Experimental switch, --ui=native or AAE_UI=native): the native
     // interface opens in this program instead. Otherwise, and whenever it cannot open, the web
     // interface starts as before.
@@ -615,7 +627,7 @@ pub fn run() {
             commands::workspace::workspace_save,
             commands::workspace::workspace_clear,
         ])
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while building Altered Audio Editor")
         .run(|app, event| {
             // macOS hands Finder's "Open With" and double-clicks to the app as an event, not as

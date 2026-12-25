@@ -61,7 +61,7 @@ fn safe_name(name: &str) -> String {
 }
 
 /// Writes in-memory audio as a 32-bit float WAV file at `rate`.
-fn write_wav(audio: &Audio, rate: u32, path: &Path) -> Result<(), String> {
+pub(crate) fn write_wav(audio: &Audio, rate: u32, path: &Path) -> Result<(), String> {
     let req = crate::shell::ExportRequest {
         path: path.to_path_buf(),
         what: crate::shell::ExportWhat::Audio(audio.clone()),

@@ -70,6 +70,10 @@ pub mod edits;
 pub mod engine_audio;
 #[cfg(all(feature = "media", not(test)))]
 pub mod file_rows;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/fit_plan.rs"]
+pub mod fit_plan;
 mod icon_data;
 pub mod icons;
 pub mod keys;
@@ -104,6 +108,10 @@ pub mod modal_mics;
 pub mod modal_start;
 pub mod model;
 pub mod multitrack;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/music_fit.rs"]
+pub mod music_fit;
 #[cfg(all(feature = "media", not(test)))]
 pub mod package;
 pub mod panel_tabs;
@@ -228,6 +236,8 @@ pub mod dsp {
     pub mod elliptic;
     #[path = "../../../src-tauri/src/dsp/meters.rs"]
     pub mod meters;
+    #[path = "../../../src-tauri/src/dsp/musicfit.rs"]
+    pub mod musicfit;
     #[path = "../../../src-tauri/src/dsp/nam.rs"]
     pub mod nam;
     #[path = "../../../src-tauri/src/dsp/stft.rs"]
@@ -341,6 +351,10 @@ pub mod undo_history;
 
 // The start-up switch between the web and native interfaces, from the app's own source: the
 // native window reads and writes the same saved setting the web Settings page does.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/app_text.rs"]
+pub mod app_text;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/audio_looks.rs"]
 pub mod audio_looks;
@@ -425,6 +439,10 @@ pub mod time_input;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/ui_switch.rs"]
 pub mod ui_switch;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/update_notes.rs"]
+pub mod update_notes;
 
 // The app's own session model and edits, from its source: the data model and the operations that
 // change it, and the Waveform editor edits that build those operations. Native edits are these.
@@ -650,6 +668,8 @@ pub mod export {
     pub mod wav_multi;
 }
 #[cfg(all(feature = "media", not(test)))]
+pub mod clip_parts;
+#[cfg(all(feature = "media", not(test)))]
 pub mod file_tags;
 #[cfg(all(feature = "media", not(test)))]
 pub mod mask;
@@ -660,9 +680,13 @@ pub mod phase_wheel;
 #[cfg(all(feature = "media", not(test)))]
 pub mod plug;
 #[cfg(all(feature = "media", not(test)))]
+pub mod remix;
+#[cfg(all(feature = "media", not(test)))]
 pub mod spectral_work;
 #[cfg(all(feature = "media", not(test)))]
 pub mod spectrum;
+#[cfg(all(feature = "media", not(test)))]
+pub mod updates;
 #[cfg(all(feature = "media", not(test)))]
 pub mod wave_fill;
 #[cfg(all(feature = "media", not(test)))]

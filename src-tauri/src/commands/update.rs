@@ -46,7 +46,7 @@ fn inside_app_bundle(exe: &std::path::Path) -> bool {
 ///   install a second copy instead of replacing it.
 /// - macOS: running from an app bundle.
 /// - Linux: running as an AppImage (the `.deb` is updated by the system).
-fn can_install() -> bool {
+pub(crate) fn can_install() -> bool {
     #[cfg(windows)]
     {
         std::env::current_exe()
@@ -70,6 +70,15 @@ fn can_install() -> bool {
     }
 }
 
+pub(crate) fn info_of(u: &Update) -> UpdateInfo {
+    UpdateInfo {
+        version: u.version.clone(),
+        current: u.current_version.clone(),
+        notes: u.body.clone().filter(|n| !n.trim().is_empty()),
+        can_install: can_install(),
+    }
+}
+
 /// Asks GitHub whether a newer version exists. `None` means up to date.
 #[tauri::command]
 pub async fn update_check(
@@ -82,12 +91,7 @@ pub async fn update_check(
         .check()
         .await
         .map_err(|e| e.to_string())?;
-    let info = found.as_ref().map(|u| UpdateInfo {
-        version: u.version.clone(),
-        current: u.current_version.clone(),
-        notes: u.body.clone().filter(|n| !n.trim().is_empty()),
-        can_install: can_install(),
-    });
+    let info = found.as_ref().map(info_of);
     *pending.0.lock().map_err(|e| e.to_string())? = found;
     Ok(info)
 }

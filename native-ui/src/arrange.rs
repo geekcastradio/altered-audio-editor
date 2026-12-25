@@ -23,6 +23,7 @@ impl View {
         let free = clips().any(|c| !c.locked);
         Some(match label {
             "Group Clips" => (chosen.len() > 1, None),
+            "Meter Input Signal" => (true, Some(self.meter_all)),
             "Suspend Groups" => (true, Some(self.groups_suspended)),
             "Remove Focus Clip from Group" => {
                 (clips().next().is_some_and(|c| c.more.grouped), None)
@@ -81,11 +82,16 @@ impl View {
             ("Stretch" | "Pitch and Time", "Time Stretch...") => {
                 chosen.len() == 1 && clips().all(|c| !c.locked && c.looped.is_none())
             }
+            ("Stretch" | "Pitch and Time", "Fit Music to Length...") => {
+                chosen.len() == 1 && clips().all(|c| !c.locked && c.looped.is_none())
+            }
             ("Stretch", "Stretch and Pitch...") => some,
             ("Export", "Time Selection...") => time,
             ("Markers", "Add Social Clip") => time,
             ("Stretch", "Remove Stretch") => clips().any(|c| c.stretch.is_some() && !c.locked),
             ("Clip", "Open in Waveform Editor") => chosen.len() == 1,
+            ("Clip", "Edit Clip Part in Waveform Editor") => chosen.len() == 1,
+            ("Multitrack", "Insert Session as Clip...") => true,
             ("Multitrack", "Insert Selected Files as Tracks") => self.selected_file.is_some(),
             _ => return None,
         })
@@ -105,6 +111,8 @@ impl View {
                 self.show_panel("properties");
             }
             "Multitrack > Duck Music Under Voice..." => self.open_duck(),
+            "Clip > Stretch > Fit Music to Length..."
+            | "Effects > Pitch and Time > Fit Music to Length..." => self.show_remix(),
             "Clip > Phase Align" => self.phase_align(),
             "Clip > Split into Frequency Bands..." => self.open_bands(),
             "Clip > Mask to Frequency Range..." => self.open_mask(),
@@ -155,6 +163,17 @@ impl View {
                         |id| json!({ "id": id, "group": group }),
                     );
                 }
+            }
+            "Multitrack > Playback and Recording > Meter Input Signal" => {
+                self.meter_all = !self.meter_all;
+                self.chosen = Some(
+                    if self.meter_all {
+                        "Every track shows its input on its meter."
+                    } else {
+                        "Only armed tracks show their input."
+                    }
+                    .to_string(),
+                );
             }
             "Clip > Group > Suspend Groups" => {
                 self.groups_suspended = !self.groups_suspended;

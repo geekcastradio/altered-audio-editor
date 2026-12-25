@@ -58,6 +58,23 @@ pub fn other_streams(path: &Path) -> Vec<(u32, String)> {
 /// Writes the file. Gives the highest sample before it was held to full scale: above 1.0 the
 /// mix clipped.
 pub fn write_export(req: &crate::shell::ExportRequest) -> Result<f32, String> {
+    write_as(req, None, None)
+}
+
+/// The same at another sample rate and channel count: those of the file it takes the place of.
+pub fn write_like(
+    req: &crate::shell::ExportRequest,
+    rate: u32,
+    channels: u16,
+) -> Result<f32, String> {
+    write_as(req, Some(rate), Some(channels.clamp(1, 2)))
+}
+
+fn write_as(
+    req: &crate::shell::ExportRequest,
+    sample_rate: Option<u32>,
+    channels: Option<u16>,
+) -> Result<f32, String> {
     use crate::export::encode::{FormatKind, OutputFormat, Writer};
     use crate::shell::ExportWhat;
     let kind = req
@@ -73,6 +90,8 @@ pub fn write_export(req: &crate::shell::ExportRequest) -> Result<f32, String> {
             FormatKind::Flac | FormatKind::Aiff | FormatKind::Caf => Some(24),
             _ => None,
         },
+        sample_rate,
+        channels,
         ..OutputFormat::default()
     };
     let resolved = fmt.resolve(req.rate, 2, 32).map_err(|e| e.to_string())?;
