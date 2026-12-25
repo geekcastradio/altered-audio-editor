@@ -752,6 +752,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 row: crate::rows::RowLook {
                     height: t.height.unwrap_or(124.0),
                     folded: t.collapsed,
+                    unfolded: false,
                     hidden: t.hidden,
                     monitor: t.monitor_input,
                     sync_lock: t.sync_lock,

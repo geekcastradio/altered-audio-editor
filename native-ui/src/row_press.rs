@@ -185,6 +185,12 @@ impl View {
                     }
                 });
             }
+            // How the row shows only, so it is no step to undo.
+            Hit::Button(i, 7) => {
+                self.selected_track = Some(i);
+                let row = &mut self.tracks[i].row;
+                row.unfolded = !row.unfolded;
+            }
             Hit::Fold(i) => {
                 self.selected_track = Some(i);
                 let folded = self.tracks[i].row.folded;

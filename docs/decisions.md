@@ -4683,3 +4683,11 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   one does. It guessed them from the home folder, so with Documents moved to OneDrive or another
   drive the two interfaces used different cache folders. This uses the `dirs` crate, which was
   already in the app.
+
+## 2026-12-25: Unfold Layers in the native interface
+
+- The LY button shows in a track's header when clips lie over each other, takes its room from the
+  name, and gives every layer a band of its own. Edges, fades, lines, the level handle and the small
+  menu of lines work inside each clip's own band.
+- One clip dragged down to another band goes in front, dragged up it goes behind, as on the web.
+- Whether a track is unfolded is no part of an edit, so undo and redo leave it as it is.

@@ -58,6 +58,8 @@ pub mod chain_run_notes;
 pub mod chapters_export;
 pub mod choices;
 pub mod clip_board;
+#[path = "../../src-tauri/src/clip_layers.rs"]
+pub mod clip_layers;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/clip_mask.rs"]
@@ -99,6 +101,7 @@ mod icon_data;
 pub mod icons;
 pub mod keys;
 pub mod lanes_look;
+pub mod layers;
 pub mod levels_panel;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]

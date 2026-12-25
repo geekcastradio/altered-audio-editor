@@ -66,6 +66,8 @@ pub struct LaneTools {
     pub gap: Option<(usize, f32)>,
     /// The tracks before a drag that changes several clips.
     pub before: Option<Vec<DemoTrack>>,
+    /// The held clip went to another band of an unfolded track.
+    restacked: bool,
     /// The middle button slides the view: where it went down, and the view then.
     slide: Option<(Pos2, f32, f32)>,
 }
@@ -480,9 +482,30 @@ impl View {
         let by = by + self.snapped_span(w, h, (first + by, last + by), &from);
         let by = by.max(-first);
         let mut now = from.clone();
+        let band = |y: f32| {
+            let l = crate::layers::of(&before[from[0].0])?;
+            let from_top = y - self.rows_top(w, h);
+            let (p, y_in) = crate::rows::at(&before, buses, from_top)?;
+            (p.what == What::Track(from[0].0)).then(|| l.at(y_in, p.high))
+        };
+        let start = self.lane.press.and_then(|p| band(p.at.y));
+        let went = start
+            .zip(band(at.y))
+            .filter(|_| from.len() == 1 && rows == 0);
+        let restack = went.filter(|(a, b)| a != b).map(|(a, b)| b > a);
+        self.lane.restacked = restack.is_some();
         if rows == 0 {
             for (i, j) in &from {
                 self.tracks[*i].clips[*j].start += by;
+            }
+            // Unfolded: one clip dragged to another band goes in front (down) or behind (up).
+            if let Some(front) = restack {
+                let (i, j) = from[0];
+                let on = &mut self.tracks[i].clips;
+                let k = on.remove(j);
+                let to = if front { on.len() } else { 0 };
+                on.insert(to, k);
+                now[0] = (i, to);
             }
         } else {
             for (i, t) in self.tracks.iter_mut().enumerate() {
@@ -581,7 +604,7 @@ impl View {
         let _ = &starts;
         let mut now = now;
         // A clip dropped over others lands on top of them, unless it was already under one.
-        if rows == 0 {
+        if rows == 0 && !std::mem::take(&mut self.lane.restacked) {
             let mut lift: Vec<usize> = (0..now.len())
                 .filter(|n| lands_on_top(&before, &after, now[*n]))
                 .collect();

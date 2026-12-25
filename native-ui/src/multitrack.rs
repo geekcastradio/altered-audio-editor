@@ -819,6 +819,9 @@ thread_local! {
     static WIDER: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
 }
 
+/// The room of one more button at the top of a header.
+const LAYERS_ROOM: f32 = 23.5;
+
 /// How wide the headers are now.
 pub fn header_w() -> f32 {
     HEADER_W + wider()
@@ -1051,7 +1054,12 @@ fn header(
         crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
     }
     {
-        let room = r(x0 + 31.0, y0, x0 + 73.0 + e, y0 + 24.0);
+        let less = if crate::layers::offered(t) {
+            LAYERS_ROOM
+        } else {
+            0.0
+        };
+        let room = r(x0 + 31.0, y0, x0 + 73.0 + e - less, y0 + 24.0);
         let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(room));
         let p = P { p: &inside };
         if selected {
@@ -1060,13 +1068,29 @@ fn header(
             p.text(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
         }
     }
+    // The layers button takes its room from the name.
+    let left = if crate::layers::offered(t) {
+        toggle(
+            p,
+            x0 + 169.0 + e,
+            y0 + 4.0,
+            20.0,
+            17.0,
+            "LY",
+            0,
+            t.row.unfolded,
+        );
+        e - LAYERS_ROOM
+    } else {
+        e
+    };
     let on = [t.muted, t.solo, t.armed, t.row.monitor, t.row.sync_lock];
     for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
         // A MIDI track has nothing to record or listen to.
         if t.midi.is_some() && matches!(k, 2 | 3) {
             continue;
         }
-        let bx = x0 + 75.0 + e + k as f32 * 23.5;
+        let bx = x0 + 75.0 + left + k as f32 * 23.5;
         toggle(
             p,
             bx,
@@ -1400,16 +1424,18 @@ pub(crate) fn tracks(
             let mut order: Vec<usize> = (0..t.clips.len()).collect();
             // The takes that wait are under the one that plays.
             order.sort_by_key(|j| t.clips[*j].take.as_ref().is_none_or(|t| t.active));
+            let layers = crate::layers::of(t);
             for j in order {
                 let k = &t.clips[j];
                 let file = match k.media {
                     None => Some(synthetic),
                     Some(n) => media.get(n).and_then(|f| f.as_deref()),
                 };
+                let (down, high) = layers.as_ref().map_or((0.0, high), |l| l.place(j, high));
                 let lane = crate::clip_draw::Lane {
                     left: lane_x,
                     right: x1,
-                    top: y0,
+                    top: y0 + down,
                     high,
                     track: t,
                     tl,
@@ -1424,6 +1450,12 @@ pub(crate) fn tracks(
                         .filter(|c| (c.track, c.clip) == (i, j)),
                 };
                 crate::clip_draw::clip(&lanes, &lane, k, file, under);
+            }
+            if let Some(l) = &layers {
+                for n in 1..l.rows {
+                    let y = (y0 + l.place_of(n, high).0).round();
+                    p.rect(r(lane_x, y, x1, y + 1.0), Color32::from_white_alpha(31));
+                }
             }
             // A take that records grows on its track.
             for (_, start, wave) in live.iter().filter(|l| l.0 == i) {
@@ -1584,7 +1616,7 @@ pub enum Hit {
     /// Empty lane space of a track.
     Lane(usize),
     /// A header button: the track and 0 for M, 1 for S, 2 for R, 3 for Mono, 4 for Monitor Input,
-    /// 5 for Sync Lock and 6 for Invert Polarity.
+    /// 5 for Sync Lock, 6 for Invert Polarity and 7 for Unfold Layers.
     Button(usize, usize),
     /// The arrow that folds a track to its name.
     Fold(usize),
@@ -1682,6 +1714,13 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
     };
     if at.x < lane_x {
         if (4.0..21.0).contains(&y_in) {
+            let mut e = e;
+            if crate::layers::offered(&list[i]) {
+                if over(169.0 + e, 20.0) {
+                    return Hit::Button(i, 7);
+                }
+                e -= LAYERS_ROOM;
+            }
             for (n, k) in [0, 1, 2, 4, 5].into_iter().enumerate() {
                 if over(75.0 + e + n as f32 * 23.5, 20.0) {
                     return Hit::Button(i, k);
@@ -1729,7 +1768,16 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
     let s = tl.time(lane_x, at.x);
     // The one on top: later clips are drawn over earlier ones, and takes that wait under all.
     let there = |k: &DemoClip| s >= k.start && s < k.start + k.length;
-    let clips = || list[i].clips.iter().enumerate().rev();
+    let layers = crate::layers::of(&list[i]);
+    let on = |j: usize| layers.as_ref().is_none_or(|l| l.holds(j, y_in, place.high));
+    let clips = || {
+        list[i]
+            .clips
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(j, _)| on(*j))
+    };
     let top = clips()
         .find(|(_, k)| there(k) && !k.waiting())
         .or_else(|| clips().find(|(_, k)| there(k)));
@@ -1784,7 +1832,15 @@ pub fn zone(
         return None;
     }
     // Later clips are drawn over earlier ones.
-    for (j, k) in list.get(i)?.clips.iter().enumerate().rev() {
+    let layers = crate::layers::of(list.get(i)?);
+    for (j, k) in list[i].clips.iter().enumerate().rev() {
+        let mut y_in = y_in;
+        if let Some(l) = &layers {
+            if !l.holds(j, y_in, place.high) {
+                continue;
+            }
+            y_in -= l.place(j, place.high - crate::rows::GAP).0;
+        }
         let (a, b) = (tl.x(lane_x, k.start), tl.x(lane_x, k.start + k.length));
         if at.x < a - 4.0 || at.x > b + 4.0 {
             continue;

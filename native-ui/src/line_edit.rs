@@ -205,8 +205,16 @@ impl View {
         if y_in >= high {
             return None;
         }
-        let row_top = at.y - y_in;
-        for (j, k) in self.tracks.get(i)?.clips.iter().enumerate().rev() {
+        let layers = crate::layers::of(self.tracks.get(i)?);
+        for (j, k) in self.tracks[i].clips.iter().enumerate().rev() {
+            if layers
+                .as_ref()
+                .is_some_and(|l| !l.holds(j, y_in, place.high))
+            {
+                continue;
+            }
+            let (down, high) = layers.as_ref().map_or((0.0, high), |l| l.place(j, high));
+            let row_top = at.y - y_in + down;
             let (x0, x1) = (tl.x(lane_x, k.start), tl.x(lane_x, k.start + k.length));
             if at.x >= x0 && at.x <= x1 {
                 return Some(Found {
@@ -234,12 +242,15 @@ impl View {
     /// Where the picked clip's small menu is.
     pub(crate) fn chip_box_of(&self, w: f32, h: f32) -> Option<Rect> {
         let (i, j) = self.selected_clip?;
-        let k = self.tracks.get(i)?.clips.get(j)?;
+        let t = self.tracks.get(i)?;
+        let k = t.clips.get(j)?;
         let rect = layout(w, h).editor;
         let tl = self.timeline();
         let places = crate::rows::places(&self.tracks, &self.master.buses);
         let what = crate::rows::What::Track(i);
         let place = places.iter().find(|p| p.what == what)?;
+        let high = place.high - crate::rows::GAP;
+        let (down, high) = crate::layers::of(t).map_or((0.0, high), |l| l.place(j, high));
         let length = crate::rows::length(&self.tracks, &self.master.buses);
         let top = rect.min.y + 96.0 + tl.head - crate::multitrack::scrolled(rect, length, tl);
         let lane_x = rect.min.x + header_w();
@@ -250,8 +261,8 @@ impl View {
             x0,
             x1,
             body: Rect::from_min_max(
-                pos2(x0, top + place.top + 1.0 + TITLE),
-                pos2(x1, top + place.top + place.high),
+                pos2(x0, top + place.top + down + 1.0 + TITLE),
+                pos2(x1, top + place.top + down + high),
             ),
         })
     }
