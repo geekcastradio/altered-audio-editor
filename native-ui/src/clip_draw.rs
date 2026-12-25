@@ -5,7 +5,7 @@
 //! Draws one clip in its lane, by the web page's rules: the body, the wave as loud as the clip
 //! plays it, fades, automation lines with their points, and the handles.
 
-use crate::envelope::{chip_box, chip_label, range_of, value_to_y, EnvKind};
+use crate::envelope::{chip_box, chip_label, range_of, value_to_y, EnvKind, EnvRange};
 use crate::multitrack::{DemoClip, DemoTrack};
 use crate::shell::{r, P};
 use crate::theme::*;
@@ -31,6 +31,10 @@ pub(crate) struct Lane<'a> {
     pub amp: f32,
     /// The corners have handles that stretch it.
     pub handles: bool,
+    /// The effect setting's line that shows on it.
+    pub fx: Option<crate::fx_line::Shown>,
+    /// The picked points of one of its lines.
+    pub picked: Option<&'a crate::line_edit::Picked>,
 }
 
 fn white(a: f32) -> Color32 {
@@ -272,7 +276,7 @@ fn title(
     };
     q.text(x0.max(l.left) + indent, l.top + 10.0, &name, 11.0, ink);
     // Which automation lines show, and what else the clip is.
-    let label = chip_label(l.tl.volume, l.tl.pan, false);
+    let label = chip_label(l.tl.volume, l.tl.pan, l.tl.fx);
     let mut tag_right = right - 14.0;
     if let Some((x, w)) = chip_box(f64::from(x0), f64::from(x1), &label) {
         let (x, w) = (x as f32, w as f32);
@@ -363,14 +367,15 @@ fn fades(p: &P, l: &Lane, k: &DemoClip, (x0, x1): (f32, f32), body: Rect) {
     }
 }
 
-/// The y of an automation value in a clip's or lane's box.
-pub(crate) fn value_y(kind: EnvKind, v: f64, body: Rect) -> f32 {
+/// The y of a line's value in a clip's or lane's box.
+pub(crate) fn range_y(range: EnvRange, v: f64, body: Rect) -> f32 {
     let (top, high) = (f64::from(body.min.y) + 2.0, f64::from(body.height()) - 4.0);
-    value_to_y(v, top, high, range_of(kind)) as f32
+    value_to_y(v, top, high, range) as f32
 }
 
 fn automation(p: &P, l: &Lane, k: &DemoClip, (x0, x1): (f32, f32), body: Rect) {
     let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(body));
+    let fx = l.fx.as_ref();
     let lines = [
         (
             l.tl.volume,
@@ -378,32 +383,46 @@ fn automation(p: &P, l: &Lane, k: &DemoClip, (x0, x1): (f32, f32), body: Rect) {
             Color32::from_rgb(255, 215, 94),
         ),
         (l.tl.pan, EnvKind::Pan, Color32::from_rgb(120, 235, 255)),
+        // An effect setting: the top is the control's highest value.
+        (fx.is_some(), EnvKind::Fx, Color32::from_rgb(205, 150, 255)),
     ];
     for (on, kind, c) in lines {
         if !on {
             continue;
         }
-        let none = Vec::new();
-        let points = match kind {
-            EnvKind::Volume => &k.more.volume,
-            _ => &k.more.pan,
-        };
-        let points = if k.looped.is_some() { &none } else { points };
+        let points = crate::line_edit::line(k, kind, fx);
+        let points = if k.looped.is_some() { &[] } else { points };
+        let range = fx
+            .filter(|_| kind == EnvKind::Fx)
+            .map_or(range_of(kind), |f| f.range);
+        let rest = fx.filter(|_| kind == EnvKind::Fx).map_or(0.0, |f| f.rest);
         let stroke = |c| Stroke::new(1.5, c);
         if points.is_empty() {
-            let y = value_y(kind, 0.0, body);
+            let y = range_y(range, rest, body);
             inside.line_segment([pos2(x0, y), pos2(x1, y)], stroke(c.gamma_multiply(0.8)));
             continue;
         }
-        let at = |q: &(f32, f64)| pos2(x0 + q.0 * l.tl.pps, value_y(kind, q.1, body));
+        let at = |q: &(f32, f64)| pos2(x0 + q.0 * l.tl.pps, range_y(range, q.1, body));
         let mut line = vec![pos2(x0, at(&points[0]).y)];
         line.extend(points.iter().map(at));
         line.push(pos2(x1, at(&points[points.len() - 1]).y));
         inside.add(Shape::line(line, stroke(c)));
-        for q in points {
+        let picked = l.picked.filter(|q| q.kind == kind).map(|q| &q.at);
+        for (n, q) in points.iter().enumerate() {
             let q = at(q).round();
-            if (l.left - 4.0..l.right + 4.0).contains(&q.x) {
-                inside.rect_filled(Rect::from_center_size(q, vec2(6.0, 6.0)), 0.0, c);
+            if !(l.left - 6.0..l.right + 6.0).contains(&q.x) {
+                continue;
+            }
+            let square = |half: f32, c: Color32| {
+                inside.rect_filled(Rect::from_center_size(q, vec2(half, half)), 0.0, c);
+            };
+            if picked.is_some_and(|all| all.contains(&n)) {
+                // Picked: larger, with a dark outline and a bright rim.
+                square(10.0, black(0.8));
+                square(8.0, Color32::WHITE);
+                square(4.0, c);
+            } else {
+                square(6.0, c);
             }
         }
     }

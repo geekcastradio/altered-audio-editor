@@ -15,6 +15,9 @@ impl View {
     /// Whether this Clip menu row can be used now, and its check mark. None when it is not one
     /// of them.
     pub(crate) fn arrange_row(&self, label: &str) -> Option<(bool, Option<bool>)> {
+        if label == "Suspend Groups" {
+            return Some((true, Some(self.groups_suspended)));
+        }
         if self.scene != Scene::Multitrack {
             return None;
         }
@@ -24,7 +27,6 @@ impl View {
         Some(match label {
             "Group Clips" => (chosen.len() > 1, None),
             "Meter Input Signal" => (true, Some(self.meter_all)),
-            "Suspend Groups" => (true, Some(self.groups_suspended)),
             "Remove Focus Clip from Group" => {
                 (clips().next().is_some_and(|c| c.more.grouped), None)
             }
@@ -104,7 +106,7 @@ impl View {
 
     /// Runs one of these commands. False when `path` is none of them, or not here.
     pub(crate) fn arrange_command(&mut self, path: &str) -> bool {
-        if self.scene != Scene::Multitrack {
+        if self.scene != Scene::Multitrack && path != "Clip > Group > Suspend Groups" {
             return false;
         }
         match path {

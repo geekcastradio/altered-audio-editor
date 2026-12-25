@@ -55,12 +55,30 @@ pub struct ClipMore {
     pub volume: Vec<(f32, f64)>,
     /// The pan line's points: seconds into the clip, and -100 to 100.
     pub pan: Vec<(f32, f64)>,
+    /// The lines that move a setting of an effect in the clip's own Voice Chain.
+    pub fx: Vec<FxLine>,
     pub reversed: bool,
     pub grouped: bool,
     /// A colour of its own instead of its track's.
     pub tint: Option<Color32>,
     /// The Voice Chain acts only inside these.
     pub mask: Vec<MaskPart>,
+}
+
+/// An effect setting that moves over a clip: the chain's slot, the control, and its points.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FxLine {
+    pub slot: uuid::Uuid,
+    pub param: String,
+    pub points: Vec<(f32, f64)>,
+}
+
+impl ClipMore {
+    /// Every line the clip has.
+    pub fn lines_mut(&mut self) -> impl Iterator<Item = &mut Vec<(f32, f64)>> {
+        let fx = self.fx.iter_mut().map(|l| &mut l.points);
+        [&mut self.volume, &mut self.pan].into_iter().chain(fx)
+    }
 }
 
 /// One box of a clip's frequency mask: seconds from the clip's left edge, and Hz.
@@ -181,7 +199,7 @@ impl DemoClip {
             self.offset = from + (self.offset - from).rem_euclid(long.max(0.001));
         }
         // The automation keeps its place in the sound.
-        for line in [&mut self.more.volume, &mut self.more.pan] {
+        for line in self.more.lines_mut() {
             if !line.is_empty() && by != 0.0 {
                 let end = line.last().map_or(0.0, |p| p.0);
                 let mut moved = if by > 0.0 {
@@ -1329,6 +1347,11 @@ pub(crate) fn tracks(
                     silent: t.muted || (soloed && !t.solo),
                     amp,
                     handles,
+                    fx: auto.fx_line(k, tl.fx),
+                    picked: auto
+                        .clip_points
+                        .as_ref()
+                        .filter(|c| (c.track, c.clip) == (i, j)),
                 };
                 crate::clip_draw::clip(&lanes, &lane, k, file, under);
             }
@@ -1347,6 +1370,8 @@ pub(crate) fn tracks(
                     silent: false,
                     amp,
                     handles,
+                    fx: None,
+                    picked: None,
                 };
                 crate::clip_draw::clip(&lanes, &lane, &k, Some(wave), under);
             }

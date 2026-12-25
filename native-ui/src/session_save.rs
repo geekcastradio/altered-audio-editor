@@ -424,6 +424,22 @@ pub fn build(
                 &c.more.pan,
                 session_rate,
             );
+            for l in &c.more.fx {
+                let target = EnvelopeTarget::EffectParam {
+                    slot_id: l.slot,
+                    param: l.param.clone(),
+                };
+                write_line(&mut clip.envelopes, target, &l.points, session_rate);
+            }
+            // One undone before it was ever saved is not there any more.
+            clip.envelopes.retain(|e| match &e.target {
+                EnvelopeTarget::EffectParam { slot_id, param } if e.enabled => c
+                    .more
+                    .fx
+                    .iter()
+                    .any(|l| l.slot == *slot_id && l.param == *param),
+                _ => true,
+            });
             clip.reversed = c.more.reversed;
             clip.spectral_mask = mask_of(&c.more.mask, session_rate);
             clip.muted = c.muted;

@@ -531,7 +531,6 @@ pub struct View {
     pub alt: bool,
     /// The level handle or line point being dragged, and the point Delete would take.
     pub(crate) line_drag: Option<crate::line_edit::LineDrag>,
-    pub point_picked: Option<crate::line_edit::Picked>,
     /// The open session's sample rate.
     pub session_rate: u32,
     /// The tracks as they were when a clip was picked up.
@@ -941,7 +940,6 @@ impl View {
             missing: None,
             zone_drag: None,
             line_drag: None,
-            point_picked: None,
             alt: false,
             export_clip_only: false,
             export_range: None,
@@ -4686,6 +4684,7 @@ impl View {
             strip,
             volume: self.choices.volume,
             pan: self.choices.pan,
+            fx: self.choices.fx,
             ..self.mt_view
         }
     }
@@ -7185,7 +7184,7 @@ impl View {
         );
         use crate::multitrack::Zone;
         if !matches!(zone, Some((_, _, Zone::FadeIn | Zone::FadeOut)))
-            && self.line_pressed(w, h, at)
+            && (self.chip_pressed(w, h, at) || self.line_pressed(w, h, at))
         {
             return;
         }

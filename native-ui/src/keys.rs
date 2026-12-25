@@ -10,7 +10,7 @@ use crate::menus::{menus_for, Kind};
 use crate::shell::Scene;
 
 /// A key press, in the web interface's terms: held modifiers and the key's name.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Press {
     pub ctrl: bool,
     pub alt: bool,

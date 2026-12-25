@@ -59,6 +59,10 @@ pub struct Look {
     pub held: Option<Held>,
     /// The picked points: the track, the lane and their numbers.
     pub picked: Option<(usize, usize, Vec<usize>)>,
+    /// The picked points of a clip's line.
+    pub clip_points: Option<crate::line_edit::Picked>,
+    /// The effect setting picked to show on a clip, by the slot it is in.
+    pub fx_lanes: std::collections::HashMap<uuid::Uuid, String>,
 }
 
 /// Every effect with its controls, as the app lists them. Made again now and then, since a scan can

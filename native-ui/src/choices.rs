@@ -53,6 +53,8 @@ pub struct Choices {
     pub handles: bool,
     pub volume: bool,
     pub pan: bool,
+    /// The clips show the line of an effect setting. Not kept between runs, as in the web page.
+    pub fx: bool,
     pub format: TimeFormat,
     /// Frames a second for timecode, a setting of the program.
     pub fps: f64,
@@ -73,6 +75,7 @@ impl Default for Choices {
             handles: false,
             volume: true,
             pan: false,
+            fx: false,
             format: TimeFormat::Time,
             fps: 30.0,
         }
@@ -109,6 +112,7 @@ impl Choices {
             handles: yes(v, "stretchHandles", d.handles),
             volume: yes(v, "showVolume", d.volume),
             pan: yes(v, "showPan", d.pan),
+            fx: d.fx,
             format: match v["timeFormat"].as_str() {
                 Some("seconds") => TimeFormat::Seconds,
                 Some("samples") => TimeFormat::Samples,
@@ -160,6 +164,7 @@ impl Choices {
             ("Fades", "Automatic Crossfades") => self.crossfade,
             ("Envelopes", "Clip Volume") => self.volume,
             ("Envelopes", "Clip Pan") => self.pan,
+            ("Envelopes", "Clip Effect Settings") => self.fx,
             ("Time Format", l) => format_named(l)? == self.format,
             ("", "Follow Playhead") => self.follow,
             _ => return None,
@@ -194,6 +199,7 @@ impl Choices {
             "Clip > Fades > Automatic Crossfades" => flip(&mut self.crossfade),
             "View > Envelopes > Clip Volume" => flip(&mut self.volume),
             "View > Envelopes > Clip Pan" => flip(&mut self.pan),
+            "View > Envelopes > Clip Effect Settings" => flip(&mut self.fx),
             "View > Follow Playhead" => flip(&mut self.follow),
             _ => return false,
         }

@@ -822,6 +822,9 @@ impl View {
     fn small_act(&mut self, id: &str, act: &str, w: f32, h: f32) {
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
         let n = rest.parse::<usize>().ok();
+        if id == crate::fx_line::ID {
+            return self.chip_act(act, w, h);
+        }
         if id == crate::corner::ID {
             return self.corner_act(act, w, h);
         }
@@ -1117,7 +1120,7 @@ impl View {
     }
 }
 
-const ROW: f32 = 20.0;
+pub const ROW: f32 = 20.0;
 
 /// The box of a list with `n` rows hanging from `from`, or standing on it near the bottom.
 fn list_box(from: Rect, n: usize, h: f32) -> Rect {
