@@ -325,7 +325,7 @@ impl View {
         self.open_prompt(&key);
     }
 
-    fn open_prompt(&mut self, key: &str) {
+    pub(crate) fn open_prompt(&mut self, key: &str) {
         self.dialog = Some(key.to_string());
         self.dialog_fields.clear();
         self.select_open = None;

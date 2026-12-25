@@ -577,6 +577,9 @@ pub struct View {
     pub wave_input: Option<String>,
     /// Hear the input while recording in the Waveform editor.
     pub wave_monitor: bool,
+    pub theme: crate::skin::Choice,
+    /// The computer is set to light.
+    pub system_light: bool,
     /// Every track's input shows on its meter, armed or not.
     pub meter_all: bool,
     /// Seconds counted down before recording starts, and what is left of a count that runs.
@@ -754,10 +757,17 @@ pub struct View {
     pub want_save_text: Option<SaveText>,
     /// A session is to be asked for, to go in as one clip.
     pub want_insert_session: bool,
+    /// A process chain file is to be asked for.
+    pub want_chain: bool,
+    /// Remove Music asks for recordings, and for the folder their results go in.
+    pub want_split_files: bool,
+    pub want_split_folder: bool,
     #[cfg(all(feature = "media", not(test)))]
     pub part_work: crate::clip_parts::Work,
     #[cfg(all(feature = "media", not(test)))]
     pub remix: crate::remix::Remix,
+    #[cfg(all(feature = "media", not(test)))]
+    pub favs: crate::favs::Favs,
     /// File > Edit File Tags: a file is to be asked for.
     pub want_tags: bool,
     /// Bytes freed by Clear Cache, once its thread is done.
@@ -929,6 +939,8 @@ impl View {
             wave_input: None,
             wave_monitor: false,
             meter_all: false,
+            theme: Default::default(),
+            system_light: false,
             count_secs: 0,
             count_in: None,
             taking: None,
@@ -1034,6 +1046,11 @@ impl View {
             updates: Default::default(),
             want_tags: false,
             want_insert_session: false,
+            want_chain: false,
+            want_split_files: false,
+            want_split_folder: false,
+            #[cfg(all(feature = "media", not(test)))]
+            favs: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             remix: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
@@ -4936,6 +4953,10 @@ impl View {
             if self.spectrum_command(path)
                 || self.plug_command(path)
                 || self.noise_command(path)
+                || self.theme_command(path)
+                || self.split_command(path)
+                || self.chain_command(path)
+                || self.fav_command(path, w, h)
                 || self.part_command(path)
                 || self.file_command(path)
                 || self.update_command(path)
@@ -5573,6 +5594,15 @@ impl View {
             }
         }
         self.shortcuts.show(&mut menus);
+        for d in menus.iter_mut().flat_map(|m| m.subs.values_mut()) {
+            for row in &mut d.rows {
+                if let Some(on) = crate::skin::mark(&row.label, self.theme) {
+                    row.check = if on { "\u{2713}" } else { "" }.into();
+                }
+            }
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        crate::favs::show(&self.favs, &mut menus);
         std::borrow::Cow::Owned(menus)
     }
 
@@ -5974,6 +6004,10 @@ impl View {
 
     /// A right press at `at`: opens the right-click menu of what is there, if it has one.
     pub fn right_click(&mut self, w: f32, h: f32, at: Pos2) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.favs_right(w, at) {
+            return;
+        }
         self.open = None;
         self.context = None;
         if self.large_video_covers(w, h, at)
@@ -6297,6 +6331,14 @@ impl View {
                                 } else {
                                     self.save_set(&text);
                                 }
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key == crate::favs::CLEAR_KEY {
+                            self.dialog = None;
+                            if label == "Remove All" {
+                                self.clear_favs();
                             }
                             return;
                         }
@@ -6892,6 +6934,17 @@ impl View {
             self.toggle_all_effects();
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.favs_pressed(w, h, at) {
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if (27.0..51.0).contains(&at.y) && at.x >= w - 95.0 {
+            use crate::skin::Choice;
+            let all = [Choice::Light, Choice::System, Choice::Dark];
+            self.pick_theme(all[(((at.x - w + 95.0) / 29.5) as usize).min(2)]);
+            return;
+        }
         match strip_hit(at) {
             Some(StripHit::Switch(wave)) => {
                 self.scene = if wave {
@@ -7095,9 +7148,12 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     // Gutter between everything.
     p.rect(r(0.0, 0.0, w, h), GUTTER);
 
-    menu_bar(&p, &l, w, &view.live_menus());
+    let menus = view.live_menus();
+    menu_bar(&p, &l, w, &menus);
     let strip_on = view.wave_view_lights();
-    tool_strip(&p, &l, w, scene, view.tool, strip_on);
+    tool_strip(&p, &l, w, scene, view.tool, strip_on, view.theme.place());
+    #[cfg(all(feature = "media", not(test)))]
+    crate::favs::draw(&p, view, &menus, w);
     let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
     if l.files != crate::dock::HIDDEN {
         files_panel(
@@ -7353,6 +7409,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if let Some(open) = &view.open {
         crate::menus::draw(&p, &view.live_menus(), open);
     }
+    crate::skin::finish(ctx, view.theme, view.system_light);
 }
 
 fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu]) {
@@ -7468,7 +7525,15 @@ pub(crate) fn strip_hit(at: Pos2) -> Option<StripHit> {
         .map(StripHit::Tool)
 }
 
-fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize, shown: [bool; 2]) {
+fn tool_strip(
+    p: &P,
+    l: &Layout,
+    w: f32,
+    scene: Scene,
+    tool: usize,
+    shown: [bool; 2],
+    theme: Option<usize>,
+) {
     p.rect(l.tools, SURFACE_1);
     p.hline(53.0, 0.0, w, BORDER);
     // The editor switch: two halves in a rounded frame; the shown one is lit and underlined.
@@ -7537,10 +7602,10 @@ fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize, shown: [bool
         };
         crate::icons::draw(p, &format!("tool{}", i + 2), *cx, 39.0, 14.5, colour);
     }
-    // The theme switch at the right end: three boxes, the last one chosen.
+    // The theme switch at the right end: three boxes, the chosen one lit.
     for (i, x) in [w - 95.0, w - 66.0, w - 36.0].iter().enumerate() {
         let b = r(*x, 27.0, *x + 27.0, 51.0);
-        if i == 2 {
+        if theme == Some(i) {
             p.rect(b, SURFACE_3);
             p.outline(b, ACCENT);
         } else {
@@ -7552,7 +7617,7 @@ fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize, shown: [bool
             b.center().x,
             b.center().y,
             16.0,
-            if i == 2 { ACCENT } else { TEXT_DIM },
+            if theme == Some(i) { ACCENT } else { TEXT_DIM },
         );
     }
 }

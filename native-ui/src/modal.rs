@@ -77,6 +77,7 @@ pub enum Kind {
     Tags(crate::file_tags::FileTags),
     Mask(crate::mask::MaskBox),
     Newer(crate::updates::Newer),
+    Split(crate::music_split::Split),
 }
 
 pub struct Modal {
@@ -138,6 +139,7 @@ impl Modal {
             Kind::Duck(_) => "Duck Music Under Voice",
             Kind::Restore(_) => "Restore From Backup",
             Kind::Tags(_) => "File Tags",
+            Kind::Split(_) => "Remove Music",
             Kind::Newer(_) => "An Update Is Available",
             Kind::Mask(_) => "Mask to Frequency Range",
             Kind::Effects(_) => "Add an Effect to the Voice Chain",
@@ -165,6 +167,7 @@ impl Modal {
             Kind::Restore(_) => 560.0,
             Kind::Tags(_) | Kind::Mask(_) => 420.0,
             Kind::Newer(_) => 720.0,
+            Kind::Split(_) => 560.0,
             Kind::Effects(_) => 680.0,
             Kind::Plugins(_) => 820.0,
         }
@@ -194,6 +197,7 @@ impl Modal {
             Kind::Restore(d) => d.body(f),
             Kind::Tags(d) => d.body(f),
             Kind::Newer(d) => d.body(f),
+            Kind::Split(d) => d.body(self.share(), f),
             Kind::Mask(d) => d.body(self.job.is_some(), f),
             Kind::Effects(p) => p.body(f),
             Kind::Plugins(p) => p.body(self.share(), f),
@@ -223,6 +227,7 @@ impl Modal {
             Kind::Restore(d) => d.feet(),
             Kind::Tags(d) => d.feet(),
             Kind::Newer(d) => d.feet(),
+            Kind::Split(d) => d.feet(),
             Kind::Mask(_) => crate::mask::MaskBox::feet(),
             Kind::Effects(p) => p.feet(),
             Kind::Plugins(p) => p.feet(),
@@ -440,6 +445,7 @@ impl View {
             Some(Kind::MatchEq(m)) => m.list(which),
             Some(Kind::MicMix(m)) => m.list(which),
             Some(Kind::Bleed(b)) => b.list(which),
+            Some(Kind::Split(d)) => d.list(which),
             _ => Vec::new(),
         }
     }
@@ -454,6 +460,9 @@ impl View {
                     j.told.stop.store(true, Ordering::Relaxed);
                     if matches!(self.modal.as_ref().map(|m| &m.kind), Some(Kind::Plugins(_))) {
                         crate::plugins::stop_scan();
+                    }
+                    if let Some(Kind::Split(d)) = self.modal.as_ref().map(|m| &m.kind) {
+                        d.stop();
                     }
                 }
                 return;
@@ -474,6 +483,7 @@ impl View {
             Some(Kind::Restore(_)) => self.restore_act(what, rest),
             Some(Kind::Tags(_)) => self.tags_act(what),
             Some(Kind::Newer(_)) => self.update_act(what),
+            Some(Kind::Split(_)) => self.split_act(what, rest),
             Some(Kind::Mask(_)) => self.mask_act(what),
             Some(Kind::Effects(_) | Kind::Plugins(_)) => self.plug_act(what, rest),
             Some(_) => self.mics_act(what, rest),

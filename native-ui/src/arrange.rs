@@ -92,6 +92,9 @@ impl View {
             ("Clip", "Open in Waveform Editor") => chosen.len() == 1,
             ("Clip", "Edit Clip Part in Waveform Editor") => chosen.len() == 1,
             ("Multitrack", "Insert Session as Clip...") => true,
+            ("Multitrack", "Run Process Chain...") => {
+                self.tracks.iter().any(|t| !t.clips.is_empty())
+            }
             ("Multitrack", "Insert Selected Files as Tracks") => self.selected_file.is_some(),
             _ => return None,
         })

@@ -60,7 +60,7 @@ fn is(row: &Row, name: &str) -> bool {
 
 /// The row of the command at `path` ("Menu > Item" or "Menu > Submenu > Item"), and how it is
 /// chosen.
-fn row_at<'a>(menus: &'a mut [Menu], path: &str) -> Option<(&'a mut Row, String)> {
+pub(crate) fn row_at<'a>(menus: &'a mut [Menu], path: &str) -> Option<(&'a mut Row, String)> {
     let parts: Vec<&str> = path.split(" > ").collect();
     let ([top, between @ .., last], true) = (parts.as_slice(), parts.len() > 1) else {
         return None;

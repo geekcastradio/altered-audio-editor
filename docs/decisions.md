@@ -4594,3 +4594,9 @@ The Phase Wheel is built, with the app's own analysis. The native Waveform edito
 - Edit Clip Part, Insert Session as Clip, Meter Input Signal and Fit Music to Length (Remix) work there. An inserted session's mix is kept in the session's own audio, not in a folder of its own.
 - Save in the native Waveform editor writes over a file the native view made (a copy from Save Audio As, or a clip's part). Any other file is still never written over while the native view is experimental: Save asks for a place.
 - Fixed: in a session whose rate is not the sound card's, Merge Clips, Bounce and Mix Down gave sound at the wrong speed in the native view (44.1 kHz sessions on a 48 kHz card played fast).
+
+## 2026-12-25: Native view: themes, favorites, Remove Music and process chains
+
+- The light and classic themes and Sync with System are a last pass over the finished picture (`skin.rs`): everything is still drawn in the dark theme's colours, and greys are changed to the chosen theme's. Clip and waveform colours keep their hue. This keeps one set of drawing code and covers dialogs recorded from the web page.
+- Favorites (the menu, a right press on a menu row, and the Quick Actions bar) use the same saved list as the web view.
+- Remove Music's work moved to `remover_run.rs` and the process chain loader to `chain.rs`; both interfaces use them. A process chain in the native view works on a copy of the session and is taken in as one step at the end, so a step that fails leaves nothing behind.

@@ -139,6 +139,7 @@ pub mod quickpass_edit;
 pub mod quickpass_scan;
 pub mod rack_import;
 pub mod recording;
+pub mod remover_run;
 pub mod review;
 pub mod rms_overview;
 pub mod rows;

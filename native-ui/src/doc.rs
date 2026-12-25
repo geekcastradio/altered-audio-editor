@@ -92,10 +92,29 @@ mod real {
             // The window's media numbers by the ids the session now has.
             let ids = self.media_numbers(&s);
             for op in ops {
-                let op: crate::session::ops::Op =
-                    serde_json::from_value(whole(op)).map_err(|e| format!("{label}: {e}"))?;
-                crate::session::ops::apply(&mut s, &op).map_err(|e| e.to_string())?;
+                Self::apply_op(&mut s, op).map_err(|e| format!("{label}: {e}"))?;
             }
+            self.take_session(label, s, ids)?;
+            Ok(true)
+        }
+
+        /// Does one operation to `s`.
+        pub(crate) fn apply_op(s: &mut Session, op: Value) -> Result<(), String> {
+            let op: crate::session::ops::Op =
+                serde_json::from_value(whole(op)).map_err(|e| e.to_string())?;
+            crate::session::ops::apply(s, &op)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        }
+
+        /// Makes `s`, which came from `session_now` with its media numbers `ids`, what the window
+        /// shows, as one undo step.
+        pub(crate) fn take_session(
+            &mut self,
+            label: &'static str,
+            s: Session,
+            ids: Vec<(usize, String)>,
+        ) -> Result<(), String> {
             let text = serde_json::to_string(&s).map_err(|e| e.to_string())?;
             let mut l = crate::model::parse(&text)?;
             let number = |k: usize| {
@@ -124,11 +143,11 @@ mod real {
                 }),
                 label,
             });
-            Ok(true)
+            Ok(())
         }
 
         /// The window's media numbers with the id each has in `s`, as `build` just gave them.
-        fn media_numbers(&self, s: &Session) -> Vec<(usize, String)> {
+        pub(crate) fn media_numbers(&self, s: &Session) -> Vec<(usize, String)> {
             let mut out: Vec<(usize, String)> = self.master.media_ids.clone();
             if self.master.base.is_none() {
                 let own = s.media.len() - self.media_src.len();

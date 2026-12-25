@@ -1060,6 +1060,7 @@ impl eframe::App for App {
             }
         }
         self.view.look_for_updates();
+        self.view.system_light = ctx.input(|i| i.raw.system_theme) == Some(egui::Theme::Light);
         if self.view.poll_updates() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
@@ -1088,6 +1089,20 @@ impl eframe::App for App {
         }
         if self.view.poll_part_work() | self.view.poll_remix() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if std::mem::take(&mut self.view.want_split_files) {
+            self.view
+                .split_files_picked(pick_many().unwrap_or_default());
+        }
+        if std::mem::take(&mut self.view.want_split_folder) {
+            if let Some(dir) = pick_folder() {
+                self.view.split_into(&dir);
+            }
+        }
+        if std::mem::take(&mut self.view.want_chain) {
+            if let Some(path) = pick_chain() {
+                self.view.run_chain(&path);
+            }
         }
         if std::mem::take(&mut self.view.want_insert_session) {
             if let Some(path) = pick_session_file() {
@@ -1603,6 +1618,19 @@ fn save_text(t: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> 
 
 #[cfg(not(feature = "sound"))]
 fn save_text(_: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> {
+    None
+}
+
+#[cfg(feature = "sound")]
+fn pick_chain() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Run Process Chain")
+        .add_filter("Process chain (.json)", &["json"])
+        .pick_file()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_chain() -> Option<std::path::PathBuf> {
     None
 }
 

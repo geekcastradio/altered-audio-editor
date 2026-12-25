@@ -37,8 +37,20 @@ pub mod cache_clean;
 pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
+#[path = "../../src-tauri/src/chain_actions.rs"]
+pub mod chain_actions;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/chain.rs"]
+pub mod chain_file;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
 #[path = "../../src-tauri/src/chain_range.rs"]
 pub mod chain_range;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/chain_run_notes.rs"]
+pub mod chain_run_notes;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;
 pub mod choices;
@@ -68,6 +80,10 @@ pub mod duck;
 pub mod edits;
 #[cfg(all(feature = "sound", not(test)))]
 pub mod engine_audio;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/favorites.rs"]
+pub mod favorites;
 #[cfg(all(feature = "media", not(test)))]
 pub mod file_rows;
 #[cfg(all(feature = "media", not(test)))]
@@ -113,12 +129,24 @@ pub mod multitrack;
 #[path = "../../src-tauri/src/music_fit.rs"]
 pub mod music_fit;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/music_midi_rules.rs"]
+pub mod music_midi_rules;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/music_remover.rs"]
+pub mod music_remover;
+#[cfg(all(feature = "media", not(test)))]
 pub mod package;
 pub mod panel_tabs;
 pub mod panels;
 pub mod presets;
 pub mod profiles;
 pub mod raster;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/remover_run.rs"]
+pub mod remover_run;
 #[cfg(all(feature = "media", not(test)))]
 pub mod restore;
 #[cfg(all(feature = "media", not(test)))]
@@ -132,6 +160,7 @@ pub mod session_mix;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_save;
 pub mod shell;
+pub mod skin;
 pub mod sound;
 /// The system's sound settings, from the app's own source.
 #[allow(warnings, clippy::all)]
@@ -145,6 +174,10 @@ pub mod video;
 #[cfg(all(feature = "media", not(test)))]
 pub mod video_mix;
 pub mod videoops;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/voice_chain.rs"]
+pub mod voice_chain;
 pub mod waveedit;
 pub mod waveform;
 #[cfg(all(feature = "window", not(test)))]
@@ -668,11 +701,17 @@ pub mod export {
     pub mod wav_multi;
 }
 #[cfg(all(feature = "media", not(test)))]
+pub mod chain_runs;
+#[cfg(all(feature = "media", not(test)))]
 pub mod clip_parts;
+#[cfg(all(feature = "media", not(test)))]
+pub mod favs;
 #[cfg(all(feature = "media", not(test)))]
 pub mod file_tags;
 #[cfg(all(feature = "media", not(test)))]
 pub mod mask;
+#[cfg(all(feature = "media", not(test)))]
+pub mod music_split;
 #[cfg(all(feature = "media", not(test)))]
 pub mod noise_and_sesx;
 #[cfg(all(feature = "media", not(test)))]
