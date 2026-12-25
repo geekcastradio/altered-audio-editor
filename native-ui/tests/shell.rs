@@ -1192,7 +1192,6 @@ fn invert_and_reverse_change_the_audio_and_undo_brings_it_back() {
 struct FakeInput {
     asked: std::rc::Rc<std::cell::RefCell<Vec<aae_native_ui::sound::TakeAsk>>>,
     ended: bool,
-    metered: bool,
 }
 
 impl aae_native_ui::sound::Recorder for FakeInput {
@@ -1201,8 +1200,7 @@ impl aae_native_ui::sound::Recorder for FakeInput {
         asks: Vec<aae_native_ui::sound::TakeAsk>,
         dir: Option<&std::path::Path>,
     ) -> Result<(), String> {
-        // Without a folder only the meters are open.
-        self.metered = dir.is_none();
+        let _ = dir; // None opens only the meters.
         *self.asked.borrow_mut() = asks;
         Ok(())
     }

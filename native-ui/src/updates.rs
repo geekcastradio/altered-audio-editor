@@ -185,7 +185,7 @@ impl View {
             UpdateEvery::Week
         };
         let last = s["lastUpdateCheck"].as_f64().unwrap_or(0.0);
-        let now = crate::modal::now_ms() as f64;
+        let now = crate::modal::now_ms();
         if update_due(s["updateCheck"] == true, last, now, every) && !self.playing {
             self.check_update(true);
         }
@@ -224,7 +224,7 @@ impl View {
             }
             return false;
         }
-        let now = crate::modal::now_ms() as f64;
+        let now = crate::modal::now_ms();
         self.save_preference("app.settings", |v| v["lastUpdateCheck"] = now.into());
         match Newer::read(&said["found"]) {
             None if quiet => {}
