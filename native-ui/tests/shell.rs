@@ -260,7 +260,7 @@ fn track_buttons_and_the_mixer_fader_change_the_tracks() {
     let ft = top + 122.0;
     let strip_x = l.editor.min.x + 4.0;
     m.click(w, h, egui::pos2(strip_x + 42.0, ft + 125.0));
-    assert!(m.dragging.is_some());
+    assert!(m.mixer.drag.is_some());
     assert!(
         m.tracks[0].volume_db.abs() < 0.6,
         "near 0 dB: {}",
@@ -1975,4 +1975,87 @@ fn the_meters_show_levels_fall_and_hold_an_over() {
     };
     b.feed(Some(&soft), &Default::default(), (2, 0), 0.033);
     assert!(!b.master[0].over, "a new playback clears the light");
+}
+
+#[cfg(feature = "media")]
+#[test]
+fn the_mixer_has_buses_sends_and_a_master_fader() {
+    use aae_native_ui::mixer::Who;
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let editor = layout(w, h).editor;
+    let mut v = View::demo(Scene::Multitrack);
+    // The demo clips play no file, which a session has to have.
+    v.tracks.iter_mut().for_each(|t| t.clips.clear());
+    v.choose("Multitrack > Tracks > Add Track > Bus Track", w, h);
+    assert_eq!(v.master.buses.len(), 1, "{:?}", v.chosen);
+    v.scene = Scene::Mixer;
+    v.mixer_refresh();
+    // A send from the first track to the bus.
+    let at = v.mixer_places(editor, Who::Track(0)).unwrap();
+    v.click(w, h, at.add.center());
+    let row = v.small.list.clone().expect("the buses are offered");
+    v.click(w, h, row.1.left_bottom() + egui::vec2(20.0, 10.0));
+    assert_eq!(v.mixer.tracks[0].sends.len(), 1, "{:?}", v.chosen);
+    let at = v.mixer_places(editor, Who::Track(0)).unwrap();
+    // Its level is dragged, in one step.
+    let level = at.sends[0][4].center();
+    v.click(w, h, level);
+    v.pointer_dragged(w, h, level - egui::vec2(24.0, 0.0));
+    v.released();
+    assert_eq!(v.mixer.tracks[0].sends[0].level, -6.0);
+    v.undo();
+    v.mixer_refresh();
+    assert_eq!(v.mixer.tracks[0].sends[0].level, 0.0);
+    // Made pre-fader, then taken out.
+    v.click(w, h, at.sends[0][2].center());
+    assert!(v.mixer.tracks[0].sends[0].pre);
+    v.click(w, h, at.sends[0][3].center());
+    assert!(v.mixer.tracks[0].sends.is_empty());
+    // The bus's and the master's faders.
+    for (who, read) in [
+        (
+            Who::Bus(0),
+            (|v: &View| v.master.buses[0].volume_db) as fn(&View) -> f32,
+        ),
+        (Who::Master, |v: &View| v.master.volume_db),
+    ] {
+        let f = v.mixer_places(editor, who).unwrap().fader;
+        let low = egui::pos2(f.center().x, f.max.y - f.height() * 0.3);
+        v.click(w, h, low);
+        v.released();
+        assert!((read(&v) + 24.0).abs() < 0.2, "{who:?} {}", read(&v));
+        v.double_click(w, h, low);
+        assert_eq!(read(&v), 0.0);
+    }
+    // A bus goes with its menu, and comes back.
+    let name = v.mixer_places(editor, Who::Bus(0)).unwrap().name;
+    v.right_click(w, h, name.center());
+    let row = v.small.list.clone().unwrap();
+    v.click(w, h, row.1.left_bottom() + egui::vec2(20.0, 30.0));
+    assert!(v.master.buses.is_empty(), "{:?}", v.chosen);
+    v.undo();
+    assert_eq!(v.master.buses.len(), 1);
+}
+
+#[test]
+fn many_strips_scroll_and_the_master_stays() {
+    use aae_native_ui::mixer::Who;
+    use aae_native_ui::shell::{layout, View};
+    let (w, h) = (1600.0, 900.0);
+    let editor = layout(w, h).editor;
+    let mut v = View::demo(Scene::Mixer);
+    for _ in 0..4 {
+        let more = v.tracks.clone();
+        v.tracks.extend(more);
+    }
+    let last = Who::Track(v.tracks.len() - 1);
+    let master = v.mixer_places(editor, Who::Master).unwrap().card;
+    assert!(v.mixer_places(editor, last).unwrap().card.min.x > editor.max.x);
+    for _ in 0..80 {
+        v.wheel(w, h, editor.min + egui::vec2(8.0, 40.0), -1.0);
+    }
+    let card = v.mixer_places(editor, last).unwrap().card;
+    assert!(card.max.x < master.min.x);
+    assert_eq!(v.mixer_places(editor, Who::Master).unwrap().card, master);
 }

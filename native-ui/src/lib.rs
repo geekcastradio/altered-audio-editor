@@ -75,6 +75,7 @@ pub mod media;
 pub mod menus;
 pub mod meters;
 pub mod mics;
+pub mod mixer;
 #[cfg(all(feature = "media", not(test)))]
 pub mod modal;
 #[cfg(all(feature = "media", not(test)))]
@@ -451,6 +452,8 @@ pub mod clip_math;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/envelope.rs"]
 pub mod envelope;
+#[path = "../../src-tauri/src/fader.rs"]
+pub mod fader;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/guide.rs"]
 pub mod guide;

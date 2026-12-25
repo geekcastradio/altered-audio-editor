@@ -416,8 +416,6 @@ pub struct View {
     pub selected_file: Option<usize>,
     /// The edits made in the window, with their undo.
     pub history: crate::undo_history::History<crate::edits::Edit>,
-    /// A fader being dragged: the track and the volume it started from.
-    pub fader_from: Option<(usize, f32)>,
     /// The Voice Chain of an open file that has no row of its own in Files.
     pub wave_chain: (Vec<crate::multitrack::Slot>, crate::multitrack::Levels),
     /// The first slot the Voice Chain panel shows.
@@ -429,6 +427,11 @@ pub struct View {
     /// The Soundboard, Playlist, Review and Properties panels.
     pub small: crate::small_panels::Small,
     pub drive: crate::drive_panel::Drive,
+    pub mixer: crate::mixer::Mixer,
+    /// Hear the mix folded to mono, or one side only (0 left, 1 right). Listening only: files and
+    /// exports are not changed.
+    pub listen_mono: bool,
+    pub listen_side: Option<usize>,
     /// The bus whose row is selected.
     pub selected_bus: Option<usize>,
     pub(crate) edge_drag: Option<crate::row_press::EdgeDrag>,
@@ -575,8 +578,6 @@ pub struct View {
     pub(crate) devices: crate::sound::Devices,
     /// Set when another playback device was chosen, for the window to open it.
     pub devices_changed: bool,
-    /// A fader of the Mixer being dragged: the track.
-    pub dragging: Option<usize>,
     /// The window's size, set by the window each frame (the pictures are 1600 x 900).
     pub size: (f32, f32),
     /// The dialog that is open: the menu choice that opened it.
@@ -808,10 +809,12 @@ impl View {
             files: Vec::new(),
             selected_file: None,
             history: crate::undo_history::History::new(None, None, None),
-            fader_from: None,
             dial_drag: None,
             dial_asked: None,
             drive: Default::default(),
+            mixer: Default::default(),
+            listen_mono: false,
+            listen_side: None,
             small: Default::default(),
             selected_bus: None,
             edge_drag: None,
@@ -889,7 +892,6 @@ impl View {
             list_devices: None,
             devices: Default::default(),
             devices_changed: false,
-            dragging: None,
             size: (1600.0, 900.0),
             dialog: None,
             dialog_fields: Default::default(),
@@ -1177,6 +1179,9 @@ impl View {
         if lines != 0.0 && self.small_wheel(w, h, at, lines * 40.0) {
             return;
         }
+        if lines != 0.0 && self.mixer_wheel(w, h, at, lines) {
+            return;
+        }
         if lines != 0.0 && layout(w, h).batch.contains(at) {
             self.batch_wheel(lines);
             return;
@@ -1303,6 +1308,30 @@ impl View {
         }
     }
 
+    /// The master's MONO button.
+    pub(crate) fn press_master_mono(&mut self) {
+        self.listen_mono = !self.listen_mono;
+        self.set_listen();
+    }
+
+    /// Hears one side only, or both again.
+    pub(crate) fn press_listen(&mut self, side: usize) {
+        self.listen_side = (self.listen_side != Some(side)).then_some(side);
+        self.set_listen();
+    }
+
+    fn set_listen(&mut self) {
+        let mute = [self.listen_side == Some(1), self.listen_side == Some(0)];
+        #[cfg(all(feature = "sound", not(test)))]
+        {
+            crate::engine::transport::set_mono_check(self.listen_mono);
+            crate::engine::transport::set_listen_mute(mute[0], mute[1]);
+        }
+        if let Some(sink) = self.sink.as_mut() {
+            sink.listen(self.listen_mono, mute);
+        }
+    }
+
     fn press_now(&mut self, button: Transport) {
         let was_recording = self.recording;
         let was_playing = self.playing;
@@ -1343,7 +1372,7 @@ impl View {
 
     /// Only the Multitrack editor goes back to where playing began; the Waveform editor stays.
     fn returns(&self) -> bool {
-        self.return_on_stop && self.scene == Scene::Multitrack
+        self.return_on_stop && matches!(self.scene, Scene::Multitrack | Scene::Mixer)
     }
 
     /// An audio file dropped on the Multitrack editor at `at`: becomes a clip on the track under the
@@ -2467,7 +2496,7 @@ impl View {
             return false;
         };
         let mut handled = false;
-        if self.playing && self.scene == Scene::Multitrack {
+        if self.playing && matches!(self.scene, Scene::Multitrack | Scene::Mixer) {
             // A chain being tried out in a settings dialog is heard too.
             let mut tracks = self.tracks.clone();
             let mut master = self.master.clone();
@@ -2568,7 +2597,8 @@ impl View {
             return;
         }
         // Playing that began before or inside the time selection stops at its end.
-        if self.scene == Scene::Multitrack && self.stop_at_selection && !self.recording {
+        let session = matches!(self.scene, Scene::Multitrack | Scene::Mixer);
+        if session && self.stop_at_selection && !self.recording {
             if let Some((a, b)) = self.mt_selection {
                 if self.played_from >= a - 0.001 && self.played_from < b && self.playhead >= b {
                     self.playing = false;
@@ -4468,7 +4498,7 @@ impl View {
         if self.dial_double(w, h, at) {
             return;
         }
-        if self.drive_double(w, h, at) {
+        if self.drive_double(w, h, at) || self.mixer_double(w, h, at) {
             return;
         }
         // A double press on a fade handle takes the fade away.
@@ -5506,7 +5536,11 @@ impl View {
             self.dock_now();
             return;
         }
-        if self.edge_dragged(at) || self.small_slide(at) || self.dial_dragged(at, self.shift) {
+        if self.edge_dragged(at)
+            || self.small_slide(at)
+            || self.dial_dragged(at, self.shift)
+            || self.mixer_dragged(w, h, at, self.shift)
+        {
             return;
         }
         if let Some((hold, all)) = self.view_drag {
@@ -5668,12 +5702,6 @@ impl View {
                 self.selection = Some((a.min(f), a.max(f)));
             }
         }
-        if let Some(i) = self.dragging {
-            let l = layout(w, h);
-            if let Some(t) = self.tracks.get_mut(i) {
-                t.volume_db = crate::panels::mixer_drag_db(l.editor, at);
-            }
-        }
     }
 
     /// The path of the file open in the Waveform editor.
@@ -5688,7 +5716,10 @@ impl View {
     pub fn right_click(&mut self, w: f32, h: f32, at: Pos2) {
         self.open = None;
         self.context = None;
-        if self.large_video_covers(w, h, at) || self.drive_right(w, h, at) {
+        if self.large_video_covers(w, h, at)
+            || self.drive_right(w, h, at)
+            || self.mixer_right(w, h, at)
+        {
             return;
         }
         let l = layout(w, h);
@@ -5789,15 +5820,7 @@ impl View {
             }
         }
         self.edge_released();
-        // A fader or a clip dragged live becomes one history entry when it is let go.
-        if let Some((i, from)) = self.fader_from.take() {
-            if let Some(t) = self.tracks.get(i) {
-                if (t.volume_db - from).abs() > 1e-4 {
-                    let to = t.volume_db;
-                    self.record(crate::edits::Edit::Volume { track: i, from, to });
-                }
-            }
-        }
+        self.mixer_released();
         if let Some((before, id, _, moved)) = self.marker_drag.take() {
             if moved {
                 let after = self.master.markers.clone();
@@ -5827,7 +5850,6 @@ impl View {
                 self.finish_move(before, i, j, from);
             }
         }
-        self.dragging = None;
         self.anchor = None;
     }
 
@@ -5978,6 +6000,7 @@ impl View {
                             return;
                         }
                         if key == crate::dials::DIAL_PROMPT
+                            || key == crate::mixer::BUS_NAME_PROMPT
                             || key == crate::metadata_panel::SET_PROMPT
                         {
                             let text = self.first_text(d);
@@ -5986,6 +6009,8 @@ impl View {
                             if label != "Cancel" {
                                 if key == crate::dials::DIAL_PROMPT {
                                     self.dial_typed(&text);
+                                } else if key == crate::mixer::BUS_NAME_PROMPT {
+                                    self.bus_named(&text);
                                 } else {
                                     self.save_set(&text);
                                 }
@@ -6623,29 +6648,7 @@ impl View {
             return;
         }
         if self.scene == Scene::Mixer {
-            let l = layout(w, h);
-            match crate::panels::mixer_hit(l.editor, self.tracks.len(), at) {
-                Some(crate::panels::MixerHit::Button(i, k)) => {
-                    self.press_toggle(i, k);
-                }
-                Some(crate::panels::MixerHit::Fader(i, db)) => {
-                    if let Some(t) = self.tracks.get_mut(i) {
-                        self.fader_from = Some((i, t.volume_db));
-                        t.volume_db = db;
-                    }
-                    self.dragging = Some(i);
-                }
-                Some(crate::panels::MixerHit::Pick(i)) => {
-                    self.selected_track = Some(i);
-                    self.chain_slot = None;
-                }
-                Some(crate::panels::MixerHit::Master) => {
-                    self.selected_track = Some(crate::multitrack::MASTER);
-                    self.clip_scope = false;
-                    self.chain_slot = None;
-                }
-                None => {}
-            }
+            self.mixer_pressed(w, h, at);
             return;
         }
         if self.scene == Scene::Waveform {
@@ -6927,13 +6930,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
-        Scene::Mixer => crate::panels::mixer(
-            &p,
-            l.editor,
-            &view.tracks,
-            (view.master.volume_db, view.master.mono),
-            &view.board,
-        ),
+        Scene::Mixer => crate::mixer::draw(&p, l.editor, view),
         Scene::Multitrack => {
             editor_frame(&p, l.editor, &view.transport());
             crate::multitrack::tracks(
@@ -6949,7 +6946,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.chosen_clips(),
                 &view.master.markers,
                 view.mt_selection,
-                (view.master.volume_db, view.master.mono),
+                (view.master.volume_db, view.listen_mono),
                 view.timeline(),
                 &view.board,
                 &view.live_now(),

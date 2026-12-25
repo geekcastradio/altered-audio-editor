@@ -19,6 +19,8 @@ pub const DIAL_PROMPT: &str = "prompt:dial";
 pub enum Dial {
     Volume(usize),
     Pan(usize),
+    BusVolume(usize),
+    BusPan(usize),
     Master,
 }
 
@@ -27,6 +29,8 @@ impl Dial {
         match self {
             Dial::Volume(_) => "Track Volume",
             Dial::Pan(_) => "Track Pan",
+            Dial::BusVolume(_) => "Bus Volume",
+            Dial::BusPan(_) => "Bus Pan",
             Dial::Master => "Master Volume",
         }
     }
@@ -34,7 +38,7 @@ impl Dial {
     /// Lowest, highest, and the change for one pixel of a drag.
     fn span(self) -> (f32, f32, f32) {
         match self {
-            Dial::Pan(_) => (-100.0, 100.0, 1.0),
+            Dial::Pan(_) | Dial::BusPan(_) => (-100.0, 100.0, 1.0),
             _ => (-60.0, 12.0, 0.1),
         }
     }
@@ -43,6 +47,8 @@ impl Dial {
         match self {
             Dial::Volume(i) => tracks.get(i).map(|t| t.volume_db),
             Dial::Pan(i) => tracks.get(i).map(|t| t.pan),
+            Dial::BusVolume(b) => master.buses.get(b).map(|b| b.volume_db),
+            Dial::BusPan(b) => master.buses.get(b).map(|b| b.pan),
             Dial::Master => Some(master.volume_db),
         }
     }
@@ -57,6 +63,16 @@ impl Dial {
             Dial::Pan(i) => {
                 if let Some(t) = tracks.get_mut(i) {
                     t.pan = v;
+                }
+            }
+            Dial::BusVolume(b) => {
+                if let Some(b) = master.buses.get_mut(b) {
+                    b.volume_db = v;
+                }
+            }
+            Dial::BusPan(b) => {
+                if let Some(b) = master.buses.get_mut(b) {
+                    b.pan = v;
                 }
             }
             Dial::Master => master.volume_db = v,
@@ -102,8 +118,8 @@ pub fn at(
     let y = at.y - top + scrolled(rect, end, tl);
     let (i, y_in) = match crate::rows::at(list, buses, y) {
         Some((p, y_in)) => match p.what {
-            crate::rows::What::Track(i) if !list[i].row.folded => (Some(i), y_in),
-            _ => return None,
+            crate::rows::What::Track(i) if list[i].row.folded => return None,
+            what => (Some(what), y_in),
         },
         None => (None, y - end),
     };
@@ -113,8 +129,10 @@ pub fn at(
     let dial = |pan: bool| match (i, pan) {
         (None, false) => Some(Dial::Master),
         (None, true) => None,
-        (Some(i), false) => Some(Dial::Volume(i)),
-        (Some(i), true) => Some(Dial::Pan(i)),
+        (Some(crate::rows::What::Track(i)), false) => Some(Dial::Volume(i)),
+        (Some(crate::rows::What::Track(i)), true) => Some(Dial::Pan(i)),
+        (Some(crate::rows::What::Bus(b)), false) => Some(Dial::BusVolume(b)),
+        (Some(crate::rows::What::Bus(b)), true) => Some(Dial::BusPan(b)),
     };
     let (d, number) = match x {
         x if (13.0..48.0).contains(&x) => (dial(false), false),
@@ -127,10 +145,27 @@ pub fn at(
 }
 
 impl View {
+    /// The MONO button on the master row.
+    fn on_master_mono(&self, w: f32, h: f32, p: Pos2) -> bool {
+        let rect = layout(w, h).editor;
+        let tl = self.timeline();
+        let end = crate::rows::length(&self.tracks, &self.master.buses);
+        let top = rect.min.y + 96.0 + tl.head;
+        let y = p.y - top + scrolled(rect, end, tl) - end;
+        p.y >= top
+            && p.y < rect.max.y - 32.0
+            && (27.0..42.0).contains(&y)
+            && (90.0..120.0).contains(&(p.x - rect.min.x))
+    }
+
     /// A press on a knob picks it up; on its number, a box asks for the value.
     pub(crate) fn dial_pressed(&mut self, w: f32, h: f32, p: Pos2) -> bool {
         if self.scene != Scene::Multitrack {
             return false;
+        }
+        if self.on_master_mono(w, h, p) {
+            self.press_master_mono();
+            return true;
         }
         let Some((d, number)) = at(
             layout(w, h).editor,
@@ -144,13 +179,22 @@ impl View {
         let Some(now) = d.get(&self.tracks, &self.master) else {
             return false;
         };
-        if let Dial::Volume(i) | Dial::Pan(i) = d {
-            self.selected_track = Some(i);
+        match d {
+            Dial::Volume(i) | Dial::Pan(i) => {
+                self.selected_track = Some(i);
+                self.selected_bus = None;
+            }
+            Dial::BusVolume(b) | Dial::BusPan(b) => {
+                self.selected_track = None;
+                self.selected_clip = None;
+                self.selected_bus = Some(b);
+            }
+            Dial::Master => {}
         }
         if number {
             self.dial_asked = Some(d);
             let (title, what, text) = match d {
-                Dial::Pan(_) => ("Pan", "L100 to R100, or C", pan_text(now)),
+                Dial::Pan(_) | Dial::BusPan(_) => ("Pan", "L100 to R100, or C", pan_text(now)),
                 _ => ("Volume", "Volume in dB (-60 to +12)", volume_text(now)),
             };
             self.ask_text(DIAL_PROMPT, title, what, "Apply", text);
@@ -169,7 +213,13 @@ impl View {
         let by = (to.x - from.x) - (to.y - from.y);
         let v = start + by * if fine { step / 5.0 } else { step };
         let v = ((v * k).round() / k).clamp(lo, hi);
-        d.set(&mut self.tracks, &mut self.master, v);
+        if d.get(&self.tracks, &self.master) != Some(v) {
+            d.set(&mut self.tracks, &mut self.master, v);
+            // Heard while it turns.
+            if self.playing {
+                self.sync_sound();
+            }
+        }
         true
     }
 
@@ -202,7 +252,7 @@ impl View {
         }
     }
 
-    fn set_dial(&mut self, d: Dial, v: f32) {
+    pub(crate) fn set_dial(&mut self, d: Dial, v: f32) {
         let (lo, hi, _) = d.span();
         let to = v.clamp(lo, hi);
         if let Some(from) = d.get(&self.tracks, &self.master).filter(|f| *f != to) {
@@ -216,7 +266,7 @@ impl View {
             return;
         };
         let v = match d {
-            Dial::Pan(_) => crate::dial_input::parse_pan(text),
+            Dial::Pan(_) | Dial::BusPan(_) => crate::dial_input::parse_pan(text),
             _ => crate::dial_input::parse_number(text),
         };
         if let Some(v) = v {

@@ -240,6 +240,10 @@ impl View {
                 });
             }
             "busout" => self.set_bus_output(n, to),
+            "send" => self.add_send(crate::mixer::Who::Track(n), to),
+            "bussend" => self.add_send(crate::mixer::Who::Bus(n), to),
+            "busname" => self.ask_bus_name(n),
+            "busdelete" => self.delete_bus(n),
             _ => {}
         }
     }
@@ -285,7 +289,7 @@ impl View {
         });
     }
 
-    fn press_bus(&mut self, b: usize, k: usize) {
+    pub(crate) fn press_bus(&mut self, b: usize, k: usize) {
         use serde_json::json;
         let Some(bus) = self.master.buses.get(b) else {
             return;
@@ -320,6 +324,6 @@ impl View {
 
 #[cfg(not(all(feature = "media", not(test))))]
 impl View {
-    fn press_bus(&mut self, _: usize, _: usize) {}
+    pub(crate) fn press_bus(&mut self, _: usize, _: usize) {}
     fn set_bus_output(&mut self, _: usize, _: &str) {}
 }

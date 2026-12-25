@@ -11,7 +11,7 @@ use crate::sound::{mix_into, Devices, Sink, Source};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 use rtrb::{Consumer, Producer, RingBuffer};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 
 enum Cmd {
@@ -27,6 +27,8 @@ pub struct Output {
     frame: Arc<AtomicU64>,
     playing: Arc<AtomicBool>,
     peaks: Arc<[AtomicU32; 2]>,
+    /// Bit 0: folded to mono; 1 and 2: the left or right side muted.
+    listen: Arc<AtomicU8>,
 }
 
 /// Frames mixed per pass of the audio callback.
@@ -54,6 +56,7 @@ impl Output {
         let frame = Arc::new(AtomicU64::new(0));
         let playing = Arc::new(AtomicBool::new(false));
         let peaks = Arc::new([AtomicU32::new(0), AtomicU32::new(0)]);
+        let listen = Arc::new(AtomicU8::new(0));
         let state = State {
             rx,
             back,
@@ -65,6 +68,7 @@ impl Output {
             frame: frame.clone(),
             flag: playing.clone(),
             peaks: peaks.clone(),
+            listen: listen.clone(),
         };
         let stream = match format {
             SampleFormat::F32 => build::<f32>(&device, config, state),
@@ -83,6 +87,7 @@ impl Output {
             frame,
             playing,
             peaks,
+            listen,
         })
     }
 }
@@ -99,6 +104,7 @@ struct State {
     frame: Arc<AtomicU64>,
     flag: Arc<AtomicBool>,
     peaks: Arc<[AtomicU32; 2]>,
+    listen: Arc<AtomicU8>,
 }
 
 fn build<T>(
@@ -145,6 +151,12 @@ where
         if st.playing {
             mix_into(&st.sources, st.at, buf, &mut st.read, true);
             st.at += frames as u64;
+            let how = st.listen.load(Ordering::Relaxed);
+            if how != 0 {
+                for f in buf.chunks_mut(2) {
+                    crate::sound::listen_to(f, how & 1 != 0, [how & 2 != 0, how & 4 != 0]);
+                }
+            }
             for (c, kept) in st.peaks.iter().enumerate() {
                 let side = buf.iter().skip(c).step_by(2);
                 let top = side.fold(0.0f32, |m, v| m.max(v.abs()));
@@ -182,6 +194,11 @@ impl Sink for Output {
         while self.freed.pop().is_ok() {}
         self.playing.store(false, Ordering::Relaxed);
         let _ = self.commands.push(Cmd::Stop);
+    }
+
+    fn listen(&mut self, mono: bool, mute: [bool; 2]) {
+        let how = u8::from(mono) | u8::from(mute[0]) << 1 | u8::from(mute[1]) << 2;
+        self.listen.store(how, Ordering::Relaxed);
     }
 
     fn peaks(&self) -> [f32; 2] {
