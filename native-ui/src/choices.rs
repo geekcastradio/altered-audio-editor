@@ -21,6 +21,7 @@ pub enum TimeFormat {
     Seconds,
     Samples,
     Timecode,
+    Bars,
 }
 
 impl TimeFormat {
@@ -30,6 +31,7 @@ impl TimeFormat {
             Self::Seconds => "seconds",
             Self::Samples => "samples",
             Self::Timecode => "timecode",
+            Self::Bars => "bars",
         }
     }
 }
@@ -111,7 +113,7 @@ impl Choices {
                 Some("seconds") => TimeFormat::Seconds,
                 Some("samples") => TimeFormat::Samples,
                 Some("timecode") => TimeFormat::Timecode,
-                // Bars and beats are not drawn here yet: minutes and seconds stand in.
+                Some("bars") => TimeFormat::Bars,
                 _ => TimeFormat::Time,
             },
             fps: d.fps,
@@ -205,6 +207,7 @@ fn format_named(label: &str) -> Option<TimeFormat> {
         "Seconds" => TimeFormat::Seconds,
         "Samples" => TimeFormat::Samples,
         "Timecode" => TimeFormat::Timecode,
+        "Bars and Beats" => TimeFormat::Bars,
         _ => return None,
     })
 }
@@ -213,6 +216,37 @@ thread_local! {
     /// What the readouts are shown in: set from the view before a picture is drawn, and read by
     /// every readout, as the web page's is.
     static SHOWN: Cell<(TimeFormat, f64, f64)> = const { Cell::new((TimeFormat::Time, 48_000.0, 30.0)) };
+}
+
+thread_local! {
+    /// The tempo bars and beats are counted by.
+    static COUNTED: std::cell::RefCell<Option<crate::tempo_map::Tempo>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The tempo the readouts count bars by; None outside a session.
+pub fn count_by(t: Option<crate::tempo_map::Tempo>) {
+    COUNTED.with(|c| *c.borrow_mut() = t);
+}
+
+/// The ruler's marks in bars and beats, when that is the chosen format.
+pub(crate) fn bar_marks(
+    v: crate::timeline::Viewport,
+    width: f64,
+    rate: f64,
+) -> Option<Vec<crate::timeline::Tick>> {
+    if SHOWN.with(Cell::get).0 != TimeFormat::Bars {
+        return None;
+    }
+    COUNTED.with(|t| {
+        let t = t.borrow();
+        Some(crate::bar_ruler::bar_ticks(
+            v,
+            width,
+            rate,
+            t.as_ref()?,
+            70.0,
+        ))
+    })
 }
 
 pub fn show_times_in(format: TimeFormat, rate: f64, fps: f64) {
@@ -228,6 +262,10 @@ pub fn readout(seconds: f64) -> String {
         TimeFormat::Seconds => format!("{seconds:.3}"),
         TimeFormat::Samples => format!("{samples:.0}"),
         TimeFormat::Timecode => crate::app_timeline::format_timecode(samples, rate, fps),
+        TimeFormat::Bars => COUNTED.with(|t| match &*t.borrow() {
+            Some(t) => crate::bar_ruler::format_bars(samples, rate, t),
+            None => crate::app_timeline::format_time(seconds, 0.001),
+        }),
     }
 }
 
@@ -407,10 +445,18 @@ impl View {
         }
         self.load_theme(all.get("app.settings"));
         self.load_space(all.get("app.settings"));
+        self.load_beat(all.get("app.settings"));
         self.load_favs(all.get("app.settings"));
         self.load_phase_wheel(all.get("app.settings"));
         self.load_quick(all.get(KEY));
         self.load_spectrum(all.get(KEY), all.get("app.settings"));
+    }
+
+    /// A time typed as bar, beat and tick, in samples, when that is how times are shown.
+    pub(crate) fn bars_typed(&self, text: &str, rate: f64) -> Option<f64> {
+        let bars = self.choices.format == TimeFormat::Bars;
+        bars.then(|| crate::bar_ruler::parse_bars(text, rate, &self.tempo_now()))
+            .flatten()
     }
 
     /// How a typed time is read: in the format the readouts show.
@@ -421,18 +467,23 @@ impl View {
             TimeFormat::Seconds => T::Seconds,
             TimeFormat::Samples => T::Samples,
             TimeFormat::Timecode => T::Timecode,
+            // Typed bars are read before this is asked.
+            TimeFormat::Bars => T::Time,
         };
         (format, self.choices.fps)
     }
 
     /// The rate and format the readouts are shown in from now on.
-    pub(crate) fn set_readouts(&self) {
+    pub fn set_readouts(&self) {
         let rate = if self.scene == Scene::Waveform {
             f64::from(self.wave.rate)
         } else {
             f64::from(self.session_rate)
         };
         show_times_in(self.choices.format, rate, self.choices.fps);
+        if self.choices.format == TimeFormat::Bars {
+            count_by(Some(self.tempo_now()));
+        }
     }
 }
 

@@ -164,7 +164,9 @@ impl View {
         let rate = f64::from(self.rate_now());
         let end = f64::from(self.end) * rate;
         let (format, fps) = self.time_reading();
-        match crate::playhead_keys::jump_target(text, rate, format, fps, end) {
+        let bars = self.bars_typed(text, rate).map(|t| t.clamp(0.0, end));
+        let to = bars.or_else(|| crate::playhead_keys::jump_target(text, rate, format, fps, end));
+        match to {
             Some(to) => self.go_to(w, h, (to / rate) as f32),
             None => {
                 self.chosen = Some("That is not a time. Try 1:05.250 or 65.25.".into());

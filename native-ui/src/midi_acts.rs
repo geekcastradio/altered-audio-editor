@@ -13,12 +13,12 @@ use egui::{vec2, Pos2, Rect};
 use serde_json::{json, Value};
 
 use crate::midi_edit::{self as rules, Clip};
-use crate::midi_lane::{level_handle, usual_tempo, x_of, Grab, Held};
+use crate::midi_lane::{level_handle, x_of, Grab, Held};
 use crate::multitrack::{Hit, Slot};
 use crate::music_midi_rules::{clip_length_for, track_notes, Note};
 use crate::session::model::{new_id, TrackKind};
 use crate::shell::{layout, r, View};
-use crate::tempo_map::{seconds_to_beats, segments, Tempo};
+use crate::tempo_map::{seconds_to_beats, segments};
 
 pub const ID: &str = "midi-lane";
 pub const NAME_PROMPT: &str = "prompt:midi-clip-name";
@@ -45,10 +45,6 @@ fn new_name() -> String {
 }
 
 impl View {
-    pub fn tempo(&self) -> Tempo {
-        self.master.tempo.clone().unwrap_or_else(usual_tempo)
-    }
-
     fn midi_clips(&self, i: usize) -> Vec<Clip> {
         let midi = self.tracks.get(i).and_then(|t| t.midi.as_ref());
         midi.map(|m| m.clips.clone()).unwrap_or_default()
@@ -69,7 +65,7 @@ impl View {
 
     /// The session is at least as long as its MIDI clips.
     fn reach_midi(&mut self) {
-        let t = self.tempo();
+        let t = self.tempo_now();
         let midi = self.tracks.iter().filter_map(|t| t.midi.as_ref());
         let ends = midi.flat_map(|m| m.clips.iter().map(|c| c.start + c.length));
         let end = crate::tempo_map::beats_to_seconds(&t, ends.fold(0.0, f64::max));
@@ -78,7 +74,7 @@ impl View {
 
     fn lane_beat(&self, w: f32, h: f32, x: f32) -> f64 {
         let s = crate::multitrack::time_at(layout(w, h).editor, self.timeline(), x);
-        seconds_to_beats(&self.tempo(), f64::from(s))
+        seconds_to_beats(&self.tempo_now(), f64::from(s))
     }
 
     /// The clip under `at` on track `i`, with its box.
@@ -95,7 +91,7 @@ impl View {
         let top = editor.min.y + 96.0 + tl.head + place.top
             - crate::multitrack::scrolled(editor, end, tl);
         let lane_x = editor.max.x - 14.0 - crate::multitrack::lane_width(editor);
-        let t = self.tempo();
+        let t = self.tempo_now();
         let a = x_of(tl, lane_x, &t, c.start);
         let b = x_of(tl, lane_x, &t, c.start + c.length);
         let low = top + place.high - crate::rows::GAP - 1.0;
@@ -103,7 +99,7 @@ impl View {
     }
 
     fn pixels_a_beat(&self) -> f64 {
-        let first = segments(&self.tempo());
+        let first = segments(&self.tempo_now());
         let bpm = first.first().map_or(120.0, |s| s.bpm);
         (60.0 / bpm * f64::from(self.mt_view.pps)).max(1e-9)
     }
@@ -310,7 +306,7 @@ impl View {
     }
 
     fn new_midi_clip(&mut self, i: usize, beat: f64) {
-        let c = rules::new_clip(&new_name(), beat, &self.tempo(), "MIDI");
+        let c = rules::new_clip(&new_name(), beat, &self.tempo_now(), "MIDI");
         let mut clips = self.midi_clips(i);
         clips.push(c.clone());
         self.set_midi_clips(i, &rules::sorted(&clips), "New MIDI Clip");
@@ -624,7 +620,7 @@ impl View {
                 "id": new_id(), "name": t.name, "start": 0, "length": clip_length_for(&notes), "notes": t.notes
             }] }));
         }
-        let own = self.tempo().bpm;
+        let own = self.tempo_now().bpm;
         if self.run_ops_said("Import MIDI File", "Nothing was added.", |_, _| Ok(ops)) {
             self.reach_midi();
             let n = used.len();
@@ -689,7 +685,7 @@ impl View {
             self.chosen = Some("There are no MIDI notes to export.".into());
             return;
         }
-        let segs = segments(&self.tempo());
+        let segs = segments(&self.tempo_now());
         let n = tracks.len();
         let file = crate::midi_file::MidiFile {
             tempos: segs.iter().map(|s| (s.beat, s.bpm)).collect(),

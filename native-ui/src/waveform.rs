@@ -22,7 +22,8 @@ pub(crate) fn ruler_ticks(
     rate: f64,
 ) -> Vec<(f64, Option<String>)> {
     let v = crate::app_timeline::Viewport { spp, scroll };
-    crate::app_timeline::ruler_ticks(v, width, rate, 90.0)
+    crate::choices::bar_marks(v, width, rate)
+        .unwrap_or_else(|| crate::app_timeline::ruler_ticks(v, width, rate, 90.0))
         .into_iter()
         .map(|t| (t.x, t.label))
         .collect()
