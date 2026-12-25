@@ -610,6 +610,7 @@ impl View {
             if what == "number:query" {
                 match *_id {
                     crate::drive_panel::ID => self.drive.query = text.clone(),
+                    crate::libs::ID => self.libs.query = text.clone(),
                     crate::quick_controls::FILES => {
                         self.quick.query = text.clone();
                         self.quick.first = 0;
@@ -634,6 +635,8 @@ impl View {
             "metadata" => self.tag_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
             crate::libs::ID => self.library_field(&what, &text),
+            #[cfg(all(feature = "media", not(test)))]
+            crate::live_pages::ID => self.live_page_typed(&what, &text),
             crate::quick_controls::FILES => self.quick.query = text,
             #[cfg(all(feature = "media", not(test)))]
             "properties" if what == "words:remix" => self.remix_typed(&text),
@@ -878,6 +881,10 @@ impl View {
         }
         if id == crate::libs::ID {
             return self.library_act(act);
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::live_pages::ID {
+            return self.live_page_act(act, None);
         }
         if id == crate::drive_panel::ID {
             return self.drive_act(what, rest);
@@ -1146,7 +1153,7 @@ impl View {
 pub const ROW: f32 = 20.0;
 
 /// The box of a list with `n` rows hanging from `from`, or standing on it near the bottom.
-fn list_box(from: Rect, n: usize, h: f32) -> Rect {
+pub fn list_box(from: Rect, n: usize, h: f32) -> Rect {
     let high = n as f32 * ROW + 4.0;
     let top = if from.max.y + high > h {
         (from.min.y - high).max(0.0)

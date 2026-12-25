@@ -35,7 +35,8 @@ struct Row {
 }
 
 /// Where the Music Remover model files are, as `src/app/music-remover.ts` has it.
-const MODEL_PAGE: &str = "https://huggingface.co/set-soft/audio_separation/tree/main/Demucs";
+pub(crate) const MODEL_PAGE: &str =
+    "https://huggingface.co/set-soft/audio_separation/tree/main/Demucs";
 
 fn rows(page: &str) -> &'static [Row] {
     static D: OnceLock<std::collections::BTreeMap<String, Vec<Row>>> = OnceLock::new();
@@ -80,7 +81,7 @@ fn whole(saved: Map<String, Value>) -> Value {
     json!({ "app": app, "other": saved })
 }
 
-fn get<'a>(all: &'a Value, at: &str) -> &'a Value {
+pub(crate) fn get<'a>(all: &'a Value, at: &str) -> &'a Value {
     let mut v = all;
     for k in at.split('/') {
         v = match k.parse::<usize>() {
@@ -91,7 +92,7 @@ fn get<'a>(all: &'a Value, at: &str) -> &'a Value {
     v
 }
 
-fn put(all: &mut Value, at: &str, to: Value) {
+pub(crate) fn put(all: &mut Value, at: &str, to: Value) {
     let mut v = all;
     let parts: Vec<&str> = at.split('/').collect();
     for (n, k) in parts.iter().enumerate() {
@@ -225,6 +226,10 @@ impl View {
         if page == "Audio Devices" {
             self.fill_devices(&all);
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if crate::live_pages::page(key).is_some() {
+            return self.open_live_page(key);
+        }
         let Some(d) = crate::dialogs::dialog_for(self.scene, key) else {
             return;
         };
@@ -265,6 +270,11 @@ impl View {
 
     /// Takes what is on the page into the changes that wait for OK.
     pub(crate) fn keep_settings(&mut self, key: &str) {
+        // These keep their changes as they are made.
+        #[cfg(all(feature = "media", not(test)))]
+        if crate::live_pages::page(key).is_some() {
+            return;
+        }
         let (Some(page), Some(d), Some(mut all)) = (
             page_of(key),
             crate::dialogs::dialog_for(self.scene, key),
@@ -345,6 +355,16 @@ impl View {
                 self.dialog_fields.clear();
                 self.dialog_texts.clear();
                 self.fill_settings(key);
+            }
+            #[cfg(all(feature = "media", not(test)))]
+            "Export Theme\u{2026}" => {
+                self.keep_settings(key);
+                self.pages.want = Some(crate::live_pages::Want::SaveTheme(self.theme_text()));
+            }
+            #[cfg(all(feature = "media", not(test)))]
+            "Import Theme\u{2026}" => {
+                self.keep_settings(key);
+                self.pages.want = Some(crate::live_pages::Want::OpenTheme);
             }
             "Open Download Page" => self.want_page = Some(MODEL_PAGE),
             "Open the Native Window Now" => {

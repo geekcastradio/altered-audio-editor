@@ -1590,6 +1590,14 @@ impl eframe::App for App {
             self.view.batch.folder = pick_folder();
         }
         self.view.libraries_tick();
+        if self.view.poll_pages() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if let Some(want) = self.view.pages.want.take() {
+            if let Some(path) = pick_for_page(&want) {
+                self.view.page_picked(want, &path);
+            }
+        }
         if let Some(want) = self.view.libs.want.take() {
             self.library_want(want, &ctx);
         }
@@ -1747,6 +1755,64 @@ fn pick_file() -> Option<std::path::PathBuf> {
             ],
         )
         .pick_file()
+}
+
+/// The system's Open, Save or folder window for a Settings page.
+#[cfg(feature = "sound")]
+fn pick_for_page(want: &crate::live_pages::Want) -> Option<std::path::PathBuf> {
+    use crate::live_pages::Want;
+    let d = rfd::FileDialog::new();
+    let folder = |title: &str| rfd::FileDialog::new().set_title(title).pick_folder();
+    let backup = crate::backup::EXT;
+    match want {
+        Want::ConnectFolder => folder("Choose the Network Library folder"),
+        Want::CreateFolder => folder("Choose an empty folder for a new Network Library"),
+        Want::RestoreInto(_) => {
+            folder("Choose an empty folder to restore the Network Library into")
+        }
+        Want::CacheFolder => folder("Choose a folder for working files"),
+        Want::SyncFolder => folder("Folder to copy backups into"),
+        Want::RestoreExport => d
+            .set_title("Choose the Network Library export")
+            .add_filter("Network Library export", &["aaelib"])
+            .pick_file(),
+        Want::SaveBackup => d
+            .set_title("Export Settings Backup")
+            .set_file_name(format!(
+                "settings-{}.{backup}",
+                chrono::Local::now().format("%Y-%m-%d")
+            ))
+            .add_filter("Settings backup", &[backup])
+            .save_file(),
+        Want::OpenBackup => d
+            .set_title("Import Settings Backup")
+            .add_filter("Settings backup", &[backup])
+            .pick_file(),
+        Want::Model(e) => d
+            .set_title("Choose the downloaded model file")
+            .add_filter(
+                "Model files",
+                match e {
+                    crate::music_remover::Engine::Demucs => &["safetensors"],
+                    crate::music_remover::Engine::Mdx => &["onnx"],
+                },
+            )
+            .pick_file(),
+        Want::SaveTheme(_) => d
+            .set_title("Export Theme")
+            .set_file_name("My Theme.aaetheme")
+            .add_filter("Altered Audio theme", &["aaetheme"])
+            .save_file(),
+        Want::OpenTheme => d
+            .set_title("Import Theme")
+            .add_filter("Altered Audio theme", &["aaetheme", "json"])
+            .pick_file(),
+    }
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_for_page(_: &crate::live_pages::Want) -> Option<std::path::PathBuf> {
+    None
 }
 
 #[cfg(feature = "sound")]

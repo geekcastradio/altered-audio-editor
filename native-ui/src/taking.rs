@@ -42,15 +42,9 @@ pub(crate) fn cache_root(settings: Option<&Path>) -> Option<PathBuf> {
     if chosen.is_some() {
         return chosen;
     }
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
-    let home = PathBuf::from(home);
-    let documents = [
-        home.join("Documents"),
-        home.join("OneDrive").join("Documents"),
-    ]
-    .into_iter()
-    .find(|d| d.is_dir())
-    .unwrap_or(home);
+    // Asked of the system, as the web interface does: the folder can be moved (to OneDrive, or
+    // another drive).
+    let documents = dirs::document_dir().or_else(dirs::home_dir)?;
     Some(documents.join("Altered Audio").join("Cache"))
 }
 
