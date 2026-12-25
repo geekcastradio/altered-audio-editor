@@ -10,7 +10,7 @@
 use crate::edits::Edit;
 use crate::form::{Face, Form};
 use crate::modal::{foot, working, Foot, Kind, Modal};
-use crate::multitrack::{Slot, SlotId, MASTER};
+use crate::multitrack::{Slot, SlotId, BUS, MASTER};
 use crate::plugins::{self, instance};
 use crate::shell::View;
 use crate::theme::*;
@@ -55,6 +55,7 @@ pub struct Plug {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Place {
     Master,
+    Bus(usize),
     Track(usize),
     /// What plays a MIDI track's notes.
     Instrument(usize),
@@ -555,6 +556,7 @@ impl View {
             }
             out.extend((0..t.clips.len()).map(|j| Place::Clip(i, j)));
         }
+        out.extend((0..self.master.buses.len()).map(Place::Bus));
         out.extend((0..self.files.len()).map(Place::File));
         out
     }
@@ -562,6 +564,7 @@ impl View {
     fn chain_at(&mut self, p: Place) -> Option<&mut Vec<Slot>> {
         Some(match p {
             Place::Master => &mut self.master.chain,
+            Place::Bus(b) => &mut self.master.buses.get_mut(b)?.chain,
             Place::Track(i) => &mut self.tracks.get_mut(i)?.chain,
             Place::Instrument(i) => &mut self.tracks.get_mut(i)?.midi.as_mut()?.instrument,
             Place::Clip(i, j) => &mut self.tracks.get_mut(i)?.clips.get_mut(j)?.chain,
@@ -719,6 +722,7 @@ impl View {
             }
             let (track, clip, levels) = match p {
                 Place::Master => (MASTER, None, self.master.levels),
+                Place::Bus(b) => (BUS + b, None, self.master.buses[b].levels),
                 Place::Track(i) => (i, None, self.tracks[i].levels),
                 Place::Clip(i, j) => (i, Some(j), self.tracks[i].clips[j].levels),
                 Place::File(_) | Place::Loose | Place::Instrument(_) => {

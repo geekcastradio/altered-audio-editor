@@ -203,3 +203,70 @@ fn a_clip_stretches_by_its_handle_and_with_alt() {
     assert!((c.stretch.unwrap().ratio - 0.5).abs() < 0.03);
     shot(&v, "stretch");
 }
+
+#[test]
+fn a_touched_volume_is_recorded_into_its_lane() {
+    let mut v = view();
+    let e = layout(W, H).editor;
+    v.tracks[0].row.auto = "touch".into();
+    v.playing = true;
+    v.tick(0.0);
+    assert!(v.auto_take.is_some());
+    // The knob goes down by 20 dB between one second and two, and is let go at three.
+    let knob = pos2(e.min.x + 37.0, e.min.y + 96.0 + 35.0);
+    v.playhead = 1.0;
+    v.click(W, H, knob);
+    for k in 1..=20 {
+        v.playhead = 1.0 + k as f32 * 0.05;
+        v.pointer_dragged(W, H, knob + vec2(0.0, k as f32 * 10.0));
+    }
+    assert!(
+        (v.tracks[0].volume_db + 20.0).abs() < 0.2,
+        "{}",
+        v.tracks[0].volume_db
+    );
+    v.playhead = 3.0;
+    v.released();
+    v.playhead = 3.8;
+    v.playing = false;
+    v.tick(0.0);
+    assert!(v.auto_take.is_none());
+    // The knob is back where it was, and the lane holds the move.
+    assert_eq!(v.tracks[0].volume_db, 0.0);
+    let lanes = &v.tracks[0].auto.lanes;
+    assert_eq!(lanes.len(), 1, "{:?}", v.chosen);
+    let (early, late) = (loud(&v, 0.2, 0.9), loud(&v, 2.3, 2.9));
+    assert!((early / late - 10.0).abs() < 1.0, "{early} {late}");
+    // One undo takes it all back.
+    v.choose("Edit > Undo", W, H);
+    assert!(v.tracks[0].auto.lanes.is_empty());
+    assert_eq!(v.tracks[0].volume_db, 0.0);
+}
+
+#[test]
+fn a_tall_header_shows_its_sends() {
+    let mut v = view();
+    let e = layout(W, H).editor;
+    v.choose("Multitrack > Tracks > Add Track > Bus Track", W, H);
+    v.scene = Scene::Multitrack;
+    assert_eq!(v.master.buses.len(), 1);
+    v.tracks[0].row.height = 200.0;
+    v.mixer_refresh();
+    let at = |x: f32, y: f32| pos2(e.min.x + x, e.min.y + 96.0 + 115.0 + y);
+    // The list under them adds one.
+    v.click(W, H, at(60.0, 8.0));
+    let (_, from, rows) = v.small.list.clone().expect("a list");
+    assert_eq!(rows.len(), 1);
+    v.click(W, H, pos2(from.min.x + 20.0, from.max.y + 10.0));
+    v.released();
+    v.mixer_refresh();
+    let sends = |v: &View| v.session_now().unwrap().tracks[0].sends.clone();
+    assert_eq!(sends(&v).len(), 1, "{:?}", v.chosen);
+    // Its level follows a drag, and P makes it pre-fader.
+    drag(&mut v, at(60.0, 20.0), at(40.0, 20.0));
+    assert_eq!(sends(&v)[0].level_db, -5.0);
+    v.click(W, H, at(161.0, 7.0));
+    v.released();
+    assert!(sends(&v)[0].pre_fader);
+    shot(&v, "sends");
+}

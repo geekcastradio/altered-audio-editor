@@ -8,7 +8,8 @@
 
 use egui::{pos2, Color32, Pos2, Rect, Shape, Stroke};
 
-use crate::multitrack::{DemoClip, DemoTrack, Hit, Slot};
+use crate::mixer::Who;
+use crate::multitrack::{bus_number, DemoClip, Hit, Slot, BUS};
 use crate::rows::What;
 use crate::shell::{layout, r, Scene, View, P};
 use crate::theme::*;
@@ -99,15 +100,15 @@ fn slot_box(x0: f32, y0: f32, n: usize) -> Rect {
     r(x0 + 14.0, y, x0 + 187.0, y + SLOT - 1.0)
 }
 
-/// The effects view of the header of `t`, whose row starts at `y0`.
-pub(crate) fn effects(p: &P, x0: f32, y0: f32, high: f32, t: &DemoTrack) {
-    let shown = room(high).min((t.chain.len() + 1).max(4));
+/// The effects view of a header with this chain, whose row starts at `y0`.
+pub(crate) fn effects(p: &P, x0: f32, y0: f32, high: f32, chain: &[Slot]) {
+    let shown = room(high).min((chain.len() + 1).max(4));
     for n in 0..shown {
         let b = slot_box(x0, y0, n);
         p.rect(b, SURFACE_1);
         p.outline(b, BORDER);
         let mid = b.center().y;
-        let slot = t.chain.get(n);
+        let slot = chain.get(n);
         if let Some(s) = slot {
             let on = if s.enabled { ACCENT } else { SURFACE_3 };
             p.p.circle(
@@ -149,8 +150,97 @@ pub(crate) fn handles(p: &P, clip: Rect, k: &DemoClip) {
     }
 }
 
+/// The height a header needs to show its sends, and where they start in it.
+const TRACK_SENDS: (f32, f32) = (146.0, 115.0);
+const BUS_SENDS: (f32, f32) = (116.0, 71.0);
+
+/// The sends in the headers that are tall enough for them.
+pub(crate) fn draw_sends(p: &P, w: f32, h: f32, view: &View) {
+    let editor = layout(w, h).editor;
+    let tl = view.timeline();
+    let area = r(
+        editor.min.x,
+        editor.min.y + 96.0 + tl.head,
+        editor.min.x + 188.0,
+        editor.max.y - 32.0,
+    );
+    for (who, y, room) in view.header_sends_at(w, h) {
+        let clip = area.intersect(r(area.min.x, y, area.max.x, y + room));
+        let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(clip));
+        let n = view.mixer_routing(who).map_or(0, |r| r.sends.len());
+        let (boxes, add) = crate::mixer::header_sends(editor.min.x, y, n);
+        crate::mixer::send_rows(&P { p: &inside }, view, who, &boxes, add);
+    }
+}
+
 impl View {
-    /// The track whose header or lane is at `at`, how far down it, and its row's height.
+    /// Whether any header is tall enough to show its sends.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn headers_show_sends(&self) -> bool {
+        let (w, h) = self.size;
+        !self.header_sends_at(w, h).is_empty()
+    }
+
+    /// The headers that show their sends: whose they are, where they start and the room for them.
+    fn header_sends_at(&self, w: f32, h: f32) -> Vec<(Who, f32, f32)> {
+        if self.corner.effects || self.scene != Scene::Multitrack {
+            return Vec::new();
+        }
+        let editor = layout(w, h).editor;
+        let tl = self.timeline();
+        let (tracks, buses) = (&self.tracks, &self.master.buses);
+        let end = crate::rows::length(tracks, buses);
+        let top = editor.min.y + 96.0 + tl.head - crate::multitrack::scrolled(editor, end, tl);
+        let one = |p: crate::rows::Place| {
+            let (who, (least, down)) = match p.what {
+                What::Track(i) => (Who::Track(i), TRACK_SENDS),
+                What::Bus(b) => (Who::Bus(b), BUS_SENDS),
+                What::Auto(..) => return None,
+            };
+            let room = p.high - crate::rows::GAP - down - 8.0;
+            (p.high >= least).then_some((who, top + p.top + down, room))
+        };
+        crate::rows::places(tracks, buses)
+            .into_iter()
+            .filter_map(one)
+            .collect()
+    }
+
+    fn header_send_under(&self, w: f32, h: f32, at: Pos2) -> Option<(Who, Vec<[Rect; 5]>, Rect)> {
+        let x0 = layout(w, h).editor.min.x;
+        if at.x > x0 + 188.0 {
+            return None;
+        }
+        let all = self.header_sends_at(w, h);
+        let (who, y, _) = all
+            .into_iter()
+            .find(|(_, y, room)| at.y >= *y && at.y < y + room)?;
+        let n = self.mixer_routing(who).map_or(0, |r| r.sends.len());
+        let (boxes, add) = crate::mixer::header_sends(x0, y, n);
+        Some((who, boxes, add))
+    }
+
+    /// A double press on a send's level in a header: back to 0 dB.
+    pub(crate) fn corner_double(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let Some((who, boxes, _)) = self.header_send_under(w, h, at) else {
+            return false;
+        };
+        let level = boxes.iter().position(|b| b[4].contains(at));
+        if let Some(n) = level {
+            self.send_to_zero(who, n);
+        }
+        level.is_some()
+    }
+
+    /// The chain of a track or bus, whichever tab the Voice Chain panel has in front.
+    fn own_chain(&self, track: usize) -> &[Slot] {
+        match bus_number(track) {
+            Some(b) => self.master.buses.get(b).map_or(&[], |b| &b.chain),
+            None => self.tracks.get(track).map_or(&[], |t| &t.chain),
+        }
+    }
+
+    /// The track or bus whose row is at `at`, how far down it, and the row's height.
     fn row_spot(&self, w: f32, h: f32, at: Pos2) -> Option<(usize, f32, f32)> {
         let editor = layout(w, h).editor;
         let tl = self.timeline();
@@ -164,7 +254,8 @@ impl View {
         let (p, y) = crate::rows::at(tracks, buses, from_top)?;
         match p.what {
             What::Track(i) => Some((i, y, p.high)),
-            _ => None,
+            What::Bus(b) => Some((BUS + b, y, p.high)),
+            What::Auto(..) => None,
         }
     }
 
@@ -177,7 +268,8 @@ impl View {
         let (i, y, high) = self.row_spot(w, h, at)?;
         let n = ((y - 25.0) / SLOT).floor();
         let on = (14.0..187.0).contains(&x) && n >= 0.0 && (n as usize) < room(high);
-        (on && !self.tracks[i].row.folded).then_some((i, n as usize, x))
+        let folded = self.tracks.get(i).is_some_and(|t| t.row.folded);
+        (on && !folded).then_some((i, n as usize, x))
     }
 
     pub(crate) fn corner_pressed(&mut self, w: f32, h: f32, at: Pos2) -> bool {
@@ -192,30 +284,40 @@ impl View {
             self.corner_button(*what, w, h);
             return true;
         }
+        if let Some((who, boxes, add)) = self.header_send_under(w, h, at) {
+            if self.sends_pressed(who, &boxes, add, at) {
+                return true;
+            }
+        }
         let Some((i, n, x)) = self.slot_spot(w, h, at) else {
             // The dials and lists of the mix view are not there now.
             let row = self.corner.effects && at.x < editor.min.x + 190.0;
             let on = self.row_spot(w, h, at);
             return row && on.is_some_and(|(_, y, high)| y > 24.0 && y < high - 9.0);
         };
-        self.selected_track = Some(i);
-        self.selected_clip = None;
-        self.selected_bus = None;
-        self.clip_scope = false;
-        let chain = &self.tracks[i].chain;
+        self.pick_owner(i);
+        let chain = self.own_chain(i).to_vec();
         if n >= chain.len() {
             #[cfg(all(feature = "media", not(test)))]
             self.open_effects(false);
             return true;
         }
         if x < 30.0 {
-            let mut chain = chain.clone();
+            let mut chain = chain;
             chain[n].enabled = !chain[n].enabled;
             self.set_track_chain(i, chain);
         } else {
             self.corner.slot = Some((i, n, at));
         }
         true
+    }
+
+    /// The track or bus is the chosen one, with its own chain in the Voice Chain panel.
+    fn pick_owner(&mut self, i: usize) {
+        self.selected_bus = bus_number(i);
+        self.selected_track = self.selected_bus.is_none().then_some(i);
+        self.selected_clip = None;
+        self.clip_scope = false;
     }
 
     fn corner_button(&mut self, what: Button, w: f32, h: f32) {
@@ -242,9 +344,11 @@ impl View {
     }
 
     fn set_track_chain(&mut self, i: usize, after: Vec<Slot>) {
-        let t = &self.tracks[i];
-        let levels = t.levels;
-        let before = t.chain.clone();
+        let before = self.own_chain(i).to_vec();
+        let levels = match bus_number(i) {
+            Some(b) => self.master.buses[b].levels,
+            None => self.tracks[i].levels,
+        };
         self.preset_of.remove(&i);
         self.edit(crate::edits::Edit::Chain {
             track: i,
@@ -281,10 +385,10 @@ impl View {
         let Some((i, n, _)) = self.slot_spot(w, h, at) else {
             return false;
         };
-        self.selected_track = Some(i);
+        self.pick_owner(i);
         self.corner.menu = Some((i, n));
         let row = |l: &str, a: &str| (l.to_string(), a.to_string());
-        let rows = match self.tracks[i].chain.get(n) {
+        let rows = match self.own_chain(i).get(n) {
             None => vec![row("Add Effect...", "add")],
             Some(s) => vec![
                 row("Edit Effect", "open"),
@@ -304,7 +408,7 @@ impl View {
             return;
         };
         self.clip_scope = false;
-        let mut chain = self.tracks[i].chain.clone();
+        let mut chain = self.own_chain(i).to_vec();
         match act {
             "add" => {
                 #[cfg(all(feature = "media", not(test)))]
@@ -340,8 +444,10 @@ impl View {
             return;
         }
         let Some((k, m, _)) = to else { return };
-        let mut slot = self.tracks[i].chain[n].clone();
-        let mut chain = self.tracks[k].chain.clone();
+        let Some(mut slot) = self.own_chain(i).get(n).cloned() else {
+            return;
+        };
+        let mut chain = self.own_chain(k).to_vec();
         if k == i {
             chain.remove(n);
         } else {

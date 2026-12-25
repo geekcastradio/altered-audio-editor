@@ -495,7 +495,17 @@ pub mod auto_acts;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/auto_lanes.rs"]
 pub mod auto_lanes;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/auto_record.rs"]
+pub mod auto_record;
 pub mod auto_rows;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/auto_take.rs"]
+pub mod auto_take;
+#[cfg(all(feature = "media", not(test)))]
+pub mod auto_taking;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/automation.rs"]
 pub mod automation;

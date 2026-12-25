@@ -201,6 +201,8 @@ impl View {
             self.ask_text(DIAL_PROMPT, title, what, "Apply", text);
         } else {
             self.dial_drag = Some((d, p, now));
+            #[cfg(all(feature = "media", not(test)))]
+            self.auto_control(d, crate::auto_take::Phase::Grab);
         }
         true
     }
@@ -216,6 +218,8 @@ impl View {
         let v = ((v * k).round() / k).clamp(lo, hi);
         if d.get(&self.tracks, &self.master) != Some(v) {
             d.set(&mut self.tracks, &mut self.master, v);
+            #[cfg(all(feature = "media", not(test)))]
+            self.auto_control(d, crate::auto_take::Phase::Move);
             // Heard while it turns.
             if self.playing {
                 self.sync_sound();
@@ -227,6 +231,10 @@ impl View {
     /// Lets go of a knob: one undo step for the whole drag.
     pub(crate) fn dial_released(&mut self) {
         if let Some((d, _, from)) = self.dial_drag.take() {
+            #[cfg(all(feature = "media", not(test)))]
+            if self.auto_control(d, crate::auto_take::Phase::Release) {
+                return;
+            }
             if let Some(to) = d.get(&self.tracks, &self.master).filter(|v| *v != from) {
                 self.record(Edit::Dial { dial: d, from, to });
             }
