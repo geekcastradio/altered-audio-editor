@@ -8,7 +8,7 @@
 //! interface swaps that stretch in as one undoable edit, like any other
 //! destructive edit.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use crate::app_core::AppCore;
 use tauri::async_runtime::spawn_blocking;
@@ -196,6 +196,16 @@ pub async fn wave_apply_chain(
 /// The most audio a picture of the previewed chain is made for at once (five minutes).
 const PREVIEW_MAX_SECONDS: f64 = 300.0;
 
+/// The newest waveform preview asked for. An older one that still runs sees that it is not the
+/// newest and stops, so changing a setting quickly does not pile up work.
+static PREVIEW_RUN: AtomicU64 = AtomicU64::new(0);
+
+/// Stops the waveform preview that is being made, when it is not wanted any more.
+#[tauri::command]
+pub fn wave_preview_cancel() {
+    PREVIEW_RUN.fetch_add(1, Ordering::SeqCst);
+}
+
 /// What the previewed Voice Chain makes of `start..end` of the open file, as the lowest and
 /// highest sample of each of `columns` equal slices per channel, for drawing the waveform as it
 /// will sound. Nothing is written. Little-endian: a u32 channel count, a u32 column count, then
@@ -210,12 +220,17 @@ pub async fn wave_preview_columns(
     columns: u32,
 ) -> Result<tauri::ipc::Response, String> {
     let session = snapshot(&wave)?;
+    let mine = PREVIEW_RUN.fetch_add(1, Ordering::SeqCst) + 1;
+    let wanted = move || PREVIEW_RUN.load(Ordering::SeqCst) == mine;
     spawn_blocking(move || -> Result<Vec<u8>, String> {
         let rate = session.sample_rate;
         let total = mixdown::session_end(&session);
         let end = end.min(total);
         let columns = columns.clamp(1, 8192) as usize;
         if end <= start || (end - start) as f64 > PREVIEW_MAX_SECONDS * f64::from(rate) {
+            return Ok(Vec::new());
+        }
+        if !wanted() {
             return Ok(Vec::new());
         }
         let Some(latency) = settled_latency(&chain, rate) else {
@@ -229,7 +244,7 @@ pub async fn wave_preview_columns(
         let edge = (f64::from(rate) * EDGE_SECONDS) as usize;
         let out = by_pairs(&audio, n, |st| {
             let mut c = ChainProcessor::new(&chain, rate).ok_or("The Voice Chain is empty.")?;
-            process_range_with(&mut c, st, warm, frames, edge, &mut |_| true)
+            process_range_with(&mut c, st, warm, frames, edge, &mut |_| wanted())
                 .ok_or_else(|| "Cancelled.".to_string())
         })?;
         Ok(preview_bytes(&out, n, columns))
