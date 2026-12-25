@@ -96,6 +96,7 @@ pub fn chain(p: &Profile) -> Option<(Vec<Slot>, Levels)> {
             output_db: level("output_gain_db", base.output_db),
             mix: level("mix", base.mix),
             on: true,
+            after: base.after,
         },
     ))
 }

@@ -583,6 +583,7 @@ fn racks(n: roxmltree::Node<'_, '_>, report: &mut ImportReport) -> EffectChain {
         if !levels_read {
             levels_read = true;
             rack_levels(r, &mut chain);
+            chain.after_fader = r.attribute("preFader") == Some("false");
         }
     }
     if chain.slots.len() > MAX_SLOTS {

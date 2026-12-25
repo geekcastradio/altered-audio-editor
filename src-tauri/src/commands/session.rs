@@ -178,6 +178,7 @@ pub fn session_apply(
 ) -> Result<Applied, String> {
     let mut s = open.0.lock().map_err(|e| e.to_string())?;
     let inverse = ops::apply(&mut s.session, &op).map_err(|e| e.to_string())?;
+    crate::prerender::look(&s.session);
     // Plug-ins taken out of the session stop running (those of the Waveform editor's files keep running).
     crate::plugins::instance::retain(&crate::commands::plugins::kept_plugin_slots(
         &s.session, &wave, &parked,

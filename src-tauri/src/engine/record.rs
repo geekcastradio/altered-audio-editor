@@ -544,6 +544,12 @@ impl Recorder {
     /// Starts recording every target that has an input into `dir`. With
     /// no `dir`, only opens the inputs for their meters.
     pub fn start(&self, targets: Vec<RecordTarget>, dir: Option<PathBuf>) -> Result<(), String> {
+        self.start_all(targets, dir)?;
+        crate::prerender::hold(crate::prerender::RECORDING, true);
+        Ok(())
+    }
+
+    fn start_all(&self, targets: Vec<RecordTarget>, dir: Option<PathBuf>) -> Result<(), String> {
         let mut cur = self.current.lock().map_err(|e| e.to_string())?;
         if cur.as_ref().is_some_and(|r| r.writing) {
             return Err("Already recording.".into());
@@ -664,6 +670,7 @@ impl Recorder {
 
     /// Stops and returns the takes.
     pub fn stop(&self) -> Result<Vec<Take>, String> {
+        crate::prerender::hold(crate::prerender::RECORDING, false);
         let mut cur = self.current.lock().map_err(|e| e.to_string())?;
         // Finish the take but leave the inputs open for their meters.
         if let Some(r) = cur.as_mut() {

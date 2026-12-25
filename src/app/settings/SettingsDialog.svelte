@@ -265,6 +265,7 @@
     peaks: "Waveform drawings",
     spectral: "Spectrum edit results",
     "wave-fx": "Voice Chain apply results",
+    "pre-render": "Pre-rendered tracks",
     streams: "Audio streams copied out of videos",
     untitled: "Untitled Waveform files",
     recordings: "Recordings not yet saved with a session",

@@ -42,7 +42,7 @@ const owner = (o: Partial<AutoOwner> = {}): AutoOwner => ({ volume_db: -3, pan: 
 describe("automation lanes", () => {
   it("offers volume, pan and gliding effect controls", () => {
     const t = owner({ effects: { slots: [{ id: "s1", effect: "eq", enabled: true, params: {}, preset: null }] } as never });
-    expect(autoChoices(t, catalog).map((c) => c.label)).toEqual(["Volume", "Pan", "EQ: Frequency"]);
+    expect(autoChoices(t, catalog).map((c) => c.label)).toEqual(["Volume", "Pan", "EQ: Frequency", "Chain: Input Gain", "Chain: Output Gain", "Chain: Mix", "Chain: Power"]);
     const r = autoRange(t, catalog, { type: "effect_param", slot_id: "s1", param: "freq" });
     expect(r.log).toBe(true);
     // Log lanes put 632 Hz (the middle of 20 Hz to 20 kHz) halfway down.

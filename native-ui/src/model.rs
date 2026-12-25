@@ -253,6 +253,8 @@ struct FileTrack {
     #[serde(default)]
     sync_lock: bool,
     #[serde(default)]
+    pre_render: bool,
+    #[serde(default)]
     polarity_inverted: bool,
     #[serde(default)]
     input: Option<String>,
@@ -282,6 +284,8 @@ struct FileChain {
     output_gain_db: f64,
     #[serde(default = "one")]
     mix: f64,
+    #[serde(default)]
+    after_fader: bool,
 }
 
 fn slots_of(e: &FileChain) -> Vec<crate::multitrack::Slot> {
@@ -306,6 +310,7 @@ fn levels_of(e: &FileChain) -> crate::multitrack::Levels {
         output_db: e.output_gain_db as f32,
         mix: e.mix as f32,
         on: e.enabled,
+        after: e.after_fader,
     }
 }
 
@@ -691,16 +696,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                     .collect()
                             })
                             .unwrap_or_default(),
-                        levels: c
-                            .effects
-                            .as_ref()
-                            .map(|e| crate::multitrack::Levels {
-                                input_db: e.input_gain_db as f32,
-                                output_db: e.output_gain_db as f32,
-                                mix: e.mix as f32,
-                                on: e.enabled,
-                            })
-                            .unwrap_or_default(),
+                        levels: c.effects.as_ref().map(levels_of).unwrap_or_default(),
                         more: crate::multitrack::ClipMore {
                             id: c.id.clone(),
                             mix: c
@@ -791,6 +787,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                     hidden: t.hidden,
                     monitor: t.monitor_input,
                     sync_lock: t.sync_lock,
+                    pre_render: t.pre_render,
                     inverted: t.polarity_inverted,
                     output: t.output.name(),
                     input: t.input.clone().unwrap_or_default(),
@@ -815,16 +812,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                             .collect()
                     })
                     .unwrap_or_default(),
-                levels: t
-                    .effects
-                    .as_ref()
-                    .map(|e| crate::multitrack::Levels {
-                        input_db: e.input_gain_db as f32,
-                        output_db: e.output_gain_db as f32,
-                        mix: e.mix as f32,
-                        on: e.enabled,
-                    })
-                    .unwrap_or_default(),
+                levels: t.effects.as_ref().map(levels_of).unwrap_or_default(),
             }
         })
         .collect();
@@ -909,14 +897,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                         .collect()
                 })
                 .unwrap_or_default(),
-            levels: master_effects
-                .map(|e| crate::multitrack::Levels {
-                    input_db: e.input_gain_db as f32,
-                    output_db: e.output_gain_db as f32,
-                    mix: e.mix as f32,
-                    on: e.enabled,
-                })
-                .unwrap_or_default(),
+            levels: master_effects.map(levels_of).unwrap_or_default(),
         },
         playhead: secs(f.view.playhead),
         end,

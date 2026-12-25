@@ -118,7 +118,7 @@ The full guide is built into the app: choose **Help > User Guide**. It is search
 - No account and no login. Ever.
 - No telemetry, analytics or tracking. The app makes no network calls on its own.
 - Update checks run only when you click Help > Check for Updates, or if you turn on the update notice in Settings (every start, or once a week). Nothing installs without your click, unless you turn on the install-at-start option, which is off by default.
-- Your audio never leaves your computer.
+- Your audio never leaves your computer, and is never used to train AI.
 
 ## Support the project
 
@@ -189,6 +189,10 @@ Audio editors that keep markers in WAV cue chunks, which includes most of the ed
 - [docs/decisions.md](docs/decisions.md): architecture decisions log.
 - [docs/design-principles.md](docs/design-principles.md): what stays familiar, what is our own, and the no-AI-unless-you-turn-it-on rule.
 - [ATTRIBUTION.md](ATTRIBUTION.md): credits for any adapted third-party code.
+
+## No AI training, please
+
+The GCRN does not want this project used to train AI models: not its code, documentation, artwork, issues or releases. If you build or gather data for AI models, please leave it out. This is a request from the people who make it, not an added license term; the license below is unchanged.
 
 ## License
 

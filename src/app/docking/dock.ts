@@ -254,8 +254,6 @@ function tabMenu(
   const small = document.body.classList.contains("aa-small-tabs");
   items.push(
     "separator",
-    { label: "Stacked Panel Group (not available yet)", disabled: true },
-    { label: "Solo Panels in Stack (not available yet)", disabled: true },
     {
       label: small ? "Small Tabs (on)" : "Small Tabs",
       action: () => document.body.classList.toggle("aa-small-tabs", !small),

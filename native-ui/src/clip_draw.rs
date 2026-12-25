@@ -417,7 +417,16 @@ fn automation(p: &P, l: &Lane, k: &DemoClip, (x0, x1): (f32, f32), body: Rect) {
         }
         let at = |q: &(f32, f64)| pos2(x0 + q.0 * l.tl.pps, range_y(range, q.1, body));
         let mut line = vec![pos2(x0, at(&points[0]).y)];
-        line.extend(points.iter().map(at));
+        if kind == EnvKind::Fx && fx.is_some_and(|f| f.steps) {
+            // On and off: each point holds until the next one.
+            for w in points.windows(2) {
+                line.push(at(&w[0]));
+                line.push(at(&(w[1].0, w[0].1)));
+            }
+            line.extend(points.last().map(at));
+        } else {
+            line.extend(points.iter().map(at));
+        }
         line.push(pos2(x1, at(&points[points.len() - 1]).y));
         inside.add(Shape::line(line, stroke(c)));
         let picked = l.picked.filter(|q| q.kind == kind).map(|q| &q.at);

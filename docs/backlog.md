@@ -569,7 +569,7 @@ Ideas only, written in our own words, no code or look taken (see CLAUDE.md, Refe
 5. **Light and dark theme with a toggle.** Only a light and a dark pair, switched with a toggle (View menu and Settings). No other named themes. Includes a high-contrast variant of each if schools need it, to be confirmed with Steve first.
 6. **Listen to a spectral selection.** Play only the frequencies inside a Box, Lasso or Brush selection, looped, before applying Reduce or Remove.
 7. **Per-channel mute in the Waveform editor.** Click a channel letter (L, R, C and so on) to mute or hide it.
-8. **Pre-render heavy tracks.** Render a track in the background so its VST3 plug-ins can rest.
+8. **Pre-render heavy tracks.** (Built 2026-12-25.) Render a track in the background so its VST3 plug-ins can rest.
 9. **Out-of-process models with hash-checked downloads.** The pattern to use for Music Remover after 1.0 (AI, so not in 1.0).
 
 Also checked: we already read RF64, BWF, W64 and MKV audio. CAF and MP2 are not in our decoder yet; adding them is likely a symphonia feature switch to verify first.
@@ -671,14 +671,17 @@ Already built, so not on the list: Music Remover (Demucs as an optional model fi
 
 ## Greyed out in both interfaces, 2026-12-25 (after parity, in this order)
 
-1. Pre-render Track (Voice Chain toolbar): bakes a track's chain so a heavy session plays lighter, and can be undone.
-2. Chain Input Gain, Output Gain, Mix and Power as automation lines on a clip or track.
-3. Effects before or after the track's fader.
+1. Pre-render Track (Voice Chain toolbar): built 2026-12-25.
+2. Chain Input Gain, Output Gain, Mix and Power as automation lines on a clip, track or bus: built 2026-12-25.
+3. Effects before or after a track's or bus's fader: built 2026-12-25.
+4. Clip Properties and Visibility Presets in the Editor's right-click menu: they were built and still shown as greyed. Fixed 2026-12-25.
+5. Native ASIO streams (a Settings test box): still open. It needs someone with an ASIO interface to test it.
 
-VST2 stays out: it is no longer licensed.
+Taken out of the menus on 2026-12-25, since they are not coming: VST2 (no longer licensed), 5.1 tracks (3D Space covers surround), and Stacked Panel Group and Solo Panels in Stack.
 
 ## Sources looked at, 2026-12-25
 
-- Maolan (BSD-2-Clause, Rust, github.com/maolan/maolan): plug-in hosting in a separate process with CLAP, and a loopback latency calibration. Not an approved source yet: the project lead decides.
+- Maolan (BSD-2-Clause, Rust, github.com/maolan/maolan): plug-in hosting in a separate process with CLAP, and a loopback latency calibration. Approved as a source by the project lead, 2026-12-25.
+- clack (MIT or Apache-2.0, both licence files checked, github.com/prokopyl/clack): safe Rust for hosting CLAP plug-ins. Approved by the project lead, 2026-12-25.
 - clack (github.com/prokopyl/clack): Rust wrappers for hosting CLAP plug-ins. Licence to be checked first.
 - SoundCraft since 2026-12-24: plug-in windows that keep answering on Windows, a headphone mix in one step, status messages for screen readers.

@@ -850,6 +850,18 @@ export function transportStatus(): Promise<TransportStatus> {
   return invoke<TransportStatus>("transport_status");
 }
 
+/** What the Pre-render switch of a track is doing; null when it is off. */
+export interface PrerenderSaid {
+  /** The file is made, and playback uses it. */
+  ready: boolean;
+  words: string;
+}
+
+/** Asks about a track's pre-rendered file, and has a missing one made. */
+export function prerenderState(track: string): Promise<PrerenderSaid | null> {
+  return invoke<PrerenderSaid | null>("prerender_state", { track });
+}
+
 export interface MixdownRequest {
   /** Start and end in session samples. Omit for the whole session. */
   range?: [number, number];

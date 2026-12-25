@@ -1364,6 +1364,7 @@ impl eframe::App for App {
             self.view.in_program = true;
             if let Some(root) = crate::taking::cache_root(self.view.settings_dir.as_deref()) {
                 crate::engine::clip_mask::set_dir(root.join("Masked"));
+                crate::prerender::set_cache(&root);
             }
             self.view.read_recent();
             self.view.read_workspaces();

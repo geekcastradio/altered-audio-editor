@@ -294,6 +294,8 @@ fn mix_before(session: &crate::session::model::Session, position: u64, n: usize)
     use crate::engine::{graph, plan, render::Renderer};
     let rate = session.sample_rate.max(1);
     let start = position.saturating_sub(n as u64);
+    let ready = crate::engine::automation::with_moved_chains(session);
+    let session = ready.as_ref().unwrap_or(session);
     let master = plan::master_gain(session);
     let mut mix = graph::Mix::new(
         Renderer::new(plan::build(session, rate), start),

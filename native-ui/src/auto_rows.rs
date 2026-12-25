@@ -95,7 +95,12 @@ pub fn owner(t: &DemoTrack) -> Value {
     json!({
         "volume_db": t.volume_db,
         "pan": t.pan,
-        "effects": { "slots": t.chain.iter().map(slot).collect::<Vec<_>>() },
+        "effects": {
+            "input_gain_db": t.levels.input_db,
+            "output_gain_db": t.levels.output_db,
+            "mix": t.levels.mix,
+            "enabled": t.levels.on,
+            "slots": t.chain.iter().map(slot).collect::<Vec<_>>() },
         "envelopes": t.auto.lanes,
         "space": t.auto.space,
         "channels": if t.auto.one_side { "mono" } else { "stereo" },
@@ -258,7 +263,11 @@ pub(crate) fn draw_lane(
         rect.min.x,
         y(points.first().map_or(rest, |q| q.value)),
     )];
-    line.extend(points.iter().map(at));
+    let drawn = match range.steps {
+        true => crate::automation::step_points(&points),
+        false => points.clone(),
+    };
+    line.extend(drawn.iter().map(at));
     line.push(pos2(rect.max.x, y(points.last().map_or(rest, |q| q.value))));
     // Points before the view must not pull the line back across it.
     let line: Vec<Pos2> = line
@@ -310,7 +319,7 @@ pub(crate) fn draw_lane(
             let over = p.p.ctx().input(|i| i.pointer.hover_pos());
             over.filter(|o| rect.contains(*o)).map(|o| {
                 let pos = f64::from(tl.time(rect.min.x, o.x)) * rate;
-                (o, crate::automation::auto_at(&points, pos, rest))
+                (o, crate::automation::auto_at(&drawn, pos, rest))
             })
         }
     };

@@ -2560,6 +2560,20 @@ impl View {
         self.change_chain("Voice Chain", track, slots, levels);
     }
 
+    /// Puts the effects of a track or bus after its fader, or before it.
+    pub(crate) fn effects_after(&mut self, track: usize, after: bool) {
+        let Some((slots, levels, _)) = self.chain_of(track) else {
+            return;
+        };
+        let label = if after {
+            "Effects After the Fader"
+        } else {
+            "Effects Before the Fader"
+        };
+        self.vc.moving = Some(after);
+        self.change_chain(label, track, slots, levels);
+    }
+
     fn change_chain(
         &mut self,
         label: &'static str,
@@ -2569,6 +2583,11 @@ impl View {
     ) {
         let Some((before, levels_before, clip)) = self.chain_of(track) else {
             return;
+        };
+        // Presets, rules and copies bring effects, not which side of the fader they are on.
+        let levels_after = crate::multitrack::Levels {
+            after: self.vc.moving.take().unwrap_or(levels_before.after),
+            ..levels_after
         };
         if before == after && levels_before == levels_after {
             return;
@@ -2705,6 +2724,7 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         {
             self.fx_tick();
+            self.bake_tick();
             self.auto_take_tick();
             self.push_metronome();
         }

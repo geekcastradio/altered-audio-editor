@@ -294,6 +294,11 @@ impl View {
             }
             let form = self.small_form(id, rect);
             let act = form.hit(at);
+            match (id, act.as_deref()) {
+                ("voice-chain", Some("bake:")) => return Some(self.bake_hint()),
+                ("voice-chain", Some("fader:")) => return Some(self.fader_hint().into()),
+                _ => {}
+            }
             let words = act.as_deref().and_then(|a| part(id, a));
             return words.map(String::from).or_else(|| form.hint(at));
         }

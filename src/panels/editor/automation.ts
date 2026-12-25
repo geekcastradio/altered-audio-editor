@@ -11,6 +11,7 @@
  */
 
 import type { EffectInfo, EffectParamInfo } from "../../app/core";
+import { CHAIN_INFO, CHAIN_SLOT, chainValue, holds } from "./chain-lanes";
 import { DEFAULT_SPACE_POS, type EffectChainDoc, type EnvelopeDoc, type EnvelopePointDoc, type SpaceParam, type SpacePosDoc } from "../../stores/session";
 
 /** Height of one automation lane, in pixels. */
@@ -55,6 +56,8 @@ export interface AutoRange {
   /** Drawn on a log scale (frequencies). */
   log: boolean;
   unit: string;
+  /** Holds each value until the next point: an on and off line. */
+  steps?: boolean;
 }
 
 export const VOLUME_RANGE: AutoRange = { top: 12, bottom: -60, step: 0.1, log: false, unit: "dB" };
@@ -69,6 +72,10 @@ export function targetKey(t: AutoTarget): string {
 
 function paramOf(owner: AutoOwner, catalog: readonly EffectInfo[], t: AutoTarget): { info: EffectInfo; param: EffectParamInfo; value: number } | null {
   if (t.type !== "effect_param") return null;
+  if (t.slot_id === CHAIN_SLOT) {
+    const param = CHAIN_INFO.params.find((p) => p.key === t.param);
+    return param ? { info: CHAIN_INFO, param, value: chainValue(owner.effects, param.key) } : null;
+  }
   const slot = owner.effects?.slots.find((s) => s.id === t.slot_id);
   const info = slot ? catalog.find((e) => e.id === slot.effect) : undefined;
   const param = info?.params.find((p) => p.key === t.param && !p.hidden);
@@ -79,7 +86,7 @@ function paramOf(owner: AutoOwner, catalog: readonly EffectInfo[], t: AutoTarget
 /**
  * Every setting of an owner that a lane can move: volume, pan (or in a 3D
  * Space session, where pan does nothing, the spot's settings), then each
- * effect control in chain order.
+ * effect control in chain order, and the settings of the chain itself.
  */
 export function autoChoices(owner: AutoOwner, catalog: readonly EffectInfo[], in3d = false): { target: AutoTarget; label: string; group?: string; name?: string }[] {
   const out: { target: AutoTarget; label: string; group?: string; name?: string }[] = [{ target: { type: "volume" }, label: "Volume" }];
@@ -94,6 +101,9 @@ export function autoChoices(owner: AutoOwner, catalog: readonly EffectInfo[], in
       if (p.hidden || p.retimes || p.toggle || p.choices) continue;
       out.push({ target: { type: "effect_param", slot_id: slot.id, param: p.key }, label: `${info!.name}: ${p.name}`, group: `${info!.name}#${slot.id}`, name: p.name });
     }
+  }
+  for (const p of CHAIN_INFO.params) {
+    out.push({ target: { type: "effect_param", slot_id: CHAIN_SLOT, param: p.key }, label: `Chain: ${p.name}`, group: "Voice Chain", name: p.name });
   }
   return out;
 }
@@ -119,7 +129,9 @@ export function autoRange(owner: AutoOwner, catalog: readonly EffectInfo[], t: A
   const p = paramOf(owner, catalog, t);
   if (!p) return { top: 1, bottom: 0, step: 0.01, log: false, unit: "" };
   const { min, max, step, log, unit } = p.param;
-  return { top: max, bottom: min, step: step > 0 ? step : 0.01, log: log && min > 0, unit };
+  const range: AutoRange = { top: max, bottom: min, step: step > 0 ? step : 0.01, log: log && min > 0, unit };
+  if (t.type === "effect_param" && holds(t.slot_id, t.param)) range.steps = true;
+  return range;
 }
 
 /** Where a lane with no points sits: the fader, the pan, or the effect's own setting. */
@@ -180,6 +192,7 @@ export function autoFormat(t: AutoTarget, v: number, r: AutoRange): string {
     const p = Math.round(v);
     return p === 0 ? "C" : p < 0 ? `L ${-p}` : `R ${p}`;
   }
+  if (r.steps) return v >= 0.5 ? "On" : "Off";
   const n = Math.abs(v) >= 1000 ? v.toFixed(0) : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
   return r.unit ? `${n} ${r.unit}` : n;
 }

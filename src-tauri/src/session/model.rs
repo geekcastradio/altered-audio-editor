@@ -531,6 +531,17 @@ impl Session {
     /// Takes every Voice Chain off (tracks, clips, buses and the master),
     /// for measuring or saving the audio as it is.
     pub fn strip_effects(&mut self) {
+        // The lines of a whole chain (no slot) go with the chain.
+        let keep = |e: &Envelope| !matches!(e.target, EnvelopeTarget::EffectParam { slot_id, .. } if slot_id.is_nil());
+        for t in &mut self.tracks {
+            t.envelopes.retain(keep);
+            for c in &mut t.clips {
+                c.envelopes.retain(keep);
+            }
+        }
+        for b in &mut self.buses {
+            b.envelopes.retain(keep);
+        }
         self.master.effects = EffectChain::default();
         for b in &mut self.buses {
             b.effects = EffectChain::default();
@@ -627,6 +638,10 @@ pub struct Track {
     /// file when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mono: bool,
+    /// Plays the track's clips and Voice Chain from a file made ahead of time, while that file
+    /// still matches them. Left out of the file when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pre_render: bool,
     /// 3D Space sessions: where the track sits in the room (in place of
     /// its pan). None sits at the front center.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -692,6 +707,7 @@ impl Track {
             solo: false,
             polarity_inverted: false,
             sync_lock: false,
+            pre_render: false,
             mix_role: MixRole::Normal,
             mono: false,
             space: None,
@@ -1361,6 +1377,10 @@ pub struct EffectChain {
     pub output_gain_db: f64,
     /// Dry/wet mix from 0.0 (dry) to 1.0 (wet).
     pub mix: f64,
+    /// Tracks and buses: the effects work on the sound after the fader and pan instead of before
+    /// them. Left out of the file when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_fader: bool,
     pub slots: Vec<EffectSlot>,
     /// Effects from an imported `.sesx` that have no equivalent here. They
     /// never play. Their original data is kept unread so exporting the
@@ -1389,6 +1409,7 @@ impl Default for EffectChain {
             input_gain_db: 0.0,
             output_gain_db: 0.0,
             mix: 1.0,
+            after_fader: false,
             slots: Vec::new(),
             foreign: Vec::new(),
         }

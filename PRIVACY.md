@@ -7,6 +7,7 @@ Altered Audio Editor has no accounts, no sign-in, no telemetry, no analytics, no
 - It never contacts the internet on its own. There is no crash reporter, usage counter or license check. The only exception is the update check below, which you start yourself or turn on yourself.
 - It does not collect, send or sell anything about you, your computer, your audio or how you use the app.
 - It needs no account and never asks you to sign in.
+- It never uses your audio, sessions or settings to train AI, and sends them to nobody who could. The speech models that come with it only run; they do not learn from you.
 
 ## What stays on your computer
 

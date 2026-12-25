@@ -34,11 +34,13 @@ use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 use rtrb::{Consumer, Producer, RingBuffer};
 use serde::Serialize;
 
+use super::automation::with_moved_chains;
 use super::graph::{self, Graph, GraphMeters, Levels, Mix};
 use super::metronome::Click;
 use super::plan::{self, Owner};
 use super::render::{ChainUpdate, Renderer};
 use super::speed::{self, SpeedStage};
+use crate::prerender;
 use crate::session::model::{EffectChain, Id, Session};
 
 /// Meter readings from the render thread kept for the status call, at most.
@@ -294,6 +296,8 @@ impl Jump {
 }
 
 struct Running {
+    /// The tracks that play from their pre-rendered files.
+    baked: Vec<Id>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
     /// Session sample where playback started.
@@ -372,8 +376,16 @@ impl Transport {
         let mut cur = self.current.lock().map_err(|e| e.to_string())?;
         if let Some(mut r) = cur.take() {
             r.stop();
+            prerender::hold(prerender::PLAYING, false);
         }
-        *cur = Some(start(session.clone(), from, jump)?);
+        prerender::look(session);
+        let (session, baked) =
+            prerender::swap(session, None).unwrap_or_else(|| (session.clone(), Vec::new()));
+        let session = with_moved_chains(&session).unwrap_or(session);
+        let mut r = start(session, from, jump)?;
+        r.baked = baked;
+        prerender::hold(prerender::PLAYING, true);
+        *cur = Some(r);
         Ok(())
     }
 
@@ -381,6 +393,7 @@ impl Transport {
     pub fn stop(&self) -> Option<u64> {
         let mut cur = self.current.lock().ok()?;
         let mut r = cur.take()?;
+        prerender::hold(prerender::PLAYING, false);
         let pos = r.position();
         r.stop();
         Some(pos)
@@ -457,6 +470,13 @@ impl Transport {
         let Some(r) = cur.as_mut() else {
             return Ok(());
         };
+        // Pre-rendered tracks go on from their files while those still match, and from their
+        // effects the moment an edit changes what they would hold.
+        let swapped = prerender::swap(session, Some(&r.baked));
+        r.baked = swapped.as_ref().map(|(_, b)| b.clone()).unwrap_or_default();
+        let session = swapped.as_ref().map_or(session, |(s, _)| s);
+        let moved = with_moved_chains(session);
+        let session = moved.as_ref().unwrap_or(session);
         let layout = plan::layout(session);
         // Only clips moved, trimmed, faded or muted: swap them into the
         // running mix, so there is no gap while the stream restarts.
@@ -510,7 +530,9 @@ impl Transport {
         let jump = r.jump;
         let mut old = cur.take().expect("checked above");
         old.stop();
-        *cur = Some(start(session.clone(), pos, jump)?);
+        let mut new = start(session.clone(), pos, jump)?;
+        new.baked = old.baked.clone();
+        *cur = Some(new);
         Ok(())
     }
 }
@@ -623,6 +645,7 @@ fn start(session: Session, from: u64, jump: Option<Jump>) -> Result<Running, Str
         routed,
         chains,
         chain_docs: docs,
+        baked: Vec::new(),
     })
 }
 

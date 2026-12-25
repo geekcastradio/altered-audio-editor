@@ -19,6 +19,7 @@
   import { recordDraw } from "../../app/perf-log";
   import { defaultTrackColor, trackHeight, peakRange, pickLevel, xOf, type Viewport, TRACK_GAP } from "./timeline";
   import { chipBox, chipLabel, fxLaneOf, pointsOf, rangeOf, restValue, valueToY, type EnvKind, type FxLane } from "./envelope";
+  import { holds, stepPoints } from "./chain-lanes";
   import { exactSamples, SAMPLE_VIEW } from "../../stores/exact-samples";
   import { themeTick } from "../../app/theme";
 
@@ -547,7 +548,8 @@
           g.lineTo(x1, yAt(rest));
         } else {
           g.moveTo(x0, yAt(pts[0]!.value));
-          for (const p of pts) g.lineTo(xOf(clip.start + p.position, view), yAt(p.value));
+          const line = kind === "fx" && fxLane && holds(fxLane.slot, fxLane.param) ? stepPoints(pts) : pts;
+          for (const p of line) g.lineTo(xOf(clip.start + p.position, view), yAt(p.value));
           g.lineTo(x1, yAt(pts[pts.length - 1]!.value));
         }
         g.stroke();

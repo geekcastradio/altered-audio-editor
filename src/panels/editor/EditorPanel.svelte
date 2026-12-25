@@ -40,6 +40,7 @@
     TOP_LAYER, withLayers, withGroups, setFocusClip } from "./clip-edit";
   import { shownTracks as listedTracks } from "./visibility";
   import { addPoint, chipBox, chipLabel, envChange, envName, formatValue, fxChoices, fxLaneOf, fxParam, levelAt, movePoint, movePoints, pointsOf, rangeOf, restValue, snapValue, valueToY, yToValue, type EnvKind } from "./envelope";
+  import { CHAIN_INFO, CHAIN_SLOT } from "./chain-lanes";
   import LaneCanvas from "./LaneCanvas.svelte";
   import { recordDraw } from "../../app/perf-log";
   import ClipColorDialog from "../../app/ClipColorDialog.svelte";
@@ -1326,10 +1327,14 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
         { kind: "sep" },
         { kind: "item", label: "Add/Remove Effects", run: () => run("window.panel.voice-chain") },
         { kind: "sep" },
-        { kind: "item", label: "Chain Input Gain", disabled: true, reason: "Chain-level envelopes are not built yet", run: () => {} },
-        { kind: "item", label: "Chain Output Gain", disabled: true, reason: "Chain-level envelopes are not built yet", run: () => {} },
-        { kind: "item", label: "Chain Mix", disabled: true, reason: "Chain-level envelopes are not built yet", run: () => {} },
-        { kind: "item", label: "Chain Power", disabled: true, reason: "Chain-level envelopes are not built yet", run: () => {} },
+        ...CHAIN_INFO.params.map(
+          (p): ContextItem => ({
+            kind: "item",
+            label: `Chain ${p.name}`,
+            checked: ed.showFx && current?.slot === CHAIN_SLOT && current.param === p.key,
+            run: () => editor.pickFxLane(clip.id, { slot: CHAIN_SLOT, param: p.key }),
+          }),
+        ),
       ],
     };
   }
@@ -2073,11 +2078,9 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
         act("Add Stereo Audio Track", "multitrack.add.stereo"),
         act("Add MIDI Track", "multitrack.add.midi"),
         act("Add Tracks...", "multitrack.add-tracks"),
-        off("Add 5.1 Audio Track", "Surround tracks are not planned."),
         sep,
         act("Add Mono Bus Track", "multitrack.add.bus-mono"),
         act("Add Stereo Bus Track", "multitrack.add.bus"),
-        off("Add 5.1 Bus Track", "Surround tracks are not planned."),
         sep,
         act("Delete Empty Tracks", "multitrack.delete-empty"),
         sep,
@@ -2096,7 +2099,9 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
         act("Show Only Tracks with Clips at Playhead", "multitrack.vis.only-playhead"),
         sep,
         act("Show Only Bus Tracks", "multitrack.vis.only-bus"),
-        off("Load and Save Visibility Presets", "Not built yet."),
+        sep,
+        act("Load Visibility Preset...", "multitrack.vis.load"),
+        act("Save Visibility Preset...", "multitrack.vis.save"),
       ]),
       sub("Insert", [
         act("Files at Playhead...", "multitrack.insert-files"),
@@ -2129,7 +2134,7 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
         act("Selected Clips Only", "multitrack.bounce.clips"),
       ]),
       sep,
-      off("Clip Properties...", "Not built yet. Stretch and Pitch is under Stretch."),
+      act("Clip Properties", "window.panel.properties"),
       act("Session Properties...", "multitrack.properties"),
     ];
   }
@@ -2226,6 +2231,12 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
         label: "Sync Lock",
         checked: !!track.sync_lock,
         run: () => setTrack(track, { sync_lock: !track.sync_lock }, track.sync_lock ? "Turn Sync Lock Off" : "Turn Sync Lock On"),
+      },
+      {
+        kind: "item",
+        label: "Pre-render Track",
+        checked: !!track.pre_render,
+        run: () => setTrack(track, { pre_render: !track.pre_render }, track.pre_render ? "Turn Pre-render Off" : "Pre-render Track"),
       },
       {
         kind: "sub",

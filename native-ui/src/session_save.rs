@@ -82,6 +82,7 @@ fn write_chain(
     effects.output_gain_db = f64::from(levels.output_db);
     effects.mix = f64::from(levels.mix);
     effects.enabled = levels.on;
+    effects.after_fader = levels.after;
     let was = std::mem::take(&mut effects.slots);
     let mut taken = vec![false; was.len()];
     for slot in chain {
@@ -553,6 +554,7 @@ fn write_row(t: &mut Track, row: &crate::rows::RowLook) {
     t.hidden = row.hidden;
     t.monitor_input = row.monitor;
     t.sync_lock = row.sync_lock;
+    t.pre_render = row.pre_render;
     t.polarity_inverted = row.inverted;
     t.input = (!row.input.is_empty()).then(|| row.input.clone());
     match row.output.as_str() {

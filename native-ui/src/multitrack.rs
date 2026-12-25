@@ -546,6 +546,8 @@ pub struct Levels {
     pub mix: f32,
     /// The chain's own power: off, none of it is heard and its gains do nothing.
     pub on: bool,
+    /// Tracks and buses: the effects come after the fader and pan.
+    pub after: bool,
 }
 
 impl Default for Levels {
@@ -555,6 +557,7 @@ impl Default for Levels {
             output_db: 0.0,
             mix: 1.0,
             on: true,
+            after: false,
         }
     }
 }

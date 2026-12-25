@@ -4970,3 +4970,42 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   "<name> (native edit).altaudio" beside the original.
 - When the web view is removed, every session opens in the Rust interface, and Save writes over the
   original with a backup, as the web interface does. This is part of the removal, not a later step.
+
+## 2026-12-25: Pre-render Track
+
+- A track carries a switch (`pre_render`), nothing else. Its clips and effects stay as they are, and
+  undo has one step for the switch. Nothing is baked into the session.
+- With it on, the track is mixed alone in the background, up to the end of its Voice Chain, into a
+  32-bit float WAV in the cache ("pre-render"). The fader, pan, mute, sends and volume and pan
+  automation come after that and stay live.
+- The file has a number made from everything that went into it. Any change to the clips, effects or
+  their automation gives another number, so the effects play at once and a new file is made when the
+  editing pauses. A wrong or old file can therefore not be heard.
+- No file is made while anything plays or records, so it never takes time from the sound. A file that
+  is finished during playback is used from the next Play, so nothing jumps.
+- Exports always run the effects. The file is a playback aid only.
+- Not for tracks whose effects listen to another track, or come after the fader: the button says so.
+- Files not used for 14 days are removed. Settings > Cache shows and clears them.
+
+## 2026-12-25: Lines for a whole Voice Chain, and effects after the fader
+
+- Chain Input Gain, Output Gain, Mix and Power can move over time on clips, tracks and buses. They are
+  saved as effect lines with a nil slot, so splitting, copying and undo work as for any effect line,
+  and an older version of the program keeps them and plays without them.
+- Power is on or off: it holds until the next point, and the change glides over a few milliseconds so
+  it does not click. A chain that is switched off, or empty, still answers to its lines.
+- The effects of a track or bus can come after its fader and pan (`after_fader` on the chain). Sends
+  taken before the fader then carry the sound without the effects. Presets and copied chains do not
+  move the effects to the other side. `.sesx` import and export keep the setting.
+
+## 2026-12-25: Not offered any more
+
+- VST2 is out of the menus, along with 5.1 tracks and two panel commands that were never planned
+  (project lead: remove what cannot be licensed). Greyed entries are for what is coming.
+
+## 2026-12-25: No AI training (project lead)
+
+- The README asks that this project is not used to train AI models. It is a request and not a license
+  term: GPLv3 section 7 lets anyone remove an added restriction, and a changed license would no
+  longer be the GPL that the parts we build on need.
+- The program does not train on anything either: PRIVACY.md says so. The speech models in it only run.

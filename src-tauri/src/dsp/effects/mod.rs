@@ -552,9 +552,43 @@ pub struct ChainProcessor {
     dry_delay: Vec<f32>,
     dry_at: usize,
     latency: usize,
+    /// Set once a lane moves the chain's own gains, mix or power: where they were at the end of
+    /// the last block, so they glide instead of stepping. None until the first block.
+    glide: Option<Glide>,
 }
 
+/// The chain's own settings on their way to where a lane wants them.
+#[derive(Default)]
+struct Glide {
+    /// Input gain, output gain and how much of the effects is heard, or None before the start.
+    was: Option<[f32; 3]>,
+    /// Power: 0 leaves only the dry sound.
+    off: bool,
+}
+
+/// The settings of a whole chain that a lane can move. Their lanes are effect lanes with no slot
+/// (a nil id): input and output gain in dB, mix in percent, and power (1 is on).
+pub const CHAIN_LANES: [(&str, f64, f64); 4] = [
+    ("input_gain", -24.0, 24.0),
+    ("output_gain", -24.0, 24.0),
+    ("mix", 0.0, 100.0),
+    ("power", 0.0, 1.0),
+];
+
 impl ChainProcessor {
+    /// Moves one of the chain's own settings while it plays.
+    fn set_own(&mut self, key: &str, value: f64) {
+        let gain = |v: f64| db_to_gain(v.clamp(-48.0, 24.0));
+        let glide = self.glide.get_or_insert_default();
+        match key {
+            "input_gain" => self.input = gain(value),
+            "output_gain" => self.output = gain(value),
+            "mix" => self.mix = (value / 100.0).clamp(0.0, 1.0) as f32,
+            "power" => glide.off = value < 0.5,
+            _ => {}
+        }
+    }
+
     /// None when the chain would do nothing (off, empty, or every effect
     /// bypassed with unity gains), so the renderer can skip it entirely.
     pub fn new(chain: &EffectChain, rate: u32) -> Option<Self> {
@@ -593,6 +627,7 @@ impl ChainProcessor {
             dry_delay: vec![0.0; latency * 2],
             dry_at: 0,
             latency,
+            glide: None,
         })
     }
 
@@ -610,6 +645,9 @@ impl ChainProcessor {
     /// effect that cannot take it in place is rebuilt, unless that would
     /// change the chain's look-ahead.
     pub fn set_param(&mut self, slot: Id, key: &str, value: f64) {
+        if slot.is_nil() {
+            return self.set_own(key, value);
+        }
         let Some(i) = self.slots.iter().position(|s| s.0 == slot) else {
             return;
         };
@@ -649,6 +687,9 @@ impl ChainProcessor {
         }
         self.dry_delay.fill(0.0);
         self.dry_at = 0;
+        if let Some(g) = &mut self.glide {
+            g.was = None;
+        }
     }
 
     /// The tracks and buses this chain's effects listen to.
@@ -663,8 +704,23 @@ impl ChainProcessor {
     /// Runs the chain with sidechain keys by source id, each as long as
     /// `buf`. A stage whose source has no key here listens to its input.
     pub fn process_keyed(&mut self, buf: &mut [f32], keys: &[(Id, &[f32])]) {
-        let blend = self.mix < 1.0;
-        if blend {
+        let blend = self.mix < 1.0 || self.glide.is_some();
+        let to = [
+            self.input,
+            self.output,
+            match &self.glide {
+                Some(g) if g.off => 0.0,
+                _ => self.mix,
+            },
+        ];
+        let from = match &mut self.glide {
+            Some(g) => g.was.replace(to).unwrap_or(to),
+            None => to,
+        };
+        let frames = (buf.len() / 2).max(1) as f32;
+        let at = |k: usize, i: usize| from[k] + (to[k] - from[k]) * (i + 1) as f32 / frames;
+        // The delay is always fed, so the dry sound is there the moment a lane asks for it.
+        if blend || self.latency > 0 {
             self.dry.clear();
             self.dry.extend_from_slice(buf);
             // Delay the dry copy by the chain's latency so both line up.
@@ -676,7 +732,12 @@ impl ChainProcessor {
                 }
             }
         }
-        if self.input != 1.0 {
+        if from[0] != to[0] {
+            for (i, f) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let g = at(0, i);
+                (f[0], f[1]) = (f[0] * g, f[1] * g);
+            }
+        } else if self.input != 1.0 {
             for s in buf.iter_mut() {
                 *s *= self.input;
             }
@@ -698,8 +759,16 @@ impl ChainProcessor {
             }
         }
         let out = self.output;
-        if blend {
-            let wet = self.mix;
+        if from[1..] != to[1..] {
+            let dry = self.dry.as_chunks::<2>().0;
+            let all = buf.as_chunks_mut::<2>().0.iter_mut().zip(dry);
+            for (i, (f, d)) in all.enumerate() {
+                let (g, wet) = (at(1, i), at(2, i));
+                f[0] = f[0] * g * wet + d[0] * (1.0 - wet);
+                f[1] = f[1] * g * wet + d[1] * (1.0 - wet);
+            }
+        } else if blend {
+            let wet = to[2];
             let dry = 1.0 - wet;
             for (s, d) in buf.iter_mut().zip(&self.dry) {
                 *s = *s * out * wet + *d * dry;
@@ -839,6 +908,37 @@ mod tests {
         assert_eq!(Params::resolve(&i, &saved).get("gain"), 24.0);
         saved.insert("gain".into(), f64::NAN);
         assert_eq!(Params::resolve(&i, &saved).get("gain"), 0.0);
+    }
+
+    #[test]
+    fn lanes_move_the_chains_own_settings_without_steps() {
+        let mut c = EffectChain::default();
+        c.slots.push(slot("altaudio.gain", &[("gain", -6.0206)]));
+        let own = Id::nil();
+        let run = |p: &mut ChainProcessor| {
+            let mut b = vec![1.0f32; 512];
+            p.process(&mut b);
+            b
+        };
+        let mut p = ChainProcessor::new(&c, 48_000).unwrap();
+        // Off from the start: only the dry sound, with no glide into it.
+        p.set_param(own, "power", 0.0);
+        assert!(run(&mut p).iter().all(|v| *v == 1.0));
+        // On again: it glides there over the block and stays.
+        p.set_param(own, "power", 1.0);
+        let b = run(&mut p);
+        assert!(b[0] > 0.99 && (b[511] - 0.5).abs() < 1e-3);
+        let steps = b.as_chunks::<2>().0.windows(2);
+        assert!(steps.fold(0.0f32, |m, w| m.max((w[1][0] - w[0][0]).abs())) < 0.01);
+        assert!(run(&mut p).iter().all(|v| (v - 0.5).abs() < 1e-3));
+        p.set_param(own, "mix", 50.0);
+        run(&mut p);
+        assert!((run(&mut p)[0] - 0.75).abs() < 1e-3);
+        p.set_param(own, "mix", 100.0);
+        p.set_param(own, "input_gain", 6.0206);
+        p.set_param(own, "output_gain", -6.0206);
+        run(&mut p);
+        assert!((run(&mut p)[0] - 0.5).abs() < 1e-3);
     }
 
     #[test]
