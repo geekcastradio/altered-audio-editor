@@ -20,6 +20,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
+/// The amplifier, listed only in Music Mode.
+const AMP: &str = "altaudio.amp_model";
 /// How often running plug-ins are asked what changed.
 const EVERY: Duration = Duration::from_millis(400);
 /// Open windows are asked for all their settings every this many rounds: many plug-ins never say
@@ -65,6 +67,8 @@ pub struct Picker {
     query: String,
     /// Only the plug-ins (Effects > VST3).
     plugins: bool,
+    /// Music Mode is on, so its effects are listed.
+    music: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -98,7 +102,12 @@ fn three(f: &mut Form, all: &[(String, String)]) {
     for row in all.chunks(3) {
         for (i, (name, id)) in row.iter().enumerate() {
             let b = f.at(i as f32 * (w + 8.0), w, 24.0);
-            f.button(b, name, true, &format!("add:{id}"));
+            // A name too long for its button is shown without what stands in brackets.
+            let short = match name.split_once(" (") {
+                Some((s, _)) if name.chars().count() > 30 => s,
+                _ => name.as_str(),
+            };
+            f.button(b, short, true, &format!("add:{id}"));
         }
         f.y += 28.0;
     }
@@ -117,7 +126,8 @@ impl Picker {
         if !self.plugins {
             let mut groups: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
             for e in crate::dsp::effects::catalog() {
-                if !plugins::is_plugin(e.id) && has(&query, &[e.name, e.category]) {
+                let off = e.id == AMP && !self.music;
+                if !off && !plugins::is_plugin(e.id) && has(&query, &[e.name, e.category]) {
                     let row = (e.name.to_string(), e.id.to_string());
                     groups.entry(e.category).or_default().push(row);
                 }
@@ -244,7 +254,7 @@ impl Manager {
                     continue;
                 }
                 let name = match i.note {
-                    Some(_) => format!("\u{26a0} {}", i.name),
+                    Some(_) => format!("! {}", i.name),
                     None => i.name.clone(),
                 };
                 let delay = match i.latency {
@@ -292,7 +302,7 @@ impl Manager {
             }
         }
         f.para(
-            "Effects are added from the Voice Chain's effect list or Effects > VST3. \u{26a0} marks a plug-in that crashed while it was read; it is listed anyway. Each runs in a process of its own, so one that crashes is bypassed and the editor carries on. VST2 plug-ins are not supported.",
+            "Effects are added from the Voice Chain's effect list or Effects > VST3. An exclamation mark shows a plug-in that crashed while it was read; it is listed anyway. Each runs in a process of its own, so one that crashes is bypassed and the editor carries on. VST2 plug-ins are not supported.",
             TEXT_FAINT,
         );
     }
@@ -334,8 +344,14 @@ impl View {
     pub(crate) fn open_effects(&mut self, plugins: bool) {
         self.close_modal();
         self.dialog = None;
+        let music = self.settings_dir.as_deref().is_some_and(|dir| {
+            crate::session::preferences::load_preferences(dir)
+                .get("app.settings")
+                .is_some_and(|s| s["musicMode"] == true)
+        });
         self.modal = Some(Modal {
             kind: Kind::Effects(Picker {
+                music,
                 query: String::new(),
                 plugins,
             }),
