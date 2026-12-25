@@ -144,6 +144,7 @@ fn a_session_mix_is_written_as_a_float_wav() {
         path: path.clone(),
         what: ExportWhat::Mix(vec![src(0, 0.25), src(2000, 0.25)]),
         rate: 8000,
+        cues: Vec::new(),
     };
     aae_native_ui::media::write_export(&req).unwrap();
     let mut r = hound::WavReader::open(&path).unwrap();
@@ -173,6 +174,7 @@ fn exports_are_written_in_the_chosen_format_and_read_back() {
             path: path.clone(),
             what: ExportWhat::Audio(pcm.clone().into()),
             rate,
+            cues: Vec::new(),
         };
         aae_native_ui::media::write_export(&req).unwrap_or_else(|e| panic!("{ext}: {e}"));
         // Read it back with the app's own decoder: two seconds, a tone of about the right level.
@@ -193,6 +195,7 @@ fn exports_are_written_in_the_chosen_format_and_read_back() {
         path: dir.join("x.xyz"),
         what: ExportWhat::Audio(vec![0.0f32; 100].into()),
         rate,
+        cues: Vec::new(),
     };
     assert!(aae_native_ui::media::write_export(&bad).is_err());
     std::fs::remove_dir_all(&dir).ok();
@@ -210,6 +213,7 @@ fn a_mix_over_full_scale_says_it_clipped() {
         path: path.clone(),
         what: ExportWhat::Mix(vec![src(), src()]),
         rate: 8000,
+        cues: Vec::new(),
     };
     let peak = aae_native_ui::media::write_export(&req).unwrap();
     assert!((peak - 1.5).abs() < 0.000_1, "{peak}");

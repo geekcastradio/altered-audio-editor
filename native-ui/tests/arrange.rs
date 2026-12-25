@@ -618,3 +618,35 @@ fn repeat_last_command_remembers_effects_and_not_panels() {
         Some("Effects > Fill Single Click")
     );
 }
+
+#[test]
+fn a_wav_keeps_its_markers_through_the_waveform_editor() {
+    use aae_native_ui::codecs::cue::{read_cues, write_cues, Cue};
+    use aae_native_ui::shell::{ExportRequest, ExportWhat};
+    let dir = std::env::temp_dir().join("aae-native-cues");
+    std::fs::create_dir_all(&dir).unwrap();
+    let (from, to) = (dir.join("from.wav"), dir.join("to.wav"));
+    let mut req = ExportRequest {
+        path: from.clone(),
+        what: ExportWhat::Audio(Audio::from(vec![0.1f32; 96000])),
+        rate: 48000,
+        cues: Vec::new(),
+    };
+    aae_native_ui::media::write_export(&req).unwrap();
+    write_cues(
+        &from,
+        &[Cue {
+            position: 500,
+            length: 100,
+            label: "Intro".into(),
+        }],
+    )
+    .unwrap();
+
+    let mut doc = aae_native_ui::waveedit::WaveDoc::new("t", vec![0.1f32; 96000], 48000, 2);
+    doc.set_cues(&[(500, 100, "Intro".into())]);
+    req.path = to.clone();
+    req.cues = doc.cues();
+    aae_native_ui::media::write_export(&req).unwrap();
+    assert_eq!(read_cues(&to), read_cues(&from));
+}

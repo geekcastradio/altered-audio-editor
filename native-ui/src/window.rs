@@ -306,6 +306,7 @@ impl App {
                                     let open = view.wave.clone();
                                     view.open_audio(&open, pcm, rate);
                                 }
+                                view.load_cues(&path);
                                 // Each other stream is listed under it, ready to open.
                                 let any = !others.is_empty();
                                 for (wave, pcm) in others {

@@ -102,6 +102,7 @@ fn a_25_minute_episode_stays_small() {
     let out = dir.join("out.flac");
     let t = std::time::Instant::now();
     aae_native_ui::media::write_export(&aae_native_ui::shell::ExportRequest {
+        cues: Vec::new(),
         path: out.clone(),
         what: aae_native_ui::shell::ExportWhat::Mix(sources),
         rate,
