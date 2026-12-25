@@ -157,6 +157,7 @@ where
                     crate::sound::listen_to(f, how & 1 != 0, [how & 2 != 0, how & 4 != 0]);
                 }
             }
+            #[cfg(not(test))]
             for f in buf.as_chunks::<2>().0 {
                 crate::engine::scope::push(f[0], f[1]);
             }
