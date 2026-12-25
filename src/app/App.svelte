@@ -199,7 +199,7 @@
   import { spectrumView } from "../stores/spectrum-view";
   import { pathsIgnoreCase } from "../lib/platform";
   import { recentBreakAfter } from "./recent-order";
-  import { SessionFiles, displayName, isAudioFile, isConvertFile, isVideoFile, planOpen, type Choice } from "./session-files";
+  import { SessionFiles, displayName, isAudioFile, isConvertFile, isProjectFile, isVideoFile, planOpen, type Choice } from "./session-files";
   import { RECENT_SLOTS, WORKSPACE_SLOTS } from "./menus/model";
   import {
     sessionAutosave,
@@ -919,8 +919,8 @@
   /** Opens picked or dropped files: a session (ours or .sesx), plus any audio files. */
   async function openPaths(picked: string[]): Promise<void> {
     if (picked.length === 0) return;
-    // Projects from other editors (.rpp, .aup3, .aup4, .otio) open like a .sesx: one at a time.
-    const others = picked.filter((p) => /\.(rpp|aup[34]|otio)$/i.test(p));
+    // Projects from other editors (.ptx, .rpp, .aup3, .aup4, .otio, .fcpxml, .dawproject) open like a .sesx: one at a time.
+    const others = picked.filter((p) => isProjectFile(p) && !/\.sesx?$/i.test(p));
     const plan = planOpen(picked.filter((p) => !others.includes(p)));
     if (others.length > 0) {
       if (plan.session || plan.sesx) plan.skipped.push(...others);

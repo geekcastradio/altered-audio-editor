@@ -665,6 +665,20 @@ Already built, so not on the list: Music Remover (Demucs as an optional model fi
 
 ## Ideas from the approved sources, 2026-12-25 (after parity)
 
-- Say which armed inputs stayed silent through a take (SoundCraft).
-- A recording goes on when one of its inputs drops out (SoundCraft).
-- Pro Tools session import with an MIT-licensed reader. Approved by the project lead 2026-12-25; the licence check and the credit come first.
+- Say which armed inputs stayed silent through a take (SoundCraft): built 2026-12-25.
+- A recording goes on when one of its inputs drops out (SoundCraft): built 2026-12-25, not tried on a real interface.
+- `.ptx` session import with an MIT-licensed reader: built 2026-12-25.
+
+## Greyed out in both interfaces, 2026-12-25 (after parity, in this order)
+
+1. Pre-render Track (Voice Chain toolbar): bakes a track's chain so a heavy session plays lighter, and can be undone.
+2. Chain Input Gain, Output Gain, Mix and Power as automation lines on a clip or track.
+3. Effects before or after the track's fader.
+
+VST2 stays out: it is no longer licensed.
+
+## Sources looked at, 2026-12-25
+
+- Maolan (BSD-2-Clause, Rust, github.com/maolan/maolan): plug-in hosting in a separate process with CLAP, and a loopback latency calibration. Not an approved source yet: the project lead decides.
+- clack (github.com/prokopyl/clack): Rust wrappers for hosting CLAP plug-ins. Licence to be checked first.
+- SoundCraft since 2026-12-24: plug-in windows that keep answering on Windows, a headphone mix in one step, status messages for screen readers.

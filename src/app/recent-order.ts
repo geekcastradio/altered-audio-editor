@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 /** Sessions and projects from other editors; everything else in Open Recent is an audio file. */
-const SESSION = /\.(altaudio|sesx?|rpp|aup[34]|otio)$/i;
+const SESSION = /\.(altaudio|sesx?|ptx|rpp|aup[34]|otio|fcpxml|dawproject)$/i;
 
 /** Open Recent with the sessions first and the audio files after them, each group keeping its newest-first order. */
 export function orderRecent(paths: readonly string[]): string[] {

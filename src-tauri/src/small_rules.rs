@@ -71,10 +71,13 @@ fn is_session(path: &str) -> bool {
         ".altaudio",
         ".ses",
         ".sesx",
+        ".ptx",
         ".rpp",
         ".aup3",
         ".aup4",
         ".otio",
+        ".fcpxml",
+        ".dawproject",
     ]
     .iter()
     .any(|e| lower.ends_with(e))

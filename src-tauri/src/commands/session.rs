@@ -597,6 +597,7 @@ pub async fn session_pick_import(app: AppHandle) -> Result<Option<PathBuf>, Stri
                 &[
                     "sesx",
                     "ses",
+                    "ptx",
                     "rpp",
                     "aup3",
                     "aup4",
@@ -608,6 +609,7 @@ pub async fn session_pick_import(app: AppHandle) -> Result<Option<PathBuf>, Stri
             )
             .add_filter("Multitrack session (.sesx)", &["sesx"])
             .add_filter("Older multitrack session (.ses)", &["ses"])
+            .add_filter("Session (.ptx)", &["ptx"])
             .add_filter("Project (.rpp)", &["rpp"])
             .add_filter("Project (.aup3, .aup4)", &["aup3", "aup4"])
             .add_filter("OpenTimelineIO (.otio)", &["otio"])
@@ -634,6 +636,7 @@ pub async fn file_pick_open(app: AppHandle) -> Result<Vec<PathBuf>, String> {
             EXTENSION,
             "sesx",
             "ses",
+            "ptx",
             "rpp",
             "aup3",
             "aup4",
@@ -656,6 +659,7 @@ pub async fn file_pick_open(app: AppHandle) -> Result<Vec<PathBuf>, String> {
             .add_filter("Altered Audio session", &[EXTENSION])
             .add_filter("Multitrack session (.sesx)", &["sesx"])
             .add_filter("Older multitrack session (.ses)", &["ses"])
+            .add_filter("Session (.ptx)", &["ptx"])
             .add_filter("Project (.rpp)", &["rpp"])
             .add_filter("Project (.aup3, .aup4)", &["aup3", "aup4"])
             .add_filter("OpenTimelineIO (.otio)", &["otio"])
@@ -736,16 +740,25 @@ pub struct RppImportedResult {
     pub report: crate::rpp_import::RppReport,
 }
 
-/// Imports a `.rpp` project as a new, unsaved session.
+/// Imports a `.rpp` project or a `.ptx` session as a new, unsaved session.
 #[tauri::command]
 pub async fn session_import_rpp(
     app: AppHandle,
     path: PathBuf,
 ) -> Result<RppImportedResult, String> {
-    let imported = spawn_blocking(move || crate::rpp_import::import(&path))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
+    let imported = spawn_blocking(move || {
+        let ptx = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("ptx"));
+        if ptx {
+            crate::ptx_import::import(&path)
+        } else {
+            crate::rpp_import::import(&path)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
     app.state::<crate::engine::Transport>().stop();
     let open = app.state::<OpenSession>();
     let mut s = open.0.lock().map_err(|e| e.to_string())?;

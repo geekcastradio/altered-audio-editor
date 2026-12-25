@@ -90,7 +90,7 @@ fn track_info(t: Node) -> TrackInfo {
         if let Some(x) = num(p, "value") {
             let (lo, hi) = (num(p, "min").unwrap_or(0.0), num(p, "max").unwrap_or(1.0));
             if hi > lo {
-                info.pan = (((x - lo) / (hi - lo)) * 2.0 - 1.0).clamp(-1.0, 1.0);
+                info.pan = (((x - lo) / (hi - lo)) * 200.0 - 100.0).clamp(-100.0, 100.0);
             }
         }
     }
@@ -526,7 +526,7 @@ mod tests {
         let host = &r.session.tracks[0];
         assert_eq!(host.name, "Host");
         assert!((host.volume_db + 6.02).abs() < 0.05, "{}", host.volume_db);
-        assert!((host.pan - 0.5).abs() < 1e-9);
+        assert!((host.pan - 50.0).abs() < 1e-9);
         assert!(host.solo && !host.muted);
         // 120 bpm: a beat is half a second. The first clip starts at 0, lasts 2 s, starts 1 s in.
         let c = &host.clips[0];

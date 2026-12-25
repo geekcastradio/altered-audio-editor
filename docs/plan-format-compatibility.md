@@ -21,7 +21,7 @@ Project lead, 2026-12-16: bring in the other project, video and audio formats, w
 | OMF import | After AAF, if a real file turns up. | |
 | DAWproject import | Built 2026-12-16 (`src-tauri/src/dawproject_import.rs`): audio tracks, clips, fades, markers; audio in the zip is unpacked next to the project. Export is still open. | docs/backlog.md |
 | AAF export | The crate has a writer for AAF and OMF, so this is mostly our mapping. After import works. | |
-| Pro Tools sessions | Idea only. Licence of any reference must be checked before anything is read. | |
+| `.ptx` session import | Built 2026-12-25 (`src-tauri/src/ptx_import.rs`) on the MIT reader in `src-tauri/vendor/ptx-format`. Tried on two sessions its author made from scratch, not on one a studio made. | ptx-session-kit |
 
 ### Audio formats
 

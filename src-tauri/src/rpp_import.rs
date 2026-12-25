@@ -148,7 +148,8 @@ pub fn build(project: &rpp::Project, name: &str, base: &Path) -> RppImported {
             ChannelLayout::Stereo,
         );
         track.volume_db = db(t.volume);
-        track.pan = t.pan.clamp(-1.0, 1.0);
+        // Theirs goes from -1 to 1, ours from -100 to 100.
+        track.pan = t.pan.clamp(-1.0, 1.0) * 100.0;
         track.muted = t.mute;
         track.solo = t.solo;
         for it in &t.items {
@@ -348,6 +349,7 @@ mod tests {
         let r = build(&project(), "Ep", Path::new("Z:/nowhere"));
         let t = &r.session.tracks[0];
         assert!((t.volume_db + 6.0206).abs() < 0.01);
+        assert_eq!(t.pan, -25.0);
         assert!(t.solo);
         let s = t.clips[1].stretch.expect("stretched");
         assert!((s.ratio - 0.8).abs() < 1e-9);

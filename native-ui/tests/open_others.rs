@@ -306,3 +306,16 @@ fn imported_files_join_the_session_and_undo_takes_them_out() {
     v.jump_to(0);
     assert!(!names(&v).contains(&"c.wav".to_string()), "{:?}", names(&v));
 }
+
+/// A `.ptx` session opens like any other: its tracks, clips and buses, and what was left out.
+#[test]
+fn a_ptx_session_comes_across() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../src-tauri/vendor/ptx-format/fixtures/CR_max3.ptx");
+    assert!(aae_native_ui::open_others::is_project(&file));
+    let (s, said) = aae_native_ui::open_others::import(&file).unwrap();
+    assert_eq!(s.buses.len(), 3);
+    assert!(s.tracks.iter().any(|t| t.name == "Au_Gtr_St L"));
+    assert!(said.starts_with("Imported 8 tracks and "), "{said}");
+    assert!(said.contains("MIDI and instrument tracks"), "{said}");
+}

@@ -55,6 +55,8 @@ uuid = { version = "1", features = ["v4", "serde"] }
 interprocess = "2"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 thiserror = "2"
+# Reads .ptx session files (see vendor/ptx-format/ALTERED-AUDIO.md).
+ptx-format = { path = "vendor/ptx-format" }
 tauri-plugin-opener = "2"
 url = "2"
 pathdiff = "0.2"
@@ -107,7 +109,7 @@ members = ["plughost", "mcp"]
 # The Music Remover separator has its own workspace: its graphics libraries are large, and the
 # editor and its checks never need to build them.
 # The Opus decoder kept here is also used by native-ui, which is built into this program.
-exclude = ["separator", "vendor/opus-decoder"]
+exclude = ["separator", "vendor/opus-decoder", "vendor/ptx-format"]
 
 [lints.rust]
 unsafe_code = "forbid"

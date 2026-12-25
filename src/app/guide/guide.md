@@ -23,7 +23,7 @@ Opening files: one audio file opens in the Waveform Editor as itself, and two or
 
 - A video file opens as a picture to cut against (see Video). With two or more sessions open, a tab for each runs along the top of the Multitrack.
 - File > Open Recent keeps sessions and audio files, with a line between the two. Find Recent File at the top searches the whole list (type several words, in any order), Clear Recent Files empties it after asking, and a right-click on an entry offers Remove from Recent Files. Opening an audio file shows it in the Waveform editor. Help > Show Log lists how long each drawing and slow moment took, which helps when reporting stutter. The Discord button by the Workspace switch (and Help > Altered Audio Editor Discord) opens the community chat.
-- File > Import > Session (also reachable from File > Open) opens sessions saved by other editors: pick the file type in the dialog (`.sesx`, `.rpp`, `.aup3`, `.aup4`, `.otio`, `.fcpxml` from Final Cut Pro, or `.xml` from Premiere Pro, Resolve or Final Cut Pro 7). Tracks, clips, fades, markers and regions come across; plug-ins, sends and automation are left out, and the notice says what was left behind.
+- File > Import > Session (also reachable from File > Open) opens sessions saved by other editors: pick the file type in the dialog (`.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.otio`, `.fcpxml` from Final Cut Pro, or `.xml` from Premiere Pro, Resolve or Final Cut Pro 7). Tracks, clips, fades, markers and regions come across; plug-ins, sends and automation are left out, and the notice says what was left behind. A `.ptx` session also keeps its buses, sends, clip gain, and volume and pan automation; its audio is looked for in the Audio Files folder beside it.
 - Favorites: right-click any menu item and choose Add to Favorites. Pinned commands show in the Favorites menu, and in a bar in the tool strip when View > Quick Actions Bar is on. The bar is off by default and not drawn at all when off. Commands that only work in the Waveform or Multitrack editor grey out in the other one.
 - Save Audio As in the Waveform editor asks for the format, bit depth or bitrate before saving. Edit > Settings > Autosave has an option to ask before Save writes over the original file.
 
@@ -393,7 +393,7 @@ If the picture stutters or lags, look at the details line under the file name in
 
 **Export:** WAV, FLAC, MP3, AAC (on Windows) and chapters in MP3, AAC, M4A, FLAC and WAV. For video editors: EDL, OpenTimelineIO, Final Cut Pro 7 XML (Premiere Pro, Resolve) and Final Cut Pro (.fcpxml).
 
-**Sessions you can import:** `.sesx`, `.rpp`, `.aup3`, `.aup4`, `.otio`, `.xml` (Final Cut Pro 7 XML) and `.fcpxml`.
+**Sessions you can import:** `.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.otio`, `.xml` (Final Cut Pro 7 XML) and `.fcpxml`.
 
 ## Exporting
 
