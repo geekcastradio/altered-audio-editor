@@ -68,7 +68,9 @@ impl View {
             ("Clip", "Phase Align") => self.align_pair().is_some(),
             ("Clip", "Split into Frequency Bands...") => self.can_split_bands(),
             ("Edit", "Silence Time Selection in Selected Clips") => some && time,
-            ("Select", "Select All") => self.tracks.iter().any(|t| !t.clips.is_empty()),
+            ("Select", "Select All") => self.tracks.iter().any(|t| {
+                !t.clips.is_empty() || t.midi.as_ref().is_some_and(|m| !m.clips.is_empty())
+            }),
             ("Select", "Deselect All") => some || time,
             ("Select", "Clear Time Selection") => time,
             ("Clip", "Make Takes from Selected Clips") => {
@@ -136,6 +138,7 @@ impl View {
                     .flat_map(|(i, t)| (0..t.clips.len()).map(move |j| (i, j)))
                     .collect();
                 self.choose_clips(&all);
+                self.pick_all_midi();
             }
             "Edit > Silence Time Selection in Selected Clips" => self.silence_in_clips(),
             "Edit > Markers > Add Social Clip" => {

@@ -517,6 +517,10 @@ pub mod chord;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/clip_edit.rs"]
 pub mod clip_edit;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/clip_gain.rs"]
+pub mod clip_gain;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/clip_math.rs"]
 pub mod clip_math;
@@ -563,12 +567,24 @@ pub mod menu_model;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/mic_tools.rs"]
 pub mod mic_tools;
+#[cfg(all(feature = "media", not(test)))]
+pub mod midi_acts;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/midi_edit.rs"]
+pub mod midi_edit;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/midi_file.rs"]
+pub mod midi_file;
+pub mod midi_lane;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/mix_routing.rs"]
 pub mod mix_routing;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/perf_log.rs"]
 pub mod perf_log;
+#[cfg(all(feature = "media", not(test)))]
+pub mod piano_roll;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/playhead_keys.rs"]
 pub mod playhead_keys;

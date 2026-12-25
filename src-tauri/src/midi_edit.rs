@@ -34,6 +34,9 @@ pub struct Clip {
     pub muted: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain_db: Option<f64>,
+    /// `#rrggbb` or a palette token; the track's color without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     pub notes: Vec<Note>,
 }
 
@@ -116,6 +119,7 @@ pub fn new_clip(id: &str, at_beats: f64, t: &Tempo, name: &str) -> Clip {
         length: bar_start(t, bar + 1.0) - start,
         muted: None,
         gain_db: None,
+        color: None,
         notes: Vec::new(),
     }
 }
