@@ -316,7 +316,9 @@ impl View {
         if let Some(c) = self.spectrum_cursor(w, h, at) {
             return Some(c);
         }
-        let d = self.dock.divider_at(w, h, at)?;
+        let Some(d) = self.dock.divider_at(w, h, at) else {
+            return self.lane_cursor(w, h, at);
+        };
         Some(if d.row {
             egui::CursorIcon::ResizeHorizontal
         } else {

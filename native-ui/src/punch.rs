@@ -26,7 +26,7 @@ pub fn cut_out(clips: &[DemoClip], from: f32, to: f32) -> Option<Vec<DemoClip>> 
             let mut left = c.clone();
             left.length = from - c.start;
             left.look.fade_out.length = 0.0;
-            for line in [&mut left.more.volume, &mut left.more.pan] {
+            for line in left.more.lines_mut() {
                 *line = crate::multitrack::cut_line(line, 0.0, left.length);
             }
             out.push(left);

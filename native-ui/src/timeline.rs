@@ -28,6 +28,8 @@ pub struct Timeline {
     pub volume: bool,
     /// And their pan line.
     pub pan: bool,
+    /// And the line of an effect setting.
+    pub fx: bool,
 }
 
 /// The app's own view and marks, for its rules that take them.
@@ -49,6 +51,7 @@ impl Default for Timeline {
             strip: 0.0,
             volume: true,
             pan: false,
+            fx: false,
         }
     }
 }
@@ -94,6 +97,7 @@ impl Timeline {
             strip: 0.0,
             volume: true,
             pan: false,
+            fx: false,
         }
     }
 

@@ -392,14 +392,9 @@ pub fn split(c: &DemoClip, at: f32) -> (DemoClip, DemoClip) {
     second.move_in(at - c.start);
     let cut = at - c.start;
     let mut first = first;
-    for (line, a, b) in [
-        (
-            &c.more.volume,
-            &mut first.more.volume,
-            &mut second.more.volume,
-        ),
-        (&c.more.pan, &mut first.more.pan, &mut second.more.pan),
-    ] {
+    let mut all = c.more.clone();
+    let ends = first.more.lines_mut().zip(second.more.lines_mut());
+    for (line, (a, b)) in all.lines_mut().zip(ends) {
         *a = crate::multitrack::cut_line(line, 0.0, cut);
         *b = crate::multitrack::cut_line(line, cut, c.length);
     }

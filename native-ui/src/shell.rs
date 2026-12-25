@@ -307,15 +307,6 @@ pub struct SaveRequest {
     pub keep: u32,
 }
 
-/// A press that may become a drag of the Multitrack time selection.
-#[derive(Clone, Copy, Debug)]
-struct RangeDrag {
-    anchor: f32,
-    start_x: f32,
-    moved: bool,
-    playhead: f32,
-}
-
 /// A text the window is to save where the person says (the chapter list).
 #[derive(Clone, Debug)]
 pub struct SaveText {
@@ -474,8 +465,6 @@ pub struct View {
     pub also: Option<crate::picked::Also>,
     /// Ctrl is held: a press on a clip adds it to the selection.
     pub ctrl: bool,
-    /// A clip being dragged: track, clip, the start it began at, and where in the clip it was taken.
-    pub clip_drag: Option<(usize, usize, f32, f32)>,
     /// The time selection of the Multitrack editor, in seconds (start, end).
     pub mt_selection: Option<(f32, f32)>,
     /// The video bar's grip being dragged: the video as it was and where the pointer went down.
@@ -531,13 +520,10 @@ pub struct View {
     pub alt: bool,
     /// The level handle or line point being dragged, and the point Delete would take.
     pub(crate) line_drag: Option<crate::line_edit::LineDrag>,
-    pub point_picked: Option<crate::line_edit::Picked>,
+    /// What the tools do over the Multitrack lanes.
+    pub lane: crate::lane_tools::LaneTools,
     /// The open session's sample rate.
     pub session_rate: u32,
-    /// The tracks as they were when a clip was picked up.
-    pub(crate) drag_before: Option<Vec<crate::multitrack::DemoTrack>>,
-    /// The track and place the clip was picked up from.
-    drag_home: Option<(usize, usize)>,
     /// The last menu command chosen that nothing here answers yet.
     pub missing: Option<String>,
     /// A clip's edge or fade handle being dragged: track, clip, the clip as it was, and which.
@@ -555,7 +541,6 @@ pub struct View {
     pub mt_view: crate::timeline::Timeline,
     /// A time selection being dragged out: where it started, where the pointer went down and
     /// where the playhead was (put back when the press turns into a drag).
-    range_drag: Option<RangeDrag>,
     /// The playhead being dragged along a ruler.
     pub(crate) scrub: Option<crate::scrub::Scrub>,
     /// "Play audio while scrubbing" in the saved settings.
@@ -908,7 +893,6 @@ impl View {
             meta: Default::default(),
             also: None,
             ctrl: false,
-            clip_drag: None,
             mt_selection: None,
             video_drag: None,
             return_on_stop: true,
@@ -916,8 +900,6 @@ impl View {
             choices: Default::default(),
             shift: false,
             session_rate: 48_000,
-            drag_before: None,
-            drag_home: None,
             played_from: 0.0,
             leaving: None,
             discard: false,
@@ -941,12 +923,11 @@ impl View {
             missing: None,
             zone_drag: None,
             line_drag: None,
-            point_picked: None,
+            lane: Default::default(),
             alt: false,
             export_clip_only: false,
             export_range: None,
             mt_view: Default::default(),
-            range_drag: None,
             scrub: None,
             scrub_audio: false,
             settings_draft: None,
@@ -4340,6 +4321,9 @@ impl View {
             self.delete_range();
             return;
         }
+        if self.close_picked_gap() {
+            return;
+        }
         if self.chosen_clips().len() > 1 {
             self.delete_chosen();
             return;
@@ -4525,7 +4509,7 @@ impl View {
     }
 
     /// Moves the dragged edge or fade handle of a clip to the time `t`.
-    fn drag_zone(
+    pub(crate) fn drag_zone(
         &mut self,
         i: usize,
         j: usize,
@@ -4582,56 +4566,7 @@ impl View {
         c.look.fade_out.length = c.look.fade_out.length.min(c.length);
     }
 
-    /// A dragged clip was let go: one undo step, with the crossfades it made or took away.
-    fn finish_move(
-        &mut self,
-        before: Vec<crate::multitrack::DemoTrack>,
-        i: usize,
-        j: usize,
-        from: f32,
-    ) {
-        let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) else {
-            return;
-        };
-        let stayed = self.drag_home == Some((i, j));
-        if stayed && (c.start - from).abs() <= 1e-4 {
-            return;
-        }
-        let to = c.start;
-        let mut after = self.tracks.clone();
-        if self.choices.crossfade {
-            crate::choices::crossfade(before.get(i), &mut after[i], j);
-        }
-        let several = self.chosen_clips().len() > 1;
-        let fades = |t: &[crate::multitrack::DemoTrack]| {
-            t[i].clips.iter().map(|c| c.look).collect::<Vec<_>>()
-        };
-        if stayed && !several && fades(&after) == fades(&self.tracks) {
-            self.record(crate::edits::Edit::MoveClip {
-                track: i,
-                index: j,
-                from,
-                to,
-            });
-            return;
-        }
-        self.tracks = before.clone();
-        let markers = self.master.markers.clone();
-        self.edit(crate::edits::Edit::Arrange {
-            tracks_before: before,
-            tracks_after: after,
-            markers_before: markers.clone(),
-            markers_after: markers,
-            label: if stayed {
-                "Move Clip"
-            } else {
-                "Move Clip to Track"
-            },
-        });
-        self.selected_clip = Some((i, j));
-    }
-
-    fn commit_clip(
+    pub(crate) fn commit_clip(
         &mut self,
         i: usize,
         j: usize,
@@ -4686,6 +4621,7 @@ impl View {
             strip,
             volume: self.choices.volume,
             pan: self.choices.pan,
+            fx: self.choices.fx,
             ..self.mt_view
         }
     }
@@ -4831,9 +4767,9 @@ impl View {
                     if !c.locked {
                         let before = c.clone();
                         if z == Zone::FadeIn {
-                            c.look.fade_in.length = 0.0;
+                            (c.look.fade_in.length, c.look.fade_in.curve) = (0.0, 0.0);
                         } else {
-                            c.look.fade_out.length = 0.0;
+                            (c.look.fade_out.length, c.look.fade_out.curve) = (0.0, 0.0);
                         }
                         self.commit_clip(i, j, before, z);
                     }
@@ -5989,7 +5925,7 @@ impl View {
             if moved {
                 let t =
                     crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0);
-                let t = self.snapped(w, h, t, None, Some(&id)).unwrap_or(t);
+                let t = self.snapped(w, h, t, &[], Some(&id)).unwrap_or(t);
                 if let Some(m) = self.master.markers.iter_mut().find(|m| m.id == id) {
                     m.position = t;
                 }
@@ -6000,14 +5936,30 @@ impl View {
         if self.line_dragged(at) {
             return;
         }
+        if self.lane_dragged(w, h, at) {
+            return;
+        }
         if let Some((i, j, before, z)) = self.zone_drag.clone() {
             let t = crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x);
             let edge = matches!(
                 z,
                 crate::multitrack::Zone::Start | crate::multitrack::Zone::End
             );
+            // The edge keeps its distance from the pointer, so it does not jump when picked up.
+            let was = if z == crate::multitrack::Zone::Start {
+                before.start
+            } else {
+                before.start + before.length
+            };
+            let several = edge && self.trims_several((i, j));
             let t = if edge {
-                self.snapped(w, h, t, Some((i, j)), None).unwrap_or(t)
+                let t = was + t - self.lane.press.map_or(t, |p| p.time);
+                let skip = if several {
+                    self.chosen_clips()
+                } else {
+                    vec![(i, j)]
+                };
+                self.snapped(w, h, t, &skip, None).unwrap_or(t)
             } else {
                 t
             };
@@ -6016,6 +5968,18 @@ impl View {
                 self.stretch_clip_to(i, j, &before, start, t);
             } else {
                 self.drag_zone(i, j, &before, z, t);
+                if several {
+                    let k = &self.tracks[i].clips[j];
+                    let edge = if z == crate::multitrack::Zone::Start {
+                        k.start
+                    } else {
+                        k.start + k.length
+                    };
+                    self.trim_with((i, j), z, was, edge);
+                }
+                if !edge {
+                    self.bend_fade(i, j, &before, z, at);
+                }
             }
             return;
         }
@@ -6035,61 +5999,6 @@ impl View {
             };
             self.scrub_to(t);
             return;
-        }
-        if let Some(mut d) = self.range_drag {
-            if !d.moved && (at.x - d.start_x).abs() >= 3.0 {
-                d.moved = true;
-                self.playhead = d.playhead;
-            }
-            if d.moved {
-                let t =
-                    crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0);
-                let t = self.snapped(w, h, t, None, None).unwrap_or(t);
-                self.mt_selection = Some((d.anchor.min(t), d.anchor.max(t)));
-            }
-            self.range_drag = Some(d);
-            return;
-        }
-        if let Some((i, j, from, grab)) = self.clip_drag {
-            let l = layout(w, h);
-            let start = (crate::multitrack::time_at(l.editor, self.mt_view, at.x) - grab).max(0.0);
-            let length = self
-                .tracks
-                .get(i)
-                .and_then(|t| t.clips.get(j))
-                .map_or(0.0, |c| c.length);
-            let start = self.snapped_clip(w, h, start, length, (i, j));
-            if let Some(c) = self.tracks.get_mut(i).and_then(|t| t.clips.get_mut(j)) {
-                c.start = start;
-            }
-            // Several clips move together along their own tracks.
-            if self.chosen_clips().len() > 1 {
-                self.carry_chosen((i, j));
-                return;
-            }
-            // Over another track, the clip goes there.
-            let over = crate::multitrack::row_at(
-                l.editor,
-                &self.tracks,
-                &self.master.buses,
-                self.timeline(),
-                at.y,
-            );
-            if let Some(to) = over.filter(|to| *to != i) {
-                if self.tracks.get(i).is_some_and(|t| j < t.clips.len()) {
-                    let clip = self.tracks[i].clips.remove(j);
-                    // Back over its own track it takes its old place in the list.
-                    let home = self
-                        .drag_home
-                        .filter(|(t, _)| *t == to)
-                        .map_or(self.tracks[to].clips.len(), |(_, k)| k)
-                        .min(self.tracks[to].clips.len());
-                    self.tracks[to].clips.insert(home, clip);
-                    self.clip_drag = Some((to, home, from, grab));
-                    self.selected_clip = Some((to, home));
-                    self.selected_track = Some(to);
-                }
-            }
         }
         if let Some(a) = self.anchor {
             let (_, width, _, _) = self.wave_box(w, h);
@@ -6151,7 +6060,12 @@ impl View {
             ) {
                 crate::multitrack::Hit::Clip(i, j) => {
                     self.selected_track = Some(i);
-                    self.selected_clip = Some((i, j));
+                    if !self.chosen_clips().contains(&(i, j)) {
+                        self.selected_clip = Some((i, j));
+                    }
+                    if self.line_right(w, h, at) {
+                        return;
+                    }
                     Some("clip")
                 }
                 crate::multitrack::Hit::Header(i) | crate::multitrack::Hit::Button(i, _) => {
@@ -6213,7 +6127,7 @@ impl View {
         self.line_released();
         // A trim or fade drag becomes one history entry when it is let go.
         if let Some((i, j, before, z)) = self.zone_drag.take() {
-            self.commit_clip(i, j, before, z);
+            self.trim_released(i, j, before, z);
         }
         if let Some(at) = self.last_at {
             self.corner_released(self.size.0, self.size.1, at);
@@ -6273,17 +6187,7 @@ impl View {
             }
         }
         self.scrub_end();
-        if let Some(d) = self.range_drag.take() {
-            // A press that did not move clears the selection (the playhead already moved).
-            if !d.moved {
-                self.mt_selection = None;
-            }
-        }
-        if let Some((i, j, from, _)) = self.clip_drag.take() {
-            if let Some(before) = self.drag_before.take() {
-                self.finish_move(before, i, j, from);
-            }
-        }
+        self.lane_released();
         self.anchor = None;
     }
 
@@ -7172,7 +7076,7 @@ impl View {
         if self.scene != Scene::Multitrack {
             return;
         }
-        if self.stretch_pressed(w, h, at) {
+        if self.tool_pressed(w, h, at) || self.stretch_pressed(w, h, at) {
             return;
         }
         let l = layout(w, h);
@@ -7185,16 +7089,20 @@ impl View {
         );
         use crate::multitrack::Zone;
         if !matches!(zone, Some((_, _, Zone::FadeIn | Zone::FadeOut)))
-            && self.line_pressed(w, h, at)
+            && (self.chip_pressed(w, h, at) || self.line_pressed(w, h, at))
         {
             return;
         }
         if let Some((i, j, z)) = zone {
             if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
                 if !c.locked {
+                    let c = c.clone();
                     self.selected_track = Some(i);
-                    self.selected_clip = Some((i, j));
-                    self.zone_drag = Some((i, j, c.clone(), z));
+                    if !self.chosen_clips().contains(&(i, j)) {
+                        self.selected_clip = Some((i, j));
+                    }
+                    self.lane.before = Some(self.tracks.clone());
+                    self.zone_drag = Some((i, j, c, z));
                     return;
                 }
             }
@@ -7217,42 +7125,24 @@ impl View {
             self.selected_bus = None;
         }
         match hit {
-            crate::multitrack::Hit::Header(i) | crate::multitrack::Hit::Lane(i) => {
+            crate::multitrack::Hit::Header(i) => {
                 self.selected_track = Some(i);
                 self.selected_clip = None;
-                // With the Time Selection tool a drag on empty lane space selects a stretch of time.
-                if self.tool == 5
-                    && matches!(
-                        crate::multitrack::hit(
-                            l.editor,
-                            &self.tracks,
-                            &self.master.buses,
-                            self.timeline(),
-                            at
-                        ),
-                        crate::multitrack::Hit::Lane(_)
-                    )
-                {
-                    self.range_drag = Some(RangeDrag {
-                        anchor: crate::multitrack::time_at(l.editor, self.mt_view, at.x).max(0.0),
-                        start_x: at.x,
-                        moved: false,
-                        playhead: self.playhead,
-                    });
-                }
+            }
+            crate::multitrack::Hit::Lane(i) => {
+                self.selected_track = Some(i);
+                self.empty_pressed(w, h, at);
             }
             crate::multitrack::Hit::Clip(i, j) => {
-                self.selected_track = Some(i);
-                if self.pick_clip((i, j)) {
+                if self.slip_pressed((i, j)) {
                     return;
                 }
-                let at_s = crate::multitrack::time_at(l.editor, self.mt_view, at.x);
-                if let Some(c) = self.tracks.get(i).and_then(|t| t.clips.get(j)) {
-                    if !c.locked {
-                        self.clip_drag = Some((i, j, c.start, at_s - c.start));
-                        self.drag_before = Some(self.tracks.clone());
-                        self.drag_home = Some((i, j));
-                    }
+                self.selected_track = Some(i);
+                if self.pick_to((i, j)) || self.pick_clip((i, j)) {
+                    return;
+                }
+                if self.tracks.get(i).is_some_and(|t| !t.clips[j].locked) {
+                    self.hold_clips((i, j));
                 }
             }
             crate::multitrack::Hit::Button(i, k) => {
@@ -7279,6 +7169,10 @@ impl View {
                 self.scrub_begin(t.max(0.0));
             }
             crate::multitrack::Hit::VideoBar(t) => self.video_bar_pressed(w, h, at, t),
+            // A bus's lane, the Master's, or under the last track.
+            _ if self.lane.press.is_some_and(|p| self.in_lanes(w, h, p.at)) => {
+                self.empty_pressed(w, h, at);
+            }
             _ => {}
         }
     }
@@ -7476,6 +7370,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                     .clone()
                     .unwrap_or_else(crate::midi_lane::usual_tempo),
             );
+            view.draw_tools(&p, w, h, ctx.input(|i| i.pointer.hover_pos()));
             crate::tempo_rows::draw(&p, l.editor, view, view.timeline());
             crate::corner::draw_sends(&p, w, h, view);
             crate::lanes_look::draw(
@@ -7574,7 +7469,11 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if view.in_program {
         draw_back_button(&p, l.status);
     }
-    view.draw_line_tip(p.p, ctx.input(|i| i.pointer.hover_pos()));
+    let pointer = ctx.input(|i| i.pointer.hover_pos());
+    view.draw_line_tip(p.p, pointer);
+    if let (Some(text), Some(at)) = (&view.lane.tip, pointer) {
+        crate::lane_tools::tip(p.p, at, text);
+    }
     if let Some(c) = &view.context {
         crate::context::draw(&p, c, w, h);
     }

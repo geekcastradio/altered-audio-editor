@@ -53,6 +53,8 @@ pub struct Choices {
     pub handles: bool,
     pub volume: bool,
     pub pan: bool,
+    /// The clips show the line of an effect setting. Not kept between runs, as in the web page.
+    pub fx: bool,
     pub format: TimeFormat,
     /// Frames a second for timecode, a setting of the program.
     pub fps: f64,
@@ -73,6 +75,7 @@ impl Default for Choices {
             handles: false,
             volume: true,
             pan: false,
+            fx: false,
             format: TimeFormat::Time,
             fps: 30.0,
         }
@@ -109,6 +112,7 @@ impl Choices {
             handles: yes(v, "stretchHandles", d.handles),
             volume: yes(v, "showVolume", d.volume),
             pan: yes(v, "showPan", d.pan),
+            fx: d.fx,
             format: match v["timeFormat"].as_str() {
                 Some("seconds") => TimeFormat::Seconds,
                 Some("samples") => TimeFormat::Samples,
@@ -160,6 +164,7 @@ impl Choices {
             ("Fades", "Automatic Crossfades") => self.crossfade,
             ("Envelopes", "Clip Volume") => self.volume,
             ("Envelopes", "Clip Pan") => self.pan,
+            ("Envelopes", "Clip Effect Settings") => self.fx,
             ("Time Format", l) => format_named(l)? == self.format,
             ("", "Follow Playhead") => self.follow,
             _ => return None,
@@ -194,6 +199,7 @@ impl Choices {
             "Clip > Fades > Automatic Crossfades" => flip(&mut self.crossfade),
             "View > Envelopes > Clip Volume" => flip(&mut self.volume),
             "View > Envelopes > Clip Pan" => flip(&mut self.pan),
+            "View > Envelopes > Clip Effect Settings" => flip(&mut self.fx),
             "View > Follow Playhead" => flip(&mut self.follow),
             _ => return false,
         }
@@ -349,11 +355,26 @@ impl View {
         w: f32,
         h: f32,
         t: f32,
-        skip: Option<(usize, usize)>,
+        skip: &[(usize, usize)],
+        skip_marker: Option<&str>,
+    ) -> Option<f32> {
+        if self.shift {
+            return None;
+        }
+        self.snapped_any(w, h, t, skip, skip_marker)
+    }
+
+    /// The same with Shift or without it.
+    pub(crate) fn snapped_any(
+        &self,
+        w: f32,
+        h: f32,
+        t: f32,
+        skip: &[(usize, usize)],
         skip_marker: Option<&str>,
     ) -> Option<f32> {
         let c = &self.choices;
-        if !c.snap || self.shift || self.scene != Scene::Multitrack {
+        if !c.snap || self.scene != Scene::Multitrack {
             return None;
         }
         let mut targets = vec![0.0];
@@ -370,7 +391,7 @@ impl View {
         if c.to_clips {
             for (i, track) in self.tracks.iter().enumerate() {
                 for (j, k) in track.clips.iter().enumerate() {
-                    if Some((i, j)) != skip {
+                    if !skip.contains(&(i, j)) {
                         targets.extend([k.start, k.start + k.length]);
                     }
                 }
@@ -383,28 +404,22 @@ impl View {
         nearest(t, &targets, c.px / self.mt_view.pps)
     }
 
-    /// The start a clip dragged to `start` lands on: whichever of its ends is nearer a target.
-    pub(crate) fn snapped_clip(
+    /// How much further clips dragged to reach from `ends.0` to `ends.1` go to land on a target:
+    /// whichever of the two ends is nearer one.
+    pub(crate) fn snapped_span(
         &self,
         w: f32,
         h: f32,
-        start: f32,
-        length: f32,
-        skip: (usize, usize),
+        ends: (f32, f32),
+        skip: &[(usize, usize)],
     ) -> f32 {
-        let a = self
-            .snapped(w, h, start, Some(skip), None)
-            .map(|t| t - start);
-        let b = self
-            .snapped(w, h, start + length, Some(skip), None)
-            .map(|t| t - start - length);
-        let by = match (a, b) {
+        let by = |t: f32| self.snapped(w, h, t, skip, None).map(|to| to - t);
+        match (by(ends.0), by(ends.1)) {
             (Some(a), Some(b)) if b.abs() < a.abs() => b,
             (Some(a), _) => a,
             (None, Some(b)) => b,
             (None, None) => 0.0,
-        };
-        (start + by).max(0.0)
+        }
     }
 
     /// A menu row that is one of the saved choices.

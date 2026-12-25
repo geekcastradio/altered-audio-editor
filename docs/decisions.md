@@ -4620,3 +4620,11 @@ A test showed that a bus fader or pan moved in the native interface was neither 
 ## 2026-12-25: The metronome, the tempo strip and bars and beats in the native interface
 
 `native-ui/src/tempo_rows.rs` and `tempo_acts.rs`, with the app's own `tempo_map.rs` and `bar_ruler.rs`. All of it is behind View > Music Mode, as in the web interface, and a test checks that nothing of it shows with Music Mode off. The menus come from a dump of the web interface with Music Mode off, so its two rows (Bars and Beats, MIDI Track) are added to the native menus when it is on.
+
+## 2026-12-25: Effect setting lines on clips in the native interface
+
+A clip's line for a setting of one of its own effects shows, is picked from the small menu on the clip's title bar, and is dragged, cut with the clip and saved. Several points of a line are picked with Shift or Ctrl. The picked setting is kept by the id of the chain slot, not the clip, so it stays after an edit that loads the session again. Every menu command of both editors now answers in the native interface (`tests/parity.rs` allows none missing).
+
+## 2026-12-25: The tools over the Multitrack lanes in the native interface
+
+A check of the web view's pointer code, one gesture at a time, found that counting menu commands had hidden a lot. In the native interface the Razor and Slip tools could be picked and did nothing, the Time Selection tool dragged clips, a click on empty space did not move the playhead, and a plain click on a clip near a snap target could move or trim it. `native-ui/src/lane_tools.rs` now holds what every tool does: moving several clips over tracks, copies with Alt, the Razor (Shift for every track), slipping, selecting time over clips and moving its borders, the box, picking the space between two clips, trimming several clips together, bending fades, sliding the view with the middle button or by holding a drag at an end, and the pointer's shape. A press is a drag only after three pixels.

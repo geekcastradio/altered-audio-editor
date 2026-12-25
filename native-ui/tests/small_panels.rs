@@ -219,9 +219,13 @@ fn several_clips_are_picked_moved_changed_and_deleted_together() {
     v.pointer_dragged(W, H, at + egui::vec2(94.0, 0.0));
     v.released();
     v.shift = false;
-    let by = v.tracks[0].clips[0].start - was[0];
+    // One that lands over others is on top of them, so it can be at another place in the list.
+    let now = v.chosen_clips();
+    assert_eq!((now[0].0, now[1].0), (0, 1));
+    let start = |n: usize| v.tracks[now[n].0].clips[now[n].1].start;
+    let by = start(0) - was[0];
     assert!(by > 1.0, "{by}");
-    assert!((v.tracks[1].clips[0].start - was[1] - by).abs() < 1e-3);
+    assert!((start(1) - was[1] - by).abs() < 1e-3);
     v.undo();
     assert_eq!(v.tracks[0].clips[0].start, was[0]);
     assert_eq!(v.tracks[1].clips[0].start, was[1]);

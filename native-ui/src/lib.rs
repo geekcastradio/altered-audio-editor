@@ -410,6 +410,7 @@ pub mod edit_ops;
 #[path = "../../src-tauri/src/editor_rules.rs"]
 pub mod editor_rules;
 pub mod form;
+pub mod fx_line;
 #[cfg(all(feature = "media", not(test)))]
 pub mod fx_menu;
 #[allow(warnings, clippy::all)]
@@ -418,6 +419,7 @@ pub mod generate;
 pub mod go_commands;
 pub mod guide_art;
 pub mod histories;
+pub mod lane_tools;
 pub mod line_edit;
 pub mod looks_panel;
 pub mod metadata_panel;

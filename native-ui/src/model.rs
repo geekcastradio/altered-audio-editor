@@ -37,6 +37,17 @@ struct FileSession {
     tempo: Option<crate::tempo_map::Tempo>,
 }
 
+/// What a line moves.
+#[derive(Deserialize, Default)]
+struct FileTarget {
+    #[serde(default, rename = "type")]
+    kind: String,
+    #[serde(default)]
+    slot_id: Option<uuid::Uuid>,
+    #[serde(default)]
+    param: String,
+}
+
 /// Where a track's or bus's sound goes.
 #[derive(Deserialize, Default)]
 struct FileOutput {
@@ -59,7 +70,7 @@ impl FileOutput {
 #[derive(Deserialize, Default)]
 struct FileLine {
     #[serde(default)]
-    target: FileOutput,
+    target: FileTarget,
     #[serde(default = "on")]
     enabled: bool,
     #[serde(default)]
@@ -503,6 +514,22 @@ fn line_of(lines: &[FileLine], what: &str, rate: f64) -> Vec<(f32, f64)> {
         .unwrap_or_default()
 }
 
+/// The lines of a clip that move an effect's setting.
+fn fx_lines(lines: &[FileLine], rate: f64) -> Vec<crate::multitrack::FxLine> {
+    let point = |p: &FilePoint| ((p.position / rate) as f32, p.value);
+    lines
+        .iter()
+        .filter(|l| l.target.kind == "effect_param" && l.enabled)
+        .filter_map(|l| {
+            Some(crate::multitrack::FxLine {
+                slot: l.target.slot_id?,
+                param: l.target.param.clone(),
+                points: l.points.iter().map(point).collect(),
+            })
+        })
+        .collect()
+}
+
 /// Reads the JSON text of a session file.
 pub fn parse(text: &str) -> Result<Loaded, String> {
     let f: FileSession =
@@ -626,6 +653,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                         more: crate::multitrack::ClipMore {
                             volume: line_of(&c.envelopes, "volume", rate),
                             pan: line_of(&c.envelopes, "pan", rate),
+                            fx: fx_lines(&c.envelopes, rate),
                             reversed: c.reversed,
                             grouped: c.group.as_ref().is_some_and(|g| !g.is_null()),
                             tint: c.color.as_deref().and_then(parse_hex),

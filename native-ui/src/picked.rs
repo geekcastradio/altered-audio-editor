@@ -78,31 +78,6 @@ impl View {
         false
     }
 
-    /// The dragged clip moved: the others selected with it keep their distance from it. None goes
-    /// before the start, and locked clips stay.
-    pub(crate) fn carry_chosen(&mut self, lead: (usize, usize)) {
-        let Some(before) = self.drag_before.clone() else {
-            return;
-        };
-        let start =
-            |c: (usize, usize)| before.get(c.0)?.clips.get(c.1).map(|c| (c.start, c.locked));
-        let clips = self.chosen_clips();
-        let Some((from, _)) = start(lead) else { return };
-        let now = self.tracks[lead.0].clips[lead.1].start;
-        let least = clips
-            .iter()
-            .filter_map(|c| start(*c))
-            .filter(|c| !c.1)
-            .map(|c| c.0)
-            .fold(f32::MAX, f32::min);
-        let by = (now - from).max(-least);
-        for c in clips {
-            if let Some((s, false)) = start(c) {
-                self.tracks[c.0].clips[c.1].start = s + by;
-            }
-        }
-    }
-
     /// Takes every selected clip off its track.
     pub(crate) fn delete_chosen(&mut self) {
         let gone = self.chosen_clips();
