@@ -650,3 +650,18 @@ fn a_wav_keeps_its_markers_through_the_waveform_editor() {
     aae_native_ui::media::write_export(&req).unwrap();
     assert_eq!(read_cues(&to), read_cues(&from));
 }
+
+#[test]
+fn markers_can_be_added_to_an_open_file_and_undone() {
+    let mut view = View::empty();
+    let tone = vec![0.1f32; 96_000 * 2];
+    view.add_file(aae_native_ui::waveedit::wave_data("take", &tone, 48_000, 2));
+    let open = view.wave.clone();
+    view.open_audio(&open, Audio::from(tone), 48_000);
+    view.playhead = 0.5;
+    view.choose("Edit > Markers > Add Cue Marker", 1600.0, 900.0);
+    let cues = |v: &View| v.wave_doc.as_ref().unwrap().cues();
+    assert_eq!(cues(&view), vec![(24000, 0, "Marker 1".to_string())]);
+    view.choose("Edit > Undo", 1600.0, 900.0);
+    assert!(cues(&view).is_empty());
+}

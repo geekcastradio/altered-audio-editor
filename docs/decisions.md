@@ -4511,3 +4511,7 @@ It remembers the last Effects command. Repeat runs one that has no box of its ow
 ## 2026-12-24: the native Waveform editor keeps a WAV file's markers
 
 Markers kept inside a WAV were not read, so a copy saved from the native Waveform editor lacked them (the original file was never written over). They are now read when the file is opened, move with cuts and inserts, and are written into the saved WAV. They are not drawn or editable there yet.
+
+## 2026-12-24: markers show on a file in the native Waveform editor
+
+A file's markers are drawn as flags on the ruler with a line down the lanes. M adds one at the playhead, a range marker takes the selection, and Delete All Markers works. Each is one undo step. A WAV file keeps only plain and range markers, so the other kinds say so. Picking, renaming and dragging a file marker are not built in the native interface.
