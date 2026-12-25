@@ -100,6 +100,8 @@ pub struct Readings {
     pub track_chains: Vec<Option<[f32; 4]>>,
     pub bus_chains: Vec<Option<[f32; 4]>>,
     pub master_chain: Option<[f32; 4]>,
+    /// A 3D Space session's speaker channels, in file order.
+    pub bed: Vec<f32>,
 }
 
 /// Every meter in the window.
@@ -112,6 +114,9 @@ pub struct Board {
     pub track_chains: Vec<[Level; 4]>,
     pub bus_chains: Vec<[Level; 4]>,
     pub master_chain: [Level; 4],
+    /// The speaker channels of a 3D Space session with more than two, and their names.
+    pub bed: Vec<Level>,
+    pub speakers: Vec<&'static str>,
     running: bool,
 }
 
@@ -144,6 +149,7 @@ impl Board {
             .chain(self.track_chains.iter_mut())
             .chain(self.bus_chains.iter_mut());
         four.flatten().for_each(|l| l.over = false);
+        self.bed.iter_mut().for_each(|l| l.over = false);
     }
 
     pub fn clear_track(&mut self, i: usize) {
@@ -169,6 +175,7 @@ impl Board {
         if heard.is_some() && !self.running {
             *self = Self {
                 manner: self.manner,
+                speakers: std::mem::take(&mut self.speakers),
                 ..Self::default()
             };
         }
@@ -178,6 +185,10 @@ impl Board {
         let now = heard.unwrap_or(&quiet);
         for (bar, v) in self.master.iter_mut().zip(now.master) {
             bar.fold(v, seconds, m);
+        }
+        self.bed.resize(self.speakers.len(), Level::default());
+        for (k, bar) in self.bed.iter_mut().enumerate() {
+            bar.fold(now.bed.get(k).copied().unwrap_or(0.0), seconds, m);
         }
         for (bar, v) in self
             .master_chain
@@ -208,6 +219,7 @@ impl Board {
             || self.track_chains.iter().any(|b| up(b))
             || self.bus_chains.iter().any(|b| up(b))
             || up(&self.master_chain)
+            || up(&self.bed)
     }
 }
 

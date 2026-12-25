@@ -291,6 +291,7 @@ impl View {
             }
             return;
         }
+        let pan = pan.filter(|_| !self.in_room());
         if let (true, Some(dial)) = (p.pan.contains(at), pan) {
             self.mixer_select(who);
             self.mixer.drag = Some(Drag::Dial {
@@ -491,7 +492,7 @@ impl View {
         let (volume, pan) = Self::mixer_dials(who);
         if p.fader.contains(at) {
             self.set_dial(volume, 0.0);
-        } else if let (true, Some(pan)) = (p.pan.contains(at), pan) {
+        } else if let (true, Some(pan), false) = (p.pan.contains(at), pan, self.in_room()) {
             self.set_dial(pan, 0.0);
         } else if let Some(n) = p.sends.iter().position(|s| s[4].contains(at)) {
             self.change_send(who, n, "Send Level", serde_json::json!({"level_db": 0}));
@@ -714,6 +715,12 @@ impl View {
 
 #[cfg(not(all(feature = "media", not(test))))]
 impl View {
+    fn in_room(&self) -> bool {
+        false
+    }
+    pub(crate) fn speakers_now(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
     pub fn mixer_refresh(&mut self) {}
     fn change_send(&mut self, _: Who, _: usize, _: &'static str, _: serde_json::Value) {}
     fn press_send(&mut self, _: Who, _: usize, _: usize) {}
@@ -864,12 +871,18 @@ fn strip(p: &P, view: &View, who: Who, at: &Places) {
         p.text_center(at.out.center().x, at.out.center().y, "MONO", 9.0, ink);
     } else {
         routing(p, view, who, at, output);
-        let line = at.pan.min.y + 6.0;
-        p.hline(line, at.pan.min.x, at.pan.max.x, BORDER_STRONG);
-        let dot = at.pan.min.x + 36.0 + 0.36 * pan;
-        p.p.circle_filled(pos2(dot, line + 1.0), 3.5, ACCENT);
-        let said = crate::dials::pan_text(pan);
-        p.text_center(x + 46.0, line + 10.0, &said, 9.0, TEXT_DIM);
+        if view.in_room() {
+            // It plays at a spot in the room instead of a pan.
+            let c = at.pan.center();
+            p.text_center(c.x, c.y, "3D", 10.0, ACCENT);
+        } else {
+            let line = at.pan.min.y + 6.0;
+            p.hline(line, at.pan.min.x, at.pan.max.x, BORDER_STRONG);
+            let dot = at.pan.min.x + 36.0 + 0.36 * pan;
+            p.p.circle_filled(pos2(dot, line + 1.0), 3.5, ACCENT);
+            let said = crate::dials::pan_text(pan);
+            p.text_center(x + 46.0, line + 10.0, &said, 9.0, TEXT_DIM);
+        }
         for (k, l) in ["M", "S", "MO", "R"].iter().enumerate() {
             if k == 3 && matches!(who, Who::Bus(_)) {
                 continue;
@@ -890,15 +903,22 @@ fn strip(p: &P, view: &View, who: Who, at: &Places) {
     p.outline(cap, BORDER_STRONG);
     p.hline(y, cap.min.x + 6.0, cap.max.x - 6.0, TEXT_DIM);
 
-    let levels: [Level; 2] = match who {
-        Who::Track(i) => view.board.tracks.get(i).copied(),
-        Who::Bus(b) => view.board.buses.get(b).copied(),
-        Who::Master => Some(view.board.master),
-    }
-    .unwrap_or_default();
+    let board = &view.board;
+    let two = |l: Option<&[Level; 2]>| l.copied().unwrap_or_default().to_vec();
+    let levels: Vec<Level> = match who {
+        Who::Track(i) => two(board.tracks.get(i)),
+        Who::Bus(b) => two(board.buses.get(b)),
+        Who::Master if !board.speakers.is_empty() => board.bed.clone(),
+        Who::Master => board.master.to_vec(),
+    };
+    // A bar for each speaker of a 3D Space session is a narrow one, up to the strip's edge.
+    let (step, wide, from) = match levels.len() {
+        0..=2 => (6.0, 5.0, at.meter.min.x),
+        n => (3.0, 2.0, at.meter.min.x.min(x + 90.0 - n as f32 * 3.0)),
+    };
     for (k, l) in levels.into_iter().enumerate() {
-        let left = at.meter.min.x + k as f32 * 6.0;
-        let b = r(left, at.meter.min.y, left + 5.0, at.meter.max.y);
+        let left = from + k as f32 * step;
+        let b = r(left, at.meter.min.y, left + wide, at.meter.max.y);
         p.rect(b, WELL);
         // The meters are on the fader's own scale.
         crate::meters::bar(p, b, l, view.board.manner, true, |v| {

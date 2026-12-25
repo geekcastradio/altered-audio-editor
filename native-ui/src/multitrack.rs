@@ -936,6 +936,23 @@ fn meter(p: &P, x: f32, y: f32, h: f32, levels: [Level; 2], m: Manner, armed: bo
     p.outline(r(x, y, x + 14.0, y + h), edge);
 }
 
+/// The master's meter in a 3D Space session: a bar and a light for each speaker channel, up to
+/// `right`.
+fn speaker_meter(p: &P, right: f32, y: f32, h: f32, board: &crate::meters::Board) {
+    let n = board.speakers.len() as f32;
+    let x = right - n * 3.0 - 4.0;
+    p.rect(r(x, y, right, y + h), c(0x1f, 0x1f, 0x23));
+    for (k, l) in board.bed.iter().enumerate() {
+        let left = x + 2.0 + k as f32 * 3.0;
+        let b = r(left, y + 2.0, left + 2.0, y + h - 2.0);
+        let place = |v: f32| crate::meters::share(v, -60.0);
+        crate::meters::bar(p, b, *l, board.manner, true, place);
+        let light = r(left, y - 9.0, left + 2.0, y - 3.0);
+        p.rect(light, if l.over { DANGER } else { BORDER_STRONG });
+    }
+    p.outline(r(x, y, right, y + h), BORDER_STRONG);
+}
+
 /// A meter's edge while it shows the input of an armed track.
 const ARMED_EDGE: Color32 = c(0xa0, 0x4e, 0x4b);
 
@@ -1512,15 +1529,13 @@ pub(crate) fn tracks(
             "MONO",
             master_mono,
         );
-        meter(
-            p,
-            x0 + 192.0 + wider(),
-            my + 24.0,
-            51.0,
-            board.master,
-            board.manner,
-            false,
-        );
+        let right = x0 + 206.0 + wider();
+        if board.speakers.is_empty() {
+            let (at, m) = (right - 14.0, board.manner);
+            meter(p, at, my + 24.0, 51.0, board.master, m, false);
+        } else {
+            speaker_meter(p, right, my + 24.0, 51.0, board);
+        }
         p.rect(r(lane_x, my, x1, my + 69.0), MASTER_LANE);
         p.p.text(
             pos2(lane_x + 12.0, my + 35.0),

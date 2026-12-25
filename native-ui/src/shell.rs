@@ -527,9 +527,7 @@ pub struct View {
     pub last_effect: Option<String>,
     /// An audio file picked from Open Recent, for the window to open.
     pub want_recent: Option<std::path::PathBuf>,
-    /// A session waiting for the answer about unsaved changes.
-    pub pending_open: Option<(std::path::PathBuf, bool)>,
-    /// The next session may take the open one's place without asking again.
+    /// The next session takes the place of the one in front, for an earlier copy of it.
     pub may_replace: bool,
     /// The file of a new session without a place, while it loads.
     pub made_at: Option<std::path::PathBuf>,
@@ -734,6 +732,15 @@ pub struct View {
     pub want_batch_output: bool,
     /// The session file that was opened (its path and text), so a save can keep the rest of it.
     pub session_source: Option<(std::path::PathBuf, String)>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub autosave: crate::autosave::Autosave,
+    /// The open sessions behind the one in front, oldest first.
+    pub asides: Vec<crate::sessions::Aside>,
+    pub(crate) aside_ids: u64,
+    /// The session row picked in the Files panel.
+    pub(crate) picked_session: Option<usize>,
+    /// The editor the Mixer was opened from.
+    pub(crate) behind_mixer: Scene,
     /// A session file to write, taken by the window program: path and text.
     pub session_save: Option<SaveRequest>,
     /// The audio of the clips made in the window, by media number, for saving them.
@@ -970,7 +977,6 @@ impl View {
             recent: Vec::new(),
             last_effect: None,
             want_recent: None,
-            pending_open: None,
             may_replace: false,
             made_at: None,
             missing: None,
@@ -1081,6 +1087,12 @@ impl View {
             want_batch_folder: false,
             want_batch_output: false,
             session_source: None,
+            #[cfg(all(feature = "media", not(test)))]
+            autosave: Default::default(),
+            asides: Vec::new(),
+            aside_ids: 0,
+            picked_session: None,
+            behind_mixer: Scene::Multitrack,
             session_save: None,
             media_src: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
@@ -2864,6 +2876,7 @@ impl View {
             }))
             .filter(|_| self.playing);
         let counts = (self.tracks.len(), self.master.buses.len());
+        self.board.speakers = self.speakers_now();
         self.board
             .feed(now.as_ref(), &self.track_inputs, counts, seconds);
         self.playlist_tick();
@@ -4138,13 +4151,24 @@ impl View {
     /// Lists the audio of a session that has just opened in the Files panel, one row a file.
     /// The rows the session before it listed go first, unless they were edited since.
     pub fn list_session_files(&mut self, paths: &[String]) {
-        self.files.retain(|f| {
-            f.of_session
-                .as_ref()
-                .is_none_or(|w| !std::sync::Arc::ptr_eq(w, &f.wave))
+        let mut files = std::mem::take(&mut self.files);
+        files.retain(|f| {
+            let edited = |w| !std::sync::Arc::ptr_eq(w, &f.wave);
+            f.of_session.as_ref().is_none_or(edited) || self.aside_plays(&f.wave)
         });
+        self.files = files;
         for (i, path) in paths.iter().enumerate() {
             let path = std::path::PathBuf::from(path);
+            // Another open session plays the same file: both share its sound.
+            let same = |f: &&FileRow| f.path.as_ref() == Some(&path);
+            let row = self.files.iter().find(same).and_then(|f| {
+                let w = f.of_session.as_ref()?;
+                std::sync::Arc::ptr_eq(w, &f.wave).then(|| w.clone())
+            });
+            if let (Some(w), Some(m)) = (row, self.media.get_mut(i)) {
+                *m = Some(w);
+                continue;
+            }
             let Some(Some(wave)) = self.media.get(i).cloned() else {
                 self.list_unread(&path, None, true);
                 continue;
@@ -4170,6 +4194,7 @@ impl View {
             });
         }
         self.selected_file = None;
+        self.drop_unused_sound();
     }
 
     /// Opens the file in row `i` of the Files panel in the Waveform editor.
@@ -4185,6 +4210,7 @@ impl View {
         self.selection = None;
         self.playhead = 0.0;
         self.end = f.wave.length as f32 / f.wave.rate.max(1) as f32;
+        self.front_editor();
         self.scene = Scene::Waveform;
         self.tool = default_tool(Scene::Waveform);
         self.open = None;
@@ -4202,6 +4228,12 @@ impl View {
         }
         if self.library_double(w, h, at) {
             return;
+        }
+        let files = layout(w, h).files;
+        if self.nothing_open() && files.contains(at) && at.y < files.max.y - 46.0 {
+            if let Some(i) = self.session_at(at.y - files.min.y) {
+                return self.open_session_row(i);
+            }
         }
         #[cfg(all(feature = "media", not(test)))]
         if self.modal.is_some() {
@@ -4369,7 +4401,7 @@ impl View {
         if !l.files.contains(at) {
             return None;
         }
-        let i = ((at.y - (l.files.min.y + 92.0)) / 20.0).floor();
+        let i = ((at.y - (l.files.min.y + self.first_file())) / 20.0).floor();
         if i < 0.0 || at.y > l.files.max.y - 46.0 {
             return None;
         }
@@ -4716,6 +4748,7 @@ impl View {
     }
 
     pub(crate) fn set_scene(&mut self, scene: Scene) {
+        self.front_editor();
         if self.scene != scene {
             self.scene = scene;
             self.tool = default_tool(scene);
@@ -6453,7 +6486,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         files_panel(
             &p,
             l.files,
-            session,
+            view.session_list().len(),
             scene == Scene::Waveform,
             if scene == Scene::Waveform {
                 &view.wave.name
@@ -6966,7 +6999,7 @@ fn tool_strip(
 fn files_panel(
     p: &P,
     rect: Rect,
-    session: bool,
+    sessions: usize,
     wave: bool,
     name: &str,
     files: &[FileRow],
@@ -7008,31 +7041,30 @@ fn files_panel(
     p.hline(hy + 21.0, x0, x1, BORDER);
     // The empty message, until a file has been added.
     if files.is_empty() {
+        let hint = hy + 48.0 + 20.0 * sessions.max(1) as f32;
         p.text_center(
             x0 + 133.0,
-            hy + 68.0,
+            hint,
             "Drag audio files or folders here from your file",
             FONT_SIZE,
             TEXT_FAINT,
         );
         p.text_center(
             x0 + 133.0,
-            hy + 86.0,
+            hint + 18.0,
             "manager, or use Import.",
             FONT_SIZE,
             TEXT_FAINT,
         );
     }
-    if session {
-        crate::panels::files_session_row(p, rect, name);
-    } else if wave && open_row.is_none() {
+    if sessions == 0 && wave && open_row.is_none() {
         crate::panels::files_wave_row(p, rect, name);
     }
     for (row, i) in shown.iter().copied().enumerate() {
         crate::panels::files_list_row(
             p,
             rect,
-            row,
+            92.0 + (sessions.max(1) - 1 + row) as f32 * 20.0,
             &files[i].name,
             selected.contains(&i),
             open_row == Some(i),

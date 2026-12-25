@@ -55,7 +55,7 @@ fn unsaved_changes_are_copied_and_cleared() {
     );
     assert_eq!(std::fs::read(&original).unwrap(), before);
 
-    a.clear(&folder);
+    a.clear(v.session_source.as_ref().map(|s| s.0.as_path()), &folder);
     assert!(!copy.exists());
     std::fs::remove_dir_all(&dir).unwrap();
 }

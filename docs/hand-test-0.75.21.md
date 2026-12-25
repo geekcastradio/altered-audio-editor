@@ -16,6 +16,7 @@ Use a copy of a session for everything in the Rust interface.
 5. Open an effect's window, move a dial while it plays, and hear it.
 6. Record 30 seconds on two tracks. Record a fader move with the track in Write.
 7. Zoom with the wheel, scroll, trim, fade, split and ripple delete. Note anything that lags.
+8. Open a second session. The first keeps a row in the Files panel. Double-click it, undo something, and switch back with Ctrl+Tab.
 
 ## Rust interface: getting the episode out
 

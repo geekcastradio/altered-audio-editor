@@ -116,6 +116,10 @@ impl EngineAudio {
                 more(k, n);
             }
         }
+        heard.bed.resize(now.bed_meters.len(), 0.0);
+        for (k, n) in heard.bed.iter_mut().zip(now.bed_meters) {
+            *k = k.max(n);
+        }
         // The chains' readings hold until something new is played.
         heard.track_chains = now.chain_meters;
         heard.bus_chains = now.bus_chain_meters;

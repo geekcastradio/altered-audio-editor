@@ -10,22 +10,6 @@ use crate::shell::{r, P};
 use crate::theme::*;
 use egui::{pos2, Align2, Color32, FontId, Pos2, Rect, Stroke};
 
-/// The row for the open session in the Files panel.
-pub(crate) fn files_session_row(p: &P, rect: Rect, name: &str) {
-    let (x0, x1) = (rect.min.x, rect.max.x);
-    let y = rect.min.y + 72.0;
-    p.rect(r(x0, y, x1, y + 20.0), SURFACE_1);
-    // The page icon.
-    p.outline(r(x0 + 9.0, y + 5.0, x0 + 19.0, y + 15.0), TEXT_DIM);
-    p.text(x0 + 24.0, y + 10.0, name, FONT_SIZE, VALUE);
-    p.p.circle_filled(
-        pos2(x0 + 211.0, y + 10.0),
-        3.0,
-        Color32::from_rgb(0x3d, 0x8f, 0x6a),
-    );
-    p.text(x0 + 220.0, y + 10.0, "Session", FONT_SIZE_SMALL, TEXT);
-}
-
 fn small() -> egui::FontId {
     egui::FontId::proportional(FONT_SIZE_SMALL)
 }
@@ -371,18 +355,18 @@ pub(crate) fn files_wave_row(p: &P, rect: Rect, name: &str) {
 
 /// A row of the Files panel for an audio file that was added: a note mark and its name, and its
 /// state. The one selected is lit.
-/// A file of the list, `i` rows down.
+/// A file of the list, `top` under the panel's.
 pub(crate) fn files_list_row(
     p: &P,
     rect: Rect,
-    i: usize,
+    top: f32,
     name: &str,
     selected: bool,
     open: bool,
     bad: bool,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x);
-    let y = rect.min.y + 92.0 + i as f32 * 20.0;
+    let y = rect.min.y + top;
     if y + 20.0 > rect.max.y - 46.0 {
         return;
     }

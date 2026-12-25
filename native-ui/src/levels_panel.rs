@@ -44,9 +44,12 @@ fn ticks(range: f32) -> &'static [f32] {
     }
 }
 
-/// The meter and the light of row `k`.
-fn boxes(rect: Rect, k: usize) -> (Rect, Rect) {
+/// The meter and the light of row `k` of `n`.
+fn boxes(rect: Rect, k: usize, n: usize) -> (Rect, Rect) {
     let k = k as f32;
+    if n > 2 {
+        return many(rect, k, n as f32);
+    }
     if upright(rect) {
         let wide = ((rect.width() - 24.0 - 24.0) / 2.0).max(26.0);
         let x = rect.min.x + 12.0 + k * wide + wide / 2.0;
@@ -62,6 +65,27 @@ fn boxes(rect: Rect, k: usize) -> (Rect, Rect) {
             r(rect.max.x - 74.0, y - 5.0, rect.max.x - 63.0, y + 4.0),
         )
     }
+}
+
+/// A row for each speaker channel: they share the panel's height, so all of them fit.
+fn many(rect: Rect, k: f32, n: f32) -> (Rect, Rect) {
+    if upright(rect) {
+        let wide = (rect.width() - 40.0) / n;
+        let x = rect.min.x + 8.0 + k * wide + wide / 2.0;
+        let half = (wide / 2.0 - 1.0).clamp(1.5, 7.0);
+        let top = rect.min.y + 48.0;
+        return (
+            r(x - half, top, x + half, rect.max.y - 42.0),
+            r(x - half, top - 13.0, x + half, top - 5.0),
+        );
+    }
+    let step = (rect.height() - 24.0 - 6.0 - 14.0) / n;
+    let y = rect.min.y + 27.0 + (k + 0.5) * step;
+    let half = (step / 2.0 - 0.5).clamp(1.0, 4.5);
+    (
+        r(rect.min.x + 44.0, y - half, rect.max.x - 80.0, y + half),
+        r(rect.max.x - 74.0, y - half, rect.max.x - 63.0, y + half),
+    )
 }
 
 fn reading(l: Level) -> String {
@@ -82,9 +106,24 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
     let board = &view.board;
     let range = board.manner.range;
     let stands = upright(rect);
-    for (k, ch) in ["L", "R"].iter().enumerate() {
-        let (bar, light) = boxes(rect, k);
-        let level = board.master[k];
+    let rows = view.level_bars();
+    let n = rows.len();
+    let (small, tiny) = match n > 2 {
+        // As tall as a row, so names do not run into each other.
+        true => {
+            let step = match stands {
+                true => 9.0,
+                false => (rect.height() - 44.0) / n as f32,
+            };
+            (step.clamp(6.0, 9.0), 8.0)
+        }
+        false => (FONT_SIZE_SMALL, FONT_SIZE_SMALL),
+    };
+    // Side by side, a number under every one needs room.
+    let wide = |rect: Rect| (rect.width() - 40.0) / n as f32;
+    let numbers = !stands || n <= 2 || wide(rect) >= 26.0;
+    for (k, (ch, level)) in rows.into_iter().enumerate() {
+        let (bar, light) = boxes(rect, k, n);
         p.rect(bar, SURFACE_0);
         crate::meters::bar(p, bar, level, board.manner, stands, |v| place(v, range));
         if level.over {
@@ -94,15 +133,17 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
         let said = reading(level);
         if stands {
             let x = bar.center().x;
-            p.text_center(x, bar.max.y + 10.0, ch, FONT_SIZE_SMALL, TEXT_DIM);
-            p.text_center(x, bar.max.y + 25.0, &said, FONT_SIZE_SMALL, VALUE);
+            p.text_center(x, bar.max.y + 10.0, ch, small, TEXT_DIM);
+            if numbers {
+                p.text_center(x, bar.max.y + 25.0, &said, tiny, VALUE);
+            }
         } else {
             let y = bar.center().y;
-            p.text(rect.min.x + 10.0, y, ch, FONT_SIZE_SMALL, TEXT_DIM);
-            p.text_right(rect.max.x - 12.0, y, &said, FONT_SIZE_SMALL, VALUE);
+            p.text(rect.min.x + 10.0, y, ch, small, TEXT_DIM);
+            p.text_right(rect.max.x - 12.0, y, &said, small, VALUE);
         }
     }
-    let (bar, _) = boxes(rect, 1);
+    let (bar, _) = boxes(rect, n - 1, n);
     for db in ticks(range) {
         let at = 1.0 + db / range;
         let said = format!("{db:.0}");
@@ -111,12 +152,25 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
             p.text(rect.max.x - 28.0, y, &said, 9.0, TEXT_FAINT);
         } else {
             let x = bar.min.x + at * bar.width();
-            p.text_center(x, bar.max.y + 14.0, &said, 9.0, TEXT_FAINT);
+            let under = if n > 2 { 8.0 } else { 14.0 };
+            p.text_center(x, bar.max.y + under, &said, 9.0, TEXT_FAINT);
         }
     }
 }
 
 impl View {
+    /// What the panel shows: the speaker channels of a 3D Space session, else left and right.
+    fn level_bars(&self) -> Vec<(&'static str, Level)> {
+        let board = &self.board;
+        let wave = self.scene == crate::shell::Scene::Waveform;
+        if board.speakers.is_empty() || wave {
+            return vec![("L", board.master[0]), ("R", board.master[1])];
+        }
+        let level = |k: usize| board.bed.get(k).copied().unwrap_or_default();
+        let names = board.speakers.iter().enumerate();
+        names.map(|(k, name)| (*name, level(k))).collect()
+    }
+
     pub(crate) fn levels_right(&mut self, w: f32, h: f32, at: Pos2) -> bool {
         let rect = self.dock.rect(w, h, ID);
         let on = rect.contains(at) && at.y > rect.min.y + 24.0;
@@ -159,7 +213,8 @@ impl View {
         if !rect.contains(at) || at.y < rect.min.y + 24.0 {
             return false;
         }
-        if (0..2).any(|k| boxes(rect, k).1.expand(3.0).contains(at)) {
+        let n = self.level_bars().len();
+        if (0..n).any(|k| boxes(rect, k, n).1.expand(3.0).contains(at)) {
             self.board.clear_over();
         }
         true

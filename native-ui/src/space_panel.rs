@@ -298,6 +298,18 @@ impl View {
         self.space.snap = app.is_none_or(|a| a["spaceSnap"] != false);
     }
 
+    /// The session is a 3D Space one.
+    pub(crate) fn in_room(&self) -> bool {
+        self.room_now().space.is_some()
+    }
+
+    /// The speaker channels the meters show one by one: none in a stereo session.
+    pub(crate) fn speakers_now(&self) -> Vec<&'static str> {
+        let room = self.room_now();
+        let names = room.space.map(|s| crate::space_ui::channel_names(&s.0));
+        names.filter(|n| n.len() > 2).unwrap_or_default()
+    }
+
     /// The room now, with a source that is being dragged where it is held.
     pub(crate) fn room_now(&self) -> Room {
         let mut h = std::collections::hash_map::DefaultHasher::new();

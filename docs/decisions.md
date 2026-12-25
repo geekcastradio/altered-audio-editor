@@ -4790,3 +4790,23 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - Imported files join the session as one undo step, so they are saved with it, as on the web.
 - A file dropped from the system's file browser waits for the first move of the pointer: Windows does
   not say where the pointer is while files are dragged, so a drop landed where the pointer had been.
+
+## 2026-12-25: several open sessions in the Rust interface
+
+- Opening or making another session no longer replaces the one in front. That one is set aside with
+  its edits, undo history, selection and view, and keeps a row in the Files panel, as on the web.
+- A session that is open already comes to the front instead of loading twice. A new session nobody
+  touched is dropped when another opens.
+- Only closing asks about unsaved changes. Close All and Exit ask for each open session.
+- Every session with unsaved changes has a recovery copy of its own, written when it is set aside and
+  removed when it is saved or closed. Before, there was room for one.
+- Sessions cannot be changed during a recording, because the takes belong to the one in front.
+- Two open sessions that play the same file share its decoded sound.
+
+## 2026-12-25: tabs beside the Editor, and speaker meters, in the Rust interface
+
+- Choosing the Editor or the Mixer brings it in front of a panel docked beside it (3D Space, Video).
+  Before, the tab lit up and the other panel stayed on screen. Opening a session or a file does too.
+- The Mixer opens from the Waveform editor while a session is open, and leaving it goes back there.
+- In a 3D Space session the Levels panel, the Mixer's master and the master's header show a meter for
+  every speaker, and the Mixer's strips say 3D in place of the pan.
