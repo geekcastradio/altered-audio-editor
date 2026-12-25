@@ -296,19 +296,6 @@
     const op = { op: "set_track" as const, id: renderable.id, changes: { pre_render: !renderOn } };
     void session.edit(renderOn ? "Turn Pre-render Off" : "Pre-render Track", op, runner).catch(onError);
   }
-  /** A clip's, the master's and the open file's effects have no fader to come after. */
-  const canMove = $derived(!inWave && tab === "track" && !onMaster && (!!bus || !!track));
-  const faderTitle = $derived(
-    !canMove
-      ? "Only a track's or a bus's effects can move to the other side of its fader"
-      : chain.after_fader
-        ? "Effects after the fader: they hear the sound at the level and pan you set. Click to put them before it."
-        : "Effects before the fader, as usual: moving the fader does not change what they hear. Click to put them after it.",
-  );
-  function toggleFader() {
-    const { after_fader: after, ...rest } = chain;
-    commit(after ? "Effects Before the Fader" : "Effects After the Fader", after ? rest : { ...rest, after_fader: true });
-  }
   /** Whose chain the sidechain choices are for: a track, bus or the master. */
   const keyOwner = $derived(onMaster ? MASTER_ID : (bus?.id ?? track?.id ?? null));
   const why = $derived(
@@ -326,6 +313,20 @@
   const chain = $derived(
     chainOf(inWave ? waveTrack?.effects : tab === "clip" ? clip?.effects : onMaster ? doc?.master?.effects : bus ? bus.effects : track?.effects),
   );
+
+  /** A clip's, the master's and the open file's effects have no fader to come after. */
+  const canMove = $derived(!inWave && tab === "track" && !onMaster && (!!bus || !!track));
+  const faderTitle = $derived(
+    !canMove
+      ? "Only a track's or a bus's effects can move to the other side of its fader"
+      : chain.after_fader
+        ? "Effects after the fader: they hear the sound at the level and pan you set. Click to put them before it."
+        : "Effects before the fader, as usual: moving the fader does not change what they hear. Click to put them after it.",
+  );
+  function toggleFader() {
+    const { after_fader: after, ...rest } = chain;
+    commit(after ? "Effects Before the Fader" : "Effects After the Fader", after ? rest : { ...rest, after_fader: true });
+  }
 
   let selectedSlot = $state<string | null>(null);
   const slot = $derived(chain.slots.find((s) => s.id === selectedSlot) ?? chain.slots[0] ?? null);
@@ -608,8 +609,8 @@
     lastPreset = p.name;
     const next = applyPreset(chain, p, known, () => crypto.randomUUID());
     // A preset brings effects, not where they sit.
-    if (chain.after_fader) next.after_fader = true;
-    else delete next.after_fader;
+    if (next && chain.after_fader) next.after_fader = true;
+    else if (next) delete next.after_fader;
     selectedSlot = next?.slots[addsOne(p) ? next.slots.length - 1 : 0]?.id ?? null;
     commit(`Preset ${p.name}`, next);
   }
