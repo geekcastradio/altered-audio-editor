@@ -72,6 +72,7 @@ pub enum Kind {
     Bands(crate::bands::Bands),
     Duck(crate::duck::Duck),
     Restore(crate::restore::Restore),
+    Roll(Box<crate::piano_roll::Roll>),
     Effects(crate::plug::Picker),
     Plugins(crate::plug::Manager),
     Tags(crate::file_tags::FileTags),
@@ -120,6 +121,10 @@ impl Foot {
 }
 
 impl Modal {
+    pub fn of(kind: Kind) -> Self {
+        Self { kind, job: None }
+    }
+
     fn title(&self) -> &'static str {
         match &self.kind {
             Kind::Match(_) => "Loudness Match",
@@ -142,6 +147,7 @@ impl Modal {
             Kind::Split(_) => "Remove Music",
             Kind::Newer(_) => "An Update Is Available",
             Kind::Mask(_) => "Mask to Frequency Range",
+            Kind::Roll(_) => "Edit Notes",
             Kind::Effects(_) => "Add an Effect to the Voice Chain",
             Kind::Plugins(_) => "Plug-in Manager",
         }
@@ -168,6 +174,7 @@ impl Modal {
             Kind::Tags(_) | Kind::Mask(_) => 420.0,
             Kind::Newer(_) => 720.0,
             Kind::Split(_) => 560.0,
+            Kind::Roll(_) => 1180.0,
             Kind::Effects(_) => 680.0,
             Kind::Plugins(_) => 820.0,
         }
@@ -199,6 +206,7 @@ impl Modal {
             Kind::Newer(d) => d.body(f),
             Kind::Split(d) => d.body(self.share(), f),
             Kind::Mask(d) => d.body(self.job.is_some(), f),
+            Kind::Roll(d) => d.body(f),
             Kind::Effects(p) => p.body(f),
             Kind::Plugins(p) => p.body(self.share(), f),
         }
@@ -229,6 +237,7 @@ impl Modal {
             Kind::Newer(d) => d.feet(),
             Kind::Split(d) => d.feet(),
             Kind::Mask(_) => crate::mask::MaskBox::feet(),
+            Kind::Roll(_) => crate::piano_roll::Roll::feet(),
             Kind::Effects(p) => p.feet(),
             Kind::Plugins(p) => p.feet(),
         }
@@ -393,6 +402,9 @@ impl View {
         if self.small.list.is_some() {
             return self.small_pressed(w, h, at);
         }
+        if !p.close.contains(at) && self.roll_pressed(at) {
+            return true;
+        }
         let busy = self.modal.as_ref().is_some_and(|m| m.job.is_some());
         if p.close.contains(at) || !p.outer.contains(at) {
             if !busy {
@@ -423,6 +435,9 @@ impl View {
     }
 
     pub(crate) fn modal_wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) -> bool {
+        if self.roll_wheel(at, lines / 40.0) {
+            return true;
+        }
         let Some(p) = self.modal_placed(w, h) else {
             return false;
         };
@@ -446,6 +461,7 @@ impl View {
             Some(Kind::MicMix(m)) => m.list(which),
             Some(Kind::Bleed(b)) => b.list(which),
             Some(Kind::Split(d)) => d.list(which),
+            Some(Kind::Roll(_)) => crate::piano_roll::Roll::list(which),
             _ => Vec::new(),
         }
     }
@@ -485,6 +501,7 @@ impl View {
             Some(Kind::Newer(_)) => self.update_act(what),
             Some(Kind::Split(_)) => self.split_act(what, rest),
             Some(Kind::Mask(_)) => self.mask_act(what),
+            Some(Kind::Roll(_)) => self.roll_act(what, rest),
             Some(Kind::Effects(_) | Kind::Plugins(_)) => self.plug_act(what, rest),
             Some(_) => self.mics_act(what, rest),
             None => {}
@@ -512,6 +529,11 @@ impl View {
             Some(Kind::Color(c)) => c.typed(text),
             Some(Kind::Bands(b)) => b.typed(text),
             Some(Kind::Mask(m)) => m.typed(what.trim_start_matches("number:"), text),
+            Some(Kind::Roll(r)) => r.typed(
+                what.trim_start_matches("words:")
+                    .trim_start_matches("number:"),
+                text,
+            ),
             Some(Kind::Tags(t)) => t.typed(what.trim_start_matches("words:"), text),
             _ => {}
         }
@@ -525,6 +547,9 @@ impl View {
 
     /// Enter or Escape with the dialog open and nothing being typed.
     pub fn modal_key(&mut self, enter: bool) {
+        if !enter && self.roll_open() {
+            return self.roll_done();
+        }
         if !enter && self.modal.as_ref().is_some_and(|m| m.job.is_none()) {
             self.close_modal();
         }
@@ -614,6 +639,9 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         shade,
     );
     at.body.draw_in(p, at.inside.expand(1.0));
+    if let Kind::Roll(d) = &m.kind {
+        d.draw(p, at.inside);
+    }
     at.feet.draw_in(p, at.feet.body.expand(1.0));
 }
 

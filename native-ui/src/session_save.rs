@@ -292,6 +292,9 @@ pub fn build(
                 t.clips.clear();
                 if !used_tracks.insert(shown.origin) {
                     t.id = crate::session::model::new_id();
+                    for c in &mut t.midi_clips {
+                        c.id = crate::session::model::new_id();
+                    }
                 }
                 t
             }
@@ -320,6 +323,10 @@ pub fn build(
         t.mono = shown.mono;
         write_row(&mut t, &shown.row);
         write_chain(&mut t.effects, &shown.chain, shown.levels)?;
+        if let Some(m) = &shown.midi {
+            let made = m.instrument.first().map(crate::chain::effect_slot);
+            t.instrument = made.transpose()?;
+        }
         for c in &shown.clips {
             let media_id = c
                 .media

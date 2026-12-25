@@ -72,6 +72,19 @@ impl Preview {
         self.player.stop();
     }
 
+    /// Plays one note through an instrument. What goes wrong is not said: the note is just silent.
+    fn note(&self, slot: &crate::multitrack::Slot, pitch: u8, hard: f32, long: f64) {
+        let Ok(slot) = crate::chain::effect_slot(slot) else {
+            return;
+        };
+        let player = self.player.clone();
+        std::thread::spawn(move || {
+            if let Ok(make) = crate::plugins::instance::audition(&slot, pitch, hard, long) {
+                let _ = player.play_made(make);
+            }
+        });
+    }
+
     /// Seconds into the file, while it plays.
     fn position(&self) -> Option<f64> {
         let now = self.player.status();
@@ -81,6 +94,7 @@ impl Preview {
 
 #[cfg(not(feature = "sound"))]
 impl Preview {
+    fn note(&self, _: &crate::multitrack::Slot, _: u8, _: f32, _: f64) {}
     fn start(&mut self, _: std::path::PathBuf, _: f64, _: &egui::Context) {
         let (tx, rx) = std::sync::mpsc::channel();
         let _ = tx.send(Err("this build has no sound".to_string()));
@@ -694,6 +708,29 @@ fn pick_session_place(_: &str) -> Option<std::path::PathBuf> {
     None
 }
 
+/// Asks for a MIDI file: one to read, or with a name where to write one.
+#[cfg(feature = "sound")]
+fn pick_midi(save_as: Option<&str>) -> Option<std::path::PathBuf> {
+    let d = rfd::FileDialog::new().add_filter("MIDI file (.mid)", &["mid", "midi"]);
+    let Some(name) = save_as else {
+        return d.set_title("Import MIDI File").pick_file();
+    };
+    let path = d
+        .set_title("Export MIDI File")
+        .set_file_name(format!("{name}.mid"))
+        .save_file()?;
+    Some(if path.extension().is_none() {
+        path.with_extension("mid")
+    } else {
+        path
+    })
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_midi(_: Option<&str>) -> Option<std::path::PathBuf> {
+    None
+}
+
 #[cfg(feature = "sound")]
 fn pick_video() -> Option<std::path::PathBuf> {
     rfd::FileDialog::new()
@@ -874,6 +911,25 @@ impl eframe::App for App {
                         self.view.cancel_marker_input();
                     }
                     continue;
+                }
+            }
+            if let (
+                true,
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                },
+            ) = (self.view.roll_open(), &ev)
+            {
+                if let Some(name) = keys::key_name(*key) {
+                    self.view.roll_key(&keys::Press {
+                        ctrl: modifiers.ctrl || modifiers.command,
+                        alt: modifiers.alt,
+                        shift: modifiers.shift,
+                        key: name,
+                    });
                 }
             }
             if self.view.dialog.is_some() || self.view.modal.is_some() {
@@ -1113,6 +1169,20 @@ impl eframe::App for App {
             if let Some(path) = pick_file() {
                 self.view.open_tags(&path);
             }
+        }
+        if std::mem::take(&mut self.view.midi.want_import) {
+            if let Some(path) = pick_midi(None) {
+                self.view.import_midi(&path);
+            }
+        }
+        if std::mem::take(&mut self.view.midi.want_export) {
+            let name = self.view.name.clone();
+            if let Some(path) = pick_midi(Some(&name)) {
+                self.view.export_midi(&path);
+            }
+        }
+        if let Some((slot, pitch, hard, long)) = self.view.midi.want_note.take() {
+            self.preview.note(&slot, pitch, hard, long);
         }
         if std::mem::take(&mut self.view.want_sesx) {
             if let Some(path) = pick_sesx(&self.view.sesx_name()) {

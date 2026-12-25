@@ -33,6 +33,8 @@ struct FileSession {
     video: Option<FileVideo>,
     #[serde(default)]
     buses: Vec<FileBus>,
+    #[serde(default)]
+    tempo: Option<crate::tempo_map::Tempo>,
 }
 
 /// Where a track's or bus's sound goes.
@@ -210,6 +212,12 @@ struct FileTrack {
     envelopes: Vec<FileLine>,
     #[serde(default)]
     record_mode: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    midi_clips: Vec<crate::midi_edit::Clip>,
+    #[serde(default)]
+    instrument: Option<FileSlot>,
 }
 
 #[derive(Deserialize, Default)]
@@ -381,7 +389,7 @@ pub struct Loaded {
 }
 
 /// The colours the web page gives a track of base colour `c`, on a header or lane of `bg`.
-fn mix(a: Color32, b: Color32, k: f32) -> Color32 {
+pub(crate) fn mix(a: Color32, b: Color32, k: f32) -> Color32 {
     let f = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * k).round() as u8;
     Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
 }
@@ -447,6 +455,7 @@ pub fn new_track(index: usize, name: &str) -> DemoTrack {
         origin: None,
         chain: Vec::new(),
         levels: crate::multitrack::Levels::default(),
+        midi: None,
         // As high as the page makes a new track.
         row: crate::rows::RowLook {
             height: 124.0,
@@ -470,6 +479,13 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
     let rate = f.sample_rate.filter(|r| *r > 0.0).unwrap_or(48_000.0);
     let secs = |v: f64| (v / rate) as f32;
     let mut end = 0.0_f32;
+    let tempo = f
+        .tempo
+        .clone()
+        .unwrap_or_else(crate::midi_lane::usual_tempo);
+    for c in f.tracks.iter().flat_map(|t| &t.midi_clips) {
+        end = end.max(crate::tempo_map::beats_to_seconds(&tempo, c.start + c.length) as f32);
+    }
     let tracks = f
         .tracks
         .iter()
@@ -624,6 +640,21 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 volume_db: t.volume_db as f32,
                 pan: t.pan as f32,
                 mono: t.mono,
+                midi: (t.kind.as_deref() == Some("midi")).then(|| crate::midi_lane::Midi {
+                    clips: t.midi_clips.clone(),
+                    instrument: t
+                        .instrument
+                        .iter()
+                        .map(|s| crate::multitrack::Slot {
+                            effect: s.effect.clone(),
+                            enabled: s.enabled,
+                            params: s.params.clone(),
+                            preset: s.preset.clone(),
+                            id: s.slot_id(),
+                            state: s.plugin_state.clone(),
+                        })
+                        .collect(),
+                }),
                 origin: Some(i),
                 row: crate::rows::RowLook {
                     height: t.height.unwrap_or(124.0),
@@ -676,6 +707,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         master: crate::multitrack::Master {
             base: None,
             media_ids: Vec::new(),
+            tempo: f.tempo,
             volume_db: f.master.as_ref().map_or(0.0, |m| m.volume_db as f32),
             mono: f.master.as_ref().is_some_and(|m| m.mono),
             buses: f

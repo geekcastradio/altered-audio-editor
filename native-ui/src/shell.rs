@@ -770,6 +770,10 @@ pub struct View {
     pub favs: crate::favs::Favs,
     #[cfg(all(feature = "media", not(test)))]
     pub space: crate::space_panel::SpacePanel,
+    #[cfg(all(feature = "media", not(test)))]
+    pub midi: crate::midi_acts::Acts,
+    /// The MIDI lanes: what is chosen and held there.
+    pub lanes: crate::midi_lane::Lanes,
     /// File > Edit File Tags: a file is to be asked for.
     pub want_tags: bool,
     /// Bytes freed by Clear Cache, once its thread is done.
@@ -1050,6 +1054,9 @@ impl View {
             want_insert_session: false,
             #[cfg(all(feature = "media", not(test)))]
             space: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            midi: Default::default(),
+            lanes: Default::default(),
             want_chain: false,
             want_split_files: false,
             want_split_folder: false,
@@ -1258,6 +1265,10 @@ impl View {
 
     /// The wheel turned sideways over the Multitrack lanes: `pixels` of travel moves the view.
     pub fn wheel_sideways(&mut self, w: f32, h: f32, at: Pos2, pixels: f32) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.roll_sideways(pixels) {
+            return;
+        }
         if self.scene == Scene::Multitrack && layout(w, h).editor.contains(at) && pixels != 0.0 {
             self.mt_view = self.mt_view.moved(-pixels / self.mt_view.pps);
         }
@@ -1265,6 +1276,10 @@ impl View {
 
     /// Ctrl and the wheel (or a pinch) over the Multitrack lanes zooms in time at the pointer.
     pub fn zoom_wheel(&mut self, w: f32, h: f32, at: Pos2, factor: f32) {
+        #[cfg(all(feature = "media", not(test)))]
+        if factor != 1.0 && self.roll_zoom(at, factor) {
+            return;
+        }
         let editor = layout(w, h).editor;
         if self.scene == Scene::Multitrack && factor != 1.0 && editor.contains(at) {
             let width = crate::multitrack::lane_width(editor);
@@ -4264,6 +4279,10 @@ impl View {
 
     /// Deletes the selected clip.
     pub fn delete_selected(&mut self) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.delete_midi() {
+            return;
+        }
         // With a Voice Chain slot picked in the panel, Delete takes the slot out.
         if let (Scene::Multitrack, true, Some(slot), Some(track)) = (
             self.scene,
@@ -4721,10 +4740,19 @@ impl View {
 
     /// A double press at `at`: a file row opens in the Waveform editor.
     pub fn double_click(&mut self, w: f32, h: f32, at: Pos2) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.modal.is_some() {
+            self.roll_double(at);
+            return;
+        }
         if self.large_video_covers(w, h, at) {
             return;
         }
         if self.dial_double(w, h, at) {
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.midi_double(w, h, at) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -4965,6 +4993,7 @@ impl View {
                 || self.split_command(path)
                 || self.chain_command(path)
                 || self.space_command(path)
+                || self.midi_command(path)
                 || self.fav_command(path, w, h)
                 || self.part_command(path)
                 || self.file_command(path)
@@ -5828,7 +5857,7 @@ impl View {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
-        if self.space_dragged(w, h, at) {
+        if self.roll_dragged(at) || self.midi_dragged(w, h, at) || self.space_dragged(w, h, at) {
             return;
         }
         if self.edge_dragged(at)
@@ -6018,6 +6047,11 @@ impl View {
     /// A right press at `at`: opens the right-click menu of what is there, if it has one.
     pub fn right_click(&mut self, w: f32, h: f32, at: Pos2) {
         #[cfg(all(feature = "media", not(test)))]
+        if self.modal.is_some() {
+            self.roll_right(at);
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
         if self.favs_right(w, at) {
             return;
         }
@@ -6028,6 +6062,10 @@ impl View {
             || self.mixer_right(w, h, at)
             || self.clock_right(w, h, at)
         {
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.midi_right(w, h, at) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -6089,6 +6127,11 @@ impl View {
         self.quick_released();
         #[cfg(all(feature = "media", not(test)))]
         self.space_released();
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            self.midi_released();
+            self.roll_released();
+        }
         #[cfg(all(feature = "media", not(test)))]
         self.spectrum_released();
         self.divider = None;
@@ -6346,6 +6389,16 @@ impl View {
                                 } else {
                                     self.save_set(&text);
                                 }
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key == crate::midi_acts::NAME_PROMPT {
+                            let text = self.first_text(d);
+                            self.dialog = None;
+                            self.text_focus = None;
+                            if label != "Cancel" {
+                                self.midi_clip_named(&text);
                             }
                             return;
                         }
@@ -7067,6 +7120,10 @@ impl View {
             self.timeline(),
             at,
         );
+        #[cfg(all(feature = "media", not(test)))]
+        if self.midi_pressed(w, h, at, hit) {
+            return;
+        }
         if self.row_pressed(w, h, at, hit) {
             return;
         }
@@ -7320,6 +7377,12 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.board,
                 &view.live_now(),
                 view.lane_amp,
+                &view.lanes,
+                &view
+                    .master
+                    .tempo
+                    .clone()
+                    .unwrap_or_else(crate::midi_lane::usual_tempo),
             );
             crate::lanes_look::draw(
                 &p,

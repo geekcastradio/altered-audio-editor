@@ -829,6 +829,10 @@ impl View {
             return self.wheel_act(what, rest);
         }
         #[cfg(all(feature = "media", not(test)))]
+        if id == crate::midi_acts::ID {
+            return self.midi_act(act);
+        }
+        #[cfg(all(feature = "media", not(test)))]
         if id == crate::space_panel::ID {
             return self.space_act(act, w, h);
         }

@@ -56,6 +56,8 @@ pub struct Plug {
 enum Place {
     Master,
     Track(usize),
+    /// What plays a MIDI track's notes.
+    Instrument(usize),
     Clip(usize, usize),
     File(usize),
     Loose,
@@ -499,6 +501,10 @@ impl View {
         let Some(slot) = self.chain_of(track).and_then(|c| c.0.get(row).cloned()) else {
             return false;
         };
+        self.open_plugin_slot(&slot)
+    }
+
+    pub(crate) fn open_plugin_slot(&mut self, slot: &Slot) -> bool {
         if !slot.is_plugin() {
             return false;
         }
@@ -515,7 +521,7 @@ impl View {
         if !found.info.has_editor {
             return false;
         }
-        let made = crate::chain::effect_slot(&slot);
+        let made = crate::chain::effect_slot(slot);
         let title = found.info.name.clone();
         let (owner, rate) = (self.plug.owner, self.plugin_rate());
         let (tx, rx) = std::sync::mpsc::channel();
@@ -544,6 +550,9 @@ impl View {
         let mut out = vec![Place::Master, Place::Loose];
         for (i, t) in self.tracks.iter().enumerate() {
             out.push(Place::Track(i));
+            if t.midi.is_some() {
+                out.push(Place::Instrument(i));
+            }
             out.extend((0..t.clips.len()).map(|j| Place::Clip(i, j)));
         }
         out.extend((0..self.files.len()).map(Place::File));
@@ -554,6 +563,7 @@ impl View {
         Some(match p {
             Place::Master => &mut self.master.chain,
             Place::Track(i) => &mut self.tracks.get_mut(i)?.chain,
+            Place::Instrument(i) => &mut self.tracks.get_mut(i)?.midi.as_mut()?.instrument,
             Place::Clip(i, j) => &mut self.tracks.get_mut(i)?.clips.get_mut(j)?.chain,
             Place::File(i) => &mut self.files.get_mut(i)?.chain.0,
             Place::Loose => &mut self.wave_chain.0,
@@ -711,8 +721,9 @@ impl View {
                 Place::Master => (MASTER, None, self.master.levels),
                 Place::Track(i) => (i, None, self.tracks[i].levels),
                 Place::Clip(i, j) => (i, Some(j), self.tracks[i].clips[j].levels),
-                Place::File(_) | Place::Loose => {
-                    // A file's chain is a preview, not an edit.
+                Place::File(_) | Place::Loose | Place::Instrument(_) => {
+                    // A file's chain is a preview, not an edit; an instrument's settings are kept
+                    // in its track.
                     if let Some(c) = self.chain_at(p) {
                         *c = after;
                     }

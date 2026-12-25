@@ -361,6 +361,8 @@ pub struct Master {
     pub base: crate::doc::Base,
     /// The media entry's id for each of the window's media numbers, once `base` is set.
     pub media_ids: Vec<(usize, String)>,
+    /// The session's tempo and its changes; none is 120 in 4/4.
+    pub tempo: Option<crate::tempo_map::Tempo>,
     /// The reference video the session is scored against.
     pub video: Option<SessionVideo>,
     pub buses: Vec<DemoBus>,
@@ -580,6 +582,8 @@ pub struct DemoTrack {
     /// The track's Voice Chain, first effect first.
     pub chain: Vec<Slot>,
     pub levels: Levels,
+    /// Its notes and instrument, when it is a MIDI track.
+    pub midi: Option<crate::midi_lane::Midi>,
     /// How its row shows.
     pub row: crate::rows::RowLook,
 }
@@ -619,6 +623,7 @@ pub fn demo() -> Vec<DemoTrack> {
             origin: None,
             chain: Vec::new(),
             levels: Levels::default(),
+            midi: None,
             row: Default::default(),
             clips: vec![
                 DemoClip {
@@ -677,6 +682,7 @@ pub fn demo() -> Vec<DemoTrack> {
             origin: None,
             chain: Vec::new(),
             levels: Levels::default(),
+            midi: None,
             row: Default::default(),
             clips: vec![DemoClip {
                 muted: false,
@@ -714,6 +720,7 @@ pub fn demo() -> Vec<DemoTrack> {
             origin: None,
             chain: Vec::new(),
             levels: Levels::default(),
+            midi: None,
             row: Default::default(),
             clips: vec![DemoClip {
                 muted: false,
@@ -944,6 +951,10 @@ fn header(
     }
     let on = [t.muted, t.solo, t.armed, t.row.monitor, t.row.sync_lock];
     for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
+        // A MIDI track has nothing to record or listen to.
+        if t.midi.is_some() && matches!(k, 2 | 3) {
+            continue;
+        }
         let bx = x0 + 75.0 + k as f32 * 23.5;
         toggle(
             p,
@@ -968,7 +979,28 @@ fn header(
     mix_line(p, x0, y0, t.volume_db, t.pan);
     let mo = r(x0 + 166.0, y0 + 27.0, x0 + 185.0, y0 + 42.0);
     small_toggle(p, mo, "MO", t.mono);
-    if full >= crate::rows::ROW_INPUT {
+    if let (Some(midi), true) = (&t.midi, full >= crate::rows::ROW_INPUT) {
+        let name = crate::midi_lane::instrument_name(midi);
+        picker(
+            p,
+            r(x0 + 14.0, y0 + 49.0, x0 + 164.0, y0 + 65.0),
+            "♪",
+            &name,
+            false,
+        );
+        let b = r(x0 + 167.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
+        toggle(p, b.min.x, b.min.y, 19.0, 16.0, "", 0, false);
+        let ink = if midi.instrument.is_empty() {
+            TEXT_FAINT
+        } else {
+            TEXT_DIM
+        };
+        p.outline(
+            r(b.min.x + 5.0, b.min.y + 4.0, b.max.x - 5.0, b.max.y - 4.0),
+            ink,
+        );
+        p.hline(b.min.y + 6.0, b.min.x + 5.0, b.max.x - 5.0, ink);
+    } else if full >= crate::rows::ROW_INPUT {
         let input = if t.row.input.is_empty() {
             "Default Stereo Input"
         } else if t.row.input == "none" {
@@ -1111,6 +1143,8 @@ pub(crate) fn tracks(
     board: &crate::meters::Board,
     live: &[(usize, f32, &WaveData)],
     amp: f32,
+    look: &crate::midi_lane::Lanes,
+    tempo: &crate::tempo_map::Tempo,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
     let base = rect.min.y + 96.0;
@@ -1187,6 +1221,8 @@ pub(crate) fn tracks(
             let inside =
                 p.p.with_clip_rect(p.p.clip_rect().intersect(r(lane_x, top, x1, rect.max.y)));
             let lanes = P { p: &inside };
+            let lane = r(lane_x, y0, x1, y0 + high);
+            crate::midi_lane::draw(&P { p: &inside }, lane, t, i, look, tempo, tl);
             let mut order: Vec<usize> = (0..t.clips.len()).collect();
             // The takes that wait are under the one that plays.
             order.sort_by_key(|j| t.clips[*j].take.as_ref().is_none_or(|t| t.active));

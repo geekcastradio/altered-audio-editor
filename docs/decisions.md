@@ -4604,3 +4604,7 @@ The Phase Wheel is built, with the app's own analysis. The native Waveform edito
 ## 2026-12-25: The 3D Space panel in the native interface
 
 `native-ui/src/space_panel.rs` draws the room and its faders. Where a spot goes, snaps and turns is `src-tauri/src/space_ui.rs`, the rules the web panel follows, and every move goes through the app's own session operations as one undo step. With this the native interface has every built panel except the piano roll, which belongs to Music Mode.
+
+## 2026-12-25: MIDI tracks and the piano roll in the native interface
+
+`native-ui/src/midi_lane.rs` draws MIDI lanes, `midi_acts.rs` does what a press on them asks for, and `piano_roll.rs` is Edit Notes. The sums are the app's own `midi_edit.rs`, `midi_file.rs` and `tempo_map.rs`, and every change is one of its session operations. Adding a MIDI track needs View > Music Mode, as in the web interface; tracks a session already has show without it. Instruments a session plays with are now kept running too: the native interface used to let go of them because it only counted effects.
