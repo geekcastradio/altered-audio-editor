@@ -19,7 +19,7 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 9] = [
+pub const BUILT: [&str; 10] = [
     "drive-manager",
     "audio-fx",
     "sound-types",
@@ -29,6 +29,7 @@ pub const BUILT: [&str; 9] = [
     "properties",
     "takes",
     "metadata",
+    "spectrum-controls",
 ];
 
 /// The panel an open list belongs to, the box it hangs from, and its rows with what each does.
@@ -194,6 +195,8 @@ impl View {
             "audio-fx" => self.fx_form(&mut f),
             "sound-types" => self.sound_form(&mut f),
             "metadata" => self.metadata_form(&mut f),
+            #[cfg(all(feature = "media", not(test)))]
+            "spectrum-controls" => self.spectrum_form(&mut f),
             _ => self.properties(&mut f),
         }
         f
@@ -601,6 +604,10 @@ impl View {
             if what == "number:query" {
                 match *_id {
                     crate::drive_panel::ID => self.drive.query = text.clone(),
+                    crate::quick_controls::FILES => {
+                        self.quick.query = text.clone();
+                        self.quick.first = 0;
+                    }
                     _ => self.meta.query = text.clone(),
                 }
             }
@@ -618,6 +625,7 @@ impl View {
             crate::modal::ID => self.modal_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
+            crate::quick_controls::FILES => self.quick.query = text,
             _ => self.number_typed(&what, &text),
         }
     }
@@ -734,6 +742,8 @@ impl View {
         let row = |label: String, act: String| (label, act);
         match which {
             "places" => self.drive_places(),
+            #[cfg(all(feature = "media", not(test)))]
+            "fft" => Self::fft_rows(),
             "mode" => (0..3)
                 .map(|i| row(MODES[i].0.into(), format!("mode:{i}")))
                 .collect(),
@@ -793,6 +803,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::modal::ID {
             return self.modal_act(act);
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::spectrum::ID {
+            return self.spectral_act(act, w, h);
         }
         if id == crate::drive_panel::ID {
             return self.drive_act(what, rest);

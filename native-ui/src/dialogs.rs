@@ -528,7 +528,7 @@ pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
     if choice == "File > Export > Markers and Chapters..." {
         return *CHAPTERS.get()?.lock().ok()?;
     }
-    if choice.starts_with("effect:") || choice == "effect-picker" || choice == "preset-picker" {
+    if choice.starts_with("effect:") || choice == "preset-picker" {
         return DYNAMIC.get()?.lock().ok()?.get(choice).copied();
     }
     // The Audio Devices page with the machine's devices in its lists, once they are found.
@@ -579,6 +579,155 @@ fn colour(c: [u8; 4]) -> Color32 {
 
 fn rect_of(x: f32, y: f32, w: f32, h: f32) -> Rect {
     r(x, y, x + w, y + h)
+}
+
+impl Op {
+    /// Its left, top and height.
+    fn spot(&self) -> (f32, f32, f32) {
+        match self {
+            Op::Rect { x, y, h, .. }
+            | Op::Stroke { x, y, h, .. }
+            | Op::Text { x, y, h, .. }
+            | Op::Check { x, y, h, .. }
+            | Op::Radio { x, y, h, .. }
+            | Op::Range { x, y, h, .. }
+            | Op::Arrow { x, y, h, .. }
+            | Op::Button { x, y, h, .. }
+            | Op::Placeholder { x, y, h, .. } => (*x, *y, *h),
+        }
+    }
+
+    fn shift(&mut self, dx: f32, dy: f32) {
+        if let Op::Text { boxx, .. } = self {
+            *boxx += dx;
+        }
+        match self {
+            Op::Rect { x, y, .. }
+            | Op::Stroke { x, y, .. }
+            | Op::Text { x, y, .. }
+            | Op::Check { x, y, .. }
+            | Op::Radio { x, y, .. }
+            | Op::Range { x, y, .. }
+            | Op::Arrow { x, y, .. }
+            | Op::Button { x, y, .. }
+            | Op::Placeholder { x, y, .. } => {
+                *x += dx;
+                *y += dy;
+            }
+        }
+    }
+}
+
+/// The part of a dialog that scrolls under its title and over its buttons.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pane {
+    /// The steps in it.
+    pub steps: std::ops::Range<usize>,
+    /// Where it shows.
+    pub at: Rect,
+    /// How far it can be scrolled, and how far it is.
+    pub most: f32,
+    pub now: f32,
+}
+
+/// The size every dialog was recorded or made at.
+const MADE: (f32, f32) = (1600.0, 900.0);
+
+/// What scrolls in the Settings dialog: the page beside the list of pages. Other dialogs fit.
+fn pane_of(d: &Snapshot) -> Option<Pane> {
+    let box_ = panel(d)?;
+    let foot = d
+        .ops
+        .iter()
+        .rposition(|o| matches!(o, Op::Text { text, .. } if text == "Reset This Page"));
+    let cancel = || {
+        d.ops
+            .iter()
+            .rposition(|o| matches!(o, Op::Text { text, .. } if text == "Cancel"))
+    };
+    let is_settings = d
+        .ops
+        .iter()
+        .any(|o| matches!(o, Op::Text { text, .. } if text == "Search settings"));
+    if !is_settings {
+        return None;
+    }
+    // Each button is its box, its edge, itself and its words.
+    let end = foot.or_else(cancel)?.checked_sub(3)?;
+    // The line down the side of the list of pages, and those under the title and over the buttons.
+    let side = d.ops.iter().find_map(|o| match o {
+        Op::Rect { x, w, h, .. } if *w <= 1.0 && *h > 300.0 => Some(*x),
+        _ => None,
+    })?;
+    let mut lines = d.ops.iter().filter_map(|o| match o {
+        Op::Rect { y, w, h, .. } if *h <= 1.0 && *w > 800.0 => Some(*y),
+        _ => None,
+    });
+    let (top, bottom) = (lines.next()? + 1.0, lines.next()?);
+    let start = d.ops.iter().take(end).position(|o| {
+        let (x, y, _) = o.spot();
+        x > side + 1.0 && y > top
+    })?;
+    let low = d.ops[start..end]
+        .iter()
+        .map(|o| o.spot())
+        .fold(bottom, |m, (_, y, h)| m.max(y + h));
+    let most = if low > bottom {
+        low + 14.0 - bottom
+    } else {
+        0.0
+    };
+    Some(Pane {
+        steps: start..end,
+        at: r(side + 1.0, top, box_.max.x - 1.0, bottom),
+        most,
+        now: 0.0,
+    })
+}
+
+/// The dialog as it stands in a window `w` by `h`: in the middle, the backdrop over everything, and
+/// the page of a long one scrolled by `scroll`. Steps keep their places in the list. What is
+/// scrolled out of sight is put where no press can reach it.
+pub fn arranged(d: &Snapshot, w: f32, h: f32, scroll: f32) -> (Snapshot, Option<Pane>) {
+    const AWAY: f32 = 100_000.0;
+    let mut out = d.clone();
+    let mut pane = pane_of(d);
+    let mut dx = ((w - MADE.0) / 2.0).round();
+    let mut dy = ((h - MADE.1) / 2.0).round();
+    if let Some(b) = panel(d) {
+        // In a window smaller than the dialog its top left corner stays in view.
+        dx = dx.max(4.0 - b.min.x);
+        dy = dy.max(4.0 - b.min.y);
+    }
+    if let Some(p) = pane.as_mut() {
+        p.at = p.at.translate(egui::vec2(dx, dy));
+        // A short window cuts the page, not the buttons: they are drawn over it.
+        p.now = scroll.clamp(0.0, p.most);
+    }
+    for (i, op) in out.ops.iter_mut().enumerate() {
+        if let Op::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: bw,
+            h: bh,
+            ..
+        } = op
+        {
+            if *bw >= 1500.0 {
+                (*bw, *bh) = (w, h);
+                continue;
+            }
+        }
+        op.shift(dx, dy);
+        if let Some(p) = pane.as_ref().filter(|p| p.steps.contains(&i)) {
+            op.shift(0.0, -p.now);
+            let (_, y, high) = op.spot();
+            if y + high <= p.at.min.y || y >= p.at.max.y {
+                op.shift(0.0, AWAY);
+            }
+        }
+    }
+    (out, pane)
 }
 
 /// What a press at `at` did to an open dialog.
@@ -880,9 +1029,22 @@ fn logo(p: &P, at: Rect) -> bool {
     true
 }
 
-/// Draws the dialog over the window.
-pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields, texts: &Texts, focus: Option<usize>) {
+/// Draws the dialog over the window. What is in `pane` is cut off at its edge.
+pub(crate) fn draw(
+    whole: &P,
+    d: &Snapshot,
+    pane: Option<&Pane>,
+    fields: &Fields,
+    texts: &Texts,
+    focus: Option<usize>,
+) {
+    let cut = pane.map(|b| whole.p.with_clip_rect(whole.p.clip_rect().intersect(b.at)));
+    let inside = cut.as_ref().map(|c| P { p: c });
     for (i, op) in d.ops.iter().enumerate() {
+        let p = match (&inside, pane) {
+            (Some(q), Some(b)) if b.steps.contains(&i) => q,
+            _ => whole,
+        };
         match op {
             Op::Rect {
                 x,
@@ -1067,5 +1229,12 @@ pub(crate) fn draw(p: &P, d: &Snapshot, fields: &Fields, texts: &Texts, focus: O
             }
             Op::Button { .. } => {}
         }
+    }
+    if let Some(b) = pane.filter(|b| b.most > 0.0) {
+        let high = b.at.height();
+        let long = (high * high / (high + b.most)).max(24.0);
+        let y = b.at.min.y + (high - long) * b.now / b.most;
+        let bar = r(b.at.max.x - 9.0, y, b.at.max.x - 3.0, y + long);
+        whole.p.rect_filled(bar, 3.0, BORDER_STRONG);
     }
 }

@@ -280,19 +280,19 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
     let before = level(&v);
     // The first empty slot opens the list of effects; Hum Cut opens its settings; Apply adds it.
     v.click(w, h, row(0));
-    assert_eq!(v.dialog.as_deref(), Some(aae_native_ui::chain::PICKER));
-    let d = aae_native_ui::dialogs::dialog_for(v.scene, v.dialog.as_deref().unwrap()).unwrap();
-    let hum = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            aae_native_ui::dialogs::Op::Button {
-                x, y, w, h, label, ..
-            } if label == "Hum Cut" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    v.click(w, h, hum);
+    let list = v.modal_placed(w, h).expect("the list of effects").body;
+    let (_, _, hum) = list
+        .buttons()
+        .into_iter()
+        .find(|b| b.0 == "Hum Cut" || b.1.ends_with("hum_cut"))
+        .expect("Hum Cut is in it");
+    let hum = hum.center();
+    // Far down the list: found by its search box, as a person would.
+    if !v.modal_placed(w, h).unwrap().inside.contains(hum) {
+        v.modal_act("add:altaudio.hum_cut");
+    } else {
+        v.click(w, h, hum);
+    }
     assert_eq!(v.dialog.as_deref(), Some("effect:altaudio.hum_cut"));
     press(&mut v, "Apply");
     assert_eq!(v.tracks[track].chain.len(), 1);
@@ -343,6 +343,7 @@ fn a_live_track_plays_through_its_chain_and_follows_a_change_while_it_plays() {
         enabled: true,
         params: Default::default(),
         preset: None,
+        ..Default::default()
     }];
     let track = LiveTrack::new(
         vec![source],
@@ -499,6 +500,7 @@ fn the_mix_and_gain_around_a_chain_change_what_a_live_track_plays() {
         enabled: true,
         params: Default::default(),
         preset: None,
+        ..Default::default()
     }];
     let level = |levels: Levels| {
         let t = LiveTrack::new(vec![src()], cut.clone(), levels, rate);

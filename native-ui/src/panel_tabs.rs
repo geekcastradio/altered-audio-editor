@@ -11,12 +11,7 @@ use crate::theme::*;
 use egui::{pos2, Color32, Pos2, Rect};
 
 /// The panels this interface does not draw yet. They open where they belong and say so.
-const TO_COME: [&str; 4] = [
-    "loudness-match",
-    "phase-wheel",
-    "spectrum-controls",
-    "space",
-];
+const TO_COME: [&str; 3] = ["loudness-match", "phase-wheel", "space"];
 
 fn title(id: &str) -> &'static str {
     crate::docking::panel_def(id).map_or("", |p| p.title.as_str())
@@ -316,6 +311,10 @@ impl View {
     pub fn pointer_shape(&self, w: f32, h: f32, at: Pos2) -> Option<egui::CursorIcon> {
         if self.dialog.is_some() || self.open.is_some() || self.context.is_some() {
             return None;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(c) = self.spectrum_cursor(w, h, at) {
+            return Some(c);
         }
         let d = self.dock.divider_at(w, h, at)?;
         Some(if d.row {

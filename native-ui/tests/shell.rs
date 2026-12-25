@@ -2132,3 +2132,42 @@ fn a_time_typed_in_the_clock_moves_the_playhead() {
     v.click(w, h, egui::pos2(e.min.x + 40.0, e.max.y - 15.0));
     assert_eq!(v.dialog.as_deref(), Some("prompt:clock"));
 }
+
+/// Settings is longer than its box: the page is cut off at the buttons and scrolls, in any window.
+#[test]
+fn settings_fits_its_box_and_scrolls_in_any_window() {
+    for (w, h) in [
+        (1600.0, 900.0),
+        (1897.0, 1029.0),
+        (2560.0, 1400.0),
+        (1280.0, 720.0),
+    ] {
+        let mut v = aae_native_ui::shell::View::demo(Scene::Multitrack);
+        v.size = (w, h);
+        v.dialog = Some("Edit > Settings > General".into());
+        let (d, pane) = v.dialog_shown(w, h).unwrap();
+        let pane = pane.expect("the page scrolls");
+        assert!(pane.most > 200.0);
+        // In the middle, with the backdrop over the whole window.
+        let middle = pane.at.min.x - 171.0 + 430.0;
+        assert!((middle - w / 2.0).abs() < 2.0, "{middle} of {w}");
+        assert!(
+            matches!(&d.ops[0], aae_native_ui::dialogs::Op::Rect { w: bw, h: bh, .. } if (*bw, *bh) == (w, h))
+        );
+        // The last switch is out of sight, and in sight once the page is turned to its end.
+        let last = |v: &aae_native_ui::shell::View| {
+            let (d, _) = v.dialog_shown(w, h).unwrap();
+            d.ops
+                .iter()
+                .rev()
+                .find_map(|o| match o {
+                    aae_native_ui::dialogs::Op::Check { y, .. } => Some(*y),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        assert!(last(&v) > pane.at.max.y);
+        v.wheel(w, h, pane.at.center(), -100.0);
+        assert!(pane.at.contains(egui::pos2(pane.at.center().x, last(&v))));
+    }
+}

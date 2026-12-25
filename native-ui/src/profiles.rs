@@ -72,6 +72,7 @@ pub fn chain(p: &Profile) -> Option<(Vec<Slot>, Levels)> {
                 enabled: true,
                 params: serde_json::from_value(params).ok()?,
                 preset: None,
+                ..Default::default()
             })
         })
         .filter(|s| s.effect != GATE)
@@ -84,6 +85,7 @@ pub fn chain(p: &Profile) -> Option<(Vec<Slot>, Levels)> {
         }))
         .ok()?,
         preset: None,
+        ..Default::default()
     });
     let level = |key: &str, or: f32| preset[key].as_f64().map_or(or, |v| v as f32);
     let base = Levels::default();

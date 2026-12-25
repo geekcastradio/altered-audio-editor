@@ -12,19 +12,20 @@ use crate::shell::{r, tab_strip, P};
 use crate::theme::*;
 use egui::{pos2, Color32, Rect, Stroke};
 
-/// The steps the ruler's labels may be apart, in seconds.
-pub(crate) const RULER_STEPS: [f64; 14] = [
-    0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1800.0, 3600.0,
-];
-
-/// A ruler label: minutes and seconds, with hours when there are any.
-pub(crate) fn ruler_label(seconds: f64) -> String {
-    let s = seconds.round() as u64;
-    if s >= 3600 {
-        format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
-    } else {
-        format!("{}:{:02}", s / 60, s % 60)
-    }
+/// The ruler's marks across `width` pixels, the app's own: how far each is from the left edge, and
+/// its label when it has one. Labels are at least 90 pixels apart and get finer than a second as
+/// the view zooms in.
+pub(crate) fn ruler_ticks(
+    scroll: f64,
+    spp: f64,
+    width: f64,
+    rate: f64,
+) -> Vec<(f64, Option<String>)> {
+    let v = crate::app_timeline::Viewport { spp, scroll };
+    crate::app_timeline::ruler_ticks(v, width, rate, 90.0)
+        .into_iter()
+        .map(|t| (t.x, t.label))
+        .collect()
 }
 
 /// A file's peaks, as the core keeps them: per level, little blocks of min and max for each
@@ -149,9 +150,16 @@ const LABEL: Color32 = Color32::from_rgb(0x9a, 0x9a, 0xa2);
 /// shows the whole file), the selection and the playhead, all in frames.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WaveView {
+    /// The level box: hidden, or the decibels it is being dragged to.
+    pub level: Option<f32>,
     pub zoom: Option<(f64, f64)>,
     pub selection: Option<(f64, f64)>,
     pub playhead: f64,
+    /// The waveform's share of the height while the spectrum shows under it.
+    pub share: Option<f32>,
+    pub follow: bool,
+    /// Which sides of a stereo file edits reach.
+    pub sides: [bool; 2],
 }
 
 /// Where the lanes are in an Editor panel `rect`: the left edge and width of the waveform columns,
@@ -161,6 +169,11 @@ pub fn lane_box(rect: Rect) -> (f32, usize, f32, f32) {
     let wave_w = (rect.max.x - 46.0 - wave_x0) as usize;
     let lane_top = rect.min.y + 24.0 + 26.0 + 22.0;
     (wave_x0, wave_w, lane_top, rect.max.y - 46.0)
+}
+
+/// The bottom of the lanes when they have only a share of the height.
+pub(crate) fn shared_bottom(top: f32, bottom: f32, share: Option<f32>) -> f32 {
+    share.map_or(bottom, |s| (top + (bottom - top - 5.0) * s).round())
 }
 
 impl WaveView {
@@ -212,6 +225,7 @@ pub(crate) fn editor(
     vw: &WaveView,
     marks: &[crate::waveedit::Mark],
     amp: f32,
+    averages: Option<&[[f32; 2]]>,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y0 = rect.min.y;
@@ -241,14 +255,20 @@ pub(crate) fn editor(
     // Follow (on), Spectrum, Save, Close.
     let follow = r(x1 - 238.0, ly + 3.0, x1 - 187.0, ly + 23.0);
     p.rect(follow, SURFACE_0);
-    p.outline_round(follow, ACCENT, 3.0);
+    let edge = if vw.follow { ACCENT } else { SURFACE_0 };
+    p.outline_round(follow, edge, 3.0);
     p.text_center(
         follow.center().x,
         follow.center().y,
         "Follow",
         FONT_SIZE_SMALL,
-        TEXT,
+        if vw.follow { TEXT } else { TEXT_DIM },
     );
+    if vw.share.is_some() {
+        let on = r(x1 - 176.0, ly + 3.0, x1 - 114.0, ly + 23.0);
+        p.rect(on, SURFACE_0);
+        p.outline_round(on, ACCENT, 3.0);
+    }
     p.text_center(x1 - 145.0, mid, "Spectrum", FONT_SIZE_SMALL, TEXT_DIM);
     p.text_center(x1 - 82.0, mid, "Save", FONT_SIZE_SMALL, TEXT_DIM);
     p.text_center(x1 - 34.0, mid, "Close", FONT_SIZE_SMALL, TEXT_DIM);
@@ -261,18 +281,12 @@ pub(crate) fn editor(
     let wave_x0 = x0 + 1.0;
     let wave_w = (x1 - 46.0 - wave_x0) as usize; // up to the border before the level strip
     let (scroll, spp) = vw.resolved(d.length, wave_w);
-    let px_per_s = f64::from(d.rate) / spp;
-    let t0 = scroll / f64::from(d.rate);
-    // The ruler's major step: the first of these, in seconds, that is at least 120 pixels wide.
-    let major = RULER_STEPS
-        .iter()
-        .copied()
-        .find(|s| s * px_per_s >= 120.0)
-        .unwrap_or(3600.0);
+    let ticks = ruler_ticks(scroll, spp, wave_w as f64, f64::from(d.rate));
 
     // The lanes: two of the same size with a divider.
     let lane_top = ry + 22.0;
-    let lane_bottom = rect.max.y - 46.0; // above the scroll bar row
+    // Above the scroll bar row, and above the spectrum when that shows.
+    let lane_bottom = shared_bottom(lane_top, rect.max.y - 46.0, vw.share);
     p.rect(r(x0, lane_top, x1, lane_bottom), SURFACE_0);
     p.rect(r(x1 - 46.0, lane_top, x1, lane_bottom), SURFACE_2);
     // The first lane is one pixel taller than the second, with the divider between them.
@@ -304,24 +318,31 @@ pub(crate) fn editor(
             }
         }
         p.hline(mid_y.round(), wave_x0, strip_x - 1.0, LINE);
-        // Time grid lines at every major step of the ruler.
-        let mut s = (t0 / major).ceil() * major;
-        while ((s - t0) * px_per_s) < wave_w as f64 {
-            p.vline(
-                (wave_x0 as f64 + (s - t0) * px_per_s).floor() as f32,
-                top,
-                top + lane_h,
-                LINE,
-            );
-            s += major;
+        // Time grid lines at every labelled mark of the ruler.
+        for (x, _) in ticks.iter().filter(|t| t.1.is_some() && t.0 >= 0.0) {
+            if *x < wave_w as f64 {
+                p.vline((wave_x0 as f64 + x).floor() as f32, top, top + lane_h, LINE);
+            }
         }
-        // The waveform.
+        // The waveform: grey on a side that edits do not reach.
+        let on = lanes != 2 || vw.sides.get(ch).copied().unwrap_or(true);
+        let wave = if on { WAVE } else { TEXT_FAINT };
         let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, wave_w);
         for (i, (lo, hi)) in cols.iter().enumerate() {
             let xx = wave_x0 + i as f32;
             let y_hi = (mid_y - (hi * amp).min(1.0) * half).floor();
             let y_lo = (mid_y - (lo * amp).max(-1.0) * half).ceil().max(y_hi + 1.0);
-            p.rect(r(xx, y_hi, xx + 1.0, y_lo), WAVE);
+            p.rect(r(xx, y_hi, xx + 1.0, y_lo), wave);
+            if let Some(blocks) = averages {
+                // The average level, a darker bar inside the peaks.
+                let from = scroll + i as f64 * spp;
+                let v = crate::quick_controls::average(blocks, from, from + spp, ch) * amp;
+                let high = (v.min(1.0) * half).floor();
+                if high >= 1.0 {
+                    let bar = r(xx, mid_y - high, xx + 1.0, mid_y + high);
+                    p.rect(bar, Color32::from_black_alpha(90));
+                }
+            }
         }
         if ch + 1 < lanes {
             p.hline(top + lane_h, x0, x1, BORDER_STRONG);
@@ -329,15 +350,17 @@ pub(crate) fn editor(
         // The level strip: the channel badge and the labels.
         let badge = r(strip_x + 14.0, top + 4.0, strip_x + 30.0, top + 20.0);
         if lanes > 1 {
-            p.outline_round(badge, ACCENT, 2.0);
+            let edge = if on { ACCENT } else { BORDER_STRONG };
+            p.outline_round(badge, edge, 2.0);
             p.text_center(
                 badge.center().x,
                 badge.center().y,
                 if ch == 0 { "L" } else { "R" },
                 10.5,
-                ACCENT,
+                if on { ACCENT } else { TEXT_FAINT },
             );
         }
+        let mut last = f32::MAX;
         for (db, label) in [
             (-3.0f32, "-3"),
             (-6.0, "-6"),
@@ -349,9 +372,15 @@ pub(crate) fn editor(
             if f > 1.0001 {
                 continue;
             }
+            // In a short lane the marks that would run into each other are left out.
+            if last - half * f < 11.0 || half * f < 11.0 {
+                continue;
+            }
+            last = half * f;
             for sign in [-1.0f32, 1.0] {
-                if ch == 0 && sign < 0.0 && db == -3.0 {
-                    // the first lane's top label sits just under its badge
+                let under_badge = sign < 0.0 && lanes > 1 && mid_y - half * f < top + 24.0;
+                if under_badge && half < 100.0 {
+                    continue;
                 }
                 p.text_center(
                     strip_x + 23.0,
@@ -367,23 +396,14 @@ pub(crate) fn editor(
     // The level strip's own background and border.
     p.vline(strip_x - 1.0, lane_top, lane_bottom, BORDER);
 
-    // The ruler's ticks and labels over the time axis: a long tick and a label at each major step,
-    // a short tick at each quarter of it.
-    let minor = major / 4.0;
-    let mut tick = (t0 / minor).ceil() * minor;
-    while (tick - t0) * px_per_s < wave_w as f64 + 1.0 {
-        let is_major = ((tick / minor).round() as i64) % 4 == 0;
-        let tx = (wave_x0 as f64 + (tick - t0) * px_per_s).floor() as f32;
-        p.vline(
-            tx,
-            ry + if is_major { 5.0 } else { 15.0 },
-            ry + 21.0,
-            BORDER_STRONG,
-        );
-        if is_major {
-            p.text(tx + 3.0, ry + 7.0, &ruler_label(tick), 10.0, TEXT_DIM);
+    // The ruler's ticks over the time axis: a long one with a label at each step, short ones between.
+    for (x, label) in ticks.iter().filter(|t| t.0 >= 0.0) {
+        let tx = (wave_x0 as f64 + x).floor() as f32;
+        let from = if label.is_some() { 5.0 } else { 15.0 };
+        p.vline(tx, ry + from, ry + 21.0, BORDER_STRONG);
+        if let Some(label) = label {
+            p.text(tx + 3.0, ry + 7.0, label, 10.0, TEXT_DIM);
         }
-        tick += minor;
     }
     // The selection: a light wash over the ruler and the lanes.
     if let Some((a, b)) = vw.selection {
@@ -440,30 +460,32 @@ pub(crate) fn editor(
         ));
     }
 
-    // The gain badge floating over the first lane.
-    let pill = r(x0 + 481.0, lane_top + 11.0, x0 + 575.0, lane_top + 34.0);
+    // The level box floating over the first lane: dragged, it turns the selection up or down.
+    let Some(db) = vw.level else { return };
+    let pill = crate::quick_controls::level_box(rect);
     p.p.rect_filled(pill, 5.0, PILL);
-    p.p.rect_stroke(
-        pill,
-        5.0,
-        Stroke::new(1.0, BORDER),
-        egui::StrokeKind::Inside,
-    );
-    p.p.circle_stroke(
-        pos2(pill.min.x + 14.0, pill.center().y),
-        5.0,
-        Stroke::new(1.3, TEXT),
-    );
+    let edge = if db == 0.0 { BORDER } else { ACCENT };
+    p.p.rect_stroke(pill, 5.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    let dial = pos2(pill.min.x + 14.0, pill.center().y);
+    p.p.circle_stroke(dial, 5.0, Stroke::new(1.3, TEXT));
+    let turn = db / 30.0 * 2.4;
+    let hand = egui::vec2(turn.sin(), -turn.cos()) * 4.0;
+    p.p.line_segment([dial, dial + hand], Stroke::new(1.3, TEXT));
+    let shown = if db > 0.0 {
+        format!("+{db:.1} dB")
+    } else {
+        format!("{db:.1} dB")
+    };
     p.text(
         pill.min.x + 27.0,
         pill.center().y,
-        "0.0 dB",
+        &shown,
         FONT_SIZE_SMALL,
         VALUE,
     );
 
     // The scroll bar and the transport.
-    let sy = lane_bottom;
+    let sy = rect.max.y - 46.0;
     p.rect(r(x0, sy, x1, sy + 14.0), SURFACE_1);
     let whole = d.length.max(1) as f64;
     let thumb_x0 = wave_x0 + (scroll / whole * wave_w as f64) as f32;

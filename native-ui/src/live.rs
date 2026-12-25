@@ -52,7 +52,7 @@ impl Stream {
         let runs = slots
             .iter()
             .filter(|s| s.enabled)
-            .filter_map(|s| Run::new(&s.effect, &s.params, rate).ok())
+            .filter_map(|s| Run::of(s, rate).ok())
             .collect();
         let warm = if slots.iter().any(|s| s.enabled) {
             u64::from(rate) / 2
@@ -365,7 +365,10 @@ impl LiveSource for LiveTrack {
         if fresh {
             *off = Some((
                 frame,
-                Stream::new(&self.sources, &slots, levels, version, self.rate, frame),
+                // Plug-ins run in copies of their own, so the ones playing are left alone.
+                crate::plugins::instance::fresh(|| {
+                    Stream::new(&self.sources, &slots, levels, version, self.rate, frame)
+                }),
             ));
         }
         if let Some((pos, stream)) = off.as_mut() {

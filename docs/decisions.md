@@ -4551,3 +4551,28 @@ The native Mixer has a strip for each track and bus that shows, scrolls when the
 ## 2026-12-24: one transport bar under both native editors
 
 The native Waveform editor had no transport buttons, and in the Multitrack editor Skip Selection, the L, R and M listening checks, the wave height, row height and zoom buttons were drawn but did nothing. Both editors now share one bar (`native-ui/src/transport_bar.rs`), laid out from the panel's middle and right edge so it is in place at any window size. Loop Playback and Skip Selection work in both editors, the engine doing it for a session. Playing starts inside a time selection. The clock can be pressed to type a time and right-pressed for the time format. The count before a recording is shown.
+
+## 2026-12-25: The spectrum, one-side editing and finer rulers in the native interface
+
+- The native Waveform editor has the spectrum under the waveform, as the web view does: the picture, the pitch line, left over right, box, lasso, brush and spot repair, the buttons over the area, reduce, remove, repair, play, and the Voice Chain on or previewed in the area. The Spectrum Controls panel is built.
+- The sound work is the app's own `dsp::spectral`, on its own thread. Zoomed out, only the frames each column shows are read, so the picture of a long file costs no more than a close-up and no whole-file overview has to be built first.
+- An edit whose file changed while it ran is dropped and says so.
+- Activate Left or Right Channel and the L and R badges choose which side edits reach. An edit is made on both and the other side is then put back from the audio before it, in the one place every edit goes through. Deleting on one side silences it, so the sides stay the same length.
+- Audio copied in one file can be pasted into another. Before, the native interface refused.
+- Both native rulers now use the app's own marks. The old ones stopped at half a second, which showed the same label twice and none at all close up.
+- The Roseus colors are in Rust too (`roseus_lut.rs`), the same numbers and notice as the TypeScript file.
+
+## 2026-12-25: VST3 plug-ins in the native interface
+
+- The native interface runs plug-ins with the app's own host code (`plugins`), each in a process of its own, instead of a stand-in that had none. The Plug-in Manager, a searchable effect list with plug-ins by maker, plug-ins' own windows, and what is set in them coming back into the chain are built. A test builds the app's own test plug-in and runs it through a real host process.
+- A Voice Chain slot has an id, so its plug-in keeps running for it. A copy of a chain gets ids of its own: two slots cannot share one running plug-in.
+- Applying, exporting and drawing use copies of a plug-in of their own, so the one that plays is left alone.
+
+## 2026-12-25: dialogs fit any window, and a way back that is always there
+
+- A tester found the native Settings page running past its box, over its own buttons and out of reach. Recorded dialogs stood where they were recorded, for a 1600 by 900 window. They are now put in the middle of any window, the backdrop covers all of it, and the Settings page is cut off at its edges and scrolls.
+- "Back to the Normal View" is always at the bottom right of the native window, over any dialog. It turns the native interface off, asks about unsaved work, closes and opens the usual interface. An experimental view must never be one someone cannot leave.
+
+## 2026-12-25: controls in the native window that looked alive and were not
+
+The + Mono, + Stereo and + Bus row, the level box over the waveform, the Files panel's search and Edit > Find did nothing when pressed. They work now, as in the web view. The Files list scrolls. Show HUD, Show Average Level (RMS), Snap Selections to Zero Crossings (Always) and the Music, Podcast and Voiceover modes are built, saved where the web view saves them.

@@ -74,6 +74,8 @@ fn from_json(chain: &Value) -> Vec<Slot> {
                 .filter_map(|(k, v)| Some((k.clone(), v.as_f64()?)))
                 .collect(),
             preset: s["preset"].as_str().map(str::to_string),
+            state: s["plugin_state"].as_str().map(str::to_string),
+            ..Default::default()
         })
         .collect()
 }
@@ -442,6 +444,8 @@ impl View {
     /// Writes the open file's Voice Chain into the selection, or the whole file without one, and
     /// clears the preview. One undo step.
     pub fn apply_wave_chain(&mut self) {
+        #[cfg(all(feature = "media", not(test)))]
+        self.capture_plugins();
         let (slots, levels) = self.wave_chain_now().clone();
         if slots.is_empty() {
             self.chosen = Some("Put an effect in the Voice Chain first".into());
@@ -453,12 +457,17 @@ impl View {
             "Apply Voice Chain"
         };
         if self.bake_chain(label, slots, levels) {
-            *self.wave_chain_mut() = Default::default();
-            self.preset_of.remove(&WAVE);
-            self.chain_slot = None;
+            self.clear_wave_chain();
             self.chosen = Some(format!("{label}: done. Undo takes it back."));
         } else {
             self.chosen = Some("There is no audio to apply it to".into());
         }
+    }
+
+    /// Empties the open file's Voice Chain, once it is in the file.
+    pub(crate) fn clear_wave_chain(&mut self) {
+        *self.wave_chain_mut() = Default::default();
+        self.preset_of.remove(&WAVE);
+        self.chain_slot = None;
     }
 }

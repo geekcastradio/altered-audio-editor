@@ -124,12 +124,14 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
             enabled: true,
             params: [("frequency".to_string(), 50.0)].into_iter().collect(),
             preset: None,
+            ..Default::default()
         },
         aae_native_ui::multitrack::Slot {
             effect: "altaudio.limiter".into(),
             enabled: false,
             params: Default::default(),
             preset: None,
+            ..Default::default()
         },
     ];
 
@@ -586,6 +588,7 @@ fn an_open_files_voice_chain_is_heard_and_then_written_as_one_undo_step() {
             enabled: true,
             params: Default::default(),
             preset: None,
+            ..Default::default()
         }],
     );
     v.set_levels(

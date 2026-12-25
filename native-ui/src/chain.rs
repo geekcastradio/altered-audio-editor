@@ -42,15 +42,20 @@ impl Run {
         params: &std::collections::BTreeMap<String, f64>,
         rate: u32,
     ) -> Result<Self, String> {
-        let slot: EffectSlot = serde_json::from_value(serde_json::json!({
-            "id": uuid::Uuid::new_v4().to_string(),
-            "effect": id,
-            "enabled": true,
-            "params": params,
-            "preset": null,
-        }))
-        .map_err(|e| e.to_string())?;
-        let fx = build(&slot, rate).ok_or("This effect cannot run here")?;
+        Self::of(
+            &crate::multitrack::Slot {
+                effect: id.to_string(),
+                params: params.clone(),
+                ..Default::default()
+            },
+            rate,
+        )
+    }
+
+    /// The effect of a Voice Chain slot. A plug-in is the one that runs for that slot, so what is
+    /// set in its window is heard.
+    pub fn of(slot: &crate::multitrack::Slot, rate: u32) -> Result<Self, String> {
+        let fx = build(&effect_slot(slot)?, rate).ok_or("This effect cannot run here")?;
         let delay = fx.latency();
         Ok(Self {
             fx,
@@ -73,6 +78,19 @@ impl Run {
         work.drain(..drop);
         work
     }
+}
+
+/// A slot as the app's own code takes it.
+pub fn effect_slot(slot: &crate::multitrack::Slot) -> Result<EffectSlot, String> {
+    serde_json::from_value(serde_json::json!({
+        "id": slot.id.0,
+        "effect": slot.effect,
+        "enabled": slot.enabled,
+        "params": slot.params,
+        "preset": slot.preset,
+        "plugin_state": slot.state,
+    }))
+    .map_err(|e| e.to_string())
 }
 
 /// The effect as the piece-by-piece changer `WaveDoc::bake` takes.
@@ -451,164 +469,9 @@ pub fn position_of(b: &Binding, v: f64) -> f64 {
     }
 }
 
-/// The key of the list of effects a Voice Chain slot is chosen from.
-pub const PICKER: &str = "effect-picker";
-
-/// Makes (the first time) and registers the list of all the app's built-in effects as a dialog of
-/// buttons in three columns, one per effect, and Cancel.
-pub fn picker() -> &'static str {
-    use crate::dialogs::Op;
-    static MADE: std::sync::Once = std::sync::Once::new();
-    MADE.call_once(|| {
-        let all = catalog();
-        let rows = all.len().div_ceil(3);
-        let (w, h) = (676.0f32, 100.0 + rows as f32 * 28.0);
-        let (x0, y0) = ((1600.0 - w) / 2.0, ((900.0 - h) / 2.0).max(10.0));
-        let text = |t: &str, x: f32, y: f32, c: [u8; 4], bold: bool| Op::Text {
-            text: t.to_string(),
-            x,
-            y,
-            w: 200.0,
-            h: 20.0,
-            s: 13.0,
-            wt: if bold { 600.0 } else { 400.0 },
-            mono: false,
-            c,
-            input: false,
-            boxx: 0.0,
-            boxw: 0.0,
-            empty: false,
-        };
-        let mut ops = vec![
-            Op::Rect {
-                x: 0.0,
-                y: 0.0,
-                w: 1600.0,
-                h: 900.0,
-                c: [0, 0, 0, 128],
-                r: 0.0,
-            },
-            Op::Rect {
-                x: x0,
-                y: y0,
-                w,
-                h,
-                c: [49, 49, 55, 255],
-                r: 5.0,
-            },
-            Op::Stroke {
-                x: x0,
-                y: y0,
-                w,
-                h,
-                c: [88, 88, 97, 255],
-                r: 5.0,
-                t: 1.0,
-            },
-            Op::Rect {
-                x: x0 + 1.0,
-                y: y0 + 1.0,
-                w: w - 2.0,
-                h: 40.0,
-                c: [198, 199, 206, 255],
-                r: 6.0,
-            },
-            text(
-                "Add an effect to the Voice Chain",
-                x0 + 15.0,
-                y0 + 11.0,
-                [26, 26, 30, 255],
-                true,
-            ),
-        ];
-        for (n, e) in all.iter().enumerate() {
-            let (col, row) = (n % 3, n / 3);
-            let (bx, by) = (
-                x0 + 12.0 + col as f32 * 218.0,
-                y0 + 52.0 + row as f32 * 28.0,
-            );
-            ops.push(Op::Rect {
-                x: bx,
-                y: by,
-                w: 210.0,
-                h: 24.0,
-                c: [59, 59, 66, 255],
-                r: 3.0,
-            });
-            ops.push(Op::Stroke {
-                x: bx,
-                y: by,
-                w: 210.0,
-                h: 24.0,
-                c: [88, 88, 97, 255],
-                r: 3.0,
-                t: 1.0,
-            });
-            ops.push(Op::Button {
-                x: bx,
-                y: by,
-                w: 210.0,
-                h: 24.0,
-                label: e.name.to_string(),
-                primary: false,
-                off: false,
-            });
-            ops.push(text(
-                e.name,
-                bx + 8.0,
-                by + 3.0,
-                [222, 222, 226, 255],
-                false,
-            ));
-        }
-        let by = y0 + h - 38.0;
-        let bx = x0 + w - 88.0;
-        ops.push(Op::Rect {
-            x: bx,
-            y: by,
-            w: 76.0,
-            h: 26.0,
-            c: [59, 59, 66, 255],
-            r: 3.0,
-        });
-        ops.push(Op::Stroke {
-            x: bx,
-            y: by,
-            w: 76.0,
-            h: 26.0,
-            c: [88, 88, 97, 255],
-            r: 3.0,
-            t: 1.0,
-        });
-        ops.push(Op::Button {
-            x: bx,
-            y: by,
-            w: 76.0,
-            h: 26.0,
-            label: "Cancel".into(),
-            primary: false,
-            off: false,
-        });
-        ops.push(text(
-            "Cancel",
-            bx + 20.0,
-            by + 4.0,
-            [222, 222, 226, 255],
-            false,
-        ));
-        crate::dialogs::register(
-            PICKER,
-            crate::dialogs::Snapshot {
-                title: "Add an effect".into(),
-                ops,
-            },
-        );
-    });
-    PICKER
-}
-
 /// A Voice Chain as the piece-by-piece changer `WaveDoc::bake` takes: each piece goes through the
-/// slots that are on and known, first to last. A slot the app does not have (a plug-in) is skipped.
+/// slots that are on and known, first to last. A slot that cannot run (a plug-in that is not
+/// installed) is skipped. Plug-ins run in copies of their own, so this can go on while they play.
 pub fn chain_running(
     slots: &[crate::multitrack::Slot],
     rate: u32,
@@ -616,7 +479,7 @@ pub fn chain_running(
     let mut runs: Vec<Run> = slots
         .iter()
         .filter(|s| s.enabled)
-        .filter_map(|s| Run::new(&s.effect, &s.params, rate).ok())
+        .filter_map(|s| crate::plugins::instance::fresh(|| Run::of(s, rate)).ok())
         .collect();
     move |piece: &[f32], last: bool| {
         let mut out = piece.to_vec();

@@ -431,6 +431,11 @@ pub struct View {
     pub dial_asked: Option<crate::dials::Dial>,
     /// The Soundboard, Playlist, Review and Properties panels.
     pub small: crate::small_panels::Small,
+    pub quick: crate::quick_controls::Quick,
+    #[cfg(all(feature = "media", not(test)))]
+    pub spectrum: crate::spectrum::Spectrum,
+    #[cfg(all(feature = "media", not(test)))]
+    pub plug: crate::plug::Plug,
     pub drive: crate::drive_panel::Drive,
     pub mixer: crate::mixer::Mixer,
     /// Hear the mix folded to mono, or one side only (0 left, 1 right). Listening only: files and
@@ -629,6 +634,12 @@ pub struct View {
     pub preset_of: std::collections::HashMap<usize, String>,
     /// A slot being dragged to another place (from, to), and the levels being dragged (track, before).
     pub slot_drag: Option<(usize, usize)>,
+    /// How far the open dialog's page is scrolled, and which dialog that is.
+    pub dialog_scroll: (String, f32),
+    /// Running as a window of the program, where there is another interface to go back to.
+    pub in_program: bool,
+    /// The usual interface is to open once this one closes.
+    pub to_web: bool,
     pub levels_drag: Option<(usize, crate::multitrack::Levels)>,
     /// A gain box in the Voice Chain panel being typed into: (true for Input, the text, whether the
     /// first key replaces the old text).
@@ -824,6 +835,11 @@ impl View {
             listen_mono: false,
             listen_side: None,
             small: Default::default(),
+            quick: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            spectrum: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            plug: Default::default(),
             selected_bus: None,
             edge_drag: None,
             speed: 100,
@@ -929,6 +945,9 @@ impl View {
             chain_slot: None,
             preset_of: Default::default(),
             slot_drag: None,
+            dialog_scroll: Default::default(),
+            in_program: false,
+            to_web: false,
             levels_drag: None,
             level_edit: None,
             chain_edit: None,
@@ -1016,6 +1035,16 @@ impl View {
             zoom: self.zoom,
             selection: self.selection,
             playhead: f64::from(self.playhead) * f64::from(self.wave.rate),
+            #[cfg(all(feature = "media", not(test)))]
+            share: self.spectrum_share(),
+            #[cfg(not(all(feature = "media", not(test))))]
+            share: None,
+            follow: self.choices.follow,
+            level: (!self.quick.no_hud).then(|| self.quick.level.map_or(0.0, |l| l.1)),
+            #[cfg(all(feature = "media", not(test)))]
+            sides: self.spectrum.sides,
+            #[cfg(not(all(feature = "media", not(test))))]
+            sides: [true; 2],
         }
     }
 
@@ -1053,8 +1082,46 @@ impl View {
     }
 
     /// The Waveform editor's pixel width, left edge and lane area for a window `w` x `h`.
+    /// The open dialog as it stands in the window, and the part of it that scrolls.
+    pub fn dialog_shown(
+        &self,
+        w: f32,
+        h: f32,
+    ) -> Option<(crate::dialogs::Snapshot, Option<crate::dialogs::Pane>)> {
+        let key = self.dialog.as_deref()?;
+        let d = crate::dialogs::dialog_for(self.scene, key)?;
+        let scroll = match &self.dialog_scroll {
+            (of, y) if of == key => *y,
+            _ => 0.0,
+        };
+        Some(crate::dialogs::arranged(d, w, h, scroll))
+    }
+
+    /// The wheel with a dialog open turns its page. True while one is.
+    fn dialog_wheel(&mut self, w: f32, h: f32, lines: f32) -> bool {
+        let (Some(key), Some((_, pane))) = (self.dialog.clone(), self.dialog_shown(w, h)) else {
+            return false;
+        };
+        if let Some(p) = pane {
+            self.select_open = None;
+            self.dialog_scroll = (key, (p.now - lines * 40.0).clamp(0.0, p.most));
+        }
+        true
+    }
+
     pub(crate) fn wave_box(&self, w: f32, h: f32) -> (f32, usize, f32, f32) {
-        crate::waveform::lane_box(layout(w, h).editor)
+        let (x0, width, top, bottom) = crate::waveform::lane_box(layout(w, h).editor);
+        let share = self.wave_view().share;
+        let bottom = crate::waveform::shared_bottom(top, bottom, share);
+        (x0, width, top, bottom)
+    }
+
+    /// Whether the Spectrum and the Pitch buttons are lit.
+    fn wave_view_lights(&self) -> [bool; 2] {
+        #[cfg(all(feature = "media", not(test)))]
+        return [self.spectrum.show, self.spectrum.pitch];
+        #[cfg(not(all(feature = "media", not(test))))]
+        [false; 2]
     }
 
     /// The frame under pixel `x` of the Waveform editor.
@@ -1158,6 +1225,12 @@ impl View {
         if self.modal_wheel(w, h, at, lines * 40.0) {
             return;
         }
+        if self.dialog_wheel(w, h, lines) {
+            return;
+        }
+        if lines != 0.0 && self.files_wheel(w, h, at, lines) {
+            return;
+        }
         if self.large_video_covers(w, h, at) {
             return;
         }
@@ -1240,6 +1313,10 @@ impl View {
         if self.scene != Scene::Waveform || lines == 0.0 {
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.spectrum_wheel(w, h, at, lines) {
+            return;
+        }
         let (x0, width, top, bottom) = self.wave_box(w, h);
         if at.y < top || at.y >= bottom || at.x < x0 || at.x >= x0 + width as f32 {
             return;
@@ -1303,6 +1380,10 @@ impl View {
 
     /// A transport button was pressed.
     pub fn press(&mut self, button: Transport) {
+        #[cfg(all(feature = "media", not(test)))]
+        if button == Transport::Play && self.play_area() {
+            return;
+        }
         if !self.counting(button) {
             self.press_now(button);
         }
@@ -1752,7 +1833,7 @@ impl View {
     /// The chain the panel shows for `track`: its slots and levels, and the clip they belong to (None
     /// for the track's own). None when the Clip Effects tab is in front and no clip of the track is
     /// picked.
-    fn chain_of(
+    pub(crate) fn chain_of(
         &self,
         track: usize,
     ) -> Option<(
@@ -2279,27 +2360,7 @@ impl View {
             }
         } else if row == chain.len() {
             #[cfg(all(feature = "media", not(test)))]
-            self.open_picker();
-        }
-    }
-
-    /// Shows the list of effects to put in the next free slot.
-    #[cfg(all(feature = "media", not(test)))]
-    fn open_picker(&mut self) {
-        self.dialog = Some(crate::chain::picker().to_string());
-        self.dialog_fields.clear();
-        self.select_open = None;
-        self.dialog_texts.clear();
-        self.text_focus = None;
-        self.chain_edit = None;
-    }
-
-    /// A name picked in the effect list: opens that effect's settings for a new slot, or puts the
-    /// effect in at once when it has none.
-    #[cfg(all(feature = "media", not(test)))]
-    fn pick_effect(&mut self, label: &str) {
-        if let Some(id) = crate::chain::effect_id(label) {
-            self.add_effect(id);
+            self.open_effects(false);
         }
     }
 
@@ -2309,6 +2370,9 @@ impl View {
         let Some(track) = self.chain_target() else {
             return;
         };
+        if crate::plugins::is_plugin(id) {
+            return self.add_plugin(track, id);
+        }
         match crate::chain::open(id) {
             Some(key) => {
                 self.dialog = Some(key.clone());
@@ -2326,6 +2390,7 @@ impl View {
                     enabled: true,
                     params: Default::default(),
                     preset: None,
+                    ..Default::default()
                 });
                 self.set_chain(track, chain);
             }
@@ -2335,6 +2400,9 @@ impl View {
     /// Opens the settings of an existing slot, showing the values it has.
     #[cfg(all(feature = "media", not(test)))]
     fn open_slot_settings(&mut self, track: usize, row: usize) {
+        if self.open_plugin(track, row) {
+            return;
+        }
         let Some(slot) = self.chain_of(track).and_then(|c| c.0.get(row).cloned()) else {
             return;
         };
@@ -2867,19 +2935,27 @@ impl View {
         label: &'static str,
         make: impl FnOnce(&mut crate::waveedit::WaveDoc) -> Option<std::sync::Arc<serde_json::Value>>,
     ) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        let (sides, label) = (self.before_sides(), self.side_label(label));
         let Some(doc) = self.wave_doc.as_mut() else {
             return false;
         };
+        let source = doc.source.clone();
         let Some(before) = make(doc) else {
             return false;
         };
-        let after = doc.doc.clone();
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(sides) = sides {
+            sides.put_back(doc);
+        }
+        let (after, now) = (doc.doc.clone(), doc.source.clone());
+        let baked = !now.same(&source);
         self.refresh_wave();
         self.record(crate::edits::Edit::Doc {
             before,
             after,
-            src_before: None,
-            src_after: None,
+            src_before: baked.then_some(source),
+            src_after: baked.then_some(now),
             label,
         });
         self.selection = None;
@@ -2948,12 +3024,18 @@ impl View {
         backwards: bool,
         f: &mut dyn FnMut(&[f32], bool) -> Vec<f32>,
     ) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        let (sides, label) = (self.before_sides(), self.side_label(label));
         let Some(doc) = self.wave_doc.as_mut() else {
             return false;
         };
         let Some((before, src_before)) = doc.bake(a, b, backwards, f) else {
             return false;
         };
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(sides) = sides {
+            sides.put_back(doc);
+        }
         let (after, src_after) = (doc.doc.clone(), doc.source.clone());
         self.refresh_wave();
         self.record(crate::edits::Edit::Doc {
@@ -3115,6 +3197,21 @@ impl View {
             Ok(()) => "Saved. The web interface starts the next time the program starts".into(),
             Err(e) => format!("Could not save the setting: {e}"),
         });
+    }
+
+    /// Turns the native interface off and closes it, the usual one opening in its place. Unsaved
+    /// work is asked about first.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn back_to_web(&mut self) {
+        if let Some(dir) = self.settings_dir.clone() {
+            if let Err(e) = crate::ui_switch::set_setting_native(&dir, false) {
+                self.chosen = Some(format!("Could not save the setting: {e}"));
+            }
+        }
+        self.dialog = None;
+        self.close_modal();
+        self.to_web = true;
+        self.leave(crate::window_commands::After::Exit);
     }
 
     /// Makes the Markers and Chapters dialog show what its choices give (the preview and the
@@ -3755,6 +3852,7 @@ impl View {
                         enabled: true,
                         params: settings.clone(),
                         preset: None,
+                        ..Default::default()
                     }),
                 }
                 self.chain_preview = Some((track, clip, chain));
@@ -3796,6 +3894,7 @@ impl View {
                         enabled: true,
                         params: settings,
                         preset: None,
+                        ..Default::default()
                     }),
                 }
                 self.set_chain(track, chain);
@@ -3875,6 +3974,11 @@ impl View {
         let Some((a, b)) = self.doc_range() else {
             return false;
         };
+        // One side cannot get shorter than the other: deleting from one silences it.
+        #[cfg(all(feature = "media", not(test)))]
+        if self.one_side().is_some() {
+            return self.edit_doc("Delete Selection", |d| d.silence(a, b));
+        }
         self.edit_doc("Delete Selection", |d| d.delete(a, b))
     }
 
@@ -3977,6 +4081,8 @@ impl View {
     /// Save (Multitrack): asks the window to write the session with the changes made here. It is
     /// written beside the opened file as "<name> (native edit).altaudio" and never over it.
     pub fn save_session(&mut self) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        self.capture_plugins();
         let Some((path, _)) = self.session_source.clone() else {
             self.chosen = Some("Nothing to save: open or make a session first".into());
             return false;
@@ -4033,6 +4139,10 @@ impl View {
             return false;
         };
         self.clipboard = Some((board, doc.source.clone()));
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            self.spectrum.board_side = self.one_side();
+        }
         self.chosen = Some("Copy".to_string());
         true
     }
@@ -4045,6 +4155,10 @@ impl View {
         let Some((a, b)) = self.doc_range() else {
             return false;
         };
+        #[cfg(all(feature = "media", not(test)))]
+        if self.one_side().is_some() {
+            return self.edit_doc("Cut", |d| d.silence(a, b));
+        }
         self.edit_doc("Cut", |d| d.delete(a, b))
     }
 
@@ -4057,10 +4171,18 @@ impl View {
             return false;
         };
         if !from.same(&doc.source) {
-            self.chosen =
-                Some("Paste only works inside the file it was copied from for now".into());
+            #[cfg(all(feature = "media", not(test)))]
+            return self.paste_from_elsewhere(&board, &from);
+            #[cfg(not(all(feature = "media", not(test))))]
             return false;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(done) = self.paste_on_side(&board) {
+            return done;
+        }
+        let Some(doc) = self.wave_doc.as_ref() else {
+            return false;
+        };
         let at = (f64::from(self.playhead) * f64::from(doc.rate)).round() as u64;
         // With a selection Paste replaces it; without one it goes in at the playhead.
         if let Some((a, b)) = self.doc_range() {
@@ -4708,7 +4830,10 @@ impl View {
             return None;
         }
         let i = ((at.y - (l.files.min.y + 92.0)) / 20.0).floor();
-        (i >= 0.0 && (i as usize) < self.files.len()).then_some(i as usize)
+        if i < 0.0 || at.y > l.files.max.y - 46.0 {
+            return None;
+        }
+        self.shown_files().get(i as usize).copied()
     }
 
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
@@ -4765,8 +4890,17 @@ impl View {
             }
             return;
         }
-        if self.profile_command(path) {
+        if self.profile_command(path) || self.quick_command(path) {
             return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            if path.starts_with("File > Export") || path.starts_with("Multitrack > Bounce") {
+                self.capture_plugins();
+            }
+            if self.spectrum_command(path) || self.plug_command(path) {
+                return;
+            }
         }
         if [
             "Clip > ",
@@ -5132,6 +5266,17 @@ impl View {
                     continue;
                 }
             }
+            #[cfg(all(feature = "media", not(test)))]
+            if let Some((on, ticked)) = self.spectrum_row(&row.label) {
+                row.disabled = !on;
+                row.check = mark(ticked);
+                continue;
+            }
+            if let Some((on, ticked)) = self.quick_row(&row.label) {
+                row.disabled = !on;
+                row.check = mark(ticked);
+                continue;
+            }
             if let Some(on) = self.choices.checked("", &row.label) {
                 row.check = mark(on);
             }
@@ -5164,6 +5309,17 @@ impl View {
             };
             let parent = path.rsplit(" > ").next().unwrap_or_default();
             for row in &mut sub.rows {
+                if let Some((on, ticked)) = self.quick_row(&row.label) {
+                    row.disabled = !on;
+                    row.check = mark(ticked);
+                    continue;
+                }
+                #[cfg(all(feature = "media", not(test)))]
+                if let Some((on, ticked)) = self.spectrum_row(&row.label) {
+                    row.disabled = !on;
+                    row.check = mark(ticked);
+                    continue;
+                }
                 if self.scene == Scene::Waveform && self.wave_doc.is_some() {
                     let picked = self.selection.is_some();
                     let marked = self.wave_doc.as_ref().is_some_and(|d| !d.cues().is_empty());
@@ -5598,6 +5754,13 @@ impl View {
         {
             return;
         }
+        if self.quick_dragged(at) {
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.spectrum_dragged(w, h, at) {
+            return;
+        }
         if let Some((hold, all)) = self.view_drag {
             let tl = self.timeline();
             self.mt_view = crate::lanes_look::dragged(
@@ -5636,11 +5799,12 @@ impl View {
         }
         if let Some(d) = self
             .dialog
-            .as_deref()
-            .and_then(|k| crate::dialogs::dialog_for(self.scene, k))
+            .is_some()
+            .then(|| self.dialog_shown(w, h))
+            .flatten()
         {
             // A range follows the pointer while the button is down.
-            crate::dialogs::drag_range(d, &mut self.dialog_fields, at);
+            crate::dialogs::drag_range(&d.0, &mut self.dialog_fields, at);
             #[cfg(all(feature = "media", not(test)))]
             if let Some(key) = self.dialog.clone() {
                 self.refresh_effect_texts(&key);
@@ -5778,6 +5942,10 @@ impl View {
         {
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.spectrum_right(w, h, at) {
+            return;
+        }
         let l = layout(w, h);
         let target = if self.scene == Scene::Multitrack {
             match crate::multitrack::hit(
@@ -5830,6 +5998,9 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        self.quick_released();
+        #[cfg(all(feature = "media", not(test)))]
+        self.spectrum_released();
         self.divider = None;
         self.view_drag = None;
         self.dial_released();
@@ -5911,6 +6082,10 @@ impl View {
 
     /// The pointer moved to `at`: tracks the open menu.
     pub fn pointer_moved(&mut self, at: Pos2) {
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            self.spectrum.hover = Some(at);
+        }
         crate::context::pointer_moved(&mut self.context, at, self.size.0, self.size.1);
         let menus = self.live_menus();
         crate::menus::pointer_moved(&menus, &mut self.open, at);
@@ -5918,6 +6093,11 @@ impl View {
 
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.in_program && back_button(layout(w, h).status).contains(at) {
+            self.back_to_web();
+            return;
+        }
         if self.small.typing.is_some() {
             self.small_commit();
         }
@@ -5946,7 +6126,8 @@ impl View {
             self.commit_level_edit();
         }
         if let Some(key) = self.dialog.clone() {
-            if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
+            if let Some((d, _)) = self.dialog_shown(w, h) {
+                let d = &d;
                 if let Some((i, b, opts, _)) = self.select_open.take() {
                     if let Some(n) = crate::dialogs::list_pick(b, opts.len(), h, at) {
                         self.dialog_fields.insert(i, n as f32);
@@ -5989,14 +6170,6 @@ impl View {
                             self.dialog = None;
                             if label != "Cancel" {
                                 self.pick_preset(&label);
-                            }
-                            return;
-                        }
-                        #[cfg(all(feature = "media", not(test)))]
-                        if key == crate::chain::PICKER {
-                            self.dialog = None;
-                            if label != "Cancel" {
-                                self.pick_effect(&label);
                             }
                             return;
                         }
@@ -6052,6 +6225,16 @@ impl View {
                                 self.go_typed(&text, w, h);
                             } else if label != "Cancel" {
                                 self.vis_named(&text);
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with(crate::spectrum::PROMPT) {
+                            let (key, text) = (key.clone(), self.first_text(d));
+                            self.dialog = None;
+                            self.text_focus = None;
+                            if label != "Cancel" {
+                                self.spectrum_typed(&key, &text);
                             }
                             return;
                         }
@@ -6411,7 +6594,9 @@ impl View {
                         self.refresh_effect_texts(&key);
                         #[cfg(all(feature = "media", not(test)))]
                         if edited && key == "Edit > Settings > General" {
-                            self.save_native_switch(d);
+                            if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
+                                self.save_native_switch(d);
+                            }
                         }
                         #[cfg(not(all(feature = "media", not(test))))]
                         let _ = edited;
@@ -6653,6 +6838,9 @@ impl View {
             return;
         }
         let l = layout(w, h);
+        if self.quick_pressed(w, h, at) {
+            return;
+        }
         if let Some(button) = files_tool_at(l.files, at) {
             self.press_files_tool(button, w, h);
             return;
@@ -6673,6 +6861,15 @@ impl View {
                 self.tool = default_tool(self.scene);
                 self.follow_history();
                 self.open = None;
+                return;
+            }
+            #[cfg(all(feature = "media", not(test)))]
+            Some(StripHit::Tool(i)) if is_waveform(self.scene) && !(2..=5).contains(&i) => {
+                match i {
+                    0 => self.choose("View > Show Spectrum", w, h),
+                    1 => self.choose("View > Show Pitch", w, h),
+                    _ => self.pick_spectral_tool(i),
+                }
                 return;
             }
             Some(StripHit::Tool(i)) => {
@@ -6700,6 +6897,12 @@ impl View {
         }
         if self.scene == Scene::Mixer {
             self.mixer_pressed(w, h, at);
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.scene == Scene::Waveform
+            && (self.side_pressed(w, h, at) || self.spectrum_pressed(w, h, at))
+        {
             return;
         }
         if self.scene == Scene::Waveform {
@@ -6852,7 +7055,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     p.rect(r(0.0, 0.0, w, h), GUTTER);
 
     menu_bar(&p, &l, w, &view.live_menus());
-    tool_strip(&p, &l, w, scene, view.tool);
+    let strip_on = view.wave_view_lights();
+    tool_strip(&p, &l, w, scene, view.tool, strip_on);
     let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
     if l.files != crate::dock::HIDDEN {
         files_panel(
@@ -6866,6 +7070,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.name
             },
             &view.files,
+            &view.shown_files(),
+            (view.files_query(), view.finding_files()),
             view.selected_file,
             if scene == Scene::Waveform {
                 view.files
@@ -7044,7 +7250,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.wave_view(),
                 &marks,
                 view.wave_amp,
-            )
+                view.averages(),
+            );
+            #[cfg(all(feature = "media", not(test)))]
+            crate::spectrum::draw(ctx, &p, w, h, view);
         }
     }
     if scene != Scene::Mixer {
@@ -7073,11 +7282,12 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     crate::small_panels::draw_list(&p, h, view);
     status_line(&p, l.status, session, view.chosen.as_deref());
     if let Some(key) = &view.dialog {
-        if let Some(d) = crate::dialogs::dialog_for(scene, key) {
-            let live = crate::dialogs::live(key, d, &view.dialog_texts);
+        if let Some((d, pane)) = view.dialog_shown(w, h) {
+            let live = crate::dialogs::live(key, &d, &view.dialog_texts);
             crate::dialogs::draw(
                 &p,
                 &live,
+                pane.as_ref(),
                 &view.dialog_fields,
                 &view.dialog_texts,
                 view.text_focus,
@@ -7091,6 +7301,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if view.modal.is_some() {
         crate::modal::draw(&p, w, h, view);
         crate::small_panels::draw_list(&p, h, view);
+    }
+    if view.in_program {
+        draw_back_button(&p, l.status);
     }
     view.draw_line_tip(p.p, ctx.input(|i| i.pointer.hover_pos()));
     if let Some(c) = &view.context {
@@ -7214,7 +7427,7 @@ pub(crate) fn strip_hit(at: Pos2) -> Option<StripHit> {
         .map(StripHit::Tool)
 }
 
-fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize) {
+fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize, shown: [bool; 2]) {
     p.rect(l.tools, SURFACE_1);
     p.hline(53.0, 0.0, w, BORDER);
     // The editor switch: two halves in a rounded frame; the shown one is lit and underlined.
@@ -7268,7 +7481,7 @@ fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize) {
     }
     for (i, cx) in TOOL_CENTRES.iter().enumerate() {
         let on = tool_enabled(scene, i);
-        let chosen = on && i >= 2 && i == tool;
+        let chosen = on && ((i >= 2 && i == tool) || (i < 2 && shown[i]));
         let b = r(cx - 13.0, 27.0, cx + 13.0, 51.0);
         if chosen {
             p.rect(b, Color32::from_rgb(0x2c, 0x3f, 0x51));
@@ -7311,6 +7524,8 @@ fn files_panel(
     wave: bool,
     name: &str,
     files: &[FileRow],
+    shown: &[usize],
+    (query, typing): (&str, bool),
     selected: Option<usize>,
     open_row: Option<usize>,
 ) {
@@ -7322,14 +7537,18 @@ fn files_panel(
     p.rect(r(x0, rect.min.y + 24.0, x1, rect.min.y + 50.0), SURFACE_1);
     let search = r(x0 + 128.0, rect.min.y + 29.0, x1 - 4.0, rect.min.y + 47.0);
     p.rect(search, SURFACE_0);
-    p.outline(search, BORDER);
-    p.text(
-        search.min.x + 6.0,
-        search.center().y,
-        "Search",
-        FONT_SIZE_SMALL,
-        TEXT_FAINT,
-    );
+    p.outline(search, if typing { ACCENT } else { BORDER });
+    let (words, ink) = if query.is_empty() && !typing {
+        ("Search", TEXT_FAINT)
+    } else {
+        (query, TEXT)
+    };
+    let x = search.min.x + 6.0;
+    let used = p.text(x, search.center().y, words, FONT_SIZE_SMALL, ink);
+    if typing {
+        let x = x + used + 1.0;
+        p.vline(x, search.min.y + 3.0, search.max.y - 3.0, TEXT);
+    }
     // New session, new audio file, import files, import folder, remove.
     for k in 0..5 {
         let ink = if k < 4 { TEXT_DIM } else { TEXT_FAINT };
@@ -7366,12 +7585,12 @@ fn files_panel(
     } else if wave && open_row.is_none() {
         crate::panels::files_wave_row(p, rect, name);
     }
-    for (i, f) in files.iter().enumerate() {
+    for (row, i) in shown.iter().copied().enumerate() {
         crate::panels::files_list_row(
             p,
             rect,
-            i,
-            &f.name,
+            row,
+            &files[i].name,
             selected == Some(i),
             open_row == Some(i),
         );
@@ -7953,6 +8172,26 @@ fn is_menu_path(text: &str) -> bool {
     .any(|m| text.starts_with(&format!("{m} > ")))
 }
 
+/// The way back to the usual interface, at the right end of the bottom line. It is over any dialog,
+/// so nothing that goes wrong here can shut someone in.
+pub fn back_button(status: Rect) -> Rect {
+    let mid = status.center().y;
+    r(
+        status.max.x - 172.0,
+        mid - 10.0,
+        status.max.x - 4.0,
+        mid + 10.0,
+    )
+}
+
+fn draw_back_button(p: &P, status: Rect) {
+    let b = back_button(status);
+    p.rect(b, SURFACE_3);
+    p.outline_round(b, ACCENT, 3.0);
+    let c = b.center();
+    p.text_center(c.x, c.y, "Back to the Normal View", FONT_SIZE_SMALL, TEXT);
+}
+
 fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
     p.hline(rect.min.y, rect.min.x, rect.max.x, BORDER);
     p.rect(
@@ -7993,7 +8232,7 @@ fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
     }
     if session {
         p.text_right(
-            rect.max.x - 8.0,
+            back_button(rect).min.x - 14.0,
             rect.min.y + 11.0,
             "48 kHz, 32-bit",
             FONT_SIZE_SMALL,
