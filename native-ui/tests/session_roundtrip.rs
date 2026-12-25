@@ -131,6 +131,7 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
             enabled: false,
             params: Default::default(),
             preset: None,
+            at: Some(4),
             ..Default::default()
         },
     ];
@@ -139,6 +140,7 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
         input_db: 2.0,
         output_db: -3.0,
         mix: 0.8,
+        on: false,
     };
 
     // The master gets a Voice Chain too.
@@ -150,6 +152,7 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
             input_db: 1.0,
             output_db: -2.0,
             mix: 0.9,
+            on: true,
         },
     );
 
@@ -255,6 +258,12 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
     assert_eq!(again.tracks[0].chain.len(), 2);
     assert_eq!(again.tracks[0].chain[0].effect, "altaudio.hum_cut");
     assert!(!again.tracks[0].chain[1].enabled);
+    // The chain's own power and an effect's numbered slot are kept.
+    assert!(!s2.tracks[0].effects.enabled && !again.tracks[0].levels.on);
+    assert_eq!(
+        (slots[1].position, again.tracks[0].chain[1].at),
+        (Some(4), Some(4))
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -597,6 +606,7 @@ fn an_open_files_voice_chain_is_heard_and_then_written_as_one_undo_step() {
             input_db: 6.0,
             output_db: 0.0,
             mix: 1.0,
+            on: true,
         },
     );
     let loud = |v: &View| {

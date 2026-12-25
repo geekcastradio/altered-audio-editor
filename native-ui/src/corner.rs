@@ -135,7 +135,7 @@ pub(crate) fn effects(p: &P, x0: f32, y0: f32, high: f32, chain: &[Slot]) {
             );
         }
         p.text(b.min.x + 17.0, mid, &format!("{}", n + 1), 10.0, TEXT_FAINT);
-        let name = slot.map(|s| crate::panels::slot_label(&s.effect));
+        let name = slot.map(|s| crate::chain_panel::slot_label(&s.effect));
         let ink = if slot.is_some_and(|s| s.enabled) {
             TEXT
         } else {
@@ -342,11 +342,27 @@ impl View {
     }
 
     /// The track or bus is the chosen one, with its own chain in the Voice Chain panel.
-    fn pick_owner(&mut self, i: usize) {
+    pub(crate) fn pick_owner(&mut self, i: usize) {
         self.selected_bus = bus_number(i);
         self.selected_track = self.selected_bus.is_none().then_some(i);
         self.selected_clip = None;
         self.clip_scope = false;
+    }
+
+    /// The track or bus, and the row of its effects, under `at` in the headers' effects view.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn header_slot_at(&self, w: f32, h: f32, at: Pos2) -> Option<(usize, usize)> {
+        self.slot_spot(w, h, at).map(|s| (s.0, s.1))
+    }
+
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn header_chain(&self, i: usize) -> Vec<Slot> {
+        self.own_chain(i).to_vec()
+    }
+
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn set_header_chain(&mut self, i: usize, chain: Vec<Slot>) {
+        self.set_track_chain(i, chain);
     }
 
     /// Off, then page by page, then smooth, then off again.

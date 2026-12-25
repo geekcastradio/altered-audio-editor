@@ -310,6 +310,7 @@ fn the_open_file_is_saved_as_a_copy_with_its_voice_chain_in_it() {
             input_db: -6.0,
             output_db: 0.0,
             mix: 1.0,
+            on: true,
         },
     );
     v.choose("File > Save Audio As...", W, H);
