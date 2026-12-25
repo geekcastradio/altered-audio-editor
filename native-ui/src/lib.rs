@@ -136,6 +136,7 @@ pub mod session_mix;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_save;
 pub mod shell;
+pub mod skin;
 pub mod sound;
 /// The system's sound settings, from the app's own source.
 #[allow(warnings, clippy::all)]

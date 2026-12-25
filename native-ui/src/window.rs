@@ -1060,6 +1060,7 @@ impl eframe::App for App {
             }
         }
         self.view.look_for_updates();
+        self.view.system_light = ctx.input(|i| i.raw.system_theme) == Some(egui::Theme::Light);
         if self.view.poll_updates() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }

@@ -395,6 +395,7 @@ impl View {
             }
             self.speed_allowed = app["playbackSpeed"] == true;
         }
+        self.load_theme(all.get("app.settings"));
         self.load_favs(all.get("app.settings"));
         self.load_phase_wheel(all.get("app.settings"));
         self.load_quick(all.get(KEY));
