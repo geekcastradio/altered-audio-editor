@@ -7,7 +7,7 @@
 
 use crate::dsp::effects::print::{learn, print_params, SILENT_DB};
 use crate::multitrack::Slot;
-use crate::sesx_export::{export, SesxExportReport};
+use crate::sesx::export::{export, SesxExportReport};
 use crate::shell::{Scene, View};
 use std::path::{Path, PathBuf};
 

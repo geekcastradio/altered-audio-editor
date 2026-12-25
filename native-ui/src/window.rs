@@ -130,8 +130,10 @@ enum Place {
 enum Job {
     /// An audio file to open in the Waveform editor, or to drop on the track at the pointer.
     Audio(std::path::PathBuf, Place),
-    /// A session file to open in the Multitrack editor.
+    /// A session file to open in the Multitrack editor, of this program or another.
     Session(std::path::PathBuf),
+    /// The file that takes the place of the one at the first path.
+    Link(std::path::PathBuf, std::path::PathBuf),
     /// Finished takes to read back.
     Takes(Vec<sound::TakeDone>),
 }
@@ -154,7 +156,14 @@ enum Done {
         text: Option<String>,
         loaded: Box<Result<model::Loaded, String>>,
         media: Vec<Option<Decoded>>,
+        /// Of another program: that file, and what came across.
+        other: Option<(std::path::PathBuf, String)>,
     },
+    Link(
+        std::path::PathBuf,
+        std::path::PathBuf,
+        Result<Decoded, String>,
+    ),
 }
 
 fn decode_file(path: &std::path::Path, rate: Option<u32>) -> Result<Decoded, String> {
@@ -194,7 +203,8 @@ fn read_takes(takes: Vec<sound::TakeDone>, rate: Option<u32>) -> Vec<crate::taki
 
 struct App {
     view: View,
-    jobs: Vec<std::sync::mpsc::Receiver<Done>>,
+    /// Files being read. Finished takes (true) are never cancelled.
+    jobs: Vec<(bool, std::sync::mpsc::Receiver<Done>)>,
     /// A Publish Package being made on another thread: its answer comes here.
     package: Option<std::sync::mpsc::Receiver<String>>,
     /// A loudness scan being made on another thread.
@@ -230,8 +240,9 @@ impl App {
         let rate = self.view.sink.as_ref().map(|s| s.rate());
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
+        let take = matches!(job, Job::Takes(_));
         let name = match &job {
-            Job::Audio(p, _) | Job::Session(p) => p
+            Job::Audio(p, _) | Job::Session(p) | Job::Link(_, p) => p
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
             Job::Takes(_) => String::new(),
@@ -260,7 +271,29 @@ impl App {
                     rate: rate.unwrap_or(48_000),
                     drop,
                 },
+                Job::Link(old, new) => {
+                    let file = decode_file(&new, rate);
+                    Done::Link(old, new, file)
+                }
                 Job::Session(path) => {
+                    // What another program made becomes a new session first.
+                    let (path, other) = match crate::open_others::is_project(&path) {
+                        false => (path, None),
+                        true => match crate::open_others::import_to_file(&path) {
+                            Ok((made, said)) => (made, Some((path, said))),
+                            Err(e) => {
+                                let _ = tx.send(Done::Session {
+                                    path,
+                                    text: None,
+                                    loaded: Box::new(Err(e)),
+                                    media: Vec::new(),
+                                    other: None,
+                                });
+                                ctx.request_repaint();
+                                return;
+                            }
+                        },
+                    };
                     let text = std::fs::read_to_string(&path).ok();
                     let loaded = model::load(&path);
                     let media = loaded
@@ -280,13 +313,14 @@ impl App {
                         text,
                         loaded: Box::new(loaded),
                         media,
+                        other,
                     }
                 }
             };
             let _ = tx.send(done);
             ctx.request_repaint();
         });
-        self.jobs.push(rx);
+        self.jobs.push((take, rx));
     }
 
     /// The Libraries panel asked for something the system's windows are needed for.
@@ -352,10 +386,10 @@ impl App {
 
     /// Opens what a file is: a session, or an audio file.
     fn open_by_kind(&mut self, path: &std::path::Path, drop: Place, ctx: &egui::Context) {
-        if path
+        let own = path
             .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"))
-        {
+            .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"));
+        if own || crate::open_others::is_project(path) {
             // Goes the one way every session is opened, so unsaved changes are asked about.
             self.view.want_session = Some((path.to_path_buf(), false));
             ctx.request_repaint();
@@ -577,7 +611,7 @@ impl App {
     fn finish_jobs(&mut self, ctx: &egui::Context) {
         let size = ctx.content_rect().size();
         let mut finished = Vec::new();
-        self.jobs.retain(|rx| match rx.try_recv() {
+        self.jobs.retain(|(_, rx)| match rx.try_recv() {
             Ok(done) => {
                 finished.push(done);
                 false
@@ -601,7 +635,10 @@ impl App {
                     rate,
                     drop,
                 } => match file {
-                    Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
+                    Err(e) => {
+                        view.chosen = Some(format!("Could not open {}: {e}", path.display()));
+                        view.list_unread(&path, Some(e), false);
+                    }
                     Ok((wave, pcm)) => {
                         view.last_dir = path.parent().map(std::path::Path::to_path_buf);
                         if matches!(drop, Place::Window) {
@@ -646,19 +683,29 @@ impl App {
                         view.chosen = Some(format!("Opened {name}"));
                     }
                 },
+                Done::Link(old, new, file) => match file {
+                    Ok((wave, pcm)) => view.link_file(&old, &new, wave, pcm),
+                    Err(e) => {
+                        view.chosen = Some(format!("Could not read {}: {e}", new.display()));
+                    }
+                },
                 Done::Session {
                     path,
                     text,
                     loaded,
                     media,
-                    ..
+                    other,
                 } => match *loaded {
                     Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
                     Ok(s) => {
-                        view.last_dir = path.parent().map(std::path::Path::to_path_buf);
+                        let from = other.as_ref().map_or(&path, |o| &o.0).clone();
+                        view.last_dir = from.parent().map(std::path::Path::to_path_buf);
+                        if other.is_some() {
+                            view.made_at = Some(path.clone());
+                        }
                         // A recovered copy is not a file to come back to.
-                        if view.made_at.as_ref() != Some(&path) {
-                            view.note_recent(&path);
+                        if other.is_some() || view.made_at.as_ref() != Some(&path) {
+                            view.note_recent(&from);
                         }
                         view.session_source = text.map(|t| (path.clone(), t));
                         view.scene = Scene::Multitrack;
@@ -677,8 +724,11 @@ impl App {
                         view.save_to = None;
                         let new = view.made_at.take().is_some_and(|p| p == path);
                         view.unsaved_new = new;
-                        view.history
-                            .clear(Some(if new { "New Session" } else { "Open" }));
+                        view.history.clear(Some(match (&other, new) {
+                            (Some(_), _) => "Import Session",
+                            (_, true) => "New Session",
+                            _ => "Open",
+                        }));
                         view.media = Vec::new();
                         view.pcm.clear();
                         for m in media {
@@ -694,7 +744,10 @@ impl App {
                             }
                         }
                         view.list_session_files(&s.media_paths);
-                        view.chosen = Some(format!("Opened {}", path.display()));
+                        view.chosen = Some(match other {
+                            Some((_, said)) => said,
+                            None => format!("Opened {}", path.display()),
+                        });
                     }
                 },
             }
@@ -1535,11 +1588,50 @@ impl eframe::App for App {
             self.open_by_kind(&path, place, &ctx);
         }
         if std::mem::take(&mut self.view.want_open) {
-            match pick_file() {
-                Some(path) => self.open_by_kind(&path, Place::Window, &ctx),
+            match pick_open() {
+                Some(all) => {
+                    for path in all {
+                        self.open_by_kind(&path, Place::Window, &ctx);
+                    }
+                }
                 None => self.view.chosen = Some("No file picked".into()),
             }
         }
+        if std::mem::take(&mut self.view.want_import_files) {
+            for path in pick_many().unwrap_or_default() {
+                self.open_by_kind(&path, Place::Window, &ctx);
+            }
+        }
+        if std::mem::take(&mut self.view.want_import_session) {
+            if let Some(path) = pick_project() {
+                self.open_by_kind(&path, Place::Window, &ctx);
+            }
+        }
+        if std::mem::take(&mut self.view.want_edit_folder) {
+            if let Some(dir) = pick_folder() {
+                self.view.write_edit_lists(&dir);
+            }
+        }
+        if let Some(i) = self.view.want_link.take() {
+            let old = self.view.files.get(i).and_then(|f| f.path.clone());
+            // The same file again is a second try at reading it.
+            if let (Some(old), Some(new)) = (old, pick_file()) {
+                self.spawn(Job::Link(old, new), &ctx);
+            }
+        }
+        for path in std::mem::take(&mut self.view.want_retry) {
+            self.spawn(Job::Link(path.clone(), path), &ctx);
+        }
+        if std::mem::take(&mut self.view.stop_reading) {
+            let n = self.jobs.iter().filter(|j| !j.0).count();
+            self.jobs.retain(|j| j.0);
+            self.view.chosen = Some(match n {
+                0 => "Nothing was waiting.".into(),
+                1 => "Cancelled 1 waiting read.".into(),
+                n => format!("Cancelled {n} waiting reads."),
+            });
+        }
+        self.view.reading = self.jobs.iter().filter(|j| !j.0).count();
         if self.view.mics_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -1739,6 +1831,56 @@ impl eframe::App for App {
                 .long_task(frame_start, held, crate::modal::now_ms());
         }
     }
+}
+
+/// File > Open: sessions, projects, audio and video, as many as wanted.
+#[cfg(feature = "sound")]
+fn pick_open() -> Option<Vec<std::path::PathBuf>> {
+    const VIDEO: [&str; 6] = ["mp4", "m4v", "mov", "wmv", "avi", "mkv"];
+    let audio = crate::codecs::SUPPORTED_EXTENSIONS;
+    let mut all = vec!["altaudio"];
+    for (_, kinds) in crate::open_others::KINDS {
+        // An .xml file is many things: File > Import > Session takes those.
+        all.extend(kinds.iter().filter(|k| !k.ends_with("xml")));
+    }
+    all.extend(audio);
+    all.extend(VIDEO.iter().filter(|v| !audio.contains(v)));
+    let mut d = rfd::FileDialog::new()
+        .set_title("Open")
+        .add_filter("Sessions, audio and video files", &all)
+        .add_filter("Altered Audio session", &["altaudio"]);
+    for (name, kinds) in crate::open_others::KINDS {
+        d = d.add_filter(name, kinds);
+    }
+    d.add_filter("Audio files", audio)
+        .add_filter("Video files", &VIDEO)
+        .pick_files()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_open() -> Option<Vec<std::path::PathBuf>> {
+    None
+}
+
+/// File > Import > Session.
+#[cfg(feature = "sound")]
+fn pick_project() -> Option<std::path::PathBuf> {
+    let all: Vec<&str> = crate::open_others::KINDS
+        .iter()
+        .flat_map(|k| k.1.iter().copied())
+        .collect();
+    let mut d = rfd::FileDialog::new()
+        .set_title("Import Session")
+        .add_filter("All session and project files", &all);
+    for (name, kinds) in crate::open_others::KINDS {
+        d = d.add_filter(name, kinds);
+    }
+    d.pick_file()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_project() -> Option<std::path::PathBuf> {
+    None
 }
 
 #[cfg(feature = "sound")]

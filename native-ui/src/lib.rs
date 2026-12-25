@@ -755,11 +755,48 @@ pub fn media_less_wave(name: &str, rate: u32, length: u64) -> waveform::WaveData
 #[path = "../../src-tauri/src/loudness_check.rs"]
 pub mod loudness_check;
 
-/// The app's own writer of .sesx sessions.
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
-#[path = "../../src-tauri/src/sesx/export.rs"]
-pub mod sesx_export;
+#[path = "../../src-tauri/src/aup_import.rs"]
+pub mod aup_import;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/dawproject_import.rs"]
+pub mod dawproject_import;
+#[cfg(all(feature = "media", not(test)))]
+pub mod edit_lists_box;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/fcpxml_import.rs"]
+pub mod fcpxml_import;
+#[cfg(all(feature = "media", not(test)))]
+pub mod open_others;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/otio_import.rs"]
+pub mod otio_import;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/rpp.rs"]
+pub mod rpp;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/rpp_import.rs"]
+pub mod rpp_import;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/ses_import.rs"]
+pub mod ses_import;
+/// The app's own readers of other programs' sessions, and its writer of .sesx ones.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/sesx/mod.rs"]
+pub mod sesx;
+pub mod unread;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/xmeml_import.rs"]
+pub mod xmeml_import;
 
 /// The app's own VST3 plug-in host: every plug-in runs in a process of its own, this program
 /// started again.
@@ -789,8 +826,16 @@ pub mod export {
     pub mod convert;
     #[path = "../../../src-tauri/src/export/cover.rs"]
     pub mod cover;
+    #[path = "../../../src-tauri/src/export/edit_lists.rs"]
+    pub mod edit_lists;
+    #[path = "../../../src-tauri/src/export/edl.rs"]
+    pub mod edl;
     #[path = "../../../src-tauri/src/export/encode.rs"]
     pub mod encode;
+    #[path = "../../../src-tauri/src/export/fcpxml.rs"]
+    pub mod fcpxml;
+    #[path = "../../../src-tauri/src/export/interchange.rs"]
+    pub mod interchange;
     #[path = "../../../src-tauri/src/export/loudness.rs"]
     pub mod loudness;
     #[path = "../../../src-tauri/src/export/m4a_tags.rs"]
@@ -799,16 +844,22 @@ pub mod export {
     pub mod mixdown;
     #[path = "../../../src-tauri/src/export/mp4mux.rs"]
     pub mod mp4mux;
+    #[path = "../../../src-tauri/src/export/otio.rs"]
+    pub mod otio;
     #[path = "../../../src-tauri/src/export/parts.rs"]
     pub mod parts;
     #[path = "../../../src-tauri/src/export/region.rs"]
     pub mod region;
     #[path = "../../../src-tauri/src/export/tags.rs"]
     pub mod tags;
+    #[path = "../../../src-tauri/src/export/timecode.rs"]
+    pub mod timecode;
     #[path = "../../../src-tauri/src/export/verify.rs"]
     pub mod verify;
     #[path = "../../../src-tauri/src/export/wav_multi.rs"]
     pub mod wav_multi;
+    #[path = "../../../src-tauri/src/export/xmeml.rs"]
+    pub mod xmeml;
 }
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]

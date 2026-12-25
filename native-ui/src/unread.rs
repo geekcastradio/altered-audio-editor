@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Files that could not be read: they stay in the Files panel with their reason, can be read again
+//! or let go, and Link Media points the session at where the file is now.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use crate::shell::{FileRow, View};
+
+impl View {
+    /// Lists a file that could not be read. `of_session` marks one the open session uses.
+    pub fn list_unread(&mut self, path: &Path, why: Option<String>, of_session: bool) {
+        if self
+            .files
+            .iter()
+            .any(|f| f.path.as_deref() == Some(path) && f.error.is_none())
+        {
+            return;
+        }
+        let why = why.unwrap_or_else(|| {
+            if path.exists() {
+                "Could not read this file.".into()
+            } else {
+                "This file was not found. Link Media points to where it is now.".into()
+            }
+        });
+        self.files
+            .retain(|f| f.path.as_deref() != Some(path) || f.error.is_none());
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let wave = Arc::new(crate::media_less_wave(&name, 48_000, 0));
+        self.files.push(FileRow {
+            history: None,
+            live: false,
+            own: false,
+            error: Some(why),
+            name,
+            path: Some(path.to_path_buf()),
+            chain: Default::default(),
+            of_session: of_session.then(|| wave.clone()),
+            wave,
+            doc: None,
+        });
+    }
+
+    /// The rows that could not be read: of those picked, or all.
+    pub(crate) fn unread(&self, picked: bool) -> impl Iterator<Item = usize> + '_ {
+        let only = picked.then(|| self.picked_files());
+        (0..self.files.len()).filter(move |i| {
+            self.files[*i].error.is_some() && only.as_ref().is_none_or(|p| p.contains(i))
+        })
+    }
+
+    /// Link Media takes the one file picked, when it is on disk or was.
+    pub(crate) fn can_link(&self) -> bool {
+        let picked = self.picked_files();
+        let one = matches!(picked[..], [i] if self.files[i].path.is_some());
+        one && !self.recording
+    }
+
+    pub(crate) fn unread_act(&mut self, what: &str) {
+        match what {
+            "link" => self.want_link = self.picked_files().first().copied(),
+            "retry" => {
+                let all: Vec<_> = self.unread(true).collect();
+                let paths = all.iter().filter_map(|i| self.files[*i].path.clone());
+                self.want_retry = paths.collect();
+            }
+            "dismiss" | "dismiss-picked" => {
+                let mut gone: Vec<_> = self.unread(what == "dismiss-picked").collect();
+                gone.sort_unstable();
+                for i in gone.into_iter().rev() {
+                    self.files.remove(i);
+                }
+                self.pick_files(&[]);
+            }
+            "cancel" => self.stop_reading = true,
+            _ => {}
+        }
+    }
+}
+
+#[cfg(all(feature = "media", not(test)))]
+impl View {
+    /// The file at `new`, read, takes the place of the one at `old`: in the list, and in every
+    /// clip of the session as one undo step.
+    pub fn link_file(
+        &mut self,
+        old: &Path,
+        new: &Path,
+        wave: crate::waveform::WaveData,
+        pcm: Option<crate::audio::Audio>,
+    ) {
+        let at = |v: &View, p: &Path| v.files.iter().position(|f| f.path.as_deref() == Some(p));
+        if old != new && at(self, new).is_some() {
+            self.chosen = Some("That file is already in the Files panel.".into());
+            return;
+        }
+        let wave = Arc::new(wave);
+        if let Some(pcm) = &pcm {
+            self.set_pcm(&wave, pcm.clone());
+        }
+        if let Err(e) = self.link_session(old, new, &wave) {
+            return self.went_wrong(&e);
+        }
+        let rate = self.output_rate().unwrap_or(48_000);
+        let doc = pcm.map(|pcm| crate::waveedit::WaveDoc::drawn(&wave, pcm, rate));
+        if let Some(i) = at(self, old) {
+            let f = &mut self.files[i];
+            f.name = wave.name.clone();
+            f.path = Some(new.to_path_buf());
+            f.of_session = f.of_session.is_some().then(|| wave.clone());
+            (f.error, f.doc, f.history) = (None, doc, None);
+            f.wave = wave.clone();
+        }
+        self.chosen = Some(match old == new {
+            true => format!("Read {}.", wave.name),
+            false => format!("Linked to {}.", new.display()),
+        });
+    }
+
+    fn link_session(
+        &mut self,
+        old: &Path,
+        new: &Path,
+        wave: &Arc<crate::waveform::WaveData>,
+    ) -> Result<(), String> {
+        let mut s = self.session_now()?;
+        let mut ids = self.media_numbers(&s);
+        let mut any = false;
+        for m in s.media.iter_mut().filter(|m| m.path == old) {
+            m.path = new.to_path_buf();
+            m.relative_path = None;
+            // The clips' sound gets a number of its own, so undo finds the one before. It goes
+            // first: the clips take the first number that has their id.
+            self.media.push(Some(wave.clone()));
+            ids.insert(0, (self.media.len() - 1, m.id.to_string()));
+            any = true;
+        }
+        if !any {
+            return Ok(());
+        }
+        if old == new {
+            // Reading it again changes nothing in the session.
+            return self.keep_ids(s, ids);
+        }
+        self.take_session("Link Media", s, ids)
+    }
+}

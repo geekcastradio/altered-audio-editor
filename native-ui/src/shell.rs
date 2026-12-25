@@ -279,6 +279,8 @@ pub struct FileRow {
     pub live: bool,
     /// This window wrote it, so Save may write over it.
     pub own: bool,
+    /// Why it could not be read. Such a row has no sound; it can be looked for or let go.
+    pub error: Option<String>,
 }
 
 /// The file types the Format list of the export dialogs offers, in its order.
@@ -688,6 +690,18 @@ pub struct View {
     pub want_open: bool,
     /// Import Folder was pressed: the window asks for one and opens its audio files.
     pub want_import_folder: bool,
+    /// A session of another program is to be picked, or audio files to add to the list.
+    pub want_import_session: bool,
+    pub want_import_files: bool,
+    /// The file in this row of the Files panel is to be looked for, once one was picked.
+    pub want_link: Option<usize>,
+    /// A folder is to be picked for the edit lists.
+    pub want_edit_folder: bool,
+    /// Files that could not be read, to be read again.
+    pub want_retry: Vec<std::path::PathBuf>,
+    /// How many files are being read, and that no more of them are wanted.
+    pub reading: usize,
+    pub stop_reading: bool,
     /// The QuickPass panel.
     pub quickpass: crate::quickpass::Panel,
     pub batch: crate::batch::Panel,
@@ -1044,6 +1058,13 @@ impl View {
             record_plan: None,
             want_open: false,
             want_import_folder: false,
+            want_import_session: false,
+            want_import_files: false,
+            want_link: None,
+            want_edit_folder: false,
+            want_retry: Vec::new(),
+            reading: 0,
+            stop_reading: false,
             quickpass: Default::default(),
             batch: Default::default(),
             libs: Default::default(),
@@ -4564,6 +4585,7 @@ impl View {
             history: None,
             live: false,
             own: false,
+            error: None,
             path: None,
             chain: Default::default(),
             name: wave.name.clone(),
@@ -4585,10 +4607,11 @@ impl View {
                 .is_none_or(|w| !std::sync::Arc::ptr_eq(w, &f.wave))
         });
         for (i, path) in paths.iter().enumerate() {
+            let path = std::path::PathBuf::from(path);
             let Some(Some(wave)) = self.media.get(i).cloned() else {
+                self.list_unread(&path, None, true);
                 continue;
             };
-            let path = std::path::PathBuf::from(path);
             if self.files.iter().any(|f| f.path.as_ref() == Some(&path)) {
                 continue;
             }
@@ -4600,6 +4623,7 @@ impl View {
                 history: None,
                 live: false,
                 own: false,
+                error: None,
                 name: wave.name.clone(),
                 path: Some(path),
                 chain: Default::default(),
@@ -4614,6 +4638,10 @@ impl View {
     /// Opens the file in row `i` of the Files panel in the Waveform editor.
     pub fn open_file(&mut self, i: usize) {
         let Some(f) = self.files.get(i) else { return };
+        if let Some(why) = &f.error {
+            self.chosen = Some(format!("{}: {why}", f.name));
+            return;
+        }
         self.wave = f.wave.clone();
         self.wave_doc = f.doc.clone();
         self.zoom = None;
@@ -4873,6 +4901,7 @@ impl View {
             if self.spectrum_command(path)
                 || self.plug_command(path)
                 || self.surface_command(path)
+                || self.edit_lists_command(path)
                 || self.noise_command(path)
                 || self.theme_command(path)
                 || self.split_command(path)
@@ -7722,6 +7751,7 @@ fn files_panel(
             &files[i].name,
             selected.contains(&i),
             open_row == Some(i),
+            files[i].error.is_some(),
         );
     }
     // The preview strip (`files_list.rs`) and the count at the bottom.

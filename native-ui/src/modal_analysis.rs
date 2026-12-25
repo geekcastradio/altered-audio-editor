@@ -17,7 +17,7 @@ use egui::pos2;
 use serde_json::json;
 
 const TABS: [&str; 4] = ["Frequency", "Statistics", "Histogram", "Problems"];
-const WARNING: egui::Color32 = egui::Color32::from_rgb(0xc9, 0xa2, 0x27);
+pub(crate) const WARNING: egui::Color32 = egui::Color32::from_rgb(0xc9, 0xa2, 0x27);
 
 pub struct Analysis {
     pub tab: usize,

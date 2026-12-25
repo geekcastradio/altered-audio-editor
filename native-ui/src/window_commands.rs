@@ -183,8 +183,8 @@ impl View {
             "File > Save All" => {
                 self.save_session();
             }
-            "File > Import > Files..." => self.want_open = true,
-            "File > Import > Session..." => self.want_open = true,
+            "File > Import > Files..." => self.want_import_files = true,
+            "File > Import > Session..." => self.want_import_session = true,
             "File > Import > Folder..." => self.want_import_folder = true,
             "View > Switch Between Editors" => {
                 let to = if self.scene == Scene::Waveform {
