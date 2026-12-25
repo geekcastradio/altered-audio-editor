@@ -205,6 +205,7 @@ pub mod text_rules;
 pub mod theme;
 pub mod timeline;
 pub mod transport_bar;
+pub mod typing;
 #[cfg(all(feature = "video", not(test)))]
 pub mod video;
 #[cfg(all(feature = "media", not(test)))]

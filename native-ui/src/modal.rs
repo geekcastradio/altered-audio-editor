@@ -465,7 +465,10 @@ impl View {
         let Some(act) = p.body.hit(at).filter(|_| p.inside.contains(at)) else {
             return true;
         };
-        if act.starts_with("number:") || act.starts_with("words:") {
+        if ["number:", "words:", "area:"]
+            .iter()
+            .any(|k| act.starts_with(k))
+        {
             let now = p.body.field_text(&act);
             self.small.typing = Some((ID, act, now, true));
             return true;

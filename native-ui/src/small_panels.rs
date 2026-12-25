@@ -574,34 +574,8 @@ impl View {
         self.set_stretch("Clip Stretch", s);
     }
 
-    /// Typed letters for the field a panel has open. False when none is.
-    pub(crate) fn small_type(&mut self, t: &str) -> bool {
-        let Some((_, _, text, fresh)) = self.small.typing.as_mut() else {
-            return false;
-        };
-        if std::mem::take(fresh) {
-            text.clear();
-        }
-        text.extend(t.chars().filter(|c| !c.is_control()));
-        self.small_typed_live();
-        true
-    }
-
-    pub(crate) fn small_backspace(&mut self) -> bool {
-        let Some((_, _, text, fresh)) = self.small.typing.as_mut() else {
-            return false;
-        };
-        if std::mem::take(fresh) {
-            text.clear();
-        } else {
-            text.pop();
-        }
-        self.small_typed_live();
-        true
-    }
-
     /// A search box filters as it is typed in; the other fields wait for Enter or a press elsewhere.
-    fn small_typed_live(&mut self) {
+    pub(crate) fn small_typed_live(&mut self) {
         if let Some((_id, what, text, _)) = &self.small.typing {
             #[cfg(all(feature = "media", not(test)))]
             if *_id == crate::modal::ID {

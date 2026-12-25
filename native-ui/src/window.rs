@@ -925,6 +925,51 @@ fn pick_video_copy(_: &std::path::Path) -> Option<std::path::PathBuf> {
     None
 }
 
+impl App {
+    /// Copy, Cut and Paste come from the system as events with no key. In a field they are the
+    /// field's; anywhere else they become the keys the commands know. None when it was the field's.
+    fn clipboard_key(&mut self, ev: egui::Event, ctx: &egui::Context) -> Option<egui::Event> {
+        let held = ctx.input(|i| i.modifiers);
+        let (cut, key) = match &ev {
+            egui::Event::Copy => (false, egui::Key::C),
+            egui::Event::Cut => (true, egui::Key::X),
+            egui::Event::Paste(_) | egui::Event::PasteImage(_) => (false, egui::Key::V),
+            _ => return Some(ev),
+        };
+        if self.view.editing_text() {
+            match ev {
+                egui::Event::Paste(t) => self.view.type_text(&t),
+                egui::Event::PasteImage(_) => {}
+                _ => {
+                    if let Some(t) = self.view.text_copied(cut) {
+                        ctx.copy_text(t);
+                    }
+                }
+            }
+            return None;
+        }
+        // On Windows Shift+Delete is sent as Cut: here it is Ripple Delete.
+        if cut && held.shift && !held.ctrl {
+            return Some(plain_key(egui::Key::Delete, egui::Modifiers::SHIFT));
+        }
+        // Paste is only sent when the system's clipboard holds something, so a copy leaves a word.
+        if key != egui::Key::V && self.view.dialog.is_none() {
+            ctx.copy_text("Altered Audio Editor".into());
+        }
+        Some(plain_key(key, egui::Modifiers::CTRL))
+    }
+}
+
+fn plain_key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
 impl eframe::App for App {
     fn on_exit(&mut self) {
         // A take still running is ended first, so it is in what gets kept.
@@ -1003,6 +1048,7 @@ impl eframe::App for App {
         ] {
             // With Ctrl or Alt the key belongs to the menus and the playhead jumps below.
             if self.view.modal.is_none()
+                && !self.view.editing_text()
                 && ctx.input(|i| {
                     i.key_pressed(key)
                         && !i.modifiers.ctrl
@@ -1019,8 +1065,14 @@ impl eframe::App for App {
         if self.view.modal_tick() {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
+        self.view.text_settle();
         let events = ctx.input(|i| i.events.clone());
         for ev in events {
+            // The system's clipboard keys arrive as events of their own, not as keys.
+            let ev = match self.clipboard_key(ev, &ctx) {
+                Some(ev) => ev,
+                None => continue,
+            };
             // Keyboard Shortcuts is waiting for a command's new keys: they reach nothing else.
             if let egui::Event::Key {
                 key,
@@ -1047,14 +1099,6 @@ impl eframe::App for App {
             }
             if let egui::Event::Text(t) = &ev {
                 self.view.type_text(t);
-            }
-            if let egui::Event::Key {
-                key: egui::Key::Backspace,
-                pressed: true,
-                ..
-            } = &ev
-            {
-                self.view.backspace();
             }
             if let egui::Event::Key {
                 key: egui::Key::Enter,
@@ -1122,6 +1166,24 @@ impl eframe::App for App {
                     });
                 }
             }
+            // While something is typed the keyboard is that field's: no letter is a shortcut.
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = &ev
+            {
+                let press = keys::key_name(*key).map(|key| keys::Press {
+                    ctrl: modifiers.ctrl || modifiers.command,
+                    alt: modifiers.alt,
+                    shift: modifiers.shift,
+                    key,
+                });
+                if press.is_some_and(|p| self.view.text_key(&p)) {
+                    continue;
+                }
+            }
             if self.view.dialog.is_some() || self.view.modal.is_some() {
                 continue;
             }
@@ -1143,29 +1205,6 @@ impl eframe::App for App {
                         shift: modifiers.shift,
                         key: name.clone(),
                     };
-                    if (modifiers.ctrl || modifiers.command) && !modifiers.alt {
-                        match (name.as_str(), modifiers.shift) {
-                            ("Z", false) => {
-                                self.view.undo();
-                            }
-                            ("Y", false) | ("Z", true) => {
-                                self.view.redo();
-                            }
-                            ("X", false) => {
-                                self.view.cut_selection();
-                            }
-                            ("C", false) => {
-                                self.view.copy_selection();
-                            }
-                            ("V", false) => {
-                                self.view.paste_at_playhead();
-                            }
-                            _ => {}
-                        }
-                    }
-                    if name == "Delete" && !modifiers.any() {
-                        self.view.delete_selected();
-                    }
                     // Shortcut text puts a plain letter in capitals and Shift in front of a symbol.
                     self.view.key_pressed(&press, size_now.x, size_now.y);
                 }

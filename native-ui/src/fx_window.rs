@@ -227,6 +227,8 @@ pub enum Draw {
     Circle(Pos2, f32, Color32, Stroke),
     Text(Pos2, Align2, String, f32, Color32, bool),
     Icon(&'static str, Pos2, f32, Color32),
+    /// Text being typed, in the middle of its box.
+    Typed(Rect, String, f32, Color32),
 }
 
 /// The window as it is now: what is painted, and what a press finds, the last on top.
@@ -389,11 +391,14 @@ impl<'a> Ctx<'a> {
         let dark = Color32::from_black_alpha(89);
         let typed = self.typing.as_ref().filter(|t| t.0 == format!("fx:{key}"));
         let (s, line, c) = match typed {
-            Some(t) => (format!("{}|", t.1), ACCENT, TEXT),
+            Some(t) => (t.1.clone(), ACCENT, TEXT),
             None => (p.shown(self.value(key)), BORDER_STRONG, ACCENT),
         };
         g.boxed(b, dark, line, 2.0);
-        g.mid(b.center().x, b.center().y, &s, SMALL, c);
+        match typed {
+            Some(_) => g.draw.push(Draw::Typed(b, s, SMALL, c)),
+            None => g.mid(b.center().x, b.center().y, &s, SMALL, c),
+        }
         g.hit(b, Act::Field(key.into()));
     }
 
@@ -1153,6 +1158,10 @@ fn paint(p: &P, all: &[Draw]) {
                 if *line != Color32::TRANSPARENT && line != fill {
                     p.outline_round(*b, *line, *round);
                 }
+            }
+            Draw::Typed(b, s, size, c) => {
+                let font = egui::FontId::proportional(*size);
+                crate::typing::centred(p, *b, s, font, *c);
             }
             Draw::Line(a, b, c, w) => {
                 p.p.line_segment([*a, *b], Stroke::new(*w, *c));
