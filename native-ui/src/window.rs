@@ -214,6 +214,9 @@ struct App {
     video_from_session: bool,
     /// A Mixdown Into Video being written on another thread.
     video_mix: Option<std::sync::mpsc::Receiver<String>>,
+    /// The hardware controllers, once any is asked for.
+    #[cfg(feature = "sound")]
+    wire: Option<crate::surface_wire::Wire>,
     /// The crash-recovery copy of unsaved changes, and when it was last looked at.
     autosave: autosave::Autosave,
     /// The questions are answered and the window may close.
@@ -702,6 +705,35 @@ impl App {
 /// The app's autosave folder.
 fn autosave_dir(view: &View) -> Option<std::path::PathBuf> {
     view.settings_dir.as_ref().map(|d| d.join("autosave"))
+}
+
+#[cfg(feature = "sound")]
+impl App {
+    /// What hardware controllers sent, and what goes back to them.
+    fn hear_surface(&mut self, ctx: &egui::Context) {
+        use crate::surface::Say;
+        use crate::surface_wire::{Heard, Wire};
+        while let Some(heard) = self.wire.as_ref().and_then(|w| w.heard.try_recv().ok()) {
+            match heard {
+                Heard::Messages(all) => self.view.surface_heard(&all),
+                Heard::Ports(names) => self.view.surface.found = Some(names),
+            }
+        }
+        if let Some(soon) = self.view.surface_tick() {
+            ctx.request_repaint_after(soon);
+        }
+        for say in std::mem::take(&mut self.view.surface.say) {
+            // Without a device chosen there is no thread to start.
+            if self.wire.is_none() && say == Say::Open(Vec::new()) {
+                continue;
+            }
+            let wire = self.wire.get_or_insert_with(|| {
+                let ctx = ctx.clone();
+                Wire::new(move || ctx.request_repaint())
+            });
+            wire.say(say);
+        }
+    }
 }
 
 impl App {
@@ -1601,6 +1633,9 @@ impl eframe::App for App {
                 self.view.page_picked(want, &path);
             }
         }
+        #[cfg(feature = "sound")]
+        self.hear_surface(&ctx);
+        self.view.assistant_tick();
         if let Some(want) = self.view.libs.want.take() {
             self.library_want(want, &ctx);
         }
@@ -2091,12 +2126,19 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 video_attach: false,
                 video_from_session: false,
                 video_mix: None,
+                #[cfg(feature = "sound")]
+                wire: None,
                 autosave: autosave::Autosave::default(),
                 autosaved_at: std::time::Instant::now(),
                 leaving_now: false,
             };
             for job in start {
                 app.spawn(job, &cc.egui_ctx);
+            }
+            if let Some(dir) = app.view.settings_dir.clone() {
+                let ctx = cc.egui_ctx.clone();
+                app.view
+                    .start_assistant(&dir, move || ctx.request_repaint());
             }
             Ok(Box::new(app))
         }),

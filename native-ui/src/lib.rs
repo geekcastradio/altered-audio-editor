@@ -520,6 +520,16 @@ pub mod align_note;
 #[path = "../../src-tauri/src/analysis.rs"]
 pub mod analysis;
 #[cfg(all(feature = "media", not(test)))]
+pub mod assistant;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/assistant_change.rs"]
+pub mod assistant_change;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/assistant_read.rs"]
+pub mod assistant_read;
+#[cfg(all(feature = "media", not(test)))]
 pub mod auto_acts;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/auto_lanes.rs"]
@@ -579,10 +589,25 @@ pub mod clip_math;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/colors.rs"]
 pub mod colors;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/controller_engine.rs"]
+pub mod controller_engine;
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/controller_map.rs"]
+pub mod controller_map;
+#[cfg(all(feature = "sound", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/controllers.rs"]
+pub mod controllers;
 pub mod corner;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/envelope.rs"]
 pub mod envelope;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/events.rs"]
+pub mod events;
 #[path = "../../src-tauri/src/fader.rs"]
 pub mod fader;
 #[allow(warnings, clippy::all)]
@@ -612,6 +637,10 @@ pub mod markers;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/match_eq.rs"]
 pub mod match_eq;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/mcp_bridge.rs"]
+pub mod mcp_bridge;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/menu_model.rs"]
 pub mod menu_model;
@@ -682,6 +711,10 @@ pub mod spectrum_box;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/spectrum_view.rs"]
 pub mod spectrum_view;
+#[cfg(all(feature = "media", not(test)))]
+pub mod surface;
+#[cfg(all(feature = "sound", not(test)))]
+pub mod surface_wire;
 #[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/commands/template_starters.rs"]
 #[allow(warnings, clippy::all)]

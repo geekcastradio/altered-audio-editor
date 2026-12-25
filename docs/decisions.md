@@ -4727,3 +4727,16 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   effects, so both interfaces read the same files the same way.
 - Two faults of the web windows found while comparing: Dynamics was too narrow for its numbers, and
   the levers on the Opto Leveler and Tube Preamp pointed away from the side that was on.
+
+## 2026-12-25: Controllers and the assistant bridge in the native interface
+
+- Edit > Controllers works: MIDI fader boxes run the faders, pans, buttons and transport by the same
+  rules as on the web (`controller_engine.rs`), with learning, the Mackie layout and feedback. The
+  devices are listened to on a thread of their own, which wakes the window only when something was
+  sent. It needs the `midir` crate, which was already in the app.
+- Settings, MCP and Tools works: the pipe opens only while one of its two switches is on, and its
+  calls are answered with this window's session. `assistant_change.rs` is the Rust copy of the web's
+  change tools. A track or clip made in the window gets an id that stays, so an assistant can name it.
+- **Pan for an assistant was a hundred times too small.** The tool takes -1 to 1 and the session
+  keeps -100 to 100, so "full left" set L1. Both interfaces now convert it, reading and writing.
+- Turning a dial of an effect while its track records automation writes its lane, now under test.

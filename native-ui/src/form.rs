@@ -393,6 +393,12 @@ impl Form {
             .collect()
     }
 
+    /// Where what asks for `act` is, for the tests.
+    pub fn hits_of(&self, act: &str) -> Option<Rect> {
+        let asks = |i: &&Item| i.act.as_deref() == Some(act);
+        self.items.iter().find(asks).map(|i| i.rect)
+    }
+
     /// The words shown, for the tests.
     pub fn words(&self) -> Vec<String> {
         self.items

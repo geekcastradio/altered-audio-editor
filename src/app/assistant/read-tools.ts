@@ -142,7 +142,8 @@ async function answerReadTs(method: string, params: Record<string, unknown>, vie
           role: t.role,
           channels: t.channels,
           volumeDb: round(t.volume_db, 2),
-          pan: round(t.pan, 2),
+          // From -1 to 1, as update_track takes it.
+          pan: round(t.pan / 100, 2),
           muted: t.muted,
           solo: t.solo,
           armed: t.record_armed,

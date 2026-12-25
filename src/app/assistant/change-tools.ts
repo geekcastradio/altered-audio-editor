@@ -106,7 +106,8 @@ export async function answerChange(method: string, params: Record<string, unknow
       if (params.pan !== undefined) {
         const pan = params.pan;
         if (typeof pan !== "number" || !Number.isFinite(pan) || pan < -1 || pan > 1) throw new Error("pan must be a number from -1 (left) to 1 (right).");
-        change.pan = pan;
+        // The session counts pan from -100 to 100.
+        change.pan = pan * 100;
       }
       const keys = Object.keys(change);
       if (keys.length === 0) throw new Error("Nothing to change. Give a name, muted, solo, volumeDb or pan.");

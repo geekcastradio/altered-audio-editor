@@ -473,3 +473,24 @@ fn the_shaped_noise_reducer_is_shaped_on_its_graph() {
     press(&mut v, at.center());
     assert!(v.small.list.is_some());
 }
+
+#[test]
+fn turning_a_dial_while_a_track_records_automation_writes_its_lane() {
+    let mut v = view("limiter");
+    v.tracks[0].row.auto = "latch".into();
+    v.playhead = 1.0;
+    v.playing = true;
+    v.tick(0.0);
+    let at = place(&v, key("ceiling")).center();
+    v.click(W, H, at);
+    v.pointer_dragged(W, H, at + vec2(0.0, 20.0));
+    v.playhead = 2.0;
+    v.pointer_dragged(W, H, at + vec2(0.0, 40.0));
+    v.released();
+    v.playhead = 3.0;
+    v.playing = false;
+    v.tick(0.0);
+    assert_eq!(last(&v).as_deref(), Some("Record Automation"));
+    let auto = serde_json::to_string(&v.session_now().unwrap().tracks[0].envelopes).unwrap();
+    assert!(auto.contains("ceiling"), "{auto}");
+}

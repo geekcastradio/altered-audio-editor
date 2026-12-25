@@ -26,8 +26,8 @@ enum Ask {
 }
 
 pub struct Deps {
-    doc: Value,
-    position: f64,
+    pub(crate) doc: Value,
+    pub(crate) position: f64,
     thin: f64,
     asks: Vec<Ask>,
 }
@@ -85,7 +85,7 @@ impl AutoTakeDeps for Deps {
 pub type Taking = AutoTake<Deps>;
 
 impl View {
-    fn samples_now(&self) -> f64 {
+    pub(crate) fn samples_now(&self) -> f64 {
         (f64::from(self.playhead) * f64::from(self.session_rate)).round()
     }
 
@@ -180,7 +180,7 @@ impl View {
     }
 
     /// Does what the rules asked for.
-    fn auto_asked(&mut self, take: &mut Taking) {
+    pub(crate) fn auto_asked(&mut self, take: &mut Taking) {
         let asks = std::mem::take(&mut take.deps_mut().asks);
         let doc = &take.deps().doc;
         let place = |id: &str| {

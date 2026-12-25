@@ -115,6 +115,36 @@ mod real {
             s: Session,
             ids: Vec<(usize, String)>,
         ) -> Result<(), String> {
+            let after = Self::shown_from(s, ids)?;
+            let before = Snapshot {
+                name: self.name.clone(),
+                rate: self.session_rate,
+                tracks: self.tracks.clone(),
+                master: self.master.clone(),
+            };
+            self.edit(Edit::Session {
+                before: Arc::new(before),
+                after: Arc::new(after),
+                label,
+            });
+            Ok(())
+        }
+
+        /// Keeps the ids `session_now` gave what was made in this window, so asking again gives
+        /// the same ones. It changes nothing a person sees and is no undo step.
+        pub(crate) fn keep_ids(
+            &mut self,
+            s: Session,
+            ids: Vec<(usize, String)>,
+        ) -> Result<(), String> {
+            let now = Self::shown_from(s, ids)?;
+            self.tracks = now.tracks;
+            self.master = now.master;
+            Ok(())
+        }
+
+        /// What the window shows of `s`, whose media has the window's numbers `ids`.
+        fn shown_from(s: Session, ids: Vec<(usize, String)>) -> Result<Snapshot, String> {
             let text = serde_json::to_string(&s).map_err(|e| e.to_string())?;
             let mut l = crate::model::parse(&text)?;
             let number = |k: usize| {
@@ -127,23 +157,12 @@ mod real {
             let mut master = l.master;
             master.base = Some(Arc::new(s));
             master.media_ids = ids;
-            let before = Snapshot {
-                name: self.name.clone(),
-                rate: self.session_rate,
-                tracks: self.tracks.clone(),
-                master: self.master.clone(),
-            };
-            self.edit(Edit::Session {
-                before: Arc::new(before),
-                after: Arc::new(Snapshot {
-                    name: l.name,
-                    rate: l.rate,
-                    tracks: l.tracks,
-                    master,
-                }),
-                label,
-            });
-            Ok(())
+            Ok(Snapshot {
+                name: l.name,
+                rate: l.rate,
+                tracks: l.tracks,
+                master,
+            })
         }
 
         /// The window's media numbers with the id each has in `s`, as `build` just gave them.

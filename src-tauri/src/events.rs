@@ -29,12 +29,6 @@ impl<S: EventSink + ?Sized> EventSinkExt for S {
     }
 }
 
-impl EventSink for tauri::AppHandle {
-    fn emit_json(&self, name: &str, payload: serde_json::Value) -> Result<(), String> {
-        tauri::Emitter::emit(self, name, payload).map_err(|e| e.to_string())
-    }
-}
-
 /// Collects events in memory. For tests, and for a headless run.
 #[derive(Default)]
 pub struct MemorySink(pub std::sync::Mutex<Vec<(String, serde_json::Value)>>);
