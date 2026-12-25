@@ -93,7 +93,6 @@ pub struct Panel {
     #[cfg(all(feature = "media", not(test)))]
     pub(crate) exporting: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     /// The Network Library's bins, and what of each the library does not have yet.
-    pub(crate) pull: Vec<(String, Vec<Value>)>,
     changed: bool,
 }
 
@@ -116,7 +115,6 @@ impl Default for Panel {
             network_read_only: false,
             #[cfg(all(feature = "media", not(test)))]
             exporting: None,
-            pull: Vec::new(),
             changed: false,
         }
     }
@@ -289,6 +287,11 @@ impl Panel {
     }
 
     /// Where the picked items' files are.
+    /// Where picked items are being dragged, once they moved.
+    pub fn dragged_to(&self) -> Option<egui::Pos2> {
+        self.drag.as_ref().filter(|d| d.moved).map(|d| d.at)
+    }
+
     pub fn picked_paths(&self) -> Vec<PathBuf> {
         let Some(o) = self.shown() else {
             return Vec::new();
@@ -910,8 +913,6 @@ impl View {
             Some("locate") => {
                 self.libs.want = self.libs.about.take().map(Want::Locate);
             }
-            #[cfg(all(feature = "media", not(test)))]
-            Some("update") => self.update_from_network(true),
             _ => {}
         }
     }
@@ -1011,22 +1012,24 @@ impl View {
         self.copy_shared(from, to);
     }
 
-    /// Reads the Network Library's bins, and which of their items the library that shows has no
-    /// copy of. False when the folder could not be read.
-    pub(crate) fn read_pull(&mut self) -> bool {
+    /// Asks which of the Network Library's bins to copy into the library that shows.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn pull_from_network(&mut self) {
+        use crate::shared_box::{Goes, Line, Shared};
         let (Some(dir), Some(o)) = (self.libs.network.clone(), self.libs.shown()) else {
-            return false;
+            return;
         };
         let net = match disk::scan(&dir) {
             Ok((net, _)) => net,
             Err(e) => {
                 self.chosen = Some(e);
-                return false;
+                return;
             }
         };
         let came = |i: &&Value| i["origin"]["library"] == net["id"];
         let mine = list(&o.lib, "items").iter().filter(came);
         let have: Vec<&Value> = mine.map(|i| &i["origin"]["item"]).collect();
+        let there = |id: &&Value| list(&net, "items").iter().any(|i| i["id"] == **id);
         let fresh = |id: &Value| {
             let i = list(&net, "items").iter().find(|i| i["id"] == *id)?;
             let own = match i["origin"]["item"].is_string() {
@@ -1036,25 +1039,24 @@ impl View {
             (!have.contains(&own)).then(|| i.clone())
         };
         let bin = |c: &Value| {
-            let new = list(c, "items").iter().filter_map(fresh).collect();
-            (text(c, "name").to_string(), new)
+            let new: Vec<Value> = list(c, "items").iter().filter_map(fresh).collect();
+            let all = list(c, "items").iter().filter(there).count();
+            Line {
+                name: text(c, "name").to_string(),
+                note: match new.len() {
+                    0 => "nothing new".into(),
+                    n => format!("{n} new of {all}"),
+                },
+                on: false,
+                goes: Goes::Items(new),
+            }
         };
-        self.libs.pull = list(&net, "collections").iter().map(bin).collect();
-        if self.libs.pull.is_empty() {
-            self.chosen = Some("The Network Library has no bins to pull from.".into());
-        }
-        !self.libs.pull.is_empty()
+        let lines = list(&net, "collections").iter().map(bin).collect();
+        let into = Some((o.dir.clone(), text(&o.lib, "name").to_string()));
+        self.open_shared(Shared { into, lines });
     }
 
-    pub(crate) fn pull_from_network(&mut self, n: usize) {
-        let to = self.libs.shown().map(|o| o.dir.clone());
-        let bin = std::mem::take(&mut self.libs.pull).into_iter().nth(n);
-        if let (Some((_, items)), Some(to)) = (bin, to) {
-            self.copy_shared(items, &to);
-        }
-    }
-
-    fn copy_shared(&mut self, from: Vec<Value>, to: &Path) {
+    pub(crate) fn copy_shared(&mut self, from: Vec<Value>, to: &Path) {
         let Some(dir) = self.libs.network.clone() else {
             return;
         };
@@ -1143,6 +1145,20 @@ impl View {
         }
     }
 
+    /// What to say at the start when copied items have newer versions, found out on another thread.
+    pub(crate) fn shared_check(&self) -> Option<Box<dyn FnOnce() -> Option<String> + Send>> {
+        use crate::network_updates::{network_update_counts, network_update_notice};
+        let dir = self.libs.network.clone()?;
+        let own = self.libs.open.iter().filter(|o| !o.network);
+        let own: Vec<_> = own.map(|o| library_view(&o.lib)).collect();
+        (!own.is_empty()).then(|| {
+            Box::new(move || {
+                let (net, _) = disk::scan(&dir).ok()?;
+                network_update_notice(&network_update_counts(&own, &library_view(&net)))
+            }) as Box<dyn FnOnce() -> Option<String> + Send>
+        })
+    }
+
     /// Writes the whole shared folder to one file in `to`, off the window's thread.
     pub fn export_network(&mut self, to: &Path) {
         let Some(dir) = self.libs.network.clone() else {
@@ -1160,9 +1176,10 @@ impl View {
         });
     }
 
-    /// Items copied from the shared folder that have a newer version there: asks, then takes them.
-    pub(crate) fn update_from_network(&mut self, really: bool) {
-        use crate::network_updates::{network_updates, ItemView, LibraryView, Origin};
+    /// Items copied from the shared folder that have a newer version there. With none
+    /// named it asks which; the ones named are replaced.
+    pub(crate) fn update_from_network(&mut self, chosen: &[String]) {
+        use crate::network_updates::network_updates;
         let (Some(dir), Some(o)) = (self.libs.network.clone(), self.libs.shown()) else {
             return;
         };
@@ -1173,36 +1190,28 @@ impl View {
                 return;
             }
         };
-        let view = |lib: &Value| LibraryView {
-            id: text(lib, "id").into(),
-            name: text(lib, "name").into(),
-            items: list(lib, "items")
-                .iter()
-                .map(|i| ItemView {
-                    id: text(i, "id").into(),
-                    origin: i["origin"].is_object().then(|| Origin {
-                        library: text(&i["origin"], "library").into(),
-                        item: text(&i["origin"], "item").into(),
-                        version: i["origin"]["version"].as_u64().unwrap_or(0),
-                        hash: text(&i["origin"], "hash").into(),
-                    }),
-                })
-                .collect(),
-        };
-        let all = network_updates(&view(&o.lib), &view(&net));
-        if all.is_empty() {
-            self.chosen = Some("Everything copied from the Network Library is up to date.".into());
-            return;
-        }
-        if !really {
-            let n = count(all.len(), "item has", "items have");
-            let text = format!(
-                "{n} a newer version in the Network Library. Names, tags, notes and bins stay."
-            );
-            self.ask_library("update", "Update from Network Library", &text, "Update");
-            return;
-        }
+        let mut all = network_updates(&library_view(&o.lib), &library_view(&net));
         let latest = |id: &str| list(&net, "items").iter().find(|i| text(i, "id") == id);
+        if chosen.is_empty() {
+            use crate::shared_box::{Goes, Line, Shared};
+            let version =
+                |i: Option<&Value>| i.map_or(0, |i| i["origin"]["version"].as_u64().unwrap_or(0));
+            let own = |id: &str| list(&o.lib, "items").iter().find(|i| text(i, "id") == id);
+            let lines = all.iter().map(|u| Line {
+                name: own(&u.item).map_or("", |i| text(i, "name")).to_string(),
+                note: format!(
+                    "version {} to {}",
+                    version(own(&u.item)),
+                    version(latest(&u.latest))
+                ),
+                on: false,
+                goes: Goes::Newer(u.item.clone()),
+            });
+            let lines = lines.collect();
+            self.open_shared(Shared { into: None, lines });
+            return;
+        }
+        all.retain(|u| chosen.contains(&u.item));
         let from: Vec<Value> = all
             .iter()
             .filter_map(|u| latest(&u.latest))
@@ -1251,6 +1260,28 @@ impl View {
             "Updated {} from the Network Library. Undo puts the old versions back.",
             count(n, "item", "items")
         ));
+    }
+}
+
+/// A library as the rules for updates read it.
+#[cfg(all(feature = "media", not(test)))]
+fn library_view(lib: &Value) -> crate::network_updates::LibraryView {
+    use crate::network_updates::{ItemView, LibraryView, Origin};
+    LibraryView {
+        id: text(lib, "id").into(),
+        name: text(lib, "name").into(),
+        items: list(lib, "items")
+            .iter()
+            .map(|i| ItemView {
+                id: text(i, "id").into(),
+                origin: i["origin"].is_object().then(|| Origin {
+                    library: text(&i["origin"], "library").into(),
+                    item: text(&i["origin"], "item").into(),
+                    version: i["origin"]["version"].as_u64().unwrap_or(0),
+                    hash: text(&i["origin"], "hash").into(),
+                }),
+            })
+            .collect(),
     }
 }
 

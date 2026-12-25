@@ -4882,3 +4882,59 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   start as a number to type. Its buttons could be cut off before. Another video in place of the first
   keeps the start, as in the web one.
 - With the video picture off in Settings nothing is decoded.
+
+## 2026-12-25: Dialogs with live answers in the Rust interface
+
+- Insert Silence, Generate, Session Properties, Close Dead Space, Add Ad Slot, Normalize, Amplify,
+  Stretch, Sync Tracks and Export Markers and Chapters were pictures of the web dialogs with a few
+  parts that worked. Each is now a dialog of its own that shows what is true now and says what is
+  wrong with an answer while it is typed.
+- Normalize shows the change before it is made and can do each side by itself. Insert Silence can
+  silence the time selection where it is. Sync Tracks asks which two tracks and shows how good the
+  match is before anything moves. It moved the track at once before.
+- Audio FX and Sound Types keep what they do not know about the other effects in a chain. They
+  dropped the settings made in a plug-in's own window, what an effect had loaded and its slot.
+- The mouse wheel over a fader writes into an automation take, as a short touch.
+- The welcome pages are read from the web interface's own file, and both keep one note of what was
+  seen, so nobody sees them twice.
+- Pulling from and updating from the Network Library asks for each bin and each item.
+- A small box says what a button is for once the pointer rests on it, with its shortcut, in the
+  web page's words. The Rust interface had none, and most of its buttons are only pictures.
+- A greyed menu command says why, when it is pointed at or pressed, and what to do first.
+
+## 2026-12-25: A saved file keeps its tags, cover art and broadcast information
+
+- Saving in the Waveform editor writes the sound anew. The title, artist, cover art and a WAV's
+  `bext` and `iXML` chunks were left behind, in both interfaces. They are read before the save and
+  put into the new file (`export/kept.rs`), as they are between two files of one kind.
+- Chapters and markers are not carried this way. They follow the edits and are written as before.
+- A file whose tags cannot go over is still saved. The sound is what matters.
+
+## 2026-12-25: Starting and closing in the Rust interface
+
+- Work left behind by a run that did not end well is offered back at the next start. Only the web
+  interface did that. The recovered session is a copy that is not saved yet. Save puts it beside
+  the session it came from and never over it.
+- An autosave that is already there and is not this window's own is never written over.
+- The window comes back where it was, with the size it had. Its title names the session.
+- Files opened from the file manager go to the window that is open. Two windows know of each other
+  by a lock file in the settings folder, and hand files over through a folder there. Nothing goes
+  over the network.
+- Half a minute after the start the cache is tidied, and its size is compared with the limit every
+  ten minutes, by the settings both interfaces share.
+- Going to the Music workspace turns the music tools on, and leaving it turns them off.
+
+## 2026-12-25: Which file Save writes, and closing with several edited files
+
+- Save, the Voice Chain and the open file's name go by the file that is shown in the Waveform
+  editor. They went by the row picked in the Files panel, so a click on another row before Save
+  could have written over the wrong file. That was found before any release had it.
+- Closing with more than one edited audio file offers Save All and Don't Save Any in both
+  interfaces. The answer covers every item that is left. Closing a place question without an answer
+  stops the closing.
+- Storing cache recordings as FLAC on save is one shared function
+  (`export/cache_flac.rs`, `compress_files`).
+- Files dropped from outside, a library or the Drive Manager on the tracks of the Rust interface are
+  listed first and land together when all are read, as one undo step and in their order. They snap,
+  they go below on the next track with room, and the drag shows where. Before, each was read and
+  placed by itself, so the order was chance and a clip could land on audio that was there.

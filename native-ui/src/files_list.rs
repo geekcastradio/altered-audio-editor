@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use egui::{pos2, vec2, Color32, Pos2, Rect, Shape, Stroke};
 
-use crate::multitrack::{header_w, Hit};
+use crate::multitrack::{header_w, DemoTrack, Hit};
 use crate::panel_nav::{click_selection, step_selection};
 use crate::shell::{layout, r, FileRow, Scene, View, P};
 use crate::theme::*;
@@ -79,6 +79,27 @@ impl Default for FilesList {
             waiting: false,
         }
     }
+}
+
+/// How several files put on the timeline together lie.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lie {
+    /// One after another on one track.
+    Row,
+    /// From the same time, each on the next track that has room, then on new ones.
+    Side,
+    /// Each on a new track of its own.
+    Tracks,
+}
+
+/// Files let go over the tracks that are still being read.
+#[derive(Clone, Debug)]
+pub struct Landing {
+    id: u32,
+    track: Option<usize>,
+    start: f32,
+    /// Each file in the order it came: not read yet, or where it is, or none when it failed.
+    files: Vec<Option<Option<PathBuf>>>,
 }
 
 fn length(f: &FileRow) -> f32 {
@@ -276,6 +297,23 @@ impl View {
         true
     }
 
+    /// What a button of the preview's strip is for.
+    pub(crate) fn preview_hint(&self, rect: Rect, at: Pos2) -> Option<&'static str> {
+        if at.y > rect.max.y - 22.0 {
+            return None;
+        }
+        if seek_bar(rect).expand(3.0).contains(at) {
+            return Some("Seek in the preview: drag to hear the file from that spot");
+        }
+        match ((at.x - rect.min.x - 4.0) / 24.0).floor() as i32 {
+            0 if self.list.heard.is_some() => Some("Stop Preview"),
+            0 => Some("Play Preview of the selected file"),
+            1 => Some("Loop Preview"),
+            2 => Some("Auto-Play: preview a file when you select it"),
+            _ => None,
+        }
+    }
+
     /// The file the preview plays: the one picked, when it is alone and on disk.
     fn preview_file(&self) -> Option<(PathBuf, f32)> {
         let picked = self.picked_files();
@@ -468,7 +506,72 @@ impl View {
     /// its own when that is what the setting says.
     pub fn place_files(&mut self, w: f32, h: f32, at: Pos2, files: &[usize]) -> bool {
         let (track, start) = self.landing(w, h, at);
-        self.put_files(track, start, files, self.drop_side_by_side)
+        self.put_files(track, start, files, self.many())
+    }
+
+    /// How several files let go together lie, as Settings say.
+    fn many(&self) -> Lie {
+        match self.drop_side_by_side {
+            true => Lie::Side,
+            false => Lie::Row,
+        }
+    }
+
+    /// The audio tracks with nothing on them for `long` seconds from `start`, in order.
+    fn with_room(tracks: &[DemoTrack], start: f32, long: f32) -> Vec<usize> {
+        let end = start + long;
+        let free = |t: &DemoTrack| {
+            t.midi.is_none()
+                && !t
+                    .clips
+                    .iter()
+                    .any(|c| c.start < end - 0.0005 && c.start + c.length > start + 0.0005)
+        };
+        (0..tracks.len()).filter(|i| free(&tracks[*i])).collect()
+    }
+
+    /// Remembers files from outside the Files panel let go over the tracks: they land there, as
+    /// one step, once all of them are read. The number to report each under.
+    pub fn land_later(&mut self, w: f32, h: f32, at: Pos2, count: usize) -> u32 {
+        let (track, start) = self.landing(w, h, at);
+        let id = self.landings.iter().map(|l| l.id + 1).max().unwrap_or(0);
+        self.landings.push(Landing {
+            id,
+            track,
+            start,
+            files: vec![None; count],
+        });
+        id
+    }
+
+    /// File `n` of a landing was read, and is in the Files panel at `path`, or could not be.
+    pub fn landed(&mut self, id: u32, n: usize, path: Option<PathBuf>) {
+        if let Some(l) = self.landings.iter_mut().find(|l| l.id == id) {
+            if let Some(f) = l.files.get_mut(n) {
+                *f = Some(path);
+            }
+        }
+    }
+
+    /// Puts down what is read in full. Called once the new files belong to the session.
+    pub fn finish_landings(&mut self) {
+        let all = std::mem::take(&mut self.landings);
+        let (ready, wait): (Vec<_>, Vec<_>) = all
+            .into_iter()
+            .partition(|l| l.files.iter().all(Option::is_some));
+        self.landings = wait;
+        for l in ready {
+            let row = |p: &PathBuf| {
+                let there = |f: &FileRow| f.error.is_none() && f.path.as_ref() == Some(p);
+                self.files.iter().position(there)
+            };
+            let paths = l.files.iter().flatten().flatten();
+            let files: Vec<usize> = paths.filter_map(row).collect();
+            let track = l.track.filter(|t| *t < self.tracks.len());
+            if !self.put_files(track, l.start, &files, self.many()) {
+                self.chosen = Some("None of those files could be read.".into());
+            }
+        }
     }
 
     pub(crate) fn put_files(
@@ -476,7 +579,7 @@ impl View {
         track: Option<usize>,
         start: f32,
         files: &[usize],
-        side: bool,
+        lie: Lie,
     ) -> bool {
         // What could not be read has nothing to put down.
         let ready = |i: &&usize| self.files.get(**i).is_some_and(|f| f.error.is_none());
@@ -485,12 +588,31 @@ impl View {
             return false;
         }
         let mut after = self.tracks.clone();
-        let mut track = track.unwrap_or(after.len());
-        let (first, mut at) = (track, start);
+        let before = after.len();
+        let track = track.filter(|t| *t < before && after[*t].midi.is_none());
+        let long = |i: &usize| length(&self.files[*i]);
+        let all: f32 = files.iter().map(long).sum();
+        let one = files.len() == 1;
+        // One after another they go on the track under the pointer, else on the first with room.
+        let row = track.or_else(|| Self::with_room(&after, start, all).first().copied());
+        let (mut first, mut at) = (None, start);
+        let mut last = None;
         let mut made = Vec::new();
         for i in files {
+            let track = match lie {
+                Lie::Tracks => None,
+                Lie::Side if !one => match (first, track) {
+                    (None, Some(t)) => Some(t),
+                    // The next track below with room, so nothing lands on audio that is there.
+                    _ => Self::with_room(&after[..before], start, length(&self.files[i]))
+                        .into_iter()
+                        .find(|t| last.is_none_or(|l| *t > l)),
+                },
+                _ => first.or(row),
+            };
             let f = &self.files[i];
             let (wave, name, path) = (f.wave.clone(), f.name.clone(), f.path.clone());
+            let file_name = name.clone();
             let there = |m: &Option<std::sync::Arc<crate::waveform::WaveData>>| {
                 m.as_ref().is_some_and(|m| std::sync::Arc::ptr_eq(m, &wave))
             };
@@ -508,28 +630,55 @@ impl View {
                 self.media_src.extend(src.map(|s| (n, s)));
                 n
             });
-            while after.len() <= track {
+            let stem = std::path::Path::new(&name).file_stem();
+            let name = stem.map_or(name.clone(), |s| s.to_string_lossy().into_owned());
+            let track = track.unwrap_or_else(|| {
                 let n = after.len();
-                after.push(crate::model::new_track(n, &format!("Track {}", n + 1)));
+                let has: Vec<String> = after.iter().map(|t| t.name.clone()).collect();
+                let by_file = lie == Lie::Tracks || (lie == Lie::Side && !one);
+                let named = match by_file {
+                    true if lie == Lie::Tracks => {
+                        crate::track_names::track_name_from_file(&file_name)
+                    }
+                    true => name.clone(),
+                    false => (n + 1..)
+                        .map(|k| format!("Track {k}"))
+                        .find(|k| !has.contains(k))
+                        .unwrap_or_default(),
+                };
+                let mut t = crate::model::new_track(n, &named);
+                t.auto.one_side = self.files[i].wave.channels == 1;
+                after.push(t);
+                n
+            });
+            first.get_or_insert(track);
+            if track < before {
+                last = Some(track);
             }
             let long = length(&self.files[i]);
             let clip = crate::shell::plain_clip(name, at, long, number);
             after[track].clips.push(clip);
             made.push((track, after[track].clips.len() - 1));
             self.end = self.end.max(at + long);
-            if side {
-                track += 1;
-            } else {
+            if lie == Lie::Row || (lie == Lie::Side && one) {
                 at += long;
             }
         }
+        let blank = self.tracks.iter().all(|t| t.clips.is_empty());
         let label = match made.len() {
+            1 if lie == Lie::Tracks => "Insert File as Track",
+            n if lie == Lie::Tracks => crate::fx_line::kept(format!("Insert {n} Files as Tracks")),
             1 => "Add Clip",
             n => crate::fx_line::kept(format!("Add {n} Clips")),
         };
         self.arrange(label, after);
-        self.selected_track = Some(first);
+        self.selected_track = first;
         self.choose_clips(&made);
+        if lie == Lie::Tracks && blank {
+            // A fresh session shows the whole recording.
+            let (w, h) = self.size;
+            self.choose("View > Zoom > Zoom to Session", w, h);
+        }
         true
     }
 
@@ -705,22 +854,89 @@ impl View {
         }
     }
 
-    /// While files are dragged: their names by the pointer, and where each would land.
-    pub(crate) fn draw_files_drag(&self, p: &P, w: f32, h: f32) {
-        let Some(Hold::Files {
+    /// What is being dragged from the Files panel, a library or the Drive Manager: where it is, its
+    /// name, and how long each file plays (0 until that is known).
+    fn dragged(&self, w: f32, h: f32) -> Option<(Pos2, String, Vec<f32>)> {
+        let _ = (w, h);
+        if let Some(Hold::Files {
             at, moved: true, ..
         }) = &self.list.hold
-        else {
+        {
+            let files = self.in_shown_order();
+            let words = match files[..] {
+                [i] => self.files[i].name.clone(),
+                _ => format!("{} files", files.len()),
+            };
+            let longs = files.iter().map(|i| length(&self.files[*i])).collect();
+            return Some((*at, words, longs));
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            let (at, paths) = self.dragged_paths(w, h)?;
+            let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned());
+            let words = match &paths[..] {
+                [] => return None,
+                [p] => name(p).unwrap_or_default(),
+                _ => format!("{} files", paths.len()),
+            };
+            let longs = paths.iter().map(|p| self.plays_for(p)).collect();
+            Some((at, words, longs))
+        }
+        #[cfg(not(all(feature = "media", not(test))))]
+        None
+    }
+
+    /// The files dragged out of a library or the Drive Manager.
+    #[cfg(all(feature = "media", not(test)))]
+    fn dragged_paths(&self, w: f32, h: f32) -> Option<(Pos2, Vec<PathBuf>)> {
+        if let Some(at) = self.libs.dragged_to() {
+            return Some((at, self.libs.picked_paths()));
+        }
+        let (rows, from) = self.drive.drag.as_ref()?;
+        let at = self.last_at?;
+        let out = !self.dock.rect(w, h, crate::drive_panel::ID).contains(at);
+        (out && from.distance(at) > 6.0).then(|| (at, rows.clone()))
+    }
+
+    /// How long a file plays, read once on another thread.
+    #[cfg(all(feature = "media", not(test)))]
+    fn plays_for(&self, path: &std::path::Path) -> f32 {
+        let listed = |f: &&FileRow| f.error.is_none() && f.path.as_deref() == Some(path);
+        if let Some(f) = self.files.iter().find(listed) {
+            return length(f);
+        }
+        let mut known = self.probed.borrow_mut();
+        let told = known.entry(path.to_path_buf()).or_insert_with(|| {
+            let told = std::sync::Arc::new(std::sync::OnceLock::new());
+            let (to, path) = (told.clone(), path.to_path_buf());
+            std::thread::spawn(move || {
+                let long = crate::codecs::probe(&path)
+                    .map_or(0.0, |i| i.length as f32 / i.sample_rate.max(1) as f32);
+                let _ = to.set(long);
+            });
+            told
+        });
+        told.get().copied().unwrap_or(0.0)
+    }
+
+    /// While files are dragged: their names by the pointer, and where each would land.
+    pub(crate) fn draw_files_drag(&self, p: &P, w: f32, h: f32) {
+        let Some((at, mut words, longs)) = self.dragged(w, h) else {
             return;
         };
-        let files = self.in_shown_order();
-        let words = match files[..] {
-            [i] => self.files[i].name.clone(),
-            _ => format!("{} files", files.len()),
-        };
         let e = layout(w, h).editor;
-        if self.scene == Scene::Multitrack && e.contains(*at) {
-            let (track, start) = self.landing(w, h, *at);
+        if self.scene == Scene::Multitrack && e.contains(at) {
+            if self.drop_side_by_side && longs.len() > 1 {
+                words = format!("{words}, each on a track of its own");
+            }
+            let (track, start) = self.landing(w, h, at);
+            let all: f32 = longs.iter().sum();
+            let need = match self.drop_side_by_side {
+                true => longs.first().copied().unwrap_or(0.0),
+                false => all,
+            };
+            let free = || Self::with_room(&self.tracks, start, need).first().copied();
+            let track = track.or_else(free);
             let tl = self.timeline();
             let long = crate::rows::length(&self.tracks, &self.master.buses);
             let top = e.min.y + 96.0 + tl.head - crate::multitrack::scrolled(e, long, tl);
@@ -737,8 +953,7 @@ impl View {
             let lanes = r(left, e.min.y + 96.0, e.max.x - 14.0, e.max.y - 32.0);
             let q = p.p.with_clip_rect(lanes);
             let mut t = start;
-            for i in &files {
-                let long = length(&self.files[*i]);
+            for long in longs {
                 let b = r(
                     tl.x(left, t),
                     y,
@@ -765,12 +980,12 @@ impl View {
                 t += long;
             }
         }
-        crate::lane_tools::tip(p.p, *at, &words);
+        crate::lane_tools::tip(p.p, at, &words);
     }
 
     /// Whether files are being dragged, so the window shows the closed hand.
     pub(crate) fn dragging_files(&self) -> bool {
-        matches!(self.list.hold, Some(Hold::Files { moved: true, .. }))
+        self.dragged(self.size.0, self.size.1).is_some()
     }
 
     /// The edge of a column under `at`.

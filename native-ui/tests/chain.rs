@@ -930,3 +930,20 @@ fn a_preset_of_one_effect_is_added_and_a_star_and_a_pack_are_kept() {
     assert_eq!(kept.vc.stars, v.vc.stars);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The open file's chain has its levels in and out, as heard at the playhead.
+#[test]
+fn a_live_file_tells_the_levels_going_into_and_out_of_its_chain() {
+    use aae_native_ui::audio::LiveSource;
+    let pcm: aae_native_ui::audio::Audio = vec![0.5f32; 48_000 * 2].into();
+    let clip = aae_native_ui::sound::Source::plain(pcm, 0, 0, 48_000, 1.0);
+    let levels = aae_native_ui::multitrack::Levels {
+        output_db: -6.0,
+        ..Default::default()
+    };
+    let live = aae_native_ui::live::LiveTrack::new(vec![clip], vec![], levels, 48_000);
+    let [l, r, out_l, out_r] = live.peaks(100, 1_000).expect("it is at hand");
+    assert!((l - 0.5).abs() < 1e-4 && (r - 0.5).abs() < 1e-4);
+    assert!((out_l - 0.2506).abs() < 1e-3 && (out_r - 0.2506).abs() < 1e-3);
+    assert!(live.peaks(1_000, 1_000).is_none());
+}

@@ -341,6 +341,7 @@ pub fn build(
                 }
                 t
             }
+            None if shown.auto.one_side => Track::new(shown.name.clone(), ChannelLayout::Mono),
             None => Track::new(shown.name.clone(), ChannelLayout::Stereo),
         };
         t.name = shown.name.clone();

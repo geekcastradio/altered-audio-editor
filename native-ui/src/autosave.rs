@@ -48,7 +48,16 @@ impl Autosave {
         let base = crate::session::file::open(original)
             .map_err(|e| e.to_string())?
             .session;
-        let id = own_id(base.id);
+        // One left by a run that did not end well is somebody's work until they say otherwise.
+        let id = match self.written.get(original) {
+            Some(id) => *id,
+            None => match own_id(base.id) {
+                id if dir.join(format!("{id}.altaudio")).exists() => {
+                    crate::session::model::new_id()
+                }
+                id => id,
+            },
+        };
         let rate = view.sink.as_ref().map_or(base.sample_rate, |s| s.rate());
         let used = crate::session_save::MediaUse {
             added: &view.media_src,
@@ -82,6 +91,11 @@ impl Autosave {
             .map_err(|e| e.to_string())?;
         self.written.insert(original.clone(), id);
         Ok(true)
+    }
+
+    /// Whether there is a copy of the session kept at `original`.
+    pub fn has(&self, original: &Path) -> bool {
+        self.written.contains_key(original)
     }
 
     /// Removes the copy of the session kept at `original`, after a save or when nothing of it is

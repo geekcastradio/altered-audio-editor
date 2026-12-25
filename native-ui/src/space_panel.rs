@@ -515,6 +515,39 @@ impl View {
         f
     }
 
+    /// What a control of the panel is for.
+    pub(crate) fn space_hint(&self, w: f32, h: f32, at: Pos2) -> Option<String> {
+        let rect = self.dock.rect(w, h, ID);
+        if !rect.contains(at) || at.y < rect.min.y + 24.0 {
+            return None;
+        }
+        let room = self.room_now();
+        let form = self.space_form(rect, &room);
+        let words = match form.hit(at).as_deref() {
+            Some("layout") => "The speakers the session plays and exports in. Spots are kept in the room, so changing this never moves anything; any export can pick another layout too.",
+            Some("listen") => "How you hear it while working. Stereo folds each sound to your speakers by where it sits left to right. Headphones plays the layout's speakers as if they stood around your head (binaural). Speakers plays each speaker on its own output of your audio device (Settings > Channel Routing picks the outputs).",
+            Some("snap") => "Snapping: dots snap to speakers, the center lines and a quarter-room grid, widths to quarter steps and turns to 15 degrees. Hold Alt while dragging to place freely.",
+            Some("stereo") => "Make it an ordinary stereo session again. Spots are kept, so turning it back on puts everything where it was.",
+            Some("export") => "Export the mix in any speaker layout, stereo, or headphones. Pick the layout under Speakers in the export window.",
+            _ => {
+                let picked = self.space_picked();
+                let s = room.sources.iter().find(|s| Some(s.key) == picked)?;
+                let boxes = fader_boxes(places(rect).side, s.stereo);
+                let (n, _) = boxes.into_iter().find(|b| b.1.contains(at))?;
+                match FADERS[n].label {
+                    "Size" => "0 is a point; turn it up to blend it toward more of the speakers around it",
+                    "Spread" => "Spreads the sound through the room as a diffuse field: decorrelated copies on every speaker in use, so it surrounds you instead of sitting at a point. 100% is all diffuse.",
+                    "Width" => "How far its left and right sides sit from its center. Also drag a side dot away from or toward the center.",
+                    "Rotation" => "Turns the pair around its center, clockwise seen from above. Also drag the turn arrows, or Shift and the wheel over it.",
+                    "Spatialize" => "Opens a stereo sound out into the room: what differs between its left and right goes, delayed and decorrelated, to the surround and height speakers, and what the sides share is fed to the center.",
+                    "LFE send" => "Also sends it to the low-frequency (subwoofer) channel, filtered to 20 to 120 Hz. For kick, bass, booms. Layouts without that channel (2.0) leave it out.",
+                    _ => return None,
+                }
+            }
+        };
+        Some(words.into())
+    }
+
     /// A press in the panel. False when it is not in it.
     pub(crate) fn space_pressed(&mut self, w: f32, h: f32, at: Pos2) -> bool {
         let rect = self.dock.rect(w, h, ID);

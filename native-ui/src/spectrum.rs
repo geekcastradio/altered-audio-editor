@@ -200,7 +200,7 @@ pub struct Spectrum {
     pub(crate) taking: Option<crate::wave_sides::Take>,
     /// The side the copied audio was copied from, when it was one.
     pub(crate) board_side: Option<usize>,
-    scheme: [String; 3],
+    pub scheme: [String; 3],
     lut: Vec<Color32>,
     drawing: Option<SpectralShape>,
     hold: Option<(Hold, usize)>,
@@ -822,7 +822,7 @@ impl View {
     }
 
     /// What was picked in the right-click list or pressed in Spectrum Controls.
-    pub(crate) fn spectral_act(&mut self, act: &str, w: f32, h: f32) {
+    pub fn spectral_act(&mut self, act: &str, w: f32, h: f32) {
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
         let ny = self.nyquist();
         let s = &mut self.spectrum;
@@ -853,7 +853,16 @@ impl View {
                 }
             }
             "fft" => s.fft = rest.parse().unwrap_or(0),
-            "colours" => self.show_panel(ID),
+            #[cfg(all(feature = "media", not(test)))]
+            "colours" => {
+                let [_, low, high] = self.spectrum.scheme.clone();
+                self.modal = Some(crate::modal::Modal::of(crate::modal::Kind::Pair(
+                    crate::color_pair::Pair {
+                        own: [low, high],
+                        spectrum: true,
+                    },
+                )));
+            }
             "palette" => {
                 if let Some(p) = rest.parse::<usize>().ok().and_then(|i| PALETTES.get(i)) {
                     self.pick_palette([p.1, p.2, p.3].map(String::from));
@@ -862,6 +871,12 @@ impl View {
             "quiet" | "loud" | "lowest" | "highest" => self.ask_box(what),
             _ => {}
         }
+    }
+
+    /// Colours of one's own. With none it is the scheme the program starts with.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn spectrum_pair(&mut self, [low, high]: [String; 2]) {
+        self.pick_palette([String::new(), low, high]);
     }
 
     fn pick_palette(&mut self, scheme: [String; 3]) {

@@ -110,21 +110,20 @@ pub fn set_setting_native(dir: &Path, on: bool) -> Result<(), String> {
     crate::session::preferences::save_preferences(dir, values).map_err(|e| e.to_string())
 }
 
-/// What to hand the native interface from this program's arguments: a file given to open (as File
-/// Explorer does) becomes `--session` for a session file and `--file` for an audio file. Only the
-/// first is passed; options such as `--ui=native` are not.
+/// What to hand the native interface from this program's arguments: each file given to open (as
+/// File Explorer does) becomes `--session` for a session file and `--file` for an audio file.
+/// Options such as `--ui=native` are not passed.
 pub fn native_args(args: &[String]) -> Vec<String> {
-    let Some(path) = args.iter().find(|a| !a.starts_with("--")) else {
-        return Vec::new();
+    let files = args.iter().filter(|a| !a.starts_with("--"));
+    let one = |path: &String| {
+        let is_session = Path::new(path)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"));
+        let kind = if is_session { "--session" } else { "--file" };
+        [kind.to_string(), path.clone()]
     };
-    let is_session = Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"));
-    vec![
-        if is_session { "--session" } else { "--file" }.to_string(),
-        path.clone(),
-    ]
+    files.flat_map(one).collect()
 }
 
 /// True when this build has the native interface in it.
@@ -318,6 +317,10 @@ mod tests {
         assert_eq!(
             native_args(&args(&["voice.wav"])),
             args(&["--file", "voice.wav"])
+        );
+        assert_eq!(
+            native_args(&args(&["a.wav", "--ui=native", "b.altaudio"])),
+            args(&["--file", "a.wav", "--session", "b.altaudio"])
         );
         assert!(native_args(&args(&["--ui=native"])).is_empty());
     }

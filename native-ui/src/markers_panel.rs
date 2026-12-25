@@ -178,6 +178,13 @@ impl View {
         rows
     }
 
+    /// Every marker of what is in front, the session or the open file, in time.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn markers_here(&self) -> Vec<DemoMarker> {
+        let rows = self.marker_rows_all();
+        rows.into_iter().map(|r| r.mark).collect()
+    }
+
     /// The rows the search keeps: a word can be in the name, the description or the type.
     fn marker_rows_shown(&self) -> Vec<Row> {
         let q = self.marks.query.trim().to_lowercase();

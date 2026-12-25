@@ -48,6 +48,8 @@ pub struct NewSession {
     folder: String,
     templates: Vec<TemplateEntry>,
     template: Option<usize>,
+    /// Delete was pressed once: the next press does it.
+    sure: bool,
     rate: u32,
     depth: u16,
     mono: bool,
@@ -63,6 +65,24 @@ pub struct NewAudio {
 }
 
 impl NewSession {
+    /// Deletes the chosen template, at the second press. Sessions made from it are not affected.
+    fn delete_template(&mut self) {
+        if !std::mem::replace(&mut self.sure, true) {
+            return;
+        }
+        self.sure = false;
+        let Some(i) = self.template.filter(|i| *i < self.templates.len()) else {
+            return;
+        };
+        if let Err(e) = std::fs::remove_file(&self.templates[i].path) {
+            self.error = format!("Could not delete the template: {e}");
+            return;
+        }
+        self.templates.remove(i);
+        self.template = None;
+        self.error.clear();
+    }
+
     fn body(&self, f: &mut Form) {
         let b = f.row("Name", NAMES);
         f.search(b, &self.name, "Untitled Session", "words:name");
@@ -73,7 +93,11 @@ impl NewSession {
             "Choose later, when you first save",
             "words:folder",
         );
-        let b = f.row("Template", NAMES);
+        let mut b = f.row("Template", NAMES);
+        let bin = b.with_min_x(b.right() - 104.0);
+        b.set_right(bin.left() - 6.0);
+        let label = if self.sure { "Click again" } else { "Delete" };
+        f.small_button(bin, label, self.template.is_some(), "untemplate");
         let chosen = self.template.and_then(|i| self.templates.get(i));
         let shown = chosen.map_or("None (six empty tracks)", |t| t.name.as_str());
         f.pick(b, shown, true, "list:template");
@@ -270,7 +294,8 @@ impl Start {
             ("rate", Start::Session(s)) => s.rate = rest.parse().unwrap_or(s.rate),
             ("depth", Start::Session(s)) => s.depth = rest.parse().unwrap_or(s.depth),
             ("mix", Start::Session(s)) => s.mono = rest == "mono",
-            ("template", Start::Session(s)) => s.template = rest.parse().ok(),
+            ("template", Start::Session(s)) => (s.template, s.sure) = (rest.parse().ok(), false),
+            ("untemplate", Start::Session(s)) => s.delete_template(),
             ("rate", Start::Audio(a)) => a.rate = rest.parse().unwrap_or(a.rate),
             ("depth", Start::Audio(a)) => a.depth = rest.parse().unwrap_or(a.depth),
             ("channels", Start::Audio(a)) => a.channels = rest.parse().unwrap_or(a.channels),
@@ -301,6 +326,7 @@ impl View {
                     folder: String::new(),
                     templates,
                     template: None,
+                    sure: false,
                     rate: 48_000,
                     depth: 24,
                     mono: false,

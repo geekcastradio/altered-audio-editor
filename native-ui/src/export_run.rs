@@ -41,6 +41,8 @@ pub struct WaveJob {
     pub markers: bool,
     pub chapters: bool,
     pub verify: bool,
+    /// The file it was opened from, whose tags, cover art and broadcast information go over.
+    pub from: Option<PathBuf>,
 }
 
 /// The dialog's format as the encoders read it.
@@ -325,6 +327,7 @@ pub fn write_wave(
 ) -> Result<Option<String>, String> {
     let mut fmt = format.clone();
     fmt.channels = Some(fmt.channels.unwrap_or(job.channels));
+    let kept = job.from.as_deref().map(crate::export::kept::Kept::of);
     let tmp = beside(&job.path);
     let fail = |e: String| {
         let _ = std::fs::remove_file(&tmp);
@@ -362,6 +365,13 @@ pub fn write_wave(
     // The file's own markers are kept as they were, not as a cue sheet nobody asked for.
     let wav = is(&job.path, &["wav"]);
     let want = (job.chapters && !wav, job.markers && !wav && !job.chapters);
+    // The sound is what matters: a file whose tags cannot go over is saved without them. New
+    // chapters go in after them, and a WAV's markers before.
+    let mut lost = false;
+    let mut keep = || lost |= kept.as_ref().is_some_and(|k| k.put(&tmp).is_err());
+    if !wav {
+        keep();
+    }
     let (mut note, written) = put_marks(&tmp, &job.marks, rate, range, total_ms, want);
     if wav && job.markers {
         // To the sample, as the file had them.
@@ -382,6 +392,12 @@ pub fn write_wave(
             crate::codecs::cue::write_cues(&tmp, &cues)
                 .map_err(|e| fail(format!("Could not save the markers: {e}")))?;
         }
+    }
+    if wav {
+        keep();
+    }
+    if lost {
+        note.push_str(" Its tags could not be kept.");
     }
     let left = job.marks.len().saturating_sub(written.len());
     if job.chapters && !wav && left > 0 {

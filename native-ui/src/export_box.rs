@@ -810,6 +810,10 @@ impl View {
         let main = match self.modal.as_ref().map(|m| &m.kind) {
             Some(Kind::Export(e)) => e.feet(),
             Some(Kind::Publish(p)) => p.feet(),
+            // Enter is its main button, as in the web page. It measures only when asked.
+            Some(Kind::Quick(q)) if enter && q.what != crate::quick_box::What::Sync => {
+                q.feet(self, false)
+            }
             _ => return false,
         };
         if enter {
@@ -1045,6 +1049,10 @@ impl View {
             markers: whole || own.markers,
             chapters: whole,
             verify: own.verify,
+            from: self
+                .shown_file()
+                .filter(|_| whole)
+                .and_then(|i| self.files.get(i)?.path.clone()),
         };
         let format = match &own.over {
             Some((_, f)) => Ok(f.clone()),

@@ -6,6 +6,7 @@
 //! (`clip_edit.rs` and the session operations), so both interfaces change clips the same way.
 //! Merge Clips is rendered in `bounce.rs`.
 
+use crate::files_list::Lie;
 use serde_json::{json, Value};
 
 use crate::clip_edit;
@@ -359,9 +360,9 @@ impl View {
         self.scene = Scene::Multitrack;
         let at = self.playhead;
         match how {
-            "tracks" => self.put_files(None, 0.0, &files, true),
-            "each" => self.put_files(self.selected_track, at, &files, true),
-            _ => self.put_files(self.selected_track, at, &files, false),
+            "tracks" => self.put_files(None, 0.0, &files, Lie::Tracks),
+            "each" => self.put_files(self.selected_track, at, &files, Lie::Side),
+            _ => self.put_files(self.selected_track, at, &files, Lie::Row),
         };
     }
 

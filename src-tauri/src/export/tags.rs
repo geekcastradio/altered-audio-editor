@@ -131,7 +131,7 @@ impl Tags {
 }
 
 /// Tags from a WAV's `LIST`/`INFO` chunk, wherever in the file it sits.
-fn read_wav_info(data: &[u8]) -> Tags {
+pub(crate) fn read_wav_info(data: &[u8]) -> Tags {
     let mut tags = Tags::default();
     if data.len() < 12 || &data[..4] != b"RIFF" || &data[8..12] != b"WAVE" {
         return tags;

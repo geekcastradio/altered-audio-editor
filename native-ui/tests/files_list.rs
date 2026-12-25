@@ -175,3 +175,51 @@ fn a_file_is_heard_from_the_strip_and_from_any_spot() {
     let (path, _) = v.drive.want_preview.take().unwrap().unwrap();
     assert!(path.ends_with("intro.wav"));
 }
+
+/// Files from outside are read first. Then they land together, in the order they came, where they
+/// were let go, and never on audio that is already there.
+#[test]
+fn files_from_outside_land_together_once_they_are_read() {
+    let mut v = view();
+    v.add_track();
+    v.add_track();
+    v.tracks[1].clips = vec![];
+    // Something plays on the second track at the start.
+    v.playhead = 0.0;
+    v.selected_track = Some(1);
+    let bed = wave_data("bed", &[0.1f32; 96_000], 48_000, 2);
+    assert!(v.insert_audio(false, bed, None));
+    let e = layout(W, H).editor;
+    let lane = pos2(e.min.x + HEADER_W, e.min.y + 140.0);
+    let path = |v: &View, i: usize| v.files[i].path.clone();
+    v.land_later(W, H, lane, 3);
+    let (first, second) = (path(&v, 0), path(&v, 1));
+    v.landed(0, 1, second);
+    v.finish_landings();
+    assert!(v.tracks[0].clips.is_empty(), "the others are still read");
+    v.landed(0, 0, first);
+    v.landed(0, 2, None);
+    v.finish_landings();
+    let names = |v: &View, t: usize| -> Vec<String> {
+        v.tracks[t].clips.iter().map(|c| c.name.clone()).collect()
+    };
+    assert_eq!(names(&v, 0), ["take 10"]);
+    assert_eq!(
+        names(&v, 1),
+        ["bed"],
+        "the track that is in use is passed over"
+    );
+    assert_eq!(names(&v, 2), ["take 9"]);
+    assert_eq!(v.tracks.len(), 3);
+    assert_eq!(
+        v.history.snapshot().undo_label.as_deref(),
+        Some("Add 2 Clips")
+    );
+    // Under the last track, with none free, a new one is made for the file.
+    v.land_later(W, H, pos2(e.min.x + HEADER_W, e.max.y - 40.0), 1);
+    let third = path(&v, 3);
+    v.landed(0, 0, third);
+    v.finish_landings();
+    assert_eq!(v.tracks.len(), 4);
+    assert_eq!(v.tracks[3].name, "Track 4");
+}

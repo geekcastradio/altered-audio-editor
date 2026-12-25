@@ -107,7 +107,7 @@ struct Models {
     bundled: bool,
 }
 
-fn size_of(dir: &Path) -> u64 {
+pub(crate) fn size_of(dir: &Path) -> u64 {
     let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
     all.map(|e| match e.metadata() {
         Ok(m) if m.is_dir() => size_of(&e.path()),

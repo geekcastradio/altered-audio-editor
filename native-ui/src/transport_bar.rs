@@ -146,6 +146,59 @@ impl View {
         }
     }
 
+    /// What a button of the bar is for.
+    pub(crate) fn bar_hint(&self, w: f32, h: f32, at: Pos2) -> Option<String> {
+        let editor = layout(w, h).editor;
+        if self.scene == Scene::Mixer || !bar(editor).contains(at) {
+            return None;
+        }
+        let hit = buttons(editor, self.scene == Scene::Waveform)
+            .into_iter()
+            .find(|b| (at.x - b.2).abs() <= 13.0);
+        let Some((what, ..)) = hit else {
+            let clock = at.x < editor.min.x + 140.0;
+            return clock.then(|| "Playhead position. Click to type a time and jump there. Right-click to change how the time is shown.".into());
+        };
+        let selected = match self.bar_works(Press::ZoomSelection) {
+            true => "",
+            false => ". Make a time selection to use it.",
+        };
+        let (label, row) = match what {
+            Press::Transport(Transport::Stop) => ("Stop", "Stop"),
+            Press::Transport(Transport::Play) if self.playing => ("Pause", "Play / Stop"),
+            Press::Transport(Transport::Play) => ("Play", "Play / Stop"),
+            Press::Transport(Transport::ToStart) => ("Go to Start", ""),
+            Press::Transport(Transport::Rewind) => ("Rewind 5 seconds (Shift: 1 second)", ""),
+            Press::Transport(Transport::Forward) => {
+                ("Fast Forward 5 seconds (Shift: 1 second)", "")
+            }
+            Press::Transport(Transport::ToEnd) => ("Go to End", ""),
+            Press::Transport(Transport::Record) if self.recording => ("Stop Recording", "Record"),
+            Press::Transport(Transport::Record) => ("Record: armed tracks record their inputs (in the Waveform editor, records into the file at the playhead)", "Record"),
+            Press::Transport(Transport::Loop) => {
+                return Some(format!("Loop Playback: repeat the time selection{selected}"));
+            }
+            Press::Skip => {
+                return Some(format!("Skip Selection: play around the time selection to hear a cut before you make it{selected}"));
+            }
+            Press::Side(_) | Press::Mono if self.bar_mono() => {
+                ("This audio has one channel, so there are no sides to compare.", "")
+            }
+            Press::Side(0) => ("Hear the left side only, on both speakers. Click again for both. Listening only: the file and exports are not changed.", ""),
+            Press::Side(_) => ("Hear the right side only, on both speakers. Click again for both. Listening only: the file and exports are not changed.", ""),
+            Press::Mono => ("Mono: hear the mix folded to mono. Listening only: the file and exports are not changed.", ""),
+            Press::Amp(true) => ("Zoom In Amplitude (Alt + mouse wheel)", ""),
+            Press::Amp(false) => ("Zoom Out Amplitude (Alt + mouse wheel)", ""),
+            Press::Rows(true) => ("Taller Tracks", ""),
+            Press::Rows(false) => ("Shorter Tracks", ""),
+            Press::ZoomIn => ("Zoom In", "Zoom In"),
+            Press::ZoomOut => ("Zoom Out", "Zoom Out"),
+            Press::ZoomSelection => ("Zoom to Selection", "Zoom to Selection"),
+            Press::ZoomFull => ("Zoom Out Full", "Zoom Out Full"),
+        };
+        Some(self.keyed(label, row))
+    }
+
     /// A press on the bar. True when it was on it.
     pub(crate) fn bar_pressed(&mut self, w: f32, h: f32, at: Pos2) -> bool {
         let editor = layout(w, h).editor;

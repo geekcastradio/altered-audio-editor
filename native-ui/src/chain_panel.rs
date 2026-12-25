@@ -430,8 +430,9 @@ impl View {
 
     /// The levels going into and coming out of the chain that is shown. Clips are not metered.
     fn chain_bars(&self) -> Option<[crate::meters::Level; 4]> {
-        let t = self.chain_target().filter(|t| *t != WAVE)?;
+        let t = self.chain_target()?;
         match bus_number(t) {
+            _ if t == WAVE => Some(self.board.wave_chain),
             _ if t == MASTER => Some(self.board.master_chain),
             Some(n) => self.board.bus_chains.get(n).copied(),
             None if self.clip_scope => None,

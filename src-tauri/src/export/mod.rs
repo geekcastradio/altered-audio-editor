@@ -21,6 +21,7 @@ pub mod edl;
 pub mod encode;
 pub mod fcpxml;
 pub mod interchange;
+pub mod kept;
 pub mod loudness;
 pub mod m4a_tags;
 pub mod mixdown;

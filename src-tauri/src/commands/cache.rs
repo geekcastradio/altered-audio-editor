@@ -17,6 +17,7 @@ use tauri::{AppHandle, Manager, State};
 use super::session::{OpenSession, ParkedSessions};
 use super::wave::{OpenWave, ParkedWaves};
 use crate::cache_clean::{add_session_files, clear_results, clear_unused_in, key, RESULT_FOLDERS};
+use crate::export::cache_flac::{compress_files, Compressed};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CacheFolder {
@@ -278,16 +279,6 @@ pub async fn sniff_files(paths: Vec<PathBuf>) -> Vec<Option<String>> {
     .unwrap_or_default()
 }
 
-/// One working file that was shrunk: the session should use `to` from now on.
-#[derive(Debug, Clone, Serialize)]
-pub struct Compressed {
-    pub from: PathBuf,
-    pub to: PathBuf,
-}
-
-/// Files this young may still be written to, so they are left for the next save.
-const COMPRESS_MIN_AGE_SECS: u64 = 10;
-
 /// Writes each of `paths` that is a WAV in the Recordings or Untitled folder as a
 /// checked FLAC beside it, and returns the pairs that worked. The WAVs stay where they
 /// are (Undo can still point at them); Clear Unused removes them a day later. Files an
@@ -316,44 +307,6 @@ pub async fn cache_compress(
     spawn_blocking(move || compress_files(&root, &paths, &busy))
         .await
         .map_err(|e| e.to_string())
-}
-
-fn compress_files(
-    root: &Path,
-    paths: &[PathBuf],
-    busy: &std::collections::HashSet<PathBuf>,
-) -> Vec<Compressed> {
-    let homes: Vec<PathBuf> = ["untitled", "recordings"]
-        .iter()
-        .map(|f| key(&root.join(f)))
-        .collect();
-    let min_age = std::time::Duration::from_secs(COMPRESS_MIN_AGE_SECS);
-    let mut done = Vec::new();
-    for p in paths {
-        let k = key(p);
-        let ours = homes.iter().any(|h| k.starts_with(h));
-        let settled = std::fs::metadata(&k)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .is_some_and(|a| a >= min_age);
-        if !ours || !settled || busy.contains(&k) {
-            continue;
-        }
-        match crate::export::cache_flac::compress(&k) {
-            // Named like the path the session already uses (not the canonical form, which
-            // on Windows has a \\?\ prefix).
-            Ok(_) => done.push(Compressed {
-                from: p.clone(),
-                to: p.with_extension("flac"),
-            }),
-            Err(crate::export::cache_flac::Skip::Failed(e)) => {
-                eprintln!("cache compress skipped {}: {e}", p.display());
-            }
-            Err(_) => {}
-        }
-    }
-    done
 }
 
 /// Deletes Spectrum and Voice Chain results that no open session, open or set-aside Waveform

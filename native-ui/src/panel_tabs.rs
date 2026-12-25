@@ -258,6 +258,11 @@ impl View {
 
     /// Goes to a workspace, keeping the one left as it is.
     pub fn go_to_workspace(&mut self, id: &str) {
+        // The Music workspace is the music tools' home: going there turns them on, and leaving it
+        // turns them off again.
+        if (id == "music") != (self.dock.workspace == "music") {
+            self.set_music(id == "music");
+        }
         self.docks
             .insert(self.dock.workspace.clone(), self.dock.clone());
         let next = self.docks.get(id).cloned();

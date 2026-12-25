@@ -89,6 +89,12 @@ pub enum Kind {
     Publish(Box<crate::publish_box::Publish>),
     Loudness(crate::loudness_box::Check),
     Many(crate::export_many::Many),
+    Quick(Box<crate::quick_box::Quick>),
+    Pair(crate::color_pair::Pair),
+    Shared(crate::shared_box::Shared),
+    Markers(crate::chapters_export::Markers),
+    Welcome(crate::welcome_box::Welcome),
+    Recover(crate::startup::Recover),
 }
 
 pub struct Modal {
@@ -164,6 +170,12 @@ impl Modal {
             Kind::Publish(_) => "Publish Package",
             Kind::Loudness(_) => "Check Loudness",
             Kind::Many(m) => m.title(),
+            Kind::Quick(q) => q.title(),
+            Kind::Pair(p) => p.title(),
+            Kind::Shared(s) => s.title(),
+            Kind::Markers(_) => "Export Markers and Chapters",
+            Kind::Welcome(w) => w.title(),
+            Kind::Recover(_) => "Recover unsaved work?",
             Kind::Newer(_) => "An Update Is Available",
             Kind::Mask(_) => "Mask to Frequency Range",
             Kind::Tempo(_) => "Tempo and Time Signature",
@@ -194,6 +206,12 @@ impl Modal {
             Kind::EditLists(_) => 500.0,
             Kind::Export(e) => e.width(),
             Kind::Output(o) => o.width(),
+            Kind::Quick(q) => q.width(),
+            Kind::Pair(_) => 340.0,
+            Kind::Shared(_) => 460.0,
+            Kind::Markers(_) => 520.0,
+            Kind::Welcome(_) => 480.0,
+            Kind::Recover(_) => 460.0,
             Kind::Publish(_) => 560.0,
             Kind::Loudness(_) | Kind::Many(_) => 440.0,
             Kind::Restore(_) => 560.0,
@@ -241,6 +259,12 @@ impl Modal {
             Kind::Publish(d) => d.body(self.share(), f),
             Kind::Loudness(d) => d.body(self.share(), f),
             Kind::Many(d) => d.body(self.share(), f),
+            Kind::Quick(d) => d.body(view, self.share(), f),
+            Kind::Pair(d) => d.body(f),
+            Kind::Shared(d) => d.body(f),
+            Kind::Markers(d) => d.body(view, f),
+            Kind::Welcome(d) => d.body(f),
+            Kind::Recover(d) => d.body(f),
             Kind::Work(d) => d.body(self.share().unwrap_or(1.0), f),
             Kind::Tempo(d) => d.body(f),
             Kind::Roll(d) => d.body(f),
@@ -249,7 +273,10 @@ impl Modal {
         }
     }
 
-    fn feet(&self) -> Vec<Foot> {
+    fn feet(&self, view: &View) -> Vec<Foot> {
+        if let Kind::Quick(q) = &self.kind {
+            return q.feet(view, self.job.is_some());
+        }
         if self.job.is_some() {
             return vec![foot("Cancel", "stop")];
         }
@@ -283,6 +310,12 @@ impl Modal {
             Kind::Publish(d) => d.feet(),
             Kind::Loudness(d) => d.feet(),
             Kind::Many(d) => d.feet(),
+            Kind::Quick(d) => d.feet(view, false),
+            Kind::Pair(d) => d.feet(),
+            Kind::Shared(d) => d.feet(),
+            Kind::Markers(d) => d.feet(),
+            Kind::Welcome(d) => d.feet(),
+            Kind::Recover(_) => crate::startup::Recover::feet(),
             Kind::Tempo(_) => crate::tempo_acts::TempoBox::feet(),
             Kind::Roll(_) => crate::piano_roll::Roll::feet(),
             Kind::Effects(p) => p.feet(),
@@ -323,10 +356,24 @@ impl View {
             self.modal = Some(Modal { kind: k, job: None });
             return true;
         }
+        if let Some(q) = self.quick_dialog(path) {
+            let Some(k) = q else { return true };
+            self.close_modal();
+            self.dialog = None;
+            self.modal = Some(Modal::of(k));
+            if path == "Effects > Amplitude > Normalize..." {
+                self.modal_act("measure");
+            }
+            return true;
+        }
         let kind = match path {
             crate::modal_add::PATH => Kind::Add(Default::default()),
             // Without a file it can convert, it says why; no other box opens in its place.
             "File > Convert Sample Type..." => match self.convert_dialog() {
+                Some(k) => k,
+                None => return true,
+            },
+            crate::chapters_export::KEY => match self.markers_box() {
                 Some(k) => k,
                 None => return true,
             },
@@ -363,8 +410,19 @@ impl View {
         true
     }
 
+    /// Closed by the person without an answer: what waited for a save does not go on.
+    pub(crate) fn dismiss_modal(&mut self) {
+        if matches!(self.modal.as_ref().map(|m| &m.kind), Some(Kind::Export(_))) {
+            self.leaving = None;
+        }
+        self.close_modal();
+    }
+
     pub fn close_modal(&mut self) {
         self.surface_stop();
+        if matches!(self.modal.as_ref().map(|m| &m.kind), Some(Kind::Welcome(_))) {
+            self.welcome_seen();
+        }
         if let Some(j) = self.modal.take().and_then(|m| m.job) {
             j.told.stop.store(true, Ordering::Relaxed);
         }
@@ -426,7 +484,7 @@ impl View {
             None,
         );
         let mut right = x + wide - 15.0;
-        for b in m.feet().iter().rev() {
+        for b in m.feet(self).iter().rev() {
             let bw = (b.label.chars().count() as f32 * 5.45 + 26.0).max(76.0);
             let at = r(right - bw, y + all - 41.0, right, y + all - 15.0);
             if b.main {
@@ -459,7 +517,7 @@ impl View {
         let busy = self.modal.as_ref().is_some_and(|m| m.job.is_some());
         if p.close.contains(at) || !p.outer.contains(at) {
             if !busy {
-                self.close_modal();
+                self.dismiss_modal();
             }
             return true;
         }
@@ -529,6 +587,8 @@ impl View {
             Some(Kind::Output(o)) => o.list(which),
             Some(Kind::Publish(d)) => d.list(which),
             Some(Kind::Loudness(d)) => d.list(which),
+            Some(Kind::Quick(d)) => d.list(which, self),
+            Some(Kind::Markers(_)) => crate::chapters_export::Markers::list(),
             _ => Vec::new(),
         }
     }
@@ -537,7 +597,7 @@ impl View {
     pub fn modal_act(&mut self, act: &str) {
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
         match what {
-            "close" => return self.close_modal(),
+            "close" => return self.dismiss_modal(),
             "stop" => {
                 if let Some(j) = self.modal.as_ref().and_then(|m| m.job.as_ref()) {
                     j.told.stop.store(true, Ordering::Relaxed);
@@ -576,6 +636,12 @@ impl View {
             Some(Kind::Publish(_)) => self.publish_act(what, rest),
             Some(Kind::Loudness(_)) => self.loudness_act(what, rest),
             Some(Kind::Many(_)) => self.many_go(),
+            Some(Kind::Quick(_)) => self.quick_box_act(what, rest),
+            Some(Kind::Pair(_)) => self.pair_act(what),
+            Some(Kind::Shared(_)) => self.shared_act(what, rest),
+            Some(Kind::Markers(_)) => self.chapters_act(what, rest),
+            Some(Kind::Welcome(_)) => self.welcome_act(what),
+            Some(Kind::Recover(_)) => self.recover_act(what),
             Some(Kind::Tempo(_)) => self.tempo_applied(),
             Some(Kind::Roll(_)) => self.roll_act(what, rest),
             Some(Kind::Effects(_) | Kind::Plugins(_)) => self.plug_act(what, rest),
@@ -591,6 +657,9 @@ impl View {
         }
         if what == "words:find" {
             return self.plug_typed(text);
+        }
+        if matches!(what, "words:low" | "words:high") {
+            return self.pair_typed(what, text);
         }
         match self.modal.as_mut().map(|m| &mut m.kind) {
             Some(Kind::Match(m)) => m.typed(what, text),
@@ -608,6 +677,7 @@ impl View {
             Some(Kind::Export(d)) => d.typed(what, text),
             Some(Kind::Output(o)) => o.typed(what, text),
             Some(Kind::Publish(d)) => d.typed(what, text),
+            Some(Kind::Quick(q)) => q.typed(what.trim_start_matches("number:"), text),
             Some(Kind::Mask(m)) => m.typed(what.trim_start_matches("number:"), text),
             Some(Kind::Tempo(t)) => t.typed(what.trim_start_matches("words:"), text),
             Some(Kind::Roll(r)) => r.typed(

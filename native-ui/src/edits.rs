@@ -485,6 +485,26 @@ pub fn merge(top: &mut Edit, next: &Edit) -> bool {
             *to = *n;
             true
         }
+        // A few quick choices in Audio FX or Sound Types.
+        (
+            Edit::Chain {
+                track: a,
+                clip: i,
+                after,
+                label: x,
+                ..
+            },
+            Edit::Chain {
+                track: b,
+                clip: j,
+                after: n,
+                label: y,
+                ..
+            },
+        ) if a == b && i == j && x == y && (*x == "Audio FX" || x.starts_with("Sound Types: ")) => {
+            after.clone_from(n);
+            true
+        }
         _ => false,
     }
 }

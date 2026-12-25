@@ -66,6 +66,24 @@ fn each_session_keeps_its_edits_and_its_undo() {
 }
 
 #[test]
+fn a_tab_brings_its_session_to_the_front_and_keeps_its_place() {
+    let mut v = two();
+    let editor = layout(W, H).editor;
+    // The tabs stand after the panel's own, which are placed when they are drawn.
+    aae_native_ui::render_view(1600, 900, 1.0, &v);
+    let tabs = v.session_tabs(editor);
+    assert_eq!(tabs.iter().map(|t| t.0).collect::<Vec<_>>(), [1, 0]);
+    let first = tabs[0].1;
+    v.click(W, H, first.left_center() + egui::vec2(20.0, 0.0));
+    assert_eq!(names(&v), ["One", "Two"]);
+    let tabs = v.session_tabs(editor);
+    assert_eq!(tabs[0], (0, first), "One is still the first tab");
+    // Its button closes it, asking first.
+    v.click(W, H, tabs[1].1.right_center() - egui::vec2(8.0, 0.0));
+    assert!(v.leaving.is_some() || v.dialog.is_some(), "it asks to save");
+}
+
+#[test]
 fn next_session_or_file_goes_round_the_open_sessions() {
     let mut v = two();
     let tab = |v: &mut View| {

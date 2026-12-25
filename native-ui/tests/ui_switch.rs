@@ -154,6 +154,6 @@ fn a_file_given_to_the_program_is_handed_on_to_the_native_one() {
     assert_eq!(native_args(&args(&["take.WAV"])), ["--file", "take.WAV"]);
     assert_eq!(
         native_args(&args(&["a.altaudio", "b.wav"])),
-        ["--session", "a.altaudio"]
+        ["--session", "a.altaudio", "--file", "b.wav"]
     );
 }

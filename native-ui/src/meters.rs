@@ -100,6 +100,8 @@ pub struct Readings {
     pub track_chains: Vec<Option<[f32; 4]>>,
     pub bus_chains: Vec<Option<[f32; 4]>>,
     pub master_chain: Option<[f32; 4]>,
+    /// The open file's, in the Waveform editor.
+    pub wave_chain: Option<[f32; 4]>,
     /// A 3D Space session's speaker channels, in file order.
     pub bed: Vec<f32>,
 }
@@ -114,6 +116,7 @@ pub struct Board {
     pub track_chains: Vec<[Level; 4]>,
     pub bus_chains: Vec<[Level; 4]>,
     pub master_chain: [Level; 4],
+    pub wave_chain: [Level; 4],
     /// The speaker channels of a 3D Space session with more than two, and their names.
     pub bed: Vec<Level>,
     pub speakers: Vec<&'static str>,
@@ -144,7 +147,7 @@ impl Board {
             .chain(self.tracks.iter_mut())
             .chain(self.buses.iter_mut());
         two.flatten().for_each(|l| l.over = false);
-        let four = [&mut self.master_chain]
+        let four = [&mut self.master_chain, &mut self.wave_chain]
             .into_iter()
             .chain(self.track_chains.iter_mut())
             .chain(self.bus_chains.iter_mut());
@@ -197,6 +200,13 @@ impl Board {
         {
             bar.fold(v, seconds, m);
         }
+        for (bar, v) in self
+            .wave_chain
+            .iter_mut()
+            .zip(now.wave_chain.unwrap_or([0.0; 4]))
+        {
+            bar.fold(v, seconds, m);
+        }
         let track = |i: usize| match inputs.get(&i) {
             Some(v) => Some([*v, *v]),
             None => now.tracks.get(i).copied(),
@@ -219,6 +229,7 @@ impl Board {
             || self.track_chains.iter().any(|b| up(b))
             || self.bus_chains.iter().any(|b| up(b))
             || up(&self.master_chain)
+            || up(&self.wave_chain)
             || up(&self.bed)
     }
 }

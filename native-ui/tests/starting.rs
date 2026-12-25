@@ -56,6 +56,15 @@ fn a_session_saved_as_a_template_is_offered_to_new_sessions() {
     assert!(said.starts_with("Saved the template \"My Show\""), "{said}");
     let list = aae_native_ui::session_start::list_in(&dir.join("templates"));
     assert!(list.iter().any(|t| t.name == "My Show" && t.tracks == 2));
+    // Delete asks for a second press, and takes the template's file away.
+    let at = list.iter().position(|t| t.name == "My Show").unwrap();
+    v.choose("File > New Session...", W, H);
+    v.modal_act(&format!("template:{at}"));
+    v.modal_act("untemplate");
+    assert!(list[at].path.is_file(), "the first press only asks");
+    v.modal_act("untemplate");
+    assert!(!list[at].path.exists());
+    v.modal_act("close");
 }
 
 #[test]

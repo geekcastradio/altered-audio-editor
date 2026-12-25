@@ -272,6 +272,10 @@ impl View {
             self.updates.leaving = false;
         }
         self.skipped.clear();
+        self.leave_all = None;
+        let many = matches!(after, After::CloseAll | After::Exit);
+        let edited = (0..self.files.len()).filter(|i| self.file_dirty(*i));
+        self.leave_many = many && edited.count() > 1;
         if self.recording {
             self.press(Transport::Record);
         }
@@ -296,7 +300,7 @@ impl View {
             // The one in front is set aside with its changes.
             After::NewSession | After::Bring(_) => return None,
             After::CloseFile => Box::new(
-                files.filter(|u| matches!(u, Unsaved::File(i) if Some(*i) == self.selected_file)),
+                files.filter(|u| matches!(u, Unsaved::File(i) if Some(*i) == self.closing_file())),
             ),
             After::CloseAll | After::Exit => {
                 // The ones behind go first: saving one brings it to the front.
@@ -306,6 +310,12 @@ impl View {
             }
         };
         lost.find(|u| !self.skipped.contains(u))
+    }
+
+    /// The file File > Close Audio File closes: the row picked in the Files panel, else the open one.
+    fn closing_file(&self) -> Option<usize> {
+        let picked = self.selected_file.filter(|i| *i < self.files.len());
+        picked.or_else(|| self.shown_file())
     }
 
     pub(crate) fn leave_next(&mut self, after: After) {
@@ -319,6 +329,10 @@ impl View {
             return;
         };
         self.leaving = Some(after);
+        if let Some(save) = self.leave_all {
+            // Save All and Don't Save Any answer for what is left too.
+            return self.answer_leave(if save { "Save" } else { "Don't Save" });
+        }
         let name = match lost {
             Unsaved::Session => self.name.clone(),
             Unsaved::File(i) => self.files[i].name.clone(),
@@ -327,12 +341,16 @@ impl View {
                 a.map_or_else(String::new, |a| a.name.clone())
             }
         };
-        let key = format!("{CLOSE_PROMPT}:{name}");
+        let key = format!("{CLOSE_PROMPT}:{}:{name}", self.leave_many);
         crate::dialogs::ask(
             &key,
             "Unsaved Changes",
             &format!("Save the changes to {name} first?"),
-            &["Cancel", "Don't Save", "Save"],
+            if self.leave_many {
+                &["Cancel", "Don't Save Any", "Save All", "Don't Save", "Save"]
+            } else {
+                &["Cancel", "Don't Save", "Save"]
+            },
         );
         self.open_prompt(&key);
     }
@@ -355,6 +373,17 @@ impl View {
             self.leave_next(after);
             return;
         };
+        let label = match label {
+            "Save All" => {
+                self.leave_all = Some(true);
+                "Save"
+            }
+            "Don't Save Any" => {
+                self.leave_all = Some(false);
+                "Don't Save"
+            }
+            other => other,
+        };
         match (label, lost) {
             ("Don't Save", _) => {
                 self.skipped.push(lost);
@@ -373,7 +402,14 @@ impl View {
                 }
             }
             ("Save", Unsaved::File(i)) => {
+                self.selected_file = Some(i);
                 self.open_file(i);
+                self.leaving = Some(after);
+                // Over the file it came from when that can be written; otherwise it asks where.
+                #[cfg(all(feature = "media", not(test)))]
+                if self.save_open_file() {
+                    return;
+                }
                 self.choose("File > Save Audio As...", self.size.0, self.size.1);
             }
             _ => {}
@@ -402,6 +438,9 @@ impl View {
             f.path = Some(path.to_path_buf());
             if let Some(h) = self.file_history_mut(i) {
                 h.mark_saved();
+            }
+            if let Some(after) = self.leaving.take() {
+                self.leave_next(after);
             }
         }
     }
@@ -440,7 +479,15 @@ impl View {
                 self.show_after_close(open);
             }
             After::CloseFile => {
-                if let Some(i) = self.selected_file.filter(|i| *i < self.files.len()) {
+                let shown = self.shown_file();
+                let closing = self.closing_file();
+                if closing.is_some() && shown.is_some() && closing != shown {
+                    // Another row than the open file's: the editor stays as it is.
+                    self.files.remove(closing.unwrap_or_default());
+                    self.selected_file = self.shown_file();
+                    return;
+                }
+                if let Some(i) = closing {
                     self.press(Transport::Stop);
                     self.files.remove(i);
                     self.selected_file = None;

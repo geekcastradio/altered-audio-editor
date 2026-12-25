@@ -24,6 +24,16 @@ pub enum Unsaved {
 }
 
 impl View {
+    /// The row of the file open in the Waveform editor. The row picked in the Files panel can be
+    /// another one: a single click there only picks.
+    pub fn shown_file(&self) -> Option<usize> {
+        let shown = |f: &crate::shell::FileRow| std::sync::Arc::ptr_eq(&f.wave, &self.wave);
+        self.files.iter().position(|f| f.live).or_else(|| {
+            let waveform = self.scene == Scene::Waveform;
+            waveform.then(|| self.files.iter().position(shown))?
+        })
+    }
+
     /// Puts the history that goes with what is now in front into `history`.
     pub(crate) fn follow_history(&mut self) {
         let to = (self.scene == Scene::Waveform)

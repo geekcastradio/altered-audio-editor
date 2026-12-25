@@ -298,6 +298,24 @@ impl View {
         false
     }
 
+    /// What a button over the headers is for.
+    pub(crate) fn corner_hint(&self, editor: Rect, at: Pos2) -> Option<String> {
+        let music = self.beat.music;
+        let there = |b: &&(Button, f32, f32, &str)| {
+            (music || b.0 != Button::Metronome) && box_of(editor, (b.1, b.2)).contains(at)
+        };
+        let words = match BUTTONS.iter().find(there)?.0 {
+            Button::Mix => "Mix: volume, pan, mute, solo and arm, input, output and automation, with sends as the track gets taller",
+            Button::Effects => "Effects: each track's Voice Chain in its header. Drag an effect to move it, or onto another track to copy it.",
+            Button::Metronome => "Metronome: a click on every beat while playing and recording, on its own track at the top (never in an export)",
+            Button::Follow => "Follow: whether the view moves with the playhead. Click for off, by the page, or smoothly.",
+            Button::Handles => "Stretch Handles: each clip shows a triangle in its top corners; drag one to stretch the clip (no Alt needed)",
+            Button::Snap => "Snapping: clips and selections snap to clips, the playhead and markers. Right-click to set how strongly.",
+            Button::Cue => return Some(self.keyed("Add Cue Marker", "Add Cue Marker")),
+        };
+        Some(words.into())
+    }
+
     pub(crate) fn corner_pressed(&mut self, w: f32, h: f32, at: Pos2) -> bool {
         if self.scene != Scene::Multitrack {
             return false;

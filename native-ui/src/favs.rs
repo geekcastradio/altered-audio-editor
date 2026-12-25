@@ -229,6 +229,19 @@ impl View {
         self.save_favs();
     }
 
+    /// The whole name of a button of the bar, which shows a short one, and its keys.
+    pub(crate) fn favs_hint(&self, w: f32, at: Pos2) -> Option<String> {
+        let menus = self.live_menus();
+        let all = buttons(&self.favs, &menus, w);
+        let b = all.iter().find(|b| b.at.contains(at))?;
+        let Some(path) = &b.path else {
+            return Some("More quick actions".into());
+        };
+        let row = path.rsplit(" > ").next().unwrap_or(path);
+        let name = self.keyed(row.trim_end_matches("..."), row);
+        Some(format!("{name}. Right-click to take it off the bar."))
+    }
+
     /// A press on the bar. False when it is not on it.
     pub(crate) fn favs_pressed(&mut self, w: f32, h: f32, at: Pos2) -> bool {
         let menus = self.live_menus();

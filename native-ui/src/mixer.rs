@@ -76,6 +76,9 @@ pub struct Mixer {
     /// The mix runs ahead of the speakers, so track and bus faders are heard late.
     pub routed: bool,
     pub drag: Option<Drag>,
+    /// The fader the wheel is moving in a take, and when it last turned.
+    #[cfg_attr(any(test, not(feature = "media")), allow(dead_code))]
+    pub(crate) wheel: Option<(Dial, std::time::Instant)>,
     /// The bus being renamed.
     pub(crate) naming: Option<usize>,
     /// What the routing was read from.
@@ -214,7 +217,7 @@ impl View {
     }
 
     /// The strip under `at`.
-    fn mixer_under(&self, editor: Rect, at: Pos2) -> Option<(Who, Places)> {
+    pub(crate) fn mixer_under(&self, editor: Rect, at: Pos2) -> Option<(Who, Places)> {
         let master = self.mixer_places(editor, Who::Master)?;
         if master.card.contains(at) {
             return Some((Who::Master, master));
@@ -515,7 +518,7 @@ impl View {
                 let step = if self.shift { 0.1 } else { 0.5 };
                 let by = if lines > 0.0 { step } else { -step };
                 if let Some(v) = dial.get(&self.tracks, &self.master) {
-                    self.set_dial(dial, ((v + by) * 10.0).round() / 10.0);
+                    self.wheel_dial(dial, ((v + by) * 10.0).round() / 10.0);
                 }
             }
             _ => {
@@ -524,6 +527,35 @@ impl View {
             }
         }
         true
+    }
+
+    /// A turn of the wheel over a fader. While a take records automation it is a short touch: it
+    /// takes hold, moves, and lets go a moment after the last notch.
+    fn wheel_dial(&mut self, dial: Dial, to: f32) {
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            use crate::auto_take::Phase;
+            let held = self.mixer.wheel.is_some_and(|(d, _)| d == dial);
+            if !held {
+                self.wheel_let_go(true);
+            }
+            if held || self.auto_control(dial, Phase::Grab) {
+                self.mixer.wheel = Some((dial, std::time::Instant::now()));
+                self.mixer_set(dial, to.clamp(-60.0, 12.0));
+                return;
+            }
+        }
+        self.set_dial(dial, to);
+    }
+
+    /// Lets go of a fader the wheel was moving, once it has rested (or `now`).
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn wheel_let_go(&mut self, now: bool) {
+        const REST: std::time::Duration = std::time::Duration::from_millis(400);
+        if let Some((dial, _)) = self.mixer.wheel.filter(|w| now || w.1.elapsed() > REST) {
+            self.mixer.wheel = None;
+            self.auto_control(dial, crate::auto_take::Phase::Release);
+        }
     }
 
     /// A right press on a bus's strip: its menu.

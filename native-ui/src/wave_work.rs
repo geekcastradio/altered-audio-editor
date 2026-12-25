@@ -47,6 +47,11 @@ fn told(mut f: Changer, frames: u64, told: &Told) -> impl FnMut(&[f32], bool) ->
 }
 
 impl View {
+    /// Work on the open file is running beside the window.
+    pub(crate) fn working_beside(&self) -> bool {
+        matches!(self.modal.as_ref().map(|m| &m.kind), Some(Kind::Work(_)))
+    }
+
     /// The selection, or the whole file without one.
     pub(crate) fn work_range(&self) -> Option<(u64, u64)> {
         let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
@@ -96,6 +101,7 @@ impl View {
             return false;
         };
         let was = doc.clone();
+        self.chain_waits = false;
         let sides = self.before_sides();
         let label = self.side_label(label);
         self.close_modal();
@@ -115,6 +121,7 @@ impl View {
             let stopped = t.stopped();
             Box::new(move |v: &mut View| {
                 v.close_modal();
+                let chain = std::mem::take(&mut v.chain_waits);
                 let (before, src_before) = match done {
                     _ if stopped => {
                         v.chosen = Some("Cancelled. Nothing changed.".into());
@@ -139,6 +146,9 @@ impl View {
                 v.baked(label, (a, b), was.length(), before, src_before);
                 if let Some(said) = said() {
                     v.chosen = Some(said);
+                }
+                if chain {
+                    v.chain_applied(label);
                 }
             })
         });

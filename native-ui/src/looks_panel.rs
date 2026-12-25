@@ -8,6 +8,7 @@
 //! Chain, and applying it.
 
 use crate::audio_looks as looks;
+use crate::chain_json::{from_json, to_json};
 use crate::form::{Face, Form};
 use crate::multitrack::{Levels, Slot, WAVE};
 use crate::shell::{Scene, View};
@@ -51,49 +52,27 @@ impl Aim {
     }
 }
 
-fn to_json(slots: &[Slot]) -> Value {
-    let all: Vec<Value> = slots
-        .iter()
-        .map(|s| json!({ "id": "", "effect": s.effect, "enabled": s.enabled, "params": s.params, "preset": s.preset }))
-        .collect();
-    json!({ "slots": all })
+fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
 }
 
-fn from_json(chain: &Value) -> Vec<Slot> {
-    chain["slots"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|s| Slot {
-            effect: s["effect"].as_str().unwrap_or("").to_string(),
-            enabled: s["enabled"].as_bool().unwrap_or(true),
-            params: s["params"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .filter_map(|(k, v)| Some((k.clone(), v.as_f64()?)))
-                .collect(),
-            preset: s["preset"].as_str().map(str::to_string),
-            state: s["plugin_state"].as_str().map(str::to_string),
-            ..Default::default()
-        })
-        .collect()
-}
-
-fn no_id() -> String {
-    String::new()
+/// What a change by the Sound Types panel is called in the history.
+fn sound_label(kind: &str) -> &'static str {
+    let info = types::type_info(kind);
+    let name = info.as_ref().and_then(|i| i["label"].as_str());
+    crate::fx_line::kept(format!("Sound Types: {}", name.unwrap_or("Dialogue")))
 }
 
 impl View {
     /// The open file's Voice Chain.
     pub fn wave_chain_now(&self) -> &(Vec<Slot>, Levels) {
-        self.selected_file
+        self.shown_file()
             .and_then(|i| self.files.get(i))
             .map_or(&self.wave_chain, |f| &f.chain)
     }
 
     pub(crate) fn wave_chain_mut(&mut self) -> &mut (Vec<Slot>, Levels) {
-        match self.selected_file.and_then(|i| self.files.get_mut(i)) {
+        match self.shown_file().and_then(|i| self.files.get_mut(i)) {
             Some(f) => &mut f.chain,
             None => &mut self.wave_chain,
         }
@@ -110,7 +89,7 @@ impl View {
                 slots: self.wave_chain_now().0.clone(),
             });
         }
-        if self.scene != Scene::Multitrack {
+        if !matches!(self.scene, Scene::Multitrack | Scene::Mixer) {
             return None;
         }
         if let [(i, j)] = self.chosen_clips()[..] {
@@ -142,17 +121,18 @@ impl View {
     }
 
     /// Puts a chain where the panels aim, whichever tab the Voice Chain panel shows.
-    fn put_chain(&mut self, aim: &Aim, slots: Vec<Slot>) {
+    fn put_chain(&mut self, label: &'static str, aim: &Aim, next: &Value) {
+        let (slots, _) = from_json(next, &aim.slots);
         let was = self.clip_scope;
         self.clip_scope = aim.clip.is_some();
-        self.set_chain(aim.track, slots);
+        self.set_chain_as(label, aim.track, slots);
         self.clip_scope = was;
     }
 
     fn fx_now(&self, aim: &Aim) -> Value {
         match &self.looks.fx {
             Some((k, v)) if *k == aim.key() => v.clone(),
-            _ => looks::read_looks(Some(&to_json(&aim.slots))),
+            _ => looks::read_looks(Some(&to_json(&aim.slots, Levels::default()))),
         }
     }
 
@@ -179,7 +159,7 @@ impl View {
             f.note(&format!("This clip is marked as {k}. These looks are made for voices. Change it with Clip > Audio Type, or use Loudness Match to set its level."));
             f.gap(6.0);
         }
-        let saved = looks::read_looks(Some(&to_json(&aim.slots)));
+        let saved = looks::read_looks(Some(&to_json(&aim.slots, Levels::default())));
         let now = self.fx_now(&aim);
         for (g, (id, label)) in looks::LOOKS.iter().enumerate() {
             let s = now[*id].as_u64().unwrap_or(0) as usize;
@@ -249,8 +229,8 @@ impl View {
             "apply" => self.apply_fx(&aim),
             _ => {
                 self.looks.fx = None;
-                let next = looks::without_looks(&to_json(&aim.slots));
-                self.put_chain(&aim, from_json(&next));
+                let next = looks::without_looks(&to_json(&aim.slots, Levels::default()));
+                self.put_chain("Audio FX", &aim, &next);
             }
         }
     }
@@ -258,8 +238,13 @@ impl View {
     fn apply_fx(&mut self, aim: &Aim) {
         let now = self.fx_now(aim);
         self.looks.fx = None;
-        match looks::with_looks(&to_json(&aim.slots), &now, &mut no_id, MAX_SLOTS) {
-            Some(next) => self.put_chain(aim, from_json(&next)),
+        match looks::with_looks(
+            &to_json(&aim.slots, Levels::default()),
+            &now,
+            &mut new_id,
+            MAX_SLOTS,
+        ) {
+            Some(next) => self.put_chain("Audio FX", aim, &next),
             None => self.say_full(),
         }
     }
@@ -274,7 +259,7 @@ impl View {
                 return Some(s.clone());
             }
         }
-        types::read_setup(Some(&to_json(&aim.slots))).or_else(|| {
+        types::read_setup(Some(&to_json(&aim.slots, Levels::default()))).or_else(|| {
             let kind = aim.kind.unwrap_or("dialogue");
             let first = types::type_info(kind)?["presets"][0]["id"].as_str()?;
             types::preset_setup(kind, first)
@@ -302,7 +287,7 @@ impl View {
         let Some(info) = types::type_info(&now.kind) else {
             return;
         };
-        let chain = to_json(&aim.slots);
+        let chain = to_json(&aim.slots, Levels::default());
         let saved = types::read_setup(Some(&chain));
         let custom = types::is_custom(Some(&chain), saved.as_ref());
         let b = f.at(0.0, 56.0, 22.0);
@@ -415,8 +400,8 @@ impl View {
             }
             _ => {
                 self.looks.sound = None;
-                let next = types::without_setup(&to_json(&aim.slots));
-                self.put_chain(&aim, from_json(&next));
+                let next = types::without_setup(&to_json(&aim.slots, Levels::default()));
+                self.put_chain(sound_label(&now.kind), &aim, &next);
                 return;
             }
         }
@@ -429,14 +414,14 @@ impl View {
 
     fn apply_sound(&mut self, aim: &Aim, now: &types::Setup) {
         self.looks.sound = None;
-        let chain = to_json(&aim.slots);
+        let chain = to_json(&aim.slots, Levels::default());
         let next = if now.sections.is_empty() {
             Some(types::without_setup(&chain))
         } else {
-            types::with_setup(&chain, now, &mut no_id, MAX_SLOTS)
+            types::with_setup(&chain, now, &mut new_id, MAX_SLOTS)
         };
         match next {
-            Some(next) => self.put_chain(aim, from_json(&next)),
+            Some(next) => self.put_chain(sound_label(&now.kind), aim, &next),
             None => self.say_full(),
         }
     }
@@ -457,11 +442,22 @@ impl View {
             "Apply Voice Chain"
         };
         if self.bake_chain(label, slots, levels) {
-            self.clear_wave_chain();
-            self.chosen = Some(format!("{label}: done. Undo takes it back."));
+            // A long file is still being worked on: cancelled, it keeps its chain.
+            #[cfg(all(feature = "media", not(test)))]
+            if self.working_beside() {
+                self.chain_waits = true;
+                return;
+            }
+            self.chain_applied(label);
         } else {
             self.chosen = Some("There is no audio to apply it to".into());
         }
+    }
+
+    /// The open file has its Voice Chain written into it.
+    pub(crate) fn chain_applied(&mut self, label: &str) {
+        self.clear_wave_chain();
+        self.chosen = Some(format!("{label}: done. Undo takes it back."));
     }
 
     /// Empties the open file's Voice Chain, once it is in the file.

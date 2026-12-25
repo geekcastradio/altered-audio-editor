@@ -124,9 +124,12 @@ impl View {
 
     /// Every file something here plays: what the cache must keep.
     pub(crate) fn files_in_use(&self) -> HashSet<PathBuf> {
+        // The sessions behind the one in front play theirs too.
+        let behind = self.asides.iter().flat_map(|a| &a.media_src);
         let mut keep: HashSet<PathBuf> = self
             .media_src
             .iter()
+            .chain(behind)
             .filter_map(|(_, s)| match s {
                 crate::audio::MediaSrc::File(p) => Some(crate::cache_clean::key(p)),
                 crate::audio::MediaSrc::Audio(..) => None,
@@ -134,7 +137,8 @@ impl View {
             .collect();
         let listed = self.files.iter().filter_map(|f| f.path.as_deref());
         keep.extend(listed.map(crate::cache_clean::key));
-        if let Some((source, _)) = &self.session_source {
+        let sources = self.asides.iter().filter_map(|a| a.source.as_ref());
+        for (source, _) in sources.chain(&self.session_source) {
             crate::cache_clean::saved_session_files(source, &mut keep);
         }
         if let Ok(s) = self.session_now() {
