@@ -140,6 +140,9 @@ impl View {
             "voice-slot" => self.slot_rows(),
             "levels" => self.level_rows(),
             "quickpass" => self.quickpass_rows(),
+            #[cfg(all(feature = "media", not(test)))]
+            "vc-presets" => self.chain_preset_rows(),
+            "vc-delete" => self.chain_delete_rows(),
             t if t.starts_with("library") => self.library_rows(t),
             _ => Vec::new(),
         };
@@ -653,17 +656,56 @@ impl View {
     }
 
     /// The slot of the Voice Chain that is picked: its own rows, then the effects by family.
+    /// Every effect by its family, the starred ones first. The Amp Model is for Music Mode.
+    fn effect_families(&self, act: &str) -> Vec<Item> {
+        let amp = self.beat.music || self.prefs.amp_always;
+        let mut rows = effects_by_family(act, amp);
+        let starred = self.saved_value("effects.favorites");
+        let starred: Vec<&str> = starred
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str())
+            .collect();
+        let mut list: Vec<Item> = rows
+            .iter()
+            .flat_map(|r| &r.sub)
+            .filter(|i| {
+                let id = i.act.strip_prefix(act);
+                id.is_some_and(|id| starred.contains(&id))
+            })
+            .cloned()
+            .collect();
+        if !list.is_empty() {
+            list.sort_by_key(|i| i.label.to_lowercase());
+            rows.insert(0, Item::sub("Favorites", list));
+        }
+        rows
+    }
+
     fn slot_rows(&self) -> Vec<Item> {
         let chain = self.chain_target().and_then(|t| self.chain_of(t));
         let n = self.chain_slot;
         let slot = n.and_then(|n| chain.as_ref()?.0.get(n).cloned());
         let there = slot.is_some();
-        let mut rows = vec![
-            Item::new("Edit Effect", "slot:edit").on(there),
-            Item::new("Remove Effect", "slot:remove").on(there),
-            Item::sep(),
-        ];
-        rows.extend(effects_by_family("slot:use:"));
+        #[cfg(all(feature = "media", not(test)))]
+        let plugin = slot.as_ref().and_then(|s| {
+            let found = crate::plugins::find(&s.effect)?;
+            Some(found.info.has_editor)
+        });
+        #[cfg(not(all(feature = "media", not(test))))]
+        let plugin = None::<bool>;
+        let edit = match plugin {
+            Some(true) => "Open Plug-in Window",
+            _ => "Edit Effect",
+        };
+        let mut rows = vec![Item::new(edit, "slot:edit").on(there)];
+        if plugin.is_some() {
+            rows.push(Item::new("Show Controls", "slot:controls"));
+        }
+        rows.push(Item::new("Remove Effect", "slot:remove").on(there));
+        rows.push(Item::sep());
+        rows.extend(self.effect_families("slot:use:"));
         rows
     }
 
@@ -704,6 +746,8 @@ impl View {
             ("mark", rest) => self.mark_act(rest, w, h),
             ("levels", rest) => self.set_meter_range(rest),
             ("lib", rest) => self.library_act(rest),
+            #[cfg(all(feature = "media", not(test)))]
+            ("vc", rest) => self.chain_menu_act(rest),
             ("qp", rest) => self.quickpass_act(rest, w, h),
             ("slot", rest) => self.slot_act(rest),
             ("do", "close-file") => self.close_picked_files(),
@@ -854,14 +898,17 @@ impl View {
     }
 
     fn slot_act(&mut self, act: &str) {
-        let (Some(track), Some(n)) = (self.chain_target(), self.chain_slot) else {
+        let Some(track) = self.chain_target() else {
             return;
         };
         let mut chain = self.chain_of(track).map(|c| c.0).unwrap_or_default();
-        match act.split_once(':') {
-            Some(("use", id)) if n < chain.len() => {
+        let n = self.chain_slot.filter(|n| *n < chain.len());
+        match (act.split_once(':'), n) {
+            // The effect there gives way to another, in the same slot.
+            (Some(("use", id)), Some(n)) => {
                 chain[n] = Slot {
                     effect: id.to_string(),
+                    at: chain[n].at,
                     ..Default::default()
                 };
                 self.set_chain(track, chain);
@@ -869,14 +916,16 @@ impl View {
                 self.open_slot_settings(track, n);
             }
             #[cfg(all(feature = "media", not(test)))]
-            Some(("use", id)) => self.add_effect(id),
-            _ if act == "remove" && n < chain.len() => {
+            (Some(("use", id)), None) => self.add_effect(id),
+            (_, Some(n)) if act == "remove" => {
                 chain.remove(n);
                 self.chain_slot = None;
                 self.set_chain(track, chain);
             }
             #[cfg(all(feature = "media", not(test)))]
-            _ if act == "edit" => self.open_slot_settings(track, n),
+            (_, Some(n)) if act == "edit" => self.open_slot_settings(track, n),
+            #[cfg(all(feature = "media", not(test)))]
+            (_, Some(n)) if act == "controls" => self.open_fx(chain[n].id),
             _ => {}
         }
     }
@@ -896,11 +945,6 @@ impl View {
                 }
                 return true;
             }
-        }
-        if let Some((n, _)) = self.slot_row_at(l.voice, at) {
-            self.chain_slot = Some(n);
-            self.open_context("voice-slot", at);
-            return true;
         }
         if l.markers.contains(at) {
             if let Some(id) = self.marker_under(l.markers, at) {
@@ -964,12 +1008,15 @@ fn wave_rows(bar: &Bar) -> Vec<Item> {
 }
 
 /// Every effect in submenus by family, then the plug-ins. `act` goes before the effect's id.
-fn effects_by_family(act: &str) -> Vec<Item> {
+fn effects_by_family(act: &str, amp: bool) -> Vec<Item> {
     let all = crate::auto_rows::catalog();
     let text = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
     let mut families: Vec<(String, Vec<Item>)> = Vec::new();
     let mut plugins: Vec<(String, Vec<Item>)> = Vec::new();
-    for e in all.iter() {
+    for e in all
+        .iter()
+        .filter(|e| amp || e["id"] != "altaudio.amp_model")
+    {
         let to = if is_plugin(e) {
             &mut plugins
         } else {

@@ -81,6 +81,7 @@ fn write_chain(
     effects.input_gain_db = f64::from(levels.input_db);
     effects.output_gain_db = f64::from(levels.output_db);
     effects.mix = f64::from(levels.mix);
+    effects.enabled = levels.on;
     let was = std::mem::take(&mut effects.slots);
     let mut taken = vec![false; was.len()];
     for slot in chain {
@@ -116,6 +117,7 @@ fn write_chain(
             e.data = slot.data.as_deref().map(str::to_string);
         }
         e.preset = slot.preset.clone();
+        e.position = slot.at;
         effects.slots.push(e);
     }
     Ok(())

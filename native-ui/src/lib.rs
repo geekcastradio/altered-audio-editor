@@ -597,6 +597,9 @@ pub mod bleed_copy;
 #[path = "../../src-tauri/src/bug_info.rs"]
 pub mod bug_info;
 #[cfg(all(feature = "media", not(test)))]
+pub mod chain_edit;
+pub mod chain_panel;
+#[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/channel_rules.rs"]
 pub mod channel_rules;
@@ -697,6 +700,13 @@ pub mod piano_roll;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/playhead_keys.rs"]
 pub mod playhead_keys;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/preset_menu.rs"]
+pub mod preset_menu;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/preset_pack.rs"]
+pub mod preset_pack;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/publish.rs"]
@@ -711,6 +721,10 @@ pub mod quickpass_run;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/quickpass_scan.rs"]
 pub mod quickpass_scan;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/rack_import.rs"]
+pub mod rack_import;
 #[cfg(all(feature = "media", not(test)))]
 pub mod recent;
 #[allow(warnings, clippy::all)]
@@ -921,7 +935,6 @@ pub mod dynamics_curve;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/effect_presets.rs"]
 pub mod effect_presets;
-#[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/effect_ui.rs"]
 pub mod effect_ui;

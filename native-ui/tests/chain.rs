@@ -16,6 +16,24 @@ fn tone(rate: u32, seconds: f32, hz: f32, level: f32) -> Vec<f32> {
         .collect()
 }
 
+/// Where the control of the Voice Chain panel that does `act` is.
+fn part(v: &aae_native_ui::shell::View, act: &str) -> egui::Pos2 {
+    use aae_native_ui::chain_panel::ID;
+    let form = v.small_form(ID, v.dock.rect(1600.0, 900.0, ID));
+    let b = form
+        .hits_of(act)
+        .unwrap_or_else(|| panic!("no {act} in the panel"));
+    b.center()
+}
+
+/// Types a level in the Voice Chain panel.
+fn type_level(v: &mut aae_native_ui::shell::View, key: &str, text: &str) {
+    let at = part(v, &format!("number:{key}"));
+    v.click(1600.0, 900.0, at);
+    v.type_text(text);
+    v.small_commit();
+}
+
 fn rms(a: &[f32]) -> f32 {
     (a.iter().map(|x| x * x).sum::<f32>() / a.len().max(1) as f32).sqrt()
 }
@@ -179,12 +197,6 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
     ));
     let track = 1;
     v.selected_track = Some(track);
-    let row = |n: usize| {
-        egui::pos2(
-            l.voice.min.x + 100.0,
-            l.voice.min.y + 122.0 + 1.0 + 24.0 * n as f32 + 12.0,
-        )
-    };
     // How loud the mix is between 2 s and 3 s (only this clip has audio that plays).
     let level = |v: &View| {
         let mut out = vec![0.0f32; rate as usize * 2];
@@ -198,21 +210,14 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
         rms(&out)
     };
     let before = level(&v);
-    // The first empty slot opens the list of effects; Hum Cut is added and its window opens.
-    v.click(w, h, row(0));
-    let list = v.modal_placed(w, h).expect("the list of effects").body;
-    let (_, _, hum) = list
-        .buttons()
-        .into_iter()
-        .find(|b| b.0 == "Hum Cut" || b.1.ends_with("hum_cut"))
-        .expect("Hum Cut is in it");
-    let hum = hum.center();
-    // Far down the list: found by its search box, as a person would.
-    if !v.modal_placed(w, h).unwrap().inside.contains(hum) {
-        v.modal_act("add:altaudio.hum_cut");
-    } else {
-        v.click(w, h, hum);
-    }
+    // An empty slot opens the effects by family; Hum Cut goes there and its window opens.
+    let at = part(&v, "slot:2");
+    v.click(w, h, at);
+    let menu = v.context.as_ref().expect("the menu of the slot");
+    assert_eq!(menu.target, "voice-slot");
+    v.context = None;
+    v.context_act("slot:use:altaudio.hum_cut", w, h);
+    assert_eq!(v.slot_place(0), Some(2), "it sits where it was put");
     assert!(v.fx.is_some());
     v.close_fx();
     assert_eq!(v.tracks[track].chain.len(), 1);
@@ -224,8 +229,8 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
         before,
         level(&v)
     );
-    // The number turns the slot off (the clip plays as it was), and on again.
-    let number = egui::pos2(l.voice.min.x + 21.0, row(0).y);
+    // Its power button turns the slot off (the clip plays as it was), and on again.
+    let number = part(&v, "on:0");
     v.click(w, h, number);
     assert!(!v.tracks[track].chain[0].enabled);
     assert!((level(&v) / before - 1.0).abs() < 1e-3);
@@ -237,9 +242,16 @@ fn a_track_voice_chain_is_built_in_the_panel_and_changes_what_the_track_plays() 
     assert_eq!(v.tracks[track].chain.len(), 1);
     v.undo();
     assert!(v.tracks[track].chain.is_empty());
-    // A slot picked and Delete takes it out.
+    // The power under the slots is the whole chain's.
     v.redo();
-    v.click(w, h, row(0));
+    let power = part(&v, "power:");
+    v.click(w, h, power);
+    assert!(!v.tracks[track].levels.on && v.tracks[track].chain[0].enabled);
+    assert!((level(&v) / before - 1.0).abs() < 1e-3);
+    v.undo();
+    // A slot picked and Delete takes it out.
+    let slot = part(&v, "slot:2");
+    v.click(w, h, slot);
     v.released();
     assert!(v.fx.is_some(), "its settings open");
     v.close_fx();
@@ -313,28 +325,19 @@ fn a_live_track_plays_through_its_chain_and_follows_a_change_while_it_plays() {
 
 #[test]
 fn presets_levels_and_slot_order_work_in_the_voice_chain_panel() {
-    use aae_native_ui::shell::{layout, Scene, View};
+    use aae_native_ui::shell::{Scene, View};
     let (w, h) = (1600.0, 900.0);
-    let l = layout(w, h);
     let mut v = View::demo(Scene::Multitrack);
     v.selected_track = Some(0);
-    let x0 = l.voice.min.x;
-    let top = l.voice.min.y;
     // The Presets box opens the list; a preset becomes the track's chain and levels.
-    v.click(w, h, egui::pos2(x0 + 100.0, top + 75.0));
-    assert_eq!(v.dialog.as_deref(), Some(aae_native_ui::presets::PICKER));
-    let d = aae_native_ui::dialogs::dialog_for(v.scene, v.dialog.as_deref().unwrap()).unwrap();
-    let pick = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            aae_native_ui::dialogs::Op::Button {
-                x, y, w, h, label, ..
-            } if label == "Podcast Voice" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    v.click(w, h, pick);
+    let at = part(&v, "presets:");
+    v.click(w, h, at);
+    assert_eq!(
+        v.context.as_ref().map(|c| c.target.as_str()),
+        Some("vc-presets")
+    );
+    v.context = None;
+    v.context_act("vc:pick:Podcast Voice", w, h);
     let preset = aae_native_ui::presets::named("Podcast Voice").unwrap();
     assert_eq!(v.tracks[0].chain.len(), preset.slots.len());
     assert_eq!(v.tracks[0].chain[0].params, preset.slots[0].params);
@@ -343,44 +346,45 @@ fn presets_levels_and_slot_order_work_in_the_voice_chain_panel() {
         Some("Podcast Voice")
     );
     // The wheel over the Input box moves the gain half a dB at a time; a press puts it back.
-    let input = egui::pos2(x0 + 110.0, top + 302.0);
+    let input = part(&v, "number:input");
     v.wheel(w, h, input, 1.0);
     v.wheel(w, h, input, 1.0);
     assert!((v.tracks[0].levels.input_db - 1.0).abs() < 1e-6);
     // Double-clicking the dial beside the box puts it back to 0 dB.
-    v.double_click(w, h, egui::pos2(x0 + 70.0, top + 302.0));
+    let dial = part(&v, "knob:input");
+    v.double_click(w, h, dial);
+    v.released();
     assert_eq!(v.tracks[0].levels.input_db, 0.0);
     // A press on the box lets a number be typed: Enter sets it as one undo step, Escape keeps the old.
     let steps = v.history.snapshot().entries.len();
     v.click(w, h, input);
     v.type_text("-6.5");
-    assert_eq!(v.level_edit.as_ref().map(|e| e.1.as_str()), Some("-6.5"));
-    v.commit_level_edit();
+    v.small_commit();
     assert!((v.tracks[0].levels.input_db + 6.5).abs() < 1e-6);
     assert_eq!(v.history.snapshot().entries.len(), steps + 1);
     v.click(w, h, input);
     v.type_text("99");
     v.backspace();
     v.type_text("x");
-    v.cancel_level_edit();
+    v.small_cancel();
     assert!((v.tracks[0].levels.input_db + 6.5).abs() < 1e-6);
     // A click elsewhere commits what was typed; the value is held to +-24 dB; text that is not a
     // number changes nothing.
-    v.click(w, h, egui::pos2(x0 + 110.0, top + 325.0));
-    v.type_text("40");
-    v.click(w, h, egui::pos2(x0 + 200.0, top + 345.0));
+    type_level(&mut v, "output", "40");
     assert!((v.tracks[0].levels.output_db - 24.0).abs() < 1e-6);
     v.click(w, h, input);
     v.type_text("-");
-    v.commit_level_edit();
+    v.small_commit();
     assert!((v.tracks[0].levels.input_db + 6.5).abs() < 1e-6);
-    v.double_click(w, h, egui::pos2(x0 + 70.0, top + 302.0));
-    v.double_click(w, h, egui::pos2(x0 + 70.0, top + 325.0));
+    v.double_click(w, h, dial);
+    let dial = part(&v, "knob:output");
+    v.double_click(w, h, dial);
     assert_eq!(v.tracks[0].levels.output_db, 0.0);
     // The Mix slider follows a drag and is one undo step.
     let before = v.history.snapshot().entries.len();
-    v.click(w, h, egui::pos2(x0 + 80.0 + 95.0, top + 365.0));
-    v.pointer_dragged(w, h, egui::pos2(x0 + 80.0 + 47.5, top + 365.0));
+    let middle = part(&v, "knob:mix");
+    v.click(w, h, middle + egui::vec2(20.0, 0.0));
+    v.pointer_dragged(w, h, middle);
     v.released();
     assert!(
         (v.tracks[0].levels.mix - 0.5).abs() < 0.02,
@@ -392,13 +396,19 @@ fn presets_levels_and_slot_order_work_in_the_voice_chain_panel() {
     assert!((v.tracks[0].levels.mix - 1.0).abs() < 1e-6);
     // Dragging a slot to another row moves it.
     let names: Vec<String> = v.tracks[0].chain.iter().map(|s| s.effect.clone()).collect();
-    let row = |n: usize| egui::pos2(x0 + 100.0, top + 122.0 + 1.0 + 24.0 * n as f32 + 12.0);
-    v.click(w, h, row(0));
-    v.pointer_dragged(w, h, row(2));
+    let (first, third) = (part(&v, "slot:0"), part(&v, "slot:2"));
+    v.click(w, h, first);
+    v.pointer_dragged(w, h, third);
+    v.last_at = Some(third);
     v.released();
     let after: Vec<String> = v.tracks[0].chain.iter().map(|s| s.effect.clone()).collect();
-    assert_eq!(after[2], names[0]);
-    assert_eq!(after[0], names[1]);
+    // The others stay in their slots, and the one that was there moves down.
+    assert_eq!(
+        after[..3],
+        [&names[1], &names[0], &names[2]].map(String::clone)
+    );
+    let at = |n| v.slot_place(n);
+    assert_eq!([at(0), at(1), at(2)], [Some(1), Some(2), Some(3)]);
     assert!(v.dialog.is_none(), "a drag does not open the settings");
     v.undo();
     let back: Vec<String> = v.tracks[0].chain.iter().map(|s| s.effect.clone()).collect();
@@ -458,42 +468,30 @@ fn the_mix_and_gain_around_a_chain_change_what_a_live_track_plays() {
 
 #[test]
 fn the_clip_effects_tab_gives_one_clip_its_own_chain_apart_from_the_track() {
-    use aae_native_ui::shell::{layout, Scene, View};
+    use aae_native_ui::shell::{Scene, View};
     let (w, h) = (1600.0, 900.0);
-    let l = layout(w, h);
     let mut v = View::demo(Scene::Multitrack);
     v.selected_track = Some(0);
-    let (x0, top) = (l.voice.min.x, l.voice.min.y);
-    let clip_tab = egui::pos2(x0 + 80.0, top + 43.0);
-    let track_tab = egui::pos2(x0 + 180.0, top + 43.0);
+    let (clip_tab, track_tab) = (part(&v, "tab:clip"), part(&v, "tab:track"));
     let track_before = v.tracks[0].chain.len();
     // With no clip picked the Clip Effects tab shows nothing to edit and presses change nothing.
     v.selected_clip = None;
     v.click(w, h, clip_tab);
     assert!(v.clip_scope);
-    v.click(w, h, egui::pos2(x0 + 100.0, top + 75.0));
-    assert!(v.dialog.is_none());
+    let rect = v.dock.rect(w, h, aae_native_ui::chain_panel::ID);
+    let form = v.small_form(aae_native_ui::chain_panel::ID, rect);
+    assert!(form.hits_of("presets:").is_none());
     // A picked clip takes a preset as its own chain; the track keeps what it had.
     v.selected_clip = Some((0, 0));
-    v.click(w, h, egui::pos2(x0 + 100.0, top + 75.0));
-    assert_eq!(v.dialog.as_deref(), Some(aae_native_ui::presets::PICKER));
-    let d = aae_native_ui::dialogs::dialog_for(v.scene, v.dialog.as_deref().unwrap()).unwrap();
-    let pick = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            aae_native_ui::dialogs::Op::Button {
-                x, y, w, h, label, ..
-            } if label == "Podcast Voice" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    v.click(w, h, pick);
+    let at = part(&v, "presets:");
+    v.click(w, h, at);
+    v.context = None;
+    v.context_act("vc:pick:Podcast Voice", w, h);
     let preset = aae_native_ui::presets::named("Podcast Voice").unwrap();
     assert_eq!(v.tracks[0].clips[0].chain.len(), preset.slots.len());
     assert_eq!(v.tracks[0].chain.len(), track_before);
     // Levels go to the clip too, and undo takes the chain back.
-    let input = egui::pos2(x0 + 110.0, top + 302.0);
+    let input = part(&v, "number:input");
     v.wheel(w, h, input, 1.0);
     assert!((v.tracks[0].clips[0].levels.input_db - 0.5).abs() < 1e-6);
     assert_eq!(v.tracks[0].levels.input_db, 0.0);
@@ -569,10 +567,7 @@ fn the_master_strip_picks_the_master_and_its_chain_runs_on_the_whole_mix() {
     );
     // Its Input gain can be typed like a track's.
     v.scene = Scene::Multitrack;
-    let (x0, top) = (l.voice.min.x, l.voice.min.y);
-    v.click(w, h, egui::pos2(x0 + 110.0, top + 302.0));
-    v.type_text("3");
-    v.commit_level_edit();
+    type_level(&mut v, "input", "3");
     assert!((v.master.levels.input_db - 3.0).abs() < 1e-6);
     v.undo();
     v.undo();
@@ -826,18 +821,14 @@ fn markers_are_renamed_searched_retyped_and_dragged_on_the_ruler() {
 #[test]
 fn a_voice_chain_is_saved_as_a_preset_picked_again_and_deleted() {
     use aae_native_ui::dialogs::{dialog_for, Op};
-    use aae_native_ui::shell::{layout, Scene, View};
+    use aae_native_ui::shell::{Scene, View};
     let (w, h) = (1600.0, 900.0);
-    let l = layout(w, h);
     let dir = std::env::temp_dir().join(format!("aae-presets-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut v = View::demo(Scene::Multitrack);
     v.settings_dir = Some(dir.clone());
     v.load_user_presets();
     v.selected_track = Some(0);
-    let (x0, top) = (l.voice.min.x, l.voice.min.y);
-    let save = egui::pos2(x0 + 193.0, top + 75.0);
-    let bin = egui::pos2(x0 + 217.0, top + 75.0);
     let button = |key: &str, label: &str| {
         dialog_for(Scene::Multitrack, key).and_then(|d| {
             d.ops.iter().find_map(|o| match o {
@@ -854,11 +845,13 @@ fn a_voice_chain_is_saved_as_a_preset_picked_again_and_deleted() {
         })
     };
     // With no chain there is nothing to save.
-    v.click(w, h, save);
-    assert!(v.dialog.is_none());
+    let rect = v.dock.rect(w, h, aae_native_ui::chain_panel::ID);
+    let form = v.small_form(aae_native_ui::chain_panel::ID, rect);
+    assert!(form.hits_of("save:").is_none());
     // A chain from the app's own presets, saved under a name of the person's.
     let podcast = aae_native_ui::presets::named("Podcast Voice").unwrap();
     v.set_chain(0, podcast.slots.clone());
+    let save = part(&v, "save:");
     v.click(w, h, save);
     let key = "prompt:preset-name";
     assert_eq!(v.dialog.as_deref(), Some(key));
@@ -878,16 +871,62 @@ fn a_voice_chain_is_saved_as_a_preset_picked_again_and_deleted() {
     assert!(prefs["voiceChain.presets"].to_string().contains("My Host"));
     // Empty the chain, then pick the saved preset from the list.
     v.set_chain(0, Vec::new());
-    v.click(w, h, egui::pos2(x0 + 100.0, top + 75.0));
-    let picker = aae_native_ui::presets::PICKER;
-    v.click(
-        w,
-        h,
-        button(picker, "My Host").expect("the list has the saved preset"),
-    );
+    v.context_act("vc:pick:My Host", w, h);
     assert_eq!(v.tracks[0].chain.len(), podcast.slots.len());
     // The bin takes it out again.
+    let bin = part(&v, "delete:");
     v.click(w, h, bin);
+    assert_eq!(
+        v.context.as_ref().map(|c| c.target.as_str()),
+        Some("vc-delete")
+    );
+    v.context_act("vc:gone:My Host", w, h);
     assert!(v.user_presets.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_preset_of_one_effect_is_added_and_a_star_and_a_pack_are_kept() {
+    use aae_native_ui::chain_panel::Want;
+    use aae_native_ui::shell::{Scene, View};
+    let (w, h) = (1600.0, 900.0);
+    let dir = std::env::temp_dir().join(format!("aae-pack-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut v = View::demo(Scene::Multitrack);
+    v.settings_dir = Some(dir.clone());
+    v.selected_track = Some(0);
+    v.context_act("vc:pick:Podcast Voice", w, h);
+    let n = v.tracks[0].chain.len();
+    v.context_act("vc:pick:Hum Cut 60 Hz (US)", w, h);
+    assert_eq!(v.tracks[0].chain.len(), n + 1, "it joins the chain");
+    let star = part(&v, "star:");
+    v.click(w, h, star);
+    assert_eq!(v.vc.stars, ["Hum Cut 60 Hz (US)"]);
+    if let Ok(to) = std::env::var("SHOT") {
+        v.pointer_moved(part(&v, "slot:7"));
+        let c = aae_native_ui::render_view(1600, 900, 1.0, &v);
+        let png = aae_native_ui::encode_png(1600, 900, &c.to_rgba());
+        std::fs::write(std::path::Path::new(&to).join("vc.png"), png).unwrap();
+    }
+    // A pack of presets goes to a file and comes back in another place.
+    let slots = v.tracks[0].chain.clone();
+    aae_native_ui::presets::save_user(&dir, "Mine", &slots, Default::default()).unwrap();
+    let pack = dir.join("pack.json");
+    v.chain_file(Want::Save, &pack);
+    assert_eq!(v.chosen.as_deref(), Some("Exported 1 preset."));
+    let other = dir.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    let mut again = View::demo(Scene::Multitrack);
+    again.settings_dir = Some(other);
+    again.chain_file(Want::Load, &pack);
+    assert_eq!(again.user_presets.len(), 1);
+    again.chain_file(Want::Load, &pack);
+    let said = again.chosen.as_deref();
+    assert_eq!(said, Some("Everything in that pack is already here."));
+    let mut kept = View::demo(Scene::Multitrack);
+    kept.settings_dir = Some(dir.clone());
+    kept.chain_kept();
+    assert_eq!(kept.vc.stars, v.vc.stars);
     let _ = std::fs::remove_dir_all(&dir);
 }

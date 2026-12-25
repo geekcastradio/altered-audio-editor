@@ -19,7 +19,8 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 16] = [
+pub const BUILT: [&str; 17] = [
+    crate::chain_panel::ID,
     crate::batch::ID,
     crate::quickpass::ID,
     crate::time_panel::ID,
@@ -228,6 +229,7 @@ impl View {
             "drive-manager" => self.drive_form(&mut f),
             crate::quickpass::ID => self.quickpass_form(&mut f),
             crate::batch::ID => self.batch_form(&mut f),
+            crate::chain_panel::ID => self.chain_form(&mut f),
             crate::libs::ID => self.library_form(&mut f),
             crate::markers_panel::ID => self.markers_form(&mut f),
             crate::history_panel::ID => self.history_form(&mut f),
@@ -660,6 +662,7 @@ impl View {
             crate::markers_panel::ID => self.marker_typed(&what, &text),
             crate::quickpass::ID => self.quickpass_typed(&what, &text),
             crate::batch::ID => self.batch_typed(&what, &text),
+            crate::chain_panel::ID => self.chain_typed(&what, &text),
             crate::time_panel::ID => self.time_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
             crate::libs::ID => self.library_field(&what, &text),
@@ -823,6 +826,9 @@ impl View {
         if let Some(rows) = self.marker_lists(which) {
             return rows;
         }
+        if which == "vc-owners" {
+            return self.chain_owners();
+        }
         if let Some(which) = which.strip_prefix("bc-") {
             return self.batch_lists(which);
         }
@@ -883,6 +889,9 @@ impl View {
             let rect = self.dock.rect(w, h, id);
             if rect.contains(at) {
                 if id == crate::time_panel::ID && self.time_wheel(rect, at, lines > 0.0) {
+                    return true;
+                }
+                if id == crate::chain_panel::ID && self.chain_wheel(rect, at, lines > 0.0) {
                     return true;
                 }
                 if id == crate::markers_panel::ID && self.markers_wheel(rect.width(), lines) {
@@ -946,6 +955,10 @@ impl View {
         }
         if id == crate::libs::ID {
             return self.library_act(act);
+        }
+        if id == crate::chain_panel::ID {
+            let at = self.last_at.unwrap_or_default();
+            return self.chain_act(act, at);
         }
         if id == crate::batch::ID {
             return self.batch_act(act);
@@ -1293,6 +1306,10 @@ pub(crate) fn draw(p: &crate::shell::P, w: f32, h: f32, view: &View) {
         let rect = view.dock.rect(w, h, id);
         if rect != crate::dock::HIDDEN {
             view.small_form(id, rect).draw(p, rect);
+            if id == crate::chain_panel::ID {
+                let within = p.p.with_clip_rect(p.p.clip_rect().intersect(rect));
+                view.chain_over(&crate::shell::P { p: &within }, rect);
+            }
         }
     }
 }

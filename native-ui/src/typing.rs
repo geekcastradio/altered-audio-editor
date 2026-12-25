@@ -94,6 +94,7 @@ pub(crate) fn line(p: &P, b: Rect, x: f32, cy: f32, text: &str, font: FontId, co
 }
 
 /// The same with the text in the middle of `b`, as number boxes have it.
+#[cfg(all(feature = "media", not(test)))]
 pub(crate) fn centred(p: &P, b: Rect, text: &str, font: FontId, colour: Color32) {
     let wide = letters(p, text, &font).last().copied().unwrap_or(0.0);
     let x = (b.center().x - wide / 2.0).max(b.min.x + 3.0);
@@ -248,9 +249,6 @@ impl View {
         if let Some((id, what, text, fresh)) = &self.small.typing {
             return Some((format!("{id}/{what}"), text.clone(), *fresh));
         }
-        if let Some((input, text, fresh)) = &self.level_edit {
-            return Some((format!("level/{input}"), text.clone(), *fresh));
-        }
         let (key, i) = (self.dialog.as_ref()?, self.text_focus?);
         let text = self.dialog_texts.get(&i).cloned().unwrap_or_default();
         Some((format!("{key}/{i}"), text, key.starts_with("prompt:")))
@@ -265,8 +263,6 @@ impl View {
         if let Some((_, _, text, fresh)) = self.small.typing.as_mut() {
             (*text, *fresh) = (new, false);
             self.small_typed_live();
-        } else if let Some((_, text, fresh)) = self.level_edit.as_mut() {
-            (*text, *fresh) = (new, false);
         } else if let (Some(i), true) = (self.text_focus, self.dialog.is_some()) {
             self.dialog_texts.insert(i, new);
         }
@@ -441,8 +437,6 @@ impl View {
     /// The caret was moved by hand: what is typed next goes there, and not over everything.
     fn text_seen(&mut self) {
         if let Some((_, _, _, fresh)) = self.small.typing.as_mut() {
-            *fresh = false;
-        } else if let Some((_, _, fresh)) = self.level_edit.as_mut() {
             *fresh = false;
         }
     }

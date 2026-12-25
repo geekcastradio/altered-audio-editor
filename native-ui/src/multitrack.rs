@@ -544,6 +544,8 @@ pub struct Levels {
     pub input_db: f32,
     pub output_db: f32,
     pub mix: f32,
+    /// The chain's own power: off, none of it is heard and its gains do nothing.
+    pub on: bool,
 }
 
 impl Default for Levels {
@@ -552,6 +554,18 @@ impl Default for Levels {
             input_db: 0.0,
             output_db: 0.0,
             mix: 1.0,
+            on: true,
+        }
+    }
+}
+
+impl Levels {
+    /// What of a chain is heard: nothing while its power is off.
+    pub fn heard<'a>(&self, chain: &'a [Slot]) -> &'a [Slot] {
+        if self.on {
+            chain
+        } else {
+            &[]
         }
     }
 }
@@ -587,6 +601,8 @@ pub struct Slot {
     /// What an effect has loaded that is no setting (an amp capture, a room), as the session file
     /// keeps it.
     pub data: Option<std::sync::Arc<str>>,
+    /// Which of the sixteen numbered slots it sits in. Nothing is the one after the effect before.
+    pub at: Option<u32>,
 }
 
 impl Default for Slot {
@@ -599,6 +615,7 @@ impl Default for Slot {
             preset: None,
             state: None,
             data: None,
+            at: None,
         }
     }
 }

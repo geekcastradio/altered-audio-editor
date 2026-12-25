@@ -4864,3 +4864,12 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - The panel has the web one's chains, steps, saved settings, zips, dropped files, naming, tags and
   Output Settings, by the same rules. A file with something in its way says why when it is picked.
 - A list longer than the window scrolls with the wheel. Before, its last rows could not be reached.
+
+## 2026-12-25: The Voice Chain panel rebuilt in the Rust interface
+
+- The panel was measured from one picture and did less than the web one. It is now laid out like the
+  other panels, takes the room it has, and does what the web one does.
+- A preset of one effect joins the chain. It took the place of the whole chain before.
+- A chain whose power is off in a session file stays off, and effects keep their numbered slots. The
+  window turned the first on and closed the gaps in the second, and saved that.
+- With no track picked the panel shows the picked clip's track, or the first one, as the web does.

@@ -1201,14 +1201,6 @@ impl eframe::App for App {
                     self.view.modal_key(*k == egui::Key::Enter);
                     continue;
                 }
-                if self.view.level_edit.is_some() {
-                    if *k == egui::Key::Enter {
-                        self.view.commit_level_edit();
-                    } else {
-                        self.view.cancel_level_edit();
-                    }
-                    continue;
-                }
             }
             if let (
                 true,
@@ -1353,6 +1345,7 @@ impl eframe::App for App {
                 }
                 self.view.quickpass_kept();
                 self.view.batch_kept();
+                self.view.chain_kept();
                 let columns = self.view.saved_value("markers.columns");
                 self.view.load_marker_columns(&columns);
                 if let Some(v) = crate::session::preferences::load_preferences(&dir).get(DOCKS) {
@@ -1734,6 +1727,11 @@ impl eframe::App for App {
         if self.view.mics_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        if let Some(want) = self.view.vc.want.take() {
+            if let Some(path) = pick_presets(want) {
+                self.view.chain_file(want, &path);
+            }
+        }
         self.view.quickpass_follow();
         if self.view.quickpass_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -2022,6 +2020,22 @@ fn pick_many() -> Option<Vec<std::path::PathBuf>> {
     None
 }
 
+/// A file for the Voice Chain's presets: where to put them, or where they are.
+#[cfg(feature = "sound")]
+fn pick_presets(want: crate::chain_panel::Want) -> Option<std::path::PathBuf> {
+    use crate::chain_panel::Want;
+    let d = rfd::FileDialog::new();
+    let pack = ("Altered Audio presets", ["json"]);
+    match want {
+        Want::Save => d
+            .add_filter(pack.0, &pack.1)
+            .set_file_name("My Presets.json")
+            .save_file(),
+        Want::Load => d.add_filter(pack.0, &pack.1).pick_file(),
+        Want::Racks => d.add_filter("Effect presets", &["xml"]).pick_file(),
+    }
+}
+
 /// The file the person picks in the system's Open window: an audio file or a session.
 #[cfg(feature = "sound")]
 fn pick_file() -> Option<std::path::PathBuf> {
@@ -2229,6 +2243,11 @@ fn pick_folder_from(_: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
 
 #[cfg(not(feature = "sound"))]
 fn pick_file() -> Option<std::path::PathBuf> {
+    None
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_presets(_: crate::chain_panel::Want) -> Option<std::path::PathBuf> {
     None
 }
 

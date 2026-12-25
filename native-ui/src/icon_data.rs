@@ -80,6 +80,7 @@ pub const ICONS: &[(&str, f32, &str)] = &[
     ("bc-files", 16.0, "<path d=\"M2 3.5h12M2 7h12M2 10.5h7\" stroke=\"currentColor\" /><path d=\"M12.5 9v5M10 11.5h5\" stroke=\"currentColor\" stroke-width=\"1.4\" />"),
     ("bc-remove", 16.0, "<path d=\"M4 4l8 8M12 4l-8 8\" stroke=\"currentColor\" stroke-width=\"1.4\" />"),
     ("bc-done", 16.0, "<path d=\"M3 8.5l3 3 7-7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" />"),
+    ("vc-gear", 16.0, "<path d=\"M8 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" /><path d=\"M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4\" stroke=\"currentColor\" stroke-width=\"1.4\" />"),
     ("qp-save", 16.0, "<path d=\"M3 2.5h8l2.5 2.5v8.5h-10.5zM5.5 2.5v3.5h4v-3.5M5.5 13.5v-4h5v4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\" />"),
     ("qp-forget", 16.0, "<path d=\"M3.5 4.5h9M6 4.5v-2h4v2M4.5 4.5l.6 9h5.8l.6-9M7 7v4M9 7v4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\" />"),
     ("vc11", 16.0, "<path d=\"M9 1.5 3.5 9H8l-1 5.5L12.5 7H8Z\" fill=\"currentColor\" />"),

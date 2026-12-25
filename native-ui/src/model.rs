@@ -272,6 +272,8 @@ struct FileTrack {
 
 #[derive(Deserialize, Default)]
 struct FileChain {
+    #[serde(default = "on")]
+    enabled: bool,
     #[serde(default)]
     slots: Vec<FileSlot>,
     #[serde(default)]
@@ -293,6 +295,7 @@ fn slots_of(e: &FileChain) -> Vec<crate::multitrack::Slot> {
             id: s.slot_id(),
             state: s.plugin_state.clone(),
             data: s.data.as_deref().map(Into::into),
+            at: s.position,
         })
         .collect()
 }
@@ -302,6 +305,7 @@ fn levels_of(e: &FileChain) -> crate::multitrack::Levels {
         input_db: e.input_gain_db as f32,
         output_db: e.output_gain_db as f32,
         mix: e.mix as f32,
+        on: e.enabled,
     }
 }
 
@@ -311,6 +315,8 @@ fn one() -> f64 {
 
 #[derive(Deserialize, Default)]
 struct FileSlot {
+    #[serde(default)]
+    position: Option<u32>,
     #[serde(default)]
     id: Option<uuid::Uuid>,
     #[serde(default)]
@@ -680,6 +686,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                         id: s.slot_id(),
                                         state: s.plugin_state.clone(),
                                         data: s.data.as_deref().map(Into::into),
+                                        at: s.position,
                                     })
                                     .collect()
                             })
@@ -691,6 +698,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                 input_db: e.input_gain_db as f32,
                                 output_db: e.output_gain_db as f32,
                                 mix: e.mix as f32,
+                                on: e.enabled,
                             })
                             .unwrap_or_default(),
                         more: crate::multitrack::ClipMore {
@@ -771,6 +779,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                             id: s.slot_id(),
                             state: s.plugin_state.clone(),
                             data: s.data.as_deref().map(Into::into),
+                            at: s.position,
                         })
                         .collect(),
                 }),
@@ -801,6 +810,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                 id: s.slot_id(),
                                 state: s.plugin_state.clone(),
                                 data: s.data.as_deref().map(Into::into),
+                                at: s.position,
                             })
                             .collect()
                     })
@@ -812,6 +822,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                         input_db: e.input_gain_db as f32,
                         output_db: e.output_gain_db as f32,
                         mix: e.mix as f32,
+                        on: e.enabled,
                     })
                     .unwrap_or_default(),
             }
@@ -893,6 +904,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                             id: s.slot_id(),
                             state: s.plugin_state.clone(),
                             data: s.data.as_deref().map(Into::into),
+                            at: s.position,
                         })
                         .collect()
                 })
@@ -902,6 +914,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                     input_db: e.input_gain_db as f32,
                     output_db: e.output_gain_db as f32,
                     mix: e.mix as f32,
+                    on: e.enabled,
                 })
                 .unwrap_or_default(),
         },
