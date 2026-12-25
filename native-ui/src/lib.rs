@@ -125,8 +125,6 @@ pub mod modal_mics;
 pub mod modal_start;
 pub mod model;
 pub mod multitrack;
-#[cfg(all(feature = "media", not(test)))]
-#[allow(dead_code)]
 #[path = "../../src-tauri/src/music_fit.rs"]
 pub mod music_fit;
 #[cfg(all(feature = "media", not(test)))]
@@ -410,6 +408,7 @@ pub mod edit_ops;
 #[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/editor_rules.rs"]
 pub mod editor_rules;
+pub mod files_list;
 pub mod form;
 pub mod fx_line;
 #[cfg(all(feature = "media", not(test)))]
@@ -432,6 +431,8 @@ pub mod open_rules;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/pads_bins.rs"]
 pub mod pads_bins;
+#[path = "../../src-tauri/src/panel_nav.rs"]
+pub mod panel_nav;
 pub mod picked;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/playlist.rs"]

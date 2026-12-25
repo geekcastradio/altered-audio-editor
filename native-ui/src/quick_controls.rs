@@ -73,9 +73,10 @@ impl View {
             let name = name.to_lowercase();
             words.iter().all(|w| name.contains(w))
         };
-        let all: Vec<usize> = (0..self.files.len())
+        let mut all: Vec<usize> = (0..self.files.len())
             .filter(|i| found(&self.files[*i].name))
             .collect();
+        self.sort_files(&mut all);
         let first = self.quick.first.min(all.len().saturating_sub(1));
         all[first..].to_vec()
     }

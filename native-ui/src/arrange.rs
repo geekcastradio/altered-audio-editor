@@ -161,7 +161,7 @@ impl View {
                     self.chosen = Some(e);
                 }
             }
-            "Multitrack > Insert Selected Files as Tracks" => self.insert_selected_file(),
+            "Multitrack > Insert Selected Files as Tracks" => self.insert_picked("tracks"),
             "Clip > Group > Group Clips" => {
                 if self.chosen_clips().len() > 1 {
                     let group = crate::session::model::new_id().to_string();
@@ -346,28 +346,21 @@ impl View {
         self.selected_track = Some(n);
     }
 
-    /// The file selected in the Files panel, on a new track of its own.
-    fn insert_selected_file(&mut self) {
-        let at = std::mem::replace(&mut self.playhead, 0.0);
-        self.insert_file(true);
-        self.playhead = at;
-    }
-
-    /// The same at the playhead, on a track of its own or on the selected one.
-    pub(crate) fn insert_file(&mut self, as_track: bool) {
-        let Some((wave, path)) = self
-            .selected_file
-            .and_then(|i| self.files.get(i))
-            .map(|f| (f.wave.clone(), f.path.clone()))
-        else {
+    /// The files picked in the Files panel: each on a new track from the start, each on a track of
+    /// its own from the playhead, or one after another on the selected track.
+    pub(crate) fn insert_picked(&mut self, how: &str) {
+        let files = self.picked_files();
+        if files.is_empty() {
             self.chosen = Some("Select files in the Files panel first.".into());
             return;
-        };
-        let rate = self.sink.as_ref().map(|s| s.rate()).unwrap_or(wave.rate);
-        let pcm = self.pcm_of(&wave).map(|p| (p, rate));
-        self.pending_src = path.map(crate::audio::MediaSrc::File);
+        }
         self.scene = Scene::Multitrack;
-        self.insert_audio(as_track, (*wave).clone(), pcm);
+        let at = self.playhead;
+        match how {
+            "tracks" => self.put_files(None, 0.0, &files, true),
+            "each" => self.put_files(self.selected_track, at, &files, true),
+            _ => self.put_files(self.selected_track, at, &files, false),
+        };
     }
 
     /// Draws the selected clips' volume down to silence over the time selection.

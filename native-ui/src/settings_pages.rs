@@ -411,6 +411,7 @@ impl View {
             false => 0,
         };
         self.zoom_step = app["zoomStep"].as_f64().unwrap_or(25.0) as f32;
+        self.drop_side_by_side = app["dropMany"].as_str() != Some("sequence");
         self.wheel_zooms = app["wheelZooms"].as_bool().unwrap_or(true);
         self.wheel_anchor = app["wheelAnchor"].as_str().unwrap_or("between").into();
         self.new_fade = app["fadeShape"].as_str().unwrap_or("cosine").to_string();
