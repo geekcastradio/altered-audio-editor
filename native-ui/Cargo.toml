@@ -14,7 +14,7 @@ publish = false
 window = ["dep:eframe", "media", "video"]
 # Reading audio files with the app's own decoder and peak builder, so a real file can be shown.
 # Off for the pictures, on in the window. The same crates and versions as the app uses.
-media = ["dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror", "dep:image"]
+media = ["dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror", "dep:image", "dep:interprocess"]
 # Sound for the window: plays the transport through the system's output (cpal and rtrb, the
 # same crates and versions the app's own engine uses). Windows build only for now.
 sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd", "dep:midir"]
@@ -62,6 +62,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 rfd = { version = "0.15", default-features = false, optional = true }
 cpal = { version = "0.18.2", optional = true }
 rtrb = { version = "0.4", optional = true }
+# The pipe an assistant may talk to, off until it is switched on (already part of the app).
+interprocess = { version = "2", optional = true }
 midir = { version = "0.11", optional = true }
 
 # The Open window on Linux, through the same toolkit the app's window already needs there.

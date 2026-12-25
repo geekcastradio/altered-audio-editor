@@ -94,7 +94,7 @@ describe("assistant change tools: tracks", () => {
     expect(r.changed.sort()).toEqual(["muted", "name", "pan", "volume_db"]);
     expect(edits).toHaveLength(1);
     expect(edits[0]!.label).toBe("Assistant: Edit Track");
-    expect(edits[0]!.op).toEqual({ op: "set_track", id: "t1", changes: { name: "Steve", muted: true, volume_db: -6, pan: -0.5 } });
+    expect(edits[0]!.op).toEqual({ op: "set_track", id: "t1", changes: { name: "Steve", muted: true, volume_db: -6, pan: -50 } });
   });
 
   it("refuses bad input without editing", async () => {

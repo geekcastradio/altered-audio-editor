@@ -26,9 +26,9 @@ const doc = {
     { id: "m3", path: "", sample_rate: 0 },
   ],
   tracks: [
-    { id: "t1", name: "Host", role: "voice", channels: 1, volume_db: -1.2345, pan: 0.5551, muted: false, solo: false, record_armed: true, clips: [clip("c1", 0), clip("c2", 144_000, { audio_type: "dialogue", muted: true }), clip("c9", 500_000, { media_id: "m3", source_out: 48_000 })] },
+    { id: "t1", name: "Host", role: "voice", channels: 1, volume_db: -1.2345, pan: 55.51, muted: false, solo: false, record_armed: true, clips: [clip("c1", 0), clip("c2", 144_000, { audio_type: "dialogue", muted: true }), clip("c9", 500_000, { media_id: "m3", source_out: 48_000 })] },
     { id: "t2", name: "Guest Mic", channels: 2, volume_db: 0, pan: 0, muted: true, solo: true, record_armed: false, clips: [clip("c3", 48_000, { media_id: "m2", source_out: 88_200, stretch: { ratio: 2 } }), clip("c4", 960_000, { source_out: 24_000, looped: { length: 120_000 } })] },
-    { id: "t3", name: "Empty", channels: 1, volume_db: 3, pan: -1, muted: false, solo: false, record_armed: false, clips: [] },
+    { id: "t3", name: "Empty", channels: 1, volume_db: 3, pan: -100, muted: false, solo: false, record_armed: false, clips: [] },
   ],
   markers: [
     { id: "k1", name: "Intro", kind: "chapter", position: 0, duration: 0, description: "Start" },

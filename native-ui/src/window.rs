@@ -1635,6 +1635,7 @@ impl eframe::App for App {
         }
         #[cfg(feature = "sound")]
         self.hear_surface(&ctx);
+        self.view.assistant_tick();
         if let Some(want) = self.view.libs.want.take() {
             self.library_want(want, &ctx);
         }
@@ -2133,6 +2134,11 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
             };
             for job in start {
                 app.spawn(job, &cc.egui_ctx);
+            }
+            if let Some(dir) = app.view.settings_dir.clone() {
+                let ctx = cc.egui_ctx.clone();
+                app.view
+                    .start_assistant(&dir, move || ctx.request_repaint());
             }
             Ok(Box::new(app))
         }),

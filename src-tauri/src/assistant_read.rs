@@ -179,7 +179,7 @@ pub fn answer_read(method: &str, params: &Value, view: &ReadView) -> Result<Valu
                         "id": t["id"], "name": t["name"], "role": t["role"],
                         "channels": t["channels"],
                         "volumeDb": round(num(&t["volume_db"]), 2),
-                        "pan": round(num(&t["pan"]), 2),
+                        "pan": round(num(&t["pan"]) / 100.0, 2),
                         "muted": t["muted"], "solo": t["solo"], "armed": t["record_armed"],
                         "clips": list(t, "clips").len()
                     })

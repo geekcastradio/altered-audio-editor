@@ -50,3 +50,10 @@ pub mod video;
 pub mod wave;
 pub mod wave_fx;
 pub mod workspace;
+
+/// The web interface hears the core through its window.
+impl crate::events::EventSink for tauri::AppHandle {
+    fn emit_json(&self, name: &str, payload: serde_json::Value) -> Result<(), String> {
+        tauri::Emitter::emit(self, name, payload).map_err(|e| e.to_string())
+    }
+}

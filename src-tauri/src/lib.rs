@@ -16,6 +16,7 @@ pub mod align;
 pub mod analysis;
 pub mod app_core;
 pub mod app_text;
+pub mod assistant_change;
 pub mod assistant_read;
 pub mod audio_looks;
 pub mod aup_import;

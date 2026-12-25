@@ -424,6 +424,8 @@ impl View {
         self.stop_at_selection = on("stopAtSelectionEnd");
         self.scrub_audio = on("scrubAudio");
         self.solo_exclusive = on("soloExclusive");
+        #[cfg(all(feature = "media", not(test)))]
+        self.assistant_switch(on("assistantRead"), on("assistantChange"));
         self.autosave_minutes =
             on("autosave").then(|| app["autosaveMinutes"].as_f64().unwrap_or(2.0));
         self.keep_copies = match on("backups") {

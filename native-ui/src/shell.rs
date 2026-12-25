@@ -570,6 +570,8 @@ pub struct View {
     pub pages: crate::live_pages::Pages,
     #[cfg(all(feature = "media", not(test)))]
     pub surface: crate::surface::Surface,
+    #[cfg(all(feature = "media", not(test)))]
+    pub assistant: crate::assistant::Assistant,
     /// The window of an effect, when one is open.
     #[cfg(all(feature = "media", not(test)))]
     pub fx: Option<crate::fx_window::FxWindow>,
@@ -973,6 +975,8 @@ impl View {
             pages: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             surface: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            assistant: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             fx: None,
             solo_exclusive: false,

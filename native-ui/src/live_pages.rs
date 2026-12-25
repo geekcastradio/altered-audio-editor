@@ -22,11 +22,12 @@ use crate::shell::{r, View, P};
 use crate::theme::*;
 
 pub const ID: &str = "settings-page";
-const PAGES: [&str; 4] = [
+const PAGES: [&str; 5] = [
     "Network Library",
     "Cache and Files",
     "Backup and Restore",
     "Music Remover",
+    "MCP and Tools",
 ];
 /// What each folder of the cache holds.
 const FOLDERS: [(&str, &str); 6] = [
@@ -194,7 +195,7 @@ fn buttons(f: &mut Form, all: &[(&str, bool, &str)]) {
     f.gap(30.0);
 }
 
-fn tick(f: &mut Form, on: bool, label: &str, act: &str, why: &str) {
+pub(crate) fn tick(f: &mut Form, on: bool, label: &str, act: &str, why: &str) {
     let b = f.at(0.0, f.width(), 18.0);
     f.tick(b, on, label, act);
     f.gap(20.0);
@@ -252,7 +253,7 @@ impl View {
         )
     }
 
-    fn page_setting(&self, key: &str) -> Value {
+    pub(crate) fn page_setting(&self, key: &str) -> Value {
         let draft = self.settings_draft.as_ref();
         draft.map_or(Value::Null, |d| get(d, &format!("app/{key}")).clone())
     }
@@ -290,7 +291,8 @@ impl View {
                 self.pages.report = None;
                 self.read_backups();
             }
-            _ => self.read_models(),
+            "Music Remover" => self.read_models(),
+            _ => {}
         }
     }
 
@@ -376,7 +378,8 @@ impl View {
             "Network Library" => self.net_page(&mut f),
             "Cache and Files" => self.cache_page(&mut f),
             "Backup and Restore" => self.backup_page(&mut f),
-            _ => self.models_page(&mut f),
+            "Music Remover" => self.models_page(&mut f),
+            _ => self.assistant_page(&mut f),
         }
         Some((f, a))
     }
@@ -756,6 +759,7 @@ impl View {
             ("cache", "folder") => self.pages.want = Some(Want::CacheFolder),
             ("cache", "default") => self.set_cache_folder(None),
             ("backup", rest) => self.backup_act(rest),
+            ("mcp", rest) => self.assistant_act(rest),
             ("model", "page") => self.want_page = Some(crate::settings_pages::MODEL_PAGE),
             ("model", rest) => {
                 if let Some(id) = rest.strip_prefix("use:") {
