@@ -47,6 +47,13 @@ fn open_sound() -> Option<Box<dyn sound::Sink>> {
 /// The preference the panels' arrangement is kept under. The web interface keeps its own.
 const DOCKS: &str = "native.docks";
 
+/// A folder the Drive Manager asked for, with the places when they were not known yet.
+type Listing = (
+    std::path::PathBuf,
+    Result<Vec<crate::drive_panel::Item>, String>,
+    Vec<crate::drive_panel::Place>,
+);
+
 /// Where an opened audio file goes.
 #[derive(Clone, Copy)]
 enum Place {
@@ -118,6 +125,9 @@ struct App {
     video_job: Option<std::sync::mpsc::Receiver<Result<crate::video::Player, String>>>,
     /// The video file the open player belongs to.
     video_for: Option<std::path::PathBuf>,
+    /// The Drive Manager's folder being listed, and its preview being decoded.
+    listing: Option<std::sync::mpsc::Receiver<Listing>>,
+    previewing: Option<std::sync::mpsc::Receiver<Result<crate::audio::Audio, String>>>,
     /// The video being opened becomes the session's once its pictures open.
     video_attach: bool,
     /// The open pictures are the session's video, so removing it closes them.
@@ -220,6 +230,147 @@ impl App {
         if video {
             self.open_pictures(path, ctx);
             self.video_attach = attach;
+        }
+    }
+
+    /// Does what the Drive Manager asked for: lists folders, previews and imports files.
+    fn run_drive(&mut self, size: egui::Vec2, ctx: &egui::Context) {
+        use crate::drive_panel as panel;
+        let shown = self.view.dock.rect(size.x, size.y, panel::ID) != crate::dock::HIDDEN;
+        // The first time it is shown: where it was left, or Music.
+        if shown && self.view.drive.folder.as_os_str().is_empty() && self.listing.is_none() {
+            let saved = self
+                .view
+                .settings_dir
+                .as_ref()
+                .map(|d| crate::session::preferences::load_preferences(d));
+            let text = |k: &str| {
+                saved
+                    .as_ref()
+                    .and_then(|m| m.get(k)?.as_str().map(str::to_string))
+            };
+            let d = &mut self.view.drive;
+            d.audio_only = text(panel::AUDIO_ONLY_KEY).is_none_or(|v| v != "false");
+            d.autoplay = text(panel::AUTOPLAY_KEY).is_some_and(|v| v == "true");
+            if d.want.is_none() {
+                d.want = Some(text(panel::FOLDER_KEY).unwrap_or_default().into());
+            }
+        }
+        if let Some(folder) = self
+            .view
+            .drive
+            .want
+            .clone()
+            .filter(|_| self.listing.is_none())
+        {
+            let audio_only = self.view.drive.audio_only;
+            let need_places = self.view.drive.places.is_empty();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let places = if need_places {
+                    panel::places()
+                } else {
+                    Vec::new()
+                };
+                let mut folder = folder;
+                if folder.as_os_str().is_empty() {
+                    folder = places
+                        .iter()
+                        .find(|p| p.label == "Music")
+                        .or(places.first())
+                        .map(|p| p.path.clone())
+                        .unwrap_or_default();
+                }
+                let found = panel::list(&folder, audio_only);
+                let _ = tx.send((folder, found, places));
+                ctx.request_repaint();
+            });
+            self.listing = Some(rx);
+        }
+        if let Some((folder, found, places)) = self.listing.as_ref().and_then(|r| r.try_recv().ok())
+        {
+            self.listing = None;
+            let d = &mut self.view.drive;
+            if !places.is_empty() {
+                d.places = places;
+            }
+            // Another folder may have been asked for while this one was read.
+            if d.want
+                .as_ref()
+                .is_none_or(|w| *w == folder || w.as_os_str().is_empty())
+            {
+                d.want = None;
+            }
+            d.listed(folder, found);
+        }
+        if std::mem::take(&mut self.view.drive.changed) {
+            if let Some(dir) = self.view.settings_dir.clone() {
+                let mut all = crate::session::preferences::load_preferences(&dir);
+                let d = &self.view.drive;
+                for (key, value) in [
+                    (panel::FOLDER_KEY, d.folder.to_string_lossy().into_owned()),
+                    (panel::AUDIO_ONLY_KEY, d.audio_only.to_string()),
+                    (panel::AUTOPLAY_KEY, d.autoplay.to_string()),
+                ] {
+                    all.insert(key.to_string(), value.into());
+                }
+                if let Err(e) = crate::session::preferences::save_preferences(&dir, all) {
+                    self.view.chosen = Some(format!("The settings were not saved: {e}"));
+                }
+            }
+        }
+        for path in std::mem::take(&mut self.view.drive.import) {
+            let files = match path.is_dir() {
+                true => crate::media::audio_files_in(&path),
+                false => vec![path],
+            };
+            for file in files {
+                self.open_by_kind(&file, Place::Window, ctx);
+            }
+        }
+        if let Some(want) = self.view.drive.want_preview.take() {
+            if self.view.drive.playing.take().is_some() && !self.view.playing {
+                if let Some(sink) = self.view.sink.as_mut() {
+                    sink.stop();
+                }
+            }
+            self.previewing = None;
+            let rate = self.view.sink.as_ref().map(|s| s.rate());
+            if let Some((path, rate)) = want.zip(rate).filter(|_| !self.view.recording) {
+                // One thing plays at a time.
+                if self.view.playing {
+                    self.view.press(crate::shell::Transport::Stop);
+                }
+                self.view.drive.playing = Some(path.clone());
+                let (tx, rx) = std::sync::mpsc::channel();
+                let ctx = ctx.clone();
+                std::thread::spawn(move || {
+                    let got = decode_file(&path, Some(rate))
+                        .and_then(|(_, pcm)| pcm.ok_or("no sound in the file".to_string()));
+                    let _ = tx.send(got);
+                    ctx.request_repaint();
+                });
+                self.previewing = Some(rx);
+            }
+        }
+        if let Some(got) = self.previewing.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.previewing = None;
+            match (got, self.view.sink.as_mut()) {
+                (Ok(pcm), Some(sink)) => {
+                    let frames = pcm.frames();
+                    sink.play(vec![sound::Source::plain(pcm, 0, 0, frames, 1.0)], 0);
+                }
+                (Err(e), _) => {
+                    self.view.drive.playing = None;
+                    self.view.chosen = Some(format!("Could not preview: {e}"));
+                }
+                _ => {}
+            }
+        }
+        // The transport takes the output over.
+        if self.view.playing || self.view.recording {
+            self.view.drive.playing = None;
         }
     }
 
@@ -1122,6 +1273,7 @@ impl eframe::App for App {
         if self.view.batch.poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        self.run_drive(size, &ctx);
         if std::mem::take(&mut self.view.want_import_folder) {
             match pick_folder() {
                 Some(dir) => {
@@ -1418,6 +1570,8 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 scan: None,
                 video_job: None,
                 video_for: None,
+                listing: None,
+                previewing: None,
                 video_attach: false,
                 video_from_session: false,
                 video_mix: None,

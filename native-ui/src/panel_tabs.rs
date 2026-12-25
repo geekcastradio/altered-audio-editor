@@ -11,8 +11,7 @@ use crate::theme::*;
 use egui::{pos2, Color32, Pos2, Rect};
 
 /// The panels this interface does not draw yet. They open where they belong and say so.
-const TO_COME: [&str; 5] = [
-    "drive-manager",
+const TO_COME: [&str; 4] = [
     "loudness-match",
     "phase-wheel",
     "spectrum-controls",

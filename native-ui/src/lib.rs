@@ -26,6 +26,10 @@ pub mod bounce;
 #[path = "../../src-tauri/src/breath_detect.rs"]
 pub mod breath_detect;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/browse.rs"]
+pub mod browse;
+#[cfg(all(feature = "media", not(test)))]
 pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;
@@ -46,6 +50,7 @@ pub mod dock;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/docking.rs"]
 pub mod docking;
+pub mod drive_panel;
 #[cfg(all(feature = "media", not(test)))]
 pub mod duck;
 pub mod edits;

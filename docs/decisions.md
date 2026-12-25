@@ -4519,3 +4519,7 @@ A file's markers are drawn as flags on the ruler with a line down the lanes. M a
 ## 2026-12-24: the native Audio Devices page lists devices
 
 Settings > Audio Devices in the native window lists the machine's outputs and inputs, keeps the choice where the web view keeps it, and has a working Refresh Devices. A new output opens once nothing is playing. The Waveform editor records from the chosen input, one channel or a pair. Multitrack tracks still record from the system default, since per-track inputs are not built there. Not checked on real hardware.
+
+## 2026-12-24: Drive Manager in the native window
+
+The native window has the Drive Manager: places, back, forward and up, a path box, filter, audio only, preview with auto-play, and import by button or double press. Folders are listed by the app's own browse code off the window's thread, and the choices are saved where the web view keeps them. Not there yet: dragging rows onto the Files panel or a track, picking several rows, the format line and position bar under the list, and Show in File Manager.
