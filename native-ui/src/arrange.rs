@@ -57,6 +57,8 @@ impl View {
             ("Edit", "Delete") => some,
             ("Clip", "Clip Color...") => some,
             ("Multitrack", "Duck Music Under Voice...") => self.can_duck(),
+            ("Clip", "Mask to Frequency Range...") => self.maskable().is_some(),
+            ("Clip", "Remove Mask") => clips().any(|c| !c.more.mask.is_empty() && !c.locked),
             ("Clip", "Show in Files Panel") => some,
             ("Clip", "Split Channels to Tracks") => self.can_split_channels(),
             ("Tracks", "Swap Stereo Channels" | "Split Stereo to Center Mono") => {
@@ -105,6 +107,8 @@ impl View {
             "Multitrack > Duck Music Under Voice..." => self.open_duck(),
             "Clip > Phase Align" => self.phase_align(),
             "Clip > Split into Frequency Bands..." => self.open_bands(),
+            "Clip > Mask to Frequency Range..." => self.open_mask(),
+            "Clip > Remove Mask" => self.remove_mask(),
             "Clip > Show in Files Panel" => self.show_clip_file(),
             "Clip > Split Channels to Tracks" => self.split_clip_channels(),
             "Multitrack > Tracks > Swap Stereo Channels" => {

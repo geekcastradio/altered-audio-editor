@@ -14,122 +14,15 @@ use crate::app_core::AppCore;
 use tauri::async_runtime::spawn_blocking;
 use tauri::State;
 
-use super::spectral::{by_pairs, render_n, snapshot, write_n, SpectralResult};
+use super::spectral::{render_n, snapshot, write_n, SpectralResult};
 use super::wave::OpenWave;
+pub(crate) use crate::chain_range::chain_over_range;
+use crate::chain_range::{by_pairs, settled_latency, EDGE_SECONDS, WARM_SECONDS};
+pub use crate::chain_range::{process_range, process_range_with};
 use crate::dsp::effects::{context_wanted, fill_gap, ChainProcessor, FillTexture};
 use crate::dsp::roomtone;
 use crate::export::mixdown;
 use crate::session::model::EffectChain;
-
-/// Audio before the range the chain hears first, so filters and level
-/// detectors have settled when the range starts.
-pub(super) const WARM_SECONDS: f64 = 0.25;
-/// Blend from the untouched audio into the processed audio, and back,
-/// at each end of the range, so a change in level there is not a step.
-const EDGE_SECONDS: f64 = 0.005;
-
-/// Runs `chain` over timeline samples `start..end` of `audio`, a stereo
-/// render that starts `warm` frames before `start` and runs `latency`
-/// frames past `end`. Returns the processed range, `end - start` frames.
-pub fn process_range(
-    chain: &mut ChainProcessor,
-    audio: &[f32],
-    warm: usize,
-    frames: usize,
-    edge: usize,
-) -> Vec<f32> {
-    process_range_with(chain, audio, warm, frames, edge, &mut |_| true).unwrap_or_default()
-}
-
-/// [`process_range`], telling `step` how far along it is (0 to 1) after
-/// each block. None when `step` answers false, which is how Cancel stops it.
-pub fn process_range_with(
-    chain: &mut ChainProcessor,
-    audio: &[f32],
-    warm: usize,
-    frames: usize,
-    edge: usize,
-    step: &mut dyn FnMut(f32) -> bool,
-) -> Option<Vec<f32>> {
-    let latency = chain.latency();
-    let mut wet = audio.to_vec();
-    let total = wet.len().max(1) as f32;
-    let mut done = 0usize;
-    for block in wet.chunks_mut(4096 * 2) {
-        chain.process(block);
-        done += block.len();
-        if !step(done as f32 / total) {
-            return None;
-        }
-    }
-    let dry = audio.as_chunks::<2>().0;
-    let wet = wet.as_chunks::<2>().0;
-    let edge = edge.min(frames / 2);
-    let mut out = Vec::with_capacity(frames * 2);
-    for i in 0..frames {
-        let d = dry.get(warm + i).copied().unwrap_or([0.0; 2]);
-        let w = wet.get(warm + latency + i).copied().unwrap_or([0.0; 2]);
-        let k = if edge == 0 {
-            1.0
-        } else {
-            let from_edge = i.min(frames - 1 - i);
-            (from_edge as f32 / edge as f32).min(1.0)
-        };
-        out.push(d[0] + (w[0] - d[0]) * k);
-        out.push(d[1] + (w[1] - d[1]) * k);
-    }
-    Some(out)
-}
-
-/// The chain's look-ahead once its plug-ins have settled. Some plug-ins
-/// report a delay at load and a different one after they have started
-/// processing (or only then), so a few blocks of silence go through a
-/// throwaway copy first, and the answer is read after they are done.
-fn settled_latency(chain: &EffectChain, rate: u32) -> Option<usize> {
-    let mut c = ChainProcessor::new(chain, rate)?;
-    if chain
-        .slots
-        .iter()
-        .any(|s| s.enabled && crate::plugins::is_plugin(&s.effect))
-    {
-        let mut silence = vec![0f32; 4096 * 2];
-        for _ in 0..4 {
-            silence.fill(0.0);
-            c.process(&mut silence);
-        }
-        // A plug-in tells the host about a changed delay on its own thread.
-        std::thread::sleep(std::time::Duration::from_millis(80));
-    }
-    Some(c.latency())
-}
-
-/// Runs `chain` over the `frames` frames of `audio` (`n` channels at `rate`)
-/// that start `skip` frames in, the way Apply does, and returns just that
-/// stretch. The audio before it warms the chain up; a few frames of silence
-/// are added after it for the chain's look-ahead. None when the chain is
-/// empty or bypassed, so the caller keeps the audio as it is.
-pub(crate) fn chain_over_range(
-    chain: &EffectChain,
-    audio: &[f32],
-    n: usize,
-    rate: u32,
-    skip: usize,
-    frames: usize,
-) -> Result<Option<Vec<f32>>, String> {
-    let Some(latency) = settled_latency(chain, rate) else {
-        return Ok(None);
-    };
-    let mut padded = audio.to_vec();
-    padded.resize(audio.len() + latency * n.max(1), 0.0);
-    let edge = (f64::from(rate) * EDGE_SECONDS) as usize;
-    by_pairs(&padded, n, |st| {
-        let mut c = ChainProcessor::new(chain, rate)
-            .ok_or("The Voice Chain is empty or bypassed, so there is nothing to apply.")?;
-        process_range_with(&mut c, st, skip, frames, edge, &mut |_| true)
-            .ok_or_else(|| "Cancelled.".to_string())
-    })
-    .map(Some)
-}
 
 /// Renders `start..end` of the open file through `chain` into a new
 /// file in the app's cache folder, for the interface to swap in.

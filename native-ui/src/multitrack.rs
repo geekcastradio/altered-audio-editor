@@ -59,6 +59,17 @@ pub struct ClipMore {
     pub grouped: bool,
     /// A colour of its own instead of its track's.
     pub tint: Option<Color32>,
+    /// The Voice Chain acts only inside these.
+    pub mask: Vec<MaskPart>,
+}
+
+/// One box of a clip's frequency mask: seconds from the clip's left edge, and Hz.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MaskPart {
+    pub from: f64,
+    pub to: f64,
+    pub low: f64,
+    pub high: f64,
 }
 
 /// An automation line's part from `from` to `to` seconds, with its value kept at each end.
@@ -176,6 +187,11 @@ impl DemoClip {
                 };
                 std::mem::swap(line, &mut moved);
             }
+        }
+        // So does the mask.
+        for m in &mut self.more.mask {
+            m.from = (m.from - f64::from(by)).max(0.0);
+            m.to = (m.to - f64::from(by)).max(0.0);
         }
     }
 }
