@@ -404,6 +404,7 @@ pub fn build(
                 session_rate,
             );
             clip.reversed = c.more.reversed;
+            clip.spectral_mask = mask_of(&c.more.mask, session_rate);
             clip.muted = c.muted;
             clip.locked = c.locked;
             clip.inverted = c.inverted;
@@ -495,6 +496,25 @@ fn write_row(t: &mut Track, row: &crate::rows::RowLook) {
         }
     }
     t.record_mode = mode;
+}
+
+/// A clip's mask in session samples. A box the clip was cut away from stays as one sample, so
+/// the chain does not start to act on the whole clip.
+fn mask_of(
+    parts: &[crate::multitrack::MaskPart],
+    rate: f64,
+) -> Option<crate::session::model::ClipMask> {
+    let at = |s: f64| (s.max(0.0) * rate).round() as u64;
+    let boxes: Vec<_> = parts
+        .iter()
+        .map(|m| crate::session::model::MaskBox {
+            start: at(m.from),
+            end: at(m.to).max(at(m.from) + 1),
+            low_hz: m.low,
+            high_hz: m.high,
+        })
+        .collect();
+    (!boxes.is_empty()).then_some(crate::session::model::ClipMask { boxes })
 }
 
 /// A clip's automation line, when the window changed it: a cut clip has its own part of the line.

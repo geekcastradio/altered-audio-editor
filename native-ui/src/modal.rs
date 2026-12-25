@@ -75,6 +75,7 @@ pub enum Kind {
     Effects(crate::plug::Picker),
     Plugins(crate::plug::Manager),
     Tags(crate::file_tags::FileTags),
+    Mask(crate::mask::MaskBox),
 }
 
 pub struct Modal {
@@ -136,6 +137,7 @@ impl Modal {
             Kind::Duck(_) => "Duck Music Under Voice",
             Kind::Restore(_) => "Restore From Backup",
             Kind::Tags(_) => "File Tags",
+            Kind::Mask(_) => "Mask to Frequency Range",
             Kind::Effects(_) => "Add an Effect to the Voice Chain",
             Kind::Plugins(_) => "Plug-in Manager",
         }
@@ -159,7 +161,7 @@ impl Modal {
             Kind::Bands(_) => 460.0,
             Kind::Duck(_) => 560.0,
             Kind::Restore(_) => 560.0,
-            Kind::Tags(_) => 420.0,
+            Kind::Tags(_) | Kind::Mask(_) => 420.0,
             Kind::Effects(_) => 680.0,
             Kind::Plugins(_) => 820.0,
         }
@@ -188,6 +190,7 @@ impl Modal {
             Kind::Duck(d) => d.body(f),
             Kind::Restore(d) => d.body(f),
             Kind::Tags(d) => d.body(f),
+            Kind::Mask(d) => d.body(self.job.is_some(), f),
             Kind::Effects(p) => p.body(f),
             Kind::Plugins(p) => p.body(self.share(), f),
         }
@@ -215,6 +218,7 @@ impl Modal {
             Kind::Duck(d) => d.feet(),
             Kind::Restore(d) => d.feet(),
             Kind::Tags(d) => d.feet(),
+            Kind::Mask(_) => crate::mask::MaskBox::feet(),
             Kind::Effects(p) => p.feet(),
             Kind::Plugins(p) => p.feet(),
         }
@@ -464,6 +468,7 @@ impl View {
             Some(Kind::Duck(_)) => self.duck_act(what, rest),
             Some(Kind::Restore(_)) => self.restore_act(what, rest),
             Some(Kind::Tags(_)) => self.tags_act(what),
+            Some(Kind::Mask(_)) => self.mask_act(what),
             Some(Kind::Effects(_) | Kind::Plugins(_)) => self.plug_act(what, rest),
             Some(_) => self.mics_act(what, rest),
             None => {}
@@ -490,6 +495,7 @@ impl View {
             Some(Kind::Isolated(l)) => l.typed(what, text),
             Some(Kind::Color(c)) => c.typed(text),
             Some(Kind::Bands(b)) => b.typed(text),
+            Some(Kind::Mask(m)) => m.typed(what.trim_start_matches("number:"), text),
             Some(Kind::Tags(t)) => t.typed(what.trim_start_matches("words:"), text),
             _ => {}
         }

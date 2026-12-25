@@ -36,9 +36,17 @@ pub mod cache_clean;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/chain_range.rs"]
+pub mod chain_range;
+#[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;
 pub mod choices;
 pub mod clip_board;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/clip_mask.rs"]
+pub mod clip_mask;
 #[cfg(all(feature = "media", not(test)))]
 pub mod clip_rows;
 pub mod clipops;
@@ -254,21 +262,11 @@ pub mod session {
     pub mod validate;
 }
 
-/// What the engine takes from the app's commands: neither is in the native window yet.
+/// What the engine takes from the app's commands.
 #[cfg(all(feature = "media", not(test)))]
 pub mod commands {
     pub mod wave_fx {
-        /// A clip mask runs a chain over its clip first; that is not here yet.
-        pub fn chain_over_range(
-            _chain: &crate::session::model::EffectChain,
-            _audio: &[f32],
-            _n: usize,
-            _rate: u32,
-            _skip: usize,
-            _frames: usize,
-        ) -> Result<Option<Vec<f32>>, String> {
-            Err("Clip masks with a Voice Chain are not in the native window yet.".into())
-        }
+        pub use crate::chain_range::chain_over_range;
     }
     pub mod plugins {
         pub fn playing_plugin_slots(
@@ -653,6 +651,8 @@ pub mod export {
 }
 #[cfg(all(feature = "media", not(test)))]
 pub mod file_tags;
+#[cfg(all(feature = "media", not(test)))]
+pub mod mask;
 #[cfg(all(feature = "media", not(test)))]
 pub mod noise_and_sesx;
 #[cfg(all(feature = "media", not(test)))]

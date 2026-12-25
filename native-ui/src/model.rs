@@ -254,8 +254,24 @@ fn on() -> bool {
     true
 }
 
+#[derive(Deserialize)]
+struct FileMask {
+    #[serde(default)]
+    boxes: Vec<FileMaskBox>,
+}
+
+#[derive(Deserialize)]
+struct FileMaskBox {
+    start: f64,
+    end: f64,
+    low_hz: f64,
+    high_hz: f64,
+}
+
 #[derive(Deserialize, Default)]
 struct FileClip {
+    #[serde(default)]
+    spectral_mask: Option<FileMask>,
     #[serde(default)]
     envelopes: Vec<FileLine>,
     #[serde(default)]
@@ -566,6 +582,17 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                             reversed: c.reversed,
                             grouped: c.group.as_ref().is_some_and(|g| !g.is_null()),
                             tint: c.color.as_deref().and_then(parse_hex),
+                            mask: c.spectral_mask.as_ref().map_or_else(Vec::new, |m| {
+                                m.boxes
+                                    .iter()
+                                    .map(|b| crate::multitrack::MaskPart {
+                                        from: b.start / rate,
+                                        to: b.end / rate,
+                                        low: b.low_hz,
+                                        high: b.high_hz,
+                                    })
+                                    .collect()
+                            }),
                         },
                         look: crate::multitrack::ClipLook {
                             gain_db: c.gain_db as f32,

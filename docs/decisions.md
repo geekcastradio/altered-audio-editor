@@ -4580,3 +4580,10 @@ The + Mono, + Stereo and + Bus row, the level box over the waveform, the Files p
 ## 2026-12-25: the Phase Wheel in the native window
 
 The Phase Wheel is built, with the app's own analysis. The native Waveform editor's player now feeds it as the engine does. While the Multitrack editor is stopped it shows the last sound heard rather than the sound at the playhead, which would need the whole mix worked out again for each move. The Loudness Match panel opens its dialog.
+
+## 2026-12-25: Native view: noise print, .sesx export, file tags, cache and frequency masks
+
+- Capture Noise Print, File > Export > Multitrack Session (.sesx), Edit File Tags, Clear Cache, Mask to Frequency Range and Remove Mask work in the native view. The learning, the writer, the tag code and the masked copy are the app's own files, so both interfaces do the same.
+- What Clear Cache may delete moved to `cache_clean.rs`, and running a chain over a stretch moved to `chain_range.rs`. Both interfaces use them; nothing changed in the web view.
+- The native view now plays a clip mask made in the web view. Before, it ran the chain over the whole clip.
+- In the native view a mask keeps its place in the sound when a clip is cut or its left edge is moved. The web view keeps the box at the clip's left edge, which masks the wrong part of the right half after a split. Left as it is there, since that view is being replaced.

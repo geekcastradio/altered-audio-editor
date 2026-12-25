@@ -133,52 +133,6 @@ pub(crate) fn render_n(session: &Session, from: i64, to: i64) -> (Vec<f32>, usiz
     }
 }
 
-/// Runs a stereo process `f` over `n`-channel audio: mono through both
-/// sides and back, stereo as it is, more channels a pair at a time (1-2,
-/// 3-4...; an odd last channel with silence beside it). Each pair gets a
-/// fresh call. Every result must have the same length.
-pub(crate) fn by_pairs(
-    audio: &[f32],
-    n: usize,
-    mut f: impl FnMut(&[f32]) -> Result<Vec<f32>, String>,
-) -> Result<Vec<f32>, String> {
-    match n {
-        0 | 1 => {
-            let st: Vec<f32> = audio.iter().flat_map(|v| [*v, *v]).collect();
-            Ok(f(&st)?
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|p| (p[0] + p[1]) * 0.5)
-                .collect())
-        }
-        2 => f(audio),
-        _ => {
-            let frames = audio.len() / n;
-            let mut out: Vec<f32> = Vec::new();
-            let mut len = 0;
-            for p in 0..n.div_ceil(2) {
-                let (a, b) = (2 * p, 2 * p + 1);
-                let st: Vec<f32> = (0..frames)
-                    .flat_map(|i| [audio[i * n + a], if b < n { audio[i * n + b] } else { 0.0 }])
-                    .collect();
-                let r = f(&st)?;
-                if p == 0 {
-                    len = r.len() / 2;
-                    out = vec![0.0; len * n];
-                }
-                for (i, fr) in r.as_chunks::<2>().0.iter().take(len).enumerate() {
-                    out[i * n + a] = fr[0];
-                    if b < n {
-                        out[i * n + b] = fr[1];
-                    }
-                }
-            }
-            Ok(out)
-        }
-    }
-}
-
 /// Writes `frames` frames of `n`-channel interleaved `audio`, from frame
 /// `skip`, to a new float WAV in `dir`. The media ref for the replace op.
 pub(crate) fn write_n(
@@ -479,7 +433,7 @@ fn chain_in_mask(
     let from = a as i64 - n as i64;
     let to = b as i64 + n as i64;
     // Audio before the stretch warms the chain up, the way Apply does.
-    let warm = (f64::from(rate) * super::wave_fx::WARM_SECONDS) as usize;
+    let warm = (f64::from(rate) * crate::chain_range::WARM_SECONDS) as usize;
     let (audio, ch) = render_n(session, from - warm as i64, to);
     let have = audio.len() / ch;
     if have <= warm {
