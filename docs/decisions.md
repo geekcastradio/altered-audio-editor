@@ -4522,7 +4522,7 @@ Settings > Audio Devices in the native window lists the machine's outputs and in
 
 ## 2026-12-24: Drive Manager in the native window
 
-The native window has the Drive Manager: places, back, forward and up, a path box, filter, audio only, preview with auto-play, and import by button or double press. Folders are listed by the app's own browse code off the window's thread, and the choices are saved where the web view keeps them. Not there yet: dragging rows onto the Files panel or a track, picking several rows, the format line and position bar under the list, and Show in File Manager.
+The native window has the Drive Manager: places, back, forward and up, a path box, filter, audio only, preview with auto-play, and import by button or double press. Folders are listed by the app's own browse code off the window's thread, and the choices are saved where the web view keeps them. Several rows can be picked and dragged onto Files or a track, the right-click menu is there, and the preview uses the app's own preview player. Not there yet: the arrow keys in the list and the date column.
 
 ## 2026-12-24: double press opens a clip in the native window
 
@@ -4531,3 +4531,7 @@ A double press on a clip in the native Multitrack editor opens its file in the W
 ## 2026-12-24: the Voice Chain over the waveform never runs a plug-in
 
 A user reported that applying effects became slow with heavy VST3 plug-ins. The picture of what the Voice Chain makes of the waveform (0.74.0, #443) ran the audio through the chain after every change of a setting or the view, and an older run was not stopped by a newer one. Now a chain with a plug-in switched on in it is not drawn, a newer run stops the older one, and View > Hide Voice Chain in Waveform turns the picture off. What is heard, Apply and export never needed it. In the menu and not in Settings because Average Level (RMS), the other picture over the waveform, is switched there too. No new shortcut.
+
+## 2026-12-24: the native window plays through the chosen device everywhere
+
+The native Multitrack editor played through the app's engine, which was never told the choices in Settings, so it always used the system's default output. It is now told the driver, buffer size, output and channel routing when settings load or change. A new output whose sample rate differs from the one open files were decoded at waits for the next start in the Waveform editor, because those files would play at the wrong speed. The native window builds with ASIO when the main program does. The native Waveform editor's own output does not use ASIO yet and plays through the system driver. Not checked on real hardware.

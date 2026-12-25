@@ -359,7 +359,7 @@ impl View {
 }
 
 /// Opens the system's file browser with this file picked (its folder on Linux).
-fn reveal(path: &Path) -> Result<(), String> {
+pub(crate) fn reveal(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
