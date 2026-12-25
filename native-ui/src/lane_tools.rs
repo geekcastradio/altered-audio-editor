@@ -757,12 +757,12 @@ impl View {
         let Some((i, at)) = self.lane.gap.take() else {
             return false;
         };
-        if self.selected_clip.is_some() || self.gap_shown_at(i, at).is_none() {
-            return false;
-        }
+        let there = self.selected_clip.is_none() && self.gap_shown_at(i, at).is_some();
         #[cfg(all(feature = "media", not(test)))]
-        self.close_gap_at(i, at);
-        true
+        if there {
+            self.close_gap_at(i, at);
+        }
+        there
     }
 
     fn gap_shown_at(&self, i: usize, at: f32) -> Option<(f32, f32)> {
