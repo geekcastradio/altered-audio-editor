@@ -63,6 +63,7 @@ pub mod clip_mask;
 pub mod clip_rows;
 pub mod clipops;
 pub mod context;
+pub mod context_rows;
 #[cfg(all(feature = "media", not(test)))]
 pub mod convert_dialog;
 #[cfg(feature = "sound")]
@@ -426,6 +427,8 @@ pub mod metadata_panel;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/metadata_rules.rs"]
 pub mod metadata_rules;
+#[path = "../../src-tauri/src/open_rules.rs"]
+pub mod open_rules;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/pads_bins.rs"]
 pub mod pads_bins;
@@ -482,6 +485,8 @@ pub mod ui_switch;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/update_notes.rs"]
 pub mod update_notes;
+pub mod wave_tools;
+pub mod wheel;
 
 // The app's own session model and edits, from its source: the data model and the operations that
 // change it, and the Waveform editor edits that build those operations. Native edits are these.

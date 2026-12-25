@@ -18,11 +18,21 @@ use crate::theme::*;
 #[derive(Clone, Debug)]
 pub struct ClipColor {
     at: Vec<(usize, usize)>,
+    /// A track (false) or a bus (true) instead, by its place.
+    row: Option<(bool, usize)>,
     /// What has been typed in "Other color".
     hex: String,
 }
 
 impl ClipColor {
+    pub(crate) fn title(&self) -> &'static str {
+        match self.row {
+            None => "Clip Color",
+            Some((false, _)) => "Track Color",
+            Some((true, _)) => "Bus Color",
+        }
+    }
+
     pub(crate) fn body(&self, f: &mut Form) {
         let row = f.at(0.0, f.width(), 24.0);
         for (i, (token, colour)) in CLIP_TOKENS.iter().enumerate() {
@@ -44,7 +54,14 @@ impl ClipColor {
 
     pub(crate) fn feet(&self) -> Vec<Foot> {
         vec![
-            foot("Use Track Color", "swatch:"),
+            foot(
+                if self.row.is_some() {
+                    "Use Default Color"
+                } else {
+                    "Use Track Color"
+                },
+                "swatch:",
+            ),
             foot("Cancel", "close"),
             foot("Use Other", "apply")
                 .main()
@@ -73,7 +90,11 @@ impl View {
             "apply" if parse_hex(&hex).is_some() => hex,
             _ => return,
         };
+        let row = c.row;
         self.close_modal();
+        if let Some((bus, n)) = row {
+            return self.color_row(bus, n, color);
+        }
         let keep = at.clone();
         self.run_ops_said("Clip Color", "The color did not change.", |s, _| {
             let changes: Vec<Value> = at
@@ -96,10 +117,53 @@ impl View {
         self.modal = Some(Modal {
             kind: Kind::Color(ClipColor {
                 at,
+                row: None,
                 hex: String::new(),
             }),
             job: None,
         });
+    }
+
+    /// Track Color... and Bus Color...: "track:2" or "bus:0".
+    pub(crate) fn open_row_color(&mut self, of: &str) {
+        let Some((what, n)) = of.split_once(':') else {
+            return;
+        };
+        let Ok(n) = n.parse() else { return };
+        self.close_modal();
+        self.dialog = None;
+        self.modal = Some(Modal {
+            kind: Kind::Color(ClipColor {
+                at: Vec::new(),
+                row: Some((what == "bus", n)),
+                hex: String::new(),
+            }),
+            job: None,
+        });
+    }
+
+    fn color_row(&mut self, bus: bool, n: usize, color: String) {
+        let (label, op) = if bus {
+            ("Bus Color", "set_bus")
+        } else {
+            ("Track Color", "set_track")
+        };
+        self.run_ops_said(label, "The color did not change.", |s, _| {
+            let id = if bus {
+                s.buses.get(n).map(|b| b.id)
+            } else {
+                s.tracks.get(n).map(|t| t.id)
+            };
+            let id = id.ok_or("It is gone.")?;
+            Ok(vec![
+                json!({ "op": op, "id": id, "changes": { "color": color } }),
+            ])
+        });
+        if bus {
+            self.selected_bus = Some(n);
+        } else {
+            self.selected_track = Some(n);
+        }
     }
 
     /// Selected clips of files with two or more channels, locked ones left out.

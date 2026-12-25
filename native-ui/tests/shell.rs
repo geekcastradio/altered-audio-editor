@@ -109,7 +109,7 @@ fn clicks_select_tracks_and_clips_and_move_the_playhead() {
     v.click(1600.0, 900.0, egui::pos2(800.0, 300.0));
     assert_eq!(v.selected_clip, Some((1, 0)));
     // The ruler, 2 s in.
-    v.click(1600.0, 900.0, egui::pos2(486.0 + 93.75, 135.0));
+    v.click(1600.0, 900.0, egui::pos2(486.0 + 93.75, 142.0));
     assert!((v.playhead - 2.0).abs() < 0.01);
     // The picture shows the new selection: the clip's outline is the accent colour.
     let c = aae_native_ui::render_view(1600, 900, 1.6, &v);
@@ -295,12 +295,14 @@ fn the_waveform_editor_selects_zooms_and_scrolls() {
     let px_per_s = 1010.0 / 12.0;
     let x = |s: f32| l.editor.min.x + 1.0 + s * px_per_s;
     v.click(w, h, egui::pos2(x(2.0), y));
+    v.released();
     assert!(
         (v.playhead - 2.0).abs() < 0.05,
-        "a press puts the playhead there: {}",
+        "a click puts the playhead there: {}",
         v.playhead
     );
     assert!(v.selection.is_none());
+    v.click(w, h, egui::pos2(x(2.0), y));
     v.pointer_dragged(w, h, egui::pos2(x(5.0), y));
     let (a, b) = v.selection.expect("dragging makes a selection");
     assert!(
@@ -397,13 +399,15 @@ fn right_click_menus_open_where_the_web_ones_do_and_choose_items() {
     assert_eq!(v.context.as_ref().map(|c| c.target.as_str()), Some("clip"));
     assert_eq!(v.selected_clip, Some((0, 0)));
     // The menu keeps inside the window: the clip menu is taller than room below the pointer.
-    // Its first row is "Split at Playhead" and sits near the top of the menu box.
-    let at = egui::pos2(640.0 + 20.0, 159.0 + 4.0 + 11.0);
+    let menu = v.context.as_ref().unwrap();
+    assert!(menu.shown(w, h)[0].0.all.max.y <= h);
+    let at = menu.row_named("Split at Playhead", w, h).unwrap().center();
     v.pointer_moved(at);
-    assert_eq!(v.context.as_ref().unwrap().hover, Some((false, 0)));
+    assert_eq!(v.context.as_ref().unwrap().hover, Some((0, 0)));
+    let clips = v.tracks[0].clips.len();
     v.click(w, h, at);
     assert!(v.context.is_none());
-    assert_eq!(v.chosen.as_deref(), Some("clip > Split at Playhead"));
+    assert_eq!(v.tracks[0].clips.len(), clips + 1);
     // On a track header: the track menu; a press outside closes it and does nothing else.
     v.right_click(w, h, egui::pos2(320.0, 268.0));
     assert_eq!(
@@ -412,12 +416,13 @@ fn right_click_menus_open_where_the_web_ones_do_and_choose_items() {
     );
     v.click(w, h, egui::pos2(900.0, 120.0));
     assert!(v.context.is_none());
-    // On the ruler, and on nothing (the Files panel's empty area opens nothing).
+    // On the ruler, and on the Files panel's empty area.
     v.right_click(w, h, egui::pos2(700.0, 140.0));
     assert_eq!(v.context.as_ref().map(|c| c.target.as_str()), Some("ruler"));
     v.click(w, h, egui::pos2(900.0, 120.0));
     v.right_click(w, h, egui::pos2(100.0, 300.0));
-    assert!(v.context.is_none());
+    let target = v.context.as_ref().map(|c| c.target.as_str());
+    assert_eq!(target, Some("files-blank"));
     // A drawn menu shows the light menu colour.
     let mut open = View::demo(Scene::Multitrack);
     open.right_click(w, h, on_clip);

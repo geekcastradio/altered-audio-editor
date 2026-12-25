@@ -411,7 +411,8 @@ impl View {
             false => 0,
         };
         self.zoom_step = app["zoomStep"].as_f64().unwrap_or(25.0) as f32;
-        self.wheel_zooms = on("wheelZooms");
+        self.wheel_zooms = app["wheelZooms"].as_bool().unwrap_or(true);
+        self.wheel_anchor = app["wheelAnchor"].as_str().unwrap_or("between").into();
         self.new_fade = app["fadeShape"].as_str().unwrap_or("cosine").to_string();
         let text = |k: &str| app[k].as_str().map(str::to_string);
         self.wave_input = text("waveInput");

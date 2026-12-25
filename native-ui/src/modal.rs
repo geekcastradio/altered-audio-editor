@@ -140,7 +140,7 @@ impl Modal {
             Kind::Log => "Log",
             Kind::Add(_) => "Add Tracks",
             Kind::Start(s) => s.title(),
-            Kind::Color(_) => "Clip Color",
+            Kind::Color(c) => c.title(),
             Kind::Bands(_) => "Split into Frequency Bands",
             Kind::Duck(_) => "Duck Music Under Voice",
             Kind::Restore(_) => "Restore From Backup",
