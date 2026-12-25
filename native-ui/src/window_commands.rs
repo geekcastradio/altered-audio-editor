@@ -16,8 +16,8 @@ pub enum After {
     CloseFile,
     CloseAll,
     NewSession,
-    /// Another session is about to take this one's place.
-    OpenSession,
+    /// An open session is brought to the front.
+    Bring(u64),
     Exit,
 }
 
@@ -292,11 +292,18 @@ impl View {
             .filter(|i| self.file_dirty(*i))
             .map(Unsaved::File);
         let mut lost: Box<dyn Iterator<Item = Unsaved> + '_> = match after {
-            After::CloseSession | After::NewSession | After::OpenSession => Box::new(session),
+            After::CloseSession => Box::new(session),
+            // The one in front is set aside with its changes.
+            After::NewSession | After::Bring(_) => return None,
             After::CloseFile => Box::new(
                 files.filter(|u| matches!(u, Unsaved::File(i) if Some(*i) == self.selected_file)),
             ),
-            After::CloseAll | After::Exit => Box::new(session.chain(files)),
+            After::CloseAll | After::Exit => {
+                // The ones behind go first: saving one brings it to the front.
+                let aside = self.asides.iter().filter(|a| a.dirty());
+                let aside = aside.map(|a| Unsaved::Aside(a.id));
+                Box::new(aside.chain(session).chain(files))
+            }
         };
         lost.find(|u| !self.skipped.contains(u))
     }
@@ -304,7 +311,8 @@ impl View {
     pub(crate) fn leave_next(&mut self, after: After) {
         let Some(lost) = self.unsaved_for(after) else {
             // What was not to be saved must not come back as a recovery copy.
-            if self.skipped.contains(&Unsaved::Session) {
+            let session = |u: &Unsaved| !matches!(u, Unsaved::File(_));
+            if matches!(after, After::Exit) && self.skipped.iter().any(session) {
                 self.discard = true;
             }
             self.go_on(after);
@@ -314,6 +322,10 @@ impl View {
         let name = match lost {
             Unsaved::Session => self.name.clone(),
             Unsaved::File(i) => self.files[i].name.clone(),
+            Unsaved::Aside(id) => {
+                let a = self.asides.iter().find(|a| a.id == id);
+                a.map_or_else(String::new, |a| a.name.clone())
+            }
         };
         let key = format!("{CLOSE_PROMPT}:{name}");
         crate::dialogs::ask(
@@ -354,6 +366,12 @@ impl View {
                     self.leaving = Some(after);
                 }
             }
+            ("Save", Unsaved::Aside(id)) => {
+                self.bring_session(id);
+                if self.save_session() {
+                    self.leaving = Some(after);
+                }
+            }
             ("Save", Unsaved::File(i)) => {
                 self.open_file(i);
                 self.choose("File > Save Audio As...", self.size.0, self.size.1);
@@ -388,27 +406,36 @@ impl View {
         }
     }
 
-    /// The session to open now, if any. With unsaved changes in the one that is open it asks
-    /// first, and gives it on a later call.
+    /// The session to open now, if any. One that is open already comes to the front instead.
     pub fn take_wanted_session(&mut self) -> Option<(std::path::PathBuf, bool)> {
         let wanted = self.want_session.take()?;
-        if std::mem::take(&mut self.may_replace) || !self.session_dirty() {
+        if self.taking_blocks() {
+            return None;
+        }
+        if std::mem::take(&mut self.may_replace) {
+            self.close_front();
             return Some(wanted);
         }
-        self.pending_open = Some(wanted);
-        self.leave(After::OpenSession);
-        None
+        if !wanted.1 && self.in_front(&wanted.0) {
+            self.set_scene(Scene::Multitrack);
+            return None;
+        }
+        if let Some(id) = self.aside_of(&wanted.0) {
+            self.bring_session(id);
+            return None;
+        }
+        Some(wanted)
     }
 
     fn go_on(&mut self, after: After) {
         match after {
-            After::OpenSession => {
-                self.may_replace = true;
-                self.want_session = self.pending_open.take();
-            }
+            After::Bring(id) => self.bring_session(id),
             After::Exit => self.want_exit = true,
             After::CloseSession => {
-                self.clear_session();
+                self.close_front();
+                if self.next_session() {
+                    return;
+                }
                 let open = !self.files.is_empty();
                 self.show_after_close(open);
             }
@@ -431,7 +458,10 @@ impl View {
                 }
             }
             After::CloseAll => {
+                self.asides.clear();
                 self.clear_session();
+                #[cfg(all(feature = "media", not(test)))]
+                self.forget_copies();
                 self.files.clear();
                 self.selected_file = None;
                 self.wave_doc = None;
@@ -484,7 +514,7 @@ impl View {
         self.master = Default::default();
         self.media.clear();
         self.media_src.clear();
-        self.pcm.clear();
+        self.drop_unused_sound();
         self.session_source = None;
         self.save_to = None;
         self.selected_track = None;
@@ -516,7 +546,7 @@ impl View {
         let path = dir.join(format!("{}.altaudio", made.id));
         crate::session::file::save(&made, &path, &[]).map_err(|e| e.to_string())?;
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        self.clear_session();
+        self.set_aside();
         self.session_source = Some((path, text));
         self.unsaved_new = true;
         self.name = name.to_string();

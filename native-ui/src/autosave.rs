@@ -18,8 +18,8 @@ pub struct Autosave {
     original: Option<PathBuf>,
     /// Audio already written for added clips, so each is written once.
     made: HashMap<usize, MediaRef>,
-    /// The copy on disk now.
-    written: Option<Id>,
+    /// The copies on disk now, by the session's own file.
+    written: HashMap<PathBuf, Id>,
 }
 
 /// The copy gets an id of its own, so it never overwrites the app's autosave of the same session
@@ -44,7 +44,6 @@ impl Autosave {
             // Another session: the last one's copy stays for recovery.
             self.original = Some(original.clone());
             self.made.clear();
-            self.written = None;
         }
         let base = crate::session::file::open(original)
             .map_err(|e| e.to_string())?
@@ -81,14 +80,55 @@ impl Autosave {
         let target = original.with_file_name(format!("{stem} (native edit).altaudio"));
         crate::session::file::autosave(dir, &session, Some(&target), &[])
             .map_err(|e| e.to_string())?;
-        self.written = Some(id);
+        self.written.insert(original.clone(), id);
         Ok(true)
     }
 
-    /// Removes the copy, after a save or when nothing is unsaved.
-    pub fn clear(&mut self, dir: &Path) {
-        if let Some(id) = self.written.take() {
+    /// Removes the copy of the session kept at `original`, after a save or when nothing of it is
+    /// unsaved.
+    pub fn clear(&mut self, original: Option<&Path>, dir: &Path) {
+        if let Some(id) = original.and_then(|o| self.written.remove(o)) {
             crate::session::file::clear_autosave(dir, id);
+        }
+    }
+
+    /// Removes every copy.
+    pub fn clear_all(&mut self, dir: &Path) {
+        for (_, id) in self.written.drain() {
+            crate::session::file::clear_autosave(dir, id);
+        }
+    }
+}
+
+impl View {
+    /// Writes the recovery copy of the session in front, when it has unsaved changes.
+    pub(crate) fn keep_copy(&mut self) {
+        let Some(dir) = self.settings_dir.as_ref().map(|d| d.join("autosave")) else {
+            return;
+        };
+        if !self.session_dirty() {
+            return self.drop_copy();
+        }
+        let mut all = std::mem::take(&mut self.autosave);
+        if let Err(e) = all.write(self, &dir) {
+            self.chosen = Some(format!("Autosave did not work: {e}"));
+        }
+        self.autosave = all;
+    }
+
+    /// Removes the recovery copy of the session in front.
+    pub(crate) fn drop_copy(&mut self) {
+        let Some(dir) = self.settings_dir.as_ref().map(|d| d.join("autosave")) else {
+            return;
+        };
+        let original = self.session_source.as_ref().map(|s| s.0.as_path());
+        self.autosave.clear(original, &dir);
+    }
+
+    /// Removes the recovery copies of every session.
+    pub(crate) fn forget_copies(&mut self) {
+        if let Some(dir) = self.settings_dir.as_ref() {
+            self.autosave.clear_all(&dir.join("autosave"));
         }
     }
 }

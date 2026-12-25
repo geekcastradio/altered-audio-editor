@@ -19,6 +19,8 @@ fn dirty(h: &Undo) -> bool {
 pub enum Unsaved {
     Session,
     File(usize),
+    /// An open session that is not in front.
+    Aside(u64),
 }
 
 impl View {
