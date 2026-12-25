@@ -19,7 +19,8 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 13] = [
+pub const BUILT: [&str; 14] = [
+    crate::time_panel::ID,
     crate::history_panel::ID,
     crate::markers_panel::ID,
     "libraries",
@@ -198,6 +199,7 @@ impl View {
             crate::libs::ID => self.library_form(&mut f),
             crate::markers_panel::ID => self.markers_form(&mut f),
             crate::history_panel::ID => self.history_form(&mut f),
+            crate::time_panel::ID => self.time_form(&mut f),
             "soundboard" => self.soundboard(&mut f),
             "playlist" => self.playlist(&mut f),
             "review" => self.review(&mut f),
@@ -624,6 +626,7 @@ impl View {
             crate::tempo_rows::ID => self.tempo_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
             crate::markers_panel::ID => self.marker_typed(&what, &text),
+            crate::time_panel::ID => self.time_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
             crate::libs::ID => self.library_field(&what, &text),
             #[cfg(all(feature = "media", not(test)))]
@@ -724,10 +727,16 @@ impl View {
                 if self.drive_pressed(&act, form.under(at), at) {
                     return true;
                 }
+                if id == crate::time_panel::ID && self.time_pressed(&act, at) {
+                    return true;
+                }
                 if id == crate::markers_panel::ID && self.marker_held(&act, at) {
                     return true;
                 }
-                if act.starts_with("number:") || act.starts_with("words:") {
+                if ["number:", "words:", "area:"]
+                    .iter()
+                    .any(|k| act.starts_with(k))
+                {
                     let now = form.field_text(&act);
                     self.small.typing = Some((id, act, now, true));
                     return true;
@@ -829,6 +838,9 @@ impl View {
         for id in BUILT {
             let rect = self.dock.rect(w, h, id);
             if rect.contains(at) {
+                if id == crate::time_panel::ID && self.time_wheel(rect, at, lines > 0.0) {
+                    return true;
+                }
                 if id == crate::markers_panel::ID && self.markers_wheel(rect.width(), lines) {
                     return true;
                 }

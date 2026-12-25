@@ -625,6 +625,7 @@ pub struct View {
     pub picked_markers: Vec<String>,
     /// The Markers tab's search text, and whether the search box has the keyboard.
     pub marks: crate::markers_panel::Markers,
+    pub times: crate::time_panel::Times,
     /// The video is shown large over the editor (a press on its picture switches).
     pub video_large: bool,
     #[cfg(all(feature = "video", not(test)))]
@@ -1024,6 +1025,7 @@ impl View {
             dialog_texts: Default::default(),
             picked_markers: Vec::new(),
             marks: Default::default(),
+            times: Default::default(),
             video_large: false,
             #[cfg(all(feature = "video", not(test)))]
             video: None,
@@ -1184,39 +1186,6 @@ impl View {
             sides: self.spectrum.sides,
             #[cfg(not(all(feature = "media", not(test))))]
             sides: [true; 2],
-        }
-    }
-
-    /// The selection Time Info shows, in seconds.
-    pub fn time_info_selection(&self) -> Option<(f32, f32)> {
-        self.time_info(1600.0).and_then(|t| t.selection)
-    }
-
-    /// What Time Info shows; nothing with no session or file open.
-    pub(crate) fn time_info(&self, w: f32) -> Option<TimeInfo> {
-        match self.scene {
-            Scene::Empty => None,
-            Scene::Multitrack | Scene::Mixer => Some(TimeInfo {
-                playhead: self.playhead,
-                selection: self.mt_selection,
-                view: (0.0, self.end),
-            }),
-            Scene::Waveform => {
-                let d = &self.wave;
-                let rate = f64::from(d.rate.max(1));
-                let l = layout(w, 900.0);
-                let (_, width, _, _) = crate::waveform::lane_box(l.editor);
-                let (scroll, spp) = self.wave_view().resolved(d.length, width);
-                let secs = |f: f64| (f / rate) as f32;
-                Some(TimeInfo {
-                    playhead: self.playhead,
-                    selection: self.selection.map(|(a, b)| (secs(a), secs(b))),
-                    view: (
-                        secs(scroll),
-                        secs((scroll + width as f64 * spp).min(d.length as f64)),
-                    ),
-                })
-            }
         }
     }
 
@@ -5231,6 +5200,7 @@ impl View {
             || self.head_dragged(w, h, at)
             || self.small_slide(at)
             || self.marker_dragged(w, h, at)
+            || self.time_dragged(at)
             || self.dial_dragged(at, self.shift)
             || self.mixer_dragged(w, h, at, self.shift)
         {
@@ -5524,6 +5494,7 @@ impl View {
         self.small.slide = None;
         self.small.slide_act = None;
         self.marker_let_go();
+        self.time_let_go();
         #[cfg(all(feature = "media", not(test)))]
         self.fx_released();
         self.tab_released();
@@ -6563,9 +6534,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             view,
         );
     }
-    if shown(l.time) {
-        time_panel(&P { p: &boxed(l.time) }, l.time, view.time_info(w).as_ref());
-    }
     crate::small_panels::draw(&p, w, h, view);
     crate::panel_tabs::draw(&p, w, h, view);
     crate::small_panels::draw_list(&p, h, view);
@@ -7314,79 +7282,6 @@ pub enum WaveKey {
     Right,
     Start,
     End,
-}
-
-/// What the Time Info panel shows, in seconds.
-pub(crate) struct TimeInfo {
-    pub(crate) playhead: f32,
-    pub(crate) selection: Option<(f32, f32)>,
-    pub(crate) view: (f32, f32),
-}
-
-fn time_panel(p: &P, rect: Rect, info: Option<&TimeInfo>) {
-    p.rect(rect, SURFACE_1);
-    tab_strip(p, rect, &["Time Info"], false);
-    let (x0, x1) = (rect.min.x, rect.max.x);
-    p.text(
-        x0 + 10.0,
-        rect.min.y + 38.0,
-        "Playhead",
-        FONT_SIZE_SMALL,
-        TEXT_DIM,
-    );
-    p.p.text(
-        pos2(x1 - 12.0, rect.min.y + 38.0),
-        Align2::RIGHT_CENTER,
-        clock(info.map_or(0.0, |i| i.playhead)),
-        FontId::new(14.0, egui::FontFamily::Monospace),
-        VALUE,
-    );
-    p.text_right(
-        x1 - 56.0,
-        rect.min.y + 57.0,
-        "Selection",
-        FONT_SIZE_SMALL,
-        TEXT_DIM,
-    );
-    p.text_right(
-        x1 - 12.0,
-        rect.min.y + 57.0,
-        "View",
-        FONT_SIZE_SMALL,
-        TEXT_DIM,
-    );
-    let mono = |x: f32, y: f32, text: &str| {
-        p.p.text(
-            pos2(x, y),
-            Align2::RIGHT_CENTER,
-            text,
-            FontId::new(12.0, egui::FontFamily::Monospace),
-            VALUE,
-        );
-    };
-    for (i, t) in ["Start", "End", "Duration"].iter().enumerate() {
-        let y = rect.min.y + 75.0 + i as f32 * 18.0;
-        p.text(x0 + 10.0, y, t, 10.0, TEXT_FAINT);
-        match info.and_then(|n| n.selection) {
-            Some((a, b)) => mono(x1 - 119.0, y, &clock([a, b, b - a][i])),
-            None => p.text_right(x1 - 60.0, y, "-", 10.0, TEXT_FAINT),
-        }
-        match info {
-            Some(n) => mono(
-                x1 - 12.0,
-                y,
-                &clock([n.view.0, n.view.1, n.view.1 - n.view.0][i]),
-            ),
-            None => p.text_right(x1 - 14.0, y, "-", 10.0, TEXT_FAINT),
-        }
-    }
-    p.text(
-        x0 + 10.0,
-        rect.min.y + 132.0,
-        "0:00.000   48,000 Hz   32-bit   0 B",
-        9.0,
-        TEXT_FAINT,
-    );
 }
 
 /// Whether the text is a menu choice that nothing ran behind (as opposed to a message).

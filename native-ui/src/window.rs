@@ -1547,6 +1547,8 @@ impl eframe::App for App {
             self.view.released();
             let at = ctx.input(|i| i.pointer.latest_pos());
             let rows = at.and_then(|at| self.view.drive_dropped(size.x, size.y, at));
+            let rows =
+                rows.filter(|r| !at.is_some_and(|a| self.view.cover_dropped(size.x, size.y, a, r)));
             if let Some((rows, at)) = rows.zip(at) {
                 let l = crate::shell::layout(size.x, size.y);
                 let on_editor = l.editor.contains(at);
@@ -1594,7 +1596,11 @@ impl eframe::App for App {
             }
         };
         let at = ctx.input(|i| i.pointer.latest_pos());
-        let took = !dropped.is_empty() && at.is_some_and(|a| self.view.library_drop(&dropped, a));
+        let took = !dropped.is_empty()
+            && at.is_some_and(|a| {
+                self.view.cover_dropped(size.x, size.y, a, &dropped)
+                    || self.view.library_drop(&dropped, a)
+            });
         let files = self.view.dock.rect(size.x, size.y, "files");
         for path in dropped.into_iter().filter(|_| !took) {
             // On the Files panel it is listed. On the Multitrack editor an audio file lands on the

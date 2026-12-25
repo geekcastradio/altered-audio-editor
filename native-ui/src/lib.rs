@@ -206,6 +206,7 @@ pub mod system_sound;
 #[path = "../../src-tauri/src/text_rules.rs"]
 pub mod text_rules;
 pub mod theme;
+pub mod time_panel;
 pub mod timeline;
 pub mod transport_bar;
 pub mod typing;
