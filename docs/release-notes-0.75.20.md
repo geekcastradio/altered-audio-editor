@@ -14,6 +14,7 @@
 - "Back to the Normal View" is always at the bottom right. It turns the Rust interface off and opens the normal one.
 - Recording uses the normal view's recorder, records every armed track and keeps the take on disk as it goes. Do not record in the Rust interface of an older version.
 - Sound plays through the output you chose in both editors.
+- Buttons that did nothing now work: + Mono, + Stereo and + Bus, the level box over the waveform, the Files search, and Follow, Spectrum, Save and Close over the waveform. The Files list scrolls.
 
 ## New, experimental Rust interface
 
