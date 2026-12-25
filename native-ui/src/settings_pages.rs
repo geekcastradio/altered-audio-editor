@@ -415,6 +415,8 @@ impl View {
         self.new_fade = app["fadeShape"].as_str().unwrap_or("cosine").to_string();
         let text = |k: &str| app[k].as_str().map(str::to_string);
         self.wave_input = text("waveInput");
+        self.wave_monitor = on("waveMonitor");
+        self.count_secs = app["countdownSec"].as_u64().unwrap_or(0).min(10) as u32;
         let output = text("output");
         self.devices_changed |= output != self.output_name;
         self.output_name = output;

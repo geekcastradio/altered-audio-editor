@@ -1,0 +1,446 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) The GeekCast Radio Network, LLC.
+// This file is part of Altered Audio Editor.
+
+//! Recording in the window: what is asked of the recorder (one take for each armed track, each from
+//! the track's own input), and where the takes go when they are done. Takes are written to disk
+//! while they run, in the folder the web interface uses, so a crash does not lose them.
+
+use crate::audio::{Audio, MediaSrc};
+use crate::recording::{place_take, RecordPlan};
+use crate::shell::{FileRow, Scene, Transport, View};
+use crate::sound::{TakeAsk, TakeDone};
+use crate::waveform::WaveData;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// Below this (about -66 dBFS) nothing is arriving.
+const SILENT: f32 = 0.0005;
+
+/// A recording that runs, or has ended and is being read back.
+#[derive(Clone, Debug)]
+pub struct Taking {
+    /// The file the Waveform editor was recording into; None on the Multitrack editor.
+    pub wave: Option<Arc<WaveData>>,
+    pub multitrack: bool,
+    /// Where the playhead was when recording began, in seconds.
+    pub from: f32,
+    /// The highest input so far, 0 to 1.
+    pub peak: f32,
+    pub seconds: f64,
+}
+
+/// A finished take with its peaks and its audio at the output's rate.
+pub type Landed = (TakeDone, WaveData, Option<Audio>);
+
+/// The app's cache folder: the one chosen in Settings, or the usual place in Documents.
+fn cache_root(settings: Option<&Path>) -> Option<PathBuf> {
+    let chosen = settings
+        .and_then(|d| std::fs::read_to_string(d.join("cache-folder.txt")).ok())
+        .map(|t| PathBuf::from(t.trim()))
+        .filter(|p| !p.as_os_str().is_empty() && p.is_dir());
+    if chosen.is_some() {
+        return chosen;
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+    let home = PathBuf::from(home);
+    let documents = [
+        home.join("Documents"),
+        home.join("OneDrive").join("Documents"),
+    ]
+    .into_iter()
+    .find(|d| d.is_dir())
+    .unwrap_or(home);
+    Some(documents.join("Altered Audio").join("Cache"))
+}
+
+impl View {
+    /// Where takes are written: beside the saved session, or in the cache until it is saved.
+    fn take_dir(&self) -> Option<PathBuf> {
+        let saved = self.session_source.as_ref().and_then(|s| s.0.parent());
+        match saved.filter(|p| !p.as_os_str().is_empty()) {
+            Some(dir) if !self.unsaved_new => Some(dir.join("Recordings")),
+            _ => cache_root(self.settings_dir.as_deref()).map(|d| d.join("recordings")),
+        }
+    }
+
+    /// What each armed track asks of the recorder; `named` puts the time in the file names.
+    pub(crate) fn track_asks(&self, named: bool) -> Vec<TakeAsk> {
+        #[cfg(all(feature = "media", not(test)))]
+        let chains: Vec<Option<serde_json::Value>> = self
+            .tracks
+            .iter()
+            .any(|t| t.armed && t.row.monitor)
+            .then(|| self.session_now().ok())
+            .flatten()
+            .map(|s| {
+                let chain = |t: &crate::session::model::Track| serde_json::to_value(&t.effects);
+                s.tracks.iter().map(|t| chain(t).ok()).collect()
+            })
+            .unwrap_or_default();
+        #[cfg(not(all(feature = "media", not(test))))]
+        let chains: Vec<Option<serde_json::Value>> = Vec::new();
+        let at = stamp();
+        self.tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.armed)
+            .map(|(i, t)| TakeAsk {
+                key: i.to_string(),
+                input: (!t.row.input.is_empty()).then(|| t.row.input.clone()),
+                channels: if t.mono { 1 } else { 2 },
+                name: match named {
+                    true => format!("{} {at}", plain_name(&t.name)),
+                    false => t.name.clone(),
+                },
+                monitor: t.row.monitor,
+                chain: chains.get(i).cloned().flatten().filter(|_| t.row.monitor),
+            })
+            .collect()
+    }
+
+    /// The Record button changed: starts the recorder, or ends it. The takes arrive a moment
+    /// after it ends (`takes_done`).
+    pub(crate) fn sync_recorder(&mut self) {
+        if !self.recording {
+            if let Some(rec) = self.recorder.as_mut() {
+                rec.stop();
+                self.playing = false;
+                self.chosen = Some("Saving the recording...".into());
+            }
+            return;
+        }
+        if let Err(said) = self.start_recorder() {
+            self.recording = false;
+            self.playing = false;
+            self.taking = None;
+            self.record_plan = None;
+            self.chosen = Some(said);
+        }
+    }
+
+    fn start_recorder(&mut self) -> Result<(), String> {
+        if self.recorder.is_none() {
+            return Err("No sound input in this build".into());
+        }
+        if self.taking.is_some() {
+            return Err("The last recording is still being saved.".into());
+        }
+        let multitrack = self.scene == Scene::Multitrack || self.scene == Scene::Mixer;
+        let asks = if multitrack {
+            if !self.tracks.iter().any(|t| t.armed) {
+                let track = self
+                    .selected_track
+                    .filter(|i| *i < self.tracks.len())
+                    .ok_or("Arm a track first: click R on the track you want to record.")?;
+                self.edit(crate::edits::Edit::Toggle { track, which: 2 });
+            }
+            self.track_asks(true)
+        } else {
+            let base = self.wave.name.rsplit_once('.').map_or("", |n| n.0);
+            let base = match (self.wave_doc.is_some(), base) {
+                (true, base) if !base.is_empty() => plain_name(base),
+                _ => "Recording".to_string(),
+            };
+            vec![TakeAsk {
+                key: "wave".into(),
+                input: self.wave_input.clone(),
+                channels: self.wave.channels.clamp(1, 2) as u16,
+                name: format!("{base} take {}", stamp()),
+                monitor: self.wave_monitor,
+                chain: None,
+            }]
+        };
+        let dir = self
+            .take_dir()
+            .ok_or("There is no folder to record into.")?;
+        let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
+        self.plan_take(rate);
+        let rec = self.recorder.as_mut().ok_or("No sound input")?;
+        rec.start(asks, Some(&dir))
+            .map_err(|e| format!("Could not record: {e}"))?;
+        self.taking = Some(Taking {
+            wave: (!multitrack && self.wave_doc.is_some()).then(|| self.wave.clone()),
+            multitrack,
+            from: self.playhead,
+            peak: 0.0,
+            seconds: 0.0,
+        });
+        self.chosen = Some("Recording...".into());
+        Ok(())
+    }
+
+    /// The recorder's news, taken often: levels while it runs, and the takes once they are
+    /// written, for the window to read back off its own thread.
+    pub fn takes_done(&mut self) -> Option<Vec<TakeDone>> {
+        let rec = self.recorder.as_mut()?;
+        let now = rec.now();
+        if let Some(t) = self.taking.as_mut().filter(|_| self.recording) {
+            t.peak = t.peak.max(now.peak);
+            t.seconds = now.seconds;
+        }
+        if let Some(note) = now.note.filter(|n| self.monitor_note.as_ref() != Some(n)) {
+            self.monitor_note = Some(note.clone());
+            self.chosen = Some(note);
+        }
+        self.input_levels = now.peaks;
+        let done = self.recorder.as_mut()?.finished()?;
+        let takes = match done {
+            Ok(takes) => takes,
+            Err(e) => {
+                self.taking = None;
+                self.record_plan = None;
+                self.chosen = Some(format!("The recording was not finished: {e}"));
+                return None;
+            }
+        };
+        let takes: Vec<TakeDone> = takes.into_iter().filter(|t| t.frames > 0).collect();
+        if takes.is_empty() {
+            if let Some(t) = self.taking.take() {
+                self.playhead = t.from;
+            }
+            self.record_plan = None;
+            self.chosen = Some("Nothing was recorded.".into());
+            return None;
+        }
+        Some(takes)
+    }
+
+    /// Opens the armed tracks' inputs for their meters while not recording, and closes them.
+    pub fn sync_meters(&mut self) {
+        if self.recording || self.taking.is_some() {
+            return;
+        }
+        let asks = match self.scene {
+            Scene::Multitrack | Scene::Mixer => self.track_asks(false),
+            _ => Vec::new(),
+        };
+        let key: String = asks.iter().map(|a| format!("{a:?}|")).collect();
+        if key == self.meter_key {
+            return;
+        }
+        if let Some(rec) = self.recorder.as_mut() {
+            self.meter_key = key;
+            // What cannot be opened shows no level; Record says why.
+            let _ = match asks.is_empty() {
+                true => {
+                    rec.close_meters();
+                    Ok(())
+                }
+                false => rec.start(asks, None),
+            };
+        }
+    }
+
+    /// The takes read back: each goes on its track, or into the file it was recorded for. One step
+    /// to undo, however many tracks there were.
+    pub fn land_takes(&mut self, takes: Vec<Landed>, rate: u32) {
+        let plan = self.record_plan.take();
+        let Some(taking) = self.taking.take() else {
+            return;
+        };
+        // The meters open again.
+        self.meter_key.clear();
+        let quiet = taking.peak < SILENT
+            && takes
+                .iter()
+                .any(|t| t.0.frames >= u64::from(t.0.rate.max(1)));
+        if taking.multitrack {
+            self.land_on_tracks(takes, plan, taking.from);
+        } else {
+            self.land_in_file(takes, taking, rate);
+        }
+        if quiet {
+            self.chosen = Some(
+                "No sound arrived while recording. On Windows, check Settings > Privacy > Microphone. On Mac, check System Settings > Privacy & Security > Microphone. Also check the input choice and its cable or gain."
+                    .into(),
+            );
+        }
+    }
+
+    fn land_on_tracks(&mut self, takes: Vec<Landed>, plan: Option<(RecordPlan, f64)>, from: f32) {
+        let options = self.record_options();
+        let (plan, plan_rate) = plan.unwrap_or((
+            RecordPlan {
+                at: f64::from(from) * 48_000.0,
+                punch: None,
+            },
+            48_000.0,
+        ));
+        let before = self.tracks.clone();
+        let mut after = before.clone();
+        let mut last = None;
+        let mut locked = false;
+        let mut end = 0.0f32;
+        let mut names = Vec::new();
+        for (take, wave, pcm) in takes {
+            let rate = f64::from(take.rate.max(1));
+            let Some(i) = take.key.parse::<usize>().ok().filter(|i| *i < after.len()) else {
+                continue;
+            };
+            let placed = place_take(plan, take.frames as f64, rate, plan_rate, options.offset_ms);
+            let Some(p) = placed else { continue };
+            let start = (p.start / plan_rate) as f32;
+            let length = ((p.source_out - p.source_in) / rate) as f32;
+            if plan.punch.is_some() && options.replace {
+                match crate::punch::cut_out(&after[i].clips, start, start + length) {
+                    Some(clips) => after[i].clips = clips,
+                    None => locked = true,
+                }
+            }
+            let wave = Arc::new(wave);
+            self.media.push(Some(wave.clone()));
+            let number = self.media.len() - 1;
+            if let Some(pcm) = pcm {
+                self.set_pcm(&wave, pcm);
+            }
+            self.media_src
+                .push((number, MediaSrc::File(take.path.clone())));
+            let name = wave.name.clone();
+            let name = name.strip_suffix(".wav").unwrap_or(&name).to_string();
+            let mut clip = crate::shell::plain_clip(name, start, length, number);
+            // The whole take stays behind its clip, so its edges can be drawn back out.
+            clip.offset = (p.source_in / rate) as f32;
+            after[i].clips.push(clip);
+            last = Some((i, after[i].clips.len() - 1));
+            end = end.max(start + length);
+            names.push(after[i].name.clone());
+            self.list_file(wave, Some(take.path));
+        }
+        let Some((track, clip)) = last else {
+            self.playhead = from;
+            self.chosen = Some(
+                "The take was shorter than the recording offset, so nothing was added.".into(),
+            );
+            return;
+        };
+        let markers = self.master.markers.clone();
+        self.edit(crate::edits::Edit::Arrange {
+            tracks_before: before,
+            tracks_after: after,
+            markers_before: markers.clone(),
+            markers_after: markers,
+            label: match names.len() {
+                1 => "Record",
+                _ => "Record Tracks",
+            },
+        });
+        self.end = self.end.max(end);
+        self.selected_track = Some(track);
+        self.selected_clip = Some((track, clip));
+        // The playhead rests where the take ends.
+        self.playhead = end;
+        self.chosen = Some(match locked {
+            true => "A locked clip is under the punch-in, so the new take was laid on top of it."
+                .to_string(),
+            false => format!("Recorded on {}", names.join(", ")),
+        });
+    }
+
+    fn land_in_file(&mut self, takes: Vec<Landed>, taking: Taking, rate: u32) {
+        let Some((take, wave, pcm)) = takes.into_iter().next() else {
+            return;
+        };
+        let same = taking
+            .wave
+            .as_ref()
+            .is_some_and(|w| Arc::ptr_eq(w, &self.wave));
+        let into = self
+            .wave_doc
+            .as_mut()
+            .filter(|d| same && d.rate == rate)
+            .zip(pcm.as_ref());
+        if let Some((doc, pcm)) = into {
+            let at = (f64::from(taking.from) * f64::from(rate)).round() as u64;
+            let at = at.min(doc.length());
+            let long = pcm.frames();
+            if let Some((before, src_before)) = doc.insert_audio(at, pcm) {
+                let (after, src_after) = (doc.doc.clone(), doc.source.clone());
+                self.refresh_wave();
+                self.record(crate::edits::Edit::Doc {
+                    before,
+                    after,
+                    src_before: Some(src_before),
+                    src_after: Some(src_after),
+                    label: "Record",
+                });
+                // The take stays selected and the playhead rests at its end.
+                self.selection = Some((at as f64, (at + long) as f64));
+                self.playhead = ((at + long) as f64 / f64::from(rate.max(1))) as f32;
+                self.chosen = Some("Recorded".into());
+                return;
+            }
+        }
+        let name = wave.name.clone();
+        self.add_file(wave);
+        if let Some(f) = self.selected_file.and_then(|i| self.files.get_mut(i)) {
+            f.path = Some(take.path);
+        }
+        if let Some(pcm) = pcm {
+            let open = self.wave.clone();
+            self.open_audio(&open, pcm, rate);
+        }
+        self.playhead = self.end;
+        self.chosen = Some(format!("Recorded {name}"));
+    }
+
+    /// Lists a file in the Files panel without opening it.
+    fn list_file(&mut self, wave: Arc<WaveData>, path: Option<PathBuf>) {
+        let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
+        let doc = self
+            .pcm_of(&wave)
+            .map(|pcm| crate::waveedit::WaveDoc::new(&wave.name, pcm, rate, wave.channels));
+        self.files.push(FileRow {
+            history: None,
+            live: false,
+            name: wave.name.clone(),
+            path,
+            chain: Default::default(),
+            of_session: Some(wave.clone()),
+            wave,
+            doc,
+        });
+    }
+
+    /// The count before recording: true when the press belongs to it.
+    pub(crate) fn counting(&mut self, button: Transport) -> bool {
+        if self.count_in.is_some() {
+            // Pressing Record or Stop during the count calls it off.
+            self.count_in = None;
+            if matches!(button, Transport::Record | Transport::Stop) {
+                return true;
+            }
+        }
+        let wait = self.count_secs;
+        if button != Transport::Record || self.recording || wait == 0 || self.recorder.is_none() {
+            return false;
+        }
+        self.count_in = Some(wait as f32);
+        if self.playing {
+            self.playing = false;
+            self.sync_sound();
+        }
+        true
+    }
+}
+
+/// A name with nothing in it a file name cannot have.
+fn plain_name(name: &str) -> String {
+    let kept: String = name
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => ' ',
+            c if c.is_control() => ' ',
+            c => c,
+        })
+        .collect();
+    match kept.trim().trim_end_matches('.') {
+        "" => "Take".to_string(),
+        name => name.to_string(),
+    }
+}
+
+/// Now, as takes are named: "2026-12-24 201530".
+fn stamp() -> String {
+    chrono::Local::now().format("%Y-%m-%d %H%M%S").to_string()
+}

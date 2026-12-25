@@ -132,14 +132,6 @@ pub trait Sink {
     fn position(&self) -> Option<u64>;
 }
 
-/// What a recording took: interleaved samples of the input device's own channels and rate.
-#[derive(Clone, Debug)]
-pub struct Recording {
-    pub rate: u32,
-    pub channels: usize,
-    pub samples: Vec<f32>,
-}
-
 /// The machine's sound devices by name, inputs with how many channels each has.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Devices {
@@ -164,65 +156,55 @@ impl Devices {
     }
 }
 
-/// A saved input choice as (device name, first channel from 0, how many channels).
-pub fn parse_input(choice: &str) -> Option<(&str, usize, usize)> {
-    let (count, rest) = match choice.split_once(": ")? {
-        ("Mono", rest) => (1, rest),
-        ("Stereo", rest) => (2, rest),
-        _ => return None,
-    };
-    let (name, channels) = rest.rsplit_once(' ')?;
-    let first: usize = channels.split('-').next()?.parse().ok()?;
-    Some((name, first.checked_sub(1)?, count))
+/// One thing to record: an armed track, or the open file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TakeAsk {
+    /// The track's place in the list, or "wave".
+    pub key: String,
+    /// The input as the app saves it ("Mono: Name 1"); None is the system's default.
+    pub input: Option<String>,
+    pub channels: u16,
+    /// The file's name, without extension.
+    pub name: String,
+    /// Heard through the speakers while it is open, through this Voice Chain.
+    pub monitor: bool,
+    pub chain: Option<serde_json::Value>,
 }
 
-/// Keeps `count` channels from `first` of a recording. It is left whole when it lacks them.
-pub fn pick_channels(mut rec: Recording, first: usize, count: usize) -> Recording {
-    if count == 0 || first + count > rec.channels || count == rec.channels {
-        return rec;
-    }
-    rec.samples = rec
-        .samples
-        .chunks_exact(rec.channels)
-        .flat_map(|frame| frame[first..first + count].iter().copied())
-        .collect();
-    rec.channels = count;
-    rec
+/// A take that is written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TakeDone {
+    pub key: String,
+    pub path: std::path::PathBuf,
+    pub rate: u32,
+    pub channels: u16,
+    pub frames: u64,
 }
 
-/// A sound input the window records from.
+/// What the inputs give now, since it was last asked.
+#[derive(Clone, Debug, Default)]
+pub struct TakesNow {
+    pub seconds: f64,
+    pub peak: f32,
+    /// Each target's highest sample, 0 to 1.
+    pub peaks: std::collections::BTreeMap<String, f32>,
+    /// Why an input that was to be heard cannot be.
+    pub note: Option<String>,
+}
+
+/// The sound inputs the window records from.
 pub trait Recorder {
-    /// Starts capturing.
-    fn start(&mut self) -> Result<(), String>;
-    /// Stops and hands over everything captured.
-    fn stop(&mut self) -> Option<Recording>;
-    /// Called every frame while recording, to move what was captured out of the device's buffer.
-    fn poll(&mut self) {}
-    /// The saved input to record from at the next start; None is the system's default.
-    fn choose(&mut self, _input: Option<&str>) {}
-}
-
-/// Turns a recording into stereo, interleaved audio at `rate` (a mono input is put on both sides;
-/// the rate is changed by straight-line interpolation, which is plain but keeps speech clean).
-pub fn to_stereo(rec: &Recording, rate: u32) -> Vec<f32> {
-    let ch = rec.channels.max(1);
-    let frames = rec.samples.len() / ch;
-    if frames == 0 {
-        return Vec::new();
+    /// Starts a take for each, written into `dir` as it runs. With no `dir` the inputs are only
+    /// opened, for their meters.
+    fn start(&mut self, asks: Vec<TakeAsk>, dir: Option<&std::path::Path>) -> Result<(), String>;
+    /// Ends the takes. They are ready a moment later (`finished`).
+    fn stop(&mut self);
+    /// The takes, once after each `stop`.
+    fn finished(&mut self) -> Option<Result<Vec<TakeDone>, String>>;
+    fn now(&mut self) -> TakesNow {
+        TakesNow::default()
     }
-    let at = |f: usize, c: usize| rec.samples[f * ch + c.min(ch - 1)];
-    let out_frames = (frames as f64 * f64::from(rate) / f64::from(rec.rate.max(1))) as usize;
-    let step = f64::from(rec.rate) / f64::from(rate.max(1));
-    let mut out = Vec::with_capacity(out_frames * 2);
-    for i in 0..out_frames {
-        let p = i as f64 * step;
-        let (a, frac) = (p as usize, (p - p.floor()) as f32);
-        let b = (a + 1).min(frames - 1);
-        for c in 0..2 {
-            out.push(at(a.min(frames - 1), c) * (1.0 - frac) + at(b, c) * frac);
-        }
-    }
-    out
+    fn close_meters(&mut self) {}
 }
 
 /// Decodes a file's stereo audio at `rate`: into memory when short, into a temporary file read back
@@ -295,20 +277,6 @@ mod tests {
         mix(&[src(0, 0, 5, 1.0, 1.0)], 3, &mut out);
         assert_eq!(out, vec![1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
         assert_eq!(end_frame(&[src(4, 0, 5, 1.0, 1.0)]), 9);
-    }
-
-    #[test]
-    fn a_mono_recording_becomes_stereo_at_the_output_rate() {
-        let rec = Recording {
-            rate: 100,
-            channels: 1,
-            samples: (0..100).map(|i| i as f32 / 100.0).collect(),
-        };
-        let out = to_stereo(&rec, 200);
-        assert_eq!(out.len(), 400);
-        assert_eq!(out[0], out[1], "both sides");
-        // Half way between the first two input samples.
-        assert!((out[2] - 0.005).abs() < 1e-6);
     }
 
     #[test]

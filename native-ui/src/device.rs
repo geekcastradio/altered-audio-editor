@@ -7,9 +7,7 @@
 //! lock-free queue, and sources it is done with go back over another so they are freed on the
 //! window's thread.
 
-use crate::sound::{
-    mix_into, parse_input, pick_channels, Devices, Recorder, Recording, Sink, Source,
-};
+use crate::sound::{mix_into, Devices, Sink, Source};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 use rtrb::{Consumer, Producer, RingBuffer};
@@ -182,18 +180,6 @@ impl Sink for Output {
     }
 }
 
-/// The system's default input: captures while a recording runs.
-pub struct Input {
-    stream: Option<cpal::Stream>,
-    consumer: Option<Consumer<f32>>,
-    rate: u32,
-    channels: usize,
-    samples: Vec<f32>,
-    /// The input saved in Settings, and the channels of it this take keeps.
-    choice: Option<String>,
-    pick: Option<(usize, usize)>,
-}
-
 /// The machine's inputs and outputs by name.
 pub fn list() -> Devices {
     // The driver chosen in Settings, as the app's engine uses it.
@@ -202,7 +188,7 @@ pub fn list() -> Devices {
     #[cfg(test)]
     let host = cpal::default_host();
     let name = |d: &cpal::Device| d.description().ok().map(|x| x.name().to_string());
-    Devices {
+    let mut found = Devices {
         outputs: host
             .output_devices()
             .map(|all| all.filter_map(|d| name(&d)).collect())
@@ -214,123 +200,16 @@ pub fn list() -> Devices {
                     .collect()
             })
             .unwrap_or_default(),
+    };
+    found.inputs.retain(|d| d.1 > 0);
+    // Windows can record what an output plays, such as a call app.
+    #[cfg(all(windows, not(test)))]
+    if let Ok(all) = host.output_devices() {
+        let prefix = crate::engine::record::SYSTEM_AUDIO_PREFIX;
+        found.inputs.extend(all.filter_map(|d| {
+            let channels = d.default_output_config().ok()?.channels();
+            Some((format!("{prefix}{}", name(&d)?), channels))
+        }));
     }
-}
-
-impl Input {
-    /// Opens nothing yet; the device is opened by `start`.
-    pub fn new() -> Self {
-        Self {
-            stream: None,
-            consumer: None,
-            rate: 48_000,
-            channels: 1,
-            samples: Vec::new(),
-            choice: None,
-            pick: None,
-        }
-    }
-
-    /// Moves what the audio thread has captured so far into `samples`.
-    pub fn drain(&mut self) {
-        if let Some(c) = self.consumer.as_mut() {
-            while let Ok(v) = c.pop() {
-                self.samples.push(v);
-            }
-        }
-    }
-}
-
-impl Default for Input {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-fn build_in<T>(
-    device: &cpal::Device,
-    config: StreamConfig,
-    mut producer: Producer<f32>,
-) -> Result<cpal::Stream, String>
-where
-    T: SizedSample,
-    f32: FromSample<T>,
-{
-    device
-        .build_input_stream(
-            config,
-            move |data: &[T], _| {
-                // Audio thread: copy only.
-                for &s in data {
-                    if producer.push(s.to_sample()).is_err() {
-                        break;
-                    }
-                }
-            },
-            |e| eprintln!("recording error: {e}"),
-            None,
-        )
-        .map_err(|e| e.to_string())
-}
-
-impl Recorder for Input {
-    fn start(&mut self) -> Result<(), String> {
-        // The chosen input, or the system's default when it is not connected.
-        let host = cpal::default_host();
-        let chosen = self.choice.as_deref().and_then(parse_input);
-        let named = chosen.and_then(|(name, first, count)| {
-            let found = host
-                .input_devices()
-                .ok()?
-                .find(|d| d.description().ok().is_some_and(|x| x.name() == name))?;
-            Some((found, (first, count)))
-        });
-        self.pick = named.as_ref().map(|n| n.1);
-        let device = named
-            .map(|n| n.0)
-            .or_else(|| host.default_input_device())
-            .ok_or("no sound input device")?;
-        let supported = device.default_input_config().map_err(|e| e.to_string())?;
-        let config: StreamConfig = supported.config();
-        self.rate = config.sample_rate;
-        self.channels = usize::from(config.channels).max(1);
-        // Twenty seconds of room between the audio thread and this one, emptied every frame.
-        let (producer, consumer) = RingBuffer::<f32>::new(self.rate as usize * self.channels * 20);
-        let stream = match supported.sample_format() {
-            SampleFormat::F32 => build_in::<f32>(&device, config, producer),
-            SampleFormat::I16 => build_in::<i16>(&device, config, producer),
-            SampleFormat::I32 => build_in::<i32>(&device, config, producer),
-            SampleFormat::U16 => build_in::<u16>(&device, config, producer),
-            SampleFormat::F64 => build_in::<f64>(&device, config, producer),
-            other => Err(format!("sound format {other:?} is not supported yet")),
-        }?;
-        stream.play().map_err(|e| e.to_string())?;
-        self.samples.clear();
-        self.consumer = Some(consumer);
-        self.stream = Some(stream);
-        Ok(())
-    }
-
-    fn poll(&mut self) {
-        self.drain();
-    }
-
-    fn stop(&mut self) -> Option<Recording> {
-        drop(self.stream.take()?);
-        self.drain();
-        self.consumer = None;
-        let all = Recording {
-            rate: self.rate,
-            channels: self.channels,
-            samples: std::mem::take(&mut self.samples),
-        };
-        Some(match self.pick {
-            Some((first, count)) => pick_channels(all, first, count),
-            None => all,
-        })
-    }
-
-    fn choose(&mut self, input: Option<&str>) {
-        self.choice = input.map(str::to_string);
-    }
+    found
 }

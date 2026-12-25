@@ -891,6 +891,8 @@ fn header(p: &P, x0: f32, y0: f32, full: f32, t: &DemoTrack, odd: bool, selected
     if full >= crate::rows::ROW_INPUT {
         let input = if t.row.input.is_empty() {
             "Default Stereo Input"
+        } else if t.row.input == "none" {
+            "None"
         } else {
             &t.row.input
         };

@@ -266,10 +266,15 @@ impl View {
 
     /// Goes on to `after`, asking about unsaved changes and a running recording first.
     pub fn leave(&mut self, after: After) {
+        self.skipped.clear();
         if self.recording {
             self.press(Transport::Record);
         }
-        self.skipped.clear();
+        // The take is put in first, so it is part of what is asked about.
+        if self.taking.is_some() {
+            self.after_take = Some(after);
+            return;
+        }
         self.leave_next(after);
     }
 
@@ -291,7 +296,7 @@ impl View {
         lost.find(|u| !self.skipped.contains(u))
     }
 
-    fn leave_next(&mut self, after: After) {
+    pub(crate) fn leave_next(&mut self, after: After) {
         let Some(lost) = self.unsaved_for(after) else {
             // What was not to be saved must not come back as a recovery copy.
             if self.skipped.contains(&Unsaved::Session) {

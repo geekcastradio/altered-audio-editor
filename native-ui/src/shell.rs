@@ -356,7 +356,12 @@ pub enum ExportWhat {
 }
 
 /// A clip that plays the whole of the window's media `number`, with nothing done to it.
-fn plain_clip(name: String, start: f32, length: f32, number: usize) -> crate::multitrack::DemoClip {
+pub(crate) fn plain_clip(
+    name: String,
+    start: f32,
+    length: f32,
+    number: usize,
+) -> crate::multitrack::DemoClip {
     crate::multitrack::DemoClip {
         more: Default::default(),
         muted: false,
@@ -553,6 +558,18 @@ pub struct View {
     /// The saved playback device and Waveform recording input (None is the system's default).
     pub output_name: Option<String>,
     pub wave_input: Option<String>,
+    /// Hear the input while recording in the Waveform editor.
+    pub wave_monitor: bool,
+    /// Seconds counted down before recording starts, and what is left of a count that runs.
+    pub count_secs: u32,
+    pub count_in: Option<f32>,
+    pub taking: Option<crate::taking::Taking>,
+    /// What was asked for while a take was still being saved.
+    pub(crate) after_take: Option<crate::window_commands::After>,
+    /// The armed inputs' levels by track number, and the inputs that are open for them.
+    pub input_levels: std::collections::BTreeMap<String, f32>,
+    pub(crate) meter_key: String,
+    pub(crate) monitor_note: Option<String>,
     /// Lists the machine's devices, when this build has sound, and what it last found.
     pub list_devices: Option<fn() -> crate::sound::Devices>,
     pub(crate) devices: crate::sound::Devices,
@@ -857,6 +874,14 @@ impl View {
             new_fade: "cosine".into(),
             output_name: None,
             wave_input: None,
+            wave_monitor: false,
+            count_secs: 0,
+            count_in: None,
+            taking: None,
+            after_take: None,
+            input_levels: Default::default(),
+            meter_key: String::new(),
+            monitor_note: None,
             list_devices: None,
             devices: Default::default(),
             devices_changed: false,
@@ -1267,6 +1292,12 @@ impl View {
 
     /// A transport button was pressed.
     pub fn press(&mut self, button: Transport) {
+        if !self.counting(button) {
+            self.press_now(button);
+        }
+    }
+
+    fn press_now(&mut self, button: Transport) {
         let was_recording = self.recording;
         let was_playing = self.playing;
         match button {
@@ -1307,75 +1338,6 @@ impl View {
     /// Only the Multitrack editor goes back to where playing began; the Waveform editor stays.
     fn returns(&self) -> bool {
         self.return_on_stop && self.scene == Scene::Multitrack
-    }
-
-    /// Starts or ends capturing from the sound input to match the Record button. A recording
-    /// that ends becomes a new file in the Waveform editor, ready to play and edit.
-    fn sync_recorder(&mut self) {
-        let Some(rec) = self.recorder.as_mut() else {
-            if self.recording {
-                self.chosen = Some("No sound input in this build".into());
-                self.recording = false;
-            }
-            return;
-        };
-        if self.recording {
-            self.record_from = self.playhead;
-            let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
-            self.plan_take(rate);
-            // The Waveform editor records from the input chosen in Settings.
-            let input = self
-                .wave_input
-                .clone()
-                .filter(|_| self.scene == Scene::Waveform);
-            let Some(rec) = self.recorder.as_mut() else {
-                return;
-            };
-            rec.choose(input.as_deref());
-            if let Err(e) = rec.start() {
-                self.chosen = Some(format!("Could not record: {e}"));
-                self.recording = false;
-            } else {
-                self.chosen = Some("Recording...".into());
-            }
-            return;
-        }
-        let Some(taken) = rec.stop() else { return };
-        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
-            return;
-        };
-        let pcm = crate::sound::to_stereo(&taken, rate);
-        if pcm.is_empty() {
-            self.chosen = Some("Nothing was recorded".into());
-            return;
-        }
-        let Some(crate::punch::Take { start, pcm }) = self.placed_take(pcm, rate) else {
-            self.chosen = Some(
-                "The take was shorter than the recording offset, so nothing was added.".into(),
-            );
-            return;
-        };
-        self.takes += 1;
-        let name = format!("Recording {}.wav", self.takes);
-        let wave = crate::waveedit::wave_data(&name, &pcm, rate, taken.channels.min(2));
-        // In the Multitrack editor a take lands on the first armed track, where recording began.
-        if self.scene == Scene::Multitrack {
-            if let Some(track) = self.tracks.iter().position(|t| t.armed) {
-                let long = (pcm.len() / 2) as f32 / rate.max(1) as f32;
-                self.clear_for_take(track, start, long);
-                self.add_clip(track, start, wave, Some((pcm.into(), rate)));
-                self.playing = false;
-                self.sync_sound();
-                self.chosen = Some(format!("Recorded {name} on {}", self.tracks[track].name));
-                return;
-            }
-        }
-        self.add_file(wave);
-        let open = self.wave.clone();
-        self.open_audio(&open, std::sync::Arc::new(pcm), rate);
-        self.playing = false;
-        self.sync_sound();
-        self.chosen = Some(format!("Recorded {name}"));
     }
 
     /// An audio file dropped on the Multitrack editor at `at`: becomes a clip on the track under the
@@ -2478,7 +2440,9 @@ impl View {
         let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
             return;
         };
-        if self.playing {
+        // The open file is not played into a take of it.
+        let into_file = self.recording && self.scene == Scene::Waveform;
+        if self.playing && !into_file {
             let sources = self.sources(rate);
             let from = (f64::from(self.playhead) * f64::from(rate)) as u64;
             if let Some(sink) = self.sink.as_mut() {
@@ -2497,7 +2461,7 @@ impl View {
             return false;
         };
         let mut handled = false;
-        if self.playing && !self.recording && self.scene == Scene::Multitrack {
+        if self.playing && self.scene == Scene::Multitrack {
             // A chain being tried out in a settings dialog is heard too.
             let mut tracks = self.tracks.clone();
             let mut master = self.master.clone();
@@ -2508,6 +2472,17 @@ impl View {
                     match clip.and_then(|c| t.clips.get_mut(c)) {
                         Some(c) => c.chain = chain.clone(),
                         None => t.chain = chain.clone(),
+                    }
+                }
+            }
+            // What a punch-in records over is quiet from the punch point on.
+            if let Some((plan, rate)) = self.record_plan.filter(|_| self.recording) {
+                if let Some((from, _)) = plan.punch {
+                    for t in tracks.iter_mut().filter(|t| t.armed) {
+                        let from = (from / rate) as f32;
+                        if let Some(clips) = crate::punch::cut_out(&t.clips, from, f32::MAX) {
+                            t.clips = clips;
+                        }
                     }
                 }
             }
@@ -2527,7 +2502,10 @@ impl View {
                 }
                 Err(e) => {
                     engine.stop();
-                    self.chosen = Some(format!("Playing without the app's engine: {e}"));
+                    // Recording into an empty session has nothing to play.
+                    if !self.recording {
+                        self.chosen = Some(format!("Playing without the app's engine: {e}"));
+                    }
                 }
             }
         } else {
@@ -2546,13 +2524,16 @@ impl View {
         let now = None;
         self.meters.feed(now.filter(|_| self.playing), seconds);
         self.playlist_tick();
-        if !self.playing {
+        if let Some(left) = self.count_in.as_mut() {
+            *left -= seconds;
+            if *left <= 0.0 {
+                self.count_in = None;
+                self.press_now(Transport::Record);
+            }
             return;
         }
-        if self.recording {
-            if let Some(r) = self.recorder.as_mut() {
-                r.poll();
-            }
+        if !self.playing {
+            return;
         }
         let heard = self.sink.as_ref().and_then(|s| {
             s.position()
@@ -2586,7 +2567,7 @@ impl View {
             self.mt_view = self.mt_view.following(self.playhead, width);
         }
         // Loop with a time selection repeats the selection (Waveform editor).
-        if self.looping && self.scene == Scene::Waveform {
+        if self.looping && self.scene == Scene::Waveform && !self.recording {
             if let Some((a, b)) = self.selection {
                 let (a, b) = (a.min(b), a.max(b));
                 let rate = f64::from(self.wave.rate.max(1));
@@ -2597,14 +2578,14 @@ impl View {
                 }
             }
         }
-        if self.playhead >= self.end {
+        // A recording runs on past the end; only Stop, Record or a punch-out ends it.
+        if self.playhead >= self.end && !self.recording {
             if self.looping {
                 self.playhead = 0.0;
                 self.sync_sound();
             } else {
                 self.playhead = self.end;
                 self.playing = false;
-                self.recording = false;
                 self.sync_sound();
             }
         }
@@ -3768,7 +3749,7 @@ impl View {
     }
 
     /// Makes what is drawn and played the open file as it is now edited.
-    fn refresh_wave(&mut self) {
+    pub(crate) fn refresh_wave(&mut self) {
         let Some(doc) = self.wave_doc.clone() else {
             return;
         };

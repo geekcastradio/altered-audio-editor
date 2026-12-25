@@ -31,7 +31,7 @@ fn open_sound() -> Option<Box<dyn sound::Sink>> {
 /// The system's sound input, when this build has sound.
 #[cfg(feature = "sound")]
 fn open_input() -> Option<Box<dyn sound::Recorder>> {
-    Some(Box::new(crate::device::Input::new()))
+    Some(Box::<crate::recorder::AppRecorder>::default())
 }
 
 #[cfg(not(feature = "sound"))]
@@ -118,12 +118,15 @@ enum Job {
     Audio(std::path::PathBuf, Place),
     /// A session file to open in the Multitrack editor.
     Session(std::path::PathBuf),
+    /// Finished takes to read back.
+    Takes(Vec<sound::TakeDone>),
 }
 
 /// A decoded audio file: its peaks and, with a sound output, its sound at the output's rate.
 type Decoded = (crate::waveform::WaveData, Option<crate::audio::Audio>);
 
 enum Done {
+    Takes(Vec<crate::taking::Landed>, u32),
     Audio {
         path: std::path::PathBuf,
         file: Result<Decoded, String>,
@@ -159,6 +162,20 @@ fn decode_stream_of(
         }
     });
     Ok((wave, pcm))
+}
+
+/// Finished takes with their peaks and sound. One that cannot be read back stays on disk.
+fn read_takes(takes: Vec<sound::TakeDone>, rate: Option<u32>) -> Vec<crate::taking::Landed> {
+    takes
+        .into_iter()
+        .filter_map(|t| match decode_file(&t.path, rate) {
+            Ok((wave, pcm)) => Some((t, wave, pcm)),
+            Err(e) => {
+                eprintln!("Could not read the take {}: {e}", t.path.display());
+                None
+            }
+        })
+        .collect()
 }
 
 struct App {
@@ -200,10 +217,14 @@ impl App {
             Job::Audio(p, _) | Job::Session(p) => p
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            Job::Takes(_) => String::new(),
         };
-        self.view.chosen = Some(format!("Opening {name}..."));
+        if !name.is_empty() {
+            self.view.chosen = Some(format!("Opening {name}..."));
+        }
         std::thread::spawn(move || {
             let done = match job {
+                Job::Takes(takes) => Done::Takes(read_takes(takes, rate), rate.unwrap_or(48_000)),
                 Job::Audio(path, drop) => Done::Audio {
                     file: decode_file(&path, rate),
                     others: match drop {
@@ -489,6 +510,12 @@ impl App {
         let view = &mut self.view;
         for done in finished {
             match done {
+                Done::Takes(takes, rate) => {
+                    view.land_takes(takes, rate);
+                    if let Some(after) = view.after_take.take() {
+                        view.leave_next(after);
+                    }
+                }
                 Done::Audio {
                     path,
                     file,
@@ -705,6 +732,15 @@ impl eframe::App for App {
         // A take still running is ended first, so it is in what gets kept.
         if self.view.recording {
             self.view.press(shell::Transport::Record);
+        }
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while self.view.taking.is_some() && std::time::Instant::now() < until {
+            if let Some(takes) = self.view.takes_done() {
+                let rate = self.view.sink.as_ref().map(|s| s.rate());
+                let landed = read_takes(takes, rate);
+                self.view.land_takes(landed, rate.unwrap_or(48_000));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
         if self.view.session_dirty() && !self.view.discard {
             // Closed with unsaved changes: the app offers them at its next start.
@@ -1174,6 +1210,13 @@ impl eframe::App for App {
             }
         }
         self.view.tick(dt);
+        self.view.sync_meters();
+        if let Some(takes) = self.view.takes_done() {
+            self.spawn(Job::Takes(takes), &ctx);
+        }
+        if self.view.taking.is_some() || !self.view.input_levels.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(40));
+        }
         // The meters fall back for a moment after a stop.
         if self.view.playing || self.view.meters.peak != [0.0; 2] {
             ctx.request_repaint();

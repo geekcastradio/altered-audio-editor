@@ -305,6 +305,9 @@ pub mod engine {
     #[path = "../../../src-tauri/src/engine/preview.rs"]
     pub mod preview;
     #[cfg(feature = "sound")]
+    #[path = "../../../src-tauri/src/engine/record.rs"]
+    pub mod record;
+    #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/speed.rs"]
     pub mod speed;
     #[cfg(feature = "sound")]
@@ -360,6 +363,8 @@ pub mod picked;
 #[path = "../../src-tauri/src/playlist.rs"]
 pub mod playlist;
 pub mod punch;
+#[cfg(all(feature = "sound", not(test)))]
+pub mod recorder;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/review.rs"]
 pub mod review;
@@ -394,6 +399,7 @@ pub mod tags;
 #[path = "../../src-tauri/src/takes.rs"]
 pub mod takes;
 pub mod takes_panel;
+pub mod taking;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/time_input.rs"]
 pub mod time_input;
