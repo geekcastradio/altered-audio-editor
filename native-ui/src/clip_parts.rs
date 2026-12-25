@@ -216,6 +216,16 @@ impl View {
         });
     }
 
+    /// The folder of the saved session. None until it is saved.
+    pub(crate) fn session_folder(&self) -> Option<PathBuf> {
+        let place = self
+            .save_to
+            .clone()
+            .or_else(|| self.session_source.as_ref().map(|s| s.0.clone()))
+            .filter(|_| !(self.unsaved_new && self.save_to.is_none()))?;
+        place.parent().map(Path::to_path_buf)
+    }
+
     fn edit_clip_part(&mut self) -> Result<(), String> {
         let [at] = self.chosen_clips()[..] else {
             return Err("Select one clip.".into());
@@ -267,11 +277,7 @@ impl View {
             return Ok(());
         }
         let beside = self
-            .save_to
-            .clone()
-            .or_else(|| self.session_source.as_ref().map(|s| s.0.clone()))
-            .filter(|_| !(self.unsaved_new && self.save_to.is_none()))
-            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .session_folder()
             .ok_or("Save the session first. Clip parts are kept in a folder next to it.")?;
         let margin = (MARGIN_SECONDS * own_rate).round() as u64;
         let from = sin.saturating_sub(margin);

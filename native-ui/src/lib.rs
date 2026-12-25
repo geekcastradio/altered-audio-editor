@@ -117,12 +117,24 @@ pub mod multitrack;
 #[path = "../../src-tauri/src/music_fit.rs"]
 pub mod music_fit;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/music_midi_rules.rs"]
+pub mod music_midi_rules;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/music_remover.rs"]
+pub mod music_remover;
+#[cfg(all(feature = "media", not(test)))]
 pub mod package;
 pub mod panel_tabs;
 pub mod panels;
 pub mod presets;
 pub mod profiles;
 pub mod raster;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/remover_run.rs"]
+pub mod remover_run;
 #[cfg(all(feature = "media", not(test)))]
 pub mod restore;
 #[cfg(all(feature = "media", not(test)))]
@@ -680,6 +692,8 @@ pub mod favs;
 pub mod file_tags;
 #[cfg(all(feature = "media", not(test)))]
 pub mod mask;
+#[cfg(all(feature = "media", not(test)))]
+pub mod music_split;
 #[cfg(all(feature = "media", not(test)))]
 pub mod noise_and_sesx;
 #[cfg(all(feature = "media", not(test)))]

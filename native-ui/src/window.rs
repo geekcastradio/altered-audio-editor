@@ -1090,6 +1090,15 @@ impl eframe::App for App {
         if self.view.poll_part_work() | self.view.poll_remix() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        if std::mem::take(&mut self.view.want_split_files) {
+            self.view
+                .split_files_picked(pick_many().unwrap_or_default());
+        }
+        if std::mem::take(&mut self.view.want_split_folder) {
+            if let Some(dir) = pick_folder() {
+                self.view.split_into(&dir);
+            }
+        }
         if std::mem::take(&mut self.view.want_insert_session) {
             if let Some(path) = pick_session_file() {
                 self.view.insert_session(&path);
