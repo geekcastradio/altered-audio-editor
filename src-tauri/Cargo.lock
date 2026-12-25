@@ -20,6 +20,8 @@ dependencies = [
  "flacenc",
  "hound",
  "image",
+ "interprocess",
+ "midir",
  "mp3lame-encoder",
  "mp4",
  "ndarray",
