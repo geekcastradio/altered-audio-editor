@@ -702,6 +702,8 @@ pub mod quickpass;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/quickpass_edit.rs"]
 pub mod quickpass_edit;
+#[cfg(all(feature = "media", not(test)))]
+pub mod quickpass_run;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/quickpass_scan.rs"]
 pub mod quickpass_scan;

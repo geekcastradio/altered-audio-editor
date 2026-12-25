@@ -1420,10 +1420,6 @@ impl View {
             self.batch_wheel(lines);
             return;
         }
-        if lines != 0.0 && layout(w, h).quickpass.contains(at) {
-            self.quickpass_wheel(lines);
-            return;
-        }
         // Over the level boxes of the Voice Chain panel the wheel changes the gain by half a dB.
         if self.scene == Scene::Multitrack && lines != 0.0 && layout(w, h).voice.contains(at) {
             if let (Some(track), Some(hit)) =
@@ -5183,7 +5179,7 @@ impl View {
         if press.key == "Escape" && self.fx.is_some() {
             return self.close_fx();
         }
-        if self.files_key(w, h, press) || self.library_key(press) {
+        if self.files_key(w, h, press) || self.library_key(press) || self.quickpass_key(press) {
             return;
         }
         if !press.ctrl
@@ -5426,6 +5422,7 @@ impl View {
         if self.large_video_covers(w, h, at)
             || self.drive_right(w, h, at)
             || self.library_right(w, h, at)
+            || self.quickpass_right(w, h, at)
             || self.levels_right(w, h, at)
             || self.mixer_right(w, h, at)
             || self.clock_right(w, h, at)
@@ -5640,6 +5637,7 @@ impl View {
         self.last_at = Some(at);
         self.list.focus = false;
         self.libs.focus = false;
+        self.quickpass.focus = false;
         #[cfg(all(feature = "media", not(test)))]
         if self.in_program && back_button(layout(w, h).status).contains(at) {
             self.back_to_web();
@@ -5788,6 +5786,7 @@ impl View {
                             || key == crate::transport_bar::CLOCK_PROMPT
                             || key == crate::context_rows::CUE_PROMPT
                             || key == crate::metadata_panel::SET_PROMPT
+                            || key == crate::quickpass::PRESET_PROMPT
                         {
                             let text = self.first_text(d);
                             self.dialog = None;
@@ -5803,6 +5802,8 @@ impl View {
                                     self.marker_coloured(&text);
                                 } else if key == crate::mixer::BUS_NAME_PROMPT {
                                     self.bus_named(&text);
+                                } else if key == crate::quickpass::PRESET_PROMPT {
+                                    self.quickpass_named(&text);
                                 } else {
                                     self.save_set(&text);
                                 }
@@ -6129,10 +6130,6 @@ impl View {
         }
         if layout(w, h).batch.contains(at) {
             self.batch_click(layout(w, h).batch, at);
-        }
-        if layout(w, h).quickpass.contains(at) {
-            self.quickpass_click(layout(w, h).quickpass, at);
-            return;
         }
         if matches!(self.scene, Scene::Multitrack | Scene::Waveform)
             && self.dock.is_front("voice-chain")
@@ -6484,16 +6481,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if shown(l.batch) {
         p.rect(l.batch, SURFACE_1);
         crate::batch::draw(&P { p: &boxed(l.batch) }, l.batch, &view.batch);
-    }
-    if shown(l.quickpass) {
-        p.rect(l.quickpass, SURFACE_1);
-        crate::quickpass::draw(
-            &P {
-                p: &boxed(l.quickpass),
-            },
-            l.quickpass,
-            &view.quickpass,
-        );
     }
     if let Some(v) = &video {
         p.rect(l.video, SURFACE_1);

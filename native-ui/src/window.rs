@@ -1351,6 +1351,7 @@ impl eframe::App for App {
                 {
                     self.view.load_pads(v);
                 }
+                self.view.quickpass_kept();
                 let columns = self.view.saved_value("markers.columns");
                 self.view.load_marker_columns(&columns);
                 if let Some(v) = crate::session::preferences::load_preferences(&dir).get(DOCKS) {
@@ -1731,6 +1732,7 @@ impl eframe::App for App {
         if self.view.mics_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        self.view.quickpass_follow();
         if self.view.quickpass_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }

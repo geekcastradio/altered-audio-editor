@@ -4851,3 +4851,10 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   the question is answered with Copy, before it is read, so it is one undo step. A save copies in what
   is still outside first. Files of open libraries stay when that is set.
 - A session can be saved on a computer with no sound output. It said there was nothing to save.
+
+## 2026-12-25: QuickPass in full in the Rust interface
+
+- The panel has every scan, fix, number and preset of the web one, and shares its saved settings and
+  presets. Clips are heard as they play, Voice Chain included. Fixes go through the app's own
+  operations, so locked clips and clip links are treated the same in both.
+- After an Undo of a fix, the findings go back to how they were before it.

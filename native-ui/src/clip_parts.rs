@@ -46,7 +46,7 @@ fn free_name(folder: &Path, name: &str) -> PathBuf {
 }
 
 /// A file's drawing, and its sound at `rate`.
-fn load(path: &Path, rate: u32) -> Result<(WaveData, Audio), String> {
+pub(crate) fn load(path: &Path, rate: u32) -> Result<(WaveData, Audio), String> {
     Ok((
         crate::media::wave_data(path)?,
         crate::sound::decode(path, rate)?,

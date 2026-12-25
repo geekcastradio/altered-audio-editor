@@ -19,7 +19,8 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 14] = [
+pub const BUILT: [&str; 15] = [
+    crate::quickpass::ID,
     crate::time_panel::ID,
     crate::history_panel::ID,
     crate::markers_panel::ID,
@@ -196,6 +197,7 @@ impl View {
         );
         match id {
             "drive-manager" => self.drive_form(&mut f),
+            crate::quickpass::ID => self.quickpass_form(&mut f),
             crate::libs::ID => self.library_form(&mut f),
             crate::markers_panel::ID => self.markers_form(&mut f),
             crate::history_panel::ID => self.history_form(&mut f),
@@ -626,6 +628,7 @@ impl View {
             crate::tempo_rows::ID => self.tempo_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
             crate::markers_panel::ID => self.marker_typed(&what, &text),
+            crate::quickpass::ID => self.quickpass_typed(&what, &text),
             crate::time_panel::ID => self.time_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
             crate::libs::ID => self.library_field(&what, &text),
@@ -785,6 +788,9 @@ impl View {
         if let Some(rows) = self.marker_lists(which) {
             return rows;
         }
+        if let Some(which) = which.strip_prefix("qp-") {
+            return self.quickpass_lists(which);
+        }
         match which {
             "places" => self.drive_places(),
             #[cfg(all(feature = "media", not(test)))]
@@ -902,6 +908,9 @@ impl View {
         }
         if id == crate::libs::ID {
             return self.library_act(act);
+        }
+        if id == crate::quickpass::ID {
+            return self.quickpass_act(act, w, h);
         }
         if id == crate::markers_panel::ID {
             return self.markers_act(act, w, h);

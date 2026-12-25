@@ -474,6 +474,13 @@ pub fn apply(doc: &mut Value, op: &Value) -> Result<(), String> {
                 }
             }
         }
+        "add_markers" => {
+            let new = op.get("markers").and_then(Value::as_array);
+            if let Some(list) = doc.get_mut("markers").and_then(Value::as_array_mut) {
+                list.extend(new.into_iter().flatten().cloned());
+                list.sort_by(|a, b| num(a, "position").total_cmp(&num(b, "position")));
+            }
+        }
         "remove_markers" => {
             let ids = op.get("ids").and_then(Value::as_array);
             if let Some(list) = doc.get_mut("markers").and_then(Value::as_array_mut) {
