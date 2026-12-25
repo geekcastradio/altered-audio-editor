@@ -1086,7 +1086,7 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("No folder picked".into()),
             }
         }
-        if self.view.poll_part_work() {
+        if self.view.poll_part_work() | self.view.poll_remix() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         if std::mem::take(&mut self.view.want_insert_session) {

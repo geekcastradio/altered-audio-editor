@@ -420,9 +420,12 @@ impl View {
         } else if open("stretch") {
             self.stretch_rows(f, clip, &st);
         }
-        f.head("Remix", "Off", open("remix"), "section:remix");
-        if open("remix") {
-            f.note("Remix is not in the native interface yet.");
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            f.head("Remix", &self.remix_state(), open("remix"), "section:remix");
+            if open("remix") {
+                self.remix_section(f, clip);
+            }
         }
     }
 
@@ -626,6 +629,8 @@ impl View {
             "metadata" => self.tag_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
             crate::quick_controls::FILES => self.quick.query = text,
+            #[cfg(all(feature = "media", not(test)))]
+            "properties" if what == "words:remix" => self.remix_typed(&text),
             _ => self.number_typed(&what, &text),
         }
     }
@@ -929,6 +934,8 @@ impl View {
                     self.small.closed.push(rest.to_string());
                 }
             }
+            #[cfg(all(feature = "media", not(test)))]
+            ("properties", "remix") => self.remix_press(rest),
             ("properties", _) => self.properties_act(what, rest),
             ("takes", _) => self.takes_act(what, rest),
             ("audio-fx", _) => self.fx_act(what, rest),

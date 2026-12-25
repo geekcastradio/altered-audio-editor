@@ -81,6 +81,9 @@ impl View {
             ("Stretch" | "Pitch and Time", "Time Stretch...") => {
                 chosen.len() == 1 && clips().all(|c| !c.locked && c.looped.is_none())
             }
+            ("Stretch" | "Pitch and Time", "Fit Music to Length...") => {
+                chosen.len() == 1 && clips().all(|c| !c.locked && c.looped.is_none())
+            }
             ("Stretch", "Stretch and Pitch...") => some,
             ("Export", "Time Selection...") => time,
             ("Markers", "Add Social Clip") => time,
@@ -107,6 +110,8 @@ impl View {
                 self.show_panel("properties");
             }
             "Multitrack > Duck Music Under Voice..." => self.open_duck(),
+            "Clip > Stretch > Fit Music to Length..."
+            | "Effects > Pitch and Time > Fit Music to Length..." => self.show_remix(),
             "Clip > Phase Align" => self.phase_align(),
             "Clip > Split into Frequency Bands..." => self.open_bands(),
             "Clip > Mask to Frequency Range..." => self.open_mask(),

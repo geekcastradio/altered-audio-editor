@@ -754,6 +754,8 @@ pub struct View {
     pub want_insert_session: bool,
     #[cfg(all(feature = "media", not(test)))]
     pub part_work: crate::clip_parts::Work,
+    #[cfg(all(feature = "media", not(test)))]
+    pub remix: crate::remix::Remix,
     /// File > Edit File Tags: a file is to be asked for.
     pub want_tags: bool,
     /// Bytes freed by Clear Cache, once its thread is done.
@@ -1029,6 +1031,8 @@ impl View {
             updates: Default::default(),
             want_tags: false,
             want_insert_session: false,
+            #[cfg(all(feature = "media", not(test)))]
+            remix: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             part_work: Default::default(),
             clearing: None,

@@ -78,6 +78,7 @@ pub mod fader;
 pub mod favorites;
 pub mod fcpxml_import;
 pub mod file_format;
+pub mod fit_plan;
 pub mod follow_rules;
 pub mod graph;
 pub mod guide;

@@ -70,6 +70,10 @@ pub mod edits;
 pub mod engine_audio;
 #[cfg(all(feature = "media", not(test)))]
 pub mod file_rows;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/fit_plan.rs"]
+pub mod fit_plan;
 mod icon_data;
 pub mod icons;
 pub mod keys;
@@ -104,6 +108,10 @@ pub mod modal_mics;
 pub mod modal_start;
 pub mod model;
 pub mod multitrack;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/music_fit.rs"]
+pub mod music_fit;
 #[cfg(all(feature = "media", not(test)))]
 pub mod package;
 pub mod panel_tabs;
@@ -228,6 +236,8 @@ pub mod dsp {
     pub mod elliptic;
     #[path = "../../../src-tauri/src/dsp/meters.rs"]
     pub mod meters;
+    #[path = "../../../src-tauri/src/dsp/musicfit.rs"]
+    pub mod musicfit;
     #[path = "../../../src-tauri/src/dsp/nam.rs"]
     pub mod nam;
     #[path = "../../../src-tauri/src/dsp/stft.rs"]
@@ -669,6 +679,8 @@ pub mod noise_and_sesx;
 pub mod phase_wheel;
 #[cfg(all(feature = "media", not(test)))]
 pub mod plug;
+#[cfg(all(feature = "media", not(test)))]
+pub mod remix;
 #[cfg(all(feature = "media", not(test)))]
 pub mod spectral_work;
 #[cfg(all(feature = "media", not(test)))]
