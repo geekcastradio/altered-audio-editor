@@ -212,6 +212,20 @@ pub fn build(
     };
     let session_rate = f64::from(base.sample_rate);
     write_chain(&mut s.master.effects, &master.chain, master.levels)?;
+    // A bus is made, renamed and routed by the app's own operations; its fader, pan and chain are
+    // moved in the window.
+    for shown in &master.buses {
+        let Some(b) = s.buses.iter_mut().find(|b| b.id.to_string() == shown.id) else {
+            continue;
+        };
+        if b.volume_db as f32 != shown.volume_db {
+            b.volume_db = f64::from(shown.volume_db);
+        }
+        if b.pan as f32 != shown.pan {
+            b.pan = f64::from(shown.pan);
+        }
+        write_chain(&mut b.effects, &shown.chain, shown.levels)?;
+    }
     // Markers: one that was in the file keeps everything the window does not show; a new one is
     // made with the app's own type.
     let session_rate_f = f64::from(base.sample_rate);

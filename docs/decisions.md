@@ -4612,3 +4612,7 @@ The Phase Wheel is built, with the app's own analysis. The native Waveform edito
 ## 2026-12-25: Automation lanes, header effects and the ruler's corner in the native interface
 
 Counting menu commands missed what is only pressed: the buttons left of the native ruler were drawn and did nothing. They work now (`native-ui/src/corner.rs`): the headers' mix and effects views, Follow and Follow Smooth, stretch handles, Snapping with its strengths, and a cue marker. Alt and a clip's edge stretches it, which the shortcut table always promised. A track's automation lanes (`auto_rows.rs`, `auto_acts.rs`) use the app's own lane rules. The status line no longer calls a command that ran "only noted here".
+
+## 2026-12-25: Buses and automation recording in the native interface
+
+A test showed that a bus fader or pan moved in the native interface was neither heard nor saved: only what the app's own operations changed on a bus reached the session. The session now takes a bus's fader, pan and Voice Chain from the window, and the Voice Chain panel shows and edits a chosen bus. Write, Latch and Touch record volume and pan moves through the app's own `auto_take.rs`. Moves of an effect's controls are not recorded from the native interface yet. A tall header shows its sends.

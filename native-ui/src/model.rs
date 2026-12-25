@@ -111,6 +111,8 @@ struct FileBus {
     record_mode: Option<String>,
     #[serde(default)]
     position: Option<usize>,
+    #[serde(default)]
+    effects: Option<FileChain>,
 }
 
 #[derive(Deserialize, Default)]
@@ -236,6 +238,28 @@ struct FileChain {
     output_gain_db: f64,
     #[serde(default = "one")]
     mix: f64,
+}
+
+fn slots_of(e: &FileChain) -> Vec<crate::multitrack::Slot> {
+    e.slots
+        .iter()
+        .map(|s| crate::multitrack::Slot {
+            effect: s.effect.clone(),
+            enabled: s.enabled,
+            params: s.params.clone(),
+            preset: s.preset.clone(),
+            id: s.slot_id(),
+            state: s.plugin_state.clone(),
+        })
+        .collect()
+}
+
+fn levels_of(e: &FileChain) -> crate::multitrack::Levels {
+    crate::multitrack::Levels {
+        input_db: e.input_gain_db as f32,
+        output_db: e.output_gain_db as f32,
+        mix: e.mix as f32,
+    }
 }
 
 fn one() -> f64 {
@@ -748,6 +772,8 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                     position: b.position,
                     output: b.output.name(),
                     auto: mode_of(b.record_mode.as_deref(), &b.envelopes),
+                    chain: b.effects.as_ref().map(slots_of).unwrap_or_default(),
+                    levels: b.effects.as_ref().map(levels_of).unwrap_or_default(),
                 })
                 .collect(),
             playlist: f.playlist.clone(),

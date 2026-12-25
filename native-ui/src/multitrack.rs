@@ -109,6 +109,8 @@ pub struct DemoBus {
     pub position: Option<usize>,
     pub output: String,
     pub auto: String,
+    pub chain: Vec<Slot>,
+    pub levels: Levels,
 }
 
 impl Default for DemoBus {
@@ -126,6 +128,8 @@ impl Default for DemoBus {
             position: None,
             output: String::new(),
             auto: "read".into(),
+            chain: Vec::new(),
+            levels: Levels::default(),
         }
     }
 }
@@ -472,6 +476,34 @@ pub const MASTER: usize = usize::MAX;
 /// Stands for the file open in the Waveform editor, whose Voice Chain is heard but not written until
 /// it is applied.
 pub const WAVE: usize = usize::MAX - 1;
+/// Bus number `b` is `BUS + b` where a track number is expected.
+pub const BUS: usize = usize::MAX / 2;
+
+/// The bus a track number stands for.
+pub fn bus_number(track: usize) -> Option<usize> {
+    track.checked_sub(BUS).filter(|b| *b < 100_000)
+}
+
+/// The Voice Chain of a track, one of its clips, a bus or the master.
+pub fn chain_mut<'a>(
+    tracks: &'a mut [DemoTrack],
+    master: &'a mut Master,
+    track: usize,
+    clip: Option<usize>,
+) -> Option<(&'a mut Vec<Slot>, &'a mut Levels)> {
+    if track == MASTER {
+        return Some((&mut master.chain, &mut master.levels));
+    }
+    if let Some(b) = bus_number(track) {
+        let b = master.buses.get_mut(b)?;
+        return Some((&mut b.chain, &mut b.levels));
+    }
+    let t = tracks.get_mut(track)?;
+    match clip.and_then(|c| t.clips.get_mut(c)) {
+        Some(c) => Some((&mut c.chain, &mut c.levels)),
+        None => Some((&mut t.chain, &mut t.levels)),
+    }
+}
 
 /// The levels around a Voice Chain: gain into it, gain out of it (both in dB) and how much of what
 /// comes out is the effect (1 is all effect, 0 all dry).
@@ -983,7 +1015,7 @@ fn header(
         return;
     }
     if effects {
-        crate::corner::effects(p, x0, y0, high, t);
+        crate::corner::effects(p, x0, y0, high, &t.chain);
         meter(
             p,
             x0 + 192.0,
@@ -1079,6 +1111,7 @@ fn bus_header(
     selected: bool,
     to: &str,
     levels: ([Level; 2], Manner),
+    effects: bool,
 ) {
     let high = full - crate::rows::GAP;
     let rect = r(x0, y0, x0 + HEAD_INNER, y0 + high);
@@ -1099,10 +1132,14 @@ fn bus_header(
     p.text(x0 + 38.0, y0 + 11.5, &b.name, FONT_SIZE, TEXT);
     toggle(p, x0 + 144.0, y0 + 4.0, 20.0, 17.0, "M", 0, b.muted);
     toggle(p, x0 + 167.5, y0 + 4.0, 20.0, 17.0, "S", 1, b.solo);
-    mix_line(p, x0, y0, b.volume_db, b.pan);
-    let mo = r(x0 + 175.0, y0 + 27.0, x0 + 191.0, y0 + 42.0);
-    small_toggle(p, mo, "MO", b.mono);
-    if full >= crate::rows::ROW_OUTPUT - 8.0 {
+    if effects {
+        crate::corner::effects(p, x0, y0, high, &b.chain);
+    } else {
+        mix_line(p, x0, y0, b.volume_db, b.pan);
+        let mo = r(x0 + 175.0, y0 + 27.0, x0 + 191.0, y0 + 42.0);
+        small_toggle(p, mo, "MO", b.mono);
+    }
+    if !effects && full >= crate::rows::ROW_OUTPUT - 8.0 {
         let b = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
         picker(p, b, "←", to, false);
     }
@@ -1214,6 +1251,7 @@ pub(crate) fn tracks(
                             board.buses.get(b).copied().unwrap_or_default(),
                             board.manner,
                         ),
+                        effects,
                     );
                     p.rect(r(lane_x, y0, x1, y0 + high), SURFACE_0);
                     bus_lane(p, r(lane_x, y0, x1, y0 + high), bus, on);

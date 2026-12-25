@@ -239,20 +239,10 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
             levels_after,
             ..
         } => {
-            if *track == crate::multitrack::MASTER {
-                master.chain = after.clone();
-                master.levels = *levels_after;
-            } else if let Some(t) = tracks.get_mut(*track) {
-                match clip.and_then(|c| t.clips.get_mut(c)) {
-                    Some(c) => {
-                        c.chain = after.clone();
-                        c.levels = *levels_after;
-                    }
-                    None => {
-                        t.chain = after.clone();
-                        t.levels = *levels_after;
-                    }
-                }
+            let found = crate::multitrack::chain_mut(tracks, master, *track, *clip);
+            if let Some((chain, levels)) = found {
+                *chain = after.clone();
+                *levels = *levels_after;
             }
         }
         Edit::Markers { after, .. } => master.markers = after.clone(),
@@ -344,20 +334,10 @@ pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Maste
             levels_before,
             ..
         } => {
-            if *track == crate::multitrack::MASTER {
-                master.chain = before.clone();
-                master.levels = *levels_before;
-            } else if let Some(t) = tracks.get_mut(*track) {
-                match clip.and_then(|c| t.clips.get_mut(c)) {
-                    Some(c) => {
-                        c.chain = before.clone();
-                        c.levels = *levels_before;
-                    }
-                    None => {
-                        t.chain = before.clone();
-                        t.levels = *levels_before;
-                    }
-                }
+            let found = crate::multitrack::chain_mut(tracks, master, *track, *clip);
+            if let Some((chain, levels)) = found {
+                *chain = before.clone();
+                *levels = *levels_before;
             }
         }
         Edit::Markers { before, .. } => master.markers = before.clone(),
