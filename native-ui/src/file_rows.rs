@@ -10,7 +10,7 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
 use serde_json::json;
 
-use crate::session::collect::{copy_in, media_dir, CopyResult};
+use crate::session::collect::{copy_in, CopyResult};
 use crate::shell::{Scene, View};
 
 /// A copy of the session's audio at work.
@@ -18,6 +18,8 @@ use crate::shell::{Scene, View};
 pub struct Collecting {
     /// The session file the copies belong to.
     session: PathBuf,
+    /// A save that waits for the copies.
+    save: bool,
     done: Receiver<(Vec<PathBuf>, CopyResult)>,
 }
 
@@ -249,8 +251,7 @@ impl View {
         if self.collecting.is_some() {
             return Err("The session's audio is already being copied.".into());
         }
-        let session = self
-            .session_file()
+        self.session_file()
             .ok_or("Save the session first: its audio is copied into the folder beside it.")?;
         let paths: Vec<PathBuf> = self
             .session_now()?
@@ -262,26 +263,25 @@ impl View {
         if paths.is_empty() {
             return Err("No audio in the session.".into());
         }
-        let folder = self
-            .settings_dir
-            .as_ref()
-            .and_then(|d| {
-                let all = crate::session::preferences::load_preferences(d);
-                Some(
-                    all.get("app.settings")?["mediaFolder"]
-                        .as_str()?
-                        .to_string(),
-                )
-            })
-            .unwrap_or_default();
-        let dir = media_dir(&session, &folder);
-        let keep = session.parent().unwrap_or(Path::new(".")).to_path_buf();
+        self.collect_files(paths, false)
+    }
+
+    /// Copies `paths` into the session's folder on another thread. `save`: the session is saved
+    /// once they are there.
+    pub(crate) fn collect_files(&mut self, paths: Vec<PathBuf>, save: bool) -> Result<(), String> {
+        let (Some(session), Some(into)) = (self.session_file(), self.media_into()) else {
+            return Err("Save the session first.".into());
+        };
         let (tx, done) = channel();
         std::thread::spawn(move || {
-            let result = copy_in(&paths, &dir, &keep);
+            let result = copy_in(&paths, &into.dir, &into.keep);
             let _ = tx.send((paths, result));
         });
-        self.collecting = Some(Collecting { session, done });
+        self.collecting = Some(Collecting {
+            session,
+            save,
+            done,
+        });
         self.chosen = Some("Copying the session's audio...".into());
         Ok(())
     }
@@ -299,13 +299,20 @@ impl View {
                 return false;
             }
         };
-        let session = job.session.clone();
+        let (session, save) = (job.session.clone(), job.save);
         self.collecting = None;
         // Another session opened meanwhile: the copies stay on disk, nothing is changed.
         if self.session_file() != Some(session) {
             return false;
         }
         self.use_copies(&paths, &result);
+        if save {
+            // What could not be copied is still saved, where it is.
+            let said = self.chosen.take();
+            if self.write_session() {
+                self.chosen = said;
+            }
+        }
         false
     }
 

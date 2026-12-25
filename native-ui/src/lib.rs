@@ -188,6 +188,8 @@ pub mod save_over;
 #[path = "../../src-tauri/src/session_backups.rs"]
 pub mod session_backups;
 #[cfg(all(feature = "media", not(test)))]
+pub mod session_media;
+#[cfg(all(feature = "media", not(test)))]
 pub mod session_mix;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_save;

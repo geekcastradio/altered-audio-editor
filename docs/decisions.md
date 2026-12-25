@@ -4844,3 +4844,10 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   channels still does, because this window works in stereo.
 - The line at the foot shows the session's real format, free disk space and dropouts. The format was a
   fixed "48 kHz, 32-bit".
+
+## 2026-12-25: Session media settings in the Rust interface
+
+- Audio brought into a saved session is copied into the folder beside it when Settings say always or
+  the question is answered with Copy, before it is read, so it is one undo step. A save copies in what
+  is still outside first. Files of open libraries stay when that is set.
+- A session can be saved on a computer with no sound output. It said there was nothing to save.

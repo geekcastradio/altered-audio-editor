@@ -628,6 +628,11 @@ pub struct View {
     pub times: crate::time_panel::Times,
     pub status: crate::status_bar::Status,
     pub prefs: crate::settings_pages::Prefs,
+    /// Settings > Session Media, and the answer when it asks.
+    #[cfg(all(feature = "media", not(test)))]
+    pub media_rules: crate::session_media::Rules,
+    #[cfg(all(feature = "media", not(test)))]
+    pub copy_said: Option<bool>,
     /// The video is shown large over the editor (a press on its picture switches).
     pub video_large: bool,
     #[cfg(all(feature = "video", not(test)))]
@@ -1035,6 +1040,10 @@ impl View {
             times: Default::default(),
             status: Default::default(),
             prefs: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            media_rules: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            copy_said: None,
             video_large: false,
             #[cfg(all(feature = "video", not(test)))]
             video: None,
@@ -3740,16 +3749,24 @@ impl View {
     /// Save (Multitrack): asks the window to write the session with the changes made here. It is
     /// written beside the opened file as "<name> (native edit).altaudio" and never over it.
     pub fn save_session(&mut self) -> bool {
+        // The copies come first, so the file names them.
+        #[cfg(all(feature = "media", not(test)))]
+        if self.collect_before_save() {
+            return true;
+        }
+        self.write_session()
+    }
+
+    /// Asks the window to write the session as it is.
+    pub(crate) fn write_session(&mut self) -> bool {
         #[cfg(all(feature = "media", not(test)))]
         self.capture_plugins();
         let Some((path, _)) = self.session_source.clone() else {
             self.chosen = Some("Nothing to save: open or make a session first".into());
             return false;
         };
-        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
-            self.chosen = Some("Nothing to save: no sound output to work at".into());
-            return false;
-        };
+        // Without a sound output the audio was read at the usual rate.
+        let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
         let stem = path.file_stem().map_or_else(
             || "session".to_string(),
             |s| s.to_string_lossy().into_owned(),
@@ -5808,6 +5825,12 @@ impl View {
                             if label == "Remove All" {
                                 self.clear_favs();
                             }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with(crate::session_media::PROMPT) {
+                            self.dialog = None;
+                            self.copy_said = Some(label == "Copy");
                             return;
                         }
                         #[cfg(all(feature = "media", not(test)))]
