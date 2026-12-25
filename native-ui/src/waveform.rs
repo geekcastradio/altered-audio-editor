@@ -205,7 +205,13 @@ impl WaveView {
     }
 }
 
-pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData, vw: &WaveView) {
+pub(crate) fn editor(
+    p: &P,
+    rect: Rect,
+    d: &WaveData,
+    vw: &WaveView,
+    marks: &[crate::waveedit::Mark],
+) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y0 = rect.min.y;
     p.rect(rect, SURFACE_1);
@@ -384,6 +390,31 @@ pub(crate) fn editor(p: &P, rect: Rect, d: &WaveData, vw: &WaveView) {
                 r(xa, lane_top, xb, lane_bottom),
                 Color32::from_white_alpha(35),
             );
+        }
+    }
+    // The file's markers: a flag on the ruler and a line down the lanes; a range has both ends.
+    for (at, length, name) in marks {
+        let x_of = |f: u64| wave_x0 as f64 + (f as f64 - scroll) / spp;
+        let ends = [Some(*at), (*length > 0).then(|| *at + *length)];
+        for (i, f) in ends.into_iter().flatten().enumerate() {
+            let x = x_of(f);
+            if x < wave_x0 as f64 || x >= (wave_x0 + wave_w as f32) as f64 {
+                continue;
+            }
+            let x = x.floor() as f32;
+            p.vline(x, ry + 2.0, lane_bottom, AMBER);
+            if i == 0 {
+                p.p.add(egui::Shape::convex_polygon(
+                    vec![
+                        pos2(x, ry + 1.0),
+                        pos2(x + 8.0, ry + 4.5),
+                        pos2(x, ry + 8.0),
+                    ],
+                    AMBER,
+                    Stroke::NONE,
+                ));
+                p.text(x + 10.0, lane_top + 2.0, name, 10.0, AMBER);
+            }
         }
     }
     // The playhead.

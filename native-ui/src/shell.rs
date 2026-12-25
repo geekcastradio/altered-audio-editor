@@ -1865,6 +1865,49 @@ impl View {
         self.change_markers(label, after);
     }
 
+    /// A marker command with a file in front: a WAV file keeps plain and range markers.
+    fn file_marker_command(&mut self, path: &str) {
+        let Some(doc) = self.wave_doc.as_ref() else {
+            return;
+        };
+        let mut cues = doc.cues();
+        let range = self.doc_range();
+        let playhead = (f64::from(self.playhead) * f64::from(self.wave.rate)).max(0.0) as u64;
+        let label = match path {
+            "Edit > Markers > Add Cue Marker" => {
+                let at = playhead.min(doc.length());
+                cues.push((at, 0, next_mark_name(&cues)));
+                "Add Marker"
+            }
+            "Edit > Markers > Add Range Marker" => {
+                let Some((a, b)) = range else {
+                    self.chosen = Some("Select a time range first.".into());
+                    return;
+                };
+                cues.push((a, b - a, next_mark_name(&cues)));
+                "Add Range Marker"
+            }
+            "Edit > Markers > Delete All Markers" if !cues.is_empty() => {
+                cues.clear();
+                "Delete All Markers"
+            }
+            "Edit > Markers > Delete All Markers" => return,
+            _ => {
+                self.chosen = Some("A file keeps plain and range markers only.".into());
+                return;
+            }
+        };
+        cues.sort_by_key(|c| c.0);
+        let selection = self.selection;
+        self.edit_doc(label, move |d| {
+            let before = d.doc.clone();
+            d.set_cues(&cues);
+            Some(before)
+        });
+        // Marking does not change what is selected.
+        self.selection = selection;
+    }
+
     /// Takes the picked markers out (one undo step).
     pub fn delete_picked_markers(&mut self) {
         let picked = std::mem::take(&mut self.picked_markers);
@@ -4580,7 +4623,7 @@ impl View {
         self.export_clip_only = false;
         // A file's markers are not in this window yet, and the list here is the session's.
         if self.scene == Scene::Waveform && path.starts_with("Edit > Markers > ") {
-            self.chosen = Some("Markers on a file are not in the native window yet.".into());
+            self.file_marker_command(path);
             return;
         }
         if path == "File > Export > Time Selection..." {
@@ -5005,8 +5048,12 @@ impl View {
             for row in &mut sub.rows {
                 if self.scene == Scene::Waveform && self.wave_doc.is_some() {
                     let picked = self.selection.is_some();
+                    let marked = self.wave_doc.as_ref().is_some_and(|d| !d.cues().is_empty());
                     match (parent, row.label.as_str()) {
                         ("Select", "Select All Time") => row.disabled = false,
+                        ("Markers", "Add Cue Marker") => row.disabled = false,
+                        ("Markers", "Add Range Marker") => row.disabled = !picked,
+                        ("Markers", "Delete All Markers") => row.disabled = !marked,
                         ("Markers", _) => row.disabled = true,
                         ("Zero Crossings", "Snap Selection to Zero Crossings") => {
                             row.disabled = !picked
@@ -5128,7 +5175,10 @@ impl View {
                         {
                             row.disabled = false;
                         }
-                        if row.label == "Delete All Markers" && any_markers {
+                        if row.label == "Delete All Markers"
+                            && any_markers
+                            && self.scene != Scene::Waveform
+                        {
                             row.disabled = false;
                         }
                         if row.label == "Delete Selected Markers" && picked_markers {
@@ -6880,7 +6930,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 );
             }
         }
-        Scene::Waveform => crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view()),
+        Scene::Waveform => {
+            let marks = view.wave_doc.as_ref().map(|d| d.cues()).unwrap_or_default();
+            crate::waveform::editor(&p, l.editor, &view.wave, &view.wave_view(), &marks)
+        }
     }
     if let Some(picture) = large_picture {
         large_video(&p, large_video_box(l.editor), picture);
@@ -7979,4 +8032,16 @@ fn unused(_: Pos2) -> egui::Vec2 {
 /// A time in the chosen format, like the web page's time readouts.
 pub(crate) fn clock(seconds: f32) -> String {
     crate::choices::readout(f64::from(seconds.max(0.0)))
+}
+
+/// "Marker 3", or the next number no other marker in the file has.
+fn next_mark_name(cues: &[crate::waveedit::Mark]) -> String {
+    let mut n = cues.len() + 1;
+    loop {
+        let name = format!("Marker {n}");
+        if !cues.iter().any(|c| c.2 == name) {
+            break name;
+        }
+        n += 1;
+    }
 }
