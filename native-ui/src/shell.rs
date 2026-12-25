@@ -3812,13 +3812,7 @@ impl View {
         );
     }
 
-    #[cfg(not(all(feature = "media", not(test))))]
-    pub fn stretch_to(&mut self, _: f64) -> bool {
-        false
-    }
-
     /// Stretch: makes the whole file `seconds` long with its pitch kept (the app's stretcher).
-    #[cfg(all(feature = "media", not(test)))]
     pub fn stretch_to(&mut self, seconds: f64) -> bool {
         let Some(doc) = self.wave_doc.as_mut() else {
             self.chosen = Some("Nothing to stretch: open an audio file first".into());
@@ -3835,20 +3829,21 @@ impl View {
             "Stretch: {have:.3} s became {seconds:.3} s ({:.1}%). Changes past about 25% can sound processed.",
             100.0 * seconds / have
         );
-        self.bake_work("Stretch", (a, b), false, Some(said), move || {
-            // It comes out a few samples long or short; the length typed is what it gets.
-            let mut stretch = crate::waveedit::stretching(seconds / have, rate);
-            let mut left = (seconds * f64::from(rate)).round() as usize * 2;
-            Ok(Box::new(move |piece: &[f32], last: bool| {
-                let mut out = stretch(piece, last);
-                out.truncate(left);
-                if last {
-                    out.resize(left, 0.0);
-                }
-                left -= out.len();
-                out
-            }))
-        })
+        // It comes out a few samples long or short; the length typed is what it gets.
+        let mut stretch = None;
+        let mut left = (seconds * f64::from(rate)).round() as usize * 2;
+        let f = move |piece: &[f32], last: bool| {
+            let run =
+                stretch.get_or_insert_with(|| crate::waveedit::stretching(seconds / have, rate));
+            let mut out = run(piece, last);
+            out.truncate(left);
+            if last {
+                out.resize(left, 0.0);
+            }
+            left -= out.len();
+            out
+        };
+        self.change_over("Stretch", (a, b), false, Some(said), f)
     }
 
     /// An Effects menu item that names one of the app's built-in effects: runs it with its default
@@ -4122,18 +4117,32 @@ impl View {
         backwards: bool,
         f: impl FnMut(&[f32], bool) -> Vec<f32> + Send + 'static,
     ) -> bool {
+        let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
+        let range = self.doc_range().or(whole);
+        range.is_some_and(|r| self.change_over(label, r, backwards, None, f))
+    }
+
+    /// Changes a range of the open file a piece at a time: beside the window when it is long.
+    fn change_over(
+        &mut self,
+        label: &'static str,
+        range: (u64, u64),
+        backwards: bool,
+        said: Option<String>,
+        f: impl FnMut(&[f32], bool) -> Vec<f32> + Send + 'static,
+    ) -> bool {
         #[cfg(all(feature = "media", not(test)))]
         {
-            let range = self.work_range();
-            range
-                .is_some_and(|r| self.bake_work(label, r, backwards, None, move || Ok(Box::new(f))))
+            self.bake_work(label, range, backwards, said, move || Ok(Box::new(f)))
         }
         #[cfg(not(all(feature = "media", not(test))))]
         {
             let mut f = f;
-            let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
-            let range = self.doc_range().or(whole);
-            range.is_some_and(|(a, b)| self.bake_between(label, a, b, backwards, &mut f))
+            let done = self.bake_between(label, range.0, range.1, backwards, &mut f);
+            if let (true, Some(said)) = (done, said) {
+                self.chosen = Some(said);
+            }
+            done
         }
     }
 
