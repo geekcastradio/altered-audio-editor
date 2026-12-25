@@ -13,6 +13,7 @@ dependencies = [
  "chrono",
  "cpal",
  "deep-filter-rt",
+ "dirs",
  "ebur128",
  "eframe",
  "egui",

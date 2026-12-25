@@ -37,6 +37,8 @@ mp3lame-encoder = "0.2.5"
 nnnoiseless = { version = "0.5.2", default-features = false }
 deep-filter-rt = "0.2.0"
 ndarray = "0.17"
+# Where Documents and the home folder are, as the app itself asks (already part of the app).
+dirs = "7"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 schemars = { version = "1", features = ["uuid1", "chrono04"] }
 realfft = "3"

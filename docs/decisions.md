@@ -4669,3 +4669,17 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - Paste to New File works with copied clips.
 - A take that is recorded into the Waveform editor grows there.
 - Fixed: the line over the Waveform editor said "Not saved yet" and "32-bit" for every file.
+
+## 2026-12-25: Settings pages that show what is on this computer, in the native interface
+
+- Network Library, Cache and Files, Backup and Restore and Music Remover were pictures of the page
+  with dead buttons. Their right side is now described in Rust (`native-ui/src/live_pages.rs`) and
+  every button works through the same core code as the web pages. Work on folders runs off the
+  window's thread.
+- Export Theme and Import Theme work on the Appearance page, with the same file.
+- Bringing a backup in drops the Settings dialog's own unsaved copy, so OK cannot write the old
+  settings over the ones that were just restored.
+- The native interface asks the system where Documents, Music and the other folders are, as the web
+  one does. It guessed them from the home folder, so with Documents moved to OneDrive or another
+  drive the two interfaces used different cache folders. This uses the `dirs` crate, which was
+  already in the app.

@@ -566,6 +566,8 @@ pub struct View {
     pub scrub_audio: bool,
     /// The Settings pages' changes, until OK or Cancel.
     pub settings_draft: Option<serde_json::Value>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub pages: crate::live_pages::Pages,
     /// S on a track turns the others' S off.
     pub solo_exclusive: bool,
     /// Minutes between automatic copies; none when they are off.
@@ -963,6 +965,8 @@ impl View {
             scrub: None,
             scrub_audio: false,
             settings_draft: None,
+            #[cfg(all(feature = "media", not(test)))]
+            pages: Default::default(),
             solo_exclusive: false,
             autosave_minutes: Some(2.0),
             zoom_step: 25.0,
@@ -1191,11 +1195,21 @@ impl View {
             (of, y) if of == key => *y,
             _ => 0.0,
         };
+        #[cfg(all(feature = "media", not(test)))]
+        if crate::live_pages::page(key).is_some() {
+            let (mut d, _) = crate::dialogs::arranged(d, w, h, 0.0);
+            crate::live_pages::clear(&mut d, w, h);
+            return Some((d, None));
+        }
         Some(crate::dialogs::arranged(d, w, h, scroll))
     }
 
     /// The wheel with a dialog open turns its page. True while one is.
     fn dialog_wheel(&mut self, w: f32, h: f32, lines: f32) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.live_page_wheel(w, h, lines) {
+            return true;
+        }
         let (Some(key), Some((_, pane))) = (self.dialog.clone(), self.dialog_shown(w, h)) else {
             return false;
         };
@@ -6305,6 +6319,22 @@ impl View {
             self.commit_level_edit();
         }
         if let Some(key) = self.dialog.clone() {
+            #[cfg(all(feature = "media", not(test)))]
+            {
+                // Its open list takes the press first.
+                if self
+                    .small
+                    .list
+                    .as_ref()
+                    .is_some_and(|l| l.0 == crate::live_pages::ID)
+                {
+                    self.small_pressed(w, h, at);
+                    return;
+                }
+                if self.live_page_pressed(w, h, at) {
+                    return;
+                }
+            }
             if let Some((d, _)) = self.dialog_shown(w, h) {
                 let d = &d;
                 if let Some((i, b, opts, _)) = self.select_open.take() {
@@ -7495,6 +7525,18 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.dialog_texts,
                 view.text_focus,
             );
+            #[cfg(all(feature = "media", not(test)))]
+            {
+                crate::live_pages::draw(&p, w, h, view);
+                if view
+                    .small
+                    .list
+                    .as_ref()
+                    .is_some_and(|l| l.0 == crate::live_pages::ID)
+                {
+                    crate::small_panels::draw_list(&p, h, view);
+                }
+            }
             if let Some((_, b, opts, cur)) = &view.select_open {
                 crate::dialogs::draw_list(&p, *b, opts, *cur, h);
             }

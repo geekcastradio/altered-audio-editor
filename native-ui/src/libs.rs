@@ -1083,7 +1083,7 @@ impl View {
         if let Some(app) = all.get("app.settings") {
             let dir = app["networkLibraryPath"].as_str().filter(|d| !d.is_empty());
             self.libs.network = dir.map(PathBuf::from);
-            self.libs.network_read_only = app["networkLibraryReadOnly"] == true;
+            self.libs.network_read_only = app["networkLibraryReadOnly"] != false;
         }
         if !self.libs.open.is_empty() {
             return;

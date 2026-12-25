@@ -123,7 +123,7 @@ impl View {
     }
 
     /// Every file something here plays: what the cache must keep.
-    fn files_in_use(&self) -> HashSet<PathBuf> {
+    pub(crate) fn files_in_use(&self) -> HashSet<PathBuf> {
         let mut keep: HashSet<PathBuf> = self
             .media_src
             .iter()

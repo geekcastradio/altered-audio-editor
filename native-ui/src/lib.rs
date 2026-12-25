@@ -18,6 +18,9 @@ pub mod arrange;
 pub mod audio;
 #[cfg(all(feature = "media", not(test)))]
 pub mod autosave;
+#[cfg(all(feature = "media", not(test)))]
+#[path = "../../src-tauri/src/backup.rs"]
+pub mod backup;
 pub mod batch;
 #[cfg(all(feature = "media", not(test)))]
 pub mod bounce;
@@ -106,6 +109,8 @@ pub(crate) mod libs_art;
 pub mod libs_form;
 #[cfg(all(feature = "media", not(test)))]
 pub mod live;
+#[cfg(all(feature = "media", not(test)))]
+pub mod live_pages;
 pub mod loudness;
 pub mod marker_clips;
 #[cfg(all(feature = "media", not(test)))]

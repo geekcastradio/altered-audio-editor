@@ -583,7 +583,7 @@ fn rect_of(x: f32, y: f32, w: f32, h: f32) -> Rect {
 
 impl Op {
     /// Its left, top and height.
-    fn spot(&self) -> (f32, f32, f32) {
+    pub(crate) fn spot(&self) -> (f32, f32, f32) {
         match self {
             Op::Rect { x, y, h, .. }
             | Op::Stroke { x, y, h, .. }
@@ -597,7 +597,7 @@ impl Op {
         }
     }
 
-    fn shift(&mut self, dx: f32, dy: f32) {
+    pub(crate) fn shift(&mut self, dx: f32, dy: f32) {
         if let Op::Text { boxx, .. } = self {
             *boxx += dx;
         }

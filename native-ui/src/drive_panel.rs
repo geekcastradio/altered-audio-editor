@@ -309,20 +309,21 @@ pub fn places() -> Vec<Place> {
             path: l.path,
         })
         .collect();
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
-    if let Some(home) = home.map(PathBuf::from) {
-        all.push(Place {
-            label: "Home".into(),
-            path: home.clone(),
-        });
-        for name in ["Desktop", "Documents", "Downloads", "Music", "Videos"] {
-            let path = home.join(name);
-            if path.is_dir() {
-                all.push(Place {
-                    label: name.into(),
-                    path,
-                });
-            }
+    // As the system names them: any of these can be moved to another drive or to OneDrive.
+    let named = [
+        ("Home", dirs::home_dir()),
+        ("Desktop", dirs::desktop_dir()),
+        ("Documents", dirs::document_dir()),
+        ("Downloads", dirs::download_dir()),
+        ("Music", dirs::audio_dir()),
+        ("Videos", dirs::video_dir()),
+    ];
+    for (label, path) in named {
+        if let Some(path) = path.filter(|p| p.is_dir()) {
+            all.push(Place {
+                label: label.into(),
+                path,
+            });
         }
     }
     all
