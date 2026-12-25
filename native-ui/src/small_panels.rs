@@ -690,6 +690,9 @@ impl View {
             }
             let form = self.small_form(id, rect);
             if let Some(act) = form.hit(at) {
+                if self.drive_pressed(&act, form.under(at), at) {
+                    return true;
+                }
                 if act.starts_with("number:") {
                     let now = form.field_text(&act);
                     self.small.typing = Some((id, act, now, true));
@@ -706,6 +709,9 @@ impl View {
                         self.small.list = Some((id, from, self.list_of(which)));
                     }
                     _ => self.small_act(id, &act, w, h),
+                }
+                if act.starts_with("drive:row:") {
+                    self.drive.drag = Some((self.drive.picked(), at));
                 }
             }
             return true;
@@ -771,7 +777,8 @@ impl View {
         for id in BUILT {
             let rect = self.dock.rect(w, h, id);
             if rect.contains(at) {
-                let most = self.small_form(id, rect).most();
+                let form = self.small_form(id, rect);
+                let most = form.panes.first().map_or_else(|| form.most(), |p| p.most);
                 let s = self.small.scroll.entry(id.to_string()).or_default();
                 *s = (*s - lines).clamp(0.0, most);
                 return true;

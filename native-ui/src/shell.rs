@@ -5691,7 +5691,7 @@ impl View {
     pub fn right_click(&mut self, w: f32, h: f32, at: Pos2) {
         self.open = None;
         self.context = None;
-        if self.large_video_covers(w, h, at) {
+        if self.large_video_covers(w, h, at) || self.drive_right(w, h, at) {
             return;
         }
         let l = layout(w, h);

@@ -418,6 +418,9 @@ impl View {
         let output = text("output");
         self.devices_changed |= output != self.output_name;
         self.output_name = output;
+        // The app's engine (Multitrack playback and previews) goes by the same choices.
+        #[cfg(all(feature = "sound", not(test)))]
+        engine_devices(app);
     }
 
     /// Reads the saved settings when the window starts.
@@ -425,6 +428,29 @@ impl View {
         let all = whole(self.saved_preferences());
         self.use_settings(&all["app"]);
     }
+}
+
+/// Tells the app's engine the driver, buffer, output and channel routing, in the web's order.
+#[cfg(all(feature = "sound", not(test)))]
+fn engine_devices(app: &Value) {
+    use crate::engine::{host, output};
+    host::set_asio(app["driver"] == "asio");
+    host::set_buffer_frames(app["bufferFrames"].as_u64().unwrap_or(0) as u32);
+    output::set_choice(app["output"].as_str().map(str::to_string));
+    let channel = |v: &Value| v.as_u64().and_then(|n| u16::try_from(n).ok());
+    let pair = &app["outputPair"];
+    output::set_map(output::OutputMap {
+        stereo: [
+            channel(&pair[0]).unwrap_or(0),
+            channel(&pair[1]).unwrap_or(1),
+        ],
+        speakers: app["speakerOutputs"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k.clone(), channel(v)?)))
+            .collect(),
+    });
 }
 
 #[cfg(test)]

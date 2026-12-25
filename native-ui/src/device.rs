@@ -196,6 +196,10 @@ pub struct Input {
 
 /// The machine's inputs and outputs by name.
 pub fn list() -> Devices {
+    // The driver chosen in Settings, as the app's engine uses it.
+    #[cfg(not(test))]
+    let host = crate::engine::host::host();
+    #[cfg(test)]
     let host = cpal::default_host();
     let name = |d: &cpal::Device| d.description().ok().map(|x| x.name().to_string());
     Devices {
