@@ -138,6 +138,11 @@ impl View {
         false
     }
 
+    /// Whether the level box is under `at`.
+    pub(crate) fn over_hud(&self, w: f32, h: f32, at: Pos2) -> bool {
+        !self.quick.no_hud && level_box(layout(w, h).editor).contains(at)
+    }
+
     /// The level box follows the pointer: right or up is louder.
     pub(crate) fn quick_dragged(&mut self, at: Pos2) -> bool {
         let Some((from, db)) = self.quick.level.as_mut() else {

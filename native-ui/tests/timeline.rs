@@ -40,7 +40,8 @@ fn many_tracks_scroll_and_split_all_cuts_every_clip_under_the_playhead() {
     let mut v = View::demo(Scene::Multitrack);
     let l = layout(w, h);
     let head = egui::pos2(l.editor.min.x + 40.0, l.editor.min.y + 96.0 + 40.0);
-    v.wheel(w, h, head, -500.0);
+    let lanes = egui::pos2(l.editor.max.x - 60.0, head.y);
+    v.wheel(w, h, lanes, -12.5);
     assert_eq!(
         v.mt_view.down, 0.0,
         "three tracks fit, so nothing to scroll"
@@ -48,13 +49,13 @@ fn many_tracks_scroll_and_split_all_cuts_every_clip_under_the_playhead() {
     for _ in 0..12 {
         assert!(v.add_track());
     }
-    v.wheel(w, h, head, -192.0);
+    v.wheel(w, h, lanes, -4.8);
     assert_eq!(v.mt_view.down, 192.0);
     assert_eq!(
         hit(l.editor, &v.tracks, &v.master.buses, v.mt_view, head),
         Hit::Header(2)
     );
-    v.wheel(w, h, head, -1e6);
+    v.wheel(w, h, lanes, -1e6);
     assert_eq!(
         v.mt_view.down,
         max_down(

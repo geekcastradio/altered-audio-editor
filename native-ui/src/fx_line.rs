@@ -199,7 +199,11 @@ impl View {
                 self.delete_point();
             }
             "reset" => self.reset_line(),
-            "clip" => self.context = self.last_at.and_then(|at| crate::context::open("clip", at)),
+            "clip" => {
+                if let Some(at) = self.last_at {
+                    self.open_context("clip", at);
+                }
+            }
             "pick" => {
                 let Some(k) = self.picked_clip() else {
                     return;

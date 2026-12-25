@@ -329,7 +329,7 @@ enum PanelHit {
 
 /// The part of a Voice Chain slot row a press landed on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SlotPart {
+pub(crate) enum SlotPart {
     Number,
     Name,
     Arrow,
@@ -522,6 +522,11 @@ pub struct View {
     pub(crate) line_drag: Option<crate::line_edit::LineDrag>,
     /// What the tools do over the Multitrack lanes.
     pub lane: crate::lane_tools::LaneTools,
+    /// What is held in the Waveform editor.
+    pub(crate) wave_hold: Option<crate::wave_tools::Hold>,
+    pub(crate) turn: crate::wheel::Turn,
+    /// What a wheel zoom goes toward (Settings > Appearance).
+    pub(crate) wheel_anchor: String,
     /// The open session's sample rate.
     pub session_rate: u32,
     /// The last menu command chosen that nothing here answers yet.
@@ -811,6 +816,8 @@ pub struct View {
     pub text_focus: Option<usize>,
     /// The right-click menu that is open, if any.
     pub context: Option<crate::context::OpenContext>,
+    /// The marker of the open file a menu or a box is about.
+    pub(crate) cue_menu: Option<usize>,
     /// The menu that is open, if any.
     pub open: Option<crate::menus::Open>,
     /// The menu item chosen last, for the status line to show.
@@ -924,6 +931,9 @@ impl View {
             zone_drag: None,
             line_drag: None,
             lane: Default::default(),
+            wave_hold: None,
+            turn: Default::default(),
+            wheel_anchor: "between".into(),
             alt: false,
             export_clip_only: false,
             export_range: None,
@@ -1089,6 +1099,7 @@ impl View {
             tabs: Default::default(),
             text_focus: None,
             context: None,
+            cue_menu: None,
             open: None,
             chosen: None,
         }
@@ -1189,7 +1200,7 @@ impl View {
     }
 
     /// The frame under pixel `x` of the Waveform editor.
-    fn wave_frame(&self, w: f32, h: f32, x: f32) -> f64 {
+    pub(crate) fn wave_frame(&self, w: f32, h: f32, x: f32) -> f64 {
         let (x0, width, _, _) = self.wave_box(w, h);
         let (scroll, spp) = self.wave_view().resolved(self.wave.length, width);
         (scroll + f64::from(x - x0) * spp).clamp(0.0, self.wave.length as f64)
@@ -1272,8 +1283,13 @@ impl View {
         if self.roll_sideways(pixels) {
             return;
         }
-        if self.scene == Scene::Multitrack && layout(w, h).editor.contains(at) && pixels != 0.0 {
-            self.mt_view = self.mt_view.moved(-pixels / self.mt_view.pps);
+        if pixels == 0.0 || !layout(w, h).editor.contains(at) {
+            return;
+        }
+        match self.scene {
+            Scene::Multitrack => self.mt_view = self.mt_view.moved(-pixels / self.mt_view.pps),
+            Scene::Waveform => self.slide_wave(w, h, -pixels),
+            _ => {}
         }
     }
 
@@ -1363,42 +1379,17 @@ impl View {
                 return;
             }
         }
-        // Over the ruler the wheel zooms in time; over the lanes and headers it scrolls the tracks.
-        if self.scene == Scene::Multitrack && lines != 0.0 {
-            let editor = layout(w, h).editor;
-            if editor.contains(at) {
-                if at.y < editor.min.y + 96.0 {
-                    let step = 1.0 + self.zoom_step.clamp(1.0, 100.0) / 100.0;
-                    self.zoom_wheel(w, h, at, if lines > 0.0 { step } else { 1.0 / step });
-                } else {
-                    let head = self.timeline().head;
-                    let max = crate::multitrack::max_down(
-                        editor,
-                        crate::rows::length(&self.tracks, &self.master.buses),
-                        head,
-                    );
-                    self.mt_view.down = (self.mt_view.down.min(max) - lines).clamp(0.0, max);
-                }
-            }
-            return;
-        }
-        if self.scene != Scene::Waveform || lines == 0.0 {
-            return;
-        }
         #[cfg(all(feature = "media", not(test)))]
-        if self.spectrum_wheel(w, h, at, lines) {
+        if self.scene == Scene::Waveform
+            && lines != 0.0
+            && !(self.alt || self.ctrl)
+            && self.spectrum_wheel(w, h, at, lines)
+        {
             return;
         }
-        let (x0, width, top, bottom) = self.wave_box(w, h);
-        if at.y < top || at.y >= bottom || at.x < x0 || at.x >= x0 + width as f32 {
-            return;
+        if lines != 0.0 {
+            self.editor_wheel(w, h, at, lines);
         }
-        let step = 1.0 + f64::from(self.zoom_step.clamp(1.0, 100.0)) / 100.0;
-        let factor = if lines > 0.0 { 1.0 / step } else { step };
-        let v = self
-            .wave_view()
-            .zoomed(&self.wave, width, factor, f64::from(at.x - x0));
-        self.zoom = v.zoom;
     }
 
     /// Fills the editor with the time selection, or with the selected clip when there is none.
@@ -2112,6 +2103,11 @@ impl View {
                 return;
             }
         };
+        self.put_cues(label, cues);
+    }
+
+    /// The open file's markers from now on, as one step.
+    pub(crate) fn put_cues(&mut self, label: &'static str, mut cues: Vec<(u64, u64, String)>) {
         cues.sort_by_key(|c| c.0);
         let selection = self.selection;
         self.edit_doc(label, move |d| {
@@ -2388,7 +2384,7 @@ impl View {
     }
 
     /// The Voice Chain slot row under `at` in the panel `rect`, and which part of it.
-    fn slot_row_at(&self, rect: Rect, at: Pos2) -> Option<(usize, SlotPart)> {
+    pub(crate) fn slot_row_at(&self, rect: Rect, at: Pos2) -> Option<(usize, SlotPart)> {
         let is = crate::panels::VoicePlaces::of(self.scene == Scene::Waveform);
         let list = r(
             rect.min.x + 10.0,
@@ -2414,7 +2410,8 @@ impl View {
     }
 
     /// A press on a Voice Chain slot of the selected track: the number turns it on and off, the
-    /// arrow takes it out, the name opens its settings; the first empty row opens the effect list.
+    /// arrow opens its menu, the name opens its settings; the first empty row opens the effect
+    /// list.
     fn slot_clicked(&mut self, row: usize, part: SlotPart) {
         let Some(track) = self.chain_target() else {
             return;
@@ -2429,11 +2426,7 @@ impl View {
                     next[row].enabled = !next[row].enabled;
                     self.set_chain(track, next);
                 }
-                SlotPart::Arrow => {
-                    next.remove(row);
-                    self.chain_slot = None;
-                    self.set_chain(track, next);
-                }
+                SlotPart::Arrow => self.slot_arrow(row),
                 SlotPart::Name => {
                     // A press picks the slot; letting go on the same row opens its settings, on
                     // another row moves it there.
@@ -2445,6 +2438,16 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             self.open_effects(false);
         }
+    }
+
+    fn slot_arrow(&mut self, row: usize) {
+        let (w, h) = self.size;
+        let v = layout(w, h).voice;
+        let is = crate::panels::VoicePlaces::of(self.scene == Scene::Waveform);
+        let down = row.saturating_sub(self.chain_first) as f32 + 1.0;
+        self.chain_slot = Some(row);
+        let at = egui::pos2(v.min.x + 237.0, v.min.y + is.list.0 + 1.0 + down * 24.0);
+        self.open_context("voice-slot", at);
     }
 
     /// Puts `id` in the Voice Chain the panel shows, through its settings when it has any.
@@ -2742,6 +2745,7 @@ impl View {
     /// Time passed while the window was shown: moves the playhead while playing. With a sound
     /// device the playhead follows the device, so it stays with what is heard.
     pub fn tick(&mut self, seconds: f32) {
+        self.rows_settle(false);
         #[cfg(all(feature = "media", not(test)))]
         {
             self.auto_take_tick();
@@ -2852,6 +2856,7 @@ impl View {
 
     /// Notes an edit that has already been done (a fader dragged live, say) in the history.
     pub(crate) fn record(&mut self, e: crate::edits::Edit) {
+        self.rows_settle(true);
         let label = e.label();
         let next = e.clone();
         // A change to the session belongs in the session's history even with a file in front.
@@ -2886,6 +2891,7 @@ impl View {
 
     /// Takes back the last edit; the name of what was undone, if anything.
     pub fn undo(&mut self) -> Option<String> {
+        self.rows_settle(true);
         let label = self.history.snapshot().undo_label?;
         let (tracks, master) = (&mut self.tracks, &mut self.master);
         let mut doc_back = None;
@@ -4860,7 +4866,7 @@ impl View {
 
     /// Takes the picked file off the Files list. The file on disk is not touched. The file the
     /// editor is showing stays, since closing it here could lose edits that are not saved.
-    fn remove_picked_file(&mut self) {
+    pub(crate) fn remove_picked_file(&mut self) {
         let Some(i) = self.selected_file.filter(|i| *i < self.files.len()) else {
             self.chosen = Some("Pick a file in the list first".into());
             return;
@@ -4895,13 +4901,13 @@ impl View {
     }
 
     /// Whether the large video view is up and over `at`, so nothing under it takes the pointer.
-    fn large_video_covers(&self, w: f32, h: f32, at: Pos2) -> bool {
+    pub(crate) fn large_video_covers(&self, w: f32, h: f32, at: Pos2) -> bool {
         self.video_large
             && self.video_tab_front()
             && large_video_box(layout(w, h).editor).contains(at)
     }
 
-    fn file_row_at(&self, w: f32, h: f32, at: Pos2) -> Option<usize> {
+    pub(crate) fn file_row_at(&self, w: f32, h: f32, at: Pos2) -> Option<usize> {
         let l = layout(w, h);
         if !l.files.contains(at) {
             return None;
@@ -5427,6 +5433,10 @@ impl View {
                         _ => {}
                     }
                 }
+                if self.scene == Scene::Multitrack && row.label == "Zoom to Selection" {
+                    row.disabled = self.mt_selection.is_none();
+                    continue;
+                }
                 #[cfg(all(feature = "media", not(test)))]
                 if let Some(on) = self.ripple_row(parent, &row.label) {
                     row.disabled = !on;
@@ -5842,6 +5852,9 @@ impl View {
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
         self.last_at = Some(at);
+        if self.middle_dragged(at) {
+            return;
+        }
         if let Some(d) = self.divider.clone() {
             self.dock.drag_divider(&d, at);
             self.dock_now();
@@ -6000,14 +6013,7 @@ impl View {
             self.scrub_to(t);
             return;
         }
-        if let Some(a) = self.anchor {
-            let (_, width, _, _) = self.wave_box(w, h);
-            let (_, spp) = self.wave_view().resolved(self.wave.length, width);
-            let f = self.wave_frame(w, h, at.x);
-            if (f - a).abs() / spp >= 3.0 {
-                self.selection = Some((a.min(f), a.max(f)));
-            }
-        }
+        self.wave_dragged(w, h, at);
     }
 
     /// The path of the file open in the Waveform editor.
@@ -6076,9 +6082,27 @@ impl View {
                     self.selected_track = Some(i);
                     Some("lane")
                 }
-                crate::multitrack::Hit::Ruler(t) | crate::multitrack::Hit::VideoBar(t) => {
+                crate::multitrack::Hit::Ruler(t) => {
+                    self.ruler_at = t;
+                    match self.marker_flag_at(t) {
+                        Some(id) => {
+                            self.picked_markers = vec![id];
+                            Some("marker")
+                        }
+                        None => Some("ruler"),
+                    }
+                }
+                crate::multitrack::Hit::VideoBar(t) => {
                     self.ruler_at = t;
                     Some("ruler")
+                }
+                crate::multitrack::Hit::Bus(b)
+                | crate::multitrack::Hit::BusButton(b, _)
+                | crate::multitrack::Hit::BusPick(b) => {
+                    self.selected_track = None;
+                    self.selected_clip = None;
+                    self.selected_bus = Some(b);
+                    Some("bus")
                 }
                 crate::multitrack::Hit::Fold(i)
                 | crate::multitrack::Hit::Edge(i)
@@ -6091,18 +6115,27 @@ impl View {
         } else {
             None
         };
-        let target = target.or_else(|| {
-            let row = r(
-                l.files.min.x,
-                l.files.min.y + 72.0,
-                l.files.max.x,
-                l.files.min.y + 92.0,
-            );
-            (self.scene != Scene::Empty && row.contains(at)).then_some("files")
-        });
-        if let Some(t) = target {
-            self.context = crate::context::open(t, at);
+        let target = target.or_else(|| self.in_lanes_scene(w, h, at).then_some("lane"));
+        match target {
+            Some(t) => self.open_context(t, at),
+            None => {
+                self.context_right(w, h, at);
+            }
         }
+    }
+
+    /// Whether `at` is over the Multitrack's lanes.
+    fn in_lanes_scene(&self, w: f32, h: f32, at: Pos2) -> bool {
+        self.scene == Scene::Multitrack && self.in_lanes(w, h, at)
+    }
+
+    /// The marker whose flag is at time `t` on the Multitrack's ruler.
+    fn marker_flag_at(&self, t: f32) -> Option<String> {
+        let px = 1.0 / self.mt_view.pps;
+        let on = |m: &&crate::multitrack::DemoMarker| {
+            t >= m.position - 3.0 * px && t <= m.position + 9.0 * px
+        };
+        self.master.markers.iter().find(on).map(|m| m.id.clone())
     }
 
     /// The button was let go.
@@ -6188,6 +6221,8 @@ impl View {
         }
         self.scrub_end();
         self.lane_released();
+        self.wave_released();
+        self.middle_released();
         self.anchor = None;
     }
 
@@ -6353,6 +6388,7 @@ impl View {
                         if key == crate::dials::DIAL_PROMPT
                             || key == crate::mixer::BUS_NAME_PROMPT
                             || key == crate::transport_bar::CLOCK_PROMPT
+                            || key == crate::context_rows::CUE_PROMPT
                             || key == crate::metadata_panel::SET_PROMPT
                         {
                             let text = self.first_text(d);
@@ -6361,6 +6397,8 @@ impl View {
                             if label != "Cancel" {
                                 if key == crate::dials::DIAL_PROMPT {
                                     self.dial_typed(&text);
+                                } else if key == crate::context_rows::CUE_PROMPT {
+                                    self.cue_named(&text);
                                 } else if key == crate::transport_bar::CLOCK_PROMPT {
                                     self.clock_typed(&text);
                                 } else if key == crate::mixer::BUS_NAME_PROMPT {
@@ -6743,21 +6781,7 @@ impl View {
         if self.context.is_some() {
             match crate::context::pressed(&mut self.context, at, w, h) {
                 crate::context::Outcome::Chose(what) => {
-                    let said = self.chosen.clone();
-                    match what.as_str() {
-                        "clip > Delete Clip" => self.delete_selected(),
-                        "clip > Split at Playhead" => self.split_at_playhead(),
-                        #[cfg(all(feature = "media", not(test)))]
-                        "ruler > Add Tempo Change at Nearest Bar" => {
-                            self.add_tempo_at(self.ruler_at);
-                        }
-                        _ => {
-                            self.clip_command(&what);
-                        }
-                    }
-                    if self.chosen == said {
-                        self.chosen = Some(what);
-                    }
+                    self.context_act(&what, w, h);
                 }
                 crate::context::Outcome::Kept | crate::context::Outcome::Closed => {}
             }
@@ -7055,22 +7079,7 @@ impl View {
             return;
         }
         if self.scene == Scene::Waveform {
-            let (x0, width, top, bottom) = self.wave_box(w, h);
-            // The time ruler sits just above the lanes.
-            if at.y >= top - 22.0 && at.y < top && at.x >= x0 && at.x < x0 + width as f32 {
-                let f = self.wave_frame(w, h, at.x);
-                self.scrub_begin((f / f64::from(self.wave.rate.max(1))) as f32);
-                return;
-            }
-            if at.y >= top && at.y < bottom && at.x >= x0 && at.x < x0 + width as f32 {
-                let f = self.wave_frame(w, h, at.x);
-                self.anchor = Some(f);
-                self.selection = None;
-                self.playhead = (f / f64::from(self.wave.rate.max(1))) as f32;
-                if self.playing {
-                    self.sync_sound();
-                }
-            }
+            self.wave_pressed(w, h, at);
             return;
         }
         if self.scene != Scene::Multitrack {
@@ -7149,18 +7158,12 @@ impl View {
                 self.selected_track = Some(i);
                 self.press_toggle(i, k);
             }
+            crate::multitrack::Hit::Ruler(_) if self.ruler_hand(w, h, at) => {}
             crate::multitrack::Hit::Ruler(t) => {
                 // A marker's flag is picked up (a click on it goes to it).
-                let px = 1.0 / self.mt_view.pps;
-                if let Some(m) = self
-                    .master
-                    .markers
-                    .iter()
-                    .find(|m| t >= m.position - 3.0 * px && t <= m.position + 9.0 * px)
-                {
-                    self.marker_drag =
-                        Some((self.master.markers.clone(), m.id.clone(), at.x, false));
-                    self.picked_markers = vec![m.id.clone()];
+                if let Some(id) = self.marker_flag_at(t) {
+                    self.marker_drag = Some((self.master.markers.clone(), id.clone(), at.x, false));
+                    self.picked_markers = vec![id];
                     return;
                 }
                 // A click or drag on the ruler moves the playhead, as on the web's ruler. A

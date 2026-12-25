@@ -799,13 +799,37 @@ impl eframe::App for App {
         self.view.shift = ctx.input(|i| i.modifiers.shift);
         self.view.alt = ctx.input(|i| i.modifiers.alt);
         self.view.ctrl = ctx.input(|i| i.modifiers.ctrl || i.modifiers.command);
-        let (sideways, scroll) = ctx.input(|i| (i.smooth_scroll_delta.x, i.smooth_scroll_delta.y));
+        // The system spreads a notch of the wheel over many frames. What moves by the pixel follows
+        // that; what moves a step at a time gets one step for a notch.
+        let (sideways, scroll, lines) = ctx.input(|i| {
+            let turned = |e: &egui::Event| match e {
+                egui::Event::MouseWheel { unit, delta, .. } => match unit {
+                    egui::MouseWheelUnit::Line => delta.y,
+                    egui::MouseWheelUnit::Point => delta.y / 40.0,
+                    egui::MouseWheelUnit::Page => delta.y * 10.0,
+                },
+                _ => 0.0,
+            };
+            let smooth = i.smooth_scroll_delta;
+            (smooth.x, smooth.y, i.events.iter().map(turned).sum::<f32>())
+        });
         if let Some(at) = pos_now {
-            self.view
-                .wheel_sideways(size_now.x, size_now.y, at, sideways);
-            self.view.wheel(size_now.x, size_now.y, at, scroll);
-            let pinch = ctx.input(|i| i.zoom_delta());
-            self.view.zoom_wheel(size_now.x, size_now.y, at, pinch);
+            let (w, h) = (size_now.x, size_now.y);
+            self.view.wheel_sideways(w, h, at, sideways);
+            let notches = self.view.notches(lines);
+            if !self.view.scroll_lanes(w, h, at, scroll) {
+                for _ in 0..notches.abs().min(20) {
+                    self.view.wheel(w, h, at, notches.signum() as f32);
+                }
+            }
+            // With Ctrl held the wheel is a zoom of its own, above.
+            if !self.view.ctrl {
+                let pinch = ctx.input(|i| i.zoom_delta());
+                self.view.zoom_wheel(w, h, at, pinch);
+            }
+        }
+        if self.view.rows_waiting() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         for (key, what) in [
             (egui::Key::Equals, shell::WaveKey::ZoomIn),

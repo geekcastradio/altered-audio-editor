@@ -291,8 +291,70 @@ impl View {
         Ok(())
     }
 
+    /// Reverse: the picked clips play backwards, or forwards again when all of them do. Their files
+    /// are left alone.
+    pub(crate) fn reverse_clips(&mut self) {
+        let chosen = self.chosen_clips();
+        let back = |c: &(usize, usize)| self.tracks[c.0].clips[c.1].more.reversed;
+        let on = !chosen.iter().all(back);
+        let these: Vec<_> = chosen.into_iter().filter(|c| back(c) != on).collect();
+        let label = if on {
+            "Reverse Clip"
+        } else {
+            "Play Clip Forwards"
+        };
+        let keep = self.chosen_clips();
+        self.run_ops_said(label, "Nothing changed", |s, _| {
+            let mut changes: Vec<Value> = Vec::new();
+            for (i, j) in these {
+                let Some(c) = s.tracks.get(i).and_then(|t| t.clips.get(j)) else {
+                    continue;
+                };
+                // The part it plays counts from the file's end while it is reversed.
+                let long = s.media_by_id(c.media_id).map_or(c.source_out, |m| m.length);
+                changes.push(json!({
+                    "id": c.id,
+                    "reversed": on,
+                    "source_in": long.saturating_sub(c.source_out),
+                    "source_out": long.saturating_sub(c.source_in),
+                }));
+            }
+            Ok(vec![json!({ "op": "set_clips", "changes": changes })])
+        });
+        self.choose_clips(&keep);
+    }
+
+    /// The Mix Role of a track: "track:role".
+    pub(crate) fn set_mix_role(&mut self, act: &str) {
+        let Some((n, role)) = act.split_once(':') else {
+            return;
+        };
+        let Ok(n) = n.parse::<usize>() else { return };
+        let label = match role {
+            "foreground" => "Mix Role: Foreground",
+            "background" => "Mix Role: Background",
+            "ducked" => "Mix Role: Ducked",
+            _ => "Clear Mix Role",
+        };
+        let role = role.to_string();
+        self.run_ops_said(label, "Nothing changed", |s, _| {
+            let t = s.tracks.get(n).ok_or("The track is gone.")?;
+            Ok(vec![
+                json!({ "op": "set_track", "id": t.id, "changes": { "mix_role": role } }),
+            ])
+        });
+        self.selected_track = Some(n);
+    }
+
     /// The file selected in the Files panel, on a new track of its own.
     fn insert_selected_file(&mut self) {
+        let at = std::mem::replace(&mut self.playhead, 0.0);
+        self.insert_file(true);
+        self.playhead = at;
+    }
+
+    /// The same at the playhead, on a track of its own or on the selected one.
+    pub(crate) fn insert_file(&mut self, as_track: bool) {
         let Some((wave, path)) = self
             .selected_file
             .and_then(|i| self.files.get(i))
@@ -304,9 +366,8 @@ impl View {
         let rate = self.sink.as_ref().map(|s| s.rate()).unwrap_or(wave.rate);
         let pcm = self.pcm_of(&wave).map(|p| (p, rate));
         self.pending_src = path.map(crate::audio::MediaSrc::File);
-        let at = std::mem::replace(&mut self.playhead, 0.0);
-        self.insert_audio(true, (*wave).clone(), pcm);
-        self.playhead = at;
+        self.scene = Scene::Multitrack;
+        self.insert_audio(as_track, (*wave).clone(), pcm);
     }
 
     /// Draws the selected clips' volume down to silence over the time selection.

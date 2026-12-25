@@ -725,12 +725,15 @@ impl View {
     pub fn middle_pressed(&mut self, w: f32, h: f32, at: Pos2) {
         let e = layout(w, h).editor;
         let lanes = Rect::from_min_max(pos2(e.min.x + HEADER_W, e.min.y + 74.0), e.max);
-        if self.scene == Scene::Multitrack && self.modal_free() && lanes.contains(at) {
+        if self.scene == Scene::Multitrack && self.nothing_open() && lanes.contains(at) {
             self.lane.slide = Some((at, self.mt_view.start, self.mt_view.down));
+        } else if self.nothing_open() {
+            self.wave_middle(w, h, at);
         }
     }
 
-    fn modal_free(&self) -> bool {
+    /// No menu, box or dialog is over the editors.
+    pub(crate) fn nothing_open(&self) -> bool {
         #[cfg(all(feature = "media", not(test)))]
         if self.modal.is_some() {
             return false;
@@ -738,18 +741,34 @@ impl View {
         self.dialog.is_none() && self.open.is_none()
     }
 
-    pub fn middle_dragged(&mut self, at: Pos2) {
+    /// The top of the ruler is a hand: a drag there slides the view.
+    pub(crate) fn ruler_hand(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let on = at.y < layout(w, h).editor.min.y + 74.0 + crate::wave_tools::HAND;
+        if on {
+            self.lane.slide = Some((at, self.mt_view.start, self.mt_view.down));
+        }
+        on
+    }
+
+    /// The pointer moved with the view held. False when it is not.
+    pub fn middle_dragged(&mut self, at: Pos2) -> bool {
         let Some((from, start, down)) = self.lane.slide else {
-            return;
+            let (w, h) = self.size;
+            return matches!(self.wave_hold, Some(crate::wave_tools::Hold::View(..)))
+                && self.wave_dragged(w, h, at);
         };
         self.mt_view.start = (start - (at.x - from.x) / self.mt_view.pps).max(0.0);
         if self.shift {
             self.mt_view.down = (down - (at.y - from.y)).max(0.0);
         }
+        true
     }
 
     pub fn middle_released(&mut self) {
         self.lane.slide = None;
+        if let Some(crate::wave_tools::Hold::View(..)) = self.wave_hold {
+            self.wave_hold = None;
+        }
     }
 
     /// Delete with a space between clips picked closes it. False when none is.
@@ -772,7 +791,10 @@ impl View {
     /// The pointer's shape over the lanes and headers, or None for the usual one.
     pub(crate) fn lane_cursor(&self, w: f32, h: f32, at: Pos2) -> Option<CursorIcon> {
         use CursorIcon as C;
-        if self.scene != Scene::Multitrack || !self.modal_free() {
+        if self.scene == Scene::Waveform {
+            return self.wave_cursor(w, h, at);
+        }
+        if self.scene != Scene::Multitrack || !self.nothing_open() {
             return None;
         }
         if self.lane.slide.is_some() {
@@ -799,7 +821,8 @@ impl View {
             return on(C::ResizeVertical);
         }
         if let Hit::Ruler(_) = under {
-            return on(C::Text);
+            let hand = at.y < e.min.y + 74.0 + crate::wave_tools::HAND;
+            return on(if hand { C::Grab } else { C::Text });
         }
         if !self.lanes_rect(w, h).contains(at) {
             return None;
@@ -880,7 +903,7 @@ impl View {
         let Some(at) = pointer.filter(|at| area.contains(*at)) else {
             return;
         };
-        if self.tool == RAZOR && self.modal_free() && self.context.is_none() {
+        if self.tool == RAZOR && self.nothing_open() && self.context.is_none() {
             let x = tl.x(area.min.x, self.razor_time(w, h, at)).round();
             let red = crate::theme::DANGER;
             let whole = [pos2(x, area.min.y), pos2(x, area.max.y)];
