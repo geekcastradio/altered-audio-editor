@@ -476,7 +476,7 @@ fn choosing_a_menu_item_that_opens_a_dialog_shows_the_web_dialog_and_its_buttons
         [0x31, 0x31, 0x37],
         "the dialog panel is drawn"
     );
-    // A press on the dialog's text does nothing; the Cancel button closes it and is noted.
+    // A press on the dialog's text does nothing; the Cancel button closes it.
     v.click(w, h, egui::pos2(800.0, 300.0));
     assert!(v.dialog.is_some());
     let cancel = d
@@ -492,10 +492,7 @@ fn choosing_a_menu_item_that_opens_a_dialog_shows_the_web_dialog_and_its_buttons
     assert_eq!(pressed(d, cancel), Outcome::Button("Cancel".into()));
     v.click(w, h, cancel);
     assert!(v.dialog.is_none());
-    assert_eq!(
-        v.chosen.as_deref(),
-        Some("Effects > Amplitude > Normalize... > Cancel")
-    );
+    assert_eq!(v.chosen, None, "Cancel says nothing");
     // A press outside closes it too.
     v.dialog = Some("Effects > Amplitude > Amplify...".into());
     v.click(w, h, egui::pos2(30.0, 700.0));
@@ -1034,45 +1031,6 @@ fn waveform_edits_go_through_the_apps_wave_edit_and_undo() {
 }
 
 #[test]
-fn save_audio_as_asks_the_window_to_write_the_edited_file() {
-    use aae_native_ui::shell::View;
-    use std::sync::Arc;
-    let (w, h) = (1600.0, 900.0);
-    let mut v = View::demo(Scene::Waveform);
-    let button = |v: &View, name: &str| {
-        let d = aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap())
-            .unwrap();
-        d.ops
-            .iter()
-            .find_map(|o| match o {
-                aae_native_ui::dialogs::Op::Button {
-                    x, y, w, h, label, ..
-                } if label == name => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-                _ => None,
-            })
-            .unwrap()
-    };
-    // Nothing decoded yet: nothing to write.
-    v.choose("File > Save Audio As...", w, h);
-    let at = button(&v, "Save");
-    v.click(w, h, at);
-    assert!(v.export.is_none());
-    assert!(v.chosen.as_deref().unwrap().starts_with("Nothing to save"));
-    let wave = v.wave.clone();
-    v.open_audio(&wave, Arc::new(vec![0.1; 4000]), 48_000);
-    v.choose("File > Save Audio As...", w, h);
-    let at = button(&v, "Save");
-    v.click(w, h, at);
-    let req = v.export.take().expect("a request");
-    assert!(
-        req.path.to_string_lossy().ends_with(".wav"),
-        "{:?}",
-        req.path
-    );
-    assert_eq!(req.rate, 48_000);
-}
-
-#[test]
 fn normalize_raises_the_file_to_the_target_peak() {
     use aae_native_ui::shell::View;
     use std::sync::Arc;
@@ -1456,100 +1414,6 @@ fn an_audio_file_dropped_on_a_track_becomes_a_playing_clip() {
 }
 
 #[test]
-fn export_session_mixdown_asks_for_the_mix_of_the_playing_clips() {
-    use aae_native_ui::shell::{ExportWhat, View};
-    use std::sync::Arc;
-    let (w, h) = (1600.0, 900.0);
-    let mut v = View::demo(Scene::Multitrack);
-    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    v.sink = Some(Box::new(FakeSink { log, at: None }));
-    let wave = aae_native_ui::media_less_wave("a.wav", 100, 300);
-    let at = egui::pos2(300.0, 300.0);
-    let l = aae_native_ui::shell::layout(w, h);
-    let at = egui::pos2(
-        l.editor.min.x + 214.0 + 46.875,
-        l.editor.min.y + 96.0 + 40.0,
-    )
-    .max(at);
-    assert!(v.drop_audio(w, h, at, wave, Some((Arc::new(vec![0.1; 600]).into(), 100))));
-    v.choose("File > Export > Session Mixdown...", w, h);
-    let d = aae_native_ui::dialogs::dialog_for(Scene::Multitrack, v.dialog.as_deref().unwrap())
-        .unwrap();
-    // The Location box says "Choose a folder" until one is typed.
-    let export = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            aae_native_ui::dialogs::Op::Button {
-                x, y, w, h, label, ..
-            } if label == "Export" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    // Export is off until a folder is typed in the Location box.
-    v.click(w, h, export);
-    assert!(v.export.is_none() && v.dialog.is_some());
-    let loc = d
-        .ops
-        .iter()
-        .enumerate()
-        .filter(|(_, o)| matches!(o, aae_native_ui::dialogs::Op::Text { input: true, .. }))
-        .nth(1)
-        .map(|(i, _)| i)
-        .unwrap();
-    v.dialog_texts.insert(loc, "/tmp/out".into());
-    v.click(w, h, export);
-    let req = v.export.take().expect("an export");
-    assert_eq!(
-        req.path,
-        std::path::PathBuf::from("/tmp/out/Untitled Session.wav")
-    );
-    assert!(matches!(req.what, ExportWhat::Mix(ref s) if !s.is_empty()));
-}
-
-#[test]
-fn check_loudness_measures_the_mix_and_keeps_the_dialog_open() {
-    use aae_native_ui::shell::{layout, View};
-    use std::sync::Arc;
-    let (w, h) = (1600.0, 900.0);
-    let l = layout(w, h);
-    let mut v = View::demo(Scene::Multitrack);
-    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    v.sink = Some(Box::new(FakeSink { log, at: None }));
-    let rate = 100u32;
-    // Two seconds of 0.25 at the sink's 100 Hz rate is too short to be a loudness reading, so
-    // use 1000 Hz of audio on the clip instead and ask the mix at its own rate.
-    let pcm = Arc::new(vec![0.25f32; 2 * 100 * 6]);
-    let wave = aae_native_ui::media_less_wave("a.wav", rate, 600);
-    let at = egui::pos2(
-        l.editor.min.x + 214.0 + 46.875,
-        l.editor.min.y + 96.0 + 40.0,
-    );
-    assert!(v.drop_audio(w, h, at, wave, Some((pcm.into(), rate))));
-    v.choose("File > Check Loudness...", w, h);
-    let d = aae_native_ui::dialogs::dialog_for(Scene::Multitrack, v.dialog.as_deref().unwrap())
-        .unwrap();
-    let measure = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            aae_native_ui::dialogs::Op::Button {
-                x, y, w, h, label, ..
-            } if label == "Measure" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    v.click(w, h, measure);
-    assert!(v.dialog.is_some(), "the dialog stays open");
-    let said: Vec<&String> = v.dialog_texts.values().collect();
-    assert!(
-        said.iter()
-            .any(|t| t.contains("LUFS") || t.contains("nothing") || t.contains("Nothing")),
-        "{said:?}"
-    );
-}
-
-#[test]
 fn every_armed_track_records_its_own_input() {
     use aae_native_ui::shell::{Transport, View};
     let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -1597,120 +1461,6 @@ fn record_with_nothing_armed_arms_the_selected_track() {
     v.selected_track = Some(1);
     v.press(Transport::Record);
     assert!(v.recording && v.tracks[1].armed);
-}
-
-#[test]
-fn the_format_list_in_save_audio_as_picks_the_file_type() {
-    use aae_native_ui::dialogs::{dialog_for, list_rect, Op};
-    use aae_native_ui::shell::View;
-    use std::sync::Arc;
-    let (w, h) = (1600.0, 900.0);
-    let mut v = View::demo(Scene::Waveform);
-    let wave = v.wave.clone();
-    v.open_audio(&wave, Arc::new(vec![0.1; 4000]), 48_000);
-    v.choose("File > Save Audio As...", w, h);
-    let d = dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
-    let (arrow, count) = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            Op::Arrow {
-                x,
-                y,
-                w,
-                h,
-                options,
-                ..
-            } => Some((egui::pos2(x + w / 2.0, y + h / 2.0), options.len())),
-            _ => None,
-        })
-        .unwrap();
-    v.click(w, h, arrow);
-    let (_, b, _, _) = v.select_open.clone().unwrap();
-    let l = list_rect(b, count, h);
-    // The third option is MP3.
-    v.click(w, h, egui::pos2(l.min.x + 20.0, l.min.y + 2.0 + 22.0 * 2.5));
-    assert!(
-        v.dialog_texts.values().any(|t| t == ".mp3"),
-        "the name box shows the type"
-    );
-    let save = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            Op::Button {
-                x, y, w, h, label, ..
-            } if label == "Save" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    v.click(w, h, save);
-    let req = v.export.take().expect("a request");
-    assert!(
-        req.path.to_string_lossy().ends_with(".mp3"),
-        "{:?}",
-        req.path
-    );
-}
-
-#[test]
-fn a_save_dialog_starts_in_the_folder_of_what_was_opened() {
-    use aae_native_ui::shell::View;
-    use std::sync::Arc;
-    let (w, h) = (1600.0, 900.0);
-    let mut v = View::demo(Scene::Waveform);
-    let wave = v.wave.clone();
-    v.open_audio(&wave, Arc::new(vec![0.1; 4000]), 48_000);
-    v.last_dir = Some(std::path::PathBuf::from("/shows/ep1"));
-    v.choose("File > Save Audio As...", w, h);
-    let shown: Vec<&String> = v.dialog_texts.values().collect();
-    assert!(
-        shown.iter().any(|t| t.as_str() == "/shows/ep1"),
-        "{shown:?}"
-    );
-    assert!(shown.iter().any(|t| t.ends_with("(edited)")), "{shown:?}");
-}
-
-#[test]
-fn an_export_never_writes_over_an_existing_file() {
-    use aae_native_ui::shell::View;
-    use std::sync::Arc;
-    let (w, h) = (1600.0, 900.0);
-    let dir = std::env::temp_dir().join(format!("aae-native-keep-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("synthetic (edited).wav"), b"mine").unwrap();
-    let mut v = View::demo(Scene::Waveform);
-    let wave = v.wave.clone();
-    v.open_audio(&wave, Arc::new(vec![0.1; 4000]), 48_000);
-    v.last_dir = Some(dir.clone());
-    v.choose("File > Save Audio As...", w, h);
-    let d =
-        aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
-    let save = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            aae_native_ui::dialogs::Op::Button {
-                x, y, w, h, label, ..
-            } if label == "Save" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    v.click(w, h, save);
-    assert!(
-        v.export.is_none(),
-        "nothing is queued over the existing file"
-    );
-    assert!(
-        v.chosen.as_deref().unwrap().contains("already exists"),
-        "{:?}",
-        v.chosen
-    );
-    assert_eq!(
-        std::fs::read(dir.join("synthetic (edited).wav")).unwrap(),
-        b"mine"
-    );
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]

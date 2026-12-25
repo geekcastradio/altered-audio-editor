@@ -392,7 +392,7 @@ impl View {
             .unwrap_or_default()
     }
 
-    pub(crate) fn save_value(&mut self, key: &str, v: serde_json::Value) {
+    pub fn save_value(&mut self, key: &str, v: serde_json::Value) {
         let Some(dir) = self.settings_dir.clone() else {
             return;
         };
@@ -490,7 +490,7 @@ impl View {
     pub(crate) fn saved_value(&self, _: &str) -> serde_json::Value {
         serde_json::Value::Null
     }
-    pub(crate) fn save_value(&mut self, _: &str, _: serde_json::Value) {}
+    pub fn save_value(&mut self, _: &str, _: serde_json::Value) {}
     fn add_with_ops(&mut self, _: &str) -> bool {
         false
     }

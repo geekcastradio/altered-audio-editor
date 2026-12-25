@@ -152,6 +152,17 @@ impl View {
         }
     }
 
+    /// The part of the session the mix `which` is of, for the export dialog.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn mix_part(
+        &self,
+        s: &Session,
+        which: &str,
+    ) -> Result<(Option<(u64, u64)>, Option<Vec<Id>>), String> {
+        let ask = self.mix_ask(s, which)?;
+        Ok((ask.range, ask.clips))
+    }
+
     /// Whether this Mix Down or Bounce row can be used now. None when it is not one of them.
     pub(crate) fn bounce_row(&self, parent: &str, label: &str) -> Option<bool> {
         if self.scene != Scene::Multitrack
@@ -354,7 +365,7 @@ impl View {
         match goes {
             Goes::Track(start) if multitrack => {
                 self.bounced_track(&name, start, wave, audio);
-                self.chosen = Some(format!("Bounced to \"{name}\" on a new track."));
+                self.say_center(format!("Bounced to \"{name}\" on a new track."), None);
             }
             Goes::Merge {
                 track,
@@ -378,7 +389,11 @@ impl View {
                 self.add_file(wave);
                 let open = self.wave.clone();
                 self.open_audio(&open, audio, rate);
-                self.chosen = Some("Mixed down to a new file. Save Audio As keeps it.".into());
+                self.say_center(
+                    "Mixed down to a new file in the Waveform editor. Save Audio As keeps it."
+                        .into(),
+                    None,
+                );
             }
         }
     }

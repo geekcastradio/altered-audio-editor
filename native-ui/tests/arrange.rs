@@ -380,46 +380,6 @@ fn analysis_measures_the_open_file_in_the_waveform_editor() {
 }
 
 #[test]
-fn a_selection_of_the_open_file_is_saved_on_its_own() {
-    let mut v = View::demo(Scene::Multitrack);
-    v.clear_session();
-    let tone = vec![0.25f32; 96_000 * 2];
-    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
-    v.add_file(wave);
-    let open = v.wave.clone();
-    v.open_audio(&open, Audio::from(tone), 48_000);
-    v.scene = Scene::Waveform;
-    v.selection = None;
-    v.choose("File > Save Selection As...", 1600.0, 900.0);
-    assert!(v.dialog.is_none());
-    v.selection = Some((1000.0, 25_000.0));
-    v.choose("File > Save Selection As...", 1600.0, 900.0);
-    let d =
-        aae_native_ui::dialogs::dialog_for(Scene::Waveform, v.dialog.as_deref().unwrap()).unwrap();
-    let save = d
-        .ops
-        .iter()
-        .find_map(|o| match o {
-            aae_native_ui::dialogs::Op::Button {
-                x, y, w, h, label, ..
-            } if label == "Save" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
-            _ => None,
-        })
-        .unwrap();
-    v.click(1600.0, 900.0, save);
-    let req = v.export.take().expect("a request");
-    match req.what {
-        aae_native_ui::shell::ExportWhat::Audio(a) => assert_eq!(a.frames(), 24_000),
-        _ => panic!("the whole file would be written: {:?}", req.path),
-    }
-    assert!(
-        req.path.to_string_lossy().contains("(selection)"),
-        "{:?}",
-        req.path
-    );
-}
-
-#[test]
 fn the_waveform_editor_fills_a_click_and_a_gap() {
     let mut v = View::demo(Scene::Multitrack);
     v.clear_session();

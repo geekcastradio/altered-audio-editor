@@ -372,7 +372,7 @@ export function describeFormat(
       : bits === 4
         ? "4-bit IMA ADPCM"
         : `${bits}-bit`;
-  return `${f.kind === "wav" ? "WAV" : "FLAC"} ${depth}, ${hz} ${chs}`;
+  return `${f.kind.toUpperCase()} ${depth}, ${hz} ${chs}`;
 }
 
 /** Rough size in bytes of `seconds` of audio in this format. */
@@ -401,7 +401,7 @@ export function estimateBytes(
       ? (want <= 16 ? 2 : 3) * 0.6
       : want <= 16
         ? 2
-        : want <= 24
+        : want <= 24 || f.kind === "aiff" || f.kind === "caf"
           ? 3
           : 4;
   return rate * ch * bytes * seconds;
@@ -460,6 +460,7 @@ export function describeSettings(f: OutputFormat): string | null {
       : `MP3, variable, quality ${f.mp3Quality}`;
   if (f.kind === "m4a") return `M4A, ${f.aacBitrate} kbps`;
   if (f.kind === "aac") return `Raw AAC, ${f.aacBitrate} kbps`;
+  if (f.kind === "flac") return `FLAC, compression ${f.flacLevel}`;
   return null;
 }
 

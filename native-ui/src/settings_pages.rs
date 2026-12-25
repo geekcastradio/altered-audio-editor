@@ -366,6 +366,9 @@ impl View {
                 self.keep_settings(key);
                 self.pages.want = Some(crate::live_pages::Want::OpenTheme);
             }
+            "i" => {
+                self.chosen = Some("How the middle of a filled click sounds. Natural adds back a little noise matched to the sound around it, so a longer fill blends into room tone. Smooth adds none: the cleanest curve, best on very quiet or very clean recordings, but a longer fill can sound like a short dip.".into());
+            }
             "Open Download Page" => self.want_page = Some(MODEL_PAGE),
             "Open the Native Window Now" => {
                 self.chosen = Some("This is the native window".into());

@@ -11,6 +11,43 @@ use std::sync::Arc;
 use crate::shell::{FileRow, View};
 
 impl View {
+    /// Lists a file in the Files panel; what is open stays open. A file that is there is only
+    /// selected.
+    pub fn list_read(
+        &mut self,
+        path: Option<&Path>,
+        wave: crate::waveform::WaveData,
+        pcm: Option<crate::audio::Audio>,
+        rate: u32,
+    ) {
+        let there = |f: &FileRow| path.is_some() && f.path.as_deref() == path && f.error.is_none();
+        if let Some(i) = self.files.iter().position(there) {
+            self.selected_file = Some(i);
+            self.chosen = Some("That file is already in the Files panel.".into());
+            return;
+        }
+        self.files
+            .retain(|f| path.is_none() || f.path.as_deref() != path);
+        let wave = Arc::new(wave);
+        if let Some(pcm) = &pcm {
+            self.set_pcm(&wave, pcm.clone());
+        }
+        let doc = pcm.map(|pcm| crate::waveedit::WaveDoc::drawn(&wave, pcm, rate));
+        self.files.push(FileRow {
+            history: None,
+            live: false,
+            own: false,
+            error: None,
+            name: wave.name.clone(),
+            path: path.map(Path::to_path_buf),
+            chain: Default::default(),
+            of_session: None,
+            wave,
+            doc,
+        });
+        self.selected_file = Some(self.files.len() - 1);
+    }
+
     /// Lists a file that could not be read. `of_session` marks one the open session uses.
     pub fn list_unread(&mut self, path: &Path, why: Option<String>, of_session: bool) {
         if self
