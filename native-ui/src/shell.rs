@@ -6838,7 +6838,7 @@ impl View {
                 return;
             }
             #[cfg(all(feature = "media", not(test)))]
-            Some(StripHit::Tool(i)) if is_waveform(self.scene) && (i < 2 || i > 5) => {
+            Some(StripHit::Tool(i)) if is_waveform(self.scene) && !(2..=5).contains(&i) => {
                 match i {
                     0 => self.choose("View > Show Spectrum", w, h),
                     1 => self.choose("View > Show Pitch", w, h),

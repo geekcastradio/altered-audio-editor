@@ -322,7 +322,7 @@ pub(crate) fn editor(
             }
         }
         // The waveform: grey on a side that edits do not reach.
-        let on = lanes != 2 || vw.sides[ch];
+        let on = lanes != 2 || vw.sides.get(ch).copied().unwrap_or(true);
         let wave = if on { WAVE } else { TEXT_FAINT };
         let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, wave_w);
         for (i, (lo, hi)) in cols.iter().enumerate() {
