@@ -484,6 +484,42 @@ pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static 
     )
 }
 
+const AUDIO_PAGE: &str = "Edit > Settings > Audio Devices";
+
+/// Puts the devices in the Audio Devices page's first two lists, after "System default".
+pub fn set_device_choices(scene: Scene, outputs: &[String], inputs: &[String]) {
+    let Some(base) = table(scene)
+        .get(AUDIO_PAGE)
+        .or_else(|| table(Scene::Multitrack).get(AUDIO_PAGE))
+    else {
+        return;
+    };
+    let mut page = base.clone();
+    let mut lists = [outputs, inputs].into_iter();
+    let mut first_of = ["System default", "System default input"].into_iter();
+    for op in &mut page.ops {
+        let Op::Arrow { options, sel, .. } = op else {
+            continue;
+        };
+        let (Some(found), Some(first)) = (lists.next(), first_of.next()) else {
+            break;
+        };
+        *options = std::iter::once(first.to_string())
+            .chain(found.iter().cloned())
+            .collect();
+        *sel = 0;
+    }
+    let map = DYNAMIC.get_or_init(Default::default);
+    let mut map = map.lock().expect("dialog registry");
+    // A page is leaked to be shared, so one that has not changed is not made again.
+    let same = map
+        .get(AUDIO_PAGE)
+        .is_some_and(|old| format!("{:?}", old.ops) == format!("{:?}", page.ops));
+    if !same {
+        map.insert(AUDIO_PAGE.to_string(), Box::leak(Box::new(page)));
+    }
+}
+
 /// The dialog a menu choice (such as `Effects > Amplitude > Normalize...`) opens in a scene.
 pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
     if choice.starts_with("ask:") || choice.starts_with("prompt:") {
@@ -494,6 +530,15 @@ pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
     }
     if choice.starts_with("effect:") || choice == "effect-picker" || choice == "preset-picker" {
         return DYNAMIC.get()?.lock().ok()?.get(choice).copied();
+    }
+    // The Audio Devices page with the machine's devices in its lists, once they are found.
+    if choice == AUDIO_PAGE {
+        let kept = DYNAMIC
+            .get()
+            .and_then(|m| m.lock().ok()?.get(choice).copied());
+        if kept.is_some() {
+            return kept;
+        }
     }
     // Edit > Keyboard Shortcuts and Help > Keyboard Shortcuts open the same dialog (kept once).
     let choice = if choice == "Edit > Keyboard Shortcuts..." {

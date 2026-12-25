@@ -174,16 +174,58 @@ impl View {
         Map::new()
     }
 
+    /// Finds the devices and puts them in the Audio Devices page's two lists. A saved device
+    /// that is not connected stays in its list, so leaving the page does not forget it.
+    fn fill_devices(&mut self, saved: &Value) {
+        let Some(list) = self.list_devices else {
+            return;
+        };
+        self.devices = list();
+        let choices = |found: Vec<String>, at: &str| {
+            let mut all = found;
+            if let Some(v) = saved["app"][at].as_str() {
+                if !all.iter().any(|x| x == v) {
+                    all.push(v.to_string());
+                }
+            }
+            all
+        };
+        let outputs = choices(self.devices.outputs.clone(), "output");
+        let inputs = choices(self.devices.input_choices(), "waveInput");
+        crate::dialogs::set_device_choices(self.scene, &outputs, &inputs);
+    }
+
+    /// The values behind a list's lines: the fixed ones, or the devices the page shows.
+    fn values_of(&self, r: &Row, saved: &Value) -> Vec<Value> {
+        let found = match r.kind.as_str() {
+            "device-out" => self.devices.outputs.clone(),
+            "device-in" => self.devices.input_choices(),
+            _ => return r.values.clone(),
+        };
+        let mut all = vec![Value::Null];
+        all.extend(found.into_iter().map(Value::from));
+        let v = now(saved, &r.at);
+        if !all.contains(&v) {
+            all.push(v);
+        }
+        all
+    }
+
     /// Shows a page as the settings are, with the changes made on other pages since it was opened.
     pub(crate) fn fill_settings(&mut self, key: &str) {
-        let (Some(page), Some(d)) = (page_of(key), crate::dialogs::dialog_for(self.scene, key))
-        else {
+        let Some(page) = page_of(key) else {
             return;
         };
         if self.settings_draft.is_none() {
             self.settings_draft = Some(whole(self.saved_preferences()));
         }
         let Some(all) = self.settings_draft.clone() else {
+            return;
+        };
+        if page == "Audio Devices" {
+            self.fill_devices(&all);
+        }
+        let Some(d) = crate::dialogs::dialog_for(self.scene, key) else {
             return;
         };
         let at = controls(d);
@@ -200,8 +242,8 @@ impl View {
                 "radio" => {
                     self.dialog_fields.insert(i, f32::from(v == r.is));
                 }
-                "select" => {
-                    if let Some(k) = r.values.iter().position(|x| *x == v) {
+                "select" | "device-out" | "device-in" => {
+                    if let Some(k) = self.values_of(r, &all).iter().position(|x| *x == v) {
                         self.dialog_fields.insert(i, k as f32);
                     }
                 }
@@ -240,7 +282,9 @@ impl View {
             let to = match r.kind.as_str() {
                 "check" => field.map(|v| json!(v > 0.5)),
                 "radio" => field.filter(|v| *v > 0.5).map(|_| r.is.clone()),
-                "select" => field.and_then(|v| r.values.get(v as usize).cloned()),
+                "select" | "device-out" | "device-in" => {
+                    field.and_then(|v| self.values_of(r, &all).get(v as usize).cloned())
+                }
                 "range" => field.map(|v| {
                     let v = r.min + f64::from(v) * (r.max - r.min);
                     json!((v * 10.0).round() / 10.0)
@@ -295,6 +339,12 @@ impl View {
                 if let Err(e) = crate::system_sound::open() {
                     self.chosen = Some(e);
                 }
+            }
+            "Refresh Devices" => {
+                self.keep_settings(key);
+                self.dialog_fields.clear();
+                self.dialog_texts.clear();
+                self.fill_settings(key);
             }
             "Open Download Page" => self.want_page = Some(MODEL_PAGE),
             "Open the Native Window Now" => {
@@ -363,6 +413,11 @@ impl View {
         self.zoom_step = app["zoomStep"].as_f64().unwrap_or(25.0) as f32;
         self.wheel_zooms = on("wheelZooms");
         self.new_fade = app["fadeShape"].as_str().unwrap_or("cosine").to_string();
+        let text = |k: &str| app[k].as_str().map(str::to_string);
+        self.wave_input = text("waveInput");
+        let output = text("output");
+        self.devices_changed |= output != self.output_name;
+        self.output_name = output;
     }
 
     /// Reads the saved settings when the window starts.
@@ -408,6 +463,7 @@ mod tests {
                         "check" => matches!(o, Op::Check { .. }),
                         "radio" => matches!(o, Op::Radio { .. }),
                         "range" => matches!(o, Op::Range { .. }),
+                        "device-out" | "device-in" => matches!(o, Op::Arrow { .. }),
                         "select" => {
                             matches!(o, Op::Arrow { options, .. } if options.len() == r.values.len())
                         }

@@ -4515,3 +4515,7 @@ Markers kept inside a WAV were not read, so a copy saved from the native Wavefor
 ## 2026-12-24: markers show on a file in the native Waveform editor
 
 A file's markers are drawn as flags on the ruler with a line down the lanes. M adds one at the playhead, a range marker takes the selection, and Delete All Markers works. Each is one undo step. A WAV file keeps only plain and range markers, so the other kinds say so. Picking, renaming and dragging a file marker are not built in the native interface.
+
+## 2026-12-24: the native Audio Devices page lists devices
+
+Settings > Audio Devices in the native window lists the machine's outputs and inputs, keeps the choice where the web view keeps it, and has a working Refresh Devices. A new output opens once nothing is playing. The Waveform editor records from the chosen input, one channel or a pair. Multitrack tracks still record from the system default, since per-track inputs are not built there. Not checked on real hardware.

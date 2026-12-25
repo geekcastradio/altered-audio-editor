@@ -665,3 +665,46 @@ fn markers_can_be_added_to_an_open_file_and_undone() {
     view.choose("Edit > Undo", 1600.0, 900.0);
     assert!(cues(&view).is_empty());
 }
+
+#[test]
+fn a_saved_input_names_its_device_and_channels() {
+    use aae_native_ui::sound::{parse_input, pick_channels, Devices, Recording};
+    let devices = Devices {
+        outputs: Vec::new(),
+        inputs: vec![("USB Mixer 8".into(), 3)],
+    };
+    let all = devices.input_choices();
+    assert_eq!(
+        all,
+        [
+            "Mono: USB Mixer 8 1",
+            "Mono: USB Mixer 8 2",
+            "Mono: USB Mixer 8 3",
+            "Stereo: USB Mixer 8 1-2"
+        ]
+    );
+    assert_eq!(parse_input(&all[3]), Some(("USB Mixer 8", 0, 2)));
+    let take = Recording {
+        rate: 48_000,
+        channels: 3,
+        samples: vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+    };
+    let one = pick_channels(take, 1, 1);
+    assert_eq!((one.channels, one.samples), (1, vec![2.0, 5.0]));
+}
+
+#[test]
+fn the_audio_devices_page_lists_the_machines_devices() {
+    fn list() -> aae_native_ui::sound::Devices {
+        aae_native_ui::sound::Devices {
+            outputs: vec!["Headphones".into()],
+            inputs: vec![("Mic".into(), 1)],
+        }
+    }
+    let mut v = setup();
+    v.list_devices = Some(list);
+    run(&mut v, "Edit > Settings > Audio Devices");
+    let d = aae_native_ui::dialogs::dialog_for(v.scene, "Edit > Settings > Audio Devices").unwrap();
+    let text = format!("{:?}", d.ops);
+    assert!(text.contains("Headphones") && text.contains("Mono: Mic 1"));
+}
