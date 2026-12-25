@@ -10,6 +10,7 @@
 use std::sync::{Arc, Mutex};
 
 use crate::engine::transport::Transport;
+use crate::meters::Readings;
 use crate::session::model::Session;
 use crate::session_mix::PlayFiles;
 pub use crate::session_mix::Shown;
@@ -23,6 +24,9 @@ pub struct EngineAudio {
     files: Arc<Mutex<PlayFiles>>,
     /// The rate of the session that plays: positions come in its samples.
     rate: u32,
+    /// The levels heard since they were last taken. Asking the transport for its position takes
+    /// its levels too, so they are kept here until the meters are fed.
+    heard: Option<Readings>,
 }
 
 impl EngineAudio {
@@ -32,6 +36,7 @@ impl EngineAudio {
             transport: Transport::default(),
             files,
             rate: 0,
+            heard: None,
         }
     }
 
@@ -57,20 +62,40 @@ impl EngineAudio {
         self.transport.stop();
     }
 
-    /// The master output's peaks for the audio just heard, while it plays.
-    pub fn master_peaks(&self) -> Option<[f32; 2]> {
-        self.transport
-            .is_playing()
-            .then(|| self.transport.status().master)
+    /// The levels heard since the last time, while it plays.
+    pub fn take_heard(&mut self) -> Option<Readings> {
+        self.position();
+        self.heard.take()
     }
 
     /// Where playback is, in seconds, while it runs.
-    pub fn position(&self) -> Option<f64> {
+    pub fn position(&mut self) -> Option<f64> {
         if !self.transport.is_playing() {
+            self.heard = None;
             return None;
         }
-        let rate = self.rate.max(1);
-        Some(self.transport.status().position as f64 / f64::from(rate))
+        let now = self.transport.status();
+        let heard = self.heard.get_or_insert_default();
+        let more = |kept: &mut [f32; 2], new: [f32; 2]| {
+            for (k, n) in kept.iter_mut().zip(new) {
+                *k = k.max(n);
+            }
+        };
+        more(&mut heard.master, now.master);
+        for (kept, new) in [
+            (&mut heard.tracks, now.meters),
+            (&mut heard.buses, now.bus_meters),
+        ] {
+            kept.resize(new.len(), [0.0; 2]);
+            for (k, n) in kept.iter_mut().zip(new) {
+                more(k, n);
+            }
+        }
+        // The chains' readings hold until something new is played.
+        heard.track_chains = now.chain_meters;
+        heard.bus_chains = now.bus_chain_meters;
+        heard.master_chain = now.master_chain_meter;
+        Some(now.position as f64 / f64::from(self.rate.max(1)))
     }
 }
 

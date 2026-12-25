@@ -4535,3 +4535,7 @@ The native Multitrack editor played through the app's engine, which was never to
 ## 2026-12-24: the native window records with the app's own recorder
 
 The native window had a recorder of its own that kept takes in memory, recorded one track, always made a new file in the Waveform editor, and lost a take that ran past the end of the session. It is gone. The window now uses the app's recorder (`engine/record.rs`), as the web view does: every armed track records its own input to a file on disk as it runs, in the Recordings folder beside the session or in the cache until it is saved. A recording runs on past the end. In the Waveform editor the take goes in at the playhead. Takes on several tracks are one undo step, and the whole take stays behind its clip. The count before recording, input monitoring and a track's input menu work. A take is put in before the window closes or asks about unsaved changes. Not checked on real hardware.
+
+## 2026-12-24: live meters and takes in the native window
+
+Track, bus, master, Mixer and Voice Chain meters move in the native window, with the web view's rise, fall, held peak and over lights and the meter speed and colours from Settings. An armed track shows its input. A take is drawn on its track as it records. Asking the engine for the playhead's place also used up its level readings, so the Levels panel missed peaks; both now come from one reading. The Waveform editor's playback is metered too. Not yet: clicking an over light to clear it, and the growing take in the Waveform editor.

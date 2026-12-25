@@ -130,6 +130,10 @@ pub trait Sink {
     fn stop(&mut self);
     /// The output frame the device is at while playing.
     fn position(&self) -> Option<u64>;
+    /// The highest left and right samples played since the last time.
+    fn peaks(&self) -> [f32; 2] {
+        [0.0; 2]
+    }
 }
 
 /// The machine's sound devices by name, inputs with how many channels each has.
@@ -188,6 +192,11 @@ pub struct TakesNow {
     pub peak: f32,
     /// Each target's highest sample, 0 to 1.
     pub peaks: std::collections::BTreeMap<String, f32>,
+    /// The takes' waveforms since the last time: each target's channels, and for every block of
+    /// `block` frames each channel's lowest and highest sample.
+    pub live: Vec<(String, usize, Vec<i16>)>,
+    pub block: usize,
+    pub rate: u32,
     /// Why an input that was to be heard cannot be.
     pub note: Option<String>,
 }

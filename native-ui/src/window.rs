@@ -1218,7 +1218,7 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_millis(40));
         }
         // The meters fall back for a moment after a stop.
-        if self.view.playing || self.view.meters.peak != [0.0; 2] {
+        if self.view.playing || self.view.board.moving() {
             ctx.request_repaint();
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {

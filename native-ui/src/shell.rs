@@ -655,7 +655,11 @@ pub struct View {
     pub batch: crate::batch::Panel,
     pub libs: crate::libs::Panel,
     /// What the Levels panel shows.
-    pub meters: Meters,
+    pub board: crate::meters::Board,
+    /// Takes being recorded, as they look so far, by track number (or "wave").
+    pub live_takes: std::collections::BTreeMap<String, crate::meters::LiveWave>,
+    /// The levels of the armed tracks' inputs.
+    pub(crate) track_inputs: std::collections::BTreeMap<usize, f32>,
     /// A Speaker Balance or Sync Tracks measurement under way.
     pub mic_job: Option<crate::mics::Job>,
     /// Batch Convert asked for files, a folder of them, or the folder to save to.
@@ -931,7 +935,9 @@ impl View {
             quickpass: Default::default(),
             batch: Default::default(),
             libs: Default::default(),
-            meters: Default::default(),
+            board: Default::default(),
+            live_takes: Default::default(),
+            track_inputs: Default::default(),
             mic_job: None,
             want_batch_files: false,
             want_batch_folder: false,
@@ -2519,10 +2525,20 @@ impl View {
     /// device the playhead follows the device, so it stays with what is heard.
     pub fn tick(&mut self, seconds: f32) {
         #[cfg(all(feature = "sound", not(test)))]
-        let now = self.engine.as_ref().and_then(|e| e.master_peaks());
+        let now = self.engine.as_mut().and_then(|e| e.take_heard());
         #[cfg(not(all(feature = "sound", not(test))))]
-        let now = None;
-        self.meters.feed(now.filter(|_| self.playing), seconds);
+        let now: Option<crate::meters::Readings> = None;
+        // The window's own path (the Waveform editor) has the master's levels only.
+        let own = self.sink.as_ref().map(|s| s.peaks());
+        let now = now
+            .or(own.map(|master| crate::meters::Readings {
+                master,
+                ..Default::default()
+            }))
+            .filter(|_| self.playing);
+        let counts = (self.tracks.len(), self.master.buses.len());
+        self.board
+            .feed(now.as_ref(), &self.track_inputs, counts, seconds);
         self.playlist_tick();
         if let Some(left) = self.count_in.as_mut() {
             *left -= seconds;
@@ -2542,7 +2558,7 @@ impl View {
         #[cfg(all(feature = "sound", not(test)))]
         let heard = self
             .engine
-            .as_ref()
+            .as_mut()
             .and_then(|e| e.position())
             .map(|s| s as f32)
             .or(heard);
@@ -6849,6 +6865,17 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             (!panel_chain.is_empty(), view.preset_is_user()),
             view.chain_first,
         );
+        let b = &view.board;
+        let bars = match view.selected_track {
+            _ if !session || view.clip_scope => None,
+            Some(crate::multitrack::MASTER) => Some(b.master_chain),
+            Some(i) => b.track_chains.get(i).copied(),
+            None => None,
+        };
+        if let Some(bars) = bars {
+            let p = P { p: &boxed(l.voice) };
+            crate::panels::chain_meters(&p, l.voice, false, bars, b.manner);
+        }
     }
     if shown(l.batch) {
         p.rect(l.batch, SURFACE_1);
@@ -6900,7 +6927,13 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
     match scene {
         Scene::Empty => editor_frame(&p, l.editor, &view.transport()),
-        Scene::Mixer => crate::panels::mixer(&p, l.editor, &view.tracks),
+        Scene::Mixer => crate::panels::mixer(
+            &p,
+            l.editor,
+            &view.tracks,
+            (view.master.volume_db, view.master.mono),
+            &view.board,
+        ),
         Scene::Multitrack => {
             editor_frame(&p, l.editor, &view.transport());
             crate::multitrack::tracks(
@@ -6918,6 +6951,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 view.mt_selection,
                 (view.master.volume_db, view.master.mono),
                 view.timeline(),
+                &view.board,
+                &view.live_now(),
             );
             crate::lanes_look::draw(
                 &p,
@@ -6965,7 +7000,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 p: &boxed(l.levels),
             },
             l.levels,
-            &view.meters,
+            &view.board,
         );
     }
     if shown(l.libs) {
@@ -7808,54 +7843,22 @@ const METER_MARKS: [(f32, f32); 10] = [
     (0.0, 1.0),
 ];
 
-/// The master output's peaks, falling back after each one.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Meters {
-    /// Left and right, linear.
-    pub peak: [f32; 2],
-    /// Stays on once a side has reached full scale, until playback starts again.
-    pub clipped: [bool; 2],
-    running: bool,
+/// Where `linear` falls along the meter, 0 to 1.
+pub fn meter_place(linear: f32) -> f32 {
+    let db = 20.0 * linear.max(1e-6).log10();
+    if db >= 0.0 {
+        return 1.0;
+    }
+    METER_MARKS
+        .windows(2)
+        .find(|w| db < w[1].0)
+        .map_or(1.0, |w| {
+            let t = ((db - w[0].0) / (w[1].0 - w[0].0)).max(0.0);
+            w[0].1 + t * (w[1].1 - w[0].1)
+        })
 }
 
-/// How fast a meter falls, in dB a second.
-const METER_FALL: f32 = 24.0;
-
-impl Meters {
-    /// Takes the peaks just heard (None when nothing plays) after `seconds` have passed.
-    pub fn feed(&mut self, heard: Option<[f32; 2]>, seconds: f32) {
-        let fall = 10f32.powf(-METER_FALL * seconds / 20.0);
-        if heard.is_some() && !self.running {
-            self.clipped = [false; 2];
-        }
-        self.running = heard.is_some();
-        for c in 0..2 {
-            let v = heard.map_or(0.0, |h| h[c]);
-            self.peak[c] = v.max(self.peak[c] * fall);
-            if self.peak[c] < 0.001 {
-                self.peak[c] = 0.0;
-            }
-            self.clipped[c] |= v >= 1.0;
-        }
-    }
-
-    /// Where `linear` falls along the meter, 0 to 1.
-    pub fn place(linear: f32) -> f32 {
-        let db = 20.0 * linear.max(1e-6).log10();
-        if db >= 0.0 {
-            return 1.0;
-        }
-        METER_MARKS
-            .windows(2)
-            .find(|w| db < w[1].0)
-            .map_or(1.0, |w| {
-                let t = ((db - w[0].0) / (w[1].0 - w[0].0)).max(0.0);
-                w[0].1 + t * (w[1].1 - w[0].1)
-            })
-    }
-}
-
-fn levels_panel(p: &P, rect: Rect, meters: &Meters) {
+fn levels_panel(p: &P, rect: Rect, board: &crate::meters::Board) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Levels"], false);
     let (x0, x1) = (rect.min.x, rect.max.x);
@@ -7864,13 +7867,11 @@ fn levels_panel(p: &P, rect: Rect, meters: &Meters) {
         p.text(x0 + 10.0, y, ch, FONT_SIZE_SMALL, TEXT_DIM);
         let bar = r(x0 + 44.0, y - 5.0, x1 - 80.0, y + 5.0);
         p.rect(bar, SURFACE_0);
-        let peak = meters.peak[i];
-        if peak > 0.0 {
-            let end = bar.min.x + bar.width() * Meters::place(peak);
-            p.rect(r(bar.min.x, bar.min.y, end, bar.max.y), VALUE);
-        }
+        let level = board.master[i];
+        let peak = level.peak;
+        crate::meters::bar(p, bar, level, board.manner, false, meter_place);
         let clip = r(x1 - 74.0, y - 5.0, x1 - 63.0, y + 4.0);
-        if meters.clipped[i] {
+        if level.over {
             p.rect(clip, Color32::from_rgb(0xd9, 0x4a, 0x4a));
         }
         p.outline(clip, BORDER_STRONG);
