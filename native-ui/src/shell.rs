@@ -1784,7 +1784,10 @@ impl View {
                 Some((i, _, p)) if *i == crate::multitrack::WAVE => p,
                 _ => slots,
             };
-            if !trying.iter().any(|s| s.enabled) {
+            // A long file is read from the disk through a window around the playhead, which cannot
+            // follow a jump from one cut to the next in time. The cuts are then mixed ahead of it.
+            let jumps = plain.len() > 1 && plain.iter().any(|s| !s.pcm.at_hand());
+            if !trying.iter().any(|s| s.enabled) && !jumps {
                 return plain;
             }
             // Heard through the file's Voice Chain, which is not written into it until it is applied.
@@ -2717,6 +2720,12 @@ impl View {
         if self.playing && !into_file {
             let sources = self.sources(rate);
             let from = (f64::from(self.playhead) * f64::from(rate)) as u64;
+            // What is heard first is read before it starts, or its first moment would be silent.
+            for s in &sources {
+                if from >= s.start && from < s.start + s.frames {
+                    s.pcm.ready(s.offset + from - s.start, rate);
+                }
+            }
             if let Some(sink) = self.sink.as_mut() {
                 sink.play(sources, from);
             }
@@ -3048,7 +3057,7 @@ impl View {
     ) {
         let pcm = pcm.into();
         self.set_pcm(wave, pcm.clone());
-        let doc = crate::waveedit::WaveDoc::new(&wave.name, pcm, rate, wave.channels);
+        let doc = crate::waveedit::WaveDoc::drawn(wave, pcm, rate);
         if let Some(f) = self
             .files
             .iter_mut()
@@ -3104,22 +3113,6 @@ impl View {
         true
     }
 
-    /// An edit of the audio itself over the selection (the whole file without one): the audio is
-    /// read a piece at a time, `f` changes each piece (see `WaveDoc::bake`), and the result is a
-    /// new audio file under the file's clip. `backwards` reads the range from its end.
-    fn bake_range(
-        &mut self,
-        label: &'static str,
-        backwards: bool,
-        f: &mut dyn FnMut(&[f32], bool) -> Vec<f32>,
-    ) -> bool {
-        let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
-        let Some((a, b)) = self.doc_range().or(whole) else {
-            return false;
-        };
-        self.bake_between(label, a, b, backwards, f)
-    }
-
     /// Runs the open file's Voice Chain over the selection (the whole file without one).
     #[cfg(all(feature = "media", not(test)))]
     pub(crate) fn bake_chain(
@@ -3131,19 +3124,21 @@ impl View {
         let Some((rate, length)) = self.wave_doc.as_ref().map(|d| (d.rate, d.length())) else {
             return false;
         };
-        let from = self.doc_range().map_or(0, |r| r.0);
+        let (a, b) = self.doc_range().unwrap_or((0, length));
         if length == 0 {
             return false;
         }
         // The same player the preview is heard through, so what is written is what was heard.
         let live = crate::live::LiveTrack::new(self.wave_sources(), slots, levels, rate);
         let live: std::sync::Arc<dyn crate::audio::LiveSource> = live;
-        let mut at = from;
-        self.bake_range(label, false, &mut |piece, _| {
-            let mut out = vec![0.0; piece.len()];
-            live.read(at, &mut out);
-            at += piece.len() as u64 / 2;
-            out
+        let mut at = a;
+        self.bake_work(label, (a, b), false, None, move || {
+            Ok(Box::new(move |piece: &[f32], _| {
+                let mut out = vec![0.0; piece.len()];
+                live.read(at, &mut out);
+                at += piece.len() as u64 / 2;
+                out
+            }))
         })
     }
 
@@ -3170,6 +3165,7 @@ impl View {
         let Some(doc) = self.wave_doc.as_mut() else {
             return false;
         };
+        let total = doc.length();
         let Some((before, src_before)) = doc.bake(a, b, backwards, f) else {
             return false;
         };
@@ -3177,7 +3173,23 @@ impl View {
         if let Some(sides) = sides {
             sides.put_back(doc);
         }
+        self.baked(label, (a, b), total, before, src_before);
+        true
+    }
+
+    /// The open file has had `a..b` changed (it was `total` long): shown, and kept as one step.
+    pub(crate) fn baked(
+        &mut self,
+        label: &'static str,
+        (a, b): (u64, u64),
+        total: u64,
+        before: std::sync::Arc<serde_json::Value>,
+        src_before: crate::audio::Audio,
+    ) {
+        let Some(doc) = &self.wave_doc else { return };
         let (after, src_after) = (doc.doc.clone(), doc.source.clone());
+        let (rate, longer) = (doc.rate, doc.length() as f64 - total as f64);
+        let picked = self.selection.is_some();
         self.refresh_wave();
         self.record(crate::edits::Edit::Doc {
             before,
@@ -3186,8 +3198,13 @@ impl View {
             src_after: Some(src_after),
             label,
         });
+        // What was picked stays picked, as long as it is now.
+        if picked {
+            let scale = f64::from(self.wave.rate) / f64::from(rate.max(1));
+            let (a, b) = (a as f64 * scale, (b as f64 + longer) * scale);
+            self.selection = (b > a).then_some((a, b));
+        }
         self.chosen = Some(label.to_string());
-        true
     }
 
     /// Fills a dialog's numbers from the open file where the web dialog shows them: the Normalize
@@ -3795,21 +3812,43 @@ impl View {
         );
     }
 
+    #[cfg(not(all(feature = "media", not(test))))]
+    pub fn stretch_to(&mut self, _: f64) -> bool {
+        false
+    }
+
     /// Stretch: makes the whole file `seconds` long with its pitch kept (the app's stretcher).
+    #[cfg(all(feature = "media", not(test)))]
     pub fn stretch_to(&mut self, seconds: f64) -> bool {
         let Some(doc) = self.wave_doc.as_mut() else {
             self.chosen = Some("Nothing to stretch: open an audio file first".into());
             return false;
         };
-        let have = doc.length() as f64 / f64::from(doc.rate.max(1));
-        if have <= 0.0 || !(0.125..=8.0).contains(&(seconds / have)) {
-            self.chosen =
-                Some("A stretch can make the file between 1/8 and 8 times as long".into());
+        let (rate, total) = (doc.rate, doc.length());
+        let (a, b) = self.doc_range().unwrap_or((0, total));
+        let have = (b - a) as f64 / f64::from(rate.max(1));
+        if have <= 0.0 || !(0.25..=4.0).contains(&(seconds / have)) {
+            self.chosen = Some("Stretch works from a quarter to four times the length.".into());
             return false;
         }
-        let (ratio, rate, total) = (seconds / have, doc.rate, doc.length());
-        let mut f = crate::waveedit::stretching(ratio, rate);
-        self.bake_between("Stretch", 0, total, false, &mut f)
+        let said = format!(
+            "Stretch: {have:.3} s became {seconds:.3} s ({:.1}%). Changes past about 25% can sound processed.",
+            100.0 * seconds / have
+        );
+        self.bake_work("Stretch", (a, b), false, Some(said), move || {
+            // It comes out a few samples long or short; the length typed is what it gets.
+            let mut stretch = crate::waveedit::stretching(seconds / have, rate);
+            let mut left = (seconds * f64::from(rate)).round() as usize * 2;
+            Ok(Box::new(move |piece: &[f32], last: bool| {
+                let mut out = stretch(piece, last);
+                out.truncate(left);
+                if last {
+                    out.resize(left, 0.0);
+                }
+                left -= out.len();
+                out
+            }))
+        })
     }
 
     /// An Effects menu item that names one of the app's built-in effects: runs it with its default
@@ -3851,13 +3890,7 @@ impl View {
         if multitrack {
             return self.process_clip(id, &Default::default(), rate);
         }
-        match crate::chain::running(id, &Default::default(), rate) {
-            Ok(mut f) => self.bake_range(name, false, &mut f),
-            Err(e) => {
-                self.chosen = Some(format!("{name}: {e}"));
-                false
-            }
-        }
+        self.effect_over(name, id.to_string(), Default::default(), rate)
     }
 
     /// Runs an effect over the selected clip of the Multitrack editor: the clip's audio is
@@ -3912,7 +3945,6 @@ impl View {
             &mut |at, out| pcm.read(at, out),
             first,
             last,
-            false,
             &mut run,
         ) else {
             self.chosen = Some(format!("{name}: nothing to process"));
@@ -4051,23 +4083,58 @@ impl View {
         let Some(rate) = self.wave_doc.as_ref().map(|d| d.rate) else {
             return;
         };
-        match crate::chain::running(&id, &settings, rate) {
-            Ok(mut f) => {
-                self.bake_range(name, false, &mut f);
-            }
-            Err(e) => self.chosen = Some(format!("{name}: {e}")),
-        }
+        self.effect_over(name, id, settings, rate);
+    }
+
+    /// Runs an effect over the selection of the open file, or all of it.
+    #[cfg(all(feature = "media", not(test)))]
+    fn effect_over(
+        &mut self,
+        name: &'static str,
+        id: String,
+        settings: std::collections::BTreeMap<String, f64>,
+        rate: u32,
+    ) -> bool {
+        let Some(range) = self.work_range() else {
+            return false;
+        };
+        self.bake_work(name, range, false, None, move || {
+            Ok(Box::new(crate::chain::running(&id, &settings, rate)?))
+        })
     }
 
     /// Invert: flips the sign of every sample of the selection.
     pub fn invert_range(&mut self) -> bool {
-        self.bake_range("Invert", false, &mut |p, _| p.iter().map(|x| -x).collect())
+        let flip = |p: &[f32], _| p.iter().map(|x| -x).collect();
+        self.change_picked("Invert", false, flip)
     }
 
     /// Reverse: plays the selection backwards.
     pub fn reverse_range(&mut self) -> bool {
         // The range is read from its end and each piece is turned round.
-        self.bake_range("Reverse", true, &mut |p, _| p.to_vec())
+        self.change_picked("Reverse", true, |p: &[f32], _| p.to_vec())
+    }
+
+    /// Changes the selection, or the whole file, a piece at a time.
+    fn change_picked(
+        &mut self,
+        label: &'static str,
+        backwards: bool,
+        f: impl FnMut(&[f32], bool) -> Vec<f32> + Send + 'static,
+    ) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            let range = self.work_range();
+            range
+                .is_some_and(|r| self.bake_work(label, r, backwards, None, move || Ok(Box::new(f))))
+        }
+        #[cfg(not(all(feature = "media", not(test))))]
+        {
+            let mut f = f;
+            let whole = self.wave_doc.as_ref().map(|d| (0, d.length()));
+            let range = self.doc_range().or(whole);
+            range.is_some_and(|(a, b)| self.bake_between(label, a, b, backwards, &mut f))
+        }
     }
 
     /// Puts a session back (undo and redo of an edit of the open file).
@@ -4745,7 +4812,7 @@ impl View {
             let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
             let doc = self
                 .pcm_of(&wave)
-                .map(|pcm| crate::waveedit::WaveDoc::new(&wave.name, pcm, rate, wave.channels));
+                .map(|pcm| crate::waveedit::WaveDoc::drawn(&wave, pcm, rate));
             self.files.push(FileRow {
                 history: None,
                 live: false,
@@ -6200,6 +6267,7 @@ impl View {
         self.view_drag = None;
         self.dial_released();
         self.small.slide = None;
+        self.small.slide_act = None;
         self.tab_released();
         self.line_released();
         // A trim or fade drag becomes one history entry when it is let go.

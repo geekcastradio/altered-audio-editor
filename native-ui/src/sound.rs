@@ -48,7 +48,7 @@ impl Source {
 
 /// The gain of a volume curve `at` frames in: held before the first point and after the last,
 /// straight between points. The bottom of the range (-60 dB) is silence.
-fn env_gain(env: &[(f64, f64)], at: f64) -> f32 {
+pub(crate) fn env_gain(env: &[(f64, f64)], at: f64) -> f32 {
     let db = match (env.first(), env.last()) {
         (Some(f), _) if at <= f.0 => f.1,
         (_, Some(l)) if at >= l.0 => l.1,

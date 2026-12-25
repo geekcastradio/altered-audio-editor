@@ -80,6 +80,8 @@ pub enum Kind {
     Mask(crate::mask::MaskBox),
     Newer(crate::updates::Newer),
     Split(crate::music_split::Split),
+    Work(crate::wave_work::Work),
+    Pitch(crate::pitch_box::Pitch),
 }
 
 pub struct Modal {
@@ -146,6 +148,8 @@ impl Modal {
             Kind::Restore(_) => "Restore From Backup",
             Kind::Tags(_) => "File Tags",
             Kind::Split(_) => "Remove Music",
+            Kind::Work(_) => "Working",
+            Kind::Pitch(_) => "Pitch Tune and Curve",
             Kind::Newer(_) => "An Update Is Available",
             Kind::Mask(_) => "Mask to Frequency Range",
             Kind::Tempo(_) => "Tempo and Time Signature",
@@ -170,10 +174,10 @@ impl Modal {
             Kind::Add(_) => 400.0,
             Kind::Start(s) => s.width(),
             Kind::Color(_) => 330.0,
-            Kind::Bands(_) => 460.0,
+            Kind::Bands(_) | Kind::Pitch(_) => 460.0,
             Kind::Duck(_) => 560.0,
             Kind::Restore(_) => 560.0,
-            Kind::Tags(_) | Kind::Mask(_) => 420.0,
+            Kind::Tags(_) | Kind::Mask(_) | Kind::Work(_) => 420.0,
             Kind::Newer(_) => 720.0,
             Kind::Split(_) => 560.0,
             Kind::Tempo(_) => 340.0,
@@ -209,6 +213,8 @@ impl Modal {
             Kind::Newer(d) => d.body(f),
             Kind::Split(d) => d.body(self.share(), f),
             Kind::Mask(d) => d.body(self.job.is_some(), f),
+            Kind::Pitch(d) => d.body(f),
+            Kind::Work(d) => d.body(self.share().unwrap_or(1.0), f),
             Kind::Tempo(d) => d.body(f),
             Kind::Roll(d) => d.body(f),
             Kind::Effects(p) => p.body(f),
@@ -241,6 +247,8 @@ impl Modal {
             Kind::Newer(d) => d.feet(),
             Kind::Split(d) => d.feet(),
             Kind::Mask(_) => crate::mask::MaskBox::feet(),
+            Kind::Work(_) => crate::wave_work::Work::feet(),
+            Kind::Pitch(d) => d.feet(),
             Kind::Tempo(_) => crate::tempo_acts::TempoBox::feet(),
             Kind::Roll(_) => crate::piano_roll::Roll::feet(),
             Kind::Effects(p) => p.feet(),
@@ -272,6 +280,9 @@ pub fn working(f: &mut Form, share: f32, what: &str) {
 impl View {
     /// Opens the dialog of a menu item that has one here. False when it has not.
     pub(crate) fn open_modal(&mut self, path: &str) -> bool {
+        if self.open_pitch(path) {
+            return true;
+        }
         if let Some(k) = self.start_dialog(path) {
             self.close_modal();
             self.dialog = None;
@@ -429,6 +440,12 @@ impl View {
             self.small.typing = Some((ID, act, now, true));
             return true;
         }
+        if act.starts_with("slide:") {
+            self.small.slide = p.body.under(at);
+            self.small.slide_act = Some(act);
+            self.small_slide(at);
+            return true;
+        }
         match (act.strip_prefix("list:"), p.body.under(at)) {
             (Some(which), Some(from)) => {
                 let rows = self.modal_list(which);
@@ -467,6 +484,7 @@ impl View {
             Some(Kind::Bleed(b)) => b.list(which),
             Some(Kind::Split(d)) => d.list(which),
             Some(Kind::Roll(_)) => crate::piano_roll::Roll::list(which),
+            Some(Kind::Pitch(_)) => crate::pitch_box::Pitch::list(which),
             _ => Vec::new(),
         }
     }
@@ -506,6 +524,7 @@ impl View {
             Some(Kind::Newer(_)) => self.update_act(what),
             Some(Kind::Split(_)) => self.split_act(what, rest),
             Some(Kind::Mask(_)) => self.mask_act(what),
+            Some(Kind::Pitch(_)) => self.pitch_act(what, rest),
             Some(Kind::Tempo(_)) => self.tempo_applied(),
             Some(Kind::Roll(_)) => self.roll_act(what, rest),
             Some(Kind::Effects(_) | Kind::Plugins(_)) => self.plug_act(what, rest),

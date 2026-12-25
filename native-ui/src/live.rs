@@ -409,6 +409,11 @@ impl LiveSource for LiveTrack {
         self.dropouts.load(Ordering::Relaxed)
     }
 
+    fn ready(&self, frame: u64) {
+        self.hint.store(frame, Ordering::Relaxed);
+        self.fill_to(u64::from(self.rate.max(1)) / 4);
+    }
+
     fn set_chain(&self, slots: &[Slot], levels: Levels) {
         if let Ok(mut c) = self.chain.lock() {
             if c.1 != slots || c.2 != levels {

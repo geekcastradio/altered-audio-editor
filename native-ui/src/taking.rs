@@ -420,7 +420,7 @@ impl View {
         let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
         let doc = self
             .pcm_of(&wave)
-            .map(|pcm| crate::waveedit::WaveDoc::new(&wave.name, pcm, rate, wave.channels));
+            .map(|pcm| crate::waveedit::WaveDoc::drawn(&wave, pcm, rate));
         self.files.push(FileRow {
             history: None,
             live: false,
