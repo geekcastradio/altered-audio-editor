@@ -34,7 +34,7 @@ pub struct Taking {
 pub type Landed = (TakeDone, WaveData, Option<Audio>);
 
 /// The app's cache folder: the one chosen in Settings, or the usual place in Documents.
-fn cache_root(settings: Option<&Path>) -> Option<PathBuf> {
+pub(crate) fn cache_root(settings: Option<&Path>) -> Option<PathBuf> {
     let chosen = settings
         .and_then(|d| std::fs::read_to_string(d.join("cache-folder.txt")).ok())
         .map(|t| PathBuf::from(t.trim()))

@@ -1079,6 +1079,11 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("No folder picked".into()),
             }
         }
+        if std::mem::take(&mut self.view.want_tags) {
+            if let Some(path) = pick_file() {
+                self.view.open_tags(&path);
+            }
+        }
         if std::mem::take(&mut self.view.want_sesx) {
             if let Some(path) = pick_sesx(&self.view.sesx_name()) {
                 self.view.export_sesx(&path);
@@ -1409,6 +1414,9 @@ impl eframe::App for App {
                     self.open_by_kind(&path, place, &ctx);
                 }
             }
+        }
+        if self.view.poll_clearing() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         if let Some(soon) = self.view.poll_plugins() {
             ctx.request_repaint_after(soon);

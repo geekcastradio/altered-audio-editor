@@ -35,6 +35,7 @@ pub mod breath_detect;
 pub mod browse;
 pub mod bug_info;
 pub mod bug_report_link;
+pub mod cache_clean;
 pub mod captions;
 pub mod chain;
 pub mod chain_actions;

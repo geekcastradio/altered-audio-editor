@@ -30,6 +30,10 @@ pub mod breath_detect;
 #[path = "../../src-tauri/src/browse.rs"]
 pub mod browse;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/cache_clean.rs"]
+pub mod cache_clean;
+#[cfg(all(feature = "media", not(test)))]
 pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;
@@ -647,6 +651,8 @@ pub mod export {
     #[path = "../../../src-tauri/src/export/wav_multi.rs"]
     pub mod wav_multi;
 }
+#[cfg(all(feature = "media", not(test)))]
+pub mod file_tags;
 #[cfg(all(feature = "media", not(test)))]
 pub mod noise_and_sesx;
 #[cfg(all(feature = "media", not(test)))]
