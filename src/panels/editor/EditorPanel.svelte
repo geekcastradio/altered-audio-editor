@@ -2803,7 +2803,7 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
     }}
   >
     <div class="rows" bind:clientHeight={rowsH}>
-      <div class="headers" style:width="{headerW}px">
+      <div class="headers" class:slim={headerW < 238} style:width="{headerW}px">
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="header-grip" title="Drag to make the track headers wider or narrower" onpointerdown={startHeaderDrag}></div>
         {#each headerRows as row (row.id)}
@@ -4068,6 +4068,19 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
     gap: 3px;
     align-items: center;
     margin-left: auto;
+  }
+
+  /* The narrowest headers: Mono and Invert Polarity both fit before the meter. */
+  .headers.slim .tail {
+    gap: 1px;
+  }
+
+  .headers.slim .tail .ms {
+    width: 15px;
+  }
+
+  .headers.slim :global(.dial .val) {
+    min-width: 29px;
   }
 
   .ms.pol.on {

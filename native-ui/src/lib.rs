@@ -646,6 +646,8 @@ pub mod recording;
 #[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/roseus_lut.rs"]
 pub mod roseus_lut;
+#[path = "../../src-tauri/src/rows.rs"]
+pub mod row_order;
 #[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/session_start.rs"]
 #[allow(warnings, clippy::all)]

@@ -113,7 +113,7 @@ impl View {
             Hit::Pick(i, 0) if is(i) => {
                 self.selected_track = Some(i);
                 let x = at.x - layout(w, h).editor.min.x;
-                if x >= 167.0 {
+                if x >= 167.0 + crate::multitrack::wider() {
                     self.open_instrument(i);
                 } else {
                     self.instrument_list(i, at);

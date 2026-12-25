@@ -450,6 +450,7 @@ impl View {
     pub fn load_choices(&mut self, dir: &std::path::Path) {
         let all = crate::session::preferences::load_preferences(dir);
         self.load_libraries(&all);
+        self.load_header_width(&all);
         if let Some(v) = all.get(KEY) {
             self.choices = Choices::from_saved(v);
         }

@@ -160,18 +160,24 @@ pub fn y_of(lane: Rect, range: &AutoRange, v: f64) -> f32 {
 /// The boxes of a lane's header: its setting, Read or Off, add and remove.
 pub fn head_boxes(x0: f32, y: f32) -> [Rect; 4] {
     let b = |x: f32, dy: f32, w: f32| r(x0 + x, y + dy, x0 + x + w, y + dy + 17.0);
+    let e = crate::multitrack::wider();
     [
-        b(14.0, 5.0, 172.0),
+        b(14.0, 5.0, 172.0 + e),
         b(14.0, 27.0, 34.0),
-        b(148.0, 27.0, 18.0),
-        b(168.0, 27.0, 18.0),
+        b(148.0 + e, 27.0, 18.0),
+        b(168.0 + e, 27.0, 18.0),
     ]
 }
 
 pub(crate) fn draw_head(p: &P, x0: f32, y: f32, high: f32, t: &DemoTrack, k: usize, odd: bool) {
     let lanes = lanes(t);
     let Some(l) = lanes.get(k) else { return };
-    let rect = r(x0, y, x0 + 211.0, y + high - crate::rows::GAP);
+    let rect = r(
+        x0,
+        y,
+        x0 + 211.0 + crate::multitrack::wider(),
+        y + high - crate::rows::GAP,
+    );
     let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(rect));
     let p = &P { p: &inside };
     let base = if odd { SURFACE_2 } else { SURFACE_1 };

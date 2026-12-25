@@ -53,9 +53,9 @@ struct Source {
 }
 
 #[derive(Clone, Debug, Default)]
-struct Room {
+pub(crate) struct Room {
     /// The layout and how it is heard; none for a stereo session.
-    space: Option<(String, String)>,
+    pub(crate) space: Option<(String, String)>,
     sources: Vec<Source>,
 }
 
@@ -299,7 +299,7 @@ impl View {
     }
 
     /// The room now, with a source that is being dragged where it is held.
-    fn room_now(&self) -> Room {
+    pub(crate) fn room_now(&self) -> Room {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         let base = self.master.base.as_ref();
         base.map(|b| std::sync::Arc::as_ptr(b) as usize)

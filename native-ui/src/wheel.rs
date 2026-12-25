@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use egui::Pos2;
 
-use crate::multitrack::{Hit, HEADER_W};
+use crate::multitrack::{header_w, Hit};
 use crate::rows::RowLook;
 use crate::shell::{layout, Scene, View};
 
@@ -48,7 +48,7 @@ impl View {
         let e = layout(w, h).editor;
         let over = self.scene == Scene::Multitrack
             && !(self.shift || self.alt || self.ctrl)
-            && at.x >= e.min.x + HEADER_W
+            && at.x >= e.min.x + header_w()
             && at.y >= e.min.y + 96.0
             && at.y < e.max.y - 32.0
             && at.x < e.max.x - 14.0
@@ -84,7 +84,7 @@ impl View {
         }
         let ruler = at.y < e.min.y + 96.0;
         let bar = at.x >= e.max.x - 14.0;
-        let headers = !ruler && at.x < e.min.x + HEADER_W;
+        let headers = !ruler && at.x < e.min.x + header_w();
         if headers && self.corner.effects && !self.alt {
             self.scroll_down(w, h, -lines * FAR);
         } else if !ruler && self.alt && !(self.shift && !headers) {
@@ -98,7 +98,7 @@ impl View {
         } else if ruler || self.ctrl {
             let step = 1.0 + self.zoom_step.clamp(1.0, 100.0) / 100.0;
             let factor = if up { step } else { 1.0 / step };
-            let left = e.min.x + HEADER_W;
+            let left = e.min.x + header_w();
             let width = crate::multitrack::lane_width(e);
             let head = (self.playhead - self.mt_view.start) * self.mt_view.pps;
             let x = self.wheel_x((at.x - left).max(0.0), width, head, ruler);

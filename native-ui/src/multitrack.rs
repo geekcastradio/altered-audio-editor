@@ -804,8 +804,47 @@ pub fn demo() -> Vec<DemoTrack> {
 
 use crate::timeline::{Timeline, VIDEO_GRIP};
 
+/// How narrow and how wide the headers can be.
 pub const HEADER_W: f32 = 214.0;
-const HEAD_INNER: f32 = 211.0;
+pub const HEADER_MOST: f32 = 520.0;
+
+thread_local! {
+    /// How much wider than that they are now. The one window sets it before it draws or answers.
+    static WIDER: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+/// How wide the headers are now.
+pub fn header_w() -> f32 {
+    HEADER_W + wider()
+}
+
+/// How far what sits at a header's right end is from its place in the narrowest one.
+pub(crate) fn wider() -> f32 {
+    WIDER.get()
+}
+
+pub fn set_header_w(w: f32) {
+    WIDER.set((w.round().clamp(HEADER_W, HEADER_MOST)) - HEADER_W);
+}
+
+/// The Mono and Invert Polarity buttons of a track, from the header's left. Side by side and slim
+/// in the narrowest header.
+fn tail(e: f32) -> [(f32, f32); 2] {
+    if e < 24.0 {
+        [(156.0 + e, 15.0), (172.5 + e, 15.0)]
+    } else {
+        [(144.0 + e, 20.0), (167.0 + e, 20.0)]
+    }
+}
+
+/// A bus's automation mode list, when there is room for it, and its Mono button.
+fn bus_tail(e: f32) -> (Option<(f32, f32)>, (f32, f32)) {
+    if e < 60.0 {
+        (None, (166.0 + e, 21.0))
+    } else {
+        (Some((166.0, e - 13.0)), (156.0 + e, 31.0))
+    }
+}
 pub const PX_PER_SECOND: f32 = crate::timeline::DEFAULT_PPS;
 const HEAD_ODD: Color32 = c(0x30, 0x30, 0x36);
 const HEAD_EVEN: Color32 = c(0x37, 0x37, 0x3e);
@@ -813,6 +852,8 @@ const LANE_ODD: Color32 = c(0x23, 0x23, 0x28);
 const LANE_EVEN: Color32 = c(0x2b, 0x2b, 0x31);
 const LANE_SELECTED: Color32 = c(0x3d, 0x3d, 0x46);
 pub(crate) const BELOW: Color32 = c(0x14, 0x14, 0x17);
+/// The Invert Polarity button when it is on.
+const INVERTED: Color32 = c(0xb8, 0x69, 0x3f);
 const MASTER_HEAD: Color32 = c(0x33, 0x48, 0x5c);
 const MASTER_LANE: Color32 = c(0x20, 0x26, 0x2d);
 
@@ -896,11 +937,19 @@ fn strip(p: &P, x0: f32, y0: f32, w: f32, high: f32, colour: Color32) {
 }
 
 /// The volume and pan line of a header: a little ramp, a double arrow, and the knobs.
-fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: f32) {
+fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: Option<f32>) {
     for i in 0..5 {
         let (bx, bh) = (x0 + 15.0 + i as f32 * 2.0, 2.0 + i as f32 * 1.6);
         p.rect(r(bx, y0 + 40.0 - bh, bx + 1.0, y0 + 40.0), TEXT_FAINT);
     }
+    let y = y0 + 35.0;
+    knob(p, x0 + 37.0, y, crate::dials::angle(volume_db, -60.0, 12.0));
+    p.mono(x0 + 50.0, y, &volume_text(volume_db), 12.0, VALUE);
+    let Some(pan) = pan else {
+        // In a 3D Space session a track has a spot in the room instead.
+        toggle(p, x0 + 92.0, y0 + 26.5, 26.0, 17.0, "3D", 0, false);
+        return;
+    };
     p.hline(y0 + 35.0, x0 + 92.0, x0 + 101.0, TEXT_FAINT);
     for (ax, dir) in [(x0 + 91.5, 1.0), (x0 + 101.5, -1.0)] {
         for dy in [-2.0, 2.0] {
@@ -910,9 +959,6 @@ fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: f32) {
             );
         }
     }
-    let y = y0 + 35.0;
-    knob(p, x0 + 37.0, y, crate::dials::angle(volume_db, -60.0, 12.0));
-    p.mono(x0 + 50.0, y, &volume_text(volume_db), 12.0, VALUE);
     knob(p, x0 + 113.0, y, crate::dials::angle(pan, -100.0, 100.0));
     p.mono(x0 + 126.0, y, &crate::dials::pan_text(pan), 12.0, VALUE);
 }
@@ -974,10 +1020,11 @@ fn header(
     selected: bool,
     to: &str,
     levels: ([Level; 2], Manner),
-    effects: bool,
+    (effects, space): (bool, bool),
 ) {
     let high = full - crate::rows::GAP;
-    let rect = r(x0, y0, x0 + HEAD_INNER, y0 + high);
+    let e = wider();
+    let rect = r(x0, y0, x0 + 211.0 + wider(), y0 + high);
     p.rect(rect, if odd { HEAD_ODD } else { HEAD_EVEN });
     strip(p, x0, y0, 8.0, high, t.bar);
     if !t.chain.is_empty() && high >= 20.0 {
@@ -998,7 +1045,7 @@ fn header(
         crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
     }
     {
-        let room = r(x0 + 31.0, y0, x0 + 73.0, y0 + 24.0);
+        let room = r(x0 + 31.0, y0, x0 + 73.0 + e, y0 + 24.0);
         let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(room));
         let p = P { p: &inside };
         if selected {
@@ -1013,7 +1060,7 @@ fn header(
         if t.midi.is_some() && matches!(k, 2 | 3) {
             continue;
         }
-        let bx = x0 + 75.0 + k as f32 * 23.5;
+        let bx = x0 + 75.0 + e + k as f32 * 23.5;
         toggle(
             p,
             bx,
@@ -1038,7 +1085,7 @@ fn header(
         crate::corner::effects(p, x0, y0, high, &t.chain);
         meter(
             p,
-            x0 + 192.0,
+            x0 + 192.0 + e,
             y0 + 14.0,
             high - 25.0,
             levels.0,
@@ -1047,19 +1094,26 @@ fn header(
         );
         return;
     }
-    mix_line(p, x0, y0, t.volume_db, t.pan);
-    let mo = r(x0 + 166.0, y0 + 27.0, x0 + 185.0, y0 + 42.0);
+    mix_line(p, x0, y0, t.volume_db, (!space).then_some(t.pan));
+    let [mo, flip] = tail(e).map(|(x, w)| r(x0 + x, y0 + 27.0, x0 + x + w, y0 + 43.0));
     small_toggle(p, mo, "MO", t.mono);
+    if t.midi.is_none() {
+        let on = t.row.inverted;
+        p.rect(flip, if on { INVERTED } else { SURFACE_3 });
+        p.outline(flip, BORDER_STRONG);
+        let ink = if on { Color32::WHITE } else { TEXT_DIM };
+        crate::icons::draw(p, "polarity", flip.center().x, flip.center().y, 13.0, ink);
+    }
     if let (Some(midi), true) = (&t.midi, full >= crate::rows::ROW_INPUT) {
         let name = crate::midi_lane::instrument_name(midi);
         picker(
             p,
-            r(x0 + 14.0, y0 + 49.0, x0 + 164.0, y0 + 65.0),
+            r(x0 + 14.0, y0 + 49.0, x0 + 164.0 + e, y0 + 65.0),
             "♪",
             &name,
             false,
         );
-        let b = r(x0 + 167.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
+        let b = r(x0 + 167.0 + e, y0 + 49.0, x0 + 186.0 + e, y0 + 65.0);
         toggle(p, b.min.x, b.min.y, 19.0, 16.0, "", 0, false);
         let ink = if midi.instrument.is_empty() {
             TEXT_FAINT
@@ -1079,17 +1133,17 @@ fn header(
         } else {
             &t.row.input
         };
-        let b = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
+        let b = r(x0 + 14.0, y0 + 49.0, x0 + 186.0 + e, y0 + 65.0);
         picker(p, b, "→", input, true);
     }
     if full >= crate::rows::ROW_OUTPUT {
-        let b = r(x0 + 14.0, y0 + 70.0, x0 + 186.0, y0 + 86.0);
+        let b = r(x0 + 14.0, y0 + 70.0, x0 + 186.0 + e, y0 + 86.0);
         picker(p, b, "←", to, false);
     }
     if full >= crate::rows::ROW_AUTO {
-        let b = r(x0 + 14.0, y0 + 90.5, x0 + 163.0, y0 + 109.5);
+        let b = r(x0 + 14.0, y0 + 90.5, x0 + 163.0 + e, y0 + 109.5);
         picker(p, b, "", auto_name(&t.row.auto), false);
-        let b = r(x0 + 167.0, y0 + 91.0, x0 + 186.0, y0 + 109.0);
+        let b = r(x0 + 167.0 + e, y0 + 91.0, x0 + 186.0 + e, y0 + 109.0);
         let shown = t.auto.shown;
         p.rect(b, if shown { ACCENT_DIM } else { SURFACE_3 });
         p.outline(b, BORDER_STRONG);
@@ -1106,7 +1160,7 @@ fn header(
     }
     meter(
         p,
-        x0 + 192.0,
+        x0 + 192.0 + e,
         y0 + 14.0,
         high - 25.0,
         levels.0,
@@ -1115,7 +1169,7 @@ fn header(
     );
     if t.armed {
         p.outline(
-            r(x0 + 192.0, y0 + 14.0, x0 + 206.0, y0 + high - 11.0),
+            r(x0 + 192.0 + e, y0 + 14.0, x0 + 206.0 + e, y0 + high - 11.0),
             c(0xad, 0x55, 0x54),
         );
     }
@@ -1134,7 +1188,8 @@ fn bus_header(
     effects: bool,
 ) {
     let high = full - crate::rows::GAP;
-    let rect = r(x0, y0, x0 + HEAD_INNER, y0 + high);
+    let e = wider();
+    let rect = r(x0, y0, x0 + 211.0 + wider(), y0 + high);
     p.rect(rect, c(0x40, 0x38, 0x4d));
     let bar = |a: u8, k: u8| (f32::from(a) * 0.62 + f32::from(k) * 0.38) as u8;
     let strip_colour = c(
@@ -1149,23 +1204,30 @@ fn bus_header(
     let tag = r(x0 + 14.0, y0 + 7.0, x0 + 34.0, y0 + 17.0);
     p.p.rect_filled(tag, 2.0, SURFACE_3);
     p.text_center(tag.center().x, tag.center().y, "BUS", 8.0, TEXT_DIM);
-    p.text(x0 + 38.0, y0 + 11.5, &b.name, FONT_SIZE, TEXT);
-    toggle(p, x0 + 144.0, y0 + 4.0, 20.0, 17.0, "M", 0, b.muted);
-    toggle(p, x0 + 167.5, y0 + 4.0, 20.0, 17.0, "S", 1, b.solo);
+    let room = r(x0 + 38.0, y0, x0 + 141.0 + e, y0 + 24.0);
+    let named = p.p.with_clip_rect(p.p.clip_rect().intersect(room));
+    P { p: &named }.text(x0 + 38.0, y0 + 11.5, &b.name, FONT_SIZE, TEXT);
+    toggle(p, x0 + 144.0 + e, y0 + 4.0, 20.0, 17.0, "M", 0, b.muted);
+    toggle(p, x0 + 167.5 + e, y0 + 4.0, 20.0, 17.0, "S", 1, b.solo);
     if effects {
         crate::corner::effects(p, x0, y0, high, &b.chain);
     } else {
-        mix_line(p, x0, y0, b.volume_db, b.pan);
-        let mo = r(x0 + 175.0, y0 + 27.0, x0 + 191.0, y0 + 42.0);
-        small_toggle(p, mo, "MO", b.mono);
+        mix_line(p, x0, y0, b.volume_db, Some(b.pan));
+        let (mode, (x, w)) = bus_tail(e);
+        let mo = r(x0 + x, y0 + 27.0, x0 + x + w, y0 + 42.0);
+        small_toggle(p, mo, if w > 25.0 { "MONO" } else { "MO" }, b.mono);
+        if let Some((x, w)) = mode {
+            let b_ = r(x0 + x, y0 + 25.5, x0 + x + w, y0 + 43.5);
+            picker(p, b_, "", auto_name(&b.auto), false);
+        }
     }
     if !effects && full >= crate::rows::ROW_OUTPUT - 8.0 {
-        let b = r(x0 + 14.0, y0 + 49.0, x0 + 186.0, y0 + 65.0);
+        let b = r(x0 + 14.0, y0 + 49.0, x0 + 186.0 + e, y0 + 65.0);
         picker(p, b, "←", to, false);
     }
     meter(
         p,
-        x0 + 192.0,
+        x0 + 192.0 + e,
         y0 + 14.0,
         high - 25.0,
         levels.0,
@@ -1229,14 +1291,14 @@ pub(crate) fn tracks(
     amp: f32,
     look: &crate::midi_lane::Lanes,
     (auto, rate): (&crate::auto_rows::Look, f64),
-    (effects, handles): (bool, bool),
+    (effects, handles, space): (bool, bool, bool),
     tempo: &crate::tempo_map::Tempo,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
     let base = rect.min.y + 96.0;
     let top = base + tl.head;
     let bottom = rect.max.y - 32.0;
-    let lane_x = x0 + HEADER_W;
+    let lane_x = x0 + header_w();
     let down = scrolled(rect, crate::rows::length(list, buses), tl);
     // The area under the tracks: header column darker, lanes plain.
     p.rect(r(x0, top, lane_x, bottom), BELOW);
@@ -1313,7 +1375,7 @@ pub(crate) fn tracks(
                     board.tracks.get(i).copied().unwrap_or_default(),
                     board.manner,
                 ),
-                effects,
+                (effects, space),
             );
             let under = if selected_track == Some(i) {
                 LANE_SELECTED
@@ -1380,11 +1442,19 @@ pub(crate) fn tracks(
         }
         // The Master row.
         let my = first + crate::rows::length(list, buses);
-        p.rect(r(x0, my, x0 + HEAD_INNER, my + 69.0), MASTER_HEAD);
+        p.rect(r(x0, my, x0 + 211.0 + wider(), my + 69.0), MASTER_HEAD);
         p.rect(r(x0, my, x0 + 10.0, my + 69.0), ACCENT);
+        if selected_track == Some(MASTER) && selected_bus.is_none() {
+            p.outline(r(x0, my, x0 + 211.0 + wider(), my + 69.0), ACCENT);
+        }
         p.text(x0 + 17.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
         p.text(x0 + 39.0, my + 11.5, "Master", FONT_SIZE, TEXT);
-        let fx = r(x0 + 167.0, my + 3.0, x0 + 187.0, my + 20.0);
+        let fx = r(
+            x0 + 167.0 + wider(),
+            my + 3.0,
+            x0 + 187.0 + wider(),
+            my + 20.0,
+        );
         p.outline_round(fx, BORDER_STRONG, 3.0);
         p.text_center(fx.center().x, fx.center().y, "fx", 11.0, TEXT_DIM);
         knob(
@@ -1402,7 +1472,7 @@ pub(crate) fn tracks(
         );
         meter(
             p,
-            x0 + 192.0,
+            x0 + 192.0 + wider(),
             my + 24.0,
             51.0,
             board.master,
@@ -1507,8 +1577,8 @@ pub enum Hit {
     Clip(usize, usize),
     /// Empty lane space of a track.
     Lane(usize),
-    /// A header button: the track and 0 for M, 1 for S, 2 for R, 3 for Mono, 4 for Monitor Input
-    /// and 5 for Sync Lock.
+    /// A header button: the track and 0 for M, 1 for S, 2 for R, 3 for Mono, 4 for Monitor Input,
+    /// 5 for Sync Lock and 6 for Invert Polarity.
     Button(usize, usize),
     /// The arrow that folds a track to its name.
     Fold(usize),
@@ -1519,8 +1589,10 @@ pub enum Hit {
     /// A bus's header or lane, and its buttons (0 for M, 1 for S, 2 for Mono).
     Bus(usize),
     BusButton(usize, usize),
-    /// A bus's output list.
-    BusPick(usize),
+    /// A bus's lists: 0 for the output, 1 for the automation mode.
+    BusPick(usize, usize),
+    /// The headers' right edge, which makes them wider or narrower.
+    Grip,
     Master,
     /// The ruler, at this time in seconds.
     Ruler(f32),
@@ -1531,7 +1603,7 @@ pub enum Hit {
 
 /// What lies under the point `at` in the Editor panel `rect` with `list` open.
 pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: egui::Pos2) -> Hit {
-    let lane_x = rect.min.x + HEADER_W;
+    let lane_x = rect.min.x + header_w();
     let ruler_top = rect.min.y + 74.0;
     let base = rect.min.y + 96.0;
     let top = base + tl.head;
@@ -1558,6 +1630,10 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
     if at.y >= rect.max.y - 32.0 {
         return Hit::Nothing;
     }
+    if (lane_x - 6.0..lane_x + 1.0).contains(&at.x) {
+        return Hit::Grip;
+    }
+    let e = wider();
     let end = crate::rows::length(list, buses);
     let from_top = at.y - top + scrolled(rect, end, tl);
     let Some((place, y_in)) = crate::rows::at(list, buses, from_top) else {
@@ -1575,19 +1651,25 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         crate::rows::What::Bus(b) => {
             if (4.0..21.0).contains(&y_in) && at.x < lane_x {
                 for (k, x) in [144.0, 167.5].into_iter().enumerate() {
-                    if over(x, 20.0) {
+                    if over(x + e, 20.0) {
                         return Hit::BusButton(b, k);
                     }
                 }
             }
-            if (26.0..43.0).contains(&y_in) && over(175.0, 16.0) {
-                return Hit::BusButton(b, 2);
+            if (26.0..43.0).contains(&y_in) {
+                let (mode, (x, w)) = bus_tail(e);
+                if over(x, w) {
+                    return Hit::BusButton(b, 2);
+                }
+                if mode.is_some_and(|(x, w)| over(x, w)) {
+                    return Hit::BusPick(b, 1);
+                }
             }
             if place.high >= crate::rows::ROW_OUTPUT - 8.0
                 && (49.0..66.0).contains(&y_in)
-                && over(14.0, 173.0)
+                && over(14.0, 173.0 + e)
             {
-                return Hit::BusPick(b);
+                return Hit::BusPick(b, 0);
             }
             return Hit::Bus(b);
         }
@@ -1595,7 +1677,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
     if at.x < lane_x {
         if (4.0..21.0).contains(&y_in) {
             for (n, k) in [0, 1, 2, 4, 5].into_iter().enumerate() {
-                if over(75.0 + n as f32 * 23.5, 20.0) {
+                if over(75.0 + e + n as f32 * 23.5, 20.0) {
                     return Hit::Button(i, k);
                 }
             }
@@ -1609,10 +1691,15 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         if y_in >= place.high - 9.0 {
             return Hit::Edge(i);
         }
-        if (26.0..43.0).contains(&y_in) && over(166.0, 20.0) {
-            return Hit::Button(i, 3);
+        if (26.0..43.0).contains(&y_in) {
+            let [mono, flip] = tail(e).map(|(x, w)| over(x, w));
+            if mono || (flip && list[i].midi.is_none()) {
+                return Hit::Button(i, if mono { 3 } else { 6 });
+            }
         }
-        if place.high >= crate::rows::ROW_AUTO && (90.0..110.0).contains(&y_in) && over(167.0, 20.0)
+        if place.high >= crate::rows::ROW_AUTO
+            && (90.0..110.0).contains(&y_in)
+            && over(167.0 + e, 20.0)
         {
             return Hit::Lanes(i);
         }
@@ -1624,7 +1711,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         .into_iter()
         .enumerate()
         {
-            if place.high >= room && (y..y + 18.0).contains(&y_in) && over(14.0, w) {
+            if place.high >= room && (y..y + 18.0).contains(&y_in) && over(14.0, w + e) {
                 return Hit::Pick(i, k);
             }
         }
@@ -1645,7 +1732,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
 
 /// The time in seconds at pixel column `x` of the lanes in the Editor panel `rect`.
 pub fn time_at(rect: Rect, tl: Timeline, x: f32) -> f32 {
-    tl.time(rect.min.x + HEADER_W, x)
+    tl.time(rect.min.x + header_w(), x)
 }
 
 /// How far down rows `length` high together can scroll in the Editor panel `rect` (the Master row
@@ -1677,7 +1764,7 @@ pub fn zone(
     tl: Timeline,
     at: egui::Pos2,
 ) -> Option<(usize, usize, Zone)> {
-    let lane_x = rect.min.x + HEADER_W;
+    let lane_x = rect.min.x + header_w();
     let top = rect.min.y + 96.0 + tl.head;
     if at.x < lane_x || at.y < top || at.y >= rect.max.y - 32.0 {
         return None;
@@ -1738,7 +1825,7 @@ pub fn row_at(
 
 /// The width of the lanes in the Editor panel `rect`.
 pub fn lane_width(rect: Rect) -> f32 {
-    (rect.width() - 14.0 - HEADER_W).max(1.0)
+    (rect.width() - 14.0 - header_w()).max(1.0)
 }
 
 /// Where the video bar lies across lanes from `lane_x` to `x1`: its left and right pixel columns.
@@ -1766,7 +1853,7 @@ pub fn video_span(
 /// The video bar in the row under the ruler.
 pub(crate) fn video_bar(p: &P, rect: Rect, tl: Timeline, offset: f32, duration: f32, name: &str) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
-    let lane_x = x0 + HEADER_W;
+    let lane_x = x0 + header_w();
     let y = rect.min.y + 96.0 + tl.met + tl.strip;
     let high = crate::timeline::VIDEO_ROW;
     p.rect(r(x0, y, x1, y + high), SURFACE_2);

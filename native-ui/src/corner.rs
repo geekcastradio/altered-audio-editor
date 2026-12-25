@@ -56,8 +56,14 @@ pub struct Corner {
     menu: Option<(usize, usize)>,
 }
 
+/// The first two are at the left of the headers and the others at their right.
 fn box_of(rect: Rect, b: (f32, f32)) -> Rect {
-    let (x, y) = (rect.min.x + b.0, rect.min.y + 74.0);
+    let e = if b.0 > 90.0 {
+        crate::multitrack::wider()
+    } else {
+        0.0
+    };
+    let (x, y) = (rect.min.x + b.0 + e, rect.min.y + 74.0);
     r(x, y + 2.0, x + b.1, y + 19.5)
 }
 
@@ -102,7 +108,12 @@ fn room(high: f32) -> usize {
 
 fn slot_box(x0: f32, y0: f32, n: usize) -> Rect {
     let y = y0 + 25.0 + n as f32 * SLOT;
-    r(x0 + 14.0, y, x0 + 187.0, y + SLOT - 1.0)
+    r(
+        x0 + 14.0,
+        y,
+        x0 + 187.0 + crate::multitrack::wider(),
+        y + SLOT - 1.0,
+    )
 }
 
 /// The effects view of a header with this chain, whose row starts at `y0`.
@@ -166,7 +177,7 @@ pub(crate) fn draw_sends(p: &P, w: f32, h: f32, view: &View) {
     let area = r(
         editor.min.x,
         editor.min.y + 96.0 + tl.head,
-        editor.min.x + 188.0,
+        editor.min.x + 188.0 + crate::multitrack::wider(),
         editor.max.y - 32.0,
     );
     for (who, y, room) in view.header_sends_at(w, h) {
@@ -213,7 +224,7 @@ impl View {
 
     fn header_send_under(&self, w: f32, h: f32, at: Pos2) -> Option<(Who, Vec<[Rect; 5]>, Rect)> {
         let x0 = layout(w, h).editor.min.x;
-        if at.x > x0 + 188.0 {
+        if at.x > x0 + 188.0 + crate::multitrack::wider() {
             return None;
         }
         let all = self.header_sends_at(w, h);
@@ -272,7 +283,9 @@ impl View {
         let x = at.x - layout(w, h).editor.min.x;
         let (i, y, high) = self.row_spot(w, h, at)?;
         let n = ((y - 25.0) / SLOT).floor();
-        let on = (14.0..187.0).contains(&x) && n >= 0.0 && (n as usize) < room(high);
+        let on = (14.0..187.0 + crate::multitrack::wider()).contains(&x)
+            && n >= 0.0
+            && (n as usize) < room(high);
         let folded = self.tracks.get(i).is_some_and(|t| t.row.folded);
         (on && !folded).then_some((i, n as usize, x))
     }
@@ -306,7 +319,8 @@ impl View {
         }
         let Some((i, n, x)) = self.slot_spot(w, h, at) else {
             // The dials and lists of the mix view are not there now.
-            let row = self.corner.effects && at.x < editor.min.x + 190.0;
+            let row =
+                self.corner.effects && at.x < editor.min.x + 190.0 + crate::multitrack::wider();
             let on = self.row_spot(w, h, at);
             return row && on.is_some_and(|(_, y, high)| y > 24.0 && y < high - 9.0);
         };

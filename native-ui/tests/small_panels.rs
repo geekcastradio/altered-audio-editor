@@ -188,7 +188,7 @@ fn the_header_knobs_drag_type_reset_and_undo_as_one_step() {
     v.pointer_dragged(W, H, master - egui::vec2(0.0, 20.0));
     v.released();
     assert!((v.master.volume_db - 2.0).abs() < 1e-4);
-    v.click(W, H, pos2(e.min.x + 176.0, top + 35.0));
+    v.click(W, H, pos2(e.min.x + 163.0, top + 35.0));
     assert!(v.tracks[0].mono);
 }
 

@@ -328,6 +328,7 @@ fn fill(pts: &[Pos2], colour: Color32) -> Option<Shape> {
 
 /// The Libraries panel's icons, as in `LibrariesPanel.svelte`.
 const MORE: &[(&str, f32, &str)] = &[
+    ("polarity", 16.0, "<circle cx=\"8\" cy=\"8\" r=\"4.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" /><path d=\"M3.5 13.5l9-11\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" />"),
     ("lib-filter", 16.0, "<path d=\"M2 3h12l-4.5 5.5V13l-3-1.5V8.5z\" fill=\"currentColor\" />"),
     ("lib-group", 16.0, "<path d=\"M2 3h12v2H2zM2 7h12v2H2zM2 11h8v2H2z\" fill=\"currentColor\" />"),
     ("lib-sort", 16.0, "<path d=\"M5 2v10M2 9.5l3 3 3-3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" /><path d=\"M10 3h5v2h-5zM10 7h4v2h-4zM10 11h3v2h-3z\" fill=\"currentColor\" />"),

@@ -102,6 +102,10 @@ pub fn move_row_ops(
     id: &str,
     before_id: Option<&str>,
 ) -> Vec<Value> {
+    // Let go over its own upper half: it stays where it is.
+    if before_id == Some(id) {
+        return vec![];
+    }
     let rows = all_rows(doc, listed);
     let Some(from) = rows.iter().position(|r| r.id == id) else {
         return vec![];

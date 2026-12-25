@@ -33,7 +33,7 @@ pub struct Timeline {
 }
 
 /// The app's own view and marks, for its rules that take them.
-pub use crate::app_timeline::{Tick, Viewport};
+pub use crate::app_timeline::{default_track_color, Tick, Viewport};
 
 /// The height of the video bar's row.
 pub const VIDEO_ROW: f32 = 18.0;

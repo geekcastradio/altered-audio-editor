@@ -87,9 +87,10 @@ impl Beat {
 /// tempo and the time signature.
 pub fn head_boxes(x0: f32, y: f32) -> [Rect; 6] {
     let b = |x: f32, dy: f32, w: f32| r(x0 + x, y + dy, x0 + x + w, y + dy + 17.0);
+    let e = crate::multitrack::wider();
     [
-        b(144.0, 3.0, 20.0),
-        b(167.0, 3.0, 20.0),
+        b(144.0 + e, 3.0, 20.0),
+        b(167.0 + e, 3.0, 20.0),
         b(14.0, 22.0, 62.0),
         b(84.0, 22.0, 103.0),
         b(56.0, 41.0, 54.0),
@@ -135,7 +136,10 @@ fn metronome(p: &P, view: &View, x0: f32, lane: Rect, tl: Timeline, tempo: &Temp
     let m = &view.beat;
     let y = lane.min.y;
     let high = METRONOME - crate::rows::GAP;
-    p.rect(r(x0, y, x0 + 211.0, y + high), SURFACE_2);
+    p.rect(
+        r(x0, y, x0 + 211.0 + crate::multitrack::wider(), y + high),
+        SURFACE_2,
+    );
     p.rect(r(x0, y, x0 + 4.0, y + high), TEXT.gamma_multiply(0.35));
     crate::icons::draw(p, "ep5", x0 + 21.0, y + 11.0, 13.0, TEXT_DIM);
     p.text(x0 + 32.0, y + 11.0, "Metronome", FONT_SIZE_SMALL, TEXT);
