@@ -582,6 +582,17 @@ impl View {
             Item::new(&several, "do:close-file").on(picked),
             bar.item("Close All", "File > Close All"),
             bar.item("Remove Unused Files", "File > Close Unused Media"),
+            Item::sep(),
+            Item::new("Link Media...", "file:link").on(self.can_link()),
+            Item::new(
+                "Dismiss Error Messages for Selected Files...",
+                "file:dismiss-picked",
+            )
+            .on(self.unread(true).next().is_some()),
+            Item::new("Dismiss Error Messages for All Files...", "file:dismiss")
+                .on(self.unread(false).next().is_some()),
+            Item::new("Cancel Running Operations for All Files...", "file:cancel")
+                .on(self.reading > 0),
         ];
         let import = || {
             [
@@ -602,6 +613,9 @@ impl View {
             rows.extend(close);
             rows.push(Item::sep());
             rows.push(bar.item("Show in File Manager", "File > Show in File Manager"));
+            if self.unread(true).next().is_some() {
+                rows.push(Item::new("Try Reading Again", "file:retry"));
+            }
             rows.push(Item::sep());
             rows.extend(import());
         } else {
@@ -635,7 +649,7 @@ impl View {
     }
 
     /// A row of a right-click menu was picked.
-    pub(crate) fn context_act(&mut self, act: &str, w: f32, h: f32) {
+    pub fn context_act(&mut self, act: &str, w: f32, h: f32) {
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
         match (what, rest) {
             ("menu", "Edit > Delete") => self.delete_selected(),
@@ -673,6 +687,7 @@ impl View {
             ("lib", rest) => self.library_act(rest),
             ("slot", rest) => self.slot_act(rest),
             ("do", "close-file") => self.close_picked_files(),
+            ("file", what) => self.unread_act(what),
             ("do", "edit-file") => {
                 if let Some(i) = self.selected_file {
                     self.open_file(i);

@@ -221,6 +221,23 @@ pub fn otio_summary(r: &Value) -> String {
     project_summary(r, false)
 }
 
+/// One line describing what an .aup3 or .aup4 import brought across.
+pub fn aup_summary(r: &Value) -> String {
+    // Its report has no missing files: the audio is inside the project.
+    let mut out = project_summary(r, false);
+    let wrote = "The audio was written as WAV files in a folder beside the project.";
+    match out.find(" Left out: ") {
+        Some(at) => out.insert_str(at, &format!(" {wrote}")),
+        None => out.push_str(&format!(" {wrote}")),
+    }
+    let gone = n(r, "missingBlocks");
+    if gone > 0.0 {
+        let blocks = count(gone, "block of audio was", "blocks of audio were");
+        out.push_str(&format!(" {blocks} missing from the file and is silent."));
+    }
+    out
+}
+
 /// Pixels per CSS pixel for drop positions. The core reports drops in device
 /// pixels; measuring the webview's real size against its CSS size gives the
 /// true ratio. Falls back to the device pixel ratio when the size is unknown.

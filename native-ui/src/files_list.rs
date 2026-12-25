@@ -146,7 +146,7 @@ impl View {
                 "duration" => numbers(length(x), length(y)),
                 "rate" => x.wave.rate.cmp(&y.wave.rate),
                 "channels" => x.wave.channels.cmp(&y.wave.channels),
-                "status" => std::cmp::Ordering::Equal,
+                "status" => y.error.is_some().cmp(&x.error.is_some()),
                 _ => {
                     crate::library_view::natural_cmp(&x.name.to_lowercase(), &y.name.to_lowercase())
                 }
@@ -280,7 +280,7 @@ impl View {
         let [i] = picked[..] else {
             return None;
         };
-        let f = &self.files[i];
+        let f = Some(&self.files[i]).filter(|f| f.error.is_none())?;
         Some((f.path.clone()?, length(f)))
     }
 
@@ -475,6 +475,9 @@ impl View {
         files: &[usize],
         side: bool,
     ) -> bool {
+        // What could not be read has nothing to put down.
+        let ready = |i: &&usize| self.files.get(**i).is_some_and(|f| f.error.is_none());
+        let files: Vec<usize> = files.iter().filter(ready).copied().collect();
         if files.is_empty() {
             return false;
         }
@@ -483,7 +486,7 @@ impl View {
         let (first, mut at) = (track, start);
         let mut made = Vec::new();
         for i in files {
-            let f = &self.files[*i];
+            let f = &self.files[i];
             let (wave, name, path) = (f.wave.clone(), f.name.clone(), f.path.clone());
             let there = |m: &Option<std::sync::Arc<crate::waveform::WaveData>>| {
                 m.as_ref().is_some_and(|m| std::sync::Arc::ptr_eq(m, &wave))
@@ -506,7 +509,7 @@ impl View {
                 let n = after.len();
                 after.push(crate::model::new_track(n, &format!("Track {}", n + 1)));
             }
-            let long = length(&self.files[*i]);
+            let long = length(&self.files[i]);
             let clip = crate::shell::plain_clip(name, at, long, number);
             after[track].clips.push(clip);
             made.push((track, after[track].clips.len() - 1));
@@ -616,6 +619,9 @@ impl View {
             }
             let f = &self.files[i];
             let cy = y + ROW / 2.0;
+            if f.error.is_some() {
+                continue;
+            }
             let of = [
                 clock(length(f)),
                 format!("{} Hz", f.wave.rate),
@@ -672,10 +678,18 @@ impl View {
             p.p.circle_filled(pos2(at, bar.center().y), 5.0, ACCENT);
         }
         let picked = self.picked_files().len();
-        if picked > 0 {
-            let text = format!("{picked} selected");
-            let y = rect.max.y - 10.0;
-            p.text_right(rect.max.x - 8.0, y, &text, FONT_SIZE_SMALL, TEXT_DIM);
+        let bad = self.files.iter().filter(|f| f.error.is_some()).count();
+        let mut right = rect.max.x - 8.0;
+        for (n, text, ink) in [
+            (bad, format!("{bad} with errors"), DANGER),
+            (self.reading, format!("Reading {}", self.reading), PLAYHEAD),
+            (picked, format!("{picked} selected"), TEXT_DIM),
+        ] {
+            if n > 0 {
+                let y = rect.max.y - 10.0;
+                p.text_right(right, y, &text, FONT_SIZE_SMALL, ink);
+                right -= crate::form::measure(&text, FONT_SIZE_SMALL, false) + 10.0;
+            }
         }
     }
 

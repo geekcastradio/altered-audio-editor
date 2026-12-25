@@ -366,7 +366,15 @@ pub(crate) fn files_wave_row(p: &P, rect: Rect, name: &str) {
 /// A row of the Files panel for an audio file that was added: a note mark and its name, and its
 /// state. The one selected is lit.
 /// A file of the list, `i` rows down.
-pub(crate) fn files_list_row(p: &P, rect: Rect, i: usize, name: &str, selected: bool, open: bool) {
+pub(crate) fn files_list_row(
+    p: &P,
+    rect: Rect,
+    i: usize,
+    name: &str,
+    selected: bool,
+    open: bool,
+    bad: bool,
+) {
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y = rect.min.y + 92.0 + i as f32 * 20.0;
     if y + 20.0 > rect.max.y - 46.0 {
@@ -382,14 +390,26 @@ pub(crate) fn files_list_row(p: &P, rect: Rect, i: usize, name: &str, selected: 
     p.p.circle_filled(
         pos2(x0 + 211.0, y + 10.0),
         3.0,
-        Color32::from_rgb(0x3d, 0x8f, 0x6a),
+        if bad {
+            DANGER
+        } else {
+            Color32::from_rgb(0x3d, 0x8f, 0x6a)
+        },
     );
     p.text(
         x0 + 220.0,
         y + 10.0,
-        if open { "New" } else { "Ready" },
+        match (bad, open) {
+            (true, _) => "Error",
+            (_, true) => "New",
+            _ => "Ready",
+        },
         FONT_SIZE_SMALL,
-        TEXT,
+        match (bad, selected) {
+            (true, true) => Color32::from_rgb(0xff, 0xd0, 0xcc),
+            (true, _) => DANGER,
+            _ => TEXT,
+        },
     );
 }
 

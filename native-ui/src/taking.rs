@@ -425,6 +425,7 @@ impl View {
             history: None,
             live: false,
             own: false,
+            error: None,
             name: wave.name.clone(),
             path,
             chain: Default::default(),

@@ -16,6 +16,7 @@ pub mod caf;
 pub mod chapters;
 pub mod convert;
 pub mod cover;
+pub mod edit_lists;
 pub mod edl;
 pub mod encode;
 pub mod fcpxml;

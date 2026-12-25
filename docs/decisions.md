@@ -4740,3 +4740,16 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - **Pan for an assistant was a hundred times too small.** The tool takes -1 to 1 and the session
   keeps -100 to 100, so "full left" set L1. Both interfaces now convert it, reading and writing.
 - Turning a dial of an effect while its track records automation writes its lane, now under test.
+
+## 2026-12-25: Other programs' sessions and Edit Lists in the native interface
+
+- File > Open and File > Import > Session read .sesx, .ses, .rpp, .aup3, .aup4, .otio, .xml, .fcpxml
+  and .dawproject with the app's own readers. The native window only offered audio files there, and
+  took a session of another program for audio. The result is a new session that is not saved yet,
+  and the status line says what came across. Several files can be opened at once.
+- File > Export > Edit Lists was a picture of the web's dialog with nothing behind it. It now writes
+  all five kinds, with baked effects. The writer moved out of the web's command into
+  `export/edit_lists.rs`, so both interfaces share it.
+- A file that cannot be read stays in the Files panel as an error row with its reason. Link Media
+  points the session at where it is now, as one undo step; Try Reading Again, Dismiss Error Messages
+  and Cancel Running Operations work. Recordings being finished are never cancelled.
