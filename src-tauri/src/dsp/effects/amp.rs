@@ -12,11 +12,13 @@
 //! result is sent to both.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
 use super::{db_to_gain, num, toggle, EffectInfo, Params, Processor};
+use crate::codecs::AudioReader;
 use crate::dsp::biquad::{Biquad, Coeffs, Shape};
 use crate::dsp::convolve::{resample, Convolver};
 use crate::dsp::nam::{self, Model, ModelInfo};
@@ -123,6 +125,67 @@ pub fn read_model(text: &str) -> Result<(serde_json::Value, ModelInfo), String> 
         serde_json::from_str(text).map_err(|_| "This is not a model file.".to_string())?;
     let (_, info) = nam::parse_value(&v)?;
     Ok((v, info))
+}
+
+/// Captures larger than this are not real ones.
+const MAX_MODEL_BYTES: u64 = 64 * 1024 * 1024;
+
+fn file_name(path: &Path) -> String {
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn current(data: Option<&str>) -> AmpData {
+    data.and_then(|d| serde_json::from_str(d).ok())
+        .unwrap_or_default()
+}
+
+/// Reads a capture file into the slot's data, replacing any capture there.
+pub fn load_model(path: &Path, data: Option<&str>) -> Result<String, String> {
+    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if size > MAX_MODEL_BYTES {
+        return Err("This file is too big to be an amp capture.".into());
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let (model, _) = read_model(&text)?;
+    let mut d = current(data);
+    d.model = Some(model);
+    d.model_name = Some(file_name(path));
+    serde_json::to_string(&d).map_err(|e| e.to_string())
+}
+
+/// Reads a cabinet response (mixed to mono, at its own rate, up to a second long) into the slot's
+/// data.
+pub fn load_ir(path: &Path, data: Option<&str>) -> Result<String, String> {
+    let mut r = AudioReader::open(path, 1, None).map_err(|e| e.to_string())?;
+    let rate = r.source_rate();
+    let max = (IR_MAX_SECONDS * f64::from(rate)) as usize;
+    let mut samples = Vec::new();
+    let mut buf = Vec::new();
+    while samples.len() < max {
+        buf.clear();
+        let more = r.read_into(&mut buf).map_err(|e| e.to_string())?;
+        samples.extend_from_slice(&buf);
+        if !more {
+            break;
+        }
+    }
+    samples.truncate(max);
+    if samples.is_empty() {
+        return Err("This file has no sound in it.".into());
+    }
+    // Rounded to keep the session file smaller; far below hearing.
+    for s in &mut samples {
+        *s = (*s * 1e6).round() / 1e6;
+    }
+    let mut d = current(data);
+    d.ir = Some(Ir {
+        name: file_name(path),
+        rate,
+        samples,
+    });
+    serde_json::to_string(&d).map_err(|e| e.to_string())
 }
 
 pub struct AmpModel {

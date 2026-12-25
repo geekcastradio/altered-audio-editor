@@ -528,7 +528,7 @@ pub fn dialog_for(scene: Scene, choice: &str) -> Option<&'static Snapshot> {
     if choice == "File > Export > Markers and Chapters..." {
         return *CHAPTERS.get()?.lock().ok()?;
     }
-    if choice.starts_with("effect:") || choice == "preset-picker" {
+    if choice == "preset-picker" {
         return DYNAMIC.get()?.lock().ok()?.get(choice).copied();
     }
     // The Audio Devices page with the machine's devices in its lists, once they are found.

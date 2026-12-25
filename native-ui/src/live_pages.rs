@@ -62,6 +62,8 @@ pub enum Want {
     Model(Engine),
     SaveTheme(String),
     OpenTheme,
+    /// A file for the effect whose window is open.
+    ForEffect(crate::fx_files::Kind),
 }
 
 type Change = Box<dyn FnOnce(&mut View) + Send>;
@@ -1057,6 +1059,7 @@ impl View {
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
                 self.take_theme(&text);
             }
+            Want::ForEffect(kind) => self.fx_load(kind, &path),
         }
     }
 

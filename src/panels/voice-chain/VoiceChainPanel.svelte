@@ -1451,6 +1451,7 @@
     width: 380px;
     /* Graph editors (the Parametric EQ) get room to work in. */
     &:has(:global(.eq)),
+    &:has(:global(.dyn)),
     &:has(:global(.pc)) {
       width: 560px;
     }

@@ -64,9 +64,15 @@ fn id_of(label: &str) -> Option<&'static str> {
 }
 
 impl View {
+    /// Whether the Effects menu adds to a Voice Chain here. In the Waveform editor that is the
+    /// chain the open file is heard through, until it is applied.
+    fn takes_effects(&self) -> bool {
+        matches!(self.scene, Scene::Multitrack | Scene::Waveform)
+    }
+
     /// Whether this Effects row adds to a Voice Chain now. None when it is not one of them.
     pub(crate) fn fx_row(&self, label: &str) -> Option<bool> {
-        if self.scene != Scene::Multitrack {
+        if !self.takes_effects() {
             return None;
         }
         id_of(label)?;
@@ -75,7 +81,7 @@ impl View {
 
     /// Adds the effect of this Effects menu path. False when it is not one, or not here.
     pub(crate) fn fx_command(&mut self, path: &str) -> bool {
-        if self.scene != Scene::Multitrack || !path.starts_with("Effects > ") {
+        if !self.takes_effects() || !path.starts_with("Effects > ") {
             return false;
         }
         let Some(id) = path.rsplit(" > ").next().and_then(id_of) else {

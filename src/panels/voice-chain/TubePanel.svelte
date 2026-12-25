@@ -188,9 +188,9 @@
     border-radius: 3px;
     background: linear-gradient(90deg, #8d8f94, #e8e9ec, #8d8f94);
     transform-origin: 50% 0;
-    transform: rotate(180deg);
+    transform: rotate(0deg);
   }
   .lever button.on .bat {
-    transform: rotate(0deg);
+    transform: rotate(180deg);
   }
 </style>

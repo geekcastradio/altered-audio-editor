@@ -58,6 +58,25 @@ fn said(path: &Path, r: &SesxExportReport) -> String {
     )
 }
 
+/// The noise in `sound` as an effect's settings keep it, and how long it was in seconds.
+pub(crate) fn print_of(
+    sound: &[f32],
+    rate: u32,
+) -> Result<(std::collections::BTreeMap<String, f64>, f64), String> {
+    let bands = learn(sound, rate).ok_or(
+        "That selection is too short to learn from. Select at least half a second of the noise.",
+    )?;
+    if bands.iter().all(|v| *v <= SILENT_DB + 1.0) {
+        return Err("That selection is silent, so there is no noise to learn.".into());
+    }
+    let seconds = sound.len() as f64 / 2.0 / f64::from(rate);
+    let print = print_params(&bands, (seconds * 100.0).round() / 100.0)
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    Ok((print, seconds))
+}
+
 impl View {
     /// Runs one of these. False when `path` is neither.
     pub(crate) fn noise_command(&mut self, path: &str) -> bool {
@@ -90,15 +109,27 @@ impl View {
             crate::sound::mix_into(&doc.clip_sources(), a, &mut out, &mut scratch, false);
             return Ok((out, doc.rate));
         }
-        let track = self
-            .selected_track
-            .and_then(|t| self.tracks.get(t))
-            .ok_or(PICK_NOISE)?;
+        self.noise_sound_of(self.selected_track.map(|t| (t, None)))
+    }
+
+    /// The selected stretch of a track, or of one of its clips; of the open file for none.
+    pub(crate) fn noise_sound_of(
+        &self,
+        of: Option<(usize, Option<usize>)>,
+    ) -> Result<(Vec<f32>, u32), String> {
+        if self.scene == Scene::Waveform {
+            return self.noise_sound();
+        }
+        let (track, clip) = of.ok_or(PICK_NOISE)?;
+        let mut track = self.tracks.get(track).ok_or(PICK_NOISE)?.clone();
+        if let Some(j) = clip.filter(|j| *j < track.clips.len()) {
+            track.clips = vec![track.clips.swap_remove(j)];
+        }
         let (a, b) = self.mt_selection.ok_or(PICK_NOISE)?;
         let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
         let at = |t: f32| (f64::from(t.max(0.0)) * f64::from(rate)) as u64;
         let (a, b) = (at(a.min(b)), at(a.max(b)));
-        let sources = self.plain_sources(track, rate);
+        let sources = self.plain_sources(&track, rate);
         let mut out = vec![0.0f32; (b - a) as usize * 2];
         crate::sound::mix_into(&sources, a, &mut out, &mut Vec::new(), false);
         Ok((out, rate))
@@ -132,16 +163,7 @@ impl View {
     fn capture_noise(&mut self) -> Result<(), String> {
         let target = self.chain_target().ok_or(PICK_NOISE)?;
         let (sound, rate) = self.noise_sound()?;
-        let bands = learn(&sound, rate).ok_or(
-            "That selection is too short to learn from. Select at least half a second of the noise.",
-        )?;
-        if bands.iter().all(|v| *v <= SILENT_DB + 1.0) {
-            return Err("That selection is silent, so there is no noise to learn.".into());
-        }
-        let seconds = sound.len() as f64 / 2.0 / f64::from(rate);
-        let print = print_params(&bands, (seconds * 100.0).round() / 100.0)
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v));
+        let (print, seconds) = print_of(&sound, rate)?;
         let mut chain = self.chain_of(target).map(|c| c.0).unwrap_or_default();
         match chain.iter().position(|s| s.effect == PRINT) {
             Some(i) => {
@@ -156,7 +178,7 @@ impl View {
             }
             None => chain.push(Slot {
                 effect: PRINT.into(),
-                params: print.collect(),
+                params: print,
                 ..Default::default()
             }),
         }
