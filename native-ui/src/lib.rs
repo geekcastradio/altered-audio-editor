@@ -37,8 +37,20 @@ pub mod cache_clean;
 pub mod chain;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
+#[path = "../../src-tauri/src/chain_actions.rs"]
+pub mod chain_actions;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/chain.rs"]
+pub mod chain_file;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
 #[path = "../../src-tauri/src/chain_range.rs"]
 pub mod chain_range;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/chain_run_notes.rs"]
+pub mod chain_run_notes;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chapters_export;
 pub mod choices;
@@ -162,6 +174,10 @@ pub mod video;
 #[cfg(all(feature = "media", not(test)))]
 pub mod video_mix;
 pub mod videoops;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/voice_chain.rs"]
+pub mod voice_chain;
 pub mod waveedit;
 pub mod waveform;
 #[cfg(all(feature = "window", not(test)))]
@@ -684,6 +700,8 @@ pub mod export {
     #[path = "../../../src-tauri/src/export/wav_multi.rs"]
     pub mod wav_multi;
 }
+#[cfg(all(feature = "media", not(test)))]
+pub mod chain_runs;
 #[cfg(all(feature = "media", not(test)))]
 pub mod clip_parts;
 #[cfg(all(feature = "media", not(test)))]

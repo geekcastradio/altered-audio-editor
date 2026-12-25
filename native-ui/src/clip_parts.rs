@@ -18,7 +18,7 @@ const PARTS: &str = "Clip Parts";
 /// Sound kept on each side of a part, so its edges can still be moved.
 const MARGIN_SECONDS: f64 = 1.0;
 
-type Done = Box<dyn FnOnce(&mut View) + Send>;
+pub(crate) type Done = Box<dyn FnOnce(&mut View) + Send>;
 
 /// Work off the window's thread, and what to do with it.
 #[derive(Default)]
@@ -159,7 +159,11 @@ impl View {
         true
     }
 
-    fn work(&mut self, said: &str, make: impl FnOnce() -> Result<Done, String> + Send + 'static) {
+    pub(crate) fn work(
+        &mut self,
+        said: &str,
+        make: impl FnOnce() -> Result<Done, String> + Send + 'static,
+    ) {
         if self.part_work.0.is_some() {
             self.chosen = Some("Wait for the current job to finish.".into());
             return;

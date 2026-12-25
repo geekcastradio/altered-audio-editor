@@ -757,6 +757,8 @@ pub struct View {
     pub want_save_text: Option<SaveText>,
     /// A session is to be asked for, to go in as one clip.
     pub want_insert_session: bool,
+    /// A process chain file is to be asked for.
+    pub want_chain: bool,
     /// Remove Music asks for recordings, and for the folder their results go in.
     pub want_split_files: bool,
     pub want_split_folder: bool,
@@ -1044,6 +1046,7 @@ impl View {
             updates: Default::default(),
             want_tags: false,
             want_insert_session: false,
+            want_chain: false,
             want_split_files: false,
             want_split_folder: false,
             #[cfg(all(feature = "media", not(test)))]
@@ -4952,6 +4955,7 @@ impl View {
                 || self.noise_command(path)
                 || self.theme_command(path)
                 || self.split_command(path)
+                || self.chain_command(path)
                 || self.fav_command(path, w, h)
                 || self.part_command(path)
                 || self.file_command(path)

@@ -1099,6 +1099,11 @@ impl eframe::App for App {
                 self.view.split_into(&dir);
             }
         }
+        if std::mem::take(&mut self.view.want_chain) {
+            if let Some(path) = pick_chain() {
+                self.view.run_chain(&path);
+            }
+        }
         if std::mem::take(&mut self.view.want_insert_session) {
             if let Some(path) = pick_session_file() {
                 self.view.insert_session(&path);
@@ -1613,6 +1618,19 @@ fn save_text(t: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> 
 
 #[cfg(not(feature = "sound"))]
 fn save_text(_: &shell::SaveText) -> Option<Result<std::path::PathBuf, String>> {
+    None
+}
+
+#[cfg(feature = "sound")]
+fn pick_chain() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Run Process Chain")
+        .add_filter("Process chain (.json)", &["json"])
+        .pick_file()
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_chain() -> Option<std::path::PathBuf> {
     None
 }
 

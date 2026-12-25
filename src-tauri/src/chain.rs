@@ -336,6 +336,53 @@ pub fn action_schemas() -> Value {
     Value::Array(list)
 }
 
+/// A chain read from a file, with what is wrong with it and each step's settings filled in.
+#[derive(Debug, Serialize)]
+pub struct ChainLoaded {
+    pub chain: Chain,
+    pub problems: Vec<ChainProblem>,
+    /// One entry per step: its settings with defaults filled in. Empty for a step that has a problem.
+    pub resolved: Vec<Map<String, Value>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ChainProblem {
+    pub step: Option<usize>,
+    pub message: String,
+}
+
+/// Reads a chain file and checks it.
+pub fn load(path: &std::path::Path) -> Result<ChainLoaded, String> {
+    let len = std::fs::metadata(path)
+        .map_err(|e| format!("Could not read the file: {e}"))?
+        .len();
+    if len > 1_000_000 {
+        return Err("This file is too large to be a process chain.".into());
+    }
+    let text =
+        std::fs::read_to_string(path).map_err(|e| format!("Could not read the file: {e}"))?;
+    let text = text.trim_start_matches('\u{feff}');
+    let chain: Chain = serde_json::from_str(text)
+        .map_err(|e| format!("This is not a readable process chain: {e}"))?;
+    let problems: Vec<ChainProblem> = validate(&chain)
+        .into_iter()
+        .map(|p| ChainProblem {
+            step: p.step,
+            message: p.message,
+        })
+        .collect();
+    let resolved = chain
+        .steps
+        .iter()
+        .map(|s| resolved(s).unwrap_or_default())
+        .collect();
+    Ok(ChainLoaded {
+        chain,
+        problems,
+        resolved,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
