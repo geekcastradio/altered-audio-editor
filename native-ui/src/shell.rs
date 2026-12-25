@@ -577,6 +577,8 @@ pub struct View {
     pub wave_input: Option<String>,
     /// Hear the input while recording in the Waveform editor.
     pub wave_monitor: bool,
+    /// Every track's input shows on its meter, armed or not.
+    pub meter_all: bool,
     /// Seconds counted down before recording starts, and what is left of a count that runs.
     pub count_secs: u32,
     pub count_in: Option<f32>,
@@ -926,6 +928,7 @@ impl View {
             output_name: None,
             wave_input: None,
             wave_monitor: false,
+            meter_all: false,
             count_secs: 0,
             count_in: None,
             taking: None,

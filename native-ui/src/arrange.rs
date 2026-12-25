@@ -23,6 +23,7 @@ impl View {
         let free = clips().any(|c| !c.locked);
         Some(match label {
             "Group Clips" => (chosen.len() > 1, None),
+            "Meter Input Signal" => (true, Some(self.meter_all)),
             "Suspend Groups" => (true, Some(self.groups_suspended)),
             "Remove Focus Clip from Group" => {
                 (clips().next().is_some_and(|c| c.more.grouped), None)
@@ -162,6 +163,17 @@ impl View {
                         |id| json!({ "id": id, "group": group }),
                     );
                 }
+            }
+            "Multitrack > Playback and Recording > Meter Input Signal" => {
+                self.meter_all = !self.meter_all;
+                self.chosen = Some(
+                    if self.meter_all {
+                        "Every track shows its input on its meter."
+                    } else {
+                        "Only armed tracks show their input."
+                    }
+                    .to_string(),
+                );
             }
             "Clip > Group > Suspend Groups" => {
                 self.groups_suspended = !self.groups_suspended;
