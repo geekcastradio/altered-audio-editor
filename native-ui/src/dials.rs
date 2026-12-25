@@ -133,6 +133,7 @@ pub fn at(
         (Some(crate::rows::What::Track(i)), true) => Some(Dial::Pan(i)),
         (Some(crate::rows::What::Bus(b)), false) => Some(Dial::BusVolume(b)),
         (Some(crate::rows::What::Bus(b)), true) => Some(Dial::BusPan(b)),
+        (Some(crate::rows::What::Auto(..)), _) => None,
     };
     let (d, number) = match x {
         x if (13.0..48.0).contains(&x) => (dial(false), false),

@@ -87,6 +87,19 @@ impl Timeline {
         }
     }
 
+    /// During playback: still until the playhead reaches the middle, which then stays on it. A
+    /// playhead out of view comes to the middle at once.
+    pub fn gliding(&self, playhead: f32, width: f32) -> Self {
+        let half = width / 2.0 / self.pps;
+        if playhead >= self.start && playhead < self.start + half {
+            return *self;
+        }
+        Self {
+            start: (playhead - half).max(0.0),
+            ..*self
+        }
+    }
+
     /// During playback: the next screenful when the playhead has left the lanes.
     pub fn following(&self, playhead: f32, width: f32) -> Self {
         let shown = width / self.pps;
@@ -118,6 +131,9 @@ mod tests {
     fn playback_pages_and_fit_shows_everything() {
         let t = Timeline::default();
         assert_eq!(t.following(5.0, 938.0), t);
+        assert_eq!(t.gliding(1.0, 938.0), t);
+        let g = t.gliding(30.0, 938.0);
+        assert!((g.x(0.0, 30.0) - 469.0).abs() < 0.5);
         assert!(t.following(30.0, 938.0).start > 28.0);
         assert_eq!(Timeline::fit(100.0, 1000.0).pps, 10.0);
         assert_eq!(t.moved(-5.0).start, 0.0);

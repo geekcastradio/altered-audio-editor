@@ -66,6 +66,8 @@ impl RowLook {
 pub enum What {
     Track(usize),
     Bus(usize),
+    /// An automation lane of a track.
+    Auto(usize, usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -100,6 +102,9 @@ pub fn places(tracks: &[DemoTrack], buses: &[DemoBus]) -> Vec<Place> {
         }
         if let Some(t) = tracks.get(k).filter(|t| !t.row.hidden) {
             put(What::Track(k), t.row.shown_height(), nth);
+            for (n, high) in crate::auto_rows::heights(t).into_iter().enumerate() {
+                put(What::Auto(k, n), high, nth);
+            }
             nth += 1;
         }
     }

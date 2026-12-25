@@ -582,6 +582,8 @@ pub struct DemoTrack {
     /// The track's Voice Chain, first effect first.
     pub chain: Vec<Slot>,
     pub levels: Levels,
+    /// Its automation lanes.
+    pub auto: crate::auto_rows::Auto,
     /// Its notes and instrument, when it is a MIDI track.
     pub midi: Option<crate::midi_lane::Midi>,
     /// How its row shows.
@@ -624,6 +626,7 @@ pub fn demo() -> Vec<DemoTrack> {
             chain: Vec::new(),
             levels: Levels::default(),
             midi: None,
+            auto: Default::default(),
             row: Default::default(),
             clips: vec![
                 DemoClip {
@@ -683,6 +686,7 @@ pub fn demo() -> Vec<DemoTrack> {
             chain: Vec::new(),
             levels: Levels::default(),
             midi: None,
+            auto: Default::default(),
             row: Default::default(),
             clips: vec![DemoClip {
                 muted: false,
@@ -721,6 +725,7 @@ pub fn demo() -> Vec<DemoTrack> {
             chain: Vec::new(),
             levels: Levels::default(),
             midi: None,
+            auto: Default::default(),
             row: Default::default(),
             clips: vec![DemoClip {
                 muted: false,
@@ -917,6 +922,7 @@ fn header(
     selected: bool,
     to: &str,
     levels: ([Level; 2], Manner),
+    effects: bool,
 ) {
     let high = full - crate::rows::GAP;
     let rect = r(x0, y0, x0 + HEAD_INNER, y0 + high);
@@ -976,6 +982,19 @@ fn header(
     if folded {
         return;
     }
+    if effects {
+        crate::corner::effects(p, x0, y0, high, t);
+        meter(
+            p,
+            x0 + 192.0,
+            y0 + 14.0,
+            high - 25.0,
+            levels.0,
+            levels.1,
+            t.armed,
+        );
+        return;
+    }
     mix_line(p, x0, y0, t.volume_db, t.pan);
     let mo = r(x0 + 166.0, y0 + 27.0, x0 + 185.0, y0 + 42.0);
     small_toggle(p, mo, "MO", t.mono);
@@ -1019,11 +1038,19 @@ fn header(
         let b = r(x0 + 14.0, y0 + 90.5, x0 + 163.0, y0 + 109.5);
         picker(p, b, "", auto_name(&t.row.auto), false);
         let b = r(x0 + 167.0, y0 + 91.0, x0 + 186.0, y0 + 109.0);
-        p.rect(b, SURFACE_3);
+        let shown = t.auto.shown;
+        p.rect(b, if shown { ACCENT_DIM } else { SURFACE_3 });
         p.outline(b, BORDER_STRONG);
+        let ink = if shown {
+            Color32::WHITE
+        } else if t.auto.lanes.is_empty() {
+            TEXT_DIM
+        } else {
+            ACCENT
+        };
         let zig = [(3.5, 13.0), (7.0, 8.0), (11.0, 11.0), (15.5, 5.0)];
         let zig = zig.map(|(x, y)| pos2(b.min.x + x, b.min.y + y)).to_vec();
-        p.p.add(egui::Shape::line(zig, Stroke::new(1.3, TEXT_DIM)));
+        p.p.add(egui::Shape::line(zig, Stroke::new(1.3, ink)));
     }
     meter(
         p,
@@ -1144,6 +1171,8 @@ pub(crate) fn tracks(
     live: &[(usize, f32, &WaveData)],
     amp: f32,
     look: &crate::midi_lane::Lanes,
+    (auto, rate): (&crate::auto_rows::Look, f64),
+    (effects, handles): (bool, bool),
     tempo: &crate::tempo_map::Tempo,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
@@ -1191,6 +1220,24 @@ pub(crate) fn tracks(
                     p.rect(r(lane_x, y0 + high, x1, y0 + place.high), BELOW);
                     continue;
                 }
+                crate::rows::What::Auto(i, k) => {
+                    let t = &list[i];
+                    let odd = place.nth.is_multiple_of(2);
+                    crate::auto_rows::draw_head(p, x0, y0, place.high, t, k, odd);
+                    let lane = r(lane_x, y0, x1, y0 + high);
+                    crate::auto_rows::draw_lane(
+                        p,
+                        lane,
+                        t,
+                        (i, k),
+                        auto,
+                        tl,
+                        rate,
+                        playhead_seconds,
+                    );
+                    p.rect(r(lane_x, y0 + high, x1, y0 + place.high), BELOW);
+                    continue;
+                }
             };
             let t = &list[i];
             let odd = place.nth.is_multiple_of(2);
@@ -1208,6 +1255,7 @@ pub(crate) fn tracks(
                     board.tracks.get(i).copied().unwrap_or_default(),
                     board.manner,
                 ),
+                effects,
             );
             let under = if selected_track == Some(i) {
                 LANE_SELECTED
@@ -1242,6 +1290,7 @@ pub(crate) fn tracks(
                     selected: selected.contains(&(i, j)),
                     silent: t.muted || (soloed && !t.solo),
                     amp,
+                    handles,
                 };
                 crate::clip_draw::clip(&lanes, &lane, k, file, under);
             }
@@ -1259,6 +1308,7 @@ pub(crate) fn tracks(
                     selected: true,
                     silent: false,
                     amp,
+                    handles,
                 };
                 crate::clip_draw::clip(&lanes, &lane, &k, Some(wave), under);
             }
@@ -1385,6 +1435,9 @@ pub(crate) fn tracks(
 pub enum Hit {
     /// A track's header.
     Header(usize),
+    /// The button that shows a track's automation lanes, and one of those lanes.
+    Lanes(usize),
+    Auto(usize, usize),
     /// A clip (track, clip).
     Clip(usize, usize),
     /// Empty lane space of a track.
@@ -1453,6 +1506,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
     let over = |x: f32, w: f32| (x..x + w).contains(&x_in);
     let i = match place.what {
         crate::rows::What::Track(i) => i,
+        crate::rows::What::Auto(i, k) => return Hit::Auto(i, k),
         crate::rows::What::Bus(b) => {
             if (4.0..21.0).contains(&y_in) && at.x < lane_x {
                 for (k, x) in [144.0, 167.5].into_iter().enumerate() {
@@ -1492,6 +1546,10 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         }
         if (26.0..43.0).contains(&y_in) && over(166.0, 20.0) {
             return Hit::Button(i, 3);
+        }
+        if place.high >= crate::rows::ROW_AUTO && (90.0..110.0).contains(&y_in) && over(167.0, 20.0)
+        {
+            return Hit::Lanes(i);
         }
         for (k, (room, y, w)) in [
             (crate::rows::ROW_INPUT, 49.0, 173.0),
@@ -1608,7 +1666,7 @@ pub fn row_at(
     let from_top = y - top + scrolled(rect, crate::rows::length(list, buses), tl);
     match crate::rows::at(list, buses, from_top)?.0.what {
         crate::rows::What::Track(i) => Some(i),
-        crate::rows::What::Bus(_) => None,
+        crate::rows::What::Bus(_) | crate::rows::What::Auto(..) => None,
     }
 }
 

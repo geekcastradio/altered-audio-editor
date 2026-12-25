@@ -29,6 +29,8 @@ pub(crate) struct Lane<'a> {
     /// Muted, or another track is soloed: drawn in grey.
     pub silent: bool,
     pub amp: f32,
+    /// The corners have handles that stretch it.
+    pub handles: bool,
 }
 
 fn white(a: f32) -> Color32 {
@@ -262,7 +264,13 @@ fn title(
         }
     }
     let ink = Color32::from_rgb(0xee, 0xf0, 0xf4).gamma_multiply(seen);
-    q.text(x0.max(l.left) + 7.0, l.top + 10.0, &name, 11.0, ink);
+    let indent = if l.handles && k.looped.is_none() && !k.locked && x1 - x0 > 26.0 {
+        crate::corner::handles(&q, r(x0, l.top + 1.0, x1, l.top + 1.0 + TITLE), k);
+        17.0
+    } else {
+        7.0
+    };
+    q.text(x0.max(l.left) + indent, l.top + 10.0, &name, 11.0, ink);
     // Which automation lines show, and what else the clip is.
     let label = chip_label(l.tl.volume, l.tl.pan, false);
     let mut tag_right = right - 14.0;

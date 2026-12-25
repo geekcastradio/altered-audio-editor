@@ -491,6 +491,15 @@ pub mod align_note;
 #[path = "../../src-tauri/src/analysis.rs"]
 pub mod analysis;
 #[cfg(all(feature = "media", not(test)))]
+pub mod auto_acts;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/auto_lanes.rs"]
+pub mod auto_lanes;
+pub mod auto_rows;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/automation.rs"]
+pub mod automation;
+#[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/band_split.rs"]
 pub mod band_split;
@@ -528,6 +537,7 @@ pub mod clip_math;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/colors.rs"]
 pub mod colors;
+pub mod corner;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/envelope.rs"]
 pub mod envelope;

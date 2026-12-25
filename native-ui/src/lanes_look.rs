@@ -140,6 +140,7 @@ pub(crate) fn draw(
         let colour = match place.what {
             crate::rows::What::Track(i) => list[i].bar,
             crate::rows::What::Bus(b) => buses[b].colour,
+            crate::rows::What::Auto(i, _) => list[i].colour.gamma_multiply(0.4),
         };
         p.rect(
             r(

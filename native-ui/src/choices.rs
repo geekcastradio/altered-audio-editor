@@ -45,6 +45,10 @@ pub struct Choices {
     pub px: f32,
     pub crossfade: bool,
     pub follow: bool,
+    /// Following scrolls with the playhead in the middle instead of page by page.
+    pub smooth: bool,
+    /// Clips show handles in their top corners that stretch them.
+    pub handles: bool,
     pub volume: bool,
     pub pan: bool,
     pub format: TimeFormat,
@@ -63,6 +67,8 @@ impl Default for Choices {
             px: 8.0,
             crossfade: true,
             follow: true,
+            smooth: false,
+            handles: false,
             volume: true,
             pan: false,
             format: TimeFormat::Time,
@@ -72,7 +78,7 @@ impl Default for Choices {
 }
 
 /// The strengths the Snapping menu offers.
-const STRENGTHS: [(&str, f32); 4] = [
+pub(crate) const STRENGTHS: [(&str, f32); 4] = [
     ("Strength: Light (4 px)", 4.0),
     ("Strength: Normal (8 px)", 8.0),
     ("Strength: Strong (16 px)", 16.0),
@@ -97,6 +103,8 @@ impl Choices {
                 .map_or(d.px, |p| p.round() as f32),
             crossfade: yes(v, "autoCrossfade", d.crossfade),
             follow: yes(v, "followPlayhead", d.follow),
+            smooth: yes(v, "followSmooth", d.smooth),
+            handles: yes(v, "stretchHandles", d.handles),
             volume: yes(v, "showVolume", d.volume),
             pan: yes(v, "showPan", d.pan),
             format: match v["timeFormat"].as_str() {
@@ -128,6 +136,8 @@ impl Choices {
         s["px"] = (self.px as i64).into();
         v["autoCrossfade"] = self.crossfade.into();
         v["followPlayhead"] = self.follow.into();
+        v["followSmooth"] = self.smooth.into();
+        v["stretchHandles"] = self.handles.into();
         v["showVolume"] = self.volume.into();
         v["showPan"] = self.pan.into();
         if format_picked || !v["timeFormat"].is_string() {
@@ -370,7 +380,7 @@ impl View {
     }
 
     #[allow(unused_variables)]
-    fn keep_choices(&mut self, format_picked: bool) {
+    pub(crate) fn keep_choices(&mut self, format_picked: bool) {
         #[cfg(all(feature = "media", not(test)))]
         if let Some(dir) = self.settings_dir.clone() {
             let mut all = crate::session::preferences::load_preferences(&dir);
