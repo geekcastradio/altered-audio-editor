@@ -124,6 +124,8 @@ enum Place {
     Pointer(egui::Pos2),
     /// A clip at the playhead on the selected track, or on a new track.
     Insert { as_track: bool },
+    /// Listed in the Files panel, with whatever is open staying open.
+    List,
 }
 
 /// Work done off the window's thread: reading a file's peaks and decoding its sound.
@@ -205,10 +207,6 @@ struct App {
     view: View,
     /// Files being read. Finished takes (true) are never cancelled.
     jobs: Vec<(bool, std::sync::mpsc::Receiver<Done>)>,
-    /// A Publish Package being made on another thread: its answer comes here.
-    package: Option<std::sync::mpsc::Receiver<String>>,
-    /// A loudness scan being made on another thread.
-    scan: Option<std::sync::mpsc::Receiver<String>>,
     /// A video being opened on another thread (the system's decoder takes a moment to start).
     video_job: Option<std::sync::mpsc::Receiver<Result<crate::video::Player, String>>>,
     /// The video file the open player belongs to.
@@ -256,7 +254,7 @@ impl App {
                 Job::Audio(path, drop) => Done::Audio {
                     file: decode_file(&path, rate),
                     others: match drop {
-                        Place::Window => media::other_streams(&path)
+                        Place::Window | Place::List => media::other_streams(&path)
                             .into_iter()
                             .filter_map(|(id, label)| {
                                 let (mut wave, pcm) =
@@ -386,6 +384,17 @@ impl App {
 
     /// Opens what a file is: a session, or an audio file.
     fn open_by_kind(&mut self, path: &std::path::Path, drop: Place, ctx: &egui::Context) {
+        // The audio inside a zip goes in a folder beside it.
+        if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+        {
+            match crate::codecs::extract_audio(path) {
+                Ok(all) => all.iter().for_each(|p| self.open_by_kind(p, drop, ctx)),
+                Err(e) => self.view.went_wrong(&e),
+            }
+            return;
+        }
         let own = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"));
@@ -509,7 +518,7 @@ impl App {
                 false => vec![path],
             };
             for file in files {
-                self.open_by_kind(&file, Place::Window, ctx);
+                self.open_by_kind(&file, Place::List, ctx);
             }
         }
         // What the one picked file is, read once for each.
@@ -653,6 +662,12 @@ impl App {
                             Place::Insert { as_track } => {
                                 view.pending_src = Some(crate::audio::MediaSrc::File(path.clone()));
                                 view.insert_audio(as_track, wave, pcm.map(|p| (p, rate)));
+                            }
+                            Place::List => {
+                                view.list_read(Some(&path), wave, pcm, rate);
+                                for (wave, pcm) in others {
+                                    view.list_read(None, wave, pcm, rate);
+                                }
                             }
                             Place::Window => {
                                 view.add_file(wave);
@@ -998,6 +1013,9 @@ impl eframe::App for App {
                 self.view.wave_key(size_now.x, size_now.y, what);
             }
         }
+        if self.view.notice_tick() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        }
         if self.view.modal_tick() {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
@@ -1044,7 +1062,9 @@ impl eframe::App for App {
                 ..
             } = &ev
             {
-                self.view.newline();
+                if self.view.newline() {
+                    continue;
+                }
             }
             if let egui::Event::Key {
                 key: k @ (egui::Key::Enter | egui::Key::Escape),
@@ -1300,17 +1320,18 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if std::mem::take(&mut self.view.want_stems) {
-            self.view.chosen = Some(export_stems(&mut self.view));
+            if let Some(dir) = pick_folder() {
+                self.view.export_stems(&dir);
+            }
+        }
+        if std::mem::take(&mut self.view.want_playlist) {
+            if let Some(dir) = pick_folder() {
+                self.view.export_playlist(&dir);
+            }
         }
         if std::mem::take(&mut self.view.plug.want_folder) {
             if let Some(dir) = pick_folder() {
                 self.view.plugin_folder(&dir);
-            }
-        }
-        if std::mem::take(&mut self.view.want_folder) {
-            match pick_folder() {
-                Some(dir) => self.view.set_dialog_folder(&dir),
-                None => self.view.chosen = Some("No folder picked".into()),
             }
         }
         if self.view.poll_part_work() | self.view.poll_remix() {
@@ -1413,80 +1434,6 @@ impl eframe::App for App {
             }
         }
         self.view.video_follow();
-        if let Some((sources, rate, level)) = self.view.scan_loudness.take() {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let ctx = ctx.clone();
-            std::thread::spawn(move || {
-                let note = match crate::package::measure(&sources, rate) {
-                    Ok((lufs, peak)) => {
-                        let mut note =
-                            format!("Loudness: {lufs:.1} LUFS, true peak {peak:.1} dBTP.");
-                        if let Some(l) = level {
-                            let g = crate::package::gain_for(lufs, peak, l);
-                            let db = 20.0 * g.log10();
-                            note.push_str(&format!(
-                                " To reach {} LUFS the file is {} by {:.1} dB, peaks under {} dBTP.",
-                                l.lufs,
-                                if db >= 0.0 { "raised" } else { "lowered" },
-                                db.abs(),
-                                l.peak
-                            ));
-                        }
-                        note
-                    }
-                    Err(e) => format!("Could not measure the loudness: {e}"),
-                };
-                let _ = tx.send(note);
-                ctx.request_repaint();
-            });
-            self.scan = Some(rx);
-        }
-        if let Some(rx) = &self.scan {
-            match rx.try_recv() {
-                Ok(note) => {
-                    self.view.chosen = Some(note);
-                    self.scan = None;
-                }
-                Err(std::sync::mpsc::TryRecvError::Empty) => {
-                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
-                }
-                Err(_) => self.scan = None,
-            }
-        }
-        if let Some(req) = self.view.publish.take() {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let ctx = ctx.clone();
-            self.view.chosen = Some("Making the package: mixing, checking and writing...".into());
-            std::thread::spawn(move || {
-                let _ = tx.send(match crate::package::make(&req) {
-                    Ok(note) => note,
-                    Err(e) => format!("Could not make the package: {e}"),
-                });
-                ctx.request_repaint();
-            });
-            self.package = Some(rx);
-        }
-        if let Some(rx) = &self.package {
-            match rx.try_recv() {
-                Ok(note) => {
-                    self.view.chosen = Some(note);
-                    self.package = None;
-                }
-                Err(std::sync::mpsc::TryRecvError::Empty) => {
-                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
-                }
-                Err(_) => self.package = None,
-            }
-        }
-        if let Some(req) = self.view.export.take() {
-            self.view.chosen = Some(match media::write_export(&req) {
-                Ok(peak) => {
-                    self.view.file_written(&req);
-                    media::export_note(&req.path, peak)
-                }
-                Err(e) => format!("Could not save {}: {e}", req.path.display()),
-            });
-        }
         let dt = ctx.input(|i| i.stable_dt);
         // Another playback device chosen in Settings opens once nothing is playing.
         if self.view.devices_changed && !self.view.playing && !self.view.recording {
@@ -1563,6 +1510,8 @@ impl eframe::App for App {
                 for path in rows {
                     if on_tracks && path.is_file() {
                         self.open_by_kind(&path, Place::Pointer(at), &ctx);
+                    } else if on_editor && path.is_file() {
+                        self.open_by_kind(&path, Place::Window, &ctx);
                     } else if on_editor || l.files.contains(at) {
                         self.view.drive.import.push(path);
                     }
@@ -1579,9 +1528,12 @@ impl eframe::App for App {
         });
         let at = ctx.input(|i| i.pointer.latest_pos());
         let took = !dropped.is_empty() && at.is_some_and(|a| self.view.library_drop(&dropped, a));
+        let files = self.view.dock.rect(size.x, size.y, "files");
         for path in dropped.into_iter().filter(|_| !took) {
-            // On the Multitrack editor an audio file lands on the track under the pointer.
+            // On the Files panel it is listed. On the Multitrack editor an audio file lands on the
+            // track under the pointer.
             let place = match (self.view.scene == Scene::Multitrack, at) {
+                (_, Some(at)) if files.contains(at) => Place::List,
                 (true, Some(at)) => Place::Pointer(at),
                 _ => Place::Window,
             };
@@ -1599,7 +1551,7 @@ impl eframe::App for App {
         }
         if std::mem::take(&mut self.view.want_import_files) {
             for path in pick_many().unwrap_or_default() {
-                self.open_by_kind(&path, Place::Window, &ctx);
+                self.open_by_kind(&path, Place::List, &ctx);
             }
         }
         if std::mem::take(&mut self.view.want_import_session) {
@@ -1611,6 +1563,15 @@ impl eframe::App for App {
             if let Some(dir) = pick_folder() {
                 self.view.write_edit_lists(&dir);
             }
+        }
+        if std::mem::take(&mut self.view.want_export_folder) {
+            let from = self.view.export_from();
+            if let Some(dir) = pick_folder_from(from.as_deref()) {
+                self.view.export_folder(&dir);
+            }
+        }
+        for path in std::mem::take(&mut self.view.want_added) {
+            self.spawn(Job::Audio(path, Place::List), &ctx);
         }
         if let Some(i) = self.view.want_link.take() {
             let old = self.view.files.get(i).and_then(|f| f.path.clone());
@@ -1767,7 +1728,7 @@ impl eframe::App for App {
                         self.view.chosen = Some("No audio files in that folder".into());
                     }
                     for path in files {
-                        self.open_by_kind(&path, Place::Window, &ctx);
+                        self.open_by_kind(&path, Place::List, &ctx);
                     }
                 }
                 None => self.view.chosen = Some("No folder picked".into()),
@@ -2107,43 +2068,25 @@ fn pick_sesx(_: &std::path::Path) -> Option<std::path::PathBuf> {
 
 #[cfg(feature = "sound")]
 fn pick_folder() -> Option<std::path::PathBuf> {
-    rfd::FileDialog::new().pick_folder()
+    pick_folder_from(None)
 }
 
-/// Picks a folder and writes the track stems there; says what happened.
 #[cfg(feature = "sound")]
-fn export_stems(view: &mut shell::View) -> String {
-    let Some(rate) = view.output_rate() else {
-        return "No sound output: the session cannot be mixed".into();
-    };
-    let Some(folder) = pick_folder() else {
-        return "No folder picked".into();
-    };
-    let requests = match view.stem_requests(&folder, rate) {
-        Ok(r) => r,
-        Err(e) => return e,
-    };
-    let mut clipped = 0;
-    for r in &requests {
-        match media::write_export(r) {
-            Ok(peak) => clipped += usize::from(peak > 1.0),
-            Err(e) => return format!("Could not save {}: {e}", r.path.display()),
-        }
+fn pick_folder_from(from: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
+    let mut d = rfd::FileDialog::new();
+    if let Some(from) = from {
+        d = d.set_directory(from);
     }
-    let note = format!("Saved {} stems to {}", requests.len(), folder.display());
-    match clipped {
-        0 => note,
-        n => format!("{note}. {n} of them clipped; turn those tracks down and export again."),
-    }
-}
-
-#[cfg(not(feature = "sound"))]
-fn export_stems(_view: &mut shell::View) -> String {
-    "Exporting stems needs the sound build".into()
+    d.pick_folder()
 }
 
 #[cfg(not(feature = "sound"))]
 fn pick_folder() -> Option<std::path::PathBuf> {
+    None
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_folder_from(_: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
     None
 }
 
@@ -2258,8 +2201,6 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
             let mut app = App {
                 view,
                 jobs: Vec::new(),
-                package: None,
-                scan: None,
                 video_job: None,
                 video_for: None,
                 listing: None,

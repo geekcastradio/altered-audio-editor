@@ -26,9 +26,19 @@ pub enum Kind {
     Mp3,
     M4a,
     Aac,
+    Aiff,
+    Caf,
 }
 
-pub const KINDS: [Kind; 5] = [Kind::Wav, Kind::Flac, Kind::Mp3, Kind::M4a, Kind::Aac];
+pub const KINDS: [Kind; 7] = [
+    Kind::Wav,
+    Kind::Flac,
+    Kind::Mp3,
+    Kind::M4a,
+    Kind::Aac,
+    Kind::Aiff,
+    Kind::Caf,
+];
 
 impl Kind {
     pub fn as_str(self) -> &'static str {
@@ -38,6 +48,8 @@ impl Kind {
             Self::Mp3 => "mp3",
             Self::M4a => "m4a",
             Self::Aac => "aac",
+            Self::Aiff => "aiff",
+            Self::Caf => "caf",
         }
     }
     fn index(self) -> usize {
@@ -180,6 +192,8 @@ pub fn kind_of_path(path: &str) -> Option<Kind> {
         "mp3" => Some(Kind::Mp3),
         "m4a" => Some(Kind::M4a),
         "aac" => Some(Kind::Aac),
+        "aif" | "aiff" => Some(Kind::Aiff),
+        "caf" => Some(Kind::Caf),
         _ => None,
     }
 }
@@ -205,6 +219,8 @@ pub fn sanitize_format(raw: &Value) -> OutputFormat {
         Some("mp3") => Kind::Mp3,
         Some("m4a") => Kind::M4a,
         Some("aac") => Kind::Aac,
+        Some("aiff") => Kind::Aiff,
+        Some("caf") => Kind::Caf,
         _ => Kind::Wav,
     };
     let depths: Vec<u32> = depths_for(kind).iter().map(|d| d.0).collect();
@@ -299,7 +315,7 @@ fn lossless_bits(f: &OutputFormat, src: Src) -> u32 {
             return b;
         }
     }
-    if f.kind == Kind::Flac {
+    if matches!(f.kind, Kind::Flac | Kind::Aiff | Kind::Caf) {
         if want <= 16.0 {
             16
         } else {
@@ -347,10 +363,7 @@ pub fn describe_format(f: &OutputFormat, src: Src) -> String {
         4 => "4-bit IMA ADPCM".to_string(),
         b => format!("{b}-bit"),
     };
-    format!(
-        "{} {depth}, {hz} {chs}",
-        if f.kind == Kind::Wav { "WAV" } else { "FLAC" }
-    )
+    format!("{} {depth}, {hz} {chs}", f.kind.as_str().to_uppercase())
 }
 
 /// Rough size in bytes of `seconds` of audio in this format.
@@ -387,7 +400,7 @@ pub fn estimate_bytes(f: &OutputFormat, seconds: f64, src: Src) -> f64 {
         (if want <= 16.0 { 2.0 } else { 3.0 }) * 0.6
     } else if want <= 16.0 {
         2.0
-    } else if want <= 24.0 {
+    } else if want <= 24.0 || matches!(f.kind, Kind::Aiff | Kind::Caf) {
         3.0
     } else {
         4.0
@@ -430,12 +443,35 @@ pub fn describe_settings(f: &OutputFormat) -> Option<String> {
         Kind::Mp3 => Some(format!("MP3, {} kbps, constant", f.mp3_bitrate)),
         Kind::M4a => Some(format!("M4A, {} kbps", f.aac_bitrate)),
         Kind::Aac => Some(format!("Raw AAC, {} kbps", f.aac_bitrate)),
+        Kind::Flac => Some(format!("FLAC, compression {}", f.flac_level)),
         _ => None,
     }
 }
 
+/// The settings as both interfaces keep them, and as the encoder reads them.
+pub fn to_json(f: &OutputFormat) -> Value {
+    serde_json::json!({
+        "kind": f.kind.as_str(), "bitDepth": f.bit_depth, "sampleRate": f.sample_rate,
+        "channels": f.channels, "mp3Mode": if f.mp3_vbr { "vbr" } else { "cbr" },
+        "mp3Bitrate": f.mp3_bitrate, "mp3Quality": f.mp3_quality, "aacBitrate": f.aac_bitrate,
+        "flacLevel": f.flac_level, "dither": f.dither, "ditherKind": f.dither_kind.as_str(),
+        "ditherAmount": f.dither_amount, "noiseShaping": f.noise_shaping.as_str(),
+        "resampleQuality": f.resample_quality.as_str(), "mixLeft": f.mix_left,
+        "mixRight": f.mix_right,
+    })
+}
+
+/// Remembered settings, as they are kept.
+pub fn memory_to_json(m: &Memory) -> Value {
+    let own = m.iter().flatten();
+    Value::Object(
+        own.map(|f| (f.kind.as_str().to_string(), to_json(f)))
+            .collect(),
+    )
+}
+
 /// Settings remembered for each format, indexed like `KINDS`.
-pub type Memory = [Option<OutputFormat>; 5];
+pub type Memory = [Option<OutputFormat>; 7];
 
 /// Keeps only valid remembered formats.
 pub fn sanitize_memory(raw: &Value) -> Memory {

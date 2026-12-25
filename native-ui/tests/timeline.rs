@@ -123,19 +123,6 @@ fn zoom_to_selection_and_double_click_on_the_waveform() {
 }
 
 #[test]
-fn export_selected_clips_needs_a_clip_and_opens_the_mixdown_box() {
-    let (w, h) = (1600.0, 900.0);
-    let mut v = View::demo(Scene::Multitrack);
-    v.choose("File > Export > Selected Clips...", w, h);
-    assert!(v.dialog.is_none());
-    v.selected_clip = Some((0, 1));
-    v.choose("File > Export > Selected Clips...", w, h);
-    assert!(v.dialog.is_some());
-    assert!(v.selected_clip_sources(48000).len() <= 1);
-    assert_eq!(v.tracks[0].clips.len(), 2, "the session is left as it was");
-}
-
-#[test]
 fn track_stems_are_asked_for_in_the_multitrack_only() {
     let (w, h) = (1600.0, 900.0);
     let mut v = View::demo(Scene::Waveform);
@@ -144,11 +131,6 @@ fn track_stems_are_asked_for_in_the_multitrack_only() {
     let mut v = View::demo(Scene::Multitrack);
     v.choose("File > Export > Track Stems...", w, h);
     assert!(v.want_stems);
-    // The demo tracks have no real audio, so there is nothing to write and the tracks stay.
-    assert!(v
-        .stem_requests(std::path::Path::new("/nonexistent"), 48000)
-        .is_err());
-    assert_eq!(v.tracks[0].clips.len(), 2);
 }
 
 #[test]

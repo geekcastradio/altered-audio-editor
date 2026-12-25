@@ -141,6 +141,7 @@ fn space_out(
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MixdownResult {
+    /// Length and rate of the file that was written (of the mix itself from `render_mix`).
     pub frames: u64,
     pub sample_rate: u32,
     pub bit_depth: u16,
@@ -455,9 +456,11 @@ pub fn mixdown(
     } else {
         w.finish().map_err(enc_err)?;
     }
+    // What the file has, which another sample rate than the session's changes.
+    let scale = f64::from(fmt.rate) / f64::from(r.sample_rate.max(1));
     Ok(MixdownResult {
-        frames: r.frames,
-        sample_rate: r.sample_rate,
+        frames: (r.frames as f64 * scale).round() as u64,
+        sample_rate: fmt.rate,
         bit_depth: fmt.bits,
         peak: r.peak * gain,
         cancelled: r.cancelled,
@@ -1024,7 +1027,11 @@ mod tests {
                 ..Default::default()
             };
             let r = mixdown(&s, &req, &out, &AtomicBool::new(false), |_, _| {}).unwrap();
-            assert_eq!(r.frames, 144_000, "frames rendered at the session rate");
+            assert_eq!(
+                (r.frames, r.sample_rate),
+                (132_300, 44_100),
+                "the file's own length and rate"
+            );
             let info = crate::codecs::probe(&out).unwrap();
             assert_eq!(info.sample_rate, 44_100);
             let secs = info.length as f64 / 44_100.0;

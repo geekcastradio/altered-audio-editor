@@ -224,8 +224,9 @@ fn the_buttons_of_the_file_line_work() {
     press(&mut v, 82.0);
     let said = v.chosen.clone().unwrap_or_default();
     assert!(!said.contains("not in the native"), "{said}");
-    assert!(v.dialog.is_some());
+    assert!(v.dialog.is_some() || v.modal.is_some());
     v.dialog = None;
+    v.close_modal();
     let files = v.files.len();
     press(&mut v, 34.0);
     assert!(v.files.len() < files || v.dialog.is_some());

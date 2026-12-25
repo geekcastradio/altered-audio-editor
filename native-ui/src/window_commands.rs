@@ -371,21 +371,17 @@ impl View {
     }
 
     /// The whole of the file in front was written out.
-    pub fn file_written(&mut self, req: &crate::shell::ExportRequest) {
-        let whole = match (&req.what, self.wave_doc.as_ref()) {
-            (crate::shell::ExportWhat::Audio(a), Some(d)) => a.frames() == d.length(),
-            _ => false,
-        };
+    pub fn file_written(&mut self, path: &std::path::Path) {
         let front = self.files.iter().position(|f| f.live);
-        if let (true, Some(i)) = (whole && self.scene == Scene::Waveform, front) {
+        if let (Scene::Waveform, Some(i)) = (self.scene, front) {
             // The editor moves to the copy, as in a Save As anywhere: Save writes over that.
             let f = &mut self.files[i];
             f.own = true;
             f.of_session = None;
-            if let Some(name) = req.path.file_name() {
+            if let Some(name) = path.file_name() {
                 f.name = name.to_string_lossy().into_owned();
             }
-            f.path = Some(req.path.clone());
+            f.path = Some(path.to_path_buf());
             if let Some(h) = self.file_history_mut(i) {
                 h.mark_saved();
             }

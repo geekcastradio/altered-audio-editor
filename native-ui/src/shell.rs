@@ -283,9 +283,6 @@ pub struct FileRow {
     pub error: Option<String>,
 }
 
-/// The file types the Format list of the export dialogs offers, in its order.
-pub const EXPORT_EXTS: [&str; 7] = ["wav", "flac", "mp3", "m4a", "aiff", "caf", "aac"];
-
 /// A file to write: the edited audio of the open file, or the session's mix.
 #[derive(Clone, Debug)]
 pub struct ExportRequest {
@@ -295,6 +292,13 @@ pub struct ExportRequest {
     /// Markers to keep inside a WAV file.
     pub cues: Vec<crate::waveedit::Mark>,
 }
+
+#[cfg(all(feature = "media", not(test)))]
+pub(crate) type SaveNext = (
+    Box<crate::export_box::ExportBox>,
+    std::sync::Arc<serde_json::Value>,
+    (Vec<crate::multitrack::Slot>, crate::multitrack::Levels),
+);
 
 /// A session file to write: the window's tracks and the audio of what it made.
 #[derive(Clone, Debug)]
@@ -471,6 +475,9 @@ pub struct View {
     /// The open dialog that has results of its own.
     #[cfg(all(feature = "media", not(test)))]
     pub modal: Option<crate::modal::Modal>,
+    /// A result shown in the middle of the window.
+    #[cfg(all(feature = "media", not(test)))]
+    pub notice: Option<crate::notice::Notice>,
     /// What Loudness Match was last set to.
     #[cfg(all(feature = "media", not(test)))]
     pub match_choices: crate::modal_match::Choices,
@@ -505,8 +512,6 @@ pub struct View {
     pub want_page: Option<&'static str>,
     /// Save As was chosen: the window asks where.
     pub want_save_as: bool,
-    /// Frames File > Save Selection As is to write; None saves the whole file.
-    save_range: Option<(u64, u64)>,
     /// Where Save writes, once a place has been picked.
     pub save_to: Option<std::path::PathBuf>,
     /// How many older copies Save keeps in the Backups folder (0 keeps none).
@@ -554,10 +559,6 @@ pub struct View {
         crate::multitrack::DemoClip,
         crate::multitrack::Zone,
     )>,
-    /// The open mixdown dialog is for the selected clip only.
-    export_clip_only: bool,
-    /// The part of the session the open mixdown dialog writes, in seconds; all of it without one.
-    export_range: Option<(f32, f32)>,
     /// The Multitrack lanes' scroll and zoom.
     pub mt_view: crate::timeline::Timeline,
     /// A time selection being dragged out: where it started, where the pointer went down and
@@ -697,6 +698,14 @@ pub struct View {
     pub want_link: Option<usize>,
     /// A folder is to be picked for the edit lists.
     pub want_edit_folder: bool,
+    /// Browse in the export dialog: the folder to write to.
+    pub want_export_folder: bool,
+    /// Files this window wrote that are to be listed in the Files panel.
+    pub want_added: Vec<std::path::PathBuf>,
+    /// A save that waits for the Voice Chain to be put into the file: the dialog, the file as it
+    /// was, and the chain.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) save_next: Option<SaveNext>,
     /// Files that could not be read, to be read again.
     pub want_retry: Vec<std::path::PathBuf>,
     /// How many files are being read, and that no more of them are wanted.
@@ -753,25 +762,10 @@ pub struct View {
     pub bouncing: Option<crate::bounce::Bounce>,
     /// Clip > Group > Suspend Groups: a click picks only the clip clicked.
     pub groups_suspended: bool,
-    /// A file the window has been asked to write (File > Save Audio As), taken by the window program.
-    pub export: Option<ExportRequest>,
-    /// A Publish Package waiting for the window to make it.
-    #[cfg(all(feature = "media", not(test)))]
-    pub publish: Option<crate::package::PublishRequest>,
-    /// A package waiting for the answer to "Replace the episode?".
-    #[cfg(all(feature = "media", not(test)))]
-    pub pending_publish: Option<crate::package::PublishRequest>,
-    /// Scan loudness in the Publish Package dialog: the window measures the mix and says how loud.
-    #[cfg(all(feature = "media", not(test)))]
-    pub scan_loudness: Option<(
-        Vec<crate::sound::Source>,
-        u32,
-        Option<crate::package::Level>,
-    )>,
-    /// The Browse button of the Publish Package dialog was pressed: the window picks a folder.
-    pub want_folder: bool,
     /// File > Export > Track Stems: the window picks a folder and writes them.
     pub want_stems: bool,
+    /// The Playlist panel's Export Each: the window picks the folder.
+    pub want_playlist: bool,
     /// Open Video in the Video tab: the window shows the system's Open box.
     pub want_video_file: bool,
     /// Mixdown Into Video: the window asks for a name and writes it.
@@ -940,6 +934,8 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             modal: None,
             #[cfg(all(feature = "media", not(test)))]
+            notice: None,
+            #[cfg(all(feature = "media", not(test)))]
             match_choices: Default::default(),
             meta: Default::default(),
             also: None,
@@ -960,7 +956,6 @@ impl View {
             want_minimize: false,
             want_page: None,
             want_save_as: false,
-            save_range: None,
             save_to: None,
             keep_copies: 0,
             unsaved_new: false,
@@ -979,8 +974,6 @@ impl View {
             turn: Default::default(),
             wheel_anchor: "between".into(),
             alt: false,
-            export_clip_only: false,
-            export_range: None,
             mt_view: Default::default(),
             scrub: None,
             scrub_audio: false,
@@ -1062,6 +1055,10 @@ impl View {
             want_import_files: false,
             want_link: None,
             want_edit_folder: false,
+            want_export_folder: false,
+            want_added: Vec::new(),
+            #[cfg(all(feature = "media", not(test)))]
+            save_next: None,
             want_retry: Vec::new(),
             reading: 0,
             stop_reading: false,
@@ -1097,15 +1094,8 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             bouncing: None,
             groups_suspended: false,
-            export: None,
-            #[cfg(all(feature = "media", not(test)))]
-            publish: None,
-            #[cfg(all(feature = "media", not(test)))]
-            pending_publish: None,
-            #[cfg(all(feature = "media", not(test)))]
-            scan_loudness: None,
-            want_folder: false,
             want_stems: false,
+            want_playlist: false,
             want_video_file: false,
             want_video_mix: false,
             settings_dir: None,
@@ -3253,55 +3243,9 @@ impl View {
     /// dialog's table of peak, average and loudness for the left, right and both sides.
     fn prepare_dialog(&mut self, path: &str) {
         self.fill_dialog(path);
-        // A save starts in the folder of what was opened, named for it.
-        if path == "File > Save Audio As..." {
-            self.save_range = None;
-        }
-        if path == "File > Save Audio As..." || path == "File > Export > Session Mixdown..." {
-            if let Some(d) = crate::dialogs::dialog_for(self.scene, path) {
-                let mut boxes = d
-                    .ops
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, o)| matches!(o, crate::dialogs::Op::Text { input: true, .. }))
-                    .map(|(i, _)| i);
-                let stem = if path == "File > Save Audio As..." {
-                    let name = self.wave.name.clone();
-                    let base = name.rsplit_once('.').map_or(name.as_str(), |(b, _)| b);
-                    format!("{base} (edited)")
-                } else {
-                    self.name.clone()
-                };
-                if let Some(i) = boxes.next() {
-                    self.dialog_texts.insert(i, stem);
-                }
-                if let (Some(i), Some(dir)) = (boxes.next(), self.last_dir.as_ref()) {
-                    self.dialog_texts.insert(i, dir.display().to_string());
-                }
-            }
-            return;
-        }
         #[cfg(all(feature = "media", not(test)))]
         if path == "Edit > Settings > General" || path == "Edit > Settings > Settings..." {
             self.show_native_switch();
-        }
-        if path == "File > Publish Package..." {
-            if let Some(d) = crate::dialogs::dialog_for(self.scene, path) {
-                let mut boxes = d
-                    .ops
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, o)| matches!(o, crate::dialogs::Op::Text { input: true, .. }))
-                    .map(|(i, _)| i);
-                if let Some(i) = boxes.next() {
-                    self.dialog_texts.insert(i, self.name.clone());
-                }
-                // Description, season, episode, then the folder.
-                if let (Some(i), Some(dir)) = (boxes.nth(3), self.last_dir.as_ref()) {
-                    self.dialog_texts.insert(i, dir.display().to_string());
-                }
-            }
-            return;
         }
         if path != "Effects > Amplitude > Normalize..." {
             return;
@@ -3508,350 +3452,6 @@ impl View {
                 _ => None,
             })
             .collect()
-    }
-
-    #[cfg(all(feature = "media", not(test)))]
-    /// The choices picked in a dialog's lists, in order.
-    fn dialog_picks(&self, d: &crate::dialogs::Snapshot) -> Vec<usize> {
-        d.ops
-            .iter()
-            .enumerate()
-            .filter_map(|(i, o)| match o {
-                crate::dialogs::Op::Arrow { sel, .. } => {
-                    Some(self.dialog_fields.get(&i).map_or(*sel, |v| *v as usize))
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// The Browse button's answer: the folder goes in the dialog's Folder box.
-    pub fn set_dialog_folder(&mut self, folder: &std::path::Path) {
-        let Some(key) = self.dialog.clone() else {
-            return;
-        };
-        // Which of the dialog's boxes holds the folder.
-        let place = match key.as_str() {
-            "File > Publish Package..." => 4,
-            "File > Save Audio As..." | "File > Export > Session Mixdown..." => 1,
-            _ => return,
-        };
-        if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
-            let at = d
-                .ops
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| matches!(o, crate::dialogs::Op::Text { input: true, .. }))
-                .map(|(i, _)| i)
-                .nth(place);
-            if let Some(i) = at {
-                self.dialog_texts.insert(i, folder.display().to_string());
-            }
-        }
-    }
-
-    /// Scan loudness: measures the mix as it would be written and says how loud it is and what the
-    /// chosen target would do to it.
-    #[cfg(all(feature = "media", not(test)))]
-    fn scan_for_package(&mut self, d: &crate::dialogs::Snapshot) {
-        let picks = self.dialog_picks(d);
-        let level = match picks.get(7).copied().unwrap_or(1) {
-            1 => Some(crate::package::Level {
-                lufs: -16.0,
-                peak: -1.0,
-            }),
-            2 => Some(crate::package::Level {
-                lufs: -19.0,
-                peak: -1.0,
-            }),
-            3 => Some(crate::package::Level {
-                lufs: -14.0,
-                peak: -1.0,
-            }),
-            4 => Some(crate::package::Level {
-                lufs: -24.0,
-                peak: -2.0,
-            }),
-            5 => Some(crate::package::Level {
-                lufs: -18.0,
-                peak: -1.0,
-            }),
-            _ => None,
-        };
-        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
-            self.chosen = Some("No sound output: the session cannot be mixed".into());
-            return;
-        };
-        let sources = self.mix_sources(rate);
-        if sources.is_empty() {
-            self.chosen = Some("Nothing to scan: no clip has audio that plays".into());
-            return;
-        }
-        self.chosen = Some("Scanning the loudness...".into());
-        self.scan_loudness = Some((sources, rate, level));
-    }
-
-    /// Make Package: reads the dialog and hands the window a request, or says what is missing.
-    #[cfg(all(feature = "media", not(test)))]
-    fn make_package(&mut self, d: &crate::dialogs::Snapshot) {
-        use crate::export::encode::FormatKind;
-        let boxes = self.dialog_boxes(d);
-        let picks = self.dialog_picks(d);
-        let explicit = d
-            .ops
-            .iter()
-            .enumerate()
-            .find_map(|(i, o)| match o {
-                crate::dialogs::Op::Check { on, .. } => {
-                    Some(self.dialog_fields.get(&i).map_or(*on, |v| *v > 0.5))
-                }
-                _ => None,
-            })
-            .unwrap_or(false);
-        let number = |t: &str| -> Option<f64> {
-            let t = t.trim();
-            (!t.is_empty()).then(|| t.parse::<f64>().unwrap_or(f64::NAN))
-        };
-        let episode = crate::publish::EpisodeInfo {
-            title: boxes
-                .first()
-                .map(|t| t.trim().to_string())
-                .unwrap_or_default(),
-            description: boxes.get(1).cloned().unwrap_or_default(),
-            season: boxes.get(2).and_then(|t| number(t)),
-            episode: boxes.get(3).and_then(|t| number(t)),
-            kind: match picks.first() {
-                Some(1) => crate::publish::EpisodeType::Trailer,
-                Some(2) => crate::publish::EpisodeType::Bonus,
-                _ => crate::publish::EpisodeType::Full,
-            },
-            explicit,
-        };
-        let problems = crate::publish::episode_problems(&episode);
-        if let Some(p) = problems.first() {
-            self.chosen = Some(p.clone());
-            return;
-        }
-        let folder = boxes
-            .get(4)
-            .map(|t| t.trim().to_string())
-            .unwrap_or_default();
-        if folder.is_empty() {
-            self.chosen = Some("Choose a folder (Browse, or type it in the Folder box)".into());
-            return;
-        }
-        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
-            self.chosen = Some("No sound output: the session cannot be mixed".into());
-            return;
-        };
-        let sources = self.mix_sources(rate);
-        if sources.is_empty() {
-            self.chosen = Some("Nothing to publish: no clip has audio that plays".into());
-            return;
-        }
-        // Lists: type, format, preset, sample rate, channels, bit rate mode, kbps, loudness.
-        let kind = [
-            FormatKind::Wav,
-            FormatKind::Flac,
-            FormatKind::Mp3,
-            FormatKind::M4a,
-            FormatKind::Aiff,
-            FormatKind::Caf,
-            FormatKind::Aac,
-        ]
-        .get(picks.get(1).copied().unwrap_or(2))
-        .copied()
-        .unwrap_or(FormatKind::Mp3);
-        let kbps = [32, 48, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
-            .get(picks.get(6).copied().unwrap_or(6))
-            .copied()
-            .unwrap_or(128);
-        let level = match picks.get(7).copied().unwrap_or(1) {
-            1 => Some(crate::package::Level {
-                lufs: -16.0,
-                peak: -1.0,
-            }),
-            2 => Some(crate::package::Level {
-                lufs: -19.0,
-                peak: -1.0,
-            }),
-            3 => Some(crate::package::Level {
-                lufs: -14.0,
-                peak: -1.0,
-            }),
-            4 => Some(crate::package::Level {
-                lufs: -24.0,
-                peak: -2.0,
-            }),
-            5 => Some(crate::package::Level {
-                lufs: -18.0,
-                peak: -1.0,
-            }),
-            _ => None,
-        };
-        // The sample rate and channel lists (the first choice of each is "Session": as mixed).
-        let sample_rate = [
-            None,
-            Some(8_000),
-            Some(11_025),
-            Some(16_000),
-            Some(22_050),
-            Some(32_000),
-            Some(44_100),
-            Some(48_000),
-            Some(88_200),
-            Some(96_000),
-        ]
-        .get(picks.get(3).copied().unwrap_or(0))
-        .copied()
-        .flatten();
-        let channels = match picks.get(4) {
-            Some(1) => Some(1),
-            Some(2) => Some(2),
-            _ => None,
-        };
-        let request = crate::package::PublishRequest {
-            episode,
-            folder: std::path::PathBuf::from(folder),
-            kind,
-            mp3_kbps: kbps,
-            mp3_variable: picks.get(5) == Some(&1),
-            level,
-            sample_rate,
-            channels,
-            replace: false,
-            sources,
-            rate,
-            markers: self.master.markers.clone(),
-        };
-        // An episode already there is replaced only when the person says so.
-        let name = format!(
-            "{}.{}",
-            crate::package::slug_of(&request.episode.title),
-            request.kind.extension()
-        );
-        let exists = request
-            .folder
-            .join(crate::package::slug_of(&request.episode.title))
-            .join(&name)
-            .exists();
-        if exists {
-            let key = format!("ask:replace:{name}");
-            crate::dialogs::ask(
-                &key,
-                "Replace the episode?",
-                &format!(
-                    "{} already has {name}. The package will replace it and its files.",
-                    crate::package::slug_of(&request.episode.title)
-                ),
-                &["Cancel", "Replace"],
-            );
-            self.pending_publish = Some(request);
-            self.dialog = Some(key);
-            self.dialog_fields.clear();
-            return;
-        }
-        self.dialog = None;
-        self.publish = Some(request);
-    }
-
-    /// The file type picked in an export dialog's Format list.
-    fn export_ext(&self, d: &crate::dialogs::Snapshot) -> &'static str {
-        let pick = d
-            .ops
-            .iter()
-            .position(|o| matches!(o, crate::dialogs::Op::Arrow { .. }));
-        let n = pick
-            .map(|i| match (self.dialog_fields.get(&i), &d.ops[i]) {
-                (Some(v), _) => *v as usize,
-                (None, crate::dialogs::Op::Arrow { sel, .. }) => *sel,
-                _ => 0,
-            })
-            .unwrap_or(0);
-        EXPORT_EXTS.get(n).copied().unwrap_or("wav")
-    }
-
-    /// Shows the picked file type after the name box, where the web dialog shows ".wav".
-    fn refresh_export_ext(&mut self, key: &str) {
-        if key != "File > Save Audio As..." && key != "File > Export > Session Mixdown..." {
-            return;
-        }
-        let Some(d) = crate::dialogs::dialog_for(self.scene, key) else {
-            return;
-        };
-        let ext = self.export_ext(d);
-        if let Some(at) = d
-            .ops
-            .iter()
-            .position(|o| matches!(o, crate::dialogs::Op::Text { text, .. } if text == ".wav"))
-        {
-            self.dialog_texts.insert(at, format!(".{ext}"));
-        }
-    }
-
-    /// Check Loudness > Measure: measures the whole mix and writes the result into the dialog (it
-    /// stays open), using the app's own targets and verdict rules.
-    fn measure_loudness(&mut self, d: &crate::dialogs::Snapshot) {
-        let pick = d
-            .ops
-            .iter()
-            .position(|o| matches!(o, crate::dialogs::Op::Arrow { .. }));
-        let target = pick
-            .map(|i| match (self.dialog_fields.get(&i), &d.ops[i]) {
-                (Some(v), _) => *v as usize,
-                (None, crate::dialogs::Op::Arrow { sel, .. }) => *sel,
-                _ => 0,
-            })
-            .unwrap_or(0);
-        let line = |text: &str| {
-            d.ops
-                .iter()
-                .position(|o| matches!(o, crate::dialogs::Op::Text { text: t, .. } if t == text))
-        };
-        let result = line("Measure the mix to see how it compares with the target.");
-        let advice = d.ops.iter().position(
-            |o| matches!(o, crate::dialogs::Op::Text { text: t, .. } if t.starts_with("Measuring:")),
-        );
-        let say = |this: &mut Self, first: String, second: Option<String>| {
-            if let Some(i) = result {
-                this.dialog_texts.insert(i, first);
-            }
-            if let (Some(i), Some(t)) = (advice, second) {
-                this.dialog_texts.insert(i, t);
-            }
-        };
-        let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
-            say(self, "No sound output: nothing to measure".into(), None);
-            return;
-        };
-        let targets = crate::loudness_check::targets_for("us", -18.0, -1.0);
-        let Some(t) = targets.get(target) else {
-            say(
-                self,
-                "This target is not in the native window yet".into(),
-                None,
-            );
-            return;
-        };
-        let Some(report) = crate::loudness::check_mix(&self.mix_sources(rate), rate) else {
-            say(
-                self,
-                "Nothing to measure: no clip has audio that plays".into(),
-                None,
-            );
-            return;
-        };
-        let v = crate::loudness_check::evaluate(report, t);
-        let mut advice_text = v.advice.clone();
-        advice_text.truncate(78);
-        say(
-            self,
-            format!(
-                "{:.1} LUFS (target {:.1}), true peak {:.1} dBTP",
-                v.measured, t.lufs, report.true_peak
-            ),
-            Some(advice_text),
-        );
     }
 
     /// Stretch: makes the whole file `seconds` long with its pitch kept (the app's stretcher).
@@ -4321,112 +3921,6 @@ impl View {
         self.selected_clip = None;
     }
 
-    /// What the selected clip alone sounds like (its gain, fades and chains, and its track's
-    /// fader), starting at zero. Mute and solo do not silence it: it was asked for by name.
-    pub fn selected_clip_sources(&mut self, rate: u32) -> Vec<crate::sound::Source> {
-        let Some((i, j)) = self.selected_clip else {
-            return Vec::new();
-        };
-        let Some(mut clip) = self.tracks.get(i).and_then(|t| t.clips.get(j)).cloned() else {
-            return Vec::new();
-        };
-        clip.start = 0.0;
-        clip.muted = false;
-        let all = self.tracks.clone();
-        for (ti, t) in self.tracks.iter_mut().enumerate() {
-            t.solo = false;
-            t.muted = false;
-            t.clips = if ti == i {
-                vec![clip.clone()]
-            } else {
-                Vec::new()
-            };
-        }
-        let out = self.mix_sources(rate);
-        self.tracks = all;
-        out
-    }
-
-    /// One WAV per track that has clips and is not muted, each as long as the whole mix so they
-    /// line up in another program. Nothing is written over a file that is there.
-    pub fn stem_requests(
-        &mut self,
-        folder: &std::path::Path,
-        rate: u32,
-    ) -> Result<Vec<ExportRequest>, String> {
-        let safe = |name: &str| {
-            let cleaned: String = name
-                .chars()
-                .map(|c| {
-                    if c.is_control() || "<>:\"/\\|?*".contains(c) {
-                        ' '
-                    } else {
-                        c
-                    }
-                })
-                .collect();
-            let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-            if cleaned.is_empty() {
-                "Track".to_string()
-            } else {
-                cleaned
-            }
-        };
-        let all = self.tracks.clone();
-        let wanted: Vec<usize> = (0..all.len())
-            .filter(|i| !all[*i].muted && all[*i].clips.iter().any(|c| !c.muted))
-            .collect();
-        let end = all
-            .iter()
-            .flat_map(|t| &t.clips)
-            .map(|c| c.start + c.length)
-            .fold(0.0_f32, f32::max);
-        let total = (f64::from(end) * f64::from(rate)) as u64;
-        let session = safe(&self.name);
-        let mut out = Vec::new();
-        for (n, i) in wanted.iter().enumerate() {
-            for (ti, t) in self.tracks.iter_mut().enumerate() {
-                t.solo = false;
-                if ti != *i {
-                    t.clips.clear();
-                }
-            }
-            let mut sources = self.mix_sources(rate);
-            self.tracks = all.clone();
-            let Some(mut pad) = sources.first().cloned() else {
-                continue;
-            };
-            // A silent frame at the very end, so every stem has the session's length.
-            pad.start = total.saturating_sub(1);
-            pad.offset = 0;
-            pad.frames = 1;
-            pad.gain = 0.0;
-            pad.env = None;
-            sources.push(pad);
-            let path = folder.join(format!(
-                "{session} - {:02} {}.wav",
-                n + 1,
-                safe(&all[*i].name)
-            ));
-            if path.exists() {
-                return Err(format!(
-                    "{} already exists: pick another folder (nothing is written over a file)",
-                    path.display()
-                ));
-            }
-            out.push(ExportRequest {
-                path,
-                what: ExportWhat::Mix(sources),
-                rate,
-                cues: Vec::new(),
-            });
-        }
-        if out.is_empty() {
-            return Err("No unmuted tracks with audio that plays".into());
-        }
-        Ok(out)
-    }
-
     /// The rate of the sound output, when there is one.
     pub fn output_rate(&self) -> Option<u32> {
         self.sink.as_ref().map(|s| s.rate())
@@ -4854,34 +4348,11 @@ impl View {
         if is_effect(path) {
             self.last_effect = Some(path.to_string());
         }
-        if path == "File > Export > Selected Clips..." {
-            if self.scene != Scene::Multitrack || self.selected_clip.is_none() {
-                self.chosen = Some("Select a clip first".into());
-                return;
-            }
-            self.choose("File > Export > Session Mixdown...", w, h);
-            self.export_clip_only = true;
-            return;
-        }
-        self.export_clip_only = false;
         // A file's markers are not in this window yet, and the list here is the session's.
         if self.scene == Scene::Waveform && path.starts_with("Edit > Markers > ") {
             self.file_marker_command(path);
             return;
         }
-        if path == "File > Export > Time Selection..." {
-            let Some(range) = self
-                .mt_selection
-                .filter(|_| self.scene == Scene::Multitrack)
-            else {
-                self.chosen = Some("Drag across empty space to select a time range.".into());
-                return;
-            };
-            self.choose("File > Export > Session Mixdown...", w, h);
-            self.export_range = Some(range);
-            return;
-        }
-        self.export_range = None;
         if path == "File > Export > Track Stems..." {
             if self.scene != Scene::Multitrack {
                 self.chosen = Some("Open a session in the Multitrack editor first".into());
@@ -4902,6 +4373,9 @@ impl View {
                 || self.plug_command(path)
                 || self.surface_command(path)
                 || self.edit_lists_command(path)
+                || self.export_command(path)
+                || self.publish_command(path)
+                || self.loudness_command(path)
                 || self.noise_command(path)
                 || self.theme_command(path)
                 || self.split_command(path)
@@ -5130,20 +4604,6 @@ impl View {
             }
             // A file this window did not write is never written over: Save asks where to put a copy.
             "File > Save Audio" => self.choose("File > Save Audio As...", w, h),
-            "File > Save Selection As..." | "File > Export > Save Selection As..."
-                if self.scene == Scene::Waveform =>
-            {
-                match self.doc_range() {
-                    Some(range) => {
-                        self.choose("File > Save Audio As...", w, h);
-                        self.save_range = Some(range);
-                        for text in self.dialog_texts.values_mut() {
-                            *text = text.replace(" (edited)", " (selection)");
-                        }
-                    }
-                    None => self.chosen = Some("Make a selection first".into()),
-                }
-            }
             "File > Save" | "File > Save As..." => {
                 self.save_session();
             }
@@ -5605,20 +5065,15 @@ impl View {
         }
     }
 
-    /// Enter in the Description box of the Publish Package dialog starts a new line (the box is
-    /// several lines tall, as the page's is).
-    pub fn newline(&mut self) {
-        if self.dialog.as_deref() != Some("File > Publish Package...") {
-            return;
-        }
-        if let (Some(i), Some(d)) = (
-            self.text_focus,
-            crate::dialogs::dialog_for(self.scene, "File > Publish Package..."),
-        ) {
-            if matches!(d.ops.get(i), Some(crate::dialogs::Op::Text { h, input: true, .. }) if *h > 50.0)
-            {
-                self.dialog_texts.entry(i).or_default().push('\n');
+    /// Enter in a field of several lines starts a new one. False in any other.
+    pub fn newline(&mut self) -> bool {
+        match self.small.typing.as_mut() {
+            Some((_, what, text, fresh)) if what.starts_with("area:") => {
+                *fresh = false;
+                text.push('\n');
+                true
             }
+            _ => false,
         }
     }
 
@@ -6192,6 +5647,10 @@ impl View {
 
     fn click_inner(&mut self, w: f32, h: f32, at: Pos2) {
         #[cfg(all(feature = "media", not(test)))]
+        if self.notice_pressed(w, h, at) {
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
         if self.modal_pressed(w, h, at) {
             return;
         }
@@ -6229,7 +5688,6 @@ impl View {
                 if let Some((i, b, opts, _)) = self.select_open.take() {
                     if let Some(n) = crate::dialogs::list_pick(b, opts.len(), h, at) {
                         self.dialog_fields.insert(i, n as f32);
-                        self.refresh_export_ext(&key);
                     }
                     return;
                 }
@@ -6274,33 +5732,9 @@ impl View {
                         if self.settings_act(&key, &label) || self.dialog_act(&key, &label, d) {
                             return;
                         }
-                        if key == "File > Check Loudness..." && label == "Measure" {
-                            self.measure_loudness(d);
-                            return;
-                        }
                         #[cfg(all(feature = "media", not(test)))]
                         if key == crate::chapters_export::KEY && label == "Save..." {
                             self.save_chapters();
-                            return;
-                        }
-                        if matches!(
-                            key.as_str(),
-                            "File > Publish Package..."
-                                | "File > Save Audio As..."
-                                | "File > Export > Session Mixdown..."
-                        ) && label == "Browse\u{2026}"
-                        {
-                            self.want_folder = true;
-                            return;
-                        }
-                        #[cfg(all(feature = "media", not(test)))]
-                        if key == "File > Publish Package..." && label == "Make Package" {
-                            self.make_package(d);
-                            return;
-                        }
-                        #[cfg(all(feature = "media", not(test)))]
-                        if key == "File > Publish Package..." && label == "Scan loudness" {
-                            self.scan_for_package(d);
                             return;
                         }
                         if let crate::go_commands::TIME_PROMPT | crate::go_commands::VIS_SAVE =
@@ -6447,165 +5881,6 @@ impl View {
                             self.text_focus = None;
                             return;
                         }
-                        #[cfg(all(feature = "media", not(test)))]
-                        if key.starts_with("ask:replace:") {
-                            self.dialog = None;
-                            if let Some(mut req) = self.pending_publish.take() {
-                                if label == "Replace" {
-                                    req.replace = true;
-                                    self.publish = Some(req);
-                                }
-                            }
-                            return;
-                        }
-                        if key == "File > Export > Session Mixdown..." && label == "Export" {
-                            let mut texts = d.ops.iter().enumerate().filter_map(|(i, o)| match o {
-                                crate::dialogs::Op::Text {
-                                    input: true, text, ..
-                                } => Some(
-                                    self.dialog_texts
-                                        .get(&i)
-                                        .cloned()
-                                        .unwrap_or_else(|| text.clone()),
-                                ),
-                                _ => None,
-                            });
-                            let (name, place) = (
-                                texts.next().unwrap_or_default(),
-                                texts.next().unwrap_or_default(),
-                            );
-                            self.dialog = None;
-                            let Some(rate) = self.sink.as_ref().map(|s| s.rate()) else {
-                                self.chosen =
-                                    Some("No sound output: the session cannot be mixed".into());
-                                return;
-                            };
-                            let mut sources = if self.export_clip_only {
-                                self.selected_clip_sources(rate)
-                            } else {
-                                self.mix_sources(rate)
-                            };
-                            if let Some((a, b)) = self.export_range {
-                                let at = |t: f32| (f64::from(t) * f64::from(rate)).round() as u64;
-                                let (a, b) = (at(a), at(b));
-                                sources.retain_mut(|s| {
-                                    let from = s.start.max(a);
-                                    let to = (s.start + s.frames).min(b);
-                                    if to <= from {
-                                        return false;
-                                    }
-                                    s.offset += from - s.start;
-                                    s.frames = to - from;
-                                    s.start = from - a;
-                                    true
-                                });
-                            }
-                            if sources.is_empty() {
-                                self.chosen =
-                                    Some("Nothing to export: no clip has audio that plays".into());
-                                return;
-                            }
-                            if place.trim().is_empty() || place.trim() == "Choose a folder" {
-                                self.chosen =
-                                    Some("Type the folder to save to in the Location box".into());
-                                return;
-                            }
-                            let ext = self.export_ext(d);
-                            let name = if name.to_lowercase().ends_with(&format!(".{ext}")) {
-                                name
-                            } else {
-                                format!("{name}.{ext}")
-                            };
-                            let target = std::path::Path::new(place.trim()).join(name);
-                            if target.exists() {
-                                self.chosen = Some(format!(
-                                    "{} already exists: pick another name (nothing is written over a file)",
-                                    target.display()
-                                ));
-                                return;
-                            }
-                            self.export = Some(ExportRequest {
-                                path: target,
-                                what: ExportWhat::Mix(sources),
-                                rate,
-                                cues: Vec::new(),
-                            });
-                            return;
-                        }
-                        if key == "File > Save Audio As..." && label == "Save" {
-                            let text = |n: usize| {
-                                d.ops
-                                    .iter()
-                                    .enumerate()
-                                    .filter_map(|(i, o)| match o {
-                                        crate::dialogs::Op::Text {
-                                            input: true, text, ..
-                                        } => Some(
-                                            self.dialog_texts
-                                                .get(&i)
-                                                .cloned()
-                                                .unwrap_or_else(|| text.clone()),
-                                        ),
-                                        _ => None,
-                                    })
-                                    .nth(n)
-                                    .unwrap_or_default()
-                            };
-                            let (name, place) = (text(0), text(1));
-                            let pcm = self.wave_doc.as_ref().map(|d| d.clip_sources());
-                            let rate = self.wave_doc.as_ref().map(|d| d.rate);
-                            self.dialog = None;
-                            if let (Some(pcm), Some(rate)) = (pcm, rate) {
-                                let ext = self.export_ext(d);
-                                let name = if name.to_lowercase().ends_with(&format!(".{ext}")) {
-                                    name
-                                } else {
-                                    format!("{name}.{ext}")
-                                };
-                                let target = std::path::Path::new(place.trim()).join(name);
-                                if target.exists() {
-                                    self.chosen = Some(format!(
-                                        "{} already exists: pick another name (nothing is written over a file)",
-                                        target.display()
-                                    ));
-                                    return;
-                                }
-                                // The file's markers go with it; with a selection, those inside.
-                                let mut cues =
-                                    self.wave_doc.as_ref().map(|d| d.cues()).unwrap_or_default();
-                                if let Some((a, b)) = self.save_range {
-                                    cues.retain(|c| c.0 >= a && c.0 < b);
-                                    for c in &mut cues {
-                                        c.1 = c.1.min(b - c.0);
-                                        c.0 -= a;
-                                    }
-                                }
-                                let what = match self.save_range.take() {
-                                    Some((a, b)) => {
-                                        let mut out = vec![0.0; (b - a) as usize * 2];
-                                        crate::sound::mix_into(
-                                            &pcm,
-                                            a,
-                                            &mut out,
-                                            &mut Vec::new(),
-                                            false,
-                                        );
-                                        ExportWhat::Audio(crate::audio::Audio::from(out))
-                                    }
-                                    None => ExportWhat::Mix(pcm),
-                                };
-                                self.export = Some(ExportRequest {
-                                    path: target,
-                                    what,
-                                    rate,
-                                    cues,
-                                });
-                            } else {
-                                self.chosen =
-                                    Some("Nothing to save: open an audio file first".into());
-                            }
-                            return;
-                        }
                         if key == "Effects > Amplitude > Normalize..." && label == "Normalize" {
                             let kind_at = d
                                 .ops
@@ -6703,8 +5978,15 @@ impl View {
                                     return;
                                 }
                             }
+                            self.chosen = Some(match db {
+                                Some(_) => "There is no audio to change. Open a file first.".into(),
+                                None => "Type the change in dB, like -3 or 2.5.".into(),
+                            });
+                            return;
                         }
-                        self.chosen = Some(format!("{key} > {label}"));
+                        if !matches!(label.as_str(), "\u{d7}" | "Cancel" | "Close") {
+                            self.chosen = Some(format!("{key} > {label}"));
+                        }
                         self.dialog = None;
                     }
                     crate::dialogs::Outcome::Outside => {
@@ -7450,6 +6732,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         crate::modal::draw(&p, w, h, view);
         crate::small_panels::draw_list(&p, h, view);
     }
+    #[cfg(all(feature = "media", not(test)))]
+    view.draw_notice(&p, w, h);
     if view.in_program {
         draw_back_button(&p, l.status);
     }

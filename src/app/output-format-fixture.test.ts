@@ -11,7 +11,7 @@ import fixture from "../../shared-fixtures/output-format.json";
 import * as O from "./output-format";
 
 const fmt = (raw: unknown): O.OutputFormat => O.sanitizeFormat(raw);
-const kinds = ["wav", "flac", "mp3", "m4a", "aac"] as const;
+const kinds = ["wav", "flac", "mp3", "m4a", "aac", "aiff", "caf"] as const;
 
 describe("shared output format fixture", () => {
   it("reading and lookup", () => {
@@ -35,6 +35,6 @@ describe("shared output format fixture", () => {
       const got = O.switchFormat(c.memory as O.FormatMemory, fmt(c.from), c.to as O.FormatKind);
       expect(got).toEqual(c.want);
     }
-    expect(kinds.length).toBe(5);
+    expect(kinds.length).toBe(7);
   });
 });

@@ -37,6 +37,8 @@ enum Kind {
     Pick(String),
     /// A number that can be typed.
     Field(String, bool),
+    /// Several lines that can be typed.
+    Area(String, bool),
     /// A tick box and its words.
     Tick(bool, String),
     /// One of a row of choices; the chosen one is lit.
@@ -516,6 +518,29 @@ impl Form {
         self.push(b, Kind::Field(shown, live), Some(act));
     }
 
+    /// A field of several lines; Enter starts a new one.
+    pub fn area(&mut self, b: Rect, value: &str, act: &str) {
+        let live = self.typing.as_ref().filter(|t| t.0 == act);
+        let shown = live.map_or(value, |t| t.1.as_str()).to_string();
+        let live = live.is_some();
+        self.push(b, Kind::Area(shown, live), Some(act));
+    }
+
+    /// A group of rows with its name over it and a line around it.
+    pub fn section(&mut self, name: &str, fill: impl FnOnce(&mut Form)) {
+        let (body, top) = (self.body, self.y);
+        self.body = r(body.min.x + 11.0, body.min.y, body.max.x - 11.0, body.max.y);
+        self.y += 11.0;
+        let b = self.at(0.0, self.width(), 15.0);
+        self.text(b, name, FONT_SIZE_SMALL, TEXT_FAINT, Face::Strong);
+        self.y += 23.0;
+        fill(self);
+        self.y += 1.0;
+        self.body = body;
+        self.edge(r(body.min.x, top, body.max.x, self.y), BORDER);
+        self.y += 10.0;
+    }
+
     /// What is being typed in the field that does `act`.
     pub fn typed(&self, act: &str) -> Option<&str> {
         let t = self.typing.as_ref().filter(|t| t.0 == act)?;
@@ -540,7 +565,9 @@ impl Form {
         self.items
             .iter()
             .find_map(|i| match &i.kind {
-                Kind::Field(t, _) if i.act.as_deref() == Some(act) => Some(t.clone()),
+                Kind::Field(t, _) | Kind::Area(t, _) if i.act.as_deref() == Some(act) => {
+                    Some(t.clone())
+                }
                 _ => None,
             })
             .unwrap_or_default()
@@ -743,6 +770,34 @@ impl Form {
                     if *live {
                         let x = b.min.x + pad + 1.0 + p.width(value, size);
                         p.vline(x.min(b.max.x - 4.0), b.min.y + 4.0, b.max.y - 4.0, TEXT);
+                    }
+                }
+                Kind::Area(value, live) => {
+                    p.p.rect_filled(b, round, boxed);
+                    p.outline_round(b, if *live { ACCENT } else { BORDER_STRONG }, round);
+                    let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(b.shrink(2.0)));
+                    let p = P { p: &cut };
+                    let all: Vec<String> = value
+                        .split('\n')
+                        .flat_map(|l| match l.is_empty() {
+                            true => vec![String::new()],
+                            false => crate::form::wrap(l, size, false, b.width() - 2.0 * pad),
+                        })
+                        .collect();
+                    // The end stays in sight while it is typed in.
+                    let fit = ((b.height() - 8.0) / 18.0).floor().max(1.0) as usize;
+                    let from = if *live {
+                        all.len().saturating_sub(fit)
+                    } else {
+                        0
+                    };
+                    for (n, l) in all.iter().skip(from).enumerate() {
+                        let y = b.min.y + 13.0 + n as f32 * 18.0;
+                        p.text(b.min.x + pad, y, l, size, TEXT);
+                        if *live && from + n + 1 == all.len() {
+                            let x = b.min.x + pad + 1.0 + p.width(l, size);
+                            p.vline(x.min(b.max.x - 4.0), y - 8.0, y + 8.0, TEXT);
+                        }
                     }
                 }
                 Kind::Tick(on, label) => {

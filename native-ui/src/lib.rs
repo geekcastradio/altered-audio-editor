@@ -87,6 +87,12 @@ pub mod edits;
 #[cfg(all(feature = "sound", not(test)))]
 pub mod engine_audio;
 #[cfg(all(feature = "media", not(test)))]
+pub mod export_box;
+#[cfg(all(feature = "media", not(test)))]
+pub mod export_many;
+#[cfg(all(feature = "media", not(test)))]
+pub mod export_run;
+#[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/favorites.rs"]
 pub mod favorites;
@@ -97,6 +103,8 @@ pub mod file_rows;
 #[path = "../../src-tauri/src/fit_plan.rs"]
 pub mod fit_plan;
 pub mod follow;
+#[cfg(all(feature = "media", not(test)))]
+pub mod format_fields;
 mod icon_data;
 pub mod icons;
 pub mod keys;
@@ -115,6 +123,8 @@ pub mod live;
 #[cfg(all(feature = "media", not(test)))]
 pub mod live_pages;
 pub mod loudness;
+#[cfg(all(feature = "media", not(test)))]
+pub mod loudness_box;
 pub mod marker_clips;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
@@ -151,11 +161,15 @@ pub mod music_remover;
 #[path = "../../src-tauri/src/network_updates.rs"]
 pub mod network_updates;
 #[cfg(all(feature = "media", not(test)))]
+pub mod notice;
+#[cfg(all(feature = "media", not(test)))]
 pub mod package;
 pub mod panel_tabs;
 pub mod panels;
 pub mod presets;
 pub mod profiles;
+#[cfg(all(feature = "media", not(test)))]
+pub mod publish_box;
 pub mod raster;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
@@ -754,6 +768,17 @@ pub fn media_less_wave(name: &str, rate: u32, length: u64) -> waveform::WaveData
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/loudness_check.rs"]
 pub mod loudness_check;
+
+// The output format rules, and the note about ad reads, from the app's source.
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/ad_read.rs"]
+pub mod ad_read;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/delivery.rs"]
+pub mod delivery;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/output_format.rs"]
+pub mod output_format;
 
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]

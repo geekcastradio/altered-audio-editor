@@ -172,7 +172,7 @@ fn kind_name(k: ReviewKind) -> &'static str {
 }
 
 impl View {
-    fn plain_markers(&self) -> Vec<rules::Marker> {
+    pub(crate) fn plain_markers(&self) -> Vec<rules::Marker> {
         self.master.markers.iter().map(plain).collect()
     }
 
@@ -260,7 +260,9 @@ impl View {
         let on = self.small.playing.is_some() && self.playing;
         let b = f.at(0.0, 60.0, 22.0);
         f.button(b, if on { "Stop" } else { "Play All" }, any, "all");
-        let b = f.at(66.0, (f.width() - 66.0).max(60.0), 22.0);
+        let b = f.at(66.0, 88.0, 22.0);
+        f.button(b, "Export Each...", any, "each");
+        let b = f.at(160.0, (f.width() - 160.0).max(60.0), 22.0);
         f.pick(
             b,
             if spare.is_empty() {
@@ -938,6 +940,7 @@ impl View {
                     self.play_item(0);
                 }
             }
+            ("playlist", "each") => self.want_playlist = true,
             ("playlist", "from") => {
                 if let Some(i) = n {
                     self.play_item(i);

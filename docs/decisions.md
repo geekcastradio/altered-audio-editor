@@ -4753,3 +4753,25 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - A file that cannot be read stays in the Files panel as an error row with its reason. Link Media
   points the session at where it is now, as one undo step; Try Reading Again, Dismiss Error Messages
   and Cancel Running Operations work. Recordings being finished are never cancelled.
+
+## 2026-12-25: Export, Publish Package and Check Loudness in the native interface
+
+- Export Mixdown, Save Audio As, Save Selection As, Publish Package and Check Loudness were pictures
+  of the web's dialogs with a few places that answered. They are real dialogs now: every format with
+  its sample type and settings (remembered for each, in the same preference as the web's), what to
+  mix, 3D Space layouts, chapters and markers, a loudness target with a scan, the check of the
+  finished file, and the replace question. They write with the app's own `mixdown`, so both
+  interfaces give the same file. The window keeps answering while they run, and Cancel works.
+- A file is written beside its place and renamed when it is done, so a stopped or failed export
+  leaves the file it would have replaced as it was.
+- Track Stems no longer holds the window, and the Playlist panel has Export Each.
+- Results that should not be missed show in the middle of the window, with Show in Explorer.
+- Import Files, Import Folder and a drop on the Files panel list the files and leave what is open
+  open, as on the web. A zip is unpacked beside itself.
+- tests/painted.rs presses every button of every dialog that is still drawn from a picture and fails
+  when one has nothing behind it.
+- **Two faults of the web found while comparing.** Exporting at another sample rate than the
+  session's always ended in "The check found a problem", because the mix told the check its own rate
+  and length and not the file's. And FLAC's compression level could not be reached: the export
+  dialog said FLAC had no settings.
+- The Rust copy of the output format rules knows AIFF and CAF, which only the web's copy did.

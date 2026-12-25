@@ -529,7 +529,7 @@ impl View {
 
 /// The open file as a session of one clip, for the app's analysis: its audio is written to a
 /// temporary float WAV a second at a time. The second value is that file, to be removed after.
-fn file_session(
+pub(crate) fn file_session(
     sources: &[crate::sound::Source],
     rate: u32,
     length: u64,
