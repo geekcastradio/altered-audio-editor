@@ -494,14 +494,14 @@ mod tests {
     #[test]
     fn choices_go_out_and_back_and_leave_the_rest_alone() {
         let mut v =
-            serde_json::json!({ "brushSize": 12, "timeFormat": "bars", "snap": { "px": 16 } });
+            serde_json::json!({ "brushSize": 12, "timeFormat": "later", "snap": { "px": 16 } });
         let mut c = Choices::from_saved(&v);
         assert_eq!((c.px, c.snap, c.format), (16.0, true, TimeFormat::Time));
         assert!(c.pick("Edit > Snapping > To Clips"));
         assert!(c.pick("Edit > Snapping > Strength: Light (4 px)"));
         c.save_into(&mut v, false);
         assert_eq!(v["brushSize"], 12);
-        assert_eq!(v["timeFormat"], "bars", "not picked here, so kept");
+        assert_eq!(v["timeFormat"], "later", "not picked here, so kept");
         assert_eq!(Choices::from_saved(&v), c);
         assert!(c.pick("View > Time Format > Samples"));
         c.save_into(&mut v, true);
