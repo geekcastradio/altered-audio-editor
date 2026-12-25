@@ -19,7 +19,8 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 8] = [
+pub const BUILT: [&str; 9] = [
+    "drive-manager",
     "audio-fx",
     "sound-types",
     "soundboard",
@@ -185,6 +186,7 @@ impl View {
             typing,
         );
         match id {
+            "drive-manager" => self.drive_form(&mut f),
             "soundboard" => self.soundboard(&mut f),
             "playlist" => self.playlist(&mut f),
             "review" => self.review(&mut f),
@@ -597,7 +599,10 @@ impl View {
                 return;
             }
             if what == "number:query" {
-                self.meta.query = text.clone();
+                match *_id {
+                    crate::drive_panel::ID => self.drive.query = text.clone(),
+                    _ => self.meta.query = text.clone(),
+                }
             }
         }
     }
@@ -612,6 +617,7 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             crate::modal::ID => self.modal_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
+            crate::drive_panel::ID => self.drive_typed(&what, &text),
             _ => self.number_typed(&what, &text),
         }
     }
@@ -721,6 +727,7 @@ impl View {
     fn list_of(&self, which: &str) -> Vec<(String, String)> {
         let row = |label: String, act: String| (label, act);
         match which {
+            "places" => self.drive_places(),
             "mode" => (0..3)
                 .map(|i| row(MODES[i].0.into(), format!("mode:{i}")))
                 .collect(),
@@ -779,6 +786,9 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::modal::ID {
             return self.modal_act(act);
+        }
+        if id == crate::drive_panel::ID {
+            return self.drive_act(what, rest);
         }
         if id == crate::row_press::ID {
             match (what, n) {

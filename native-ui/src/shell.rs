@@ -423,6 +423,7 @@ pub struct View {
     pub dial_asked: Option<crate::dials::Dial>,
     /// The Soundboard, Playlist, Review and Properties panels.
     pub small: crate::small_panels::Small,
+    pub drive: crate::drive_panel::Drive,
     /// The bus whose row is selected.
     pub selected_bus: Option<usize>,
     pub(crate) edge_drag: Option<crate::row_press::EdgeDrag>,
@@ -789,6 +790,7 @@ impl View {
             fader_from: None,
             dial_drag: None,
             dial_asked: None,
+            drive: Default::default(),
             small: Default::default(),
             selected_bus: None,
             edge_drag: None,
@@ -4467,6 +4469,9 @@ impl View {
             return;
         }
         if self.dial_double(w, h, at) {
+            return;
+        }
+        if self.drive_double(w, h, at) {
             return;
         }
         // A double press on a fade handle takes the fade away.

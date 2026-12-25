@@ -708,3 +708,33 @@ fn the_audio_devices_page_lists_the_machines_devices() {
     let text = format!("{:?}", d.ops);
     assert!(text.contains("Headphones") && text.contains("Mono: Mic 1"));
 }
+
+#[test]
+fn the_drive_manager_lists_a_folder_and_imports_what_is_double_pressed() {
+    use aae_native_ui::drive_panel as panel;
+    let dir = std::env::temp_dir().join("aae-native-drive");
+    std::fs::create_dir_all(dir.join("Takes")).unwrap();
+    std::fs::write(dir.join("intro.wav"), [0u8; 10]).unwrap();
+    std::fs::write(dir.join("notes.txt"), "x").unwrap();
+    let names =
+        |d: &panel::Drive| -> Vec<String> { d.visible().iter().map(|i| i.name.clone()).collect() };
+    let mut v = setup();
+    v.drive.open(dir.clone());
+    let found = panel::list(&dir, v.drive.audio_only);
+    v.drive.listed(dir.clone(), found);
+    assert_eq!(names(&v.drive), ["Takes", "intro.wav"]);
+    v.drive.query = "INTRO".into();
+    assert_eq!(names(&v.drive), ["intro.wav"]);
+    v.drive.query.clear();
+
+    // A folder that cannot be read leaves the one that is shown.
+    let gone = dir.join("nothing");
+    v.drive.listed(gone.clone(), panel::list(&gone, true));
+    assert_eq!(v.drive.folder, dir);
+    assert!(v.drive.error.is_some());
+
+    v.show_panel("drive-manager");
+    let rect = v.dock.rect(1600.0, 900.0, panel::ID);
+    let words = v.small_form(panel::ID, rect).words();
+    assert!(words.iter().any(|w| w == "intro.wav"), "{words:?}");
+}
