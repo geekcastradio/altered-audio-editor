@@ -316,6 +316,12 @@ impl View {
         if let Some(c) = self.spectrum_cursor(w, h, at) {
             return Some(c);
         }
+        if self.dragging_files() {
+            return Some(egui::CursorIcon::Grabbing);
+        }
+        if self.over_file_edge(w, h, at) {
+            return Some(egui::CursorIcon::ResizeHorizontal);
+        }
         let Some(d) = self.dock.divider_at(w, h, at) else {
             return self.lane_cursor(w, h, at);
         };

@@ -561,8 +561,12 @@ impl View {
     /// A file's row in the Files panel, or the empty space there.
     fn files_rows(&self, bar: &Bar, on_file: bool) -> Vec<Item> {
         let picked = self.selected_file.is_some();
+        let several = match self.picked_files().len() {
+            0 | 1 => "Close Selected Files".to_string(),
+            n => format!("Close {n} Selected Files"),
+        };
         let close = [
-            Item::new("Close Selected Files", "do:close-file").on(picked),
+            Item::new(&several, "do:close-file").on(picked),
             bar.item("Close All", "File > Close All"),
             bar.item("Remove Unused Files", "File > Close Unused Media"),
         ];
@@ -574,11 +578,10 @@ impl View {
         };
         let mut rows = Vec::new();
         if on_file {
-            let tracks = "Multitrack > Insert Selected Files as Tracks";
             let insert = vec![
-                Item::new("On the Selected Track, at the Playhead", "do:insert-here")
-                    .on(picked && self.selected_track.is_some()),
-                Item::new("On a New Track", &format!("menu:{tracks}")).on(picked),
+                Item::new("One After Another on the Selected Track", "insert:here").on(picked),
+                Item::new("Each on Its Own Track, From the Playhead", "insert:each").on(picked),
+                Item::new("As New Tracks", "insert:tracks").on(picked),
             ];
             rows.push(Item::new("Edit File", "do:edit-file").on(picked));
             rows.push(Item::sub("Insert into Multitrack", insert));
@@ -654,14 +657,14 @@ impl View {
             ("ruler", "tempo") => self.add_tempo_at(self.ruler_at),
             ("mark", rest) => self.mark_act(rest, w, h),
             ("slot", rest) => self.slot_act(rest),
-            ("do", "close-file") => self.remove_picked_file(),
+            ("do", "close-file") => self.close_picked_files(),
             ("do", "edit-file") => {
                 if let Some(i) = self.selected_file {
                     self.open_file(i);
                 }
             }
             #[cfg(all(feature = "media", not(test)))]
-            ("do", "insert-here") => self.insert_file(false),
+            ("insert", how) => self.insert_picked(how),
             #[cfg(all(feature = "media", not(test)))]
             ("do", "reverse") => self.reverse_clips(),
             #[cfg(all(feature = "media", not(test)))]
@@ -846,8 +849,11 @@ impl View {
             return true;
         }
         if l.files.contains(at) && at.y > l.files.min.y + 72.0 {
+            self.list.focus = true;
             if let Some(i) = self.file_row_at(w, h, at) {
-                self.selected_file = Some(i);
+                if !self.picked_files().contains(&i) {
+                    self.pick_files(&[i]);
+                }
                 self.open_context("file", at);
             } else if at.y < l.files.min.y + 92.0 && self.scene != Scene::Empty {
                 self.open_context("files", at);

@@ -4636,3 +4636,7 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 **The wheel counts notches.** The window passed the wheel's smoothed pixels to code that takes one step for each call, so one notch over the Files list, a fader or the ruler was many steps. `native-ui/src/wheel.rs` counts whole notches and holds the web view's rules: headers and the track scroll bar size the tracks, Alt sizes one, Alt+Shift scales the waves, Ctrl and the ruler zoom in time.
 
 **The Waveform editor** (`wave_tools.rs`): the borders of the selection can be moved, Shift reaches further, clicks and edges land on markers when snapping is on, the scroll bar and the top of the ruler slide the view, and so does the middle button.
+
+## 2026-12-25: The Files panel's list in the native interface
+
+`native-ui/src/files_list.rs`. The list picked one file at a time, its preview buttons were drawn and did nothing, and a file could not be dragged from it to a track. Now files are picked with Ctrl, Shift, a box and the arrow keys; headings sort and size their columns; the strip plays, loops, follows the picked row and seeks; and files are dragged to a track, the Waveform editor, Batch Convert or a library. Several files land on a track each or one after another, by the setting the web view uses, as one step of the history. Delete closes files only while the list has the keyboard, and never one with changes that are not saved. Files dropped from outside the window follow the same setting; they used to land on top of each other.

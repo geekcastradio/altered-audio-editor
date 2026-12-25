@@ -412,6 +412,12 @@ pub struct View {
     /// The audio files added to the Files panel, and the one selected there.
     pub files: Vec<FileRow>,
     pub selected_file: Option<usize>,
+    /// The Files panel's list: what else is picked, its columns and its preview.
+    pub list: crate::files_list::FilesList,
+    /// Several files dropped together go on a track each instead of one after another.
+    pub(crate) drop_side_by_side: bool,
+    /// Files dropped from outside: where, the track, and the end of the last of them.
+    dropped: Option<(Pos2, usize, f32)>,
     /// The edits made in the window, with their undo.
     pub history: crate::undo_history::History<crate::edits::Edit>,
     /// The Voice Chain of an open file that has no row of its own in Files.
@@ -869,6 +875,9 @@ impl View {
             anchor: None,
             files: Vec::new(),
             selected_file: None,
+            list: Default::default(),
+            drop_side_by_side: true,
+            dropped: None,
             history: crate::undo_history::History::new(None, None, None),
             dial_drag: None,
             dial_asked: None,
@@ -1585,6 +1594,20 @@ impl View {
         } else {
             0.0
         };
+        // Several files dropped together arrive one by one, with the same pointer position.
+        let (track, start) = match self.dropped {
+            Some((p, t, _)) if p == at && self.drop_side_by_side => {
+                while self.tracks.len() <= t + 1 {
+                    self.selected_track = None;
+                    self.add_track();
+                }
+                (t + 1, start)
+            }
+            Some((p, t, end)) if p == at && t < self.tracks.len() => (t, end),
+            _ => (track, start),
+        };
+        let long = wave.length as f32 / wave.rate.max(1) as f32;
+        self.dropped = Some((at, track, start + long));
         self.add_clip(track, start, wave, pcm);
         true
     }
@@ -2746,6 +2769,7 @@ impl View {
     /// device the playhead follows the device, so it stays with what is heard.
     pub fn tick(&mut self, seconds: f32) {
         self.rows_settle(false);
+        self.preview_tick();
         #[cfg(all(feature = "media", not(test)))]
         {
             self.auto_take_tick();
@@ -4860,23 +4884,8 @@ impl View {
             1 => self.choose("File > New Audio File...", w, h),
             2 => self.want_open = true,
             3 => self.want_import_folder = true,
-            _ => self.remove_picked_file(),
+            _ => self.close_picked_files(),
         }
-    }
-
-    /// Takes the picked file off the Files list. The file on disk is not touched. The file the
-    /// editor is showing stays, since closing it here could lose edits that are not saved.
-    pub(crate) fn remove_picked_file(&mut self) {
-        let Some(i) = self.selected_file.filter(|i| *i < self.files.len()) else {
-            self.chosen = Some("Pick a file in the list first".into());
-            return;
-        };
-        if std::sync::Arc::ptr_eq(&self.files[i].wave, &self.wave) {
-            self.chosen = Some("That file is open in the editor. Open another one first".into());
-            return;
-        }
-        self.files.remove(i);
-        self.selected_file = None;
     }
 
     /// The power button under the Voice Chain: every effect off when any is on, else all on. One
@@ -5815,6 +5824,9 @@ impl View {
         if self.modal.is_some() {
             return;
         }
+        if self.files_key(w, h, press) {
+            return;
+        }
         if !press.ctrl
             && !press.alt
             && !press.shift
@@ -5852,7 +5864,7 @@ impl View {
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
         self.last_at = Some(at);
-        if self.middle_dragged(at) {
+        if self.middle_dragged(at) || self.files_dragged(w, h, at) {
             return;
         }
         if let Some(d) = self.divider.clone() {
@@ -6140,6 +6152,7 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        self.files_released();
         self.quick_released();
         #[cfg(all(feature = "media", not(test)))]
         self.space_released();
@@ -6240,6 +6253,7 @@ impl View {
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
         self.last_at = Some(at);
+        self.list.focus = false;
         #[cfg(all(feature = "media", not(test)))]
         if self.in_program && back_button(layout(w, h).status).contains(at) {
             self.back_to_web();
@@ -6991,8 +7005,7 @@ impl View {
                 return;
             }
         }
-        if let Some(i) = self.file_row_at(w, h, at) {
-            self.selected_file = Some(i);
+        if self.files_pressed(w, h, at) {
             return;
         }
         let l = layout(w, h);
@@ -7226,7 +7239,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             &view.files,
             &view.shown_files(),
             (view.files_query(), view.finding_files()),
-            view.selected_file,
+            &view.picked_files(),
             if scene == Scene::Waveform {
                 view.files
                     .iter()
@@ -7235,6 +7248,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 None
             },
         );
+        view.draw_files(&p, l.files);
     }
     let large = view.video_large && view.dock.is_front("video");
     let video = video_draw(
@@ -7472,6 +7486,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if view.in_program {
         draw_back_button(&p, l.status);
     }
+    view.draw_files_drag(&p, w, h);
     let pointer = ctx.input(|i| i.pointer.hover_pos());
     view.draw_line_tip(p.p, pointer);
     if let (Some(text), Some(at)) = (&view.lane.tip, pointer) {
@@ -7706,7 +7721,7 @@ fn files_panel(
     files: &[FileRow],
     shown: &[usize],
     (query, typing): (&str, bool),
-    selected: Option<usize>,
+    selected: &[usize],
     open_row: Option<usize>,
 ) {
     p.rect(rect, SURFACE_1);
@@ -7735,13 +7750,9 @@ fn files_panel(
         let cx = x0 + 16.0 + k as f32 * 24.0;
         crate::icons::draw(p, &format!("files{k}"), cx, rect.min.y + 38.0, 14.0, ink);
     }
-    // The column header: Name | Status.
+    // The headings are drawn by the list (`files_list.rs`).
     let hy = rect.min.y + 50.0;
     p.hline(hy, x0, x1, BORDER);
-    p.rect(r(x0, hy + 1.0, x1, hy + 21.0), SURFACE_2);
-    p.text(x0 + 6.0, hy + 11.0, "Name", FONT_SIZE_SMALL, TEXT);
-    p.vline(x0 + 200.0, hy + 1.0, hy + 21.0, BORDER);
-    p.text(x0 + 208.0, hy + 11.0, "Status", FONT_SIZE_SMALL, TEXT_DIM);
     p.hline(hy + 21.0, x0, x1, BORDER);
     // The empty message, until a file has been added.
     if files.is_empty() {
@@ -7771,15 +7782,11 @@ fn files_panel(
             rect,
             row,
             &files[i].name,
-            selected == Some(i),
+            selected.contains(&i),
             open_row == Some(i),
         );
     }
-    // The preview strip and the count at the bottom.
-    for (k, name) in ["files6", "files7", "files8"].iter().enumerate() {
-        let cx = x0 + 16.0 + k as f32 * 24.0;
-        crate::icons::draw(p, name, cx, rect.max.y - 32.0, 13.0, TEXT_FAINT);
-    }
+    // The preview strip (`files_list.rs`) and the count at the bottom.
     p.hline(rect.max.y - 45.0, x0, x1, BORDER);
     p.hline(rect.max.y - 20.0, x0, x1, BORDER);
     p.text(
