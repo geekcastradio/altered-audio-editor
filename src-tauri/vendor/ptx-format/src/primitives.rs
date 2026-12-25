@@ -93,7 +93,12 @@ pub fn le_u64(d: &[u8], at: usize, len: usize) -> Option<u64> {
         return None;
     }
     let slice = d.get(at..at.checked_add(len)?)?;
-    Some(slice.iter().rev().fold(0u64, |acc, &b| (acc << 8) | u64::from(b)))
+    Some(
+        slice
+            .iter()
+            .rev()
+            .fold(0u64, |acc, &b| (acc << 8) | u64::from(b)),
+    )
 }
 
 /// Read little-endian signed integer of `1..=8` bytes (sign-extended).
@@ -128,7 +133,13 @@ pub fn lp_str(d: &[u8], at: usize, max_len: usize) -> Option<(String, usize)> {
 
 /// Scan a slice `[start..end)` for valid length-prefixed printable ASCII/UTF-8 strings (mirrors `ptx_probe.lp_strings`).
 #[must_use]
-pub fn scan_lp_strings(d: &[u8], start: usize, end: usize, min_len: usize, max_len: usize) -> Vec<(usize, String)> {
+pub fn scan_lp_strings(
+    d: &[u8],
+    start: usize,
+    end: usize,
+    min_len: usize,
+    max_len: usize,
+) -> Vec<(usize, String)> {
     let end = end.min(d.len());
     let mut out = Vec::new();
     let mut p = start;
@@ -287,10 +298,18 @@ pub fn timecode_to_samples(tc: &str, rate_code: u32, sample_rate: u32) -> Result
         return Err(format!("invalid timecode '{tc}': expected HH:MM:SS:FF"));
     }
     let nums: [u128; 4] = [
-        parts[0].parse().map_err(|_| format!("invalid hours in '{tc}'"))?,
-        parts[1].parse().map_err(|_| format!("invalid minutes in '{tc}'"))?,
-        parts[2].parse().map_err(|_| format!("invalid seconds in '{tc}'"))?,
-        parts[3].parse().map_err(|_| format!("invalid frames in '{tc}'"))?,
+        parts[0]
+            .parse()
+            .map_err(|_| format!("invalid hours in '{tc}'"))?,
+        parts[1]
+            .parse()
+            .map_err(|_| format!("invalid minutes in '{tc}'"))?,
+        parts[2]
+            .parse()
+            .map_err(|_| format!("invalid seconds in '{tc}'"))?,
+        parts[3]
+            .parse()
+            .map_err(|_| format!("invalid frames in '{tc}'"))?,
     ];
     let [hh, mm, ss, ff] = nums;
     let nominal = u128::from(fps_num.div_ceil(fps_den));
@@ -317,7 +336,11 @@ pub fn timecode_to_samples(tc: &str, rate_code: u32, sample_rate: u32) -> Result
 /// Convert an integer sample position to formatted SMPTE timecode (`HH:MM:SS:FF` or `HH:MM:SS;FF`).
 ///
 /// Uses `:` for NDF and `;` for DF; pads frames to 3 digits when nominal fps >= 100 (matching Pro Tools `120 Drop`).
-pub fn samples_to_timecode(samples: u64, rate_code: u32, sample_rate: u32) -> Result<String, String> {
+pub fn samples_to_timecode(
+    samples: u64,
+    rate_code: u32,
+    sample_rate: u32,
+) -> Result<String, String> {
     if sample_rate == 0 {
         return Err("sample_rate must be > 0".to_owned());
     }
@@ -380,7 +403,10 @@ mod tests {
             }
         }
         assert_eq!(samples_to_timecode(0, 21, 48_000)?, "00:00:00;000");
-        assert_eq!(samples_to_timecode(48_000 * 3600, 2, 48_000)?, "01:00:00:00");
+        assert_eq!(
+            samples_to_timecode(48_000 * 3600, 2, 48_000)?,
+            "01:00:00:00"
+        );
         Ok(())
     }
 }

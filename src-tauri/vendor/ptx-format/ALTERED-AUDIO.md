@@ -9,3 +9,5 @@ were left out, and so were the tests that need the writer.
 
 `fixtures` holds two sessions the upstream project made from scratch, under the same licence. Their
 audio files are not here.
+
+The code is as upstream apart from `cargo fmt`.

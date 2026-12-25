@@ -458,7 +458,7 @@ pub fn build(
         };
         let mut track = Track::new(track_name.clone(), layout);
         track.volume_db = db_of(left.f64("gain").unwrap_or(1.0));
-        track.pan = left.f64("pan").unwrap_or(0.0).clamp(-1.0, 1.0);
+        track.pan = left.f64("pan").unwrap_or(0.0).clamp(-1.0, 1.0) * 100.0;
         track.muted = left.bool("mute");
         track.solo = left.bool("solo");
         let file_rate = left

@@ -14,6 +14,7 @@ You do not need to do anything. The Rust interface is off unless you turn it on 
 ## Fixed
 
 - Saving an MP3, FLAC or WAV in the Waveform editor keeps its title, artist and other tags, its cover art, and a WAV's broadcast information. Save and Save Audio As both lost them before.
+- Tracks opened from `.rpp`, `.aup3`, `.aup4` and `.dawproject` files keep their pan. They came in centered.
 - An input that is unplugged or stops while you record is said at once. What was recorded stays. Plug it back in and the take goes on, with silence for the part that was missed.
 - A track that gets no sound is named five seconds into the take, not after it.
 

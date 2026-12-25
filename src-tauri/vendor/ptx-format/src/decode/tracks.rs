@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::decode::mixer::subtree;
-use crate::decode::plugins::{parse_elck_params, Insert};
+use crate::decode::plugins::{Insert, parse_elck_params};
 use crate::primitives::{find_bytes, i16_at, lp_str, scan_lp_strings, u16_at, u32_at};
 use crate::tree::Block;
 
@@ -181,7 +181,9 @@ pub fn parse_tracks(d: &[u8], tree: &[Block], warn: &mut Vec<String>) -> Vec<Tra
         let name_at = p + 6;
         let tag = name_at + ln + 6;
         if d.get(tag..tag + 4) != Some(&[0x2a, 0x00, 0x00, 0x00]) {
-            warn.push(format!("track entry {i}: id tag 2A000000 not after the name"));
+            warn.push(format!(
+                "track entry {i}: id tag 2A000000 not after the name"
+            ));
             return out;
         }
         let Some(name_slice) = d.get(name_at..name_at + ln) else {
@@ -297,10 +299,7 @@ pub fn parse_user_delay(d: &[u8], ch: &Block) -> Option<i32> {
         .iter()
         .find(|k| k.content_type == 0x261B)
         .unwrap_or(ch);
-    let last = box_blk
-        .kids
-        .iter()
-        .rfind(|k| k.content_type == 0x260D)?;
+    let last = box_blk.kids.iter().rfind(|k| k.content_type == 0x260D)?;
     let lo = box_blk
         .kids
         .iter()
@@ -360,7 +359,13 @@ pub fn parse_track_comment(d: &[u8], ch: &Block) -> (Option<String>, Option<u16>
     (cm, hc)
 }
 
-const ELASTIC_ALGOS: &[&str] = &["Polyphonic", "Rhythmic", "Monophonic", "Varispeed", "X-Form"];
+const ELASTIC_ALGOS: &[&str] = &[
+    "Polyphonic",
+    "Rhythmic",
+    "Monophonic",
+    "Varispeed",
+    "X-Form",
+];
 
 /// Elastic Audio algorithm name from `0x200B`.
 #[must_use]
@@ -546,7 +551,8 @@ pub fn parse_track_colours(d: &[u8], tree: &[Block]) -> BTreeMap<String, Option<
             continue;
         };
         let end_nm = s + 6 + ln;
-        if ln <= 255 && end_nm + 64 <= b.end().min(d.len())
+        if ln <= 255
+            && end_nm + 64 <= b.end().min(d.len())
             && let Some(col) = i16_at(d, end_nm + 62)
             && let Some(nm_sl) = d.get(s + 6..end_nm)
         {
@@ -765,16 +771,10 @@ pub fn parse_track_playlists(
         }
     }
 
-    let mtks: Vec<&Track> = trks
-        .iter()
-        .filter(|t| matches!(t.kind, 1 | 7))
-        .collect();
+    let mtks: Vec<&Track> = trks.iter().filter(|t| matches!(t.kind, 1 | 7)).collect();
     let rnames = parse_route_names(d, tree);
     for (i, t) in mtks.iter().enumerate() {
-        let act_nm = rnames
-            .get(i)
-            .cloned()
-            .unwrap_or_else(|| t.name.clone());
+        let act_nm = rnames.get(i).cloned().unwrap_or_else(|| t.name.clone());
         let base = strip_playlist_suffix(&act_nm);
         let alternates = rnames
             .get(mtks.len()..)

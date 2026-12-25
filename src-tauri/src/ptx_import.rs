@@ -70,7 +70,7 @@ fn db(v: f64) -> f64 {
 }
 
 fn pan(v: i16) -> f64 {
-    (f64::from(v) / 100.0).clamp(-1.0, 1.0)
+    f64::from(v).clamp(-100.0, 100.0)
 }
 
 /// The session's tempo, which clips and points kept in beats are placed by.
@@ -577,15 +577,15 @@ pub fn build(doc: &PtxDocument, name: &str, base: &Path) -> RppImported {
                 let second = second.unwrap_or(&s.pan2);
                 let first = |p: &[(u64, i16)]| p.first().map(|q| pan(q.1));
                 let (lane, at) = match side {
-                    Some(true) => (Some(&second[..]), first(second).unwrap_or(1.0)),
-                    Some(false) => (Some(&s.pan[..]), first(&s.pan).unwrap_or(-1.0)),
+                    Some(true) => (Some(&second[..]), first(second).unwrap_or(100.0)),
+                    Some(false) => (Some(&s.pan[..]), first(&s.pan).unwrap_or(-100.0)),
                     None if t.stereo => {
                         let both = (first(&s.pan), first(second));
-                        (None, both.0.unwrap_or(-1.0) + both.1.unwrap_or(1.0))
+                        (None, both.0.unwrap_or(-100.0) + both.1.unwrap_or(100.0))
                     }
                     None => (Some(&s.pan[..]), first(&s.pan).unwrap_or(0.0)),
                 };
-                track.pan = at.clamp(-1.0, 1.0);
+                track.pan = at.clamp(-100.0, 100.0);
                 track.volume_db = db(s.volume_db.unwrap_or(0.0));
                 track.muted |= muted(s);
                 track.envelopes = b.lanes(s, lane);
@@ -601,8 +601,8 @@ pub fn build(doc: &PtxDocument, name: &str, base: &Path) -> RppImported {
                 }
             } else {
                 track.pan = match side {
-                    Some(true) => 1.0,
-                    Some(false) => -1.0,
+                    Some(true) => 100.0,
+                    Some(false) => -100.0,
                     None => 0.0,
                 };
             }
@@ -681,7 +681,7 @@ mod tests {
         );
         assert_eq!(i.session.tracks.len(), 1);
         let t = &i.session.tracks[0];
-        assert_eq!((t.name.as_str(), t.pan), ("Au_Lead", -0.4));
+        assert_eq!((t.name.as_str(), t.pan), ("Au_Lead", -40.0));
         let c = &t.clips[0];
         assert_eq!((c.start, c.source_in, c.source_out), (0, 0, 192_000));
         assert_eq!((c.fade_in.length, c.fade_out.length), (4_800, 9_600));
@@ -696,7 +696,7 @@ mod tests {
         );
         assert_eq!(
             points(&t.envelopes[1]),
-            [(0, -0.4), (96_000, 0.4), (192_000, 0.0)]
+            [(0, -40.0), (96_000, 40.0), (192_000, 0.0)]
         );
         assert_eq!(i.session.master.envelopes.len(), 1);
         // Two markers: a spot, and a stretch from bar 3 to bar 5 at 120 beats a minute.
@@ -725,7 +725,7 @@ mod tests {
         assert!(track("Au_Perc_St").solo && track("Au_Amb_M").hidden);
         // One file a side becomes a track a side.
         let (l, r) = (track("Au_Gtr_St L"), track("Au_Gtr_St R"));
-        assert_eq!((l.pan, r.pan), (-1.0, 1.0));
+        assert_eq!((l.pan, r.pan), (-100.0, 100.0));
         assert_eq!(l.clips[0].start, r.clips[0].start);
         assert_ne!(l.clips[0].media_id, r.clips[0].media_id);
         assert_eq!(track("Au_Drums_St").clips.len(), 1);

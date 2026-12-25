@@ -37,7 +37,11 @@ fn apply_xor(raw: &[u8]) -> Result<Vec<u8>, PtxError> {
     let key: [u8; 256] = core::array::from_fn(|j| (j as u8).wrapping_mul(delta));
     let mut out = raw.to_vec();
     for (i, b) in out.iter_mut().enumerate().skip(HEADER_LEN) {
-        let idx = if xtype == 1 { i & 0xFF } else { (i >> 12) & 0xFF };
+        let idx = if xtype == 1 {
+            i & 0xFF
+        } else {
+            (i >> 12) & 0xFF
+        };
         *b ^= key[idx];
     }
     Ok(out)

@@ -15,31 +15,31 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::PtxError;
 use crate::scramble::descramble;
-use crate::tree::{parse_blocks, Block};
+use crate::tree::{Block, parse_blocks};
 
 use clips::{
+    AudioPlacement, ClipGainLane, ClipGroupRegion, FadeObject, MidiPlacement, PlaylistMeta, Region,
     parse_audio_file_exts, parse_audio_file_stems, parse_audio_placements, parse_audio_playlists,
     parse_clip_gain_lanes, parse_clip_gains, parse_clip_group_playlists, parse_clip_group_regions,
     parse_fades, parse_midi_placements, parse_playlists, parse_region_gain_links,
-    parse_region_lists, parse_regions, parse_umids, AudioPlacement, ClipGainLane,
-    ClipGroupRegion, FadeObject, MidiPlacement, PlaylistMeta, Region,
+    parse_region_lists, parse_regions, parse_umids,
 };
-use midi::{parse_midi_lists, MidiChunk};
-use mixer::{parse_strips, subtree, Strip};
+use midi::{MidiChunk, parse_midi_lists};
+use mixer::{Strip, parse_strips, subtree};
 use plugins::{
-    parse_inserts, parse_plugin_table, parse_settings_files, PluginTableEntry, SettingsFile,
+    PluginTableEntry, SettingsFile, parse_inserts, parse_plugin_table, parse_settings_files,
 };
 use timeline::{
-    parse_key_signatures, parse_markers, parse_meter, parse_session_format,
-    parse_session_settings, parse_session_version, parse_tempo, parse_timeline,
-    parse_write_enables, tempo_blocks, version_tuple, KeySignature, Marker, MeterEvent,
-    SessionFormat, SessionSettings, TempoEvent, TimelineInfo,
+    KeySignature, Marker, MeterEvent, SessionFormat, SessionSettings, TempoEvent, TimelineInfo,
+    parse_key_signatures, parse_markers, parse_meter, parse_session_format, parse_session_settings,
+    parse_session_version, parse_tempo, parse_timeline, parse_write_enables, tempo_blocks,
+    version_tuple,
 };
 use tracks::{
-    parse_automation_mode, parse_aux_input_path, parse_elastic_mode, parse_elastic_params,
-    parse_folder_map, parse_group_details, parse_groups, parse_mpe_mode, parse_solo,
-    parse_track_colours, parse_track_comment, parse_track_input, parse_track_playlists,
-    parse_track_timebase, parse_tracks, parse_user_delay, GroupDetail, Track, TrackPlaylists,
+    GroupDetail, Track, TrackPlaylists, parse_automation_mode, parse_aux_input_path,
+    parse_elastic_mode, parse_elastic_params, parse_folder_map, parse_group_details, parse_groups,
+    parse_mpe_mode, parse_solo, parse_track_colours, parse_track_comment, parse_track_input,
+    parse_track_playlists, parse_track_timebase, parse_tracks, parse_user_delay,
 };
 
 /// Canonical decoded Pro Tools `.ptx` session document.
@@ -203,9 +203,7 @@ pub fn decode_plain(file_name: &str, d: &[u8], tree: &[Block]) -> PtxDocument {
             let mut ins = parse_inserts(d, ch);
             if !ins.is_empty() {
                 for e in &mut ins {
-                    let p_entry = e
-                        .table_index
-                        .and_then(|idx| ptab.get(usize::from(idx)));
+                    let p_entry = e.table_index.and_then(|idx| ptab.get(usize::from(idx)));
                     e.plugin = p_entry.and_then(|p| p.name.clone());
                     e.vendor_id = p_entry.map_or_else(String::new, |p| p.vendor_id.clone());
                     e.stock = p_entry.is_some_and(|p| {
@@ -289,10 +287,7 @@ pub fn decode_plain(file_name: &str, d: &[u8], tree: &[Block]) -> PtxDocument {
         warn.push("the two meter copies differ".to_owned());
     }
 
-    for (r, li) in regions_list
-        .iter_mut()
-        .zip(parse_region_lists(d, tree))
-    {
+    for (r, li) in regions_list.iter_mut().zip(parse_region_lists(d, tree)) {
         r.list = Some(li);
     }
 
@@ -329,7 +324,10 @@ pub fn decode_plain(file_name: &str, d: &[u8], tree: &[Block]) -> PtxDocument {
                     obj.get("samples").and_then(serde_json::Value::as_i64),
                     i64::try_from(*so),
                 ) {
-                    obj.insert("clip_start_samples".to_owned(), serde_json::Value::from(samp - so_i));
+                    obj.insert(
+                        "clip_start_samples".to_owned(),
+                        serde_json::Value::from(samp - so_i),
+                    );
                 } else if let (Some(tk), Ok(so_i)) = (
                     obj.get("ticks").and_then(serde_json::Value::as_u64),
                     i64::try_from(*so),
@@ -337,14 +335,20 @@ pub fn decode_plain(file_name: &str, d: &[u8], tree: &[Block]) -> PtxDocument {
                 {
                     let sec = crate::primitives::ticks_to_seconds(tk as f64, &tempo_refs);
                     let start_smp = (sec * sr_f).round() as i64 - so_i;
-                    obj.insert("clip_start_samples".to_owned(), serde_json::Value::from(start_smp));
+                    obj.insert(
+                        "clip_start_samples".to_owned(),
+                        serde_json::Value::from(start_smp),
+                    );
                 }
             }
         } else if kind == "group"
             && let Some(i) = idx
             && let Some(g) = cgrs.get(i)
         {
-            obj.insert("clip_name".to_owned(), serde_json::Value::from(g.name.clone()));
+            obj.insert(
+                "clip_name".to_owned(),
+                serde_json::Value::from(g.name.clone()),
+            );
             obj.insert("clip_length".to_owned(), serde_json::Value::from(g.length));
             if let Some(gid) = g.group_id {
                 obj.insert("group_id".to_owned(), serde_json::Value::from(gid));

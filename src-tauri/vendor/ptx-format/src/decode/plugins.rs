@@ -192,10 +192,20 @@ fn decode_md3(b: &[u8]) -> BTreeMap<String, serde_json::Value> {
     }
     // +0..56: 14 big-endian normalized i32 parameters, followed by 2 pad bytes, tempo, meter, note, invert, and groove.
     let pairs = [
-        ("output_left", 0), ("output_right", 4), ("rate_left", 8), ("rate_right", 12),
-        ("lpf_left", 16), ("lpf_right", 20), ("delay_left", 24), ("delay_right", 28),
-        ("mix_left", 32), ("mix_right", 36), ("depth_left", 40), ("depth_right", 44),
-        ("feedback_left", 48), ("feedback_right", 52),
+        ("output_left", 0),
+        ("output_right", 4),
+        ("rate_left", 8),
+        ("rate_right", 12),
+        ("lpf_left", 16),
+        ("lpf_right", 20),
+        ("delay_left", 24),
+        ("delay_right", 28),
+        ("mix_left", 32),
+        ("mix_right", 36),
+        ("depth_left", 40),
+        ("depth_right", 44),
+        ("feedback_left", 48),
+        ("feedback_right", 52),
     ];
     for (name, off) in pairs {
         if let Some(iv) = be_i32_at(body, off) {
@@ -278,17 +288,26 @@ fn decode_all_params(
             let rng = if vi[3] > 0 { 12.0 } else { 6.0 };
             insert_f64(&mut out, "gain_norm", gn);
             insert_f64(&mut out, "gain_db", trim_norm_to_db(gn, rng));
-            out.insert("phase_invert".to_owned(), serde_json::Value::from(vi[1] > 0));
+            out.insert(
+                "phase_invert".to_owned(),
+                serde_json::Value::from(vi[1] > 0),
+            );
             out.insert(
                 "gain_range_db".to_owned(),
                 serde_json::Value::from(if vi[3] > 0 { 12 } else { 6 }),
             );
-            out.insert("master_bypass".to_owned(), serde_json::Value::from(vi[4] > 0));
+            out.insert(
+                "master_bypass".to_owned(),
+                serde_json::Value::from(vi[4] > 0),
+            );
         }
         "PIGD" if vi.len() >= 9 => {
             out.insert("delay_samples".to_owned(), serde_json::Value::from(vi[6]));
             out.insert("delay_samples_r".to_owned(), serde_json::Value::from(vi[7]));
-            out.insert("master_bypass".to_owned(), serde_json::Value::from(vi[8] > 0));
+            out.insert(
+                "master_bypass".to_owned(),
+                serde_json::Value::from(vi[8] > 0),
+            );
         }
         "SciF" if vi.len() >= 8 => {
             insert_f64(&mut out, "input_level", vs[0]);
@@ -298,7 +317,10 @@ fn decode_all_params(
             insert_f64(&mut out, "slot_4", vs[4]);
             insert_f64(&mut out, "mod_depth", vs[5]);
             insert_f64(&mut out, "mod_rate_slew_thresh", vs[6]);
-            out.insert("master_bypass".to_owned(), serde_json::Value::from(vi[7] > 0));
+            out.insert(
+                "master_bypass".to_owned(),
+                serde_json::Value::from(vi[7] > 0),
+            );
         }
         "LoFi" if vi.len() >= 9 => {
             insert_f64(&mut out, "sample_rate_norm", vs[0]);
@@ -307,7 +329,10 @@ fn decode_all_params(
             insert_f64(&mut out, "noise_norm", vs[3]);
             insert_f64(&mut out, "distortion", vs[6]);
             insert_f64(&mut out, "saturation", vs[7]);
-            out.insert("master_bypass".to_owned(), serde_json::Value::from(vi[8] > 0));
+            out.insert(
+                "master_bypass".to_owned(),
+                serde_json::Value::from(vi[8] > 0),
+            );
         }
         "1176" if vi.len() >= 7 => {
             insert_f64(&mut out, "input", vs[0]);
@@ -316,7 +341,10 @@ fn decode_all_params(
             insert_f64(&mut out, "release", vs[3]);
             insert_f64(&mut out, "ratio", vs[4]);
             insert_f64(&mut out, "meter_mode", vs[5]);
-            out.insert("master_bypass".to_owned(), serde_json::Value::from(vi[6] > 0));
+            out.insert(
+                "master_bypass".to_owned(),
+                serde_json::Value::from(vi[6] > 0),
+            );
         }
         "Rvrb" if vi.len() >= 11 => {
             insert_f64(&mut out, "algorithm_norm", vs[0]);
@@ -325,16 +353,28 @@ fn decode_all_params(
             insert_f64(&mut out, "mix", vs[3]);
             insert_f64(&mut out, "diffusion", vs[4]);
             insert_f64(&mut out, "pre_delay_norm", vs[8]);
-            out.insert("master_bypass".to_owned(), serde_json::Value::from(vi[10] > 0));
+            out.insert(
+                "master_bypass".to_owned(),
+                serde_json::Value::from(vi[10] > 0),
+            );
         }
         "PSA1" if vi.len() >= 10 => {
-            out.insert("master_bypass".to_owned(), serde_json::Value::from(vi[9] > 0));
+            out.insert(
+                "master_bypass".to_owned(),
+                serde_json::Value::from(vi[9] > 0),
+            );
         }
         "Dthr" if vi.len() >= 4 => {
-            out.insert("master_bypass".to_owned(), serde_json::Value::from(vi[3] > 0));
+            out.insert(
+                "master_bypass".to_owned(),
+                serde_json::Value::from(vi[3] > 0),
+            );
         }
         "POWr" if vi.len() >= 3 => {
-            out.insert("master_bypass".to_owned(), serde_json::Value::from(vi[2] > 0));
+            out.insert(
+                "master_bypass".to_owned(),
+                serde_json::Value::from(vi[2] > 0),
+            );
         }
         _ => {}
     }
@@ -349,27 +389,39 @@ pub fn parse_plugin_lane(d: &[u8], n: &Block) -> Vec<(u64, f64)> {
 
 /// Parse plug-in automation lane `0x260B` (`[(pos, norm)]`), handling discrete integer lanes when `discrete_steps` is `Some(n >= 2)`.
 #[must_use]
-pub fn parse_plugin_lane_with_steps(d: &[u8], n: &Block, discrete_steps: Option<u8>) -> Vec<(u64, f64)> {
+pub fn parse_plugin_lane_with_steps(
+    d: &[u8],
+    n: &Block,
+    discrete_steps: Option<u8>,
+) -> Vec<(u64, f64)> {
     let s = n.data_start();
     let e = n.end().min(d.len());
     if d.get(s..s + 4) != Some(&[0x01, 0x46, 0x01, 0x00]) || s + 30 > e {
         return Vec::new();
     }
-    let Some(tb) = u16_at(d, s + 8) else { return Vec::new() };
+    let Some(tb) = u16_at(d, s + 8) else {
+        return Vec::new();
+    };
     let Some(cnt) = u32_at(d, s + 10).and_then(|v| usize::try_from(v).ok()) else {
         return Vec::new();
     };
     if !(1..=1_000_000).contains(&cnt) || s + 30 + 8 * (cnt - 1) > e {
         return Vec::new();
     }
-    let Some(mut p0) = u64_at(d, s + 18) else { return Vec::new() };
+    let Some(mut p0) = u64_at(d, s + 18) else {
+        return Vec::new();
+    };
     if tb == 1 {
         p0 = plain_ticks(p0);
     }
     let decode_val = |vi: i32| -> f64 {
         match discrete_steps {
             Some(steps) if steps <= 2 => {
-                if vi != 0 { 1.0 } else { 0.0 }
+                if vi != 0 {
+                    1.0
+                } else {
+                    0.0
+                }
             }
             Some(steps) => {
                 let denom = f64::from(steps.saturating_sub(1).max(1));
@@ -378,7 +430,9 @@ pub fn parse_plugin_lane_with_steps(d: &[u8], n: &Block, discrete_steps: Option<
             None => round_n(f64::from(vi) / 2_147_483_648.0 + 0.5, 6),
         }
     };
-    let Some(v0) = i32_at(d, s + 26) else { return Vec::new() };
+    let Some(v0) = i32_at(d, s + 26) else {
+        return Vec::new();
+    };
     let mut pts = Vec::with_capacity(cnt);
     pts.push((p0, decode_val(v0)));
     let mut j = s + 30;
@@ -401,7 +455,10 @@ pub fn plugin_lane_discrete_steps(d: &[u8], n: &Block) -> Option<u8> {
         return None;
     }
     let name_len = usize::try_from(u32_at(d, tail_start)?).ok()?;
-    let meta_pos = tail_start.checked_add(4)?.checked_add(name_len)?.checked_add(4)?;
+    let meta_pos = tail_start
+        .checked_add(4)?
+        .checked_add(name_len)?
+        .checked_add(4)?;
     let meta = d.get(meta_pos..meta_pos + 4)?;
     if meta[1] == 0 && meta[3] >= 2 {
         Some(meta[3])
@@ -443,7 +500,11 @@ pub fn parse_inserts(d: &[u8], ch: &Block) -> Vec<Insert> {
             continue;
         }
         let multi = sl.content_type == 0x2617;
-        let sl_inner = if multi { sl.kids.first().unwrap_or(sl) } else { sl };
+        let sl_inner = if multi {
+            sl.kids.first().unwrap_or(sl)
+        } else {
+            sl
+        };
         let mut sub = Vec::new();
         subtree(sl_inner, &mut sub);
         let st = sub.iter().copied().find(|x| x.content_type == 0x1038);
@@ -719,7 +780,12 @@ pub fn parse_plugin_table(d: &[u8], tree: &[Block]) -> Vec<PluginTableEntry> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    for (i, k) in t.kids.iter().filter(|x| x.content_type == 0x1017).enumerate() {
+    for (i, k) in t
+        .kids
+        .iter()
+        .filter(|x| x.content_type == 0x1017)
+        .enumerate()
+    {
         let Some(b) = d.get(k.data_start()..k.end().min(d.len())) else {
             out.push(PluginTableEntry {
                 index: i,

@@ -202,7 +202,11 @@ pub struct MidiPlacement {
 }
 
 /// Region blocks (`0x2628`) in the exact order `parse_regions` decodes them, returning `(regions, block_positions)`.
-pub fn parse_regions(d: &[u8], tree: &[Block], warn: &mut Vec<String>) -> (Vec<Region>, Vec<usize>) {
+pub fn parse_regions(
+    d: &[u8],
+    tree: &[Block],
+    warn: &mut Vec<String>,
+) -> (Vec<Region>, Vec<usize>) {
     let mut parent_2629_ends: BTreeMap<usize, usize> = BTreeMap::new();
     for w in Block::walk_all(tree) {
         if w.content_type == 0x2629 {
@@ -249,14 +253,26 @@ pub fn parse_regions(d: &[u8], tree: &[Block], warn: &mut Vec<String>) -> (Vec<R
         let q = p + 4 + ln;
         let Some(rv) = parse_2628_varints(d, q) else {
             if let Some([_, b1, b2, b3, _]) = crate::primitives::bytes_at::<5>(d, q)
-                && ((b2 & 15) > 8 || (b1 >> 4) > 8 || (b2 >> 4) > 8 || (b3 >> 4) > 8 || (b3 & 15) > 8)
+                && ((b2 & 15) > 8
+                    || (b1 >> 4) > 8
+                    || (b2 >> 4) > 8
+                    || (b3 >> 4) > 8
+                    || (b3 & 15) > 8)
             {
                 warn.push(format!("region at 0x{:x}: width > 8", b.pos));
             }
             continue;
         };
-        let RegionVarints { flag, ex, v, sync_offset, widths } = rv;
-        let Some(nm_sl) = d.get(p + 4..p + 4 + ln) else { continue };
+        let RegionVarints {
+            flag,
+            ex,
+            v,
+            sync_offset,
+            widths,
+        } = rv;
+        let Some(nm_sl) = d.get(p + 4..p + 4 + ln) else {
+            continue;
+        };
         let name = String::from_utf8_lossy(nm_sl).into_owned();
         let ts = if widths[2] == 8 && v[2] >= (1u64 << 63) {
             v[2] as i64
@@ -381,7 +397,11 @@ pub fn parse_umids(d: &[u8], tree: &[Block]) -> BTreeMap<String, String> {
             }
         }
     }
-    let recs: Vec<&Block> = lst.kids.iter().filter(|k| k.content_type == 0x1003).collect();
+    let recs: Vec<&Block> = lst
+        .kids
+        .iter()
+        .filter(|k| k.content_type == 0x1003)
+        .collect();
     for (nm, rec) in names.into_iter().zip(recs) {
         let stem = strip_audio_ext(&nm);
         let slice = d.get(rec.pos..rec.end().min(d.len())).unwrap_or(&[]);
@@ -500,7 +520,8 @@ pub fn parse_region_gain_links(d: &[u8], tree: &[Block]) -> BTreeMap<usize, Opti
         {
             let p = start + at;
             if p + 33 <= end
-                && d.get(p + 8..p + 28).is_some_and(|z| z.iter().all(|&x| x == 0))
+                && d.get(p + 8..p + 28)
+                    .is_some_and(|z| z.iter().all(|&x| x == 0))
                 && let Some(v) = u32_at(d, p + 29)
             {
                 let idx = (v != u32::MAX).then(|| usize::try_from(v).ok()).flatten();
@@ -754,7 +775,8 @@ pub fn parse_audio_playlists(d: &[u8], tree: &[Block]) -> Vec<(String, Vec<Audio
                 if e.content_type != 0x104F {
                     continue;
                 }
-                if let Some(mut ent) = parse_104f_audio_entry(d, e, trs.get(&e.pos).copied(), false) {
+                if let Some(mut ent) = parse_104f_audio_entry(d, e, trs.get(&e.pos).copied(), false)
+                {
                     ent.loop_info = None; // Audio playlist loop metadata stays on `audio_placements`.
                     lst.push(ent);
                 }
@@ -786,7 +808,11 @@ pub fn parse_fades(d: &[u8], tree: &[Block]) -> Vec<FadeObject> {
         if p + 10 > o.len() {
             continue;
         }
-        let length = if w1 > 0 { le_u64(o, 8, w1).unwrap_or(0) } else { 0 };
+        let length = if w1 > 0 {
+            le_u64(o, 8, w1).unwrap_or(0)
+        } else {
+            0
+        };
         let length2 = if w2 > 0 { le_u64(o, 8 + w1, w2) } else { None };
         let fade_type = match o[p] {
             1 => serde_json::Value::from("crossfade"),
@@ -841,11 +867,14 @@ pub fn parse_clip_group_regions(d: &[u8], tree: &[Block]) -> Vec<ClipGroupRegion
         let vals = parse_2628_varints(d, p).map_or([0u64; 4], |rv| rv.v);
         let b23 = r.kids.iter().find(|x| x.content_type == 0x2523);
         let post = b23
-            .and_then(|bx| bx.kids.last().map(|last| (last.end(), bx.end().min(d.len()))))
+            .and_then(|bx| {
+                bx.kids
+                    .last()
+                    .map(|last| (last.end(), bx.end().min(d.len())))
+            })
             .and_then(|(s, e)| d.get(s..e))
             .unwrap_or(&[]);
-        let is_ticks = d.get(r.pos + 1).copied() == Some(4)
-            || (post.len() >= 28 && post[24] == 1);
+        let is_ticks = d.get(r.pos + 1).copied() == Some(4) || (post.len() >= 28 && post[24] == 1);
         let unit = if is_ticks { "ticks" } else { "samples" }.to_owned();
         let member_playlist_index = if post.len() >= 20 {
             u32_at(post, 16)

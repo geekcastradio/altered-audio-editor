@@ -178,7 +178,9 @@ pub fn version_tuple(v: Option<&str>) -> Vec<u32> {
     let Some(s) = v else { return Vec::new() };
     let mut out = Vec::new();
     for part in s.split('.') {
-        let Ok(num) = part.parse::<u32>() else { return Vec::new() };
+        let Ok(num) = part.parse::<u32>() else {
+            return Vec::new();
+        };
         out.push(num);
     }
     out
@@ -281,7 +283,9 @@ pub fn parse_timeline(d: &[u8], tree: &[Block]) -> TimelineInfo {
     {
         let p = b4d.data_start();
         let e = b4d.end().min(d.len());
-        let ln1 = u32_at(d, p + 25).and_then(|v| usize::try_from(v).ok()).unwrap_or(0);
+        let ln1 = u32_at(d, p + 25)
+            .and_then(|v| usize::try_from(v).ok())
+            .unwrap_or(0);
         let q = if ln1 > 0 && ln1 <= 32 && p + 29 + ln1 + 16 <= e {
             p + 29 + ln1
         } else {
@@ -349,7 +353,8 @@ pub fn parse_session_settings(d: &[u8], tree: &[Block]) -> SessionSettings {
         && b58.size >= 2 + 49
     {
         let p = b58.data_start();
-        if let (Some(&b48), Some(&b32), Some(&b26)) = (d.get(p + 48), d.get(p + 32), d.get(p + 26)) {
+        if let (Some(&b48), Some(&b32), Some(&b26)) = (d.get(p + 48), d.get(p + 32), d.get(p + 26))
+        {
             let mut rc = if b48 <= 5 && b48 != 0 { b48 } else { b32 };
             if rc == 0 && Block::find(tree, 0xD470).is_some() {
                 rc = 2;
@@ -364,13 +369,11 @@ pub fn parse_session_settings(d: &[u8], tree: &[Block]) -> SessionSettings {
         && let Some(em) = u16_at(d, b24.data_start())
     {
         out.edit_mode_code = Some(em);
-        out.edit_mode = Some(
-            match em {
-                0 => "Shuffle".to_owned(),
-                3 => "Grid".to_owned(),
-                _ => em.to_string(),
-            },
-        );
+        out.edit_mode = Some(match em {
+            0 => "Shuffle".to_owned(),
+            3 => "Grid".to_owned(),
+            _ => em.to_string(),
+        });
     }
     if let Some(b56) = Block::find(tree, 0x2056) {
         let o56 = own_bytes(d, b56);
@@ -384,18 +387,18 @@ pub fn parse_session_settings(d: &[u8], tree: &[Block]) -> SessionSettings {
         if o1f.len() >= 6 {
             let sc = o1f[4];
             out.sub_counter_code = Some(sc);
-            out.sub_counter = Some(
-                match sc {
-                    1 => "BarsBeats".to_owned(),
-                    4 => "Samples".to_owned(),
-                    _ => sc.to_string(),
-                },
-            );
+            out.sub_counter = Some(match sc {
+                1 => "BarsBeats".to_owned(),
+                4 => "Samples".to_owned(),
+                _ => sc.to_string(),
+            });
         }
     }
     if let Some(b16) = Block::find(tree, 0x2016) {
         let o16 = own_bytes(d, b16);
-        if o16.len() >= 68 && o16[59] == 0x40 && o16[67] == 0x40
+        if o16.len() >= 68
+            && o16[59] == 0x40
+            && o16[67] == 0x40
             && let (Some(s0), Some(s1)) = (le_u64(&o16, 52, 7), le_u64(&o16, 60, 7))
         {
             out.timeline_selection_ticks = Some([plain_ticks(s0), plain_ticks(s1)]);
@@ -424,9 +427,13 @@ pub fn parse_markers(d: &[u8], tree: &[Block], warn: &mut Vec<String>) -> Vec<Ma
             warn.push(format!("marker at 0x{:x} does not match", m.pos));
             continue;
         }
-        let Some(raw) = le_u64(d, s + 10 + ln, 5) else { continue };
+        let Some(raw) = le_u64(d, s + 10 + ln, 5) else {
+            continue;
+        };
         let Some(number) = u16_at(d, s) else { continue };
-        let Some(name_bytes) = d.get(s + 10..s + 10 + ln) else { continue };
+        let Some(name_bytes) = d.get(s + 10..s + 10 + ln) else {
+            continue;
+        };
         let name = String::from_utf8_lossy(name_bytes).into_owned();
         let flags = d
             .get(s + 2..s + 4)
@@ -440,8 +447,8 @@ pub fn parse_markers(d: &[u8], tree: &[Block], warn: &mut Vec<String>) -> Vec<Ma
             other => serde_json::Value::from(other),
         };
         let is_marker = kind_code == 1;
-        let is_ticks = d.get(s + 10 + ln + 7).copied() == Some(0x40)
-            || raw >= crate::primitives::OFFSET_FORM;
+        let is_ticks =
+            d.get(s + 10 + ln + 7).copied() == Some(0x40) || raw >= crate::primitives::OFFSET_FORM;
         let unit = if is_ticks { "ticks" } else { "samples" }.to_owned();
         let samples = if is_ticks { None } else { Some(raw) };
         let raw2 = le_u64(d, s + 10 + ln + 8, 5).unwrap_or(0);
@@ -501,7 +508,12 @@ pub fn tempo_blocks(tree: &[Block]) -> Vec<&Block> {
 }
 
 /// Parse constant-tempo events from the `which`-th `0x2028` block.
-pub fn parse_tempo(d: &[u8], tree: &[Block], warn: &mut Vec<String>, which: usize) -> Vec<TempoEvent> {
+pub fn parse_tempo(
+    d: &[u8],
+    tree: &[Block],
+    warn: &mut Vec<String>,
+    which: usize,
+) -> Vec<TempoEvent> {
     let blocks = tempo_blocks(tree);
     let Some(&b) = blocks.get(which) else {
         return Vec::new();
@@ -521,8 +533,12 @@ pub fn parse_tempo(d: &[u8], tree: &[Block], warn: &mut Vec<String>, which: usiz
             warn.push(format!("tempo record at 0x{p:x} is not 'Const'"));
             break;
         }
-        let Some(raw_ticks) = le_u64(d, p + 30, 5) else { break };
-        let Some(bpm) = crate::primitives::f64_at(d, p + 40) else { break };
+        let Some(raw_ticks) = le_u64(d, p + 30, 5) else {
+            break;
+        };
+        let Some(bpm) = crate::primitives::f64_at(d, p + 40) else {
+            break;
+        };
         out.push(TempoEvent {
             ticks: plain_ticks(raw_ticks),
             bpm: round_n(bpm, 6),
@@ -534,7 +550,12 @@ pub fn parse_tempo(d: &[u8], tree: &[Block], warn: &mut Vec<String>, which: usiz
 }
 
 /// Parse meter events from the `which`-th `0x2029` block.
-pub fn parse_meter(d: &[u8], tree: &[Block], warn: &mut Vec<String>, which: usize) -> Vec<MeterEvent> {
+pub fn parse_meter(
+    d: &[u8],
+    tree: &[Block],
+    warn: &mut Vec<String>,
+    which: usize,
+) -> Vec<MeterEvent> {
     let blocks: Vec<&Block> = Block::walk_all(tree)
         .into_iter()
         .filter(|n| n.content_type == 0x2029)
@@ -631,8 +652,11 @@ pub fn parse_key_signatures(d: &[u8], tree: &[Block]) -> Vec<KeySignature> {
             continue;
         }
         let p = k.data_start();
-        let Some(t_raw) = le_u64(d, p, 7) else { continue };
-        let (Some(&maj_b), Some(&sh_b), Some(&cnt_b)) = (d.get(p + 8), d.get(p + 9), d.get(p + 10)) else {
+        let Some(t_raw) = le_u64(d, p, 7) else {
+            continue;
+        };
+        let (Some(&maj_b), Some(&sh_b), Some(&cnt_b)) = (d.get(p + 8), d.get(p + 9), d.get(p + 10))
+        else {
             continue;
         };
         let major = maj_b != 0;

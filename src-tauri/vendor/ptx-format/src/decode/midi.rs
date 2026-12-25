@@ -111,8 +111,12 @@ pub fn parse_midi_lists(d: &[u8], tree: &[Block], warn: &mut Vec<String>) -> Vec
                     ) else {
                         break;
                     };
-                    ent.notes
-                        .push([plain_ticks(raw_start), u64::from(key), len_t, u64::from(vel)]);
+                    ent.notes.push([
+                        plain_ticks(raw_start),
+                        u64::from(key),
+                        len_t,
+                        u64::from(vel),
+                    ]);
                 }
             } else {
                 warn.push(format!("MIDI chunk {k}: note count {n} does not fit"));
@@ -126,7 +130,8 @@ pub fn parse_midi_lists(d: &[u8], tree: &[Block], warn: &mut Vec<String>) -> Vec
                 .unwrap_or(0);
             let body_end = (j + 11 + body_len).min(seg.len());
             if let Some(body) = seg.get(j + 11..body_end)
-                && let (Some(s_), Some(c_)) = (find_bytes(body, b"Mdss", 0), find_bytes(body, b"MdCD", 4))
+                && let (Some(s_), Some(c_)) =
+                    (find_bytes(body, b"Mdss", 0), find_bytes(body, b"MdCD", 4))
                 && s_ + 24 <= body.len()
                 && let Some((pts, mut sub_pos)) = decode_mdcd_points(body, c_)
             {
@@ -201,8 +206,11 @@ pub fn parse_midi_lists(d: &[u8], tree: &[Block], warn: &mut Vec<String>) -> Vec
                 if p + 19 > tend {
                     break;
                 }
-                let Some(raw_t) = le_u64(seg, p, 5) else { break };
-                let Some(pay_len) = u32_at(seg, p + 15).and_then(|v| usize::try_from(v).ok()) else {
+                let Some(raw_t) = le_u64(seg, p, 5) else {
+                    break;
+                };
+                let Some(pay_len) = u32_at(seg, p + 15).and_then(|v| usize::try_from(v).ok())
+                else {
                     break;
                 };
                 if p + 19 + pay_len > tend {

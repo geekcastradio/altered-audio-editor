@@ -38,7 +38,10 @@ pub struct Strip {
     pub sends: Option<Vec<Strip>>,
 }
 
-fn serialize_opt_neg_inf<S: serde::Serializer>(val: &Option<f64>, ser: S) -> Result<S::Ok, S::Error> {
+fn serialize_opt_neg_inf<S: serde::Serializer>(
+    val: &Option<f64>,
+    ser: S,
+) -> Result<S::Ok, S::Error> {
     match val {
         None => ser.serialize_none(),
         Some(v) if *v == f64::NEG_INFINITY => ser.serialize_f64(-144.0), // Keep finite JSON-safe sentinel if needed; callers inspect Option
@@ -141,7 +144,10 @@ pub fn parse_strip(d: &[u8], st: &Block) -> Strip {
     let t = st.kids.iter().find(|k| k.content_type == 0x1029);
 
     let vol = lanes.first().and_then(|b| parse_lane(d, b));
-    let mute = lanes.get(1).and_then(|b| parse_lane(d, b)).unwrap_or_default();
+    let mute = lanes
+        .get(1)
+        .and_then(|b| parse_lane(d, b))
+        .unwrap_or_default();
     let lfe = lanes.get(2).and_then(|b| parse_lane(d, b));
     let mut pcs = st.kids.iter().filter(|k| k.content_type == 0x260C);
     let pc = pcs.next();
@@ -151,14 +157,22 @@ pub fn parse_strip(d: &[u8], st: &Block) -> Strip {
     let pan2_blk = pc2.and_then(|p| p.kids.iter().find(|k| k.content_type == 0x260A));
     let pan2 = pan2_blk.and_then(|b| parse_lane(d, b)).unwrap_or_default();
 
-    let volume_db = vol.as_ref().and_then(|v| v.first()).map(|p| tenths_to_db(p.1));
-    let lfe_db = lfe.as_ref().and_then(|v| v.first()).map(|p| tenths_to_db(p.1));
+    let volume_db = vol
+        .as_ref()
+        .and_then(|v| v.first())
+        .map(|p| tenths_to_db(p.1));
+    let lfe_db = lfe
+        .as_ref()
+        .and_then(|v| v.first())
+        .map(|p| tenths_to_db(p.1));
     let lane_tb = lanes.first().and_then(|b| lane_time_base(d, b));
 
     let active = o.and_then(|ob| d.get(ob.pos + 12)).map(|&b| b != 0);
     // 0x1029+5 (`tb.pos + 14`, `tm[1]`) is `mute_static`, not `record_enable`.
     let record_enable = t.filter(|tb| tb.size >= 10).map(|_| false);
-    let dest_path = o.and_then(|ob| u32_at(d, ob.pos + 9)).map(|v| (v & 0xFFFF) as u16);
+    let dest_path = o
+        .and_then(|ob| u32_at(d, ob.pos + 9))
+        .map(|v| (v & 0xFFFF) as u16);
     let post_fader = t.and_then(|tb| d.get(tb.pos + 9)).map(|&b| b != 0);
     let (output, stem_index) = out_dest(d, st);
 
@@ -211,7 +225,9 @@ pub fn parse_strips(d: &[u8], tree: &[Block]) -> Vec<Strip> {
     let Some(top) = Block::find(tree, 0x2624) else {
         return Block::walk_all(tree)
             .into_iter()
-            .filter(|st| st.content_type == 0x260D && st.kids.iter().any(|k| k.content_type == 0x260A))
+            .filter(|st| {
+                st.content_type == 0x260D && st.kids.iter().any(|k| k.content_type == 0x260A)
+            })
             .map(|st| {
                 let mut s = parse_strip(d, st);
                 s.sends = Some(Vec::new());
