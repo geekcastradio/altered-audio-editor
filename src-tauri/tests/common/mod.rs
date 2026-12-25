@@ -33,7 +33,7 @@ pub fn effect_chain() -> EffectChain {
         enabled: true,
         input_gain_db: -1.5,
         output_gain_db: 2.0,
-        after_fader: true,
+        after_fader: false,
         mix: 0.85,
         slots: vec![EffectSlot {
             id: id(900),
@@ -129,7 +129,7 @@ pub fn clip() -> Clip {
 pub fn track() -> Track {
     Track {
         extra: Default::default(),
-        pre_render: true,
+        pre_render: false,
         id: id(200),
         name: "Host".into(),
         kind: Default::default(),
