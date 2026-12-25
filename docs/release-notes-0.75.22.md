@@ -32,6 +32,7 @@ You do not need to do anything. The Rust interface is off unless you turn it on 
 - Moving a fader with the mouse wheel records into an automation take.
 - The welcome pages, the Phase Wheel's colors, and picking what to copy from the Network Library.
 - Closing with several edited files offers Save All and Don't Save Any. Saving an edited file on the way out writes it where it is, then goes on closing.
+- Files dragged from outside, a library or the Drive Manager show where they will land, and land together as one step. Several at once go on the tracks below that have room.
 - Settings > Cache can store recordings as FLAC when you save, and New Session can delete a template.
 
 ## Fixed, experimental Rust interface

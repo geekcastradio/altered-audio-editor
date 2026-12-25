@@ -4934,3 +4934,7 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   stops the closing.
 - Storing cache recordings as FLAC on save is one shared function
   (`export/cache_flac.rs`, `compress_files`).
+- Files dropped from outside, a library or the Drive Manager on the tracks of the Rust interface are
+  listed first and land together when all are read, as one undo step and in their order. They snap,
+  they go below on the next track with room, and the drag shows where. Before, each was read and
+  placed by itself, so the order was chance and a clip could land on audio that was there.

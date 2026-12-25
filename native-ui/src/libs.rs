@@ -287,6 +287,11 @@ impl Panel {
     }
 
     /// Where the picked items' files are.
+    /// Where picked items are being dragged, once they moved.
+    pub fn dragged_to(&self) -> Option<egui::Pos2> {
+        self.drag.as_ref().filter(|d| d.moved).map(|d| d.at)
+    }
+
     pub fn picked_paths(&self) -> Vec<PathBuf> {
         let Some(o) = self.shown() else {
             return Vec::new();

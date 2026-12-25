@@ -120,8 +120,9 @@ type Listing = (
 enum Place {
     /// Opened in the Waveform editor.
     Window,
-    /// A clip on the track under the pointer (a drop on the Multitrack editor).
-    Pointer(egui::Pos2),
+    /// Listed in the Files panel, then put where it was let go over the tracks: which landing,
+    /// and which file of it.
+    Drop(u32, usize),
     /// A clip at the playhead on the selected track, or on a new track.
     Insert { as_track: bool },
     /// Listed in the Files panel, with whatever is open staying open.
@@ -288,7 +289,7 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let take = matches!(job, Job::Takes(_));
-        if matches!(job, Job::Audio(_, Place::List)) {
+        if matches!(job, Job::Audio(_, Place::List | Place::Drop(..))) {
             self.importing += 1;
         }
         let name = match &job {
@@ -430,14 +431,53 @@ impl App {
                 None => {}
             },
             Want::Drop(files, at) => {
+                if self.view.on_tracks() {
+                    return self.drop_on_tracks(files, at, ctx);
+                }
                 for path in files {
-                    let place = match self.view.on_tracks() {
-                        true => Place::Pointer(at),
-                        false => Place::Window,
-                    };
-                    self.open_by_kind(&path, place, ctx);
+                    self.open_by_kind(&path, Place::Window, ctx);
                 }
             }
+        }
+    }
+
+    /// Files let go over the tracks at `at`: sessions open, audio is listed and then put there as
+    /// one step, and a video becomes the session's video too.
+    fn drop_on_tracks(
+        &mut self,
+        paths: Vec<std::path::PathBuf>,
+        at: egui::Pos2,
+        ctx: &egui::Context,
+    ) {
+        let has =
+            |p: &std::path::Path, x: &str| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(x));
+        let mut audio = Vec::new();
+        for path in crate::codecs::expand_paths(&paths) {
+            if has(&path, "altaudio") || crate::open_others::is_project(&path) {
+                self.open_by_kind(&path, Place::Window, ctx);
+            } else if has(&path, "zip") {
+                match crate::codecs::extract_audio(&path) {
+                    Ok(all) => audio.extend(all),
+                    Err(e) => self.view.went_wrong(&e),
+                }
+            } else {
+                audio.push(path);
+            }
+        }
+        if audio.is_empty() {
+            return;
+        }
+        let (w, h) = self.view.size;
+        let id = self.view.land_later(w, h, at, audio.len());
+        for (n, path) in audio.into_iter().enumerate() {
+            let listed = |f: &crate::shell::FileRow| {
+                f.error.is_none() && f.path.as_deref() == Some(path.as_path())
+            };
+            if self.view.files.iter().any(listed) {
+                self.view.landed(id, n, Some(path));
+                continue;
+            }
+            self.open_by_kind(&path, Place::Drop(id, n), ctx);
         }
     }
 
@@ -676,8 +716,7 @@ impl App {
     }
 
     /// Takes up the files the worker threads have finished with.
-    fn finish_jobs(&mut self, ctx: &egui::Context) {
-        let size = ctx.content_rect().size();
+    fn finish_jobs(&mut self) {
         let mut finished = Vec::new();
         self.jobs.retain(|(_, rx)| match rx.try_recv() {
             Ok(done) => {
@@ -696,7 +735,8 @@ impl App {
                 view.say_center(format!("1 file could not be copied into the session folder. The session uses it where it is. {why}"), None);
             }
             if let Done::Audio {
-                drop: Place::List, ..
+                drop: Place::List | Place::Drop(..),
+                ..
             } = &done
             {
                 self.importing = self.importing.saturating_sub(1);
@@ -719,17 +759,20 @@ impl App {
                     Err(e) => {
                         view.chosen = Some(format!("Could not open {}: {e}", path.display()));
                         view.list_unread(&path, Some(e), false);
+                        if let Place::Drop(id, n) = drop {
+                            view.landed(id, n, None);
+                        }
                     }
                     Ok((wave, pcm)) => {
                         view.last_dir = path.parent().map(std::path::Path::to_path_buf);
-                        if matches!(drop, Place::Window | Place::List) {
+                        if !matches!(drop, Place::Insert { .. }) {
                             view.note_recent(&path);
                         }
                         let name = wave.name.clone();
                         match drop {
-                            Place::Pointer(at) => {
-                                view.pending_src = Some(crate::audio::MediaSrc::File(path.clone()));
-                                view.drop_audio(size.x, size.y, at, wave, pcm.map(|p| (p, rate)));
+                            Place::Drop(id, n) => {
+                                view.list_read(Some(&path), wave, pcm, rate);
+                                view.landed(id, n, Some(path.clone()));
                             }
                             Place::Insert { as_track } => {
                                 view.pending_src = Some(crate::audio::MediaSrc::File(path.clone()));
@@ -843,6 +886,7 @@ impl App {
         }
         if self.importing == 0 {
             self.view.join_imported();
+            self.view.finish_landings();
         }
     }
 }
@@ -1643,11 +1687,16 @@ impl eframe::App for App {
             if let Some((rows, at)) = rows.zip(at) {
                 let l = crate::shell::layout(size.x, size.y);
                 let on_editor = l.editor.contains(at);
-                let on_tracks = on_editor && self.view.scene == Scene::Multitrack;
+                let on_tracks = on_editor && self.view.on_tracks();
+                let rows = match on_tracks {
+                    true => {
+                        self.drop_on_tracks(rows, at, &ctx);
+                        Vec::new()
+                    }
+                    false => rows,
+                };
                 for path in rows {
-                    if on_tracks && path.is_file() {
-                        self.open_by_kind(&path, Place::Pointer(at), &ctx);
-                    } else if on_editor && path.is_file() {
+                    if on_editor && path.is_file() {
                         self.open_by_kind(&path, Place::Window, &ctx);
                     } else if on_editor || l.files.contains(at) {
                         self.view.drive.import.push(path);
@@ -1694,12 +1743,21 @@ impl eframe::App for App {
                     || self.view.batch_drop(&dropped, a)
             });
         let files = self.view.dock.rect(size.x, size.y, "files");
-        for path in dropped.into_iter().filter(|_| !took) {
+        let dropped = if took { Vec::new() } else { dropped };
+        let editor = crate::shell::layout(size.x, size.y).editor;
+        let on_tracks = at.filter(|a| self.view.on_tracks() && editor.contains(*a));
+        let dropped = match on_tracks {
+            Some(at) if !dropped.is_empty() => {
+                self.drop_on_tracks(dropped, at, &ctx);
+                Vec::new()
+            }
+            _ => dropped,
+        };
+        for path in dropped {
             // On the Files panel it is listed. On the Multitrack editor an audio file lands on the
             // track under the pointer.
-            let place = match (self.view.scene == Scene::Multitrack, at) {
-                (_, Some(at)) if files.contains(at) => Place::List,
-                (true, Some(at)) => Place::Pointer(at),
+            let place = match at {
+                Some(at) if files.contains(at) => Place::List,
                 _ => Place::Window,
             };
             self.open_by_kind(&path, place, &ctx);
@@ -1752,6 +1810,7 @@ impl eframe::App for App {
             let n = self.jobs.iter().filter(|j| !j.0).count();
             self.jobs.retain(|j| j.0);
             self.importing = 0;
+            self.view.landings.clear();
             self.view.chosen = Some(match n {
                 0 => "Nothing was waiting.".into(),
                 1 => "Cancelled 1 waiting read.".into(),
@@ -1910,7 +1969,7 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("No file picked".into()),
             }
         }
-        self.finish_jobs(&ctx);
+        self.finish_jobs();
         if !self.jobs.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }

@@ -1133,7 +1133,7 @@ impl View {
 
     /// Whether a file let go on the editor lands on a track.
     pub fn on_tracks(&self) -> bool {
-        self.scene == Scene::Multitrack
+        self.scene == Scene::Multitrack && self.session_source.is_some()
     }
 }
 

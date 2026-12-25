@@ -403,6 +403,12 @@ pub struct View {
     pub list: crate::files_list::FilesList,
     /// Several files dropped together go on a track each instead of one after another.
     pub(crate) drop_side_by_side: bool,
+    /// How long dragged files play, as it becomes known.
+    pub probed: std::cell::RefCell<
+        std::collections::HashMap<std::path::PathBuf, std::sync::Arc<std::sync::OnceLock<f32>>>,
+    >,
+    /// Files let go over the tracks that are still being read.
+    pub landings: Vec<crate::files_list::Landing>,
     /// Files dropped from outside: where, the track, and the end of the last of them.
     dropped: Option<(Pos2, usize, f32)>,
     /// The edits made in the window, with their undo.
@@ -921,6 +927,8 @@ impl View {
             selected_file: None,
             list: Default::default(),
             drop_side_by_side: true,
+            probed: Default::default(),
+            landings: Vec::new(),
             dropped: None,
             history: crate::undo_history::History::new(None, None, None),
             dial_drag: None,
@@ -1660,11 +1668,17 @@ impl View {
         pcm: Option<(crate::audio::Audio, u32)>,
     ) {
         let length = wave.length as f32 / wave.rate.max(1) as f32;
-        let name = wave.name.clone();
+        let from_file = self.pending_src.take();
+        // A clip of a file is named without the file's extension.
+        let name = match &from_file {
+            Some(crate::audio::MediaSrc::File(p)) => p
+                .file_stem()
+                .map_or_else(|| wave.name.clone(), |s| s.to_string_lossy().into_owned()),
+            _ => wave.name.clone(),
+        };
         let wave = std::sync::Arc::new(wave);
         self.media.push(Some(wave.clone()));
         let number = self.media.len() - 1;
-        let from_file = self.pending_src.take();
         if let Some((pcm, _)) = pcm {
             self.set_pcm(&wave, pcm.clone());
             // A dropped file is saved as a pointer to it; anything else as a file of its own.
