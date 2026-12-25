@@ -446,6 +446,10 @@ pub(crate) fn slot_label(effect: &str) -> String {
     if let Some(n) = crate::chain::effect_name(effect) {
         return n.to_string();
     }
+    #[cfg(all(feature = "media", not(test)))]
+    if crate::plugins::is_plugin(effect) {
+        return "Plug-in not installed".into();
+    }
     effect.trim_start_matches("altaudio.").replace('_', " ")
 }
 

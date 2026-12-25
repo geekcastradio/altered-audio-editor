@@ -433,6 +433,8 @@ pub struct View {
     pub small: crate::small_panels::Small,
     #[cfg(all(feature = "media", not(test)))]
     pub spectrum: crate::spectrum::Spectrum,
+    #[cfg(all(feature = "media", not(test)))]
+    pub plug: crate::plug::Plug,
     pub drive: crate::drive_panel::Drive,
     pub mixer: crate::mixer::Mixer,
     /// Hear the mix folded to mono, or one side only (0 left, 1 right). Listening only: files and
@@ -631,6 +633,12 @@ pub struct View {
     pub preset_of: std::collections::HashMap<usize, String>,
     /// A slot being dragged to another place (from, to), and the levels being dragged (track, before).
     pub slot_drag: Option<(usize, usize)>,
+    /// How far the open dialog's page is scrolled, and which dialog that is.
+    pub dialog_scroll: (String, f32),
+    /// Running as a window of the program, where there is another interface to go back to.
+    pub in_program: bool,
+    /// The usual interface is to open once this one closes.
+    pub to_web: bool,
     pub levels_drag: Option<(usize, crate::multitrack::Levels)>,
     /// A gain box in the Voice Chain panel being typed into: (true for Input, the text, whether the
     /// first key replaces the old text).
@@ -828,6 +836,8 @@ impl View {
             small: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             spectrum: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            plug: Default::default(),
             selected_bus: None,
             edge_drag: None,
             speed: 100,
@@ -933,6 +943,9 @@ impl View {
             chain_slot: None,
             preset_of: Default::default(),
             slot_drag: None,
+            dialog_scroll: Default::default(),
+            in_program: false,
+            to_web: false,
             levels_drag: None,
             level_edit: None,
             chain_edit: None,
@@ -1066,6 +1079,33 @@ impl View {
     }
 
     /// The Waveform editor's pixel width, left edge and lane area for a window `w` x `h`.
+    /// The open dialog as it stands in the window, and the part of it that scrolls.
+    pub fn dialog_shown(
+        &self,
+        w: f32,
+        h: f32,
+    ) -> Option<(crate::dialogs::Snapshot, Option<crate::dialogs::Pane>)> {
+        let key = self.dialog.as_deref()?;
+        let d = crate::dialogs::dialog_for(self.scene, key)?;
+        let scroll = match &self.dialog_scroll {
+            (of, y) if of == key => *y,
+            _ => 0.0,
+        };
+        Some(crate::dialogs::arranged(d, w, h, scroll))
+    }
+
+    /// The wheel with a dialog open turns its page. True while one is.
+    fn dialog_wheel(&mut self, w: f32, h: f32, lines: f32) -> bool {
+        let (Some(key), Some((_, pane))) = (self.dialog.clone(), self.dialog_shown(w, h)) else {
+            return false;
+        };
+        if let Some(p) = pane {
+            self.select_open = None;
+            self.dialog_scroll = (key, (p.now - lines * 40.0).clamp(0.0, p.most));
+        }
+        true
+    }
+
     pub(crate) fn wave_box(&self, w: f32, h: f32) -> (f32, usize, f32, f32) {
         let (x0, width, top, bottom) = crate::waveform::lane_box(layout(w, h).editor);
         let share = self.wave_view().share;
@@ -1180,6 +1220,9 @@ impl View {
     pub fn wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) {
         #[cfg(all(feature = "media", not(test)))]
         if self.modal_wheel(w, h, at, lines * 40.0) {
+            return;
+        }
+        if self.dialog_wheel(w, h, lines) {
             return;
         }
         if self.large_video_covers(w, h, at) {
@@ -1784,7 +1827,7 @@ impl View {
     /// The chain the panel shows for `track`: its slots and levels, and the clip they belong to (None
     /// for the track's own). None when the Clip Effects tab is in front and no clip of the track is
     /// picked.
-    fn chain_of(
+    pub(crate) fn chain_of(
         &self,
         track: usize,
     ) -> Option<(
@@ -2311,27 +2354,7 @@ impl View {
             }
         } else if row == chain.len() {
             #[cfg(all(feature = "media", not(test)))]
-            self.open_picker();
-        }
-    }
-
-    /// Shows the list of effects to put in the next free slot.
-    #[cfg(all(feature = "media", not(test)))]
-    fn open_picker(&mut self) {
-        self.dialog = Some(crate::chain::picker().to_string());
-        self.dialog_fields.clear();
-        self.select_open = None;
-        self.dialog_texts.clear();
-        self.text_focus = None;
-        self.chain_edit = None;
-    }
-
-    /// A name picked in the effect list: opens that effect's settings for a new slot, or puts the
-    /// effect in at once when it has none.
-    #[cfg(all(feature = "media", not(test)))]
-    fn pick_effect(&mut self, label: &str) {
-        if let Some(id) = crate::chain::effect_id(label) {
-            self.add_effect(id);
+            self.open_effects(false);
         }
     }
 
@@ -2341,6 +2364,9 @@ impl View {
         let Some(track) = self.chain_target() else {
             return;
         };
+        if crate::plugins::is_plugin(id) {
+            return self.add_plugin(track, id);
+        }
         match crate::chain::open(id) {
             Some(key) => {
                 self.dialog = Some(key.clone());
@@ -2358,6 +2384,7 @@ impl View {
                     enabled: true,
                     params: Default::default(),
                     preset: None,
+                    ..Default::default()
                 });
                 self.set_chain(track, chain);
             }
@@ -2367,6 +2394,9 @@ impl View {
     /// Opens the settings of an existing slot, showing the values it has.
     #[cfg(all(feature = "media", not(test)))]
     fn open_slot_settings(&mut self, track: usize, row: usize) {
+        if self.open_plugin(track, row) {
+            return;
+        }
         let Some(slot) = self.chain_of(track).and_then(|c| c.0.get(row).cloned()) else {
             return;
         };
@@ -3163,6 +3193,21 @@ impl View {
         });
     }
 
+    /// Turns the native interface off and closes it, the usual one opening in its place. Unsaved
+    /// work is asked about first.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn back_to_web(&mut self) {
+        if let Some(dir) = self.settings_dir.clone() {
+            if let Err(e) = crate::ui_switch::set_setting_native(&dir, false) {
+                self.chosen = Some(format!("Could not save the setting: {e}"));
+            }
+        }
+        self.dialog = None;
+        self.close_modal();
+        self.to_web = true;
+        self.leave(crate::window_commands::After::Exit);
+    }
+
     /// Makes the Markers and Chapters dialog show what its choices give (the preview and the
     /// warnings), and keeps its first choice off when there are no chapter markers.
     #[cfg(all(feature = "media", not(test)))]
@@ -3801,6 +3846,7 @@ impl View {
                         enabled: true,
                         params: settings.clone(),
                         preset: None,
+                        ..Default::default()
                     }),
                 }
                 self.chain_preview = Some((track, clip, chain));
@@ -3842,6 +3888,7 @@ impl View {
                         enabled: true,
                         params: settings,
                         preset: None,
+                        ..Default::default()
                     }),
                 }
                 self.set_chain(track, chain);
@@ -4028,6 +4075,8 @@ impl View {
     /// Save (Multitrack): asks the window to write the session with the changes made here. It is
     /// written beside the opened file as "<name> (native edit).altaudio" and never over it.
     pub fn save_session(&mut self) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        self.capture_plugins();
         let Some((path, _)) = self.session_source.clone() else {
             self.chosen = Some("Nothing to save: open or make a session first".into());
             return false;
@@ -4836,8 +4885,13 @@ impl View {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
-        if self.spectrum_command(path) {
-            return;
+        {
+            if path.starts_with("File > Export") || path.starts_with("Multitrack > Bounce") {
+                self.capture_plugins();
+            }
+            if self.spectrum_command(path) || self.plug_command(path) {
+                return;
+            }
         }
         if [
             "Clip > ",
@@ -5723,11 +5777,12 @@ impl View {
         }
         if let Some(d) = self
             .dialog
-            .as_deref()
-            .and_then(|k| crate::dialogs::dialog_for(self.scene, k))
+            .is_some()
+            .then(|| self.dialog_shown(w, h))
+            .flatten()
         {
             // A range follows the pointer while the button is down.
-            crate::dialogs::drag_range(d, &mut self.dialog_fields, at);
+            crate::dialogs::drag_range(&d.0, &mut self.dialog_fields, at);
             #[cfg(all(feature = "media", not(test)))]
             if let Some(key) = self.dialog.clone() {
                 self.refresh_effect_texts(&key);
@@ -6015,6 +6070,11 @@ impl View {
 
     /// A click at `at` in a window `w` x `h`: selects a track or clip, or moves the playhead.
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.in_program && back_button(layout(w, h).status).contains(at) {
+            self.back_to_web();
+            return;
+        }
         if self.small.typing.is_some() {
             self.small_commit();
         }
@@ -6043,7 +6103,8 @@ impl View {
             self.commit_level_edit();
         }
         if let Some(key) = self.dialog.clone() {
-            if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
+            if let Some((d, _)) = self.dialog_shown(w, h) {
+                let d = &d;
                 if let Some((i, b, opts, _)) = self.select_open.take() {
                     if let Some(n) = crate::dialogs::list_pick(b, opts.len(), h, at) {
                         self.dialog_fields.insert(i, n as f32);
@@ -6086,14 +6147,6 @@ impl View {
                             self.dialog = None;
                             if label != "Cancel" {
                                 self.pick_preset(&label);
-                            }
-                            return;
-                        }
-                        #[cfg(all(feature = "media", not(test)))]
-                        if key == crate::chain::PICKER {
-                            self.dialog = None;
-                            if label != "Cancel" {
-                                self.pick_effect(&label);
                             }
                             return;
                         }
@@ -6518,7 +6571,9 @@ impl View {
                         self.refresh_effect_texts(&key);
                         #[cfg(all(feature = "media", not(test)))]
                         if edited && key == "Edit > Settings > General" {
-                            self.save_native_switch(d);
+                            if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
+                                self.save_native_switch(d);
+                            }
                         }
                         #[cfg(not(all(feature = "media", not(test))))]
                         let _ = edited;
@@ -7198,11 +7253,12 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     crate::small_panels::draw_list(&p, h, view);
     status_line(&p, l.status, session, view.chosen.as_deref());
     if let Some(key) = &view.dialog {
-        if let Some(d) = crate::dialogs::dialog_for(scene, key) {
-            let live = crate::dialogs::live(key, d, &view.dialog_texts);
+        if let Some((d, pane)) = view.dialog_shown(w, h) {
+            let live = crate::dialogs::live(key, &d, &view.dialog_texts);
             crate::dialogs::draw(
                 &p,
                 &live,
+                pane.as_ref(),
                 &view.dialog_fields,
                 &view.dialog_texts,
                 view.text_focus,
@@ -7216,6 +7272,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if view.modal.is_some() {
         crate::modal::draw(&p, w, h, view);
         crate::small_panels::draw_list(&p, h, view);
+    }
+    if view.in_program {
+        draw_back_button(&p, l.status);
     }
     view.draw_line_tip(p.p, ctx.input(|i| i.pointer.hover_pos()));
     if let Some(c) = &view.context {
@@ -8078,6 +8137,26 @@ fn is_menu_path(text: &str) -> bool {
     .any(|m| text.starts_with(&format!("{m} > ")))
 }
 
+/// The way back to the usual interface, at the right end of the bottom line. It is over any dialog,
+/// so nothing that goes wrong here can shut someone in.
+pub fn back_button(status: Rect) -> Rect {
+    let mid = status.center().y;
+    r(
+        status.max.x - 172.0,
+        mid - 10.0,
+        status.max.x - 4.0,
+        mid + 10.0,
+    )
+}
+
+fn draw_back_button(p: &P, status: Rect) {
+    let b = back_button(status);
+    p.rect(b, SURFACE_3);
+    p.outline_round(b, ACCENT, 3.0);
+    let c = b.center();
+    p.text_center(c.x, c.y, "Back to the Normal View", FONT_SIZE_SMALL, TEXT);
+}
+
 fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
     p.hline(rect.min.y, rect.min.x, rect.max.x, BORDER);
     p.rect(
@@ -8118,7 +8197,7 @@ fn status_line(p: &P, rect: Rect, session: bool, chosen: Option<&str>) {
     }
     if session {
         p.text_right(
-            rect.max.x - 8.0,
+            back_button(rect).min.x - 14.0,
             rect.min.y + 11.0,
             "48 kHz, 32-bit",
             FONT_SIZE_SMALL,

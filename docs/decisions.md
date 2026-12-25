@@ -4561,3 +4561,14 @@ The native Waveform editor had no transport buttons, and in the Multitrack edito
 - Audio copied in one file can be pasted into another. Before, the native interface refused.
 - Both native rulers now use the app's own marks. The old ones stopped at half a second, which showed the same label twice and none at all close up.
 - The Roseus colors are in Rust too (`roseus_lut.rs`), the same numbers and notice as the TypeScript file.
+
+## 2026-12-25: VST3 plug-ins in the native interface
+
+- The native interface runs plug-ins with the app's own host code (`plugins`), each in a process of its own, instead of a stand-in that had none. The Plug-in Manager, a searchable effect list with plug-ins by maker, plug-ins' own windows, and what is set in them coming back into the chain are built. A test builds the app's own test plug-in and runs it through a real host process.
+- A Voice Chain slot has an id, so its plug-in keeps running for it. A copy of a chain gets ids of its own: two slots cannot share one running plug-in.
+- Applying, exporting and drawing use copies of a plug-in of their own, so the one that plays is left alone.
+
+## 2026-12-25: dialogs fit any window, and a way back that is always there
+
+- A tester found the native Settings page running past its box, over its own buttons and out of reach. Recorded dialogs stood where they were recorded, for a 1600 by 900 window. They are now put in the middle of any window, the backdrop covers all of it, and the Settings page is cut off at its edges and scrolls.
+- "Back to the Normal View" is always at the bottom right of the native window, over any dialog. It turns the native interface off, asks about unsaved work, closes and opens the usual interface. An experimental view must never be one someone cannot leave.

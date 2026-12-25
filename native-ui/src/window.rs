@@ -750,7 +750,8 @@ impl eframe::App for App {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.view.plug.owner = window_handle(frame);
         // How long this frame holds the window's thread, for Help > Show Log.
         let (frame_began, frame_start) = (std::time::Instant::now(), crate::modal::now_ms());
         let ctx = ui.ctx().clone();
@@ -967,6 +968,7 @@ impl eframe::App for App {
         }
         if self.view.settings_dir.is_none() {
             self.view.settings_dir = crate::ui_switch::settings_dir();
+            self.view.in_program = true;
             self.view.read_recent();
             self.view.read_workspaces();
             self.view.load_shortcuts();
@@ -980,6 +982,7 @@ impl eframe::App for App {
                 // The output was opened by the same settings when the window started.
                 self.view.devices_changed = false;
                 self.view.load_choices(&dir);
+                crate::plugins::load(&dir);
                 let off = |key: &str| {
                     crate::session::preferences::load_preferences(&dir).get(key)
                         == Some(&serde_json::Value::Bool(false))
@@ -1055,10 +1058,20 @@ impl eframe::App for App {
         }
         if std::mem::take(&mut self.view.want_exit) {
             self.leaving_now = true;
+            if std::mem::take(&mut self.view.to_web) {
+                if let Ok(exe) = std::env::current_exe() {
+                    let _ = std::process::Command::new(exe).arg("--ui=web").spawn();
+                }
+            }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if std::mem::take(&mut self.view.want_stems) {
             self.view.chosen = Some(export_stems(&mut self.view));
+        }
+        if std::mem::take(&mut self.view.plug.want_folder) {
+            if let Some(dir) = pick_folder() {
+                self.view.plugin_folder(&dir);
+            }
         }
         if std::mem::take(&mut self.view.want_folder) {
             match pick_folder() {
@@ -1392,6 +1405,9 @@ impl eframe::App for App {
                 }
             }
         }
+        if let Some(soon) = self.view.poll_plugins() {
+            ctx.request_repaint_after(soon);
+        }
         if self.view.poll_spectrum() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
@@ -1607,6 +1623,15 @@ fn pick_file() -> Option<std::path::PathBuf> {
 }
 
 /// Writes the session with the app's own saver and says how it went.
+/// The window itself on Windows, for plug-in windows to stay above it.
+fn window_handle(frame: &eframe::Frame) -> u64 {
+    use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
+    match frame.window_handle().map(|h| h.as_raw()) {
+        Ok(RawWindowHandle::Win32(h)) => h.hwnd.get() as usize as u64,
+        _ => 0,
+    }
+}
+
 fn save_session(req: &shell::SaveRequest) -> Result<String, String> {
     let used = crate::session_save::MediaUse {
         added: &req.added,

@@ -304,6 +304,19 @@ pub mod engine {
     #[path = "../../../src-tauri/src/engine/scope.rs"]
     pub mod scope;
 
+    /// Without sound there is no device: the usual rate stands in for its own.
+    #[cfg(not(feature = "sound"))]
+    pub mod output {
+        pub fn device_rate() -> u32 {
+            48_000
+        }
+    }
+    /// What the piano roll's notes are played through; without sound nothing is.
+    #[cfg(not(feature = "sound"))]
+    pub mod preview {
+        pub type Fill = Box<dyn FnMut(&mut Vec<f32>) -> bool + Send>;
+        pub type MakeFill = Box<dyn FnOnce(usize, u32) -> Result<Fill, String> + Send>;
+    }
     #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/preview.rs"]
     pub mod preview;
@@ -578,64 +591,12 @@ pub fn media_less_wave(name: &str, rate: u32, length: u64) -> waveform::WaveData
 #[path = "../../src-tauri/src/loudness_check.rs"]
 pub mod loudness_check;
 
-/// Stand-in for the app's VST3 plug-in host, which the native window does not have: there are no
-/// plug-ins, so every effect id is a built-in one.
+/// The app's own VST3 plug-in host: every plug-in runs in a process of its own, this program
+/// started again.
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
-pub mod plugins {
-    pub fn is_plugin(_id: &str) -> bool {
-        false
-    }
-    pub fn find(_id: &str) -> Option<()> {
-        None
-    }
-    pub fn effect_info(_f: &()) -> crate::dsp::effects::EffectInfo {
-        unreachable!("no plug-ins in the native window")
-    }
-    pub fn catalog() -> Vec<crate::dsp::effects::EffectInfo> {
-        Vec::new()
-    }
-    pub mod instance {
-        use crate::session::model::{EffectSlot, Tempo};
-        /// Plug-ins of their own for an export: there are none to start.
-        pub fn fresh<T>(f: impl FnOnce() -> T) -> T {
-            f()
-        }
-        // What the engine tells plug-ins and instruments about the block it is making. There are
-        // none here, so instruments stay silent.
-        pub fn set_block_tempo(_tempo: Option<std::sync::Arc<Tempo>>) {}
-        pub fn set_block_position(_frame: i64) {}
-        pub fn block_position() -> i64 {
-            0
-        }
-        pub struct Instrument {
-            pub latency: usize,
-        }
-        impl Instrument {
-            pub fn start(_slot: &EffectSlot, _rate: u32, _tempo: &Tempo) -> Instrument {
-                Instrument { latency: 0 }
-            }
-            pub fn play(
-                &mut self,
-                _notes: &[altered_plughost::protocol::NoteEvent],
-                io: &mut [f32],
-            ) {
-                io.fill(0.0);
-            }
-        }
-        pub fn latency(_s: &crate::session::model::EffectSlot) -> usize {
-            0
-        }
-        pub struct Plugin;
-        impl crate::dsp::effects::Processor for Plugin {
-            fn process(&mut self, _buf: &mut [f32]) {}
-            fn reset(&mut self) {}
-        }
-        pub fn processor(_s: &crate::session::model::EffectSlot, _rate: u32) -> Option<Plugin> {
-            None
-        }
-    }
-}
+#[path = "../../src-tauri/src/plugins/mod.rs"]
+pub mod plugins;
 
 /// The app's own file writers (WAV, AIFF, CAF, FLAC, MP3 and AAC with dither and resampling), from
 /// its source.
@@ -679,6 +640,8 @@ pub mod export {
     #[path = "../../../src-tauri/src/export/wav_multi.rs"]
     pub mod wav_multi;
 }
+#[cfg(all(feature = "media", not(test)))]
+pub mod plug;
 #[cfg(all(feature = "media", not(test)))]
 pub mod spectral_work;
 #[cfg(all(feature = "media", not(test)))]

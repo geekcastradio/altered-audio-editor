@@ -88,6 +88,7 @@ pub fn builtin() -> &'static [Preset] {
                         enabled: s.enabled,
                         params: s.params,
                         preset: None,
+                        ..Default::default()
                     })
                     .collect(),
             })
@@ -137,6 +138,7 @@ fn from_entry(e: Entry) -> Preset {
                 enabled: s.enabled,
                 params: s.params,
                 preset: None,
+                ..Default::default()
             })
             .collect(),
     }

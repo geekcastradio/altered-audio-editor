@@ -72,6 +72,8 @@ pub enum Kind {
     Bands(crate::bands::Bands),
     Duck(crate::duck::Duck),
     Restore(crate::restore::Restore),
+    Effects(crate::plug::Picker),
+    Plugins(crate::plug::Manager),
 }
 
 pub struct Modal {
@@ -132,6 +134,8 @@ impl Modal {
             Kind::Bands(_) => "Split into Frequency Bands",
             Kind::Duck(_) => "Duck Music Under Voice",
             Kind::Restore(_) => "Restore From Backup",
+            Kind::Effects(_) => "Add an Effect to the Voice Chain",
+            Kind::Plugins(_) => "Plug-in Manager",
         }
     }
 
@@ -153,6 +157,8 @@ impl Modal {
             Kind::Bands(_) => 460.0,
             Kind::Duck(_) => 560.0,
             Kind::Restore(_) => 560.0,
+            Kind::Effects(_) => 680.0,
+            Kind::Plugins(_) => 820.0,
         }
     }
 
@@ -178,6 +184,8 @@ impl Modal {
             Kind::Bands(b) => b.body(f),
             Kind::Duck(d) => d.body(f),
             Kind::Restore(d) => d.body(f),
+            Kind::Effects(p) => p.body(f),
+            Kind::Plugins(p) => p.body(self.share(), f),
         }
     }
 
@@ -202,6 +210,8 @@ impl Modal {
             Kind::Bands(b) => b.feet(),
             Kind::Duck(d) => d.feet(),
             Kind::Restore(d) => d.feet(),
+            Kind::Effects(p) => p.feet(),
+            Kind::Plugins(p) => p.feet(),
         }
     }
 }
@@ -428,6 +438,9 @@ impl View {
             "stop" => {
                 if let Some(j) = self.modal.as_ref().and_then(|m| m.job.as_ref()) {
                     j.told.stop.store(true, Ordering::Relaxed);
+                    if matches!(self.modal.as_ref().map(|m| &m.kind), Some(Kind::Plugins(_))) {
+                        crate::plugins::stop_scan();
+                    }
                 }
                 return;
             }
@@ -445,6 +458,7 @@ impl View {
             Some(Kind::Bands(_)) => self.bands_act(what),
             Some(Kind::Duck(_)) => self.duck_act(what, rest),
             Some(Kind::Restore(_)) => self.restore_act(what, rest),
+            Some(Kind::Effects(_) | Kind::Plugins(_)) => self.plug_act(what, rest),
             Some(_) => self.mics_act(what, rest),
             None => {}
         }
@@ -454,6 +468,9 @@ impl View {
     pub(crate) fn modal_typed(&mut self, what: &str, text: &str) {
         if what == "words:query" {
             return self.help_searched(text);
+        }
+        if what == "words:find" {
+            return self.plug_typed(text);
         }
         match self.modal.as_mut().map(|m| &mut m.kind) {
             Some(Kind::Match(m)) => m.typed(what, text),

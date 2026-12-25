@@ -474,23 +474,63 @@ impl Default for Levels {
     }
 }
 
+/// Which slot this is, for the plug-in that runs in it. It says nothing about what the slot does,
+/// so two slots that do the same are equal whatever theirs are.
+#[derive(Clone, Copy, Debug)]
+pub struct SlotId(pub uuid::Uuid);
+
+impl PartialEq for SlotId {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Default for SlotId {
+    fn default() -> Self {
+        Self(uuid::Uuid::new_v4())
+    }
+}
+
 /// One effect in a track's Voice Chain: which effect, whether it is on, and its settings by key.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot {
+    pub id: SlotId,
     pub effect: String,
     pub enabled: bool,
     pub params: std::collections::BTreeMap<String, f64>,
     /// The preset or panel that made it, as the session file names it.
     pub preset: Option<String>,
+    /// What was set in a plug-in's own window, as the plug-in gave it.
+    pub state: Option<String>,
+}
+
+impl Default for Slot {
+    fn default() -> Self {
+        Self {
+            id: SlotId::default(),
+            effect: String::new(),
+            enabled: true,
+            params: Default::default(),
+            preset: None,
+            state: None,
+        }
+    }
+}
+
+impl Slot {
+    /// A VST3 plug-in rather than an effect of the app's own.
+    pub fn is_plugin(&self) -> bool {
+        self.effect.starts_with("vst3:")
+    }
 }
 
 /// A short stamp of a chain's settings (the slots that are on), to tell whether audio processed by
 /// it is still current.
 pub fn signature(slots: &[Slot]) -> String {
-    let on: Vec<(&String, Vec<(&String, &f64)>)> = slots
+    let on: Vec<_> = slots
         .iter()
         .filter(|s| s.enabled)
-        .map(|s| (&s.effect, s.params.iter().collect()))
+        .map(|s| (&s.effect, &s.params, &s.state))
         .collect();
     format!("{on:?}")
 }

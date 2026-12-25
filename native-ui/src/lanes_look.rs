@@ -151,6 +151,10 @@ pub(crate) fn draw(
             colour,
         );
     }
+    // With nothing to show there is nothing to scroll.
+    if list.is_empty() && buses.is_empty() {
+        return;
+    }
     p.p.rect_filled(thumb, 4.0, Color32::from_white_alpha(20));
     p.outline_round(thumb, LIGHT, 4.0);
     for i in 0..3 {

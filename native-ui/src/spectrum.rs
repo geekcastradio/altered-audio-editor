@@ -1084,6 +1084,7 @@ impl View {
 
     /// Starts an edit, or the playing, of the selected area on its own thread.
     fn spectral_edit(&mut self, name: &str) {
+        self.capture_plugins();
         let mask = axis::rasterize(&self.spectrum.shapes, 800, 300);
         let (Some(m), Some(doc)) = (mask, self.wave_doc.as_ref()) else {
             self.chosen = Some(NEEDS_AREA.into());

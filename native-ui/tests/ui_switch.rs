@@ -82,7 +82,7 @@ fn the_setting_is_kept_with_the_other_preferences() {
 
 #[test]
 fn the_settings_page_shows_and_saves_the_experimental_switch() {
-    use aae_native_ui::dialogs::{dialog_for, Op};
+    use aae_native_ui::dialogs::Op;
     use aae_native_ui::shell::{Scene, View};
     let dir = std::env::temp_dir().join(format!("aae-uiswitch-page-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -92,8 +92,10 @@ fn the_settings_page_shows_and_saves_the_experimental_switch() {
     let key = "Edit > Settings > General";
     v.choose(key, w, h);
     assert_eq!(v.dialog.as_deref(), Some(key));
-    // The switch is the Check beside "Start the native interface instead of this one".
-    let d = dialog_for(v.scene, key).unwrap();
+    // The switch is the Check beside "Start the native interface instead of this one", down the
+    // page.
+    v.wheel(w, h, egui::pos2(w / 2.0, h / 2.0), -100.0);
+    let (d, _) = v.dialog_shown(w, h).unwrap();
     let label_y = d
         .ops
         .iter()

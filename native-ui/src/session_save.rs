@@ -84,10 +84,13 @@ fn write_chain(
     let was = std::mem::take(&mut effects.slots);
     let mut taken = vec![false; was.len()];
     for slot in chain {
-        let found = was
-            .iter()
-            .enumerate()
-            .find(|(i, o)| !taken[*i] && o.effect == slot.effect)
+        let same =
+            |i: usize, o: &crate::session::model::EffectSlot| !taken[i] && o.effect == slot.effect;
+        let mut all = was.iter().enumerate();
+        let found = all
+            .clone()
+            .find(|(i, o)| same(*i, o) && o.id == slot.id.0)
+            .or_else(|| all.find(|(i, o)| same(*i, o)))
             .map(|(i, o)| {
                 taken[i] = true;
                 o.clone()
@@ -103,8 +106,12 @@ fn write_chain(
             }))
             .map_err(|e| format!("could not make an effect slot: {e}"))?,
         };
+        e.id = slot.id.0;
         e.enabled = slot.enabled;
         e.params = slot.params.clone();
+        if slot.state.is_some() {
+            e.plugin_state = slot.state.clone();
+        }
         if slot.preset.is_some() {
             e.preset = slot.preset.clone();
         }

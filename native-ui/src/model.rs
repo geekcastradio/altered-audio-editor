@@ -231,6 +231,10 @@ fn one() -> f64 {
 #[derive(Deserialize, Default)]
 struct FileSlot {
     #[serde(default)]
+    id: Option<uuid::Uuid>,
+    #[serde(default)]
+    plugin_state: Option<String>,
+    #[serde(default)]
     effect: String,
     #[serde(default = "on")]
     enabled: bool,
@@ -238,6 +242,12 @@ struct FileSlot {
     params: std::collections::BTreeMap<String, f64>,
     #[serde(default)]
     preset: Option<String>,
+}
+
+impl FileSlot {
+    fn slot_id(&self) -> crate::multitrack::SlotId {
+        self.id.map(crate::multitrack::SlotId).unwrap_or_default()
+    }
 }
 
 fn on() -> bool {
@@ -535,6 +545,8 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                         enabled: s.enabled,
                                         params: s.params.clone(),
                                         preset: s.preset.clone(),
+                                        id: s.slot_id(),
+                                        state: s.plugin_state.clone(),
                                     })
                                     .collect()
                             })
@@ -607,6 +619,8 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                                 enabled: s.enabled,
                                 params: s.params.clone(),
                                 preset: s.preset.clone(),
+                                id: s.slot_id(),
+                                state: s.plugin_state.clone(),
                             })
                             .collect()
                     })
@@ -687,6 +701,8 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                             enabled: s.enabled,
                             params: s.params.clone(),
                             preset: s.preset.clone(),
+                            id: s.slot_id(),
+                            state: s.plugin_state.clone(),
                         })
                         .collect()
                 })
