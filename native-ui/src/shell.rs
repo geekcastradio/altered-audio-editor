@@ -758,6 +758,8 @@ pub struct View {
     pub part_work: crate::clip_parts::Work,
     #[cfg(all(feature = "media", not(test)))]
     pub remix: crate::remix::Remix,
+    #[cfg(all(feature = "media", not(test)))]
+    pub favs: crate::favs::Favs,
     /// File > Edit File Tags: a file is to be asked for.
     pub want_tags: bool,
     /// Bytes freed by Clear Cache, once its thread is done.
@@ -1034,6 +1036,8 @@ impl View {
             updates: Default::default(),
             want_tags: false,
             want_insert_session: false,
+            #[cfg(all(feature = "media", not(test)))]
+            favs: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             remix: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
@@ -4936,6 +4940,7 @@ impl View {
             if self.spectrum_command(path)
                 || self.plug_command(path)
                 || self.noise_command(path)
+                || self.fav_command(path, w, h)
                 || self.part_command(path)
                 || self.file_command(path)
                 || self.update_command(path)
@@ -5573,6 +5578,8 @@ impl View {
             }
         }
         self.shortcuts.show(&mut menus);
+        #[cfg(all(feature = "media", not(test)))]
+        crate::favs::show(&self.favs, &mut menus);
         std::borrow::Cow::Owned(menus)
     }
 
@@ -5974,6 +5981,10 @@ impl View {
 
     /// A right press at `at`: opens the right-click menu of what is there, if it has one.
     pub fn right_click(&mut self, w: f32, h: f32, at: Pos2) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.favs_right(w, at) {
+            return;
+        }
         self.open = None;
         self.context = None;
         if self.large_video_covers(w, h, at)
@@ -6297,6 +6308,14 @@ impl View {
                                 } else {
                                     self.save_set(&text);
                                 }
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key == crate::favs::CLEAR_KEY {
+                            self.dialog = None;
+                            if label == "Remove All" {
+                                self.clear_favs();
                             }
                             return;
                         }
@@ -6892,6 +6911,10 @@ impl View {
             self.toggle_all_effects();
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.favs_pressed(w, h, at) {
+            return;
+        }
         match strip_hit(at) {
             Some(StripHit::Switch(wave)) => {
                 self.scene = if wave {
@@ -7095,9 +7118,12 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     // Gutter between everything.
     p.rect(r(0.0, 0.0, w, h), GUTTER);
 
-    menu_bar(&p, &l, w, &view.live_menus());
+    let menus = view.live_menus();
+    menu_bar(&p, &l, w, &menus);
     let strip_on = view.wave_view_lights();
     tool_strip(&p, &l, w, scene, view.tool, strip_on);
+    #[cfg(all(feature = "media", not(test)))]
+    crate::favs::draw(&p, view, &menus, w);
     let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
     if l.files != crate::dock::HIDDEN {
         files_panel(

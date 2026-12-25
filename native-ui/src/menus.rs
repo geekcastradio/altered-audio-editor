@@ -231,6 +231,17 @@ pub fn pointer_moved(menus: &[Menu], open: &mut Option<Open>, at: Pos2) {
     o.hover = None;
 }
 
+/// The command row of an open menu under `at`, by its path, whether it can be used now or not.
+pub fn row_under(menus: &[Menu], o: &Open, at: Pos2) -> Option<String> {
+    let m = &menus[o.menu];
+    let (key, d) = m.shown(o).into_iter().rev().find(|(_, d)| inside(d, at))?;
+    let row = &d.rows[row_at(d, at)?];
+    (row.kind == Kind::Item).then(|| match key.as_str() {
+        "" => format!("{} > {}", m.label, row.label),
+        _ => format!("{} > {} > {}", m.label, m.sub_path(&key), row.label),
+    })
+}
+
 /// A press at `at`.
 pub fn pressed(menus: &[Menu], open: &mut Option<Open>, at: Pos2) -> Outcome {
     if let Some(i) = bar_at(menus, at) {

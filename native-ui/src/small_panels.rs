@@ -825,6 +825,10 @@ impl View {
             return self.wheel_act(what, rest);
         }
         #[cfg(all(feature = "media", not(test)))]
+        if id == crate::favs::ID {
+            return self.favs_act(act, w, h);
+        }
+        #[cfg(all(feature = "media", not(test)))]
         if id == crate::spectrum::ID {
             return self.spectral_act(act, w, h);
         }

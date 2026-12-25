@@ -69,6 +69,10 @@ pub mod edits;
 #[cfg(all(feature = "sound", not(test)))]
 pub mod engine_audio;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/favorites.rs"]
+pub mod favorites;
+#[cfg(all(feature = "media", not(test)))]
 pub mod file_rows;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
@@ -669,6 +673,8 @@ pub mod export {
 }
 #[cfg(all(feature = "media", not(test)))]
 pub mod clip_parts;
+#[cfg(all(feature = "media", not(test)))]
+pub mod favs;
 #[cfg(all(feature = "media", not(test)))]
 pub mod file_tags;
 #[cfg(all(feature = "media", not(test)))]
