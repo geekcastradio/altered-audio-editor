@@ -24,6 +24,7 @@ const HANDLE: f32 = 11.0;
 pub enum Button {
     Mix,
     Effects,
+    Metronome,
     Follow,
     Handles,
     Snap,
@@ -31,9 +32,11 @@ pub enum Button {
 }
 
 /// Each button with its left edge and width from the panel's left, and its icon.
-const BUTTONS: [(Button, f32, f32, &str); 6] = [
+const BUTTONS: [(Button, f32, f32, &str); 7] = [
     (Button::Mix, 4.0, 22.0, "ep1"),
     (Button::Effects, 48.0, 22.0, "ep3"),
+    // Only with Music Mode on.
+    (Button::Metronome, 95.0, 22.0, "ep5"),
     (Button::Follow, 118.0, 21.5, "ep6"),
     (Button::Handles, 141.0, 22.0, "ep7"),
     (Button::Snap, 164.0, 22.0, "ep8"),
@@ -64,6 +67,8 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
         let on = match what {
             Button::Mix => !view.corner.effects,
             Button::Effects => view.corner.effects,
+            Button::Metronome if !view.beat.music => continue,
+            Button::Metronome => view.beat.on,
             Button::Follow => c.follow,
             Button::Handles => c.handles,
             Button::Snap => c.snap,
@@ -272,13 +277,23 @@ impl View {
         (on && !folded).then_some((i, n as usize, x))
     }
 
+    /// A press on the Metronome track or the tempo strip.
+    pub(crate) fn beat_pressed(&mut self, _w: f32, _h: f32, _at: Pos2) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        return self.tempo_pressed(_w, _h, _at);
+        #[cfg(not(all(feature = "media", not(test))))]
+        false
+    }
+
     pub(crate) fn corner_pressed(&mut self, w: f32, h: f32, at: Pos2) -> bool {
         if self.scene != Scene::Multitrack {
             return false;
         }
         let editor = layout(w, h).editor;
+        let music = self.beat.music;
         let hit = BUTTONS
             .iter()
+            .filter(|b| music || b.0 != Button::Metronome)
             .find(|b| box_of(editor, (b.1, b.2)).contains(at));
         if let Some((what, ..)) = hit {
             self.corner_button(*what, w, h);
@@ -334,6 +349,10 @@ impl View {
                 };
                 self.keep_choices(false);
             }
+            Button::Metronome => {
+                #[cfg(all(feature = "media", not(test)))]
+                self.toggle_metronome();
+            }
             Button::Handles => {
                 self.choices.handles = !self.choices.handles;
                 self.keep_choices(false);
@@ -366,7 +385,7 @@ impl View {
             return false;
         }
         let from = Rect::from_min_size(at, egui::vec2(190.0, 1.0));
-        let snap = BUTTONS[4];
+        let snap = BUTTONS[5];
         if box_of(layout(w, h).editor, (snap.1, snap.2)).contains(at) {
             let rows = crate::choices::STRENGTHS.map(|(name, px)| {
                 let mark = if self.choices.px == px {

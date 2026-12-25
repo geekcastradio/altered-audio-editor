@@ -777,6 +777,10 @@ pub struct View {
     pub auto_take: Option<crate::auto_taking::Taking>,
     /// Where the pointer last was with its button down.
     pub last_at: Option<Pos2>,
+    /// The metronome, and what of its row and the tempo strip is held.
+    pub beat: crate::tempo_rows::Beat,
+    /// Where the ruler was pressed for its menu, in seconds.
+    pub ruler_at: f32,
     /// The corner by the ruler and what the headers show.
     pub corner: crate::corner::Corner,
     /// The automation lanes: what is picked and held there, and what the open menu is for.
@@ -1069,6 +1073,8 @@ impl View {
             lanes: Default::default(),
             auto: Default::default(),
             corner: Default::default(),
+            beat: Default::default(),
+            ruler_at: 0.0,
             last_at: None,
             #[cfg(all(feature = "media", not(test)))]
             auto_take: None,
@@ -2756,7 +2762,10 @@ impl View {
     /// device the playhead follows the device, so it stays with what is heard.
     pub fn tick(&mut self, seconds: f32) {
         #[cfg(all(feature = "media", not(test)))]
-        self.auto_take_tick();
+        {
+            self.auto_take_tick();
+            self.push_metronome();
+        }
         #[cfg(all(feature = "sound", not(test)))]
         let now = self.engine.as_mut().and_then(|e| e.take_heard());
         #[cfg(not(all(feature = "sound", not(test))))]
@@ -4665,12 +4674,16 @@ impl View {
 
     /// The Multitrack's scroll and zoom, with room for the video bar when the session has one.
     pub fn timeline(&self) -> crate::timeline::Timeline {
+        let (met, strip) = self.beat_rows();
+        let video = if self.master.video.is_some() {
+            crate::timeline::VIDEO_ROW
+        } else {
+            0.0
+        };
         crate::timeline::Timeline {
-            head: if self.master.video.is_some() {
-                crate::timeline::VIDEO_ROW
-            } else {
-                0.0
-            },
+            head: met + strip + video,
+            met,
+            strip,
             volume: self.choices.volume,
             pan: self.choices.pan,
             ..self.mt_view
@@ -4792,7 +4805,7 @@ impl View {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
-        if self.midi_double(w, h, at) || self.auto_double(w, h, at) {
+        if self.tempo_double(w, h, at) || self.midi_double(w, h, at) || self.auto_double(w, h, at) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -5559,6 +5572,7 @@ impl View {
             && (!self.master.markers.is_empty() || self.mt_selection.is_some());
         let picked_markers = self.scene == Scene::Multitrack && !self.picked_markers.is_empty();
         let mut menus = base.to_vec();
+        self.music_rows(&mut menus);
         for menu in &mut menus {
             self.check_rows(menu);
             if menu.label == "File"
@@ -5899,6 +5913,7 @@ impl View {
         }
         #[cfg(all(feature = "media", not(test)))]
         if self.roll_dragged(at)
+            || self.tempo_dragged(w, h, at)
             || self.midi_dragged(w, h, at)
             || self.auto_dragged(w, h, at)
             || self.space_dragged(w, h, at)
@@ -6118,7 +6133,7 @@ impl View {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
-        if self.midi_right(w, h, at) || self.auto_right(w, h, at) {
+        if self.tempo_right(w, h, at) || self.midi_right(w, h, at) || self.auto_right(w, h, at) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -6147,7 +6162,8 @@ impl View {
                     self.selected_track = Some(i);
                     Some("lane")
                 }
-                crate::multitrack::Hit::Ruler(_) | crate::multitrack::Hit::VideoBar(_) => {
+                crate::multitrack::Hit::Ruler(t) | crate::multitrack::Hit::VideoBar(t) => {
+                    self.ruler_at = t;
                     Some("ruler")
                 }
                 crate::multitrack::Hit::Fold(i)
@@ -6184,6 +6200,7 @@ impl View {
         {
             self.midi_released();
             self.auto_released();
+            self.tempo_released();
             self.roll_released();
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -6826,6 +6843,10 @@ impl View {
                     match what.as_str() {
                         "clip > Delete Clip" => self.delete_selected(),
                         "clip > Split at Playhead" => self.split_at_playhead(),
+                        #[cfg(all(feature = "media", not(test)))]
+                        "ruler > Add Tempo Change at Nearest Bar" => {
+                            self.add_tempo_at(self.ruler_at);
+                        }
                         _ => {
                             self.clip_command(&what);
                         }
@@ -7113,6 +7134,7 @@ impl View {
             return;
         }
         if self.small_pressed(w, h, at)
+            || self.beat_pressed(w, h, at)
             || self.corner_pressed(w, h, at)
             || self.dial_pressed(w, h, at)
         {
@@ -7454,6 +7476,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                     .clone()
                     .unwrap_or_else(crate::midi_lane::usual_tempo),
             );
+            crate::tempo_rows::draw(&p, l.editor, view, view.timeline());
             crate::corner::draw_sends(&p, w, h, view);
             crate::lanes_look::draw(
                 &p,

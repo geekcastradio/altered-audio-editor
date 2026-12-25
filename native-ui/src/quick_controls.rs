@@ -239,6 +239,11 @@ impl View {
     /// Music Mode, which is off unless asked for. Turning it off stops the metronome too.
     fn set_music(&mut self, _on: bool) {
         #[cfg(all(feature = "media", not(test)))]
+        {
+            self.beat.music = _on;
+            self.beat.on &= _on;
+        }
+        #[cfg(all(feature = "media", not(test)))]
         if self.app_switch("musicMode") != _on {
             self.save_preference("app.settings", |v| {
                 v["musicMode"] = json!(_on);

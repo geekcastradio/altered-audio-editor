@@ -4616,3 +4616,7 @@ Counting menu commands missed what is only pressed: the buttons left of the nati
 ## 2026-12-25: Buses and automation recording in the native interface
 
 A test showed that a bus fader or pan moved in the native interface was neither heard nor saved: only what the app's own operations changed on a bus reached the session. The session now takes a bus's fader, pan and Voice Chain from the window, and the Voice Chain panel shows and edits a chosen bus. Write, Latch and Touch record volume and pan moves through the app's own `auto_take.rs`. Moves of an effect's controls are not recorded from the native interface yet. A tall header shows its sends.
+
+## 2026-12-25: The metronome, the tempo strip and bars and beats in the native interface
+
+`native-ui/src/tempo_rows.rs` and `tempo_acts.rs`, with the app's own `tempo_map.rs` and `bar_ruler.rs`. All of it is behind View > Music Mode, as in the web interface, and a test checks that nothing of it shows with Music Mode off. The menus come from a dump of the web interface with Music Mode off, so its two rows (Bars and Beats, MIDI Track) are added to the native menus when it is on.

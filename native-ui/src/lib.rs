@@ -515,6 +515,9 @@ pub mod automation;
 pub mod band_split;
 #[cfg(all(feature = "media", not(test)))]
 pub mod bands;
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/bar_ruler.rs"]
+pub mod bar_ruler;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/batch_carry.rs"]
@@ -652,9 +655,12 @@ pub mod spectrum_view;
 #[path = "../../src-tauri/src/commands/template_starters.rs"]
 #[allow(warnings, clippy::all)]
 pub mod template_starters;
+#[cfg(all(feature = "media", not(test)))]
+pub mod tempo_acts;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/tempo_map.rs"]
 pub mod tempo_map;
+pub mod tempo_rows;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/track_names.rs"]
 pub mod track_names;

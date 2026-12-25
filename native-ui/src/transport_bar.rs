@@ -210,7 +210,8 @@ impl View {
             Scene::Waveform => f64::from(self.wave.rate),
             _ => f64::from(self.session_rate),
         };
-        match crate::time_input::parse_time(text, rate, format, fps) {
+        let bars = self.bars_typed(text, rate);
+        match bars.or_else(|| crate::time_input::parse_time(text, rate, format, fps)) {
             Some(at) => {
                 let to = (at / rate.max(1.0)) as f32;
                 self.seek_sound(to.clamp(0.0, self.end));
@@ -228,10 +229,16 @@ impl View {
             return false;
         }
         if at.x < editor.min.x + 140.0 {
-            let rows = ["Minutes and Seconds", "Seconds", "Samples", "Timecode"]
-                .map(|f| (f.to_string(), format!("format:0:{f}")));
+            let mut names = vec!["Minutes and Seconds", "Seconds", "Samples", "Timecode"];
+            if self.beat.music {
+                names.push("Bars and Beats");
+            }
+            let rows: Vec<_> = names
+                .iter()
+                .map(|f| (f.to_string(), format!("format:0:{f}")))
+                .collect();
             let from = Rect::from_min_size(at, egui::vec2(150.0, 0.0));
-            self.small.list = Some((crate::row_press::ID, from, rows.to_vec()));
+            self.small.list = Some((crate::row_press::ID, from, rows));
         }
         true
     }

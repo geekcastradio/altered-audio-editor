@@ -626,6 +626,8 @@ impl View {
         match id {
             #[cfg(all(feature = "media", not(test)))]
             crate::modal::ID => self.modal_typed(&what, &text),
+            #[cfg(all(feature = "media", not(test)))]
+            crate::tempo_rows::ID => self.tempo_typed(&what, &text),
             "metadata" => self.tag_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
             crate::quick_controls::FILES => self.quick.query = text,
@@ -830,6 +832,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::phase_wheel::ID {
             return self.wheel_act(what, rest);
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::tempo_rows::ID {
+            return self.tempo_act(act);
         }
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::auto_acts::ID {

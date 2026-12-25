@@ -12,7 +12,7 @@ use crate::midi_edit::{Clip, Note};
 use crate::model::mix;
 use crate::multitrack::{DemoTrack, Slot};
 use crate::shell::{r, P};
-use crate::tempo_map::{beats_to_seconds, segments, unit_beats, Tempo};
+use crate::tempo_map::{beats_to_seconds, Tempo};
 use crate::theme::*;
 use crate::timeline::Timeline;
 
@@ -64,44 +64,18 @@ pub fn usual_tempo() -> Tempo {
 }
 
 /// The bar and beat lines across `width` pixels: each one's place and whether a bar starts there.
-pub fn grid_lines(tl: Timeline, width: f32, t: &Tempo) -> Vec<(f32, bool)> {
-    const LEAST: f64 = 6.0;
-    let (t0, pps) = (f64::from(tl.start), f64::from(tl.pps));
-    let t1 = t0 + f64::from(width) / pps;
-    let segs = segments(t);
-    let mut out = Vec::new();
-    for (i, seg) in segs.iter().enumerate() {
-        let end = segs.get(i + 1).map_or(f64::INFINITY, |s| s.seconds);
-        if end <= t0 {
-            continue;
-        }
-        if seg.seconds > t1 {
-            break;
-        }
-        let per = seg.beats_per_bar.max(1.0);
-        let unit = unit_beats(Some(seg.beat_unit)) * 60.0 / seg.bpm;
-        let px = unit * pps;
-        // Too dense even for bars: every few bars.
-        let every = if px >= LEAST {
-            1.0
-        } else {
-            per * (LEAST / (px * per)).max(1.0).log2().ceil().exp2().max(1.0)
-        };
-        let mut k = ((t0 - seg.seconds) / unit / every).floor().max(0.0);
-        loop {
-            let u = k * every;
-            let time = seg.seconds + u * unit;
-            if time >= end - 1e-9 || time > t1 {
-                break;
-            }
-            k += 1.0;
-            let x = (time - t0) * pps;
-            if x >= -1.0 {
-                out.push((x as f32, (u / per - (u / per).round()).abs() < 1e-6));
-            }
-        }
-    }
-    out
+/// Beats closer than `least` pixels are left out.
+pub fn grid_lines(tl: Timeline, width: f32, t: &Tempo, least: f64) -> Vec<(f32, bool)> {
+    // Any rate gives the same lines, so the usual one stands for the session's.
+    let rate = 48_000.0;
+    let v = crate::timeline::Viewport {
+        spp: rate / f64::from(tl.pps),
+        scroll: f64::from(tl.start) * rate,
+    };
+    crate::bar_ruler::grid_lines(v, f64::from(width), rate, t, least)
+        .into_iter()
+        .map(|(x, bar)| (x as f32, bar))
+        .collect()
 }
 
 /// The pixel column of a beat.
@@ -165,7 +139,7 @@ pub(crate) fn draw(
     let Some(midi) = &track.midi else { return };
     let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(lane));
     let p = &P { p: &inside };
-    for (x, bar) in grid_lines(tl, lane.width(), tempo) {
+    for (x, bar) in grid_lines(tl, lane.width(), tempo, 6.0) {
         let ink = TEXT.gamma_multiply(if bar { 0.13 } else { 0.05 });
         p.vline((lane.min.x + x).round() + 0.5, lane.min.y, lane.max.y, ink);
     }

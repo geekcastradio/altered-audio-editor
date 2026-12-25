@@ -547,7 +547,7 @@ impl View {
         let mut roll = Roll {
             track: i,
             was: c.clone(),
-            tempo: self.tempo(),
+            tempo: self.tempo_now(),
             colour: crate::midi_lane::colour_of(&c, t),
             instrument: name.unwrap_or_else(|| "No instrument: notes make no sound".into()),
             clip: c,

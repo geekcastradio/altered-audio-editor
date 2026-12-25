@@ -792,7 +792,7 @@ const HEAD_EVEN: Color32 = c(0x37, 0x37, 0x3e);
 const LANE_ODD: Color32 = c(0x23, 0x23, 0x28);
 const LANE_EVEN: Color32 = c(0x2b, 0x2b, 0x31);
 const LANE_SELECTED: Color32 = c(0x3d, 0x3d, 0x46);
-const BELOW: Color32 = c(0x14, 0x14, 0x17);
+pub(crate) const BELOW: Color32 = c(0x14, 0x14, 0x17);
 const MASTER_HEAD: Color32 = c(0x33, 0x48, 0x5c);
 const MASTER_LANE: Color32 = c(0x20, 0x26, 0x2d);
 
@@ -805,7 +805,7 @@ fn small_toggle(p: &P, b: Rect, label: &str, on: bool) {
 }
 
 /// The knob; its pointer turns `deg` degrees from straight up, with an arc from there to it.
-fn knob(p: &P, cx: f32, cy: f32, deg: f32) {
+pub(crate) fn knob(p: &P, cx: f32, cy: f32, deg: f32) {
     p.p.circle_filled(pos2(cx, cy), 7.2, SURFACE_0);
     p.p.circle_stroke(pos2(cx, cy), 6.5, Stroke::new(1.4, c(0x55, 0x55, 0x5a)));
     if deg.abs() >= 0.5 {
@@ -898,7 +898,7 @@ fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: f32) {
 }
 
 /// A list box in a header.
-fn picker(p: &P, b: Rect, icon: &str, shown: &str, menu: bool) {
+pub(crate) fn picker(p: &P, b: Rect, icon: &str, shown: &str, menu: bool) {
     p.rect(b, c(0x29, 0x29, 0x2e));
     p.outline(b, BORDER_STRONG);
     let y = b.center().y;
@@ -1512,7 +1512,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         return Hit::Nothing;
     }
     if at.y >= base && at.y < top {
-        return if at.x >= lane_x {
+        return if at.x >= lane_x && at.y >= base + tl.met + tl.strip {
             Hit::VideoBar(tl.time(lane_x, at.x).max(0.0))
         } else {
             Hit::Nothing
@@ -1739,16 +1739,17 @@ pub fn video_span(
 pub(crate) fn video_bar(p: &P, rect: Rect, tl: Timeline, offset: f32, duration: f32, name: &str) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
     let lane_x = x0 + HEADER_W;
-    let y = rect.min.y + 96.0;
-    p.rect(r(x0, y, x1, y + tl.head), SURFACE_2);
+    let y = rect.min.y + 96.0 + tl.met + tl.strip;
+    let high = crate::timeline::VIDEO_ROW;
+    p.rect(r(x0, y, x1, y + high), SURFACE_2);
     p.text(x0 + 17.0, y + 9.0, "Video", FONT_SIZE_SMALL, TEXT_DIM);
     let Some((a, b)) = video_span(lane_x, x1, tl, offset, duration) else {
         return;
     };
-    let bar = r(a, y + 1.0, b, y + tl.head - 1.0);
+    let bar = r(a, y + 1.0, b, y + high - 1.0);
     p.rect(bar, MASTER_HEAD);
     p.outline(bar, ACCENT);
-    p.rect(r(a, y + 1.0, a + VIDEO_GRIP, y + tl.head - 1.0), ACCENT);
+    p.rect(r(a, y + 1.0, a + VIDEO_GRIP, y + high - 1.0), ACCENT);
     let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(bar));
     P { p: &inside }.text(a + VIDEO_GRIP + 6.0, y + 9.0, name, FONT_SIZE_SMALL, TEXT);
 }

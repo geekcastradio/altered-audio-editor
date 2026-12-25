@@ -13,6 +13,9 @@ pub const MIN_PPS: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Timeline {
+    /// The Metronome track's and the tempo strip's parts of `head`, 0 for one that does not show.
+    pub met: f32,
+    pub strip: f32,
     /// The time at the left edge of the lanes, in seconds.
     pub start: f32,
     /// Pixels for one second.
@@ -27,6 +30,9 @@ pub struct Timeline {
     pub pan: bool,
 }
 
+/// The app's own view and marks, for its rules that take them.
+pub use crate::app_timeline::{Tick, Viewport};
+
 /// The height of the video bar's row.
 pub const VIDEO_ROW: f32 = 18.0;
 /// The part at the bar's left end that moves when the picture starts.
@@ -39,6 +45,8 @@ impl Default for Timeline {
             pps: DEFAULT_PPS,
             down: 0.0,
             head: 0.0,
+            met: 0.0,
+            strip: 0.0,
             volume: true,
             pan: false,
         }
@@ -82,6 +90,8 @@ impl Timeline {
             pps: (width / end.max(1.0)).clamp(MIN_PPS, MAX_PPS),
             down: 0.0,
             head: 0.0,
+            met: 0.0,
+            strip: 0.0,
             volume: true,
             pan: false,
         }
