@@ -129,7 +129,7 @@ pub(crate) fn context(number: usize, count: usize) -> NameContext {
     }
 }
 
-pub(crate) fn stem(name: &str) -> &str {
+pub fn stem(name: &str) -> &str {
     match name.rfind('.') {
         Some(dot) if dot > 0 => &name[..dot],
         _ => name,
@@ -260,6 +260,7 @@ impl Panel {
         }
     }
 
+    #[cfg(all(feature = "media", not(test)))]
     /// The Voice Chain presets offered, by group. The person's own come first.
     pub fn presets(own: Vec<Value>) -> Vec<(&'static str, Vec<Value>)> {
         const FIRST: [&str; 5] = ["Voice chains", "Processing", "Breath gates", "Repair", "EQ"];
@@ -329,6 +330,7 @@ fn parts(f: &mut Form, x0: f32, on: bool, all: &[Part]) {
 }
 
 impl View {
+    #[cfg(all(feature = "media", not(test)))]
     fn own_presets(&self) -> Vec<Value> {
         crate::voice_chain::sanitize_presets(&self.saved_value(crate::presets::USER_KEY))
     }
@@ -389,7 +391,7 @@ impl View {
         let foot = f.body.max.y - 48.0;
         if b.steps {
             // The steps take what they need, but never all of the list's room.
-            let room = ((foot - f.y) * 0.62).min(252.0).max(60.0);
+            let room = ((foot - f.y) * 0.62).clamp(60.0, 252.0);
             let at = edge(f.y, f.y + room);
             f.fill(edge(f.y, f.y + 1.0), BORDER);
             let scroll = self.small.scroll.get(STEPS).copied().unwrap_or(0.0);
@@ -560,6 +562,7 @@ impl View {
             return out;
         }
         out.push(("Nothing (convert only)".into(), "process:".into()));
+        #[cfg(all(feature = "media", not(test)))]
         for (group, all) in Panel::presets(self.own_presets()) {
             out.push(head(group));
             for p in all {
