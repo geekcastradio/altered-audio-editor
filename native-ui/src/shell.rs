@@ -2007,6 +2007,10 @@ impl View {
             Some(m) if self.scene == Scene::Multitrack => m.offset,
             _ => 0.0,
         };
+        // Turned off in Settings, nothing is decoded.
+        if !self.prefs.video_picture {
+            return;
+        }
         let Some(at) =
             crate::videoops::video_time(f64::from(self.playhead), offset, v.info.duration)
         else {
@@ -4901,6 +4905,7 @@ impl View {
             || self.quickpass_key(press)
             || self.batch_key(press)
             || self.chain_key(press)
+            || self.drive_key(press)
         {
             return;
         }
@@ -5341,6 +5346,7 @@ impl View {
         self.list.focus = false;
         self.libs.focus = false;
         self.quickpass.focus = false;
+        self.drive.focus = false;
         self.batch.focus = false;
         #[cfg(all(feature = "media", not(test)))]
         if self.in_program && back_button(layout(w, h).status).contains(at) {
@@ -5535,14 +5541,6 @@ impl View {
                             if label != "Cancel" {
                                 self.make_session(&text);
                             }
-                            return;
-                        }
-                        if key == crate::videoops::STARTS_PROMPT {
-                            if label != "Cancel" {
-                                let text = self.first_text(d);
-                                self.set_video_start(&text);
-                            }
-                            self.dialog = None;
                             return;
                         }
                         if key == crate::clipops::GAIN_PROMPT || key == crate::clipops::NAME_PROMPT
@@ -5793,22 +5791,9 @@ impl View {
                 return;
             }
         }
-        if self.video_tab_front() {
-            if self.large_video_covers(w, h, at) {
-                self.video_large = false;
-                return;
-            }
-            if let Some(i) = crate::videoops::buttons(layout(w, h).video)
-                .iter()
-                .position(|b| b.contains(at))
-            {
-                self.video_button(i);
-                return;
-            }
-            if small_video_box(layout(w, h).video).contains(at) {
-                self.video_large = !self.video_large;
-                return;
-            }
+        if self.large_video_covers(w, h, at) {
+            self.video_large = false;
+            return;
         }
         if self.levels_pressed(w, h, at) || self.header_light(w, h, at) {
             return;
@@ -6055,10 +6040,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     let video = video_draw(
         ctx,
         view,
-        if large {
-            large_video_box(l.editor).width()
-        } else {
-            l.video.width().max(12.0) - 12.0
+        match (large, view.video_stage(l.video)) {
+            (true, _) => large_video_box(l.editor),
+            (_, Some(b)) => b,
+            _ => Rect::NOTHING,
         },
     );
     let large_picture = video
@@ -6068,10 +6053,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     let shown = |b: Rect| b != crate::dock::HIDDEN;
     // A panel made shorter than what it holds is cut off at its own edge.
     let boxed = |b: Rect| p.p.with_clip_rect(p.p.clip_rect().intersect(b));
-    if let Some(v) = &video {
-        p.rect(l.video, SURFACE_1);
-        video_tab_body(&P { p: &boxed(l.video) }, l.video, v);
-    }
     match scene {
         Scene::Empty => {
             editor_frame(&p, l.editor);
@@ -6175,6 +6156,11 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         );
     }
     crate::small_panels::draw(&p, w, h, view);
+    if let (Some(v), Some(stage)) = (&video, view.video_stage(l.video)) {
+        if l.video != crate::dock::HIDDEN {
+            video_in_tab(&P { p: &boxed(l.video) }, stage, v);
+        }
+    }
     crate::panel_tabs::draw(&p, w, h, view);
     crate::small_panels::draw_list(&p, h, view);
     crate::status_bar::draw(&p, l.status, view);
@@ -6310,17 +6296,6 @@ pub fn files_tool_at(files: Rect, at: Pos2) -> Option<usize> {
     let x = at.x - (files.min.x + 4.0);
     let y = at.y - files.min.y;
     ((26.0..50.0).contains(&y) && (0.0..120.0).contains(&x)).then_some((x / 24.0) as usize)
-}
-
-/// Where the Video tab's picture sits (a 16:9 picture's place).
-pub fn small_video_box(voice: Rect) -> Rect {
-    let top = voice.min.y + 30.0;
-    r(
-        voice.min.x + 6.0,
-        top,
-        voice.max.x - 6.0,
-        top + (voice.width() - 12.0) * 9.0 / 16.0,
-    )
 }
 
 /// The large video view: the editor, leaving the transport below it free.
@@ -6540,32 +6515,25 @@ pub(crate) struct VideoDraw {
     pub picture: Option<(egui::TextureId, [usize; 2])>,
     /// Drawn over the picture.
     pub timecode: Option<String>,
-    /// A session is open (its video can be set), and whether it has one.
-    pub session: Option<bool>,
-    pub lines: Vec<String>,
 }
 
 /// The Video tab's content for `view`, when the tab is on.
 #[allow(unused_variables)]
-fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw> {
+fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDraw> {
     if !view.dock.is_front("video") {
         return None;
     }
-    let session = (view.scene == Scene::Multitrack).then(|| view.master.video.is_some());
+    if !view.prefs.video_picture {
+        return None;
+    }
     #[cfg(all(feature = "video", not(test)))]
     {
-        let Some(player) = view.video.as_ref() else {
-            return Some(VideoDraw {
-                picture: None,
-                timecode: None,
-                session,
-                lines: vec![
-                    "No video open.".into(),
-                    "Open a video file (mp4, mov, mkv) and its pictures show here.".into(),
-                ],
-            });
-        };
-        player.set_width(_width * ctx.pixels_per_point());
+        let player = view.video.as_ref()?;
+        // A picture as wide as it is shown, inside the box with its shape kept.
+        let i = &player.info;
+        let shape = i.width.max(1) as f32 / i.height.max(1) as f32;
+        let wide = _stage.width().min(_stage.height() * shape).max(16.0);
+        player.set_width(wide * ctx.pixels_per_point());
         // A newer picture goes into the texture.
         if let Some((n, f)) = player.take_frame(view.video_serial.get()) {
             let image = egui::ColorImage::from_rgba_unmultiplied(
@@ -6599,49 +6567,13 @@ fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw
                 altered_os_video::log_page(&[format!("{line}  view={view_size}")]);
             }
         }
-        let stats = player.stats();
         let i = &player.info;
-        let mut lines = vec![
-            player.name.clone(),
-            format!(
-                "{} x {}, {:.2} frames a second{}",
-                i.width,
-                i.height,
-                i.fps,
-                if i.codec.is_empty() {
-                    String::new()
-                } else {
-                    format!(", {}", i.codec)
-                }
-            ),
-            format!(
-                "{} pictures made, {:.0} ms each on average, slowest {:.0} ms",
-                stats.frames,
-                stats.average_ms(),
-                stats.worst_ms
-            ),
-            format!(
-                "{} came late, {} asks skipped to keep up with the sound",
-                stats.late, stats.skipped
-            ),
-        ];
-        if let Some(e) = player.error() {
-            lines.push(format!("Not shown: {e}"));
-        }
-        lines.push(if view.video_large {
-            "Press the large picture to go back.".to_string()
-        } else {
-            "Press the picture for a large view.".to_string()
-        });
         let offset = match &view.master.video {
             Some(m) if view.scene == Scene::Multitrack => m.offset,
             _ => 0.0,
         };
         let now = f64::from(view.playhead);
         let waiting = crate::videoops::waiting(now, offset, i.duration);
-        if let Some(why) = waiting {
-            lines.insert(0, why.into());
-        }
         let timecode = Some(
             crate::videoops::video_time(now, offset, i.duration).map_or_else(
                 || "--:--:--:--".into(),
@@ -6655,24 +6587,12 @@ fn video_draw(ctx: &egui::Context, view: &View, _width: f32) -> Option<VideoDraw
             .as_ref()
             .filter(|_| waiting.is_none())
             .map(|t| (t.id(), t.resolution()));
-        Some(VideoDraw {
-            picture,
-            timecode,
-            session,
-            lines,
-        })
+        Some(VideoDraw { picture, timecode })
     }
     #[cfg(not(all(feature = "video", not(test))))]
-    Some(VideoDraw {
-        picture: None,
-        timecode: None,
-        session,
-        lines: vec!["Video pictures are not in this build.".into()],
-    })
+    None
 }
 
-/// The Video tab: the picture at the playhead under the tab strip, then what is known of the file
-/// and how the decoder is doing.
 /// The picture as large as fits `rect`, on black, keeping its shape.
 fn large_video(p: &P, rect: Rect, picture: Option<(egui::TextureId, [usize; 2])>) {
     p.rect(rect, egui::Color32::BLACK);
@@ -6684,44 +6604,25 @@ fn large_video(p: &P, rect: Rect, picture: Option<(egui::TextureId, [usize; 2])>
     p.p.image(id, at, r(0.0, 0.0, 1.0, 1.0), egui::Color32::WHITE);
 }
 
-fn video_tab_body(p: &P, rect: Rect, v: &VideoDraw) {
-    let top = rect.min.y + 24.0 + 6.0;
-    let mut y = top;
-    if let Some((id, [w, h])) = v.picture {
-        let width = rect.width() - 12.0;
-        let height = width * h as f32 / w.max(1) as f32;
-        let at = r(rect.min.x + 6.0, y, rect.min.x + 6.0 + width, y + height);
-        p.p.image(id, at, r(0.0, 0.0, 1.0, 1.0), egui::Color32::WHITE);
-        y += height + 8.0;
-    } else {
-        let at = r(
-            rect.min.x + 6.0,
-            y,
-            rect.max.x - 6.0,
-            y + (rect.width() - 12.0) * 9.0 / 16.0,
-        );
-        p.rect(at, egui::Color32::BLACK);
-        y = at.max.y + 8.0;
-    }
+/// The picture in the Video tab's box, with the time in it over a corner.
+fn video_in_tab(p: &P, stage: Rect, v: &VideoDraw) {
+    large_video(p, stage, v.picture);
     if let Some(tc) = &v.timecode {
-        p.text(rect.min.x + 8.0, y + 2.0, tc, FONT_SIZE_SMALL, TEXT_DIM);
-        y += 16.0;
-    }
-    for line in &v.lines {
-        p.text(rect.min.x + 8.0, y + 7.0, line, FONT_SIZE_SMALL, TEXT_DIM);
-        y += 16.0;
-    }
-    if let Some(has) = v.session {
-        let names = [
-            if has { "Change..." } else { "Open..." },
-            "Starts at...",
-            "Remove",
-        ];
-        for (i, (b, name)) in crate::videoops::buttons(rect).iter().zip(names).enumerate() {
-            p.rect(*b, SURFACE_2);
-            let ink = if has || i == 0 { TEXT } else { TEXT_DIM };
-            p.text_center(b.center().x, b.center().y, name, FONT_SIZE_SMALL, ink);
-        }
+        let wide = p.width(tc, FONT_SIZE_SMALL) + 10.0;
+        let b = r(
+            stage.max.x - wide - 4.0,
+            stage.max.y - 21.0,
+            stage.max.x - 4.0,
+            stage.max.y - 4.0,
+        );
+        p.p.rect_filled(b, 2.0, egui::Color32::from_black_alpha(160));
+        p.text(
+            b.min.x + 5.0,
+            b.center().y,
+            tc,
+            FONT_SIZE_SMALL,
+            egui::Color32::WHITE,
+        );
     }
 }
 

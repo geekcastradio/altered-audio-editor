@@ -4873,3 +4873,12 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - A chain whose power is off in a session file stays off, and effects keep their numbered slots. The
   window turned the first on and closed the gaps in the second, and saved that.
 - With no track picked the panel shows the picked clip's track, or the first one, as the web does.
+
+## 2026-12-25: Drive Manager and Video tab in the Rust interface
+
+- The Drive Manager's list has dates, icons and the keyboard, and its menu shows what cannot be done
+  greyed out instead of leaving it out.
+- The Video tab keeps the picture's shape in the room there is, with the time on the picture and the
+  start as a number to type. Its buttons could be cut off before. Another video in place of the first
+  keeps the start, as in the web one.
+- With the video picture off in Settings nothing is decoded.

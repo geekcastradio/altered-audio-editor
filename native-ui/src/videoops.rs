@@ -5,13 +5,13 @@
 //! The session's reference video in the native window: attaching it, where it starts, and what
 //! time of it plays at the playhead. The rules are the web interface's (`src/app/video.ts`).
 
+use crate::form::{Face, Form};
 use crate::multitrack::SessionVideo;
 use crate::shell::{Scene, View};
-use egui::{pos2, Rect};
+use crate::theme::*;
+use egui::Rect;
 use std::path::PathBuf;
 
-/// The prompt that asks where the video starts.
-pub const STARTS_PROMPT: &str = "prompt:video-starts";
 /// The menu row that writes the session's sound into a copy of the video.
 pub const MIXDOWN: &str = "File > Export > Mixdown Into Video...";
 
@@ -51,15 +51,7 @@ pub fn timecode(seconds: f64, fps: f64) -> String {
     )
 }
 
-/// Open (or Change), Starts At and Remove, along the bottom of the Video tab.
-pub fn buttons(panel: Rect) -> [Rect; 3] {
-    let y = panel.max.y - 26.0;
-    let wide = (panel.width() - 16.0) / 3.0;
-    [0.0, 1.0, 2.0].map(|i| {
-        let x = panel.min.x + 6.0 + i * (wide + 2.0);
-        Rect::from_min_max(pos2(x, y), pos2(x + wide, y + 20.0))
-    })
-}
+pub const ID: &str = "video";
 
 impl View {
     /// Makes `path` the session's video, as one undo step. The same video again changes nothing.
@@ -69,7 +61,9 @@ impl View {
         {
             return false;
         }
-        self.change_video("Open Video", Some(SessionVideo { path, offset: 0.0 }));
+        // Another file in its place starts where that one did.
+        let offset = self.master.video.as_ref().map_or(0.0, |v| v.offset);
+        self.change_video("Open Video", Some(SessionVideo { path, offset }));
         true
     }
 
@@ -85,26 +79,115 @@ impl View {
         });
     }
 
-    /// A button of the Video tab.
-    pub fn video_button(&mut self, which: usize) {
-        if self.scene != Scene::Multitrack {
-            self.chosen = Some("Open a session in the Multitrack editor to set its video".into());
+    /// The Video tab (`src/panels/video/VideoPanel.svelte`): the picture, where the video starts,
+    /// and what the file is. The picture itself is drawn over the box that takes its presses.
+    pub(crate) fn video_form(&self, f: &mut Form) {
+        let of_session = self.scene != Scene::Waveform;
+        let video = self.master.video.as_ref().filter(|_| of_session);
+        let alone = self.video_name().filter(|_| video.is_none());
+        let w = f.width();
+        if video.is_none() && alone.is_none() {
+            f.empty("No video yet. Pick one to line your edit up against the picture.");
+            let b = f.at((w - 110.0) * 0.5, 110.0, 22.0);
+            f.button(b, "Open Video\u{2026}", self.has_session(), "video:open");
             return;
         }
-        match which {
-            0 => self.want_video_file = true,
-            1 => {
-                if let Some(v) = &self.master.video {
-                    let now = format!("{}", v.offset);
-                    self.ask_text(
-                        STARTS_PROMPT,
-                        "Video Starts At",
-                        "Seconds into the session",
-                        "Set",
-                        now,
-                    );
-                }
+        if !self.prefs.video_picture {
+            f.empty("The video picture is off in Edit > Settings > Video. The video's sound plays as usual.");
+        }
+        let below = if video.is_some() { 86.0 } else { 58.0 };
+        if self.prefs.video_picture {
+            let high = (f.body.max.y - f.y - below).max(60.0);
+            let b = f.at(0.0, w, high);
+            f.fill(b, egui::Color32::BLACK);
+            f.press(b, "video:large");
+            f.gap(high + 6.0);
+        }
+        let b = f.at(0.0, w, 16.0);
+        let (now, long) = (f64::from(self.playhead), self.video_long());
+        let offset = video.map_or(0.0, |v| v.offset);
+        let why = waiting(now, offset, long).filter(|_| long > 0.0);
+        let said = why.unwrap_or(match self.video_large {
+            true => "Press the large picture to go back.",
+            false => "Press the picture for a large view.",
+        });
+        f.text(b, said, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
+        f.gap(19.0);
+        if let Some(v) = video {
+            let words = "Starts at (s)";
+            let wide = crate::form::measure(words, FONT_SIZE_SMALL, false) + 6.0;
+            let b = f.at(0.0, wide, 22.0);
+            f.text(b, words, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            let b = f.at(wide, (w - wide - 136.0).max(44.0), 22.0);
+            f.field(b, &format!("{}", v.offset), "number:starts");
+            let b = f.at(w - 132.0, 70.0, 22.0);
+            f.button(b, "Change\u{2026}", true, "video:open");
+            let b = f.at(w - 58.0, 58.0, 22.0);
+            f.button(b, "Remove", true, "video:remove");
+            f.gap(28.0);
+        }
+        let path = video.map(|v| v.path.display().to_string());
+        for line in path.or(alone).into_iter().chain(self.video_facts()) {
+            let b = f.at(0.0, w, 16.0);
+            f.text(b, &line, 11.0, TEXT_FAINT, Face::Plain);
+            f.gap(16.0);
+        }
+    }
+
+    /// The name of the video that is open, how long it is, and how its pictures are coming.
+    fn video_name(&self) -> Option<String> {
+        #[cfg(all(feature = "video", not(test)))]
+        return self.video.as_ref().map(|v| v.name.clone());
+        #[cfg(not(all(feature = "video", not(test))))]
+        None
+    }
+
+    fn video_long(&self) -> f64 {
+        #[cfg(all(feature = "video", not(test)))]
+        if let Some(v) = &self.video {
+            return v.info.duration;
+        }
+        0.0
+    }
+
+    fn video_facts(&self) -> Option<String> {
+        #[cfg(all(feature = "video", not(test)))]
+        {
+            let v = self.video.as_ref()?;
+            if let Some(e) = v.error() {
+                return Some(format!("Not shown: {e}"));
             }
+            let (i, s) = (&v.info, v.stats());
+            let mut out = format!(
+                "{}x{} | {} fps",
+                i.width,
+                i.height,
+                (i.fps * 100.0).round() / 100.0
+            );
+            if !i.codec.is_empty() {
+                out.push_str(&format!(" | {}", i.codec));
+            }
+            if s.frames > 0 {
+                out.push_str(&format!(" | {:.0} ms a picture", s.average_ms()));
+            }
+            if s.late > 0 {
+                out.push_str(&format!(" | {} late", s.late));
+            }
+            Some(out)
+        }
+        #[cfg(not(all(feature = "video", not(test))))]
+        None
+    }
+
+    /// Where the tab's picture goes.
+    pub fn video_stage(&self, rect: Rect) -> Option<Rect> {
+        self.small_form(ID, rect).hits_of("video:large")
+    }
+
+    pub(crate) fn video_act(&mut self, rest: &str) {
+        match rest {
+            "large" => self.video_large = !self.video_large,
+            "open" => self.want_video_file = true,
             _ => self.change_video("Remove Video", None),
         }
     }

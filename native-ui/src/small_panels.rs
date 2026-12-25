@@ -19,7 +19,8 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 17] = [
+pub const BUILT: [&str; 18] = [
+    crate::videoops::ID,
     crate::chain_panel::ID,
     crate::batch::ID,
     crate::quickpass::ID,
@@ -229,6 +230,7 @@ impl View {
             "drive-manager" => self.drive_form(&mut f),
             crate::quickpass::ID => self.quickpass_form(&mut f),
             crate::batch::ID => self.batch_form(&mut f),
+            crate::videoops::ID => self.video_form(&mut f),
             crate::chain_panel::ID => self.chain_form(&mut f),
             crate::libs::ID => self.library_form(&mut f),
             crate::markers_panel::ID => self.markers_form(&mut f),
@@ -662,6 +664,7 @@ impl View {
             crate::markers_panel::ID => self.marker_typed(&what, &text),
             crate::quickpass::ID => self.quickpass_typed(&what, &text),
             crate::batch::ID => self.batch_typed(&what, &text),
+            crate::videoops::ID => self.set_video_start(&text),
             crate::chain_panel::ID => self.chain_typed(&what, &text),
             crate::time_panel::ID => self.time_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
@@ -959,6 +962,9 @@ impl View {
         if id == crate::chain_panel::ID {
             let at = self.last_at.unwrap_or_default();
             return self.chain_act(act, at);
+        }
+        if id == crate::videoops::ID {
+            return self.video_act(rest);
         }
         if id == crate::batch::ID {
             return self.batch_act(act);

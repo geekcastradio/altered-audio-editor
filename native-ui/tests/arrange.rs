@@ -726,6 +726,7 @@ fn rows_dragged_out_of_the_drive_manager_are_dropped_where_the_pointer_lets_go()
             is_dir: false,
             size: 1,
             audio: true,
+            modified: None,
         }]),
     );
     v.show_panel("drive-manager");
