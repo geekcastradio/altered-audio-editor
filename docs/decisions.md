@@ -4802,3 +4802,11 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   removed when it is saved or closed. Before, there was room for one.
 - Sessions cannot be changed during a recording, because the takes belong to the one in front.
 - Two open sessions that play the same file share its decoded sound.
+
+## 2026-12-25: tabs beside the Editor, and speaker meters, in the Rust interface
+
+- Choosing the Editor or the Mixer brings it in front of a panel docked beside it (3D Space, Video).
+  Before, the tab lit up and the other panel stayed on screen. Opening a session or a file does too.
+- The Mixer opens from the Waveform editor while a session is open, and leaving it goes back there.
+- In a 3D Space session the Levels panel, the Mixer's master and the master's header show a meter for
+  every speaker, and the Mixer's strips say 3D in place of the pan.

@@ -52,7 +52,11 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
             })
             .collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let at = if center && g.ids.iter().any(|i| i == "mixer") && view.scene == Scene::Mixer {
+        let at = if center
+            && g.ids.iter().any(|i| i == "mixer")
+            && view.scene == Scene::Mixer
+            && editor_front(&g)
+        {
             g.ids.iter().position(|i| i == "mixer").unwrap_or(0)
         } else {
             g.front
@@ -129,6 +133,12 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
     }
 }
 
+/// The Editor or the Mixer is in front of this group, not a panel docked beside them.
+fn editor_front(g: &crate::dock::Group) -> bool {
+    let front = g.ids.get(g.front).map(String::as_str);
+    matches!(front, Some("editor" | "mixer"))
+}
+
 /// The list a group's arrow opens, under it.
 fn list_box(from: Rect, rows: usize) -> Rect {
     r(
@@ -180,7 +190,7 @@ impl View {
                     let i = ((at.y - b.min.y - 3.0) / 22.0).max(0.0) as usize;
                     if let Some(id) = ids.get(i) {
                         let id = id.clone();
-                        self.show_panel(&id);
+                        self.go_to_tab(&id);
                     }
                 }
             }
@@ -192,14 +202,42 @@ impl View {
 
     pub(crate) fn tab_pressed(&mut self, id: &str, at: Pos2) {
         self.tab_drag = Some((id.to_string(), at, at, false));
+        self.go_to_tab(id);
+    }
+
+    /// Shows the panel a tab stands for.
+    fn go_to_tab(&mut self, id: &str) {
         match id {
-            "mixer" if self.scene == Scene::Multitrack => self.set_scene(Scene::Mixer),
-            "editor" if self.scene == Scene::Mixer => self.set_scene(Scene::Multitrack),
-            _ => {}
+            "mixer" if self.scene == Scene::Mixer => self.set_scene(Scene::Mixer),
+            // With no session the Mixer has nothing to show, so its tab stays behind.
+            "mixer" if !self.has_session() => {}
+            "mixer" => {
+                self.behind_mixer = self.scene;
+                self.set_scene(Scene::Mixer);
+            }
+            "editor" => self.leave_mixer(),
+            _ => self.show_panel(id),
         }
-        // With no session the Mixer has nothing to show, so its tab stays behind.
-        if id != "mixer" {
-            self.show_panel(id);
+    }
+
+    /// Back to the editor the Mixer was opened from.
+    fn leave_mixer(&mut self) {
+        let to = match self.scene {
+            Scene::Mixer if self.behind_mixer == Scene::Waveform && !self.files.is_empty() => {
+                Scene::Waveform
+            }
+            Scene::Mixer => Scene::Multitrack,
+            scene => scene,
+        };
+        self.set_scene(to);
+    }
+
+    /// Brings the editors to the front of whatever is docked beside them.
+    pub(crate) fn front_editor(&mut self) {
+        let groups = self.dock.groups(self.size.0, self.size.1);
+        let has = |g: &&crate::dock::Group| g.ids.iter().any(|i| i == "editor");
+        if groups.iter().find(has).is_some_and(|g| !editor_front(g)) {
+            self.show_panel("editor");
         }
     }
 
@@ -264,18 +302,16 @@ impl View {
                 return true;
             }
             "Window > Mixer" => {
-                let to = if self.scene == Scene::Mixer {
-                    Scene::Multitrack
+                let front = self.dock.is_front("editor") || self.dock.is_front("mixer");
+                if self.scene == Scene::Mixer && front {
+                    self.leave_mixer();
                 } else {
-                    Scene::Mixer
-                };
-                self.set_scene(to);
+                    self.go_to_tab("mixer");
+                }
                 return true;
             }
             "Window > Editor" => {
-                if self.scene == Scene::Mixer {
-                    self.set_scene(Scene::Multitrack);
-                }
+                self.leave_mixer();
                 return true;
             }
             "Effects > Voice Chain" => self.show_panel("voice-chain"),

@@ -736,6 +736,7 @@ impl App {
                         }
                         view.set_aside();
                         view.session_source = text.map(|t| (path.clone(), t));
+                        view.front_editor();
                         view.scene = Scene::Multitrack;
                         view.follow_history();
                         view.tool = shell::default_tool(Scene::Multitrack);

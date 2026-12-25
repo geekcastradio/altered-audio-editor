@@ -739,6 +739,8 @@ pub struct View {
     pub(crate) aside_ids: u64,
     /// The session row picked in the Files panel.
     pub(crate) picked_session: Option<usize>,
+    /// The editor the Mixer was opened from.
+    pub(crate) behind_mixer: Scene,
     /// A session file to write, taken by the window program: path and text.
     pub session_save: Option<SaveRequest>,
     /// The audio of the clips made in the window, by media number, for saving them.
@@ -1090,6 +1092,7 @@ impl View {
             asides: Vec::new(),
             aside_ids: 0,
             picked_session: None,
+            behind_mixer: Scene::Multitrack,
             session_save: None,
             media_src: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
@@ -2873,6 +2876,7 @@ impl View {
             }))
             .filter(|_| self.playing);
         let counts = (self.tracks.len(), self.master.buses.len());
+        self.board.speakers = self.speakers_now();
         self.board
             .feed(now.as_ref(), &self.track_inputs, counts, seconds);
         self.playlist_tick();
@@ -4206,6 +4210,7 @@ impl View {
         self.selection = None;
         self.playhead = 0.0;
         self.end = f.wave.length as f32 / f.wave.rate.max(1) as f32;
+        self.front_editor();
         self.scene = Scene::Waveform;
         self.tool = default_tool(Scene::Waveform);
         self.open = None;
@@ -4743,6 +4748,7 @@ impl View {
     }
 
     pub(crate) fn set_scene(&mut self, scene: Scene) {
+        self.front_editor();
         if self.scene != scene {
             self.scene = scene;
             self.tool = default_tool(scene);

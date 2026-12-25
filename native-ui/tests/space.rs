@@ -106,6 +106,37 @@ fn a_track_is_placed_in_the_room() {
     // A double press puts a fader back.
     v.double_click(W, H, pos2(rect.max.x - 60.0, top + 52.0));
     assert_eq!(at(&v).z, 0.0);
+    // Every speaker has a meter in the Levels panel, the Mixer and the master's header.
+    v.tick(0.01);
+    let names = v.board.speakers.clone();
+    assert_eq!((names.len(), names[4]), (12, "Lrs"));
+    let loud = aae_native_ui::meters::Readings {
+        bed: (0..12).map(|k| 0.05 + 0.1 * k as f32).collect(),
+        ..Default::default()
+    };
+    let none = Default::default();
+    v.board.feed(Some(&loud), &none, (1, 0), 0.03);
+    assert_eq!(v.board.speakers.len(), 12);
+    assert!(v.board.bed[11].over && !v.board.bed[8].over);
+    let shot = |v: &View, name: &str| {
+        if let Ok(p) = std::env::var("SHOT") {
+            let c = aae_native_ui::render_view(1600, 900, 1.0, v);
+            let png = aae_native_ui::encode_png(1600, 900, &c.to_rgba());
+            let p = std::path::Path::new(&p).with_file_name(name);
+            std::fs::write(p, png).unwrap();
+        }
+    };
+    v.scene = Scene::Multitrack;
+    v.choose("View > Multitrack Editor", W, H);
+    assert!(!v.dock.is_front("space"), "the editor covers it");
+    shot(&v, "space-lanes.png");
+    let before = at(&v);
+    v.choose("Multitrack > 3D Space...", W, H);
+    v.choose("Window > Mixer", W, H);
+    assert!(v.scene == Scene::Mixer && !v.dock.is_front("space"));
+    v.board.feed(Some(&loud), &none, (1, 0), 0.03);
+    shot(&v, "space-mixer.png");
+    assert_eq!(at(&v).x, before.x);
     if let Ok(p) = std::env::var("SHOT") {
         let c = aae_native_ui::render_view(1600, 900, 1.0, &v);
         std::fs::write(p, aae_native_ui::encode_png(1600, 900, &c.to_rgba())).unwrap();
