@@ -4600,3 +4600,7 @@ The Phase Wheel is built, with the app's own analysis. The native Waveform edito
 - The light and classic themes and Sync with System are a last pass over the finished picture (`skin.rs`): everything is still drawn in the dark theme's colours, and greys are changed to the chosen theme's. Clip and waveform colours keep their hue. This keeps one set of drawing code and covers dialogs recorded from the web page.
 - Favorites (the menu, a right press on a menu row, and the Quick Actions bar) use the same saved list as the web view.
 - Remove Music's work moved to `remover_run.rs` and the process chain loader to `chain.rs`; both interfaces use them. A process chain in the native view works on a copy of the session and is taken in as one step at the end, so a step that fails leaves nothing behind.
+
+## 2026-12-25: The 3D Space panel in the native interface
+
+`native-ui/src/space_panel.rs` draws the room and its faders. Where a spot goes, snaps and turns is `src-tauri/src/space_ui.rs`, the rules the web panel follows, and every move goes through the app's own session operations as one undo step. With this the native interface has every built panel except the piano roll, which belongs to Music Mode.

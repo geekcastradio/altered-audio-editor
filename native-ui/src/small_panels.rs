@@ -698,7 +698,7 @@ impl View {
         }
         #[cfg(all(feature = "media", not(test)))]
         {
-            if self.wheel_pressed(w, h, at) {
+            if self.wheel_pressed(w, h, at) || self.space_pressed(w, h, at) {
                 return true;
             }
             let b = self.dock.rect(w, h, "loudness-match");
@@ -800,6 +800,10 @@ impl View {
 
     /// The wheel over one of these panels scrolls it.
     pub(crate) fn small_wheel(&mut self, w: f32, h: f32, at: Pos2, lines: f32) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.space_wheel(w, h, at, lines) {
+            return true;
+        }
         for id in BUILT {
             let rect = self.dock.rect(w, h, id);
             if rect.contains(at) {
@@ -823,6 +827,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::phase_wheel::ID {
             return self.wheel_act(what, rest);
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::space_panel::ID {
+            return self.space_act(act, w, h);
         }
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::favs::ID {
@@ -1132,6 +1140,8 @@ pub(crate) fn draw_list(p: &crate::shell::P, h: f32, view: &View) {
 pub(crate) fn draw(p: &crate::shell::P, w: f32, h: f32, view: &View) {
     #[cfg(all(feature = "media", not(test)))]
     crate::phase_wheel::draw(p, w, h, view);
+    #[cfg(all(feature = "media", not(test)))]
+    crate::space_panel::draw(p, w, h, view);
     for id in BUILT {
         let rect = view.dock.rect(w, h, id);
         if rect != crate::dock::HIDDEN {
