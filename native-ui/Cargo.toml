@@ -14,7 +14,7 @@ publish = false
 window = ["dep:eframe", "dep:winit", "dep:fs4", "media", "video"]
 # Reading audio files with the app's own decoder and peak builder, so a real file can be shown.
 # Off for the pictures, on in the window. The same crates and versions as the app uses.
-media = ["dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror", "dep:image", "dep:interprocess", "dep:rusqlite"]
+media = ["dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:ptx-format", "dep:zip", "dep:thiserror", "dep:image", "dep:interprocess", "dep:rusqlite"]
 # Sound for the window: plays the transport through the system's output (cpal and rtrb, the
 # same crates and versions the app's own engine uses). Windows build only for now.
 sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd", "dep:midir"]
@@ -55,6 +55,7 @@ hound = { version = "3.5", optional = true }
 mp4 = { version = "0.14", optional = true }
 symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "wav", "aiff", "pcm", "adpcm", "mp2", "mp3", "caf", "flac", "isomp4", "aac", "alac", "ogg", "vorbis", "mkv", "id3v2"], optional = true }
 audioadapter-buffers = { version = "5.2", optional = true }
+ptx-format = { path = "../src-tauri/vendor/ptx-format", optional = true }
 opus-decoder = { path = "../src-tauri/vendor/opus-decoder", optional = true }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland"], optional = true }

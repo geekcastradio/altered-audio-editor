@@ -283,7 +283,7 @@ export class SessionFiles {
     if (!target) return false;
     // A .sesx in Open Recent is imported again, as a new unsaved session.
     if (/\.sesx?$/i.test(target)) return this.importSesx(target);
-    if (/\.rpp$/i.test(target)) return this.importRpp(target);
+    if (/\.(rpp|ptx)$/i.test(target)) return this.importRpp(target);
     if (/\.aup[34]$/i.test(target)) return this.importAup(target);
     if (/\.(otio|xml|fcpxml|dawproject)$/i.test(target)) return this.importOtio(target);
     // Already open: bring it to the front.
@@ -347,7 +347,7 @@ export class SessionFiles {
     return true;
   }
 
-  /** Brings in a .rpp project as a new, unsaved session. */
+  /** Brings in a .rpp project or a .ptx session as a new, unsaved session. */
   async importRpp(path?: string): Promise<boolean> {
     const b = this.d.backend;
     if (!b.pickRpp || !b.importRpp) return false;
@@ -536,8 +536,8 @@ const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "wmv", "avi", "mkv", "asf
 
 const extOf = (p: string) => p.slice(p.lastIndexOf(".") + 1).toLowerCase();
 
-/** Whether this is a session or project from another editor (.sesx, .rpp, .aup3, .aup4, .otio, .dawproject). */
-export const isProjectFile = (p: string): boolean => /\.(sesx?|rpp|aup[34]|otio|fcpxml|dawproject)$/i.test(p);
+/** Whether this is a session or project from another editor (.sesx, .ptx, .rpp, .aup3, .aup4, .otio, .dawproject). */
+export const isProjectFile = (p: string): boolean => /\.(sesx?|ptx|rpp|aup[34]|otio|fcpxml|dawproject)$/i.test(p);
 
 /** Whether the importer reads this file as audio. */
 export const isAudioFile = (p: string): boolean => AUDIO_EXTENSIONS.has(extOf(p));

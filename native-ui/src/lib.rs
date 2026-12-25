@@ -851,6 +851,10 @@ pub mod open_others;
 pub mod otio_import;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/ptx_import.rs"]
+pub mod ptx_import;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/rpp.rs"]
 pub mod rpp;
 #[cfg(all(feature = "media", not(test)))]

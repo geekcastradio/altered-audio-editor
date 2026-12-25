@@ -135,6 +135,7 @@ pub mod plugins;
 pub mod preset_menu;
 pub mod preset_pack;
 pub mod preset_picker;
+pub mod ptx_import;
 pub mod publish;
 pub mod quickpass_edit;
 pub mod quickpass_scan;

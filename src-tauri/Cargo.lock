@@ -29,6 +29,7 @@ dependencies = [
  "nnnoiseless",
  "opus-decoder",
  "pathdiff",
+ "ptx-format",
  "realfft",
  "rfd 0.15.4",
  "roxmltree",
@@ -183,6 +184,7 @@ dependencies = [
  "opus-decoder",
  "pathdiff",
  "pretty_assertions",
+ "ptx-format",
  "realfft",
  "roxmltree",
  "rtrb",
@@ -5464,6 +5466,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "ptx-format"
+version = "0.7.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

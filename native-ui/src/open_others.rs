@@ -13,9 +13,10 @@ use crate::open_rules as say;
 use crate::session::model::Session;
 
 /// Every kind that is read, with the name its files go by in the system's window.
-pub const KINDS: [(&str, &[&str]); 7] = [
+pub const KINDS: [(&str, &[&str]); 8] = [
     ("Multitrack session (.sesx)", &["sesx"]),
     ("Older multitrack session (.ses)", &["ses"]),
+    ("Session (.ptx)", &["ptx"]),
     ("Project (.rpp)", &["rpp"]),
     ("Project (.aup3, .aup4)", &["aup3", "aup4"]),
     ("OpenTimelineIO (.otio)", &["otio"]),
@@ -48,6 +49,10 @@ pub fn import(path: &Path) -> Result<(Session, String), String> {
         "sesx" | "ses" => {
             let i = crate::sesx::import(path).map_err(|e| no(&e))?;
             (i.session, say::sesx_summary(&report(i.report)))
+        }
+        "ptx" => {
+            let i = crate::ptx_import::import(path).map_err(|e| no(&e))?;
+            (i.session, say::rpp_summary(&report(i.report)))
         }
         "rpp" => {
             let i = crate::rpp_import::import(path).map_err(|e| no(&e))?;

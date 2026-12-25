@@ -1,0 +1,16 @@
+[package]
+name = "ptx-format"
+version = "0.7.0"
+edition = "2024"
+authors = ["John Forward (jbl>>FF) / knobmob prod."]
+license = "MIT"
+description = "Reads .ptx session files. The reading half of ptx-session-kit; see ALTERED-AUDIO.md."
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[lints.rust]
+unsafe_code = "forbid"

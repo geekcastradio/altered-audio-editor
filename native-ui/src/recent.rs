@@ -18,8 +18,19 @@ fn foreign_session(path: &str) -> bool {
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| {
-            ["ses", "sesx", "rpp", "aup3", "aup4", "aup", "otio"]
-                .contains(&e.to_ascii_lowercase().as_str())
+            [
+                "ses",
+                "sesx",
+                "ptx",
+                "rpp",
+                "aup3",
+                "aup4",
+                "aup",
+                "otio",
+                "fcpxml",
+                "dawproject",
+            ]
+            .contains(&e.to_ascii_lowercase().as_str())
         })
 }
 

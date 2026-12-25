@@ -4949,3 +4949,24 @@ A check of the web view's pointer code, one gesture at a time, found that counti
 - A track that has had no sound at all five seconds into a take is named. Before, that was said
   only after the take, and only when every input was silent.
 - System audio is left out of this: Windows sends nothing while nothing plays.
+
+## 2026-12-25: `.ptx` session import
+
+- Read by the reading half of ptx-session-kit (MIT, clean-room, licence checked, credited), copied to
+  `src-tauri/vendor/ptx-format`. It has no network code and forbids `unsafe`. Its two dependencies
+  were in the program already. 21,500 damaged copies of its two sessions were read without a crash.
+- Comes across: audio tracks, clips, clip groups (taken apart), fades, crossfades, clip gain, volume
+  and pan automation, mute, solo, buses, sends, outputs, the master fader, and markers.
+- A stereo track kept as one mono file a side becomes two tracks, L and R, panned as it was. Making
+  a stereo copy would write files during an import.
+- Left out and named in the notice: plug-ins, MIDI and instrument tracks, alternate playlists, group
+  faders, loops (a looped clip plays once).
+- Both interfaces have it. Dropping a `.fcpxml` or `.dawproject` file opens it now too; only the
+  menus did that.
+
+## 2026-12-25: Saving a session in the Rust interface (project lead)
+
+- Until the web view is removed, File > Save in the Rust interface keeps writing
+  "<name> (native edit).altaudio" beside the original.
+- When the web view is removed, every session opens in the Rust interface, and Save writes over the
+  original with a backup, as the web interface does. This is part of the removal, not a later step.
