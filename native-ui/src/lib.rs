@@ -162,6 +162,10 @@ pub mod session_save;
 pub mod shell;
 pub mod skin;
 pub mod sound;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/space_ui.rs"]
+pub mod space_ui;
 /// The system's sound settings, from the app's own source.
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/system_sound.rs"]
@@ -720,6 +724,8 @@ pub mod phase_wheel;
 pub mod plug;
 #[cfg(all(feature = "media", not(test)))]
 pub mod remix;
+#[cfg(all(feature = "media", not(test)))]
+pub mod space_panel;
 #[cfg(all(feature = "media", not(test)))]
 pub mod spectral_work;
 #[cfg(all(feature = "media", not(test)))]

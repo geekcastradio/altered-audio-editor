@@ -768,6 +768,8 @@ pub struct View {
     pub remix: crate::remix::Remix,
     #[cfg(all(feature = "media", not(test)))]
     pub favs: crate::favs::Favs,
+    #[cfg(all(feature = "media", not(test)))]
+    pub space: crate::space_panel::SpacePanel,
     /// File > Edit File Tags: a file is to be asked for.
     pub want_tags: bool,
     /// Bytes freed by Clear Cache, once its thread is done.
@@ -1046,6 +1048,8 @@ impl View {
             updates: Default::default(),
             want_tags: false,
             want_insert_session: false,
+            #[cfg(all(feature = "media", not(test)))]
+            space: Default::default(),
             want_chain: false,
             want_split_files: false,
             want_split_folder: false,
@@ -4723,6 +4727,10 @@ impl View {
         if self.dial_double(w, h, at) {
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.space_double(w, h, at) {
+            return;
+        }
         if self.drive_double(w, h, at) || self.mixer_double(w, h, at) {
             return;
         }
@@ -4956,6 +4964,7 @@ impl View {
                 || self.theme_command(path)
                 || self.split_command(path)
                 || self.chain_command(path)
+                || self.space_command(path)
                 || self.fav_command(path, w, h)
                 || self.part_command(path)
                 || self.file_command(path)
@@ -5818,6 +5827,10 @@ impl View {
             self.dock_now();
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.space_dragged(w, h, at) {
+            return;
+        }
         if self.edge_dragged(at)
             || self.small_slide(at)
             || self.dial_dragged(at, self.shift)
@@ -6074,6 +6087,8 @@ impl View {
     /// The button was let go.
     pub fn released(&mut self) {
         self.quick_released();
+        #[cfg(all(feature = "media", not(test)))]
+        self.space_released();
         #[cfg(all(feature = "media", not(test)))]
         self.spectrum_released();
         self.divider = None;

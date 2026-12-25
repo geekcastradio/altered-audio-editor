@@ -10,8 +10,8 @@ use crate::shell::{r, tab_strip_rects, Scene, View, P};
 use crate::theme::*;
 use egui::{pos2, Color32, Pos2, Rect};
 
-/// The panels this interface does not draw yet. They open where they belong and say so.
-const TO_COME: [&str; 2] = ["loudness-match", "space"];
+/// The panels this interface has another way to. They open where they belong and say so.
+const TO_COME: [&str; 1] = ["loudness-match"];
 
 fn title(id: &str) -> &'static str {
     crate::docking::panel_def(id).map_or("", |p| p.title.as_str())
@@ -37,11 +37,7 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
             p.text(
                 g.rect.min.x + 10.0,
                 g.rect.min.y + 44.0,
-                if front == "space" {
-                    "Not in the native interface yet."
-                } else {
-                    "Press here to open Loudness Match."
-                },
+                "Press here to open Loudness Match.",
                 FONT_SIZE_SMALL,
                 TEXT_FAINT,
             );
