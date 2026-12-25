@@ -751,6 +751,13 @@ impl View {
 
     /// The middle button went down: it slides the timeline, and with Shift the tracks too.
     pub fn middle_pressed(&mut self, w: f32, h: f32, at: Pos2) {
+        let files = layout(w, h).files;
+        if files.contains(at) && self.nothing_open() {
+            if let Some(i) = self.session_at(at.y - files.min.y) {
+                self.close_session_row(i);
+            }
+            return;
+        }
         let e = layout(w, h).editor;
         let lanes = Rect::from_min_max(pos2(e.min.x + header_w(), e.min.y + 74.0), e.max);
         if self.scene == Scene::Multitrack && self.nothing_open() && lanes.contains(at) {

@@ -9,7 +9,7 @@
 //!
 //! Keys: `W` shows the Waveform editor, `M` the Multitrack editor, `X` the Mixer, `E` the empty workspace.
 
-use crate::{autosave, keys, media, model, shell, shell::Scene, shell::View, sound, theme};
+use crate::{keys, media, model, shell, shell::Scene, shell::View, sound, theme};
 
 /// The system's sound output, when this build has sound and the machine has an output.
 #[cfg(feature = "sound")]
@@ -230,7 +230,6 @@ struct App {
     #[cfg(feature = "sound")]
     wire: Option<crate::surface_wire::Wire>,
     /// The crash-recovery copy of unsaved changes, and when it was last looked at.
-    autosave: autosave::Autosave,
     /// The questions are answered and the window may close.
     leaving_now: bool,
     autosaved_at: std::time::Instant,
@@ -735,6 +734,7 @@ impl App {
                         if other.is_some() || view.made_at.as_ref() != Some(&path) {
                             view.note_recent(&from);
                         }
+                        view.set_aside();
                         view.session_source = text.map(|t| (path.clone(), t));
                         view.scene = Scene::Multitrack;
                         view.follow_history();
@@ -758,7 +758,6 @@ impl App {
                             _ => "Open",
                         }));
                         view.media = Vec::new();
-                        view.pcm.clear();
                         for m in media {
                             match m {
                                 Some((wave, pcm)) => {
@@ -822,12 +821,7 @@ impl App {
 
 impl App {
     fn keep_copy(&mut self) {
-        let Some(dir) = autosave_dir(&self.view) else {
-            return;
-        };
-        if let Err(e) = self.autosave.write(&self.view, &dir) {
-            self.view.chosen = Some(format!("Autosave did not work: {e}"));
-        }
+        self.view.keep_copy();
     }
 }
 
@@ -1001,11 +995,11 @@ impl eframe::App for App {
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        if self.view.session_dirty() && !self.view.discard {
+        if self.view.discard {
+            self.view.forget_copies();
+        } else {
             // Closed with unsaved changes: the app offers them at its next start.
             self.keep_copy();
-        } else if let Some(dir) = autosave_dir(&self.view) {
-            self.autosave.clear(&dir);
         }
     }
 
@@ -1240,7 +1234,7 @@ impl eframe::App for App {
                     self.view.saved();
                     self.view.note_recent(&req.target);
                     if let Some(dir) = autosave_dir(&self.view) {
-                        self.autosave.clear(&dir);
+                        self.view.autosave.clear(Some(&req.original), &dir);
                     }
                     note
                 }
@@ -2292,7 +2286,6 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 video_mix: None,
                 #[cfg(feature = "sound")]
                 wire: None,
-                autosave: autosave::Autosave::default(),
                 autosaved_at: std::time::Instant::now(),
                 leaving_now: false,
             };

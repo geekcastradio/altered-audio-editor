@@ -27,7 +27,6 @@ const HEADS: [&str; 5] = ["Name", "Status", "Duration", "Sample Rate", "Channels
 const SORTS: [&str; 5] = ["name", "status", "duration", "rate", "channels"];
 /// The height of a row, and where the first file is under the panel's top.
 const ROW: f32 = 20.0;
-const FIRST: f32 = 92.0;
 /// How far a press goes before it drags.
 const FAR: f32 = 5.0;
 
@@ -86,7 +85,7 @@ fn length(f: &FileRow) -> f32 {
     f.wave.length as f32 / f.wave.rate.max(1) as f32
 }
 
-fn clock(seconds: f32) -> String {
+pub(crate) fn clock(seconds: f32) -> String {
     let all = (seconds * 1000.0).round() as u64;
     let (h, m) = (all / 3_600_000, all / 60_000 % 60);
     let s = format!("{:02}.{:03}", all / 1000 % 60, all % 1000);
@@ -160,7 +159,7 @@ impl View {
     }
 
     /// The left edge of every column, and the end of the last.
-    fn file_columns(&self, rect: Rect) -> [f32; 6] {
+    pub(crate) fn file_columns(&self, rect: Rect) -> [f32; 6] {
         let mut x = [rect.min.x; 6];
         for i in 0..5 {
             x[i + 1] = x[i] + self.list.widths[i];
@@ -193,7 +192,10 @@ impl View {
         if at.y > rect.max.y - 45.0 && at.y < rect.max.y - 20.0 {
             return self.strip_pressed(rect, at);
         }
-        if y < FIRST || at.y > rect.max.y - 46.0 {
+        if at.y < rect.max.y - 46.0 && self.session_pressed(rect, at) {
+            return true;
+        }
+        if y < self.first_file() || at.y > rect.max.y - 46.0 {
             return false;
         }
         self.list.focus = true;
@@ -352,8 +354,9 @@ impl View {
             Some(Hold::Pick(from, keep)) => {
                 let (a, b) = (from.min(to.y - rect.min.y), from.max(to.y - rect.min.y));
                 let mut now = keep.clone();
+                let first = self.first_file();
                 for (row, i) in self.shown_files().into_iter().enumerate() {
-                    let top = FIRST + row as f32 * ROW;
+                    let top = first + row as f32 * ROW;
                     if top + ROW >= a && top <= b && b - a >= 4.0 && !now.contains(&i) {
                         now.push(i);
                     }
@@ -541,6 +544,13 @@ impl View {
             "ArrowUp" => -1,
             "Home" => i64::MIN / 2,
             "End" => i64::MAX / 2,
+            "Delete" | "Backspace" if !press.shift && self.selected_file.is_none() => {
+                let Some(i) = self.picked_session else {
+                    return false;
+                };
+                self.close_session_row(i);
+                return true;
+            }
             "Delete" | "Backspace" if !press.shift && self.selected_file.is_some() => {
                 self.close_picked_files();
                 return true;
@@ -612,8 +622,10 @@ impl View {
             p.vline(x[i + 1], hy + 1.0, hy + 21.0, BORDER);
         }
         let bottom = rect.max.y - 46.0;
+        self.draw_sessions(p, rect);
+        let first = self.first_file();
         for (row, i) in self.shown_files().into_iter().enumerate() {
-            let y = rect.min.y + FIRST + row as f32 * ROW;
+            let y = rect.min.y + first + row as f32 * ROW;
             if y + ROW > bottom {
                 break;
             }

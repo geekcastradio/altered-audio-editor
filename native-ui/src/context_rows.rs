@@ -562,11 +562,23 @@ impl View {
 
     /// The open session's row in the Files panel.
     fn session_rows(&self, bar: &Bar) -> Vec<Item> {
+        let list = self.session_list();
+        let row = self.picked_session.and_then(|i| list.get(i));
+        let front = row.is_none_or(|r| r.id.is_none());
+        let dirty = row.is_some_and(|r| r.dirty);
+        let show = match front {
+            true => "Show in Multitrack",
+            false => "Switch to This Session",
+        };
+        let close = match dirty {
+            true => "Close Session...",
+            false => "Close Session",
+        };
         vec![
-            Item::new("Show in Multitrack", "menu:View > Multitrack Editor"),
+            Item::new(show, "session:open"),
+            bar.item("Save", "File > Save").on(front),
             Item::sep(),
-            bar.item("Save", "File > Save"),
-            Item::new("Close Session", "menu:File > Close Session and its Media"),
+            Item::new(close, "session:close"),
             bar.item("Close All...", "File > Close All"),
         ]
     }
@@ -687,6 +699,13 @@ impl View {
             ("lib", rest) => self.library_act(rest),
             ("slot", rest) => self.slot_act(rest),
             ("do", "close-file") => self.close_picked_files(),
+            ("session", what) => {
+                let row = self.picked_session.unwrap_or(0);
+                match what {
+                    "open" => self.open_session_row(row),
+                    _ => self.close_session_row(row),
+                }
+            }
             ("file", what) => self.unread_act(what),
             ("do", "edit-file") => {
                 if let Some(i) = self.selected_file {
@@ -886,7 +905,9 @@ impl View {
                     self.pick_files(&[i]);
                 }
                 self.open_context("file", at);
-            } else if at.y < l.files.min.y + 92.0 && self.scene != Scene::Empty {
+            } else if let Some(i) = self.session_at(at.y - l.files.min.y) {
+                self.pick_files(&[]);
+                self.picked_session = Some(i);
                 self.open_context("files", at);
             } else {
                 self.open_context("files-blank", at);

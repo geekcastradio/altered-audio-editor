@@ -21,6 +21,13 @@ pub struct Collecting {
     done: Receiver<(Vec<PathBuf>, CopyResult)>,
 }
 
+/// What Next Session or File steps through: the rows of the Files panel.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Open {
+    Session(usize),
+    File(usize),
+}
+
 impl View {
     /// Reads the markers kept inside a file into its document, once, before any edit of it.
     pub fn load_cues(&mut self, path: &std::path::Path) {
@@ -126,13 +133,11 @@ impl View {
     }
 
     /// What Next and Previous step through: the session (None), then the Files panel's files.
-    fn open_ring(&self) -> Vec<Option<usize>> {
-        let session = self.tracks.iter().any(|t| !t.clips.is_empty());
-        session
-            .then_some(None)
-            .into_iter()
-            .chain((0..self.files.len()).map(Some))
-            .collect()
+    fn open_ring(&self) -> Vec<Open> {
+        let sessions = (0..self.session_list().len()).map(Open::Session);
+        let read = |i: &usize| self.files[*i].error.is_none();
+        let files = (0..self.files.len()).filter(read).map(Open::File);
+        sessions.chain(files).collect()
     }
 
     fn step_open(&mut self, forward: bool) {
@@ -145,9 +150,8 @@ impl View {
                 .files
                 .iter()
                 .position(|f| std::sync::Arc::ptr_eq(&f.wave, &self.wave))
-                .map(Some),
-            Scene::Multitrack => Some(None),
-            _ => None,
+                .map(Open::File),
+            _ => self.has_session().then_some(Open::Session(0)),
         };
         let n = ring.len();
         let next = match open.and_then(|o| ring.iter().position(|r| *r == o)) {
@@ -156,11 +160,11 @@ impl View {
             None => n - 1,
         };
         match ring[next] {
-            Some(i) => {
+            Open::File(i) => {
                 self.selected_file = Some(i);
                 self.open_file(i);
             }
-            None => self.set_scene(Scene::Multitrack),
+            Open::Session(i) => self.open_session_row(i),
         }
     }
 

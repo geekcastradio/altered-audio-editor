@@ -98,9 +98,14 @@ impl View {
     pub(crate) fn files_follow_session(&mut self) {
         let Ok(s) = self.session_now() else { return };
         let has = |p: &Path| s.media.iter().any(|m| m.path == p);
+        // Rows an open session behind this one plays stay.
+        let played = self.files.iter().filter(|f| self.aside_plays(&f.wave));
+        let asides: Vec<_> = played.map(|f| f.wave.clone()).collect();
         self.files.retain(|f| {
             let own = f.of_session.is_some() && f.error.is_none() && f.history.is_none();
-            !own || f.live || f.path.as_deref().is_none_or(has)
+            !own || f.live
+                || asides.iter().any(|w| Arc::ptr_eq(w, &f.wave))
+                || f.path.as_deref().is_none_or(has)
         });
         let rate = self.output_rate().unwrap_or(48_000);
         for (n, id) in self.media_numbers(&s) {

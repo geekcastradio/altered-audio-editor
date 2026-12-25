@@ -187,6 +187,7 @@ pub mod session_backups;
 pub mod session_mix;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_save;
+pub mod sessions;
 pub mod shell;
 pub mod skin;
 pub mod sound;
