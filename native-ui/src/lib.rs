@@ -122,6 +122,8 @@ pub mod waveform;
 #[cfg(all(feature = "window", not(test)))]
 pub mod window;
 pub mod window_commands;
+#[cfg(all(feature = "media", not(test)))]
+pub mod workspaces;
 
 /// The PNG writer shared with the main program's preview pictures.
 #[path = "../../src-tauri/src/native_wave_preview.rs"]

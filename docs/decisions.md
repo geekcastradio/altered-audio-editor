@@ -4499,3 +4499,7 @@ It always played to the system's default. It now opens the output picked in Sett
 ## 2026-12-24: Open Recent in the native interface
 
 The submenu now lists the same saved entries as the web view, sessions first, and adds to the list when a file or session is opened or saved. It shows full paths, so two files with one name can be told apart. Sessions from other editors are listed greyed, since this window cannot open them. Find Recent File and the right-click remove are not there yet.
+
+## 2026-12-24: user workspaces in the native interface
+
+Save as New Workspace, Save Changes, Reset and Delete now work, and saved ones are listed in Window > Workspace. They are stored apart from the web view's, because the two describe a panel arrangement differently, so they do not carry across.

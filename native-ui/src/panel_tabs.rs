@@ -228,7 +228,11 @@ impl View {
     pub fn go_to_workspace(&mut self, id: &str) {
         self.docks
             .insert(self.dock.workspace.clone(), self.dock.clone());
-        let next = self.docks.get(id).cloned().or_else(|| Dock::workspace(id));
+        let next = self.docks.get(id).cloned();
+        #[cfg(all(feature = "media", not(test)))]
+        let next = next.or_else(|| self.workspace_start(id));
+        #[cfg(not(all(feature = "media", not(test))))]
+        let next = next.or_else(|| Dock::workspace(id));
         if let Some(d) = next {
             self.dock = d;
             // A workspace with the Mixer in front shows it when there is a session.
@@ -297,7 +301,11 @@ impl View {
     }
 
     fn reset_workspace(&mut self, id: &str) {
-        if let Some(d) = Dock::workspace(id) {
+        #[cfg(all(feature = "media", not(test)))]
+        let start = self.workspace_start(id);
+        #[cfg(not(all(feature = "media", not(test))))]
+        let start = Dock::workspace(id);
+        if let Some(d) = start {
             self.docks.remove(id);
             self.dock = d;
             self.dock.show("editor");
