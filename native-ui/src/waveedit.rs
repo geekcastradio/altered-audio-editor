@@ -15,7 +15,11 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 /// An open file as a session of clips over its decoded audio.
+/// A marker in a file: where it starts and how long it is, in frames, and its name.
+pub type Mark = (u64, u64, String);
+
 #[derive(Clone, Debug)]
+
 pub struct WaveDoc {
     pub doc: Arc<Value>,
     /// The decoded audio: stereo, interleaved, at `rate`.
@@ -58,6 +62,39 @@ impl WaveDoc {
             name: name.to_string(),
             edited: false,
             ids: 0,
+        }
+    }
+
+    /// The file's markers as cue points, in this document's frames.
+    pub fn cues(&self) -> Vec<Mark> {
+        let text = |m: &Value, k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        self.doc
+            .get("markers")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|m| {
+                (
+                    num(m, "position").max(0.0) as u64,
+                    num(m, "duration").max(0.0) as u64,
+                    text(m, "name"),
+                )
+            })
+            .collect()
+    }
+
+    /// Puts cue points (in this document's frames) in as its markers.
+    pub fn set_cues(&mut self, cues: &[Mark]) {
+        let list: Vec<Value> = cues
+            .iter()
+            .enumerate()
+            .map(|(i, (position, duration, name))| {
+                json!({ "id": format!("cue{i}"), "name": name,
+                        "position": position, "duration": duration })
+            })
+            .collect();
+        if let Some(doc) = Arc::make_mut(&mut self.doc).as_object_mut() {
+            doc.insert("markers".into(), Value::Array(list));
         }
     }
 
@@ -144,7 +181,9 @@ impl WaveDoc {
             backwards,
             f,
         )?;
-        let fresh = WaveDoc::new(&self.name, audio, self.rate, self.channels);
+        let mut fresh = WaveDoc::new(&self.name, audio, self.rate, self.channels);
+        let cues = self.cues();
+        fresh.set_cues(&cues);
         let before = (self.doc.clone(), self.source.clone());
         self.doc = fresh.doc;
         self.source = fresh.source;
@@ -321,12 +360,39 @@ pub fn apply(doc: &mut Value, op: &Value) -> Result<(), String> {
                 }
             }
         }
-        "set_markers" | "remove_markers" | "add_media" => {
-            // Markers and media do not change what is heard.
+        "set_markers" => {
+            let changes = op.get("changes").and_then(Value::as_array);
+            for m in markers_mut(doc) {
+                let change = changes
+                    .into_iter()
+                    .flatten()
+                    .find(|c| c.get("id") == m.get("id"));
+                if let (Some(m), Some(c)) = (m.as_object_mut(), change.and_then(Value::as_object)) {
+                    for (k, v) in c {
+                        m.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+        }
+        "remove_markers" => {
+            let ids = op.get("ids").and_then(Value::as_array);
+            if let Some(list) = doc.get_mut("markers").and_then(Value::as_array_mut) {
+                list.retain(|m| !ids.into_iter().flatten().any(|id| m.get("id") == Some(id)));
+            }
+        }
+        "add_media" => {
+            // Media does not change what is heard.
         }
         other => return Err(format!("unknown operation {other}")),
     }
     Ok(())
+}
+
+fn markers_mut(doc: &mut Value) -> impl Iterator<Item = &mut Value> {
+    doc.get_mut("markers")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
 }
 
 fn tracks_mut(doc: &mut Value) -> Vec<&mut Value> {

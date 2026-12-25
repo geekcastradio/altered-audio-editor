@@ -118,6 +118,20 @@ pub fn write_export(req: &crate::shell::ExportRequest) -> Result<f32, String> {
         }
     }
     w.finish().map_err(|e| e.to_string())?;
+    // A WAV keeps its markers inside the file, as cue points.
+    if kind == FormatKind::Wav && !req.cues.is_empty() {
+        let cues: Vec<crate::codecs::cue::Cue> = req
+            .cues
+            .iter()
+            .map(|(position, length, label)| crate::codecs::cue::Cue {
+                position: *position,
+                length: *length,
+                label: label.clone(),
+            })
+            .collect();
+        crate::codecs::cue::write_cues(&req.path, &cues)
+            .map_err(|e| format!("Could not save the markers: {e}"))?;
+    }
     Ok(peak)
 }
 

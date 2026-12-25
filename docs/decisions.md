@@ -4507,3 +4507,7 @@ Save as New Workspace, Save Changes, Reset and Delete now work, and saved ones a
 ## 2026-12-24: Repeat Last Command in the native interface
 
 It remembers the last Effects command. Repeat runs one that has no box of its own; Repeat Last Command Dialog opens the box again. Unlike the web view it does not yet rerun a boxed command with the same values, so that row stays grey after one.
+
+## 2026-12-24: the native Waveform editor keeps a WAV file's markers
+
+Markers kept inside a WAV were not read, so a copy saved from the native Waveform editor lacked them (the original file was never written over). They are now read when the file is opened, move with cuts and inserts, and are written into the saved WAV. They are not drawn or editable there yet.

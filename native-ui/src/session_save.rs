@@ -66,6 +66,7 @@ fn write_wav(audio: &Audio, rate: u32, path: &Path) -> Result<(), String> {
         path: path.to_path_buf(),
         what: crate::shell::ExportWhat::Audio(audio.clone()),
         rate,
+        cues: Vec::new(),
     };
     crate::media::write_export(&req).map(|_| ())
 }

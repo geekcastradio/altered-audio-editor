@@ -288,6 +288,8 @@ pub struct ExportRequest {
     pub path: std::path::PathBuf,
     pub what: ExportWhat,
     pub rate: u32,
+    /// Markers to keep inside a WAV file.
+    pub cues: Vec<crate::waveedit::Mark>,
 }
 
 /// A session file to write: the window's tracks and the audio of what it made.
@@ -4133,6 +4135,7 @@ impl View {
                 path,
                 what: ExportWhat::Mix(sources),
                 rate,
+                cues: Vec::new(),
             });
         }
         if out.is_empty() {
@@ -4390,6 +4393,10 @@ impl View {
         self.tool = default_tool(Scene::Waveform);
         self.open = None;
         self.follow_history();
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(path) = self.files.get(i).and_then(|f| f.path.clone()) {
+            self.load_cues(&path);
+        }
     }
 
     /// A double press at `at`: a file row opens in the Waveform editor.
@@ -6041,6 +6048,7 @@ impl View {
                                 path: target,
                                 what: ExportWhat::Mix(sources),
                                 rate,
+                                cues: Vec::new(),
                             });
                             return;
                         }
@@ -6082,6 +6090,16 @@ impl View {
                                     ));
                                     return;
                                 }
+                                // The file's markers go with it; with a selection, those inside.
+                                let mut cues =
+                                    self.wave_doc.as_ref().map(|d| d.cues()).unwrap_or_default();
+                                if let Some((a, b)) = self.save_range {
+                                    cues.retain(|c| c.0 >= a && c.0 < b);
+                                    for c in &mut cues {
+                                        c.1 = c.1.min(b - c.0);
+                                        c.0 -= a;
+                                    }
+                                }
                                 let what = match self.save_range.take() {
                                     Some((a, b)) => {
                                         let mut out = vec![0.0; (b - a) as usize * 2];
@@ -6100,6 +6118,7 @@ impl View {
                                     path: target,
                                     what,
                                     rate,
+                                    cues,
                                 });
                             } else {
                                 self.chosen =

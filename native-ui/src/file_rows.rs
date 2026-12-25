@@ -22,6 +22,44 @@ pub struct Collecting {
 }
 
 impl View {
+    /// Reads the markers kept inside a file into its document, once, before any edit of it.
+    pub fn load_cues(&mut self, path: &std::path::Path) {
+        let Some(i) = self
+            .files
+            .iter()
+            .position(|f| f.path.as_deref() == Some(path))
+        else {
+            return;
+        };
+        let front = std::sync::Arc::ptr_eq(&self.wave, &self.files[i].wave);
+        let Some(doc) = self.files[i].doc.as_mut() else {
+            return;
+        };
+        if doc.edited || !doc.cues().is_empty() {
+            return;
+        }
+        let found = crate::codecs::cue::read_cues(path);
+        if found.is_empty() {
+            return;
+        }
+        // Cue points count in the file's own rate; the document may run at the device's.
+        let rate = crate::codecs::probe(path).map_or(doc.rate, |p| p.sample_rate);
+        let scale =
+            |v: u64| (u128::from(v) * u128::from(doc.rate) / u128::from(rate.max(1))) as u64;
+        let marks: Vec<_> = found
+            .into_iter()
+            .map(|c| (scale(c.position), scale(c.length), c.label))
+            .collect();
+        doc.set_cues(&marks);
+        if front {
+            if let Some(shown) = self.wave_doc.as_mut() {
+                if !shown.edited {
+                    shown.set_cues(&marks);
+                }
+            }
+        }
+    }
+
     /// The file the open session is saved in.
     pub(crate) fn session_file(&self) -> Option<PathBuf> {
         self.save_to.clone().or_else(|| {
