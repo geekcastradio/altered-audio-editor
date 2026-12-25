@@ -1392,6 +1392,9 @@ impl eframe::App for App {
                 }
             }
         }
+        if self.view.poll_spectrum() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
         if self.view.poll_bounce() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }

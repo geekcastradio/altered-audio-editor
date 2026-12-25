@@ -1565,54 +1565,35 @@ pub(crate) fn video_bar(p: &P, rect: Rect, tl: Timeline, offset: f32, duration: 
     P { p: &inside }.text(a + VIDEO_GRIP + 6.0, y + 9.0, name, FONT_SIZE_SMALL, TEXT);
 }
 
+/// The ruler's marks for `tl`: pixels from the left edge, and a label for some. Any rate gives the
+/// same marks, so the usual one stands for the session's.
+fn marks_across(tl: Timeline, width: f32) -> Vec<(f64, Option<String>)> {
+    let rate = 48_000.0;
+    let spp = rate / f64::from(tl.pps);
+    crate::waveform::ruler_ticks(f64::from(tl.start) * rate, spp, f64::from(width), rate)
+}
+
 /// The times of the ruler's marks across `width` pixels, for snapping.
 pub fn ruler_marks(tl: Timeline, width: f32) -> Vec<f32> {
-    let minor = ruler_step(tl) / 4.0;
-    let mut n = (f64::from(tl.start) / minor).ceil();
-    let end = f64::from(tl.start + width / tl.pps);
-    let mut out = Vec::new();
-    while n * minor <= end {
-        out.push((n * minor) as f32);
-        n += 1.0;
-    }
-    out
+    marks_across(tl, width)
+        .into_iter()
+        .map(|(x, _)| (f64::from(tl.start) + x / f64::from(tl.pps)) as f32)
+        .collect()
 }
 
-fn ruler_step(tl: Timeline) -> f64 {
-    crate::waveform::RULER_STEPS
-        .iter()
-        .copied()
-        .find(|s| *s * f64::from(tl.pps) >= 80.0)
-        .unwrap_or(3600.0)
-}
-
-/// The ruler over the lanes: labelled steps at least 80 pixels apart, with quarter ticks.
+/// The ruler over the lanes, with the app's own marks.
 fn ruler_ticks(p: &P, ruler: Rect, tl: Timeline) {
     let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(ruler));
     let p = P { p: &inside };
     p.rect(ruler, SURFACE_2);
-    let major = ruler_step(tl);
-    let minor = major / 4.0;
-    let start = f64::from(tl.start);
-    let mut tick = (start / minor).floor() * minor;
-    loop {
-        let x = ruler.min.x + ((tick - start) * f64::from(tl.pps)) as f32;
-        if x > ruler.max.x {
-            break;
-        }
-        if ((tick / minor).round() as i64) % 4 == 0 {
+    for (x, label) in marks_across(tl, ruler.width()) {
+        let x = ruler.min.x + x as f32;
+        if let Some(label) = label {
             p.vline(x, ruler.min.y + 8.0, ruler.max.y, BORDER_STRONG);
-            p.text(
-                x + 3.0,
-                ruler.min.y + 8.0,
-                &crate::waveform::ruler_label(tick),
-                11.0,
-                TEXT_DIM,
-            );
+            p.text(x + 3.0, ruler.min.y + 8.0, &label, 11.0, TEXT_DIM);
         } else {
             p.vline(x, ruler.min.y + 15.0, ruler.max.y, BORDER);
         }
-        tick += minor;
     }
     p.hline(ruler.max.y - 1.0, ruler.min.x, ruler.max.x, BORDER);
 }

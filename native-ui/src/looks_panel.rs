@@ -453,12 +453,17 @@ impl View {
             "Apply Voice Chain"
         };
         if self.bake_chain(label, slots, levels) {
-            *self.wave_chain_mut() = Default::default();
-            self.preset_of.remove(&WAVE);
-            self.chain_slot = None;
+            self.clear_wave_chain();
             self.chosen = Some(format!("{label}: done. Undo takes it back."));
         } else {
             self.chosen = Some("There is no audio to apply it to".into());
         }
+    }
+
+    /// Empties the open file's Voice Chain, once it is in the file.
+    pub(crate) fn clear_wave_chain(&mut self) {
+        *self.wave_chain_mut() = Default::default();
+        self.preset_of.remove(&WAVE);
+        self.chain_slot = None;
     }
 }

@@ -431,6 +431,8 @@ pub struct View {
     pub dial_asked: Option<crate::dials::Dial>,
     /// The Soundboard, Playlist, Review and Properties panels.
     pub small: crate::small_panels::Small,
+    #[cfg(all(feature = "media", not(test)))]
+    pub spectrum: crate::spectrum::Spectrum,
     pub drive: crate::drive_panel::Drive,
     pub mixer: crate::mixer::Mixer,
     /// Hear the mix folded to mono, or one side only (0 left, 1 right). Listening only: files and
@@ -824,6 +826,8 @@ impl View {
             listen_mono: false,
             listen_side: None,
             small: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            spectrum: Default::default(),
             selected_bus: None,
             edge_drag: None,
             speed: 100,
@@ -1016,6 +1020,15 @@ impl View {
             zoom: self.zoom,
             selection: self.selection,
             playhead: f64::from(self.playhead) * f64::from(self.wave.rate),
+            #[cfg(all(feature = "media", not(test)))]
+            share: self.spectrum_share(),
+            #[cfg(not(all(feature = "media", not(test))))]
+            share: None,
+            follow: self.choices.follow,
+            #[cfg(all(feature = "media", not(test)))]
+            sides: self.spectrum.sides,
+            #[cfg(not(all(feature = "media", not(test))))]
+            sides: [true; 2],
         }
     }
 
@@ -1054,7 +1067,18 @@ impl View {
 
     /// The Waveform editor's pixel width, left edge and lane area for a window `w` x `h`.
     pub(crate) fn wave_box(&self, w: f32, h: f32) -> (f32, usize, f32, f32) {
-        crate::waveform::lane_box(layout(w, h).editor)
+        let (x0, width, top, bottom) = crate::waveform::lane_box(layout(w, h).editor);
+        let share = self.wave_view().share;
+        let bottom = crate::waveform::shared_bottom(top, bottom, share);
+        (x0, width, top, bottom)
+    }
+
+    /// Whether the Spectrum and the Pitch buttons are lit.
+    fn wave_view_lights(&self) -> [bool; 2] {
+        #[cfg(all(feature = "media", not(test)))]
+        return [self.spectrum.show, self.spectrum.pitch];
+        #[cfg(not(all(feature = "media", not(test))))]
+        [false; 2]
     }
 
     /// The frame under pixel `x` of the Waveform editor.
@@ -1240,6 +1264,10 @@ impl View {
         if self.scene != Scene::Waveform || lines == 0.0 {
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.spectrum_wheel(w, h, at, lines) {
+            return;
+        }
         let (x0, width, top, bottom) = self.wave_box(w, h);
         if at.y < top || at.y >= bottom || at.x < x0 || at.x >= x0 + width as f32 {
             return;
@@ -1303,6 +1331,10 @@ impl View {
 
     /// A transport button was pressed.
     pub fn press(&mut self, button: Transport) {
+        #[cfg(all(feature = "media", not(test)))]
+        if button == Transport::Play && self.play_area() {
+            return;
+        }
         if !self.counting(button) {
             self.press_now(button);
         }
@@ -2867,19 +2899,27 @@ impl View {
         label: &'static str,
         make: impl FnOnce(&mut crate::waveedit::WaveDoc) -> Option<std::sync::Arc<serde_json::Value>>,
     ) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        let (sides, label) = (self.before_sides(), self.side_label(label));
         let Some(doc) = self.wave_doc.as_mut() else {
             return false;
         };
+        let source = doc.source.clone();
         let Some(before) = make(doc) else {
             return false;
         };
-        let after = doc.doc.clone();
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(sides) = sides {
+            sides.put_back(doc);
+        }
+        let (after, now) = (doc.doc.clone(), doc.source.clone());
+        let baked = !now.same(&source);
         self.refresh_wave();
         self.record(crate::edits::Edit::Doc {
             before,
             after,
-            src_before: None,
-            src_after: None,
+            src_before: baked.then_some(source),
+            src_after: baked.then_some(now),
             label,
         });
         self.selection = None;
@@ -2948,12 +2988,18 @@ impl View {
         backwards: bool,
         f: &mut dyn FnMut(&[f32], bool) -> Vec<f32>,
     ) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        let (sides, label) = (self.before_sides(), self.side_label(label));
         let Some(doc) = self.wave_doc.as_mut() else {
             return false;
         };
         let Some((before, src_before)) = doc.bake(a, b, backwards, f) else {
             return false;
         };
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(sides) = sides {
+            sides.put_back(doc);
+        }
         let (after, src_after) = (doc.doc.clone(), doc.source.clone());
         self.refresh_wave();
         self.record(crate::edits::Edit::Doc {
@@ -3875,6 +3921,11 @@ impl View {
         let Some((a, b)) = self.doc_range() else {
             return false;
         };
+        // One side cannot get shorter than the other: deleting from one silences it.
+        #[cfg(all(feature = "media", not(test)))]
+        if self.one_side().is_some() {
+            return self.edit_doc("Delete Selection", |d| d.silence(a, b));
+        }
         self.edit_doc("Delete Selection", |d| d.delete(a, b))
     }
 
@@ -4033,6 +4084,10 @@ impl View {
             return false;
         };
         self.clipboard = Some((board, doc.source.clone()));
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            self.spectrum.board_side = self.one_side();
+        }
         self.chosen = Some("Copy".to_string());
         true
     }
@@ -4045,6 +4100,10 @@ impl View {
         let Some((a, b)) = self.doc_range() else {
             return false;
         };
+        #[cfg(all(feature = "media", not(test)))]
+        if self.one_side().is_some() {
+            return self.edit_doc("Cut", |d| d.silence(a, b));
+        }
         self.edit_doc("Cut", |d| d.delete(a, b))
     }
 
@@ -4057,10 +4116,18 @@ impl View {
             return false;
         };
         if !from.same(&doc.source) {
-            self.chosen =
-                Some("Paste only works inside the file it was copied from for now".into());
+            #[cfg(all(feature = "media", not(test)))]
+            return self.paste_from_elsewhere(&board, &from);
+            #[cfg(not(all(feature = "media", not(test))))]
             return false;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(done) = self.paste_on_side(&board) {
+            return done;
+        }
+        let Some(doc) = self.wave_doc.as_ref() else {
+            return false;
+        };
         let at = (f64::from(self.playhead) * f64::from(doc.rate)).round() as u64;
         // With a selection Paste replaces it; without one it goes in at the playhead.
         if let Some((a, b)) = self.doc_range() {
@@ -4768,6 +4835,10 @@ impl View {
         if self.profile_command(path) {
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.spectrum_command(path) {
+            return;
+        }
         if [
             "Clip > ",
             "clip > ",
@@ -5132,6 +5203,12 @@ impl View {
                     continue;
                 }
             }
+            #[cfg(all(feature = "media", not(test)))]
+            if let Some((on, ticked)) = self.spectrum_row(&row.label) {
+                row.disabled = !on;
+                row.check = mark(ticked);
+                continue;
+            }
             if let Some(on) = self.choices.checked("", &row.label) {
                 row.check = mark(on);
             }
@@ -5164,6 +5241,12 @@ impl View {
             };
             let parent = path.rsplit(" > ").next().unwrap_or_default();
             for row in &mut sub.rows {
+                #[cfg(all(feature = "media", not(test)))]
+                if let Some((on, ticked)) = self.spectrum_row(&row.label) {
+                    row.disabled = !on;
+                    row.check = mark(ticked);
+                    continue;
+                }
                 if self.scene == Scene::Waveform && self.wave_doc.is_some() {
                     let picked = self.selection.is_some();
                     let marked = self.wave_doc.as_ref().is_some_and(|d| !d.cues().is_empty());
@@ -5598,6 +5681,10 @@ impl View {
         {
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.spectrum_dragged(w, h, at) {
+            return;
+        }
         if let Some((hold, all)) = self.view_drag {
             let tl = self.timeline();
             self.mt_view = crate::lanes_look::dragged(
@@ -5778,6 +5865,10 @@ impl View {
         {
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.spectrum_right(w, h, at) {
+            return;
+        }
         let l = layout(w, h);
         let target = if self.scene == Scene::Multitrack {
             match crate::multitrack::hit(
@@ -5830,6 +5921,8 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        #[cfg(all(feature = "media", not(test)))]
+        self.spectrum_released();
         self.divider = None;
         self.view_drag = None;
         self.dial_released();
@@ -5911,6 +6004,10 @@ impl View {
 
     /// The pointer moved to `at`: tracks the open menu.
     pub fn pointer_moved(&mut self, at: Pos2) {
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            self.spectrum.hover = Some(at);
+        }
         crate::context::pointer_moved(&mut self.context, at, self.size.0, self.size.1);
         let menus = self.live_menus();
         crate::menus::pointer_moved(&menus, &mut self.open, at);
@@ -6052,6 +6149,16 @@ impl View {
                                 self.go_typed(&text, w, h);
                             } else if label != "Cancel" {
                                 self.vis_named(&text);
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with(crate::spectrum::PROMPT) {
+                            let (key, text) = (key.clone(), self.first_text(d));
+                            self.dialog = None;
+                            self.text_focus = None;
+                            if label != "Cancel" {
+                                self.spectrum_typed(&key, &text);
                             }
                             return;
                         }
@@ -6675,6 +6782,15 @@ impl View {
                 self.open = None;
                 return;
             }
+            #[cfg(all(feature = "media", not(test)))]
+            Some(StripHit::Tool(i)) if is_waveform(self.scene) && (i < 2 || i > 5) => {
+                match i {
+                    0 => self.choose("View > Show Spectrum", w, h),
+                    1 => self.choose("View > Show Pitch", w, h),
+                    _ => self.pick_spectral_tool(i),
+                }
+                return;
+            }
             Some(StripHit::Tool(i)) => {
                 if tool_enabled(self.scene, i) && i >= 2 {
                     self.tool = i;
@@ -6700,6 +6816,12 @@ impl View {
         }
         if self.scene == Scene::Mixer {
             self.mixer_pressed(w, h, at);
+            return;
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.scene == Scene::Waveform
+            && (self.side_pressed(w, h, at) || self.spectrum_pressed(w, h, at))
+        {
             return;
         }
         if self.scene == Scene::Waveform {
@@ -6852,7 +6974,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     p.rect(r(0.0, 0.0, w, h), GUTTER);
 
     menu_bar(&p, &l, w, &view.live_menus());
-    tool_strip(&p, &l, w, scene, view.tool);
+    let strip_on = view.wave_view_lights();
+    tool_strip(&p, &l, w, scene, view.tool, strip_on);
     let session = matches!(scene, Scene::Multitrack | Scene::Mixer);
     if l.files != crate::dock::HIDDEN {
         files_panel(
@@ -7044,7 +7167,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.wave_view(),
                 &marks,
                 view.wave_amp,
-            )
+            );
+            #[cfg(all(feature = "media", not(test)))]
+            crate::spectrum::draw(ctx, &p, w, h, view);
         }
     }
     if scene != Scene::Mixer {
@@ -7214,7 +7339,7 @@ pub(crate) fn strip_hit(at: Pos2) -> Option<StripHit> {
         .map(StripHit::Tool)
 }
 
-fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize) {
+fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize, shown: [bool; 2]) {
     p.rect(l.tools, SURFACE_1);
     p.hline(53.0, 0.0, w, BORDER);
     // The editor switch: two halves in a rounded frame; the shown one is lit and underlined.
@@ -7268,7 +7393,7 @@ fn tool_strip(p: &P, l: &Layout, w: f32, scene: Scene, tool: usize) {
     }
     for (i, cx) in TOOL_CENTRES.iter().enumerate() {
         let on = tool_enabled(scene, i);
-        let chosen = on && i >= 2 && i == tool;
+        let chosen = on && ((i >= 2 && i == tool) || (i < 2 && shown[i]));
         let b = r(cx - 13.0, 27.0, cx + 13.0, 51.0);
         if chosen {
             p.rect(b, Color32::from_rgb(0x2c, 0x3f, 0x51));

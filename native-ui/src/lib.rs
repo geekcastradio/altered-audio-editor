@@ -450,6 +450,10 @@ pub mod clip_edit;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/clip_math.rs"]
 pub mod clip_math;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/colors.rs"]
+pub mod colors;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/envelope.rs"]
 pub mod envelope;
@@ -516,6 +520,9 @@ pub mod recent;
 #[allow(warnings, clippy::all)]
 pub mod recording;
 #[cfg(all(feature = "media", not(test)))]
+#[path = "../../src-tauri/src/roseus_lut.rs"]
+pub mod roseus_lut;
+#[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/session_start.rs"]
 #[allow(warnings, clippy::all)]
 pub mod session_start;
@@ -526,6 +533,14 @@ pub mod shortcut_import;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/speaker_balance.rs"]
 pub mod speaker_balance;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/spectrum_box.rs"]
+pub mod spectrum_box;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/spectrum_view.rs"]
+pub mod spectrum_view;
 #[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/commands/template_starters.rs"]
 #[allow(warnings, clippy::all)]
@@ -665,6 +680,12 @@ pub mod export {
     pub mod wav_multi;
 }
 #[cfg(all(feature = "media", not(test)))]
+pub mod spectral_work;
+#[cfg(all(feature = "media", not(test)))]
+pub mod spectrum;
+#[cfg(all(feature = "media", not(test)))]
 pub mod wave_fill;
 #[cfg(all(feature = "media", not(test)))]
 pub mod wave_paste;
+#[cfg(all(feature = "media", not(test)))]
+pub mod wave_sides;

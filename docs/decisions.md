@@ -4547,3 +4547,13 @@ The native Mixer has a strip for each track and bus that shows, scrolls when the
 ## 2026-12-24: one transport bar under both native editors
 
 The native Waveform editor had no transport buttons, and in the Multitrack editor Skip Selection, the L, R and M listening checks, the wave height, row height and zoom buttons were drawn but did nothing. Both editors now share one bar (`native-ui/src/transport_bar.rs`), laid out from the panel's middle and right edge so it is in place at any window size. Loop Playback and Skip Selection work in both editors, the engine doing it for a session. Playing starts inside a time selection. The clock can be pressed to type a time and right-pressed for the time format. The count before a recording is shown.
+
+## 2026-12-25: The spectrum, one-side editing and finer rulers in the native interface
+
+- The native Waveform editor has the spectrum under the waveform, as the web view does: the picture, the pitch line, left over right, box, lasso, brush and spot repair, the buttons over the area, reduce, remove, repair, play, and the Voice Chain on or previewed in the area. The Spectrum Controls panel is built.
+- The sound work is the app's own `dsp::spectral`, on its own thread. Zoomed out, only the frames each column shows are read, so the picture of a long file costs no more than a close-up and no whole-file overview has to be built first.
+- An edit whose file changed while it ran is dropped and says so.
+- Activate Left or Right Channel and the L and R badges choose which side edits reach. An edit is made on both and the other side is then put back from the audio before it, in the one place every edit goes through. Deleting on one side silences it, so the sides stay the same length.
+- Audio copied in one file can be pasted into another. Before, the native interface refused.
+- Both native rulers now use the app's own marks. The old ones stopped at half a second, which showed the same label twice and none at all close up.
+- The Roseus colors are in Rust too (`roseus_lut.rs`), the same numbers and notice as the TypeScript file.
