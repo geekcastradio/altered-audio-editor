@@ -267,6 +267,10 @@ impl View {
 
     /// Goes on to `after`, asking about unsaved changes and a running recording first.
     pub fn leave(&mut self, after: After) {
+        #[cfg(all(feature = "media", not(test)))]
+        {
+            self.updates.leaving = false;
+        }
         self.skipped.clear();
         if self.recording {
             self.press(Transport::Record);

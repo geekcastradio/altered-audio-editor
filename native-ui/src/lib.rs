@@ -341,6 +341,10 @@ pub mod undo_history;
 
 // The start-up switch between the web and native interfaces, from the app's own source: the
 // native window reads and writes the same saved setting the web Settings page does.
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/app_text.rs"]
+pub mod app_text;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/audio_looks.rs"]
 pub mod audio_looks;
@@ -425,6 +429,10 @@ pub mod time_input;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/ui_switch.rs"]
 pub mod ui_switch;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/update_notes.rs"]
+pub mod update_notes;
 
 // The app's own session model and edits, from its source: the data model and the operations that
 // change it, and the Waveform editor edits that build those operations. Native edits are these.
@@ -663,6 +671,8 @@ pub mod plug;
 pub mod spectral_work;
 #[cfg(all(feature = "media", not(test)))]
 pub mod spectrum;
+#[cfg(all(feature = "media", not(test)))]
+pub mod updates;
 #[cfg(all(feature = "media", not(test)))]
 pub mod wave_fill;
 #[cfg(all(feature = "media", not(test)))]

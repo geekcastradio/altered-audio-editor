@@ -1059,7 +1059,11 @@ impl eframe::App for App {
                 self.view.leave(crate::window_commands::After::Exit);
             }
         }
-        if std::mem::take(&mut self.view.want_exit) {
+        self.view.look_for_updates();
+        if self.view.poll_updates() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        }
+        if std::mem::take(&mut self.view.want_exit) && !self.view.update_instead() {
             self.leaving_now = true;
             if std::mem::take(&mut self.view.to_web) {
                 if let Ok(exe) = std::env::current_exe() {

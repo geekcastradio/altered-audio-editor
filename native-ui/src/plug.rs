@@ -383,12 +383,6 @@ impl View {
                         .into(),
                 );
             }
-            // The updater belongs to the usual interface for now.
-            "Help > Check for Updates..." => {
-                self.chosen = Some(
-                    "Press Back to the Normal View, then Help > Check for Updates there.".into(),
-                );
-            }
             _ if path.ends_with("Hide All Effect Windows") => self.hide_effect_windows(),
             _ => return false,
         }
