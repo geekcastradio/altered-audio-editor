@@ -26,6 +26,8 @@ pub struct RowLook {
     /// With the break under it.
     pub height: f32,
     pub folded: bool,
+    /// Clips that overlap are shown in bands of their own (Unfold Layers). Not saved.
+    pub unfolded: bool,
     pub hidden: bool,
     pub monitor: bool,
     pub sync_lock: bool,
@@ -44,6 +46,7 @@ impl Default for RowLook {
         Self {
             height: 96.0,
             folded: false,
+            unfolded: false,
             hidden: false,
             monitor: false,
             sync_lock: false,

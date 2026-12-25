@@ -349,7 +349,7 @@ pub enum ExportWhat {
 }
 
 /// A clip that plays the whole of the window's media `number`, with nothing done to it.
-pub(crate) fn plain_clip(
+pub fn plain_clip(
     name: String,
     start: f32,
     length: f32,

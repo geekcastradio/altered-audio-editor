@@ -179,8 +179,41 @@ fn toggle(t: &mut DemoTrack, which: usize) {
     }
 }
 
+/// Runs `change` on the tracks. A track shown with its layers unfolded stays so: how it shows is no
+/// part of an edit. It is found again by its name, or by its place when that is what changed.
+fn keeping_layers(tracks: &mut Vec<DemoTrack>, change: impl FnOnce(&mut Vec<DemoTrack>)) {
+    let nth = |all: &[DemoTrack], i: usize| {
+        let same = all[..i].iter().filter(|t| t.name == all[i].name);
+        (all[i].name.clone(), same.count())
+    };
+    let open: Vec<_> = (0..tracks.len())
+        .filter(|i| tracks[*i].row.unfolded)
+        .map(|i| (i, nth(tracks, i)))
+        .collect();
+    change(tracks);
+    let now: Vec<_> = (0..tracks.len()).map(|i| nth(tracks, i)).collect();
+    for t in tracks.iter_mut() {
+        t.row.unfolded = false;
+    }
+    for (i, who) in open {
+        let at = now.iter().position(|n| *n == who).unwrap_or(i);
+        if let Some(t) = tracks.get_mut(at) {
+            t.row.unfolded = true;
+        }
+    }
+}
+
 /// Does the edit.
 pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master, e: &Edit) {
+    keeping_layers(tracks, |tracks| apply_to(tracks, master, e));
+}
+
+/// Takes the edit back.
+pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master, e: &Edit) {
+    keeping_layers(tracks, |tracks| revert_to(tracks, master, e));
+}
+
+fn apply_to(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master, e: &Edit) {
     match e {
         Edit::Toggle { track, which } => {
             if let Some(t) = tracks.get_mut(*track) {
@@ -279,8 +312,7 @@ pub fn apply(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
     }
 }
 
-/// Takes the edit back.
-pub fn revert(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master, e: &Edit) {
+fn revert_to(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master, e: &Edit) {
     match e {
         Edit::Toggle { track, which } => {
             if let Some(t) = tracks.get_mut(*track) {
