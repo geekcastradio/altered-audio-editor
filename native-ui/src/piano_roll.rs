@@ -748,8 +748,7 @@ impl View {
         } else {
             beat
         });
-        let heard;
-        match roll.note_at((beat, pitch)) {
+        let heard = match roll.note_at((beat, pitch)) {
             None if shift => {
                 roll.held = Some(Held::Box(at, at, roll.picked.clone()));
                 return true;
@@ -769,7 +768,7 @@ impl View {
                 roll.clip.notes = notes.clone();
                 roll.picked = BTreeSet::from([i]);
                 roll.held = Some(Held::Notes(notes, i, at, Part::End, pitch));
-                heard = n;
+                n
             }
             Some(i) if shift => {
                 if !roll.picked.remove(&i) {
@@ -792,9 +791,9 @@ impl View {
                     roll.picked = BTreeSet::from([i]);
                 }
                 roll.held = Some(Held::Notes(roll.clip.notes.clone(), i, at, part, pitch));
-                heard = n;
+                n
             }
-        }
+        };
         self.hear(&heard);
         true
     }
