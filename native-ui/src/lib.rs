@@ -579,6 +579,17 @@ pub mod clip_math;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/colors.rs"]
 pub mod colors;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/controller_engine.rs"]
+pub mod controller_engine;
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/controller_map.rs"]
+pub mod controller_map;
+#[cfg(all(feature = "sound", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/controllers.rs"]
+pub mod controllers;
 pub mod corner;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/envelope.rs"]
@@ -682,6 +693,10 @@ pub mod spectrum_box;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/spectrum_view.rs"]
 pub mod spectrum_view;
+#[cfg(all(feature = "media", not(test)))]
+pub mod surface;
+#[cfg(all(feature = "sound", not(test)))]
+pub mod surface_wire;
 #[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/commands/template_starters.rs"]
 #[allow(warnings, clippy::all)]

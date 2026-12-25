@@ -17,7 +17,7 @@ window = ["dep:eframe", "media", "video"]
 media = ["dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:zip", "dep:thiserror", "dep:image"]
 # Sound for the window: plays the transport through the system's output (cpal and rtrb, the
 # same crates and versions the app's own engine uses). Windows build only for now.
-sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd"]
+sound = ["window", "dep:cpal", "dep:rtrb", "dep:rfd", "dep:midir"]
 # ASIO on Windows, on when the main program's build has it.
 asio = ["sound", "cpal/asio"]
 # Video pictures for the window, through the app's own video reader (the system's decoder on
@@ -62,6 +62,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 rfd = { version = "0.15", default-features = false, optional = true }
 cpal = { version = "0.18.2", optional = true }
 rtrb = { version = "0.4", optional = true }
+midir = { version = "0.11", optional = true }
 
 # The Open window on Linux, through the same toolkit the app's window already needs there.
 [target.'cfg(target_os = "linux")'.dependencies]

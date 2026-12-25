@@ -455,6 +455,10 @@ pub fn can_split(c: &DemoClip, at: f32) -> bool {
 /// through several values is one "Track Volume", and so is a clip moved in several steps.
 pub fn merge(top: &mut Edit, next: &Edit) -> bool {
     match (top, next) {
+        (Edit::Dial { dial: a, to, .. }, Edit::Dial { dial: b, to: n, .. }) if a == b => {
+            *to = *n;
+            true
+        }
         (
             Edit::Volume { track: a, to, .. },
             Edit::Volume {

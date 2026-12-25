@@ -82,6 +82,7 @@ pub enum Kind {
     Split(crate::music_split::Split),
     Work(crate::wave_work::Work),
     Pitch(crate::pitch_box::Pitch),
+    Controllers(crate::surface::Panel),
 }
 
 pub struct Modal {
@@ -150,6 +151,7 @@ impl Modal {
             Kind::Split(_) => "Remove Music",
             Kind::Work(_) => "Working",
             Kind::Pitch(_) => "Pitch Tune and Curve",
+            Kind::Controllers(_) => "Controllers",
             Kind::Newer(_) => "An Update Is Available",
             Kind::Mask(_) => "Mask to Frequency Range",
             Kind::Tempo(_) => "Tempo and Time Signature",
@@ -176,6 +178,7 @@ impl Modal {
             Kind::Color(_) => 330.0,
             Kind::Bands(_) | Kind::Pitch(_) => 460.0,
             Kind::Duck(_) => 560.0,
+            Kind::Controllers(_) => 640.0,
             Kind::Restore(_) => 560.0,
             Kind::Tags(_) | Kind::Mask(_) | Kind::Work(_) => 420.0,
             Kind::Newer(_) => 720.0,
@@ -214,6 +217,7 @@ impl Modal {
             Kind::Split(d) => d.body(self.share(), f),
             Kind::Mask(d) => d.body(self.job.is_some(), f),
             Kind::Pitch(d) => d.body(f),
+            Kind::Controllers(d) => d.body(view, f),
             Kind::Work(d) => d.body(self.share().unwrap_or(1.0), f),
             Kind::Tempo(d) => d.body(f),
             Kind::Roll(d) => d.body(f),
@@ -249,6 +253,7 @@ impl Modal {
             Kind::Mask(_) => crate::mask::MaskBox::feet(),
             Kind::Work(_) => crate::wave_work::Work::feet(),
             Kind::Pitch(d) => d.feet(),
+            Kind::Controllers(_) => crate::surface::Panel::feet(),
             Kind::Tempo(_) => crate::tempo_acts::TempoBox::feet(),
             Kind::Roll(_) => crate::piano_roll::Roll::feet(),
             Kind::Effects(p) => p.feet(),
@@ -330,6 +335,7 @@ impl View {
     }
 
     pub fn close_modal(&mut self) {
+        self.surface_stop();
         if let Some(j) = self.modal.take().and_then(|m| m.job) {
             j.told.stop.store(true, Ordering::Relaxed);
         }
@@ -485,6 +491,7 @@ impl View {
             Some(Kind::Split(d)) => d.list(which),
             Some(Kind::Roll(_)) => crate::piano_roll::Roll::list(which),
             Some(Kind::Pitch(_)) => crate::pitch_box::Pitch::list(which),
+            Some(Kind::Controllers(_)) => self.surface_list(),
             _ => Vec::new(),
         }
     }
@@ -525,6 +532,7 @@ impl View {
             Some(Kind::Split(_)) => self.split_act(what, rest),
             Some(Kind::Mask(_)) => self.mask_act(what),
             Some(Kind::Pitch(_)) => self.pitch_act(what, rest),
+            Some(Kind::Controllers(_)) => self.surface_act(what, rest),
             Some(Kind::Tempo(_)) => self.tempo_applied(),
             Some(Kind::Roll(_)) => self.roll_act(what, rest),
             Some(Kind::Effects(_) | Kind::Plugins(_)) => self.plug_act(what, rest),

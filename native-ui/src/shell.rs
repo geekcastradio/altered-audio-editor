@@ -568,6 +568,8 @@ pub struct View {
     pub settings_draft: Option<serde_json::Value>,
     #[cfg(all(feature = "media", not(test)))]
     pub pages: crate::live_pages::Pages,
+    #[cfg(all(feature = "media", not(test)))]
+    pub surface: crate::surface::Surface,
     /// The window of an effect, when one is open.
     #[cfg(all(feature = "media", not(test)))]
     pub fx: Option<crate::fx_window::FxWindow>,
@@ -969,6 +971,8 @@ impl View {
             settings_draft: None,
             #[cfg(all(feature = "media", not(test)))]
             pages: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            surface: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             fx: None,
             solo_exclusive: false,
@@ -4864,6 +4868,7 @@ impl View {
             }
             if self.spectrum_command(path)
                 || self.plug_command(path)
+                || self.surface_command(path)
                 || self.noise_command(path)
                 || self.theme_command(path)
                 || self.split_command(path)
