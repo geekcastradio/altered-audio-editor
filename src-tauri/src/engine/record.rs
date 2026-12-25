@@ -357,6 +357,41 @@ struct Shared {
     /// Input peak since the last status call, as f32 bits.
     peak: AtomicU32,
     overruns: AtomicU64,
+    /// Inputs that stopped sending sound while open.
+    lost: Mutex<Vec<String>>,
+    /// The highest sample each target has had since its take began.
+    loudest: Mutex<HashMap<String, f32>>,
+}
+
+impl Shared {
+    fn set_lost(&self, name: &str, lost: bool) {
+        if let Ok(mut all) = self.lost.lock() {
+            all.retain(|n| n != name);
+            if lost {
+                all.push(name.to_string());
+            }
+        }
+    }
+}
+
+/// An input that has sent nothing for this long has stopped: it was unplugged, or its driver did.
+const STALLED: Duration = Duration::from_secs(2);
+/// How often a lost input is looked for again.
+const RETRY: Duration = Duration::from_secs(3);
+/// A target below this (about -66 dBFS) this long into a take gets no sound at all.
+const SILENT_PEAK: f32 = 0.0005;
+const SILENT_AFTER_SECS: f64 = 5.0;
+
+/// Says which inputs went away, and what to do about it. None when none did.
+fn lost_note(lost: &[String]) -> Option<String> {
+    let who = match lost {
+        [] => return None,
+        [one] => format!("\"{one}\" stopped sending sound."),
+        many => format!("{} inputs stopped sending sound.", many.len()),
+    };
+    Some(format!(
+        "{who} Everything up to there is saved. Plug it in again and the take goes on, or stop the recording."
+    ))
 }
 
 /// Sent to a running input thread to start or finish a take without closing its streams.
@@ -493,6 +528,11 @@ pub struct RecordStatus {
     /// Set when input monitoring was asked for but could not start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub monitor_note: Option<String>,
+    /// Set while recording when an input stopped sending sound.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lost_note: Option<String>,
+    /// Targets that have had no sound at all, some seconds into the take.
+    pub silent: Vec<String>,
 }
 
 #[derive(Default)]
@@ -560,6 +600,8 @@ impl Recorder {
             rate: AtomicU32::new(0),
             peak: AtomicU32::new(0),
             overruns: AtomicU64::new(0),
+            lost: Mutex::new(Vec::new()),
+            loudest: Mutex::new(HashMap::new()),
         });
         let mut threads = Vec::new();
         let mut cmds = Vec::new();
@@ -672,6 +714,8 @@ impl Recorder {
             peak: 0.0,
             overruns: 0,
             monitor_note: None,
+            lost_note: None,
+            silent: Vec::new(),
         };
         let Ok(cur) = self.current.lock() else {
             return idle;
@@ -686,15 +730,26 @@ impl Recorder {
             .lock()
             .map(|mut m| std::mem::take(&mut *m))
             .unwrap_or_default();
+        let seconds = r.shared.frames.load(Ordering::Relaxed) as f64 / f64::from(rate);
+        let lost = r.shared.lost.lock().map(|l| l.clone());
+        let silent = match r.shared.loudest.lock() {
+            Ok(all) if r.writing && seconds >= SILENT_AFTER_SECS => {
+                let quiet = all.iter().filter(|(_, v)| **v < SILENT_PEAK);
+                quiet.map(|(k, _)| k.clone()).collect()
+            }
+            _ => Vec::new(),
+        };
         RecordStatus {
             recording: r.writing,
             monitoring: !r.writing,
             rate,
             live,
-            seconds: r.shared.frames.load(Ordering::Relaxed) as f64 / f64::from(rate),
+            seconds,
             peak: f32::from_bits(r.shared.peak.swap(0, Ordering::Relaxed)),
             overruns: r.shared.overruns.load(Ordering::Relaxed),
             monitor_note: r.shared.monitor_note.lock().ok().and_then(|n| n.clone()),
+            lost_note: lost.ok().filter(|_| r.writing).and_then(|l| lost_note(&l)),
+            silent,
         }
     }
 }
@@ -750,6 +805,18 @@ fn silence_to_add(elapsed_frames: u64, got_frames: u64, rate: u32) -> u64 {
     }
 }
 
+/// Writes `pad` frames of silence into the take, when there is one. `quiet` is what was written.
+fn pad_take(
+    writer: Option<&mut TakeWriter>,
+    quiet: &mut Vec<f32>,
+    pad: u64,
+    channels: usize,
+) -> Result<(), String> {
+    quiet.clear();
+    quiet.resize(pad as usize * channels, 0.0);
+    writer.map_or(Ok(()), |w| w.push(quiet))
+}
+
 fn run(
     device: Option<String>,
     targets: Vec<(RecordTarget, Vec<usize>)>,
@@ -789,17 +856,9 @@ fn run(
         None => None,
     };
     let mut tap = LiveTap::new(&targets, channels);
-    // Two seconds of headroom between the device and the disk.
-    let (producer, mut consumer) = RingBuffer::<f32>::new((rate as usize * channels * 2).max(8192));
-    let stream = match format {
-        SampleFormat::F32 => build::<f32>(&dev, config, producer, shared.clone()),
-        SampleFormat::I16 => build::<i16>(&dev, config, producer, shared.clone()),
-        SampleFormat::I24 => build::<cpal::I24>(&dev, config, producer, shared.clone()),
-        SampleFormat::I32 => build::<i32>(&dev, config, producer, shared.clone()),
-        SampleFormat::U16 => build::<u16>(&dev, config, producer, shared.clone()),
-        other => Err(format!("Unsupported input sample format: {other}")),
-    };
-    let stream = match stream.and_then(|s| s.play().map(|_| s).map_err(|e| e.to_string())) {
+    let broken = Arc::new(AtomicBool::new(false));
+    let opened = open_input(&dev, config, format, &shared, &broken);
+    let (stream, mut consumer) = match opened {
         Ok(s) => s,
         Err(e) => {
             return fail(format!(
@@ -808,6 +867,7 @@ fn run(
             ))
         }
     };
+    let mut stream = Some(stream);
     if first {
         shared.rate.store(rate, Ordering::Relaxed);
     }
@@ -863,6 +923,13 @@ fn run(
             }
             if let Ok(mut live) = shared.live.lock() {
                 tap.push(&block[..n], &mut live);
+                if let (true, Ok(mut top)) = (writer.is_some(), shared.loudest.lock()) {
+                    for (t, _) in &targets {
+                        let now = live.get(&t.key).map_or(0.0, |l| l.peak);
+                        let high = top.entry(t.key.clone()).or_insert(0.0);
+                        *high = high.max(now);
+                    }
+                }
             }
             if let (Some(m), Some((p, _))) = (mix.as_mut(), monitor.as_mut()) {
                 mixed.clear();
@@ -883,6 +950,14 @@ fn run(
     let mut quiet = Vec::new();
     let mut result = Ok(0);
     let mut no_writer: Option<TakeWriter> = None;
+    // When sound last came, and when a lost input was last looked for.
+    let mut heard = Instant::now();
+    let mut looked = Instant::now();
+    let mut lost = false;
+    let called = input_name
+        .clone()
+        .or_else(|| device.clone())
+        .unwrap_or_else(|| "The input".into());
     while !shared.stop.load(Ordering::SeqCst) {
         // Start or finish a take without closing the streams.
         while let Ok(cmd) = cmds.try_recv() {
@@ -908,6 +983,14 @@ fn run(
                             if first {
                                 shared.frames.store(0, Ordering::Relaxed);
                             }
+                            if let (Ok(mut top), Ok(mut live)) =
+                                (shared.loudest.lock(), shared.live.lock())
+                            {
+                                for (t, _) in &targets {
+                                    top.insert(t.key.clone(), 0.0);
+                                    live.remove(&t.key);
+                                }
+                            }
                             let _ = ack.send(Ok(()));
                         }
                         Err(e) => {
@@ -931,6 +1014,53 @@ fn run(
         if result.is_err() {
             break;
         }
+        if !loopback {
+            let gone = broken.load(Ordering::SeqCst) || heard.elapsed() > STALLED;
+            if gone && !lost {
+                lost = true;
+                shared.set_lost(&called, true);
+            }
+            if lost && looked.elapsed() > RETRY {
+                looked = Instant::now();
+                let again = find_again(device.as_deref(), input_name.as_deref(), &config, format);
+                if let Some(dev) = again {
+                    // The old stream goes first: some drivers open an input only once.
+                    let _ = drain(&mut consumer, &mut writer, &mut tap, &mut monitor);
+                    drop(stream.take());
+                    broken.store(false, Ordering::SeqCst);
+                    if let Ok((s, c)) = open_input(&dev, config, format, &shared, &broken) {
+                        stream = Some(s);
+                        consumer = c;
+                    }
+                }
+            }
+            if consumer.slots() > 0 {
+                heard = Instant::now();
+                if lost {
+                    lost = false;
+                    shared.set_lost(&called, false);
+                    // What was missed is silence, so the take stays in step with the others.
+                    let elapsed = (started.elapsed().as_secs_f64() * f64::from(rate)) as u64;
+                    let pad = silence_to_add(elapsed, got, rate);
+                    match pad_take(writer.as_mut(), &mut quiet, pad, channels) {
+                        Ok(()) if writer.is_some() => {
+                            got += pad;
+                            if first {
+                                shared.frames.fetch_add(pad, Ordering::Relaxed);
+                            }
+                            if let Ok(mut live) = shared.live.lock() {
+                                tap.push(&quiet, &mut live);
+                            }
+                        }
+                        Ok(()) => {}
+                        Err(e) => {
+                            result = Err(e);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         match drain(&mut consumer, &mut writer, &mut tap, &mut monitor) {
             Ok(n) => got += n,
             Err(e) => {
@@ -942,16 +1072,12 @@ fn run(
             let elapsed = (started.elapsed().as_secs_f64() * f64::from(rate)) as u64;
             let pad = silence_to_add(elapsed, got, rate);
             if pad > 0 {
-                quiet.clear();
-                quiet.resize(pad as usize * channels, 0.0);
-                if let Some(w) = writer.as_mut() {
-                    if let Err(e) = w.push(&quiet) {
-                        result = Err(e);
-                        break;
-                    }
-                    if first {
-                        shared.frames.fetch_add(pad, Ordering::Relaxed);
-                    }
+                if let Err(e) = pad_take(writer.as_mut(), &mut quiet, pad, channels) {
+                    result = Err(e);
+                    break;
+                }
+                if first {
+                    shared.frames.fetch_add(pad, Ordering::Relaxed);
                 }
                 if let Ok(mut live) = shared.live.lock() {
                     tap.push(&quiet, &mut live);
@@ -1067,11 +1193,60 @@ where
         .map_err(|e| e.to_string())
 }
 
+/// Opens the input: its stream, and the ring its samples arrive in.
+fn open_input(
+    dev: &cpal::Device,
+    config: StreamConfig,
+    format: SampleFormat,
+    shared: &Arc<Shared>,
+    broken: &Arc<AtomicBool>,
+) -> Result<(cpal::Stream, Consumer<f32>), String> {
+    // Two seconds of headroom between the device and the disk.
+    let room = config.sample_rate as usize * usize::from(config.channels) * 2;
+    let (producer, consumer) = RingBuffer::<f32>::new(room.max(8192));
+    let (s, b) = (shared.clone(), broken.clone());
+    let stream = match format {
+        SampleFormat::F32 => build::<f32>(dev, config, producer, s, b),
+        SampleFormat::I16 => build::<i16>(dev, config, producer, s, b),
+        SampleFormat::I24 => build::<cpal::I24>(dev, config, producer, s, b),
+        SampleFormat::I32 => build::<i32>(dev, config, producer, s, b),
+        SampleFormat::U16 => build::<u16>(dev, config, producer, s, b),
+        other => Err(format!("Unsupported input sample format: {other}")),
+    }?;
+    stream.play().map_err(|e| e.to_string())?;
+    Ok((stream, consumer))
+}
+
+/// Whether a stream error means that no more sound will come.
+fn gone(kind: cpal::ErrorKind) -> bool {
+    matches!(
+        kind,
+        cpal::ErrorKind::DeviceNotAvailable | cpal::ErrorKind::StreamInvalidated
+    )
+}
+
+/// Looks for an input that went away. Only the same input with the same format can go on with the
+/// take, so the default input that Windows picks in its place is not taken for it.
+fn find_again(
+    name: Option<&str>,
+    was: Option<&str>,
+    config: &StreamConfig,
+    format: SampleFormat,
+) -> Option<cpal::Device> {
+    let (dev, _) = find_device(name.or(was)).ok()?;
+    let now = dev.default_input_config().ok()?;
+    let same = now.sample_format() == format
+        && now.sample_rate() == config.sample_rate
+        && now.channels() == config.channels;
+    same.then_some(dev)
+}
+
 fn build<T>(
     device: &cpal::Device,
     config: StreamConfig,
     mut producer: Producer<f32>,
     shared: Arc<Shared>,
+    broken: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, String>
 where
     T: SizedSample,
@@ -1093,7 +1268,13 @@ where
                 }
                 shared.peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
             },
-            |e| eprintln!("record stream error: {e}"),
+            move |e| {
+                eprintln!("record stream error: {e}");
+                // A late buffer is no reason to think the device is gone: the stream goes on.
+                if gone(e.kind()) {
+                    broken.store(true, Ordering::SeqCst);
+                }
+            },
             None,
         )
         .map_err(|e| e.to_string())
@@ -1286,6 +1467,19 @@ mod tests {
         assert_eq!(read(&takes[2]), vec![0.1, -0.1, 0.2, -0.2, 0.3, -0.3]);
         assert_eq!(read(&takes[3]), vec![0.0, 0.0, 0.0]);
         assert_eq!(takes[2].channels, 2);
+    }
+
+    #[test]
+    fn a_lost_input_is_named_and_what_to_do_is_said() {
+        assert!(lost_note(&[]).is_none());
+        let one = lost_note(&["USB Mic".into()]).unwrap();
+        assert!(
+            one.starts_with("\"USB Mic\" stopped sending sound."),
+            "{one}"
+        );
+        assert!(lost_note(&["a".into(), "b".into()])
+            .unwrap()
+            .starts_with("2 inputs"));
     }
 
     #[test]

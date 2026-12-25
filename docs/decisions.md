@@ -4938,3 +4938,14 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   listed first and land together when all are read, as one undo step and in their order. They snap,
   they go below on the next track with room, and the drag shows where. Before, each was read and
   placed by itself, so the order was chance and a clip could land on audio that was there.
+
+## 2026-12-25: An input that goes away while recording
+
+- An input that is unplugged, or that sends nothing for two seconds, was only written to the log.
+  The take stopped growing and nobody was told. Both interfaces now say it at once.
+- What was recorded stays. Every three seconds the same input is looked for, and when it is back
+  with the same format the take goes on. What was missed is silence, so it stays in step with the
+  other tracks. Another input is never taken in its place.
+- A track that has had no sound at all five seconds into a take is named. Before, that was said
+  only after the take, and only when every input was silent.
+- System audio is left out of this: Windows sends nothing while nothing plays.

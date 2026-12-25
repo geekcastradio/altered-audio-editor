@@ -610,6 +610,8 @@ pub struct View {
     pub input_levels: std::collections::BTreeMap<String, f32>,
     pub(crate) meter_key: String,
     pub(crate) monitor_note: Option<String>,
+    /// What was said in this take: about inputs that went away, and the targets without sound.
+    pub(crate) record_told: (Option<String>, std::collections::HashSet<String>),
     /// Lists the machine's devices, when this build has sound, and what it last found.
     pub list_devices: Option<fn() -> crate::sound::Devices>,
     pub(crate) devices: crate::sound::Devices,
@@ -1042,6 +1044,7 @@ impl View {
             input_levels: Default::default(),
             meter_key: String::new(),
             monitor_note: None,
+            record_told: Default::default(),
             list_devices: None,
             devices: Default::default(),
             devices_changed: false,
