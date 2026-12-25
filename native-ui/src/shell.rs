@@ -772,6 +772,9 @@ pub struct View {
     pub space: crate::space_panel::SpacePanel,
     #[cfg(all(feature = "media", not(test)))]
     pub midi: crate::midi_acts::Acts,
+    /// A take of automation, while a session plays.
+    #[cfg(all(feature = "media", not(test)))]
+    pub auto_take: Option<crate::auto_taking::Taking>,
     /// Where the pointer last was with its button down.
     pub last_at: Option<Pos2>,
     /// The corner by the ruler and what the headers show.
@@ -1067,6 +1070,8 @@ impl View {
             auto: Default::default(),
             corner: Default::default(),
             last_at: None,
+            #[cfg(all(feature = "media", not(test)))]
+            auto_take: None,
             auto_menu: None,
             want_chain: false,
             want_split_files: false,
@@ -2743,6 +2748,8 @@ impl View {
     /// Time passed while the window was shown: moves the playhead while playing. With a sound
     /// device the playhead follows the device, so it stays with what is heard.
     pub fn tick(&mut self, seconds: f32) {
+        #[cfg(all(feature = "media", not(test)))]
+        self.auto_take_tick();
         #[cfg(all(feature = "sound", not(test)))]
         let now = self.engine.as_mut().and_then(|e| e.take_heard());
         #[cfg(not(all(feature = "sound", not(test))))]
@@ -4774,7 +4781,7 @@ impl View {
         if self.large_video_covers(w, h, at) {
             return;
         }
-        if self.dial_double(w, h, at) {
+        if self.corner_double(w, h, at) || self.dial_double(w, h, at) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -7442,6 +7449,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                     .clone()
                     .unwrap_or_else(crate::midi_lane::usual_tempo),
             );
+            crate::corner::draw_sends(&p, w, h, view);
             crate::lanes_look::draw(
                 &p,
                 l.editor,

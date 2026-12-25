@@ -269,6 +269,8 @@ impl View {
                 start: at,
                 cap,
             });
+            #[cfg(all(feature = "media", not(test)))]
+            self.auto_control(volume, crate::auto_take::Phase::Grab);
             if !cap {
                 self.mixer_dragged(w, h, at, false);
             }
@@ -297,6 +299,8 @@ impl View {
                 start: at,
                 cap: true,
             });
+            #[cfg(all(feature = "media", not(test)))]
+            self.auto_control(dial, crate::auto_take::Phase::Grab);
             return;
         }
         let choices = self
@@ -324,32 +328,61 @@ impl View {
             self.small.list = Some((crate::row_press::ID, from, rows));
             return;
         }
-        for (k, s) in p.sends.iter().enumerate() {
+        if self.sends_pressed(who, &p.sends, p.add, at) {
+            return;
+        }
+        self.mixer_select(who);
+    }
+
+    /// A press on the sends of a strip or a header. False when it is on none of their parts.
+    pub(crate) fn sends_pressed(
+        &mut self,
+        who: Who,
+        boxes: &[[Rect; 5]],
+        add: Rect,
+        at: Pos2,
+    ) -> bool {
+        for (k, s) in boxes.iter().enumerate() {
             if s[4].contains(at) {
-                let level = self.mixer_routing(who).map(|r| r.sends[k].level);
+                let level = self
+                    .mixer_routing(who)
+                    .and_then(|r| r.sends.get(k))
+                    .map(|s| s.level);
                 self.mixer.drag = Some(Drag::Send {
                     who,
                     n: k,
                     from: level.unwrap_or(0.0),
                     x: at.x,
                 });
-                return;
+                return true;
             }
             if let Some(part) = [0, 2, 3].into_iter().find(|i| s[*i].contains(at)) {
                 self.press_send(who, k, part);
-                return;
+                return true;
             }
         }
-        if !choices.is_empty() && p.add.contains(at) {
-            let rows = choices
-                .iter()
-                .map(|(id, name)| (name.clone(), format!("{kind}send:{n}:{id}")))
-                .collect();
-            let from = Rect::from_min_size(p.add.min, egui::vec2(150.0, p.add.height()));
-            self.small.list = Some((crate::row_press::ID, from, rows));
-            return;
+        let (kind, n) = match who {
+            Who::Track(i) => ("", i),
+            Who::Bus(b) => ("bus", b),
+            Who::Master => return false,
+        };
+        let choices = self.mixer_routing(who).map(|r| r.choices.clone());
+        let choices = choices.unwrap_or_default();
+        if choices.is_empty() || !add.contains(at) {
+            return false;
         }
-        self.mixer_select(who);
+        let rows = choices
+            .iter()
+            .map(|(id, name)| (name.clone(), format!("{kind}send:{n}:{id}")))
+            .collect();
+        let from = Rect::from_min_size(add.min, egui::vec2(150.0, add.height()));
+        self.small.list = Some((crate::row_press::ID, from, rows));
+        true
+    }
+
+    pub(crate) fn send_to_zero(&mut self, who: Who, n: usize) {
+        self.mixer.drag = None;
+        self.change_send(who, n, "Send Level", serde_json::json!({"level_db": 0}));
     }
 
     /// The pointer moved while a fader, pan or send level is held. False when none is.
@@ -412,6 +445,8 @@ impl View {
             return;
         }
         dial.set(&mut self.tracks, &mut self.master, to);
+        #[cfg(all(feature = "media", not(test)))]
+        self.auto_control(dial, crate::auto_take::Phase::Move);
         if self.playing {
             self.sync_sound();
         }
@@ -420,6 +455,10 @@ impl View {
     pub(crate) fn mixer_released(&mut self) {
         match self.mixer.drag.take() {
             Some(Drag::Dial { dial, from, .. }) => {
+                #[cfg(all(feature = "media", not(test)))]
+                if self.auto_control(dial, crate::auto_take::Phase::Release) {
+                    return;
+                }
                 let to = dial.get(&self.tracks, &self.master);
                 if let Some(to) = to.filter(|v| *v != from) {
                     self.record(crate::edits::Edit::Dial { dial, from, to });
@@ -528,7 +567,8 @@ impl View {
     pub fn mixer_refresh(&mut self) {
         use crate::mix_routing as rules;
         use std::fmt::Write;
-        if self.scene != Scene::Mixer || self.mixer.drag.is_some() {
+        let headers = self.scene == Scene::Multitrack && self.headers_show_sends();
+        if !(headers || self.scene == Scene::Mixer) || self.mixer.drag.is_some() {
             return;
         }
         let base = self.master.base.as_ref().map(std::sync::Arc::as_ptr);
@@ -892,39 +932,58 @@ fn strip(p: &P, view: &View, who: Who, at: &Places) {
     );
 }
 
+fn list_box(p: &P, b: Rect, text: &str, ink: Color32) {
+    p.rect(b, SURFACE_3);
+    p.outline(b, BORDER_STRONG);
+    let inside =
+        p.p.with_clip_rect(
+            p.p.clip_rect()
+                .intersect(r(b.min.x, b.min.y, b.max.x - 14.0, b.max.y)),
+        );
+    P { p: &inside }.text(b.min.x + 6.0, b.center().y, text, 9.0, ink);
+    p.chevron(b.max.x - 8.0, b.center().y, ink);
+}
+
 /// The output list, the sends and what adds one.
 fn routing(p: &P, view: &View, who: Who, at: &Places, output: &str) {
-    let list = |b: Rect, text: &str, ink: Color32| {
-        p.rect(b, SURFACE_3);
-        p.outline(b, BORDER_STRONG);
-        let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(r(
-            b.min.x,
-            b.min.y,
-            b.max.x - 14.0,
-            b.max.y,
-        )));
-        P { p: &inside }.text(b.min.x + 6.0, b.center().y, text, 9.0, ink);
-        p.chevron(b.max.x - 8.0, b.center().y, ink);
-    };
     let buses = &view.master.buses;
     let to = match output {
         "none" => "To None".to_string(),
         _ => format!("To {}", crate::multitrack::output_name(buses, output)),
     };
-    list(at.out, &to, TEXT);
+    list_box(p, at.out, &to, TEXT);
+    send_rows(p, view, who, &at.sends, at.add);
+}
+
+/// The boxes of `n` sends in a header, from its left edge and the height they start at, and of what
+/// adds one.
+pub(crate) fn header_sends(x0: f32, y: f32, n: usize) -> (Vec<[Rect; 5]>, Rect) {
+    let one = |k: usize| {
+        let y = y + k as f32 * SEND_HIGH;
+        let part = |a: f32, b: f32| r(x0 + a, y, x0 + b, y + 14.0);
+        [
+            part(14.0, 28.0),
+            part(30.0, 152.0),
+            part(154.0, 169.0),
+            part(171.0, 186.0),
+            r(x0 + 14.0, y + 15.0, x0 + 186.0, y + 27.0),
+        ]
+    };
+    let y = y + n as f32 * SEND_HIGH;
+    let add = r(x0 + 14.0, y, x0 + 186.0, y + 17.0);
+    ((0..n).map(one).collect(), add)
+}
+
+/// Each send with its light, bus, pre-fader and remove buttons and level, and what adds one.
+pub(crate) fn send_rows(p: &P, view: &View, who: Who, boxes: &[[Rect; 5]], add: Rect) {
+    let buses = &view.master.buses;
     let Some(routing) = view.mixer_routing(who) else {
         if buses.is_empty() {
-            p.text(
-                at.add.min.x,
-                at.add.min.y + 8.0,
-                "No buses yet",
-                9.0,
-                TEXT_DIM,
-            );
+            p.text(add.min.x, add.min.y + 8.0, "No buses yet", 9.0, TEXT_DIM);
         }
         return;
     };
-    for (s, b) in routing.sends.iter().zip(&at.sends) {
+    for (s, b) in routing.sends.iter().zip(boxes) {
         let dim = if s.on { TEXT } else { TEXT_FAINT };
         let light = |on: bool| if on { ACCENT } else { TEXT_FAINT };
         p.text_center(b[0].center().x, b[0].center().y, "●", 9.0, light(s.on));
@@ -945,14 +1004,8 @@ fn routing(p: &P, view: &View, who: Who, at: &Places, output: &str) {
         p.text_center(b[4].center().x, b[4].center().y, &said, 9.0, dim);
     }
     if !routing.choices.is_empty() {
-        list(at.add, "+ Send", TEXT_DIM);
+        list_box(p, add, "+ Send", TEXT_DIM);
     } else if buses.is_empty() {
-        p.text(
-            at.add.min.x,
-            at.add.min.y + 8.0,
-            "No buses yet",
-            9.0,
-            TEXT_DIM,
-        );
+        p.text(add.min.x, add.min.y + 8.0, "No buses yet", 9.0, TEXT_DIM);
     }
 }

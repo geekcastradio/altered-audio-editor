@@ -8,6 +8,7 @@
 
 use egui::{pos2, Color32, Pos2, Rect, Shape, Stroke};
 
+use crate::mixer::Who;
 use crate::multitrack::{DemoClip, DemoTrack, Hit, Slot};
 use crate::rows::What;
 use crate::shell::{layout, r, Scene, View, P};
@@ -149,7 +150,87 @@ pub(crate) fn handles(p: &P, clip: Rect, k: &DemoClip) {
     }
 }
 
+/// The height a header needs to show its sends, and where they start in it.
+const TRACK_SENDS: (f32, f32) = (146.0, 115.0);
+const BUS_SENDS: (f32, f32) = (116.0, 71.0);
+
+/// The sends in the headers that are tall enough for them.
+pub(crate) fn draw_sends(p: &P, w: f32, h: f32, view: &View) {
+    let editor = layout(w, h).editor;
+    let tl = view.timeline();
+    let area = r(
+        editor.min.x,
+        editor.min.y + 96.0 + tl.head,
+        editor.min.x + 188.0,
+        editor.max.y - 32.0,
+    );
+    for (who, y, room) in view.header_sends_at(w, h) {
+        let clip = area.intersect(r(area.min.x, y, area.max.x, y + room));
+        let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(clip));
+        let n = view.mixer_routing(who).map_or(0, |r| r.sends.len());
+        let (boxes, add) = crate::mixer::header_sends(editor.min.x, y, n);
+        crate::mixer::send_rows(&P { p: &inside }, view, who, &boxes, add);
+    }
+}
+
 impl View {
+    /// Whether any header is tall enough to show its sends.
+    pub(crate) fn headers_show_sends(&self) -> bool {
+        let (w, h) = self.size;
+        !self.header_sends_at(w, h).is_empty()
+    }
+
+    /// The headers that show their sends: whose they are, where they start and the room for them.
+    fn header_sends_at(&self, w: f32, h: f32) -> Vec<(Who, f32, f32)> {
+        if self.corner.effects || self.scene != Scene::Multitrack {
+            return Vec::new();
+        }
+        let editor = layout(w, h).editor;
+        let tl = self.timeline();
+        let (tracks, buses) = (&self.tracks, &self.master.buses);
+        let end = crate::rows::length(tracks, buses);
+        let top = editor.min.y + 96.0 + tl.head - crate::multitrack::scrolled(editor, end, tl);
+        let one = |p: crate::rows::Place| {
+            let (who, (least, down)) = match p.what {
+                What::Track(i) => (Who::Track(i), TRACK_SENDS),
+                What::Bus(b) => (Who::Bus(b), BUS_SENDS),
+                What::Auto(..) => return None,
+            };
+            let room = p.high - crate::rows::GAP - down - 8.0;
+            (p.high >= least).then_some((who, top + p.top + down, room))
+        };
+        crate::rows::places(tracks, buses)
+            .into_iter()
+            .filter_map(one)
+            .collect()
+    }
+
+    fn header_send_under(&self, w: f32, h: f32, at: Pos2) -> Option<(Who, Vec<[Rect; 5]>, Rect)> {
+        let x0 = layout(w, h).editor.min.x;
+        if at.x > x0 + 188.0 {
+            return None;
+        }
+        let all = self.header_sends_at(w, h);
+        let (who, y, _) = all
+            .into_iter()
+            .find(|(_, y, room)| at.y >= *y && at.y < y + room)?;
+        let n = self.mixer_routing(who).map_or(0, |r| r.sends.len());
+        let (boxes, add) = crate::mixer::header_sends(x0, y, n);
+        Some((who, boxes, add))
+    }
+
+    /// A double press on a send's level in a header: back to 0 dB.
+    pub(crate) fn corner_double(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let Some((who, boxes, _)) = self.header_send_under(w, h, at) else {
+            return false;
+        };
+        let level = boxes.iter().position(|b| b[4].contains(at));
+        if let Some(n) = level {
+            self.send_to_zero(who, n);
+        }
+        level.is_some()
+    }
+
     /// The track whose header or lane is at `at`, how far down it, and its row's height.
     fn row_spot(&self, w: f32, h: f32, at: Pos2) -> Option<(usize, f32, f32)> {
         let editor = layout(w, h).editor;
@@ -191,6 +272,11 @@ impl View {
         if let Some((what, ..)) = hit {
             self.corner_button(*what, w, h);
             return true;
+        }
+        if let Some((who, boxes, add)) = self.header_send_under(w, h, at) {
+            if self.sends_pressed(who, &boxes, add, at) {
+                return true;
+            }
         }
         let Some((i, n, x)) = self.slot_spot(w, h, at) else {
             // The dials and lists of the mix view are not there now.
