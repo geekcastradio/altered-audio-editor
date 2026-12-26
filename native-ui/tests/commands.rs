@@ -80,9 +80,14 @@ fn a_closed_session_leaves_nothing_for_the_next_one() {
     assert_eq!((v.playhead, v.end), (0.0, 0.0));
     v.history.clear(None);
     v.choose("File > Close All", W, H);
-    // An empty session waits behind the start buttons, as when the program opens.
-    assert_eq!((v.scene, v.tracks.len()), (Scene::Multitrack, 6));
-    assert!(v.tracks.iter().all(|t| t.clips.is_empty()));
+    #[cfg(not(feature = "media"))]
+    assert_eq!(v.scene, Scene::Empty);
+    #[cfg(feature = "media")]
+    {
+        // An empty session waits behind the start buttons, as when the program opens.
+        assert_eq!((v.scene, v.tracks.len()), (Scene::Multitrack, 6));
+        assert!(v.tracks.iter().all(|t| t.clips.is_empty()));
+    }
 }
 
 #[cfg(feature = "media")]
