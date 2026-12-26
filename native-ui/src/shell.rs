@@ -498,6 +498,8 @@ pub struct View {
     /// What Loudness Match was last set to.
     #[cfg(all(feature = "media", not(test)))]
     pub match_choices: crate::modal_match::Choices,
+    /// The last change Amplify made, dB: what it asks with next.
+    pub last_amplify: f64,
     /// The files and tags of the Metadata panel.
     pub meta: crate::metadata_panel::Meta,
     /// Clips selected besides `selected_clip`, and the clip they were selected with: another
@@ -1032,6 +1034,7 @@ impl View {
             notice: None,
             #[cfg(all(feature = "media", not(test)))]
             match_choices: Default::default(),
+            last_amplify: 3.0,
             meta: Default::default(),
             also: None,
             ctrl: false,
@@ -5704,7 +5707,7 @@ impl View {
                             let typed = self.dialog_boxes(d).first().cloned().unwrap_or_default();
                             self.dialog = None;
                             self.text_focus = None;
-                            if label == "Paste" {
+                            if label == "OK" {
                                 self.wave_paste_answer(&key, &typed);
                             }
                             return;
@@ -6074,7 +6077,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if l.files != crate::dock::HIDDEN {
         files_panel(
             &p,
-            l.files,
+            (l.files, view.file_columns(l.files)[1]),
             (view.session_list().len(), view.rows_before()),
             scene == Scene::Waveform,
             if scene == Scene::Waveform {
@@ -6501,7 +6504,7 @@ fn tool_strip(
 #[allow(clippy::too_many_arguments)]
 fn files_panel(
     p: &P,
-    rect: Rect,
+    (rect, split): (Rect, f32),
     (sessions, before): (usize, usize),
     wave: bool,
     name: &str,
@@ -6566,7 +6569,7 @@ fn files_panel(
     for (row, i) in shown.iter().copied().enumerate() {
         crate::panels::files_list_row(
             p,
-            rect,
+            (rect, split),
             72.0 + (before + row) as f32 * 20.0,
             &files[i],
             selected.contains(&i),
@@ -6584,7 +6587,7 @@ fn files_panel(
             n => format!("{n} files"),
         },
         FONT_SIZE_SMALL,
-        TEXT_DIM,
+        TEXT_FAINT,
     );
 }
 

@@ -485,9 +485,10 @@ impl Panel {
             f.text(b, text, FONT_SIZE, TEXT, Face::Strong);
             f.y += 24.0;
         };
-        f.para("Use a MIDI fader box or control surface (a Behringer BCF2000, a Mackie Control and the like) to run the faders, pans, mute, solo, arm and transport. With feedback on, motorized faders follow the screen and the buttons and pan rings light up.", TEXT_DIM);
+        f.small("Use a MIDI fader box or control surface (a Behringer BCF2000, a Mackie Control and the like) to run the faders, pans, mute, solo, arm and transport. With feedback on, motorized faders follow the screen and the buttons and pan rings light up.");
         head(f, "Devices");
         // One that is ticked stays in the list while it is not connected, so it can be unticked.
+        let mut x = 0.0;
         match &s.found {
             Some(found) if !found.is_empty() => {
                 for (n, p) in found.iter().enumerate() {
@@ -496,13 +497,17 @@ impl Panel {
                     f.y += 24.0;
                 }
             }
-            Some(_) => f.para(
-                "No MIDI inputs found. Connect the device, then press Refresh.",
-                TEXT_DIM,
-            ),
-            None => f.para("Looking...", TEXT_DIM),
+            none => {
+                let said = match none {
+                    Some(_) => "No MIDI inputs found. Connect the device, then press Refresh.",
+                    None => "Looking...",
+                };
+                let b = f.at(0.0, w, 24.0);
+                f.text(b, said, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+                x = crate::form::measure(said, FONT_SIZE_SMALL, false) + 10.0;
+            }
         }
-        let b = f.at(0.0, 76.0, 24.0);
+        let b = f.at(x, 76.0, 24.0);
         f.button(b, "Refresh", true, "look");
         f.y += 32.0;
         let b = f.at(0.0, w, 20.0);
@@ -513,10 +518,10 @@ impl Panel {
             "feedback",
         );
         f.y += 26.0;
-        f.fine("Feedback is experimental: it follows the Mackie Control layout but has not been tried on real hardware yet. If you try it on a motorized surface, please tell us how it went (Help > Report a Problem).");
+        f.small("Feedback is experimental: it follows the Mackie Control layout but has not been tried on real hardware yet. If you try it on a motorized surface, please tell us how it went (Help > Report a Problem).");
         let last = s.desk.as_ref().and_then(|d| d.last_message.as_ref());
         let last = last.map_or_else(|| "Nothing yet".to_string(), heard);
-        f.fine(&format!("Last message: {last}"));
+        f.small(&format!("Last message: {last}"));
         head(f, "What the controls do");
         let b = f.at(0.0, 196.0, 24.0);
         f.button(b, "Use Mackie Control Layout", true, "mackie");
@@ -528,10 +533,12 @@ impl Panel {
         f.text(b, &set, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
         f.y += 32.0;
         if many == 0 {
-            f.para(
-                "Nothing set. Use the Mackie layout, or add controls one at a time below.",
-                TEXT_DIM,
-            );
+            let b = f.at(0.0, w, 24.0);
+            f.edge(b, BORDER);
+            let b = f.at(8.0, w - 16.0, 24.0);
+            let said = "Nothing set. Use the Mackie layout, or add controls one at a time below.";
+            f.text(b, said, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            f.y += 30.0;
         } else {
             let high = (many as f32 * 26.0).min(220.0);
             let b = f.at(0.0, w, high);

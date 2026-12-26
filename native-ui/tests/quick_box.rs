@@ -233,11 +233,10 @@ fn amplify_and_stretch_do_what_is_typed_and_refuse_nonsense() {
     v.modal_act("close");
     let path = "Effects > Pitch and Time > Stretch Selection or File...";
     v.choose(path, W, H);
-    assert!(says(&v, "The whole file is 1 s long"));
+    assert!(says(&v, "New length for the whole file, now 1.000 s."));
     put(&mut v, "number:value", "9");
     assert!(says(&v, "a quarter to four times"));
     put(&mut v, "number:value", "1.5");
-    assert!(says(&v, "150.0%"));
     press(&mut v, "apply");
     let long = v.wave_doc.as_ref().unwrap().length();
     assert!(long.abs_diff(72_000) < 10, "{long}");

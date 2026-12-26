@@ -348,7 +348,7 @@ impl ExportBox {
             }
         }
         if let Some(why) = &self.failed {
-            f.para(why, WARNING);
+            f.para(why, DANGER);
         }
         if let Some(share) = share {
             working(f, share, self.doing);

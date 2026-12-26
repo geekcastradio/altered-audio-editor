@@ -312,6 +312,8 @@ impl View {
         if self.picked_markers.contains(id) {
             f.fill(line, ACCENT_DIM);
         }
+        let low = line.max.y;
+        f.fill(r(line.min.x, low - 1.0, line.max.x, low), SURFACE_0);
         f.press(line, &format!("row:{id}"));
         let cell = |f: &Form, i: usize| {
             let (x, w) = (self.marks.from(i) - across, self.marks.wide(i));
@@ -343,13 +345,13 @@ impl View {
             f.text_right(b, &shown, 11.0, colour, Face::Number);
         };
         let long = (m.duration > 0.0).then_some(m.duration);
-        time(f, 1, Some(m.position), TEXT_DIM);
-        time(f, 2, long.map(|d| m.position + d), TEXT_DIM);
+        time(f, 1, Some(m.position), VALUE);
+        time(f, 2, long.map(|d| m.position + d), VALUE);
         // An ad read that is not as long as was agreed.
         let off = m.kind == MarkKind::AdSlot
             && m.contracted
                 .is_some_and(|c| (m.duration - c).abs() > AD_SLACK);
-        time(f, 3, long, if off { DANGER } else { TEXT_DIM });
+        time(f, 3, long, if off { DANGER } else { VALUE });
         let b = cell(f, 4);
         if row.plain {
             let kind = if m.duration > 0.0 { "Range" } else { "Cue" };
@@ -387,7 +389,9 @@ impl View {
                 ),
             ] {
                 let b = f.at(22.0 - across, wide, ROW - 4.0);
-                self.hinted(f, b, value, hint, &format!("words:{what}:{id}"));
+                let act = format!("words:{what}:{id}");
+                f.bare.push(act.clone());
+                self.hinted(f, b, value, hint, &act);
                 f.gap(ROW);
             }
             for tip in rules::title_tips(&m.name) {

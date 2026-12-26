@@ -319,7 +319,7 @@ impl View {
         );
         f.gap(28.0);
         if !any {
-            f.empty("Add range markers to build a playlist: a highlight reel, a set of promos, or the parts to send a guest. Make a range marker by selecting time and choosing Edit > Markers > Add Range Marker.");
+            f.para("Add range markers to build a playlist: a highlight reel, a set of promos, or the parts to send a guest. Make a range marker by selecting time and choosing Edit > Markers > Add Range Marker.", TEXT_DIM);
             return;
         }
         for (i, m) in items.iter().enumerate() {
@@ -826,8 +826,18 @@ impl View {
         let share = ((at.x - b.min.x - 6.0) / (b.width() - 12.0)).clamp(0.0, 1.0);
         #[cfg(all(feature = "media", not(test)))]
         if let Some(what) = self.small.slide_act.clone() {
-            if let Some(crate::modal::Kind::Pitch(p)) = self.modal.as_mut().map(|m| &mut m.kind) {
-                p.slid(what.trim_start_matches("slide:"), share);
+            use crate::modal::Kind;
+            use crate::modal_start::Start;
+            let what = what.trim_start_matches("slide:");
+            match self.modal.as_mut().map(|m| &mut m.kind) {
+                Some(Kind::Pitch(p)) => p.slid(what, share),
+                Some(Kind::Output(o)) => {
+                    crate::format_fields::mixed(&mut o.settings.format, what, share);
+                }
+                Some(Kind::Start(Start::Convert(c))) => {
+                    crate::format_fields::mixed(&mut c.format, what, share);
+                }
+                _ => {}
             }
             return true;
         }

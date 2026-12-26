@@ -23,6 +23,8 @@ const COLS: [(f32, f32); 5] = [
     (70.0, 100.0),
     (56.0, 78.0),
 ];
+/// Where the widths of the columns are kept.
+const COLUMNS: &str = "files.columns";
 const HEADS: [&str; 5] = ["Name", "Status", "Duration", "Sample Rate", "Channels"];
 const SORTS: [&str; 5] = ["name", "status", "duration", "rate", "channels"];
 /// The height of a row, and where the first file is under the panel's top.
@@ -405,6 +407,19 @@ impl View {
         true
     }
 
+    /// Takes the widths kept from last time.
+    #[cfg_attr(any(test, not(feature = "media")), allow(dead_code))]
+    pub(crate) fn load_columns(&mut self, kept: Option<&serde_json::Value>) {
+        let Some(all) = kept.and_then(|v| v.as_array()).filter(|a| a.len() == 5) else {
+            return;
+        };
+        for (i, v) in all.iter().enumerate() {
+            if let Some(v) = v.as_f64() {
+                self.list.widths[i] = (v as f32).clamp(COLS[i].0, 800.0);
+            }
+        }
+    }
+
     pub(crate) fn files_released(&mut self) {
         let (w, h) = self.size;
         let Some(hold) = self.list.hold.take() else {
@@ -431,6 +446,10 @@ impl View {
             Hold::Files {
                 at, moved: true, ..
             } => self.drop_picked(w, h, at),
+            Hold::Edge(..) => {
+                let wide = serde_json::json!(self.list.widths);
+                self.save_value(COLUMNS, wide);
+            }
             _ => {}
         }
     }
@@ -757,11 +776,7 @@ impl View {
         p.rect(r(rect.min.x, hy + 1.0, rect.max.x, hy + 21.0), SURFACE_2);
         for i in 0..5 {
             let on = self.list.sort.is_some_and(|s| s.0 == i);
-            let ink = if on || (i == 0 && self.list.sort.is_none()) {
-                TEXT
-            } else {
-                TEXT_DIM
-            };
+            let ink = if on { TEXT } else { TEXT_DIM };
             let pad = if i == 0 { 6.0 } else { 8.0 };
             let used = p.text(x[i] + pad, hy + 11.0, HEADS[i], FONT_SIZE_SMALL, ink);
             if let Some((_, down)) = self.list.sort.filter(|s| s.0 == i) {

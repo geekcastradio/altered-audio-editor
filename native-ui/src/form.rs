@@ -41,6 +41,8 @@ enum Kind {
     Area(String, bool),
     /// A tick box and its words.
     Tick(bool, String),
+    /// One of a few answers and its words.
+    Radio(bool, String),
     /// One of a row of choices; the chosen one is lit.
     Choice(String, bool),
     /// A line with a handle at a share of it.
@@ -98,6 +100,8 @@ pub struct Form {
     dialog: bool,
     within: Option<Rect>,
     pub panes: Vec<Pane>,
+    /// The fields that show a box only while they are typed in.
+    pub bare: Vec<String>,
 }
 
 /// The text's height in a line, and how wide a character is on average, for breaking lines the
@@ -191,6 +195,7 @@ impl Form {
             dialog: false,
             within: None,
             panes: Vec::new(),
+            bare: Vec::new(),
         }
     }
 
@@ -205,6 +210,7 @@ impl Form {
             dialog: true,
             within: None,
             panes: Vec::new(),
+            bare: Vec::new(),
         }
     }
 
@@ -226,6 +232,21 @@ impl Form {
             self.y += 17.0;
         }
         self.y += 10.0;
+    }
+
+    /// Small print of a dialog that is as dark as its labels.
+    pub fn small(&mut self, text: &str) {
+        for l in wrap(text, FONT_SIZE_SMALL, false, self.width()) {
+            let b = self.at(0.0, self.width(), 17.0);
+            self.text(b, &l, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            self.y += 17.0;
+        }
+        self.y += 10.0;
+    }
+
+    /// One of a few answers, with its words; the chosen one has a dot.
+    pub fn radio(&mut self, b: Rect, on: bool, label: &str, act: &str) {
+        self.push(b, Kind::Radio(on, label.to_string()), Some(act));
     }
 
     /// A box that scrolls by itself, by `scroll`. What `fill` describes starts `pad` inside it.
@@ -549,6 +570,94 @@ impl Form {
         self.y += 10.0;
     }
 
+    /// What a dialog says about its work: a box with a line in the accent colour at its left.
+    pub fn advice(&mut self, text: &str) {
+        let lines = wrap(text, FONT_SIZE_SMALL, false, self.width() - 18.0);
+        let b = self.at(0.0, self.width(), lines.len() as f32 * 17.0 + 12.0);
+        self.fill(b, SURFACE_1);
+        self.fill(r(b.min.x, b.min.y, b.min.x + 2.0, b.max.y), ACCENT);
+        self.y += 6.0;
+        for l in lines {
+            let b = self.at(10.0, self.width() - 18.0, 17.0);
+            self.text(b, &l, FONT_SIZE_SMALL, TEXT, Face::Plain);
+            self.y += 17.0;
+        }
+        self.y += 16.0;
+    }
+
+    /// The question of a box that asks one thing, over its field.
+    pub fn ask(&mut self, question: &str, value: &str, act: &str) {
+        for l in wrap(question, FONT_SIZE, false, self.width()) {
+            let b = self.at(0.0, self.width(), 18.0);
+            self.text(b, &l, FONT_SIZE, TEXT_DIM, Face::Plain);
+            self.y += 18.0;
+        }
+        self.y += 4.0;
+        let b = self.at(0.0, self.width(), 26.0);
+        self.field(b, value, act);
+        self.y += 36.0;
+    }
+
+    /// A few answers that belong together, with a line around them that leaves room for `name`.
+    pub fn boxed(&mut self, name: &str, fill: impl FnOnce(&mut Form)) {
+        let body = self.body;
+        let wide = match name.is_empty() {
+            true => 0.0,
+            false => crate::form::measure(name, FONT_SIZE, false) + 8.0,
+        };
+        let top = match name.is_empty() {
+            true => self.y,
+            false => {
+                let b = self.at(12.0, wide, 18.0);
+                self.text(b, name, FONT_SIZE, TEXT_DIM, Face::Plain);
+                self.y += 9.0;
+                self.y
+            }
+        };
+        self.y += if name.is_empty() { 7.0 } else { 15.0 };
+        self.body = r(body.min.x + 9.0, body.min.y, body.max.x - 9.0, body.max.y);
+        fill(self);
+        self.body = body;
+        self.y += 3.0;
+        let (left, right, low) = (body.min.x, body.max.x, self.y);
+        for e in [
+            r(
+                left,
+                top,
+                left + if wide > 0.0 { 8.0 } else { 0.0 },
+                top + 1.0,
+            ),
+            r(
+                left + if wide > 0.0 { 8.0 + wide } else { 0.0 },
+                top,
+                right,
+                top + 1.0,
+            ),
+            r(left, low - 1.0, right, low),
+            r(left, top, left + 1.0, low),
+            r(right - 1.0, top, right, low),
+        ] {
+            self.fill(e, BORDER);
+        }
+        self.y += 10.0;
+    }
+
+    /// One answer of a box, on a line of its own.
+    pub fn answer(&mut self, on: bool, label: &str, act: &str) {
+        let b = self.at(0.0, self.width(), 18.0);
+        self.radio(b, on, label, act);
+        self.y += 22.0;
+    }
+
+    /// An answer that cannot be picked now.
+    pub fn no_answer(&mut self, label: &str) {
+        let b = self.at(0.0, 13.0, 18.0);
+        self.push(b, Kind::Radio(false, String::new()), None);
+        let b = self.at(18.0, self.width() - 18.0, 18.0);
+        self.text(b, label, FONT_SIZE, TEXT_FAINT, Face::Plain);
+        self.y += 22.0;
+    }
+
     /// What is being typed in the field that does `act`.
     pub fn typed(&self, act: &str) -> Option<&str> {
         let t = self.typing.as_ref().filter(|t| t.0 == act)?;
@@ -573,7 +682,12 @@ impl Form {
         let control = |i: &&Item| {
             let kind = matches!(
                 i.kind,
-                Kind::Field(..) | Kind::Area(..) | Kind::Pick(_) | Kind::Tick(..) | Kind::Slide(_)
+                Kind::Field(..)
+                    | Kind::Area(..)
+                    | Kind::Pick(_)
+                    | Kind::Tick(..)
+                    | Kind::Radio(..)
+                    | Kind::Slide(_)
             );
             kind && i.act.as_deref().is_some_and(|a| a != "none")
         };
@@ -620,6 +734,15 @@ impl Form {
         }
     }
 
+    /// A slider that cannot be moved now.
+    pub fn quiet_slide(&mut self, b: Rect, share: f32) {
+        let (y, x) = (b.center().y, b.min.x + b.width() * share);
+        let dim = ACCENT.gamma_multiply(0.5);
+        self.fill(r(b.min.x, y - 2.0, b.max.x, y + 2.0), SURFACE_0);
+        self.fill(r(b.min.x, y - 2.0, x, y + 2.0), dim);
+        self.fill(r(x - 4.0, y - 5.0, x + 4.0, y + 5.0), dim);
+    }
+
     pub fn slide(&mut self, b: Rect, share: f32, act: &str) {
         self.push(b, Kind::Slide(share.clamp(0.0, 1.0)), Some(act));
     }
@@ -643,6 +766,20 @@ impl Form {
         let b = self.at(name_w + 10.0, self.width() - name_w - 10.0, LINE);
         self.text(b, value, FONT_SIZE_SMALL, TEXT, Face::Number);
         self.y += LINE + 2.0;
+    }
+
+    /// A dialog's facts: a line over them, names left and values right.
+    pub fn facts(&mut self, rows: &[(&str, String)]) {
+        let b = self.at(0.0, self.width(), 1.0);
+        self.push(b, Kind::Line, None);
+        self.y += 9.0;
+        for (name, value) in rows {
+            let b = self.at(0.0, 110.0, 17.0);
+            self.text(b, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            let b = self.at(110.0, self.width() - 110.0, 17.0);
+            self.text_right(b, value, FONT_SIZE_SMALL, VALUE, Face::Number);
+            self.y += 19.0;
+        }
     }
 
     /// A section's head: a line over it, its arrow, name and state. A press opens or closes it.
@@ -789,8 +926,8 @@ impl Form {
                     let (fill, edge, words) = match (self.dialog, *main) {
                         (_, true) => (ACCENT, ACCENT, Color32::WHITE),
                         (true, false) => (SURFACE_3, BORDER_STRONG, TEXT),
-                        _ if *on => (SURFACE_2, BORDER_STRONG, TEXT),
-                        _ => (SURFACE_2, BORDER, TEXT_FAINT),
+                        _ if *on => (SURFACE_3, BORDER_STRONG, TEXT),
+                        _ => (SURFACE_3, BORDER_STRONG, TEXT_FAINT),
                     };
                     p.p.rect_filled(b, round, seen(fill));
                     p.outline_round(b, seen(edge), round);
@@ -808,6 +945,11 @@ impl Form {
                     )));
                     P { p: &cut }.text(b.min.x + pad, b.center().y, shown, size, c);
                     p.chevron(b.max.x - 9.0, b.center().y, c);
+                }
+                Kind::Field(value, false)
+                    if i.act.as_ref().is_some_and(|a| self.bare.contains(a)) =>
+                {
+                    p.text(b.min.x + 5.0, b.center().y, value, size, TEXT_DIM);
                 }
                 Kind::Field(value, live) => {
                     p.p.rect_filled(b, round, boxed);
@@ -847,6 +989,16 @@ impl Form {
                         size,
                         if self.dialog { TEXT } else { TEXT_DIM },
                     );
+                }
+                Kind::Radio(on, label) => {
+                    let c = pos2(b.min.x + 6.5, b.center().y);
+                    p.p.circle_filled(c, 6.5, if *on { ACCENT } else { SURFACE_2 });
+                    let edge = if *on { ACCENT } else { BORDER_STRONG };
+                    p.p.circle_stroke(c, 6.0, egui::Stroke::new(1.0, edge));
+                    if *on {
+                        p.p.circle_filled(c, 2.5, SURFACE_1);
+                    }
+                    p.text(b.min.x + 18.0, b.center().y, label, size, TEXT);
                 }
                 Kind::Choice(name, on) => {
                     p.rect(b, if *on { ACCENT } else { SURFACE_2 });

@@ -83,8 +83,15 @@ impl View {
         let l = &self.libs;
         let w = f.width();
         let Some(o) = l.shown() else {
-            f.note("Keep intros, beds, promos and legal reads in a library and reuse them in every episode.");
-            f.gap(8.0);
+            f.y += 6.0;
+            let words = "Keep intros, beds, promos and legal reads in a library and reuse them in every episode.";
+            for l in crate::form::lines(words, w - 4.0) {
+                let wide = crate::form::measure(&l, FONT_SIZE_SMALL, false);
+                let b = f.at((w - wide) / 2.0, wide + 8.0, 17.0);
+                f.text(b, &l, FONT_SIZE_SMALL, TEXT_DIM, crate::form::Face::Plain);
+                f.gap(17.0);
+            }
+            f.gap(13.0);
             let mut rows = vec![
                 ("New Library...".to_string(), "lib:new".to_string()),
                 ("Open Library...".into(), "lib:open".into()),
@@ -95,9 +102,9 @@ impl View {
                 rows.push((format!("Reopen {}", k.name), format!("lib:known:{n}")));
             }
             for (label, act) in rows {
-                let b = f.at(0.0, w, 22.0);
+                let b = f.at(2.0, w - 4.0, 22.0);
                 f.button(b, &label, true, &act);
-                f.gap(28.0);
+                f.gap(30.0);
             }
             return;
         };

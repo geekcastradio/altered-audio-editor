@@ -17,7 +17,6 @@ use crate::form::{Face, Form};
 use crate::format_fields::{self as fields, Parts};
 use crate::loudness_check::Target;
 use crate::modal::{foot, working, Foot, Kind, Modal};
-use crate::modal_analysis::WARNING;
 use crate::output_format::{self as of, Kind as Format, OutputFormat, Src, DEFAULT_FORMAT};
 use crate::package::{slug_of, PublishRequest};
 use crate::publish::{episode_problems, EpisodeInfo, EpisodeType, DESCRIPTION_MAX};
@@ -123,18 +122,19 @@ impl Publish {
                 ("Season", &self.season, "words:season"),
                 ("Episode", &self.number, "words:number"),
             ] {
-                let b = f.at(x, 56.0, 24.0);
+                let wide = crate::form::measure(name, FONT_SIZE, false) + 6.0;
+                let b = f.at(x, wide, 24.0);
                 f.text(b, name, FONT_SIZE, TEXT_DIM, Face::Plain);
-                let b = f.at(x + 56.0, 44.0, 24.0);
+                let b = f.at(x + wide, 44.0, 24.0);
                 f.field(b, value, on(act));
-                x += 114.0;
+                x += wide + 60.0;
             }
             let b = f.at(x, 36.0, 24.0);
             f.text(b, "Type", FONT_SIZE, TEXT_DIM, Face::Plain);
             let shown = TYPES.iter().find(|t| t.0 == self.episode.kind);
-            let b = f.at(x + 36.0, 118.0, 24.0);
+            let b = f.at(x + 34.0, 108.0, 24.0);
             f.pick(b, shown.map_or("", |t| t.1), free, "list:type");
-            let b = f.at(x + 170.0, 90.0, 24.0);
+            let b = f.at(x + 158.0, 90.0, 24.0);
             f.tick(b, self.episode.explicit, "Explicit", on("explicit"));
             f.y += 32.0;
             for p in self.problems() {
@@ -150,15 +150,22 @@ impl Publish {
             b.max.x = right;
             f.button(b, "Browse\u{2026}", free, "browse");
             if !self.folder.trim().is_empty() {
-                f.para(
-                    &format!("Everything goes into {}", self.place().display()),
-                    TEXT_DIM,
-                );
+                let words = "Everything goes into ";
+                let x = crate::form::measure(words, FONT_SIZE, false);
+                let b = f.at(0.0, x, 18.0);
+                f.text(b, words, FONT_SIZE, TEXT_DIM, Face::Plain);
+                let b = f.at(x + 2.0, f.width() - x - 2.0, 18.0);
+                let place = self.place().display().to_string();
+                f.text(b, &place, FONT_SIZE, VALUE, Face::Strong);
+                f.y += 28.0;
             }
         });
         f.section("AUDIO", |f| {
             fields::body(&self.format, SAME, Parts::All, free, f);
-            f.para(&of::describe_format(&self.format, self.src), VALUE);
+            let b = f.at(0.0, f.width(), 18.0);
+            let words = of::describe_format(&self.format, self.src);
+            f.text(b, &words, FONT_SIZE, VALUE, Face::Strong);
+            f.y += 28.0;
             let b = f.row("Loudness", 72.0);
             let shown = match self.goal() {
                 Some(t) => format!("Bring to {}", t.name),
@@ -190,7 +197,7 @@ impl Publish {
             f.para(&said, TEXT_DIM);
         });
         if let Some(why) = &self.failed {
-            f.para(why, WARNING);
+            f.para(why, DANGER);
         }
         if let Some(share) = share {
             working(f, share, self.doing);

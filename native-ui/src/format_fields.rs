@@ -103,9 +103,6 @@ type Cell = (&'static str, String, &'static str, bool);
 
 fn cells(v: &OutputFormat, same: &str, parts: Parts) -> Vec<Cell> {
     let mut out: Vec<Cell> = Vec::new();
-    if parts == Parts::All {
-        out.push(("Format", label(v.kind).0.into(), "list:format", true));
-    }
     if parts != Parts::Settings {
         let rate = v.sample_rate.map_or(same.into(), |r| rate_name(v.kind, r));
         out.push(("Sample rate", rate, "list:rate", true));
@@ -173,23 +170,31 @@ fn dithers(v: &OutputFormat) -> bool {
 
 /// The controls and the notes under them. `same` is what keeping the source's value is called.
 pub fn body(v: &OutputFormat, same: &str, parts: Parts, free: bool, f: &mut Form) {
+    let columns = ((f.width() + 10.0) / 128.0).floor().max(1.0);
+    let wide = (f.width() - (columns - 1.0) * 10.0) / columns;
+    if parts == Parts::All {
+        let b = f.at(0.0, wide, 16.0);
+        f.text(b, "Format", FONT_SIZE, TEXT_DIM, Face::Plain);
+        f.y += 19.0;
+        let b = f.at(0.0, wide, 24.0);
+        f.pick(b, label(v.kind).0, free, "list:format");
+        f.y += 32.0;
+    }
     if parts != Parts::Settings {
         let b = f.at(0.0, f.width(), 16.0);
-        f.text(b, "Preset", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        f.text(b, "Preset", FONT_SIZE, TEXT_DIM, Face::Plain);
         f.y += 19.0;
         let b = f.at(0.0, f.width(), 24.0);
         f.pick(b, "Pick a starting point\u{2026}", free, "list:preset");
         f.y += 32.0;
     }
-    let columns = ((f.width() + 10.0) / 128.0).floor().max(1.0);
-    let wide = (f.width() - (columns - 1.0) * 10.0) / columns;
     let all = cells(v, same, parts);
     let rows = all.chunks(columns as usize).count();
     for row in all.chunks(columns as usize) {
         for (i, (name, shown, act, on)) in row.iter().enumerate() {
             let x = i as f32 * (wide + 10.0);
             let b = f.at(x, wide, 16.0);
-            f.text(b, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            f.text(b, name, FONT_SIZE, TEXT_DIM, Face::Plain);
             let b = f.at(x, wide, 24.0).translate(egui::vec2(0.0, 19.0));
             f.pick(b, shown, *on && free, act);
         }
@@ -291,4 +296,133 @@ pub fn picked(v: &mut OutputFormat, what: &str, n: usize) -> bool {
         _ => return false,
     }
     true
+}
+
+/// A rate as Sample Settings writes it.
+fn rate_hz(kind: Format, r: u32) -> String {
+    let over = kind == Format::Mp3 && f64::from(r) > of::MP3_MAX_RATE;
+    let hz = crate::modal_start::rate_name(r);
+    format!("{hz}{}", if over { " (MP3 uses 48 kHz)" } else { "" })
+}
+
+/// The rows of a list in Sample Settings.
+pub fn sample_rows(v: &OutputFormat, same: &str, which: &str) -> Vec<String> {
+    if which != "rate" {
+        return rows(v, same, which);
+    }
+    let rates = of::OUTPUT_RATES.iter().map(|r| rate_hz(v.kind, *r));
+    std::iter::once(same.to_string()).chain(rates).collect()
+}
+
+/// Which of Sample Settings' folded parts are open: the mono mix and the dither.
+pub type Unfolded = [bool; 2];
+
+/// Sample Settings, as Batch Convert and Convert Sample Type ask it: each part in a box of its own.
+pub fn sample(v: &OutputFormat, same: &str, open: Unfolded, f: &mut Form) {
+    const WIDE: f32 = 70.0;
+    let all = cells(v, same, Parts::Type);
+    let shown = |act: &str| {
+        let cell = all.iter().find(|c| c.2 == act);
+        cell.map_or(String::new(), |c| c.1.clone())
+    };
+    let pick = |f: &mut Form, name: &str, said: &str, on: bool, act: &str| {
+        let b = f.at(0.0, WIDE, 24.0);
+        f.text(b, name, FONT_SIZE, TEXT_DIM, Face::Plain);
+        let x = WIDE + 8.0;
+        let b = f.at(x, f.width() - x, 24.0);
+        f.pick(b, said, on, act);
+        f.y += 30.0;
+    };
+    let fold = |f: &mut Form, name: &str, on: bool, act: &str| {
+        let b = f.at(0.0, f.width(), 20.0);
+        let arrow = if on { "▾" } else { "▸" };
+        f.text(
+            b,
+            &format!("{arrow} {name}"),
+            FONT_SIZE,
+            TEXT_DIM,
+            Face::Plain,
+        );
+        f.press(b, act);
+        f.y += 26.0;
+    };
+    f.boxed("Preset", |f| {
+        pick(
+            f,
+            "Preset",
+            "Pick a starting point\u{2026}",
+            true,
+            "list:preset",
+        );
+    });
+    f.boxed("Sample rate", |f| {
+        let rate = v.sample_rate.map_or(same.into(), |r| rate_hz(v.kind, r));
+        pick(f, "Rate", &rate, true, "list:rate");
+        let quality = QUALITY.iter().find(|q| q.0 == v.resample_quality);
+        let quality = quality.map_or("", |q| q.1);
+        pick(f, "Quality", quality, v.sample_rate.is_some(), "list:quality");
+        f.fine("Rate changes are filtered so nothing folds back as noise. Higher quality filters longer: sharper at the top, slower to convert.");
+        f.y -= 4.0;
+    });
+    f.boxed("Channels", |f| {
+        pick(f, "Channels", &shown("list:channels"), true, "list:channels");
+        fold(f, "Mono mix", open[0], "unfold:0");
+        if !open[0] {
+            return;
+        }
+        let mono = v.channels == Some(1);
+        for (name, share, what) in [
+            ("Left", v.mix_left, "slide:mixLeft"),
+            ("Right", v.mix_right, "slide:mixRight"),
+        ] {
+            let ink = if mono { TEXT_DIM } else { TEXT_FAINT };
+            let b = f.at(0.0, WIDE, 24.0);
+            f.text(b, name, FONT_SIZE, ink, Face::Plain);
+            let x = WIDE + 8.0;
+            let b = f.at(x, f.width() - x - 50.0, 24.0);
+            match mono {
+                true => f.slide(b, share as f32, what),
+                false => f.quiet_slide(b, share as f32),
+            }
+            let b = f.at(f.width() - 44.0, 44.0, 24.0);
+            let said = format!("{}%", (share * 100.0).round());
+            f.text_right(b, &said, FONT_SIZE, ink, Face::Plain);
+            f.y += 30.0;
+        }
+        f.fine(match mono {
+            true => "How much of each side goes into the mono file. 50% each keeps the level of centered speech.",
+            false => "Used when the files become mono.",
+        });
+        f.y -= 4.0;
+    });
+    let depths = !of::depths_for(v.kind).is_empty();
+    f.boxed("Bit depth", |f| {
+        match depths {
+            true => pick(f, "Depth", &shown("list:depth"), true, "list:depth"),
+            false => pick(f, "Depth", "Set by the format", false, "list:depth"),
+        }
+        fold(f, "Dither", open[1], "unfold:1");
+        if !open[1] {
+            return;
+        }
+        let kind = v.dither.then_some(v.dither_kind);
+        let name = DITHER.iter().find(|d| d.0 == kind).map_or("", |d| d.1);
+        pick(f, "Dither", name, true, "list:dither");
+        let name = AMOUNTS.iter().find(|a| a.0 == v.dither_amount);
+        pick(f, "Amount", name.map_or("", |a| a.1), v.dither, "list:amount");
+        let name = SHAPING.iter().find(|a| a.0 == v.noise_shaping);
+        pick(f, "Shaping", name.map_or("", |a| a.1), true, "list:shaping");
+        f.fine("Dither adds a whisper of noise when going to fewer bits so quiet fades stay smooth. Leave it on unless the file is going straight back into an editor. Noise shaping tucks the rounding noise up where the ear hears it least. 32-bit float never needs either.");
+        f.y -= 4.0;
+    });
+}
+
+/// A slider of the mono mix, put at `share`.
+pub fn mixed(v: &mut OutputFormat, what: &str, share: f32) {
+    let share = (f64::from(share) * 100.0).round() / 100.0;
+    match what {
+        "mixLeft" => v.mix_left = share,
+        "mixRight" => v.mix_right = share,
+        _ => {}
+    }
 }

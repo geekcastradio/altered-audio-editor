@@ -155,13 +155,17 @@ pub fn register(key: &str, snapshot: Snapshot) -> &'static Snapshot {
 /// A small dialog with one text box (a name), Cancel and an OK button, in the look of the page's
 /// dialogs. The text box is the first (and only) text input. Kept under `key` (start it `prompt:`).
 pub fn prompt(key: &str, title: &str, label: &str, ok: &str) -> &'static Snapshot {
-    let (w, h) = (440.0f32, 150.0f32);
+    // Its button is OK, unless it keeps something under the name.
+    let ok = if ok == "Save" { ok } else { "OK" };
+    let lines = crate::form::wrap(label, 13.0, false, 350.0);
+    let more = 18.0 * lines.len().saturating_sub(1) as f32;
+    let (w, h) = (380.0f32, 150.0f32 + more);
     let (x0, y0) = ((1600.0 - w) / 2.0, (900.0 - h) / 2.0);
     let text = |t: &str, x: f32, y: f32, c: [u8; 4], s: f32, bold: bool| Op::Text {
         text: t.to_string(),
         x,
         y,
-        w: 300.0,
+        w: 350.0,
         h: 20.0,
         s,
         wt: if bold { 600.0 } else { 400.0 },
@@ -172,7 +176,7 @@ pub fn prompt(key: &str, title: &str, label: &str, ok: &str) -> &'static Snapsho
         boxw: 0.0,
         empty: false,
     };
-    let (bx, by, bw) = (x0 + 15.0, y0 + 74.0, w - 30.0);
+    let (bx, by, bw) = (x0 + 15.0, y0 + 74.0 + more, w - 30.0);
     let mut ops = vec![
         Op::Rect {
             x: 0.0,
@@ -208,14 +212,6 @@ pub fn prompt(key: &str, title: &str, label: &str, ok: &str) -> &'static Snapsho
             r: 6.0,
         },
         text(title, x0 + 15.0, y0 + 11.0, [26, 26, 30, 255], 14.0, true),
-        text(
-            label,
-            x0 + 15.0,
-            y0 + 50.0,
-            [166, 166, 174, 255],
-            13.0,
-            false,
-        ),
         Op::Rect {
             x: bx,
             y: by,
@@ -249,6 +245,10 @@ pub fn prompt(key: &str, title: &str, label: &str, ok: &str) -> &'static Snapsho
             empty: true,
         },
     ];
+    for (n, line) in lines.iter().enumerate() {
+        let y = y0 + 50.0 + 18.0 * n as f32;
+        ops.push(text(line, x0 + 15.0, y, [166, 166, 174, 255], 13.0, false));
+    }
     let mut right = x0 + w - 15.0;
     for (i, name) in ["Cancel", ok].iter().enumerate().rev() {
         let main = i == 1;

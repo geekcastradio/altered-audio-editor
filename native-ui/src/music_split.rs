@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use crate::audio::MediaSrc;
 use crate::export::encode::FormatKind;
+use crate::form::Face;
 use crate::form::Form;
 use crate::modal::{foot, working, Foot, Kind, Modal, Told};
 use crate::multitrack::DemoClip;
@@ -60,6 +61,13 @@ fn models_dir(v: &View) -> PathBuf {
     dir.join("models")
 }
 
+/// What an answer means, in small print under it.
+fn why(f: &mut Form, text: &str) {
+    let b = f.at(18.0, f.width() - 18.0, 17.0);
+    f.text(b, text, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
+    f.y += 22.0;
+}
+
 impl Split {
     fn ready(&self) -> bool {
         self.separator && self.models[self.engine]
@@ -68,69 +76,69 @@ impl Split {
     pub(crate) fn body(&self, share: Option<f32>, f: &mut Form) {
         f.para("Splits recordings into voice and music, then keeps the part you pick. It runs on this computer's graphics card, so nothing is sent anywhere. Your original files are not changed. Long recordings take a few minutes, so try a short one first.", TEXT_DIM);
         if !self.separator {
-            f.para("This build of the editor does not include the separator program, so Remove Music is not available in it.", TEXT);
+            f.advice("This build of the editor does not include the separator program, so Remove Music is not available in it.");
             return;
         }
         if self.models == [false, false] {
-            f.para(
+            f.advice(
                 "No model is set up yet. Add one in Settings > Music Remover, then come back here.",
-                TEXT,
             );
+            let b = f.at(0.0, 230.0, 26.0);
+            f.main_button(b, "Open Settings > Music Remover", true, "split-settings");
+            f.y += 36.0;
             return;
         }
-        const NAMES: f32 = 96.0;
+        const NAMES: f32 = 150.0;
         let free = share.is_none();
         let b = f.row("Model", NAMES);
         f.pick(b, ENGINES[self.engine].2, free, "list:engine");
         if !self.models[self.engine] {
-            f.para("This model has no file yet. Add it in Settings > Music Remover, or pick another model.", TEXT);
+            f.advice("This model has no file yet. Add it in Settings > Music Remover, or pick another model.");
+            let b = f.at(0.0, 190.0, 26.0);
+            f.button(b, "Music Remover Settings...", free, "split-settings");
+            f.y += 36.0;
         }
-        let b = f.row("Split", NAMES);
-        let shown = if self.disk {
-            "Recordings from disk".to_string()
-        } else {
-            format!("The selected clips in this session ({})", self.clips)
-        };
-        f.pick(b, &shown, free, "list:source");
-        f.para(
-            if self.disk {
-                "No session needed. Each result is a new file in a folder you pick."
-            } else {
-                "Each clip is swapped for a copy on the new file. One undo puts the originals back."
-            },
-            TEXT_FAINT,
-        );
+        f.boxed("Split", |f| {
+            let on = |act: &'static str| if free { act } else { "none" };
+            let n = self.clips;
+            match n {
+                0 => f.no_answer("The selected clips in this session (none selected)"),
+                _ => {
+                    let words = format!("The selected clips in this session ({n})");
+                    f.answer(!self.disk, &words, on("split-source:0"));
+                }
+            }
+            why(f, "Each clip is swapped for a copy on the new file. One undo puts the originals back.");
+            f.answer(self.disk, "Recordings from disk", on("split-source:1"));
+            why(f, "No session needed. Each result is a new file in a folder you pick.");
+        });
         let b = f.row("Keep", NAMES);
         f.pick(b, KEEPS[self.keep].2, free, "list:keep");
         if self.disk {
             let b = f.row("Save as", NAMES);
             f.pick(b, FORMATS[self.format].1, free, "list:format");
-            let n = self.files.len();
-            f.para(
-                &match n {
-                    0 => "No recordings chosen yet.".to_string(),
-                    1 => "1 recording chosen.".to_string(),
-                    _ => format!("{n} recordings chosen."),
-                },
-                TEXT_DIM,
-            );
+            let said = match self.files.len() {
+                0 => "No recordings chosen yet.".to_string(),
+                1 => "1 recording chosen.".to_string(),
+                n => format!("{n} recordings chosen."),
+            };
+            let wide = f.width();
+            let b = f.at(0.0, wide - 170.0, 26.0);
+            f.text(b, &said, FONT_SIZE, TEXT_DIM, Face::Plain);
+            let b = f.at(wide - 160.0, 160.0, 26.0);
+            f.button(b, "Choose Recordings...", free, "split-choose");
+            f.y += 36.0;
         }
         if let Some(share) = share {
             working(f, share, "Splitting into voice and music");
         }
         for line in self.said.lines() {
-            f.para(line, TEXT);
+            f.advice(line);
         }
     }
 
     pub(crate) fn feet(&self) -> Vec<Foot> {
         let mut out = vec![foot("Close", "close")];
-        if !self.ready() {
-            out.insert(0, foot("Music Remover Settings...", "split-settings"));
-        }
-        if self.disk {
-            out.push(foot("Choose Recordings...", "split-choose"));
-        }
         let any = if self.disk {
             !self.files.is_empty()
         } else {

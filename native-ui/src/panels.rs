@@ -29,7 +29,7 @@ pub(crate) fn files_wave_row(p: &P, rect: Rect, name: &str) {
 /// so, with its name lit while it is the one in the Waveform editor. The selected ones are lit.
 pub(crate) fn files_list_row(
     p: &P,
-    rect: Rect,
+    (rect, split): (Rect, f32),
     top: f32,
     file: &crate::shell::FileRow,
     selected: bool,
@@ -46,6 +46,11 @@ pub(crate) fn files_list_row(
         r(x0, y, x1, y + 20.0),
         if selected { ACCENT_DIM } else { SURFACE_1 },
     );
+    p.hline(y + 19.0, x0, x1, SURFACE_0);
+    let ground = p;
+    let held =
+        p.p.with_clip_rect(p.p.clip_rect().intersect(r(x0, y, split - 3.0, y + 20.0)));
+    let p = &P { p: &held };
     if new {
         p.text(x0 + 6.0, y + 10.0, "\u{266a}", FONT_SIZE, TEXT_DIM);
         if open {
@@ -56,8 +61,9 @@ pub(crate) fn files_list_row(
     } else {
         p.text(x0 + 6.0, y + 10.0, &file.name, FONT_SIZE, TEXT);
     }
+    let p = ground;
     p.p.circle_filled(
-        pos2(x0 + 211.0, y + 10.0),
+        pos2(split + 11.0, y + 10.0),
         3.0,
         if bad {
             DANGER
@@ -66,7 +72,7 @@ pub(crate) fn files_list_row(
         },
     );
     p.text(
-        x0 + 220.0,
+        split + 20.0,
         y + 10.0,
         match (bad, new) {
             (true, _) => "Error",

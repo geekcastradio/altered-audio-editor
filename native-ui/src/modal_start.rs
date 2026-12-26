@@ -4,6 +4,7 @@
 
 //! New Session, New Audio File, Save as Session Template and Recording Options.
 
+use crate::form::Face;
 use crate::form::Form;
 use crate::modal::{foot, Foot, Kind};
 use crate::session_start::TemplateEntry;
@@ -14,7 +15,7 @@ const RATES: [u32; 6] = [22_050, 32_000, 44_100, 48_000, 88_200, 96_000];
 const DEPTHS: [(u16, &str); 3] = [(16, "16-bit"), (24, "24-bit"), (32, "32-bit float")];
 const NAMES: f32 = 90.0;
 
-fn rate_name(r: u32) -> String {
+pub(crate) fn rate_name(r: u32) -> String {
     let digits = r.to_string();
     let (thousands, rest) = digits.split_at(digits.len().saturating_sub(3));
     format!("{thousands},{rest} Hz")
@@ -182,7 +183,7 @@ impl Start {
             Start::Audio(_) => "New Audio File",
             Start::Template(_) => "Save as Session Template",
             Start::Record(_) => "Recording Options",
-            Start::Convert(_) => "Convert Sample Type",
+            Start::Convert(_) => "Sample Settings",
         }
     }
 
@@ -191,7 +192,7 @@ impl Start {
             Start::Session(_) => 500.0,
             Start::Record(_) => 460.0,
             Start::Audio(_) => 440.0,
-            _ => 420.0,
+            Start::Template(_) | Start::Convert(_) => 380.0,
         }
     }
 
@@ -218,34 +219,40 @@ impl Start {
                 );
             }
             Start::Template(name) => {
-                let b = f.row("Template name", 100.0);
-                f.search(b, name, "Name", "words:name");
+                f.ask("Template name", name, "words:name");
             }
             Start::Record(o) => {
-                f.para("Latency offset", TEXT_DIM);
-                let b = f.row("Trim from each take, ms", 160.0);
-                f.field(b, &format!("{}", o.offset_ms), "number:offset");
-                f.para("Takes can land slightly late against the music or other tracks. To find the number: record a clap or a click track through your mic, zoom in, and measure how far the recorded clap sits after the original. Most USB interfaces land between 5 and 30 ms.", TEXT_DIM);
-                f.para("Punch-in", TEXT_DIM);
-                let b = f.at(0.0, f.width(), 18.0);
-                f.tick(
-                    b,
-                    o.punch,
-                    "With a time selection, record only into the selection",
-                    "punch",
-                );
-                f.y += 24.0;
-                let b = f.row("Play before it, seconds", 160.0);
-                f.field(b, &format!("{}", o.preroll_sec), "number:preroll");
-                let b = f.at(0.0, f.width(), 18.0);
-                f.tick(
-                    b,
-                    o.replace,
-                    "Replace what was in the selection on the recorded tracks",
-                    "replace",
-                );
-                f.y += 24.0;
-                f.para("Recording stops by itself at the end of the selection. Without a time selection, recording works as usual from the playhead.", TEXT_DIM);
+                // A line with its words before and after a small field.
+                let line = |f: &mut Form, before: &str, value: String, after: &str, act: &str| {
+                    let wide = crate::form::measure(before, FONT_SIZE, false) + 6.0;
+                    let b = f.at(0.0, wide, 26.0);
+                    f.text(b, before, FONT_SIZE, TEXT, Face::Plain);
+                    let b = f.at(wide, 72.0, 26.0);
+                    f.field(b, &value, act);
+                    let b = f.at(wide + 78.0, 80.0, 26.0);
+                    f.text(b, after, FONT_SIZE, TEXT, Face::Plain);
+                    f.y += 30.0;
+                };
+                f.boxed("Latency offset", |f| {
+                    let now = o.offset_ms.to_string();
+                    line(f, "Trim from each take", now, "ms", "number:offset");
+                    f.para("Takes can land slightly late against the music or other tracks. To find the number: record a clap or a click track through your mic, zoom in, and measure how far the recorded clap sits after the original. Most USB interfaces land between 5 and 30 ms.", TEXT_DIM);
+                    f.y -= 6.0;
+                });
+                f.boxed("Punch-in", |f| {
+                    let b = f.at(0.0, f.width(), 18.0);
+                    let words = "With a time selection, record only into the selection";
+                    f.tick(b, o.punch, words, "punch");
+                    f.y += 22.0;
+                    let now = o.preroll_sec.to_string();
+                    line(f, "Play before it", now, "seconds", "number:preroll");
+                    let b = f.at(0.0, f.width(), 18.0);
+                    let words = "Replace what was in the selection on the recorded tracks";
+                    f.tick(b, o.replace, words, "replace");
+                    f.y += 22.0;
+                    f.para("Recording stops by itself at the end of the selection. Without a time selection, recording works as usual from the playhead.", TEXT_DIM);
+                    f.y -= 6.0;
+                });
             }
         }
     }
@@ -256,7 +263,7 @@ impl Start {
             Start::Audio(a) => ("OK", !a.name.trim().is_empty()),
             Start::Template(n) => ("OK", !n.trim().is_empty()),
             Start::Record(_) => ("OK", true),
-            Start::Convert(_) => ("Convert", true),
+            Start::Convert(_) => ("OK", true),
         };
         vec![
             foot("Cancel", "close"),
@@ -291,9 +298,6 @@ impl Start {
     }
 
     pub(crate) fn typed(&mut self, what: &str, text: &str) {
-        if let Start::Convert(c) = self {
-            return c.typed(what, text);
-        }
         match (what, self) {
             ("name", Start::Session(s)) => s.name = text.to_string(),
             ("folder", Start::Session(s)) => s.folder = text.to_string(),

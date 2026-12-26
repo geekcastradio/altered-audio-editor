@@ -12,7 +12,7 @@ use crate::choices::readout;
 use crate::form::{Face, Form};
 use crate::mix_routing::{describe_sync, trust, TrackSync};
 use crate::modal::{foot, working, Foot, Kind};
-use crate::modal_analysis::WARNING;
+use crate::modal_start::rate_name;
 use crate::multitrack::MASTER;
 use crate::normalize::{
     kind_info, level_of, normalize_label, plan_normalize, show, ChannelLevels, NormalizeKind,
@@ -23,6 +23,10 @@ use crate::theme::*;
 
 /// Where both interfaces keep the last Generate answers.
 const GENERATED: &str = "generate.last";
+/// And the last Normalize answers.
+const NORMALIZED: &str = "normalize.defaults";
+/// What each way to normalize is called there.
+const KIND_IDS: [&str; 3] = ["peak", "rms", "lufs"];
 const NAMES: f32 = 96.0;
 const RATES: [u32; 6] = [22_050, 32_000, 44_100, 48_000, 88_200, 96_000];
 const DEPTHS: [(u32, &str); 3] = [(16, "16-bit"), (24, "24-bit"), (32, "32-bit float")];
@@ -170,7 +174,8 @@ impl Quick {
     pub fn width(&self) -> f32 {
         match self.what {
             What::Normalize => 520.0,
-            What::Sync => 460.0,
+            What::Sync => 440.0,
+            What::DeadSpace | What::AdSlot | What::Amplify | What::Stretch => 380.0,
             _ => 420.0,
         }
     }
@@ -264,51 +269,35 @@ impl Quick {
             What::Tone | What::Noise => self.make_body(view, f),
             What::Properties => self.facts_body(view, f),
             What::DeadSpace => {
-                f.fine("Pause to leave where nobody is talking, in seconds (0 to 2). Stretches where every track is empty get shortened to this.");
-                self.typed_row(f, "Pause", "seconds");
+                let ask = "Pause to leave where nobody is talking, in seconds (0 to 2). Stretches where every track is empty get shortened to this.";
+                f.ask(ask, &self.number, "number:value");
             }
             What::AdSlot => {
-                f.fine("The length the ad is sold as. The marker shows how the read compares with it, and an export warns when it is off by more than 5 seconds.");
-                self.typed_row(f, "Length", "seconds");
+                let ask = "Contracted length of the read (seconds)";
+                f.ask(ask, &self.number, "number:value");
             }
             What::Normalize => return self.normalize_body(view, f),
             What::Amplify => {
-                let part = if self.picked.is_some() {
-                    "the selection"
-                } else {
-                    "the whole file"
+                let ask = match self.picked.is_some() {
+                    true => "Change the selection by (dB)",
+                    false => "Change the whole file by (dB)",
                 };
-                f.fine(&format!("Changes the level of {part}."));
-                self.typed_row(f, "Change by", "dB");
+                f.ask(ask, &self.number, "number:value");
             }
             What::Stretch => {
-                let part = if view.selection.is_some() {
-                    "The selection"
-                } else {
-                    "The whole file"
+                let part = match view.selection.is_some() {
+                    true => "the selection",
+                    false => "the whole file",
                 };
-                let now = plain(self.picked.unwrap_or(0.0));
-                f.fine(&format!(
-                    "{part} is {now} s long. The pitch stays as it is."
-                ));
-                self.typed_row(f, "New length", "seconds, or m:ss");
-                if let (Some(to), Some(have)) = (seconds(&self.number), self.picked) {
-                    let ratio = to / have.max(1e-6);
-                    let far = match (ratio - 1.0).abs() > 0.25 {
-                        true => " Beyond about 25% either way, speech starts to sound processed.",
-                        false => "",
-                    };
-                    f.fine(&format!(
-                        "That is {:.1}% of its length now.{far}",
-                        ratio * 100.0
-                    ));
-                }
+                let now = self.picked.unwrap_or(0.0);
+                let ask = format!("New length for {part}, now {now:.3} s. Seconds, or minutes:seconds. The pitch stays the same.");
+                f.ask(&ask, &self.number, "number:value");
             }
             What::Sync => return self.sync_body(view, share, f),
         }
         if let Err(why) = self.ready(view) {
             if !why.is_empty() {
-                f.para(&why, WARNING);
+                f.para(&why, DANGER);
             }
         }
     }
@@ -320,31 +309,27 @@ impl Quick {
     fn field_row(&self, f: &mut Form, name: &str, unit: &str, value: &str, act: &str) {
         let b = f.row(name, NAMES);
         let mut field = b;
-        field.max.x = b.min.x + 90.0;
+        field.max.x = b.min.x + 110.0;
         f.field(field, value, act);
         let mut rest = b;
         rest.min.x = field.max.x + 8.0;
-        f.text(rest, unit, FONT_SIZE, TEXT_FAINT, Face::Plain);
-    }
-
-    fn choice(f: &mut Form, on: bool, label: &str, act: &str) {
-        let b = f.at(0.0, f.width(), 20.0);
-        f.tick(b, on, label, act);
-        f.y += 25.0;
+        f.text(rest, unit, FONT_SIZE, TEXT_DIM, Face::Plain);
     }
 
     fn silence_body(&self, view: &View, f: &mut Form) {
         let over = self.replacing();
-        f.fine(match over {
+        let words = match over {
             true => "Replaces the time selection with silence. Nothing moves; audio in the selection is removed.",
             false => "Makes room at the playhead. Clips after it move later; a clip under the playhead is split.",
-        });
+        };
+        f.para(words, TEXT_DIM);
         if let Some(s) = self.picked {
-            let words = format!("Silence the time selection ({s:.2} s), moving nothing");
-            Self::choice(f, self.over, &words, "over:1");
-            let words = "Insert new silence at the playhead, pushing audio later";
-            Self::choice(f, !self.over, words, "over:0");
-            f.y += 4.0;
+            f.boxed("", |f| {
+                let words = format!("Silence the time selection ({s:.2} s), moving nothing");
+                f.answer(self.over, &words, "over:1");
+                let words = "Insert new silence at the playhead, pushing audio later";
+                f.answer(!self.over, words, "over:0");
+            });
         }
         if !over {
             self.typed_row(f, "Length", "seconds, or m:ss");
@@ -353,24 +338,20 @@ impl Quick {
             true => "On every track",
             false => "On every track (keeps them in sync; markers move too)",
         };
-        Self::choice(f, self.every, words, "every:1");
-        match view.picked_track() {
-            Some(t) => Self::choice(f, !self.every, &format!("Only on {}", t.name), "every:0"),
-            None => {
-                let b = f.at(0.0, f.width(), 20.0);
-                let words = "Only on the selected track (select one first)";
-                f.text(b, words, FONT_SIZE, TEXT_FAINT, Face::Plain);
-                f.y += 25.0;
+        f.boxed("", |f| {
+            f.answer(self.every, words, "every:1");
+            match view.picked_track() {
+                Some(t) => f.answer(!self.every, &format!("Only on {}", t.name), "every:0"),
+                None => f.no_answer("Only on the selected track (select one first)"),
             }
-        }
+        });
     }
 
     fn make_body(&self, view: &View, f: &mut Form) {
         let on = view.picked_track().map(|t| format!(" on {}", t.name));
         let on = on.unwrap_or_default();
-        f.fine(&format!(
-            "Makes new audio and places it at the playhead{on}. It is saved with the session."
-        ));
+        let words = format!("Creates a new audio file in the session's Generated folder and places it at the playhead{on}.");
+        f.para(&words, TEXT_DIM);
         self.typed_row(f, "Length", "seconds, or m:ss");
         let average = match self.what {
             What::Tone => {
@@ -394,24 +375,29 @@ impl Quick {
     }
 
     fn facts_body(&self, view: &View, f: &mut Form) {
-        let b = f.row("Name", NAMES);
+        let b = f.stack("Name", 0.0, f.width());
         f.field(b, &self.name, "words:name");
-        let b = f.row("Sample rate", NAMES);
+        f.gap(58.0);
+        let half = (f.width() - 10.0) / 2.0;
+        let b = f.stack("Sample rate", 0.0, half);
         f.pick(b, &rate_name(self.rate), true, "list:rate");
-        let b = f.row("Bit depth", NAMES);
+        let b = f.stack("Bit depth", half + 10.0, half);
         f.pick(b, DEPTHS[self.depth].1, true, "list:depth");
-        let b = f.row("Pan law", NAMES);
+        f.gap(58.0);
+        let b = f.stack("Pan law", 0.0, f.width());
         f.pick(b, LAWS[self.law].1, true, "list:law");
+        f.gap(58.0);
         let changed = match self.law != self.was.1 {
             true => " Changing it changes how every panned track sounds in the mix.",
             false => "",
         };
-        f.fine(&format!("{}{changed}", LAWS[self.law].2));
-        let b = f.row("Loudness target", NAMES);
+        f.small(&format!("{}{changed}", LAWS[self.law].2));
+        let b = f.stack("Loudness target", 0.0, f.width());
         f.pick(b, TARGETS[self.target].1, true, "list:target");
-        f.fine("What File > Check Loudness measures this session against. It is saved with the session and with a template made from it.");
+        f.gap(58.0);
+        f.small("What File > Check Loudness measures this session against. It is saved with the session and with a template made from it.");
         if self.rate != self.was.0 {
-            f.fine("Clips keep their place in time. Files at a different rate are converted as they play, so nothing on disk changes.");
+            f.small("Clips keep their place in time. Files at a different rate are converted as they play, so nothing on disk changes.");
         }
         let clips: usize = view.tracks.iter().map(|t| t.clips.len()).sum();
         let end = f64::from(view.end);
@@ -433,16 +419,20 @@ impl Quick {
             Some((p, _)) if !view.unsaved_new => p.display().to_string(),
             _ => "Not saved yet".into(),
         };
-        for (name, value) in [
+        // A long place keeps its end, which tells more than its start.
+        let long = saved.chars().count().saturating_sub(40);
+        let saved = match long {
+            0 => saved,
+            _ => format!("...{}", saved.chars().skip(long + 3).collect::<String>()),
+        };
+        f.facts(&[
             ("Tracks", view.tracks.len().to_string()),
             ("Clips", clips.to_string()),
             ("Files used", files.len().to_string()),
             ("Length", readout(end)),
             ("Stereo mixdown", size),
             ("Saved at", saved),
-        ] {
-            f.fact(name, &value, NAMES);
-        }
+        ]);
     }
 
     fn normalize_body(&self, view: &View, f: &mut Form) {
@@ -455,44 +445,47 @@ impl Quick {
             ],
             false => &[("Level", Side::Both)],
         };
-        let place = |k: usize| 200.0 + 90.0 * k as f32;
+        let place = |f: &Form, k: usize| f.width() - 8.0 - 90.0 * (names.len() - k) as f32;
         for (k, (name, _)) in names.iter().enumerate() {
-            let b = f.at(place(k), 80.0, 20.0);
-            f.text_right(b, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Strong);
+            let b = f.at(place(f, k), 90.0, 24.0);
+            f.text_right(b, name, FONT_SIZE, TEXT_FAINT, Face::Plain);
         }
-        f.y += 21.0;
+        f.y += 24.0;
         for (kind, name) in LEVELS {
-            let line = f.at(0.0, f.width(), 21.0);
-            let ink = match kind == self.kind {
-                true => {
-                    f.fill(line, SURFACE_3);
-                    TEXT
-                }
-                false => TEXT_DIM,
-            };
-            let b = f.at(6.0, 190.0, 21.0);
-            f.text(b, name, FONT_SIZE_SMALL, ink, Face::Plain);
+            let b = f.at(0.0, f.width(), 1.0);
+            f.fill(b, BORDER);
+            f.y += 1.0;
+            if kind == self.kind {
+                let line = f.at(0.0, f.width(), 24.0);
+                f.fill(line, SURFACE_1);
+            }
+            let b = f.at(8.0, 190.0, 24.0);
+            f.text(b, name, FONT_SIZE, TEXT, Face::Plain);
             for (k, (_, side)) in names.iter().enumerate() {
                 let level = self.levels.as_ref();
                 let shown = level.map_or("...".into(), |l| show(level_of(l, kind, *side)));
-                let b = f.at(place(k), 80.0, 21.0);
-                f.text_right(b, &shown, FONT_SIZE_SMALL, ink, Face::Number);
+                let b = f.at(place(f, k), 90.0, 24.0);
+                f.text_right(b, &shown, FONT_SIZE, TEXT, Face::Plain);
             }
-            f.y += 22.0;
+            f.y += 24.0;
         }
-        f.y += 8.0;
+        let b = f.at(0.0, f.width(), 1.0);
+        f.fill(b, BORDER);
+        f.y += 11.0;
         let info = kind_info(self.kind);
         let b = f.row("Normalize to", NAMES);
         f.pick(b, info.label, true, "list:kind");
         self.typed_row(f, "Target", info.unit);
-        f.fine(info.hint);
+        f.para(info.hint, TEXT_DIM);
         if two {
             let words = "Each side on its own (left and right each reach the target)";
-            Self::choice(f, self.sides, words, "sides:");
+            let b = f.at(0.0, f.width(), 20.0);
+            f.tick(b, self.sides, words, "sides:");
+            f.y += 25.0;
         }
         match self.plan(two) {
             None => f.para("Measuring the file\u{2026}", TEXT_DIM),
-            Some(Err(why)) => f.para(&why, WARNING),
+            Some(Err(why)) => f.para(&why, DANGER),
             Some(Ok(p)) => {
                 let change = match p.per_channel {
                     true => format!("Left {}, right {}.", gain(p.gains[0]), gain(p.gains[1])),
@@ -501,16 +494,16 @@ impl Quick {
                 let after = p.peak_after.map_or(String::new(), |v| {
                     format!(" Highest peak afterwards: {v:.1} dB.")
                 });
-                f.para(&format!("{change}{after}"), VALUE);
+                f.para(&format!("{change}{after}"), TEXT);
                 if p.peak_after.is_some_and(|v| v > 0.0) {
-                    f.para("That pushes the peaks above 0 dB, so an export will clip. Add a Limiter in the Voice Chain, or aim lower.", WARNING);
+                    f.para("That pushes the peaks above 0 dB, so an export will clip. Add a Limiter in the Voice Chain, or aim lower.", DANGER);
                 }
             }
         }
     }
 
     fn sync_body(&self, view: &View, share: Option<f32>, f: &mut Form) {
-        f.fine("Lines up two recordings of the same conversation, such as a call recording and a local mic. The first track stays put and is never changed. Both tracks must have heard some of the same audio, and each needs at least two minutes of it.");
+        f.para("Lines up two recordings of the same conversation, such as a call recording and a local mic. The first track stays put and is never changed. Both tracks must have heard some of the same audio, and each needs at least two minutes of it.", TEXT_DIM);
         let free = share.is_none();
         let name = |i: usize| view.tracks.get(i).map_or("", |t| t.name.as_str());
         let b = f.row("Keep in place", 110.0);
@@ -521,7 +514,7 @@ impl Quick {
             f.fine(&why);
         }
         if !self.message.is_empty() {
-            f.para(&self.message, WARNING);
+            f.advice(&self.message);
         }
         if let Some(r) = &self.found {
             for line in describe_sync(r, f64::from(view.session_rate)) {
@@ -632,10 +625,6 @@ impl Quick {
     }
 }
 
-fn rate_name(r: u32) -> String {
-    format!("{} kHz", plain(f64::from(r) / 1000.0))
-}
-
 fn new_id() -> String {
     crate::session::model::new_id().to_string()
 }
@@ -694,7 +683,7 @@ impl View {
                 q.frequency = num("frequency", 1000.0);
                 q.level = num("levelDb", -18.0);
                 q.pink = kept["noise"] != "white";
-                q.stereo = kept["channels"] == 2;
+                q.stereo = kept["channels"] != 1;
                 q.every = kept["allTracks"] != false || self.picked_track().is_none();
                 q.over = q.picked.is_some();
             }
@@ -721,16 +710,23 @@ impl View {
             }
             What::DeadSpace => q.number = "0.5".into(),
             What::AdSlot => q.number = q.picked.map_or("30".into(), |s| format!("{s:.1}")),
-            What::Normalize => q.number = plain(kind_info(q.kind).initial),
+            What::Normalize => {
+                let kept = self.saved_value(NORMALIZED);
+                let n = KIND_IDS.iter().position(|k| kept["kind"] == *k);
+                q.kind = LEVELS[n.unwrap_or(0)].0;
+                let target = kept["target"].as_f64();
+                q.number = plain(target.unwrap_or(kind_info(q.kind).initial));
+                q.sides = kept["perChannel"] == true;
+            }
             What::Amplify => {
-                q.number = "3".into();
+                q.number = format!("{:.1}", self.last_amplify);
                 q.picked = self.doc_range().map(|_| 0.0);
             }
             What::Stretch => {
                 let (a, b) = self.work_range()?;
                 let rate = self.wave_doc.as_ref().map_or(1, |d| d.rate.max(1));
                 let have = (b - a) as f64 / f64::from(rate);
-                (q.picked, q.number) = (Some(have), plain(have));
+                (q.picked, q.number) = (Some(have), format!("{have:.3}"));
             }
             What::Sync => {
                 if self.tracks.len() < 2 {
@@ -791,10 +787,16 @@ impl View {
             What::AdSlot => self.quick_ad_slot(value),
             What::Normalize => {
                 if let Some(Ok(p)) = q.plan(self.file_is_stereo()) {
+                    let n = LEVELS.iter().position(|k| k.0 == q.kind).unwrap_or(0);
+                    self.save_value(
+                        NORMALIZED,
+                        json!({ "kind": KIND_IDS[n], "target": value, "perChannel": q.sides }),
+                    );
                     self.quick_gain(q.kind, value, p);
                 }
             }
             What::Amplify => {
+                self.last_amplify = value;
                 let label = format!(
                     "Amplify {}{value:.1} dB",
                     if value > 0.0 { "+" } else { "" }

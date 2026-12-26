@@ -220,7 +220,7 @@ impl Manager {
         f.button(b, "Add Folder...", idle, "folder");
         let w = f.width();
         let b = f.at(w - 176.0, 76.0, 24.0);
-        f.main_button(b, "Scan", idle, "scan");
+        f.button(b, "Scan", idle, "scan");
         let b = f.at(w - 92.0, 92.0, 24.0);
         f.button(b, "Rescan All", idle, "rescan");
         f.y += 34.0;
@@ -230,9 +230,8 @@ impl Manager {
         }
         heading(f, &format!("Plug-ins ({})", reg.plugins.len()));
         if reg.plugins.is_empty() {
-            f.para(
+            f.small(
                 "No plug-ins yet. Install VST3 or CLAP plug-ins (or add the folder they are in) and press Scan.",
-                TEXT_DIM,
             );
         } else {
             let query = f
@@ -273,9 +272,8 @@ impl Manager {
         let makers = makers(&reg);
         if !makers.is_empty() {
             heading(f, "Run together");
-            f.para(
+            f.small(
                 "Some plug-ins talk to each other while they play, for example a panner on each track and the renderer on the mix. Tick a maker to run all its plug-ins in one process. If one of them crashes, the others from that maker stop too. Takes effect from the next playback.",
-                TEXT_DIM,
             );
             let shared = instance::shared_maker_list();
             let third = f.width() / 3.0;

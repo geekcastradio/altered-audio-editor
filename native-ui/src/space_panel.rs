@@ -437,7 +437,7 @@ impl View {
             );
             let shown = layout_name(&self.space.layout).unwrap_or_default();
             f.pick(r(x + 100.0, y, x + 300.0, y + 22.0), shown, true, "offer");
-            f.main_button(
+            f.button(
                 r(x, y + 32.0, x + 210.0, y + 56.0),
                 "Make This a 3D Space Session",
                 true,

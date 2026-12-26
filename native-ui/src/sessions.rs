@@ -401,6 +401,7 @@ impl View {
             let on = self.picked_session == Some(i) && self.selected_file.is_none();
             let ground = if on { SURFACE_3 } else { SURFACE_1 };
             p.rect(r(rect.min.x, y, rect.max.x, y + ROW), ground);
+            p.hline(y + ROW - 1.0, rect.min.x, rect.max.x, SURFACE_0);
             let (l, t) = (rect.min.x, y);
             // A page of lines, the sign of a session.
             p.outline(r(l + 7.0, t + 5.0, l + 17.0, t + 15.0), TEXT_DIM);
