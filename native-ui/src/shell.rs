@@ -3175,9 +3175,33 @@ impl View {
             src_after: baked.then_some(now),
             label,
         });
-        self.selection = None;
         self.chosen = Some(label.to_string());
         true
+    }
+
+    /// Selects a part of the open file, in its own samples, with the playhead at its start. An
+    /// empty part leaves nothing selected.
+    pub(crate) fn pick_doc(&mut self, a: u64, b: u64) {
+        let Some(doc) = self.wave_doc.as_ref() else {
+            return;
+        };
+        let rate = f64::from(doc.rate.max(1));
+        let scale = f64::from(self.wave.rate.max(1)) / rate;
+        self.selection = (b > a).then_some((a as f64 * scale, b as f64 * scale));
+        self.playhead = (a as f64 / rate) as f32;
+    }
+
+    fn doc_length(&self) -> u64 {
+        self.wave_doc.as_ref().map_or(0, |d| d.length())
+    }
+
+    /// Takes a part out of the open file; the playhead goes where it was.
+    fn take_out(&mut self, label: &'static str, a: u64, b: u64) -> bool {
+        let done = self.edit_doc(label, |d| d.delete(a, b));
+        if done {
+            self.pick_doc(a, a);
+        }
+        done
     }
 
     /// Runs the open file's Voice Chain over the selection (the whole file without one).
@@ -3513,6 +3537,7 @@ impl View {
         };
         let wave = std::sync::Arc::new(doc.wave_data());
         let old = std::mem::replace(&mut self.wave, wave.clone());
+        let old_rate = f64::from(old.rate.max(1));
         // The view stays as it was when the file gets longer or shorter.
         if self.zoom.is_none() && old.length > 0 && old.length != wave.length {
             let (w, h) = self.size;
@@ -3531,7 +3556,18 @@ impl View {
         self.pcm.push((wave.clone(), doc.source.clone()));
         self.end = wave.length as f32 / wave.rate.max(1) as f32;
         self.playhead = self.playhead.min(self.end);
-        self.selection = None;
+        // What is selected stays so, as far as the file still goes.
+        let new = f64::from(wave.rate.max(1));
+        let most = wave.length as f64;
+        self.selection = self
+            .selection
+            .map(|(a, b)| {
+                (
+                    (a / old_rate * new).min(most),
+                    (b / old_rate * new).min(most),
+                )
+            })
+            .filter(|(a, b)| a != b);
         if self.playing {
             self.sync_sound();
         }
@@ -3547,7 +3583,7 @@ impl View {
         if self.one_side().is_some() {
             return self.edit_doc("Delete Selection", |d| d.silence(a, b));
         }
-        self.edit_doc("Delete Selection", |d| d.delete(a, b))
+        self.take_out("Delete Selection", a, b)
     }
 
     /// Crop: keeps only the selected part.
@@ -3555,7 +3591,11 @@ impl View {
         let Some((a, b)) = self.doc_range() else {
             return false;
         };
-        self.edit_doc("Crop", |d| d.crop(a, b))
+        let done = self.edit_doc("Crop", |d| d.crop(a, b));
+        if done {
+            self.pick_doc(0, b - a);
+        }
+        done
     }
 
     /// Silence: mutes the selected part, keeping its length.
@@ -3700,7 +3740,7 @@ impl View {
         if self.one_side().is_some() {
             return self.edit_doc("Cut", |d| d.silence(a, b));
         }
-        self.edit_doc("Cut", |d| d.delete(a, b))
+        self.take_out("Cut", a, b)
     }
 
     /// Paste: puts the copied audio in at the playhead, moving what follows along.
@@ -3726,17 +3766,26 @@ impl View {
         };
         let at = (f64::from(self.playhead) * f64::from(doc.rate)).round() as u64;
         // With a selection Paste replaces it; without one it goes in at the playhead.
-        if let Some((a, b)) = self.doc_range() {
-            return self.edit_doc("Paste", |d| {
-                let before = d.delete(a, b)?;
-                if d.paste(&board, a).is_none() {
-                    d.doc = before;
-                    return None;
-                }
-                Some(before)
-            });
+        // What was pasted is selected after.
+        let was = self.doc_length();
+        let over = self.doc_range();
+        let (at, left) = over.map_or((at, was), |(a, b)| (a, was - (b.min(was) - a.min(was))));
+        let done = self.edit_doc("Paste", |d| {
+            let Some((a, b)) = over else {
+                return d.paste(&board, at);
+            };
+            let before = d.delete(a, b)?;
+            if d.paste(&board, a).is_none() {
+                d.doc = before;
+                return None;
+            }
+            Some(before)
+        });
+        if done {
+            let long = self.doc_length().saturating_sub(left);
+            self.pick_doc(at, at + long);
         }
-        self.edit_doc("Paste", |d| d.paste(&board, at))
+        done
     }
 
     /// A fade over the selection (the whole file without one).
