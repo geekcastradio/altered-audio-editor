@@ -247,6 +247,35 @@ struct App {
 }
 
 impl App {
+    /// The main button was let go.
+    fn let_go(&mut self, ctx: &egui::Context) {
+        let size = ctx.content_rect().size();
+        self.view.released();
+        let at = ctx.input(|i| i.pointer.latest_pos());
+        let rows = at.and_then(|at| self.view.drive_dropped(size.x, size.y, at));
+        let rows =
+            rows.filter(|r| !at.is_some_and(|a| self.view.cover_dropped(size.x, size.y, a, r)));
+        if let Some((rows, at)) = rows.zip(at) {
+            let l = crate::shell::layout(size.x, size.y);
+            let on_editor = l.editor.contains(at);
+            let on_tracks = on_editor && self.view.on_tracks();
+            let rows = match on_tracks {
+                true => {
+                    self.drop_on_tracks(rows, at, ctx);
+                    Vec::new()
+                }
+                false => rows,
+            };
+            for path in rows {
+                if on_editor && path.is_file() {
+                    self.open_by_kind(&path, Place::Window, ctx);
+                } else if on_editor || l.files.contains(at) {
+                    self.view.drive.import.push(path);
+                }
+            }
+        }
+    }
+
     /// Starts reading a file on another thread; the result is taken up in `finish_jobs`.
     fn spawn(&mut self, job: Job, ctx: &egui::Context) {
         use crate::session_media::Copy;
@@ -1685,31 +1714,12 @@ impl eframe::App for App {
                 self.view.pointer_dragged(size.x, size.y, at);
             }
         }
-        if ctx.input(|i| i.pointer.primary_released()) {
-            self.view.released();
-            let at = ctx.input(|i| i.pointer.latest_pos());
-            let rows = at.and_then(|at| self.view.drive_dropped(size.x, size.y, at));
-            let rows =
-                rows.filter(|r| !at.is_some_and(|a| self.view.cover_dropped(size.x, size.y, a, r)));
-            if let Some((rows, at)) = rows.zip(at) {
-                let l = crate::shell::layout(size.x, size.y);
-                let on_editor = l.editor.contains(at);
-                let on_tracks = on_editor && self.view.on_tracks();
-                let rows = match on_tracks {
-                    true => {
-                        self.drop_on_tracks(rows, at, &ctx);
-                        Vec::new()
-                    }
-                    false => rows,
-                };
-                for path in rows {
-                    if on_editor && path.is_file() {
-                        self.open_by_kind(&path, Place::Window, &ctx);
-                    } else if on_editor || l.files.contains(at) {
-                        self.view.drive.import.push(path);
-                    }
-                }
-            }
+        // A quick tap is pressed and let go within one frame: it is let go after the press is dealt
+        // with, further down, or what the press picked up would stay held.
+        let (pressed, let_go) =
+            ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released()));
+        if let_go && !pressed {
+            self.let_go(&ctx);
         }
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {
             i.raw
@@ -1988,9 +1998,12 @@ impl eframe::App for App {
                 self.view.double_click(size.x, size.y, at);
             }
         }
-        if ctx.input(|i| i.pointer.primary_pressed()) {
+        if pressed {
             if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
                 self.view.click(size.x, size.y, at);
+            }
+            if let_go {
+                self.let_go(&ctx);
             }
         }
         // How the window keeps up while playing, for Help > Show Log.
