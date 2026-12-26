@@ -228,6 +228,8 @@ pub(crate) struct About<'a> {
     pub smooth: bool,
     /// The average levels, when they show.
     pub averages: Option<&'a [[f32; 2]]>,
+    /// What the Voice Chain makes of a pixel: where it starts, its length and the side.
+    pub chained: Option<&'a dyn Fn(f64, f64, usize) -> Option<(f32, f32)>>,
     /// Where in the file the take starts, in frames, and its waveform so far.
     pub live: Option<(f64, &'a WaveData)>,
 }
@@ -401,6 +403,21 @@ pub(crate) fn editor(
                 if high >= 1.0 {
                     let bar = r(xx, mid_y - high, xx + 1.0, mid_y + high);
                     p.rect(bar, Color32::from_black_alpha(90));
+                }
+            }
+        }
+        // What the Voice Chain makes of it, over the original: where it changes nothing they match.
+        if let Some(chained) = about.chained {
+            for i in 0..wave_w {
+                let Some((lo, hi)) = chained(scroll + i as f64 * spp, spp, ch) else {
+                    continue;
+                };
+                let y_hi = mid_y - (hi * amp).min(1.0) * half;
+                let y_lo = mid_y - (lo * amp).max(-1.0) * half;
+                if y_lo - y_hi > 0.2 {
+                    let xx = wave_x0 + i as f32;
+                    let bar = r(xx, y_hi, xx + 1.0, y_lo.max(y_hi + 1.0));
+                    p.rect(bar, ACCENT.gamma_multiply(0.85));
                 }
             }
         }

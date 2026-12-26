@@ -70,6 +70,7 @@ impl View {
             unsaved: path.is_none(),
             smooth: self.choices.smooth,
             averages: self.averages(),
+            chained: None,
             live: live.filter(|l| l.1.length > 0),
         }
     }

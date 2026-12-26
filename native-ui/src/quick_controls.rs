@@ -38,6 +38,8 @@ pub struct Quick {
     pub rms: bool,
     /// The level box is hidden.
     pub no_hud: bool,
+    /// The Voice Chain's result is not drawn over the waveform.
+    pub no_chain: bool,
     /// Selections settle on the nearest zero crossings.
     pub zero: bool,
     pub query: String,
@@ -186,6 +188,9 @@ impl View {
         Some(match label {
             "Show Average Level (RMS)" => (wave, self.quick.rms),
             "Show HUD" | "Hide HUD" => (wave, !self.quick.no_hud),
+            "Show Voice Chain in Waveform" | "Hide Voice Chain in Waveform" => {
+                (wave, !self.quick.no_chain)
+            }
             "Snap Selections to Zero Crossings (Always)" => (true, self.quick.zero),
             "Music Mode" => (true, self.app_switch("musicMode")),
             "Podcast Mode" => (
@@ -230,14 +235,19 @@ impl View {
                 };
                 self.go_to_workspace(to);
             }
+            "Show Voice Chain in Waveform" | "Hide Voice Chain in Waveform" => {
+                self.quick.no_chain = !self.quick.no_chain;
+            }
             _ => self.quick.no_hud = !self.quick.no_hud,
         }
         #[cfg(all(feature = "media", not(test)))]
         {
             let (rms, hud, zero) = (self.quick.rms, !self.quick.no_hud, self.quick.zero);
+            let chain = !self.quick.no_chain;
             self.save_preference(crate::choices::KEY, |v| {
                 v["showRms"] = json!(rms);
                 v["showHud"] = json!(hud);
+                v["showChainWave"] = json!(chain);
                 v["snapZero"] = json!(zero);
             });
         }
@@ -267,6 +277,7 @@ impl View {
         if let Some(v) = editor {
             self.quick.rms = v["showRms"].as_bool().unwrap_or(false);
             self.quick.no_hud = !v["showHud"].as_bool().unwrap_or(true);
+            self.quick.no_chain = !v["showChainWave"].as_bool().unwrap_or(true);
             self.quick.zero = v["snapZero"].as_bool().unwrap_or(false);
         }
     }

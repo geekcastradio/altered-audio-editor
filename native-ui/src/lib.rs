@@ -134,6 +134,7 @@ pub mod marker_clips;
 pub mod markers_panel;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
+pub mod menu_keys;
 pub mod menus;
 pub mod meters;
 pub mod mics;
@@ -958,6 +959,8 @@ pub mod batch_recipes;
 pub mod batch_rules;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chain_runs;
+#[cfg(all(feature = "media", not(test)))]
+pub mod chain_wave;
 #[cfg(all(feature = "media", not(test)))]
 pub mod clip_parts;
 #[cfg(all(feature = "media", not(test)))]

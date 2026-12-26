@@ -671,7 +671,7 @@ impl View {
         }
     }
 
-    fn chain_tab(&mut self, clip: bool) {
+    pub(crate) fn chain_tab(&mut self, clip: bool) {
         self.clip_scope = clip;
         self.chain_slot = None;
         let v = serde_json::json!(if clip { "clip" } else { "track" });
@@ -843,7 +843,7 @@ impl View {
         let (Some(n), Some(track)) = (self.chain_slot, self.chain_target()) else {
             return false;
         };
-        if !press.alt || press.ctrl || !self.dock.is_front(ID) {
+        if !press.alt || press.ctrl || !self.chain_focus || !self.dock.is_front(ID) {
             return false;
         }
         let mut chain = self.chain_of(track).map(|c| c.0).unwrap_or_default();

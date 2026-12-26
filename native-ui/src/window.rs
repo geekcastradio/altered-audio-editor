@@ -1242,12 +1242,25 @@ impl eframe::App for App {
         }
         self.view.text_settle();
         let events = ctx.input(|i| i.events.clone());
+        let mut menu_had = false;
+        let mut chorded = false;
         for ev in events {
             // The system's clipboard keys arrive as events of their own, not as keys.
             let ev = match self.clipboard_key(ev, &ctx) {
                 Some(ev) => ev,
                 None => continue,
             };
+            // The letter of a shortcut can come as text too. With both keys held it is a symbol of
+            // the keyboard's own (AltGr), which is meant.
+            match &ev {
+                egui::Event::Key {
+                    pressed: true,
+                    modifiers: m,
+                    ..
+                } => chorded = (m.ctrl || m.command) != m.alt,
+                egui::Event::Text(_) if std::mem::take(&mut chorded) => continue,
+                _ => {}
+            }
             // Keyboard Shortcuts is waiting for a command's new keys: they reach nothing else.
             if let egui::Event::Key {
                 key,
@@ -1270,9 +1283,16 @@ impl eframe::App for App {
                     if self.view.catch_keys(&press) {
                         continue;
                     }
+                    if self.view.menu_key(&press, size_now.x, size_now.y) {
+                        menu_had |= press.key == "Escape";
+                        continue;
+                    }
                 }
             }
             if let egui::Event::Text(t) = &ev {
+                if self.view.menu_text(t) {
+                    continue;
+                }
                 self.view.type_text(t);
             }
             if let egui::Event::Key {
@@ -1714,7 +1734,8 @@ impl eframe::App for App {
         if self.view.playing || self.view.board.moving() {
             ctx.request_repaint();
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        // A menu that was open takes Escape for itself.
+        if !menu_had && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.view.close_dialog();
             self.view.leaving = None;
             self.view.open = None;
@@ -1984,6 +2005,9 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         if let Some(soon) = self.view.poll_plugins() {
+            ctx.request_repaint_after(soon);
+        }
+        if let Some(soon) = self.view.chain_wave_tick() {
             ctx.request_repaint_after(soon);
         }
         if self.view.poll_averages() {

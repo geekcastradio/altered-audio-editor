@@ -523,6 +523,11 @@ pub struct View {
     pub(crate) inline: Option<(Rect, crate::inline::Ask)>,
     /// Record was pressed with nothing open: the take goes into the new file being asked for.
     pub(crate) record_after_new: bool,
+    /// The menu bar's search and the letters typed to jump by.
+    pub(crate) menu_keys: crate::menu_keys::MenuKeys,
+    /// What the open file's Voice Chain makes of it, over its waveform.
+    #[cfg(all(feature = "media", not(test)))]
+    pub chain_wave: crate::chain_wave::ChainWave,
     /// The open dialog has had its first look: what it starts with was picked.
     #[cfg_attr(test, allow(dead_code))]
     pub(crate) modal_met: bool,
@@ -708,6 +713,8 @@ pub struct View {
     /// The slot picked in the Voice Chain panel (for Delete), and the chain slot whose settings
     /// dialog is open: its track, its place (None for a new one) and the effect.
     pub chain_slot: Option<usize>,
+    /// The last press was in the Voice Chain panel, so its keys are for the slot picked there.
+    pub chain_focus: bool,
     /// The preset last loaded on each track (shown in the panel until the chain changes).
     pub preset_of: std::collections::HashMap<usize, String>,
     /// A slot being dragged to another place (from, to), and the levels being dragged (track, before).
@@ -1032,6 +1039,9 @@ impl View {
             clock_bad: false,
             inline: None,
             record_after_new: false,
+            menu_keys: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            chain_wave: Default::default(),
             modal_met: false,
             #[cfg(all(feature = "media", not(test)))]
             new_files: 0,
@@ -1139,6 +1149,7 @@ impl View {
             marker_drag: None,
             marker_serial: 0,
             chain_slot: None,
+            chain_focus: false,
             preset_of: Default::default(),
             slot_drag: None,
             dialog_scroll: Default::default(),
@@ -1894,7 +1905,7 @@ impl View {
 
     /// The open file as it is, with no Voice Chain. An edited file plays from its clips over the
     /// decoded audio; one with no edits yet (no session) plays its audio from the start.
-    fn wave_sources(&self) -> Vec<crate::sound::Source> {
+    pub(crate) fn wave_sources(&self) -> Vec<crate::sound::Source> {
         if let Some(doc) = self.wave_doc.as_ref() {
             return doc.clip_sources();
         }
@@ -2061,6 +2072,12 @@ impl View {
 
     /// The name of what the Voice Chain panel shows the chain of.
     pub(crate) fn chain_owner(&self) -> &str {
+        let clip = self
+            .chain_target()
+            .and_then(|t| Some((t, self.chain_of(t)?.2?)));
+        if let Some((t, c)) = clip {
+            return &self.tracks[t].clips[c].name;
+        }
         match self.chain_target() {
             Some(crate::multitrack::MASTER) => "Master",
             Some(t) => match crate::multitrack::bus_number(t) {
@@ -2302,6 +2319,12 @@ impl View {
         let bus = self.selected_bus.filter(|b| *b < self.master.buses.len());
         if let Some(b) = bus {
             return Some(crate::multitrack::BUS + b);
+        }
+        // A clip's own effects show wherever the clip is, whichever track is picked.
+        if self.clip_scope && self.scene == Scene::Multitrack {
+            if let [only] = self.chosen_clips()[..] {
+                return Some(only.0);
+            }
         }
         // With nothing picked it is the picked clip's track, or the first.
         let there = |t: &usize| *t < self.tracks.len();
@@ -3711,7 +3734,7 @@ impl View {
         // With a Voice Chain slot picked in the panel, Delete takes the slot out.
         if let (Scene::Multitrack, true, Some(slot), Some(track)) = (
             self.scene,
-            self.dock.is_front("voice-chain"),
+            self.chain_focus && self.dock.is_front("voice-chain"),
             self.chain_slot,
             self.chain_target(),
         ) {
@@ -4219,6 +4242,12 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        // A row that says what a press does next is run by its lasting name.
+        let lasting = match path.rsplit_once(" > ") {
+            Some((above, last)) => format!("{above} > {}", crate::menus::steady(last)),
+            None => path.to_string(),
+        };
+        let path = lasting.as_str();
         // The menu Settings can have on the bar is the Edit menu's.
         if path.starts_with("Settings > ") {
             return self.choose(&format!("Edit > {path}"), w, h);
@@ -4907,6 +4936,28 @@ impl View {
                 }
             }
         }
+        // A submenu is off when everything in it is.
+        for m in &mut menus {
+            let mut keys: Vec<String> = m.subs.keys().cloned().collect();
+            keys.sort_by_key(|k| std::cmp::Reverse(k.len()));
+            for k in keys {
+                let on = |r: &crate::menus::Row| {
+                    r.kind != crate::menus::Kind::Sep
+                        && r.kind != crate::menus::Kind::Search
+                        && !r.disabled
+                };
+                let off = !m.subs[&k].rows.iter().any(on);
+                let (above, row) = k.rsplit_once('/').unwrap_or(("", &k));
+                let rows = match above {
+                    "" => Some(&mut m.dropdown.rows),
+                    a => m.subs.get_mut(a).map(|d| &mut d.rows),
+                };
+                let row = row.parse::<usize>().ok().and_then(|i| rows?.get_mut(i));
+                if let Some(row) = row {
+                    row.disabled = off;
+                }
+            }
+        }
         self.shortcuts.show(&mut menus);
         for d in menus.iter_mut().flat_map(|m| m.subs.values_mut()) {
             for row in &mut d.rows {
@@ -4915,8 +4966,21 @@ impl View {
                 }
             }
         }
+        for m in &mut menus {
+            let subs = m.subs.values_mut().flat_map(|d| &mut d.rows);
+            for row in m.dropdown.rows.iter_mut().chain(subs) {
+                let on = match row.label.as_str() {
+                    "Record" => self.recording,
+                    _ => !row.check.is_empty(),
+                };
+                if let Some(now) = crate::menus::turned(&row.label, on) {
+                    row.label = now.into();
+                }
+            }
+        }
         #[cfg(all(feature = "media", not(test)))]
         crate::favs::show(&self.favs, &mut menus);
+        self.menu_found(&mut menus);
         std::borrow::Cow::Owned(menus)
     }
 
@@ -5396,10 +5460,14 @@ impl View {
     /// The pointer moved to `at`: tracks the open menu.
     pub fn pointer_moved(&mut self, at: Pos2) {
         self.hint_moved(at);
-        self.small.over = Some(at);
+        // At rest it leaves what the keys have lit in a menu.
+        let rests = self.small.over.replace(at) == Some(at);
         #[cfg(all(feature = "media", not(test)))]
         {
             self.spectrum.hover = Some(at);
+        }
+        if rests {
+            return;
         }
         crate::context::pointer_moved(&mut self.context, at, self.size.0, self.size.1);
         let menus = self.live_menus();
@@ -5410,6 +5478,8 @@ impl View {
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
         self.hint_pressed();
         self.last_at = Some(at);
+        self.chain_focus =
+            self.dock.is_front("voice-chain") && self.dock.rect(w, h, "voice-chain").contains(at);
         self.list.focus = false;
         self.libs.focus = false;
         self.quickpass.focus = false;
@@ -5694,10 +5764,18 @@ impl View {
             self.chosen = Some(self.why_off(&path));
             return;
         }
-        match crate::menus::pressed(&menus, &mut self.open, at) {
+        let was = self.open;
+        let took = crate::menus::pressed(&menus, &mut self.open, at);
+        if was.map(|o| o.menu) != self.open.map(|o| o.menu)
+            && took == crate::menus::Outcome::Handled
+        {
+            self.menu_keys = Default::default();
+        }
+        match took {
             crate::menus::Outcome::Handled => return,
             crate::menus::Outcome::Chose(what) => {
-                self.choose(&what, w, h);
+                self.open = was;
+                self.menu_chose(&what, false, w, h);
                 return;
             }
             crate::menus::Outcome::Ignored => {}
@@ -5967,7 +6045,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     p.rect(r(0.0, 0.0, w, h), GUTTER);
 
     let menus = view.live_menus();
-    menu_bar(&p, &l, w, &menus);
+    menu_bar(&p, &l, w, &menus, view.alt || view.open.is_some());
     let strip_on = view.wave_view_lights();
     tool_strip(&p, &l, w, scene, view.tool, strip_on, view.theme.place());
     #[cfg(all(feature = "media", not(test)))]
@@ -6090,6 +6168,19 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         }
         Scene::Waveform => {
             let marks = view.wave_doc.as_ref().map(|d| d.cues()).unwrap_or_default();
+            let mut about = view.about_file();
+            #[cfg(all(feature = "media", not(test)))]
+            let made = view.chain_wave.columns();
+            #[cfg(all(feature = "media", not(test)))]
+            let chained = |at: f64, spp: f64, side: usize| made.and_then(|m| m.at(at, spp, side));
+            #[cfg(all(feature = "media", not(test)))]
+            if made.is_some() {
+                about.chained = Some(&chained);
+            }
+            #[cfg(not(all(feature = "media", not(test))))]
+            {
+                about.chained = None;
+            }
             crate::waveform::editor(
                 &p,
                 l.editor,
@@ -6097,7 +6188,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.wave_view(),
                 &marks,
                 view.wave_amp,
-                &view.about_file(),
+                &about,
             );
             #[cfg(all(feature = "media", not(test)))]
             crate::spectrum::draw(ctx, &p, w, h, view);
@@ -6197,13 +6288,13 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     crate::skin::finish(ctx, view.theme, view.system_light);
 }
 
-fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu]) {
+fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu], letters: bool) {
     p.rect(l.menu, SURFACE_2);
     p.hline(23.0, 0.0, w, BORDER);
     // The same places the click areas and the lit label of an open menu use, so a name does not
     // move when its menu opens.
     for m in menus {
-        p.text(m.bar.x + 9.5, 11.0, &m.label, FONT_SIZE, TEXT);
+        crate::menus::bar_name(p, m, letters);
     }
     // The workspace picker at the right end.
     p.text(w - 197.0, 12.0, "Workspace", FONT_SIZE_SMALL, TEXT_DIM);

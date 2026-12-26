@@ -1044,7 +1044,7 @@ impl View {
             | "Apply Voice Chain to Selected Area" => (open && !s.shapes.is_empty(), false),
             "Show Spectrum" => (true, s.show),
             "Show Pitch" => (true, s.pitch),
-            "Stack Left and Right Spectrum" => (true, s.stacked),
+            "Stack Left and Right Spectrum" => (open && self.wave.channels > 1, s.stacked),
             "Box Select (Spectrum)" => (true, open && self.tool == BOX),
             "Lasso Select (Spectrum)" => (true, open && self.tool == LASSO),
             "Brush Select (Spectrum)" => (true, open && self.tool == BRUSH),
@@ -1081,7 +1081,13 @@ impl View {
                 self.spectrum.pitch = !self.spectrum.pitch;
                 self.save_shown();
             }
-            "Stack Left and Right Spectrum" => self.spectrum.stacked = !self.spectrum.stacked,
+            "Stack Left and Right Spectrum" => {
+                self.spectrum.stacked = !self.spectrum.stacked;
+                if self.spectrum.stacked && !self.spectrum.show {
+                    self.spectrum.show = true;
+                    self.save_shown();
+                }
+            }
             _ => self.spectral_edit(name),
         }
         true
