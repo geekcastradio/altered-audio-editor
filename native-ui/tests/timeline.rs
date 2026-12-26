@@ -161,7 +161,7 @@ fn clip_edges_trim_and_fade_handles_drag_as_one_step_each() {
     // The fade-in handle, dragged to two seconds, then cleared with a double press.
     let handle = x(first.start + first.look.fade_in.length) + 10.0;
     v.click(w, h, egui::pos2(handle, y(22.0)));
-    v.pointer_dragged(w, h, egui::pos2(x(first.start + 2.0) + 10.0, y(22.0)));
+    v.pointer_dragged(w, h, egui::pos2(x(first.start + 2.0), y(22.0)));
     v.released();
     assert!((v.tracks[0].clips[0].look.fade_in.length - 2.0).abs() < 0.01);
     v.double_click(w, h, egui::pos2(x(first.start + 2.0) + 10.0, y(22.0)));

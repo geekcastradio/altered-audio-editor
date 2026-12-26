@@ -260,6 +260,7 @@ impl View {
 
     pub(crate) fn assistant_page(&self, f: &mut Form) {
         let on = |k: &str| self.page_setting(k) == true;
+        f.advice("Beta. The companion program is built but has not been tried with a real assistant yet. The switches below open the local pipe it uses.");
         f.fine("An assistant such as Claude, Gemini or a local model can connect to this editor through a small companion program. The connection is a pipe on this computer, never a network port. The editor does not hold a key and never contacts an assistant itself.");
         crate::live_pages::tick(f, on("assistantRead"), "Let an assistant read this session", "check:assistantRead", "Names, tracks, clips, markers, the playhead and loudness numbers. An assistant may send what it reads to its own service. That is up to the assistant you connect, and this program cannot stop it.");
         crate::live_pages::tick(f, on("assistantChange"), "Let an assistant make changes", "check:assistantChange", "Each change is one step in History labelled Assistant, so Undo takes it back. Changes are refused while recording.");

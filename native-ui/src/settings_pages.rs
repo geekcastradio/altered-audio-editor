@@ -307,6 +307,41 @@ impl View {
         }
     }
 
+    /// The parts of a page that do nothing until another control of it is on: drawn dim, and a press
+    /// there does nothing.
+    pub(crate) fn settings_dimmed(&self, key: &str, d: &Snapshot) -> Vec<egui::Rect> {
+        let at = controls(d);
+        let on = |n: usize| {
+            at.get(n)
+                .and_then(|i| self.dialog_fields.get(i))
+                .is_some_and(|v| *v > 0.5)
+        };
+        // The first control of each part, the last, how far past them it goes, and whether it is dim.
+        let parts: &[(usize, usize, f32, f32, bool)] = match page_of(key) {
+            Some("Privacy") => &[(2, 4, 622.0, 50.0, !on(1))],
+            Some("Autosave") => &[(2, 2, 70.0, 4.0, !on(1)), (4, 4, 70.0, 4.0, !on(3))],
+            Some("Session Media") => &[(5, 5, 16.0, 2.0, on(1))],
+            _ => &[],
+        };
+        let spot = |n: usize| {
+            let op = d.ops.get(*at.get(n)?)?;
+            let (x, y, h) = op.spot();
+            let x = match op {
+                Op::Text { boxx, .. } => *boxx,
+                _ => x,
+            };
+            Some((x, y, h))
+        };
+        let part = |p: &(usize, usize, f32, f32, bool)| {
+            let ((x, y, _), (_, y2, h)) = (spot(p.0)?, spot(p.1)?);
+            Some(egui::Rect::from_min_max(
+                egui::pos2(x - 1.0, y - 2.0),
+                egui::pos2(x + p.2, y2 + h + p.3),
+            ))
+        };
+        parts.iter().filter(|p| p.4).filter_map(part).collect()
+    }
+
     /// Takes what is on the page into the changes that wait for OK.
     pub(crate) fn keep_settings(&mut self, key: &str) {
         // These keep their changes as they are made.
@@ -512,6 +547,7 @@ impl View {
         self.wheel_zooms = app["wheelZooms"].as_bool().unwrap_or(true);
         self.wheel_anchor = app["wheelAnchor"].as_str().unwrap_or("between").into();
         self.new_fade = app["fadeShape"].as_str().unwrap_or("cosine").to_string();
+        crate::choices::set_new_fade(crate::multitrack::FadeShape::from_file(&self.new_fade));
         let text = |k: &str| app[k].as_str().map(str::to_string);
         self.wave_input = text("waveInput");
         self.wave_monitor = on("waveMonitor");

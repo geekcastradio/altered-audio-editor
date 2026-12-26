@@ -3912,14 +3912,24 @@ impl View {
                 };
                 c.length = t.clamp(before.start + 0.05, last.max(before.start + 0.05)) - c.start;
             }
+            // A fade ends where the pointer is, and never runs into the other one.
             Zone::FadeIn => {
-                // The handle is drawn a little inside the clip from the fade's end.
-                let at = t - 10.0 / self.mt_view.pps - before.start;
-                c.look.fade_in.length = at.clamp(0.0, before.length);
+                let most = (before.length - before.look.fade_out.length).max(0.0);
+                c.look.fade_in.length = (t - before.start).clamp(0.0, most);
             }
             Zone::FadeOut => {
-                let at = end - t - 10.0 / self.mt_view.pps;
-                c.look.fade_out.length = at.clamp(0.0, before.length);
+                let most = (before.length - before.look.fade_in.length).max(0.0);
+                c.look.fade_out.length = (end - t).clamp(0.0, most);
+            }
+        }
+        // A new fade takes the shape picked in Settings > General.
+        for (now, was) in [
+            (&mut c.look.fade_in, &before.look.fade_in),
+            (&mut c.look.fade_out, &before.look.fade_out),
+        ] {
+            let plain = was.length <= 0.0 && was.shape == crate::multitrack::FadeShape::Linear;
+            if plain && now.length > 0.0 {
+                now.shape = crate::choices::new_fade();
             }
         }
         c.look.fade_in.length = c.look.fade_in.length.min(c.length);
@@ -5177,8 +5187,12 @@ impl View {
         if let Some((before, id, x, moved)) = self.marker_drag.take() {
             let moved = moved || (at.x - x).abs() >= 3.0;
             if moved {
-                let t =
-                    crate::multitrack::time_at(layout(w, h).editor, self.mt_view, at.x).max(0.0);
+                // From where it was, so it does not jump to the pointer when picked up.
+                let was = before
+                    .iter()
+                    .find(|m| m.id == id)
+                    .map_or(0.0, |m| m.position);
+                let t = (was + (at.x - x) / self.mt_view.pps).max(0.0);
                 let t = self.snapped(w, h, t, &[], Some(&id)).unwrap_or(t);
                 if let Some(m) = self.master.markers.iter_mut().find(|m| m.id == id) {
                     m.position = t;
@@ -5558,6 +5572,9 @@ impl View {
                     return;
                 }
                 self.text_focus = None;
+                if self.settings_dimmed(&key, d).iter().any(|b| b.contains(at)) {
+                    return;
+                }
                 if let Some((i, now)) = crate::dialogs::text_at(d, &self.dialog_texts, at) {
                     self.dialog_texts.insert(i, now);
                     self.text_focus = Some(i);
@@ -6269,6 +6286,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.dialog_texts,
                 view.text_focus,
             );
+            for b in view.settings_dimmed(key, &d) {
+                p.p.rect_filled(b, 0.0, SURFACE_1.gamma_multiply(0.55));
+            }
             #[cfg(all(feature = "media", not(test)))]
             {
                 crate::live_pages::draw(&p, w, h, view);

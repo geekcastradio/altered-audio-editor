@@ -44,8 +44,11 @@ pub(crate) fn cache_root(settings: Option<&Path>) -> Option<PathBuf> {
     }
     // Asked of the system, as the web interface does: the folder can be moved (to OneDrive, or
     // another drive).
-    let documents = dirs::document_dir().or_else(dirs::home_dir)?;
-    Some(documents.join("Altered Audio").join("Cache"))
+    match dirs::document_dir() {
+        Some(d) => Some(d.join("Altered Audio").join("Cache")),
+        // A system without that folder keeps them where programs keep such files.
+        None => Some(dirs::cache_dir()?.join("com.thegcrn.alteredaudioeditor")),
+    }
 }
 
 impl View {
