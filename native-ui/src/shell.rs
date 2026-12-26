@@ -624,6 +624,8 @@ pub struct View {
     )>,
     /// The Multitrack lanes' scroll and zoom.
     pub mt_view: crate::timeline::Timeline,
+    /// The picked row that was last brought into view, and how many rows there were.
+    pub(crate) row_shown: Option<(usize, usize)>,
     /// A time selection being dragged out: where it started, where the pointer went down and
     /// where the playhead was (put back when the press turns into a drag).
     /// The playhead being dragged along a ruler.
@@ -1103,6 +1105,7 @@ impl View {
             wheel_anchor: "between".into(),
             alt: false,
             mt_view: Default::default(),
+            row_shown: None,
             scrub: None,
             scrub_audio: false,
             settings_draft: None,
@@ -2970,7 +2973,7 @@ impl View {
     pub fn edit(&mut self, e: crate::edits::Edit) {
         crate::edits::apply(&mut self.tracks, &mut self.master, &e);
         if let crate::edits::Edit::Session { after, .. } = &e {
-            self.name.clone_from(&after.name);
+            self.renamed(&after.name);
             self.session_rate = after.rate;
         }
         if matches!(
@@ -3008,7 +3011,7 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         let whole = shown.is_some();
         if let Some(s) = shown {
-            self.name.clone_from(&s.name);
+            self.renamed(&s.name);
             self.session_rate = s.rate;
         }
         if done == Ok(true) {
@@ -3052,7 +3055,7 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         let whole = shown.is_some();
         if let Some(s) = shown {
-            self.name.clone_from(&s.name);
+            self.renamed(&s.name);
             self.session_rate = s.rate;
         }
         if done == Ok(true) {
@@ -3111,7 +3114,7 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         let whole = shown.is_some();
         if let Some(s) = shown {
-            self.name.clone_from(&s.name);
+            self.renamed(&s.name);
             self.session_rate = s.rate;
         }
         self.selected_clip = None;
@@ -4032,6 +4035,48 @@ impl View {
                 Zone::FadeOut => "Fade Out",
             },
         });
+    }
+
+    /// After an edit of the session called `name`. A saved one goes by its file's name, which an
+    /// edit does not change.
+    fn renamed(&mut self, name: &str) {
+        let saved = self.save_to.is_some() || !self.unsaved_new;
+        if !saved || self.name.is_empty() {
+            self.name = name.to_string();
+        }
+    }
+
+    /// Once a frame: a row that was just picked is scrolled into view when it is outside, so a new
+    /// track under the ones on show is seen.
+    pub fn show_picked_row(&mut self, w: f32, h: f32) {
+        use crate::rows::What;
+        if self.scene != Scene::Multitrack {
+            return;
+        }
+        let rows = self.tracks.len() + self.master.buses.len();
+        let now = self.selected_track.map(|t| (t, rows));
+        if now == self.row_shown {
+            return;
+        }
+        self.row_shown = now;
+        let Some((picked, _)) = now else { return };
+        let what = match crate::multitrack::bus_number(picked) {
+            Some(b) => What::Bus(b),
+            None => What::Track(picked),
+        };
+        let places = crate::rows::places(&self.tracks, &self.master.buses);
+        let Some(row) = places.iter().find(|p| p.what == what) else {
+            return;
+        };
+        let (rect, tl) = (layout(w, h).editor, self.timeline());
+        let long = crate::rows::length(&self.tracks, &self.master.buses);
+        let down = crate::multitrack::scrolled(rect, long, tl);
+        let shown = rect.height() - 96.0 - tl.head - 32.0;
+        self.mt_view.down = if row.top < down || row.high > shown {
+            row.top
+        } else {
+            down.max(row.top + row.high - shown)
+        };
     }
 
     /// The Multitrack's scroll and zoom, with room for the video bar when the session has one.
@@ -6131,6 +6176,7 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
 /// The whole picture for `view`.
 pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     view.set_readouts();
+    crate::skin::begin(view.theme, view.system_light);
     crate::dock::set_now(&view.dock);
     let scene = view.scene;
     let l = layout(w, h);

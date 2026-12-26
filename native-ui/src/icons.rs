@@ -4,13 +4,16 @@
 
 //! Draws the web interface's 16 x 16 icons natively. The markup (paths, rectangles, circles with
 //! fill, stroke, width and opacity) is read from `icon_data.rs`, which `reference/gen-icons.py`
-//! copies out of the Svelte files, so both interfaces draw the same shapes. Dashed strokes are
-//! drawn; round line caps are not (the web page draws them, these icons lose a pixel or two).
+//! copies out of the Svelte files, so both interfaces draw the same shapes. They are
+//! turned into pixels here, each as strong as the share of it that is covered.
 
 use crate::icon_data::ICONS;
 use crate::shell::P;
-use egui::epaint::{Mesh, PathShape};
-use egui::{pos2, Color32, Pos2, Shape, Stroke};
+use egui::epaint::Mesh;
+use egui::{pos2, vec2, Color32, Pos2, Rect, Shape};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 struct Sub {
     pts: Vec<Pos2>,
@@ -266,66 +269,6 @@ fn rounded(x: f32, y: f32, w: f32, h: f32, rx: f32) -> Sub {
     Sub { pts, closed: true }
 }
 
-fn area(p: &[Pos2]) -> f32 {
-    let mut a = 0.0;
-    for i in 0..p.len() {
-        let (u, v) = (p[i], p[(i + 1) % p.len()]);
-        a += u.x * v.y - v.x * u.y;
-    }
-    a / 2.0
-}
-
-/// Fills a simple polygon by ear clipping (so concave shapes fill correctly).
-fn fill(pts: &[Pos2], colour: Color32) -> Option<Shape> {
-    if pts.len() < 3 {
-        return None;
-    }
-    let mut idx: Vec<usize> = (0..pts.len()).collect();
-    if area(pts) < 0.0 {
-        idx.reverse();
-    }
-    let mut mesh = Mesh::default();
-    for p in pts {
-        mesh.colored_vertex(*p, colour);
-    }
-    let cross = |a: Pos2, b: Pos2, c: Pos2| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-    let mut guard = 0;
-    while idx.len() > 3 && guard < 500 {
-        guard += 1;
-        let n = idx.len();
-        let mut clipped = false;
-        for i in 0..n {
-            let (a, b, c) = (idx[(i + n - 1) % n], idx[i], idx[(i + 1) % n]);
-            if cross(pts[a], pts[b], pts[c]) <= 0.0 {
-                continue;
-            }
-            let inside = idx.iter().any(|&o| {
-                o != a && o != b && o != c && {
-                    let (d1, d2, d3) = (
-                        cross(pts[a], pts[b], pts[o]),
-                        cross(pts[b], pts[c], pts[o]),
-                        cross(pts[c], pts[a], pts[o]),
-                    );
-                    d1 >= 0.0 && d2 >= 0.0 && d3 >= 0.0
-                }
-            });
-            if !inside {
-                mesh.add_triangle(a as u32, b as u32, c as u32);
-                idx.remove(i);
-                clipped = true;
-                break;
-            }
-        }
-        if !clipped {
-            break;
-        }
-    }
-    if idx.len() == 3 {
-        mesh.add_triangle(idx[0] as u32, idx[1] as u32, idx[2] as u32);
-    }
-    Some(Shape::mesh(mesh))
-}
-
 /// The Libraries panel's icons, as in `LibrariesPanel.svelte`.
 const MORE: &[(&str, f32, &str)] = &[
     ("polarity", 16.0, "<circle cx=\"8\" cy=\"8\" r=\"4.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" /><path d=\"M3.5 13.5l9-11\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" />"),
@@ -342,17 +285,66 @@ const MORE: &[(&str, f32, &str)] = &[
     ("lib-stop", 16.0, "<path d=\"M4 4h8v8H4z\" fill=\"currentColor\" />"),
 ];
 
-/// Draws icon `name` centred at (`cx`, `cy`), `size` pixels square, in `colour`.
+/// An icon's pixels: from the left and top in whole pixels, how many alike in a row, how covered.
+type Ink = Vec<(i32, i32, i32, u8)>;
+/// An icon's name, its size and where it lies between two pixels.
+type Key = (&'static str, u32, u8, u8);
+
+thread_local! {
+    /// Icons already worked out, by name, size and where they lie between two pixels.
+    static MADE: RefCell<HashMap<Key, Rc<Ink>>> = RefCell::default();
+}
+
+/// Lines drawn over each pixel, one below the other.
+const FINE: usize = 8;
+/// Places between two pixels that are told apart.
+const STEPS: f32 = 8.0;
+
+/// Draws icon `name` centred at (`cx`, `cy`), `size` pixels square, in `colour`. Each pixel is as
+/// strong as the share of it that is covered, as the browser draws the same markup.
 pub(crate) fn draw(p: &P, name: &str, cx: f32, cy: f32, size: f32, colour: Color32) {
-    let Some((_, view, markup)) = ICONS.iter().chain(MORE).find(|(n, _, _)| *n == name) else {
+    let Some((name, view, markup)) = ICONS.iter().chain(MORE).find(|(n, _, _)| *n == name) else {
         return;
     };
+    let dots = p.p.ctx().pixels_per_point();
+    let from = pos2((cx - size / 2.0) * dots, (cy - size / 2.0) * dots);
+    let (fx, fy) = (
+        ((from.x - from.x.floor()) * STEPS).round() as u8,
+        ((from.y - from.y.floor()) * STEPS).round() as u8,
+    );
+    let key = (*name, (size * dots).to_bits(), fx, fy);
+    let ink = MADE.with_borrow_mut(|made| {
+        if made.len() > 4000 {
+            made.clear();
+        }
+        let make = || {
+            let at = pos2(f32::from(fx) / STEPS, f32::from(fy) / STEPS);
+            Rc::new(ink(markup, *view, size * dots, at))
+        };
+        made.entry(key).or_insert_with(make).clone()
+    });
+    let mut mesh = Mesh::default();
+    mesh.reserve_vertices(ink.len() * 4);
+    mesh.reserve_triangles(ink.len() * 2);
+    for &(x, y, n, a) in ink.iter() {
+        let (x, y) = (from.x.floor() + x as f32, from.y.floor() + y as f32);
+        let b = Rect::from_min_max(
+            pos2(x / dots, y / dots),
+            pos2((x + n as f32) / dots, (y + 1.0) / dots),
+        );
+        mesh.add_colored_rect(b, colour.gamma_multiply(f32::from(a) / 255.0));
+    }
+    p.p.add(Shape::mesh(mesh));
+}
+
+/// Which pixels an icon covers, drawn `size` pixels square with its corner at `at`.
+fn ink(markup: &str, view: f32, size: f32, at: Pos2) -> Ink {
     let k = size / view;
-    let (ox, oy) = (cx - size / 2.0, cy - size / 2.0);
+    let n = size.ceil() as usize + 2;
+    let mut all = vec![0.0f32; n * n];
     for el in markup.split('<').skip(1) {
         let tag = format!(" {}", el.trim_end());
-        let kind = el.split_whitespace().next().unwrap_or("");
-        let subs = match kind {
+        let mut subs = match el.split_whitespace().next().unwrap_or("") {
             "path" => attr(&tag, "d").map(parse_path).unwrap_or_default(),
             "rect" => vec![rounded(
                 num(&tag, "x"),
@@ -361,69 +353,230 @@ pub(crate) fn draw(p: &P, name: &str, cx: f32, cy: f32, size: f32, colour: Color
                 num(&tag, "height"),
                 num(&tag, "rx"),
             )],
-            "circle" => {
-                let (ccx, ccy, cr) = (num(&tag, "cx"), num(&tag, "cy"), num(&tag, "r"));
-                let centre = pos2(ox + ccx * k, oy + ccy * k);
-                let opacity = attr(&tag, "opacity")
-                    .and_then(|v| v.parse::<f32>().ok())
-                    .unwrap_or(1.0);
-                let col = colour.gamma_multiply(opacity);
-                if attr(&tag, "fill").is_none_or(|f| f != "none") {
-                    p.p.circle_filled(centre, cr * k, col);
-                }
-                if attr(&tag, "stroke").is_some_and(|v| v != "none") {
-                    let w = attr(&tag, "stroke-width")
-                        .and_then(|v| v.parse::<f32>().ok())
-                        .unwrap_or(1.0);
-                    p.p.circle_stroke(centre, cr * k, Stroke::new(w * k, col));
-                }
-                continue;
-            }
+            "circle" => vec![round(
+                pos2(num(&tag, "cx"), num(&tag, "cy")),
+                num(&tag, "r"),
+                48,
+            )],
             _ => continue,
         };
-        let opacity = attr(&tag, "opacity")
-            .and_then(|v| v.parse::<f32>().ok())
-            .unwrap_or(1.0);
-        let col = colour.gamma_multiply(opacity);
-        let filled = attr(&tag, "fill").is_none_or(|f| f != "none");
-        let stroked = attr(&tag, "stroke").is_some_and(|s| s != "none");
-        let width = attr(&tag, "stroke-width")
-            .and_then(|v| v.parse::<f32>().ok())
-            .unwrap_or(1.0)
-            * k;
-        for s in subs {
-            let pts: Vec<Pos2> = s
-                .pts
-                .iter()
-                .map(|q| pos2(ox + q.x * k, oy + q.y * k))
-                .collect();
-            if filled && !stroked || (filled && attr(&tag, "fill").is_some()) {
-                if let Some(sh) = fill(&pts, col) {
-                    p.p.add(sh);
+        for q in subs.iter_mut().flat_map(|s| s.pts.iter_mut()) {
+            *q = pos2(at.x + q.x * k, at.y + q.y * k);
+        }
+        let share = |name: &str| attr(&tag, name).and_then(|v| v.parse::<f32>().ok());
+        let opacity = share("opacity").unwrap_or(1.0);
+        let stroke = attr(&tag, "stroke").filter(|s| *s != "none");
+        let fill = attr(&tag, "fill");
+        if fill.map_or(stroke.is_none(), |f| f != "none") {
+            let area: Vec<Vec<Pos2>> = subs.iter().map(|s| s.pts.clone()).collect();
+            lay(&mut all, n, &area, opacity, false);
+        }
+        if let Some(what) = stroke {
+            let half = share("stroke-width").unwrap_or(1.0) * k / 2.0;
+            let round = attr(&tag, "stroke-linecap") == Some("round");
+            let dash = attr(&tag, "stroke-dasharray").and_then(|d| {
+                let mut it = d.split_whitespace().filter_map(|v| v.parse::<f32>().ok());
+                Some((it.next()? * k, it.next()? * k))
+            });
+            let mut area = Vec::new();
+            for s in subs {
+                match dash {
+                    Some(d) => dashes(s, d)
+                        .iter()
+                        .for_each(|s| outline(s, half, round, &mut area)),
+                    None => outline(&s, half, round, &mut area),
                 }
             }
-            if stroked && pts.len() >= 2 {
-                let st = Stroke::new(width, col);
-                if let Some((dash, gap)) = attr(&tag, "stroke-dasharray").and_then(|d| {
-                    let mut it = d.split_whitespace().filter_map(|v| v.parse::<f32>().ok());
-                    Some((it.next()?, it.next()?))
-                }) {
-                    let mut line = pts.clone();
-                    if s.closed {
-                        line.push(pts[0]);
+            // A line in the panel's own colour cuts through what is under it.
+            lay(&mut all, n, &area, opacity, what != "currentColor");
+        }
+    }
+    let mut out: Ink = Vec::new();
+    for (i, v) in all.iter().enumerate() {
+        let a = (v * 255.0).round() as u8;
+        let (x, y) = ((i % n) as i32, (i / n) as i32);
+        if a < 4 {
+            continue;
+        }
+        match out.last_mut() {
+            Some(l) if l.1 == y && l.0 + l.2 == x && l.3 == a => l.2 += 1,
+            _ => out.push((x, y, 1, a)),
+        }
+    }
+    out
+}
+
+fn round(c: Pos2, radius: f32, corners: usize) -> Sub {
+    let turn = std::f32::consts::TAU / corners as f32;
+    let at = |i: usize| c + vec2((i as f32 * turn).cos(), (i as f32 * turn).sin()) * radius;
+    Sub {
+        pts: (0..corners).map(at).collect(),
+        closed: true,
+    }
+}
+
+/// The pieces of a dashed line.
+fn dashes(s: Sub, (on, off): (f32, f32)) -> Vec<Sub> {
+    let mut line = s.pts;
+    if s.closed {
+        line.extend(line.first().copied());
+    }
+    let mut out: Vec<Sub> = Vec::new();
+    let (mut left, mut drawn) = (on, true);
+    let open = |p: Pos2| Sub {
+        pts: vec![p],
+        closed: false,
+    };
+    out.extend(line.first().map(|p| open(*p)));
+    for w in line.windows(2) {
+        let long = (w[1] - w[0]).length();
+        let mut gone = 0.0;
+        while gone < long {
+            let step = left.min(long - gone);
+            gone += step;
+            left -= step;
+            let p = w[0] + (w[1] - w[0]) * (gone / long);
+            if let Some(l) = out.last_mut().filter(|_| drawn) {
+                l.pts.push(p);
+            }
+            if left <= 1e-4 {
+                drawn = !drawn;
+                left = if drawn { on } else { off };
+                if drawn {
+                    out.push(open(p));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The areas a line covers, all turning the same way so that they add up.
+fn outline(s: &Sub, half: f32, ends_round: bool, out: &mut Vec<Vec<Pos2>>) {
+    let mut pts = s.pts.clone();
+    pts.dedup_by(|a, b| (*a - *b).length() < 1e-4);
+    if s.closed && pts.len() > 2 && (pts[0] - pts[pts.len() - 1]).length() < 1e-4 {
+        pts.pop();
+    }
+    let n = pts.len();
+    if n < 2 {
+        return;
+    }
+    let mut push = |mut a: Vec<Pos2>| {
+        let turn: f32 = (0..a.len())
+            .map(|i| {
+                let (u, v) = (a[i], a[(i + 1) % a.len()]);
+                u.x * v.y - v.x * u.y
+            })
+            .sum();
+        if turn < 0.0 {
+            a.reverse();
+        }
+        out.push(a);
+    };
+    let side = |a: Pos2, b: Pos2| {
+        let d = (b - a).normalized();
+        vec2(-d.y, d.x) * half
+    };
+    let lines = if s.closed { n } else { n - 1 };
+    for i in 0..lines {
+        let (a, b) = (pts[i], pts[(i + 1) % n]);
+        let o = side(a, b);
+        push(vec![a + o, b + o, b - o, a - o]);
+    }
+    let bends = if s.closed { 0..n } else { 1..n - 1 };
+    for i in bends {
+        let (a, b, c) = (pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]);
+        let (o, q) = (side(a, b), side(b, c));
+        // The outer side of the bend.
+        let turn = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+        let (o, q) = if turn > 0.0 { (-o, -q) } else { (o, q) };
+        let mid = o + q;
+        // A sharp bend is cut off, as in the browser.
+        let long = half * half * 2.0 / mid.length_sq().max(1e-6);
+        match (mid * long).length() <= half * 4.0 {
+            true => push(vec![b, b + o, b + mid * long, b + q]),
+            false => push(vec![b, b + o, b + q]),
+        }
+    }
+    if ends_round && !s.closed {
+        push(round(pts[0], half, 24).pts);
+        push(round(pts[n - 1], half, 24).pts);
+    }
+}
+
+/// Lays `area` over the picture, `n` pixels wide. With `cut` it takes away what is there.
+fn lay(all: &mut [f32], n: usize, area: &[Vec<Pos2>], strength: f32, cut: bool) {
+    let mut row = vec![0.0f32; n];
+    for y in 0..n {
+        row.fill(0.0);
+        for f in 0..FINE {
+            let at = y as f32 + (f as f32 + 0.5) / FINE as f32;
+            let mut cross: Vec<(f32, i32)> = Vec::new();
+            for a in area {
+                for i in 0..a.len() {
+                    let (u, v) = (a[i], a[(i + 1) % a.len()]);
+                    if (u.y <= at) != (v.y <= at) {
+                        let x = u.x + (v.x - u.x) * (at - u.y) / (v.y - u.y);
+                        cross.push((x, if u.y < v.y { 1 } else { -1 }));
                     }
-                    for shape in Shape::dashed_line(&line, st, dash * k, gap * k) {
-                        p.p.add(shape);
-                    }
+                }
+            }
+            cross.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut inside = 0;
+            for w in cross.windows(2) {
+                inside += w[0].1;
+                if inside == 0 {
                     continue;
                 }
-                p.p.add(Shape::Path(PathShape {
-                    points: pts,
-                    closed: s.closed,
-                    fill: Color32::TRANSPARENT,
-                    stroke: st.into(),
-                }));
+                let (a, b) = (w[0].0.max(0.0), w[1].0.min(n as f32));
+                let mut x = a.floor();
+                while x < b {
+                    let part = b.min(x + 1.0) - a.max(x);
+                    row[x as usize] += part / FINE as f32;
+                    x += 1.0;
+                }
             }
+        }
+        for (x, v) in row.iter().enumerate() {
+            let v = (v * strength).clamp(0.0, 1.0);
+            let was = &mut all[y * n + x];
+            *was = if cut {
+                *was * (1.0 - v)
+            } else {
+                *was + v * (1.0 - *was)
+            };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icons_cover_their_pixels() {
+        let find = |name: &str| ICONS.iter().chain(MORE).find(|i| i.0 == name).unwrap();
+        let share = |i: &Ink, x: i32, y: i32| {
+            let hit = i.iter().find(|l| l.1 == y && l.0 <= x && x < l.0 + l.2);
+            hit.map_or(0, |l| l.3)
+        };
+        // Whole squares are whole, and nothing is drawn between them.
+        let tiles = ink(find("lib-tiles").2, 16.0, 16.0, pos2(0.0, 0.0));
+        assert_eq!((share(&tiles, 2, 2), share(&tiles, 7, 2)), (255, 0));
+        // A line one and a half wide is one pixel and two quarters, and stops where it ends.
+        let line = ink(
+            "<path d=\"M2 8.5h6\" stroke=\"currentColor\" stroke-width=\"1.5\" />",
+            16.0,
+            16.0,
+            pos2(0.0, 0.0),
+        );
+        assert_eq!((share(&line, 3, 8), share(&line, 8, 8)), (255, 0));
+        assert!((60..70).contains(&share(&line, 3, 7)));
+        // Every icon has something to show.
+        for (name, view, markup) in ICONS.iter().chain(MORE) {
+            let all = ink(markup, *view, 14.0, pos2(0.0, 0.0));
+            assert!(!all.is_empty() || markup.contains("<text"), "{name}");
         }
     }
 }

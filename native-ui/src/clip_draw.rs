@@ -50,6 +50,11 @@ fn light(c: Color32, by: f32) -> Color32 {
     Color32::from_rgb(up(c.r()), up(c.g()), up(c.b()))
 }
 
+fn dark(c: Color32, by: f32) -> Color32 {
+    let down = |v: u8| (f32::from(v) * (1.0 - by)) as u8;
+    Color32::from_rgb(down(c.r()), down(c.g()), down(c.b()))
+}
+
 /// The page's greyscale at 80 %, for a track that is not heard.
 fn grey(c: Color32) -> Color32 {
     let v = 0.2126 * f32::from(c.r()) + 0.7152 * f32::from(c.g()) + 0.0722 * f32::from(c.b());
@@ -91,7 +96,15 @@ pub fn gain_box(x0: f32, x1: f32, high: f32) -> Option<Rect> {
     ))
 }
 
+/// A clip. It keeps its own colours in every theme: a stronger tint, a dark waveform and a dark
+/// name on light lanes.
 pub(crate) fn clip(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under: Color32) {
+    crate::skin::as_drawn(p.p, || draw(p, l, k, file, crate::skin::shown(under)));
+}
+
+fn draw(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under: Color32) {
+    let day = crate::skin::is_light();
+    let strength = if day { 0.42 } else { 0.2 };
     let tl = l.tl;
     let (x0, x1) = (tl.x(l.left, k.start), tl.x(l.left, k.start + k.length));
     if x1 < l.left || x0 > l.right {
@@ -105,10 +118,10 @@ pub(crate) fn clip(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under
     let y = |v: f32| l.top + v;
     let bottom = l.high - 2.0;
     // The body.
-    let fill = colour(mixed(own, under, 0.2 * through));
+    let fill = colour(mixed(own, under, strength * through));
     // Laid over what is there, so a clip under this one shows through.
     let [red, green, blue, _] = colour(own).to_array();
-    let share = (255.0 * 0.2 * through).round() as u8;
+    let share = (255.0 * strength * through).round() as u8;
     let over = Color32::from_rgba_unmultiplied(red, green, blue, share);
     p.rect(r(left, y(1.0), right, y(1.0 + bottom)), over);
     let body = r(left, y(1.0 + TITLE), right, y(1.0 + bottom));
@@ -120,7 +133,15 @@ pub(crate) fn clip(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under
             f,
             (x0, x1),
             body,
-            colour(mixed(light(own, 0.55), fill, through)),
+            colour(mixed(
+                if day {
+                    dark(own, 0.55)
+                } else {
+                    light(own, 0.55)
+                },
+                fill,
+                through,
+            )),
         ),
         None => {
             let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(body));
@@ -130,7 +151,7 @@ pub(crate) fn clip(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under
                 body.min.y + 8.0,
                 "Media offline",
                 11.0,
-                colour(DANGER),
+                colour(crate::skin::shown(DANGER)),
             );
         }
     }
@@ -167,9 +188,18 @@ pub(crate) fn clip(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under
         p.p.rect_stroke(edge, 0.0, Stroke::new(w, c), egui::StrokeKind::Middle);
     };
     if l.selected {
-        p.rect(r(left, y(1.0), right, y(1.0 + bottom)), white(0.14));
-        line(4.0, black(0.7));
-        line(2.0, Color32::WHITE);
+        let (wash, halo, edge) = if day {
+            (
+                Color32::from_rgba_unmultiplied(28, 120, 196, 41),
+                white(0.85),
+                Color32::from_rgb(0x0b, 0x3d, 0x6b),
+            )
+        } else {
+            (white(0.14), black(0.7), Color32::WHITE)
+        };
+        p.rect(r(left, y(1.0), right, y(1.0 + bottom)), wash);
+        line(4.0, halo);
+        line(2.0, edge);
     } else {
         p.p.rect_stroke(
             edge,
@@ -274,7 +304,12 @@ fn title(
             name += &format!("  {}{v} st", if v > 0.0 { "+" } else { "" });
         }
     }
-    let ink = Color32::from_rgb(0xee, 0xf0, 0xf4).gamma_multiply(seen);
+    let ink = if crate::skin::is_light() {
+        Color32::from_rgb(0x15, 0x15, 0x1a)
+    } else {
+        Color32::from_rgb(0xee, 0xf0, 0xf4)
+    };
+    let ink = ink.gamma_multiply(seen);
     let handles = l.handles && k.looped.is_none() && !k.locked && x1 - x0 > 26.0;
     let indent = if handles { 17.0 } else { 7.0 };
     // Cut off only where it does not fit: each cut is a drawing step of its own.
@@ -299,8 +334,9 @@ fn title(
         if x >= left && x + w <= right {
             let b = r(x, l.top + 2.0, x + w, l.top + TITLE);
             p.p.rect_filled(b, 3.0, Color32::from_rgba_unmultiplied(14, 14, 16, 140));
-            let text = format!("{label} ▾");
-            p.text(x + 6.0, l.top + 8.0, &text, 10.0, Color32::from_gray(0xf2));
+            let ink = Color32::from_gray(0xf2);
+            let wide = p.text(x + 6.0, l.top + 8.0, &label, 10.0, ink);
+            crate::menus::wedge(p, pos2(x + 13.0 + wide, l.top + 8.0), true, ink);
             tag_right = x - 6.0;
         }
     }

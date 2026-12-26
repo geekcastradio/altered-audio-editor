@@ -102,9 +102,35 @@ fn note_boxes(c: &Clip) -> Vec<[f32; 4]> {
 }
 
 /// What the header calls a track's instrument.
+/// Whether there is an instrument to pick is looked up every other second.
+fn none_picked() -> &'static str {
+    #[cfg(all(feature = "media", not(test)))]
+    {
+        use std::time::{Duration, Instant};
+        thread_local! {
+            static ANY: std::cell::Cell<Option<(Instant, bool)>> = const { std::cell::Cell::new(None) };
+        }
+        let known = ANY.get().filter(|k| k.0.elapsed() < Duration::from_secs(2));
+        let any = known.map_or_else(
+            || {
+                let reg = crate::plugins::snapshot();
+                reg.plugins.iter().any(|p| p.info.instrument)
+            },
+            |k| k.1,
+        );
+        if known.is_none() {
+            ANY.set(Some((Instant::now(), any)));
+        }
+        if !any {
+            return "No instruments found";
+        }
+    }
+    "No instrument"
+}
+
 pub fn instrument_name(m: &Midi) -> String {
     let Some(_slot) = m.instrument.first() else {
-        return "No instrument".into();
+        return none_picked().into();
     };
     #[cfg(all(feature = "media", not(test)))]
     if let Some(f) = crate::plugins::find(&_slot.effect) {

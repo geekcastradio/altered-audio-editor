@@ -529,22 +529,15 @@ fn default_colour(row: usize) -> Color32 {
 /// An empty track in the look the page gives track number `index`.
 pub fn new_track(index: usize, name: &str) -> DemoTrack {
     let colour = default_colour(index);
-    let (head, lane) = if index.is_multiple_of(2) {
-        (
-            Color32::from_rgb(0x30, 0x30, 0x36),
-            Color32::from_rgb(0x23, 0x23, 0x28),
-        )
+    let lane = if index.is_multiple_of(2) {
+        Color32::from_rgb(0x23, 0x23, 0x28)
     } else {
-        (
-            Color32::from_rgb(0x37, 0x37, 0x3e),
-            Color32::from_rgb(0x2b, 0x2b, 0x31),
-        )
+        Color32::from_rgb(0x2b, 0x2b, 0x31)
     };
     DemoTrack {
         profile: String::new(),
         name: name.to_string(),
         colour,
-        bar: mix(head, colour, 0.62),
         fill: mix(lane, colour, 0.2),
         wave: mix(colour, Color32::WHITE, 0.55),
         clips: Vec::new(),
@@ -616,16 +609,10 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 .and_then(parse_hex)
                 .unwrap_or(default_colour(i));
             let odd = i % 2 == 0;
-            let (head, lane) = if odd {
-                (
-                    Color32::from_rgb(0x30, 0x30, 0x36),
-                    Color32::from_rgb(0x23, 0x23, 0x28),
-                )
+            let lane = if odd {
+                Color32::from_rgb(0x23, 0x23, 0x28)
             } else {
-                (
-                    Color32::from_rgb(0x37, 0x37, 0x3e),
-                    Color32::from_rgb(0x2b, 0x2b, 0x31),
-                )
+                Color32::from_rgb(0x2b, 0x2b, 0x31)
             };
             let clips = t
                 .clips
@@ -754,7 +741,6 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
                 profile: t.host_profile_id.clone().unwrap_or_default(),
                 name: t.name.clone(),
                 colour,
-                bar: mix(head, colour, 0.62),
                 fill: mix(lane, colour, 0.2),
                 wave: mix(colour, Color32::WHITE, 0.55),
                 clips,
@@ -1114,7 +1100,6 @@ mod tests {
         assert!((s.end - 6.5).abs() < 1e-6);
         // The derived colours match the web page's for the Host track.
         assert_eq!(s.tracks[0].fill, Color32::from_rgb(0x28, 0x39, 0x35));
-        assert_eq!(s.tracks[0].bar, Color32::from_rgb(0x38, 0x6b, 0x56));
     }
 
     #[test]

@@ -654,8 +654,6 @@ pub struct DemoTrack {
     pub profile: String,
     /// The clip outline.
     pub colour: Color32,
-    /// The header's colour bar.
-    pub bar: Color32,
     /// The clip body.
     pub fill: Color32,
     /// The waveform.
@@ -706,7 +704,6 @@ pub fn demo() -> Vec<DemoTrack> {
             profile: String::new(),
             name: "Host".into(),
             colour: c(0x3d, 0x8f, 0x6a),
-            bar: c(0x38, 0x6b, 0x56),
             fill: c(0x28, 0x39, 0x35),
             wave: c(0xa8, 0xcd, 0xbc),
             muted: false,
@@ -766,7 +763,6 @@ pub fn demo() -> Vec<DemoTrack> {
             profile: String::new(),
             name: "Guest".into(),
             colour: c(0x4a, 0x7f, 0xc4),
-            bar: c(0x40, 0x61, 0x8e),
             fill: c(0x31, 0x3b, 0x4e),
             wave: c(0xae, 0xc5, 0xe4),
             muted: false,
@@ -805,7 +801,6 @@ pub fn demo() -> Vec<DemoTrack> {
             profile: String::new(),
             name: "Music".into(),
             colour: c(0xb0, 0x7a, 0x3a),
-            bar: c(0x7f, 0x5e, 0x38),
             fill: c(0x3f, 0x34, 0x2c),
             wave: c(0xdb, 0xc3, 0xa6),
             muted: false,
@@ -898,7 +893,8 @@ const LANE_SELECTED: Color32 = c(0x3d, 0x3d, 0x46);
 pub(crate) const BELOW: Color32 = c(0x14, 0x14, 0x17);
 /// The Invert Polarity button when it is on.
 const INVERTED: Color32 = c(0xb8, 0x69, 0x3f);
-const MASTER_HEAD: Color32 = c(0x33, 0x48, 0x5c);
+/// A bus's own colour, when it has not been given one.
+const BUS_COLOUR: Color32 = c(0x8a, 0x5b, 0xb8);
 const MASTER_LANE: Color32 = c(0x20, 0x26, 0x2d);
 
 /// The Mono buttons, whose words are smaller than the other buttons'.
@@ -991,18 +987,29 @@ fn speaker_meter(p: &P, right: f32, y: f32, h: f32, board: &crate::meters::Board
 /// A meter's edge while it shows the input of an armed track.
 const ARMED_EDGE: Color32 = c(0xa0, 0x4e, 0x4b);
 
+/// The Master's header: the theme's, with some of the accent in it.
+fn master_head(p: &P, rect: Rect) {
+    crate::skin::as_drawn(p.p, || {
+        let accent = crate::skin::shown(ACCENT);
+        p.rect(rect, crate::skin::tint(HEAD_ODD, accent, 0.2));
+    });
+}
+
 /// The colour strip at a header's left, ribbed: every fourth line a little darker.
 fn strip(p: &P, x0: f32, y0: f32, w: f32, high: f32, colour: Color32) {
-    p.rect(r(x0, y0, x0 + w, y0 + high), colour);
-    let mut y = y0 + 3.0;
-    while y < y0 + high {
-        p.hline(y, x0, x0 + w, Color32::from_black_alpha(46));
-        y += 4.0;
-    }
+    let colour = crate::skin::tint(HEAD_ODD, colour, 0.62);
+    crate::skin::as_drawn(p.p, || {
+        p.rect(r(x0, y0, x0 + w, y0 + high), colour);
+        let mut y = y0 + 3.0;
+        while y < y0 + high {
+            p.hline(y, x0, x0 + w, Color32::from_black_alpha(46));
+            y += 4.0;
+        }
+    });
 }
 
 /// The little ramp by a volume knob.
-fn ramp(p: &P, x0: f32, y0: f32) {
+pub(crate) fn ramp(p: &P, x0: f32, y0: f32) {
     for i in 0..5 {
         let (bx, bh) = (x0 + 15.0 + i as f32 * 2.0, 2.0 + i as f32 * 1.6);
         p.rect(r(bx, y0 + 40.0 - bh, bx + 1.0, y0 + 40.0), TEXT_FAINT);
@@ -1010,6 +1017,15 @@ fn ramp(p: &P, x0: f32, y0: f32) {
 }
 
 /// The volume and pan line of a header: a little ramp, a double arrow, and the knobs.
+/// A MIDI track has no Arm and Monitor buttons: Mute and Solo move up to the Sync Lock.
+fn midi_shift(t: &DemoTrack, button: usize) -> f32 {
+    if t.midi.is_some() && button < 2 {
+        2.0
+    } else {
+        0.0
+    }
+}
+
 fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: Option<f32>) {
     ramp(p, x0, y0);
     let y = y0 + 35.0;
@@ -1149,7 +1165,7 @@ fn header(
             _ => HEAD_EVEN,
         },
     );
-    strip(p, x0, y0, 8.0, high, t.bar);
+    strip(p, x0, y0, 8.0, high, t.colour);
     if chained {
         voice_mark(p, rect, true);
     }
@@ -1207,7 +1223,7 @@ fn header(
         if t.midi.is_some() && matches!(k, 2 | 3) {
             continue;
         }
-        let bx = x0 + 75.0 + left + k as f32 * 23.5;
+        let bx = x0 + 75.0 + left + (k as f32 + midi_shift(t, k)) * 23.5;
         toggle(
             p,
             bx,
@@ -1244,7 +1260,7 @@ fn header(
     mix_line(p, x0, y0, t.volume_db, (!space).then_some(t.pan));
     let [mo, flip] = tail(e).map(|(x, w)| r(x0 + x, y0 + 27.0, x0 + x + w, y0 + 43.0));
     small_toggle(p, mo, "MO", t.mono);
-    if t.midi.is_none() {
+    {
         let on = t.row.inverted;
         p.rect(flip, if on { INVERTED } else { SURFACE_3 });
         p.outline(flip, BORDER_STRONG);
@@ -1330,14 +1346,10 @@ fn bus_header(
     let high = full - crate::rows::GAP;
     let e = wider();
     let rect = r(x0, y0, x0 + 211.0 + wider(), y0 + high);
-    p.rect(rect, c(0x40, 0x38, 0x4d));
-    let bar = |a: u8, k: u8| (f32::from(a) * 0.62 + f32::from(k) * 0.38) as u8;
-    let strip_colour = c(
-        bar(b.colour.r(), 0x30),
-        bar(b.colour.g(), 0x30),
-        bar(b.colour.b(), 0x36),
-    );
-    strip(p, x0, y0, 8.0, high, strip_colour);
+    crate::skin::as_drawn(p.p, || {
+        p.rect(rect, crate::skin::tint(HEAD_ODD, BUS_COLOUR, 0.18));
+    });
+    strip(p, x0, y0, 8.0, high, b.colour);
     if chained {
         voice_mark(p, rect, false);
     }
@@ -1389,21 +1401,24 @@ fn bus_lane(p: &P, lane: Rect, b: &DemoBus, selected: bool) {
         p.rect(lane, c(0x21, 0x27, 0x30));
     }
     let (h, step) = (lane.height(), 20.0 * std::f32::consts::SQRT_2);
-    let mut x = lane.min.x - h;
-    while x < lane.max.x {
-        // A stripe leaning to the right, half of each step wide.
-        p.p.add(egui::Shape::convex_polygon(
-            vec![
-                pos2(x + h, lane.min.y),
-                pos2(x + h + step / 2.0, lane.min.y),
-                pos2(x + step / 2.0, lane.max.y),
-                pos2(x, lane.max.y),
-            ],
-            c(0x25, 0x22, 0x2c),
-            Stroke::NONE,
-        ));
-        x += step;
-    }
+    let stripe = crate::skin::tint(SURFACE_0, BUS_COLOUR, 0.07);
+    crate::skin::as_drawn(p.p, || {
+        let mut x = lane.min.x - h;
+        while x < lane.max.x {
+            // A stripe leaning to the right, half of each step wide.
+            p.p.add(egui::Shape::convex_polygon(
+                vec![
+                    pos2(x + h, lane.min.y),
+                    pos2(x + h + step / 2.0, lane.min.y),
+                    pos2(x + step / 2.0, lane.max.y),
+                    pos2(x, lane.max.y),
+                ],
+                stripe,
+                Stroke::NONE,
+            ));
+            x += step;
+        }
+    });
     let text = format!("Bus {}: no clips. Route tracks here with their output or a send (in the track header when it is tall enough, the track's right-click menu, or the Mixer).", b.name);
     p.text(
         lane.min.x + 12.0,
@@ -1522,7 +1537,9 @@ pub(crate) fn tracks(
                 ),
                 (effects, space),
             );
-            let under = if selected_track == Some(i) {
+            let under = if t.midi.is_some() {
+                SURFACE_0
+            } else if selected_track == Some(i) {
                 LANE_SELECTED
             } else if odd {
                 LANE_ODD
@@ -1595,7 +1612,7 @@ pub(crate) fn tracks(
         }
         // The Master row.
         let my = first + crate::rows::length(list, buses);
-        p.rect(r(x0, my, x0 + 211.0 + wider(), my + 69.0), MASTER_HEAD);
+        master_head(p, r(x0, my, x0 + 211.0 + wider(), my + 69.0));
         p.rect(r(x0, my, x0 + 10.0, my + 69.0), ACCENT);
         if chained == Some(MASTER) {
             voice_mark(p, r(x0, my, x0 + 211.0 + wider(), my + 69.0), false);
@@ -1671,11 +1688,13 @@ pub(crate) fn tracks(
         let mx = tl.x(lane_x, k.position).round();
         if mx >= lane_x && mx <= x1 {
             let colour = k.shown_colour().gamma_multiply(0.6);
-            let mut y = top;
-            while y < bottom {
-                p.vline(mx + 0.5, y, (y + 3.0).min(bottom), colour);
-                y += 6.0;
-            }
+            crate::skin::as_drawn(p.p, || {
+                let mut y = top;
+                while y < bottom {
+                    p.vline(mx + 0.5, y, (y + 3.0).min(bottom), colour);
+                    y += 6.0;
+                }
+            });
         }
     }
     let ruler = r(lane_x, base - 22.0, x1 + 14.0, base);
@@ -1696,17 +1715,19 @@ pub(crate) fn tracks(
             continue;
         }
         let top_y = ruler.min.y;
-        p.p.add(egui::Shape::convex_polygon(
-            vec![
-                pos2(mx, top_y),
-                pos2(mx + 6.0, top_y),
-                pos2(mx + 6.0, top_y + 6.0),
-                pos2(mx, top_y + 10.0),
-            ],
-            colour,
-            Stroke::NONE,
-        ));
-        p.rect(r(mx, top_y, mx + 1.0, ruler.max.y), colour);
+        crate::skin::as_drawn(p.p, || {
+            p.p.add(egui::Shape::convex_polygon(
+                vec![
+                    pos2(mx, top_y),
+                    pos2(mx + 6.0, top_y),
+                    pos2(mx + 6.0, top_y + 6.0),
+                    pos2(mx, top_y + 10.0),
+                ],
+                colour,
+                Stroke::NONE,
+            ));
+            p.rect(r(mx, top_y, mx + 1.0, ruler.max.y), colour);
+        });
         let tw = p.width(&k.name, 10.0);
         p.rect(
             r(mx + 7.0, top_y, mx + 7.0 + tw + 4.0, top_y + 12.0),
@@ -1849,7 +1870,8 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
                 e -= LAYERS_ROOM;
             }
             for (n, k) in [0, 1, 2, 4, 5].into_iter().enumerate() {
-                if over(75.0 + e + n as f32 * 23.5, 20.0) {
+                let there = [0, 1].contains(&n) || n == 4 || list[i].midi.is_none();
+                if there && over(75.0 + e + (n as f32 + midi_shift(&list[i], n)) * 23.5, 20.0) {
                     return Hit::Button(i, k);
                 }
             }
@@ -1865,7 +1887,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         }
         if (26.0..43.0).contains(&y_in) {
             let [mono, flip] = tail(e).map(|(x, w)| over(x, w));
-            if mono || (flip && list[i].midi.is_none()) {
+            if mono || flip {
                 return Hit::Button(i, if mono { 3 } else { 6 });
             }
         }
@@ -2053,7 +2075,7 @@ pub(crate) fn video_bar(p: &P, rect: Rect, tl: Timeline, offset: f32, duration: 
         return;
     };
     let bar = r(a, y + 1.0, b, y + high - 1.0);
-    p.rect(bar, MASTER_HEAD);
+    master_head(p, bar);
     p.outline(bar, ACCENT);
     p.rect(r(a, y + 1.0, a + VIDEO_GRIP, y + high - 1.0), ACCENT);
     let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(bar));

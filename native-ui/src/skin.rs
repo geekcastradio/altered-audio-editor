@@ -8,7 +8,8 @@
 //! from one scale to the other; clips, waveforms and other colours that carry meaning stay.
 
 use egui::epaint::{ColorMode, Shape, Stroke};
-use egui::{Color32, Context, LayerId, Rect};
+use egui::{Color32, Context, LayerId, Painter, Rect};
+use std::cell::{Cell, RefCell};
 
 /// What was chosen (View > Theme, the tool strip, Settings > Appearance).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -90,6 +91,8 @@ static LIGHT: Skin = Skin {
         (0x141417, 0x8f8f9b),
         (0x303036, 0xc0c0c9),
         (0x37373e, 0xb8b8c2),
+        // A picked tab (`PICKED`).
+        (0x7a7a83, 0x55555f),
         // The lit tool and button.
         (0x2c3f51, 0xb4c8da),
     ],
@@ -137,6 +140,19 @@ static CLASSIC: Skin = Skin {
     ],
     deepen: false,
 };
+
+/// The fill of a picked tab in the light theme, which has one of its own: a dark one.
+pub const PICKED: Color32 = Color32::from_rgb(0x7a, 0x7a, 0x83);
+/// Words that are white on such a dark box in the light theme.
+pub const ON_DARK: Color32 = Color32::from_rgb(0x11, 0x11, 0x11);
+
+/// The fill and the words of a number that can be dragged or typed.
+pub fn number_box() -> (Color32, Color32) {
+    match is_light() {
+        true => (Color32::from_black_alpha(158), ON_DARK),
+        false => (Color32::from_black_alpha(89), crate::theme::ACCENT),
+    }
+}
 
 /// Whether this is the fill of a lit button: the accent, or a dimmer one.
 fn lights(c: Color32) -> bool {
@@ -263,6 +279,56 @@ impl Skin {
     }
 }
 
+thread_local! {
+    /// The theme this picture will be put in, for what picks its own colours.
+    static NOW: Cell<Option<&'static Skin>> = const { Cell::new(None) };
+    /// Which shapes already have their last colours, first to one past the last, in order.
+    static OWN: RefCell<Vec<(usize, usize)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Before anything of a picture is drawn.
+pub fn begin(choice: Choice, system_light: bool) {
+    NOW.set(choice.skin(system_light));
+    OWN.with_borrow_mut(Vec::clear);
+}
+
+/// Whether this picture is for light panels.
+pub fn is_light() -> bool {
+    NOW.get().is_some_and(|s| s.deepen)
+}
+
+/// What a dark theme colour looks like in this picture, for use inside `as_drawn`.
+pub fn shown(c: Color32) -> Color32 {
+    NOW.get().map_or(c, |s| s.change(c))
+}
+
+/// `share` of a colour over one of the theme's own, for use inside `as_drawn`.
+pub fn tint(under: Color32, colour: Color32, share: f32) -> Color32 {
+    let under = shown(under);
+    let m = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * share).round() as u8;
+    Color32::from_rgb(
+        m(under.r(), colour.r()),
+        m(under.g(), colour.g()),
+        m(under.b(), colour.b()),
+    )
+}
+
+/// What `draw` draws keeps the colours it is given: clips and the tracks' colours look the same
+/// on light lanes and on dark ones.
+pub fn as_drawn(p: &Painter, draw: impl FnOnce()) {
+    if NOW.get().is_none() || p.layer_id() != LayerId::background() {
+        return draw();
+    }
+    let next = || {
+        p.ctx()
+            .graphics_mut(|g| g.entry(LayerId::background()).next_idx().0)
+    };
+    let from = next();
+    draw();
+    let to = next();
+    OWN.with_borrow_mut(|o| o.push((from, to)));
+}
+
 /// Puts what was drawn in the chosen theme.
 pub fn finish(ctx: &Context, choice: Choice, system_light: bool) {
     let Some(skin) = choice.skin(system_light) else {
@@ -271,7 +337,13 @@ pub fn finish(ctx: &Context, choice: Choice, system_light: bool) {
     ctx.graphics_mut(|g| {
         let list = g.entry(LayerId::background());
         let mut lit = Vec::new();
+        let own = OWN.take();
+        let mut own = own.iter().peekable();
         for i in 0..list.next_idx().0 {
+            while own.next_if(|o| o.1 <= i).is_some() {}
+            if own.peek().is_some_and(|o| o.0 <= i) {
+                continue;
+            }
             list.mutate_shape(egui::layers::ShapeIdx(i), |s| {
                 skin.shape(&mut s.shape, &mut lit)
             });

@@ -152,7 +152,7 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
     let (small, dim) = (FONT_SIZE_SMALL, TEXT_DIM);
     let core = concat!("Core ", env!("AAE_VERSION"));
     let end = rect.min.x + 8.0 + p.text(rect.min.x + 8.0, y, core, small, dim);
-    p.text(end + 14.0, y, "Session format v1", small, dim);
+    let end = end + 14.0 + p.text(end + 14.0, y, "Session format v1", small, dim);
     // From the right: free space, the session's format, dropouts.
     let mut x = back_button(rect).min.x - 14.0;
     let mut put = |text: &str, ink: egui::Color32| {
@@ -171,9 +171,9 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
     // What there is to say, for a while. It never runs into what is right of it. The name of a menu
     // item that was picked is no message.
     if let Some(said) = view.chosen.as_deref().filter(|c| view.worth_saying(c)) {
-        let b = r(end + 190.0, rect.min.y, x.max(end + 190.0), rect.max.y);
+        let b = r(end + 14.0, rect.min.y, x.max(end + 14.0), rect.max.y);
         let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(b));
-        P { p: &inside }.text(b.min.x, y, said, small, TEXT_FAINT);
+        P { p: &inside }.text(b.min.x, y, said, small, dim);
     }
 }
 

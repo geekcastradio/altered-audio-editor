@@ -89,12 +89,12 @@ pub fn head_boxes(x0: f32, y: f32) -> [Rect; 6] {
     let b = |x: f32, dy: f32, w: f32| r(x0 + x, y + dy, x0 + x + w, y + dy + 17.0);
     let e = crate::multitrack::wider();
     [
-        b(144.0 + e, 3.0, 20.0),
-        b(167.0 + e, 3.0, 20.0),
-        b(14.0, 22.0, 62.0),
-        b(84.0, 22.0, 103.0),
-        b(56.0, 41.0, 54.0),
-        b(116.0, 41.0, 40.0),
+        b(159.0 + e, 3.0, 20.0),
+        b(185.0 + e, 3.0, 20.0),
+        b(14.0, 22.0, 78.0),
+        b(97.0, 22.0, 90.0 + e),
+        b(59.0, 41.0, 54.0),
+        b(119.0, 41.0, 38.0),
     ]
 }
 
@@ -115,7 +115,18 @@ fn field(p: &P, view: &View, b: Rect, what: &str, seg: &Segment) {
         let font = egui::FontId::monospace(11.0);
         crate::typing::line(p, b, b.min.x + 5.0, b.center().y, &text, font, VALUE);
     } else {
-        p.mono(b.min.x + 5.0, b.center().y, &text, 11.0, VALUE);
+        let font = egui::FontId::monospace(11.0);
+        let words = p.p.layout_no_wrap(text, font, VALUE);
+        // The tempo ends at the right, the signature is in the middle.
+        let x = match what {
+            "words:bpm" => b.max.x - 5.0 - words.size().x,
+            _ => b.center().x - words.size().x / 2.0,
+        };
+        p.p.galley(
+            egui::pos2(x, b.center().y - words.size().y / 2.0),
+            words,
+            VALUE,
+        );
     }
 }
 
@@ -150,11 +161,16 @@ fn metronome(p: &P, view: &View, x0: f32, lane: Rect, tl: Timeline, tempo: &Temp
     p.text(x0 + 32.0, y + 11.0, "Metronome", FONT_SIZE_SMALL, TEXT);
     let [mute, more, level, sound, bpm, meter] = head_boxes(x0, y);
     crate::multitrack::toggle(p, mute.min.x, mute.min.y, 20.0, 17.0, "M", 0, m.muted);
-    crate::multitrack::toggle(p, more.min.x, more.min.y, 20.0, 17.0, "...", 0, false);
+    crate::multitrack::toggle(p, more.min.x, more.min.y, 20.0, 17.0, "", 0, false);
+    for k in [-1.0, 0.0, 1.0] {
+        let at = more.center() + egui::vec2(k * 3.0, 0.0);
+        p.p.circle_filled(at, 1.0, TEXT_DIM);
+    }
     let turned = crate::dials::angle(m.level, -40.0, 6.0);
-    crate::multitrack::knob(p, level.min.x + 9.0, level.center().y, turned);
+    crate::multitrack::ramp(p, x0, level.center().y - 35.0);
+    crate::multitrack::knob(p, level.min.x + 27.0, level.center().y, turned);
     let text = format!("{:.1}", m.level);
-    p.mono(level.min.x + 21.0, level.center().y, &text, 12.0, VALUE);
+    p.mono(level.min.x + 40.0, level.center().y, &text, 11.0, VALUE);
     let named = SOUNDS
         .iter()
         .find(|s| s.0 == m.sound)

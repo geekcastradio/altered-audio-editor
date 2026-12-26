@@ -37,6 +37,8 @@ enum Kind {
     Pick(String),
     /// A number that can be typed.
     Field(String, bool),
+    /// A number in the middle of a darker box.
+    Number(String),
     /// Several lines that can be typed.
     Area(String, bool),
     /// A tick box and its words.
@@ -47,6 +49,8 @@ enum Kind {
     Choice(String, bool),
     /// A line with a handle at a share of it.
     Slide(f32),
+    /// The same without the accent.
+    Thin(f32),
     /// Faint words in the middle of the box.
     Centre(String),
     Fill(Color32),
@@ -547,6 +551,14 @@ impl Form {
         self.push(b, Kind::Field(shown, live), Some(act));
     }
 
+    /// A number that can be dragged or typed: in the middle of a darker box, in the accent.
+    pub fn number(&mut self, b: Rect, value: &str, act: &str) {
+        if self.typing.as_ref().is_some_and(|t| t.0 == act) {
+            return self.field(b, value, act);
+        }
+        self.push(b, Kind::Number(value.to_string()), Some(act));
+    }
+
     /// A field of several lines; Enter starts a new one.
     pub fn area(&mut self, b: Rect, value: &str, act: &str) {
         let live = self.typing.as_ref().filter(|t| t.0 == act);
@@ -688,6 +700,8 @@ impl Form {
                     | Kind::Tick(..)
                     | Kind::Radio(..)
                     | Kind::Slide(_)
+                    | Kind::Number(_)
+                    | Kind::Thin(_)
             );
             kind && i.act.as_deref().is_some_and(|a| a != "none")
         };
@@ -696,7 +710,8 @@ impl Form {
 
     /// The fields that can be typed in, in order.
     pub fn fields(&self) -> Vec<String> {
-        let field = |i: &&Item| matches!(i.kind, Kind::Field(..) | Kind::Area(..));
+        let field =
+            |i: &&Item| matches!(i.kind, Kind::Field(..) | Kind::Area(..) | Kind::Number(_));
         let act = |i: &Item| i.act.clone().filter(|a| a != "none");
         self.items.iter().filter(field).filter_map(act).collect()
     }
@@ -706,7 +721,9 @@ impl Form {
         self.items
             .iter()
             .find_map(|i| match &i.kind {
-                Kind::Field(t, _) | Kind::Area(t, _) if i.act.as_deref() == Some(act) => {
+                Kind::Field(t, _) | Kind::Area(t, _) | Kind::Number(t)
+                    if i.act.as_deref() == Some(act) =>
+                {
                     Some(t.clone())
                 }
                 _ => None,
@@ -745,6 +762,11 @@ impl Form {
 
     pub fn slide(&mut self, b: Rect, share: f32, act: &str) {
         self.push(b, Kind::Slide(share.clamp(0.0, 1.0)), Some(act));
+    }
+
+    /// A slider with a grey line and a grey handle.
+    pub fn thin_slide(&mut self, b: Rect, share: f32, act: &str) {
+        self.push(b, Kind::Thin(share.clamp(0.0, 1.0)), Some(act));
     }
 
     pub fn fill(&mut self, b: Rect, colour: Color32) {
@@ -912,6 +934,16 @@ impl Form {
                     } else {
                         (pos2(b.min.x, b.center().y), Align2::LEFT_CENTER)
                     };
+                    // The arrow of something that opens is drawn: the font's own is tiny.
+                    let arrow = text.strip_prefix('▾').map(|t| (true, t));
+                    let arrow = arrow.or_else(|| text.strip_prefix('▸').map(|t| (false, t)));
+                    if let Some((down, rest)) = arrow {
+                        let c = pos2(at.x + 4.0, at.y);
+                        crate::menus::wedge(p, c, down, *colour);
+                        let at = pos2(at.x + 12.0, at.y);
+                        cut.text(at, align, rest.trim_start(), font, *colour);
+                        continue;
+                    }
                     cut.text(at, align, text, font, *colour);
                 }
                 Kind::Button { label, on, main } => {
@@ -1012,6 +1044,20 @@ impl Form {
                     let x = b.min.x + 6.0 + (b.width() - 12.0) * share;
                     p.rect(r(b.min.x, y - 2.0, x, y + 2.0), ACCENT);
                     p.p.circle_filled(pos2(x, y), 6.0, ACCENT);
+                }
+                Kind::Thin(share) => {
+                    let y = b.center().y;
+                    let line = r(b.min.x, y - 2.0, b.max.x, y + 2.0);
+                    p.p.rect_filled(line, 2.0, SURFACE_3);
+                    let x = b.min.x + 6.0 + (b.width() - 12.0) * share;
+                    let edge = egui::Stroke::new(1.0, BORDER_STRONG);
+                    p.p.circle(pos2(x, y), 5.5, TEXT_DIM, edge);
+                }
+                Kind::Number(value) => {
+                    let (fill, ink) = crate::skin::number_box();
+                    p.p.rect_filled(b, 2.0, fill);
+                    p.outline_round(b, BORDER_STRONG, 2.0);
+                    p.text_center(b.center().x, b.center().y, value, 11.0, ink);
                 }
                 Kind::Centre(t) => {
                     p.text_center(b.center().x, b.center().y, t, FONT_SIZE_SMALL, TEXT_FAINT);

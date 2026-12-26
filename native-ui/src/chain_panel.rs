@@ -124,9 +124,13 @@ fn centred(f: &mut Form, b: Rect, text: &str, ink: egui::Color32) {
 /// A name in a box: cut off where the box ends.
 fn boxed_icon(f: &mut Form, b: Rect, icon: &'static str, on: bool, act: &str) {
     f.fill(b, SURFACE_0);
-    f.edge(b, BORDER_STRONG);
-    let ink = match (act.is_empty(), on) {
-        (true, _) => BORDER_STRONG,
+    let dead = act.is_empty();
+    f.edge(
+        b,
+        BORDER_STRONG.gamma_multiply(if dead { 0.45 } else { 1.0 }),
+    );
+    let ink = match (dead, on) {
+        (true, _) => TEXT_FAINT.gamma_multiply(0.45),
         (_, true) => ACCENT,
         _ => TEXT_FAINT,
     };
@@ -257,9 +261,14 @@ impl View {
             for (k, name) in ["Clip Effects", "Track Effects"].iter().enumerate() {
                 let on = (k == 0) == self.clip_scope;
                 let b = f.at(x + 96.0 * k as f32, 96.0, 23.0);
-                f.fill(b, if on { SURFACE_3 } else { SURFACE_0 });
+                let (fill, ink) = match (on, crate::skin::is_light()) {
+                    (true, true) => (crate::skin::PICKED, crate::skin::ON_DARK),
+                    (true, false) => (SURFACE_3, ACCENT),
+                    _ => (SURFACE_0, TEXT_DIM),
+                };
+                f.fill(b, fill);
                 f.edge(b, BORDER_STRONG);
-                centred(f, b, name, if on { ACCENT } else { TEXT_DIM });
+                centred(f, b, name, ink);
                 f.press(b, ["tab:clip", "tab:track"][k]);
             }
             f.gap(31.0);
@@ -268,15 +277,21 @@ impl View {
             .chain_target()
             .and_then(|t| Some((t, self.chain_of(t)?)));
         let Some((track, (chain, levels, clip))) = shown else {
-            f.gap(6.0);
-            return f.empty(self.chain_why());
+            f.gap(10.0);
+            return f.note(self.chain_why());
         };
         let b = f.at(0.0, 46.0, 22.0);
         f.text(b, "Presets:", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
         let b = f.at(48.0, w - 48.0 - 74.0, 22.0);
         let name = self.preset_of.get(&track).filter(|_| clip.is_none());
         let shown = name.map_or("(Choose a preset)", String::as_str);
-        f.pick(b, shown, true, "presets:");
+        f.fill(b, SURFACE_0);
+        f.edge(b, BORDER_STRONG);
+        let words = r(b.min.x + 9.0, b.min.y, b.max.x - 20.0, b.max.y);
+        f.text(words, shown, FONT_SIZE_SMALL, TEXT, Face::Plain);
+        let tip = r(b.max.x - 16.0, b.min.y, b.max.x - 4.0, b.max.y);
+        f.text(tip, "\u{25be}", FONT_SIZE_SMALL, TEXT, Face::Plain);
+        f.press(b, "presets:");
         let starred = |p: &String| self.vc.stars.contains(p);
         let gold = egui::Color32::from_rgb(0xd9, 0x9a, 0x1a);
         let icons = [
@@ -434,13 +449,17 @@ impl View {
                     f.text(b, words, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
                 }
                 f.press(arrow, &format!("menu:{i}"));
-                centred(f, arrow, "\u{25b8}", TEXT_DIM);
+                let c = arrow.center();
+                let tip = r(c.x - 4.0, arrow.min.y, c.x + 8.0, arrow.max.y);
+                f.text(tip, "\u{25b8}", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
                 let edge = f.at(0.0, w, ROW);
                 f.fill(
                     r(edge.min.x, edge.max.y - 1.0, edge.max.x, edge.max.y),
                     BORDER,
                 );
                 let x = edge.min.x + 22.0;
+                f.fill(r(x, edge.min.y, x + 1.0, edge.max.y), BORDER);
+                let x = edge.max.x - 22.0;
                 f.fill(r(x, edge.min.y, x + 1.0, edge.max.y), BORDER);
                 if self.slot_drag.is_some_and(|d| d.1 == i && Some(d.0) != n) {
                     let top = r(edge.min.x, edge.min.y, edge.max.x, edge.min.y + 2.0);
@@ -465,7 +484,7 @@ impl View {
             // The knob is drawn over the panel; here it only takes the press.
             f.press(f.at(48.0, 20.0, 20.0), &format!("knob:{key}"));
             let b = f.at(72.0, 56.0, 20.0);
-            f.field(b, &format!("{db:.1} dB"), &format!("number:{key}"));
+            f.number(b, &format!("{db:.1} dB"), &format!("number:{key}"));
         }
         f.y = at.scale;
         let b = f.at(72.0, 56.0, 14.0);
@@ -494,11 +513,11 @@ impl View {
             f.text(b, text, FONT_SIZE_SMALL, ink, Face::Plain);
         }
         let b = f.at(54.0, w - 54.0 - 82.0, 20.0);
-        f.slide(b, l.mix, "knob:mix");
+        f.thin_slide(b, l.mix, "knob:mix");
         let b = f.at(w - 78.0, 24.0, 20.0);
         f.text(b, "Wet", FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
         let b = f.at(w - 52.0, 52.0, 20.0);
-        f.field(b, &format!("{:.0} %", l.mix * 100.0), "number:mix");
+        f.number(b, &format!("{:.0} %", l.mix * 100.0), "number:mix");
     }
 
     /// The knobs and the level bars, which go over what the form describes.
@@ -515,19 +534,24 @@ impl View {
                 return;
             };
             let c = b.center();
-            crate::multitrack::knob(p, c.x, c.y, db / GAIN * 135.0);
+            let hot = self.small.over.is_some_and(|o| b.contains(o));
+            let edge = egui::Stroke::new(1.1, if hot { ACCENT } else { BORDER_STRONG });
+            p.p.circle(c, 7.9, SURFACE_3, edge);
+            let a = (db / GAIN * 135.0).to_radians();
+            let tip = c + egui::vec2(a.sin(), -a.cos()) * 6.4;
+            p.p.line_segment([c, tip], egui::Stroke::new(1.5, TEXT));
             let area = r(
                 b.min.x + 86.0,
                 b.min.y + 2.0,
                 form.body.max.x - 2.0,
                 b.max.y - 2.0,
             );
-            p.rect(area, SURFACE_0);
-            let Some(bars) = bars else { continue };
             let m = self.board.manner;
             for n in 0..2 {
                 let y = area.min.y + 1.0 + n as f32 * 8.0;
                 let b = r(area.min.x, y, area.max.x, y + 6.0);
+                p.rect(b, SURFACE_0);
+                let Some(bars) = bars else { continue };
                 let share = |v| crate::meters::share(v, -m.range);
                 crate::meters::bar(p, b, bars[k * 2 + n], m, false, share);
             }

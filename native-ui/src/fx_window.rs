@@ -388,11 +388,11 @@ impl<'a> Ctx<'a> {
         let Some(p) = self.info.param(key) else {
             return;
         };
-        let dark = Color32::from_black_alpha(89);
+        let (dark, ink) = crate::skin::number_box();
         let typed = self.typing.as_ref().filter(|t| t.0 == format!("fx:{key}"));
         let (s, line, c) = match typed {
             Some(t) => (t.1.clone(), ACCENT, TEXT),
-            None => (p.shown(self.value(key)), BORDER_STRONG, ACCENT),
+            None => (p.shown(self.value(key)), BORDER_STRONG, ink),
         };
         g.boxed(b, dark, line, 2.0);
         match typed {

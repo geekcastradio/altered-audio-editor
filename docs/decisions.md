@@ -5066,3 +5066,7 @@ The log under Settings > Video starts with the system, processor, memory and gra
 - The Rust interface did not follow the built-in decoder, picture sharpness and playback log choices under Settings > Video, and had no switch for a hardware decoder. It has them all now, and another decoder chosen opens the video again. Automatic sharpness makes smaller pictures while the computer cannot keep up and full ones again when it can, with the web view's own numbers.
 - In the Waveform editor every edit dropped the selection. Now a paste selects what was pasted, a crop selects all, a cut or delete leaves the playhead where the part was, and everything else keeps the selection.
 - The six workspaces compared side by side have the same panels in the same places.
+
+## 2026-12-26: the Rust interface's Light theme, icons and new tracks
+
+Compared with the web view side by side again. Clips, track colors and the spectrum keep their own colors in the Light theme, as in the web view, instead of being run through the theme's color change (`skin::as_drawn`). Icons are turned into pixels by how much of each pixel they cover, which is what the browser does, and are kept once made; the lines drawn before lost their gaps at small sizes. A row that was just picked scrolls into view, so a new track under the others is seen. A session that has a file goes by the file's name after an edit, too; one without a file goes by the name in its properties. The Metronome and MIDI headers and the Voice Chain panel have the web view's layout. Checked on Linux only.

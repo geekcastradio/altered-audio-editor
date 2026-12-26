@@ -86,18 +86,27 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
         }
         let ink = if on { TEXT } else { TEXT_DIM };
         if what == Button::Effects {
-            p.text_center(b.center().x, b.center().y + 1.0, "fx", FONT_SIZE_SMALL, ink);
+            let words = egui::TextFormat {
+                font_id: egui::FontId::proportional(10.0),
+                color: ink,
+                italics: true,
+                ..Default::default()
+            };
+            let words = egui::text::LayoutJob::single_section("fx".into(), words);
+            let words = p.p.layout_job(words);
+            p.p.galley(b.center() - words.size() / 2.0, words, ink);
             continue;
         }
-        crate::icons::draw(p, icon, b.center().x, b.center().y, 14.0, ink);
+        crate::icons::draw(p, icon, b.center().x, b.center().y, 13.0, ink);
         if what == Button::Follow && c.follow && c.smooth {
             p.text(b.max.x - 6.0, b.min.y + 4.0, "S", 8.0, TEXT);
         }
     }
     // Inputs and an equalizer in the headers are not in either interface yet.
+    let off = TEXT_DIM.gamma_multiply(0.35);
     for (x, icon) in [(37.0, "ep2"), (84.0, "ep4")] {
         let y = rect.min.y + 85.0;
-        crate::icons::draw(p, icon, rect.min.x + x, y, 14.0, TEXT_FAINT);
+        crate::icons::draw(p, icon, rect.min.x + x, y, 13.0, off);
     }
 }
 
