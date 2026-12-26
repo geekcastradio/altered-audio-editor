@@ -547,6 +547,7 @@ impl View {
         self.wheel_zooms = app["wheelZooms"].as_bool().unwrap_or(true);
         self.wheel_anchor = app["wheelAnchor"].as_str().unwrap_or("between").into();
         self.new_fade = app["fadeShape"].as_str().unwrap_or("cosine").to_string();
+        crate::choices::set_new_fade(crate::multitrack::FadeShape::from_file(&self.new_fade));
         let text = |k: &str| app[k].as_str().map(str::to_string);
         self.wave_input = text("waveInput");
         self.wave_monitor = on("waveMonitor");

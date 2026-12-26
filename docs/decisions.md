@@ -5053,3 +5053,10 @@ The log under Settings > Video starts with the system, processor, memory and gra
 - Convert Sample Type and Batch Convert ask with the same Sample Settings dialog, as in the web view. The converted copy is always a WAV, also as there; the Rust one kept the file's own type before.
 - Every saved choice the web view keeps was checked against the Rust interface. Loudness Match, Normalize and the widths of the Files columns were not kept, and Generate began in mono; all follow the web view now, in the same places, so a change in one shows in the other.
 - A panel opened from the Window menu becomes the lit one. Long file names in the Files panel no longer run into the Status column.
+
+## 2026-12-26: Settings and drags of the Rust interface, compared
+
+- Every Settings page was laid beside the web one. Appearance showed the colours as cut-off text and its Theme buttons did nothing; it is now drawn by the Rust interface itself, with a chart to pick from. What a switch turns off is dim and cannot be pressed.
+- A fade drawn by its handle takes the shape set under New fades start as (it was a straight line), ends where the pointer is, and stops at the other fade. Automatic crossfades take that shape too.
+- A dragged marker moves from where it was, not to the pointer.
+- On a system without a Documents folder the working files go where the web interface puts them.

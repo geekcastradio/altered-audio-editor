@@ -284,6 +284,19 @@ pub fn nearest(value: f32, targets: &[f32], reach: f32) -> Option<f32> {
         .min_by(|a, b| (a - value).abs().total_cmp(&(b - value).abs()))
 }
 
+thread_local! {
+    /// The shape new fades start as (Settings > General).
+    static NEW_FADE: Cell<FadeShape> = const { Cell::new(FadeShape::Cosine) };
+}
+
+pub fn new_fade() -> FadeShape {
+    NEW_FADE.with(Cell::get)
+}
+
+pub fn set_new_fade(shape: FadeShape) {
+    NEW_FADE.with(|c| c.set(shape));
+}
+
 /// Automatic crossfades on one track after the clip `touched` changed: where it overlaps another
 /// clip the earlier fades out and the later fades in across the overlap; a clip wholly inside
 /// another is layered with none; and a crossfade an old overlap made is taken away once that
@@ -328,7 +341,7 @@ pub fn crossfade(before: Option<&DemoTrack>, after: &mut DemoTrack, touched: usi
                 &mut look.fade_in
             };
             if f.length <= 0.0 {
-                f.shape = FadeShape::Cosine;
+                f.shape = new_fade();
             }
             f.length = len;
         }
