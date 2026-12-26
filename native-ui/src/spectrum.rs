@@ -1572,7 +1572,7 @@ pub(crate) fn draw(ctx: &egui::Context, p: &P, w: f32, h: f32, view: &View) {
 
 fn one_view(ctx: &egui::Context, p: &P, view: &View, b: Rect, pane: usize) {
     let s = &view.spectrum;
-    p.rect(b, Color32::from_rgb(8, 8, 13));
+    crate::skin::as_drawn(p.p, || p.rect(b, Color32::from_rgb(8, 8, 13)));
     p.rect(r(b.max.x, b.min.y, b.max.x + 46.0, b.max.y), SURFACE_2);
     if pane > 0 {
         p.rect(r(b.min.x, b.min.y - 3.0, b.max.x + 46.0, b.min.y), GUTTER);
@@ -1614,41 +1614,49 @@ fn one_view(ctx: &egui::Context, p: &P, view: &View, b: Rect, pane: usize) {
             within.image(t.id(), at, uv, tint);
         }
     }
-    if s.pitch {
-        view.want_pitch(ctx, b);
-        pitch_line(&q, &s.line.borrow(), across, up);
-    }
-    if let Some((a, z)) = view.selection {
-        q.rect(
-            r(across.x(a), b.min.y, across.x(z), b.max.y),
-            Color32::from_white_alpha(20),
+    // The picture is dark in every theme, so what lies on it is light.
+    crate::skin::as_drawn(p.p, || {
+        if s.pitch {
+            view.want_pitch(ctx, b);
+            pitch_line(&q, &s.line.borrow(), across, up);
+        }
+        if let Some((a, z)) = view.selection {
+            q.rect(
+                r(across.x(a), b.min.y, across.x(z), b.max.y),
+                Color32::from_white_alpha(20),
+            );
+        }
+        if view.pane_shows(pane) {
+            for shape in &s.shapes {
+                draw_shape(&q, shape, b, across, up, false);
+            }
+        }
+        if let (Some(shape), Some((_, on))) = (&s.drawing, &s.hold) {
+            if *on == pane {
+                draw_shape(&q, shape, b, across, up, true);
+            }
+        }
+        if matches!(view.tool, BRUSH | SPOT) {
+            if let Some(at) = s.hover.filter(|at| b.contains(*at)) {
+                let c = if view.tool == SPOT {
+                    Color32::from_rgb(0xff, 0xd2, 0x7a)
+                } else {
+                    Color32::WHITE
+                };
+                within.circle_stroke(at, s.brush / 2.0, egui::Stroke::new(1.0, c));
+            }
+        }
+        let now = f64::from(view.playhead) * f64::from(view.wave.rate);
+        q.vline(
+            across.x(now).round(),
+            b.min.y,
+            b.max.y,
+            crate::skin::shown(PLAYHEAD),
         );
-    }
-    if view.pane_shows(pane) {
-        for shape in &s.shapes {
-            draw_shape(&q, shape, b, across, up, false);
+        if let Some(at) = view.heard_at() {
+            q.vline(across.x(at).round(), b.min.y, b.max.y, Color32::WHITE);
         }
-    }
-    if let (Some(shape), Some((_, on))) = (&s.drawing, &s.hold) {
-        if *on == pane {
-            draw_shape(&q, shape, b, across, up, true);
-        }
-    }
-    if matches!(view.tool, BRUSH | SPOT) {
-        if let Some(at) = s.hover.filter(|at| b.contains(*at)) {
-            let c = if view.tool == SPOT {
-                Color32::from_rgb(0xff, 0xd2, 0x7a)
-            } else {
-                Color32::WHITE
-            };
-            within.circle_stroke(at, s.brush / 2.0, egui::Stroke::new(1.0, c));
-        }
-    }
-    let now = f64::from(view.playhead) * f64::from(view.wave.rate);
-    q.vline(across.x(now).round(), b.min.y, b.max.y, PLAYHEAD);
-    if let Some(at) = view.heard_at() {
-        q.vline(across.x(at).round(), b.min.y, b.max.y, Color32::WHITE);
-    }
+    });
     scale(p, view, b, up, pane);
     if view.wave_doc.is_none() {
         q.text_center(

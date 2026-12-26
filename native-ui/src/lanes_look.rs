@@ -8,6 +8,7 @@
 
 use crate::multitrack::{lane_width, max_down, DemoBus, DemoTrack};
 use crate::shell::{r, P};
+use crate::skin::{as_drawn, is_light, tint};
 use crate::theme::*;
 use crate::timeline::{Timeline, MAX_PPS, MIN_PPS};
 use egui::{pos2, Color32, Pos2, Rect, Stroke};
@@ -85,16 +86,18 @@ pub(crate) fn draw(
     } else {
         ((s.height() - 4.0) / list.len() as f32).clamp(1.0, 4.0)
     };
-    for (i, t) in list.iter().enumerate() {
-        let y = s.min.y + 2.0 + i as f32 * row;
-        for c in &t.clips {
-            let x = s.min.x + c.start * k;
-            p.rect(
-                r(x, y, x + (c.length * k).max(1.0), y + (row - 1.0).max(1.0)),
-                t.colour,
-            );
+    as_drawn(p.p, || {
+        for (i, t) in list.iter().enumerate() {
+            let y = s.min.y + 2.0 + i as f32 * row;
+            for c in &t.clips {
+                let x = s.min.x + c.start * k;
+                p.rect(
+                    r(x, y, x + (c.length * k).max(1.0), y + (row - 1.0).max(1.0)),
+                    t.colour,
+                );
+            }
         }
-    }
+    });
     let (x, w) = window(rect, tl, end);
     let b = r(
         s.min.x + x,
@@ -102,12 +105,15 @@ pub(crate) fn draw(
         (s.min.x + x + w).min(s.max.x),
         s.max.y - 1.0,
     );
-    p.p.rect_filled(b, 4.0, Color32::from_white_alpha(20));
-    p.outline_round(b, LIGHT, 4.0);
-    for gx in [b.min.x + 3.0, b.max.x - 6.0] {
-        p.vline(gx, b.min.y + 4.0, b.max.y - 4.0, LIGHT);
-        p.vline(gx + 2.0, b.min.y + 4.0, b.max.y - 4.0, LIGHT);
-    }
+    as_drawn(p.p, || {
+        p.outline_round(b.expand(1.0), Color32::from_black_alpha(153), 5.0);
+        p.p.rect_filled(b, 4.0, Color32::from_white_alpha(20));
+        p.outline_round(b, LIGHT, 4.0);
+        for gx in [b.min.x + 3.0, b.max.x - 6.0] {
+            p.vline(gx, b.min.y + 4.0, b.max.y - 4.0, LIGHT);
+            p.vline(gx + 2.0, b.min.y + 4.0, b.max.y - 4.0, LIGHT);
+        }
+    });
     let head = (s.min.x + playhead * k).round();
     if head < s.max.x {
         p.vline(head, s.min.y, s.max.y, PLAYHEAD);
@@ -135,35 +141,40 @@ pub(crate) fn draw(
     );
     let all = track.height() + max_down(rect, length, tl.head);
     let scale = track.height() / all;
-    for place in crate::rows::places(list, buses) {
-        let y = track.min.y + place.top * scale;
-        let colour = match place.what {
-            crate::rows::What::Track(i) => list[i].bar,
-            crate::rows::What::Bus(b) => buses[b].colour,
-            crate::rows::What::Auto(i, _) => list[i].colour.gamma_multiply(0.4),
-        };
-        p.rect(
-            r(
-                track.min.x + 2.0,
-                y,
-                track.max.x - 2.0,
-                y + (place.high * scale - 1.0).max(1.0),
-            ),
-            colour,
-        );
-    }
+    let share = if is_light() { 0.7 } else { 0.55 };
+    as_drawn(p.p, || {
+        for place in crate::rows::places(list, buses) {
+            let y = track.min.y + place.top * scale;
+            let colour = match place.what {
+                crate::rows::What::Track(i) => tint(SURFACE_0, list[i].colour, share),
+                crate::rows::What::Bus(b) => tint(SURFACE_0, buses[b].colour, share),
+                crate::rows::What::Auto(i, _) => list[i].colour.gamma_multiply(0.4),
+            };
+            p.rect(
+                r(
+                    track.min.x + 2.0,
+                    y,
+                    track.max.x - 2.0,
+                    y + (place.high * scale - 1.0).max(1.0),
+                ),
+                colour,
+            );
+        }
+    });
     // With nothing to show there is nothing to scroll.
     if list.is_empty() && buses.is_empty() {
         return;
     }
-    p.p.rect_filled(thumb, 4.0, Color32::from_white_alpha(20));
-    p.outline_round(thumb, LIGHT, 4.0);
-    for i in 0..3 {
-        let d = 3.0 + i as f32 * 2.0;
-        for y in [thumb.min.y + d, thumb.max.y - d - 1.0] {
-            p.hline(y, thumb.min.x + 3.0, thumb.max.x - 3.0, LIGHT);
+    as_drawn(p.p, || {
+        p.p.rect_filled(thumb, 4.0, Color32::from_white_alpha(20));
+        p.outline_round(thumb, LIGHT, 4.0);
+        for i in 0..3 {
+            let d = 3.0 + i as f32 * 2.0;
+            for y in [thumb.min.y + d, thumb.max.y - d - 1.0] {
+                p.hline(y, thumb.min.x + 3.0, thumb.max.x - 3.0, LIGHT);
+            }
         }
-    }
+    });
 }
 
 /// What a press at `at` picks up, and the view it already asks for (a press beside the window

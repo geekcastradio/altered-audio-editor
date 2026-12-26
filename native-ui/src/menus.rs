@@ -340,6 +340,19 @@ pub fn pressed(menus: &[Menu], open: &mut Option<Open>, at: Pos2) -> Outcome {
     Outcome::Ignored
 }
 
+/// A small filled arrow, to the right or down.
+pub(crate) fn wedge(p: &P, c: egui::Pos2, down: bool, ink: Color32) {
+    let at = |x: f32, y: f32| match down {
+        true => pos2(c.x - y, c.y + x),
+        false => pos2(c.x + x, c.y + y),
+    };
+    p.p.add(egui::Shape::convex_polygon(
+        vec![at(-2.5, -3.0), at(3.0, 0.0), at(-2.5, 3.0)],
+        ink,
+        Stroke::NONE,
+    ));
+}
+
 fn arrow(p: &P, cx: f32, cy: f32, c: Color32) {
     let s = Stroke::new(1.4, c);
     p.p.line_segment([pos2(cx - 2.0, cy - 3.0), pos2(cx + 2.0, cy)], s);
