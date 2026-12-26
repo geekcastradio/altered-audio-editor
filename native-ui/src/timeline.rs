@@ -127,12 +127,13 @@ impl Timeline {
         }
     }
 
-    /// After a jump: the next screenful when the playhead has left the lanes.
-    pub fn following(&self, playhead: f32, width: f32) -> Self {
+    /// After a jump: when the playhead has left the lanes they show it `at` that share of their
+    /// width, 0.5 being the middle.
+    pub fn following(&self, playhead: f32, width: f32, at: f32) -> Self {
         let shown = width / self.pps;
         if playhead < self.start || playhead > self.start + shown {
             Self {
-                start: (playhead - shown * 0.05).max(0.0),
+                start: (playhead - shown * at).max(0.0),
                 ..*self
             }
         } else {
@@ -157,11 +158,11 @@ mod tests {
     #[test]
     fn playback_pages_and_fit_shows_everything() {
         let t = Timeline::default();
-        assert_eq!(t.following(5.0, 938.0), t);
+        assert_eq!(t.following(5.0, 938.0, 0.5), t);
         assert_eq!(t.gliding(1.0, 938.0), t);
         let g = t.gliding(30.0, 938.0);
         assert!((g.x(0.0, 30.0) - 469.0).abs() < 0.5);
-        assert!(t.following(30.0, 938.0).start > 28.0);
+        assert!(t.following(30.0, 938.0, 0.05).start > 28.0);
         assert_eq!(Timeline::fit(100.0, 1000.0).pps, 10.0);
         assert_eq!(t.moved(-5.0).start, 0.0);
     }

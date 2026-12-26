@@ -854,15 +854,7 @@ impl View {
             }
             "fft" => s.fft = rest.parse().unwrap_or(0),
             #[cfg(all(feature = "media", not(test)))]
-            "colours" => {
-                let [_, low, high] = self.spectrum.scheme.clone();
-                self.modal = Some(crate::modal::Modal::of(crate::modal::Kind::Pair(
-                    crate::color_pair::Pair {
-                        own: [low, high],
-                        spectrum: true,
-                    },
-                )));
-            }
+            "colours" => self.open_spectrum_colours(),
             "palette" => {
                 if let Some(p) = rest.parse::<usize>().ok().and_then(|i| PALETTES.get(i)) {
                     self.pick_palette([p.1, p.2, p.3].map(String::from));
@@ -1025,6 +1017,17 @@ impl View {
                 }
             }
         }
+    }
+
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn open_spectrum_colours(&mut self) {
+        let [_, low, high] = self.spectrum.scheme.clone();
+        self.modal = Some(crate::modal::Modal::of(crate::modal::Kind::Pair(
+            crate::color_pair::Pair {
+                own: [low, high],
+                spectrum: true,
+            },
+        )));
     }
 
     /// Whether a menu row of these works now, and whether it is ticked; None when it is not one.

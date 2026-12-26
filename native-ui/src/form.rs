@@ -780,14 +780,14 @@ impl Form {
                 Kind::Button { label, on, main } => {
                     // A greyed dialog button is the same button at half strength.
                     let seen = |c: Color32| {
-                        if self.dialog && !*on {
+                        if (self.dialog || *main) && !*on {
                             c.gamma_multiply(0.5)
                         } else {
                             c
                         }
                     };
                     let (fill, edge, words) = match (self.dialog, *main) {
-                        (true, true) => (ACCENT, ACCENT, Color32::WHITE),
+                        (_, true) => (ACCENT, ACCENT, Color32::WHITE),
                         (true, false) => (SURFACE_3, BORDER_STRONG, TEXT),
                         _ if *on => (SURFACE_2, BORDER_STRONG, TEXT),
                         _ => (SURFACE_2, BORDER, TEXT_FAINT),

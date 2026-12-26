@@ -1209,28 +1209,6 @@ impl eframe::App for App {
         if self.view.rows_waiting() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
-        for (key, what) in [
-            (egui::Key::Equals, shell::WaveKey::ZoomIn),
-            (egui::Key::Plus, shell::WaveKey::ZoomIn),
-            (egui::Key::Minus, shell::WaveKey::ZoomOut),
-            (egui::Key::ArrowLeft, shell::WaveKey::Left),
-            (egui::Key::ArrowRight, shell::WaveKey::Right),
-            (egui::Key::Home, shell::WaveKey::Start),
-            (egui::Key::End, shell::WaveKey::End),
-        ] {
-            // With Ctrl or Alt the key belongs to the menus and the playhead jumps below.
-            if self.view.modal.is_none()
-                && !self.view.editing_text()
-                && ctx.input(|i| {
-                    i.key_pressed(key)
-                        && !i.modifiers.ctrl
-                        && !i.modifiers.command
-                        && !i.modifiers.alt
-                })
-            {
-                self.view.wave_key(size_now.x, size_now.y, what);
-            }
-        }
         if self.view.notice_tick() {
             ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }

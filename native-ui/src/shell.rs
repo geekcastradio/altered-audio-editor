@@ -523,6 +523,8 @@ pub struct View {
     pub(crate) inline: Option<(Rect, crate::inline::Ask)>,
     /// Record was pressed with nothing open: the take goes into the new file being asked for.
     pub(crate) record_after_new: bool,
+    /// Steps of the playhead in a row, and when the last one was: a held key covers more.
+    pub(crate) steps: Option<(u32, std::time::Instant)>,
     /// The menu bar's search and the letters typed to jump by.
     pub(crate) menu_keys: crate::menu_keys::MenuKeys,
     /// What the open file's Voice Chain makes of it, over its waveform.
@@ -1039,6 +1041,7 @@ impl View {
             clock_bad: false,
             inline: None,
             record_after_new: false,
+            steps: None,
             menu_keys: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             chain_wave: Default::default(),
@@ -1363,8 +1366,18 @@ impl View {
     pub(crate) fn go_to(&mut self, w: f32, h: f32, t: f32) {
         self.playhead = t.clamp(0.0, self.end.max(0.0));
         self.seek_sound(self.playhead);
+        if self.scene == Scene::Waveform {
+            let (_, width, _, _) = self.wave_box(w, h);
+            let (scroll, spp) = self.wave_view().resolved(self.wave.length, width);
+            let (head, span) = (self.wave_view().playhead, width as f64 * spp);
+            if head < scroll || head > scroll + span {
+                self.zoom = Some(((head - span * 0.5).max(0.0), spp));
+            }
+            return;
+        }
         let width = crate::multitrack::lane_width(layout(w, h).editor);
-        self.mt_view = self.mt_view.following(self.playhead, width);
+        let at = if self.playhead >= self.end { 0.9 } else { 0.5 };
+        self.mt_view = self.mt_view.following(self.playhead, width, at);
     }
 
     /// Jumps to the nearest marker, clip edge or time selection edge before (`dir` below 0) or
@@ -1395,17 +1408,11 @@ impl View {
         }
     }
 
-    /// Zoom and move keys in the Multitrack editor. Zoom keeps the playhead still when it is in
-    /// view, and the middle when it is not.
+    /// Zoom and move keys in the Multitrack editor. Zoom keeps the middle still.
     fn timeline_key(&mut self, w: f32, h: f32, key: WaveKey) {
         let width = crate::multitrack::lane_width(layout(w, h).editor);
         let tl = self.mt_view;
-        let head = (self.playhead - tl.start) * tl.pps;
-        let held = if (0.0..=width).contains(&head) {
-            head
-        } else {
-            width / 2.0
-        };
+        let held = width / 2.0;
         self.mt_view = match key {
             WaveKey::ZoomIn => tl.zoomed(2.0, held),
             WaveKey::ZoomOut => tl.zoomed(0.5, held),
@@ -1425,7 +1432,7 @@ impl View {
             }
             WaveKey::End => {
                 self.seek_sound(self.end);
-                tl.following(self.end, width)
+                tl.following(self.end, width, 0.9)
             }
         };
     }
@@ -1527,7 +1534,7 @@ impl View {
         }
     }
 
-    /// Zooms the Waveform editor around its middle (keys), or moves the view by a part of its width.
+    /// Zooms the Waveform editor around the playhead (keys), or moves the view by a part of its width.
     pub fn wave_key(&mut self, w: f32, h: f32, key: WaveKey) {
         if self.scene == Scene::Multitrack {
             self.timeline_key(w, h, key);
@@ -1539,9 +1546,12 @@ impl View {
         let (_, width, _, _) = self.wave_box(w, h);
         let v = self.wave_view();
         let d = &self.wave;
+        // The playhead stays where it is, or the edge it is past.
+        let (scroll, spp) = v.resolved(d.length, width);
+        let held = ((v.playhead - scroll) / spp).clamp(0.0, width as f64);
         let next = match key {
-            WaveKey::ZoomIn => v.zoomed(d, width, 0.5, width as f64 / 2.0),
-            WaveKey::ZoomOut => v.zoomed(d, width, 2.0, width as f64 / 2.0),
+            WaveKey::ZoomIn => v.zoomed(d, width, 0.5, held),
+            WaveKey::ZoomOut => v.zoomed(d, width, 2.0, held),
             WaveKey::Left => v.scrolled(d, width, -(width as f64) / 8.0),
             WaveKey::Right => v.scrolled(d, width, width as f64 / 8.0),
             WaveKey::Start => v.scrolled(d, width, -1e12),
@@ -2475,7 +2485,7 @@ impl View {
         self.open_fx(new);
         self.chosen = Some(if track == crate::multitrack::WAVE {
             format!(
-                "Added {}. Apply in the Voice Chain panel writes it into the file.",
+                "Added {}. Save writes it into the file; bypass the chain to save without it.",
                 info.name
             )
         } else {
@@ -3495,6 +3505,12 @@ impl View {
         };
         let wave = std::sync::Arc::new(doc.wave_data());
         let old = std::mem::replace(&mut self.wave, wave.clone());
+        // The view stays as it was when the file gets longer or shorter.
+        if self.zoom.is_none() && old.length > 0 && old.length != wave.length {
+            let (w, h) = self.size;
+            let (_, width, _, _) = self.wave_box(w, h);
+            self.zoom = Some((0.0, old.length as f64 / width.max(1) as f64));
+        }
         if let Some(f) = self
             .files
             .iter_mut()

@@ -141,7 +141,16 @@ impl View {
             "ruler" => self.ruler_rows(&bar),
             "marker" | "marker-row" => self.mark_rows(&bar, target == "marker-row"),
             "cue-row" => self.cue_rows(),
-            "wave" => wave_rows(&bar),
+            "wave" => {
+                #[cfg_attr(test, allow(unused_mut))]
+                let mut rows = wave_rows(&bar);
+                #[cfg(all(feature = "media", not(test)))]
+                if self.spectrum.show {
+                    rows.push(Item::sep());
+                    rows.push(Item::new("Spectrogram Colors...", "colours:"));
+                }
+                rows
+            }
             "wave-ruler" => self.wave_ruler_rows(&bar),
             "files" => self.session_rows(&bar),
             "file" | "files-blank" => self.files_rows(&bar, target == "file"),
@@ -749,6 +758,8 @@ impl View {
                 });
             }
             ("props", _) => self.dock.show("properties"),
+            #[cfg(all(feature = "media", not(test)))]
+            ("colours", _) => self.open_spectrum_colours(),
             ("bake", n) => {
                 if let Ok(n) = n.parse() {
                     self.toggle_pre_render(n);
@@ -1013,7 +1024,8 @@ impl View {
 pub(crate) const CUE_PROMPT: &str = "prompt:cue-name";
 
 fn wave_rows(bar: &Bar) -> Vec<Item> {
-    let mut rows = bar.same("Edit", &["Cut", "Copy", "Paste", "Delete", "Crop"]);
+    let mut rows = bar.same("Edit", &["Cut", "Copy", "Paste", "Crop"]);
+    rows.insert(3, bar.item("Delete", "Edit > Delete Selection"));
     rows.push(Item::sep());
     rows.push(bar.item("Silence", "Effects > Silence"));
     rows.extend(bar.same(

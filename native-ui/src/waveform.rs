@@ -389,7 +389,10 @@ pub(crate) fn editor(
         // The waveform: grey on a side that edits do not reach.
         let on = lanes != 2 || vw.sides.get(ch).copied().unwrap_or(true);
         let wave = if on { WAVE } else { TEXT_FAINT };
-        let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, wave_w);
+        // Nothing is drawn past the end of the file.
+        let filled = ((d.length as f64 - scroll) / spp).ceil().max(0.0) as usize;
+        let filled = filled.min(wave_w);
+        let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, filled);
         for (i, (lo, hi)) in cols.iter().enumerate() {
             let xx = wave_x0 + i as f32;
             let y_hi = (mid_y - (hi * amp).min(1.0) * half).floor();
@@ -408,7 +411,7 @@ pub(crate) fn editor(
         }
         // What the Voice Chain makes of it, over the original: where it changes nothing they match.
         if let Some(chained) = about.chained {
-            for i in 0..wave_w {
+            for i in 0..filled {
                 let Some((lo, hi)) = chained(scroll + i as f64 * spp, spp, ch) else {
                     continue;
                 };
@@ -491,6 +494,12 @@ pub(crate) fn editor(
         if let Some(label) = label {
             p.text(tx + 3.0, ry + 7.0, label, 10.0, TEXT_DIM);
         }
+    }
+    // Where the file ends, when that is in view.
+    let end = (d.length as f64 - scroll) / spp;
+    if about.live.is_none() && end >= 0.0 && end < wave_w as f64 {
+        let x = (wave_x0 as f64 + end).floor() as f32;
+        p.vline(x, lane_top, lane_bottom, Color32::from_white_alpha(41));
     }
     // The selection: a light wash over the ruler and the lanes.
     if let Some((a, b)) = vw.selection {
