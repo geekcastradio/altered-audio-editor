@@ -387,10 +387,14 @@
   // While playing, the picture size follows what the machine can keep up with (see PictureScale).
   const pictureScale = new PictureScale();
   let sharpTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The picture on screen is smaller than the last request asked for. */
+  let small = false;
   /** When the pictures stop coming, the one on screen is asked for again at full size. */
   function sharpenSoon() {
     if (sharpTimer) clearTimeout(sharpTimer);
-    if (pictureScale.scale >= 1) return;
+    // A picture that was ready can be smaller than what was asked for just now.
+    if (pictureScale.scale >= 1 && !small) return;
+    small = false;
     sharpTimer = setTimeout(() => {
       sharpTimer = null;
       pictureScale.reset();
@@ -509,6 +513,7 @@
       paintedSeq = mine;
       last = w.time;
       picTime = pic.time;
+      small = pic.width < Math.min(w.width, open.meta.width) * 0.95;
       problem = null;
     } catch (e) {
       console.error(e);

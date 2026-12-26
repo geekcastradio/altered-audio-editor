@@ -230,3 +230,36 @@ fn requests_that_arrive_out_of_order_do_not_seek() {
     // A real jump back still lands on the right picture.
     assert_eq!(r.frame_at(all[10].time, 320).unwrap().rgba, all[10].rgba);
 }
+
+/// The panel asks for smaller or larger pictures while it plays, to suit the machine. That must not
+/// throw the ready pictures away and seek back for the next one: it stopped playback about once a
+/// second (issue 493).
+#[test]
+fn another_picture_size_while_playing_does_not_seek() {
+    set_prefer_built_in(true);
+    let times: Vec<f64> = {
+        let r = VideoReader::open(&clip()).unwrap();
+        std::iter::from_fn(|| r.next_frame(320).unwrap())
+            .map(|f| f.time)
+            .collect()
+    };
+    let r = VideoReader::open(&clip()).unwrap();
+    let mut last = 0.0;
+    for (k, t) in times.iter().take(100).enumerate() {
+        let width = [320, 256, 205][(k / 15) % 3];
+        last = *t;
+        assert_eq!(r.frame_at(*t, width).unwrap().time, *t);
+        // The decoder gets ahead, as it does between two pictures of playback.
+        std::thread::sleep(std::time::Duration::from_millis(4));
+    }
+    assert_eq!(r.stats().seeks, 1, "only the first picture seeks");
+    // Stopped: the picture on screen asked for again at full size comes at full size.
+    let sharp = r.frame_at(last, 320).unwrap();
+    assert_eq!((sharp.time, sharp.width), (last, 320));
+    // Asked for wider than the video is, again and again: there is nothing sharper to go back for.
+    let seeks = r.stats().seeks;
+    for _ in 0..3 {
+        r.frame_at(last, 4000).unwrap();
+    }
+    assert_eq!(r.stats().seeks, seeks);
+}
