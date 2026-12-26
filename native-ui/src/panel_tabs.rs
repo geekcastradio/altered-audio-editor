@@ -66,7 +66,7 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         let room = |some: &[usize], full: f32| {
             let used: f32 = some
                 .iter()
-                .map(|i| p.width(names[*i], FONT_SIZE) + if *i == at { 28.0 } else { 14.0 })
+                .map(|i| p.width(names[*i], FONT_SIZE) + if *i == at { 26.0 } else { 10.0 })
                 .sum();
             used + 5.0 <= full
         };
@@ -81,7 +81,8 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         let front = fit.iter().position(|i| *i == at).unwrap_or(0);
         let clipped = p.p.with_clip_rect(p.p.clip_rect().intersect(g.rect));
         let strip = P { p: &clipped };
-        let (_, boxes) = tab_strip_rects(&strip, g.rect, &some, front, center);
+        let lit = g.ids.contains(&view.lit_group);
+        let (_, boxes) = tab_strip_rects(&strip, g.rect, &some, front, lit);
         all.extend(fit.iter().map(|i| g.ids[*i].clone()).zip(boxes));
         if fit.len() < names.len() {
             let more: Vec<String> = (0..names.len())
@@ -152,8 +153,14 @@ fn list_box(from: Rect, rows: usize) -> Rect {
 fn editor_title(view: &View) -> String {
     match view.scene {
         Scene::Waveform => format!("Editor - {}", view.wave.name),
-        _ if view.name.is_empty() => "Editor - Untitled Session".into(),
-        _ => format!("Editor - {}", view.name),
+        _ => {
+            let name = match view.name.is_empty() {
+                true => "Untitled Session",
+                false => &view.name,
+            };
+            let star = if view.session_dirty() { " *" } else { "" };
+            format!("Editor - {name}{star}")
+        }
     }
 }
 
@@ -162,6 +169,21 @@ impl View {
     pub(crate) fn dock_now(&mut self) {
         crate::dock::set_now(&self.dock);
         self.dock_changed = true;
+    }
+
+    /// The group under a press is the one whose tab is lit.
+    pub(crate) fn light_group(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.dialog.is_some() || self.context.is_some() || self.open.is_some() {
+            return;
+        }
+        let groups = self.dock.groups(w, h);
+        if let Some(id) = groups
+            .iter()
+            .find(|g| g.rect.contains(at))
+            .and_then(|g| g.ids.first())
+        {
+            self.lit_group.clone_from(id);
+        }
     }
 
     /// Brings a panel to the front, opening it first if needed.

@@ -650,6 +650,7 @@ pub mod fader;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/guide.rs"]
 pub mod guide;
+pub mod inline;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/isolated_clips.rs"]
@@ -767,6 +768,7 @@ pub mod spectrum_box;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/spectrum_view.rs"]
 pub mod spectrum_view;
+pub mod start_screen;
 #[cfg(all(feature = "media", not(test)))]
 pub mod startup;
 #[cfg(all(feature = "media", not(test)))]

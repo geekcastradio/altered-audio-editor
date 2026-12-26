@@ -243,6 +243,12 @@ impl View {
         }
     }
 
+    /// The row the Editor marks as the one whose effects the panel shows.
+    pub(crate) fn marked_row(&self) -> Option<usize> {
+        let shows = !self.clip_scope && self.scene == Scene::Multitrack && self.dock.is_front(ID);
+        self.chain_target().filter(|_| shows)
+    }
+
     pub(crate) fn chain_form(&self, f: &mut Form) {
         let wave = self.chain_of_file();
         let w = f.width();

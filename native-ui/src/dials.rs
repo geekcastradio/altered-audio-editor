@@ -12,8 +12,6 @@ use crate::shell::{layout, Scene, View};
 use crate::timeline::Timeline;
 use egui::{Pos2, Rect};
 
-pub const DIAL_PROMPT: &str = "prompt:dial";
-
 /// What a knob sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dial {
@@ -108,7 +106,7 @@ pub fn at(
     buses: &[DemoBus],
     tl: Timeline,
     at: Pos2,
-) -> Option<(Dial, bool)> {
+) -> Option<(Dial, bool, Rect)> {
     let x = at.x - rect.min.x;
     let top = rect.min.y + 96.0 + tl.head;
     if !(0.0..header_w()).contains(&x) || at.y < top || at.y >= rect.max.y - 32.0 {
@@ -142,7 +140,11 @@ pub fn at(
         x if (124.0..160.0).contains(&x) => (dial(true), true),
         _ => (None, false),
     };
-    d.map(|d| (d, number))
+    // The box the number is typed in.
+    let left = rect.min.x + if x < 90.0 { 47.0 } else { 123.0 };
+    let y = at.y - y_in + 27.0;
+    let field = Rect::from_min_size(Pos2::new(left, y), egui::vec2(42.0, 17.0));
+    d.map(|d| (d, number, field))
 }
 
 impl View {
@@ -174,7 +176,7 @@ impl View {
     pub(crate) fn dial_under(&self, w: f32, h: f32, p: Pos2) -> bool {
         let (rect, tl) = (layout(w, h).editor, self.timeline());
         let found = at(rect, &self.tracks, &self.master.buses, tl, p);
-        found.is_some_and(|(_, number)| !number)
+        found.is_some_and(|(_, number, _)| !number)
     }
 
     /// A press on a knob picks it up; on its number, a box asks for the value.
@@ -186,7 +188,7 @@ impl View {
             self.press_master_mono();
             return true;
         }
-        let Some((d, number)) = at(
+        let Some((d, number, field)) = at(
             layout(w, h).editor,
             &self.tracks,
             &self.master.buses,
@@ -207,25 +209,12 @@ impl View {
         let Some(now) = d.get(&self.tracks, &self.master) else {
             return false;
         };
-        match d {
-            Dial::Volume(i) | Dial::Pan(i) => {
-                self.selected_track = Some(i);
-                self.selected_bus = None;
-            }
-            Dial::BusVolume(b) | Dial::BusPan(b) => {
-                self.selected_track = None;
-                self.selected_clip = None;
-                self.selected_bus = Some(b);
-            }
-            Dial::Master => {}
-        }
         if number {
-            self.dial_asked = Some(d);
-            let (title, what, text) = match d {
-                Dial::Pan(_) | Dial::BusPan(_) => ("Pan", "L100 to R100, or C", pan_text(now)),
-                _ => ("Volume", "Volume in dB (-60 to +12)", volume_text(now)),
+            let text = match d {
+                Dial::Pan(_) | Dial::BusPan(_) => pan_text(now),
+                _ => volume_text(now),
             };
-            self.ask_text(DIAL_PROMPT, title, what, "Apply", text);
+            self.ask_inline(field, crate::inline::Ask::Dial(d), text);
         } else {
             self.dial_drag = Some((d, p, now));
             #[cfg(all(feature = "media", not(test)))]
@@ -279,8 +268,8 @@ impl View {
             self.timeline(),
             p,
         ) {
-            Some((Dial::Pan(_), _)) if self.in_3d() => true,
-            Some((d, false)) => {
+            Some((Dial::Pan(_), ..)) if self.in_3d() => true,
+            Some((d, false, _)) => {
                 self.dial_drag = None;
                 self.set_dial(d, 0.0);
                 true

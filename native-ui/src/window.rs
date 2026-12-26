@@ -840,6 +840,7 @@ impl App {
                         view.set_aside();
                         view.session_source = text.map(|t| (path.clone(), t));
                         view.front_editor();
+                        view.change_sides(Scene::Multitrack);
                         view.scene = Scene::Multitrack;
                         view.follow_history();
                         view.tool = shell::default_tool(Scene::Multitrack);
@@ -1502,6 +1503,11 @@ impl eframe::App for App {
         if std::mem::take(&mut self.view.want_playlist) {
             if let Some(dir) = pick_folder() {
                 self.view.export_playlist(&dir);
+            }
+        }
+        if std::mem::take(&mut self.view.want_new_folder) {
+            if let Some(dir) = pick_folder() {
+                self.view.new_session_folder(&dir);
             }
         }
         if std::mem::take(&mut self.view.plug.want_folder) {
@@ -2516,8 +2522,9 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 ))
                 .unwrap_or_default(),
             )
-            .with_inner_size([1600.0, 900.0])
-            .with_min_inner_size([1000.0, 600.0]),
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([1024.0, 640.0])
+            .with_maximized(true),
         ..Default::default()
     };
     eframe::run_native(
@@ -2551,6 +2558,9 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 placing_asked: false,
                 leaving_now: false,
             };
+            if app.view.scene == shell::Scene::Empty {
+                app.view.begin_blank();
+            }
             for f in &files {
                 app.open_by_kind(f, Place::Window, &cc.egui_ctx);
             }

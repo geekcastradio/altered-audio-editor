@@ -162,7 +162,7 @@ impl View {
 
     /// The sessions in the Files panel: the one in front, then the others.
     pub(crate) fn session_list(&self) -> Vec<Row> {
-        let front = self.has_session().then(|| Row {
+        let front = (self.has_session() && !self.untouched()).then(|| Row {
             id: None,
             name: match self.name.is_empty() {
                 true => "Untitled Session".into(),
@@ -395,9 +395,14 @@ impl View {
             let ground = if on { SURFACE_3 } else { SURFACE_1 };
             p.rect(r(rect.min.x, y, rect.max.x, y + ROW), ground);
             let (l, t) = (rect.min.x, y);
-            p.outline(r(l + 9.0, t + 5.0, l + 19.0, t + 15.0), TEXT_DIM);
+            // A page of lines, the sign of a session.
+            p.outline(r(l + 7.0, t + 5.0, l + 17.0, t + 15.0), TEXT_DIM);
+            for k in 1..4 {
+                let at = t + 5.0 + 2.5 * k as f32;
+                p.hline(at.round(), l + 7.0, l + 17.0, TEXT_DIM);
+            }
             let ink = match (front, self.scene) {
-                (true, Scene::Multitrack | Scene::Mixer) => VALUE,
+                (true, Scene::Multitrack | Scene::Mixer) => ACCENT,
                 (true, _) => TEXT,
                 _ => TEXT_DIM,
             };
@@ -407,7 +412,13 @@ impl View {
                     .p
                     .with_clip_rect(p.p.clip_rect().intersect(r(l, y, x[1], y + ROW))),
             };
-            name.text(l + 24.0, mid, &format!("{}{star}", s.name), FONT_SIZE, ink);
+            let said = format!("{}{star}", s.name);
+            match front {
+                true => name.strong(l + 23.0, mid, &said, FONT_SIZE, ink),
+                false => {
+                    name.text(l + 23.0, mid, &said, FONT_SIZE, ink);
+                }
+            }
             let green = egui::Color32::from_rgb(0x3d, 0x8f, 0x6a);
             p.p.circle_filled(pos2(x[1] + 11.0, mid), 3.0, green);
             let state = if front { "Session" } else { "Open" };

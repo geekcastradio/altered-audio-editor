@@ -1065,6 +1065,36 @@ pub fn output_name(buses: &[DemoBus], to: &str) -> String {
     }
 }
 
+/// Marks the row whose effects the Voice Chain shows: a line around it, wider at the left, and a
+/// sideways FX on the grab strip.
+fn voice_mark(p: &P, rect: Rect) {
+    p.outline(rect, ACCENT);
+    p.rect(
+        r(rect.min.x, rect.min.y, rect.min.x + 3.0, rect.max.y),
+        ACCENT,
+    );
+    if rect.height() < 22.0 {
+        return;
+    }
+    let tag = r(
+        rect.min.x,
+        rect.max.y - 17.0,
+        rect.min.x + 10.0,
+        rect.max.y - 3.0,
+    );
+    p.rect(tag, ACCENT);
+    let words = p.p.layout_no_wrap(
+        "FX".into(),
+        egui::FontId::new(8.0, semibold()),
+        Color32::WHITE,
+    );
+    let (long, tall) = (words.size().x, words.size().y);
+    let at = pos2(tag.center().x - tall / 2.0, tag.center().y + long / 2.0);
+    let turned = egui::epaint::TextShape::new(at, words, Color32::WHITE)
+        .with_angle(-std::f32::consts::FRAC_PI_2);
+    p.p.add(turned);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn header(
     p: &P,
@@ -1073,7 +1103,7 @@ fn header(
     full: f32,
     t: &DemoTrack,
     odd: bool,
-    selected: bool,
+    (selected, chained): (bool, bool),
     to: &str,
     levels: ([Level; 2], Manner),
     (effects, space): (bool, bool),
@@ -1081,14 +1111,17 @@ fn header(
     let high = full - crate::rows::GAP;
     let e = wider();
     let rect = r(x0, y0, x0 + 211.0 + wider(), y0 + high);
-    p.rect(rect, if odd { HEAD_ODD } else { HEAD_EVEN });
+    p.rect(
+        rect,
+        match (selected, odd) {
+            (true, _) => LANE_SELECTED,
+            (_, true) => HEAD_ODD,
+            _ => HEAD_EVEN,
+        },
+    );
     strip(p, x0, y0, 8.0, high, t.bar);
-    if !t.chain.is_empty() && high >= 20.0 {
-        p.rect(r(x0, y0 + high - 16.0, x0 + 9.0, y0 + high - 3.0), ACCENT);
-        p.text_center(x0 + 4.5, y0 + high - 10.0, "fx", 8.0, Color32::WHITE);
-    }
-    if selected {
-        p.outline(rect, ACCENT);
+    if chained {
+        voice_mark(p, rect);
     }
     let folded = t.row.folded;
     if folded {
@@ -1259,7 +1292,7 @@ fn bus_header(
     y0: f32,
     full: f32,
     b: &DemoBus,
-    selected: bool,
+    (selected, chained): (bool, bool),
     to: &str,
     levels: ([Level; 2], Manner),
     effects: bool,
@@ -1267,7 +1300,14 @@ fn bus_header(
     let high = full - crate::rows::GAP;
     let e = wider();
     let rect = r(x0, y0, x0 + 211.0 + wider(), y0 + high);
-    p.rect(rect, c(0x40, 0x38, 0x4d));
+    p.rect(
+        rect,
+        if selected {
+            LANE_SELECTED
+        } else {
+            c(0x40, 0x38, 0x4d)
+        },
+    );
     let bar = |a: u8, k: u8| (f32::from(a) * 0.62 + f32::from(k) * 0.38) as u8;
     let strip_colour = c(
         bar(b.colour.r(), 0x30),
@@ -1275,8 +1315,8 @@ fn bus_header(
         bar(b.colour.b(), 0x36),
     );
     strip(p, x0, y0, 8.0, high, strip_colour);
-    if selected {
-        p.outline(rect, ACCENT);
+    if chained {
+        voice_mark(p, rect);
     }
     let tag = r(x0 + 14.0, y0 + 7.0, x0 + 34.0, y0 + 17.0);
     p.p.rect_filled(tag, 2.0, SURFACE_3);
@@ -1357,7 +1397,7 @@ pub(crate) fn tracks(
     media: &[Option<std::sync::Arc<WaveData>>],
     synthetic: &WaveData,
     playhead_seconds: f32,
-    selected_track: Option<usize>,
+    (selected_track, chained): (Option<usize>, Option<usize>),
     selected: &[(usize, usize)],
     markers: &[DemoMarker],
     selection: Option<(f32, f32)>,
@@ -1404,7 +1444,7 @@ pub(crate) fn tracks(
                         y0,
                         place.high,
                         bus,
-                        on,
+                        (on, chained == Some(BUS + b)),
                         &output_name(buses, &bus.output),
                         (
                             board.buses.get(b).copied().unwrap_or_default(),
@@ -1446,7 +1486,7 @@ pub(crate) fn tracks(
                 place.high,
                 t,
                 odd,
-                selected_track == Some(i),
+                (selected_track == Some(i), chained == Some(i)),
                 &to,
                 (
                     board.tracks.get(i).copied().unwrap_or_default(),
@@ -1529,8 +1569,8 @@ pub(crate) fn tracks(
         let my = first + crate::rows::length(list, buses);
         p.rect(r(x0, my, x0 + 211.0 + wider(), my + 69.0), MASTER_HEAD);
         p.rect(r(x0, my, x0 + 10.0, my + 69.0), ACCENT);
-        if selected_track == Some(MASTER) && selected_bus.is_none() {
-            p.outline(r(x0, my, x0 + 211.0 + wider(), my + 69.0), ACCENT);
+        if chained == Some(MASTER) {
+            voice_mark(p, r(x0, my, x0 + 211.0 + wider(), my + 69.0));
         }
         p.text(x0 + 17.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
         p.text(x0 + 39.0, my + 11.5, "Master", FONT_SIZE, TEXT);

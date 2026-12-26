@@ -124,6 +124,16 @@ impl P<'_> {
         );
     }
 
+    pub(crate) fn strong_center(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+        self.p.text(
+            pos2(x, y),
+            Align2::CENTER_CENTER,
+            s,
+            FontId::new(size, semibold()),
+            c,
+        );
+    }
+
     pub(crate) fn text_center(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
         self.p.text(
             pos2(x, y),
@@ -227,21 +237,28 @@ pub(crate) fn tab_strip_rects(
         boxes.push(r(
             x - 5.0,
             rect.min.y,
-            x + w + if active { 24.0 } else { 9.0 },
+            x + w + if active { 21.0 } else { 5.0 },
             rect.min.y + 24.0,
         ));
-        let c = if active && focused { TEXT } else { TEXT_DIM };
+        if active {
+            p.rect(boxes[i], SURFACE_1);
+        }
+        let c = match (active, focused) {
+            (true, true) => TEXT,
+            (true, false) | (false, true) => TEXT_DIM,
+            (false, false) => TEXT_FAINT,
+        };
         p.text(x, rect.min.y + 12.0, t, FONT_SIZE, c);
         if active {
             // The menu dots sit just after the title.
-            p.dots(x + w + 10.0, rect.min.y + 12.0, TEXT_DIM);
+            p.dots(x + w + 9.0, rect.min.y + 12.0, TEXT_DIM);
             p.rect(
-                r(x - 1.0, rect.min.y + 22.0, x + w + 14.0, rect.min.y + 24.0),
-                if focused { ACCENT } else { BORDER_STRONG },
+                r(x, rect.min.y + 21.0, x + w, rect.min.y + 23.0),
+                if focused { ACCENT } else { TEXT_FAINT },
             );
             first_end = x + w + 24.0;
         }
-        x += w + if active { 28.0 } else { 14.0 };
+        x += w + if active { 26.0 } else { 10.0 };
     }
     (first_end, boxes)
 }
@@ -494,6 +511,30 @@ pub struct View {
     video_drag: Option<(crate::multitrack::SessionVideo, f32)>,
     /// Stop puts the playhead back where playing began (Multitrack editor), as saved in Settings.
     pub return_on_stop: bool,
+    /// The blank session the program starts with is open, and its cover has not been put away.
+    pub(crate) start: bool,
+    /// The cover over it was put away; the session is still nobody's.
+    pub(crate) start_away: bool,
+    /// A panel of the group that was last pressed: its tab is lit.
+    pub(crate) lit_group: String,
+    /// The clock under the editor is being typed in, and what is typed is not a time.
+    pub(crate) clock_bad: bool,
+    /// A name or number being typed where it stands.
+    pub(crate) inline: Option<(Rect, crate::inline::Ask)>,
+    /// Record was pressed with nothing open: the take goes into the new file being asked for.
+    pub(crate) record_after_new: bool,
+    /// New files and new sessions asked for in this run, for their names.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) want_new_folder: bool,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) new_files: usize,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) new_sessions: usize,
+    /// The made-up files of `demo` are in the window.
+    pub(crate) demo: bool,
+    /// The playhead and length of the editor behind: the file's while the session is in front, and
+    /// the session's while the file is.
+    pub(crate) behind_time: (f32, f32),
     /// Playing that began inside the time selection stops at its end.
     pub stop_at_selection: bool,
     /// Where the playhead was when playing began.
@@ -982,6 +1023,20 @@ impl View {
             mt_selection: None,
             video_drag: None,
             return_on_stop: true,
+            start: false,
+            start_away: false,
+            lit_group: "editor".into(),
+            clock_bad: false,
+            inline: None,
+            record_after_new: false,
+            #[cfg(all(feature = "media", not(test)))]
+            new_files: 0,
+            #[cfg(all(feature = "media", not(test)))]
+            want_new_folder: false,
+            #[cfg(all(feature = "media", not(test)))]
+            new_sessions: 0,
+            demo: true,
+            behind_time: (0.0, 0.0),
             stop_at_selection: true,
             choices: Default::default(),
             shift: false,
@@ -1486,6 +1541,9 @@ impl View {
         if button == Transport::Play && self.play_area() {
             return;
         }
+        if button == Transport::Record && self.asks_for_a_file() {
+            return;
+        }
         if !self.counting(button) {
             self.press_now(button);
         }
@@ -1546,9 +1604,14 @@ impl View {
                 self.playing = false;
                 self.recording = false;
             }
+            // Space and the Play button end a recording, as Stop and Record do.
+            Transport::Play if self.recording => {
+                self.playing = false;
+                self.recording = false;
+            }
             Transport::Play => {
                 if !self.playing {
-                    if self.playhead >= self.end {
+                    if self.end > 0.0 && self.playhead >= self.end && !self.looping {
                         self.playhead = 0.0;
                     }
                     // With a selection, playing starts inside it (unless it is to be skipped).
@@ -1576,7 +1639,9 @@ impl View {
         if self.playing && !was_playing {
             self.played_from = self.playhead;
         }
-        if was_playing && !self.playing && !was_recording && self.returns() {
+        // Play pressed again only pauses: the playhead stays where it got to.
+        let stops = button == Transport::Stop;
+        if was_playing && !self.playing && stops && !was_recording && self.returns() {
             self.playhead = self.played_from;
         }
         if self.recording != was_recording {
@@ -2809,7 +2874,8 @@ impl View {
             }
         }
         // A recording runs on past the end; only Stop, Record or a punch-out ends it.
-        if self.playhead >= self.end && !self.recording {
+        // An empty session plays on, for a count or a click before anything is in it.
+        if self.end > 0.0 && self.playhead >= self.end && !self.recording {
             if self.looping {
                 self.playhead = 0.0;
                 self.sync_sound();
@@ -2821,7 +2887,7 @@ impl View {
         }
     }
 
-    fn now_ms() -> i64 {
+    pub(crate) fn now_ms() -> i64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64)
@@ -3958,12 +4024,14 @@ impl View {
             self.chosen = Some(format!("{}: {why}", f.name));
             return;
         }
-        self.wave = f.wave.clone();
-        self.wave_doc = f.doc.clone();
+        let (wave, doc) = (f.wave.clone(), f.doc.clone());
+        self.change_sides(Scene::Waveform);
+        self.wave = wave;
+        self.wave_doc = doc;
         self.zoom = None;
         self.selection = None;
         self.playhead = 0.0;
-        self.end = f.wave.length as f32 / f.wave.rate.max(1) as f32;
+        self.end = self.wave.length as f32 / self.wave.rate.max(1) as f32;
         self.front_editor();
         self.scene = Scene::Waveform;
         self.tool = default_tool(Scene::Waveform);
@@ -4254,7 +4322,7 @@ impl View {
             path
         };
         match path {
-            "View > Waveform Editor" => self.set_scene(Scene::Waveform),
+            "View > Waveform Editor" => self.to_waveform(w, h),
             "View > Multitrack Editor" => self.set_scene(Scene::Multitrack),
             p if p.starts_with("Edit > Markers > ") && self.scene != Scene::Multitrack => {}
             "Edit > Markers > Add Cue Marker" => {
@@ -4436,9 +4504,41 @@ impl View {
         }
     }
 
+    /// The Waveform editor with the file that is open in it. With none open it asks for a new one,
+    /// as the web interface does.
+    fn to_waveform(&mut self, w: f32, h: f32) {
+        if self.scene == Scene::Waveform {
+            self.front_editor();
+        } else if self.wave_is_open() {
+            self.set_scene(Scene::Waveform);
+        } else {
+            self.choose("File > New Audio File...", w, h);
+        }
+    }
+
+    /// The Waveform editor has a file of the list in it.
+    pub(crate) fn wave_is_open(&self) -> bool {
+        let open = |f: &FileRow| std::sync::Arc::ptr_eq(&f.wave, &self.wave);
+        self.demo || self.files.iter().any(open)
+    }
+
+    /// The session and the file each have a playhead of their own. Going from one to the other
+    /// stops what is playing and brings its own back.
+    pub(crate) fn change_sides(&mut self, to: Scene) {
+        if is_waveform(self.scene) == is_waveform(to) {
+            return;
+        }
+        if self.playing || self.recording {
+            self.press(Transport::Stop);
+        }
+        std::mem::swap(&mut self.playhead, &mut self.behind_time.0);
+        std::mem::swap(&mut self.end, &mut self.behind_time.1);
+    }
+
     pub(crate) fn set_scene(&mut self, scene: Scene) {
         self.front_editor();
         if self.scene != scene {
+            self.change_sides(scene);
             self.scene = scene;
             self.tool = default_tool(scene);
             self.open = None;
@@ -5299,9 +5399,10 @@ impl View {
             return;
         }
         let before = self.text_field();
-        if self.small.typing.is_some() {
+        if self.small.typing.is_some() && !self.clock_left(w, h, at) {
             self.small_commit();
         }
+        self.light_group(w, h, at);
         self.click_inner(w, h, at);
         self.text_pressed(before.as_deref(), at);
     }
@@ -5407,10 +5508,8 @@ impl View {
                             }
                             return;
                         }
-                        if key == crate::dials::DIAL_PROMPT
-                            || key == crate::mixer::BUS_NAME_PROMPT
+                        if key == crate::mixer::BUS_NAME_PROMPT
                             || key == crate::markers_panel::COLOUR_PROMPT
-                            || key == crate::transport_bar::CLOCK_PROMPT
                             || key == crate::context_rows::CUE_PROMPT
                             || key == crate::metadata_panel::SET_PROMPT
                             || key == crate::quickpass::PRESET_PROMPT
@@ -5419,12 +5518,8 @@ impl View {
                             self.dialog = None;
                             self.text_focus = None;
                             if label != "Cancel" {
-                                if key == crate::dials::DIAL_PROMPT {
-                                    self.dial_typed(&text);
-                                } else if key == crate::context_rows::CUE_PROMPT {
+                                if key == crate::context_rows::CUE_PROMPT {
                                     self.cue_named(&text);
-                                } else if key == crate::transport_bar::CLOCK_PROMPT {
-                                    self.clock_typed(&text);
                                 } else if key == crate::markers_panel::COLOUR_PROMPT {
                                     self.marker_coloured(&text);
                                 } else if key == crate::mixer::BUS_NAME_PROMPT {
@@ -5603,6 +5698,9 @@ impl View {
                 self.tab_pressed(&id, at);
                 return;
             }
+            if self.start_pressed(w, h, at) {
+                return;
+            }
             let editor = layout(w, h).editor;
             if self.scene == Scene::Multitrack {
                 let whole = r(
@@ -5667,14 +5765,15 @@ impl View {
         }
         match strip_hit(at) {
             Some(StripHit::Switch(wave)) => {
-                self.scene = if wave {
-                    Scene::Waveform
-                } else {
-                    Scene::Multitrack
-                };
-                self.tool = default_tool(self.scene);
-                self.follow_history();
                 self.open = None;
+                self.choose(
+                    match wave {
+                        true => "View > Waveform Editor",
+                        false => "View > Multitrack Editor",
+                    },
+                    w,
+                    h,
+                );
                 return;
             }
             #[cfg(all(feature = "media", not(test)))]
@@ -5799,8 +5898,8 @@ impl View {
                     self.hold_clips((i, j));
                 }
             }
+            // The header's buttons do their own work and leave the picked track alone.
             crate::multitrack::Hit::Button(i, k) => {
-                self.selected_track = Some(i);
                 self.press_toggle(i, k);
             }
             crate::multitrack::Hit::Ruler(_) if self.ruler_hand(w, h, at) => {}
@@ -5913,7 +6012,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.media,
                 &view.synthetic,
                 view.playhead,
-                view.selected_track,
+                (view.selected_track, view.marked_row()),
                 &view.chosen_clips(),
                 &view.master.markers,
                 view.mt_selection,
@@ -5983,6 +6082,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         }
     }
     if scene != Scene::Mixer {
+        view.draw_inline(&p);
+        view.draw_start(&p, l.editor, ctx.input(|i| i.pointer.hover_pos()));
         crate::transport_bar::draw(&p, l.editor, view);
     }
     if let Some(picture) = large_picture {

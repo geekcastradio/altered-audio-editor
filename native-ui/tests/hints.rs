@@ -31,7 +31,7 @@ fn every_button_that_is_only_a_picture_says_what_it_is_for() {
         // The transport and the zooms.
         let editor = layout(W, H).editor;
         let y = transport_bar::bar(editor).center().y;
-        for (_, _, x) in transport_bar::buttons(editor, scene == Scene::Waveform) {
+        for (_, _, x) in transport_bar::buttons(editor, scene == Scene::Waveform, false) {
             hint(&v, x, y);
         }
         // The Files panel's buttons.

@@ -420,6 +420,7 @@ impl View {
 
     pub fn close_modal(&mut self) {
         self.surface_stop();
+        self.record_after_new = false;
         if matches!(self.modal.as_ref().map(|m| &m.kind), Some(Kind::Welcome(_))) {
             self.welcome_seen();
         }

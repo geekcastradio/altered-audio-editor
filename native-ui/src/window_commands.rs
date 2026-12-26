@@ -534,6 +534,10 @@ impl View {
         if files_left {
             self.open_file(self.files.len() - 1);
         } else {
+            // There is always a session: a blank one takes the place of the last.
+            #[cfg(all(feature = "media", not(test)))]
+            self.begin_blank();
+            #[cfg(not(all(feature = "media", not(test))))]
             self.set_scene(Scene::Empty);
         }
     }
@@ -541,6 +545,8 @@ impl View {
     /// The window as the program opens it: nothing in it, and nothing of the demo either.
     pub fn empty() -> Self {
         let mut v = Self::demo(Scene::Empty);
+        v.demo = false;
+        v.wave = std::sync::Arc::new(crate::waveedit::wave_data("", &[], 48_000, 2));
         v.clear_session();
         v.files.clear();
         v.selected_file = None;
@@ -562,6 +568,7 @@ impl View {
         self.media.clear();
         self.media_src.clear();
         self.drop_unused_sound();
+        self.start = false;
         self.session_source = None;
         self.save_to = None;
         self.selected_track = None;
@@ -569,8 +576,10 @@ impl View {
         self.picked_markers.clear();
         self.mt_selection = None;
         self.mt_view = Default::default();
-        self.playhead = 0.0;
-        self.end = 0.0;
+        match self.scene {
+            Scene::Waveform => self.behind_time = (0.0, 0.0),
+            _ => (self.playhead, self.end) = (0.0, 0.0),
+        }
         self.name = String::new();
         self.front_session_history();
         self.history.clear(None);

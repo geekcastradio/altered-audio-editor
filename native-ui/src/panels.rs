@@ -44,11 +44,14 @@ pub(crate) fn files_list_row(
     }
     p.rect(
         r(x0, y, x1, y + 20.0),
-        if selected { SURFACE_3 } else { SURFACE_1 },
+        if selected { ACCENT_DIM } else { SURFACE_1 },
     );
-    let ink = if open { VALUE } else { TEXT };
-    p.text(x0 + 8.0, y + 10.0, "\u{266a}", FONT_SIZE, ink);
-    p.text(x0 + 19.0, y + 10.0, name, FONT_SIZE, ink);
+    if open {
+        p.text(x0 + 6.0, y + 10.0, "\u{266a}", FONT_SIZE, TEXT_DIM);
+        p.strong(x0 + 18.0, y + 10.0, name, FONT_SIZE, ACCENT);
+    } else {
+        p.text(x0 + 6.0, y + 10.0, name, FONT_SIZE, TEXT);
+    }
     p.p.circle_filled(
         pos2(x0 + 211.0, y + 10.0),
         3.0,

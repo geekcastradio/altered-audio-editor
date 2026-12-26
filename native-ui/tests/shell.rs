@@ -1661,7 +1661,7 @@ fn many_strips_scroll_and_the_master_stays() {
 fn press_bar(v: &mut aae_native_ui::shell::View, what: aae_native_ui::transport_bar::Press) {
     use aae_native_ui::transport_bar::{bar, buttons};
     let editor = aae_native_ui::shell::layout(1600.0, 900.0).editor;
-    let x = buttons(editor, v.scene == Scene::Waveform)
+    let x = buttons(editor, v.scene == Scene::Waveform, false)
         .into_iter()
         .find(|b| b.0 == what)
         .unwrap()

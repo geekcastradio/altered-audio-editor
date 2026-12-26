@@ -575,6 +575,9 @@ impl View {
     }
 
     pub(crate) fn ask_bus_name(&mut self, b: usize) {
+        if self.ask_row_name(crate::rows::What::Bus(b)) {
+            return;
+        }
         let Some(name) = self.master.buses.get(b).map(|b| b.name.clone()) else {
             return;
         };
