@@ -493,6 +493,11 @@ pub fn set_prefer_built_in(on: bool) {
     PREFER_BUILT_IN.store(on, Ordering::Relaxed);
 }
 
+/// Whether the built-in decoder is tried first.
+pub fn prefer_built_in() -> bool {
+    PREFER_BUILT_IN.load(Ordering::Relaxed)
+}
+
 /// True when this build has the built-in decoder.
 pub const BUILT_IN: bool = cfg!(feature = "pure-video");
 

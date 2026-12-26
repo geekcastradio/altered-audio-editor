@@ -181,7 +181,7 @@ impl View {
         });
         self.spectrum.taking = None;
         if done {
-            self.selection = Some((at as f64, end as f64));
+            self.pick_doc(at, end);
         }
         Some(done)
     }
@@ -239,7 +239,7 @@ impl View {
             src_after: Some(src_after),
             label: "Paste",
         });
-        self.selection = Some((at as f64, (at + long) as f64));
+        self.pick_doc(at, at + long);
         self.chosen = Some("Paste".into());
         true
     }

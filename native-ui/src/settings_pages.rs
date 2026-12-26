@@ -526,6 +526,8 @@ impl View {
     pub(crate) fn use_settings(&mut self, app: &Value) {
         let on = |k: &str| app[k].as_bool().unwrap_or(false);
         self.read_prefs(app);
+        #[cfg(all(feature = "video", not(test)))]
+        self.use_video_settings(app);
         #[cfg(all(feature = "media", not(test)))]
         {
             self.media_rules = crate::session_media::Rules::read(app);

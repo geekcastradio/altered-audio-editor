@@ -1026,12 +1026,17 @@ fn cut_copy_and_paste_work_inside_the_open_file() {
     v.playhead = 5.0;
     assert!(v.paste_at_playhead());
     assert_eq!(v.wave_doc.as_ref().unwrap().length(), len + 1000);
+    // What was pasted is selected.
+    let (a, b) = v.selection.expect("a selection");
+    let rate = f64::from(v.wave.rate);
+    assert!((a / rate - 5.0).abs() < 0.01 && ((b - a) / rate - 1.0).abs() < 0.01);
     v.undo();
     assert_eq!(v.wave_doc.as_ref().unwrap().length(), len);
     // Cut takes it out, and Paste puts it back somewhere else.
     v.selection = Some((1.0 * f64::from(v.wave.rate), 2.0 * f64::from(v.wave.rate)));
     assert!(v.cut_selection());
     assert_eq!(v.wave_doc.as_ref().unwrap().length(), len - 1000);
+    assert_eq!((v.selection, v.playhead), (None, 1.0));
     v.selection = None;
     v.playhead = 0.0;
     assert!(v.paste_at_playhead());

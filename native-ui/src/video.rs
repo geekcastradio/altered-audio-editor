@@ -163,6 +163,62 @@ impl Stats {
     }
 }
 
+/// How much of its shown size a picture is made at while a video plays (Settings > Video, Picture
+/// sharpness): a share that is chosen, or one that follows what the computer keeps up with, as in
+/// the web interface's `PictureScale`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sharpness {
+    pub share: f32,
+    fixed: bool,
+    average: f64,
+    calm: u32,
+}
+
+impl Default for Sharpness {
+    fn default() -> Self {
+        Self::of("auto")
+    }
+}
+
+impl Sharpness {
+    pub fn of(mode: &str) -> Self {
+        let share = match mode {
+            "half" => 0.5,
+            "quarter" => 0.25,
+            _ => 1.0,
+        };
+        Self {
+            share,
+            fixed: matches!(mode, "full" | "half" | "quarter"),
+            average: 0.0,
+            calm: 0,
+        }
+    }
+
+    /// Notes a picture that took `ms` to make and draw, where the video has one every `budget`.
+    pub fn record(&mut self, ms: f64, budget: f64) {
+        if self.fixed {
+            return;
+        }
+        self.average = match self.average == 0.0 {
+            true => ms,
+            false => self.average * 0.7 + ms * 0.3,
+        };
+        if self.average > budget * 0.9 {
+            self.share = (self.share * 0.8).max(0.25);
+            (self.average, self.calm) = (0.0, 0);
+        } else if self.average < budget * 0.35 && self.share < 1.0 {
+            self.calm += 1;
+            if self.calm >= 15 {
+                self.share = (self.share * 1.2).min(1.0);
+                self.calm = 0;
+            }
+        } else {
+            self.calm = 0;
+        }
+    }
+}
+
 #[derive(Default)]
 struct Shared {
     /// The newest ask: the time wanted, and when it was asked.

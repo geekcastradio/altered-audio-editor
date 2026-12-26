@@ -127,11 +127,17 @@ impl View {
     fn mix_paste(&mut self, db: f64) {
         let Some(board) = self.board() else { return };
         let at = self.paste_point();
-        self.edit_doc("Mix Paste", |d| {
+        let long = |k: &str| board.get(k).and_then(serde_json::Value::as_f64);
+        let rate = self.wave_doc.as_ref().map_or(1.0, |d| f64::from(d.rate));
+        let long = long("length").unwrap_or(0.0) * rate / long("rate").unwrap_or(rate).max(1.0);
+        let done = self.edit_doc("Mix Paste", |d| {
             d.edit(|doc, id| {
                 crate::wave_edit::mix_paste_at(doc, &board, at as f64, db, id).map(|(op, _)| op)
             })
         });
+        if done {
+            self.pick_doc(at, at + long.round() as u64);
+        }
     }
 
     /// Paste (over the selection when there is one) with both joins crossfaded, as one step.
@@ -139,8 +145,8 @@ impl View {
         let Some(board) = self.board() else { return };
         let at = self.paste_point();
         let over = self.doc_range();
-        let mut joined = false;
-        self.edit_doc("Paste", |d| {
+        let (mut joined, mut end) = (false, at);
+        let done = self.edit_doc("Paste", |d| {
             let before = d.doc.clone();
             if let Some((a, b)) = over {
                 d.delete(a, b)?;
@@ -150,7 +156,7 @@ impl View {
                 d.doc = before;
                 return None;
             }
-            let end = at + d.length().saturating_sub(old);
+            end = at + d.length().saturating_sub(old);
             let length = (ms / 1000.0 * f64::from(d.rate)).round();
             joined = d
                 .edit(|doc, _| {
@@ -165,6 +171,9 @@ impl View {
                 .is_some();
             Some(before)
         });
+        if done {
+            self.pick_doc(at, end);
+        }
         if !joined {
             self.chosen = Some(
                 "Pasted. There was no audio left to run on at the joins, so no crossfade was made."

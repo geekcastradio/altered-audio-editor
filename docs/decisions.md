@@ -5060,3 +5060,9 @@ The log under Settings > Video starts with the system, processor, memory and gra
 - A fade drawn by its handle takes the shape set under New fades start as (it was a straight line), ends where the pointer is, and stops at the other fade. Automatic crossfades take that shape too.
 - A dragged marker moves from where it was, not to the pointer.
 - On a system without a Documents folder the working files go where the web interface puts them.
+
+## 2026-12-26: the Rust interface follows the video settings, and edits leave the selection as the web view does
+
+- The Rust interface did not follow the built-in decoder, picture sharpness and playback log choices under Settings > Video, and had no switch for a hardware decoder. It has them all now, and another decoder chosen opens the video again. Automatic sharpness makes smaller pictures while the computer cannot keep up and full ones again when it can, with the web view's own numbers.
+- In the Waveform editor every edit dropped the selection. Now a paste selects what was pasted, a crop selects all, a cut or delete leaves the playhead where the part was, and everything else keeps the selection.
+- The six workspaces compared side by side have the same panels in the same places.
