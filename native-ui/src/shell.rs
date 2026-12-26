@@ -4322,7 +4322,7 @@ impl View {
             path
         };
         match path {
-            "View > Waveform Editor" => self.to_waveform(w, h),
+            "View > Waveform Editor" => self.go_waveform(w, h),
             "View > Multitrack Editor" => self.set_scene(Scene::Multitrack),
             p if p.starts_with("Edit > Markers > ") && self.scene != Scene::Multitrack => {}
             "Edit > Markers > Add Cue Marker" => {
@@ -4506,7 +4506,7 @@ impl View {
 
     /// The Waveform editor with the file that is open in it. With none open it asks for a new one,
     /// as the web interface does.
-    fn to_waveform(&mut self, w: f32, h: f32) {
+    fn go_waveform(&mut self, w: f32, h: f32) {
         if self.scene == Scene::Waveform {
             self.front_editor();
         } else if self.wave_is_open() {
