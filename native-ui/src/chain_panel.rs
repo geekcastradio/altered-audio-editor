@@ -109,7 +109,7 @@ impl Below {
     }
 }
 
-fn centred(f: &mut Form, b: Rect, text: &str, ink: egui::Color32) {
+pub(crate) fn centred(f: &mut Form, b: Rect, text: &str, ink: egui::Color32) {
     let wide = measure(text, FONT_SIZE_SMALL, false);
     let x = b.center().x - wide * 0.5;
     f.text(

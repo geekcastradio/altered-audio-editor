@@ -461,6 +461,13 @@ fn split(
         (Some(px), _) if first => Hold::First(px as f32),
         (Some(px), _) => Hold::Second(px as f32),
         (None, Some(k)) => k,
+        // The row under the timeline is wide: Levels shares it.
+        (None, None)
+            if row
+                && matches!(&old, Node::Tabs { ids, .. } if ids.iter().any(|i| i == "levels")) =>
+        {
+            Hold::Share(0.5)
+        }
         // A side panel turned on by itself takes a side panel's width.
         (None, None) if row && first => Hold::First(270.0),
         (None, None) if row => Hold::Second(270.0),

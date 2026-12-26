@@ -1,0 +1,14 @@
+# Hand test: 0.75.24
+
+Use a copy of a real session. Turn on Edit > Settings > General > Experimental > Start the native interface instead of this one, and restart.
+
+1. Sound: play, stop, pause. Change the output device and play again.
+2. Record a minute on two tracks. Listen back.
+3. Open a VST3 plug-in's window from a Voice Chain. Move a control while it plays.
+4. Open a video session. Play for two minutes with Frame Decoder, then with System Player. Note any stop, and whether picture and sound stay together. Change Picture sharpness and hardware decoding in Settings > Video and play again.
+5. Edit an episode for half an hour as you normally would. Note anything that is slow, missing or in the wrong place.
+6. Switch to the Light theme (the sun at the right of the tool strip). Clips and waveforms are easy to read.
+7. QuickPass: scan for silence, fix one, fix all, undo. Batch Convert: add three files, pick a chain, convert.
+8. Add tracks until they go past the bottom. Each new one scrolls into view.
+9. Export the session. Compare it with the same export from the normal view.
+10. Save. The file is named "(native edit)" beside the original. Open it in the normal view: everything is there.

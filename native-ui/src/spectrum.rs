@@ -1430,69 +1430,109 @@ impl View {
     pub(crate) fn spectrum_form(&self, f: &mut crate::form::Form) {
         use crate::form::Face;
         let s = &self.spectrum;
-        let wide = f.width();
-        let label = |f: &mut crate::form::Form, x: f32, w: f32, text: &str| {
-            let b = f.at(x, w, 22.0);
-            f.text(b, text, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        // Groups beside each other while there is room, as wide as they need.
+        let (wide, top) = (f.width(), f.y);
+        let words = |f: &mut crate::form::Form, x: f32, text: &str, ink: Color32| {
+            let b = f.at(
+                x,
+                crate::form::measure(text, FONT_SIZE_SMALL, false) + 4.0,
+                20.0,
+            );
+            f.text(b, text, FONT_SIZE_SMALL, ink, Face::Plain);
         };
-        label(f, 0.0, 34.0, "Low");
-        let b = f.at(34.0, 58.0, 20.0);
-        f.button(b, &hz_text(s.view.lo), true, "lowest:");
-        label(f, 98.0, 34.0, "High");
-        let b = f.at(132.0, 58.0, 20.0);
-        let high = s.view.hi.map_or_else(|| "top".to_string(), hz_text);
-        f.button(b, &high, true, "highest:");
-        let b = f.at(196.0, (wide - 196.0).clamp(50.0, 70.0), 20.0);
-        f.button(b, "Show All", self.freq_zoomed(), "all:");
-        f.gap(28.0);
-        label(f, 0.0, 44.0, "Linear");
-        for (i, k) in [0.0, 0.25, 0.5, 0.75, 1.0].into_iter().enumerate() {
-            let b = f.at(44.0 + i as f32 * 26.0, 24.0, 20.0);
-            f.button(b, "", true, &format!("log:{k}"));
-            if (s.view.log - k).abs() < 0.01 {
-                f.fill(b.shrink(5.0), ACCENT);
+        let head = |f: &mut crate::form::Form, x: f32, text: &str| {
+            let b = f.at(x, 120.0, 14.0);
+            f.text(b, text, FONT_SIZE_SMALL, TEXT_FAINT, Face::Strong);
+            f.gap(18.0);
+        };
+        let widths = [131.0, 196.0, 170.0, 200.0];
+        let (mut x, mut row, mut low) = (0.0, top, top);
+        for (k, w) in widths.into_iter().enumerate() {
+            if x > 0.0 && x + w > wide {
+                (x, row) = (0.0, low + 10.0);
             }
+            f.y = row;
+            match k {
+                0 => {
+                    head(f, x, "RANGE");
+                    let high = s.view.hi.map_or_else(String::new, hz_text);
+                    words(f, x, "Low", TEXT);
+                    let b = f.at(x + 32.0, 64.0, 20.0);
+                    f.field(b, &hz_text(s.view.lo), "number:lowest");
+                    words(f, x + 102.0, "Hz", TEXT);
+                    f.gap(24.0);
+                    words(f, x, "High", TEXT);
+                    let b = f.at(x + 32.0, 64.0, 20.0);
+                    f.search(b, &high, "top", "number:highest");
+                    words(f, x + 102.0, "Hz", TEXT);
+                    f.gap(24.0);
+                    let b = f.at(x, 131.0, 22.0);
+                    f.button(b, "Show All", self.freq_zoomed(), "all:");
+                    f.gap(22.0);
+                }
+                1 => {
+                    head(f, x, "SCALE");
+                    words(f, x, "Linear", TEXT);
+                    let b = f.at(x + 40.0, 128.0, 20.0);
+                    f.slide(b, s.view.log as f32, "log:slide");
+                    words(f, x + 174.0, "Log", TEXT);
+                    f.gap(24.0);
+                    let b = f.at(x, 60.0, 20.0);
+                    f.radio(b, !s.notes, "Hertz", "notes:no");
+                    let b = f.at(x + 66.0, 60.0, 20.0);
+                    f.radio(b, s.notes, "Notes", "notes:yes");
+                    f.gap(20.0);
+                }
+                2 => {
+                    head(f, x, "DETAIL");
+                    words(f, x, "Resolution", TEXT);
+                    let b = f.at(x + 66.0, 100.0, 20.0);
+                    let name = fft_name(s.fft);
+                    let name = name.trim_start_matches("Resolution ");
+                    f.pick(b, name.trim_end_matches(" Resolution"), true, "list:fft");
+                    f.gap(24.0);
+                    let b = f.at(x, 150.0, 20.0);
+                    f.tick(b, s.stacked, "Stack left and right", "stacked:");
+                    f.gap(20.0);
+                }
+                _ => {
+                    head(f, x, "COLORS");
+                    for (i, p) in PALETTES.iter().enumerate() {
+                        let b = f.at(x + (i % 3) as f32 * 60.0, 54.0, 16.0);
+                        f.press(b, &format!("palette:{i}"));
+                        let lut = palette(p.1, p.2, p.3);
+                        for k in 0..12 {
+                            let x = b.min.x + b.width() * k as f32 / 12.0;
+                            let next = b.min.x + b.width() * (k + 1) as f32 / 12.0;
+                            f.fill(r(x, b.min.y, next, b.max.y), lut[k * 23]);
+                        }
+                        let on = s.scheme.iter().zip([p.1, p.2, p.3]).all(|(a, b)| a == b);
+                        if on {
+                            f.edge(b.expand(1.0), ACCENT);
+                        }
+                        if i % 3 == 2 || i + 1 == PALETTES.len() {
+                            f.gap(22.0);
+                        }
+                    }
+                    let b = f.at(x, 96.0, 20.0);
+                    f.button(b, "Quiet color...", true, "quiet:");
+                    let b = f.at(x + 102.0, 96.0, 20.0);
+                    f.button(b, "Loud color...", true, "loud:");
+                    f.gap(22.0);
+                }
+            }
+            low = low.max(f.y);
+            x += w + 18.0;
         }
-        label(f, 178.0, 30.0, "Log");
-        f.gap(26.0);
-        let b = f.at(0.0, 70.0, 20.0);
-        f.tick(b, !s.notes, "Hertz", "notes:no");
-        let b = f.at(76.0, 70.0, 20.0);
-        f.tick(b, s.notes, "Notes", "notes:yes");
-        f.gap(26.0);
-        label(f, 0.0, 66.0, "Resolution");
-        let b = f.at(70.0, (wide - 70.0).clamp(80.0, 130.0), 20.0);
-        f.pick(b, &fft_name(s.fft), true, "list:fft");
-        f.gap(26.0);
-        let b = f.at(0.0, wide.min(180.0), 20.0);
-        f.tick(b, s.stacked, "Stack left and right", "stacked:");
-        f.gap(28.0);
-        label(f, 0.0, 60.0, "Colors");
-        f.gap(22.0);
-        let each = ((wide + 6.0) / 3.0).floor() - 6.0;
-        for (i, p) in PALETTES.iter().enumerate() {
-            let x = (i % 3) as f32 * (each + 6.0);
-            let b = f.at(x, each, 18.0);
-            f.press(b, &format!("palette:{i}"));
-            let lut = palette(p.1, p.2, p.3);
-            for k in 0..12 {
-                let x = b.min.x + b.width() * k as f32 / 12.0;
-                let next = b.min.x + b.width() * (k + 1) as f32 / 12.0;
-                f.fill(r(x, b.min.y, next, b.max.y), lut[k * 23]);
-            }
-            let on = s.scheme.iter().zip([p.1, p.2, p.3]).all(|(a, b)| a == b);
-            if on {
-                f.edge(b, ACCENT);
-            }
-            if i % 3 == 2 {
-                f.gap(24.0);
-            }
+        f.y = low;
+    }
+
+    /// The Linear to Log slider: five steps.
+    pub(crate) fn spectrum_slid(&mut self, share: f32) {
+        let log = f64::from((share * 4.0).round() / 4.0);
+        if (log - self.spectrum.view.log).abs() > 0.01 {
+            self.spectral_act(&format!("log:{log}"), 0.0, 0.0);
         }
-        let b = f.at(0.0, 110.0, 20.0);
-        f.button(b, "Quiet color...", true, "quiet:");
-        let b = f.at(116.0, 110.0, 20.0);
-        f.button(b, "Loud color...", true, "loud:");
-        f.gap(26.0);
     }
 
     pub(crate) fn fft_rows() -> Vec<(String, String)> {
@@ -1731,10 +1771,10 @@ fn scale(p: &P, view: &View, b: Rect, up: Up, pane: usize) {
             continue;
         }
         p.hline(y.round(), b.max.x, b.max.x + 4.0, BORDER_STRONG);
-        p.text(b.max.x + 7.0, y, &words, 10.5, TEXT_DIM);
+        p.text(b.max.x + 7.0, y, &words, 10.5, TEXT_FAINT);
     }
     let heading = if s.notes { "Note" } else { "Hz" };
-    p.text(b.max.x + 7.0, b.min.y + 8.0, heading, 10.5, TEXT_DIM);
+    p.text(b.max.x + 7.0, b.min.y + 8.0, heading, 10.5, TEXT_FAINT);
     if let Some(k) = view.pane_side(pane) {
         let name = if k == 0 { "L" } else { "R" };
         p.text_right(b.max.x + 42.0, b.min.y + 9.0, name, 10.5, ACCENT);
