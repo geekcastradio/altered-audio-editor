@@ -5009,3 +5009,11 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   term: GPLv3 section 7 lets anyone remove an added restriction, and a changed license would no
   longer be the GPL that the parts we build on need.
 - The program does not train on anything either: PRIVACY.md says so. The speech models in it only run.
+
+## 2026-12-26: a new picture size while playing no longer sends the decoder back (issue 493)
+
+The Frame Decoder stopped about once a second. While a video plays, the panel asks for smaller or larger pictures to suit the machine (`PictureScale`), and the decoder threw its ready pictures away at each new size, then went back to the key frame for the next one. That was slow, which made the panel change the size again. A picture that is ready is now given at the size it has; only the picture on screen, asked for larger once playing has stopped, is decoded again. A test plays through size changes and counts the seeks: 7 before, 1 now. An earlier fix (2026-12-23) dealt with requests out of order, which is another cause. Not confirmed on the tester's machine yet.
+
+## 2026-12-26: jumps in the sound of an MKV land where they should (issue 493)
+
+After a jump, the sound of a video in an MKV began up to 5 seconds away from the time asked for, with either player; MP4 was exact. `symphonia-format-mkv` 0.6.1 took the time of a cue for the time of the cluster it is in, and jumped past the other tracks' blocks. A patched copy is in `src-tauri/vendor/symphonia-format-mkv`. `AudioReader::seek` also stopped trusting a file's index: it starts a little earlier, goes further back when it lands too late, and lines the sound up by the time each packet carries. A reader that has read to the end of an MP4 or MKV, which could not seek any more, opens the file again. `tests/mkv_seek.rs` finds the sound itself after each jump.

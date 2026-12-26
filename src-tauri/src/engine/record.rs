@@ -544,8 +544,12 @@ impl Recorder {
     /// Starts recording every target that has an input into `dir`. With
     /// no `dir`, only opens the inputs for their meters.
     pub fn start(&self, targets: Vec<RecordTarget>, dir: Option<PathBuf>) -> Result<(), String> {
+        // Only listening to the inputs is not recording.
+        let writes = dir.is_some();
         self.start_all(targets, dir)?;
-        crate::prerender::hold(crate::prerender::RECORDING, true);
+        if writes {
+            crate::prerender::hold(crate::prerender::RECORDING, true);
+        }
         Ok(())
     }
 
