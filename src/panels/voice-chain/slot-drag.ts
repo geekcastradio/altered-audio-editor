@@ -131,7 +131,7 @@ export function startSlotDrag(e: PointerEvent, onDrop: (to: SlotSpot) => void, o
 }
 
 /**
- * The VST3 plug-ins found by a scan, as menu rows: type, then maker,
+ * The VST3 and CLAP plug-ins found by a scan, as menu rows: type, then maker,
  * then the plug-ins, every list alphabetical. Empty when none were found.
  */
 export function vst3Items(catalog: readonly EffectInfo[], plugins: readonly MenuPlugin[], pick: (id: string) => void): MenuItem[] {
@@ -155,7 +155,7 @@ export function effectSearch(catalog: readonly EffectInfo[], plugins: readonly M
   const ids = new Set(catalog.map((e) => e.id));
   const rows = [
     ...catalog.filter((e) => !e.plugin).map((e) => ({ id: e.id, name: e.name, where: e.category, maker: "" })),
-    ...plugins.filter((p) => ids.has(p.effect)).map((p) => ({ id: p.effect, name: p.name, where: p.vendor.trim() || "VST3", maker: p.vendor.trim().toLowerCase() })),
+    ...plugins.filter((p) => ids.has(p.effect)).map((p) => ({ id: p.effect, name: p.name, where: p.vendor.trim() || (p.effect.startsWith("clap:") ? "CLAP" : "VST3"), maker: p.vendor.trim().toLowerCase() })),
   ];
   return (query) => {
     const q = query.toLowerCase();
@@ -170,14 +170,14 @@ export function effectSearch(catalog: readonly EffectInfo[], plugins: readonly M
 
 /**
  * The Add effect menu: a search box, the built-in effects by family
- * (families and effects alphabetical), then VST3 plug-ins by type and maker.
+ * (families and effects alphabetical), then plug-ins by type and maker.
  */
 export function effectMenu(catalog: readonly EffectInfo[], plugins: readonly MenuPlugin[], pick: (id: string) => void, favoriteList: readonly string[] = favoriteIds()): MenuItem[] {
   const categories = [...new Set(catalog.map((e) => e.category))];
   const vstRows = vst3Items(catalog, plugins, pick);
   const vst: MenuItem = vstRows.length
-    ? { kind: "sub", label: "VST3", items: vstRows }
-    : { kind: "item", label: "VST3", disabled: true, reason: "No VST3 plug-ins found yet. Scan for them in Effects > Plug-in Manager.", run: () => {} };
+    ? { kind: "sub", label: "VST3 and CLAP", items: vstRows }
+    : { kind: "item", label: "VST3 and CLAP", disabled: true, reason: "No plug-ins found yet. Scan for them in Effects > Plug-in Manager.", run: () => {} };
   const byName = (a: EffectInfo, b: EffectInfo) => byLabel(a.name, b.name);
   const favorites = favoriteList.map((id) => catalog.find((e) => e.id === id && !e.plugin)).filter((e): e is EffectInfo => !!e).sort(byName);
   return [

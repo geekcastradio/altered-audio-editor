@@ -573,6 +573,11 @@ impl Levels {
     }
 }
 
+/// An effect id that is a plug-in's, VST3 or CLAP.
+pub fn is_plugin(id: &str) -> bool {
+    id.starts_with("vst3:") || id.starts_with("clap:")
+}
+
 /// Which slot this is, for the plug-in that runs in it. It says nothing about what the slot does,
 /// so two slots that do the same are equal whatever theirs are.
 #[derive(Clone, Copy, Debug)]
@@ -624,9 +629,9 @@ impl Default for Slot {
 }
 
 impl Slot {
-    /// A VST3 plug-in rather than an effect of the app's own.
+    /// A plug-in rather than an effect of the app's own.
     pub fn is_plugin(&self) -> bool {
-        self.effect.starts_with("vst3:")
+        is_plugin(&self.effect)
     }
 }
 

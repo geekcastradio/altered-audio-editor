@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) The GeekCast Radio Network, LLC.
+# This file is part of Altered Audio Editor.
+
+# A tiny CLAP file for testing the plug-in host: a gain in decibels with a
+# fixed 32-sample look-ahead and saved settings, and an instrument that plays
+# one steady level per held note. Built by the plug-in tests; never shipped.
+
+[package]
+name = "altered-testclap"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+clap-sys = "0.6"
+
+[workspace]

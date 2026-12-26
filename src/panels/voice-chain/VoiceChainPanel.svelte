@@ -18,6 +18,7 @@
   import PresetPicker from "./PresetPicker.svelte";
   import type { PickerGroup } from "./preset-picker";
   import Knob from "../../app/Knob.svelte";
+  import { isPluginEffect } from "../../app/plugin-sync";
   import ValueField from "./ValueField.svelte";
   import { presetMenu } from "./preset-menu";
   import { exportText, effectsCatalog, learnNoisePrint, pluginOpenWindow, pluginRestart, pluginsRegistry, prerenderState, type EffectInfo, type EffectParamInfo, type LearnSource, type PrerenderSaid } from "../../app/core";
@@ -929,7 +930,7 @@
               class="name"
               class:stopped={$stoppedPlugins.has(s.id)}
               onclick={() => openSlot(s)}
-              title={$stoppedPlugins.get(s.id) ?? info?.description ?? (s.effect.startsWith("vst3:") ? "This plug-in is not installed (or not scanned yet): kept in the file, skipped on playback. See Effects > Plug-in Manager." : "Not a built-in effect: kept in the file, skipped on playback.")}
+              title={$stoppedPlugins.get(s.id) ?? info?.description ?? (isPluginEffect(s.effect) ? "This plug-in is not installed (or not scanned yet): kept in the file, skipped on playback. See Effects > Plug-in Manager." : "Not a built-in effect: kept in the file, skipped on playback.")}
             >
               {info?.name ?? s.effect}
             </span>

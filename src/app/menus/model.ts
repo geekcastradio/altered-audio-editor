@@ -607,7 +607,7 @@ export const MENUS: readonly Menu[] = [
         item("fx.add.stereo-expander", "Stereo Expander"),
       ]),
       sep,
-      popup("fx.vst3", "VST3"),
+      popup("fx.vst3", "VST3 and CLAP"),
       item("fx.plugin-manager", "Plug-in Manager..."),
     ],
   },

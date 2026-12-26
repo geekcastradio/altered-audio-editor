@@ -1051,11 +1051,11 @@ fn effects_by_family(act: &str, amp: bool) -> Vec<Item> {
     let mut rows = sorted(families);
     if !rows.is_empty() {
         rows.push(Item::sep());
-        rows.push(Item::sub("VST3", sorted(plugins)));
+        rows.push(Item::sub("VST3 and CLAP", sorted(plugins)));
     }
     rows
 }
 
 fn is_plugin(e: &serde_json::Value) -> bool {
-    e["id"].as_str().is_some_and(|i| i.starts_with("vst3:"))
+    e["id"].as_str().is_some_and(crate::multitrack::is_plugin)
 }

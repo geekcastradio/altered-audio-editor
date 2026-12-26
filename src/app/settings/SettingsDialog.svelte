@@ -696,8 +696,8 @@
           </fieldset>
           <label><input type="checkbox" bind:checked={d.app.ampModelAlways} /> Offer the Amp Model in the Add effect menus without Music Mode</label>
           <label><input type="checkbox" bind:checked={d.app.revealAfterExport} /> Offer to show the file when an export finishes</label>
-          <label><input type="checkbox" bind:checked={d.app.realtimePlugins} /> Mix down sessions that use VST3 plug-ins in real time</label>
-          <p class="note">For plug-ins that only work at normal speed, such as pitch correction. Mixdowns and stems of sessions with VST3 plug-ins then run at playback speed, so an hour takes an hour. Built-in effects never need it.</p>
+          <label><input type="checkbox" bind:checked={d.app.realtimePlugins} /> Mix down sessions that use VST3 or CLAP plug-ins in real time</label>
+          <p class="note">For plug-ins that only work at normal speed, such as pitch correction. Mixdowns and stems of sessions with plug-ins then run at playback speed, so an hour takes an hour. Built-in effects never need it.</p>
         {:else if page === "Cache and Files"}
           {#if cache}
             <p class="note">Working files live in <code>{cache.path}</code></p>

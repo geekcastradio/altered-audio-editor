@@ -2,7 +2,7 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! VST3 plug-ins in Voice Chains.
+//! VST3 and CLAP plug-ins in Voice Chains.
 //!
 //! Every plug-in runs in a host process of its own (this executable,
 //! started again with `--plugin-host`; see the `altered-plughost` crate),
@@ -34,11 +34,13 @@ use std::sync::Arc;
 
 use crate::dsp::effects::EffectInfo;
 
-/// Effect ids of plug-ins start with this.
+/// Effect ids of plug-ins start with one of these.
 pub const PREFIX: &str = "vst3:";
+pub const CLAP_PREFIX: &str = "clap:";
 
 /// The menu group plug-ins are listed under.
 pub const CATEGORY: &str = "Plug-ins (VST3)";
+pub const CLAP_CATEGORY: &str = "Plug-ins (CLAP)";
 
 /// Longest a bundle may take to scan before it is listed as failed.
 const SCAN_TIMEOUT: Duration = Duration::from_secs(60);
@@ -55,6 +57,18 @@ const SCHEMA_VERSION: u32 = 3;
 pub struct Found {
     pub bundle: PathBuf,
     pub info: ClassInfo,
+}
+
+impl Found {
+    pub fn is_clap(&self) -> bool {
+        altered_plughost::any::is_clap(&self.bundle)
+    }
+
+    /// Its effect id in a chain.
+    pub fn effect(&self) -> String {
+        let prefix = if self.is_clap() { CLAP_PREFIX } else { PREFIX };
+        format!("{prefix}{}", self.info.cid)
+    }
 }
 
 /// A bundle that could not be read, and why.
@@ -164,30 +178,23 @@ pub fn set(reg: Registry) {
 
 /// The folders plug-in installers use on this system.
 pub fn standard_folders() -> Vec<PathBuf> {
+    let var = |k: &str| std::env::var_os(k).map(PathBuf::from);
     let mut v = Vec::new();
-    if cfg!(windows) {
-        if let Some(p) = std::env::var_os("CommonProgramFiles") {
-            v.push(PathBuf::from(p).join("VST3"));
+    for kind in ["VST3", "CLAP"] {
+        if cfg!(windows) {
+            v.extend(var("CommonProgramFiles").map(|p| p.join(kind)));
+            let own = var("LOCALAPPDATA").map(|p| p.join("Programs").join("Common"));
+            v.extend(own.map(|p| p.join(kind)));
+        } else if cfg!(target_os = "macos") {
+            let place = Path::new("Library/Audio/Plug-Ins").join(kind);
+            v.push(Path::new("/").join(&place));
+            v.extend(var("HOME").map(|h| h.join(&place)));
+        } else {
+            let kind = kind.to_lowercase();
+            v.extend(var("HOME").map(|h| h.join(format!(".{kind}"))));
+            v.push(Path::new("/usr/lib").join(&kind));
+            v.push(Path::new("/usr/local/lib").join(&kind));
         }
-        if let Some(p) = std::env::var_os("LOCALAPPDATA") {
-            v.push(
-                PathBuf::from(p)
-                    .join("Programs")
-                    .join("Common")
-                    .join("VST3"),
-            );
-        }
-    } else if cfg!(target_os = "macos") {
-        v.push(PathBuf::from("/Library/Audio/Plug-Ins/VST3"));
-        if let Some(h) = std::env::var_os("HOME") {
-            v.push(PathBuf::from(h).join("Library/Audio/Plug-Ins/VST3"));
-        }
-    } else {
-        if let Some(h) = std::env::var_os("HOME") {
-            v.push(PathBuf::from(h).join(".vst3"));
-        }
-        v.push(PathBuf::from("/usr/lib/vst3"));
-        v.push(PathBuf::from("/usr/local/lib/vst3"));
     }
     v
 }
@@ -227,7 +234,7 @@ pub fn set_folder(folder: &Path, on: bool) -> Registry {
     reg
 }
 
-/// `.vst3` bundles (folders or single files) under `folder`, up to a few
+/// `.vst3` bundles (folders or single files) and `.clap` files under `folder`, up to a few
 /// levels deep (installers often add a vendor folder).
 pub fn find_bundles(folder: &Path) -> Vec<PathBuf> {
     fn walk(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
@@ -239,7 +246,7 @@ pub fn find_bundles(folder: &Path) -> Vec<PathBuf> {
         for p in entries {
             let is_bundle = p
                 .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("vst3"));
+                .is_some_and(|e| e.eq_ignore_ascii_case("vst3") || e.eq_ignore_ascii_case("clap"));
             if is_bundle {
                 out.push(p);
             } else if p.is_dir() && depth > 0 {
@@ -509,22 +516,25 @@ pub fn scan(all: bool, mut progress: impl FnMut(usize, usize, &Path)) -> ScanRep
 fn dedupe(plugins: &mut Vec<Found>) {
     plugins.sort_by_key(|p| p.info.note.is_some());
     let mut seen = HashSet::new();
-    plugins.retain(|p| seen.insert(p.info.cid.to_ascii_uppercase()));
+    plugins.retain(|p| seen.insert(p.effect().to_ascii_uppercase()));
 }
 
 pub fn is_plugin(effect: &str) -> bool {
-    effect.starts_with(PREFIX)
+    effect.starts_with(PREFIX) || effect.starts_with(CLAP_PREFIX)
 }
 
 /// The plug-in for an effect id, if it is installed.
 pub fn find(effect: &str) -> Option<Found> {
-    let cid = effect.strip_prefix(PREFIX)?;
+    let clap = effect.starts_with(CLAP_PREFIX);
+    let cid = effect
+        .strip_prefix(PREFIX)
+        .or_else(|| effect.strip_prefix(CLAP_PREFIX))?;
     registry()
         .read()
         .ok()?
         .plugins
         .iter()
-        .find(|p| p.info.cid.eq_ignore_ascii_case(cid))
+        .find(|p| p.is_clap() == clap && p.info.cid.eq_ignore_ascii_case(cid))
         .cloned()
 }
 
@@ -559,7 +569,7 @@ pub fn effect_info(found: &Found) -> EffectInfo {
     let i = &found.info;
     // Controls the scan could not read come from a running copy, once there is one.
     let live = if i.params.is_empty() {
-        instance::live_params(&format!("{PREFIX}{}", i.cid)).unwrap_or_default()
+        instance::live_params(&found.effect()).unwrap_or_default()
     } else {
         Vec::new()
     };
@@ -568,15 +578,20 @@ pub fn effect_info(found: &Found) -> EffectInfo {
     } else {
         &i.params
     };
+    let kind = if found.is_clap() { "CLAP" } else { "VST3" };
     EffectInfo {
-        id: intern(&format!("{PREFIX}{}", i.cid)),
+        id: intern(&found.effect()),
         name: intern(&i.name),
-        category: CATEGORY,
+        category: if found.is_clap() {
+            CLAP_CATEGORY
+        } else {
+            CATEGORY
+        },
         description: intern(&if i.vendor.is_empty() {
-            "A VST3 plug-in. Open its window with the window button.".to_string()
+            format!("A {kind} plug-in. Open its window with the window button.")
         } else {
             format!(
-                "A VST3 plug-in by {}. Open its window with the window button.",
+                "A {kind} plug-in by {}. Open its window with the window button.",
                 i.vendor
             )
         }),
@@ -641,9 +656,10 @@ mod tests {
         let v = dir.path().join("Vendor").join("Sub");
         std::fs::create_dir_all(v.join("Deep.vst3").join("Contents")).unwrap();
         std::fs::write(dir.path().join("Single.VST3"), b"x").unwrap();
+        std::fs::write(dir.path().join("Other.clap"), b"x").unwrap();
         std::fs::write(dir.path().join("readme.txt"), b"x").unwrap();
         let found = find_bundles(dir.path());
-        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found.len(), 3, "{found:?}");
         assert!(found.iter().any(|p| p.ends_with("Deep.vst3")));
     }
 
@@ -800,5 +816,13 @@ mod tests {
         assert_eq!(e.params[1].step, 0.25);
         assert_eq!(param_id("p7"), Some(7));
         assert_eq!(param_id("gain"), None);
+        // The same thing from a .clap file is another effect, listed as CLAP.
+        let mut c = f.clone();
+        c.bundle = "x.clap".into();
+        c.info.cid = "com.acme.tuner".into();
+        let e = effect_info(&c);
+        assert_eq!((e.id, e.category), ("clap:com.acme.tuner", CLAP_CATEGORY));
+        assert!(e.description.starts_with("A CLAP plug-in by Acme"));
+        assert!(is_plugin(e.id) && !is_plugin("altaudio.gain"));
     }
 }
