@@ -142,7 +142,7 @@ impl View {
             "marker" | "marker-row" => self.mark_rows(&bar, target == "marker-row"),
             "cue-row" => self.cue_rows(),
             "wave" => {
-                #[cfg_attr(test, allow(unused_mut))]
+                #[cfg_attr(not(all(feature = "media", not(test))), allow(unused_mut))]
                 let mut rows = wave_rows(&bar);
                 #[cfg(all(feature = "media", not(test)))]
                 if self.spectrum.show {

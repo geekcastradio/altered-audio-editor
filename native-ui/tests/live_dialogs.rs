@@ -74,7 +74,7 @@ fn loudness_match_brings_every_track_to_the_target_in_one_go() {
     let Some(Kind::Match(m)) = v.modal.as_ref().map(|m| &m.kind) else {
         panic!("it stays open")
     };
-    for r in m.rows.as_ref().expect("measured again") {
+    for r in m.rows.as_ref().unwrap_or_else(|| panic!("{:?}", v.chosen)) {
         assert!((r.measured + 16.0).abs() < 0.6, "{}", r.measured);
         assert_eq!(r.change, 0.0);
     }

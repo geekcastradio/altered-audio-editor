@@ -654,6 +654,11 @@ impl View {
         let Some((id, what, text, _)) = self.small.typing.take() else {
             return;
         };
+        // A dialog's field that was only visited asks for nothing.
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::modal::ID && self.modal_first.take() == Some((what.clone(), text.clone())) {
+            return;
+        }
         let what = what.trim_start_matches("number:").to_string();
         match id {
             #[cfg(all(feature = "media", not(test)))]

@@ -30,7 +30,7 @@ const LETTERS: [(&str, char); 11] = [
 /// How long a pause starts a new word.
 const PAUSE: Duration = Duration::from_millis(800);
 /// The most effects the search shows.
-#[cfg_attr(test, allow(dead_code))]
+#[cfg(all(feature = "media", not(test)))]
 const MOST: usize = 60;
 
 /// The letter that opens a menu.

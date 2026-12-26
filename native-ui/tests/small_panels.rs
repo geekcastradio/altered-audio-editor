@@ -4,7 +4,6 @@
 
 //! The Soundboard, Playlist, Review and Properties panels, and the header knobs.
 
-use aae_native_ui::dials::Dial;
 use aae_native_ui::multitrack::{DemoMarker, MarkKind};
 use aae_native_ui::shell::{layout, Scene, View};
 use aae_native_ui::small_panels::Settings;
@@ -180,8 +179,11 @@ fn the_header_knobs_drag_type_reset_and_undo_as_one_step() {
     v.released();
     assert!((v.tracks[0].volume_db + 3.0).abs() < 1e-4);
     v.click(W, H, pos2(e.min.x + 60.0, top + 35.0));
-    assert_eq!(v.dial_asked, Some(Dial::Volume(0)));
-    v.dialog = None;
+    let typed = v.small.typing.take().expect("typed where it stands");
+    assert_eq!(
+        (typed.1.as_str(), typed.2.as_str()),
+        ("number:inline", "-3.0")
+    );
     // The row under the last track is the master's.
     let master = vol + egui::vec2(0.0, 96.0 * v.tracks.len() as f32);
     v.click(W, H, master);

@@ -523,6 +523,9 @@ pub struct View {
     pub(crate) inline: Option<(Rect, crate::inline::Ask)>,
     /// Record was pressed with nothing open: the take goes into the new file being asked for.
     pub(crate) record_after_new: bool,
+    /// The first field of the open dialog and what it held.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) modal_first: Option<(String, String)>,
     /// Steps of the playhead in a row, and when the last one was: a held key covers more.
     pub(crate) steps: Option<(u32, std::time::Instant)>,
     /// The menu bar's search and the letters typed to jump by.
@@ -531,7 +534,7 @@ pub struct View {
     #[cfg(all(feature = "media", not(test)))]
     pub chain_wave: crate::chain_wave::ChainWave,
     /// The open dialog has had its first look: what it starts with was picked.
-    #[cfg_attr(test, allow(dead_code))]
+    #[cfg_attr(not(all(feature = "media", not(test))), allow(dead_code))]
     pub(crate) modal_met: bool,
     /// New files and new sessions asked for in this run, for their names.
     #[cfg(all(feature = "media", not(test)))]
@@ -1041,6 +1044,8 @@ impl View {
             clock_bad: false,
             inline: None,
             record_after_new: false,
+            #[cfg(all(feature = "media", not(test)))]
+            modal_first: None,
             steps: None,
             menu_keys: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
@@ -2236,9 +2241,9 @@ impl View {
             duration,
             ..Default::default()
         };
-        self.picked_markers = vec![marker.id.clone()];
         let mut after = self.master.markers.clone();
-        after.push(marker);
+        let at = after.partition_point(|m| m.position <= marker.position);
+        after.insert(at, marker);
         self.change_markers(label, after);
     }
 

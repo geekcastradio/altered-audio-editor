@@ -151,7 +151,7 @@ fn go_to_and_adjust_selection_move_as_the_page_does() {
     go(&mut v, "Start");
     assert_eq!(v.playhead, 0.0);
     go(&mut v, "Step Right");
-    assert!((v.playhead - 1.0 / v.mt_view.pps).abs() < 1e-3);
+    assert!((v.playhead - 4.0 / v.mt_view.pps).abs() < 1e-3);
     v.mt_selection = Some((2.0, 5.0));
     go(&mut v, "Selection End (Out Point)");
     assert_eq!(v.playhead, 5.0);

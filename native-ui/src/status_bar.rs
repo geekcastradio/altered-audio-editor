@@ -39,7 +39,40 @@ fn format_text(rate: u32, depth: u32) -> String {
     format!("{} kHz, {depth}-bit", k.trim_end_matches(".0"))
 }
 
+/// What a press or an edit is noted as, which the window shows by doing it.
+const PLAIN: [&str; 14] = [
+    "Record",
+    "Recorded",
+    "Play / Stop",
+    "Play",
+    "Pause",
+    "Stop",
+    "Cut",
+    "Copy",
+    "Paste",
+    "Not saved",
+    "No file picked",
+    "No folder picked",
+    "Settings saved",
+    "Mixdown",
+];
+
 impl View {
+    /// Whether the status line says `text`. The name of a command that was run, of a panel that was
+    /// opened or of a step taken or taken back is no message.
+    fn worth_saying(&self, text: &str) -> bool {
+        let step = |l: &str| {
+            let of = |s: &crate::undo_history::Row| s.label == l;
+            self.history.snapshot().entries.iter().any(of)
+        };
+        !(is_menu_path(text)
+            || PLAIN.contains(&text)
+            || text.starts_with("Undo ")
+            || text.starts_with("Redo ")
+            || crate::panel_tabs::panel_named(text).is_some()
+            || step(text))
+    }
+
     /// The folder whose drive the free space is of: the session's, or Documents.
     fn free_folder(&self) -> Option<std::path::PathBuf> {
         let session = self.session_source.as_ref().filter(|_| !self.unsaved_new);
@@ -128,7 +161,7 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
     }
     // What there is to say, for a while. It never runs into what is right of it. The name of a menu
     // item that was picked is no message.
-    if let Some(said) = view.chosen.as_deref().filter(|c| !is_menu_path(c)) {
+    if let Some(said) = view.chosen.as_deref().filter(|c| view.worth_saying(c)) {
         let b = r(end + 190.0, rect.min.y, x.max(end + 190.0), rect.max.y);
         let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(b));
         P { p: &inside }.text(b.min.x, y, said, small, TEXT_FAINT);

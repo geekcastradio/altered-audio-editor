@@ -11,3 +11,15 @@ Do each in the normal view and in the Rust interface.
 7. Put a Limiter on a track, press the button with the arrow and line, and push the fader up. The limiter holds the level. Press it again: the fader makes it louder.
 8. Right-click an empty part of the timeline: Track Visibility has Load and Save Visibility Preset, and Clip Properties opens the panel.
 9. Install a free CLAP plug-in. Effects > Plug-in Manager, Scan. Add it from Effects > VST3 and CLAP. Its window opens, moving a control in it is heard, and the session keeps its settings after a save and reopen.
+
+## The Rust interface against the normal view
+
+Do each in both and note anything that looks or works differently.
+
+10. Open the program. Press Use an Empty Session. Arm a track, record a few seconds, press Space. The take lands on the track.
+11. Press Space to play, Space again to pause, and Stop. Pause keeps your place, Stop goes back.
+12. Double-click a track name and type a new one. Double-click a volume number and type 6 below zero.
+13. Click a clip, move the playhead over other clips and press Ctrl+K. Undo it. Drag a clip to another track over a clip that is there.
+14. Press Alt+T and type reverb, then Down and Enter. The effect lands on the clip you picked.
+15. Open a file in the Waveform editor. Select a part, right-click it, delete it, undo it. Press = and - to zoom. Turn the spectrum on with Shift+D.
+16. Open an MKV with several sound tracks and a video. Jump around. The sound is where the picture is, in both players.

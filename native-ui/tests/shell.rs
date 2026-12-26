@@ -1564,8 +1564,9 @@ fn the_meters_show_levels_fall_and_hold_an_over() {
         "-6 dB sits at its mark"
     );
     assert_eq!(meter_place(0.0), 0.0);
+    // Stopped, the levels drop at once and the light stays.
     b.feed(None, &Default::default(), (2, 0), 1.0);
-    assert!(b.master[0].level < 0.07 && b.master[0].over && b.moving());
+    assert!(b.master[0].level == 0.0 && b.master[0].over && !b.moving());
     let soft = Readings {
         master: [0.1, 0.1],
         ..Default::default()
@@ -1727,7 +1728,8 @@ fn a_time_typed_in_the_clock_moves_the_playhead() {
     let mut v = View::demo(Scene::Waveform);
     let e = layout(w, h).editor;
     v.click(w, h, egui::pos2(e.min.x + 40.0, e.max.y - 15.0));
-    assert_eq!(v.dialog.as_deref(), Some("prompt:clock"));
+    let typed = v.small.typing.as_ref().map(|t| t.1.as_str());
+    assert_eq!(typed, Some("number:clock"));
 }
 
 /// Settings is longer than its box: the page is cut off at the buttons and scrolls, in any window.

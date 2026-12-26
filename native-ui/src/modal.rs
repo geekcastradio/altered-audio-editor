@@ -535,6 +535,7 @@ impl View {
             .any(|k| act.starts_with(k))
         {
             let now = p.body.field_text(&act);
+            self.modal_first = Some((act.clone(), now.clone()));
             self.small.typing = Some((ID, act, now, true));
             return true;
         }
@@ -698,7 +699,6 @@ impl View {
         t.is_some_and(|t| t.0 == ID && t.1 == "words:query")
     }
 
-    /// Enter or Escape with the dialog open and nothing being typed.
     /// A dialog that has just opened: its first field is ready for typing, with all of it picked,
     /// as in the web interface. One that starts with something else waits for a press.
     fn modal_first_field(&mut self) {
@@ -715,6 +715,7 @@ impl View {
             let now = self
                 .modal_placed(w, h)
                 .map_or(String::new(), |p| p.body.field_text(&act));
+            self.modal_first = Some((act.clone(), now.clone()));
             self.small.typing = Some((ID, act, now, true));
         }
     }
@@ -752,6 +753,7 @@ impl View {
         }
     }
 
+    /// Enter or Escape with the dialog open and nothing being typed.
     pub fn modal_key(&mut self, enter: bool) {
         if self.modal.as_ref().is_some_and(|m| m.job.is_none()) && self.export_key(enter) {
             return;

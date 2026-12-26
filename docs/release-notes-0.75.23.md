@@ -1,5 +1,20 @@
 # Altered Audio Editor 0.75.23
 
+## The Rust interface, side by side with the normal one
+
+- We ran both interfaces next to each other in the real program and fixed what was different: how the program opens, the recording controls, play and stop, track headers, dialogs, menus, keys and how text looks.
+- Space ends a recording, and pausing keeps your place. The zoom and arrow keys no longer do everything twice.
+- Double-click a track name or a number beside a knob to type in it. Splitting cuts the clips under the playhead, and undo keeps what you had selected.
+- The menus work from the keyboard: Alt and the underlined letter, the arrows, or the first letter of a row. Type in the Effects menu to search it.
+- A quick drag starts where you pressed.
+
+## Fixed
+
+- Frame Decoder: the video was sent back to an earlier picture about once a second while it played. We found one more cause and fixed it. Please tell us how it plays on your computer.
+- Sound of videos in MKV files: after a jump it could be up to five seconds off. It now lands where you jumped.
+- Waveform editor: the drawing of what a Voice Chain does lines up with the waveform at the end of a file.
+- The video playback log now starts with your system, processor, memory and graphics card, so a problem is easier to trace. The file stays on your computer unless you send it.
+
 ## New, in both interfaces
 
 - **Pre-render Track.** The lightning button under the Voice Chain, or a track's right-click menu. The track plays from a file, so heavy effects stop loading your processor. Your clips and effects stay as they are. Change anything and the effects play again until a new file is made. The file is made while nothing plays or records, and exports always use the real effects.

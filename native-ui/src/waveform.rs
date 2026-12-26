@@ -219,6 +219,10 @@ impl WaveView {
     }
 }
 
+/// The lowest and highest sample of a pixel that starts at a frame, is so many frames long and is of
+/// one side.
+pub(crate) type Column<'a> = dyn Fn(f64, f64, usize) -> Option<(f32, f32)> + 'a;
+
 /// What the line over the ruler says of the open file, and the take that is being recorded into it.
 #[derive(Default)]
 pub(crate) struct About<'a> {
@@ -229,7 +233,7 @@ pub(crate) struct About<'a> {
     /// The average levels, when they show.
     pub averages: Option<&'a [[f32; 2]]>,
     /// What the Voice Chain makes of a pixel: where it starts, its length and the side.
-    pub chained: Option<&'a dyn Fn(f64, f64, usize) -> Option<(f32, f32)>>,
+    pub chained: Option<&'a Column<'a>>,
     /// Where in the file the take starts, in frames, and its waveform so far.
     pub live: Option<(f64, &'a WaveData)>,
 }
