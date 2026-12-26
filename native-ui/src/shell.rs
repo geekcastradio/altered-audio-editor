@@ -498,6 +498,8 @@ pub struct View {
     /// What Loudness Match was last set to.
     #[cfg(all(feature = "media", not(test)))]
     pub match_choices: crate::modal_match::Choices,
+    /// The last change Amplify made, dB: what it asks with next.
+    pub last_amplify: f64,
     /// The files and tags of the Metadata panel.
     pub meta: crate::metadata_panel::Meta,
     /// Clips selected besides `selected_clip`, and the clip they were selected with: another
@@ -1032,6 +1034,7 @@ impl View {
             notice: None,
             #[cfg(all(feature = "media", not(test)))]
             match_choices: Default::default(),
+            last_amplify: 3.0,
             meta: Default::default(),
             also: None,
             ctrl: false,
@@ -5704,7 +5707,7 @@ impl View {
                             let typed = self.dialog_boxes(d).first().cloned().unwrap_or_default();
                             self.dialog = None;
                             self.text_focus = None;
-                            if label == "Paste" {
+                            if label == "OK" {
                                 self.wave_paste_answer(&key, &typed);
                             }
                             return;

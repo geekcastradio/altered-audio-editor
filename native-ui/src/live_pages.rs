@@ -611,7 +611,7 @@ impl View {
             return;
         };
         if !m.separator {
-            f.para("This build of the editor does not include the separator program, so Remove Music is not available in it.", TEXT);
+            f.advice("This build of the editor does not include the separator program, so Remove Music is not available in it.");
             return;
         }
         self.said(f);

@@ -30,14 +30,15 @@ impl Duck {
     }
 
     pub(crate) fn feet(&self) -> Vec<Foot> {
-        let mut out = vec![foot("Cancel", "close")];
-        if self.own {
-            out.push(foot("Remove Ducking", "duck:remove"));
-        }
+        let mut out = Vec::new();
         for (id, label, _) in DUCK_DEPTHS {
             let b = foot(label, &format!("duck:{id}"));
             out.push(if id == "medium" { b.main() } else { b });
         }
+        if self.own {
+            out.push(foot("Remove Ducking", "duck:remove"));
+        }
+        out.push(foot("Cancel", "close"));
         out
     }
 }

@@ -12,7 +12,6 @@ use serde_json::json;
 use crate::export::edit_lists::write_edit_lists;
 use crate::form::Form;
 use crate::modal::{foot, working, Foot, Kind, Modal};
-use crate::modal_analysis::WARNING;
 use crate::shell::View;
 use crate::theme::*;
 
@@ -82,7 +81,7 @@ impl EditLists {
         let list = |on: &'static str| if free { on } else { "none" };
         let b = f.row("Format", 96.0);
         f.pick(b, name, free, list("list:kind"));
-        f.fine(hint);
+        f.small(hint);
         let b = f.row("Frame rate", 96.0);
         f.pick(b, RATES[self.rate].1, free, list("list:rate"));
         let b = f.row("Starts at", 96.0);
@@ -95,18 +94,18 @@ impl EditLists {
             f.tick(b, self.bake, "Bake in Voice Chain effects", list("bake"));
             f.y += 28.0;
         }
-        f.fine(match self.bake && !self.marks() {
+        f.small(match self.bake && !self.marks() {
             true => "Each clip is rendered with its Voice Chains, gain and fades to its own audio file, in a media folder beside the edit list. The edit list points at those files, so the other editor plays the processed sound. This can take a while. Track volume and pan stay behind.",
             false => "Fades, volume automation and effects stay behind: these formats do not carry them. Tick the box to bake them into the audio instead.",
         });
         if !is_start(&self.start) {
-            f.para("Start time looks like 01:00:00:00.", WARNING);
+            f.para("Start time looks like 01:00:00:00.", DANGER);
         }
         if let Some(why) = self.blocked() {
-            f.para(why, WARNING);
+            f.para(why, DANGER);
         }
         if let Some(why) = &self.failed {
-            f.para(why, WARNING);
+            f.para(why, DANGER);
         }
         if let Some(share) = share {
             working(f, share, "Rendering and writing");
@@ -119,7 +118,7 @@ impl EditLists {
                 f.para(&format!("\u{2022} {name}"), TEXT_DIM);
             }
             for w in warnings {
-                f.para(w, WARNING);
+                f.para(w, DANGER);
             }
         }
     }

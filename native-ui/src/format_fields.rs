@@ -103,9 +103,6 @@ type Cell = (&'static str, String, &'static str, bool);
 
 fn cells(v: &OutputFormat, same: &str, parts: Parts) -> Vec<Cell> {
     let mut out: Vec<Cell> = Vec::new();
-    if parts == Parts::All {
-        out.push(("Format", label(v.kind).0.into(), "list:format", true));
-    }
     if parts != Parts::Settings {
         let rate = v.sample_rate.map_or(same.into(), |r| rate_name(v.kind, r));
         out.push(("Sample rate", rate, "list:rate", true));
@@ -173,23 +170,31 @@ fn dithers(v: &OutputFormat) -> bool {
 
 /// The controls and the notes under them. `same` is what keeping the source's value is called.
 pub fn body(v: &OutputFormat, same: &str, parts: Parts, free: bool, f: &mut Form) {
+    let columns = ((f.width() + 10.0) / 128.0).floor().max(1.0);
+    let wide = (f.width() - (columns - 1.0) * 10.0) / columns;
+    if parts == Parts::All {
+        let b = f.at(0.0, wide, 16.0);
+        f.text(b, "Format", FONT_SIZE, TEXT_DIM, Face::Plain);
+        f.y += 19.0;
+        let b = f.at(0.0, wide, 24.0);
+        f.pick(b, label(v.kind).0, free, "list:format");
+        f.y += 32.0;
+    }
     if parts != Parts::Settings {
         let b = f.at(0.0, f.width(), 16.0);
-        f.text(b, "Preset", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        f.text(b, "Preset", FONT_SIZE, TEXT_DIM, Face::Plain);
         f.y += 19.0;
         let b = f.at(0.0, f.width(), 24.0);
         f.pick(b, "Pick a starting point\u{2026}", free, "list:preset");
         f.y += 32.0;
     }
-    let columns = ((f.width() + 10.0) / 128.0).floor().max(1.0);
-    let wide = (f.width() - (columns - 1.0) * 10.0) / columns;
     let all = cells(v, same, parts);
     let rows = all.chunks(columns as usize).count();
     for row in all.chunks(columns as usize) {
         for (i, (name, shown, act, on)) in row.iter().enumerate() {
             let x = i as f32 * (wide + 10.0);
             let b = f.at(x, wide, 16.0);
-            f.text(b, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            f.text(b, name, FONT_SIZE, TEXT_DIM, Face::Plain);
             let b = f.at(x, wide, 24.0).translate(egui::vec2(0.0, 19.0));
             f.pick(b, shown, *on && free, act);
         }

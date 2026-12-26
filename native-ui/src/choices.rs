@@ -464,6 +464,7 @@ impl View {
         self.load_theme(all.get("app.settings"));
         self.load_space(all.get("app.settings"));
         self.load_beat(all.get("app.settings"));
+        self.load_columns(all.get("files.columns"));
         self.load_favs(all.get("app.settings"));
         self.load_phase_wheel(all.get("app.settings"));
         self.load_quick(all.get(KEY));

@@ -12,7 +12,7 @@ use crate::match_eq::{match_eq, voice_target_eq, MatchFit, MatchOptions, Spectru
 use crate::mic_tools::{analyze, clean_clip, BleedSettings, MixAnalysis, MixOptions};
 use crate::modal::{foot, working, Foot, Kind};
 use crate::session::model::{Session, TrackKind};
-use crate::shell::{r, View};
+use crate::shell::View;
 use crate::theme::*;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -122,7 +122,7 @@ impl MatchEq {
             return working(f, s, "Measuring");
         }
         if !self.message.is_empty() {
-            f.para(&self.message, TEXT);
+            f.advice(&self.message);
         }
         let Some(fit) = &self.fit else { return };
         let lines = in_words(fit);
@@ -137,7 +137,7 @@ impl MatchEq {
             );
         }
         let cap = if self.voice { 6 } else { 12 };
-        f.para(&format!("The tone differed by {:.1} dB on average; this EQ brings it to {:.1} dB (limit {cap} dB per band).", fit.error_before, fit.error_after), TEXT);
+        f.advice(&format!("The tone differed by {:.1} dB on average; this EQ brings it to {:.1} dB (limit {cap} dB per band).", fit.error_before, fit.error_after));
         bullets(f, &lines);
         f.para("Hear it before you trust it: the numbers match the average sound, not every word. Fine-tune it in the Parametric EQ afterward.", TEXT_DIM);
     }
@@ -199,29 +199,13 @@ fn long(seconds: f32) -> String {
 impl MicMix {
     pub(crate) fn body(&self, share: Option<f32>, f: &mut Form) {
         f.para("For a recording with one mic per person. It finds who is talking and turns the other mics down, so room sound and bleed stop stacking up. Each mic is judged against its own quiet level. When nobody talks, everything stays open.", TEXT_DIM);
-        let top = f.y + 8.0;
-        let b = f.at(13.0, 100.0, 18.0);
-        f.text(b, "Mic tracks", FONT_SIZE, TEXT_DIM, Face::Plain);
-        f.y += 25.0;
-        for (n, t) in self.tracks.iter().enumerate() {
-            let b = f.at(13.0, f.width() - 26.0, 19.0);
-            f.tick(b, !self.off.contains(&n), &t.1, &format!("mic:{n}"));
-            f.y += 23.0;
-        }
-        f.y += 6.0;
-        let left = f.body.min.x;
-        // The group's edge leaves room for its name.
-        let (right, low) = (left + f.width(), f.y);
-        for e in [
-            r(left, top, left + 8.0, top + 1.0),
-            r(left + 78.0, top, right, top + 1.0),
-            r(left, low - 1.0, right, low),
-            r(left, top, left + 1.0, low),
-            r(right - 1.0, top, right, low),
-        ] {
-            f.fill(e, BORDER);
-        }
-        f.y += 10.0;
+        f.boxed("Mic tracks", |f| {
+            for (n, t) in self.tracks.iter().enumerate() {
+                let b = f.at(0.0, f.width(), 19.0);
+                f.tick(b, !self.off.contains(&n), &t.1, &format!("mic:{n}"));
+                f.y += 23.0;
+            }
+        });
         let b = f.row("Turn down by", 120.0);
         f.pick(b, REDUCE[self.reduce].0, share.is_none(), "list:reduce");
         if self.tracks.len() - self.off.len() < 2 {
@@ -231,10 +215,10 @@ impl MicMix {
             return working(f, s, "Listening to every track");
         }
         if !self.message.is_empty() {
-            f.para(&self.message, TEXT);
+            f.advice(&self.message);
         }
         let Some(a) = &self.result else { return };
-        f.para("Who talked, from most to least:", TEXT);
+        f.advice("Who talked, from most to least:");
         let mut all: Vec<_> = a.tracks.iter().collect();
         all.sort_by(|x, y| y.talk_seconds.total_cmp(&x.talk_seconds));
         let said = |t: &&crate::mic_tools::TrackMix| {
@@ -293,7 +277,7 @@ impl Bleed {
             return working(f, s, "Cleaning");
         }
         if !self.message.is_empty() {
-            f.para(&self.message, TEXT);
+            f.advice(&self.message);
         }
     }
 
@@ -323,15 +307,17 @@ pub struct Lone {
 
 impl Lone {
     pub(crate) fn body(&self, f: &mut Form) {
-        f.para("Finds very short clips with nothing else near them on their own track, the stray bumps and breaths QuickPass can leave behind. Play each one, check the ones to remove, then remove them. Nothing is checked for you.", TEXT_DIM);
+        f.fine("Finds very short clips with nothing else near them on their own track, the stray bumps and breaths QuickPass can leave behind. Play each one, check the ones to remove, then remove them. Nothing is checked for you.");
         let show = crate::js_compat::js_number_to_string;
-        let b = f.row("Shorter than (s)", 138.0);
+        let mut b = f.row("Shorter than (s)", 140.0);
+        b.max.x = b.min.x + 80.0;
         f.field(b, &show(self.longest), "number:longest");
-        let b = f.row("Empty around it (s)", 138.0);
+        let mut b = f.row("Empty around it (s)", 140.0);
+        b.max.x = b.min.x + 80.0;
         f.field(b, &show(self.gap), "number:gap");
         let Some(items) = &self.items else { return };
         if items.is_empty() {
-            return f.para("No isolated short clips found. Nothing to clean up.", TEXT);
+            return f.advice("No isolated short clips found. Nothing to clean up.");
         }
         for (n, c) in items.iter().enumerate() {
             let wide = f.width();

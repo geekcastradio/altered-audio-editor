@@ -39,6 +39,8 @@ pub struct Choices {
     pub tolerance: f64,
     pub target: usize,
     pub region: &'static str,
+    /// The person's own target: its loudness and highest peak.
+    pub custom: (f64, f64),
 }
 
 impl Default for Choices {
@@ -49,13 +51,49 @@ impl Default for Choices {
             tolerance: DEFAULT_TOLERANCE,
             target: 0,
             region: DEFAULT_REGION,
+            custom: (-18.0, -1.0),
         }
     }
 }
 
+/// Where both interfaces keep these choices, and what each way to match is called there.
+const KEYS: [&str; 4] = [
+    "loudness.match-basis",
+    "loudness.match-target",
+    "loudness.match-tolerance",
+    "loudness.region",
+];
+const BASIS_IDS: [&str; 4] = ["loudness", "peak", "truepeak", "rms"];
+
 impl Choices {
+    /// The choices kept from last time: `kept` is what is saved under each of `KEYS`.
+    fn from_kept(kept: [Value; 4], custom: (f64, f64)) -> Self {
+        let mut c = Self {
+            custom,
+            ..Self::default()
+        };
+        let n = BASIS_IDS.iter().position(|id| kept[0] == *id).unwrap_or(0);
+        c.basis = BASES[n].0;
+        c.level = level_of(c.basis);
+        c.region = region_by_id(kept[3].as_str()).id;
+        let all = targets_for(c.region, custom.0, custom.1);
+        c.target = all.iter().position(|t| kept[1] == *t.id).unwrap_or(0);
+        c.tolerance = kept[2].as_f64().unwrap_or(c.tolerance).max(0.0);
+        c
+    }
+
+    fn to_keep(&self) -> [Value; 4] {
+        let n = BASES.iter().position(|b| b.0 == self.basis).unwrap_or(0);
+        [
+            json!(BASIS_IDS[n]),
+            json!(self.target().id),
+            json!(self.tolerance),
+            json!(self.region),
+        ]
+    }
+
     fn target(&self) -> Target {
-        let mut all = targets_for(self.region, -18.0, -1.0);
+        let mut all = targets_for(self.region, self.custom.0, self.custom.1);
         let n = self.target.min(all.len().saturating_sub(1));
         all.swap_remove(n)
     }
@@ -71,6 +109,15 @@ pub struct Match {
     limit: bool,
     /// What Apply is doing: the rows it set out with, the pass it is on and what it said.
     again: Option<(BTreeSet<String>, usize, String, bool)>,
+}
+
+/// The level a way to match starts at.
+fn level_of(b: Basis) -> f64 {
+    match b {
+        Basis::Rms => BASIS_LEVEL_RMS,
+        Basis::TruePeak => BASIS_LEVEL_TRUE_PEAK,
+        _ => BASIS_LEVEL_PEAK,
+    }
 }
 
 fn signed(v: f64) -> String {
@@ -440,7 +487,7 @@ impl Match {
         match which {
             "basis" => numbered("basis", BASES.iter().map(|b| b.1.to_string()).collect()),
             "target" => {
-                let all = targets_for(self.pick.region, -18.0, -1.0);
+                let all = targets_for(self.pick.region, self.pick.custom.0, self.pick.custom.1);
                 numbered("target", all.into_iter().map(|t| t.name).collect())
             }
             _ => {
@@ -478,11 +525,15 @@ impl View {
             self.chosen = Some("There are no clips to match.".into());
             return None;
         }
+        let own = self.loudness_targets().pop();
+        let own = own.map_or((-18.0, -1.0), |t| (t.lufs, t.peak));
+        let pick = Choices::from_kept(KEYS.map(|k| self.saved_value(k)), own);
+        self.match_choices = pick.clone();
         Some(Match {
             clips,
             items,
             rows: None,
-            pick: self.match_choices.clone(),
+            pick,
             skip: BTreeSet::new(),
             limit: false,
             again: None,
@@ -502,11 +553,7 @@ impl View {
         match what {
             "basis" => {
                 m.pick.basis = BASES[n.min(3)].0;
-                m.pick.level = match m.pick.basis {
-                    Basis::Rms => BASIS_LEVEL_RMS,
-                    Basis::TruePeak => BASIS_LEVEL_TRUE_PEAK,
-                    _ => BASIS_LEVEL_PEAK,
-                };
+                m.pick.level = level_of(m.pick.basis);
                 m.rows = None;
             }
             "target" => {
@@ -546,7 +593,6 @@ impl View {
             "apply" => return self.apply_match(),
             _ => return,
         }
-        self.match_choices = self.the_match().map(|m| m.pick.clone()).unwrap_or_default();
         // A new choice is measured at once, as in the web page.
         if matches!(what, "basis" | "target" | "region") {
             self.measure_match();
@@ -560,6 +606,13 @@ impl View {
         };
         let Some(m) = self.the_match() else { return };
         let (list, clips, pick) = (m.items.clone(), m.clips, m.pick.clone());
+        // What changed is kept for next time, in the web page's own places.
+        let (was, now) = (self.match_choices.to_keep(), pick.to_keep());
+        for (n, v) in now.into_iter().enumerate() {
+            if v != was[n] {
+                self.save_value(KEYS[n], v);
+            }
+        }
         self.match_choices = pick.clone();
         self.modal_work(move |told| {
             let out = measure(&s, &list, clips, &pick, told);

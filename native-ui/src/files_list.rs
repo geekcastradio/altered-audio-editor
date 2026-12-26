@@ -23,6 +23,8 @@ const COLS: [(f32, f32); 5] = [
     (70.0, 100.0),
     (56.0, 78.0),
 ];
+/// Where the widths of the columns are kept.
+const COLUMNS: &str = "files.columns";
 const HEADS: [&str; 5] = ["Name", "Status", "Duration", "Sample Rate", "Channels"];
 const SORTS: [&str; 5] = ["name", "status", "duration", "rate", "channels"];
 /// The height of a row, and where the first file is under the panel's top.
@@ -405,6 +407,19 @@ impl View {
         true
     }
 
+    /// Takes the widths kept from last time.
+    #[cfg_attr(test, allow(dead_code))]
+    pub(crate) fn load_columns(&mut self, kept: Option<&serde_json::Value>) {
+        let Some(all) = kept.and_then(|v| v.as_array()).filter(|a| a.len() == 5) else {
+            return;
+        };
+        for (i, v) in all.iter().enumerate() {
+            if let Some(v) = v.as_f64() {
+                self.list.widths[i] = (v as f32).clamp(COLS[i].0, 800.0);
+            }
+        }
+    }
+
     pub(crate) fn files_released(&mut self) {
         let (w, h) = self.size;
         let Some(hold) = self.list.hold.take() else {
@@ -431,6 +446,10 @@ impl View {
             Hold::Files {
                 at, moved: true, ..
             } => self.drop_picked(w, h, at),
+            Hold::Edge(..) => {
+                let wide = serde_json::json!(self.list.widths);
+                self.save_value(COLUMNS, wide);
+            }
             _ => {}
         }
     }

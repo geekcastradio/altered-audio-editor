@@ -9,7 +9,6 @@
 use crate::form::{Face, Form};
 use crate::markers::{self, ChapterFormat};
 use crate::modal::{foot, Foot, Kind};
-use crate::modal_analysis::WARNING;
 use crate::multitrack::{DemoMarker, MarkKind};
 use crate::shell::{SaveText, View};
 use crate::theme::*;
@@ -74,17 +73,13 @@ impl Markers {
         const HIGH: f32 = 15.0;
         let b = f.row("Format", 60.0);
         f.pick(b, NAMES[self.format].1, true, "list:format");
-        let b = f.at(0.0, f.width(), 20.0);
-        if has_chapters(&self.list) {
-            f.tick(b, self.chapters, "Chapter markers only", "which:chapters");
-        } else {
-            let words = "Chapter markers only (none yet: set a marker's type to Chapter in the Markers panel)";
-            f.text(b, words, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
-        }
-        f.y += 25.0;
-        let b = f.at(0.0, f.width(), 20.0);
-        f.tick(b, !self.chapters, "Every marker", "which:all");
-        f.y += 28.0;
+        f.boxed("", |f| {
+            match has_chapters(&self.list) {
+                true => f.answer(self.chapters, "Chapter markers only", "which:chapters"),
+                false => f.no_answer("Chapter markers only (none yet: set a marker's type to Chapter in the Markers panel)"),
+            }
+            f.answer(!self.chapters, "Every marker", "which:all");
+        });
         let (text, warnings) = self.made();
         let b = f.at(0.0, f.width(), 160.0);
         f.fill(b, SURFACE_0);
@@ -98,14 +93,13 @@ impl Markers {
         });
         f.y += 170.0;
         for w in warnings {
-            f.para(&w, WARNING);
+            f.para(&w, DANGER);
         }
     }
 
     pub(crate) fn feet(&self) -> Vec<Foot> {
         let any = !self.made().0.is_empty();
         vec![
-            foot("Copy", "copy").when(any),
             foot("Close", "close"),
             foot("Save...", "save").main().when(any),
         ]
