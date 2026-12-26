@@ -703,7 +703,9 @@ fn a_time_selection_is_dragged_out_in_the_multitrack_editor_and_marks_a_range() 
     v.choose("Edit > Markers > Add Chapter Marker", w, h);
     v.playhead = 2.0;
     v.choose("Edit > Markers > Add Cue Marker", w, h);
-    let m = &v.master.markers;
+    // They stand in order of time, the cue at 2 seconds first.
+    let mut m: Vec<_> = v.master.markers.iter().collect();
+    m.rotate_left(1);
     assert_eq!(m[0].name, "Range 1");
     assert!((m[0].position - a).abs() < 1e-4 && (m[0].duration - (b - a)).abs() < 1e-4);
     assert_eq!(m[1].kind, MarkKind::Chapter);

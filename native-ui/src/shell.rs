@@ -124,6 +124,16 @@ impl P<'_> {
         );
     }
 
+    pub(crate) fn strong_center(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+        self.p.text(
+            pos2(x, y),
+            Align2::CENTER_CENTER,
+            s,
+            FontId::new(size, semibold()),
+            c,
+        );
+    }
+
     pub(crate) fn text_center(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
         self.p.text(
             pos2(x, y),
@@ -227,21 +237,28 @@ pub(crate) fn tab_strip_rects(
         boxes.push(r(
             x - 5.0,
             rect.min.y,
-            x + w + if active { 24.0 } else { 9.0 },
+            x + w + if active { 21.0 } else { 5.0 },
             rect.min.y + 24.0,
         ));
-        let c = if active && focused { TEXT } else { TEXT_DIM };
+        if active {
+            p.rect(boxes[i], SURFACE_1);
+        }
+        let c = match (active, focused) {
+            (true, true) => TEXT,
+            (true, false) | (false, true) => TEXT_DIM,
+            (false, false) => TEXT_FAINT,
+        };
         p.text(x, rect.min.y + 12.0, t, FONT_SIZE, c);
         if active {
             // The menu dots sit just after the title.
-            p.dots(x + w + 10.0, rect.min.y + 12.0, TEXT_DIM);
+            p.dots(x + w + 9.0, rect.min.y + 12.0, TEXT_DIM);
             p.rect(
-                r(x - 1.0, rect.min.y + 22.0, x + w + 14.0, rect.min.y + 24.0),
-                if focused { ACCENT } else { BORDER_STRONG },
+                r(x, rect.min.y + 21.0, x + w, rect.min.y + 23.0),
+                if focused { ACCENT } else { TEXT_FAINT },
             );
             first_end = x + w + 24.0;
         }
-        x += w + if active { 28.0 } else { 14.0 };
+        x += w + if active { 26.0 } else { 10.0 };
     }
     (first_end, boxes)
 }
@@ -494,6 +511,43 @@ pub struct View {
     video_drag: Option<(crate::multitrack::SessionVideo, f32)>,
     /// Stop puts the playhead back where playing began (Multitrack editor), as saved in Settings.
     pub return_on_stop: bool,
+    /// The blank session the program starts with is open, and its cover has not been put away.
+    pub(crate) start: bool,
+    /// The cover over it was put away; the session is still nobody's.
+    pub(crate) start_away: bool,
+    /// A panel of the group that was last pressed: its tab is lit.
+    pub(crate) lit_group: String,
+    /// The clock under the editor is being typed in, and what is typed is not a time.
+    pub(crate) clock_bad: bool,
+    /// A name or number being typed where it stands.
+    pub(crate) inline: Option<(Rect, crate::inline::Ask)>,
+    /// Record was pressed with nothing open: the take goes into the new file being asked for.
+    pub(crate) record_after_new: bool,
+    /// The first field of the open dialog and what it held.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) modal_first: Option<(String, String)>,
+    /// Steps of the playhead in a row, and when the last one was: a held key covers more.
+    pub(crate) steps: Option<(u32, std::time::Instant)>,
+    /// The menu bar's search and the letters typed to jump by.
+    pub(crate) menu_keys: crate::menu_keys::MenuKeys,
+    /// What the open file's Voice Chain makes of it, over its waveform.
+    #[cfg(all(feature = "media", not(test)))]
+    pub chain_wave: crate::chain_wave::ChainWave,
+    /// The open dialog has had its first look: what it starts with was picked.
+    #[cfg_attr(not(all(feature = "media", not(test))), allow(dead_code))]
+    pub(crate) modal_met: bool,
+    /// New files and new sessions asked for in this run, for their names.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) want_new_folder: bool,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) new_files: usize,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) new_sessions: usize,
+    /// The made-up files of `demo` are in the window.
+    pub(crate) demo: bool,
+    /// The playhead and length of the editor behind: the file's while the session is in front, and
+    /// the session's while the file is.
+    pub(crate) behind_time: (f32, f32),
     /// Playing that began inside the time selection stops at its end.
     pub stop_at_selection: bool,
     /// Where the playhead was when playing began.
@@ -664,6 +718,8 @@ pub struct View {
     /// The slot picked in the Voice Chain panel (for Delete), and the chain slot whose settings
     /// dialog is open: its track, its place (None for a new one) and the effect.
     pub chain_slot: Option<usize>,
+    /// The last press was in the Voice Chain panel, so its keys are for the slot picked there.
+    pub chain_focus: bool,
     /// The preset last loaded on each track (shown in the panel until the chain changes).
     pub preset_of: std::collections::HashMap<usize, String>,
     /// A slot being dragged to another place (from, to), and the levels being dragged (track, before).
@@ -982,6 +1038,27 @@ impl View {
             mt_selection: None,
             video_drag: None,
             return_on_stop: true,
+            start: false,
+            start_away: false,
+            lit_group: "editor".into(),
+            clock_bad: false,
+            inline: None,
+            record_after_new: false,
+            #[cfg(all(feature = "media", not(test)))]
+            modal_first: None,
+            steps: None,
+            menu_keys: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            chain_wave: Default::default(),
+            modal_met: false,
+            #[cfg(all(feature = "media", not(test)))]
+            new_files: 0,
+            #[cfg(all(feature = "media", not(test)))]
+            want_new_folder: false,
+            #[cfg(all(feature = "media", not(test)))]
+            new_sessions: 0,
+            demo: true,
+            behind_time: (0.0, 0.0),
             stop_at_selection: true,
             choices: Default::default(),
             shift: false,
@@ -1080,6 +1157,7 @@ impl View {
             marker_drag: None,
             marker_serial: 0,
             chain_slot: None,
+            chain_focus: false,
             preset_of: Default::default(),
             slot_drag: None,
             dialog_scroll: Default::default(),
@@ -1293,8 +1371,18 @@ impl View {
     pub(crate) fn go_to(&mut self, w: f32, h: f32, t: f32) {
         self.playhead = t.clamp(0.0, self.end.max(0.0));
         self.seek_sound(self.playhead);
+        if self.scene == Scene::Waveform {
+            let (_, width, _, _) = self.wave_box(w, h);
+            let (scroll, spp) = self.wave_view().resolved(self.wave.length, width);
+            let (head, span) = (self.wave_view().playhead, width as f64 * spp);
+            if head < scroll || head > scroll + span {
+                self.zoom = Some(((head - span * 0.5).max(0.0), spp));
+            }
+            return;
+        }
         let width = crate::multitrack::lane_width(layout(w, h).editor);
-        self.mt_view = self.mt_view.following(self.playhead, width);
+        let at = if self.playhead >= self.end { 0.9 } else { 0.5 };
+        self.mt_view = self.mt_view.following(self.playhead, width, at);
     }
 
     /// Jumps to the nearest marker, clip edge or time selection edge before (`dir` below 0) or
@@ -1325,17 +1413,11 @@ impl View {
         }
     }
 
-    /// Zoom and move keys in the Multitrack editor. Zoom keeps the playhead still when it is in
-    /// view, and the middle when it is not.
+    /// Zoom and move keys in the Multitrack editor. Zoom keeps the middle still.
     fn timeline_key(&mut self, w: f32, h: f32, key: WaveKey) {
         let width = crate::multitrack::lane_width(layout(w, h).editor);
         let tl = self.mt_view;
-        let head = (self.playhead - tl.start) * tl.pps;
-        let held = if (0.0..=width).contains(&head) {
-            head
-        } else {
-            width / 2.0
-        };
+        let held = width / 2.0;
         self.mt_view = match key {
             WaveKey::ZoomIn => tl.zoomed(2.0, held),
             WaveKey::ZoomOut => tl.zoomed(0.5, held),
@@ -1355,7 +1437,7 @@ impl View {
             }
             WaveKey::End => {
                 self.seek_sound(self.end);
-                tl.following(self.end, width)
+                tl.following(self.end, width, 0.9)
             }
         };
     }
@@ -1457,7 +1539,7 @@ impl View {
         }
     }
 
-    /// Zooms the Waveform editor around its middle (keys), or moves the view by a part of its width.
+    /// Zooms the Waveform editor around the playhead (keys), or moves the view by a part of its width.
     pub fn wave_key(&mut self, w: f32, h: f32, key: WaveKey) {
         if self.scene == Scene::Multitrack {
             self.timeline_key(w, h, key);
@@ -1469,9 +1551,12 @@ impl View {
         let (_, width, _, _) = self.wave_box(w, h);
         let v = self.wave_view();
         let d = &self.wave;
+        // The playhead stays where it is, or the edge it is past.
+        let (scroll, spp) = v.resolved(d.length, width);
+        let held = ((v.playhead - scroll) / spp).clamp(0.0, width as f64);
         let next = match key {
-            WaveKey::ZoomIn => v.zoomed(d, width, 0.5, width as f64 / 2.0),
-            WaveKey::ZoomOut => v.zoomed(d, width, 2.0, width as f64 / 2.0),
+            WaveKey::ZoomIn => v.zoomed(d, width, 0.5, held),
+            WaveKey::ZoomOut => v.zoomed(d, width, 2.0, held),
             WaveKey::Left => v.scrolled(d, width, -(width as f64) / 8.0),
             WaveKey::Right => v.scrolled(d, width, width as f64 / 8.0),
             WaveKey::Start => v.scrolled(d, width, -1e12),
@@ -1484,6 +1569,9 @@ impl View {
     pub fn press(&mut self, button: Transport) {
         #[cfg(all(feature = "media", not(test)))]
         if button == Transport::Play && self.play_area() {
+            return;
+        }
+        if button == Transport::Record && self.asks_for_a_file() {
             return;
         }
         if !self.counting(button) {
@@ -1546,9 +1634,14 @@ impl View {
                 self.playing = false;
                 self.recording = false;
             }
+            // Space and the Play button end a recording, as Stop and Record do.
+            Transport::Play if self.recording => {
+                self.playing = false;
+                self.recording = false;
+            }
             Transport::Play => {
                 if !self.playing {
-                    if self.playhead >= self.end {
+                    if self.end > 0.0 && self.playhead >= self.end && !self.looping {
                         self.playhead = 0.0;
                     }
                     // With a selection, playing starts inside it (unless it is to be skipped).
@@ -1576,7 +1669,9 @@ impl View {
         if self.playing && !was_playing {
             self.played_from = self.playhead;
         }
-        if was_playing && !self.playing && !was_recording && self.returns() {
+        // Play pressed again only pauses: the playhead stays where it got to.
+        let stops = button == Transport::Stop;
+        if was_playing && !self.playing && stops && !was_recording && self.returns() {
             self.playhead = self.played_from;
         }
         if self.recording != was_recording {
@@ -1825,7 +1920,7 @@ impl View {
 
     /// The open file as it is, with no Voice Chain. An edited file plays from its clips over the
     /// decoded audio; one with no edits yet (no session) plays its audio from the start.
-    fn wave_sources(&self) -> Vec<crate::sound::Source> {
+    pub(crate) fn wave_sources(&self) -> Vec<crate::sound::Source> {
         if let Some(doc) = self.wave_doc.as_ref() {
             return doc.clip_sources();
         }
@@ -1992,6 +2087,12 @@ impl View {
 
     /// The name of what the Voice Chain panel shows the chain of.
     pub(crate) fn chain_owner(&self) -> &str {
+        let clip = self
+            .chain_target()
+            .and_then(|t| Some((t, self.chain_of(t)?.2?)));
+        if let Some((t, c)) = clip {
+            return &self.tracks[t].clips[c].name;
+        }
         match self.chain_target() {
             Some(crate::multitrack::MASTER) => "Master",
             Some(t) => match crate::multitrack::bus_number(t) {
@@ -2140,9 +2241,9 @@ impl View {
             duration,
             ..Default::default()
         };
-        self.picked_markers = vec![marker.id.clone()];
         let mut after = self.master.markers.clone();
-        after.push(marker);
+        let at = after.partition_point(|m| m.position <= marker.position);
+        after.insert(at, marker);
         self.change_markers(label, after);
     }
 
@@ -2233,6 +2334,12 @@ impl View {
         let bus = self.selected_bus.filter(|b| *b < self.master.buses.len());
         if let Some(b) = bus {
             return Some(crate::multitrack::BUS + b);
+        }
+        // A clip's own effects show wherever the clip is, whichever track is picked.
+        if self.clip_scope && self.scene == Scene::Multitrack {
+            if let [only] = self.chosen_clips()[..] {
+                return Some(only.0);
+            }
         }
         // With nothing picked it is the picked clip's track, or the first.
         let there = |t: &usize| *t < self.tracks.len();
@@ -2383,7 +2490,7 @@ impl View {
         self.open_fx(new);
         self.chosen = Some(if track == crate::multitrack::WAVE {
             format!(
-                "Added {}. Apply in the Voice Chain panel writes it into the file.",
+                "Added {}. Save writes it into the file; bypass the chain to save without it.",
                 info.name
             )
         } else {
@@ -2809,7 +2916,8 @@ impl View {
             }
         }
         // A recording runs on past the end; only Stop, Record or a punch-out ends it.
-        if self.playhead >= self.end && !self.recording {
+        // An empty session plays on, for a count or a click before anything is in it.
+        if self.end > 0.0 && self.playhead >= self.end && !self.recording {
             if self.looping {
                 self.playhead = 0.0;
                 self.sync_sound();
@@ -2821,7 +2929,7 @@ impl View {
         }
     }
 
-    fn now_ms() -> i64 {
+    pub(crate) fn now_ms() -> i64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64)
@@ -2867,6 +2975,7 @@ impl View {
     pub fn undo(&mut self) -> Option<String> {
         self.rows_settle(true);
         let label = self.history.snapshot().undo_label?;
+        let chosen = self.chosen_kept();
         let (tracks, master) = (&mut self.tracks, &mut self.master);
         let mut doc_back = None;
         let mut shown = None;
@@ -2892,7 +3001,7 @@ impl View {
             self.session_rate = s.rate;
         }
         if done == Ok(true) {
-            self.selected_clip = None;
+            self.choose_kept(chosen);
             if self.playing {
                 self.sync_sound();
             }
@@ -2910,6 +3019,7 @@ impl View {
     /// Does the edit that was taken back again; its name, if anything.
     pub fn redo(&mut self) -> Option<String> {
         let label = self.history.snapshot().redo_label?;
+        let chosen = self.chosen_kept();
         let (tracks, master) = (&mut self.tracks, &mut self.master);
         let mut doc_back = None;
         let mut shown = None;
@@ -2935,7 +3045,7 @@ impl View {
             self.session_rate = s.rate;
         }
         if done == Ok(true) {
-            self.selected_clip = None;
+            self.choose_kept(chosen);
             if self.playing {
                 self.sync_sound();
             }
@@ -3400,6 +3510,12 @@ impl View {
         };
         let wave = std::sync::Arc::new(doc.wave_data());
         let old = std::mem::replace(&mut self.wave, wave.clone());
+        // The view stays as it was when the file gets longer or shorter.
+        if self.zoom.is_none() && old.length > 0 && old.length != wave.length {
+            let (w, h) = self.size;
+            let (_, width, _, _) = self.wave_box(w, h);
+            self.zoom = Some((0.0, old.length as f64 / width.max(1) as f64));
+        }
         if let Some(f) = self
             .files
             .iter_mut()
@@ -3639,7 +3755,7 @@ impl View {
         // With a Voice Chain slot picked in the panel, Delete takes the slot out.
         if let (Scene::Multitrack, true, Some(slot), Some(track)) = (
             self.scene,
-            self.dock.is_front("voice-chain"),
+            self.chain_focus && self.dock.is_front("voice-chain"),
             self.chain_slot,
             self.chain_target(),
         ) {
@@ -3674,61 +3790,74 @@ impl View {
         }
     }
 
-    /// Cuts the clip under the playhead on the selected track in two.
+    /// Cuts the chosen clips the playhead passes through, or every clip it passes through when none
+    /// of those is chosen.
     pub fn split_at_playhead(&mut self) {
-        let at = self.playhead;
-        let track = self.selected_clip.map(|c| c.0).or(self.selected_track);
-        let Some(track) = track else { return };
-        let Some(t) = self.tracks.get(track) else {
-            return;
-        };
-        let found = t
-            .clips
+        let under = self.clips_under_playhead();
+        let chosen = self.chosen_clips();
+        let mine: Vec<_> = under
             .iter()
-            .enumerate()
-            .find(|(_, c)| crate::edits::can_split(c, at))
-            .map(|(i, c)| (i, c.clone()));
-        if let Some((index, orig)) = found {
-            self.edit(crate::edits::Edit::SplitClip {
-                track,
-                index,
-                orig,
-                at,
-            });
-        }
+            .copied()
+            .filter(|c| chosen.contains(c))
+            .collect();
+        self.cut_under(if mine.is_empty() { under } else { mine });
     }
 
     /// Cuts every clip the playhead passes through, on all tracks, as one step. Locked clips too,
     /// as a cut does not move them.
     pub fn split_all_at_playhead(&mut self) {
+        self.cut_under(self.clips_under_playhead());
+    }
+
+    fn clips_under_playhead(&self) -> Vec<(usize, usize)> {
         let at = self.playhead;
-        let mut after = self.tracks.clone();
-        let mut cut = 0;
-        for t in &mut after {
-            let mut i = 0;
-            while i < t.clips.len() {
-                if crate::edits::can_split(&t.clips[i], at) {
-                    let (a, b) = crate::edits::split(&t.clips[i], at);
-                    t.clips[i] = a;
-                    t.clips.insert(i + 1, b);
-                    cut += 1;
-                    i += 1;
+        let mut all = Vec::new();
+        for (i, t) in self.tracks.iter().enumerate() {
+            let under = |c: &crate::multitrack::DemoClip| crate::edits::can_split(c, at);
+            let found = t.clips.iter().enumerate().filter(|(_, c)| under(c));
+            all.extend(found.map(|(j, _)| (i, j)));
+        }
+        all
+    }
+
+    fn cut_under(&mut self, these: Vec<(usize, usize)>) {
+        let at = self.playhead;
+        // The first part of a cut clip stays chosen, as it is still the same clip.
+        let moved = |(i, j): (usize, usize)| {
+            let before = these.iter().filter(|c| c.0 == i && c.1 < j).count();
+            (i, j + before)
+        };
+        let still: Vec<_> = self.chosen_clips().into_iter().map(moved).collect();
+        match these[..] {
+            [] => self.chosen = Some("Move the playhead inside a clip to split it.".into()),
+            [(track, index)] => {
+                let orig = self.tracks[track].clips[index].clone();
+                self.edit(crate::edits::Edit::SplitClip {
+                    track,
+                    index,
+                    orig,
+                    at,
+                });
+            }
+            _ => {
+                let mut after = self.tracks.clone();
+                // From the last one, so the places of those before it hold.
+                for (i, j) in these.iter().rev() {
+                    let clips = &mut after[*i].clips;
+                    let (a, b) = crate::edits::split(&clips[*j], at);
+                    clips[*j] = a;
+                    clips.insert(j + 1, b);
                 }
-                i += 1;
+                self.edit(crate::edits::Edit::Arrange {
+                    tracks_before: self.tracks.clone(),
+                    tracks_after: after,
+                    markers_before: self.master.markers.clone(),
+                    markers_after: self.master.markers.clone(),
+                    label: "Split Clips",
+                });
             }
         }
-        if cut == 0 {
-            self.chosen = Some("No clip is under the playhead".into());
-            return;
-        }
-        self.edit(crate::edits::Edit::Arrange {
-            tracks_before: self.tracks.clone(),
-            tracks_after: after,
-            markers_before: self.master.markers.clone(),
-            markers_after: self.master.markers.clone(),
-            label: "Split All Clips",
-        });
-        self.selected_clip = None;
+        self.choose_clips(&still);
     }
 
     /// The rate of the sound output, when there is one.
@@ -3958,12 +4087,14 @@ impl View {
             self.chosen = Some(format!("{}: {why}", f.name));
             return;
         }
-        self.wave = f.wave.clone();
-        self.wave_doc = f.doc.clone();
+        let (wave, doc) = (f.wave.clone(), f.doc.clone());
+        self.change_sides(Scene::Waveform);
+        self.wave = wave;
+        self.wave_doc = doc;
         self.zoom = None;
         self.selection = None;
         self.playhead = 0.0;
-        self.end = f.wave.length as f32 / f.wave.rate.max(1) as f32;
+        self.end = self.wave.length as f32 / self.wave.rate.max(1) as f32;
         self.front_editor();
         self.scene = Scene::Waveform;
         self.tool = default_tool(Scene::Waveform);
@@ -4067,6 +4198,9 @@ impl View {
                 }
             }
         }
+        if self.scene == Scene::Multitrack && self.name_double(w, h, at) {
+            return;
+        }
         // A double press on the waveform selects the part in view.
         if self.scene == Scene::Waveform {
             let (x0, width, top, bottom) = self.wave_box(w, h);
@@ -4129,6 +4263,12 @@ impl View {
     /// A menu item was chosen (by click or by its shortcut): opens its dialog if it has one and does
     /// what the native window can do for it. Everything else is only noted.
     pub fn choose(&mut self, path: &str, w: f32, h: f32) {
+        // A row that says what a press does next is run by its lasting name.
+        let lasting = match path.rsplit_once(" > ") {
+            Some((above, last)) => format!("{above} > {}", crate::menus::steady(last)),
+            None => path.to_string(),
+        };
+        let path = lasting.as_str();
         // The menu Settings can have on the bar is the Edit menu's.
         if path.starts_with("Settings > ") {
             return self.choose(&format!("Edit > {path}"), w, h);
@@ -4254,7 +4394,7 @@ impl View {
             path
         };
         match path {
-            "View > Waveform Editor" => self.set_scene(Scene::Waveform),
+            "View > Waveform Editor" => self.go_waveform(w, h),
             "View > Multitrack Editor" => self.set_scene(Scene::Multitrack),
             p if p.starts_with("Edit > Markers > ") && self.scene != Scene::Multitrack => {}
             "Edit > Markers > Add Cue Marker" => {
@@ -4436,9 +4576,41 @@ impl View {
         }
     }
 
+    /// The Waveform editor with the file that is open in it. With none open it asks for a new one,
+    /// as the web interface does.
+    fn go_waveform(&mut self, w: f32, h: f32) {
+        if self.scene == Scene::Waveform {
+            self.front_editor();
+        } else if self.wave_is_open() {
+            self.set_scene(Scene::Waveform);
+        } else {
+            self.choose("File > New Audio File...", w, h);
+        }
+    }
+
+    /// The Waveform editor has a file of the list in it.
+    pub(crate) fn wave_is_open(&self) -> bool {
+        let open = |f: &FileRow| std::sync::Arc::ptr_eq(&f.wave, &self.wave);
+        self.demo || self.files.iter().any(open)
+    }
+
+    /// The session and the file each have a playhead of their own. Going from one to the other
+    /// stops what is playing and brings its own back.
+    pub(crate) fn change_sides(&mut self, to: Scene) {
+        if is_waveform(self.scene) == is_waveform(to) {
+            return;
+        }
+        if self.playing || self.recording {
+            self.press(Transport::Stop);
+        }
+        std::mem::swap(&mut self.playhead, &mut self.behind_time.0);
+        std::mem::swap(&mut self.end, &mut self.behind_time.1);
+    }
+
     pub(crate) fn set_scene(&mut self, scene: Scene) {
         self.front_editor();
         if self.scene != scene {
+            self.change_sides(scene);
             self.scene = scene;
             self.tool = default_tool(scene);
             self.open = None;
@@ -4785,6 +4957,28 @@ impl View {
                 }
             }
         }
+        // A submenu is off when everything in it is.
+        for m in &mut menus {
+            let mut keys: Vec<String> = m.subs.keys().cloned().collect();
+            keys.sort_by_key(|k| std::cmp::Reverse(k.len()));
+            for k in keys {
+                let on = |r: &crate::menus::Row| {
+                    r.kind != crate::menus::Kind::Sep
+                        && r.kind != crate::menus::Kind::Search
+                        && !r.disabled
+                };
+                let off = !m.subs[&k].rows.iter().any(on);
+                let (above, row) = k.rsplit_once('/').unwrap_or(("", &k));
+                let rows = match above {
+                    "" => Some(&mut m.dropdown.rows),
+                    a => m.subs.get_mut(a).map(|d| &mut d.rows),
+                };
+                let row = row.parse::<usize>().ok().and_then(|i| rows?.get_mut(i));
+                if let Some(row) = row {
+                    row.disabled = off;
+                }
+            }
+        }
         self.shortcuts.show(&mut menus);
         for d in menus.iter_mut().flat_map(|m| m.subs.values_mut()) {
             for row in &mut d.rows {
@@ -4793,8 +4987,21 @@ impl View {
                 }
             }
         }
+        for m in &mut menus {
+            let subs = m.subs.values_mut().flat_map(|d| &mut d.rows);
+            for row in m.dropdown.rows.iter_mut().chain(subs) {
+                let on = match row.label.as_str() {
+                    "Record" => self.recording,
+                    _ => !row.check.is_empty(),
+                };
+                if let Some(now) = crate::menus::turned(&row.label, on) {
+                    row.label = now.into();
+                }
+            }
+        }
         #[cfg(all(feature = "media", not(test)))]
         crate::favs::show(&self.favs, &mut menus);
+        self.menu_found(&mut menus);
         std::borrow::Cow::Owned(menus)
     }
 
@@ -5274,10 +5481,14 @@ impl View {
     /// The pointer moved to `at`: tracks the open menu.
     pub fn pointer_moved(&mut self, at: Pos2) {
         self.hint_moved(at);
-        self.small.over = Some(at);
+        // At rest it leaves what the keys have lit in a menu.
+        let rests = self.small.over.replace(at) == Some(at);
         #[cfg(all(feature = "media", not(test)))]
         {
             self.spectrum.hover = Some(at);
+        }
+        if rests {
+            return;
         }
         crate::context::pointer_moved(&mut self.context, at, self.size.0, self.size.1);
         let menus = self.live_menus();
@@ -5288,6 +5499,8 @@ impl View {
     pub fn click(&mut self, w: f32, h: f32, at: Pos2) {
         self.hint_pressed();
         self.last_at = Some(at);
+        self.chain_focus =
+            self.dock.is_front("voice-chain") && self.dock.rect(w, h, "voice-chain").contains(at);
         self.list.focus = false;
         self.libs.focus = false;
         self.quickpass.focus = false;
@@ -5299,9 +5512,10 @@ impl View {
             return;
         }
         let before = self.text_field();
-        if self.small.typing.is_some() {
+        if self.small.typing.is_some() && !self.clock_left(w, h, at) {
             self.small_commit();
         }
+        self.light_group(w, h, at);
         self.click_inner(w, h, at);
         self.text_pressed(before.as_deref(), at);
     }
@@ -5407,10 +5621,8 @@ impl View {
                             }
                             return;
                         }
-                        if key == crate::dials::DIAL_PROMPT
-                            || key == crate::mixer::BUS_NAME_PROMPT
+                        if key == crate::mixer::BUS_NAME_PROMPT
                             || key == crate::markers_panel::COLOUR_PROMPT
-                            || key == crate::transport_bar::CLOCK_PROMPT
                             || key == crate::context_rows::CUE_PROMPT
                             || key == crate::metadata_panel::SET_PROMPT
                             || key == crate::quickpass::PRESET_PROMPT
@@ -5419,12 +5631,8 @@ impl View {
                             self.dialog = None;
                             self.text_focus = None;
                             if label != "Cancel" {
-                                if key == crate::dials::DIAL_PROMPT {
-                                    self.dial_typed(&text);
-                                } else if key == crate::context_rows::CUE_PROMPT {
+                                if key == crate::context_rows::CUE_PROMPT {
                                     self.cue_named(&text);
-                                } else if key == crate::transport_bar::CLOCK_PROMPT {
-                                    self.clock_typed(&text);
                                 } else if key == crate::markers_panel::COLOUR_PROMPT {
                                     self.marker_coloured(&text);
                                 } else if key == crate::mixer::BUS_NAME_PROMPT {
@@ -5577,10 +5785,18 @@ impl View {
             self.chosen = Some(self.why_off(&path));
             return;
         }
-        match crate::menus::pressed(&menus, &mut self.open, at) {
+        let was = self.open;
+        let took = crate::menus::pressed(&menus, &mut self.open, at);
+        if was.map(|o| o.menu) != self.open.map(|o| o.menu)
+            && took == crate::menus::Outcome::Handled
+        {
+            self.menu_keys = Default::default();
+        }
+        match took {
             crate::menus::Outcome::Handled => return,
             crate::menus::Outcome::Chose(what) => {
-                self.choose(&what, w, h);
+                self.open = was;
+                self.menu_chose(&what, false, w, h);
                 return;
             }
             crate::menus::Outcome::Ignored => {}
@@ -5601,6 +5817,9 @@ impl View {
                 .map(|(id, _)| id.clone());
             if let Some(id) = hit {
                 self.tab_pressed(&id, at);
+                return;
+            }
+            if self.start_pressed(w, h, at) {
                 return;
             }
             let editor = layout(w, h).editor;
@@ -5667,14 +5886,15 @@ impl View {
         }
         match strip_hit(at) {
             Some(StripHit::Switch(wave)) => {
-                self.scene = if wave {
-                    Scene::Waveform
-                } else {
-                    Scene::Multitrack
-                };
-                self.tool = default_tool(self.scene);
-                self.follow_history();
                 self.open = None;
+                self.choose(
+                    match wave {
+                        true => "View > Waveform Editor",
+                        false => "View > Multitrack Editor",
+                    },
+                    w,
+                    h,
+                );
                 return;
             }
             #[cfg(all(feature = "media", not(test)))]
@@ -5799,8 +6019,8 @@ impl View {
                     self.hold_clips((i, j));
                 }
             }
+            // The header's buttons do their own work and leave the picked track alone.
             crate::multitrack::Hit::Button(i, k) => {
-                self.selected_track = Some(i);
                 self.press_toggle(i, k);
             }
             crate::multitrack::Hit::Ruler(_) if self.ruler_hand(w, h, at) => {}
@@ -5846,7 +6066,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     p.rect(r(0.0, 0.0, w, h), GUTTER);
 
     let menus = view.live_menus();
-    menu_bar(&p, &l, w, &menus);
+    menu_bar(&p, &l, w, &menus, view.alt || view.open.is_some());
     let strip_on = view.wave_view_lights();
     tool_strip(&p, &l, w, scene, view.tool, strip_on, view.theme.place());
     #[cfg(all(feature = "media", not(test)))]
@@ -5855,7 +6075,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         files_panel(
             &p,
             l.files,
-            view.session_list().len(),
+            (view.session_list().len(), view.rows_before()),
             scene == Scene::Waveform,
             if scene == Scene::Waveform {
                 &view.wave.name
@@ -5913,7 +6133,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.media,
                 &view.synthetic,
                 view.playhead,
-                view.selected_track,
+                (view.selected_track, view.marked_row()),
                 &view.chosen_clips(),
                 &view.master.markers,
                 view.mt_selection,
@@ -5969,6 +6189,19 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         }
         Scene::Waveform => {
             let marks = view.wave_doc.as_ref().map(|d| d.cues()).unwrap_or_default();
+            let mut about = view.about_file();
+            #[cfg(all(feature = "media", not(test)))]
+            let made = view.chain_wave.columns();
+            #[cfg(all(feature = "media", not(test)))]
+            let chained = |at: f64, spp: f64, side: usize| made.and_then(|m| m.at(at, spp, side));
+            #[cfg(all(feature = "media", not(test)))]
+            if made.is_some() {
+                about.chained = Some(&chained);
+            }
+            #[cfg(not(all(feature = "media", not(test))))]
+            {
+                about.chained = None;
+            }
             crate::waveform::editor(
                 &p,
                 l.editor,
@@ -5976,13 +6209,15 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.wave_view(),
                 &marks,
                 view.wave_amp,
-                &view.about_file(),
+                &about,
             );
             #[cfg(all(feature = "media", not(test)))]
             crate::spectrum::draw(ctx, &p, w, h, view);
         }
     }
     if scene != Scene::Mixer {
+        view.draw_inline(&p);
+        view.draw_start(&p, l.editor, ctx.input(|i| i.pointer.hover_pos()));
         crate::transport_bar::draw(&p, l.editor, view);
     }
     if let Some(picture) = large_picture {
@@ -6074,13 +6309,13 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     crate::skin::finish(ctx, view.theme, view.system_light);
 }
 
-fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu]) {
+fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu], letters: bool) {
     p.rect(l.menu, SURFACE_2);
     p.hline(23.0, 0.0, w, BORDER);
     // The same places the click areas and the lit label of an open menu use, so a name does not
     // move when its menu opens.
     for m in menus {
-        p.text(m.bar.x + 9.5, 11.0, &m.label, FONT_SIZE, TEXT);
+        crate::menus::bar_name(p, m, letters);
     }
     // The workspace picker at the right end.
     p.text(w - 197.0, 12.0, "Workspace", FONT_SIZE_SMALL, TEXT_DIM);
@@ -6267,7 +6502,7 @@ fn tool_strip(
 fn files_panel(
     p: &P,
     rect: Rect,
-    sessions: usize,
+    (sessions, before): (usize, usize),
     wave: bool,
     name: &str,
     files: &[FileRow],
@@ -6309,7 +6544,7 @@ fn files_panel(
     p.hline(hy + 21.0, x0, x1, BORDER);
     // The empty message, until a file has been added.
     if files.is_empty() {
-        let hint = hy + 48.0 + 20.0 * sessions.max(1) as f32;
+        let hint = hy + 48.0 + 20.0 * before.max(1) as f32;
         p.text_center(
             x0 + 133.0,
             hint,
@@ -6332,11 +6567,10 @@ fn files_panel(
         crate::panels::files_list_row(
             p,
             rect,
-            92.0 + (sessions.max(1) - 1 + row) as f32 * 20.0,
-            &files[i].name,
+            72.0 + (before + row) as f32 * 20.0,
+            &files[i],
             selected.contains(&i),
             open_row == Some(i),
-            files[i].error.is_some(),
         );
     }
     // The preview strip (`files_list.rs`) and the count at the bottom.

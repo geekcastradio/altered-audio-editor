@@ -654,12 +654,24 @@ impl View {
         let Some((id, what, text, _)) = self.small.typing.take() else {
             return;
         };
+        // A dialog's field that was only visited asks for nothing.
+        #[cfg(all(feature = "media", not(test)))]
+        if id == crate::modal::ID && self.modal_first.take() == Some((what.clone(), text.clone())) {
+            return;
+        }
         let what = what.trim_start_matches("number:").to_string();
         match id {
             #[cfg(all(feature = "media", not(test)))]
             crate::modal::ID => self.modal_typed(&what, &text),
             #[cfg(all(feature = "media", not(test)))]
             crate::tempo_rows::ID => self.tempo_typed(&what, &text),
+            crate::transport_bar::CLOCK => {
+                if !self.clock_typed(&text) {
+                    self.clock_bad = true;
+                    self.small.typing = Some((id, "number:clock".into(), text, false));
+                }
+            }
+            crate::inline::ID => self.inline_done(&text),
             "metadata" => self.tag_typed(&what, &text),
             crate::markers_panel::ID => self.marker_typed(&what, &text),
             crate::quickpass::ID => self.quickpass_typed(&what, &text),

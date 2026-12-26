@@ -266,11 +266,21 @@ fn list(p: &P, of: &Shown, rows: &[Item], hover: Option<usize>) {
         }
         let cy = rect.center().y - 1.0;
         if row.checked {
-            p.text_center(rect.min.x + 10.0, cy, "\u{2713}", FONT_SIZE, fg);
+            let ink = if active { fg } else { MENU_HOVER };
+            p.text_center(rect.min.x + 10.0, cy, "\u{2713}", FONT_SIZE, ink);
         }
         p.text(rect.min.x + 20.0, cy, &row.label, FONT_SIZE, fg);
         if !row.sub.is_empty() {
-            p.text_right(rect.max.x - 12.0, cy, "\u{25b8}", FONT_SIZE_SMALL, fg);
+            let (x, y) = (rect.max.x - 17.0, rect.center().y);
+            p.p.add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(x, y - 3.5),
+                    egui::pos2(x + 6.0, y),
+                    egui::pos2(x, y + 3.5),
+                ],
+                fg,
+                egui::Stroke::NONE,
+            ));
         } else if !row.shortcut.is_empty() {
             p.text_right(rect.max.x - 12.0, cy, &row.shortcut, FONT_SIZE, dim);
         }

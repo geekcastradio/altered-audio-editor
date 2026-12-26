@@ -16,6 +16,8 @@
 //! Windows: Media Foundation. Other systems: [`VideoReader::open`] returns
 //! an error that says so.
 
+mod machine;
+
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -74,6 +76,9 @@ pub fn set_log(path: Option<&Path>) -> Result<(), String> {
             LOG_ON.store(true, Ordering::Relaxed);
             drop(file);
             log_line("log started");
+            for line in machine::lines() {
+                log_line(&line);
+            }
         }
         None => {
             LOG_ON.store(false, Ordering::Relaxed);

@@ -89,8 +89,8 @@ fn new_markers_are_attached_when_the_setting_says_so() {
     v.attach_markers = true;
     add_marker(&mut v, 11.0);
     add_marker(&mut v, 7.0);
-    assert!(!v.master.markers[0].clip.is_empty());
-    assert!(v.master.markers[1].clip.is_empty(), "no clip is under it");
+    assert!(!v.master.markers[1].clip.is_empty());
+    assert!(v.master.markers[0].clip.is_empty(), "no clip is under it");
 }
 
 #[test]

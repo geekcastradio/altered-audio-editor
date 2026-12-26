@@ -10,8 +10,6 @@ use crate::shell::{clock, layout, r, Scene, Transport, View, WaveKey, P};
 use crate::theme::*;
 use egui::{pos2, Align2, Color32, FontId, Pos2, Rect};
 
-pub const CLOCK_PROMPT: &str = "prompt:clock";
-
 /// What a button does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
@@ -66,6 +64,15 @@ const AMPS: [(Press, &str, f32); 2] = [
 ];
 const ROWS_WIDE: f32 = 67.0;
 
+/// The clock, while a time is typed in it.
+pub(crate) const CLOCK: &str = "transport-clock";
+/// How much wider the transport is while a take runs: its time and level sit after Record.
+const RUNNING: f32 = 128.0;
+
+fn clock_box(b: Rect) -> Rect {
+    r(b.min.x + 6.0, b.min.y + 4.0, b.min.x + 138.0, b.max.y - 3.0)
+}
+
 /// The bar at the bottom of the Editor panel.
 pub fn bar(editor: Rect) -> Rect {
     r(
@@ -77,15 +84,22 @@ pub fn bar(editor: Rect) -> Rect {
 }
 
 /// Every button with its picture (a letter for the listening checks) and its middle.
-pub fn buttons(editor: Rect, wave: bool) -> Vec<(Press, &'static str, f32)> {
+pub fn buttons(editor: Rect, wave: bool, running: bool) -> Vec<(Press, &'static str, f32)> {
     let b = bar(editor);
     // The clock keeps its place when the panel is narrow.
     let mid = b.center().x.max(b.min.x + 150.0 + 194.0);
     let right = b.max.x;
+    let by_take = if running { RUNNING / 2.0 } else { 0.0 };
     let mut out: Vec<_> = MIDDLE
         .iter()
         .chain(&LISTEN)
-        .map(|(p, i, dx)| (*p, *i, mid + dx))
+        .map(|(p, i, dx)| {
+            (
+                *p,
+                *i,
+                mid + dx + if *dx > 10.0 { by_take } else { -by_take },
+            )
+        })
         .collect();
     let by = if wave { ROWS_WIDE } else { 0.0 };
     let rows: &[_] = if wave { &[] } else { &ROWS };
@@ -112,7 +126,7 @@ pub fn buttons(editor: Rect, wave: bool) -> Vec<(Press, &'static str, f32)> {
 impl View {
     /// True when there is nothing open: only Record works then.
     fn bar_idle(&self) -> bool {
-        self.scene == Scene::Empty
+        self.scene == Scene::Empty || self.starting()
     }
 
     /// Whether what plays has two sides to listen to.
@@ -152,7 +166,7 @@ impl View {
         if self.scene == Scene::Mixer || !bar(editor).contains(at) {
             return None;
         }
-        let hit = buttons(editor, self.scene == Scene::Waveform)
+        let hit = buttons(editor, self.scene == Scene::Waveform, self.recording)
             .into_iter()
             .find(|b| (at.x - b.2).abs() <= 13.0);
         let Some((what, ..)) = hit else {
@@ -205,13 +219,14 @@ impl View {
         if self.scene == Scene::Mixer || !bar(editor).contains(at) {
             return false;
         }
-        let hit = buttons(editor, self.scene == Scene::Waveform)
+        let hit = buttons(editor, self.scene == Scene::Waveform, self.recording)
             .into_iter()
             .find(|b| (at.x - b.2).abs() <= 13.0);
         let Some((what, ..)) = hit else {
             if at.x < editor.min.x + 140.0 && !self.bar_idle() {
                 let now = clock(self.playhead);
-                self.ask_text(CLOCK_PROMPT, "Go to Time", "Time", "Go", now);
+                self.clock_bad = false;
+                self.small.typing = Some((CLOCK, "number:clock".into(), now, true));
             }
             return true;
         };
@@ -257,7 +272,8 @@ impl View {
     }
 
     /// The time typed in the clock's box: the playhead goes there.
-    pub(crate) fn clock_typed(&mut self, text: &str) {
+    /// Nothing moves, and false, when it is not one.
+    pub(crate) fn clock_typed(&mut self, text: &str) -> bool {
         let (format, fps) = self.time_reading();
         let rate = match self.scene {
             Scene::Waveform => f64::from(self.wave.rate),
@@ -270,9 +286,22 @@ impl View {
                 self.seek_sound(to.clamp(0.0, self.end));
             }
             None => {
-                self.chosen = Some("Not a time. Try 90 (seconds), 1:30 or 1:02:03.5.".into());
+                self.chosen =
+                    Some("Not a time. Try 90 (seconds), 1:30 or 1:02:03.5. Escape cancels.".into());
+                return false;
             }
         }
+        true
+    }
+
+    /// A press away from the clock being typed in leaves the playhead where it is. False when it
+    /// is on it, or no time is being typed.
+    pub(crate) fn clock_left(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let typing = matches!(self.small.typing, Some((CLOCK, ..)));
+        if typing && !clock_box(bar(layout(w, h).editor)).contains(at) {
+            self.small_cancel();
+        }
+        typing
     }
 
     /// A right press on the clock: the ways to show a time.
@@ -302,19 +331,30 @@ pub(crate) fn draw(p: &P, editor: Rect, view: &View) {
     p.rect(b, SURFACE_1);
     let y = b.center().y;
     let wave = view.scene == Scene::Waveform;
-    let all = buttons(editor, wave);
+    let all = buttons(editor, wave, view.recording);
     for (what, icon, x) in &all {
         let (what, x) = (*what, *x);
         let on = view.bar_on(what);
         let colour = match what {
             Press::Transport(Transport::Record) => DANGER,
             _ if !view.bar_works(what) => TEXT_FAINT,
-            Press::Transport(Transport::Play) if on => TEXT,
+            Press::Transport(Transport::Play) if on => PLAYS,
             _ if on => ACCENT,
             _ => TEXT_DIM,
         };
         if on && !matches!(what, Press::Transport(Transport::Play)) {
-            p.outline(r(x - 13.0, y - 12.0, x + 13.0, y + 12.0), colour);
+            let b = r(x - 13.0, y - 12.0, x + 13.0, y + 12.0);
+            let record = what == Press::Transport(Transport::Record);
+            // Record blinks while it runs, half a second at a time.
+            let lit = !record || View::now_ms() / 500 % 2 == 0;
+            if lit {
+                p.p.rect_filled(
+                    b,
+                    3.0,
+                    colour.gamma_multiply(if record { 0.25 } else { 0.18 }),
+                );
+            }
+            p.outline_round(b, colour, 3.0);
         }
         match what {
             Press::Side(_) | Press::Mono => {
@@ -347,13 +387,31 @@ pub(crate) fn draw(p: &P, editor: Rect, view: &View) {
             p.vline(x + dx, y - 11.0, y + 11.0, BORDER);
         }
     }
-    p.p.text(
-        pos2(b.min.x + 12.0, y),
-        Align2::LEFT_CENTER,
-        clock(view.playhead),
-        FontId::new(19.0, egui::FontFamily::Monospace),
-        VALUE,
-    );
+    if let (true, Some(x)) = (view.recording, of(Press::Transport(Transport::Record))) {
+        let (seconds, peak) = view.take_now();
+        let s = seconds.max(0.0) as u32;
+        let font = FontId::new(FONT_SIZE_SMALL, egui::FontFamily::Monospace);
+        let words = format!("REC {}:{:02}", s / 60, s % 60);
+        p.p.text(pos2(x + 17.0, y), Align2::LEFT_CENTER, words, font, DANGER);
+        let level = r(x + 80.0, y - 3.0, x + 140.0, y + 3.0);
+        p.p.rect_filled(level, 2.0, SURFACE_0);
+        let to = level.min.x + level.width() * peak.clamp(0.0, 1.0);
+        let ink = if peak > 0.9 { DANGER } else { PLAYS };
+        p.p.rect_filled(level.with_max_x(to), 2.0, ink);
+    }
+    let font = FontId::new(19.0, egui::FontFamily::Monospace);
+    match &view.small.typing {
+        Some((CLOCK, _, text, _)) => {
+            let at = clock_box(b);
+            p.p.rect_filled(at, 3.0, SURFACE_0);
+            p.outline_round(at, if view.clock_bad { DANGER } else { ACCENT }, 3.0);
+            crate::typing::line(p, at, b.min.x + 12.0, y, text, font, VALUE);
+        }
+        _ => {
+            let at = pos2(b.min.x + 12.0, y);
+            p.p.text(at, Align2::LEFT_CENTER, clock(view.playhead), font, VALUE);
+        }
+    }
     // The count before a recording, over the middle of the lanes.
     if let Some(left) = view.count_in {
         let at = pos2(editor.center().x, editor.center().y);
@@ -368,4 +426,6 @@ pub(crate) fn draw(p: &P, editor: Rect, view: &View) {
     }
 }
 
+/// The green of a running transport.
+const PLAYS: Color32 = Color32::from_rgb(0x3d, 0x8f, 0x6a);
 const YELLOW: Color32 = Color32::from_rgb(0xd9, 0xa4, 0x41);

@@ -5030,3 +5030,19 @@ The Frame Decoder stopped about once a second. While a video plays, the panel as
 ## 2026-12-26: jumps in the sound of an MKV land where they should (issue 493)
 
 After a jump, the sound of a video in an MKV began up to 5 seconds away from the time asked for, with either player; MP4 was exact. `symphonia-format-mkv` 0.6.1 took the time of a cue for the time of the cluster it is in, and jumped past the other tracks' blocks. A patched copy is in `src-tauri/vendor/symphonia-format-mkv`. `AudioReader::seek` also stopped trusting a file's index: it starts a little earlier, goes further back when it lands too late, and lines the sound up by the time each packet carries. A reader that has read to the end of an MP4 or MKV, which could not seek any more, opens the file again. `tests/mkv_seek.rs` finds the sound itself after each jump.
+
+## 2026-12-26: the Rust interface is compared with the web one in the real program
+
+- The project lead: the Rust interface has to look and work the same as the web one before anything new goes in, and the web view is removed only after that. Earlier comparisons used a made-up session with no document behind it, so the start of the program, recording and the transport were never compared.
+- Now the real program runs twice on the same computer, once in each interface, gets the same clicks and keys, and the pictures are laid side by side. What was found and made the same: how the program starts, recording and its controls, the transport, track headers, names and numbers typed in place, dialogs, splitting and moving clips, undo keeping the selection, menus by keyboard and by letter, the search in the Effects menu, where an effect from the menu goes, zoom and step keys (each did its work twice), and how text is drawn.
+- Two faults did not come from a missing part. A press was taken at the place the pointer had reached when a frame was drawn, not where the button went down, so a quick drag began in the wrong spot. And a double press was handled before its own second press.
+- The status line shows messages for six seconds. The name of a command that was run is no message.
+- The menus' rows are recorded from the web page (`native-ui/reference/menu-dump.cjs`). They were recorded again; one row had been missing.
+
+## 2026-12-26: the drawn Voice Chain keeps its scale at the end of a file
+
+In the Waveform editor the result of a Voice Chain is drawn over the waveform. When the part asked for reached past the end of the file, the core squeezed what there was over all the columns, so the drawing did not line up with the waveform. It now gives fewer columns, each as wide as was asked for.
+
+## 2026-12-26: the playback log says what computer it is
+
+The log under Settings > Video starts with the system, processor, memory and graphics card with its driver. It is still a file on the person's own computer, made only while they have the log switched on. It holds no name and no path of the person's.

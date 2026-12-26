@@ -854,15 +854,7 @@ impl View {
             }
             "fft" => s.fft = rest.parse().unwrap_or(0),
             #[cfg(all(feature = "media", not(test)))]
-            "colours" => {
-                let [_, low, high] = self.spectrum.scheme.clone();
-                self.modal = Some(crate::modal::Modal::of(crate::modal::Kind::Pair(
-                    crate::color_pair::Pair {
-                        own: [low, high],
-                        spectrum: true,
-                    },
-                )));
-            }
+            "colours" => self.open_spectrum_colours(),
             "palette" => {
                 if let Some(p) = rest.parse::<usize>().ok().and_then(|i| PALETTES.get(i)) {
                     self.pick_palette([p.1, p.2, p.3].map(String::from));
@@ -1027,6 +1019,17 @@ impl View {
         }
     }
 
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn open_spectrum_colours(&mut self) {
+        let [_, low, high] = self.spectrum.scheme.clone();
+        self.modal = Some(crate::modal::Modal::of(crate::modal::Kind::Pair(
+            crate::color_pair::Pair {
+                own: [low, high],
+                spectrum: true,
+            },
+        )));
+    }
+
     /// Whether a menu row of these works now, and whether it is ticked; None when it is not one.
     pub(crate) fn spectrum_row(&self, label: &str) -> Option<(bool, bool)> {
         let s = &self.spectrum;
@@ -1044,7 +1047,7 @@ impl View {
             | "Apply Voice Chain to Selected Area" => (open && !s.shapes.is_empty(), false),
             "Show Spectrum" => (true, s.show),
             "Show Pitch" => (true, s.pitch),
-            "Stack Left and Right Spectrum" => (true, s.stacked),
+            "Stack Left and Right Spectrum" => (open && self.wave.channels > 1, s.stacked),
             "Box Select (Spectrum)" => (true, open && self.tool == BOX),
             "Lasso Select (Spectrum)" => (true, open && self.tool == LASSO),
             "Brush Select (Spectrum)" => (true, open && self.tool == BRUSH),
@@ -1081,7 +1084,13 @@ impl View {
                 self.spectrum.pitch = !self.spectrum.pitch;
                 self.save_shown();
             }
-            "Stack Left and Right Spectrum" => self.spectrum.stacked = !self.spectrum.stacked,
+            "Stack Left and Right Spectrum" => {
+                self.spectrum.stacked = !self.spectrum.stacked;
+                if self.spectrum.stacked && !self.spectrum.show {
+                    self.spectrum.show = true;
+                    self.save_shown();
+                }
+            }
             _ => self.spectral_edit(name),
         }
         true
@@ -1709,12 +1718,15 @@ fn scale(p: &P, view: &View, b: Rect, up: Up, pane: usize) {
     p.vline(b.max.x, b.min.y, b.max.y, BORDER);
     for (hz, words) in marks {
         let y = up.y(hz);
-        if y < b.min.y + 5.0 || y > b.max.y - 5.0 {
+        // Clear of the heading.
+        if y < b.min.y + 17.0 || y > b.max.y - 6.0 {
             continue;
         }
         p.hline(y.round(), b.max.x, b.max.x + 4.0, BORDER_STRONG);
         p.text(b.max.x + 7.0, y, &words, 10.5, TEXT_DIM);
     }
+    let heading = if s.notes { "Note" } else { "Hz" };
+    p.text(b.max.x + 7.0, b.min.y + 8.0, heading, 10.5, TEXT_DIM);
     if let Some(k) = view.pane_side(pane) {
         let name = if k == 0 { "L" } else { "R" };
         p.text_right(b.max.x + 42.0, b.min.y + 9.0, name, 10.5, ACCENT);

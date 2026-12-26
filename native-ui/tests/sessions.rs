@@ -152,7 +152,7 @@ fn leaving_asks_about_every_open_session() {
     while v.dialog.take().is_some() {
         v.answer_leave("Don't Save");
     }
-    assert!(v.asides.is_empty() && v.scene == Scene::Empty);
+    assert!(v.asides.is_empty() && v.tracks.iter().all(|t| t.clips.is_empty()));
 }
 
 #[test]

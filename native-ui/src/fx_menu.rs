@@ -90,8 +90,18 @@ impl View {
         if self.chain_target().is_none() {
             self.chosen = Some("Select a track or one clip first.".into());
         } else {
+            self.aim_effect();
             self.add_effect(id);
         }
         true
+    }
+
+    /// An effect from the menu bar goes to the one chosen clip, else to the chosen track, and the
+    /// Voice Chain panel shows that one.
+    pub(crate) fn aim_effect(&mut self) {
+        let clip = self.chosen_clips().len() == 1;
+        if self.scene == Scene::Multitrack && self.clip_scope != clip {
+            self.chain_tab(clip);
+        }
     }
 }

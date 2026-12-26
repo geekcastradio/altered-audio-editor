@@ -219,6 +219,10 @@ impl WaveView {
     }
 }
 
+/// The lowest and highest sample of a pixel that starts at a frame, is so many frames long and is of
+/// one side.
+pub(crate) type Column<'a> = dyn Fn(f64, f64, usize) -> Option<(f32, f32)> + 'a;
+
 /// What the line over the ruler says of the open file, and the take that is being recorded into it.
 #[derive(Default)]
 pub(crate) struct About<'a> {
@@ -228,6 +232,8 @@ pub(crate) struct About<'a> {
     pub smooth: bool,
     /// The average levels, when they show.
     pub averages: Option<&'a [[f32; 2]]>,
+    /// What the Voice Chain makes of a pixel: where it starts, its length and the side.
+    pub chained: Option<&'a Column<'a>>,
     /// Where in the file the take starts, in frames, and its waveform so far.
     pub live: Option<(f64, &'a WaveData)>,
 }
@@ -387,7 +393,10 @@ pub(crate) fn editor(
         // The waveform: grey on a side that edits do not reach.
         let on = lanes != 2 || vw.sides.get(ch).copied().unwrap_or(true);
         let wave = if on { WAVE } else { TEXT_FAINT };
-        let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, wave_w);
+        // Nothing is drawn past the end of the file.
+        let filled = ((d.length as f64 - scroll) / spp).ceil().max(0.0) as usize;
+        let filled = filled.min(wave_w);
+        let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, filled);
         for (i, (lo, hi)) in cols.iter().enumerate() {
             let xx = wave_x0 + i as f32;
             let y_hi = (mid_y - (hi * amp).min(1.0) * half).floor();
@@ -401,6 +410,21 @@ pub(crate) fn editor(
                 if high >= 1.0 {
                     let bar = r(xx, mid_y - high, xx + 1.0, mid_y + high);
                     p.rect(bar, Color32::from_black_alpha(90));
+                }
+            }
+        }
+        // What the Voice Chain makes of it, over the original: where it changes nothing they match.
+        if let Some(chained) = about.chained {
+            for i in 0..filled {
+                let Some((lo, hi)) = chained(scroll + i as f64 * spp, spp, ch) else {
+                    continue;
+                };
+                let y_hi = mid_y - (hi * amp).min(1.0) * half;
+                let y_lo = mid_y - (lo * amp).max(-1.0) * half;
+                if y_lo - y_hi > 0.2 {
+                    let xx = wave_x0 + i as f32;
+                    let bar = r(xx, y_hi, xx + 1.0, y_lo.max(y_hi + 1.0));
+                    p.rect(bar, ACCENT.gamma_multiply(0.85));
                 }
             }
         }
@@ -474,6 +498,12 @@ pub(crate) fn editor(
         if let Some(label) = label {
             p.text(tx + 3.0, ry + 7.0, label, 10.0, TEXT_DIM);
         }
+    }
+    // Where the file ends, when that is in view.
+    let end = (d.length as f64 - scroll) / spp;
+    if about.live.is_none() && end >= 0.0 && end < wave_w as f64 {
+        let x = (wave_x0 as f64 + end).floor() as f32;
+        p.vline(x, lane_top, lane_bottom, Color32::from_white_alpha(41));
     }
     // The selection: a light wash over the ruler and the lanes.
     if let Some((a, b)) = vw.selection {

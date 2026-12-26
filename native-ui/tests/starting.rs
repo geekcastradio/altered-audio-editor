@@ -29,9 +29,10 @@ fn a_new_session_has_six_tracks_on_disk_and_is_loaded_by_the_window() {
     let dir = folder("new");
     let mut v = view(&dir);
     v.choose("File > New Session...", W, H);
+    v.new_session_folder(&dir);
     v.modal_act("apply");
     let (path, temporary) = v.want_session.take().expect("asked to load it");
-    assert!(temporary);
+    assert!(!temporary && path.starts_with(&dir));
     let loaded = aae_native_ui::model::load(&path).unwrap();
     assert_eq!(loaded.tracks.len(), 6);
 }
@@ -41,6 +42,7 @@ fn a_session_saved_as_a_template_is_offered_to_new_sessions() {
     let dir = folder("template");
     let mut v = view(&dir);
     v.choose("File > New Session...", W, H);
+    v.new_session_folder(&dir);
     v.modal_act("apply");
     v.tracks.truncate(2);
     v.name = "My Show".into();

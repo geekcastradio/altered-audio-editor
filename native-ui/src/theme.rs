@@ -50,6 +50,11 @@ pub fn semibold() -> FontFamily {
 
 /// Installs Source Sans 3 (SIL Open Font License) as the interface font.
 pub fn install_fonts(ctx: &egui::Context) {
+    // Text as light as the browser draws it: egui makes light letters on dark bolder on its own.
+    ctx.all_styles_mut(|s| {
+        s.visuals.text_options.color_transfer_function =
+            egui::epaint::FontColorTransferFunction::Off;
+    });
     let mut fonts = FontDefinitions::empty();
     fonts.font_data.insert(
         "source-sans-3".into(),

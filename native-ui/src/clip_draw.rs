@@ -106,7 +106,11 @@ pub(crate) fn clip(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under
     let bottom = l.high - 2.0;
     // The body.
     let fill = colour(mixed(own, under, 0.2 * through));
-    p.rect(r(left, y(1.0), right, y(1.0 + bottom)), fill);
+    // Laid over what is there, so a clip under this one shows through.
+    let [red, green, blue, _] = colour(own).to_array();
+    let share = (255.0 * 0.2 * through).round() as u8;
+    let over = Color32::from_rgba_unmultiplied(red, green, blue, share);
+    p.rect(r(left, y(1.0), right, y(1.0 + bottom)), over);
     let body = r(left, y(1.0 + TITLE), right, y(1.0 + bottom));
     match file {
         Some(f) => wave(

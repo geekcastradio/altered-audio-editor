@@ -52,7 +52,7 @@ fn bare(label: &str) -> &str {
 /// Whether the row is the command called `name`: "Undo Delete Clip" is Undo.
 fn is(row: &Row, name: &str) -> bool {
     let label = bare(&row.label);
-    label == name
+    crate::menus::steady(label) == crate::menus::steady(name)
         || (matches!(name, "Undo" | "Redo" | "Repeat Last Command")
             && label.starts_with(name)
             && label[name.len()..].starts_with(' '))

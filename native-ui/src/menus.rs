@@ -99,7 +99,7 @@ impl Menu {
     }
 
     /// The drop-downs that are open, from the menu's own out, each with its key.
-    fn shown(&self, o: &Open) -> Vec<(String, &Dropdown)> {
+    pub(crate) fn opened(&self, o: &Open) -> Vec<(String, &Dropdown)> {
         let mut out = vec![(String::new(), &self.dropdown)];
         let Some(si) = o.sub else { return out };
         let key = si.to_string();
@@ -115,6 +115,32 @@ impl Menu {
         }
         out
     }
+}
+
+/// The rows that say what a press does next: the lasting name, and the one while it is on.
+const TURNS: [(&str, &str); 7] = [
+    ("Show Spectrum", "Hide Spectrum"),
+    ("Show Pitch", "Hide Pitch"),
+    ("Stack Left and Right Spectrum", "Show One Spectrum"),
+    ("Show Average Level (RMS)", "Hide Average Level (RMS)"),
+    (
+        "Show Voice Chain in Waveform",
+        "Hide Voice Chain in Waveform",
+    ),
+    ("Show HUD", "Hide HUD"),
+    ("Record", "Stop Recording"),
+];
+
+/// The lasting name of a row, whatever it says now.
+pub fn steady(label: &str) -> &str {
+    let t = TURNS.iter().find(|t| t.1 == label);
+    t.map_or(label, |t| t.0)
+}
+
+/// What a row says while it is on or off.
+pub fn turned(label: &str, on: bool) -> Option<&'static str> {
+    let t = TURNS.iter().find(|t| t.0 == steady(label))?;
+    Some(if on { t.1 } else { t.0 })
 }
 
 static EMPTY: OnceLock<Vec<Menu>> = OnceLock::new();
@@ -232,7 +258,7 @@ pub fn pointer_moved(menus: &[Menu], open: &mut Option<Open>, at: Pos2) {
     }
     let m = &menus[o.menu];
     // The furthest submenu is on top.
-    let shown = m.shown(o);
+    let shown = m.opened(o);
     for (level, (_, d)) in shown.iter().enumerate().rev() {
         if !inside(d, at) {
             continue;
@@ -259,7 +285,7 @@ pub fn pointer_moved(menus: &[Menu], open: &mut Option<Open>, at: Pos2) {
 /// The command row of an open menu under `at`, by its path, whether it can be used now or not.
 pub fn row_under(menus: &[Menu], o: &Open, at: Pos2) -> Option<String> {
     let m = &menus[o.menu];
-    let (key, d) = m.shown(o).into_iter().rev().find(|(_, d)| inside(d, at))?;
+    let (key, d) = m.opened(o).into_iter().rev().find(|(_, d)| inside(d, at))?;
     let row = &d.rows[row_at(d, at)?];
     (row.kind == Kind::Item).then(|| match key.as_str() {
         "" => format!("{} > {}", m.label, row.label),
@@ -270,7 +296,7 @@ pub fn row_under(menus: &[Menu], o: &Open, at: Pos2) -> Option<String> {
 /// The command of a greyed row under `at`.
 pub fn off_under(menus: &[Menu], o: &Open, at: Pos2) -> Option<String> {
     let m = &menus[o.menu];
-    let (_, d) = m.shown(o).into_iter().rev().find(|(_, d)| inside(d, at))?;
+    let (_, d) = m.opened(o).into_iter().rev().find(|(_, d)| inside(d, at))?;
     let row = &d.rows[row_at(d, at)?];
     row.disabled.then(|| row_under(menus, o, at)).flatten()
 }
@@ -291,7 +317,7 @@ pub fn pressed(menus: &[Menu], open: &mut Option<Open>, at: Pos2) -> Outcome {
         return Outcome::Ignored;
     };
     let m = &menus[o.menu];
-    for (key, d) in m.shown(&o).into_iter().rev() {
+    for (key, d) in m.opened(&o).into_iter().rev() {
         if !inside(d, at) {
             continue;
         }
@@ -343,16 +369,17 @@ fn dropdown(p: &P, d: &Dropdown, hover: Option<usize>) {
                     rect.max.y - 4.0,
                 );
                 p.rect(b, SURFACE_0);
-                p.outline(b, BORDER_STRONG);
                 // The box has the keyboard focus when the menu opens, so it shows its focus ring.
-                p.outline(b.expand(1.0), Color32::WHITE);
-                p.text(
-                    b.min.x + 6.0,
-                    b.center().y - 1.0,
-                    &row.placeholder,
-                    FONT_SIZE,
-                    TEXT_FAINT,
-                );
+                p.outline(b, ACCENT);
+                p.outline(b.expand(1.0), ACCENT.gamma_multiply(0.7));
+                let y = b.center().y - 1.0;
+                if row.label.is_empty() {
+                    p.text(b.min.x + 6.0, y, &row.placeholder, FONT_SIZE, TEXT_FAINT);
+                } else {
+                    let end = p.text(b.min.x + 6.0, y, &row.label, FONT_SIZE, TEXT);
+                    let x = b.min.x + 7.0 + end;
+                    p.rect(r(x, y - 7.0, x + 1.0, y + 8.0), TEXT);
+                }
             }
             Kind::Item | Kind::Submenu => {
                 let active = hover == Some(i);
@@ -383,14 +410,32 @@ fn dropdown(p: &P, d: &Dropdown, hover: Option<usize>) {
 }
 
 /// Draws the open menu (and its submenu) over the window.
+/// A menu's name on the bar, with the letter that opens it underlined while Alt is held or a menu
+/// is open.
+pub(crate) fn bar_name(p: &P, m: &Menu, letters: bool) {
+    let x = m.bar.x + 9.5;
+    p.text(x, 11.0, &m.label, FONT_SIZE, TEXT);
+    let letter = crate::menu_keys::letter_of(&m.label).filter(|_| letters);
+    let Some(at) = letter.and_then(|l| {
+        let low = l.to_ascii_lowercase();
+        m.label.find([l, low])
+    }) else {
+        return;
+    };
+    let from = x + p.width(&m.label[..at], FONT_SIZE);
+    let to = x + p.width(&m.label[..=at], FONT_SIZE);
+    p.rect(r(from, 18.0, to, 19.0), TEXT);
+}
+
+/// Draws the open menu over the window.
 pub(crate) fn draw(p: &P, menus: &[Menu], open: &Open) {
     let m = &menus[open.menu];
     // The label of the open menu is lit.
     let lit = r(m.bar.x, 0.0, m.bar.x + m.bar.width, 24.0);
     p.rect(lit, SURFACE_3);
-    p.text(m.bar.x + 9.5, 11.0, &m.label, FONT_SIZE, TEXT);
+    bar_name(p, m, true);
     let opened = [open.sub, open.deep, None];
-    for (level, (_, d)) in m.shown(open).into_iter().enumerate() {
+    for (level, (_, d)) in m.opened(open).into_iter().enumerate() {
         let over = open.hover.and_then(|(l, i)| (l == level).then_some(i));
         dropdown(p, d, over.or(opened[level]));
     }

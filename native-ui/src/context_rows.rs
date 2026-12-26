@@ -36,6 +36,14 @@ impl Bar {
         Self(all)
     }
 
+    /// The same row without its keys, as some of the menus have it.
+    fn plain(&self, label: &str, path: &str) -> Item {
+        Item {
+            shortcut: String::new(),
+            ..self.item(label, path)
+        }
+    }
+
     /// The row of the menu bar at `path`, called `label` here. Off when the bar has no such row.
     fn item(&self, label: &str, path: &str) -> Item {
         let (off, checked, shortcut) =
@@ -133,7 +141,16 @@ impl View {
             "ruler" => self.ruler_rows(&bar),
             "marker" | "marker-row" => self.mark_rows(&bar, target == "marker-row"),
             "cue-row" => self.cue_rows(),
-            "wave" => wave_rows(&bar),
+            "wave" => {
+                #[cfg_attr(not(all(feature = "media", not(test))), allow(unused_mut))]
+                let mut rows = wave_rows(&bar);
+                #[cfg(all(feature = "media", not(test)))]
+                if self.spectrum.show {
+                    rows.push(Item::sep());
+                    rows.push(Item::new("Spectrogram Colors...", "colours:"));
+                }
+                rows
+            }
             "wave-ruler" => self.wave_ruler_rows(&bar),
             "files" => self.session_rows(&bar),
             "file" | "files-blank" => self.files_rows(&bar, target == "file"),
@@ -265,13 +282,13 @@ impl View {
         ];
         if !on_clip {
             let add = "Multitrack > Tracks > Add Track";
-            rows.push(bar.item("Add Mono Track", &format!("{add} > Mono Track")));
-            rows.push(bar.item("Add Stereo Track", &format!("{add} > Stereo Track")));
+            rows.push(bar.plain("Add Mono Track", &format!("{add} > Mono Track")));
+            rows.push(bar.plain("Add Stereo Track", &format!("{add} > Stereo Track")));
             let midi = format!("{add} > MIDI Track");
             if bar.0.contains_key(&midi) {
-                rows.push(bar.item("Add MIDI Track", &midi));
+                rows.push(bar.plain("Add MIDI Track", &midi));
             }
-            rows.push(bar.item("Add Bus Track", &format!("{add} > Bus Track")));
+            rows.push(bar.plain("Add Bus Track", &format!("{add} > Bus Track")));
             rows.push(Item::sep());
         }
         let buses = &self.master.buses;
@@ -518,7 +535,7 @@ impl View {
     fn ruler_rows(&self, bar: &Bar) -> Vec<Item> {
         let mut rows = vec![
             Item::new("Add Cue Marker Here", "ruler:cue"),
-            bar.item("Add Range Marker", "Edit > Markers > Add Range Marker"),
+            bar.plain("Add Range Marker", "Edit > Markers > Add Range Marker"),
         ];
         if self.beat.music {
             rows.push(Item::new("Add Tempo Change at Nearest Bar", "ruler:tempo"));
@@ -741,6 +758,8 @@ impl View {
                 });
             }
             ("props", _) => self.dock.show("properties"),
+            #[cfg(all(feature = "media", not(test)))]
+            ("colours", _) => self.open_spectrum_colours(),
             ("bake", n) => {
                 if let Ok(n) = n.parse() {
                     self.toggle_pre_render(n);
@@ -1005,7 +1024,8 @@ impl View {
 pub(crate) const CUE_PROMPT: &str = "prompt:cue-name";
 
 fn wave_rows(bar: &Bar) -> Vec<Item> {
-    let mut rows = bar.same("Edit", &["Cut", "Copy", "Paste", "Delete", "Crop"]);
+    let mut rows = bar.same("Edit", &["Cut", "Copy", "Paste", "Crop"]);
+    rows.insert(3, bar.item("Delete", "Edit > Delete Selection"));
     rows.push(Item::sep());
     rows.push(bar.item("Silence", "Effects > Silence"));
     rows.extend(bar.same(

@@ -357,7 +357,7 @@ impl View {
             self.chosen = Some("Select files in the Files panel first.".into());
             return;
         }
-        self.scene = Scene::Multitrack;
+        self.set_scene(Scene::Multitrack);
         let at = self.playhead;
         match how {
             "tracks" => self.put_files(None, 0.0, &files, Lie::Tracks),

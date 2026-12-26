@@ -191,7 +191,7 @@ impl View {
     }
 
     /// Where the first track's top is on the screen.
-    fn rows_top(&self, w: f32, h: f32) -> f32 {
+    pub(crate) fn rows_top(&self, w: f32, h: f32) -> f32 {
         let e = layout(w, h).editor;
         let tl = self.timeline();
         let long = crate::rows::length(&self.tracks, &self.master.buses);
@@ -524,7 +524,6 @@ impl View {
             }
         }
         self.choose_clips(&now);
-        self.selected_track = Some(now[0].0);
         self.lane.tip = self.alt.then(|| match from.len() {
             1 => "Copy".to_string(),
             n => format!("Copy {n} clips"),

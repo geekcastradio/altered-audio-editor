@@ -128,7 +128,11 @@ impl View {
                 return true;
             }
             "Rename Track" => {
-                if let Some(t) = self.selected_track.and_then(|i| self.tracks.get(i)) {
+                let i = self.selected_track.unwrap_or(usize::MAX);
+                if self.ask_row_name(crate::rows::What::Track(i)) {
+                    return true;
+                }
+                if let Some(t) = self.tracks.get(i) {
                     let now = t.name.clone();
                     self.ask_text(NAME_PROMPT, "Rename Track", "Track name", "Rename", now);
                 }

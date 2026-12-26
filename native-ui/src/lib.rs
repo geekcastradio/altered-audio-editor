@@ -134,6 +134,7 @@ pub mod marker_clips;
 pub mod markers_panel;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
+pub mod menu_keys;
 pub mod menus;
 pub mod meters;
 pub mod mics;
@@ -650,6 +651,7 @@ pub mod fader;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/guide.rs"]
 pub mod guide;
+pub mod inline;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/isolated_clips.rs"]
@@ -767,6 +769,7 @@ pub mod spectrum_box;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/spectrum_view.rs"]
 pub mod spectrum_view;
+pub mod start_screen;
 #[cfg(all(feature = "media", not(test)))]
 pub mod startup;
 #[cfg(all(feature = "media", not(test)))]
@@ -956,6 +959,8 @@ pub mod batch_recipes;
 pub mod batch_rules;
 #[cfg(all(feature = "media", not(test)))]
 pub mod chain_runs;
+#[cfg(all(feature = "media", not(test)))]
+pub mod chain_wave;
 #[cfg(all(feature = "media", not(test)))]
 pub mod clip_parts;
 #[cfg(all(feature = "media", not(test)))]

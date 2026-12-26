@@ -105,7 +105,6 @@ impl View {
             if let Some(rec) = self.recorder.as_mut() {
                 rec.stop();
                 self.playing = false;
-                self.chosen = Some("Saving the recording...".into());
             }
             return;
         }
@@ -167,7 +166,6 @@ impl View {
             seconds: 0.0,
         });
         self.record_told = Default::default();
-        self.chosen = Some("Recording...".into());
         Ok(())
     }
 
@@ -272,6 +270,16 @@ impl View {
         Some(takes)
     }
 
+    /// How long the take running now is, and its loudest sound just now (0 to 1).
+    pub(crate) fn take_now(&self) -> (f32, f32) {
+        let t = self.taking.as_ref();
+        let seconds = t.map_or(0.0, |t| t.seconds as f32);
+        (
+            seconds,
+            self.input_levels.values().copied().fold(0.0, f32::max),
+        )
+    }
+
     /// The takes in progress for the Multitrack editor: the track, where it starts, and its
     /// waveform so far.
     pub(crate) fn live_now(&self) -> Vec<(usize, f32, &WaveData)> {
@@ -346,7 +354,6 @@ impl View {
         ));
         let before = self.tracks.clone();
         let mut after = before.clone();
-        let mut last = None;
         let mut locked = false;
         let mut end = 0.0f32;
         let mut names = Vec::new();
@@ -379,18 +386,17 @@ impl View {
             // The whole take stays behind its clip, so its edges can be drawn back out.
             clip.offset = (p.source_in / rate) as f32;
             after[i].clips.push(clip);
-            last = Some((i, after[i].clips.len() - 1));
             end = end.max(start + length);
             names.push(after[i].name.clone());
             self.list_file(wave, Some(take.path));
         }
-        let Some((track, clip)) = last else {
+        if names.is_empty() {
             self.playhead = from;
             self.chosen = Some(
                 "The take was shorter than the recording offset, so nothing was added.".into(),
             );
             return;
-        };
+        }
         let markers = self.master.markers.clone();
         self.edit(crate::edits::Edit::Arrange {
             tracks_before: before,
@@ -403,15 +409,20 @@ impl View {
             },
         });
         self.end = self.end.max(end);
-        self.selected_track = Some(track);
-        self.selected_clip = Some((track, clip));
+        // What was picked stays picked; the new files are the ones picked in the Files panel.
+        if plan.punch.is_some() {
+            self.selected_clip = None;
+        }
+        let first = self.files.len() - names.len();
+        self.pick_files(&(first..self.files.len()).collect::<Vec<_>>());
         // The playhead rests where the take ends.
         self.playhead = end;
-        self.chosen = Some(match locked {
-            true => "A locked clip is under the punch-in, so the new take was laid on top of it."
-                .to_string(),
-            false => format!("Recorded on {}", names.join(", ")),
-        });
+        if locked {
+            self.chosen = Some(
+                "A locked clip is under the punch-in, so the new take was laid on top of it."
+                    .into(),
+            );
+        }
     }
 
     fn land_in_file(&mut self, takes: Vec<Landed>, taking: Taking, rate: u32) {

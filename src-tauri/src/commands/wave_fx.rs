@@ -118,8 +118,9 @@ pub async fn wave_preview_columns(
     spawn_blocking(move || -> Result<Vec<u8>, String> {
         let rate = session.sample_rate;
         let total = mixdown::session_end(&session);
-        let end = end.min(total);
-        let columns = columns.clamp(1, 8192) as usize;
+        // Asked for past the end, it holds fewer columns, each as wide as was asked for.
+        let (end, columns) = columns_to_end(start, end, total, columns.clamp(1, 8192));
+        let columns = columns as usize;
         if end <= start || (end - start) as f64 > PREVIEW_MAX_SECONDS * f64::from(rate) {
             return Ok(Vec::new());
         }
@@ -145,6 +146,19 @@ pub async fn wave_preview_columns(
     .await
     .map_err(|e| e.to_string())?
     .map(tauri::ipc::Response::new)
+}
+
+/// The end of a preview of `columns` over `start..end` in a file `total` long, and how many of its
+/// columns lie before that end.
+fn columns_to_end(start: u64, end: u64, total: u64, columns: u32) -> (u64, u32) {
+    if end <= total || end <= start {
+        return (end.min(total), columns);
+    }
+    let each = (end - start) as f64 / f64::from(columns);
+    let held = total.saturating_sub(start) as f64 / each;
+    let held = (held.floor() as u32).clamp(1, columns);
+    let to = start + (f64::from(held) * each).round() as u64;
+    (to.min(total), held)
 }
 
 /// Lowest and highest sample per column and channel of interleaved `audio`, as the bytes
@@ -548,6 +562,14 @@ pub async fn wave_channel_edit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_preview_past_the_end_keeps_the_width_of_its_columns() {
+        assert_eq!(columns_to_end(0, 1000, 2000, 100), (1000, 100));
+        assert_eq!(columns_to_end(0, 4000, 1000, 100), (1000, 25));
+        assert_eq!(columns_to_end(500, 4500, 1010, 100), (980, 12));
+        assert_eq!(columns_to_end(900, 4900, 1000, 100), (980, 2));
+    }
     use crate::session::model::EffectSlot;
 
     fn gain_chain(db: f64) -> EffectChain {

@@ -91,7 +91,7 @@ impl View {
                     && self.tracks.iter().any(|t| !t.clips.is_empty())
             }
             "Restore From Backup..." => self.can_restore(),
-            "Close Unused Media" => !self.unused_rows().is_empty(),
+            "Close Unused Media" => true,
             "Next Session or File" | "Previous Session or File" => self.open_ring().len() > 1,
             // The snapshot of the menus was taken with no file open, so the Waveform editor
             // has to turn this on itself.
@@ -130,7 +130,7 @@ impl View {
         }
         self.selected_file = None;
         self.chosen = Some(match unused.len() {
-            0 => "Every file is in use.".into(),
+            0 => "Every file is used by a clip.".into(),
             1 => "Removed 1 unused file.".into(),
             n => format!("Removed {n} unused files."),
         });

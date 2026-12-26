@@ -247,6 +247,35 @@ struct App {
 }
 
 impl App {
+    /// The main button was let go.
+    fn let_go(&mut self, ctx: &egui::Context) {
+        let size = ctx.content_rect().size();
+        self.view.released();
+        let at = ctx.input(|i| i.pointer.latest_pos());
+        let rows = at.and_then(|at| self.view.drive_dropped(size.x, size.y, at));
+        let rows =
+            rows.filter(|r| !at.is_some_and(|a| self.view.cover_dropped(size.x, size.y, a, r)));
+        if let Some((rows, at)) = rows.zip(at) {
+            let l = crate::shell::layout(size.x, size.y);
+            let on_editor = l.editor.contains(at);
+            let on_tracks = on_editor && self.view.on_tracks();
+            let rows = match on_tracks {
+                true => {
+                    self.drop_on_tracks(rows, at, ctx);
+                    Vec::new()
+                }
+                false => rows,
+            };
+            for path in rows {
+                if on_editor && path.is_file() {
+                    self.open_by_kind(&path, Place::Window, ctx);
+                } else if on_editor || l.files.contains(at) {
+                    self.view.drive.import.push(path);
+                }
+            }
+        }
+    }
+
     /// Starts reading a file on another thread; the result is taken up in `finish_jobs`.
     fn spawn(&mut self, job: Job, ctx: &egui::Context) {
         use crate::session_media::Copy;
@@ -840,18 +869,24 @@ impl App {
                         view.set_aside();
                         view.session_source = text.map(|t| (path.clone(), t));
                         view.front_editor();
+                        view.change_sides(Scene::Multitrack);
                         view.scene = Scene::Multitrack;
                         view.follow_history();
                         view.tool = shell::default_tool(Scene::Multitrack);
-                        view.name = s.name;
+                        // A session goes by its file's name, unless it has none of its own yet.
+                        let new = view.made_at.as_ref() == Some(&path);
+                        view.name = match from.file_stem().filter(|_| !new || other.is_some()) {
+                            Some(stem) => stem.to_string_lossy().into_owned(),
+                            None => s.name,
+                        };
                         view.session_rate = s.rate;
-                        view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
+                        view.selected_track = None;
                         view.tracks = s.tracks;
                         view.master = s.master;
                         view.picked_markers.clear();
                         view.playhead = s.playhead;
                         view.end = s.end;
-                        view.mt_view = Default::default();
+                        view.mt_view = s.view;
                         view.media_src.clear();
                         view.save_to = None;
                         let new = view.made_at.take().is_some_and(|p| p == path);
@@ -889,6 +924,23 @@ impl App {
             self.view.finish_landings();
         }
     }
+}
+
+/// Where a button went down in this frame, not where the pointer has got to since.
+fn pressed_at(ctx: &egui::Context, which: egui::PointerButton) -> Option<egui::Pos2> {
+    ctx.input(|i| {
+        let press = |e: &egui::Event| match e {
+            egui::Event::PointerButton {
+                pos,
+                button,
+                pressed: true,
+                ..
+            } if *button == which => Some(*pos),
+            _ => None,
+        };
+        let last = i.events.iter().rev().find_map(press);
+        last.or(i.pointer.interact_pos())
+    })
 }
 
 /// The app's autosave folder.
@@ -1157,42 +1209,36 @@ impl eframe::App for App {
         if self.view.rows_waiting() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
-        for (key, what) in [
-            (egui::Key::Equals, shell::WaveKey::ZoomIn),
-            (egui::Key::Plus, shell::WaveKey::ZoomIn),
-            (egui::Key::Minus, shell::WaveKey::ZoomOut),
-            (egui::Key::ArrowLeft, shell::WaveKey::Left),
-            (egui::Key::ArrowRight, shell::WaveKey::Right),
-            (egui::Key::Home, shell::WaveKey::Start),
-            (egui::Key::End, shell::WaveKey::End),
-        ] {
-            // With Ctrl or Alt the key belongs to the menus and the playhead jumps below.
-            if self.view.modal.is_none()
-                && !self.view.editing_text()
-                && ctx.input(|i| {
-                    i.key_pressed(key)
-                        && !i.modifiers.ctrl
-                        && !i.modifiers.command
-                        && !i.modifiers.alt
-                })
-            {
-                self.view.wave_key(size_now.x, size_now.y, what);
-            }
-        }
         if self.view.notice_tick() {
             ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        }
+        if let Some(left) = self.view.message_tick() {
+            ctx.request_repaint_after(left + std::time::Duration::from_millis(20));
         }
         if self.view.modal_tick() {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
         self.view.text_settle();
         let events = ctx.input(|i| i.events.clone());
+        let mut menu_had = false;
+        let mut chorded = false;
         for ev in events {
             // The system's clipboard keys arrive as events of their own, not as keys.
             let ev = match self.clipboard_key(ev, &ctx) {
                 Some(ev) => ev,
                 None => continue,
             };
+            // The letter of a shortcut can come as text too. With both keys held it is a symbol of
+            // the keyboard's own (AltGr), which is meant.
+            match &ev {
+                egui::Event::Key {
+                    pressed: true,
+                    modifiers: m,
+                    ..
+                } => chorded = (m.ctrl || m.command) != m.alt,
+                egui::Event::Text(_) if std::mem::take(&mut chorded) => continue,
+                _ => {}
+            }
             // Keyboard Shortcuts is waiting for a command's new keys: they reach nothing else.
             if let egui::Event::Key {
                 key,
@@ -1215,9 +1261,16 @@ impl eframe::App for App {
                     if self.view.catch_keys(&press) {
                         continue;
                     }
+                    if self.view.menu_key(&press, size_now.x, size_now.y) {
+                        menu_had |= press.key == "Escape";
+                        continue;
+                    }
                 }
             }
             if let egui::Event::Text(t) = &ev {
+                if self.view.menu_text(t) {
+                    continue;
+                }
                 self.view.type_text(t);
             }
             if let egui::Event::Key {
@@ -1238,14 +1291,21 @@ impl eframe::App for App {
             {
                 if self.view.small.typing.is_some() || self.view.small.list.is_some() {
                     if *k == egui::Key::Enter {
+                        let of = self.view.small.typing.as_ref().map(|t| t.0);
                         self.view.small_commit();
-                        if self.view.quick_box().is_some() {
-                            self.view.modal_key(true);
+                        if of == Some(crate::modal::ID) {
+                            self.view.modal_enter();
                         }
                     } else if self.view.searching() {
                         self.view.close_modal();
                     } else {
+                        // Escape leaves a dialog whole, whatever field is in use.
+                        let of = self.view.small.typing.as_ref().map(|t| t.0);
+                        let list = self.view.small.list.is_some();
                         self.view.small_cancel();
+                        if of == Some(crate::modal::ID) && !list {
+                            self.view.modal_key(false);
+                        }
                     }
                     continue;
                 }
@@ -1293,6 +1353,14 @@ impl eframe::App for App {
             }
             if self.view.dialog.is_some() || self.view.modal.is_some() {
                 continue;
+            }
+            // The star has no key of its own here, only the letter it types.
+            if matches!(&ev, egui::Event::Text(t) if t == "*") && self.view.caret_here().is_none() {
+                let press = keys::Press {
+                    key: "*".into(),
+                    ..Default::default()
+                };
+                self.view.key_pressed(&press, size_now.x, size_now.y);
             }
             if let egui::Event::Key {
                 key,
@@ -1410,6 +1478,8 @@ impl eframe::App for App {
                 if !self.view.offer_recovery() {
                     self.view.open_welcome();
                 }
+                // Nothing else may move for a while, and what was just opened has to be seen.
+                ctx.request_repaint();
             }
             self.view.load_user_presets();
         }
@@ -1502,6 +1572,11 @@ impl eframe::App for App {
         if std::mem::take(&mut self.view.want_playlist) {
             if let Some(dir) = pick_folder() {
                 self.view.export_playlist(&dir);
+            }
+        }
+        if std::mem::take(&mut self.view.want_new_folder) {
+            if let Some(dir) = pick_folder() {
+                self.view.new_session_folder(&dir);
             }
         }
         if std::mem::take(&mut self.view.plug.want_folder) {
@@ -1637,7 +1712,8 @@ impl eframe::App for App {
         if self.view.playing || self.view.board.moving() {
             ctx.request_repaint();
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        // A menu that was open takes Escape for itself.
+        if !menu_had && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.view.close_dialog();
             self.view.leaving = None;
             self.view.open = None;
@@ -1657,7 +1733,7 @@ impl eframe::App for App {
             ctx.request_repaint_after(wait);
         }
         if ctx.input(|i| i.pointer.secondary_pressed()) {
-            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+            if let Some(at) = pressed_at(&ctx, egui::PointerButton::Secondary) {
                 self.view.right_click(size.x, size.y, at);
             }
         }
@@ -1679,31 +1755,12 @@ impl eframe::App for App {
                 self.view.pointer_dragged(size.x, size.y, at);
             }
         }
-        if ctx.input(|i| i.pointer.primary_released()) {
-            self.view.released();
-            let at = ctx.input(|i| i.pointer.latest_pos());
-            let rows = at.and_then(|at| self.view.drive_dropped(size.x, size.y, at));
-            let rows =
-                rows.filter(|r| !at.is_some_and(|a| self.view.cover_dropped(size.x, size.y, a, r)));
-            if let Some((rows, at)) = rows.zip(at) {
-                let l = crate::shell::layout(size.x, size.y);
-                let on_editor = l.editor.contains(at);
-                let on_tracks = on_editor && self.view.on_tracks();
-                let rows = match on_tracks {
-                    true => {
-                        self.drop_on_tracks(rows, at, &ctx);
-                        Vec::new()
-                    }
-                    false => rows,
-                };
-                for path in rows {
-                    if on_editor && path.is_file() {
-                        self.open_by_kind(&path, Place::Window, &ctx);
-                    } else if on_editor || l.files.contains(at) {
-                        self.view.drive.import.push(path);
-                    }
-                }
-            }
+        // A quick tap is pressed and let go within one frame: it is let go after the press is dealt
+        // with, further down, or what the press picked up would stay held.
+        let (pressed, let_go) =
+            ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released()));
+        if let_go && !pressed {
+            self.let_go(&ctx);
         }
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {
             i.raw
@@ -1928,6 +1985,9 @@ impl eframe::App for App {
         if let Some(soon) = self.view.poll_plugins() {
             ctx.request_repaint_after(soon);
         }
+        if let Some(soon) = self.view.chain_wave_tick() {
+            ctx.request_repaint_after(soon);
+        }
         if self.view.poll_averages() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -1974,17 +2034,27 @@ impl eframe::App for App {
         if !self.jobs.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        if pressed {
+            if let Some(at) = pressed_at(&ctx, egui::PointerButton::Primary) {
+                self.view.click(size.x, size.y, at);
+                // The pointer can be somewhere else by the time a slow frame gets to the press.
+                let now = ctx.input(|i| i.pointer.interact_pos());
+                if let Some(now) = now.filter(|n| *n != at) {
+                    self.view.pointer_dragged(size.x, size.y, now);
+                    ctx.request_repaint();
+                }
+            }
+            if let_go {
+                self.let_go(&ctx);
+            }
+        }
+        // After the press: both can come in one frame, and the second press comes first.
         if ctx.input(|i| {
             i.pointer
                 .button_double_clicked(egui::PointerButton::Primary)
         }) {
             if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
                 self.view.double_click(size.x, size.y, at);
-            }
-        }
-        if ctx.input(|i| i.pointer.primary_pressed()) {
-            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
-                self.view.click(size.x, size.y, at);
             }
         }
         // How the window keeps up while playing, for Help > Show Log.
@@ -2516,8 +2586,9 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 ))
                 .unwrap_or_default(),
             )
-            .with_inner_size([1600.0, 900.0])
-            .with_min_inner_size([1000.0, 600.0]),
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([1024.0, 640.0])
+            .with_maximized(true),
         ..Default::default()
     };
     eframe::run_native(
@@ -2551,6 +2622,9 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 placing_asked: false,
                 leaving_now: false,
             };
+            if app.view.scene == shell::Scene::Empty {
+                app.view.begin_blank();
+            }
             for f in &files {
                 app.open_by_kind(f, Place::Window, &cc.egui_ctx);
             }

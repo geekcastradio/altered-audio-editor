@@ -7,7 +7,7 @@ publish = false
 description = "Video frames for Altered Audio Editor through the operating system's own decoders."
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
+windows = { version = "0.62", features = ["Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_Foundation", "Win32_System_Variant"] }
 
 [features]
 # Decode H.264 inside the program (experimental, off by default). Falls back to the system decoder on any error.

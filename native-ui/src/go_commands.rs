@@ -143,14 +143,39 @@ impl View {
         };
         // The rules count in samples.
         let rate = f64::from(self.rate_now());
-        let width = crate::multitrack::lane_width(layout(w, h).editor);
+        let (width, spp) = if self.scene == Scene::Waveform {
+            let (_, width, _, _) = self.wave_box(w, h);
+            let (_, spp) = self.wave_view().resolved(self.wave.length, width);
+            let scale = rate / f64::from(self.wave.rate.max(1));
+            (width as f64, spp * scale)
+        } else {
+            let width = crate::multitrack::lane_width(layout(w, h).editor);
+            (f64::from(width), rate / f64::from(self.mt_view.pps))
+        };
+        // Steps soon after one another mean the key is held: each covers more.
+        let pixels = if matches!(go, HeadMove::StepLeft | HeadMove::StepRight) {
+            let now = std::time::Instant::now();
+            let row = match self.steps {
+                Some((n, at)) if now.duration_since(at).as_millis() < 220 => n + 1,
+                _ => 0,
+            };
+            self.steps = Some((row, now));
+            match row {
+                25.. => 48.0,
+                13..=24 => 24.0,
+                6..=12 => 12.0,
+                _ => 4.0,
+            }
+        } else {
+            1.0
+        };
         let to = head_target(
             go,
             &HeadContext {
                 pos: f64::from(self.playhead) * rate,
                 end: end * rate,
-                spp: rate / f64::from(self.mt_view.pps),
-                width: f64::from(width),
+                spp: spp * pixels,
+                width: width / pixels,
                 sel: self.time_span().map(|(a, b)| (a * rate, b * rate)),
             },
         );

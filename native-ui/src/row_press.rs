@@ -235,27 +235,15 @@ impl View {
                 });
             }
             Hit::Pick(i, 0) => {
-                self.selected_track = Some(i);
                 if self.devices.inputs.is_empty() {
                     if let Some(list) = self.list_devices {
                         self.devices = list();
                     }
                 }
-                let mut rows = vec![
-                    ("Default Stereo Input".to_string(), format!("in:{i}:")),
-                    ("None".to_string(), format!("in:{i}:none")),
-                ];
-                let now = &self.tracks[i].row.input;
-                let mut found = self.devices.input_choices();
-                if !now.is_empty() && now != "none" && !found.contains(now) {
-                    rows.push((format!("{now} (not connected)"), format!("in:{i}:{now}")));
-                }
-                rows.extend(found.drain(..).map(|c| (c.clone(), format!("in:{i}:{c}"))));
-                rows.push(("Audio Devices...".to_string(), format!("devices:{i}:")));
-                self.open_row_list(w, h, i, 49.0, 300.0, rows);
+                let rows = self.input_rows(i);
+                self.context = Some(crate::context::OpenContext::new("input", at, rows));
             }
             Hit::Pick(i, 1) => {
-                self.selected_track = Some(i);
                 let mut rows = vec![
                     ("Master".to_string(), format!("out:{i}:")),
                     ("None".to_string(), format!("out:{i}:none")),
@@ -275,6 +263,9 @@ impl View {
                 self.selected_track = None;
                 self.selected_clip = None;
                 self.selected_bus = Some(b);
+                if self.in_lanes(w, h, at) {
+                    self.empty_pressed(w, h, at);
+                }
                 return true;
             }
             Hit::BusButton(b, k) => {
@@ -333,6 +324,53 @@ impl View {
         let x = rect.min.x + 14.0;
         let from = r(x, top + down, x + wide, top + down + 18.0);
         self.small.list = Some((ID, from, rows));
+    }
+
+    /// The input menu of a track: the default, nothing, then mono and stereo channels by device.
+    fn input_rows(&self, i: usize) -> Vec<crate::context::Item> {
+        use crate::context::Item;
+        let t = &self.tracks[i];
+        let now = t.row.input.as_str();
+        let pick =
+            |label: &str, to: &str| Item::new(label, &format!("row:in:{i}:{to}")).check(now == to);
+        let mut rows = vec![
+            pick(crate::multitrack::default_input(t), ""),
+            pick("None", "none"),
+            Item::sep(),
+        ];
+        let (mut mono, mut stereo) = (Vec::new(), Vec::new());
+        for (name, channels) in &self.devices.inputs {
+            let ones = (1..=*channels)
+                .map(|c| pick(&format!("Channel {c}"), &format!("Mono: {name} {c}")))
+                .collect::<Vec<_>>();
+            let twos = (1..*channels)
+                .step_by(2)
+                .map(|c| {
+                    let to = c + 1;
+                    pick(
+                        &format!("Channels {c}-{to}"),
+                        &format!("Stereo: {name} {c}-{to}"),
+                    )
+                })
+                .collect::<Vec<_>>();
+            if !ones.is_empty() {
+                mono.push(Item::sub(name, ones));
+            }
+            if !twos.is_empty() {
+                stereo.push(Item::sub(name, twos));
+            }
+        }
+        if self.devices.inputs.is_empty() {
+            rows.push(Item::new("No audio inputs found", "").on(false));
+        }
+        for (name, all) in [("Mono", mono), ("Stereo", stereo)] {
+            if !all.is_empty() {
+                rows.push(Item::sub(name, all));
+            }
+        }
+        rows.push(Item::sep());
+        rows.push(Item::new("Audio Hardware...", &format!("row:devices:{i}:")));
+        rows
     }
 
     /// A row of one of these lists was picked: "what:track:value".

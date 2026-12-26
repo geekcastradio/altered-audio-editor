@@ -18,6 +18,11 @@ fn stop_goes_back_to_where_playing_began_in_the_multitrack_only() {
     assert!(v.playing);
     v.playhead = 6.0;
     v.choose("Multitrack > Playback and Recording > Play / Stop", W, H);
+    assert_eq!((v.playing, v.playhead), (false, 6.0), "a pause");
+    v.playhead = 3.0;
+    v.press(Transport::Play);
+    v.playhead = 6.0;
+    v.choose("Multitrack > Playback and Recording > Stop", W, H);
     assert_eq!((v.playing, v.playhead), (false, 3.0));
 
     v.choose(
@@ -75,7 +80,14 @@ fn a_closed_session_leaves_nothing_for_the_next_one() {
     assert_eq!((v.playhead, v.end), (0.0, 0.0));
     v.history.clear(None);
     v.choose("File > Close All", W, H);
+    #[cfg(not(feature = "media"))]
     assert_eq!(v.scene, Scene::Empty);
+    #[cfg(feature = "media")]
+    {
+        // An empty session waits behind the start buttons, as when the program opens.
+        assert_eq!((v.scene, v.tracks.len()), (Scene::Multitrack, 6));
+        assert!(v.tracks.iter().all(|t| t.clips.is_empty()));
+    }
 }
 
 #[cfg(feature = "media")]
