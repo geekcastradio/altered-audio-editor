@@ -89,7 +89,7 @@ The full guide is built into the app: choose **Help > User Guide**. It is search
 - **Speaker Balance and host profiles:** level every voice track to the quietest in one click before processing, and start each host's track from a Close Mic, Standard Mic or Remote Guest profile.
 - **Settings:** zoom, fades, colors, output device, autosave, solo, meter colors, recording offset, time format, loudness defaults, session backups and a record count-in in one place (Edit > Settings).
 - **Session templates:** start every episode from your show's track layout.
-- **Music Mode (off by default):** View > Music Mode adds the music tools without changing the podcast layouts: MIDI tracks with a piano roll and VST3 instruments, an Amp Model effect that loads Neural Amp Modeler captures, a metronome, a tempo strip and Bars and Beats time. The Music workspace (Window > Workspace) turns it on for you. Also built: buses, sends and sidechain, VST3 plug-ins in Voice Chains (each in its own process), a Phase Wheel, and a 3D Space panel (Window menu).
+- **Music Mode (off by default):** View > Music Mode adds the music tools without changing the podcast layouts: MIDI tracks with a piano roll and VST3 or CLAP instruments, an Amp Model effect that loads Neural Amp Modeler captures, a metronome, a tempo strip and Bars and Beats time. The Music workspace (Window > Workspace) turns it on for you. Also built: buses, sends and sidechain, VST3 plug-ins in Voice Chains (each in its own process), a Phase Wheel, and a 3D Space panel (Window menu).
 - **Export check and Publish Package:** after each export the app reopens the file and confirms it opens, decodes, has the right length and sample rate, is not silent and holds its chapters. A loudness scan shows the result before you export. File > Publish Package exports the MP3 and writes a folder with episode.json (RSS.com API fields), show notes, chapters (JSON and WebVTT), ad positions and soundbites. Nothing is uploaded.
 - **From the Audiform project:** Convolution Reverb, Vox Strip, Reverse and Invert Polarity, fade bending, and searchable effect lists (see ATTRIBUTION.md).
 - **Duck Music Under Voice and the Audio FX Panel:** Multitrack > Duck Music Under Voice turns a music track down while a voice track talks (light, medium or deep), using plain Dynamics effects you can still edit. The Audio FX Panel gives a voice Restoration, Level, Clarity and Polish at Light, Medium or Strong in one step; it writes ordinary Voice Chain effects, so nothing is hidden.
@@ -107,8 +107,8 @@ The full guide is built into the app: choose **Help > User Guide**. It is search
 - **Control surfaces:** map MIDI faders and knobs, with a Mackie Control layout. Motor fader feedback is experimental.
 
 ## Under the hood
-- **A Rust audio engine.** Memory-safe by design, and the app itself forbids `unsafe` code. The one place that needs it, talking to VST3 plug-ins, is a separate program (the plug-in host).
-- **Plug-ins run in their own process.** A VST3 plug-in that crashes shows an error on its slot; your session carries on.
+- **A Rust audio engine.** Memory-safe by design, and the app itself forbids `unsafe` code. The one place that needs it, talking to VST3 and CLAP plug-ins, is a separate program (the plug-in host).
+- **Plug-ins run in their own process.** A plug-in that crashes shows an error on its slot; your session carries on.
 - **Predictable output.** The same session renders to the same bits every time, whatever block size the sound card uses, and every built-in effect gives identical results on a repeat run. Tests check this on every change.
 - **Native 64-bit.** Big sessions are fine.
 - **Live audio on the CPU.** Playback, recording and the effects chain stay off the graphics card on purpose: the work is light, and the CPU keeps latency low and results the same on every machine. Heavy offline jobs use the graphics card only when you ask: Remove Music does, and transcription may later.

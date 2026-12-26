@@ -2,6 +2,7 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
+import { isPluginEffect } from "../../app/plugin-sync";
 import type { EffectChainDoc } from "../../stores/session";
 
 /**
@@ -10,5 +11,5 @@ import type { EffectChainDoc } from "../../stores/session";
  */
 export function chainCanBeDrawn(chain: EffectChainDoc, wanted: boolean): boolean {
   const on = chain.slots.filter((s) => s.enabled);
-  return wanted && on.length > 0 && !on.some((s) => s.effect.startsWith("vst3:"));
+  return wanted && on.length > 0 && !on.some((s) => isPluginEffect(s.effect));
 }

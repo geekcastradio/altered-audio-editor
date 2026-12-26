@@ -5009,3 +5009,16 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   term: GPLv3 section 7 lets anyone remove an added restriction, and a changed license would no
   longer be the GPL that the parts we build on need.
 - The program does not train on anything either: PRIVACY.md says so. The speech models in it only run.
+
+## 2026-12-25: CLAP plug-ins
+
+- Hosted by the same separate program as VST3 (`plughost/src/clap.rs`), behind one type for both kinds
+  (`any.rs`). A chain slot holding one has the effect id `clap:<plug-in id>`.
+- The bindings are `clap-sys` (MIT or Apache-2.0), from the same author as our VST3 bindings. The
+  approved clack library was looked at and not needed: it is not on crates.io, and the C interface is
+  small enough to use directly beside the VST3 code.
+- Controls are kept as 0 to 1, like VST3's, and turned into the plug-in's own range on the way in.
+- CLAP names which thread each call belongs to. A lock holds the audio side still while the main
+  thread restarts the plug-in or takes its control moves, and the test plug-in checks this.
+- Windows have the same limits as VST3's: on Windows only for now.
+- Not in yet: a plug-in's preset lists, per-note modulation, side-chain inputs.

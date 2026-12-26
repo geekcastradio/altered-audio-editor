@@ -38,8 +38,21 @@ pub fn open(
     )
 }
 
+/// A CLAP plug-in's window.
+#[cfg(not(windows))]
+pub fn open_clap(
+    _plugin: &crate::clap::Plugin,
+    _title: &str,
+    _owner: u64,
+) -> Result<Box<dyn EditorWindow>, String> {
+    Err(
+        "Plug-in windows open on Windows for now. The plug-in's controls are in its effect window."
+            .into(),
+    )
+}
+
 #[cfg(windows)]
-pub use win::open;
+pub use win::{open, open_clap};
 
 #[cfg(windows)]
 mod win {
@@ -48,6 +61,10 @@ mod win {
     use std::ptr;
     use std::sync::{Arc, Mutex};
 
+    use clap_sys::ext::gui::{
+        clap_plugin_gui, clap_window, clap_window_handle, CLAP_WINDOW_API_WIN32,
+    };
+    use clap_sys::plugin::clap_plugin;
     use vst3::Steinberg::Vst::{IEditController, IEditControllerTrait, ViewType};
     use vst3::Steinberg::{
         kPlatformTypeHWND, kResultTrue, IPlugFrame, IPlugView, IPlugViewTrait, ViewRect,
@@ -105,12 +122,173 @@ mod win {
         }
     }
 
+    /// What a plug-in draws into its window with, whichever kind it is.
+    trait View {
+        fn size(&self) -> (i32, i32);
+        fn can_resize(&self) -> bool;
+        /// Puts it in the window. False when it would not.
+        fn attach(&mut self, hwnd: HWND) -> bool;
+        fn sized(&mut self, w: i32, h: i32);
+        /// Takes it out again, before the window goes.
+        fn detach(&mut self);
+    }
+
+    struct Vst3View {
+        view: ComPtr<IPlugView>,
+        frame: ComWrapper<Frame>,
+        /// It is in a window, and has to be taken out.
+        inside: bool,
+    }
+
+    impl View for Vst3View {
+        fn size(&self) -> (i32, i32) {
+            // SAFETY: ViewRect is plain C data, so zeroed is valid, and the live view only writes
+            // into the one on this stack.
+            let r = unsafe {
+                let mut r: ViewRect = std::mem::zeroed();
+                self.view.getSize(&mut r);
+                r
+            };
+            (r.right - r.left, r.bottom - r.top)
+        }
+
+        fn can_resize(&self) -> bool {
+            // SAFETY: a live view (owned by self) on the main thread.
+            unsafe { self.view.canResize() == kResultTrue }
+        }
+
+        fn attach(&mut self, hwnd: HWND) -> bool {
+            // SAFETY: as above. The frame is kept as long as the view, and hwnd is our live window.
+            unsafe {
+                if let Some(f) = self.frame.as_com_ref::<IPlugFrame>() {
+                    self.view.setFrame(f.as_ptr());
+                }
+                self.inside =
+                    self.view.attached(hwnd as *mut c_void, kPlatformTypeHWND) == kResultTrue;
+            }
+            self.inside
+        }
+
+        fn sized(&mut self, w: i32, h: i32) {
+            let mut r = ViewRect {
+                left: 0,
+                top: 0,
+                right: w,
+                bottom: h,
+            };
+            // SAFETY: a live view, and a ViewRect on this stack.
+            unsafe {
+                self.view.onSize(&mut r);
+            }
+        }
+
+        fn detach(&mut self) {
+            // SAFETY: as VST3 asks: no frame, then out of the window, before the window goes.
+            unsafe {
+                self.view.setFrame(ptr::null_mut());
+                if std::mem::take(&mut self.inside) {
+                    self.view.removed();
+                }
+            }
+        }
+    }
+
+    struct ClapView {
+        plugin: *const clap_plugin,
+        gui: clap_plugin_gui,
+    }
+
+    impl View for ClapView {
+        fn size(&self) -> (i32, i32) {
+            let (mut w, mut h) = (0u32, 0u32);
+            // SAFETY: the plug-in outlives its window (see `Loaded`), its gui was created, and this
+            // is the main thread. The sizes are written into this stack.
+            unsafe {
+                if let Some(f) = self.gui.get_size {
+                    f(self.plugin, &mut w, &mut h);
+                }
+            }
+            (w as i32, h as i32)
+        }
+
+        fn can_resize(&self) -> bool {
+            // SAFETY: as above.
+            unsafe { self.gui.can_resize.is_some_and(|f| f(self.plugin)) }
+        }
+
+        fn attach(&mut self, hwnd: HWND) -> bool {
+            let window = clap_window {
+                api: CLAP_WINDOW_API_WIN32.as_ptr(),
+                specific: clap_window_handle {
+                    win32: hwnd as *mut c_void,
+                },
+            };
+            // SAFETY: as above, with our live window. The struct outlives the call.
+            unsafe {
+                let into = self.gui.set_parent.is_some_and(|f| f(self.plugin, &window));
+                if into {
+                    if let Some(f) = self.gui.show {
+                        f(self.plugin);
+                    }
+                }
+                into
+            }
+        }
+
+        fn sized(&mut self, w: i32, h: i32) {
+            let (mut w, mut h) = (w.max(1) as u32, h.max(1) as u32);
+            // SAFETY: as above.
+            unsafe {
+                if let Some(f) = self.gui.adjust_size {
+                    f(self.plugin, &mut w, &mut h);
+                }
+                if let Some(f) = self.gui.set_size {
+                    f(self.plugin, w, h);
+                }
+            }
+        }
+
+        fn detach(&mut self) {
+            // SAFETY: as above. Destroyed once, before the window it is in.
+            unsafe {
+                if let Some(f) = self.gui.hide {
+                    f(self.plugin);
+                }
+                if let Some(f) = self.gui.destroy {
+                    f(self.plugin);
+                }
+            }
+        }
+    }
+
     struct Win {
         hwnd: HWND,
-        view: Option<ComPtr<IPlugView>>,
-        _frame: ComWrapper<Frame>,
+        view: Box<dyn View>,
         style: u32,
         resizable: bool,
+    }
+
+    /// Opens a CLAP plug-in's window.
+    pub fn open_clap(
+        plugin: &crate::clap::Plugin,
+        title: &str,
+        owner: u64,
+    ) -> Result<Box<dyn EditorWindow>, String> {
+        let (plugin, gui) = plugin
+            .gui()
+            .ok_or("This plug-in has no window of its own.")?;
+        let api = CLAP_WINDOW_API_WIN32.as_ptr();
+        // SAFETY: on the main thread, with a live plug-in whose gui is not open yet (the host keeps
+        // one window per plug-in).
+        unsafe {
+            if !gui.is_api_supported.is_some_and(|f| f(plugin, api, false)) {
+                return Err("This plug-in's window does not support Windows.".into());
+            }
+            if !gui.create.is_some_and(|f| f(plugin, api, false)) {
+                return Err("The plug-in could not open its window.".into());
+            }
+        }
+        open_view(Box::new(ClapView { plugin, gui }), title, owner)
     }
 
     pub fn open(
@@ -119,21 +297,39 @@ mod win {
         edits: Arc<Mutex<Vec<Edit>>>,
         owner: u64,
     ) -> Result<Box<dyn EditorWindow>, String> {
-        // SAFETY: runs on the host's main thread, as VST3 requires for
-        // views. The controller is alive (borrowed from the Plugin), the view
-        // pointer from createView is taken over by ComPtr (null gives None),
-        // every Win32 call gets either null where documented as allowed or
-        // pointers to locals and wide strings that outlive the call
-        // (`class` and `name` live to the end of this block), and ViewRect
-        // is plain C data, so zeroed is valid before getSize fills it. The
-        // window handle is checked before use and destroyed on every error
-        // path after creation.
-        unsafe {
+        // SAFETY: on the host's main thread, as VST3 requires for views. The controller is alive
+        // (borrowed from the Plugin), and the view from createView is taken over by ComPtr (null
+        // gives None).
+        let view = unsafe {
             let view = ComPtr::<IPlugView>::from_raw(controller.createView(ViewType::kEditor))
                 .ok_or("This plug-in has no window of its own.")?;
             if view.isPlatformTypeSupported(kPlatformTypeHWND) != kResultTrue {
                 return Err("This plug-in's window does not support Windows.".into());
             }
+            view
+        };
+        let frame = ComWrapper::new(Frame { edits });
+        open_view(
+            Box::new(Vst3View {
+                view,
+                frame,
+                inside: false,
+            }),
+            title,
+            owner,
+        )
+    }
+
+    fn open_view(
+        mut view: Box<dyn View>,
+        title: &str,
+        owner: u64,
+    ) -> Result<Box<dyn EditorWindow>, String> {
+        // SAFETY: every Win32 call gets either null where documented as allowed or pointers to
+        // locals and wide strings that outlive the call (`class` and `name` live to the end of this
+        // block). The window handle is checked before use and destroyed on every error path after
+        // it was made.
+        unsafe {
             let hinst = GetModuleHandleW(ptr::null());
             let class = wide("AlteredAudioPluginWindow");
             let wc = WNDCLASSW {
@@ -150,17 +346,13 @@ mod win {
             };
             // Fails harmlessly when the class is already registered.
             RegisterClassW(&wc);
-            let resizable = view.canResize() == kResultTrue;
+            let resizable = view.can_resize();
             let mut style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
             if resizable {
                 style |= WS_THICKFRAME;
             }
-            let mut size: ViewRect = std::mem::zeroed();
-            view.getSize(&mut size);
-            let (w, h) = (
-                (size.right - size.left).max(100),
-                (size.bottom - size.top).max(60),
-            );
+            let (w, h) = view.size();
+            let (w, h) = (w.max(100), h.max(60));
             let mut r = RECT {
                 left: 0,
                 top: 0,
@@ -190,13 +382,11 @@ mod win {
                 ptr::null(),
             );
             if hwnd.is_null() {
+                view.detach();
                 return Err("Could not open a window for the plug-in.".into());
             }
-            let frame = ComWrapper::new(Frame { edits });
-            if let Some(f) = frame.as_com_ref::<IPlugFrame>() {
-                view.setFrame(f.as_ptr());
-            }
-            if view.attached(hwnd as *mut c_void, kPlatformTypeHWND) != kResultTrue {
+            if !view.attach(hwnd) {
+                view.detach();
                 DestroyWindow(hwnd);
                 return Err("The plug-in could not open its window.".into());
             }
@@ -205,8 +395,7 @@ mod win {
             CLOSED.with(|c| c.set(false));
             Ok(Box::new(Win {
                 hwnd,
-                view: Some(view),
-                _frame: frame,
+                view,
                 style,
                 resizable,
             }))
@@ -217,25 +406,16 @@ mod win {
         fn pump(&mut self) -> bool {
             // SAFETY: the standard message loop on the thread that made the
             // window; MSG is plain C data, so zeroed is valid, and a null
-            // window handle asks for every window on this thread. The view is
-            // alive (owned by self) and onSize gets a ViewRect on our stack.
+            // window handle asks for every window on this thread.
             unsafe {
                 let mut msg: MSG = std::mem::zeroed();
                 while PeekMessageW(&mut msg, ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
-                if let (true, Some((w, h)), Some(v)) =
-                    (self.resizable, SIZED.with(|s| s.take()), &self.view)
-                {
-                    let mut r = ViewRect {
-                        left: 0,
-                        top: 0,
-                        right: w,
-                        bottom: h,
-                    };
-                    v.onSize(&mut r);
-                }
+            }
+            if let (true, Some((w, h))) = (self.resizable, SIZED.with(|s| s.take())) {
+                self.view.sized(w, h);
             }
             !CLOSED.with(|c| c.get())
         }
@@ -275,14 +455,10 @@ mod win {
 
     impl Drop for Win {
         fn drop(&mut self) {
-            // SAFETY: the view is detached (setFrame null, then removed)
-            // before its window goes away, as VST3 asks, and the window is
-            // destroyed exactly once, here.
+            // The plug-in leaves its window before the window goes away.
+            self.view.detach();
+            // SAFETY: our own window, destroyed exactly once, here.
             unsafe {
-                if let Some(v) = self.view.take() {
-                    v.setFrame(ptr::null_mut());
-                    v.removed();
-                }
                 DestroyWindow(self.hwnd);
             }
         }

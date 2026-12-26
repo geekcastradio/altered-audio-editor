@@ -84,7 +84,7 @@ impl Info {
         Self {
             name: text(v, "name"),
             help: crate::app_text::effect_help(&id, v["description"].as_str()),
-            plugin: id.starts_with("vst3:"),
+            plugin: crate::multitrack::is_plugin(&id),
             sidechain: crate::dsp::effects::KEYED.contains(&id.as_str()),
             params: v["params"]
                 .as_array()

@@ -39,6 +39,11 @@ fn set_up(dir: &Path) -> PathBuf {
         &[],
     );
     build(
+        &here.join("testclap/Cargo.toml"),
+        &target.join("testclap"),
+        &[],
+    );
+    build(
         &here.join("Cargo.toml"),
         &target,
         &["--bin", "altered-plughost"],
@@ -61,6 +66,13 @@ fn set_up(dir: &Path) -> PathBuf {
         d.join(format!("AlteredTestGain.{ext}")),
     )
     .unwrap();
+    let clap = if cfg!(windows) {
+        "altered_testclap.dll"
+    } else {
+        "libaltered_testclap.so"
+    };
+    let from = target.join("testclap/debug").join(clap);
+    std::fs::copy(from, folder.join("AlteredTest.clap")).unwrap();
     folder
 }
 
@@ -100,7 +112,7 @@ fn a_plug_in_is_found_added_heard_kept_and_survived() {
     v.add_file(wave_data("Tone", &tone, 48_000, 2));
     let wave = v.wave.clone();
     v.open_audio(&wave, Audio::from(tone.clone()), 48_000);
-    v.choose("Effects > VST3", W, H);
+    v.choose("Effects > VST3 and CLAP", W, H);
     v.modal_act(&format!("add:{gain}"));
     assert_eq!(v.wave_chain_now().0.len(), 1, "{:?}", v.chosen);
     let key = plugins::effect_info(&plugins::find(&gain).unwrap()).params[0].key;
@@ -112,6 +124,24 @@ fn a_plug_in_is_found_added_heard_kept_and_survived() {
     v.choose("Edit > Undo", W, H);
     assert!((loudest(&v) - 0.25).abs() < 1e-4);
 
+    // A CLAP plug-in the same way: -24 dB at the bottom of its range.
+    let clap = "clap:com.thegcrn.test-gain";
+    v.set_chain(aae_native_ui::multitrack::WAVE, Vec::new());
+    v.choose("Effects > VST3 and CLAP", W, H);
+    v.modal_act(&format!("add:{clap}"));
+    let mut chain = v.wave_chain_now().0.clone();
+    assert_eq!(chain.len(), 1, "{:?}", v.chosen);
+    assert!(chain[0].is_plugin());
+    chain[0].params.insert("p7".into(), 0.0);
+    v.set_chain(aae_native_ui::multitrack::WAVE, chain);
+    v.apply_wave_chain();
+    assert!(
+        (loudest(&v) - 0.25 * 0.0631).abs() < 1e-3,
+        "{}",
+        loudest(&v)
+    );
+    v.choose("Edit > Undo", W, H);
+
     // On a track: a copied chain gets a slot of its own, and the session keeps the settings.
     v.clear_session();
     v.scene = Scene::Multitrack;
@@ -120,7 +150,7 @@ fn a_plug_in_is_found_added_heard_kept_and_survived() {
     v.pending_src = Some(MediaSrc::Audio(audio.clone(), "a".into()));
     v.insert_audio(false, wave, Some((audio, 48_000)));
     let t = v.selected_track.expect("a track");
-    v.choose("Effects > VST3", W, H);
+    v.choose("Effects > VST3 and CLAP", W, H);
     v.modal_act(&format!("add:{gain}"));
     assert_eq!(v.tracks[t].chain.len(), 1);
     let slot = v.tracks[t].chain[0].clone();
