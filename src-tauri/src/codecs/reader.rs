@@ -27,7 +27,21 @@ use super::probe::ProbeError;
 /// Frames fed to the resampler per call.
 const RESAMPLE_CHUNK: usize = 1024;
 
+/// A decoder that starts in the middle needs a little sound before it to come out right.
+const LEAD_IN: f64 = 0.1;
+/// Packets that begin more than this before the time asked for are not decoded.
+const PASS_OVER: f64 = 0.3;
+
 pub struct AudioReader {
+    /// The file, to open it once more: a reader that got to the end of an
+    /// MP4 or MKV file cannot seek any longer.
+    path: std::path::PathBuf,
+    /// Where the stream's first sound sits on the file's clock, in seconds. Times here count from it.
+    first: f64,
+    /// After a seek: the source frame the next sound handed over has to be.
+    landing: Option<u64>,
+    /// The stream's first packet, read when the file was opened to see its time.
+    ahead: Option<symphonia::core::packet::Packet>,
     time_base: Option<symphonia::core::units::TimeBase>,
     check_core: bool,
     format: Box<dyn FormatReader>,
@@ -61,6 +75,29 @@ pub struct AudioReader {
     he: Option<super::he_aac::HeAac>,
 }
 
+fn open_format(path: &Path) -> Result<Box<dyn FormatReader>, ProbeError> {
+    let opened = super::longwav::open_source(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => ProbeError::NotFound,
+        _ => ProbeError::Io(e),
+    })?;
+    let mut hint = Hint::new();
+    // RF64, BW64 and Wave64 are shown to the decoder as plain WAV.
+    if opened.long.is_some() {
+        hint.with_extension("wav");
+    } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let mss = MediaSourceStream::new(opened.source, Default::default());
+    symphonia::default::get_probe()
+        .probe(
+            &hint,
+            mss,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .map_err(|_| ProbeError::UnknownFormat)
+}
+
 impl AudioReader {
     /// Mixes the file's channels to stereo by these amounts (one
     /// `[left, right]` per source channel). Only for a reader opened for
@@ -92,26 +129,7 @@ impl AudioReader {
         out_rate: Option<u32>,
         stream: Option<u32>,
     ) -> Result<Self, ProbeError> {
-        let opened = super::longwav::open_source(path).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => ProbeError::NotFound,
-            _ => ProbeError::Io(e),
-        })?;
-        let mut hint = Hint::new();
-        // RF64, BW64 and Wave64 are shown to the decoder as plain WAV.
-        if opened.long.is_some() {
-            hint.with_extension("wav");
-        } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-            hint.with_extension(ext);
-        }
-        let mss = MediaSourceStream::new(opened.source, Default::default());
-        let format = symphonia::default::get_probe()
-            .probe(
-                &hint,
-                mss,
-                FormatOptions::default(),
-                MetadataOptions::default(),
-            )
-            .map_err(|_| ProbeError::UnknownFormat)?;
+        let mut format = open_format(path)?;
         let chosen = stream.and_then(|id| {
             format
                 .tracks()
@@ -137,7 +155,23 @@ impl AudioReader {
 
         let is_aac = params.codec == symphonia::core::codecs::audio::well_known::CODEC_ID_AAC;
         let time_base = track.time_base;
+        // The first packet can stand a little before zero, where the encoder's own delay is.
+        let mut ahead = None;
+        while let Ok(Some(p)) = format.next_packet() {
+            if p.track_id == track_id {
+                ahead = Some(p);
+                break;
+            }
+        }
+        let first = time_base
+            .zip(ahead.as_ref())
+            .and_then(|(tb, p)| tb.calc_time(p.pts))
+            .map_or(0.0, |t| t.as_secs_f64());
         let mut reader = Self {
+            path: path.to_path_buf(),
+            first,
+            landing: None,
+            ahead,
             time_base,
             check_core: is_aac,
             format,
@@ -203,19 +237,40 @@ impl AudioReader {
         self.out_channels
     }
 
-    /// Moves to a time in seconds. Returns the time actually reached.
+    /// Moves to a time in seconds. The next sound read is exactly the sound at that time.
+    ///
+    /// The file's own index only says roughly where to begin. In an MKV it can put the reader
+    /// seconds after the time asked for, so the search starts further back until it lands before it
+    /// (issue 493: the sound was up to 5 seconds ahead of the picture after a jump), and
+    /// `decode_next` then goes by the time each packet carries.
     pub fn seek(&mut self, seconds: f64) -> Result<f64, ProbeError> {
-        let time = Time::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Time::from_nanos(0));
-        let seeked = self
-            .format
-            .seek(
-                SeekMode::Accurate,
-                SeekTo::Time {
-                    time,
-                    track_id: Some(self.track_id),
-                },
-            )
-            .map_err(|e| ProbeError::Damaged(e.to_string()))?;
+        let seconds = seconds.max(0.0);
+        let mut fresh = self.ended;
+        if fresh {
+            self.reopen()?;
+        }
+        self.ahead = None;
+        let want = seconds + self.first;
+        for back in [0.0, 1.0, 3.0, 8.0, 20.0, 60.0, f64::INFINITY] {
+            let from = want - LEAD_IN - back;
+            if from <= 0.0 {
+                // From the start, reading on.
+                self.reopen()?;
+                break;
+            }
+            let landed = match self.seek_format(from) {
+                Err(_) if !fresh => {
+                    // A reader that got lost in the file is opened again, once.
+                    fresh = true;
+                    self.reopen()?;
+                    self.seek_format(from)
+                }
+                other => other,
+            };
+            if landed.is_ok_and(|at| at <= want + 0.0005) {
+                break;
+            }
+        }
         self.decoder.reset();
         #[cfg(feature = "pure-he-aac")]
         if let Some(he) = self.he.as_mut() {
@@ -229,20 +284,38 @@ impl AudioReader {
         self.skip_src = 0;
         self.ended = false;
         self.flushed = false;
-        let tb = self
-            .format
-            .tracks()
-            .iter()
-            .find(|t| t.id == self.track_id)
-            .and_then(|t| t.time_base);
-        let secs = |ts| tb.and_then(|tb| tb.calc_time(ts)).map(|t| t.as_secs_f64());
-        let actual = secs(seeked.actual_ts).unwrap_or(seconds);
-        // Count in whole frames so the result is exact, not rounded twice.
         let rate = f64::from(self.src_rate);
-        let target = (seconds.max(0.0) * rate).round();
-        let landed = (actual * rate).round();
-        self.skip_src = (target - landed).max(0.0) as usize;
-        Ok((landed + self.skip_src as f64) / rate.max(1.0))
+        let frame = (seconds * rate).round();
+        self.landing = Some(frame as u64);
+        Ok(frame / rate.max(1.0))
+    }
+
+    /// Opens the file again, at its start.
+    fn reopen(&mut self) -> Result<(), ProbeError> {
+        self.format = open_format(&self.path)?;
+        self.ahead = None;
+        self.ended = false;
+        Ok(())
+    }
+
+    /// Asks the file's own index for a time on its clock: where it put the reader.
+    fn seek_format(&mut self, seconds: f64) -> Result<f64, ProbeError> {
+        let time = Time::try_from_secs_f64(seconds).unwrap_or(Time::from_nanos(0));
+        let to = SeekTo::Time {
+            time,
+            track_id: Some(self.track_id),
+        };
+        let seeked = self
+            .format
+            .seek(SeekMode::Accurate, to)
+            .map_err(|e| ProbeError::Damaged(e.to_string()))?;
+        Ok(self.clock(seeked.actual_ts).unwrap_or(seconds))
+    }
+
+    /// A packet's time in seconds.
+    fn clock(&self, ts: symphonia::core::units::Timestamp) -> Option<f64> {
+        let time = self.time_base?.calc_time(ts)?;
+        Some(time.as_secs_f64())
     }
 
     /// Appends the next block of interleaved samples to `out`. Returns
@@ -300,7 +373,11 @@ impl AudioReader {
     /// Decodes one packet into `pending`, mapped to the output channels.
     fn decode_next(&mut self) -> Result<(), ProbeError> {
         loop {
-            let packet = match self.format.next_packet() {
+            let next = match self.ahead.take() {
+                Some(p) => Ok(Some(p)),
+                None => self.format.next_packet(),
+            };
+            let packet = match next {
                 Ok(Some(p)) => p,
                 Ok(None) => {
                     self.ended = true;
@@ -319,6 +396,14 @@ impl AudioReader {
             if packet.track_id != self.track_id {
                 continue;
             }
+            // After a seek: what ends well before the time asked for is passed over undecoded.
+            let at = self.clock(packet.pts);
+            if let (Some(frame), Some(at)) = (self.landing, at) {
+                let want = frame as f64 / f64::from(self.src_rate.max(1)) + self.first;
+                if at + PASS_OVER < want {
+                    continue;
+                }
+            }
             // An HE-AAC file with its high band: every packet goes through that decoder.
             #[cfg(feature = "pure-he-aac")]
             if let Some(he) = self.he.as_mut() {
@@ -327,6 +412,7 @@ impl AudioReader {
                     continue;
                 }
                 let channels = he.channels();
+                self.land(at);
                 if self.finish_block(channels) {
                     return Ok(());
                 }
@@ -376,10 +462,26 @@ impl AudioReader {
             if !with_high_band {
                 buf.copy_to_vec_interleaved(&mut self.scratch);
             }
+            self.land(at);
             if self.finish_block(channels) {
                 return Ok(());
             }
         }
+    }
+
+    /// The first sound after a seek, which starts at `at` on the file's clock: what is before the
+    /// time asked for is dropped, and a stream that has nothing there yet is silent until it does.
+    fn land(&mut self, at: Option<f64>) {
+        let Some(want) = self.landing.take() else {
+            return;
+        };
+        let rate = f64::from(self.src_rate);
+        let here = at.map_or(want as f64, |t| ((t - self.first) * rate).round());
+        let early = want as f64 - here;
+        self.skip_src = early.max(0.0) as usize;
+        let quiet = (-early).clamp(0.0, rate * 60.0) as usize;
+        self.pending
+            .resize(self.pending.len() + quiet * self.out_channels, 0.0);
     }
 
     /// Drops the frames a seek asked to skip, then maps the decoded block in `scratch` onto the

@@ -109,7 +109,7 @@ members = ["plughost", "mcp"]
 # The Music Remover separator has its own workspace: its graphics libraries are large, and the
 # editor and its checks never need to build them.
 # The Opus decoder kept here is also used by native-ui, which is built into this program.
-exclude = ["separator", "vendor/opus-decoder", "vendor/ptx-format"]
+exclude = ["separator", "vendor/opus-decoder", "vendor/ptx-format", "vendor/symphonia-format-mkv"]
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -263,6 +263,8 @@ opt-level = 3
 # which decoded Opus several times slower than real time. See
 # vendor/opus-decoder/ALTERED-AUDIO.md.
 [patch.crates-io]
+# Seeking in MKV (see the note in its folder).
+symphonia-format-mkv = { path = "vendor/symphonia-format-mkv" }
 opus-decoder = { path = "vendor/opus-decoder" }
 
 # Linux: the window's WebKitGTK view is told to draw on the graphics card (see src/linux_graphics.rs).

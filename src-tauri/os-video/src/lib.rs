@@ -696,6 +696,8 @@ fn raw_at<B: Backend>(
 struct Cost {
     get_ms: f64,
     scale_ms: f64,
+    /// How wide the decoded picture is before it is shrunk.
+    full: u32,
     /// The last pictures read past on the way.
     passed: VecDeque<RawFrame>,
 }
@@ -714,16 +716,11 @@ fn picture_at(
     let raw = raw_at(dec, last, seconds, frame_len, ahead, &mut cost.passed)?;
     cost.get_ms = t.elapsed().as_secs_f64() * 1000.0;
     let t = Instant::now();
-    let pic = scale(&rotate(raw, q), max_width);
+    let raw = rotate(raw, q);
+    cost.full = raw.width;
+    let pic = scale(&raw, max_width);
     cost.scale_ms = t.elapsed().as_secs_f64() * 1000.0;
     Ok(pic)
-}
-
-/// A picture decoded ahead of its request, already scaled.
-struct Ready {
-    /// The width the request asked for, which the picture was scaled to.
-    asked: u32,
-    pic: Frame,
 }
 
 /// How many pictures to keep ready: about a second, within a size that stays small in memory.
@@ -741,12 +738,13 @@ fn line_cap(info: &VideoInfo, width: u32) -> usize {
 }
 
 /// Takes the picture for `seconds` out of the line, dropping the ones before it. None when it
-/// is not there (or was scaled to another width).
+/// is not there. The width it was scaled to does not matter: the panel asks for smaller or larger
+/// pictures while it plays, and dropping the line for that sent the decoder on a slow seek each time,
+/// about once a second (issue 493).
 fn take_ready(
-    line: &mut VecDeque<Ready>,
+    line: &mut VecDeque<Frame>,
     recent: &mut Recent,
     seconds: f64,
-    max_width: u32,
     frame_len: f64,
 ) -> Option<Frame> {
     // The nearest picture within half a frame, and when two are equally near (a request that
@@ -758,10 +756,7 @@ fn take_ready(
     let half = frame_len / 2.0 + 1e-6;
     let mut best: Option<(usize, f64)> = None;
     for (k, r) in line.iter().enumerate() {
-        if r.asked != max_width {
-            continue;
-        }
-        let d = (seconds - r.pic.time).abs();
+        let d = (seconds - r.time).abs();
         if best.is_none_or(|(_, bd)| d < bd - 1e-6) {
             best = Some((k, d));
         }
@@ -769,11 +764,8 @@ fn take_ready(
     let i = match best {
         Some((k, d)) if d <= half => k,
         _ => {
-            let k = line
-                .iter()
-                .rposition(|r| r.asked == max_width && r.pic.time <= seconds)?;
-            let has_later = line.iter().skip(k + 1).any(|r| r.asked == max_width);
-            if !has_later {
+            let k = line.iter().rposition(|r| r.time <= seconds)?;
+            if k + 1 == line.len() {
                 return None;
             }
             k
@@ -781,10 +773,10 @@ fn take_ready(
     };
     // The ones passed over are kept a moment: requests can arrive out of order.
     for r in line.drain(..i) {
-        recent.keep(r.asked, r.pic);
+        recent.keep(r);
     }
-    let pic = line.pop_front().map(|r| r.pic)?;
-    recent.keep(max_width, pic.clone());
+    let pic = line.pop_front()?;
+    recent.keep(pic.clone());
     Some(pic)
 }
 
@@ -799,27 +791,23 @@ const RECENT_BYTES: usize = 32 * 1024 * 1024;
 /// line away. The picture is still here, so it is handed over and the decoder stays where it is.
 #[derive(Default)]
 struct Recent {
-    kept: VecDeque<Ready>,
+    kept: VecDeque<Frame>,
     bytes: usize,
 }
 
 impl Recent {
-    fn keep(&mut self, asked: u32, pic: Frame) {
-        // Another size, or a time that does not follow: what was kept no longer lines up.
-        if self
-            .kept
-            .back()
-            .is_some_and(|r| r.asked != asked || r.pic.time >= pic.time)
-        {
+    fn keep(&mut self, pic: Frame) {
+        // A time that does not follow: what was kept no longer lines up.
+        if self.kept.back().is_some_and(|r| r.time >= pic.time) {
             self.clear();
         }
         self.bytes += pic.rgba.len();
-        self.kept.push_back(Ready { asked, pic });
+        self.kept.push_back(pic);
         while self.kept.len() > RECENT_PICTURES
             || (self.kept.len() > 1 && self.bytes > RECENT_BYTES)
         {
             if let Some(r) = self.kept.pop_front() {
-                self.bytes -= r.pic.rgba.len();
+                self.bytes -= r.rgba.len();
             }
         }
     }
@@ -831,16 +819,16 @@ impl Recent {
 
     /// The kept picture for `seconds`: the nearest within half a frame, the earlier of two equally
     /// near ones, as `take_ready` picks. None when it is not here.
-    fn find(&self, seconds: f64, max_width: u32, frame_len: f64) -> Option<Frame> {
+    fn find(&self, seconds: f64, frame_len: f64) -> Option<Frame> {
         let half = frame_len / 2.0 + 1e-6;
-        let mut best: Option<(&Ready, f64)> = None;
-        for r in self.kept.iter().filter(|r| r.asked == max_width) {
-            let d = (seconds - r.pic.time).abs();
+        let mut best: Option<(&Frame, f64)> = None;
+        for r in &self.kept {
+            let d = (seconds - r.time).abs();
             if best.is_none_or(|(_, bd)| d < bd - 1e-6) {
                 best = Some((r, d));
             }
         }
-        best.filter(|(_, d)| *d <= half).map(|(r, _)| r.pic.clone())
+        best.filter(|(_, d)| *d <= half).map(|(r, _)| r.clone())
     }
 }
 
@@ -883,9 +871,11 @@ impl VideoReader {
                 let mut shown: Option<(u32, Frame)> = None;
                 // Pictures after the last one given, decoded and scaled while nobody was waiting, so a
                 // request for the next frame of playback only has to be taken from the line and sent.
-                let mut line: VecDeque<Ready> = VecDeque::new();
+                let mut line: VecDeque<Frame> = VecDeque::new();
                 let mut recent = Recent::default();
                 let mut last_width: u32 = 0;
+                // The video's own width: a picture is never wider, whatever is asked for.
+                let mut full_width = u32::MAX;
                 let mut read_ahead = false;
                 let mut pace = Pace::new(budget);
                 let cap_info = info.clone();
@@ -906,10 +896,7 @@ impl VideoReader {
                                         dec_time = Some(f.time);
                                         let pic =
                                             scale(&rotate(f, dec.quarter_turns()), last_width);
-                                        line.push_back(Ready {
-                                            asked: last_width,
-                                            pic,
-                                        });
+                                        line.push_back(pic);
                                         tally(
                                             Count::ReadAhead,
                                             ra_start.elapsed().as_secs_f64() * 1000.0,
@@ -937,28 +924,32 @@ impl VideoReader {
                             max_width,
                             reply,
                         } => {
-                            if last_width != max_width {
-                                line.clear();
-                            }
                             last_width = max_width;
-                            let again = shown.as_ref().and_then(|(w, f)| {
-                                (*w == max_width && (seconds - f.time).abs() <= frame_len / 2.0 + 1e-6)
-                                    .then(|| f.clone())
+                            let again = shown.as_ref().filter(|(_, f)| {
+                                (seconds - f.time).abs() <= frame_len / 2.0 + 1e-6
                             });
-                            if let Some(f) = again {
-                                let _ = reply.send(Ok(f));
+                            // The picture on screen, asked for larger, is decoded once more: playing
+                            // has stopped and the panel wants it sharp.
+                            let sharper = again.is_some_and(|(w, _)| *w < max_width.min(full_width));
+                            if let (Some((_, f)), false) = (again, sharper) {
+                                let _ = reply.send(Ok(f.clone()));
                                 continue;
                             }
                             // One given or passed over a moment ago. The decoder, its line and the
                             // newest picture given all stay as they are.
-                            if let Some(f) = recent.find(seconds, max_width, frame_len) {
+                            let kept = recent.find(seconds, frame_len).filter(|_| !sharper);
+                            if let Some(f) = kept {
                                 tally(Count::FromLine, 0.0, line.len());
                                 let _ = reply.send(Ok(f));
                                 continue;
                             }
                             let mut hit = true;
                             let mut passed = VecDeque::new();
-                            let mut r = match take_ready(&mut line, &mut recent, seconds, max_width, frame_len) {
+                            let ready = match sharper {
+                                true => None,
+                                false => take_ready(&mut line, &mut recent, seconds, frame_len),
+                            };
+                            let mut r = match ready {
                                 Some(p) => {
                                     tally(Count::FromLine, 0.0, line.len());
                                     Ok(p)
@@ -970,16 +961,16 @@ impl VideoReader {
                                     let span = format!(
                                         "line={}..{}  shown={}",
                                         line.front()
-                                            .map_or("none".to_string(), |r| format!("{:.3}", r.pic.time)),
+                                            .map_or("none".to_string(), |r| format!("{:.3}", r.time)),
                                         line.back()
-                                            .map_or("none".to_string(), |r| format!("{:.3}", r.pic.time)),
+                                            .map_or("none".to_string(), |r| format!("{:.3}", r.time)),
                                         shown
                                             .as_ref()
                                             .map_or("none".to_string(), |(_, f)| format!("{:.3}", f.time))
                                     );
                                     // The picture just before this one may still be asked for.
                                     for r in line.drain(..) {
-                                        recent.keep(r.asked, r.pic);
+                                        recent.keep(r);
                                     }
                                     let ahead = pace.ahead(frame_len);
                                     let forward =
@@ -1003,6 +994,7 @@ impl VideoReader {
                                             st.record_path(forward, n, cost.get_ms);
                                             st.scale_ms += cost.scale_ms;
                                         }
+                                        full_width = cost.full.max(1);
                                         passed = std::mem::take(&mut cost.passed);
                                         if forward {
                                             tally(Count::ReadOn, cost.get_ms, line.len());
@@ -1042,7 +1034,8 @@ impl VideoReader {
                             if !hit {
                                 dec_time = r.as_ref().ok().map(|f| f.time);
                             }
-                            shown = r.as_ref().ok().map(|f| (max_width, f.clone()));
+                            // What was given can be smaller than what was asked for (it was ready).
+                            shown = r.as_ref().ok().map(|f| (f.width.max(1), f.clone()));
                             let counted = r.is_ok();
                             read_ahead = counted;
                             let _ = reply.send(r);
@@ -1051,20 +1044,17 @@ impl VideoReader {
                             if let (false, Some((_, f))) = (hit, &shown) {
                                 let q = dec.quarter_turns();
                                 for raw in passed {
-                                    recent.keep(max_width, scale(&rotate(raw, q), max_width));
+                                    recent.keep(scale(&rotate(raw, q), max_width));
                                 }
-                                recent.keep(max_width, f.clone());
+                                recent.keep(f.clone());
                             }
                             counted
                         }
                         Cmd::Next { max_width, reply } => {
-                            if last_width != max_width {
-                                line.clear();
-                            }
                             last_width = max_width;
                             let mut from_line = true;
                             let mut r = match line.pop_front() {
-                                Some(ready) => Ok(Some(ready.pic)),
+                                Some(ready) => Ok(Some(ready)),
                                 None => {
                                     from_line = false;
                                     picture_next(&mut dec, max_width)
@@ -1085,10 +1075,10 @@ impl VideoReader {
                                 };
                             }
                             if let Ok(Some(f)) = &r {
-                                recent.keep(max_width, f.clone());
+                                recent.keep(f.clone());
                             }
                             shown = match &r {
-                                Ok(Some(f)) => Some((max_width, f.clone())),
+                                Ok(Some(f)) => Some((f.width.max(1), f.clone())),
                                 _ => None,
                             };
                             let counted = matches!(r, Ok(Some(_)));
@@ -1205,28 +1195,25 @@ mod tests {
         }
     }
 
-    fn ready(time: f64, asked: u32) -> Ready {
-        Ready {
-            asked,
-            pic: Frame {
-                width: 1,
-                height: 1,
-                time,
-                rgba: vec![0; 4],
-            },
+    fn ready(time: f64) -> Frame {
+        Frame {
+            width: 1,
+            height: 1,
+            time,
+            rgba: vec![0; 4],
         }
     }
 
-    fn line_of(times: &[f64]) -> VecDeque<Ready> {
-        times.iter().map(|t| ready(*t, 640)).collect()
+    fn line_of(times: &[f64]) -> VecDeque<Frame> {
+        times.iter().map(|t| ready(*t)).collect()
     }
 
     #[test]
     fn a_request_between_two_pictures_is_taken_from_the_line() {
         // Frames 40 ms apart; the request sits exactly between 0.662 and 0.702.
         let mut line = line_of(&[0.622, 0.662, 0.702, 0.742]);
-        let got = take_ready(&mut line, &mut Recent::default(), 0.682, 640, 0.04)
-            .expect("a hit, not a seek");
+        let got =
+            take_ready(&mut line, &mut Recent::default(), 0.682, 0.04).expect("a hit, not a seek");
         // The earlier of the two, as a seek to that time would give.
         assert!((got.time - 0.662).abs() < 1e-9);
         // The pictures before it are dropped, the ones after stay.
@@ -1239,16 +1226,15 @@ mod tests {
         let mut recent = Recent::default();
         // 1.08 arrives before 1.04: 1.00 and 1.04 are passed over.
         assert_eq!(
-            take_ready(&mut line, &mut recent, 1.08, 640, 0.04).map(|f| f.time),
+            take_ready(&mut line, &mut recent, 1.08, 0.04).map(|f| f.time),
             Some(1.08)
         );
-        let find = |t: f64, w: u32| recent.find(t, w, 0.04).map(|f| f.time);
-        assert_eq!(find(1.04, 640), Some(1.04));
-        assert_eq!(find(1.00, 640), Some(1.00));
-        // Not here: another size, before the first kept, and after the last given.
-        assert_eq!(find(1.04, 320), None);
-        assert_eq!(find(0.90, 640), None);
-        assert_eq!(find(1.12, 640), None);
+        let find = |t: f64| recent.find(t, 0.04).map(|f| f.time);
+        assert_eq!(find(1.04), Some(1.04));
+        assert_eq!(find(1.00), Some(1.00));
+        // Not here: before the first kept, and after the last given.
+        assert_eq!(find(0.90), None);
+        assert_eq!(find(1.12), None);
         assert_eq!(line.len(), 1, "the line is left alone");
     }
 
@@ -1256,18 +1242,18 @@ mod tests {
     fn what_is_kept_stays_small_and_starts_over_after_a_step_back() {
         let mut recent = Recent::default();
         for k in 0..100 {
-            recent.keep(640, ready(f64::from(k) * 0.04, 640).pic);
+            recent.keep(ready(f64::from(k) * 0.04));
         }
         assert_eq!(recent.kept.len(), RECENT_PICTURES);
         assert_eq!(recent.bytes, RECENT_PICTURES * 4);
-        recent.keep(640, ready(1.0, 640).pic);
+        recent.keep(ready(1.0));
         assert_eq!((recent.kept.len(), recent.bytes), (1, 4));
     }
 
     #[test]
     fn a_request_near_a_picture_takes_that_picture() {
         let mut line = line_of(&[0.622, 0.662, 0.702]);
-        let got = take_ready(&mut line, &mut Recent::default(), 0.665, 640, 0.04).unwrap();
+        let got = take_ready(&mut line, &mut Recent::default(), 0.665, 0.04).unwrap();
         assert!((got.time - 0.662).abs() < 1e-9);
         assert_eq!(line.len(), 1);
     }
@@ -1276,12 +1262,12 @@ mod tests {
     fn a_gap_in_the_line_is_covered_by_the_picture_before_it() {
         // 1.422 never came from the decoder.
         let mut line = line_of(&[1.342, 1.382, 1.462, 1.502]);
-        let got = take_ready(&mut line, &mut Recent::default(), 1.42, 640, 0.04).unwrap();
+        let got = take_ready(&mut line, &mut Recent::default(), 1.42, 0.04).unwrap();
         assert!((got.time - 1.382).abs() < 1e-9);
         assert_eq!(line.len(), 2);
         // Closer to the later picture, it takes that one.
         let mut line = line_of(&[1.342, 1.382, 1.462, 1.502]);
-        let got = take_ready(&mut line, &mut Recent::default(), 1.45, 640, 0.04).unwrap();
+        let got = take_ready(&mut line, &mut Recent::default(), 1.45, 0.04).unwrap();
         assert!((got.time - 1.462).abs() < 1e-9);
     }
 
@@ -1289,14 +1275,12 @@ mod tests {
     fn a_request_the_line_cannot_cover_is_a_miss() {
         // Behind the line (a jump back).
         let mut line = line_of(&[2.0, 2.04, 2.08]);
-        assert!(take_ready(&mut line, &mut Recent::default(), 1.5, 640, 0.04).is_none());
+        assert!(take_ready(&mut line, &mut Recent::default(), 1.5, 0.04).is_none());
         assert_eq!(line.len(), 3);
         // Past the end of the line (a jump forward).
-        assert!(take_ready(&mut line, &mut Recent::default(), 3.0, 640, 0.04).is_none());
-        // A different width asks for a new scale.
-        assert!(take_ready(&mut line, &mut Recent::default(), 2.04, 320, 0.04).is_none());
+        assert!(take_ready(&mut line, &mut Recent::default(), 3.0, 0.04).is_none());
         // Just past the last picture, within half a frame, is still a hit.
-        assert!(take_ready(&mut line, &mut Recent::default(), 2.09, 640, 0.04).is_some());
+        assert!(take_ready(&mut line, &mut Recent::default(), 2.09, 0.04).is_some());
     }
 
     #[test]

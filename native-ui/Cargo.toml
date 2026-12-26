@@ -92,3 +92,7 @@ required-features = ["window"]
 
 [profile.release]
 opt-level = 3
+
+[patch.crates-io]
+# Seeking in MKV (see the note in its folder).
+symphonia-format-mkv = { path = "../src-tauri/vendor/symphonia-format-mkv" }

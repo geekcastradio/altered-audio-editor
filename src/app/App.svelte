@@ -5020,7 +5020,8 @@
         inputLevels.set({});
         return;
       }
-      if (st.recording) {
+      // An answer that was on its way when the recording stopped does not bring it back.
+      if (st.recording && take) {
         recPeakMax = Math.max(recPeakMax, st.peak);
         recording.set({ active: true, seconds: st.seconds, peak: st.peak });
         const said = recordNotes.next(st.lostNote, st.silent, (k) => session.current?.tracks.find((t) => t.id === k)?.name ?? "");
