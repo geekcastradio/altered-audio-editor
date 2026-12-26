@@ -498,6 +498,11 @@ pub struct View {
     /// What Loudness Match was last set to.
     #[cfg(all(feature = "media", not(test)))]
     pub match_choices: crate::modal_match::Choices,
+    /// How much of its shown size a video's picture is made at.
+    #[cfg(all(feature = "video", not(test)))]
+    pub video_sharp: std::cell::Cell<crate::video::Sharpness>,
+    /// Whether the video playback log is on, once Settings has been read.
+    pub video_log: Option<bool>,
     /// The last change Amplify made, dB: what it asks with next.
     pub last_amplify: f64,
     /// The files and tags of the Metadata panel.
@@ -1034,6 +1039,9 @@ impl View {
             notice: None,
             #[cfg(all(feature = "media", not(test)))]
             match_choices: Default::default(),
+            #[cfg(all(feature = "video", not(test)))]
+            video_sharp: Default::default(),
+            video_log: None,
             last_amplify: 3.0,
             meta: Default::default(),
             also: None,
@@ -6683,7 +6691,12 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
         let i = &player.info;
         let shape = i.width.max(1) as f32 / i.height.max(1) as f32;
         let wide = _stage.width().min(_stage.height() * shape).max(16.0);
-        player.set_width(wide * ctx.pixels_per_point());
+        // It is sharp again as soon as nothing plays.
+        let share = match view.playing {
+            true => view.video_sharp.get().share,
+            false => 1.0,
+        };
+        player.set_width(wide * ctx.pixels_per_point() * share);
         // A newer picture goes into the texture.
         if let Some((n, f)) = player.take_frame(view.video_serial.get()) {
             let image = egui::ColorImage::from_rgba_unmultiplied(
@@ -6699,6 +6712,12 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
             view.video_serial.set(n);
             let paint = began.elapsed().as_secs_f64() * 1000.0;
             let fps = player.info.fps;
+            if view.playing {
+                let mut sharp = view.video_sharp.get();
+                let budget = if fps > 0.0 { 1000.0 / fps } else { 40.0 };
+                sharp.record(player.last_ms() + paint, budget);
+                view.video_sharp.set(sharp);
+            }
             view.video_timing.set(Some(crate::video::Timing {
                 get_ms: player.last_ms(),
                 paint_ms: paint,
@@ -6760,10 +6779,10 @@ fn video_in_tab(p: &P, stage: Rect, v: &VideoDraw) {
     if let Some(tc) = &v.timecode {
         let wide = p.width(tc, FONT_SIZE_SMALL) + 10.0;
         let b = r(
-            stage.max.x - wide - 4.0,
-            stage.max.y - 21.0,
-            stage.max.x - 4.0,
-            stage.max.y - 4.0,
+            stage.min.x + 6.0,
+            stage.max.y - 23.0,
+            stage.min.x + 6.0 + wide,
+            stage.max.y - 6.0,
         );
         p.p.rect_filled(b, 2.0, egui::Color32::from_black_alpha(160));
         p.text(
