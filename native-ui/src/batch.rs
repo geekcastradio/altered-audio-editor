@@ -368,7 +368,9 @@ impl View {
             let ink = if on { TEXT_DIM } else { BORDER_STRONG };
             f.icon(at, icon, ink, if on { act } else { "" });
         }
-        f.gap(27.0);
+        f.gap(23.0);
+        f.fill(edge(f.y, f.y + 1.0), BORDER);
+        f.gap(5.0);
         let at = f.at(0.0, 40.0, 22.0);
         f.text(at, "Chain", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
         let shown = match b.picked.as_str() {
@@ -385,10 +387,12 @@ impl View {
             "steps:",
         );
         f.gap(25.0);
+        f.fill(edge(f.y, f.y + 1.0), BORDER);
+        f.gap(2.0);
         let at = f.at(0.0, w, 16.0);
-        f.text(at, &b.summary(), 11.0, TEXT_FAINT, Face::Plain);
+        f.line(at, &b.summary(), 11.0, TEXT_FAINT);
         f.gap(18.0);
-        let foot = f.body.max.y - 48.0;
+        let foot = f.body.max.y - 30.0;
         if b.steps {
             // The steps take what they need, but never all of the list's room.
             let room = ((foot - f.y) * 0.62).clamp(60.0, 252.0);
@@ -411,12 +415,11 @@ impl View {
             said.push_str(&format!(", {bad} need attention"));
         }
         said.push_str(&format!(" \u{00b7} {}", b.output()));
-        let at = f.at(0.0, w, 16.0);
-        f.text(at, &said, 11.0, TEXT_FAINT, Face::Plain);
-        f.gap(18.0);
-        let at = f.at(0.0, 112.0, 22.0);
+        let at = f.at(-2.0, 120.0, 24.0);
         f.button(at, "Output Settings\u{2026}", free, "output:");
-        let at = f.at(w - 92.0, 92.0, 22.0);
+        let at = f.at(126.0, w - 126.0 - 74.0, 24.0);
+        f.line(at, &said, FONT_SIZE_SMALL, TEXT_DIM);
+        let at = f.at(w - 66.0, 68.0, 24.0);
         match (free, b.waiting().len()) {
             (false, _) => f.button(at, "Stop", true, "stop:"),
             (_, 0) => f.main_button(at, "Convert", false, ""),
@@ -493,20 +496,30 @@ impl View {
         let b = &self.batch;
         let bad = b.problems();
         let scroll = self.small.scroll.get(ROWS).copied().unwrap_or(0.0);
+        f.fill(rect, SURFACE_0);
         f.pane(ROWS, rect, 0.0, scroll, |f| {
             let w = f.width();
             if b.files.is_empty() {
-                f.gap(6.0);
-                f.empty("Drop audio files, folders or zips here, or use the buttons above. A call recorder's per-speaker files convert in one go.");
+                f.gap(12.0);
+                f.body.min.x += 12.0;
+                f.body.max.x -= 12.0;
+                f.para("Drop audio files, folders or zips here, or use the buttons above. A call recorder's per-speaker files convert in one go.", TEXT_FAINT);
+                f.body.min.x -= 12.0;
+                f.body.max.x += 12.0;
                 return;
             }
-            let half = (w - 16.0) * 0.46;
-            let cells = [(8.0, half - 6.0), (8.0 + half, w - 80.0 - half), (w - 68.0, 64.0)];
+            // Name, Status and Stage at 1.2, 1 and 0.9.
+            let part = (w - 32.0) / 3.1;
+            let cells = [
+                (8.0, part * 1.2),
+                (16.0 + part * 1.2, part),
+                (24.0 + part * 2.2, part * 0.9),
+            ];
             let head = f.at(0.0, w, ROW);
             f.fill(head, SURFACE_2);
             for ((x, wide), name) in cells.iter().zip(["Name", "Status", "Stage"]) {
                 let at = f.at(*x, *wide, ROW);
-                f.text(at, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+                f.text(at, name, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
             }
             f.gap(ROW);
             for i in &b.files {
@@ -517,12 +530,13 @@ impl View {
                 }
                 f.press(at, &format!("row:{}", i.id));
                 let stuck = problem.is_some() && i.status != Status::Done;
-                let ink = match i.status {
+                let state = match i.status {
                     _ if stuck => DANGER,
                     Status::Failed => DANGER,
-                    Status::Done => TEXT_DIM,
-                    _ => TEXT,
+                    Status::Done => egui::Color32::from_rgb(0x5f, 0xbf, 0x8f),
+                    _ => TEXT_DIM,
                 };
+                let inks = [TEXT, state, TEXT_DIM];
                 let stage = match (i.stage, problem) {
                     ("", Some(_)) => "Needs a fix",
                     (s, _) => s,
@@ -538,9 +552,9 @@ impl View {
                     line = line.translate(egui::vec2(0.0, ROW - 3.0));
                     f.fill(line, ACCENT);
                 }
-                for ((x, wide), text) in cells.iter().zip(&shown) {
+                for (((x, wide), text), ink) in cells.iter().zip(&shown).zip(inks) {
                     let at = f.at(*x, *wide, ROW);
-                    f.text(at, text, FONT_SIZE_SMALL, ink, Face::Plain);
+                    f.line(at, text, FONT_SIZE_SMALL, ink);
                 }
                 f.gap(ROW);
             }

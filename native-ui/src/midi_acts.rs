@@ -122,8 +122,12 @@ impl View {
             }
             Hit::Lane(i) if is(i) => {
                 let Some((c, b)) = self.midi_clip_at(w, h, i, at) else {
+                    // The playhead stays, as it does with a press on a MIDI clip.
                     self.lanes.picked.clear();
-                    return false;
+                    self.selected_track = Some(i);
+                    self.selected_clip = None;
+                    self.selected_bus = None;
+                    return true;
                 };
                 self.selected_track = Some(i);
                 self.selected_clip = None;

@@ -399,7 +399,18 @@ impl View {
         f.icon(b, "qp-forget", ink, if own { "forget:" } else { "" });
         f.gap(30.0);
         let on = usize::from(q.settings_view);
-        f.choices(&["Findings", "Settings"], on, 20.0, |i| format!("view:{i}"));
+        for (i, words) in ["Findings", "Settings"].iter().enumerate() {
+            let b = f.at(i as f32 * w * 0.5, w * 0.5, 20.0);
+            let (fill, ink) = match i == on {
+                true => (ACCENT, egui::Color32::WHITE),
+                false => (SURFACE_0, TEXT_DIM),
+            };
+            f.fill(b, fill);
+            crate::chain_panel::centred(f, b, words, ink);
+            f.press(b, &format!("view:{i}"));
+        }
+        let b = f.at(0.0, w, 20.0);
+        f.edge(b, BORDER_STRONG);
         f.gap(26.0);
         let b = f.at(-8.0, w + 16.0, 1.0);
         f.fill(b, BORDER);
@@ -489,7 +500,18 @@ impl View {
                 0 => "All tracks".to_string(),
                 n => format!("{} of {} tracks", tracks.len() - n, tracks.len()),
             };
-            row(f, "Tracks", &shown, "list:qp-tracks");
+            let b = f.at(0.0, left - 8.0, 22.0);
+            f.text(b, "Tracks", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            let b = f.at(left, w - left, 22.0);
+            f.fill(b, SURFACE_0);
+            f.edge(b, BORDER_STRONG);
+            let words = f.at(left + 7.0, w - left - 14.0, 22.0);
+            f.text(words, &shown, FONT_SIZE_SMALL, TEXT, Face::Plain);
+            let wide = crate::form::measure(&shown, FONT_SIZE_SMALL, false);
+            let tip = f.at(left + 9.0 + wide, 12.0, 22.0);
+            f.text(tip, "▾", FONT_SIZE_SMALL, TEXT, Face::Plain);
+            f.press(b, "list:qp-tracks");
+            f.gap(27.0);
         }
         if s.action == "remove" {
             let gap = GAPS.iter().find(|g| g.0 == s.ripple).unwrap_or(&GAPS[0]);
@@ -497,19 +519,35 @@ impl View {
         }
         let waiting = q.waiting().count();
         let does = verb(&s.action);
-        let mut x = 0.0;
+        let b = f.at(-8.0, w + 16.0, 1.0);
+        f.fill(b, BORDER);
+        f.gap(4.0);
+        // What scans is at the left, what fixes at the right.
+        let all = format!("{does} All");
+        let wide = |l: &str| crate::form::measure(l, FONT_SIZE_SMALL, false) + 16.0;
+        let right: f32 = [does, &all, "Clear Fixed"]
+            .iter()
+            .map(|l| wide(l) + 3.0)
+            .sum();
+        let mut x = -2.0;
         let mut put = |f: &mut Form, label: &str, on: bool, act: &str, main: bool| {
-            let wide = crate::form::measure(label, FONT_SIZE_SMALL, false) + 16.0;
-            if x > 0.0 && x + wide > w {
-                x = 0.0;
+            let wide = match main {
+                true => wide(label).max(64.0),
+                false => wide(label),
+            };
+            if label == does && x + right <= w + 5.0 {
+                x = w + 5.0 - right;
+            }
+            if x > 0.0 && x + wide > w + 3.0 {
+                x = -2.0;
                 f.gap(25.0);
             }
-            let b = f.at(x, wide, 21.0);
+            let b = f.at(x, wide, 22.0);
             match main {
                 true => f.main_button(b, label, on, act),
                 false => f.button(b, label, on, act),
             }
-            x += wide + 4.0;
+            x += wide + 3.0;
         };
         if q.busy() {
             put(f, &self.quickpass_progress(), false, "", true);
@@ -518,36 +556,44 @@ impl View {
             put(f, "Scan", true, "scan:", true);
         }
         put(f, does, !q.target().is_empty(), "fix:", false);
-        put(f, &format!("{does} All"), waiting > 0, "fix-all:", false);
+        put(f, &all, waiting > 0, "fix-all:", false);
         put(f, "Clear Fixed", !q.done.is_empty(), "clear:", false);
         f.gap(27.0);
         let (x0, x1) = (f.body.min.x - 8.0, f.body.max.x + 8.0);
         let edge = |a: f32, b: f32| crate::shell::r(x0, a, x1, b);
         f.fill(edge(f.y, f.y + 1.0), BORDER);
         f.gap(1.0);
+        let part = (w - 18.0) / 4.0;
         let cells = [
-            (0.0, 52.0),
-            (54.0, 66.0),
-            (122.0, 58.0),
-            (190.0, (w - 190.0).max(40.0)),
+            (0.0, part * 0.8),
+            (part * 0.8 + 6.0, part),
+            (part * 1.8 + 12.0, part),
+            (part * 2.8 + 18.0, part * 1.2),
         ];
         let heads = ["Fixed", "Start", "Length", "Clip"];
-        f.fill(edge(f.y, f.y + ROW), SURFACE_2);
+        f.fill(edge(f.y, f.y + ROW), SURFACE_1);
         for (k, (x, wide)) in cells.iter().enumerate() {
             let b = f.at(*x, *wide, ROW);
-            match k {
-                1 | 2 => f.text_right(b, heads[k], FONT_SIZE_SMALL, TEXT_DIM, Face::Plain),
-                _ => f.text(b, heads[k], FONT_SIZE_SMALL, TEXT_DIM, Face::Plain),
-            }
+            f.text(b, heads[k], FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
         }
         f.gap(ROW);
+        f.fill(edge(f.y, f.y + 1.0), BORDER);
+        f.gap(1.0);
         let foot = f.body.max.y - 22.0;
         let rows = edge(f.y, foot.max(f.y));
         let scroll = self.small.scroll.get(ROWS).copied().unwrap_or(0.0);
         let many = nouns(&s.scan);
+        f.fill(rows, SURFACE_0);
+        let say = |f: &mut Form, words: &str| {
+            f.gap(8.0);
+            f.body.min.x += 8.0;
+            f.body.max.x -= 8.0;
+            f.para(words, TEXT_DIM);
+            f.body.min.x -= 8.0;
+            f.body.max.x += 8.0;
+        };
         f.pane(ROWS, rows, 0.0, scroll, |f| {
             if !q.scanned {
-                f.gap(6.0);
                 let chosen = self.chosen_clips().len();
                 let over = match (self.quickpass_of_file(), chosen) {
                     (true, _) => "the open file".to_string(),
@@ -555,27 +601,36 @@ impl View {
                     (_, 1) => "1 selected clip".into(),
                     (_, n) => format!("{n} selected clips"),
                 };
-                f.empty(&format!(
+                say(
+                    f,
+                    &format!(
                     "Scans {over}. Press Scan to list the {}. Nothing changes until you fix them.",
                     many[1]
-                ));
+                ),
+                );
             } else if q.found.is_empty() {
-                f.gap(6.0);
-                f.empty(&format!(
-                    "No {} found. Try adjusting the levels or times in Settings.",
-                    many[1]
-                ));
+                say(
+                    f,
+                    &format!(
+                        "No {} found. Try adjusting the levels or times in Settings.",
+                        many[1]
+                    ),
+                );
             }
             for d in &q.found {
                 let line = f.at(0.0, f.width(), ROW);
                 let done = q.done.get(&d.id);
                 if q.picked.contains(&d.id) {
-                    f.fill(line, ACCENT_DIM);
+                    f.fill(line, ACCENT);
                 }
                 if done.is_none() {
                     f.press(line, &format!("row:{}", d.id));
                 }
-                let ink = if done.is_some() { TEXT_FAINT } else { TEXT };
+                let ink = match (done.is_some(), q.picked.contains(&d.id)) {
+                    (true, _) => TEXT_FAINT,
+                    (_, true) => egui::Color32::WHITE,
+                    _ => TEXT,
+                };
                 let time = |v: f64| readout(v / q.rate.max(1.0));
                 let shown = [
                     done.map_or(String::new(), |d| d.to_string()),
@@ -585,10 +640,7 @@ impl View {
                 ];
                 for (k, (x, wide)) in cells.iter().enumerate() {
                     let b = f.at(x + 8.0, *wide, ROW);
-                    match k {
-                        1 | 2 => f.text_right(b, &shown[k], 11.0, ink, Face::Number),
-                        _ => f.text(b, &shown[k], FONT_SIZE_SMALL, ink, Face::Plain),
-                    }
+                    f.line(b, &shown[k], FONT_SIZE_SMALL, ink);
                 }
                 f.gap(ROW);
             }

@@ -239,6 +239,18 @@ impl Form {
     }
 
     /// Small print of a dialog that is as dark as its labels.
+    /// One line, ending in three dots when it is longer than its box.
+    pub fn line(&mut self, b: Rect, text: &str, size: f32, colour: Color32) {
+        let mut shown = text.to_string();
+        if measure(text, size, false) > b.width() {
+            while !shown.is_empty() && measure(&shown, size, false) > b.width() - 9.0 {
+                shown.pop();
+            }
+            shown.push('…');
+        }
+        self.text(b, &shown, size, colour, Face::Plain);
+    }
+
     pub fn small(&mut self, text: &str) {
         for l in wrap(text, FONT_SIZE_SMALL, false, self.width()) {
             let b = self.at(0.0, self.width(), 17.0);

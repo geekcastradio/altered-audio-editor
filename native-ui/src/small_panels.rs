@@ -202,9 +202,9 @@ fn plain(m: &DemoMarker) -> rules::Marker {
 
 fn kind_name(k: ReviewKind) -> &'static str {
     match k {
-        ReviewKind::Cut => "Cut This",
+        ReviewKind::Cut => "Cut this",
         ReviewKind::Retake => "Retake",
-        ReviewKind::Great => "Great Bit",
+        ReviewKind::Great => "Great bit",
     }
 }
 
@@ -422,7 +422,7 @@ impl View {
             let b = f.at(76.0, w - 76.0 - 92.0, 22.0);
             f.text(b, &m.name, FONT_SIZE_SMALL, TEXT, Face::Plain);
             let b = f.at(w - 90.0, 68.0, 22.0);
-            f.text_right(b, &readout(m.position), 11.0, TEXT_DIM, Face::Number);
+            f.text_right(b, &readout(m.position), 11.0, VALUE, Face::Number);
             let b = f.at(w - 18.0, 18.0, 18.0).translate(egui::vec2(0.0, 2.0));
             f.button(b, "×", true, &format!("delete:{}", m.id));
             f.gap(23.0);
@@ -677,6 +677,8 @@ impl View {
             crate::quickpass::ID => self.quickpass_typed(&what, &text),
             crate::batch::ID => self.batch_typed(&what, &text),
             crate::videoops::ID => self.set_video_start(&text),
+            #[cfg(all(feature = "media", not(test)))]
+            crate::spectrum::ID => self.spectrum_typed(&what, &text),
             crate::chain_panel::ID => self.chain_typed(&what, &text),
             crate::time_panel::ID => self.time_typed(&what, &text),
             crate::drive_panel::ID => self.drive_typed(&what, &text),
@@ -798,8 +800,9 @@ impl View {
                     return true;
                 }
                 // A slider is set where it is pressed, and follows the pointer until it is let go.
-                if act == "amount:" {
+                if act == "amount:" || act == "log:slide" {
                     self.small.slide = form.under(at);
+                    self.small.slide_act = (act == "log:slide").then(|| "slide:log".into());
                     self.small_slide(at);
                     return true;
                 }
@@ -829,6 +832,10 @@ impl View {
             use crate::modal::Kind;
             use crate::modal_start::Start;
             let what = what.trim_start_matches("slide:");
+            if what == "log" {
+                self.spectrum_slid(share);
+                return true;
+            }
             match self.modal.as_mut().map(|m| &mut m.kind) {
                 Some(Kind::Pitch(p)) => p.slid(what, share),
                 Some(Kind::Output(o)) => {
