@@ -287,10 +287,12 @@ const MORE: &[(&str, f32, &str)] = &[
 
 /// An icon's pixels: from the left and top in whole pixels, how many alike in a row, how covered.
 type Ink = Vec<(i32, i32, i32, u8)>;
+/// An icon's name, its size and where it lies between two pixels.
+type Key = (&'static str, u32, u8, u8);
 
 thread_local! {
     /// Icons already worked out, by name, size and where they lie between two pixels.
-    static MADE: RefCell<HashMap<(&'static str, u32, u8, u8), Rc<Ink>>> = RefCell::default();
+    static MADE: RefCell<HashMap<Key, Rc<Ink>>> = RefCell::default();
 }
 
 /// Lines drawn over each pixel, one below the other.

@@ -1708,6 +1708,8 @@ impl eframe::App for App {
             }
         }
         self.view.tick(dt);
+        let (w, h) = self.view.size;
+        self.view.show_picked_row(w, h);
         self.view.mixer_refresh();
         self.view.sync_meters();
         if let Some(takes) = self.view.takes_done() {

@@ -1009,7 +1009,7 @@ fn strip(p: &P, x0: f32, y0: f32, w: f32, high: f32, colour: Color32) {
 }
 
 /// The little ramp by a volume knob.
-fn ramp(p: &P, x0: f32, y0: f32) {
+pub(crate) fn ramp(p: &P, x0: f32, y0: f32) {
     for i in 0..5 {
         let (bx, bh) = (x0 + 15.0 + i as f32 * 2.0, 2.0 + i as f32 * 1.6);
         p.rect(r(bx, y0 + 40.0 - bh, bx + 1.0, y0 + 40.0), TEXT_FAINT);
@@ -1017,6 +1017,15 @@ fn ramp(p: &P, x0: f32, y0: f32) {
 }
 
 /// The volume and pan line of a header: a little ramp, a double arrow, and the knobs.
+/// A MIDI track has no Arm and Monitor buttons: Mute and Solo move up to the Sync Lock.
+fn midi_shift(t: &DemoTrack, button: usize) -> f32 {
+    if t.midi.is_some() && button < 2 {
+        2.0
+    } else {
+        0.0
+    }
+}
+
 fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: Option<f32>) {
     ramp(p, x0, y0);
     let y = y0 + 35.0;
@@ -1214,7 +1223,7 @@ fn header(
         if t.midi.is_some() && matches!(k, 2 | 3) {
             continue;
         }
-        let bx = x0 + 75.0 + left + k as f32 * 23.5;
+        let bx = x0 + 75.0 + left + (k as f32 + midi_shift(t, k)) * 23.5;
         toggle(
             p,
             bx,
@@ -1251,7 +1260,7 @@ fn header(
     mix_line(p, x0, y0, t.volume_db, (!space).then_some(t.pan));
     let [mo, flip] = tail(e).map(|(x, w)| r(x0 + x, y0 + 27.0, x0 + x + w, y0 + 43.0));
     small_toggle(p, mo, "MO", t.mono);
-    if t.midi.is_none() {
+    {
         let on = t.row.inverted;
         p.rect(flip, if on { INVERTED } else { SURFACE_3 });
         p.outline(flip, BORDER_STRONG);
@@ -1528,7 +1537,9 @@ pub(crate) fn tracks(
                 ),
                 (effects, space),
             );
-            let under = if selected_track == Some(i) {
+            let under = if t.midi.is_some() {
+                SURFACE_0
+            } else if selected_track == Some(i) {
                 LANE_SELECTED
             } else if odd {
                 LANE_ODD
@@ -1859,7 +1870,8 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
                 e -= LAYERS_ROOM;
             }
             for (n, k) in [0, 1, 2, 4, 5].into_iter().enumerate() {
-                if over(75.0 + e + n as f32 * 23.5, 20.0) {
+                let there = [0, 1].contains(&n) || n == 4 || list[i].midi.is_none();
+                if there && over(75.0 + e + (n as f32 + midi_shift(&list[i], n)) * 23.5, 20.0) {
                     return Hit::Button(i, k);
                 }
             }
@@ -1875,7 +1887,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         }
         if (26.0..43.0).contains(&y_in) {
             let [mono, flip] = tail(e).map(|(x, w)| over(x, w));
-            if mono || (flip && list[i].midi.is_none()) {
+            if mono || flip {
                 return Hit::Button(i, if mono { 3 } else { 6 });
             }
         }

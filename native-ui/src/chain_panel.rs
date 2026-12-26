@@ -277,8 +277,8 @@ impl View {
             .chain_target()
             .and_then(|t| Some((t, self.chain_of(t)?)));
         let Some((track, (chain, levels, clip))) = shown else {
-            f.gap(6.0);
-            return f.empty(self.chain_why());
+            f.gap(10.0);
+            return f.note(self.chain_why());
         };
         let b = f.at(0.0, 46.0, 22.0);
         f.text(b, "Presets:", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);

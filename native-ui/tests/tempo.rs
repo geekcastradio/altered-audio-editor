@@ -68,7 +68,7 @@ fn music_mode_brings_the_metronome_the_strip_and_bars() {
     v.choose("Edit > Undo", W, H);
     assert_eq!(v.tempo_now().bpm, 120.0);
     // Mute and the level are kept between runs.
-    press(&mut v, pos2(e.min.x + 154.0, top + 11.0));
+    press(&mut v, pos2(e.min.x + 169.0, top + 11.0));
     v.click(W, H, pos2(e.min.x + 23.0, top + 30.0));
     v.pointer_dragged(W, H, pos2(e.min.x + 23.0, top + 40.0));
     v.released();

@@ -142,11 +142,15 @@ fn room_is_made_and_closed_on_every_track() {
 #[test]
 fn session_properties_and_ad_slots_are_edits() {
     let mut v = session();
-    answer(
-        &mut v,
-        "Multitrack > Session Properties...",
-        &["Episode 12"],
-    );
+    let rename = |v: &mut View| {
+        answer(v, "Multitrack > Session Properties...", &["Episode 12"]);
+    };
+    // A session with a file goes by the file's name.
+    rename(&mut v);
+    assert_eq!(v.name, "Episode", "{:?}", v.chosen);
+    v.undo();
+    v.unsaved_new = true;
+    rename(&mut v);
     assert_eq!(v.name, "Episode 12", "{:?}", v.chosen);
     v.undo();
     assert_eq!(v.name, "Episode");
