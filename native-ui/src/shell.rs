@@ -5558,6 +5558,9 @@ impl View {
                     return;
                 }
                 self.text_focus = None;
+                if self.settings_dimmed(&key, d).iter().any(|b| b.contains(at)) {
+                    return;
+                }
                 if let Some((i, now)) = crate::dialogs::text_at(d, &self.dialog_texts, at) {
                     self.dialog_texts.insert(i, now);
                     self.text_focus = Some(i);
@@ -6269,6 +6272,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.dialog_texts,
                 view.text_focus,
             );
+            for b in view.settings_dimmed(key, &d) {
+                p.p.rect_filled(b, 0.0, SURFACE_1.gamma_multiply(0.55));
+            }
             #[cfg(all(feature = "media", not(test)))]
             {
                 crate::live_pages::draw(&p, w, h, view);

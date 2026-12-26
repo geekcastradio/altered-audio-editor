@@ -258,10 +258,10 @@ fn a_theme_goes_to_a_file_and_comes_back() {
             "colors":{"wave":"#AA00FF","playhead":"red; x","spectrumScheme":"aae"}}"##,
     )
     .unwrap();
-    button(&mut v, "Import Theme\u{2026}");
+    press(&mut v, "look:import");
     pick(&mut v, &file);
     let out = dir.0.join("out.aaetheme");
-    button(&mut v, "Export Theme\u{2026}");
+    press(&mut v, "look:export");
     pick(&mut v, &out);
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
     assert_eq!(saved["base"], "light");
@@ -279,4 +279,20 @@ fn the_music_remover_page_says_what_is_in_place() {
     let v = open(&dir, "Music Remover");
     shot(&v, "page-models");
     assert!(v.live_page(W, H).is_some());
+}
+
+#[test]
+fn a_colour_is_picked_typed_and_put_back() {
+    let dir = Folder::new("colours");
+    let mut v = open(&dir, "Appearance");
+    let wave = |v: &View| v.settings_draft.as_ref().unwrap()["app"]["colors"]["wave"].clone();
+    press(&mut v, "look:pick:0");
+    press(&mut v, "look:to:#000000");
+    assert_eq!(wave(&v), "#000000");
+    press(&mut v, "words:colour");
+    v.type_text("7FA7D9");
+    press(&mut v, "look:done");
+    assert_eq!(wave(&v), "#7fa7d9");
+    press(&mut v, "look:theme:wave");
+    assert_eq!(wave(&v), "");
 }

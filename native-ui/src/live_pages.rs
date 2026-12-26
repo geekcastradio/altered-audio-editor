@@ -2,7 +2,8 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! The Settings pages that show what is on this computer now: Network Library, Cache and Files,
+//! The Settings pages described here in place of a picture: Appearance, with its colours, and those
+//! that show what is on this computer now: Network Library, Cache and Files,
 //! Backup and Restore and Music Remover. Their right side is described here in place of the picture
 //! of the page the other settings are filled into. What reads or writes folders runs off the
 //! window's thread and comes back as a change to the window.
@@ -23,7 +24,8 @@ use crate::theme::*;
 use crate::time_panel::size_text;
 
 pub const ID: &str = "settings-page";
-const PAGES: [&str; 5] = [
+const PAGES: [&str; 6] = [
+    "Appearance",
     "Network Library",
     "Cache and Files",
     "Backup and Restore",
@@ -49,6 +51,39 @@ const LIMITS: [(i64, &str); 7] = [
     (10240, "10 GB"),
     (20480, "20 GB"),
 ];
+
+/// The colours of the Appearance page: where each is kept, its name, and what the theme has.
+const COLOURS: [(&str, &str, &str); 11] = [
+    ("wave", "Waveform (Waveform editor)", "#53c28b"),
+    ("playhead", "Playhead", "#f2c14e"),
+    ("accent", "Accent (focus and selection)", "#3fa9f5"),
+    ("laneSelected", "Selected track lane", "#34343b"),
+    ("editorBg", "Waveform editor background", "#17171a"),
+    ("selectionBg", "Selected area background", "#2a2a30"),
+    ("selectionWave", "Waveform in selected area", "#53c28b"),
+    ("spectrumLow", "Spectrogram, quiet", "#4a1470"),
+    ("spectrumHigh", "Spectrogram, loud", "#ffd23f"),
+    ("phaseLow", "Phase Wheel, low notes", "#ff2a2a"),
+    ("phaseHigh", "Phase Wheel, high notes", "#e02aff"),
+];
+/// The hues to pick a colour from, in degrees; each in five shades, and a row of greys.
+const HUES: [f32; 12] = [
+    0.0, 25.0, 45.0, 65.0, 110.0, 150.0, 175.0, 200.0, 220.0, 260.0, 290.0, 330.0,
+];
+const SHADES: [(f32, f32); 5] = [
+    (0.45, 1.0),
+    (0.75, 1.0),
+    (0.75, 0.8),
+    (0.7, 0.55),
+    (0.65, 0.3),
+];
+const THEMES: [(&str, &str); 4] = [
+    ("dark", "Dark"),
+    ("light", "Light"),
+    ("system", "Sync with System"),
+    ("classic", "Classic"),
+];
+const SIZES: [i64; 7] = [90, 100, 110, 125, 150, 175, 200];
 
 /// A file or folder these pages ask the system's window for.
 #[derive(Clone, Debug, PartialEq)]
@@ -99,6 +134,8 @@ pub struct Pages {
     incoming: Option<Incoming>,
     report: Option<Report>,
     models: Option<Models>,
+    /// The colour being picked on the Appearance page.
+    colour: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -262,6 +299,7 @@ impl View {
         self.pages.read = name.into();
         self.pages.note = None;
         self.pages.sure = None;
+        self.pages.colour = None;
         match name {
             "Network Library" => {
                 if self.pages.net_name.is_empty() {
@@ -359,6 +397,7 @@ impl View {
         let scroll = self.small.scroll.get(ID).copied().unwrap_or(0.0);
         let mut f = Form::dialog(body, scroll, typing);
         match name {
+            "Appearance" => self.looks_page(&mut f),
             "Network Library" => self.net_page(&mut f),
             "Cache and Files" => self.cache_page(&mut f),
             "Backup and Restore" => self.backup_page(&mut f),
@@ -671,6 +710,141 @@ impl View {
         }
     }
 
+    /// The colour a row of the Appearance page has now, and whether the person chose it.
+    fn colour_of(&self, n: usize) -> (String, bool) {
+        let (key, _, theme) = COLOURS[n];
+        let own = self.page_setting(&format!("colors/{key}"));
+        match own.as_str().filter(|c| !c.is_empty()) {
+            Some(c) => (c.to_string(), true),
+            None => (theme.to_string(), false),
+        }
+    }
+
+    fn looks_page(&self, f: &mut Form) {
+        f.fine("Colors set to Theme use the built-in one.");
+        let top = f.y;
+        for (n, (key, name, _)) in COLOURS.iter().enumerate() {
+            let (now, own) = self.colour_of(n);
+            let b = f.at(0.0, 300.0, 24.0);
+            f.text(b, name, FONT_SIZE, TEXT, Face::Plain);
+            let b = f.at(312.0, 44.0, 20.0);
+            let edge = match self.pages.colour == Some(n) {
+                true => ACCENT,
+                false => BORDER_STRONG,
+            };
+            f.fill(b, SURFACE_3);
+            f.edge(b, edge);
+            let ink = crate::model::parse_hex(&now).unwrap_or(TEXT);
+            f.fill(b.shrink2(egui::vec2(4.0, 5.0)), ink);
+            f.press(b, &format!("look:pick:{n}"));
+            let b = f.at(370.0, 60.0, 22.0);
+            f.button(b, "Theme", own, &format!("look:theme:{key}"));
+            f.gap(28.0);
+        }
+        let under = f.y;
+        if let Some(n) = self.pages.colour {
+            // The colours to pick from, beside the rows.
+            f.y = top;
+            let x = 446.0;
+            for (row, (s, v)) in SHADES.iter().enumerate() {
+                for (col, h) in HUES.iter().enumerate() {
+                    let (h, s, v, a) = (h / 360.0, *s, *v, 1.0);
+                    let c = egui::ecolor::HsvaGamma { h, s, v, a };
+                    self.chip(f, x + col as f32 * 16.0, row, c.into());
+                }
+            }
+            for col in 0..HUES.len() {
+                let v = (col as f32 / 11.0 * 255.0).round() as u8;
+                let x = x + col as f32 * 16.0;
+                self.chip(f, x, SHADES.len(), egui::Color32::from_gray(v));
+            }
+            f.gap(106.0);
+            let b = f.at(x, 90.0, 24.0);
+            f.field(b, &self.colour_of(n).0, "words:colour");
+            let b = f.at(x + 98.0, 94.0, 24.0);
+            f.button(b, "Done", true, "look:done");
+            f.gap(28.0);
+            let b = f.at(x, 192.0, 17.0);
+            let said = "Or type it, such as #7fa7d9.";
+            f.text(b, said, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
+            f.y = under;
+        }
+        f.gap(4.0);
+        buttons(
+            f,
+            &[
+                ("Export Theme\u{2026}", true, "look:export"),
+                ("Import Theme\u{2026}", true, "look:import"),
+            ],
+        );
+        f.gap(4.0);
+        let theme = self.page_setting("theme");
+        let shown = THEMES.iter().find(|t| theme == *t.0).unwrap_or(&THEMES[0]);
+        let size = self.page_setting("textSize").as_i64().unwrap_or(100);
+        for (x, shown, list, name, why) in [
+            (
+                130.0,
+                shown.1.to_string(),
+                "list:theme",
+                "Theme",
+                "Dark is the default. Classic is a darker, older look and is chosen here only.",
+            ),
+            (
+                70.0,
+                format!("{size}%"),
+                "list:size",
+                "Interface size",
+                "Scales all text and controls. Applies when you press OK.",
+            ),
+        ] {
+            let b = f.at(0.0, x, 22.0);
+            f.pick(b, &shown, true, list);
+            let wide = crate::form::measure(name, FONT_SIZE, false);
+            let b = f.at(x + 8.0, wide + 6.0, 22.0);
+            f.text(b, name, FONT_SIZE, TEXT, Face::Plain);
+            let from = x + wide + 18.0;
+            let b = f.at(from, f.width() - from, 22.0);
+            f.text(b, why, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
+            f.gap(34.0);
+        }
+    }
+
+    /// One colour to pick.
+    fn chip(&self, f: &mut Form, x: f32, row: usize, c: egui::Color32) {
+        let b = f.at(x, 15.0, 15.0);
+        let b = b.translate(egui::vec2(0.0, row as f32 * 16.0));
+        f.fill(b, c);
+        let hex = format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
+        f.press(b, &format!("look:to:{hex}"));
+    }
+
+    fn look_act(&mut self, rest: &str) {
+        let (what, to) = rest.split_once(':').unwrap_or((rest, ""));
+        match what {
+            "pick" => {
+                let n = to.parse().ok().filter(|n| *n < COLOURS.len());
+                self.pages.colour = n.filter(|_| self.pages.colour != n);
+            }
+            "to" => self.set_colour(to),
+            "done" => self.pages.colour = None,
+            "theme" => self.set_page_setting(&format!("colors/{to}"), json!("")),
+            "export" => self.pages.want = Some(Want::SaveTheme(self.theme_text())),
+            "import" => self.pages.want = Some(Want::OpenTheme),
+            "base" => self.set_page_setting("theme", json!(to)),
+            "size" => {
+                let size: i64 = to.parse().unwrap_or(100);
+                self.set_page_setting("textSize", json!(size));
+            }
+            _ => {}
+        }
+    }
+
+    fn set_colour(&mut self, hex: &str) {
+        if let Some(n) = self.pages.colour {
+            self.set_page_setting(&format!("colors/{}", COLOURS[n].0), json!(hex));
+        }
+    }
+
     /// A press in the page. True when it was in it.
     pub(crate) fn live_page_pressed(&mut self, w: f32, h: f32, at: Pos2) -> bool {
         let Some((form, a)) = self.live_page(w, h) else {
@@ -685,6 +859,19 @@ impl View {
             let now = form.field_text(&act);
             let _ = which;
             self.small.typing = Some((ID, act, now, true));
+        } else if act == "list:theme" || act == "list:size" {
+            let rows = match act.as_str() {
+                "list:theme" => {
+                    let row = |t: &(&str, &str)| (t.1.to_string(), format!("look:base:{}", t.0));
+                    THEMES.iter().map(row).collect()
+                }
+                _ => {
+                    let row = |s: &i64| (format!("{s}%"), format!("look:size:{s}"));
+                    SIZES.iter().map(row).collect()
+                }
+            };
+            let from = form.under(at).unwrap_or(Rect::NOTHING);
+            self.small.list = Some((ID, from, rows));
         } else if act == "list:limits" {
             let row = |l: &(i64, &str)| (l.1.to_string(), format!("limit:{}", l.0));
             let from = form.under(at).unwrap_or(Rect::NOTHING);
@@ -707,6 +894,18 @@ impl View {
 
     pub(crate) fn live_page_typed(&mut self, what: &str, text: &str) {
         match what {
+            "words:colour" => {
+                let t = text.trim().to_lowercase();
+                let t = if t.starts_with('#') {
+                    t
+                } else {
+                    format!("#{t}")
+                };
+                let plain = t.len() == 7 && t[1..].chars().all(|c| c.is_ascii_hexdigit());
+                if plain {
+                    self.set_colour(&t);
+                }
+            }
             "words:net-name" => self.pages.net_name = text.chars().take(80).collect(),
             "words:keep" => {
                 let keep = text.trim().parse::<f64>().ok().filter(|v| *v >= 1.0);
@@ -728,6 +927,7 @@ impl View {
                 let mb: i64 = mb.parse().unwrap_or(0);
                 self.set_page_setting("cacheLimitMb", json!(mb));
             }
+            ("look", rest) => self.look_act(rest),
             ("net", "connect") => self.pages.want = Some(Want::ConnectFolder),
             ("net", "create") => self.pages.want = Some(Want::CreateFolder),
             ("net", "restore") => self.pages.want = Some(Want::RestoreExport),
