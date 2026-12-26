@@ -523,6 +523,9 @@ pub struct View {
     pub(crate) inline: Option<(Rect, crate::inline::Ask)>,
     /// Record was pressed with nothing open: the take goes into the new file being asked for.
     pub(crate) record_after_new: bool,
+    /// The open dialog has had its first look: what it starts with was picked.
+    #[cfg_attr(test, allow(dead_code))]
+    pub(crate) modal_met: bool,
     /// New files and new sessions asked for in this run, for their names.
     #[cfg(all(feature = "media", not(test)))]
     pub(crate) want_new_folder: bool,
@@ -1029,6 +1032,7 @@ impl View {
             clock_bad: false,
             inline: None,
             record_after_new: false,
+            modal_met: false,
             #[cfg(all(feature = "media", not(test)))]
             new_files: 0,
             #[cfg(all(feature = "media", not(test)))]
@@ -2933,6 +2937,7 @@ impl View {
     pub fn undo(&mut self) -> Option<String> {
         self.rows_settle(true);
         let label = self.history.snapshot().undo_label?;
+        let chosen = self.chosen_kept();
         let (tracks, master) = (&mut self.tracks, &mut self.master);
         let mut doc_back = None;
         let mut shown = None;
@@ -2958,7 +2963,7 @@ impl View {
             self.session_rate = s.rate;
         }
         if done == Ok(true) {
-            self.selected_clip = None;
+            self.choose_kept(chosen);
             if self.playing {
                 self.sync_sound();
             }
@@ -2976,6 +2981,7 @@ impl View {
     /// Does the edit that was taken back again; its name, if anything.
     pub fn redo(&mut self) -> Option<String> {
         let label = self.history.snapshot().redo_label?;
+        let chosen = self.chosen_kept();
         let (tracks, master) = (&mut self.tracks, &mut self.master);
         let mut doc_back = None;
         let mut shown = None;
@@ -3001,7 +3007,7 @@ impl View {
             self.session_rate = s.rate;
         }
         if done == Ok(true) {
-            self.selected_clip = None;
+            self.choose_kept(chosen);
             if self.playing {
                 self.sync_sound();
             }
@@ -3740,61 +3746,74 @@ impl View {
         }
     }
 
-    /// Cuts the clip under the playhead on the selected track in two.
+    /// Cuts the chosen clips the playhead passes through, or every clip it passes through when none
+    /// of those is chosen.
     pub fn split_at_playhead(&mut self) {
-        let at = self.playhead;
-        let track = self.selected_clip.map(|c| c.0).or(self.selected_track);
-        let Some(track) = track else { return };
-        let Some(t) = self.tracks.get(track) else {
-            return;
-        };
-        let found = t
-            .clips
+        let under = self.clips_under_playhead();
+        let chosen = self.chosen_clips();
+        let mine: Vec<_> = under
             .iter()
-            .enumerate()
-            .find(|(_, c)| crate::edits::can_split(c, at))
-            .map(|(i, c)| (i, c.clone()));
-        if let Some((index, orig)) = found {
-            self.edit(crate::edits::Edit::SplitClip {
-                track,
-                index,
-                orig,
-                at,
-            });
-        }
+            .copied()
+            .filter(|c| chosen.contains(c))
+            .collect();
+        self.cut_under(if mine.is_empty() { under } else { mine });
     }
 
     /// Cuts every clip the playhead passes through, on all tracks, as one step. Locked clips too,
     /// as a cut does not move them.
     pub fn split_all_at_playhead(&mut self) {
+        self.cut_under(self.clips_under_playhead());
+    }
+
+    fn clips_under_playhead(&self) -> Vec<(usize, usize)> {
         let at = self.playhead;
-        let mut after = self.tracks.clone();
-        let mut cut = 0;
-        for t in &mut after {
-            let mut i = 0;
-            while i < t.clips.len() {
-                if crate::edits::can_split(&t.clips[i], at) {
-                    let (a, b) = crate::edits::split(&t.clips[i], at);
-                    t.clips[i] = a;
-                    t.clips.insert(i + 1, b);
-                    cut += 1;
-                    i += 1;
+        let mut all = Vec::new();
+        for (i, t) in self.tracks.iter().enumerate() {
+            let under = |c: &crate::multitrack::DemoClip| crate::edits::can_split(c, at);
+            let found = t.clips.iter().enumerate().filter(|(_, c)| under(c));
+            all.extend(found.map(|(j, _)| (i, j)));
+        }
+        all
+    }
+
+    fn cut_under(&mut self, these: Vec<(usize, usize)>) {
+        let at = self.playhead;
+        // The first part of a cut clip stays chosen, as it is still the same clip.
+        let moved = |(i, j): (usize, usize)| {
+            let before = these.iter().filter(|c| c.0 == i && c.1 < j).count();
+            (i, j + before)
+        };
+        let still: Vec<_> = self.chosen_clips().into_iter().map(moved).collect();
+        match these[..] {
+            [] => self.chosen = Some("Move the playhead inside a clip to split it.".into()),
+            [(track, index)] => {
+                let orig = self.tracks[track].clips[index].clone();
+                self.edit(crate::edits::Edit::SplitClip {
+                    track,
+                    index,
+                    orig,
+                    at,
+                });
+            }
+            _ => {
+                let mut after = self.tracks.clone();
+                // From the last one, so the places of those before it hold.
+                for (i, j) in these.iter().rev() {
+                    let clips = &mut after[*i].clips;
+                    let (a, b) = crate::edits::split(&clips[*j], at);
+                    clips[*j] = a;
+                    clips.insert(j + 1, b);
                 }
-                i += 1;
+                self.edit(crate::edits::Edit::Arrange {
+                    tracks_before: self.tracks.clone(),
+                    tracks_after: after,
+                    markers_before: self.master.markers.clone(),
+                    markers_after: self.master.markers.clone(),
+                    label: "Split Clips",
+                });
             }
         }
-        if cut == 0 {
-            self.chosen = Some("No clip is under the playhead".into());
-            return;
-        }
-        self.edit(crate::edits::Edit::Arrange {
-            tracks_before: self.tracks.clone(),
-            tracks_after: after,
-            markers_before: self.master.markers.clone(),
-            markers_after: self.master.markers.clone(),
-            label: "Split All Clips",
-        });
-        self.selected_clip = None;
+        self.choose_clips(&still);
     }
 
     /// The rate of the sound output, when there is one.
@@ -4134,6 +4153,9 @@ impl View {
                     return;
                 }
             }
+        }
+        if self.scene == Scene::Multitrack && self.name_double(w, h, at) {
+            return;
         }
         // A double press on the waveform selects the part in view.
         if self.scene == Scene::Waveform {
@@ -5954,7 +5976,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         files_panel(
             &p,
             l.files,
-            view.session_list().len(),
+            (view.session_list().len(), view.rows_before()),
             scene == Scene::Waveform,
             if scene == Scene::Waveform {
                 &view.wave.name
@@ -6368,7 +6390,7 @@ fn tool_strip(
 fn files_panel(
     p: &P,
     rect: Rect,
-    sessions: usize,
+    (sessions, before): (usize, usize),
     wave: bool,
     name: &str,
     files: &[FileRow],
@@ -6410,7 +6432,7 @@ fn files_panel(
     p.hline(hy + 21.0, x0, x1, BORDER);
     // The empty message, until a file has been added.
     if files.is_empty() {
-        let hint = hy + 48.0 + 20.0 * sessions.max(1) as f32;
+        let hint = hy + 48.0 + 20.0 * before.max(1) as f32;
         p.text_center(
             x0 + 133.0,
             hint,
@@ -6433,11 +6455,10 @@ fn files_panel(
         crate::panels::files_list_row(
             p,
             rect,
-            92.0 + (sessions.max(1) - 1 + row) as f32 * 20.0,
-            &files[i].name,
+            72.0 + (before + row) as f32 * 20.0,
+            &files[i],
             selected.contains(&i),
             open_row == Some(i),
-            files[i].error.is_some(),
         );
     }
     // The preview strip (`files_list.rs`) and the count at the bottom.

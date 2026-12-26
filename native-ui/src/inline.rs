@@ -27,6 +27,27 @@ impl View {
         self.small.typing = Some((ID, "number:inline".into(), now, true));
     }
 
+    /// A double press on a track's or bus's name in its header opens it for typing.
+    pub(crate) fn name_double(&mut self, w: f32, h: f32, at: egui::Pos2) -> bool {
+        let editor = layout(w, h).editor;
+        let x = at.x - editor.min.x;
+        let end = crate::multitrack::header_w() - 214.0;
+        if !editor.contains(at) || at.y < editor.min.y + 96.0 {
+            return false;
+        }
+        let y = at.y - self.rows_top(w, h);
+        let place = crate::rows::places(&self.tracks, &self.master.buses)
+            .into_iter()
+            .find(|p| (3.0..22.0).contains(&(y - p.top)));
+        let Some(p) = place else { return false };
+        let over = match p.what {
+            What::Track(_) => (31.0..73.0 + end).contains(&x),
+            What::Bus(_) => (38.0..141.0 + end).contains(&x),
+            What::Auto(..) => false,
+        };
+        over && self.ask_row_name(p.what)
+    }
+
     /// The name of a track (or bus) opens for typing in its header, or in a box of its own when
     /// the header is not in view.
     pub(crate) fn ask_row_name(&mut self, what: What) -> bool {

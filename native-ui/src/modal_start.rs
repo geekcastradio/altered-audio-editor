@@ -15,7 +15,9 @@ const DEPTHS: [(u16, &str); 3] = [(16, "16-bit"), (24, "24-bit"), (32, "32-bit f
 const NAMES: f32 = 90.0;
 
 fn rate_name(r: u32) -> String {
-    format!("{} Hz", r)
+    let digits = r.to_string();
+    let (thousands, rest) = digits.split_at(digits.len().saturating_sub(3));
+    format!("{thousands},{rest} Hz")
 }
 
 fn depth_name(d: u16) -> &'static str {
@@ -188,6 +190,7 @@ impl Start {
         match self {
             Start::Session(_) => 500.0,
             Start::Record(_) => 460.0,
+            Start::Audio(_) => 440.0,
             _ => 420.0,
         }
     }
@@ -197,15 +200,18 @@ impl Start {
             Start::Session(s) => s.body(f),
             Start::Convert(c) => c.body(f),
             Start::Audio(a) => {
-                let b = f.row("Name", NAMES);
+                let b = f.stack("Name", 0.0, f.width());
                 f.search(b, &a.name, "Name", "words:name");
-                let b = f.row("Sample rate", NAMES);
-                f.pick(b, &rate_name(a.rate), true, "list:rate");
-                let b = f.row("Channels", NAMES);
+                f.gap(58.0);
+                let third = (f.width() - 20.0) / 3.0;
                 let ch = if a.channels == 1 { "Mono" } else { "Stereo" };
+                let b = f.stack("Sample rate", 0.0, third);
+                f.pick(b, &rate_name(a.rate), true, "list:rate");
+                let b = f.stack("Channels", third + 10.0, third);
                 f.pick(b, ch, true, "list:channels");
-                let b = f.row("Bit depth", NAMES);
+                let b = f.stack("Bit depth", (third + 10.0) * 2.0, third);
                 f.pick(b, depth_name(a.depth), true, "list:depth");
+                f.gap(58.0);
                 f.para(
                     "The file starts empty. Paste audio into it, then use Save Audio As to choose where it goes.",
                     TEXT_DIM,

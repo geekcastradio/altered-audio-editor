@@ -361,6 +361,14 @@ impl Form {
         b
     }
 
+    /// A field with its name over it: the field's box. The line stays, so that others can go beside
+    /// it; `gap(58.0)` goes past them.
+    pub fn stack(&mut self, name: &str, x: f32, w: f32) -> Rect {
+        let b = self.at(x, w, LINE);
+        self.text(b, name, FONT_SIZE, TEXT_DIM, Face::Plain);
+        self.at(x, w, 26.0).translate(egui::vec2(0.0, 22.0))
+    }
+
     pub fn edge(&mut self, b: Rect, colour: Color32) {
         self.push(b, Kind::Edge(colour), None);
     }
@@ -558,6 +566,18 @@ impl Form {
 
     pub fn tick(&mut self, b: Rect, on: bool, label: &str, act: &str) {
         self.push(b, Kind::Tick(on, label.to_string()), Some(act));
+    }
+
+    /// What the first thing to type in, pick from or tick does.
+    pub fn first_control(&self) -> Option<String> {
+        let control = |i: &&Item| {
+            let kind = matches!(
+                i.kind,
+                Kind::Field(..) | Kind::Area(..) | Kind::Pick(_) | Kind::Tick(..) | Kind::Slide(_)
+            );
+            kind && i.act.as_deref().is_some_and(|a| a != "none")
+        };
+        self.items.iter().find(control)?.act.clone()
     }
 
     /// The fields that can be typed in, in order.

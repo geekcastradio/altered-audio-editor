@@ -77,6 +77,8 @@ impl View {
             .filter(|i| found(&self.files[*i].name))
             .collect();
         self.sort_files(&mut all);
+        // The ones that were never saved come first, as they were made.
+        all.sort_by_key(|i| self.files[*i].path.is_some());
         let first = self.quick.first.min(all.len().saturating_sub(1));
         all[first..].to_vec()
     }

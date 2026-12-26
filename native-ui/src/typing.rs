@@ -205,20 +205,25 @@ fn fold(text: &str, fits: impl Fn(&str) -> bool) -> Vec<(usize, usize)> {
 /// The start of the word before `at`, or the end of the one after it.
 fn word(text: &str, at: usize, on: bool) -> usize {
     let all: Vec<char> = text.chars().collect();
-    let part = |c: char| c.is_alphanumeric() || c == '_';
+    // A number with a point in it is one word.
+    let digit = |i: usize| all.get(i).is_some_and(char::is_ascii_digit);
+    let part = |i: usize| {
+        let c = all[i];
+        c.is_alphanumeric() || c == '_' || (c == '.' && i > 0 && digit(i - 1) && digit(i + 1))
+    };
     let mut i = at.min(all.len());
     if on {
-        while i < all.len() && !part(all[i]) {
+        while i < all.len() && !part(i) {
             i += 1;
         }
-        while i < all.len() && part(all[i]) {
+        while i < all.len() && part(i) {
             i += 1;
         }
     } else {
-        while i > 0 && !part(all[i - 1]) {
+        while i > 0 && !part(i - 1) {
             i -= 1;
         }
-        while i > 0 && part(all[i - 1]) {
+        while i > 0 && part(i - 1) {
             i -= 1;
         }
     }
@@ -281,7 +286,7 @@ impl View {
     }
 
     /// Takes the caret up in the field that is open now.
-    fn caret_here(&mut self) -> Option<String> {
+    pub(crate) fn caret_here(&mut self) -> Option<String> {
         let (field, text, _) = self.text_now()?;
         let (at, from) = self.caret_now();
         if self.caret.field != field {

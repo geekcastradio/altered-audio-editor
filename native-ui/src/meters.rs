@@ -182,6 +182,25 @@ impl Board {
                 ..Self::default()
             };
         }
+        // Levels drop at once when it stops; the over lights stay lit until clicked.
+        if heard.is_none() && self.running {
+            let rest = |bars: &mut [Level]| {
+                for l in bars {
+                    *l = Level {
+                        over: l.over,
+                        ..Level::default()
+                    };
+                }
+            };
+            rest(&mut self.master);
+            rest(&mut self.master_chain);
+            rest(&mut self.wave_chain);
+            rest(&mut self.bed);
+            self.tracks.iter_mut().for_each(|b| rest(b));
+            self.buses.iter_mut().for_each(|b| rest(b));
+            self.track_chains.iter_mut().for_each(|b| rest(b));
+            self.bus_chains.iter_mut().for_each(|b| rest(b));
+        }
         self.running = heard.is_some();
         let m = self.manner;
         let quiet = Readings::default();

@@ -5,6 +5,7 @@
 //! Several clips selected at once: Ctrl and a press adds or takes away one, and moving, deleting
 //! and the clip commands act on all of them.
 
+use crate::multitrack::DemoClip;
 use crate::shell::View;
 
 /// The clip the others were selected with, and those others.
@@ -51,6 +52,33 @@ impl View {
             .split_first()
             .filter(|(_, rest)| !rest.is_empty())
             .map(|(first, rest)| (*first, rest.to_vec()));
+    }
+
+    /// The chosen clips themselves, to find them again after a step back or forward.
+    pub(crate) fn chosen_kept(&self) -> Vec<((usize, usize), DemoClip)> {
+        let of = |c: (usize, usize)| (c, self.tracks[c.0].clips[c.1].clone());
+        self.chosen_clips().into_iter().map(of).collect()
+    }
+
+    /// Chooses the clips that are still there.
+    pub(crate) fn choose_kept(&mut self, was: Vec<((usize, usize), DemoClip)>) {
+        let same = |a: &DemoClip, b: &DemoClip| {
+            a.more.id == b.more.id && a.origin == b.origin && a.media == b.media && a.name == b.name
+        };
+        let mut now: Vec<(usize, usize)> = Vec::new();
+        for (at, clip) in &was {
+            let there = |c: &(usize, usize)| {
+                let k = self.tracks.get(c.0).and_then(|t| t.clips.get(c.1));
+                k.is_some_and(|k| same(k, clip))
+            };
+            let all = self.tracks.iter().enumerate();
+            let mut all = all.flat_map(|(i, t)| (0..t.clips.len()).map(move |j| (i, j)));
+            let found = Some(*at)
+                .filter(there)
+                .or_else(|| all.find(|c| there(c) && !now.contains(c)));
+            now.extend(found);
+        }
+        self.choose_clips(&now);
     }
 
     /// A press on a clip. Alone it selects it (or keeps a selection it is part of, to be dragged);

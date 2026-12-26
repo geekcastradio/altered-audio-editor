@@ -902,11 +902,16 @@ const MASTER_HEAD: Color32 = c(0x33, 0x48, 0x5c);
 const MASTER_LANE: Color32 = c(0x20, 0x26, 0x2d);
 
 /// The Mono buttons, whose words are smaller than the other buttons'.
+/// A header's button: filled, with its edge and corners.
+fn boxed(p: &P, b: Rect, fill: Color32) {
+    p.p.rect_filled(b, 2.0, fill);
+    p.outline_round(b, BORDER_STRONG, 2.0);
+}
+
 fn small_toggle(p: &P, b: Rect, label: &str, on: bool) {
-    p.rect(b, if on { ACCENT_DIM } else { SURFACE_3 });
-    p.outline(b, BORDER_STRONG);
+    boxed(p, b, if on { ACCENT_DIM } else { SURFACE_3 });
     let ink = if on { Color32::WHITE } else { TEXT_DIM };
-    p.text_center(b.center().x, b.center().y, label, 9.0, ink);
+    p.strong_center(b.center().x, b.center().y, label, 8.0, ink);
 }
 
 /// The knob; its pointer turns `deg` degrees from straight up, with an arc from there to it.
@@ -940,14 +945,13 @@ pub(crate) fn toggle(p: &P, x: f32, y: f32, w: f32, h: f32, label: &str, kind: u
         (true, 1) => c(0xb8, 0xa2, 0x3f),
         (true, _) => DANGER,
     };
-    p.rect(b, fill);
-    p.outline(b, BORDER_STRONG);
+    boxed(p, b, fill);
     let ink = match (on, kind) {
         (false, _) => TEXT_DIM,
         (true, 1) => c(0x1a, 0x1a, 0x1e),
         (true, _) => Color32::WHITE,
     };
-    p.text_center(x + w / 2.0, y + h / 2.0, label, FONT_SIZE_SMALL, ink);
+    p.strong_center(x + w / 2.0, y + h / 2.0, label, 10.0, ink);
 }
 
 fn meter(p: &P, x: f32, y: f32, h: f32, levels: [Level; 2], m: Manner, armed: bool) {
@@ -997,15 +1001,20 @@ fn strip(p: &P, x0: f32, y0: f32, w: f32, high: f32, colour: Color32) {
     }
 }
 
-/// The volume and pan line of a header: a little ramp, a double arrow, and the knobs.
-fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: Option<f32>) {
+/// The little ramp by a volume knob.
+fn ramp(p: &P, x0: f32, y0: f32) {
     for i in 0..5 {
         let (bx, bh) = (x0 + 15.0 + i as f32 * 2.0, 2.0 + i as f32 * 1.6);
         p.rect(r(bx, y0 + 40.0 - bh, bx + 1.0, y0 + 40.0), TEXT_FAINT);
     }
+}
+
+/// The volume and pan line of a header: a little ramp, a double arrow, and the knobs.
+fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: Option<f32>) {
+    ramp(p, x0, y0);
     let y = y0 + 35.0;
     knob(p, x0 + 37.0, y, crate::dials::angle(volume_db, -60.0, 12.0));
-    p.mono(x0 + 50.0, y, &volume_text(volume_db), 12.0, VALUE);
+    p.mono(x0 + 50.0, y, &volume_text(volume_db), 11.0, VALUE);
     let Some(pan) = pan else {
         // In a 3D Space session a track has a spot in the room instead.
         toggle(p, x0 + 92.0, y0 + 26.5, 26.0, 17.0, "3D", 0, false);
@@ -1021,17 +1030,20 @@ fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: Option<f32>) {
         }
     }
     knob(p, x0 + 113.0, y, crate::dials::angle(pan, -100.0, 100.0));
-    p.mono(x0 + 126.0, y, &crate::dials::pan_text(pan), 12.0, VALUE);
+    p.mono(x0 + 126.0, y, &crate::dials::pan_text(pan), 11.0, VALUE);
 }
 
 /// A list box in a header.
 pub(crate) fn picker(p: &P, b: Rect, icon: &str, shown: &str, menu: bool) {
-    p.rect(b, c(0x29, 0x29, 0x2e));
-    p.outline(b, BORDER_STRONG);
+    boxed(p, b, c(0x29, 0x29, 0x2e));
     let y = b.center().y;
     let mut x = b.min.x + 6.0;
     if !icon.is_empty() {
         p.text(x, y, icon, FONT_SIZE_SMALL, TEXT_DIM);
+        if icon == "\u{2190}" {
+            // Where the sound goes: into something.
+            p.rect(r(x - 1.5, y - 4.0, x - 0.5, y + 4.0), TEXT_DIM);
+        }
         x += 15.0;
     }
     let inside =
@@ -1070,15 +1082,11 @@ pub fn output_name(buses: &[DemoBus], to: &str) -> String {
     }
 }
 
-/// Marks the row whose effects the Voice Chain shows: a line around it, wider at the left, and a
-/// sideways FX on the grab strip.
-fn voice_mark(p: &P, rect: Rect) {
+/// Marks the row whose effects the Voice Chain shows: a line around it and a sideways FX on the
+/// grab strip.
+fn voice_mark(p: &P, rect: Rect, tag: bool) {
     p.outline(rect, ACCENT);
-    p.rect(
-        r(rect.min.x, rect.min.y, rect.min.x + 3.0, rect.max.y),
-        ACCENT,
-    );
-    if rect.height() < 22.0 {
+    if !tag || rect.height() < 22.0 {
         return;
     }
     let tag = r(
@@ -1098,6 +1106,23 @@ fn voice_mark(p: &P, rect: Rect) {
     let turned = egui::epaint::TextShape::new(at, words, Color32::WHITE)
         .with_angle(-std::f32::consts::FRAC_PI_2);
     p.p.add(turned);
+}
+
+/// Shows and hides a track's automation lanes.
+fn lanes_button(p: &P, x: f32, y: f32, t: &DemoTrack) {
+    let b = r(x, y, x + 19.0, y + 18.0);
+    let shown = t.auto.shown;
+    boxed(p, b, if shown { ACCENT_DIM } else { SURFACE_3 });
+    let ink = if shown {
+        Color32::WHITE
+    } else if t.auto.lanes.is_empty() {
+        TEXT_DIM
+    } else {
+        ACCENT
+    };
+    let zig = [(3.5, 13.0), (7.0, 8.0), (11.0, 11.0), (15.5, 5.0)];
+    let zig = zig.map(|(x, y)| pos2(b.min.x + x, b.min.y + y)).to_vec();
+    p.p.add(egui::Shape::line(zig, Stroke::new(1.3, ink)));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1126,7 +1151,7 @@ fn header(
     );
     strip(p, x0, y0, 8.0, high, t.bar);
     if chained {
-        voice_mark(p, rect);
+        voice_mark(p, rect, true);
     }
     let folded = t.row.folded;
     if folded {
@@ -1144,14 +1169,21 @@ fn header(
         } else {
             0.0
         };
-        let room = r(x0 + 31.0, y0, x0 + 73.0 + e - less, y0 + 24.0);
-        let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(room));
-        let p = P { p: &inside };
-        if selected {
-            p.strong(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
+        let face = if selected {
+            semibold()
         } else {
-            p.text(x0 + 31.0, y0 + 11.5, &t.name, FONT_SIZE, TEXT);
-        }
+            egui::FontFamily::Proportional
+        };
+        // A name too long for its room ends in three dots.
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            t.name.clone(),
+            egui::FontId::new(FONT_SIZE, face),
+            TEXT,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width((42.0 + e - less).max(8.0));
+        let words = p.p.layout_job(job);
+        let at = pos2(x0 + 31.0, y0 + 11.5 - words.size().y / 2.0);
+        p.p.galley(at, words, TEXT);
     }
     // The layers button takes its room from the name.
     let left = if crate::layers::offered(t) {
@@ -1242,7 +1274,7 @@ fn header(
         p.hline(b.min.y + 6.0, b.min.x + 5.0, b.max.x - 5.0, ink);
     } else if full >= crate::rows::ROW_INPUT {
         let input = if t.row.input.is_empty() {
-            "Default Stereo Input"
+            default_input(t)
         } else if t.row.input == "none" {
             "None"
         } else {
@@ -1252,26 +1284,19 @@ fn header(
         picker(p, b, "→", input, true);
     }
     if full >= crate::rows::ROW_OUTPUT {
-        let b = r(x0 + 14.0, y0 + 70.0, x0 + 186.0 + e, y0 + 86.0);
+        // The button for the lanes sits beside it until the row under it shows.
+        let short = full < crate::rows::ROW_AUTO;
+        let right = if short { 163.0 } else { 186.0 };
+        let b = r(x0 + 14.0, y0 + 70.0, x0 + right + e, y0 + 86.0);
         picker(p, b, "←", to, false);
+        if short {
+            lanes_button(p, x0 + 167.0 + e, y0 + 69.0, t);
+        }
     }
     if full >= crate::rows::ROW_AUTO {
         let b = r(x0 + 14.0, y0 + 90.5, x0 + 163.0 + e, y0 + 109.5);
         picker(p, b, "", auto_name(&t.row.auto), false);
-        let b = r(x0 + 167.0 + e, y0 + 91.0, x0 + 186.0 + e, y0 + 109.0);
-        let shown = t.auto.shown;
-        p.rect(b, if shown { ACCENT_DIM } else { SURFACE_3 });
-        p.outline(b, BORDER_STRONG);
-        let ink = if shown {
-            Color32::WHITE
-        } else if t.auto.lanes.is_empty() {
-            TEXT_DIM
-        } else {
-            ACCENT
-        };
-        let zig = [(3.5, 13.0), (7.0, 8.0), (11.0, 11.0), (15.5, 5.0)];
-        let zig = zig.map(|(x, y)| pos2(b.min.x + x, b.min.y + y)).to_vec();
-        p.p.add(egui::Shape::line(zig, Stroke::new(1.3, ink)));
+        lanes_button(p, x0 + 167.0 + e, y0 + 91.0, t);
     }
     meter(
         p,
@@ -1305,14 +1330,7 @@ fn bus_header(
     let high = full - crate::rows::GAP;
     let e = wider();
     let rect = r(x0, y0, x0 + 211.0 + wider(), y0 + high);
-    p.rect(
-        rect,
-        if selected {
-            LANE_SELECTED
-        } else {
-            c(0x40, 0x38, 0x4d)
-        },
-    );
+    p.rect(rect, c(0x40, 0x38, 0x4d));
     let bar = |a: u8, k: u8| (f32::from(a) * 0.62 + f32::from(k) * 0.38) as u8;
     let strip_colour = c(
         bar(b.colour.r(), 0x30),
@@ -1321,14 +1339,19 @@ fn bus_header(
     );
     strip(p, x0, y0, 8.0, high, strip_colour);
     if chained {
-        voice_mark(p, rect);
+        voice_mark(p, rect, false);
     }
     let tag = r(x0 + 14.0, y0 + 7.0, x0 + 34.0, y0 + 17.0);
     p.p.rect_filled(tag, 2.0, SURFACE_3);
-    p.text_center(tag.center().x, tag.center().y, "BUS", 8.0, TEXT_DIM);
+    p.strong_center(tag.center().x, tag.center().y, "BUS", 8.0, TEXT_DIM);
     let room = r(x0 + 38.0, y0, x0 + 141.0 + e, y0 + 24.0);
     let named = p.p.with_clip_rect(p.p.clip_rect().intersect(room));
-    P { p: &named }.text(x0 + 38.0, y0 + 11.5, &b.name, FONT_SIZE, TEXT);
+    let named = P { p: &named };
+    if selected {
+        named.strong(x0 + 38.0, y0 + 11.5, &b.name, FONT_SIZE, TEXT);
+    } else {
+        named.text(x0 + 38.0, y0 + 11.5, &b.name, FONT_SIZE, TEXT);
+    }
     toggle(p, x0 + 144.0 + e, y0 + 4.0, 20.0, 17.0, "M", 0, b.muted);
     toggle(p, x0 + 167.5 + e, y0 + 4.0, 20.0, 17.0, "S", 1, b.solo);
     if effects {
@@ -1560,7 +1583,7 @@ pub(crate) fn tracks(
                     high,
                     track: t,
                     tl,
-                    selected: true,
+                    selected: false,
                     silent: false,
                     amp,
                     handles,
@@ -1575,9 +1598,11 @@ pub(crate) fn tracks(
         p.rect(r(x0, my, x0 + 211.0 + wider(), my + 69.0), MASTER_HEAD);
         p.rect(r(x0, my, x0 + 10.0, my + 69.0), ACCENT);
         if chained == Some(MASTER) {
-            voice_mark(p, r(x0, my, x0 + 211.0 + wider(), my + 69.0));
+            voice_mark(p, r(x0, my, x0 + 211.0 + wider(), my + 69.0), false);
         }
-        p.text(x0 + 17.0, my + 12.0, "OUT", 10.0, TEXT_DIM);
+        let tag = r(x0 + 14.0, my + 7.0, x0 + 35.0, my + 17.0);
+        p.p.rect_filled(tag, 2.0, SURFACE_3);
+        p.strong_center(tag.center().x, tag.center().y, "OUT", 8.0, TEXT_DIM);
         p.text(x0 + 39.0, my + 11.5, "Master", FONT_SIZE, TEXT);
         let fx = r(
             x0 + 167.0 + wider(),
@@ -1585,15 +1610,27 @@ pub(crate) fn tracks(
             x0 + 187.0 + wider(),
             my + 20.0,
         );
-        p.outline_round(fx, BORDER_STRONG, 3.0);
-        p.text_center(fx.center().x, fx.center().y, "fx", 11.0, TEXT_DIM);
+        boxed(p, fx, SURFACE_3);
+        let words = egui::text::LayoutJob::single_section(
+            "fx".into(),
+            egui::TextFormat {
+                font_id: egui::FontId::new(10.0, semibold()),
+                color: TEXT_DIM,
+                italics: true,
+                ..Default::default()
+            },
+        );
+        let words = p.p.layout_job(words);
+        let at = fx.center() - words.size() / 2.0;
+        p.p.galley(at, words, TEXT_DIM);
+        ramp(p, x0, my);
         knob(
             p,
             x0 + 37.0,
             my + 35.0,
             crate::dials::angle(master_db, -60.0, 12.0),
         );
-        p.mono(x0 + 50.0, my + 35.0, &volume_text(master_db), 12.0, VALUE);
+        p.mono(x0 + 50.0, my + 35.0, &volume_text(master_db), 11.0, VALUE);
         small_toggle(
             p,
             r(x0 + 90.0, my + 27.0, x0 + 120.0, my + 42.0),
@@ -1603,9 +1640,9 @@ pub(crate) fn tracks(
         let right = x0 + 206.0 + wider();
         if board.speakers.is_empty() {
             let (at, m) = (right - 14.0, board.manner);
-            meter(p, at, my + 24.0, 51.0, board.master, m, false);
+            meter(p, at, my + 14.0, 47.0, board.master, m, false);
         } else {
-            speaker_meter(p, right, my + 24.0, 51.0, board);
+            speaker_meter(p, right, my + 14.0, 47.0, board);
         }
         p.rect(r(lane_x, my, x1, my + 69.0), MASTER_LANE);
         p.p.text(
@@ -1670,12 +1707,12 @@ pub(crate) fn tracks(
             Stroke::NONE,
         ));
         p.rect(r(mx, top_y, mx + 1.0, ruler.max.y), colour);
-        let tw = p.width(&k.name, FONT_SIZE_SMALL);
+        let tw = p.width(&k.name, 10.0);
         p.rect(
             r(mx + 7.0, top_y, mx + 7.0 + tw + 4.0, top_y + 12.0),
             SURFACE_2,
         );
-        p.text(mx + 9.0, top_y + 6.0, &k.name, FONT_SIZE_SMALL, TEXT);
+        p.text(mx + 9.0, top_y + 6.5, &k.name, 10.0, TEXT);
     }
     // The playhead over the lanes.
     let px = tl.x(lane_x, playhead_seconds);
@@ -1832,10 +1869,12 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
                 return Hit::Button(i, if mono { 3 } else { 6 });
             }
         }
-        if place.high >= crate::rows::ROW_AUTO
-            && (90.0..110.0).contains(&y_in)
-            && over(167.0 + e, 20.0)
-        {
+        let lanes = match place.high {
+            h if h >= crate::rows::ROW_AUTO => Some(90.0..110.0),
+            h if h >= crate::rows::ROW_OUTPUT => Some(69.0..88.0),
+            _ => None,
+        };
+        if lanes.is_some_and(|l| l.contains(&y_in)) && over(167.0 + e, 20.0) {
             return Hit::Lanes(i);
         }
         for (k, (room, y, w)) in [
@@ -2037,18 +2076,27 @@ pub fn ruler_marks(tl: Timeline, width: f32) -> Vec<f32> {
         .collect()
 }
 
+/// What a track without an input of its own records from.
+pub(crate) fn default_input(t: &DemoTrack) -> &'static str {
+    if t.auto.one_side {
+        "Default Mono Input"
+    } else {
+        "Default Stereo Input"
+    }
+}
+
 /// The ruler over the lanes, with the app's own marks.
 fn ruler_ticks(p: &P, ruler: Rect, tl: Timeline) {
     let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(ruler));
     let p = P { p: &inside };
     p.rect(ruler, SURFACE_2);
     for (x, label) in marks_across(tl, ruler.width()) {
-        let x = ruler.min.x + x as f32;
+        let x = ruler.min.x + (x as f32).round();
         if let Some(label) = label {
             p.vline(x, ruler.min.y + 8.0, ruler.max.y, BORDER_STRONG);
-            p.text(x + 3.0, ruler.min.y + 8.0, &label, 11.0, TEXT_DIM);
+            p.text(x + 3.5, ruler.min.y + 7.5, &label, 10.0, TEXT_DIM);
         } else {
-            p.vline(x, ruler.min.y + 15.0, ruler.max.y, BORDER);
+            p.vline(x, ruler.min.y + 15.0, ruler.max.y, BORDER_STRONG);
         }
     }
     p.hline(ruler.max.y - 1.0, ruler.min.x, ruler.max.x, BORDER);

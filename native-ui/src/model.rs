@@ -210,6 +210,12 @@ struct FileMedia {
 struct FileView {
     #[serde(default)]
     playhead: f64,
+    #[serde(default)]
+    samples_per_pixel: f64,
+    #[serde(default)]
+    scroll: f64,
+    #[serde(default)]
+    scroll_y: f64,
 }
 
 #[derive(Deserialize, Default)]
@@ -466,6 +472,8 @@ pub struct Loaded {
     pub rate: u32,
     pub tracks: Vec<DemoTrack>,
     pub playhead: f32,
+    /// How the lanes were scrolled and zoomed.
+    pub view: crate::timeline::Timeline,
     /// The master's Voice Chain.
     pub master: crate::multitrack::Master,
     /// Seconds from the start to the end of the last clip.
@@ -825,6 +833,17 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
             f.name
         },
         tracks,
+        view: crate::timeline::Timeline {
+            start: secs(f.view.scroll.max(0.0)),
+            pps: match f.view.samples_per_pixel {
+                spp if spp > 0.0 => {
+                    ((rate / spp) as f32).clamp(crate::timeline::MIN_PPS, crate::timeline::MAX_PPS)
+                }
+                _ => crate::timeline::DEFAULT_PPS,
+            },
+            down: f.view.scroll_y.max(0.0) as f32,
+            ..Default::default()
+        },
         master: crate::multitrack::Master {
             libraries: Vec::new(),
             base: None,

@@ -26,7 +26,12 @@ pub struct Status {
     asked: Option<(Instant, std::path::PathBuf)>,
     /// How often the sound broke up during this playback.
     pub dropouts: u64,
+    /// What is said now, and since when: it goes after a while.
+    said: Option<(String, Instant)>,
 }
+
+/// How long a message stays.
+const STAYS: Duration = Duration::from_secs(6);
 
 /// `48 kHz, 32-bit`.
 fn format_text(rate: u32, depth: u32) -> String {
@@ -49,6 +54,24 @@ impl View {
             }
         }
         Some(dir)
+    }
+
+    /// Once a frame. How long until the message in the status line goes, when there is one.
+    pub fn message_tick(&mut self) -> Option<Duration> {
+        let now = self.chosen.clone()?;
+        match &self.status.said {
+            Some((said, since)) if *said == now => {
+                let left = STAYS.checked_sub(since.elapsed());
+                if left.is_none() {
+                    (self.chosen, self.status.said) = (None, None);
+                }
+                left
+            }
+            _ => {
+                self.status.said = Some((now, Instant::now()));
+                Some(STAYS)
+            }
+        }
     }
 
     pub(crate) fn status_tick(&mut self) {
@@ -103,18 +126,12 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
     if view.status.dropouts > 0 {
         put(&format!("Dropouts: {}", view.status.dropouts), DANGER);
     }
-    if let Some(c) = view.chosen.as_deref() {
-        // What was done last; a menu item by its own name. It never runs into what is right of it.
-        let said = match is_menu_path(c) {
-            true => {
-                let name = c.rsplit(" > ").next().unwrap_or(c);
-                name.trim_end_matches("...").to_string()
-            }
-            false => c.to_string(),
-        };
+    // What there is to say, for a while. It never runs into what is right of it. The name of a menu
+    // item that was picked is no message.
+    if let Some(said) = view.chosen.as_deref().filter(|c| !is_menu_path(c)) {
         let b = r(end + 190.0, rect.min.y, x.max(end + 190.0), rect.max.y);
         let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(b));
-        P { p: &inside }.text(b.min.x, y, &said, small, TEXT_FAINT);
+        P { p: &inside }.text(b.min.x, y, said, small, TEXT_FAINT);
     }
 }
 

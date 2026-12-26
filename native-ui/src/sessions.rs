@@ -189,7 +189,14 @@ impl View {
 
     /// How far under the Files panel's top its first file is.
     pub(crate) fn first_file(&self) -> f32 {
-        TOP + ROW * self.session_list().len().max(1) as f32
+        TOP + ROW * self.rows_before() as f32
+    }
+
+    /// How many rows are over the first file: the sessions, or the file open without a list.
+    pub(crate) fn rows_before(&self) -> usize {
+        let listed = self.files.iter().any(|f| Arc::ptr_eq(&f.wave, &self.wave));
+        let bare = self.scene == Scene::Waveform && !listed;
+        self.session_list().len().max(usize::from(bare))
     }
 
     /// The session's row at a height in the Files panel.

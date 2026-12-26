@@ -1709,12 +1709,15 @@ fn scale(p: &P, view: &View, b: Rect, up: Up, pane: usize) {
     p.vline(b.max.x, b.min.y, b.max.y, BORDER);
     for (hz, words) in marks {
         let y = up.y(hz);
-        if y < b.min.y + 5.0 || y > b.max.y - 5.0 {
+        // Clear of the heading.
+        if y < b.min.y + 17.0 || y > b.max.y - 6.0 {
             continue;
         }
         p.hline(y.round(), b.max.x, b.max.x + 4.0, BORDER_STRONG);
         p.text(b.max.x + 7.0, y, &words, 10.5, TEXT_DIM);
     }
+    let heading = if s.notes { "Note" } else { "Hz" };
+    p.text(b.max.x + 7.0, b.min.y + 8.0, heading, 10.5, TEXT_DIM);
     if let Some(k) = view.pane_side(pane) {
         let name = if k == 0 { "L" } else { "R" };
         p.text_right(b.max.x + 42.0, b.min.y + 9.0, name, 10.5, ACCENT);

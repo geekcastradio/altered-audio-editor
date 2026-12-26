@@ -873,15 +873,20 @@ impl App {
                         view.scene = Scene::Multitrack;
                         view.follow_history();
                         view.tool = shell::default_tool(Scene::Multitrack);
-                        view.name = s.name;
+                        // A session goes by its file's name, unless it has none of its own yet.
+                        let new = view.made_at.as_ref() == Some(&path);
+                        view.name = match from.file_stem().filter(|_| !new || other.is_some()) {
+                            Some(stem) => stem.to_string_lossy().into_owned(),
+                            None => s.name,
+                        };
                         view.session_rate = s.rate;
-                        view.selected_track = if s.tracks.is_empty() { None } else { Some(0) };
+                        view.selected_track = None;
                         view.tracks = s.tracks;
                         view.master = s.master;
                         view.picked_markers.clear();
                         view.playhead = s.playhead;
                         view.end = s.end;
-                        view.mt_view = Default::default();
+                        view.mt_view = s.view;
                         view.media_src.clear();
                         view.save_to = None;
                         let new = view.made_at.take().is_some_and(|p| p == path);
@@ -919,6 +924,23 @@ impl App {
             self.view.finish_landings();
         }
     }
+}
+
+/// Where a button went down in this frame, not where the pointer has got to since.
+fn pressed_at(ctx: &egui::Context, which: egui::PointerButton) -> Option<egui::Pos2> {
+    ctx.input(|i| {
+        let press = |e: &egui::Event| match e {
+            egui::Event::PointerButton {
+                pos,
+                button,
+                pressed: true,
+                ..
+            } if *button == which => Some(*pos),
+            _ => None,
+        };
+        let last = i.events.iter().rev().find_map(press);
+        last.or(i.pointer.interact_pos())
+    })
 }
 
 /// The app's autosave folder.
@@ -1212,6 +1234,9 @@ impl eframe::App for App {
         if self.view.notice_tick() {
             ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
+        if let Some(left) = self.view.message_tick() {
+            ctx.request_repaint_after(left + std::time::Duration::from_millis(20));
+        }
         if self.view.modal_tick() {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
@@ -1268,14 +1293,21 @@ impl eframe::App for App {
             {
                 if self.view.small.typing.is_some() || self.view.small.list.is_some() {
                     if *k == egui::Key::Enter {
+                        let of = self.view.small.typing.as_ref().map(|t| t.0);
                         self.view.small_commit();
-                        if self.view.quick_box().is_some() {
-                            self.view.modal_key(true);
+                        if of == Some(crate::modal::ID) {
+                            self.view.modal_enter();
                         }
                     } else if self.view.searching() {
                         self.view.close_modal();
                     } else {
+                        // Escape leaves a dialog whole, whatever field is in use.
+                        let of = self.view.small.typing.as_ref().map(|t| t.0);
+                        let list = self.view.small.list.is_some();
                         self.view.small_cancel();
+                        if of == Some(crate::modal::ID) && !list {
+                            self.view.modal_key(false);
+                        }
                     }
                     continue;
                 }
@@ -1323,6 +1355,14 @@ impl eframe::App for App {
             }
             if self.view.dialog.is_some() || self.view.modal.is_some() {
                 continue;
+            }
+            // The star has no key of its own here, only the letter it types.
+            if matches!(&ev, egui::Event::Text(t) if t == "*") && self.view.caret_here().is_none() {
+                let press = keys::Press {
+                    key: "*".into(),
+                    ..Default::default()
+                };
+                self.view.key_pressed(&press, size_now.x, size_now.y);
             }
             if let egui::Event::Key {
                 key,
@@ -1440,6 +1480,8 @@ impl eframe::App for App {
                 if !self.view.offer_recovery() {
                     self.view.open_welcome();
                 }
+                // Nothing else may move for a while, and what was just opened has to be seen.
+                ctx.request_repaint();
             }
             self.view.load_user_presets();
         }
@@ -1692,7 +1734,7 @@ impl eframe::App for App {
             ctx.request_repaint_after(wait);
         }
         if ctx.input(|i| i.pointer.secondary_pressed()) {
-            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+            if let Some(at) = pressed_at(&ctx, egui::PointerButton::Secondary) {
                 self.view.right_click(size.x, size.y, at);
             }
         }
@@ -1990,20 +2032,27 @@ impl eframe::App for App {
         if !self.jobs.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        if pressed {
+            if let Some(at) = pressed_at(&ctx, egui::PointerButton::Primary) {
+                self.view.click(size.x, size.y, at);
+                // The pointer can be somewhere else by the time a slow frame gets to the press.
+                let now = ctx.input(|i| i.pointer.interact_pos());
+                if let Some(now) = now.filter(|n| *n != at) {
+                    self.view.pointer_dragged(size.x, size.y, now);
+                    ctx.request_repaint();
+                }
+            }
+            if let_go {
+                self.let_go(&ctx);
+            }
+        }
+        // After the press: both can come in one frame, and the second press comes first.
         if ctx.input(|i| {
             i.pointer
                 .button_double_clicked(egui::PointerButton::Primary)
         }) {
             if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
                 self.view.double_click(size.x, size.y, at);
-            }
-        }
-        if pressed {
-            if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
-                self.view.click(size.x, size.y, at);
-            }
-            if let_go {
-                self.let_go(&ctx);
             }
         }
         // How the window keeps up while playing, for Help > Show Log.

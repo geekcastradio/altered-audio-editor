@@ -524,7 +524,6 @@ impl View {
             }
         }
         self.choose_clips(&now);
-        self.selected_track = Some(now[0].0);
         self.lane.tip = self.alt.then(|| match from.len() {
             1 => "Copy".to_string(),
             n => format!("Copy {n} clips"),

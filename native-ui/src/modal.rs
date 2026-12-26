@@ -421,6 +421,7 @@ impl View {
     pub fn close_modal(&mut self) {
         self.surface_stop();
         self.record_after_new = false;
+        self.modal_met = false;
         if matches!(self.modal.as_ref().map(|m| &m.kind), Some(Kind::Welcome(_))) {
             self.welcome_seen();
         }
@@ -698,12 +699,76 @@ impl View {
     }
 
     /// Enter or Escape with the dialog open and nothing being typed.
+    /// A dialog that has just opened: its first field is ready for typing, with all of it picked,
+    /// as in the web interface. One that starts with something else waits for a press.
+    fn modal_first_field(&mut self) {
+        if self.modal.is_none() || self.modal_met {
+            return;
+        }
+        self.modal_met = true;
+        let (w, h) = self.size;
+        let Some(act) = self.modal_placed(w, h).and_then(|p| p.body.first_control()) else {
+            return;
+        };
+        let words = ["number:", "words:", "area:"];
+        if self.small.typing.is_none() && words.iter().any(|k| act.starts_with(k)) {
+            let now = self
+                .modal_placed(w, h)
+                .map_or(String::new(), |p| p.body.field_text(&act));
+            self.small.typing = Some((ID, act, now, true));
+        }
+    }
+
+    /// Enter in a field of the open dialog is its main button, in the ones where the web
+    /// interface has it so.
+    pub fn modal_enter(&mut self) {
+        let waits = match self.modal.as_ref().map(|m| &m.kind) {
+            Some(
+                Kind::Match(_)
+                | Kind::MatchEq(_)
+                | Kind::MicMix(_)
+                | Kind::Bleed(_)
+                | Kind::Split(_)
+                | Kind::Restore(_)
+                | Kind::Loudness(_)
+                | Kind::Markers(_)
+                | Kind::Pitch(_)
+                | Kind::Tags(_)
+                | Kind::Color(_)
+                | Kind::Shared(_)
+                | Kind::Log
+                | Kind::Guide(_)
+                | Kind::Keys(_)
+                | Kind::Roll(_)
+                | Kind::Controllers(_)
+                | Kind::Plugins(_),
+            )
+            | None => true,
+            Some(Kind::Start(s)) => matches!(s, crate::modal_start::Start::Record(_)),
+            _ => false,
+        };
+        if !waits {
+            self.modal_key(true);
+        }
+    }
+
     pub fn modal_key(&mut self, enter: bool) {
         if self.modal.as_ref().is_some_and(|m| m.job.is_none()) && self.export_key(enter) {
             return;
         }
         if !enter && self.roll_open() {
             return self.roll_done();
+        }
+        if enter {
+            let main = self
+                .modal
+                .as_ref()
+                .filter(|m| m.job.is_none())
+                .and_then(|m| m.feet(self).into_iter().find(|f| f.main && f.on));
+            if let Some(f) = main {
+                self.modal_act(&f.act);
+            }
+            return;
         }
         if !enter && self.modal.as_ref().is_some_and(|m| m.job.is_none()) {
             self.close_modal();
@@ -729,6 +794,7 @@ impl View {
     /// Once a frame: takes in work that ended. True while some is running.
     pub fn modal_tick(&mut self) -> bool {
         self.save_next_tick();
+        self.modal_first_field();
         let Some(m) = self.modal.as_mut() else {
             return false;
         };

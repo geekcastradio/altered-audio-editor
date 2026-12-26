@@ -25,18 +25,18 @@ pub(crate) fn files_wave_row(p: &P, rect: Rect, name: &str) {
     p.text(x0 + 220.0, y + 10.0, "New", FONT_SIZE_SMALL, TEXT);
 }
 
-/// A row of the Files panel for an audio file that was added: a note mark and its name, and its
-/// state. The one selected is lit.
-/// A file of the list, `top` under the panel's.
+/// A file of the list, `top` under the panel's. One that was never saved has a note mark and says
+/// so, with its name lit while it is the one in the Waveform editor. The selected ones are lit.
 pub(crate) fn files_list_row(
     p: &P,
     rect: Rect,
     top: f32,
-    name: &str,
+    file: &crate::shell::FileRow,
     selected: bool,
     open: bool,
-    bad: bool,
 ) {
+    let bad = file.error.is_some();
+    let new = file.path.is_none() && !bad;
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y = rect.min.y + top;
     if y + 20.0 > rect.max.y - 46.0 {
@@ -46,11 +46,15 @@ pub(crate) fn files_list_row(
         r(x0, y, x1, y + 20.0),
         if selected { ACCENT_DIM } else { SURFACE_1 },
     );
-    if open {
+    if new {
         p.text(x0 + 6.0, y + 10.0, "\u{266a}", FONT_SIZE, TEXT_DIM);
-        p.strong(x0 + 18.0, y + 10.0, name, FONT_SIZE, ACCENT);
+        if open {
+            p.strong(x0 + 18.0, y + 10.0, &file.name, FONT_SIZE, ACCENT);
+        } else {
+            p.text(x0 + 18.0, y + 10.0, &file.name, FONT_SIZE, TEXT_DIM);
+        }
     } else {
-        p.text(x0 + 6.0, y + 10.0, name, FONT_SIZE, TEXT);
+        p.text(x0 + 6.0, y + 10.0, &file.name, FONT_SIZE, TEXT);
     }
     p.p.circle_filled(
         pos2(x0 + 211.0, y + 10.0),
@@ -64,7 +68,7 @@ pub(crate) fn files_list_row(
     p.text(
         x0 + 220.0,
         y + 10.0,
-        match (bad, open) {
+        match (bad, new) {
             (true, _) => "Error",
             (_, true) => "New",
             _ => "Ready",
