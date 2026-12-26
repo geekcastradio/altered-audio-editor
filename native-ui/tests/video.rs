@@ -189,3 +189,19 @@ fn a_second_of_pictures_makes_one_log_line() {
     assert!(lines[0].starts_with("26 pictures"), "{}", lines[0]);
     assert!(lines[0].contains("route=native"));
 }
+
+#[test]
+fn a_slow_computer_gets_smaller_pictures_and_a_quick_one_full_ones() {
+    let mut s = aae_native_ui::video::Sharpness::of("auto");
+    for _ in 0..40 {
+        s.record(60.0, 33.0);
+    }
+    assert_eq!(s.share, 0.25);
+    for _ in 0..200 {
+        s.record(4.0, 33.0);
+    }
+    assert_eq!(s.share, 1.0);
+    let mut half = aae_native_ui::video::Sharpness::of("half");
+    half.record(200.0, 33.0);
+    assert_eq!(half.share, 0.5);
+}

@@ -2048,7 +2048,7 @@ pub(crate) fn video_bar(p: &P, rect: Rect, tl: Timeline, offset: f32, duration: 
     let y = rect.min.y + 96.0 + tl.met + tl.strip;
     let high = crate::timeline::VIDEO_ROW;
     p.rect(r(x0, y, x1, y + high), SURFACE_2);
-    p.text(x0 + 17.0, y + 9.0, "Video", FONT_SIZE_SMALL, TEXT_DIM);
+    p.text(x0 + 6.0, y + 9.0, "VIDEO REFERENCE", 10.0, TEXT_FAINT);
     let Some((a, b)) = video_span(lane_x, x1, tl, offset, duration) else {
         return;
     };

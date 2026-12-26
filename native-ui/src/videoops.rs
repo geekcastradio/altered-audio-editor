@@ -53,6 +53,19 @@ pub fn timecode(seconds: f64, fps: f64) -> String {
 
 pub const ID: &str = "video";
 
+/// Where the choice of a hardware decoder is kept.
+#[cfg(all(feature = "video", not(test)))]
+const HARDWARE: &str = "video.hardware";
+
+/// The choices a video is opened with: the built-in decoder first, a hardware one first.
+#[cfg(all(feature = "video", not(test)))]
+pub fn decoders() -> (bool, bool) {
+    (
+        altered_os_video::prefer_built_in(),
+        altered_os_video::prefer_hardware(),
+    )
+}
+
 impl View {
     /// Makes `path` the session's video, as one undo step. The same video again changes nothing.
     pub fn set_video(&mut self, path: PathBuf) -> bool {
@@ -87,15 +100,18 @@ impl View {
         let alone = self.video_name().filter(|_| video.is_none());
         let w = f.width();
         if video.is_none() && alone.is_none() {
-            f.empty("No video yet. Pick one to line your edit up against the picture.");
-            let b = f.at((w - 110.0) * 0.5, 110.0, 22.0);
+            f.para(
+                "No video yet. Pick one to line your edit up against the picture.",
+                TEXT_DIM,
+            );
+            let b = f.at(0.0, w, 22.0);
             f.button(b, "Open Video\u{2026}", self.has_session(), "video:open");
             return;
         }
         if !self.prefs.video_picture {
             f.empty("The video picture is off in Edit > Settings > Video. The video's sound plays as usual.");
         }
-        let below = if video.is_some() { 86.0 } else { 58.0 };
+        let below = if video.is_some() { 107.0 } else { 77.0 };
         if self.prefs.video_picture {
             let high = (f.body.max.y - f.y - below).max(60.0);
             let b = f.at(0.0, w, high);
@@ -114,7 +130,7 @@ impl View {
         f.text(b, said, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
         f.gap(19.0);
         if let Some(v) = video {
-            let words = "Starts at (s)";
+            let words = "Video starts at (s)";
             let wide = crate::form::measure(words, FONT_SIZE_SMALL, false) + 6.0;
             let b = f.at(0.0, wide, 22.0);
             f.text(b, words, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
@@ -131,6 +147,36 @@ impl View {
             let b = f.at(0.0, w, 16.0);
             f.text(b, &line, 11.0, TEXT_FAINT, Face::Plain);
             f.gap(16.0);
+        }
+        #[cfg(all(feature = "video", not(test)))]
+        {
+            f.gap(3.0);
+            let b = f.at(0.0, w, 18.0);
+            let words = "Try hardware decoding for smoother playback";
+            let on = altered_os_video::prefer_hardware();
+            f.tick(b, on, words, "video:hardware");
+        }
+    }
+
+    /// Settings > Video: which decoder, how sharp the picture is while it plays, and the log.
+    #[cfg(all(feature = "video", not(test)))]
+    pub(crate) fn use_video_settings(&mut self, app: &serde_json::Value) {
+        let on = |k: &str| app[k] == true;
+        altered_os_video::set_prefer_built_in(on("videoBuiltIn"));
+        altered_os_video::set_prefer_hardware(self.saved_value(HARDWARE) == true);
+        let mode = app["videoResolution"].as_str().unwrap_or("auto");
+        self.video_sharp.set(crate::video::Sharpness::of(mode));
+        // The program starts the log by itself when it starts; a change here takes effect at once.
+        let log = on("videoLog");
+        if self.video_log.replace(log).is_some_and(|was| was != log) {
+            let path = self.settings_dir.as_ref();
+            let path = path.map(|d| d.join("video-playback.log")).filter(|_| log);
+            if let Some(p) = &path {
+                let _ = std::fs::remove_file(p);
+            }
+            if let Err(e) = altered_os_video::set_log(path.as_deref()) {
+                self.went_wrong(&e);
+            }
         }
     }
 
@@ -188,6 +234,12 @@ impl View {
         match rest {
             "large" => self.video_large = !self.video_large,
             "open" => self.want_video_file = true,
+            #[cfg(all(feature = "video", not(test)))]
+            "hardware" => {
+                let on = !altered_os_video::prefer_hardware();
+                altered_os_video::set_prefer_hardware(on);
+                self.save_value(HARDWARE, serde_json::json!(on));
+            }
             _ => self.change_video("Remove Video", None),
         }
     }

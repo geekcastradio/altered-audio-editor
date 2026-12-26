@@ -70,7 +70,16 @@ impl View {
             || text.starts_with("Undo ")
             || text.starts_with("Redo ")
             || crate::panel_tabs::panel_named(text).is_some()
+            || text == "Reset to Default Layout"
+            || self.is_workspace(text)
             || step(text))
+    }
+
+    /// A workspace's name, said as one goes there.
+    fn is_workspace(&self, text: &str) -> bool {
+        let now = self.dock.workspace.as_str();
+        now.strip_prefix("user:") == Some(text)
+            || crate::docking::preset_by_id(now).is_some_and(|p| p.name == text)
     }
 
     /// The folder whose drive the free space is of: the session's, or Documents.

@@ -855,16 +855,20 @@ impl View {
         }
         let picked = self.picked_files().len();
         let bad = self.files.iter().filter(|f| f.error.is_some()).count();
-        let mut right = rect.max.x - 8.0;
+        let count = match self.files.len() {
+            1 => "1 file".to_string(),
+            n => format!("{n} files"),
+        };
+        let mut x = rect.min.x + 6.0 + crate::form::measure(&count, FONT_SIZE_SMALL, false) + 10.0;
         for (n, text, ink) in [
-            (bad, format!("{bad} with errors"), DANGER),
+            (picked, format!("{picked} selected"), TEXT_FAINT),
             (self.reading, format!("Reading {}", self.reading), PLAYHEAD),
-            (picked, format!("{picked} selected"), TEXT_DIM),
+            (bad, format!("{bad} with errors"), DANGER),
         ] {
             if n > 0 {
                 let y = rect.max.y - 10.0;
-                p.text_right(right, y, &text, FONT_SIZE_SMALL, ink);
-                right -= crate::form::measure(&text, FONT_SIZE_SMALL, false) + 10.0;
+                p.text(x, y, &text, FONT_SIZE_SMALL, ink);
+                x += crate::form::measure(&text, FONT_SIZE_SMALL, false) + 10.0;
             }
         }
     }

@@ -233,6 +233,8 @@ struct App {
     probing: Option<std::sync::mpsc::Receiver<crate::drive_panel::About>>,
     /// The video being opened becomes the session's once its pictures open.
     video_attach: bool,
+    /// The decoders the open video was asked of.
+    video_decoders: (bool, bool),
     /// The open pictures are the session's video, so removing it closes them.
     video_from_session: bool,
     /// A Mixdown Into Video being written on another thread.
@@ -712,6 +714,7 @@ impl App {
     fn open_pictures(&mut self, path: &std::path::Path, ctx: &egui::Context) {
         let (tx, rx) = std::sync::mpsc::channel();
         self.video_for = Some(path.to_path_buf());
+        self.video_decoders = crate::videoops::decoders();
         self.video_attach = false;
         let path = path.to_path_buf();
         let ctx = ctx.clone();
@@ -728,6 +731,11 @@ impl App {
             return;
         }
         let want = self.view.master.video.as_ref().map(|v| v.path.clone());
+        // Another decoder chosen opens the video again.
+        if self.video_decoders != crate::videoops::decoders() {
+            self.video_decoders = crate::videoops::decoders();
+            self.video_for = None;
+        }
         match want {
             Some(path) if self.video_for.as_ref() != Some(&path) => {
                 self.open_pictures(&path, ctx);
@@ -2613,6 +2621,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 preview: Preview::default(),
                 probing: None,
                 video_attach: false,
+                video_decoders: crate::videoops::decoders(),
                 video_from_session: false,
                 video_mix: None,
                 #[cfg(feature = "sound")]

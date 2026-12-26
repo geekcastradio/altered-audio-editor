@@ -498,6 +498,11 @@ pub struct View {
     /// What Loudness Match was last set to.
     #[cfg(all(feature = "media", not(test)))]
     pub match_choices: crate::modal_match::Choices,
+    /// How much of its shown size a video's picture is made at.
+    #[cfg(all(feature = "video", not(test)))]
+    pub video_sharp: std::cell::Cell<crate::video::Sharpness>,
+    /// Whether the video playback log is on, once Settings has been read.
+    pub video_log: Option<bool>,
     /// The last change Amplify made, dB: what it asks with next.
     pub last_amplify: f64,
     /// The files and tags of the Metadata panel.
@@ -1034,6 +1039,9 @@ impl View {
             notice: None,
             #[cfg(all(feature = "media", not(test)))]
             match_choices: Default::default(),
+            #[cfg(all(feature = "video", not(test)))]
+            video_sharp: Default::default(),
+            video_log: None,
             last_amplify: 3.0,
             meta: Default::default(),
             also: None,
@@ -3175,9 +3183,33 @@ impl View {
             src_after: baked.then_some(now),
             label,
         });
-        self.selection = None;
         self.chosen = Some(label.to_string());
         true
+    }
+
+    /// Selects a part of the open file, in its own samples, with the playhead at its start. An
+    /// empty part leaves nothing selected.
+    pub(crate) fn pick_doc(&mut self, a: u64, b: u64) {
+        let Some(doc) = self.wave_doc.as_ref() else {
+            return;
+        };
+        let rate = f64::from(doc.rate.max(1));
+        let scale = f64::from(self.wave.rate.max(1)) / rate;
+        self.selection = (b > a).then_some((a as f64 * scale, b as f64 * scale));
+        self.playhead = (a as f64 / rate) as f32;
+    }
+
+    fn doc_length(&self) -> u64 {
+        self.wave_doc.as_ref().map_or(0, |d| d.length())
+    }
+
+    /// Takes a part out of the open file; the playhead goes where it was.
+    fn take_out(&mut self, label: &'static str, a: u64, b: u64) -> bool {
+        let done = self.edit_doc(label, |d| d.delete(a, b));
+        if done {
+            self.pick_doc(a, a);
+        }
+        done
     }
 
     /// Runs the open file's Voice Chain over the selection (the whole file without one).
@@ -3513,6 +3545,7 @@ impl View {
         };
         let wave = std::sync::Arc::new(doc.wave_data());
         let old = std::mem::replace(&mut self.wave, wave.clone());
+        let old_rate = f64::from(old.rate.max(1));
         // The view stays as it was when the file gets longer or shorter.
         if self.zoom.is_none() && old.length > 0 && old.length != wave.length {
             let (w, h) = self.size;
@@ -3531,7 +3564,18 @@ impl View {
         self.pcm.push((wave.clone(), doc.source.clone()));
         self.end = wave.length as f32 / wave.rate.max(1) as f32;
         self.playhead = self.playhead.min(self.end);
-        self.selection = None;
+        // What is selected stays so, as far as the file still goes.
+        let new = f64::from(wave.rate.max(1));
+        let most = wave.length as f64;
+        self.selection = self
+            .selection
+            .map(|(a, b)| {
+                (
+                    (a / old_rate * new).min(most),
+                    (b / old_rate * new).min(most),
+                )
+            })
+            .filter(|(a, b)| a != b);
         if self.playing {
             self.sync_sound();
         }
@@ -3547,7 +3591,7 @@ impl View {
         if self.one_side().is_some() {
             return self.edit_doc("Delete Selection", |d| d.silence(a, b));
         }
-        self.edit_doc("Delete Selection", |d| d.delete(a, b))
+        self.take_out("Delete Selection", a, b)
     }
 
     /// Crop: keeps only the selected part.
@@ -3555,7 +3599,11 @@ impl View {
         let Some((a, b)) = self.doc_range() else {
             return false;
         };
-        self.edit_doc("Crop", |d| d.crop(a, b))
+        let done = self.edit_doc("Crop", |d| d.crop(a, b));
+        if done {
+            self.pick_doc(0, b - a);
+        }
+        done
     }
 
     /// Silence: mutes the selected part, keeping its length.
@@ -3700,7 +3748,7 @@ impl View {
         if self.one_side().is_some() {
             return self.edit_doc("Cut", |d| d.silence(a, b));
         }
-        self.edit_doc("Cut", |d| d.delete(a, b))
+        self.take_out("Cut", a, b)
     }
 
     /// Paste: puts the copied audio in at the playhead, moving what follows along.
@@ -3726,17 +3774,26 @@ impl View {
         };
         let at = (f64::from(self.playhead) * f64::from(doc.rate)).round() as u64;
         // With a selection Paste replaces it; without one it goes in at the playhead.
-        if let Some((a, b)) = self.doc_range() {
-            return self.edit_doc("Paste", |d| {
-                let before = d.delete(a, b)?;
-                if d.paste(&board, a).is_none() {
-                    d.doc = before;
-                    return None;
-                }
-                Some(before)
-            });
+        // What was pasted is selected after.
+        let was = self.doc_length();
+        let over = self.doc_range();
+        let (at, left) = over.map_or((at, was), |(a, b)| (a, was - (b.min(was) - a.min(was))));
+        let done = self.edit_doc("Paste", |d| {
+            let Some((a, b)) = over else {
+                return d.paste(&board, at);
+            };
+            let before = d.delete(a, b)?;
+            if d.paste(&board, a).is_none() {
+                d.doc = before;
+                return None;
+            }
+            Some(before)
+        });
+        if done {
+            let long = self.doc_length().saturating_sub(left);
+            self.pick_doc(at, at + long);
         }
-        self.edit_doc("Paste", |d| d.paste(&board, at))
+        done
     }
 
     /// A fade over the selection (the whole file without one).
@@ -6634,7 +6691,12 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
         let i = &player.info;
         let shape = i.width.max(1) as f32 / i.height.max(1) as f32;
         let wide = _stage.width().min(_stage.height() * shape).max(16.0);
-        player.set_width(wide * ctx.pixels_per_point());
+        // It is sharp again as soon as nothing plays.
+        let share = match view.playing {
+            true => view.video_sharp.get().share,
+            false => 1.0,
+        };
+        player.set_width(wide * ctx.pixels_per_point() * share);
         // A newer picture goes into the texture.
         if let Some((n, f)) = player.take_frame(view.video_serial.get()) {
             let image = egui::ColorImage::from_rgba_unmultiplied(
@@ -6650,6 +6712,12 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
             view.video_serial.set(n);
             let paint = began.elapsed().as_secs_f64() * 1000.0;
             let fps = player.info.fps;
+            if view.playing {
+                let mut sharp = view.video_sharp.get();
+                let budget = if fps > 0.0 { 1000.0 / fps } else { 40.0 };
+                sharp.record(player.last_ms() + paint, budget);
+                view.video_sharp.set(sharp);
+            }
             view.video_timing.set(Some(crate::video::Timing {
                 get_ms: player.last_ms(),
                 paint_ms: paint,
@@ -6711,10 +6779,10 @@ fn video_in_tab(p: &P, stage: Rect, v: &VideoDraw) {
     if let Some(tc) = &v.timecode {
         let wide = p.width(tc, FONT_SIZE_SMALL) + 10.0;
         let b = r(
-            stage.max.x - wide - 4.0,
-            stage.max.y - 21.0,
-            stage.max.x - 4.0,
-            stage.max.y - 4.0,
+            stage.min.x + 6.0,
+            stage.max.y - 23.0,
+            stage.min.x + 6.0 + wide,
+            stage.max.y - 6.0,
         );
         p.p.rect_filled(b, 2.0, egui::Color32::from_black_alpha(160));
         p.text(
