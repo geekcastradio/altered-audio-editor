@@ -2,7 +2,7 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! VST3 plug-in hosting, in its own process.
+//! VST3 and CLAP plug-in hosting, in its own process.
 //!
 //! The editor starts itself again with `--plugin-host` for every plug-in
 //! it runs, and with `--plugin-scan <bundle>` to list what a bundle
@@ -29,6 +29,8 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 #![deny(clippy::missing_safety_doc)]
 
+pub mod any;
+pub mod clap;
 pub mod com;
 pub mod editor;
 pub mod module;
@@ -43,9 +45,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use any::{Audio, Module, Plugin};
 use com::Edit;
 use editor::EditorWindow;
-use plugin::{Audio, Plugin, SendPtr};
+use plugin::SendPtr;
 use protocol::{read_frame, write_frame, Message, Request, ScanLine, AUDIO, CONTROL};
 
 /// Runs a host or a scan when the command line asks for one. Returns the
@@ -288,9 +291,10 @@ fn main_loop(out: &Out, rx: mpsc::Receiver<ToMain>) {
                     send(out, *id, &Message::EditorClosed);
                 }
             }
+            l.plugin.tick();
             let edits: Vec<Edit> = l
                 .plugin
-                .edits
+                .edits()
                 .lock()
                 .map(|mut e| std::mem::take(&mut *e))
                 .unwrap_or_default();
@@ -300,6 +304,9 @@ fn main_loop(out: &Out, rx: mpsc::Receiver<ToMain>) {
                         if let Ok(mut q) = l.to_audio.lock() {
                             q.push((pid, v));
                         }
+                        send(out, *id, &Message::ParamEdited { id: pid, value: v });
+                    }
+                    Edit::Shown(pid, v) => {
                         send(out, *id, &Message::ParamEdited { id: pid, value: v });
                     }
                     Edit::Latency => send(
@@ -339,7 +346,10 @@ fn main_loop(out: &Out, rx: mpsc::Receiver<ToMain>) {
                 };
                 // Loading again in the same place replaces what was there.
                 loaded.remove(&id);
-                match Plugin::load(Path::new(&path), &cid, rate, state.as_deref()) {
+                stage("loading its file");
+                let made = Module::open(Path::new(&path))
+                    .and_then(|m| m.load(&cid, rate, state.as_deref()));
+                match made {
                     Ok((p, mut a)) => {
                         for (pid, v) in &params {
                             p.set_param(*pid, *v);
@@ -349,13 +359,13 @@ fn main_loop(out: &Out, rx: mpsc::Receiver<ToMain>) {
                             out,
                             id,
                             &Message::Loaded {
-                                latency: p.latency,
-                                params: p.params.clone(),
-                                has_editor: p.controller.is_some(),
-                                instrument: p.instrument,
+                                latency: p.latency(),
+                                params: p.params().to_vec(),
+                                has_editor: p.has_editor(),
+                                instrument: p.instrument(),
                             },
                         );
-                        let to_audio = a.from_editor.clone();
+                        let to_audio = a.from_editor();
                         loaded.insert(
                             id,
                             Loaded {
@@ -404,11 +414,7 @@ fn main_loop(out: &Out, rx: mpsc::Receiver<ToMain>) {
                     send(out, id, &Message::Ok);
                     continue;
                 }
-                let opened = match l.plugin.controller.as_ref() {
-                    Some(c) => editor::open(c, &title, l.plugin.edits.clone(), owner),
-                    None => Err("This plug-in has no window of its own.".into()),
-                };
-                match opened {
+                match l.plugin.open_window(&title, owner) {
                     Ok(w) => {
                         l.window = Some(w);
                         send(out, id, &Message::Ok);
@@ -466,8 +472,8 @@ fn scan_line(line: &ScanLine) {
 /// part way loses only what it had not reached.
 pub fn scan(bundle: &Path) -> i32 {
     stage("loading its file");
-    let module = match module::Module::open(bundle) {
-        Ok(m) => Arc::new(m),
+    let module = match Module::open(bundle) {
+        Ok(m) => m,
         Err(e) => {
             scan_line(&ScanLine::Error(e));
             scan_line(&ScanLine::Done);
@@ -475,58 +481,27 @@ pub fn scan(bundle: &Path) -> i32 {
         }
     };
     stage("listing what is inside");
-    let classes: Vec<_> = module
-        .classes()
-        .into_iter()
-        .filter(|c| c.category == module::AUDIO_CLASS)
-        .collect();
-    let named = |subs: &str| {
-        let s = subs.to_ascii_lowercase();
-        s.contains("instrument") && !s.contains("fx")
-    };
-    scan_line(&ScanLine::Found(
-        classes
-            .iter()
-            .map(|c| protocol::ClassInfo {
-                cid: module::cid_hex(&c.cid),
-                name: c.name.clone(),
-                vendor: c.vendor.clone(),
-                version: c.version.clone(),
-                sub_categories: c.sub_categories.clone(),
-                params: Vec::new(),
-                latency: 0,
-                // Unknown until it runs; the window button says so if there is none.
-                has_editor: true,
-                instrument: named(&c.sub_categories),
-                note: None,
-            })
-            .collect(),
-    ));
+    let classes = module.classes();
+    scan_line(&ScanLine::Found(classes.clone()));
     // Plug-ins stay alive until the process ends: closing one can take
     // the bundle's shared code down with it in some plug-ins.
     let mut keep = Vec::new();
     for c in classes {
-        let cid = module::cid_hex(&c.cid);
         stage(&format!("loading {}", c.name));
-        match Plugin::load_from(module.clone(), &cid, 48_000.0, None) {
+        match module.load(&c.cid, 48_000.0, None) {
             Ok((p, a)) => {
                 scan_line(&ScanLine::Read(protocol::ClassInfo {
-                    cid,
-                    instrument: named(&c.sub_categories) || p.instrument,
-                    name: c.name,
-                    vendor: c.vendor,
-                    version: c.version,
-                    sub_categories: c.sub_categories,
-                    params: p.params.clone(),
-                    latency: p.latency,
-                    has_editor: p.controller.is_some(),
-                    note: None,
+                    instrument: c.instrument || p.instrument(),
+                    params: p.params().to_vec(),
+                    latency: p.latency(),
+                    has_editor: p.has_editor(),
+                    ..c
                 }));
                 keep.push((p, a));
             }
             Err(e) => scan_line(&ScanLine::Failed {
-                cid,
                 error: format!("{}: {e}", c.name),
+                cid: c.cid,
             }),
         }
     }

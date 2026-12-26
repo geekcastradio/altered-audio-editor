@@ -167,7 +167,10 @@ fn the_arrow_of_a_slot_opens_its_menu_and_takes_nothing_out() {
     let rows = open(&mut v, "voice-slot");
     let names: Vec<_> = rows.iter().map(|i| i.label.as_str()).collect();
     assert_eq!(names[..2], ["Edit Effect", "Remove Effect"]);
-    assert!(names.contains(&"VST3") && names.len() > 6, "{names:?}");
+    assert!(
+        names.contains(&"VST3 and CLAP") && names.len() > 6,
+        "{names:?}"
+    );
     let b = v.context.as_ref().unwrap().row_named("Remove Effect", W, H);
     v.click(W, H, b.unwrap().center());
     assert!(v.tracks[0].chain.is_empty());

@@ -384,6 +384,8 @@ impl IEventListTrait for EventList {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Edit {
     Param(u32, f64),
+    /// A control the plug-in moved itself and already plays with (CLAP).
+    Shown(u32, f64),
     Latency,
     Dirty,
     Resize(i32, i32),

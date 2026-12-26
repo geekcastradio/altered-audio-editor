@@ -74,7 +74,7 @@ describe("the Add effect menu", () => {
 
   it("starts with a search box, then the families alphabetically", () => {
     const rows = effectMenu(catalog, plugins, () => {});
-    expect(labels(rows)).toEqual(["?", "Dynamics", "Filter and EQ", "-", "VST3"]);
+    expect(labels(rows)).toEqual(["?", "Dynamics", "Filter and EQ", "-", "VST3 and CLAP"]);
     expect(labels(sub(rows, "Dynamics"))).toEqual(["Dynamics", "Limiter"]);
   });
 

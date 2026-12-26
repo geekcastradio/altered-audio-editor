@@ -10,3 +10,4 @@ Do each in the normal view and in the Rust interface.
 6. On a track, open its automation lanes and pick Chain: Mix. Draw a line and play.
 7. Put a Limiter on a track, press the button with the arrow and line, and push the fader up. The limiter holds the level. Press it again: the fader makes it louder.
 8. Right-click an empty part of the timeline: Track Visibility has Load and Save Visibility Preset, and Clip Properties opens the panel.
+9. Install a free CLAP plug-in. Effects > Plug-in Manager, Scan. Add it from Effects > VST3 and CLAP. Its window opens, moving a control in it is heard, and the session keeps its settings after a save and reopen.

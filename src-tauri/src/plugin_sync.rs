@@ -50,11 +50,11 @@ pub fn instrument_slots(doc: &Value) -> Vec<(String, Value)> {
         .collect()
 }
 
-/// Whether a slot hosts a VST3 plug-in.
+/// Whether a slot hosts a VST3 or CLAP plug-in.
 pub fn is_plugin_slot(s: &Value) -> bool {
     s.get("effect")
         .and_then(Value::as_str)
-        .is_some_and(|e| e.starts_with("vst3:"))
+        .is_some_and(|e| e.starts_with("vst3:") || e.starts_with("clap:"))
 }
 
 /// Every chain slot in the session, with whose chain it is.

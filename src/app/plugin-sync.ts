@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 /**
- * Keeps the session in step with running VST3 plug-ins. What the user
+ * Keeps the session in step with running plug-ins. What the user
  * sets in a plug-in's own window lives in its host process; this brings
  * it back into the slot (controls as `p<id>` values, everything else as
  * `plugin_state`) as undoable "Plug-in Settings" edits (Voice Chain
@@ -40,7 +40,10 @@ export function allSlots(doc: SessionDoc): { target: EffectTarget; chain: Effect
   return out;
 }
 
-export const isPluginSlot = (s: EffectSlotDoc) => s.effect.startsWith("vst3:");
+/** An effect id that is a plug-in's, VST3 or CLAP. */
+export const isPluginEffect = (id: string) => id.startsWith("vst3:") || id.startsWith("clap:");
+
+export const isPluginSlot = (s: EffectSlotDoc) => isPluginEffect(s.effect);
 
 /**
  * The edits that bring plug-in events and fetched settings into the

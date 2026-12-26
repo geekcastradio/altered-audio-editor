@@ -457,7 +457,7 @@ impl View {
         let mut found: Vec<(String, String, String)> = Vec::new();
         let reg = crate::plugins::snapshot();
         for p in reg.plugins.iter().filter(|p| p.info.instrument) {
-            let effect = format!("{}{}", crate::plugins::PREFIX, p.info.cid);
+            let effect = p.effect();
             if found.iter().any(|f| f.2.eq_ignore_ascii_case(&effect)) {
                 continue;
             }

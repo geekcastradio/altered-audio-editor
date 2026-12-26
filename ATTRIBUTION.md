@@ -45,6 +45,7 @@ Most dependencies are MIT or Apache-2.0 and are listed in `Cargo.lock` and `pack
 | `fs4` | MIT or Apache-2.0 | Asking the operating system how much free space a drive has, for the status bar. |
 | `zip` | MIT | Reading zip downloads of recordings, and writing and reading settings backups. |
 | `vst3` (bindings generated from the VST 3 SDK headers) and `com-scrape-types` | MIT or Apache-2.0 | Hosting VST3 plug-ins, in a separate process (`src-tauri/plughost`). The VST 3 SDK itself is MIT licensed by Steinberg (since 2025). VST is a trademark of Steinberg Media Technologies GmbH; we do not use the VST logo. VST2 is not supported (its SDK is no longer licensed). |
+| `clap-sys` (micahrj, Copyright (c) Micah Johnston) | MIT or Apache-2.0 | The C types of the CLAP plug-in standard, for hosting CLAP plug-ins in the same separate process. CLAP itself is MIT licensed by its authors. |
 | `interprocess`, with `doctest-file`, `recvmsg` and `widestring` | `interprocess`, `doctest-file` and `recvmsg` 0BSD (`interprocess` is 0BSD or Apache-2.0); `widestring` MIT or Apache-2.0 | The local pipe (a named pipe on Windows, a Unix socket elsewhere) that the assistant bridge listens on. It is not a network port. Licences read from crates.io on 2026-12-15. |
 | `libloading` | ISC | Loading a plug-in's library inside the plug-in host process. |
 | `windows-sys` (Windows only, plug-in host) | MIT or Apache-2.0 | The window a plug-in draws its own controls in. |

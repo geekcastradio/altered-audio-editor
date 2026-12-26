@@ -5010,6 +5010,19 @@ A check of the web view's pointer code, one gesture at a time, found that counti
   longer be the GPL that the parts we build on need.
 - The program does not train on anything either: PRIVACY.md says so. The speech models in it only run.
 
+## 2026-12-25: CLAP plug-ins
+
+- Hosted by the same separate program as VST3 (`plughost/src/clap.rs`), behind one type for both kinds
+  (`any.rs`). A chain slot holding one has the effect id `clap:<plug-in id>`.
+- The bindings are `clap-sys` (MIT or Apache-2.0), from the same author as our VST3 bindings. The
+  approved clack library was looked at and not needed: it is not on crates.io, and the C interface is
+  small enough to use directly beside the VST3 code.
+- Controls are kept as 0 to 1, like VST3's, and turned into the plug-in's own range on the way in.
+- CLAP names which thread each call belongs to. A lock holds the audio side still while the main
+  thread restarts the plug-in or takes its control moves, and the test plug-in checks this.
+- Windows have the same limits as VST3's: on Windows only for now.
+- Not in yet: a plug-in's preset lists, per-note modulation, side-chain inputs.
+
 ## 2026-12-26: a new picture size while playing no longer sends the decoder back (issue 493)
 
 The Frame Decoder stopped about once a second. While a video plays, the panel asks for smaller or larger pictures to suit the machine (`PictureScale`), and the decoder threw its ready pictures away at each new size, then went back to the key frame for the next one. That was slow, which made the panel change the size again. A picture that is ready is now given at the size it has; only the picture on screen, asked for larger once playing has stopped, is decoded again. A test plays through size changes and counts the seeks: 7 before, 1 now. An earlier fix (2026-12-23) dealt with requests out of order, which is another cause. Not confirmed on the tester's machine yet.

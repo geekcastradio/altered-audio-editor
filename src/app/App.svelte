@@ -3806,10 +3806,10 @@
     .catch(() => {});
   /** Effect plug-ins for Effects > Plug-ins (instruments are picked on MIDI tracks). */
   let menuPlugins: MenuPlugin[] = [];
-  /** Effects > VST3: the scanned effect plug-ins, by type and by maker, as in the Audio FX Add list. */
+  /** Effects > VST3 and CLAP: the scanned effect plug-ins, by type and by maker, as in the Audio FX Add list. */
   function vst3Popup(): PopupList {
     const items = vst3Items(fxCatalog ?? [], menuPlugins, (id) => void addEffectFromMenu(id)) as ContextItem[];
-    if (!items.length) return { items, reason: "No VST3 plug-ins found yet. Scan for them in Effects > Plug-in Manager." };
+    if (!items.length) return { items, reason: "No plug-ins found yet. Scan for them in Effects > Plug-in Manager." };
     if (!fxTarget()) return { items: [], reason: inWave() ? "Open a file in the Waveform editor first." : "Select a track or one clip first." };
     return { items };
   }

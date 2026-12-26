@@ -445,3 +445,131 @@ fn one_process_runs_several_plugins_each_on_its_own() {
     decode_samples(&out, &mut y);
     assert_eq!((from, peak_at(&y).1), (1, 0.25));
 }
+
+/// Builds the CLAP test file once.
+fn test_clap() -> PathBuf {
+    static FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let build = || {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let target = here.join("target").join("testclap");
+        let status = Command::new(env!("CARGO"))
+            .args(["build", "--quiet", "--manifest-path"])
+            .arg(here.join("testclap").join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(&target)
+            .status()
+            .expect("cargo runs");
+        assert!(status.success(), "the CLAP test file builds");
+        let lib = if cfg!(windows) {
+            "altered_testclap.dll"
+        } else {
+            "libaltered_testclap.so"
+        };
+        let to = target.join("AlteredTest.clap");
+        std::fs::copy(target.join("debug").join(lib), &to).unwrap();
+        to
+    };
+    FILE.get_or_init(build).clone()
+}
+
+const CLAP_GAIN: &str = "com.thegcrn.test-gain";
+const CLAP_TONE: &str = "com.thegcrn.test-tone";
+
+#[test]
+fn a_clap_file_is_scanned() {
+    let out = Command::new(env!("CARGO_BIN_EXE_altered-plughost"))
+        .arg("--plugin-scan")
+        .arg(test_clap())
+        .output()
+        .unwrap();
+    let r = scan_result(&out);
+    assert_eq!(r.error, None);
+    let [gain, tone] = r.classes.as_slice() else {
+        panic!("{:?}", r.classes)
+    };
+    assert_eq!((gain.cid.as_str(), gain.latency), (CLAP_GAIN, 32));
+    assert_eq!(
+        (gain.vendor.as_str(), gain.version.as_str()),
+        ("The GCRN", "1.2")
+    );
+    assert_eq!(gain.sub_categories, "Fx|Compressor");
+    assert!(!gain.instrument && !gain.has_editor);
+    assert_eq!(gain.params.len(), 1);
+    let p = &gain.params[0];
+    // -24 to 24 dB, so 0 dB is halfway.
+    assert_eq!((p.id, p.title.as_str(), p.default), (7, "Gain", 0.5));
+    assert!(tone.instrument && tone.params.is_empty());
+}
+
+#[test]
+fn a_clap_effect_processes_moves_and_keeps_its_settings() {
+    let file = test_clap();
+    let mut h = Host::start();
+    let m = h.load_class(&file, CLAP_GAIN, None, Vec::new());
+    assert!(matches!(m, Message::Loaded { latency: 32, .. }), "{m:?}");
+    // At 0 dB the sound comes out 32 frames later, unchanged.
+    let out = h.process(&[], &impulse(256, 10)).unwrap();
+    assert_eq!(peak_at(&out), (42, 1.0));
+    // 0.625 of the way from -24 to 24 is 6 dB.
+    let out = h.process(&[(7, 0.625)], &impulse(256, 10)).unwrap();
+    let (at, top) = peak_at(&out);
+    assert_eq!(at, 42);
+    assert!((top - 1.9953).abs() < 0.001, "{top}");
+    assert!(matches!(h.request(&Request::Reset), Message::Ok));
+    let Message::State { data } = h.request(&Request::GetState) else {
+        panic!("no settings")
+    };
+    let kept = base64_decode(&data).unwrap();
+    let value = |i: usize| f64::from_le_bytes(kept[i * 8..i * 8 + 8].try_into().unwrap());
+    assert!((value(0) - 6.0).abs() < 1e-9);
+    assert_eq!(value(1), 1.0, "the main thread was called, as it asked");
+
+    // A new process with those settings plays the same.
+    let mut h = Host::start();
+    h.load_class(&file, CLAP_GAIN, Some(data), Vec::new());
+    let out = h.process(&[], &impulse(256, 0)).unwrap();
+    assert!((peak_at(&out).1 - 1.9953).abs() < 0.001);
+    // Values given on loading count over them.
+    let mut h = Host::start();
+    h.load_class(&file, CLAP_GAIN, None, vec![(7, 0.25)]);
+    let out = h.process(&[], &impulse(256, 0)).unwrap();
+    assert!((peak_at(&out).1 - 0.2512).abs() < 0.001);
+}
+
+#[test]
+fn a_clap_instrument_plays_its_notes_at_their_frames() {
+    let mut h = Host::start();
+    let m = h.load_class(&test_clap(), CLAP_TONE, None, Vec::new());
+    assert!(
+        matches!(
+            m,
+            Message::Loaded {
+                instrument: true,
+                ..
+            }
+        ),
+        "{m:?}"
+    );
+    let note = |offset, on| NoteEvent {
+        offset,
+        pitch: 60,
+        velocity: 0.8,
+        on,
+    };
+    let out = h
+        .play(&[], &[note(100, true), note(200, false)], &vec![0.0; 512])
+        .unwrap();
+    let level = |i: usize| out[i * 2];
+    assert_eq!((level(99), level(100)), (0.0, 0.25));
+    assert_eq!((level(199), level(200)), (0.25, 0.0));
+}
+
+#[test]
+fn a_clap_plugin_unloads_and_one_that_is_not_there_is_said() {
+    let mut h = Host::start();
+    h.load_class(&test_clap(), CLAP_GAIN, None, Vec::new());
+    h.process(&[], &impulse(64, 0)).unwrap();
+    assert!(matches!(h.request(&Request::Unload), Message::Ok));
+    let m = h.load_class(&test_clap(), "com.thegcrn.not-there", None, Vec::new());
+    assert!(matches!(m, Message::Error { .. }), "{m:?}");
+}
