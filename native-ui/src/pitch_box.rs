@@ -12,7 +12,7 @@ use crate::modal::{foot, Foot, Kind, Modal};
 use crate::pitch_edit::{
     describe_report, edit_for, is_no_change, sanitize_choices, Choices, Edit, MAX_CENTS, SCALES,
 };
-use crate::shell::View;
+use crate::shell::{r, View};
 use crate::theme::*;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -108,6 +108,7 @@ impl Pitch {
                 Some(v) => Self::slider(f, "", "middle", v, &cents(v)),
                 None => {
                     let mut b = f.row("", 120.0);
+                    f.quiet_slide(r(b.min.x, b.min.y, b.max.x - 78.0, b.max.y), 0.5);
                     b.min.x = b.max.x - 70.0;
                     f.text_right(b, "-", FONT_SIZE, TEXT, Face::Plain);
                 }

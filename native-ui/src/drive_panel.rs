@@ -7,7 +7,7 @@
 //! window's thread.
 
 use crate::form::{Face, Form};
-use crate::shell::View;
+use crate::shell::{r, View};
 use crate::theme::*;
 use egui::{Pos2, Rect};
 use std::collections::BTreeSet;
@@ -459,6 +459,7 @@ impl View {
         if d.selected.contains(&item.path) {
             f.fill(b, ACCENT.gamma_multiply(0.45));
         }
+        f.fill(r(b.min.x, b.max.y - 1.0, b.max.x, b.max.y), SURFACE_0);
         f.press(b, &format!("drive:row:{n}"));
         let colour = match (item.is_dir || item.audio, d.playing.as_ref()) {
             (_, Some(p)) if p == &item.path => PLAYHEAD,
@@ -477,12 +478,13 @@ impl View {
         };
         let at = f.at(4.0, 14.0, ROW);
         f.icon(at, icon, quiet, "");
-        // The date goes first when the panel is too narrow for a name beside both.
-        let dated = w >= 230.0;
+        // The date goes first, then the size, when the panel is too narrow for a name beside both.
+        let (sized, dated) = (w > 230.0, w > 330.0);
         let end = if dated { w - 78.0 } else { w - 4.0 };
-        let b = f.at(24.0, (end - 62.0 - 24.0).max(40.0), ROW);
+        let name = if sized { end - 62.0 } else { end };
+        let b = f.at(24.0, (name - 24.0).max(40.0), ROW);
         f.text(b, &item.name, FONT_SIZE, colour, Face::Plain);
-        if !item.is_dir {
+        if !item.is_dir && sized {
             let b = f.at(end - 62.0, 58.0, ROW);
             let size = size_text(item.size);
             f.text_right(b, &size, FONT_SIZE_SMALL, quiet, Face::Plain);

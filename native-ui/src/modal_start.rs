@@ -183,7 +183,7 @@ impl Start {
             Start::Audio(_) => "New Audio File",
             Start::Template(_) => "Save as Session Template",
             Start::Record(_) => "Recording Options",
-            Start::Convert(_) => "Convert Sample Type",
+            Start::Convert(_) => "Sample Settings",
         }
     }
 
@@ -192,7 +192,7 @@ impl Start {
             Start::Session(_) => 500.0,
             Start::Record(_) => 460.0,
             Start::Audio(_) => 440.0,
-            _ => 420.0,
+            Start::Template(_) | Start::Convert(_) => 380.0,
         }
     }
 
@@ -263,7 +263,7 @@ impl Start {
             Start::Audio(a) => ("OK", !a.name.trim().is_empty()),
             Start::Template(n) => ("OK", !n.trim().is_empty()),
             Start::Record(_) => ("OK", true),
-            Start::Convert(_) => ("Convert", true),
+            Start::Convert(_) => ("OK", true),
         };
         vec![
             foot("Cancel", "close"),
@@ -298,9 +298,6 @@ impl Start {
     }
 
     pub(crate) fn typed(&mut self, what: &str, text: &str) {
-        if let Start::Convert(c) = self {
-            return c.typed(what, text);
-        }
         match (what, self) {
             ("name", Start::Session(s)) => s.name = text.to_string(),
             ("folder", Start::Session(s)) => s.folder = text.to_string(),

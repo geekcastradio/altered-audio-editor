@@ -7,6 +7,7 @@
 - Double-click a track name or a number beside a knob to type in it. Splitting cuts the clips under the playhead, and undo keeps what you had selected.
 - The menus work from the keyboard: Alt and the underlined letter, the arrows, or the first letter of a row. Type in the Effects menu to search it.
 - A quick drag starts where you pressed.
+- About thirty dialogs and most panels were compared one by one and now match. Loudness Match, Normalize, Generate and the Files columns remember what you chose, in both interfaces.
 
 ## Fixed
 

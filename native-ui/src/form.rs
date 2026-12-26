@@ -100,6 +100,8 @@ pub struct Form {
     dialog: bool,
     within: Option<Rect>,
     pub panes: Vec<Pane>,
+    /// The fields that show a box only while they are typed in.
+    pub bare: Vec<String>,
 }
 
 /// The text's height in a line, and how wide a character is on average, for breaking lines the
@@ -193,6 +195,7 @@ impl Form {
             dialog: false,
             within: None,
             panes: Vec::new(),
+            bare: Vec::new(),
         }
     }
 
@@ -207,6 +210,7 @@ impl Form {
             dialog: true,
             within: None,
             panes: Vec::new(),
+            bare: Vec::new(),
         }
     }
 
@@ -730,6 +734,15 @@ impl Form {
         }
     }
 
+    /// A slider that cannot be moved now.
+    pub fn quiet_slide(&mut self, b: Rect, share: f32) {
+        let (y, x) = (b.center().y, b.min.x + b.width() * share);
+        let dim = ACCENT.gamma_multiply(0.5);
+        self.fill(r(b.min.x, y - 2.0, b.max.x, y + 2.0), SURFACE_0);
+        self.fill(r(b.min.x, y - 2.0, x, y + 2.0), dim);
+        self.fill(r(x - 4.0, y - 5.0, x + 4.0, y + 5.0), dim);
+    }
+
     pub fn slide(&mut self, b: Rect, share: f32, act: &str) {
         self.push(b, Kind::Slide(share.clamp(0.0, 1.0)), Some(act));
     }
@@ -913,8 +926,8 @@ impl Form {
                     let (fill, edge, words) = match (self.dialog, *main) {
                         (_, true) => (ACCENT, ACCENT, Color32::WHITE),
                         (true, false) => (SURFACE_3, BORDER_STRONG, TEXT),
-                        _ if *on => (SURFACE_2, BORDER_STRONG, TEXT),
-                        _ => (SURFACE_2, BORDER, TEXT_FAINT),
+                        _ if *on => (SURFACE_3, BORDER_STRONG, TEXT),
+                        _ => (SURFACE_3, BORDER_STRONG, TEXT_FAINT),
                     };
                     p.p.rect_filled(b, round, seen(fill));
                     p.outline_round(b, seen(edge), round);
@@ -932,6 +945,11 @@ impl Form {
                     )));
                     P { p: &cut }.text(b.min.x + pad, b.center().y, shown, size, c);
                     p.chevron(b.max.x - 9.0, b.center().y, c);
+                }
+                Kind::Field(value, false)
+                    if i.act.as_ref().is_some_and(|a| self.bare.contains(a)) =>
+                {
+                    p.text(b.min.x + 5.0, b.center().y, value, size, TEXT_DIM);
                 }
                 Kind::Field(value, live) => {
                     p.p.rect_filled(b, round, boxed);

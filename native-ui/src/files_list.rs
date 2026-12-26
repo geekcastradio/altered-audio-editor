@@ -408,7 +408,7 @@ impl View {
     }
 
     /// Takes the widths kept from last time.
-    #[cfg_attr(test, allow(dead_code))]
+    #[cfg_attr(any(test, not(feature = "media")), allow(dead_code))]
     pub(crate) fn load_columns(&mut self, kept: Option<&serde_json::Value>) {
         let Some(all) = kept.and_then(|v| v.as_array()).filter(|a| a.len() == 5) else {
             return;
@@ -776,11 +776,7 @@ impl View {
         p.rect(r(rect.min.x, hy + 1.0, rect.max.x, hy + 21.0), SURFACE_2);
         for i in 0..5 {
             let on = self.list.sort.is_some_and(|s| s.0 == i);
-            let ink = if on || (i == 0 && self.list.sort.is_none()) {
-                TEXT
-            } else {
-                TEXT_DIM
-            };
+            let ink = if on { TEXT } else { TEXT_DIM };
             let pad = if i == 0 { 6.0 } else { 8.0 };
             let used = p.text(x[i] + pad, hy + 11.0, HEADS[i], FONT_SIZE_SMALL, ink);
             if let Some((_, down)) = self.list.sort.filter(|s| s.0 == i) {

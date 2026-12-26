@@ -34,13 +34,10 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         let front = g.ids.get(g.front).map_or("", String::as_str);
         if TO_COME.contains(&front) {
             p.rect(g.rect, SURFACE_1);
-            p.text(
-                g.rect.min.x + 10.0,
-                g.rect.min.y + 44.0,
-                "Press here to open Loudness Match.",
-                FONT_SIZE_SMALL,
-                TEXT_FAINT,
-            );
+            let (x, y) = (g.rect.center().x, g.rect.center().y + 12.0);
+            p.text_center(x, y - 10.0, "Loudness Match", FONT_SIZE, TEXT_DIM);
+            let words = "Loudness Match is in the Effects menu.";
+            p.text_center(x, y + 11.0, words, FONT_SIZE_SMALL, TEXT_FAINT);
         }
         // The Editor's own drawing titles its tab with the session or file, and knows its focus.
         let names: Vec<String> = g
@@ -189,6 +186,7 @@ impl View {
     /// Brings a panel to the front, opening it first if needed.
     pub fn show_panel(&mut self, id: &str) {
         self.dock.show(id);
+        self.lit_group = id.to_string();
         self.dock_now();
     }
 
@@ -198,6 +196,7 @@ impl View {
             self.dock.close(id);
         } else {
             self.dock.show(id);
+            self.lit_group = id.to_string();
         }
         self.dock_now();
     }

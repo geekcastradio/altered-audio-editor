@@ -143,6 +143,10 @@ impl View {
         span.map(|(a, b)| (one(a), one(b)))
     }
 
+    fn editor_shows(&self) -> bool {
+        self.dock.is_front("editor") || self.dock.is_front("mixer")
+    }
+
     /// The time a field shows, in samples.
     fn time_value(&self, what: &str) -> Option<f64> {
         match what.split_once(':') {
@@ -150,6 +154,8 @@ impl View {
                 let span = self.time_selected().or_else(|| self.time_of_clips());
                 span.map(|s| part(s, p))
             }
+            // While another tab covers the Editor there is no view to tell of.
+            Some((_, _)) if self.scene != Scene::Empty && !self.editor_shows() => None,
             Some((_, p)) => Some(part(self.time_view(), p)),
             None => Some(f64::from(self.playhead) * self.time_rate()),
         }

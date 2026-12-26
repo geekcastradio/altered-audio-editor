@@ -292,17 +292,6 @@ impl Quick {
                 let now = self.picked.unwrap_or(0.0);
                 let ask = format!("New length for {part}, now {now:.3} s. Seconds, or minutes:seconds. The pitch stays the same.");
                 f.ask(&ask, &self.number, "number:value");
-                if let (Some(to), Some(have)) = (seconds(&self.number), self.picked) {
-                    let ratio = to / have.max(1e-6);
-                    let far = match (ratio - 1.0).abs() > 0.25 {
-                        true => " Beyond about 25% either way, speech starts to sound processed.",
-                        false => "",
-                    };
-                    f.fine(&format!(
-                        "That is {:.1}% of its length now.{far}",
-                        ratio * 100.0
-                    ));
-                }
             }
             What::Sync => return self.sync_body(view, share, f),
         }
@@ -456,37 +445,38 @@ impl Quick {
             ],
             false => &[("Level", Side::Both)],
         };
-        let place = |k: usize| 200.0 + 90.0 * k as f32;
+        let place = |f: &Form, k: usize| f.width() - 8.0 - 90.0 * (names.len() - k) as f32;
         for (k, (name, _)) in names.iter().enumerate() {
-            let b = f.at(place(k), 80.0, 20.0);
-            f.text_right(b, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Strong);
+            let b = f.at(place(f, k), 90.0, 24.0);
+            f.text_right(b, name, FONT_SIZE, TEXT_FAINT, Face::Plain);
         }
-        f.y += 21.0;
+        f.y += 24.0;
         for (kind, name) in LEVELS {
-            let line = f.at(0.0, f.width(), 21.0);
-            let ink = match kind == self.kind {
-                true => {
-                    f.fill(line, SURFACE_3);
-                    TEXT
-                }
-                false => TEXT_DIM,
-            };
-            let b = f.at(6.0, 190.0, 21.0);
-            f.text(b, name, FONT_SIZE_SMALL, ink, Face::Plain);
+            let b = f.at(0.0, f.width(), 1.0);
+            f.fill(b, BORDER);
+            f.y += 1.0;
+            if kind == self.kind {
+                let line = f.at(0.0, f.width(), 24.0);
+                f.fill(line, SURFACE_1);
+            }
+            let b = f.at(8.0, 190.0, 24.0);
+            f.text(b, name, FONT_SIZE, TEXT, Face::Plain);
             for (k, (_, side)) in names.iter().enumerate() {
                 let level = self.levels.as_ref();
                 let shown = level.map_or("...".into(), |l| show(level_of(l, kind, *side)));
-                let b = f.at(place(k), 80.0, 21.0);
-                f.text_right(b, &shown, FONT_SIZE_SMALL, ink, Face::Number);
+                let b = f.at(place(f, k), 90.0, 24.0);
+                f.text_right(b, &shown, FONT_SIZE, TEXT, Face::Plain);
             }
-            f.y += 22.0;
+            f.y += 24.0;
         }
-        f.y += 8.0;
+        let b = f.at(0.0, f.width(), 1.0);
+        f.fill(b, BORDER);
+        f.y += 11.0;
         let info = kind_info(self.kind);
         let b = f.row("Normalize to", NAMES);
         f.pick(b, info.label, true, "list:kind");
         self.typed_row(f, "Target", info.unit);
-        f.fine(info.hint);
+        f.para(info.hint, TEXT_DIM);
         if two {
             let words = "Each side on its own (left and right each reach the target)";
             let b = f.at(0.0, f.width(), 20.0);
@@ -504,7 +494,7 @@ impl Quick {
                 let after = p.peak_after.map_or(String::new(), |v| {
                     format!(" Highest peak afterwards: {v:.1} dB.")
                 });
-                f.para(&format!("{change}{after}"), VALUE);
+                f.para(&format!("{change}{after}"), TEXT);
                 if p.peak_after.is_some_and(|v| v > 0.0) {
                     f.para("That pushes the peaks above 0 dB, so an export will clip. Add a Limiter in the Voice Chain, or aim lower.", DANGER);
                 }
@@ -736,7 +726,7 @@ impl View {
                 let (a, b) = self.work_range()?;
                 let rate = self.wave_doc.as_ref().map_or(1, |d| d.rate.max(1));
                 let have = (b - a) as f64 / f64::from(rate);
-                (q.picked, q.number) = (Some(have), plain(have));
+                (q.picked, q.number) = (Some(have), format!("{have:.3}"));
             }
             What::Sync => {
                 if self.tracks.len() < 2 {

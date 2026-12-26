@@ -30,6 +30,8 @@ pub struct Output {
     /// Sample Settings is open over the dialog, with the format as it was before.
     sample: Option<of::OutputFormat>,
     tags: bool,
+    /// What is open in Sample Settings.
+    open: fields::Unfolded,
 }
 
 impl Output {
@@ -42,7 +44,7 @@ impl Output {
 
     pub fn width(&self) -> f32 {
         if self.sample.is_some() {
-            440.0
+            380.0
         } else {
             520.0
         }
@@ -82,7 +84,7 @@ impl Output {
     pub(crate) fn body(&self, f: &mut Form) {
         let s = &self.settings;
         if self.sample.is_some() {
-            return self.sample_body(f);
+            return fields::sample(&s.format, SAME, self.open, f);
         }
         let line = |f: &mut Form, on: bool, label: &str, act: &str| {
             let b = f.at(0.0, f.width(), 20.0);
@@ -173,27 +175,6 @@ impl Output {
         }
     }
 
-    fn sample_body(&self, f: &mut Form) {
-        let v = &self.settings.format;
-        fields::body(v, SAME, Parts::Type, true, f);
-        f.fine("Rate changes are filtered so nothing folds back as noise. Higher quality filters longer: sharper at the top, slower to convert.");
-        if v.channels == Some(1) {
-            for (name, share, key) in [
-                ("Left in the mono file", v.mix_left, "number:mixLeft"),
-                ("Right in the mono file", v.mix_right, "number:mixRight"),
-            ] {
-                let b = f.row(name, 150.0);
-                let mut field = b;
-                field.max.x = b.min.x + 60.0;
-                f.field(field, &format!("{}", (share * 100.0).round()), key);
-                let mut unit = b;
-                unit.min.x = field.max.x + 6.0;
-                f.text(unit, "%", FONT_SIZE, TEXT_FAINT, Face::Plain);
-            }
-            f.fine("How much of each side goes into the mono file. 50% each keeps the level of centered speech.");
-        }
-    }
-
     pub(crate) fn feet(&self) -> Vec<Foot> {
         if self.sample.is_some() {
             return vec![
@@ -205,7 +186,10 @@ impl Output {
     }
 
     pub(crate) fn list(&self, which: &str) -> Vec<(String, String)> {
-        let all = fields::rows(&self.settings.format, SAME, which);
+        let all = match self.sample {
+            Some(_) => fields::sample_rows(&self.settings.format, SAME, which),
+            None => fields::rows(&self.settings.format, SAME, which),
+        };
         let row = |(i, n): (usize, String)| (n, format!("{which}:{i}"));
         all.into_iter().enumerate().map(row).collect()
     }
@@ -216,16 +200,6 @@ impl Output {
             "prefix" => s.prefix = text.into(),
             "suffix" => s.suffix = text.into(),
             "template" => s.template = text.into(),
-            "mixLeft" | "mixRight" => {
-                let Some(v) = crate::dial_input::parse_number(text) else {
-                    return;
-                };
-                let share = (v / 100.0).clamp(0.0, 1.0);
-                match what {
-                    "mixLeft" => s.format.mix_left = share,
-                    _ => s.format.mix_right = share,
-                }
-            }
             key => {
                 let key = key.trim_start_matches("tag-");
                 if let Some(i) = TAG_KEYS.iter().position(|k| *k == key) {
@@ -251,6 +225,7 @@ impl Output {
             "copy-tags" => s.copy_tags = !s.copy_tags,
             "tags" => self.tags = !self.tags,
             "sample" => self.sample = Some(s.format.clone()),
+            "unfold" => self.open[n.min(1)] = !self.open[n.min(1)],
             "sample-ok" => self.sample = None,
             "sample-back" => {
                 if let Some(was) = self.sample.take() {
@@ -278,6 +253,7 @@ impl View {
             example: stem(name).to_string(),
             sample: None,
             tags: false,
+            open: Default::default(),
         };
         self.modal = Some(Modal::of(Kind::Output(Box::new(out))));
     }

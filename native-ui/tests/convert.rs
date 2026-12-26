@@ -38,7 +38,7 @@ fn a_converted_copy_is_saved_beside_the_original() {
     v.files.last_mut().unwrap().path = Some(source.clone());
     v.choose("File > Convert Sample Type...", 1600.0, 900.0);
     assert!(v.modal.is_some(), "{:?}", v.chosen);
-    v.modal_act("rate:22050");
+    v.modal_act("rate:4");
     v.modal_act("channels:1");
     v.modal_act("apply");
     v.wait_convert();

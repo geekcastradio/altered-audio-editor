@@ -6077,7 +6077,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if l.files != crate::dock::HIDDEN {
         files_panel(
             &p,
-            l.files,
+            (l.files, view.file_columns(l.files)[1]),
             (view.session_list().len(), view.rows_before()),
             scene == Scene::Waveform,
             if scene == Scene::Waveform {
@@ -6504,7 +6504,7 @@ fn tool_strip(
 #[allow(clippy::too_many_arguments)]
 fn files_panel(
     p: &P,
-    rect: Rect,
+    (rect, split): (Rect, f32),
     (sessions, before): (usize, usize),
     wave: bool,
     name: &str,
@@ -6569,7 +6569,7 @@ fn files_panel(
     for (row, i) in shown.iter().copied().enumerate() {
         crate::panels::files_list_row(
             p,
-            rect,
+            (rect, split),
             72.0 + (before + row) as f32 * 20.0,
             &files[i],
             selected.contains(&i),
@@ -6587,7 +6587,7 @@ fn files_panel(
             n => format!("{n} files"),
         },
         FONT_SIZE_SMALL,
-        TEXT_DIM,
+        TEXT_FAINT,
     );
 }
 

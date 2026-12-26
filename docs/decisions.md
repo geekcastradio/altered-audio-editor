@@ -5046,3 +5046,10 @@ In the Waveform editor the result of a Voice Chain is drawn over the waveform. W
 ## 2026-12-26: the playback log says what computer it is
 
 The log under Settings > Video starts with the system, processor, memory and graphics card with its driver. It is still a file on the person's own computer, made only while they have the log switched on. It holds no name and no path of the person's.
+
+## 2026-12-26: dialogs and panels of the Rust interface, compared one by one
+
+- About thirty dialogs and most side panels were opened in both interfaces and laid side by side. Widths, words, order of buttons, small print, boxes around choices and what is drawn dim now follow the web page. One-question dialogs (Clip Gain, Amplify, Stretch, Close Dead Space, Add Ad Slot, the name questions) share one look.
+- Convert Sample Type and Batch Convert ask with the same Sample Settings dialog, as in the web view. The converted copy is always a WAV, also as there; the Rust one kept the file's own type before.
+- Every saved choice the web view keeps was checked against the Rust interface. Loudness Match, Normalize and the widths of the Files columns were not kept, and Generate began in mono; all follow the web view now, in the same places, so a change in one shows in the other.
+- A panel opened from the Window menu becomes the lit one. Long file names in the Files panel no longer run into the Status column.
