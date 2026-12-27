@@ -29,4 +29,5 @@ Use a copy of a real session. Turn on Edit > Settings > General > Experimental >
 25. Open a video session. In the Video panel, tick Draw pictures with the graphics card. The video opens again. Colors are the same as before. Play for five minutes in the panel and in the large view, jump around, scrub, and stop: no black or green picture, and it stays with the sound. Do it with hardware decoding on and off, and with a vertical phone clip.
 26. With both video ticks on, the Video panel says "graphics card decodes and draws". Play for five minutes, jump around and scrub. Turn on the playback log first and keep it.
 27. Open an hour-long WAV. In Task Manager the program stays under about 400 MB. Play, cut, undo, and save over the file: it still sounds right, and so does undo.
-28. Make a hundred edits in a large session. Memory hardly moves. Undo them all.
+28. Open an hour-long MP3 and close it again, three times over. Memory comes back down after each close.
+29. Make a hundred edits in a large session. Memory hardly moves. Undo them all.

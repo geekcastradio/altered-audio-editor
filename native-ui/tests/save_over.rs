@@ -268,3 +268,25 @@ fn save_writes_the_open_file_whatever_row_is_picked() {
     assert_eq!(v.open_file_path(), Some(second.as_path()));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A closed file's audio leaves memory: the program keeps only what is open.
+#[test]
+fn the_audio_of_a_closed_file_goes() {
+    use aae_native_ui::window_commands::After;
+    let (dir, _, mut v) = setup("lets-go", serde_json::json!({}));
+    let second = dir.join("second.wav");
+    wav(&second);
+    open(&mut v, &second);
+    assert_eq!(v.pcm.len(), 2);
+    let first = std::sync::Arc::downgrade(&v.files[0].wave);
+    v.selected_file = Some(0);
+    v.leave(After::CloseFile);
+    assert_eq!(v.pcm.len(), 1);
+    assert!(first.upgrade().is_none(), "nothing else holds it");
+    let last = std::sync::Arc::downgrade(&v.files[0].wave);
+    v.selected_file = Some(0);
+    v.leave(After::CloseFile);
+    assert!(v.files.is_empty() && v.pcm.is_empty());
+    assert!(last.upgrade().is_none(), "nothing else holds it");
+    let _ = std::fs::remove_dir_all(dir);
+}

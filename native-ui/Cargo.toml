@@ -79,6 +79,7 @@ midir = { version = "0.11", optional = true }
 
 # The Open window on Linux, through the same toolkit the app's window already needs there.
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 rfd = { version = "0.15", default-features = false, features = ["gtk3"], optional = true }
 
 [dev-dependencies]

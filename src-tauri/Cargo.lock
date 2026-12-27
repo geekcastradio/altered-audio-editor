@@ -24,6 +24,7 @@ dependencies = [
  "hound",
  "image",
  "interprocess",
+ "libc",
  "midir",
  "mp3lame-encoder",
  "mp4",

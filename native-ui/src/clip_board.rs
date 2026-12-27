@@ -28,6 +28,16 @@ pub type Slot = (
     Option<ClipBoard>,
 );
 
+impl ClipBoard {
+    /// Whether a copied clip plays this audio.
+    pub(crate) fn plays(&self, wave: &Arc<WaveData>) -> bool {
+        let same = |i: &(usize, DemoClip, Option<Arc<WaveData>>)| {
+            i.2.as_ref().is_some_and(|w| Arc::ptr_eq(w, wave))
+        };
+        self.items.iter().any(same)
+    }
+}
+
 fn same_base(a: &crate::doc::Base, b: &crate::doc::Base) -> bool {
     match (a, b) {
         (Some(a), Some(b)) => Arc::ptr_eq(a, b),

@@ -877,6 +877,7 @@ impl View {
                 self.files.remove(i);
             }
         }
+        self.let_closed_sound_go();
         self.pick_files(&[]);
         self.list.anchor = None;
         self.chosen = why.map(str::to_string).or(self.chosen.take());

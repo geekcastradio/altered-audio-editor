@@ -2636,7 +2636,7 @@ impl View {
     }
 
     /// Key of the live audio of a track (clip None) or of one of its clips.
-    fn live_key(track: usize, clip: Option<usize>) -> usize {
+    pub(crate) fn live_key(track: usize, clip: Option<usize>) -> usize {
         if track >= crate::multitrack::BUS {
             return track;
         }

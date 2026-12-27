@@ -128,6 +128,7 @@ impl View {
         for i in unused.iter().rev() {
             self.files.remove(*i);
         }
+        self.let_closed_sound_go();
         self.selected_file = None;
         self.chosen = Some(match unused.len() {
             0 => "Every file is used by a clip.".into(),

@@ -69,6 +69,16 @@ pub fn keep(piece: &Arc<Vec<f32>>) -> bool {
     .unwrap_or(false)
 }
 
+/// Has the system take large pieces back as soon as they are free. Windows and macOS do; Linux
+/// keeps them for the program once a few have come and gone, so a closed file would seem to stay.
+pub fn give_back() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: only sets a number inside the C library's allocator, which it guards itself.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 4 << 20);
+    }
+}
+
 const FOLDER: &str = "aae-native-";
 const WORK: [&str; 2] = ["altered-separator-", "aae-analysis-"];
 /// Held open and locked while the program that made the folder runs.

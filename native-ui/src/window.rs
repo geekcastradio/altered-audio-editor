@@ -2619,6 +2619,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
             .with_maximized(true),
         ..Default::default()
     };
+    crate::ram::give_back();
     // Temporary audio left by a run that ended badly.
     std::thread::spawn(crate::ram::sweep);
     eframe::run_native(

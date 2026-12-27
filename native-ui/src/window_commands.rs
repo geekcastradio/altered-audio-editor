@@ -480,6 +480,11 @@ impl View {
     }
 
     fn go_on(&mut self, after: After) {
+        self.go_on_to(after);
+        self.let_closed_sound_go();
+    }
+
+    fn go_on_to(&mut self, after: After) {
         match after {
             After::Bring(id) => self.bring_session(id),
             After::Exit => self.want_exit = true,
