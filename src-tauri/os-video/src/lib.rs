@@ -17,6 +17,7 @@
 //! an error that says so.
 
 mod machine;
+pub use machine::memory;
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};

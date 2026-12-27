@@ -148,6 +148,10 @@ impl View {
     pub fn scroll_bars(&self, w: f32, h: f32) -> Vec<Bar> {
         #[cfg(all(feature = "media", not(test)))]
         if let Some(p) = self.modal_placed(w, h) {
+            if let Some(crate::modal::Kind::Roll(d)) = self.modal.as_ref().map(|m| &m.kind) {
+                let bar = d.keys_bar(p.inside);
+                return (bar.most > 0.0).then_some(bar).into_iter().collect();
+            }
             let most = (p.body.most() - 8.0).max(0.0);
             let i = p.inside;
             let side = r(i.min.x, i.min.y, i.max.x + 12.0, i.max.y);
@@ -189,6 +193,8 @@ impl View {
     fn scroll_to(&mut self, id: &str, to: f32) {
         match id {
             FILES => self.quick.down = to,
+            #[cfg(all(feature = "media", not(test)))]
+            crate::piano_roll::BAR_ID => self.roll_top(to),
             crate::mixer::BAR => self.mixer.scroll = to,
             DIALOG => {
                 if let Some(key) = self.dialog.clone() {

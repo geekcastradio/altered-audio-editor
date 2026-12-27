@@ -27,6 +27,10 @@ const COLS: [(f32, f32); 5] = [
 const COLUMNS: &str = "files.columns";
 const HEADS: [&str; 5] = ["Name", "Status", "Duration", "Sample Rate", "Channels"];
 const SORTS: [&str; 5] = ["name", "status", "duration", "rate", "channels"];
+/// The question whether files go with their clips.
+pub(crate) const IN_USE: &str = "ask:files-in-use:";
+const KEEP_IT: &str = "Keep It";
+const KEEP_THOSE: &str = "Keep Those, Remove the Rest";
 /// The height of a row, and where the first file is under the panel's top.
 const ROW: f32 = 20.0;
 /// How far a press goes before it drags.
@@ -745,13 +749,123 @@ impl View {
     }
 
     /// Takes every picked file off the list. The one the Waveform editor shows stays.
-    pub(crate) fn close_picked_files(&mut self) {
-        let mut all = self.picked_files();
-        all.sort_unstable();
+    pub fn close_picked_files(&mut self) {
+        let all = self.picked_files();
         if all.is_empty() {
             self.chosen = Some("Pick a file in the list first".into());
             return;
         }
+        let used: Vec<usize> = all.iter().copied().filter(|i| self.file_used(*i)).collect();
+        if used.is_empty() {
+            return self.take_files(all);
+        }
+        // Files on the timeline: they go with their clips, or stay.
+        let (n, clips) = (used.len(), self.clips_of(&used).len());
+        let those = if clips == 1 {
+            "that clip"
+        } else {
+            "those clips"
+        };
+        let message = format!(
+            "{} used by {clips} {} on the timeline. Remove {} and {those} too?",
+            match n {
+                1 => "This file is".to_string(),
+                _ => format!("{n} of these files are"),
+            },
+            if clips == 1 { "clip" } else { "clips" },
+            if n == 1 { "it" } else { "them" },
+        );
+        let some = all.len() > n;
+        let keep = if some { KEEP_THOSE } else { KEEP_IT };
+        let key = format!("{IN_USE}{n}:{clips}:{some}");
+        let buttons = ["Cancel", keep, "Remove with Clips"];
+        crate::dialogs::ask(&key, "Files in use", &message, &buttons);
+        self.open_prompt(&key);
+    }
+
+    /// The answer to whether the clips go with their files.
+    pub fn remove_used(&mut self, answer: &str) {
+        self.dialog = None;
+        let mut all = self.picked_files();
+        match answer {
+            "Remove with Clips" => {
+                let gone = self.clips_of(&all);
+                let mut after = self.tracks.clone();
+                for (i, t) in after.iter_mut().enumerate() {
+                    let mut j = 0;
+                    t.clips.retain(|_| {
+                        j += 1;
+                        !gone.contains(&(i, j - 1))
+                    });
+                }
+                let label = match all.len() {
+                    1 => "Remove File and Clips",
+                    _ => "Remove Files and Clips",
+                };
+                self.arrange(label, after);
+                self.selected_clip = None;
+                self.also = None;
+                let rows = all.iter().map(|i| self.files[*i].clone());
+                let rows: Vec<_> = rows.collect();
+                self.taken_files.extend(rows);
+                self.take_files(all);
+            }
+            KEEP_IT | KEEP_THOSE => {
+                all.retain(|i| !self.file_used(*i));
+                self.take_files(all);
+            }
+            _ => {}
+        }
+    }
+
+    /// The clips on the timeline that play from these rows' files.
+    fn clips_of(&self, rows: &[usize]) -> std::collections::BTreeSet<(usize, usize)> {
+        let of = |m: usize| rows.iter().any(|i| self.plays(&self.files[*i], m));
+        let mut out = std::collections::BTreeSet::new();
+        for (i, t) in self.tracks.iter().enumerate() {
+            for (j, c) in t.clips.iter().enumerate() {
+                if c.media.is_some_and(of) {
+                    out.insert((i, j));
+                }
+            }
+        }
+        out
+    }
+
+    /// Whether the session's file `m` is the one in this row.
+    fn plays(&self, f: &crate::shell::FileRow, m: usize) -> bool {
+        let Some(Some(w)) = self.media.get(m) else {
+            return false;
+        };
+        let same = |o: &std::sync::Arc<_>| std::sync::Arc::ptr_eq(o, w);
+        same(&f.wave) || f.of_session.as_ref().is_some_and(same)
+    }
+
+    fn file_used(&self, row: usize) -> bool {
+        !self.clips_of(&[row]).is_empty()
+    }
+
+    /// After Undo or Redo: files that went with their clips come back with them, and go again.
+    pub(crate) fn files_back(&mut self) {
+        for f in std::mem::take(&mut self.taken_files) {
+            let clips = self.tracks.iter().flat_map(|t| &t.clips);
+            let used = clips.filter_map(|c| c.media).any(|m| self.plays(&f, m));
+            let at = self
+                .files
+                .iter()
+                .position(|o| std::sync::Arc::ptr_eq(&o.wave, &f.wave));
+            match (used, at) {
+                (true, None) => self.files.push(f.clone()),
+                (false, Some(i)) => self.take_files(vec![i]),
+                _ => {}
+            }
+            self.taken_files.push(f);
+        }
+    }
+
+    /// Takes rows out of the list, the ones that can go now.
+    fn take_files(&mut self, mut all: Vec<usize>) {
+        all.sort_unstable();
         let mut why = None;
         for i in all.into_iter().rev() {
             let f = &self.files[i];

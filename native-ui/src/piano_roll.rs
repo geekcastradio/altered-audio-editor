@@ -13,18 +13,19 @@ use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
 
 use crate::form::{Face, Form};
 use crate::midi_edit::{self as rules, Clip, Note, GRIDS, MIN_NOTE};
-use crate::modal::{foot, Foot, Kind, Modal};
+use crate::modal::{Kind, Modal};
 use crate::model::mix;
 use crate::shell::{r, View, P};
 use crate::tempo_map::{bar_at, bar_beats, segment_at_beat, Tempo};
 use crate::theme::*;
 
 const KEYS: f32 = 46.0;
+pub(crate) const BAR_ID: &str = "roll";
 const RULER: f32 = 18.0;
 const VELOCITY: f32 = 60.0;
 const BAR: f32 = 14.0;
 /// The two lines of settings above the roll.
-const TOOLS: f32 = 62.0;
+const TOOLS: f32 = 71.0;
 const ZOOM: (f64, f64) = (4.0, 600.0);
 const ROW: (f32, f32) = (6.0, 36.0);
 const STRENGTHS: [(&str, f64); 4] = [("100%", 1.0), ("75%", 0.75), ("50%", 0.5), ("25%", 0.25)];
@@ -50,6 +51,8 @@ enum Held {
     /// A box that picks what it touches, and what was picked before it.
     Box(Pos2, Pos2, BTreeSet<usize>),
     Velocity,
+    /// The middle button pans: where it was pressed, and the beat and pixel at the corner then.
+    Pan(Pos2, f64, f32),
     /// The bar under the roll: which part, where, and the beats in view then.
     Bar(Part, f32, f64, f64),
 }
@@ -60,7 +63,7 @@ pub struct Roll {
     pub clip: Clip,
     tempo: Tempo,
     colour: Color32,
-    instrument: String,
+    instrument: Option<String>,
     picked: BTreeSet<usize>,
     grid: f64,
     snap: bool,
@@ -77,8 +80,6 @@ pub struct Roll {
     strength: f64,
     swing: f64,
     held: Option<Held>,
-    /// The roll's own height, and its width when it was last fitted.
-    high: f32,
     can_paste: bool,
 }
 
@@ -89,12 +90,29 @@ struct Places {
     bar: Rect,
 }
 
+/// Where the dialog stands in a window of this size.
+pub(crate) fn outer(w: f32, h: f32) -> Rect {
+    let (wide, high) = (1100f32.min(w * 0.96), 720f32.min(h * 0.9));
+    let (x, y) = (((w - wide) / 2.0).round(), ((h - high) / 2.0).round());
+    r(x, y, x + wide, y + high)
+}
+
+/// What is under its title and over its buttons.
+pub(crate) fn inside(b: Rect) -> Rect {
+    r(
+        b.min.x + 13.0,
+        b.min.y + 49.0,
+        b.max.x - 13.0,
+        b.max.y - 45.0,
+    )
+}
+
 fn places(inside: Rect) -> Places {
     let all = r(
         inside.min.x,
         inside.min.y + TOOLS,
         inside.max.x,
-        inside.max.y - BAR - 6.0,
+        inside.max.y - BAR - 8.0,
     );
     Places {
         grid: r(
@@ -253,87 +271,98 @@ impl Roll {
     pub(crate) fn body(&self, f: &mut Form) {
         let top = f.body.min;
         let line = |x: f32, k: f32, w: f32| {
-            let y = top.y + k * 29.0;
-            r(top.x + x, y, top.x + x + w, y + 22.0)
+            let y = top.y + k * 34.0;
+            r(top.x + x, y, top.x + x + w, y + 24.0)
         };
-        let word = |f: &mut Form, x: f32, k: f32, w: f32, text: &str| {
-            f.text(line(x, k, w), text, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        let word = |f: &mut Form, x: f32, k: f32, text: &str| {
+            f.text(
+                line(x, k, 60.0),
+                text,
+                FONT_SIZE_SMALL,
+                TEXT_DIM,
+                Face::Plain,
+            );
         };
         let some = !self.picked.is_empty();
-        word(f, 0.0, 0.0, 36.0, "Name");
-        f.field(line(38.0, 0.0, 150.0), &self.clip.name, "words:name");
-        word(f, 200.0, 0.0, 42.0, "Length");
-        f.field(
-            line(244.0, 0.0, 52.0),
-            &short(self.clip.length),
-            "number:length",
-        );
-        word(f, 301.0, 0.0, 36.0, "beats");
-        f.tick(line(346.0, 0.0, 56.0), self.snap, "Snap", "snap");
-        word(f, 414.0, 0.0, 28.0, "Grid");
+        word(f, 0.0, 0.0, "Name");
+        f.field(line(35.0, 0.0, 140.0), &self.clip.name, "words:name");
+        word(f, 185.0, 0.0, "Length");
+        let length = short(self.clip.length);
+        f.number(line(226.0, 0.0, 64.0), &length, "number:length");
+        word(f, 295.0, 0.0, "beats");
+        f.tick(line(334.0, 0.0, 46.0), self.snap, "Snap", "snap");
+        word(f, 389.0, 0.0, "Grid");
         let grid = GRIDS.iter().find(|g| g.1 == self.grid).map_or("", |g| g.0);
-        f.pick(line(444.0, 0.0, 104.0), grid, self.snap, "list:grid");
-        word(f, 562.0, 0.0, 50.0, "Velocity");
-        let v = self.velocity_now().map(short).unwrap_or_default();
-        f.field(line(614.0, 0.0, 44.0), &v, "number:velocity");
-        for (k, (label, act)) in [
-            ("\u{2212}", "out"),
-            ("+", "in"),
-            ("Fit", "fit"),
-            ("Shorter", "low"),
-            ("Taller", "tall"),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let (x, w) = [
-                (0.0, 26.0),
-                (30.0, 26.0),
-                (60.0, 36.0),
-                (100.0, 58.0),
-                (162.0, 52.0),
-            ][k];
-            f.small_button(line(x, 1.0, w), label, true, act);
+        f.pick(line(415.0, 0.0, 99.0), grid, self.snap, "list:grid");
+        word(f, 524.0, 0.0, "Velocity");
+        match self.velocity_now() {
+            Some(v) => f.number(line(569.0, 0.0, 64.0), &short(v), "number:velocity"),
+            // With no note picked there is nothing to set.
+            None => {
+                let b = line(569.0, 0.0, 64.0);
+                f.fill(b, SURFACE_1);
+                f.edge(b, BORDER);
+            }
         }
-        f.small_button(line(230.0, 1.0, 48.0), "Copy", some, "copy");
-        f.small_button(line(282.0, 1.0, 48.0), "Paste", self.can_paste, "paste");
-        f.small_button(line(334.0, 1.0, 54.0), "Delete", some, "delete");
-        word(f, 404.0, 1.0, 50.0, "Strength");
+        f.button(line(643.0, 0.0, 24.0), "\u{2212}", true, "out");
+        f.button(line(669.0, 0.0, 24.0), "+", true, "in");
+        f.button(line(695.0, 0.0, 31.0), "Fit", true, "fit");
+        for (x, icon, act) in [(728.0, "roll0", "low"), (760.0, "roll1", "tall")] {
+            let b = line(x, 0.0, 30.0);
+            f.button(b, "", true, act);
+            f.mark(b, icon, 12.0, TEXT, act);
+        }
+        // The last three go to the second line when the first has no room for them.
+        let (x, k) = match f.width() >= 962.0 {
+            true => (800.0, 0.0),
+            false => (339.0, 1.0),
+        };
+        f.button(line(x, k, 45.0), "Copy", some, "copy");
+        f.button(line(x + 55.0, k, 46.0), "Paste", self.can_paste, "paste");
+        f.button(line(x + 111.0, k, 51.0), "Delete", some, "delete");
+        word(f, 0.0, 1.0, "Strength");
         let of =
             |all: &[(&'static str, f64)], v: f64| all.iter().find(|s| s.1 == v).map_or("", |s| s.0);
-        f.pick(
-            line(456.0, 1.0, 66.0),
-            of(&STRENGTHS, self.strength),
-            true,
-            "list:strength",
-        );
-        word(f, 532.0, 1.0, 36.0, "Swing");
-        f.pick(
-            line(570.0, 1.0, 80.0),
-            of(&SWINGS, self.swing),
-            true,
-            "list:swing",
-        );
+        let strength = of(&STRENGTHS, self.strength);
+        f.pick(line(49.0, 1.0, 72.0), strength, true, "list:strength");
+        word(f, 131.0, 1.0, "Swing");
+        let swing = of(&SWINGS, self.swing);
+        f.pick(line(167.0, 1.0, 86.0), swing, true, "list:swing");
         let can = self.step() > 0.0 && !self.clip.notes.is_empty();
-        f.small_button(line(658.0, 1.0, 70.0), "Quantize", can, "quantize");
-        let n = self.clip.notes.len();
-        let said = format!(
-            "{} \u{b7} {n} {}",
-            self.instrument,
-            if n == 1 { "note" } else { "notes" }
-        );
-        f.text_right(
-            r(top.x + 740.0, top.y + 29.0, f.body.max.x, top.y + 51.0),
-            &said,
-            FONT_SIZE_SMALL,
-            TEXT_DIM,
-            Face::Plain,
-        );
-        f.y += self.high;
+        f.button(line(263.0, 1.0, 66.0), "Quantize", can, "quantize");
     }
 
-    pub(crate) fn feet() -> Vec<Foot> {
-        vec![foot("Cancel", "close"), foot("Done", "done").main()]
+    /// The line under the roll, with the two buttons at its end.
+    pub(crate) fn feet(&self, f: &mut Form) {
+        let b = f.body;
+        let n = self.clip.notes.len();
+        let plays = match &self.instrument {
+            Some(i) => format!("Plays on {i}."),
+            None => "Pick an instrument in the track header to hear them.".into(),
+        };
+        let said = format!(
+            "{n} {}. {plays} Click to add. Drag the middle to move, an end to stretch. Shift-click or Shift-drag to pick several. Double-click to delete.",
+            if n == 1 { "note" } else { "notes" }
+        );
+        let words = r(b.min.x, b.min.y, b.max.x - 120.0, b.max.y);
+        f.line(words, &said, FONT_SIZE_SMALL, TEXT_DIM);
+        let done = r(b.max.x - 46.0, b.min.y, b.max.x, b.max.y);
+        f.button(done, "Done", true, "done");
+        f.edge(done, ACCENT);
+        let cancel = r(b.max.x - 110.0, b.min.y, b.max.x - 56.0, b.max.y);
+        f.button(cancel, "Cancel", true, "close");
+    }
+
+    /// The bar beside the keys, for scrolling up and down.
+    pub(crate) fn keys_bar(&self, inside: Rect) -> crate::scroll_bars::Bar {
+        let g = places(inside).grid;
+        crate::scroll_bars::Bar {
+            id: BAR_ID.into(),
+            rect: g,
+            most: (128.0 * self.row - g.height()).max(0.0),
+            now: self.top,
+            flat: false,
+        }
     }
 
     pub(crate) fn draw(&self, p: &P, inside: Rect) {
@@ -549,7 +578,7 @@ impl View {
             was: c.clone(),
             tempo: self.tempo_now(),
             colour: crate::midi_lane::colour_of(&c, t),
-            instrument: name.unwrap_or_else(|| "No instrument: notes make no sound".into()),
+            instrument: name,
             clip: c,
             picked: BTreeSet::new(),
             grid: 0.25,
@@ -563,12 +592,10 @@ impl View {
             strength: 1.0,
             swing: 0.0,
             held: None,
-            high: (self.size.1 * 0.86 - 92.0).clamp(260.0, 720.0),
             can_paste: !self.midi.copied.is_empty(),
         };
         // It opens on the notes there are, or around middle C, with the whole clip in view.
-        let wide = 1180f32.min(self.size.0 * 0.94) - 30.0;
-        let g = places(r(0.0, 0.0, wide, roll.high)).grid;
+        let g = places(inside(outer(self.size.0, self.size.1))).grid;
         roll.top = (127.0 - ((lo + hi) / 2.0) as f32) * roll.row - g.height() / 2.0;
         roll.fit(g);
         roll.keep(g);
@@ -812,6 +839,11 @@ impl View {
             Some(Held::Velocity) => {
                 roll.drag_velocity(&p, at);
             }
+            Some(Held::Pan(from, left, top)) => {
+                roll.left = left - f64::from(at.x - from.x) / roll.zoom;
+                roll.top = top - (at.y - from.y);
+                roll.keep(p.grid);
+            }
             Some(Held::Box(from, _, before)) => {
                 let b = Rect::from_two_pos(from, at);
                 let touched = roll.clip.notes.iter().enumerate().filter(|(_, n)| {
@@ -938,6 +970,33 @@ impl View {
         if let Some(i) = roll.note_at(roll.spot(p.grid, at)) {
             let left = rules::remove_notes(&roll.clip.notes, &BTreeSet::from([i]));
             roll.put(&left, &[]);
+        }
+    }
+
+    /// The middle button pressed over the roll: a drag pans it either way.
+    pub(crate) fn roll_middle(&mut self, at: Pos2) -> bool {
+        let Some((p, _)) = self.roll_places() else {
+            return false;
+        };
+        if let Some(roll) = self.roll().filter(|_| p.grid.contains(at)) {
+            roll.held = Some(Held::Pan(at, roll.left, roll.top));
+        }
+        true
+    }
+
+    pub(crate) fn roll_panned(&mut self, at: Pos2) {
+        if self
+            .roll()
+            .is_some_and(|r| matches!(r.held, Some(Held::Pan(..))))
+        {
+            self.roll_dragged(at);
+        }
+    }
+
+    /// The bar beside the keys is dragged.
+    pub(crate) fn roll_top(&mut self, to: f32) {
+        if let Some(roll) = self.roll() {
+            roll.top = to;
         }
     }
 

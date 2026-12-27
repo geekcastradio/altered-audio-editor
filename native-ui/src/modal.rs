@@ -219,7 +219,7 @@ impl Modal {
             Kind::Newer(_) => 720.0,
             Kind::Split(_) => 560.0,
             Kind::Tempo(_) => 340.0,
-            Kind::Roll(_) => 1180.0,
+            Kind::Roll(_) => 1100.0,
             Kind::Effects(_) => 680.0,
             Kind::Plugins(_) => 820.0,
         }
@@ -317,7 +317,8 @@ impl Modal {
             Kind::Welcome(d) => d.feet(),
             Kind::Recover(_) => crate::startup::Recover::feet(),
             Kind::Tempo(_) => crate::tempo_acts::TempoBox::feet(),
-            Kind::Roll(_) => crate::piano_roll::Roll::feet(),
+            // It draws its own, beside what it says.
+            Kind::Roll(_) => Vec::new(),
             Kind::Effects(p) => p.feet(),
             Kind::Plugins(p) => p.feet(),
         }
@@ -462,6 +463,32 @@ impl View {
             .as_ref()
             .filter(|t| t.0 == ID)
             .map(|t| (t.1.clone(), t.2.clone()));
+        if let Kind::Roll(d) = &m.kind {
+            let outer = crate::piano_roll::outer(w, h);
+            let inside = crate::piano_roll::inside(outer);
+            let mut body = Form::dialog(inside, 0.0, typing);
+            d.body(&mut body);
+            let under = r(
+                inside.min.x,
+                outer.max.y - 37.0,
+                inside.max.x,
+                outer.max.y - 13.0,
+            );
+            let mut feet = Form::dialog(under, 0.0, None);
+            d.feet(&mut feet);
+            return Some(Placed {
+                outer,
+                inside,
+                body,
+                feet,
+                close: r(
+                    outer.max.x - 36.0,
+                    outer.min.y + 8.0,
+                    outer.max.x - 15.0,
+                    outer.min.y + 34.0,
+                ),
+            });
+        }
         let mut probe = Form::dialog(r(0.0, 0.0, wide - 30.0, 10_000.0), 0.0, None);
         m.body(self, &mut probe);
         let long = probe.y;
@@ -702,7 +729,8 @@ impl View {
     /// A dialog that has just opened: its first field is ready for typing, with all of it picked,
     /// as in the web interface. One that starts with something else waits for a press.
     fn modal_first_field(&mut self) {
-        if self.modal.is_none() || self.modal_met {
+        // Edit Notes opens with nothing to type in: its keys are for the notes.
+        if self.modal.is_none() || self.modal_met || self.roll_open() {
             return;
         }
         self.modal_met = true;
@@ -873,9 +901,7 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         d.draw(p, at.inside);
     }
     at.feet.draw_in(p, at.feet.body.expand(1.0));
-    if !matches!(m.kind, Kind::Roll(_)) {
-        view.draw_bars(p, &view.scroll_bars(w, h));
-    }
+    view.draw_bars(p, &view.scroll_bars(w, h));
 }
 
 /// A name and value in a table's cells, right-aligned numbers after a left-aligned name.

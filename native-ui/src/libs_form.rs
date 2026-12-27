@@ -288,7 +288,7 @@ impl View {
         }
         if shown == 0 {
             f.gap(6.0);
-            f.empty(match query.trim().is_empty() {
+            f.empty_small(match query.trim().is_empty() {
                 false => "Nothing matches.",
                 true => "Drop audio files or pictures here to copy them in.",
             });

@@ -21,7 +21,10 @@ pub(crate) const COLOUR_PROMPT: &str = "prompt:marker-colour";
 /// The rows' box, which scrolls by itself.
 const ROWS: &str = "markers:rows";
 const HEAD: f32 = 22.0;
-const ROW: f32 = 24.0;
+const ROW: f32 = 22.0;
+/// A chapter's own lines: its name, then its link and its picture.
+const CHAPTER: f32 = 20.0;
+const NOTE: f32 = 23.0;
 const TIP: f32 = 17.0;
 /// How far an ad read may be from its agreed length, in seconds.
 const AD_SLACK: f32 = 5.0;
@@ -103,7 +106,7 @@ impl Row {
     fn high(&self) -> f32 {
         match self.mark.kind {
             MarkKind::Chapter if !self.plain => {
-                ROW * 3.0 + TIP * rules::title_tips(&self.mark.name).len() as f32
+                CHAPTER + NOTE * 2.0 + TIP * rules::title_tips(&self.mark.name).len() as f32
             }
             _ => ROW,
         }
@@ -217,31 +220,32 @@ impl View {
     pub(crate) fn markers_form(&self, f: &mut Form) {
         let all = self.marker_rows_all();
         let picked = all.iter().any(|r| self.picked_markers.contains(&r.mark.id));
-        f.y -= 4.0;
-        let mut x = 0.0;
+        let line = f.toolbar();
+        let mut x = line.min.x;
         for (label, w, on, act) in [
-            ("+ Cue", 46.0, true, "add:cue"),
-            ("+ Range", 58.0, self.marker_range_ready(), "add:range"),
-            ("Delete", 52.0, picked, "delete:picked"),
-            ("Delete All", 70.0, !all.is_empty(), "delete:all"),
+            ("+ Cue", 47.0, true, "add:cue"),
+            ("+ Range", 61.0, self.marker_range_ready(), "add:range"),
+            ("Delete", 49.0, picked, "delete:picked"),
+            ("Delete All", 64.0, !all.is_empty(), "delete:all"),
         ] {
-            let b = f.at(x, w, 20.0);
+            let b = r(x, line.min.y, x + w, line.max.y);
             f.button(b, label, on, act);
             x += w + 4.0;
         }
-        let b = match f.width() - x {
-            // Beside the buttons when there is room for it.
-            room if room >= 100.0 => {
+        let b = match line.max.x - x {
+            // Beside the buttons when there is room for it, else under them.
+            room if room >= 60.0 => {
                 let w = room.min(220.0);
-                f.at(f.width() - w, w, 20.0)
+                r(line.max.x - w, line.min.y, line.max.x, line.max.y)
             }
             _ => {
-                f.gap(25.0);
-                f.at(0.0, f.width(), 20.0)
+                f.gap(3.0);
+                let b = r(line.min.x, f.y, line.max.x, f.y + 20.0);
+                f.gap(24.0);
+                b
             }
         };
         self.hinted(f, b, &self.marks.query, "Search", "words:query");
-        f.gap(26.0);
         if all.is_empty() {
             f.empty("No markers yet. Add one at the playhead with Edit > Markers, or right-click the ruler.");
             return;
@@ -277,8 +281,6 @@ impl View {
                     1..=3 => f.text_right(b, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain),
                     _ => f.text(b, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain),
                 }
-                let line = f.at(x + w + 2.0, 1.0, HEAD);
-                f.fill(line, BORDER_STRONG);
                 let grip = f.at(x + w - 2.0, 9.0, HEAD);
                 f.press(grip, &format!("edge:{i}"));
             }
@@ -303,7 +305,12 @@ impl View {
         f.field(b, value, act);
         if f.field_text(act).is_empty() && !f.is_typing(act) {
             let b = r(b.min.x + 6.0, b.min.y, b.max.x - 4.0, b.max.y);
-            f.text(b, hint, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
+            let ink = if f.bare.iter().any(|b| b == act) {
+                TEXT_DIM
+            } else {
+                TEXT_FAINT
+            };
+            f.text(b, hint, FONT_SIZE_SMALL, ink, Face::Plain);
         }
     }
 
@@ -315,24 +322,31 @@ impl View {
         if self.picked_markers.contains(id) {
             f.fill(line, ACCENT_DIM);
         }
+        // A chapter's first line is as high as what is in it.
+        let notes = m.kind == MarkKind::Chapter && !row.plain;
+        let first = if notes { CHAPTER } else { ROW };
         let low = line.max.y;
         f.fill(r(line.min.x, low - 1.0, line.max.x, low), SURFACE_0);
         f.press(line, &format!("row:{id}"));
         let cell = |f: &Form, i: usize| {
             let (x, w) = (self.marks.from(i) - across, self.marks.wide(i));
-            f.at(x, w, ROW)
+            f.at(x, w, first)
         };
         let b = f
-            .at(6.0 - across, 10.0, 14.0)
-            .translate(egui::vec2(0.0, 5.0));
-        f.fill(b, m.shown_colour());
+            .at(6.0 - across, 10.0, 10.0)
+            .translate(egui::vec2(0.0, first / 2.0 - 5.0));
+        f.round(b, 2.0, m.shown_colour());
         if !row.plain {
             f.press(b.expand(2.0), &format!("list:colour:{id}"));
         }
         let b = cell(f, 0);
         let naming = format!("words:name:{id}");
         if f.is_typing(&naming) {
-            f.field(b.shrink2(egui::vec2(0.0, 2.0)), &m.name, &naming);
+            f.field(
+                b.shrink2(egui::vec2(0.0, (first - 18.0) / 2.0)),
+                &m.name,
+                &naming,
+            );
         } else {
             f.press(b, &format!("name:{id}"));
             let mut at = b;
@@ -360,14 +374,16 @@ impl View {
             let kind = if m.duration > 0.0 { "Range" } else { "Cue" };
             f.text(b, kind, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
         } else {
-            let b = b.shrink2(egui::vec2(0.0, 2.0));
+            let b = b.shrink2(egui::vec2(0.0, (first - 18.0) / 2.0));
             f.pick(b, m.kind.label(), true, &format!("list:kind:{id}"));
-            let b = cell(f, 5).shrink2(egui::vec2(0.0, 2.0));
+            let b = cell(f, 5).shrink2(egui::vec2(0.0, (first - 18.0) / 2.0));
             let act = format!("words:description:{id}");
             self.hinted(f, b, &m.description, "Description", &act);
         }
         let x = self.marks.from(COLS.len()) - across;
-        let b = f.at(x, 18.0, 18.0).translate(egui::vec2(0.0, 3.0));
+        let b = f
+            .at(x, 18.0, 18.0)
+            .translate(egui::vec2(0.0, first / 2.0 - 9.0));
         f.text(
             b.translate(egui::vec2(5.0, 0.0)),
             "×",
@@ -376,8 +392,8 @@ impl View {
             Face::Plain,
         );
         f.press(b, &format!("delete:one:{id}"));
-        f.gap(ROW);
-        if m.kind == MarkKind::Chapter && !row.plain {
+        f.gap(first);
+        if notes {
             let wide = self.marks.from(COLS.len()) - 28.0;
             for (what, value, hint) in [
                 (
@@ -391,11 +407,11 @@ impl View {
                     "Picture web address (optional; chapters.json carries it as img)",
                 ),
             ] {
-                let b = f.at(22.0 - across, wide, ROW - 4.0);
+                let b = f.at(22.0 - across, wide, 18.0);
                 let act = format!("words:{what}:{id}");
                 f.bare.push(act.clone());
                 self.hinted(f, b, value, hint, &act);
-                f.gap(ROW);
+                f.gap(NOTE);
             }
             for tip in rules::title_tips(&m.name) {
                 let b = f.at(22.0 - across, wide, TIP);

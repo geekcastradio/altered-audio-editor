@@ -47,34 +47,49 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         } else {
             g.front
         };
-        // Tabs that do not fit are left out from the end, but never the one in front; the arrow and
-        // their number at the right open the list of them.
-        let room = |some: &[usize], full: f32| {
-            let used: f32 = some
-                .iter()
-                .map(|i| p.width(names[*i], FONT_SIZE) + if *i == at { 26.0 } else { 10.0 })
-                .sum();
-            used + 5.0 <= full
+        // Tabs that do not fit run off the end, moved along so that the one in front shows whole;
+        // the arrow and their number at the right open the list of the hidden ones.
+        let wide = |i: usize| p.width(names[i], FONT_SIZE) + if i == at { 26.0 } else { 10.0 };
+        let upto = |n: usize| (0..n).map(wide).sum::<f32>();
+        let over = upto(names.len()) + 5.0 > g.rect.width();
+        let room = g.rect.width() - if over { 28.0 } else { 0.0 };
+        let along = match over {
+            true => (upto(at + 1) - room).clamp(0.0, upto(at)),
+            false => 0.0,
         };
-        let mut fit: Vec<usize> = (0..names.len()).collect();
-        if !room(&fit, g.rect.width()) {
-            while fit.len() > 1 && !room(&fit, g.rect.width() - 28.0) {
-                let last = fit.iter().rposition(|i| *i != at).unwrap_or(fit.len() - 1);
-                fit.remove(last);
+        let shown = r(
+            g.rect.min.x,
+            g.rect.min.y,
+            g.rect.min.x + room,
+            g.rect.max.y,
+        );
+        p.rect(
+            r(shown.min.x, g.rect.min.y, g.rect.max.x, g.rect.min.y + 24.0),
+            SURFACE_0,
+        );
+        let clipped = p.p.with_clip_rect(p.p.clip_rect().intersect(shown));
+        let lit = g.ids.contains(&view.lit_group);
+        let moved = r(
+            g.rect.min.x - along,
+            g.rect.min.y,
+            g.rect.max.x,
+            g.rect.max.y,
+        );
+        let (_, boxes) = tab_strip_rects(&P { p: &clipped }, moved, &names, at, lit);
+        let mut more = Vec::new();
+        for (id, b) in g.ids.iter().zip(boxes) {
+            let seen = b.intersect(shown);
+            // One that shows in part can be pressed, and is in the list too.
+            if seen.width() >= 12.0 {
+                all.push((id.clone(), seen));
+            }
+            if seen.width() < b.width() - 1.0 {
+                more.push(id.clone());
             }
         }
-        let some: Vec<&str> = fit.iter().map(|i| names[*i]).collect();
-        let front = fit.iter().position(|i| *i == at).unwrap_or(0);
-        let clipped = p.p.with_clip_rect(p.p.clip_rect().intersect(g.rect));
-        let strip = P { p: &clipped };
-        let lit = g.ids.contains(&view.lit_group);
-        let (_, boxes) = tab_strip_rects(&strip, g.rect, &some, front, lit);
-        all.extend(fit.iter().map(|i| g.ids[*i].clone()).zip(boxes));
-        if fit.len() < names.len() {
-            let more: Vec<String> = (0..names.len())
-                .filter(|i| !fit.contains(i))
-                .map(|i| g.ids[i].clone())
-                .collect();
+        if !more.is_empty() {
+            let clipped = p.p.with_clip_rect(p.p.clip_rect().intersect(g.rect));
+            let strip = P { p: &clipped };
             let b = r(
                 g.rect.max.x - 26.0,
                 g.rect.min.y,

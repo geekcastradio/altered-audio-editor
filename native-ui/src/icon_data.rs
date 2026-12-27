@@ -66,6 +66,8 @@ pub const ICONS: &[(&str, f32, &str)] = &[
     ("files6", 16.0, "<path d=\"M5 3v10l8-5z\" fill=\"currentColor\" />"),
     ("files7", 16.0, "<path d=\"M4 6.5h7.5l-2-2M12 9.5H4.5l2 2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" />"),
     ("files8", 16.0, "<path d=\"M2 6h2.5L8 3v10L4.5 10H2z\" fill=\"currentColor\" /><path d=\"M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6 6 0 0 1 0 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\" />"),
+    ("roll0", 16.0, "<path d=\"M3 5.5h10M3 10.5h10\" stroke=\"currentColor\" stroke-width=\"1.3\" /><path d=\"M8 1.5v3l-1.5-1.5M8 4.5l1.5-1.5M8 14.5v-3l-1.5 1.5M8 11.5l1.5 1.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.1\" />"),
+    ("roll1", 16.0, "<path d=\"M3 5.5h10M3 10.5h10\" stroke=\"currentColor\" stroke-width=\"1.3\" /><path d=\"M8 4.5v-3L6.5 3M8 1.5L9.5 3M8 11.5v3l-1.5-1.5M8 14.5l1.5-1.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.1\" />"),
     ("vc0", 16.0, "<path d=\"M8 2v7M5 6.5 8 9.5l3-3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" /><path d=\"M2.5 10v3.5h11V10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" />"),
     ("vc1", 16.0, "<path d=\"M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" />"),
     ("vc2", 16.0, "<path d=\"m8 2 1.8 3.8 4.2.5-3.1 2.9.8 4.1L8 11.2 4.3 13.3l.8-4.1L2 6.3l4.2-.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" />"),

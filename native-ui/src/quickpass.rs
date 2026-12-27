@@ -26,7 +26,9 @@ pub const PRESETS_KEY: &str = "quickpass.presets";
 pub const PRESET_KEY: &str = "quickpass.preset";
 pub(crate) const PRESET_PROMPT: &str = "prompt:quickpass-preset";
 const ROWS: &str = "quickpass:rows";
-const ROW: f32 = 20.0;
+const ROW: f32 = 23.0;
+/// The height of the line of headings.
+const HEADS: f32 = 21.0;
 
 /// What the list looked like before a fix, so an Undo puts the findings back as they were.
 #[derive(Clone, Debug)]
@@ -524,7 +526,7 @@ impl View {
         f.gap(4.0);
         // What scans is at the left, what fixes at the right.
         let all = format!("{does} All");
-        let wide = |l: &str| crate::form::measure(l, FONT_SIZE_SMALL, false) + 16.0;
+        let wide = |l: &str| crate::form::measure(l, 11.0, false) + 18.0;
         let right: f32 = [does, &all, "Clear Fixed"]
             .iter()
             .map(|l| wide(l) + 3.0)
@@ -545,7 +547,21 @@ impl View {
             let b = f.at(x, wide, 22.0);
             match main {
                 true => f.main_button(b, label, on, act),
-                false => f.button(b, label, on, act),
+                false => {
+                    f.fill(b, SURFACE_0);
+                    f.edge(b, if on { BORDER_STRONG } else { BORDER });
+                    let ink = if on { TEXT } else { TEXT_FAINT };
+                    f.text(
+                        b.translate(egui::vec2(9.0, 0.0)),
+                        label,
+                        11.0,
+                        ink,
+                        Face::Plain,
+                    );
+                    if on {
+                        f.press(b, act);
+                    }
+                }
             }
             x += wide + 3.0;
         };
@@ -571,12 +587,12 @@ impl View {
             (part * 2.8 + 18.0, part * 1.2),
         ];
         let heads = ["Fixed", "Start", "Length", "Clip"];
-        f.fill(edge(f.y, f.y + ROW), SURFACE_1);
+        f.fill(edge(f.y, f.y + HEADS), SURFACE_1);
         for (k, (x, wide)) in cells.iter().enumerate() {
-            let b = f.at(*x, *wide, ROW);
+            let b = f.at(*x, *wide, HEADS);
             f.text(b, heads[k], FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
         }
-        f.gap(ROW);
+        f.gap(HEADS);
         f.fill(edge(f.y, f.y + 1.0), BORDER);
         f.gap(1.0);
         let foot = f.body.max.y - 22.0;
@@ -588,7 +604,11 @@ impl View {
             f.gap(8.0);
             f.body.min.x += 8.0;
             f.body.max.x -= 8.0;
-            f.para(words, TEXT_DIM);
+            for l in crate::form::lines(words, f.width()) {
+                let b = f.at(0.0, f.width(), 18.0);
+                f.text(b, &l, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+                f.gap(18.0);
+            }
             f.body.min.x -= 8.0;
             f.body.max.x += 8.0;
         };
@@ -639,7 +659,9 @@ impl View {
                     d.clip_name.clone(),
                 ];
                 for (k, (x, wide)) in cells.iter().enumerate() {
-                    let b = f.at(x + 8.0, *wide, ROW);
+                    // What was done may run into the gap beside it.
+                    let wide = if k == 0 { wide + 6.0 } else { *wide };
+                    let b = f.at(x + 8.0, wide, ROW);
                     f.line(b, &shown[k], FONT_SIZE_SMALL, ink);
                 }
                 f.gap(ROW);

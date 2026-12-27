@@ -59,6 +59,8 @@ fn a_25_minute_episode_stays_small() {
         }
         w.finalize().unwrap();
     }
+    // As on a computer with no memory to spare.
+    aae_native_ui::ram::set_room(Some(0));
     let base = now_mb();
     let t = std::time::Instant::now();
     let wave = aae_native_ui::media::wave_data(&path).unwrap();
