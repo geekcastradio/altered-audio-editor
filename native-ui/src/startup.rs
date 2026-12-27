@@ -210,7 +210,7 @@ impl View {
         };
         let app = self.saved_value("app.settings");
         let clean = first && app["autoCleanCache"] != false;
-        let limit = app["cacheLimitMb"].as_f64().unwrap_or(0.0) * 1e6;
+        let limit = crate::settings_clean::cache_limit_mb(&app) as f64 * 1e6;
         let shared = first && app["networkLibraryCheckOnOpen"] == true;
         let shared = shared.then(|| self.shared_check()).flatten();
         if !clean && limit <= 0.0 && shared.is_none() {

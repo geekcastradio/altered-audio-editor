@@ -27,7 +27,7 @@ pub fn default_settings() -> Value {
         "autosave": true, "autosaveMinutes": 2, "openChainOnAdd": true,
         "fillClickTexture": "natural", "realtimePlugins": false, "soloExclusive": false,
         "autoThinPercent": 0.3, "meterYellowDb": -12, "meterRedDb": -3, "backups": false,
-        "backupCount": 5, "recentCount": 10, "copyMedia": "never", "mediaFolder": "Audio", "collectOnSave": true, "compressCache": true, "autoCleanCache": true, "cleanCacheOnClose": true, "cacheLimitMb": 0,
+        "backupCount": 5, "recentCount": 10, "copyMedia": "never", "mediaFolder": "Audio", "collectOnSave": true, "compressCache": true, "autoCleanCache": true, "cleanCacheOnClose": true, "cacheLimitMb": 5120, "cacheLimitChosen": true,
         "leaveLibraryFiles": true, "countdownSec": 0, "markerName": "Marker", "timecodeFps": 30,
         "phaseWheel": { "size": 4096, "fps": 60, "a": "left", "b": "right" },
         "musicMode": false, "attachMarkersToClips": false, "musicRemoverEngine": "mdx", "askBeforeSave": false, "askBeforeReencode": true, "quickActionsBar": false, "favorites": [], "returnOnStop": true, "takeLanes": true, "playbackSpeed": false,
@@ -206,6 +206,17 @@ pub fn clean_bindings(raw: Option<&Value>) -> Vec<Value> {
 }
 
 /// Saved settings with defaults for anything missing, out of range or the wrong type.
+/// The cache limit in megabytes, 0 for none. Settings saved before 0.75.29 hold a 0 nobody picked:
+/// without the mark beside it, that is the default too.
+pub fn cache_limit_mb(app: &Value) -> i64 {
+    const DEFAULT: f64 = 5120.0;
+    let (mb, chosen) = (&app["cacheLimitMb"], app["cacheLimitChosen"] == true);
+    if mb.as_f64() == Some(0.0) && !chosen {
+        return DEFAULT as i64;
+    }
+    num(Some(mb), 0.0, 1_000_000.0, DEFAULT).round() as i64
+}
+
 pub fn sanitize_settings(raw: &Value) -> Value {
     let o = obj(Some(raw));
     let g = |k: &str| o.get(k);
@@ -353,7 +364,8 @@ pub fn sanitize_settings(raw: &Value) -> Value {
         "compressCache": boolean(g("compressCache"), true),
         "autoCleanCache": boolean(g("autoCleanCache"), true),
         "cleanCacheOnClose": boolean(g("cleanCacheOnClose"), true),
-        "cacheLimitMb": js_round(num(g("cacheLimitMb"), 0.0, 1_000_000.0, 0.0)),
+        "cacheLimitMb": cache_limit_mb(raw),
+        "cacheLimitChosen": true,
         "leaveLibraryFiles": boolean(g("leaveLibraryFiles"), true),
         "countdownSec": js_round(num(g("countdownSec"), 0.0, 10.0, 0.0)),
         "markerName": marker,

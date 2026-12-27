@@ -4,7 +4,7 @@
 
 //! Video pictures colored, turned and shrunk by the graphics card. The decoder's own planes go to
 //! the card as they are, less than half the bytes of a picture in colors, and the processor does
-//! nothing with them. Off by default (the Video panel has the switch); without a graphics card, or
+//! nothing with them. On by default (the Video panel has the switch); without a graphics card, or
 //! for a picture larger than it takes, the plain way stays.
 
 use altered_os_video::{to_rgb, Planes};
@@ -17,7 +17,7 @@ use std::sync::Arc;
 /// The widest and highest picture the card takes; 0 when there is no card to use.
 static MOST: AtomicU32 = AtomicU32::new(0);
 /// The person's choice.
-static ON: AtomicBool = AtomicBool::new(false);
+static ON: AtomicBool = AtomicBool::new(true);
 /// Set to anything, a card that is only a program is used too. For trying this without one.
 const SOFTWARE: &str = "AAE_SOFTWARE_GRAPHICS";
 

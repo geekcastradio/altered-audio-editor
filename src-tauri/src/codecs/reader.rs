@@ -75,6 +75,50 @@ pub struct AudioReader {
     he: Option<super::he_aac::HeAac>,
 }
 
+/// How long the sound of a file is, in its own frames, when its packets follow each other without
+/// a gap on a clock that counts frames. Only then is the sound at a time the same whether the file
+/// is played up to it or opened there. Reads the packets, decodes nothing.
+pub fn unbroken(path: &Path, stream: Option<u32>) -> Option<u64> {
+    let mut reader = AudioReader::open_stream(path, 2, None, stream).ok()?;
+    let tb = reader.time_base?;
+    if tb.numer.get() != 1 || tb.denom.get() != reader.src_rate {
+        return None;
+    }
+    reader.reopen().ok()?;
+    // Where the packet after this one may begin: some files count the encoder's delay in the first
+    // packet's length, and some do not.
+    let mut after: Option<[Option<i64>; 2]> = None;
+    let mut end = 0i64;
+    while let Ok(Some(p)) = reader.format.next_packet() {
+        if p.track_id != reader.track_id {
+            continue;
+        }
+        let pts = p.pts.get();
+        if after.is_some_and(|a| !a.contains(&Some(pts))) {
+            return None;
+        }
+        let ends = |long: u64| pts.checked_add(i64::try_from(long).ok()?);
+        after = Some([ends(p.block_dur().get()), ends(p.dur.get())]);
+        // What the decoder cuts off at the end is not sound.
+        end = ends(p.trim_start.get() + p.dur.get())
+            .filter(|_| p.trim_start.get() == 0)
+            .unwrap_or(end);
+    }
+    let first = (reader.first * f64::from(reader.src_rate)).round() as i64;
+    let frames = u64::try_from(end - first).ok().filter(|f| *f > 0)?;
+    Some(frames)
+}
+
+/// Where a packet's sound begins on the file's clock, in seconds. The packet's own time is that of
+/// everything in it; what the encoder put before the sound (its delay) is cut off by the decoder.
+fn begins(
+    tb: symphonia::core::units::TimeBase,
+    p: &symphonia::core::packet::Packet,
+) -> Option<f64> {
+    let at = tb.calc_time(p.pts.checked_add(p.trim_start)?)?;
+    Some(at.as_secs_f64())
+}
+
 fn open_format(path: &Path) -> Result<Box<dyn FormatReader>, ProbeError> {
     let opened = super::longwav::open_source(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => ProbeError::NotFound,
@@ -165,8 +209,16 @@ impl AudioReader {
         }
         let first = time_base
             .zip(ahead.as_ref())
-            .and_then(|(tb, p)| tb.calc_time(p.pts))
-            .map_or(0.0, |t| t.as_secs_f64());
+            .and_then(|(tb, p)| begins(tb, p))
+            .map_or(0.0, |at| {
+                // The encoder's delay can be longer than one packet; then the sound begins at zero.
+                let all_delay = ahead.as_ref().is_some_and(|p| p.dur.get() == 0);
+                if at < 0.0 && all_delay {
+                    0.0
+                } else {
+                    at
+                }
+            });
         let mut reader = Self {
             path: path.to_path_buf(),
             first,
@@ -318,6 +370,14 @@ impl AudioReader {
         Some(time.as_secs_f64())
     }
 
+    /// How many frames of the file a packet's length is.
+    fn frames_in(&self, dur: symphonia::core::units::Duration) -> usize {
+        let Some(tb) = self.time_base else { return 0 };
+        let seconds = dur.get() as f64 * f64::from(tb.numer.get()) / f64::from(tb.denom.get());
+        // A packet of a real codec is a fraction of a second.
+        (seconds.min(1.0) * f64::from(self.src_rate)).round() as usize
+    }
+
     /// Appends the next block of interleaved samples to `out`. Returns
     /// false once the file is finished and nothing was added.
     pub fn read_into(&mut self, out: &mut Vec<f32>) -> Result<bool, ProbeError> {
@@ -397,7 +457,7 @@ impl AudioReader {
                 continue;
             }
             // After a seek: what ends well before the time asked for is passed over undecoded.
-            let at = self.clock(packet.pts);
+            let at = self.time_base.and_then(|tb| begins(tb, &packet));
             if let (Some(frame), Some(at)) = (self.landing, at) {
                 let want = frame as f64 / f64::from(self.src_rate.max(1)) + self.first;
                 if at + PASS_OVER < want {
@@ -420,7 +480,19 @@ impl AudioReader {
             }
             let buf = match self.decoder.decode(&packet) {
                 Ok(b) => b,
-                Err(SymError::DecodeError(_)) => continue,
+                Err(SymError::DecodeError(_)) => {
+                    // A damaged packet is silent for as long as it lasts, so what comes after it
+                    // stays in its place. The first ones after a jump only lack what was before.
+                    let quiet = self.frames_in(packet.dur);
+                    if self.landing.is_none() && quiet > 0 && self.src_channels > 0 {
+                        self.scratch.clear();
+                        self.scratch.resize(quiet * self.src_channels, 0.0);
+                        if self.finish_block(self.src_channels) {
+                            return Ok(());
+                        }
+                    }
+                    continue;
+                }
                 Err(e) => return Err(ProbeError::Damaged(e.to_string())),
             };
             let spec = buf.spec();
@@ -461,6 +533,11 @@ impl AudioReader {
             }
             if !with_high_band {
                 buf.copy_to_vec_interleaved(&mut self.scratch);
+            }
+            // Some decoders give nothing for the first packet after a jump: the sound starts with
+            // the next one.
+            if self.scratch.is_empty() {
+                continue;
             }
             self.land(at);
             if self.finish_block(channels) {

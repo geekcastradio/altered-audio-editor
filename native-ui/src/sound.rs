@@ -254,6 +254,9 @@ pub fn decode_stream(
     if let Some(whole) = crate::audio::direct(path, rate) {
         return Ok(whole);
     }
+    if let Some(whole) = crate::audio::coded(path, stream, rate) {
+        return Ok(whole);
+    }
     let mut reader = crate::codecs::AudioReader::open_stream(path, 2, Some(rate), stream)
         .map_err(|e| format!("{}: {e}", path.display()))?;
     // The resampler can end with a little padding; the file's own length is the truth.
