@@ -180,6 +180,8 @@ export interface AppSettings {
   scrubAudio: boolean;
   /** Double-click on a clip (and Open in Waveform Editor) opens only the clip's part, in a copy with a little extra either side, instead of its whole file. */
   clipEditPart: boolean;
+  /** A tab over the Multitrack editor for each open session. Off, the Files panel switches between them. */
+  sessionTabs: boolean;
   /** Offer the Amp Model in the Add effect menus even with Music Mode off (it is a music tool, so off by default). */
   ampModelAlways: boolean;
   /** Playback that starts inside a selection stops at its end. On by default, as in most editors. */
@@ -341,6 +343,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   revealAfterExport: true,
   scrubAudio: false,
   clipEditPart: false,
+  sessionTabs: false,
   ampModelAlways: false,
   stopAtSelectionEnd: true,
   updateCheck: false,
@@ -496,6 +499,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     revealAfterExport: bool(o.revealAfterExport, d.revealAfterExport),
     scrubAudio: bool(o.scrubAudio, d.scrubAudio),
     clipEditPart: bool(o.clipEditPart, d.clipEditPart),
+    sessionTabs: bool(o.sessionTabs, d.sessionTabs),
     ampModelAlways: bool(o.ampModelAlways, d.ampModelAlways),
     stopAtSelectionEnd: bool(o.stopAtSelectionEnd, d.stopAtSelectionEnd),
     updateCheck: bool(o.updateCheck, d.updateCheck),

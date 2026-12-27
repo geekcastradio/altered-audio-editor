@@ -5,11 +5,13 @@
 //! Video pictures for the native window. The app's own video reader (`altered-os-video`: the
 //! system's decoder on Windows, the built-in H.264 one the builds turn on) decodes on a thread of
 //! its own, and the window asks it for the picture at the playhead. The sound is the clock: while
-//! it plays, each time the window asks again, a picture the decoder has not got to yet is skipped
-//! (the newest ask wins), and the pictures that came late are counted, so a slow decoder shows as
-//! a number and never holds the sound or the window up.
+//! it plays, pictures are made a little ahead of it and wait in line, each with its own time, and the
+//! window shows the one that is due: a picture that takes long to make is not a late one. When the
+//! decoder falls behind it skips to where the sound is, and the pictures that took too long are
+//! counted, so a slow decoder shows as a number and never holds the sound or the window up.
 
 use altered_os_video::{Frame, VideoInfo, VideoReader};
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -21,6 +23,39 @@ const WIDTH: u32 = 480;
 const MAX_WIDTH: u32 = 1280;
 /// A step back shorter than this while playing is jitter of the clock, not a jump.
 pub const SMALL_STEP_BACK: f64 = 0.25;
+
+/// How many pictures wait in line while playing.
+const LINE: usize = 6;
+/// Behind the sound by more pictures than this, the decoder goes to where the sound is.
+const BEHIND: f64 = 2.0;
+
+/// What the decoder does next while playing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    /// The picture after the last one.
+    Next,
+    /// The picture at the playhead: it moved, or the decoder is far behind.
+    Go,
+    /// The line is full.
+    Wait,
+}
+
+/// `stands` is the time of the last picture made, `first` of the first one in line, `held` how many
+/// are in line and `step` how long one shows.
+fn next_step(stands: Option<f64>, first: Option<f64>, held: usize, at: f64, step: f64) -> Step {
+    let Some(stands) = stands else {
+        return Step::Go;
+    };
+    // The one on screen came before the first in line, and the clock may step back a little.
+    let from = first.unwrap_or(stands) - step - SMALL_STEP_BACK;
+    if at < from || at > stands + BEHIND * step {
+        Step::Go
+    } else if held >= LINE {
+        Step::Wait
+    } else {
+        Step::Next
+    }
+}
 
 /// The environment variable the app sets, with the file to log to, when its playback log is on.
 pub const LOG_VARIABLE: &str = "AAE_VIDEO_LOG";
@@ -129,6 +164,8 @@ impl ShownWindow {
 pub trait FrameSource: Send {
     fn info(&self) -> VideoInfo;
     fn frame_at(&mut self, seconds: f64, max_width: u32) -> Result<Frame, String>;
+    /// The picture after the last one given, or none at the end.
+    fn next_frame(&mut self, max_width: u32) -> Result<Option<Frame>, String>;
 }
 
 impl FrameSource for VideoReader {
@@ -138,6 +175,9 @@ impl FrameSource for VideoReader {
     fn frame_at(&mut self, seconds: f64, max_width: u32) -> Result<Frame, String> {
         VideoReader::frame_at(self, seconds, max_width)
     }
+    fn next_frame(&mut self, max_width: u32) -> Result<Option<Frame>, String> {
+        VideoReader::next_frame(self, max_width)
+    }
 }
 
 /// How the decoder has done so far.
@@ -145,7 +185,8 @@ impl FrameSource for VideoReader {
 pub struct Stats {
     /// Pictures decoded.
     pub frames: u64,
-    /// Asks that were skipped because a newer one came while a picture was being made.
+    /// Asks that were skipped because a newer one came while a picture was being made, and pictures
+    /// that were made but passed before the window drew.
     pub skipped: u64,
     /// Pictures that took longer than one frame of the video.
     pub late: u64,
@@ -219,11 +260,21 @@ impl Sharpness {
     }
 }
 
+/// What the window wants.
+#[derive(Default)]
+struct Want {
+    /// The newest ask that was not taken up yet, and when it was made.
+    ask: Option<(f64, Instant)>,
+    /// Playing, and where.
+    playing: Option<f64>,
+}
+
 #[derive(Default)]
 struct Shared {
-    /// The newest ask: the time wanted, and when it was asked.
-    want: Mutex<Option<(f64, Instant)>>,
+    want: Mutex<Want>,
     cv: Condvar,
+    /// While playing: the pictures that wait to be shown, in order.
+    line: Mutex<VecDeque<Frame>>,
     frame: Mutex<Option<(u64, Frame)>>,
     /// The width to decode at, 0 until the panel has said.
     width: AtomicU32,
@@ -236,6 +287,69 @@ struct Shared {
     stop: AtomicBool,
     error: Mutex<Option<String>>,
     repaint: Mutex<Option<egui::Context>>,
+}
+
+impl Shared {
+    fn count(&self, ms: f64, budget_ms: f64, asked: Instant) {
+        if let Ok(mut s) = self.stats.lock() {
+            s.frames += 1;
+            s.total_ms += ms;
+            s.worst_ms = s.worst_ms.max(ms);
+            if ms > budget_ms {
+                s.late += 1;
+            }
+        }
+        if let Ok(mut last) = self.last_ms.lock() {
+            *last = ms;
+        }
+        if let Ok(mut a) = self.asked.lock() {
+            *a = Some(asked);
+        }
+        if let Ok(mut e) = self.error.lock() {
+            *e = None;
+        }
+    }
+
+    fn show(&self, frame: Frame) {
+        let n = self.serial.fetch_add(1, Ordering::Relaxed) + 1;
+        if let Ok(mut f) = self.frame.lock() {
+            *f = Some((n, frame));
+        }
+    }
+
+    /// Takes in a picture: one that was asked for shows at once, the next one waits in line.
+    fn give(&self, frame: Frame, at_once: bool) {
+        if let Ok(mut line) = self.line.lock() {
+            if !at_once {
+                line.push_back(frame);
+                return;
+            }
+            line.clear();
+        }
+        self.show(frame);
+    }
+
+    /// While playing, the picture that is due goes from the line to the window.
+    fn next_due(&self) {
+        let Some(at) = self.want.lock().ok().and_then(|w| w.playing) else {
+            return;
+        };
+        let (mut due, mut passed) = (None, 0);
+        if let Ok(mut line) = self.line.lock() {
+            // A clock a hair before the picture's time still means that picture.
+            while line.front().is_some_and(|f| f.time <= at + 0.002) {
+                passed += u64::from(due.is_some());
+                due = line.pop_front();
+            }
+        }
+        if let Some(frame) = due {
+            if let Ok(mut s) = self.stats.lock() {
+                s.skipped += passed;
+            }
+            self.show(frame);
+            self.cv.notify_one();
+        }
+    }
 }
 
 /// An open video: its facts, and the thread making its pictures.
@@ -269,58 +383,64 @@ impl Player {
         };
         let thread = std::thread::Builder::new()
             .name("video pictures".into())
-            .spawn(move || loop {
-                let (t, asked) = {
-                    let mut want = work.want.lock().expect("video ask");
-                    loop {
-                        if work.stop.load(Ordering::Relaxed) {
-                            return;
+            .spawn(move || {
+                // The time of the last picture made, and whether the video ended there.
+                let (mut stands, mut ended) = (None, false);
+                loop {
+                    let (go, asked) = {
+                        let mut want = work.want.lock().expect("video ask");
+                        loop {
+                            if work.stop.load(Ordering::Relaxed) {
+                                return;
+                            }
+                            if let Some((t, asked)) = want.ask.take() {
+                                break (Some(t), asked);
+                            }
+                            if let Some(at) = want.playing {
+                                let line = work.line.lock().expect("video line");
+                                let first = line.front().map(|f| f.time);
+                                let step = budget_ms / 1000.0;
+                                match next_step(stands, first, line.len(), at, step) {
+                                    Step::Go => break (Some(at), Instant::now()),
+                                    Step::Next if !ended => break (None, Instant::now()),
+                                    _ => {}
+                                }
+                            }
+                            want = work.cv.wait(want).expect("video ask");
                         }
-                        if let Some(t) = want.take() {
-                            break t;
+                    };
+                    let began = Instant::now();
+                    let width = match work.width.load(Ordering::Relaxed) {
+                        0 => WIDTH,
+                        w => w,
+                    };
+                    let made = match go {
+                        Some(t) => source.frame_at(t.max(0.0), width).map(Some),
+                        None => source.next_frame(width),
+                    };
+                    match made {
+                        Ok(Some(frame)) => {
+                            let ms = began.elapsed().as_secs_f64() * 1000.0;
+                            work.count(ms, budget_ms, asked);
+                            // The picture at a place starts there, however its own time is rounded.
+                            stands = Some(frame.time.max(go.unwrap_or(0.0)));
+                            ended = false;
+                            work.give(frame, go.is_some());
                         }
-                        want = work.cv.wait(want).expect("video ask");
-                    }
-                };
-                let began = Instant::now();
-                let width = match work.width.load(Ordering::Relaxed) {
-                    0 => WIDTH,
-                    w => w,
-                };
-                match source.frame_at(t.max(0.0), width) {
-                    Ok(frame) => {
-                        let ms = began.elapsed().as_secs_f64() * 1000.0;
-                        if let Ok(mut s) = work.stats.lock() {
-                            s.frames += 1;
-                            s.total_ms += ms;
-                            s.worst_ms = s.worst_ms.max(ms);
-                            if ms > budget_ms {
-                                s.late += 1;
+                        Ok(None) => ended = true,
+                        Err(e) => {
+                            // Not again and again for the same place: that waits for the next ask.
+                            stands = go.or(stands);
+                            ended = true;
+                            if let Ok(mut err) = work.error.lock() {
+                                *err = Some(e);
                             }
                         }
-                        let n = work.serial.fetch_add(1, Ordering::Relaxed) + 1;
-                        if let Ok(mut last) = work.last_ms.lock() {
-                            *last = ms;
-                        }
-                        if let Ok(mut a) = work.asked.lock() {
-                            *a = Some(asked);
-                        }
-                        if let Ok(mut f) = work.frame.lock() {
-                            *f = Some((n, frame));
-                        }
-                        if let Ok(mut e) = work.error.lock() {
-                            *e = None;
-                        }
                     }
-                    Err(e) => {
-                        if let Ok(mut err) = work.error.lock() {
-                            *err = Some(e);
+                    if let Ok(r) = work.repaint.lock() {
+                        if let Some(ctx) = r.as_ref().filter(|_| go.is_some()) {
+                            ctx.request_repaint();
                         }
-                    }
-                }
-                if let Ok(r) = work.repaint.lock() {
-                    if let Some(ctx) = r.as_ref() {
-                        ctx.request_repaint();
                     }
                 }
             })
@@ -336,13 +456,27 @@ impl Player {
     /// Asks for the picture at `seconds`. An ask the decoder has not taken up yet is replaced.
     pub fn request(&self, seconds: f64) {
         if let Ok(mut want) = self.shared.want.lock() {
-            if want.replace((seconds, Instant::now())).is_some() {
+            want.playing = None;
+            if want.ask.replace((seconds, Instant::now())).is_some() {
                 if let Ok(mut s) = self.shared.stats.lock() {
                     s.skipped += 1;
                 }
             }
         }
         self.shared.cv.notify_one();
+    }
+
+    /// The sound plays at `seconds`: pictures are made ahead of it, and `take_frame` gives the one
+    /// that is due.
+    pub fn play_at(&self, seconds: f64) {
+        if let Ok(mut want) = self.shared.want.lock() {
+            want.playing = Some(seconds);
+        }
+        self.shared.cv.notify_one();
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.shared.want.lock().is_ok_and(|w| w.playing.is_some())
     }
 
     /// How wide the panel shows the picture, in screen pixels.
@@ -368,6 +502,7 @@ impl Player {
 
     /// The newest picture, if it is newer than `seen`: (its number, the picture).
     pub fn take_frame(&self, seen: u64) -> Option<(u64, Frame)> {
+        self.shared.next_due();
         let f = self.shared.frame.lock().ok()?;
         match f.as_ref() {
             Some((n, frame)) if *n > seen => Some((*n, frame.clone())),
@@ -413,4 +548,23 @@ pub fn looks_like_video(path: &Path) -> bool {
             .iter()
             .any(|v| e.eq_ignore_ascii_case(v))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_decoder_goes_on_waits_or_goes_to_the_sound() {
+        let step = 0.04;
+        assert_eq!(next_step(None, None, 0, 1.0, step), Step::Go);
+        assert_eq!(next_step(Some(1.2), Some(1.04), 5, 1.0, step), Step::Next);
+        assert_eq!(next_step(Some(1.24), Some(1.04), 6, 1.0, step), Step::Wait);
+        // A little behind it goes on, far behind it skips ahead.
+        assert_eq!(next_step(Some(1.0), None, 0, 1.07, step), Step::Next);
+        assert_eq!(next_step(Some(1.0), None, 0, 1.1, step), Step::Go);
+        // The clock steps back a hair, or the playhead was moved.
+        assert_eq!(next_step(Some(1.24), Some(1.04), 6, 0.95, step), Step::Wait);
+        assert_eq!(next_step(Some(1.24), Some(1.04), 6, 0.2, step), Step::Go);
+    }
 }

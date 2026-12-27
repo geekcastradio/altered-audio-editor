@@ -77,10 +77,13 @@ const SHUT: f32 = 20.0;
 
 impl View {
     /// The tabs of the open sessions, in the Editor's title row after its own: only with two or
-    /// more, and as many as fit. Each has its place in the list and its box.
+    /// more, when Settings > Multitrack asks for them, and as many as fit. Each has its place in the list and its box.
     pub fn session_tabs(&self, editor: Rect) -> Vec<(usize, Rect)> {
         let rows = self.session_list();
-        if rows.len() < 2 || !matches!(self.scene, Scene::Multitrack | Scene::Mixer) {
+        if !self.prefs.session_tabs
+            || rows.len() < 2
+            || !matches!(self.scene, Scene::Multitrack | Scene::Mixer)
+        {
             return Vec::new();
         }
         let row = r(
@@ -187,9 +190,20 @@ impl View {
         front.into_iter().chain(others).collect()
     }
 
+    /// How far the Files list is scrolled: no further than there is.
+    pub(crate) fn files_down(&self) -> f32 {
+        if self.quick.down <= 0.0 {
+            return 0.0;
+        }
+        let (w, h) = self.size;
+        self.quick
+            .down
+            .min(self.files_most(crate::shell::layout(w, h).files))
+    }
+
     /// How far under the Files panel's top its first file is.
     pub(crate) fn first_file(&self) -> f32 {
-        TOP + ROW * self.rows_before() as f32
+        TOP + ROW * self.rows_before() as f32 - self.files_down()
     }
 
     /// How many rows are over the first file: the sessions, or the file open without a list.
@@ -201,7 +215,10 @@ impl View {
 
     /// The session's row at a height in the Files panel.
     pub(crate) fn session_at(&self, y: f32) -> Option<usize> {
-        let i = ((y - TOP) / ROW).floor();
+        if y < TOP {
+            return None;
+        }
+        let i = ((y - TOP + self.files_down()) / ROW).floor();
         (i >= 0.0 && (i as usize) < self.session_list().len()).then_some(i as usize)
     }
 
@@ -390,12 +407,14 @@ impl View {
 
     pub(crate) fn draw_sessions(&self, p: &P, rect: Rect) {
         let inside = P {
-            p: &p.p.with_clip_rect(p.p.clip_rect().intersect(rect)),
+            p: &p
+                .p
+                .with_clip_rect(p.p.clip_rect().intersect(Self::files_box(rect))),
         };
         let p = &inside;
         let x = self.file_columns(rect);
         for (i, s) in self.session_list().iter().enumerate() {
-            let y = rect.min.y + TOP + i as f32 * ROW;
+            let y = rect.min.y + TOP + i as f32 * ROW - self.files_down();
             let mid = y + ROW / 2.0;
             let front = s.id.is_none();
             let on = self.picked_session == Some(i) && self.selected_file.is_none();

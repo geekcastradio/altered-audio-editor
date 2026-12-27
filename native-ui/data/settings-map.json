@@ -89,7 +89,8 @@
   {"n": 4, "kind": "check", "at": "other/editor.settings/autoCrossfade"},
   {"n": 5, "kind": "check", "at": "app/clipEditPart"},
   {"n": 6, "kind": "check", "at": "app/attachMarkersToClips"},
-  {"n": 7, "kind": "text", "at": "app/markerName"}
+  {"n": 7, "kind": "text", "at": "app/markerName"},
+  {"n": 8, "kind": "check", "at": "app/sessionTabs"}
  ],
  "Effects": [
   {"n": 1, "kind": "check", "at": "app/openChainOnAdd"},

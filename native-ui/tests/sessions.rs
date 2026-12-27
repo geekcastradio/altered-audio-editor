@@ -71,6 +71,8 @@ fn a_tab_brings_its_session_to_the_front_and_keeps_its_place() {
     let editor = layout(W, H).editor;
     // The tabs stand after the panel's own, which are placed when they are drawn.
     aae_native_ui::render_view(1600, 900, 1.0, &v);
+    assert!(v.session_tabs(editor).is_empty(), "off until Settings asks");
+    v.prefs.session_tabs = true;
     let tabs = v.session_tabs(editor);
     assert_eq!(tabs.iter().map(|t| t.0).collect::<Vec<_>>(), [1, 0]);
     let first = tabs[0].1;
@@ -176,4 +178,51 @@ fn a_session_set_aside_with_changes_has_a_recovery_copy_until_it_is_let_go() {
     v.answer_leave("Don't Save");
     assert_eq!(copies(), 0);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_long_files_list_scrolls_by_its_bar_with_the_sessions_in_it() {
+    let mut v = two();
+    for n in 0..20 {
+        v.new_session(&format!("More {n}")).unwrap();
+        v.choose(STEREO, W, H);
+    }
+    let files = layout(W, H).files;
+    let bar = |v: &View| v.scroll_bars(W, H).into_iter().find(|b| b.id == "files");
+    let b = bar(&v).expect("more rows than fit");
+    assert!(b.rect.contains(row(0)) && !b.rect.contains(row(21)));
+    // The thumb goes to the bottom, and the last row can be pressed there.
+    let from = b.thumb().center();
+    v.click(W, H, from);
+    v.pointer_dragged(W, H, pos2(from.x, files.max.y));
+    v.released();
+    let b = bar(&v).unwrap();
+    assert_eq!(b.now, b.most);
+    v.click(W, H, pos2(files.min.x + 60.0, b.rect.max.y - 8.0));
+    assert_eq!(v.picked_session, Some(21));
+    // The wheel goes back up.
+    for _ in 0..20 {
+        v.wheel(W, H, row(3), 1.0);
+    }
+    assert_eq!(bar(&v).unwrap().now, 0.0);
+    v.click(W, H, row(0));
+    assert_eq!(v.picked_session, Some(0));
+}
+
+#[test]
+fn a_panel_with_room_for_everything_has_no_scroll_bar() {
+    let mut v = two();
+    for path in [
+        "Window > Markers",
+        "Window > History",
+        "Window > Drive Manager",
+    ] {
+        v.choose(path, W, H);
+        v.choose("Window > Reset to Default Layout", W, H);
+        v.choose(path, W, H);
+        let bars = v.scroll_bars(W, H);
+        let own = ["markers", "history", "drive-manager", "libraries"];
+        let some = bars.iter().find(|b| own.contains(&b.id.as_str()));
+        assert!(some.is_none(), "{path}: {some:?}");
+    }
 }

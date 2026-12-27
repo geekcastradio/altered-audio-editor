@@ -66,6 +66,7 @@ impl View {
             Some((f64::from(t.from) * rate, wave))
         });
         crate::waveform::About {
+            samples: None,
             depth,
             unsaved: path.is_none(),
             smooth: self.choices.smooth,

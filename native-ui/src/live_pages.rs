@@ -200,6 +200,7 @@ pub fn clear(d: &mut crate::dialogs::Snapshot, w: f32, h: f32) {
 pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
     if let Some((form, a)) = view.live_page(w, h) {
         form.draw_in(p, a);
+        view.draw_bars(p, &view.scroll_bars(w, h));
     }
 }
 

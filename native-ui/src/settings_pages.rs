@@ -177,6 +177,8 @@ pub struct Prefs {
     pub take_lanes: bool,
     /// Editing a clip in the Waveform editor opens only its part.
     pub clip_part: bool,
+    /// Each open session has a tab over the Multitrack editor.
+    pub session_tabs: bool,
     /// The Amp Model is offered without Music Mode.
     pub amp_always: bool,
     /// Settings has a menu of its own on the bar.
@@ -195,6 +197,7 @@ impl Default for Prefs {
             marker: "Marker".into(),
             take_lanes: true,
             clip_part: false,
+            session_tabs: false,
             amp_always: false,
             video_picture: true,
             settings_menu: false,
@@ -515,6 +518,7 @@ impl View {
                 .collect(),
             take_lanes: unless_off("takeLanes"),
             clip_part: on("clipEditPart"),
+            session_tabs: on("sessionTabs"),
             amp_always: on("ampModelAlways"),
             settings_menu: on("showSettingsMenu"),
             install: on("updateAutoInstall"),

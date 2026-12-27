@@ -109,6 +109,10 @@ pub struct Match {
     limit: bool,
     /// What Apply is doing: the rows it set out with, the pass it is on and what it said.
     again: Option<(BTreeSet<String>, usize, String, bool)>,
+    /// It stands in the Loudness Match panel, not in a dialog.
+    panel: bool,
+    /// The clips it was measured on, to know when they are others.
+    of: u64,
 }
 
 /// The level a way to match starts at.
@@ -305,10 +309,13 @@ impl Match {
 
     pub(crate) fn body(&self, share: Option<f32>, f: &mut Form) {
         const NAMES: f32 = 72.0;
+        let narrow = f.width() < 420.0;
         let idle = share.is_none();
         let on = |a: &'static str| if idle { a } else { "" };
         f.para(
-            if self.clips {
+            if self.panel {
+                "Measures each selected clip, or each whole track when no clip is selected, and sets clip gain so it reaches the target."
+            } else if self.clips {
                 "Each selected clip is measured on its own and its gain set to reach the target."
             } else {
                 "Each track is measured as a whole and the same gain change goes to every clip on it. Select clips first to match them one by one."
@@ -332,7 +339,10 @@ impl Match {
         let hint = crate::shell::r(b.min.x + 72.0, b.min.y, b.max.x, b.max.y);
         f.text(
             hint,
-            "dB. Items already this close are left alone.",
+            match narrow {
+                true => "dB",
+                false => "dB. Items already this close are left alone.",
+            },
             FONT_SIZE_SMALL,
             TEXT_FAINT,
             Face::Plain,
@@ -392,6 +402,9 @@ impl Match {
     fn table(&self, f: &mut Form, rows: &[MatchRow]) {
         const HIGH: f32 = 24.0;
         let (top, wide) = (f.y, f.width());
+        if wide < 420.0 {
+            return self.narrow_table(f, rows);
+        }
         let name_w = wide - 16.0 - 22.0 - 86.0 - 74.0 - 86.0 - 24.0;
         let xs = [36.0, 42.0 + name_w, 134.0 + name_w, 214.0 + name_w];
         let ws = [name_w, 86.0, 74.0, 86.0];
@@ -455,6 +468,61 @@ impl Match {
                 f.text(b, t, FONT_SIZE, c, Face::Plain);
             }
             f.y += HIGH;
+        }
+        let edge = crate::shell::r(all.min.x, top, all.max.x, f.y);
+        f.edge(edge, BORDER);
+        f.y += 10.0;
+    }
+
+    /// In a panel a row is two lines: the name, and what was measured under it.
+    fn narrow_table(&self, f: &mut Form, rows: &[MatchRow]) {
+        const HIGH: f32 = 40.0;
+        let (top, wide) = (f.y, f.width());
+        let [now, after] = match self.pick.basis {
+            Basis::Loudness => ["LUFS", "dBTP"],
+            Basis::TruePeak => ["dBTP", "dBTP"],
+            _ => ["dB", "dB"],
+        };
+        let all = f.at(0.0, wide, HIGH * rows.len() as f32);
+        f.fill(all, SURFACE_0);
+        for (i, r) in rows.iter().enumerate() {
+            let c = match (r.measurable, r.peak_warning) {
+                (false, _) => TEXT_FAINT,
+                (_, true) => DANGER,
+                _ => TEXT,
+            };
+            let act = format!("row:{i}");
+            let b = f.at(8.0, 13.0, 22.0);
+            f.tick(
+                b,
+                r.measurable && !self.skip.contains(&r.item.key),
+                "",
+                &act,
+            );
+            let line = f.at(0.0, wide, HIGH);
+            f.press(line, &act);
+            let b = f.at(30.0, wide - 36.0, 22.0);
+            f.line(b, &r.item.label, FONT_SIZE, c);
+            let words = match r.measurable {
+                false => "Silent".to_string(),
+                true if r.change == 0.0 => format!("{:.1} {now}, in range", r.measured),
+                true => {
+                    let (by, peak) = (signed(r.change), signed(r.peak_after));
+                    format!("{:.1} {now}, {by} dB, peak {peak} {after}", r.measured)
+                }
+            };
+            let b = f
+                .at(30.0, wide - 36.0, 18.0)
+                .translate(egui::vec2(0.0, 19.0));
+            f.line(
+                b,
+                &words,
+                FONT_SIZE_SMALL,
+                if c == TEXT { TEXT_DIM } else { c },
+            );
+            f.y += HIGH;
+            let edge = f.at(0.0, wide, 1.0).translate(egui::vec2(0.0, -1.0));
+            f.fill(edge, BORDER);
         }
         let edge = crate::shell::r(all.min.x, top, all.max.x, f.y);
         f.edge(edge, BORDER);
@@ -537,6 +605,8 @@ impl View {
             skip: BTreeSet::new(),
             limit: false,
             again: None,
+            of: self.clips_mark(),
+            panel: false,
         })
     }
 
@@ -550,6 +620,8 @@ impl View {
     pub(crate) fn match_act(&mut self, what: &str, rest: &str) {
         let n = rest.parse::<usize>().unwrap_or(0);
         let Some(m) = self.the_match() else { return };
+        // In the panel a choice only measures again what was measured before.
+        let at_once = !m.panel || m.rows.is_some();
         match what {
             "basis" => {
                 m.pick.basis = BASES[n.min(3)].0;
@@ -595,8 +667,158 @@ impl View {
         }
         // A new choice is measured at once, as in the web page.
         if matches!(what, "basis" | "target" | "region") {
-            self.measure_match();
+            match at_once {
+                true => self.measure_match(),
+                false => self.keep_match(),
+            }
         }
+    }
+
+    /// A number that changes when a track or clip is added, taken away, moved or cut. Levels do not
+    /// change it.
+    fn clips_mark(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.front_id.hash(&mut h);
+        for t in &self.tracks {
+            (&t.name, t.clips.len()).hash(&mut h);
+            for c in &t.clips {
+                (&c.name, c.media).hash(&mut h);
+                [c.start, c.length, c.offset].map(f32::to_bits).hash(&mut h);
+            }
+        }
+        h.finish()
+    }
+
+    /// What changed is kept for next time, in the web page's own places.
+    fn keep_match(&mut self) {
+        let Some(pick) = self.the_match().map(|m| m.pick.clone()) else {
+            return;
+        };
+        let (was, now) = (self.match_choices.to_keep(), pick.to_keep());
+        for (n, v) in now.into_iter().enumerate() {
+            if v != was[n] {
+                self.save_value(KEYS[n], v);
+            }
+        }
+        self.match_choices = pick;
+    }
+
+    /// The panel's own match, as it was left; with nothing measured yet when there is none.
+    fn panel_match(&self) -> Match {
+        let own = self.loudness_targets().pop();
+        let own = own.map_or((-18.0, -1.0), |t| (t.lufs, t.peak));
+        Match {
+            clips: !self.chosen_clips().is_empty(),
+            items: Vec::new(),
+            rows: None,
+            pick: Choices::from_kept(KEYS.map(|k| self.saved_value(k)), own),
+            skip: BTreeSet::new(),
+            limit: false,
+            again: None,
+            of: 0,
+            panel: true,
+        }
+    }
+
+    /// The Loudness Match panel: the choices, what was measured, and its buttons.
+    pub(crate) fn match_form(&self, f: &mut Form) {
+        let fresh = self.panel_match();
+        let share = self.match_panel.as_ref().and_then(|m| m.share());
+        let m = match self.match_panel.as_ref().map(|m| &m.kind) {
+            Some(crate::modal::Kind::Match(m)) => m,
+            _ => &fresh,
+        };
+        m.body(share, f);
+        if share.is_some() {
+            let b = f.at(0.0, f.width(), 24.0);
+            f.button(b, "Cancel", true, "stop");
+            f.y += 32.0;
+            return;
+        }
+        for foot in m.feet().into_iter().filter(|b| b.act != "close") {
+            let b = f.at(0.0, f.width(), 24.0);
+            match foot.main {
+                true => f.main_button(b, &foot.label, foot.on, &foot.act),
+                false => f.button(b, &foot.label, foot.on, &foot.act),
+            }
+            f.y += 30.0;
+        }
+    }
+
+    /// Does `work` with the panel's match where a dialog's would be, so both are one tool.
+    fn with_match_panel<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> T {
+        std::mem::swap(&mut self.modal, &mut self.match_panel);
+        let out = work(self);
+        std::mem::swap(&mut self.modal, &mut self.match_panel);
+        out
+    }
+
+    pub(crate) fn match_panel_act(&mut self, act: &str) {
+        let busy = self.match_panel.as_ref().is_some_and(|m| m.job.is_some());
+        let mark = self.clips_mark();
+        if let Some(crate::modal::Kind::Match(m)) = self.match_panel.as_mut().map(|m| &mut m.kind) {
+            // The session can be edited beside the panel: what was measured must still be there.
+            if !busy && m.rows.is_some() && m.of != mark && act != "measure" {
+                m.rows = None;
+                if act == "apply" {
+                    self.chosen =
+                        Some("The clips changed since they were measured. Measure again.".into());
+                    return;
+                }
+            }
+        }
+        if !busy && act == "measure" {
+            // What is selected now is what is measured.
+            let Some(mut m) = self.new_match() else {
+                return;
+            };
+            m.panel = true;
+            if let Some(crate::modal::Kind::Match(old)) = self.match_panel.as_ref().map(|m| &m.kind)
+            {
+                (m.pick, m.limit) = (old.pick.clone(), old.limit);
+            }
+            self.put_match_panel(m);
+        } else if self.match_panel.is_none() {
+            let m = self.panel_match();
+            self.put_match_panel(m);
+        }
+        self.with_match_panel(|v| v.modal_act(act));
+    }
+
+    fn put_match_panel(&mut self, m: Match) {
+        self.match_panel = Some(crate::modal::Modal {
+            kind: crate::modal::Kind::Match(m),
+            job: None,
+        });
+    }
+
+    pub(crate) fn match_panel_typed(&mut self, what: &str, text: &str) {
+        if self.match_panel.is_none() {
+            let m = self.panel_match();
+            self.put_match_panel(m);
+        }
+        self.with_match_panel(|v| {
+            if let Some(m) = v.the_match() {
+                m.typed(what, text);
+            }
+            v.keep_match();
+        });
+    }
+
+    pub(crate) fn match_panel_list(&self, which: &str) -> Vec<(String, String)> {
+        match self.match_panel.as_ref().map(|m| &m.kind) {
+            Some(crate::modal::Kind::Match(m)) => m.list(which),
+            _ => self.panel_match().list(which),
+        }
+    }
+
+    /// Once a frame: takes in what the panel measured. True while it works.
+    pub(crate) fn match_panel_tick(&mut self) -> bool {
+        if !self.match_panel.as_ref().is_some_and(|m| m.job.is_some()) {
+            return false;
+        }
+        self.with_match_panel(|v| v.modal_job())
     }
 
     fn measure_match(&mut self) {
@@ -606,14 +828,7 @@ impl View {
         };
         let Some(m) = self.the_match() else { return };
         let (list, clips, pick) = (m.items.clone(), m.clips, m.pick.clone());
-        // What changed is kept for next time, in the web page's own places.
-        let (was, now) = (self.match_choices.to_keep(), pick.to_keep());
-        for (n, v) in now.into_iter().enumerate() {
-            if v != was[n] {
-                self.save_value(KEYS[n], v);
-            }
-        }
-        self.match_choices = pick.clone();
+        self.keep_match();
         self.modal_work(move |told| {
             let out = measure(&s, &list, clips, &pick, told);
             Box::new(move |v| match out {

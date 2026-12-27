@@ -138,13 +138,13 @@ pub fn at(
     };
     let (d, number) = match x {
         x if (13.0..48.0).contains(&x) => (dial(false), false),
-        x if (48.0..88.0).contains(&x) => (dial(false), true),
-        x if (90.0..124.0).contains(&x) => (dial(true), false),
-        x if (124.0..160.0).contains(&x) => (dial(true), true),
+        x if (48.0..84.0).contains(&x) => (dial(false), true),
+        x if (84.0..119.0).contains(&x) => (dial(true), false),
+        x if (119.0..155.0).contains(&x) => (dial(true), true),
         _ => (None, false),
     };
     // The box the number is typed in.
-    let left = rect.min.x + if x < 90.0 { 47.0 } else { 123.0 };
+    let left = rect.min.x + if x < 84.0 { 47.0 } else { 118.0 };
     let y = at.y - y_in + 27.0;
     let field = Rect::from_min_size(Pos2::new(left, y), egui::vec2(42.0, 17.0));
     d.map(|d| (d, number, field))
@@ -160,8 +160,8 @@ impl View {
         let y = p.y - top + scrolled(rect, end, tl) - end;
         p.y >= top
             && p.y < rect.max.y - crate::transport_bar::high(rect.width())
-            && (27.0..42.0).contains(&y)
-            && (90.0..120.0).contains(&(p.x - rect.min.x))
+            && (25.0..44.0).contains(&y)
+            && (85.0..116.0).contains(&(p.x - rect.min.x))
     }
 
     /// Whether the session is in 3D Space.

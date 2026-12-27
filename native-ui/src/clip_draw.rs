@@ -33,6 +33,8 @@ pub(crate) struct Lane<'a> {
     pub handles: bool,
     /// The effect setting's line that shows on it.
     pub fx: Option<crate::fx_line::Shown>,
+    /// The audio its file was read into.
+    pub pcm: Option<&'a crate::audio::Audio>,
     /// The picked points of one of its lines.
     pub picked: Option<&'a crate::line_edit::Picked>,
 }
@@ -231,6 +233,32 @@ fn wave(
     let rows = f.channels.max(1);
     let each = body.height() / rows as f32;
     let level = 10f32.powf(k.look.gain_db / 20.0) * l.amp;
+    let straight = k.looped.is_none() && !k.more.reversed && k.ratio() == 1.0;
+    if let Some(pcm) = l.pcm.filter(|_| straight && per_px <= crate::exact::LANES) {
+        // Zoomed in close: the file's own samples. They may be kept at another rate than its peaks.
+        let by = pcm.frames() as f64 / (f.length.max(1)) as f64;
+        let (step, start) = (per_px * by, from * by);
+        let at = scroll * by;
+        let end = (start + f64::from(k.length) * rate * by).round() as i64;
+        let first = (at.floor() as i64 - 1).max(start.round() as i64);
+        let last = ((at + width as f64 * step).ceil() as i64 + 1).min(end);
+        let samples = crate::exact::Samples::read(pcm, first, last);
+        let cut = r(x0 + skip, body.min.y, x1.min(l.right), body.max.y);
+        let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(cut));
+        for ch in 0..rows {
+            let mid = body.min.y + each * (ch as f32 + 0.5);
+            let half = each / 2.0 - 1.0;
+            let sign = if k.inverted { -level } else { level };
+            let x = |n: i64| x0 + ((n as f64 - start) / step) as f32;
+            let y = |n: i64| {
+                let g = sign * faded(k, (x(n) - x0) / l.tl.pps);
+                mid - (samples.at(n, ch) * g).clamp(-1.0, 1.0) * half
+            };
+            let line = crate::exact::points(first..last.max(first), x, y, step);
+            crate::exact::draw(&P { p: &cut }, line, step, ink);
+        }
+        return;
+    }
     // One shape for the whole clip: a long session has thousands of clips and a line a pixel.
     let mut mesh = egui::Mesh::default();
     mesh.reserve_triangles(width * rows * 2);

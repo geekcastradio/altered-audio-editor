@@ -36,6 +36,8 @@ describe("app settings", () => {
     expect(sanitizeSettings({ scrubAudio: true }).scrubAudio).toBe(true);
     expect(sanitizeSettings({ scrubAudio: "yes" }).scrubAudio).toBe(false);
     expect(DEFAULT_SETTINGS.clipEditPart).toBe(false);
+    expect(DEFAULT_SETTINGS.sessionTabs).toBe(false);
+    expect(sanitizeSettings({ sessionTabs: true }).sessionTabs).toBe(true);
     expect(sanitizeSettings({ clipEditPart: true }).clipEditPart).toBe(true);
     expect(sanitizeSettings({ clipEditPart: 1 }).clipEditPart).toBe(false);
     expect(sanitizeSettings({ musicMode: true }).musicMode).toBe(true);

@@ -340,7 +340,7 @@ impl View {
         let (x0, width, _, bottom) = self.wave_box(w, h);
         let e = crate::shell::layout(w, h).editor;
         let end = e.max.y - 14.0 - crate::transport_bar::high(e.width());
-        let (top, x1) = (bottom + 5.0, x0 + width as f32);
+        let (top, x1) = (bottom + 8.0, x0 + width as f32);
         if self.spectrum.stacked && self.wave.channels >= 2 {
             let half = ((end - top - 3.0) / 2.0).floor();
             return vec![r(x0, top, x1, top + half), r(x0, top + half + 3.0, x1, end)];
@@ -528,7 +528,7 @@ impl View {
         if at.x < first.min.x || at.x >= right {
             return false;
         }
-        if at.y >= first.min.y - 5.0 && at.y < first.min.y {
+        if at.y >= first.min.y - 8.0 && at.y < first.min.y {
             self.spectrum.hold = Some((Hold::Split, 0));
             return true;
         }
@@ -1499,8 +1499,10 @@ impl View {
                 }
                 _ => {
                     head(f, x, "COLORS");
+                    // Close together: all of it fits beside Levels without scrolling.
+                    f.gap(-2.0);
                     for (i, p) in PALETTES.iter().enumerate() {
-                        let b = f.at(x + (i % 3) as f32 * 60.0, 54.0, 16.0);
+                        let b = f.at(x + (i % 3) as f32 * 60.0, 54.0, 14.0);
                         f.press(b, &format!("palette:{i}"));
                         let lut = palette(p.1, p.2, p.3);
                         for k in 0..12 {
@@ -1513,14 +1515,14 @@ impl View {
                             f.edge(b.expand(1.0), ACCENT);
                         }
                         if i % 3 == 2 || i + 1 == PALETTES.len() {
-                            f.gap(22.0);
+                            f.gap(18.0);
                         }
                     }
                     let b = f.at(x, 96.0, 20.0);
                     f.button(b, "Quiet color...", true, "quiet:");
                     let b = f.at(x + 102.0, 96.0, 20.0);
                     f.button(b, "Loud color...", true, "loud:");
-                    f.gap(22.0);
+                    f.gap(18.0);
                 }
             }
             low = low.max(f.y);
@@ -1550,7 +1552,7 @@ impl View {
         let views = self.spectrum_boxes(w, h);
         let first = views.first()?;
         let inside = at.x >= first.min.x && at.x < first.max.x;
-        if at.y >= first.min.y - 5.0 && at.y < first.min.y && inside {
+        if at.y >= first.min.y - 8.0 && at.y < first.min.y && inside {
             return Some(C::ResizeVertical);
         }
         let (pane, b) = views.iter().enumerate().find(|(_, b)| b.contains(at))?;
@@ -1600,7 +1602,7 @@ pub(crate) fn draw(ctx: &egui::Context, p: &P, w: f32, h: f32, view: &View) {
         p.rect(
             r(
                 first.min.x - 1.0,
-                first.min.y - 5.0,
+                first.min.y - 8.0,
                 first.max.x + 46.0,
                 first.min.y,
             ),
@@ -1615,7 +1617,7 @@ pub(crate) fn draw(ctx: &egui::Context, p: &P, w: f32, h: f32, view: &View) {
 fn one_view(ctx: &egui::Context, p: &P, view: &View, b: Rect, pane: usize) {
     let s = &view.spectrum;
     crate::skin::as_drawn(p.p, || p.rect(b, Color32::from_rgb(8, 8, 13)));
-    p.rect(r(b.max.x, b.min.y, b.max.x + 46.0, b.max.y), SURFACE_2);
+    p.rect(r(b.max.x, b.min.y, b.max.x + 46.0, b.max.y), SURFACE_1);
     if pane > 0 {
         p.rect(r(b.min.x, b.min.y - 3.0, b.max.x + 46.0, b.min.y), GUTTER);
     }

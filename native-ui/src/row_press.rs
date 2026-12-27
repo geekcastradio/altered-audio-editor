@@ -259,13 +259,13 @@ impl View {
                 for b in &self.master.buses {
                     rows.push((b.name.clone(), format!("out:{i}:{}", b.id)));
                 }
-                self.open_row_list(w, h, i, 70.0, 172.0 + header_w() - 214.0, rows);
+                self.open_row_list(w, h, i, 69.0, 173.0 + header_w() - 214.0, rows);
             }
             Hit::Pick(i, _) => {
                 self.selected_track = Some(i);
                 let row = |m: &&str| (auto_name(m).to_string(), format!("auto:{i}:{m}"));
                 let rows = MODES.iter().map(row).collect();
-                self.open_row_list(w, h, i, 90.0, 149.0 + header_w() - 214.0, rows);
+                self.open_row_list(w, h, i, 90.0, 150.0 + header_w() - 214.0, rows);
             }
             Hit::Bus(b) => {
                 self.selected_track = None;

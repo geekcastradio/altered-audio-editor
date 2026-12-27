@@ -10,9 +10,6 @@ use crate::shell::{r, tab_strip_rects, Scene, View, P};
 use crate::theme::*;
 use egui::{pos2, Color32, Pos2, Rect};
 
-/// The panels this interface has another way to. They open where they belong and say so.
-const TO_COME: [&str; 1] = ["loudness-match"];
-
 fn title(id: &str) -> &'static str {
     crate::docking::panel_def(id).map_or("", |p| p.title.as_str())
 }
@@ -31,14 +28,6 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
     let mut lists = Vec::new();
     for g in view.dock.groups(w, h) {
         let center = g.ids.iter().any(|i| i == "editor" || i == "mixer");
-        let front = g.ids.get(g.front).map_or("", String::as_str);
-        if TO_COME.contains(&front) {
-            p.rect(g.rect, SURFACE_1);
-            let (x, y) = (g.rect.center().x, g.rect.center().y + 12.0);
-            p.text_center(x, y - 10.0, "Loudness Match", FONT_SIZE, TEXT_DIM);
-            let words = "Loudness Match is in the Effects menu.";
-            p.text_center(x, y + 11.0, words, FONT_SIZE_SMALL, TEXT_FAINT);
-        }
         // The Editor's own drawing titles its tab with the session or file, and knows its focus.
         let names: Vec<String> = g
             .ids

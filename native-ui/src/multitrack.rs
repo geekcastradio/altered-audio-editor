@@ -850,9 +850,9 @@ thread_local! {
 }
 
 /// The room of one more button at the top of a header.
-const LAYERS_ROOM: f32 = 23.5;
+const LAYERS_ROOM: f32 = 23.0;
 /// Where the Mono button is when it has gone up to the other buttons.
-const MONO_UP: (f32, f32) = (168.5, 23.0);
+const MONO_UP: (f32, f32) = (167.0, 23.0);
 
 /// How wide the headers are now.
 pub fn header_w() -> f32 {
@@ -872,7 +872,7 @@ pub fn set_header_w(w: f32) {
 /// in the narrowest header.
 fn tail(e: f32) -> [(f32, f32); 2] {
     if e < 24.0 {
-        [(156.0 + e, 15.0), (172.5 + e, 15.0)]
+        [(156.0 + e, 15.0), (172.0 + e, 15.0)]
     } else {
         [(144.0 + e, 20.0), (167.0 + e, 20.0)]
     }
@@ -914,23 +914,21 @@ fn small_toggle(p: &P, b: Rect, label: &str, on: bool) {
 
 /// The knob; its pointer turns `deg` degrees from straight up, with an arc from there to it.
 pub(crate) fn knob(p: &P, cx: f32, cy: f32, deg: f32) {
-    p.p.circle_filled(pos2(cx, cy), 7.2, SURFACE_0);
-    p.p.circle_stroke(pos2(cx, cy), 6.5, Stroke::new(1.4, c(0x55, 0x55, 0x5a)));
+    // Drawn for a box of 16 pixels and shown in one of 19.
+    const K: f32 = 19.0 / 16.0;
+    let on = |a: f32, far: f32| pos2(cx + far * K * a.sin(), cy - far * K * a.cos());
+    p.p.circle_filled(pos2(cx, cy), 7.2 * K, SURFACE_0);
+    let edge = Stroke::new(1.4 * K, c(0x55, 0x55, 0x5a));
+    p.p.circle_stroke(pos2(cx, cy), 6.5 * K, edge);
     if deg.abs() >= 0.5 {
         let n = (deg.abs() / 9.0).ceil().max(1.0) as usize;
         let arc = (0..=n)
-            .map(|i| {
-                let a = (deg * i as f32 / n as f32).to_radians();
-                pos2(cx + 6.5 * a.sin(), cy - 6.5 * a.cos())
-            })
+            .map(|i| on((deg * i as f32 / n as f32).to_radians(), 6.5))
             .collect();
-        p.p.add(egui::Shape::line(arc, Stroke::new(1.6, VALUE)));
+        p.p.add(egui::Shape::line(arc, Stroke::new(1.6 * K, VALUE)));
     }
-    let a = deg.to_radians();
-    p.p.line_segment(
-        [pos2(cx, cy), pos2(cx + 4.5 * a.sin(), cy - 4.5 * a.cos())],
-        Stroke::new(1.5, TEXT),
-    );
+    let tip = on(deg.to_radians(), 4.5);
+    p.p.line_segment([pos2(cx, cy), tip], Stroke::new(1.5 * K, TEXT));
 }
 
 /// A mute, solo or arm button: when on, mute is blue, solo yellow and arm red, with a white letter.
@@ -952,21 +950,21 @@ pub(crate) fn toggle(p: &P, x: f32, y: f32, w: f32, h: f32, label: &str, kind: u
     p.strong_center(x + w / 2.0, y + h / 2.0, label, 10.0, ink);
 }
 
+/// A header's meter: the two lights over it, then the bars, 15 pixels wide in all. `y` is the bars'
+/// top.
 fn meter(p: &P, x: f32, y: f32, h: f32, levels: [Level; 2], m: Manner, armed: bool) {
-    p.rect(r(x, y, x + 14.0, y + h), c(0x1f, 0x1f, 0x23));
+    let edge = if armed { ARMED_EDGE } else { BORDER_STRONG };
+    p.p.rect_filled(r(x, y, x + 15.0, y + h), 2.0, SURFACE_0);
     for (k, l) in levels.into_iter().enumerate() {
-        let left = x + 2.0 + k as f32 * 5.5;
-        let b = r(left, y + 2.0, left + 4.5, y + h - 2.0);
+        let left = x + 2.0 + k as f32 * 6.0;
+        let b = r(left, y + 2.0, left + 5.0, y + h - 2.0);
         crate::meters::bar(p, b, l, m, true, |v| crate::meters::share(v, -60.0));
-        let left = x - 1.0 + k as f32 * 8.0;
-        let light = r(left, y - 9.0, left + 7.0, y - 3.0);
-        if l.over {
-            p.rect(light, DANGER);
-        }
+        let left = x + k as f32 * 8.0;
+        let light = r(left, y - 8.0, left + 7.0, y - 2.0);
+        p.rect(light, if l.over { DANGER } else { SURFACE_0 });
         p.outline(light, if l.over { DANGER } else { BORDER_STRONG });
     }
-    let edge = if armed { ARMED_EDGE } else { BORDER_STRONG };
-    p.outline(r(x, y, x + 14.0, y + h), edge);
+    p.outline_round(r(x, y, x + 15.0, y + h), edge, 2.0);
 }
 
 /// The master's meter in a 3D Space session: a bar and a light for each speaker channel, up to
@@ -1030,25 +1028,25 @@ fn midi_shift(t: &DemoTrack, button: usize) -> f32 {
 
 fn mix_line(p: &P, x0: f32, y0: f32, volume_db: f32, pan: Option<f32>) {
     ramp(p, x0, y0);
-    let y = y0 + 35.0;
-    knob(p, x0 + 37.0, y, crate::dials::angle(volume_db, -60.0, 12.0));
+    let y = y0 + 34.5;
+    knob(p, x0 + 37.5, y, crate::dials::angle(volume_db, -60.0, 12.0));
     p.mono(x0 + 50.0, y, &volume_text(volume_db), 11.0, VALUE);
     let Some(pan) = pan else {
         // In a 3D Space session a track has a spot in the room instead.
-        toggle(p, x0 + 92.0, y0 + 26.5, 26.0, 17.0, "3D", 0, false);
+        toggle(p, x0 + 87.0, y0 + 25.5, 26.0, 17.0, "3D", 0, false);
         return;
     };
-    p.hline(y0 + 35.0, x0 + 92.0, x0 + 101.0, TEXT_FAINT);
-    for (ax, dir) in [(x0 + 91.5, 1.0), (x0 + 101.5, -1.0)] {
+    p.hline(y0 + 34.0, x0 + 87.0, x0 + 95.0, TEXT_FAINT);
+    for (ax, dir) in [(x0 + 86.5, 1.0), (x0 + 95.5, -1.0)] {
         for dy in [-2.0, 2.0] {
             p.p.line_segment(
-                [pos2(ax, y0 + 35.5), pos2(ax + 2.0 * dir, y0 + 35.5 + dy)],
+                [pos2(ax, y0 + 34.5), pos2(ax + 2.0 * dir, y0 + 34.5 + dy)],
                 Stroke::new(1.0, TEXT_FAINT),
             );
         }
     }
-    knob(p, x0 + 113.0, y, crate::dials::angle(pan, -100.0, 100.0));
-    p.mono(x0 + 126.0, y, &crate::dials::pan_text(pan), 11.0, VALUE);
+    knob(p, x0 + 108.5, y, crate::dials::angle(pan, -100.0, 100.0));
+    p.mono(x0 + 121.0, y, &crate::dials::pan_text(pan), 11.0, VALUE);
 }
 
 /// A list box in a header.
@@ -1128,7 +1126,7 @@ fn voice_mark(p: &P, rect: Rect, tag: bool) {
 
 /// Shows and hides a track's automation lanes.
 fn lanes_button(p: &P, x: f32, y: f32, t: &DemoTrack) {
-    let b = r(x, y, x + 19.0, y + 18.0);
+    let b = r(x, y, x + 20.0, y + 18.0);
     let shown = t.auto.shown;
     boxed(p, b, if shown { ACCENT_DIM } else { SURFACE_3 });
     let ink = if shown {
@@ -1174,12 +1172,12 @@ fn header(
     let folded = t.row.folded;
     if folded {
         // The arrow lies on its side when only the name shows.
-        let (cx, cy) = (x0 + 24.0, y0 + 12.0);
+        let (cx, cy) = (x0 + 21.0, y0 + 12.0);
         let s = Stroke::new(1.4, TEXT_DIM);
         p.p.line_segment([pos2(cx - 1.5, cy - 3.0), pos2(cx + 1.5, cy)], s);
         p.p.line_segment([pos2(cx + 1.5, cy), pos2(cx - 1.5, cy + 3.0)], s);
     } else {
-        crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
+        crate::icons::draw(p, "ep10", x0 + 21.0, y0 + 12.0, 10.0, TEXT_DIM);
     }
     // A header with no volume line has its Mono button beside the others.
     let up = if folded || effects { MONO_UP.1 } else { 0.0 };
@@ -1208,7 +1206,7 @@ fn header(
     if up > 0.0 {
         let b = r(
             x0 + MONO_UP.0 + e,
-            y0 + 4.0,
+            y0 + 3.0,
             x0 + MONO_UP.0 + e + 20.0,
             y0 + 21.0,
         );
@@ -1220,10 +1218,10 @@ fn header(
     let left = if crate::layers::offered(t) {
         toggle(
             p,
-            x0 + 169.0 + e,
-            y0 + 4.0,
+            x0 + 167.0 + e,
+            y0 + 3.0,
             20.0,
-            17.0,
+            18.0,
             "LY",
             0,
             t.row.unfolded,
@@ -1238,21 +1236,21 @@ fn header(
         if t.midi.is_some() && matches!(k, 2 | 3) {
             continue;
         }
-        let bx = x0 + 75.0 + left + (k as f32 + midi_shift(t, k)) * 23.5;
+        let bx = x0 + 75.0 + left + (k as f32 + midi_shift(t, k)) * 23.0;
         toggle(
             p,
             bx,
-            y0 + 4.0,
+            y0 + 3.0,
             20.0,
-            17.0,
+            18.0,
             label,
             if k > 2 { 0 } else { k },
             on[k],
         );
         let ink = if on[k] { Color32::WHITE } else { TEXT_DIM };
         match k {
-            3 => crate::icons::draw(p, "ep11", bx + 10.0, y0 + 12.5, 13.0, ink),
-            4 => crate::icons::draw(p, "ep17", bx + 10.0, y0 + 12.5, 13.0, ink),
+            3 => crate::icons::draw(p, "ep11", bx + 10.0, y0 + 12.0, 12.0, ink),
+            4 => crate::icons::draw(p, "ep17", bx + 10.0, y0 + 12.0, 12.0, ink),
             _ => {}
         }
     }
@@ -1264,8 +1262,8 @@ fn header(
         meter(
             p,
             x0 + 192.0 + e,
-            y0 + 14.0,
-            high - 25.0,
+            y0 + 13.0,
+            high - 21.0,
             levels.0,
             levels.1,
             t.armed,
@@ -1273,26 +1271,25 @@ fn header(
         return;
     }
     mix_line(p, x0, y0, t.volume_db, (!space).then_some(t.pan));
-    let [mo, flip] = tail(e).map(|(x, w)| r(x0 + x, y0 + 27.0, x0 + x + w, y0 + 43.0));
+    let [mo, flip] = tail(e).map(|(x, w)| r(x0 + x, y0 + 25.5, x0 + x + w, y0 + 43.5));
     small_toggle(p, mo, "MO", t.mono);
     {
         let on = t.row.inverted;
-        p.rect(flip, if on { INVERTED } else { SURFACE_3 });
-        p.outline(flip, BORDER_STRONG);
+        boxed(p, flip, if on { INVERTED } else { SURFACE_3 });
         let ink = if on { Color32::WHITE } else { TEXT_DIM };
-        crate::icons::draw(p, "polarity", flip.center().x, flip.center().y, 13.0, ink);
+        crate::icons::draw(p, "polarity", flip.center().x, flip.center().y, 12.0, ink);
     }
     if let (Some(midi), true) = (&t.midi, full >= crate::rows::ROW_INPUT) {
         let name = crate::midi_lane::instrument_name(midi);
         picker(
             p,
-            r(x0 + 14.0, y0 + 49.0, x0 + 164.0 + e, y0 + 65.0),
+            r(x0 + 14.0, y0 + 48.0, x0 + 164.0 + e, y0 + 66.0),
             "♪",
             &name,
             false,
         );
-        let b = r(x0 + 167.0 + e, y0 + 49.0, x0 + 186.0 + e, y0 + 65.0);
-        toggle(p, b.min.x, b.min.y, 19.0, 16.0, "", 0, false);
+        let b = r(x0 + 167.0 + e, y0 + 48.0, x0 + 187.0 + e, y0 + 66.0);
+        toggle(p, b.min.x, b.min.y, 20.0, 18.0, "", 0, false);
         let ink = if midi.instrument.is_empty() {
             TEXT_FAINT
         } else {
@@ -1311,39 +1308,33 @@ fn header(
         } else {
             &t.row.input
         };
-        let b = r(x0 + 14.0, y0 + 49.0, x0 + 186.0 + e, y0 + 65.0);
+        let b = r(x0 + 14.0, y0 + 48.0, x0 + 187.0 + e, y0 + 66.0);
         picker(p, b, "→", input, true);
     }
     if full >= crate::rows::ROW_OUTPUT {
         // The button for the lanes sits beside it until the row under it shows.
         let short = full < crate::rows::ROW_AUTO;
-        let right = if short { 163.0 } else { 186.0 };
-        let b = r(x0 + 14.0, y0 + 70.0, x0 + right + e, y0 + 86.0);
+        let right = if short { 164.0 } else { 187.0 };
+        let b = r(x0 + 14.0, y0 + 69.0, x0 + right + e, y0 + 87.0);
         picker(p, b, "←", to, false);
         if short {
             lanes_button(p, x0 + 167.0 + e, y0 + 69.0, t);
         }
     }
     if full >= crate::rows::ROW_AUTO {
-        let b = r(x0 + 14.0, y0 + 90.5, x0 + 163.0 + e, y0 + 109.5);
+        let b = r(x0 + 14.0, y0 + 90.0, x0 + 164.0 + e, y0 + 108.0);
         picker(p, b, "", auto_name(&t.row.auto), false);
-        lanes_button(p, x0 + 167.0 + e, y0 + 91.0, t);
+        lanes_button(p, x0 + 167.0 + e, y0 + 90.0, t);
     }
     meter(
         p,
         x0 + 192.0 + e,
-        y0 + 14.0,
-        high - 25.0,
+        y0 + 13.0,
+        high - 21.0,
         levels.0,
         levels.1,
         t.armed,
     );
-    if t.armed {
-        p.outline(
-            r(x0 + 192.0 + e, y0 + 14.0, x0 + 206.0 + e, y0 + high - 11.0),
-            c(0xad, 0x55, 0x54),
-        );
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1379,12 +1370,12 @@ fn bus_header(
     } else {
         named.text(x0 + 38.0, y0 + 11.5, &b.name, FONT_SIZE, TEXT);
     }
-    toggle(p, x0 + 144.0 + e, y0 + 4.0, 20.0, 17.0, "M", 0, b.muted);
-    toggle(p, x0 + 167.5 + e, y0 + 4.0, 20.0, 17.0, "S", 1, b.solo);
+    toggle(p, x0 + 144.0 + e, y0 + 3.0, 20.0, 18.0, "M", 0, b.muted);
+    toggle(p, x0 + 167.0 + e, y0 + 3.0, 20.0, 18.0, "S", 1, b.solo);
     if !effects {
         mix_line(p, x0, y0, b.volume_db, Some(b.pan));
         let (mode, (x, w)) = bus_tail(e);
-        let mo = r(x0 + x, y0 + 27.0, x0 + x + w, y0 + 42.0);
+        let mo = r(x0 + x, y0 + 25.5, x0 + x + w, y0 + 43.5);
         small_toggle(p, mo, if w > 25.0 { "MONO" } else { "MO" }, b.mono);
         if let Some((x, w)) = mode {
             let b_ = r(x0 + x, y0 + 25.5, x0 + x + w, y0 + 43.5);
@@ -1392,14 +1383,14 @@ fn bus_header(
         }
     }
     if !effects && full >= crate::rows::ROW_OUTPUT - 8.0 {
-        let b = r(x0 + 14.0, y0 + 49.0, x0 + 186.0 + e, y0 + 65.0);
+        let b = r(x0 + 14.0, y0 + 48.0, x0 + 187.0 + e, y0 + 66.0);
         picker(p, b, "←", to, false);
     }
     meter(
         p,
         x0 + 192.0 + e,
-        y0 + 14.0,
-        high - 25.0,
+        y0 + 13.0,
+        high - 21.0,
         levels.0,
         levels.1,
         false,
@@ -1465,6 +1456,7 @@ pub(crate) fn tracks(
     look: &crate::midi_lane::Lanes,
     (auto, rate): (&crate::auto_rows::Look, f64),
     (effects, handles, space): (bool, bool, bool),
+    pcm: &[(std::sync::Arc<WaveData>, crate::audio::Audio)],
     tempo: &crate::tempo_map::Tempo,
 ) {
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
@@ -1589,6 +1581,10 @@ pub(crate) fn tracks(
                     amp,
                     handles,
                     fx: auto.fx_line(k, tl.fx),
+                    pcm: file.and_then(|f| {
+                        let same = |p: &&(std::sync::Arc<WaveData>, _)| std::ptr::eq(&*p.0, f);
+                        pcm.iter().find(same).map(|p| &p.1)
+                    }),
                     picked: auto
                         .clip_points
                         .as_ref()
@@ -1618,6 +1614,7 @@ pub(crate) fn tracks(
                     amp,
                     handles,
                     fx: None,
+                    pcm: None,
                     picked: None,
                 };
                 crate::clip_draw::clip(&lanes, &lane, &k, Some(wave), under);
@@ -1656,21 +1653,21 @@ pub(crate) fn tracks(
         ramp(p, x0, my);
         knob(
             p,
-            x0 + 37.0,
-            my + 35.0,
+            x0 + 37.5,
+            my + 34.5,
             crate::dials::angle(master_db, -60.0, 12.0),
         );
-        p.mono(x0 + 50.0, my + 35.0, &volume_text(master_db), 11.0, VALUE);
+        p.mono(x0 + 50.0, my + 34.5, &volume_text(master_db), 11.0, VALUE);
         small_toggle(
             p,
-            r(x0 + 90.0, my + 27.0, x0 + 120.0, my + 42.0),
+            r(x0 + 85.0, my + 25.5, x0 + 116.0, my + 43.5),
             "MONO",
             master_mono,
         );
         let right = x0 + 206.0 + wider();
         if board.speakers.is_empty() {
             let (at, m) = (right - 14.0, board.manner);
-            meter(p, at, my + 14.0, 47.0, board.master, m, false);
+            meter(p, at, my + 13.0, 48.0, board.master, m, false);
         } else {
             speaker_meter(p, right, my + 14.0, 47.0, board);
         }
@@ -1848,14 +1845,14 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         crate::rows::What::Track(i) => i,
         crate::rows::What::Auto(i, k) => return Hit::Auto(i, k),
         crate::rows::What::Bus(b) => {
-            if (4.0..21.0).contains(&y_in) && at.x < lane_x {
-                for (k, x) in [144.0, 167.5].into_iter().enumerate() {
+            if (3.0..21.0).contains(&y_in) && at.x < lane_x {
+                for (k, x) in [144.0, 167.0].into_iter().enumerate() {
                     if over(x + e, 20.0) {
                         return Hit::BusButton(b, k);
                     }
                 }
             }
-            if (26.0..43.0).contains(&y_in) {
+            if (25.0..44.0).contains(&y_in) {
                 let (mode, (x, w)) = bus_tail(e);
                 if over(x, w) {
                     return Hit::BusButton(b, 2);
@@ -1865,7 +1862,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
                 }
             }
             if place.high >= crate::rows::ROW_OUTPUT - 8.0
-                && (49.0..66.0).contains(&y_in)
+                && (48.0..66.0).contains(&y_in)
                 && over(14.0, 173.0 + e)
             {
                 return Hit::BusPick(b, 0);
@@ -1874,7 +1871,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         }
     };
     if at.x < lane_x {
-        if (4.0..21.0).contains(&y_in) {
+        if (3.0..21.0).contains(&y_in) {
             let mut e = e;
             if list[i].row.folded || tl.heads_fx {
                 if over(MONO_UP.0 + e, 20.0) {
@@ -1883,14 +1880,14 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
                 e -= MONO_UP.1;
             }
             if crate::layers::offered(&list[i]) {
-                if over(169.0 + e, 20.0) {
+                if over(167.0 + e, 20.0) {
                     return Hit::Button(i, 7);
                 }
                 e -= LAYERS_ROOM;
             }
             for (n, k) in [0, 1, 2, 4, 5].into_iter().enumerate() {
                 let there = [0, 1].contains(&n) || n == 4 || list[i].midi.is_none();
-                if there && over(75.0 + e + (n as f32 + midi_shift(&list[i], n)) * 23.5, 20.0) {
+                if there && over(75.0 + e + (n as f32 + midi_shift(&list[i], n)) * 23.0, 20.0) {
                     return Hit::Button(i, k);
                 }
             }
@@ -1904,7 +1901,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
         if y_in >= place.high - 9.0 {
             return Hit::Edge(i);
         }
-        if (26.0..43.0).contains(&y_in) {
+        if (25.0..44.0).contains(&y_in) {
             let [mono, flip] = tail(e).map(|(x, w)| over(x, w));
             if mono || flip {
                 return Hit::Button(i, if mono { 3 } else { 6 });
@@ -1919,8 +1916,8 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
             return Hit::Lanes(i);
         }
         for (k, (room, y, w)) in [
-            (crate::rows::ROW_INPUT, 49.0, 173.0),
-            (crate::rows::ROW_OUTPUT, 70.0, 173.0),
+            (crate::rows::ROW_INPUT, 48.0, 173.0),
+            (crate::rows::ROW_OUTPUT, 69.0, 173.0),
             (crate::rows::ROW_AUTO, 90.0, 150.0),
         ]
         .into_iter()

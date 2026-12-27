@@ -110,7 +110,9 @@
   import TagsDialog from "./TagsDialog.svelte";
   import { TAGGABLE } from "./tags";
   import type { AnalysisReport, AnalysisTab } from "./analysis";
-  import LoudnessMatchDialog from "./LoudnessMatchDialog.svelte";
+  import LoudnessMatchDialog, { type MatchHandlers } from "./LoudnessMatchDialog.svelte";
+  import { matchView, type MatchState } from "./match-view.svelte";
+  import LoudnessMatchPanel from "../panels/LoudnessMatchPanel.svelte";
   import { batchUi } from "../panels/batch/batch-ui";
   import ExportMarkersDialog from "./ExportMarkersDialog.svelte";
   import InterchangeDialog from "./InterchangeDialog.svelte";
@@ -136,7 +138,7 @@
   import GenerateDialog, { type GenerateMode, type GenerateValues } from "./GenerateDialog.svelte";
   import { naturalLength, stretchTo, unstretch } from "../panels/editor/stretch";
   import { CHAPTER_FORMATS, embedList, markerList, type ChapterFormat } from "../panels/markers/chapters";
-  import { BASIS_LEVEL, DEFAULT_TOLERANCE, levelRow, matchChanges, matchItems, matchRow, truePeakRow, type MatchBasis, type MatchItem, type MatchRow } from "./loudness-match";
+  import { BASIS_LEVEL, DEFAULT_TOLERANCE, levelRow, matchChanges, matchItems, matchRow, truePeakRow, type MatchBasis, type MatchRow } from "./loudness-match";
   import { DEFAULT_TARGET, guessRegion, setCustomTarget, targetById, targetsFor, type LoudnessReport } from "./loudness";
   import ClipColorDialog from "./ClipColorDialog.svelte";
   import MarkersPanel from "../panels/markers/MarkersPanel.svelte";
@@ -2723,53 +2725,101 @@
   const KEY_MATCH_TARGET = "loudness.match-target";
   const KEY_MATCH_BASIS = "loudness.match-basis";
   const KEY_MATCH_TOLERANCE = "loudness.match-tolerance";
-  let lm = $state<{ mode: "clips" | "tracks"; items: MatchItem[]; rows: MatchRow[] | null; progress: number | null; target: string; region: string; basis: MatchBasis; level: number; tolerance: number } | null>(null);
   let lmStop = false;
 
-  function openLoudnessMatch() {
+  /** What Loudness Match starts from: the choices kept from last time and what is selected now. */
+  function matchStart(inPanel: boolean): MatchState {
     const doc = session.current;
-    if (!doc) return;
-    const { mode, items } = matchItems(doc, editor.current().selectedClips);
-    if (items.length === 0) return showNotice("There are no clips to match.");
+    const { mode, items } = doc ? matchItems(doc, editor.current().selectedClips) : { mode: "tracks" as const, items: [] };
     const basis = ((b) => (b === "peak" || b === "truepeak" || b === "rms" ? b : "loudness"))(prefs.string(KEY_MATCH_BASIS, "loudness")) as MatchBasis;
     const level = basis === "loudness" ? BASIS_LEVEL.peak : BASIS_LEVEL[basis];
-    lm = { mode, items, rows: null, progress: null, target: prefs.string(KEY_MATCH_TARGET, DEFAULT_TARGET), region: prefs.string(KEY_LOUD_REGION, guessRegion()), basis, level, tolerance: Math.max(0, prefs.number(KEY_MATCH_TOLERANCE, DEFAULT_TOLERANCE)) };
+    return { inPanel, mode, items, rows: null, progress: null, target: prefs.string(KEY_MATCH_TARGET, DEFAULT_TARGET), region: prefs.string(KEY_LOUD_REGION, guessRegion()), basis, level, tolerance: Math.max(0, prefs.number(KEY_MATCH_TOLERANCE, DEFAULT_TOLERANCE)) };
+  }
+
+  function openLoudnessMatch() {
+    if (!session.current) return;
+    const start = matchStart(false);
+    if (start.items.length === 0) return showNotice("There are no clips to match.");
+    matchView.now = start;
     void measureMatch();
   }
 
+  /** A changed choice is measured at once; in the panel only when something was measured before. */
+  function changeMatch(part: Partial<MatchState>) {
+    const was = matchView.now;
+    if (!was) return;
+    matchView.now = { ...was, ...part, rows: null };
+    if (!was.inPanel || was.rows) void measureMatch();
+  }
+  const matchHandlers: MatchHandlers = {
+    onTolerance: (db) => {
+      prefs.set(KEY_MATCH_TOLERANCE, db);
+      changeMatch({ tolerance: db });
+    },
+    onBasis: (b) => {
+      prefs.set(KEY_MATCH_BASIS, b);
+      changeMatch(b === "loudness" ? { basis: b } : { basis: b, level: BASIS_LEVEL[b] });
+    },
+    onLevel: (db) => changeMatch({ level: db }),
+    onTarget: (id) => {
+      prefs.set(KEY_MATCH_TARGET, id);
+      changeMatch({ target: id });
+    },
+    onRegion: (id) => {
+      prefs.set(KEY_LOUD_REGION, id);
+      changeMatch({ region: id });
+    },
+    onMeasure: () => {
+      const now = matchView.now;
+      if (now?.inPanel && session.current) {
+        // What is selected now is what is measured.
+        const { mode, items } = matchItems(session.current, editor.current().selectedClips);
+        if (items.length === 0) return showNotice("There are no clips to match.");
+        matchView.now = { ...now, mode, items, rows: null };
+      }
+      void measureMatch();
+    },
+    onCancel: () => {
+      lmStop = true;
+      void exportCancel();
+    },
+    onApply: (rows, limit) => void applyMatch(rows, limit).catch(showError),
+    onClose: () => (matchView.now = null),
+  };
+
   async function measureMatch() {
     const doc = session.current;
-    if (!lm || !doc || lm.progress !== null) return;
-    const t = targetById(lm.target, lm.region);
+    if (!matchView.now || !doc || matchView.now.progress !== null) return;
+    const t = targetById(matchView.now.target, matchView.now.region);
     const media = mediaOf(doc);
     const rows: MatchRow[] = [];
     lmStop = false;
-    lm = { ...lm, progress: 0 };
+    matchView.now = { ...matchView.now, progress: 0 };
     try {
-      for (let i = 0; i < lm.items.length; i++) {
-        const item = lm.items[i]!;
+      for (let i = 0; i < matchView.now.items.length; i++) {
+        const item = matchView.now.items[i]!;
         let request: { range?: [number, number]; clips?: string[]; track?: string; clipOnly: boolean };
-        if (lm.mode === "clips") {
+        if (matchView.now.mode === "clips") {
           const clip = doc.tracks.flatMap((x) => x.clips).find((c) => c.id === item.clipIds[0]);
           if (!clip) continue;
           request = { range: [clip.start, clipEnd(clip, media, doc.sample_rate)], clips: [clip.id], clipOnly: true };
         } else {
           request = { track: item.key, clipOnly: true };
         }
-        if (lm.basis === "loudness" || lm.basis === "truepeak") {
+        if (matchView.now.basis === "loudness" || matchView.now.basis === "truepeak") {
           const report: LoudnessReport = await loudnessCheck(request);
-          if (report.cancelled || lmStop || !lm) break;
-          rows.push(lm.basis === "loudness" ? matchRow(item, report, t, lm.tolerance) : truePeakRow(item, lm.level, report, lm.tolerance));
+          if (report.cancelled || lmStop || !matchView.now) break;
+          rows.push(matchView.now.basis === "loudness" ? matchRow(item, report, t, matchView.now.tolerance) : truePeakRow(item, matchView.now.level, report, matchView.now.tolerance));
         } else {
           const stats = await analyzeAudio(request);
-          if (stats.cancelled || lmStop || !lm) break;
-          rows.push(levelRow(item, lm.basis, lm.level, stats, lm.tolerance));
+          if (stats.cancelled || lmStop || !matchView.now) break;
+          rows.push(levelRow(item, matchView.now.basis, matchView.now.level, stats, matchView.now.tolerance));
         }
-        lm = { ...lm, progress: (i + 1) / lm.items.length };
+        matchView.now = { ...matchView.now, progress: (i + 1) / matchView.now.items.length };
       }
-      if (lm) lm = { ...lm, progress: null, rows: lmStop ? lm.rows : rows };
+      if (matchView.now) matchView.now = { ...matchView.now, progress: null, rows: lmStop ? matchView.now.rows : rows };
     } catch (e) {
-      if (lm) lm = { ...lm, progress: null };
+      if (matchView.now) matchView.now = { ...matchView.now, progress: null };
       showError(e);
     }
   }
@@ -2814,9 +2864,9 @@
     let left = 0;
     while (pass < 4) {
       showNotice(`${gain}${lim}${skipped}Measuring again${pass > 1 ? ` (pass ${pass})` : ""} (the check reads clips without their effects).`);
-      if (lm) lm = { ...lm, rows: null };
+      if (matchView.now) matchView.now = { ...matchView.now, rows: null };
       await measureMatch();
-      const now = lm?.rows;
+      const now = matchView.now?.rows;
       if (!now) return;
       const again = now.filter((r) => keys.has(r.key) && r.measurable && r.change !== 0 && (limit !== null || !r.peakWarning));
       left = again.length;
@@ -3418,6 +3468,8 @@
         };
       case "audio-fx":
         return { component: asComponent(AudioFxPanel), props: { session, runner: sessionHistory, wave, onNotice: showNotice, onError: showError } };
+      case "loudness-match":
+        return { component: asComponent(LoudnessMatchPanel), props: { handlers: matchHandlers, onReady: () => (matchView.now = matchStart(true)) } };
       case "sound-types":
         return { component: asComponent(SoundTypesPanel), props: { session, runner: sessionHistory, wave, onNotice: showNotice, onError: showError } };
       case "quickpass":
@@ -7062,7 +7114,7 @@
       actions.register({
         id: "fx.loudness-match",
         run: () => openLoudnessMatch(),
-        enabled: () => exporting === null && lm === null && (session.current?.tracks.some((t) => t.clips.length > 0) ?? false),
+        enabled: () => exporting === null && (matchView.now === null || (matchView.now.inPanel && matchView.now.progress === null)) && (session.current?.tracks.some((t) => t.clips.length > 0) ?? false),
         reason: () => "The session has no clips yet.",
       }),
       actions.register({
@@ -8792,48 +8844,8 @@
   />
 {/if}
 
-{#if lm}
-  <LoudnessMatchDialog
-    mode={lm.mode}
-    rows={lm.rows}
-    progress={lm.progress}
-    targetId={lm.target}
-    region={lm.region}
-    basis={lm.basis}
-    level={lm.level}
-    tolerance={lm.tolerance}
-    onTolerance={(db) => {
-      prefs.set(KEY_MATCH_TOLERANCE, db);
-      if (lm) lm = { ...lm, tolerance: db, rows: null };
-      void measureMatch();
-    }}
-    onBasis={(b) => {
-      prefs.set(KEY_MATCH_BASIS, b);
-      if (lm) lm = { ...lm, basis: b, level: b === "loudness" ? lm.level : BASIS_LEVEL[b], rows: null };
-      void measureMatch();
-    }}
-    onLevel={(db) => {
-      if (lm) lm = { ...lm, level: db, rows: null };
-      void measureMatch();
-    }}
-    onTarget={(id) => {
-      prefs.set(KEY_MATCH_TARGET, id);
-      if (lm) lm = { ...lm, target: id, rows: null };
-      void measureMatch();
-    }}
-    onRegion={(id) => {
-      prefs.set(KEY_LOUD_REGION, id);
-      if (lm) lm = { ...lm, region: id, rows: null };
-      void measureMatch();
-    }}
-    onMeasure={() => void measureMatch()}
-    onCancel={() => {
-      lmStop = true;
-      void exportCancel();
-    }}
-    onApply={(rows, limit) => void applyMatch(rows, limit).catch(showError)}
-    onClose={() => (lm = null)}
-  />
+{#if matchView.now && !matchView.now.inPanel}
+  <LoudnessMatchDialog state={matchView.now} {...matchHandlers} />
 {/if}
 
 {#if exporting}

@@ -43,8 +43,8 @@ pub struct Quick {
     /// Selections settle on the nearest zero crossings.
     pub zero: bool,
     pub query: String,
-    /// The first file shown, when there are more than fit.
-    pub first: usize,
+    /// How far the list is scrolled.
+    pub down: f32,
     /// The level box being dragged: from where, and the decibels it is at.
     pub level: Option<(Pos2, f32)>,
     averages: Averages,
@@ -55,7 +55,7 @@ pub struct Quick {
 pub fn level_box(editor: Rect) -> Rect {
     let (_, _, top, _) = crate::waveform::lane_box(editor);
     let x = editor.center().x.round();
-    r(x - 47.0, top + 11.0, x + 47.0, top + 34.0)
+    r(x - 48.0, top + 10.0, x + 48.0, top + 34.0)
 }
 
 fn search_box(files: Rect) -> Rect {
@@ -68,7 +68,7 @@ fn search_box(files: Rect) -> Rect {
 }
 
 impl View {
-    /// The files listed now: the ones the search finds, from the first one shown.
+    /// The files listed now: the ones the search finds.
     pub fn shown_files(&self) -> Vec<usize> {
         let q = self.files_query().to_lowercase();
         let words: Vec<&str> = q.split_whitespace().collect();
@@ -82,8 +82,7 @@ impl View {
         self.sort_files(&mut all);
         // The ones that were never saved come first, as they were made.
         all.sort_by_key(|i| self.files[*i].path.is_some());
-        let first = self.quick.first.min(all.len().saturating_sub(1));
-        all[first..].to_vec()
+        all
     }
 
     pub(crate) fn files_query(&self) -> &str {
@@ -108,13 +107,8 @@ impl View {
         if !l.contains(at) || at.y < l.min.y + 50.0 {
             return false;
         }
-        let fit = ((l.height() - 138.0) / 20.0).max(1.0) as usize;
-        let most = self.files.len().saturating_sub(fit);
-        self.quick.first = if lines > 0.0 {
-            self.quick.first.saturating_sub(3)
-        } else {
-            (self.quick.first + 3).min(most)
-        };
+        let most = self.files_most(l);
+        self.quick.down = (self.quick.down.min(most) - lines.signum() * 60.0).clamp(0.0, most);
         true
     }
 

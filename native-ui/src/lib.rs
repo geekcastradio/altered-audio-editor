@@ -501,6 +501,7 @@ pub mod recorder;
 pub mod review;
 pub mod row_press;
 pub mod rows;
+pub mod scroll_bars;
 pub mod scrub;
 #[path = "../../src-tauri/src/scrubber.rs"]
 pub mod scrubber;
@@ -650,6 +651,7 @@ pub mod envelope;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/events.rs"]
 pub mod events;
+pub mod exact;
 #[path = "../../src-tauri/src/fader.rs"]
 pub mod fader;
 #[allow(warnings, clippy::all)]

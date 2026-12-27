@@ -8,23 +8,10 @@
   chosen loudness target. Rows that would push peaks over the target's
   limit are flagged and left unticked. Applying is one undoable step.
 -->
-<script lang="ts">
-  import Dialog from "./Dialog.svelte";
-  import { BROADCAST_REGIONS, targetById, targetsFor } from "./loudness";
+<script lang="ts" module>
   import type { MatchBasis, MatchRow } from "./loudness-match";
 
-  interface Props {
-    mode: "clips" | "tracks";
-    rows: MatchRow[] | null;
-    /** 0 to 1 while measuring, null when idle. */
-    progress: number | null;
-    targetId: string;
-    region: string;
-    basis: MatchBasis;
-    /** The dB level for a Peak or RMS match. */
-    level: number;
-    /** How close, in dB, an item must already be to leave it alone. */
-    tolerance: number;
+  export interface MatchHandlers {
     onBasis: (b: MatchBasis) => void;
     onLevel: (db: number) => void;
     onTolerance: (db: number) => void;
@@ -36,8 +23,30 @@
     onApply: (rows: MatchRow[], limit: number | null) => void;
     onClose: () => void;
   }
+</script>
 
-  const { mode, rows, progress, targetId, region, basis, level, tolerance, onBasis, onLevel, onTolerance, onTarget, onRegion, onMeasure, onCancel, onApply, onClose }: Props = $props();
+<script lang="ts">
+  import Dialog from "./Dialog.svelte";
+  import { BROADCAST_REGIONS, targetById, targetsFor } from "./loudness";
+  import type { MatchState } from "./match-view.svelte";
+
+  interface Props extends MatchHandlers {
+    state: MatchState;
+  }
+
+  const { state: at, onBasis, onLevel, onTolerance, onTarget, onRegion, onMeasure, onCancel, onApply, onClose }: Props = $props();
+  const mode = $derived(at.mode);
+  const rows = $derived(at.rows);
+  /** 0 to 1 while measuring, null when idle. */
+  const progress = $derived(at.progress);
+  const targetId = $derived(at.target);
+  const region = $derived(at.region);
+  const basis = $derived(at.basis);
+  /** The dB level for a Peak or RMS match. */
+  const level = $derived(at.level);
+  /** How close, in dB, an item must already be to leave it alone. */
+  const tolerance = $derived(at.tolerance);
+  const panel = $derived(at.inPanel);
 
   const target = $derived(targetById(targetId, region));
   const targets = $derived(targetsFor(region));
@@ -73,9 +82,9 @@
   }
 </script>
 
-<Dialog title="Loudness Match" width={560} labelWidth={72} canClose={progress === null} {onClose}>
+{#snippet content()}
     <p class="note">
-      {mode === "clips" ? "Each selected clip is measured on its own and its gain set to reach the target." : "Each track is measured as a whole and the same gain change goes to every clip on it. Select clips first to match them one by one."}
+      {panel ? "Measures each selected clip, or each whole track when no clip is selected, and sets clip gain so it reaches the target." : mode === "clips" ? "Each selected clip is measured on its own and its gain set to reach the target." : "Each track is measured as a whole and the same gain change goes to every clip on it. Select clips first to match them one by one."}
     </p>
     <label class="row">
       <span>Match by</span>
@@ -96,7 +105,7 @@
       <span>Tolerance</span>
       <span class="tol">
         <input type="number" min="0" max="12" step="0.1" value={tolerance} disabled={progress !== null} onchange={(e) => onTolerance(Math.max(0, Math.min(12, Number(e.currentTarget.value) || 0)))} />
-        <span class="hint">dB. Items already this close are left alone.</span>
+        <span class="hint" title="Items already this close are left alone.">{panel ? "dB" : "dB. Items already this close are left alone."}</span>
       </span>
     </label>
     {#if basis === "loudness"}
@@ -142,16 +151,27 @@
     {:else}
       <p class="note">Measure to see how far each {mode === "clips" ? "clip" : "track"} is from {basis === "loudness" ? `${target.lufs} LUFS` : `${level} ${basis === "truepeak" ? "dBTP true peak" : basis === "peak" ? "dB peak" : "dB RMS"}`}.</p>
     {/if}
-  {#snippet footer()}
+{/snippet}
+{#snippet footer()}
     {#if progress !== null}
       <button type="button" onclick={onCancel}>Cancel</button>
     {:else}
-      <button type="button" onclick={onClose}>Close</button>
+      {#if !panel}<button type="button" onclick={onClose}>Close</button>{/if}
       <button type="button" onclick={onMeasure}>{rows ? "Measure Again" : "Measure"}</button>
       <button type="button" class="primary" disabled={chosen.length === 0} onclick={() => onApply(chosen, limit && chosen.some((r) => r.peakWarning) ? limitCeiling : null)}>Apply to {chosen.length} {chosen.length === 1 ? "item" : "items"}</button>
     {/if}
   {/snippet}
-</Dialog>
+
+{#if panel}
+  <section class="dlg match-panel" aria-label="Loudness Match" style:--dlg-label="72px">
+    {@render content()}
+    <div class="buttons">{@render footer()}</div>
+  </section>
+{:else}
+  <Dialog title="Loudness Match" width={560} labelWidth={72} canClose={progress === null} {onClose} {footer}>
+    {@render content()}
+  </Dialog>
+{/if}
 
 <style>
   .limit {
@@ -215,5 +235,45 @@
   }
   .off {
     color: var(--text-faint);
+  }
+  /* In its panel: as wide as the panel, square, and each row on two lines. */
+  .match-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+    max-width: none;
+    padding: 8px;
+    overflow: auto;
+    border: 0;
+    border-radius: 0;
+    background: var(--surface-1);
+    box-shadow: none;
+  }
+  .match-panel select,
+  .match-panel input[type="number"] {
+    background: var(--surface-0);
+  }
+  .match-panel .table {
+    flex: none;
+    max-height: none;
+  }
+  .match-panel .head {
+    display: none;
+  }
+  .match-panel .line {
+    grid-template-columns: 22px auto auto minmax(0, 1fr);
+    column-gap: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .match-panel .line input {
+    grid-row: 1 / 3;
+  }
+  .match-panel .nm {
+    grid-column: 2 / -1;
+  }
+  .buttons {
+    display: grid;
+    gap: 6px;
   }
 </style>

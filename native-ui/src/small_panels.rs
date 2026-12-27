@@ -19,7 +19,7 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 18] = [
+pub const BUILT: [&str; 19] = [
     crate::videoops::ID,
     crate::chain_panel::ID,
     crate::batch::ID,
@@ -38,6 +38,7 @@ pub const BUILT: [&str; 18] = [
     "takes",
     "metadata",
     "spectrum-controls",
+    "loudness-match",
 ];
 
 /// The panel an open list belongs to, the box it hangs from, and its rows with what each does.
@@ -215,17 +216,23 @@ impl View {
 
     /// The panel `id` described for the box `rect`.
     pub fn small_form(&self, id: &str, rect: Rect) -> Form {
+        let down = self.small.scroll.get(id).copied().unwrap_or(0.0);
+        let form = self.form_at(id, rect, down);
+        // The panel grew, or there is less in it: no further down than there is.
+        match form.panes.is_empty() && down > form.most() {
+            true => self.form_at(id, rect, form.most()),
+            false => form,
+        }
+    }
+
+    fn form_at(&self, id: &str, rect: Rect, down: f32) -> Form {
         let typing = self
             .small
             .typing
             .as_ref()
             .filter(|t| t.0 == id)
             .map(|t| (t.1.clone(), t.2.clone()));
-        let mut f = Form::new(
-            rect,
-            self.small.scroll.get(id).copied().unwrap_or(0.0),
-            typing,
-        );
+        let mut f = Form::new(rect, down, typing);
         match id {
             "drive-manager" => self.drive_form(&mut f),
             crate::quickpass::ID => self.quickpass_form(&mut f),
@@ -245,6 +252,8 @@ impl View {
             "metadata" => self.metadata_form(&mut f),
             #[cfg(all(feature = "media", not(test)))]
             "spectrum-controls" => self.spectrum_form(&mut f),
+            #[cfg(all(feature = "media", not(test)))]
+            "loudness-match" => self.match_form(&mut f),
             _ => self.properties(&mut f),
         }
         f
@@ -641,7 +650,7 @@ impl View {
                     crate::libs::ID => self.libs.query = text.clone(),
                     crate::quick_controls::FILES => {
                         self.quick.query = text.clone();
-                        self.quick.first = 0;
+                        self.quick.down = 0.0;
                     }
                     _ => self.meta.query = text.clone(),
                 }
@@ -685,6 +694,8 @@ impl View {
             crate::libs::ID => self.library_field(&what, &text),
             #[cfg(all(feature = "media", not(test)))]
             crate::live_pages::ID => self.live_page_typed(&what, &text),
+            #[cfg(all(feature = "media", not(test)))]
+            "loudness-match" => self.match_panel_typed(&what, &text),
             #[cfg(all(feature = "media", not(test)))]
             crate::fx_window::ID => self.fx_typed(&what, &text),
             crate::quick_controls::FILES => self.quick.query = text,
@@ -764,11 +775,6 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         {
             if self.wheel_pressed(w, h, at) || self.space_pressed(w, h, at) {
-                return true;
-            }
-            let b = self.dock.rect(w, h, "loudness-match");
-            if b.contains(at) && at.y > b.min.y + 24.0 {
-                self.choose("Effects > Loudness Match...", w, h);
                 return true;
             }
         }
@@ -869,6 +875,8 @@ impl View {
         }
         match which {
             "places" => self.drive_places(),
+            #[cfg(all(feature = "media", not(test)))]
+            "basis" | "target" | "region" => self.match_panel_list(which),
             #[cfg(all(feature = "media", not(test)))]
             "fft" => Self::fft_rows(),
             "mode" => (0..3)
@@ -984,6 +992,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if id == crate::spectrum::ID {
             return self.spectral_act(act, w, h);
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if id == "loudness-match" {
+            return self.match_panel_act(act);
         }
         if id == crate::libs::ID {
             return self.library_act(act);
@@ -1343,7 +1355,9 @@ pub(crate) fn draw(p: &crate::shell::P, w: f32, h: f32, view: &View) {
     for id in BUILT {
         let rect = view.dock.rect(w, h, id);
         if rect != crate::dock::HIDDEN {
-            view.small_form(id, rect).draw(p, rect);
+            let form = view.small_form(id, rect);
+            form.draw(p, rect);
+            view.draw_bars(p, &view.panel_bars(id, &form, rect));
             if id == crate::chain_panel::ID {
                 let within = p.p.with_clip_rect(p.p.clip_rect().intersect(rect));
                 view.chain_over(&crate::shell::P { p: &within }, rect);
