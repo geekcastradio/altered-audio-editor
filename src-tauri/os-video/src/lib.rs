@@ -604,7 +604,9 @@ impl Backend for Decoder {
     fn open(path: &Path, how: How) -> Result<(Self, VideoInfo), String> {
         #[cfg(feature = "pure-video")]
         {
-            if PREFER_BUILT_IN.load(Ordering::Relaxed) || !SYSTEM {
+            // Only the system decodes on the graphics card, so that way is its own.
+            let card = how.hardware && how.planes && SYSTEM;
+            if (PREFER_BUILT_IN.load(Ordering::Relaxed) && !card) || !SYSTEM {
                 match pure_impl::PureDecoder::open(path, how) {
                     Ok((d, info)) => return Ok((Decoder::BuiltIn(Box::new(d)), info)),
                     Err(e) if !SYSTEM => return Err(e),
@@ -694,19 +696,71 @@ pub struct VideoReader {
     hardware: Arc<AtomicBool>,
 }
 
-/// Opens with a hardware decoder when asked and one works, else with software. Says how it opened.
-fn open_best(path: &Path, planes: bool) -> Result<(Decoder, VideoInfo, How), String> {
-    let mut how = How {
-        hardware: prefer_hardware(),
-        planes,
-    };
-    if how != How::default() {
-        if let Ok((d, info)) = Decoder::open(path, how) {
-            return Ok((d, info, how));
+/// Every way to open a video, the one asked for first and the plainest last: decoding on the
+/// graphics card, then on the processor with the card drawing, then the processor doing it all.
+fn ways(hardware: bool, planes: bool) -> Vec<How> {
+    let mut all = vec![How { hardware, planes }];
+    for next in [
+        How {
+            hardware: false,
+            planes,
+        },
+        How::default(),
+    ] {
+        if !all.contains(&next) {
+            all.push(next);
         }
     }
-    how = How::default();
-    Decoder::open(path, how).map(|(d, info)| (d, info, how))
+    all
+}
+
+/// Opens the first way that works. Says which it was.
+fn open_first(path: &Path, ways: &[How]) -> Result<(Decoder, VideoInfo, How), String> {
+    let mut why = String::new();
+    for how in ways {
+        match Decoder::open(path, *how) {
+            Ok((d, info)) => {
+                log_line(&format!(
+                    "opened  card-decoding={}  card-drawing={}",
+                    how.hardware, how.planes
+                ));
+                return Ok((d, info, *how));
+            }
+            Err(e) => {
+                log_line(&format!("not opened with {how:?}: {e}"));
+                why = e;
+            }
+        }
+    }
+    Err(why)
+}
+
+/// After `how` failed on a picture: the first plainer way that has the picture at `seconds`, with
+/// it. None when there is none, and then the decoder in use stays.
+fn plainer(
+    path: &Path,
+    how: How,
+    seconds: f64,
+    frame_len: f64,
+    max_width: u32,
+) -> Option<(Decoder, How, Frame)> {
+    for next in ways(how.hardware, how.planes).into_iter().skip(1) {
+        let Ok((mut dec, _)) = Decoder::open(path, next) else {
+            continue;
+        };
+        let mut cost = Cost::default();
+        let ahead = STEP_AHEAD_SECONDS;
+        let got = picture_at(
+            &mut dec, None, seconds, frame_len, ahead, max_width, &mut cost,
+        );
+        if let Ok(frame) = got {
+            log_line(&format!(
+                "fell back  from {how:?} to {next:?}  at={seconds:.3}"
+            ));
+            return Some((dec, next, frame));
+        }
+    }
+    None
 }
 
 /// The least distance past the last picture that a request can be and still be reached by
@@ -978,7 +1032,7 @@ impl VideoReader {
         let thread = thread::Builder::new()
             .name("video".into())
             .spawn(move || {
-                let (mut dec, info, mut how) = match open_best(&owned, planes) {
+                let (mut dec, info, mut how) = match open_first(&owned, &ways(prefer_hardware(), planes)) {
                     Ok(opened) => opened,
                     Err(e) => {
                         let _ = ready_tx.send(Err(e));
@@ -1140,25 +1194,12 @@ impl VideoReader {
                                     got
                                 }
                             };
-                            if r.is_err() && how != How::default() {
-                                // The hardware decoder, or the picture as it made it: go on the plain
-                                // way, when that has this picture.
-                                if let Ok((mut plain, _)) = Decoder::open(&owned, How::default()) {
-                                    let mut cost = Cost::default();
-                                    let got = picture_at(
-                                        &mut plain,
-                                        None,
-                                        seconds,
-                                        frame_len,
-                                        STEP_AHEAD_SECONDS,
-                                        max_width,
-                                        &mut cost,
-                                    );
-                                    if got.is_ok() {
-                                        (dec, r) = (plain, got);
-                                        how = How::default();
-                                        hardware_in.store(false, Ordering::Relaxed);
-                                    }
+                            if r.is_err() {
+                                if let Some((d, next, f)) =
+                                    plainer(&owned, how, seconds, frame_len, max_width)
+                                {
+                                    (dec, how, r) = (d, next, Ok(f));
+                                    hardware_in.store(how.hardware, Ordering::Relaxed);
                                 }
                             }
                             if !hit {
@@ -1190,12 +1231,13 @@ impl VideoReader {
                                     picture_next(&mut dec, max_width)
                                 }
                             };
-                            if r.is_err() && how != How::default() {
-                                if let Ok((d, _)) = Decoder::open(&owned, How::default()) {
-                                    dec = d;
-                                    how = How::default();
-                                    hardware_in.store(false, Ordering::Relaxed);
-                                    r = picture_next(&mut dec, max_width);
+                            if r.is_err() {
+                                let after = dec_time.map_or(0.0, |t| t + frame_len);
+                                if let Some((d, next, f)) =
+                                    plainer(&owned, how, after, frame_len, max_width)
+                                {
+                                    (dec, how, r) = (d, next, Ok(Some(f)));
+                                    hardware_in.store(how.hardware, Ordering::Relaxed);
                                 }
                             }
                             if !from_line {
@@ -1305,6 +1347,17 @@ pub fn probe(path: &Path) -> Result<VideoInfo, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_video_opens_the_plain_way_when_nothing_else_works() {
+        let how = |hardware, planes| How { hardware, planes };
+        assert_eq!(
+            ways(true, true),
+            [how(true, true), how(false, true), how(false, false)]
+        );
+        assert_eq!(ways(true, false), [how(true, false), how(false, false)]);
+        assert_eq!(ways(false, false), [how(false, false)]);
+    }
 
     /// A picture of pseudo-random bytes, with `pad` spare bytes at the end of each row.
     fn noise(w: u32, h: u32, pad: usize) -> RawFrame {

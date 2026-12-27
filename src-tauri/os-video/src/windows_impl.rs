@@ -13,14 +13,23 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
 use windows::core::{Interface, GUID, PCWSTR};
+use windows::Win32::Foundation::HMODULE;
+use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11CreateDevice, ID3D11Device, ID3D11Multithread, ID3D11Texture2D,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION,
+    D3D11_TEXTURE2D_DESC,
+};
 use windows::Win32::Media::MediaFoundation::{
-    IMF2DBuffer, IMFAttributes, IMFMediaType, IMFSample, IMFSourceReader, MFCreateAttributes,
-    MFCreateMediaType, MFCreateSourceReaderFromURL, MFMediaType_Video, MFShutdown, MFStartup,
-    MFVideoFormat_NV12, MFVideoFormat_RGB32, MFSTARTUP_LITE, MF_MT_DEFAULT_STRIDE,
-    MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE,
-    MF_MT_SUBTYPE, MF_MT_VIDEO_NOMINAL_RANGE, MF_MT_VIDEO_ROTATION, MF_MT_YUV_MATRIX,
-    MF_PD_DURATION, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,
-    MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_VERSION,
+    IMF2DBuffer, IMFAttributes, IMFDXGIBuffer, IMFDXGIDeviceManager, IMFMediaBuffer, IMFMediaType,
+    IMFSample, IMFSourceReader, MFCreateAttributes, MFCreateDXGIDeviceManager, MFCreateMediaType,
+    MFCreateSourceReaderFromURL, MFMediaType_Video, MFShutdown, MFStartup, MFVideoFormat_NV12,
+    MFVideoFormat_RGB32, MFSTARTUP_LITE, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
+    MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_SUBTYPE, MF_MT_VIDEO_NOMINAL_RANGE,
+    MF_MT_VIDEO_ROTATION, MF_MT_YUV_MATRIX, MF_PD_DURATION,
+    MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_SOURCE_READER_D3D_MANAGER,
+    MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,
+    MF_VERSION,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
@@ -76,6 +85,48 @@ impl Drop for Mf {
             }
         }
     }
+}
+
+/// A graphics card for Media Foundation to decode on. Without one its own decoders use the
+/// processor, whatever else they are asked for.
+unsafe fn card() -> Result<IMFDXGIDeviceManager, String> {
+    let mut device: Option<ID3D11Device> = None;
+    D3D11CreateDevice(
+        None,
+        D3D_DRIVER_TYPE_HARDWARE,
+        HMODULE::default(),
+        D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+        None,
+        D3D11_SDK_VERSION,
+        Some(&mut device),
+        None,
+        None,
+    )
+    .map_err(|e| err("graphics card", e))?;
+    let device = device.ok_or("Video: no graphics card.")?;
+    // The decoder works on threads of its own.
+    let threads: ID3D11Multithread = device.cast().map_err(|e| err("graphics card", e))?;
+    let _ = threads.SetMultithreadProtected(true);
+    let mut token = 0u32;
+    let mut manager: Option<IMFDXGIDeviceManager> = None;
+    MFCreateDXGIDeviceManager(&mut token, &mut manager).map_err(|e| err("graphics card", e))?;
+    let manager = manager.ok_or("Video: no graphics card.")?;
+    manager
+        .ResetDevice(&device, token)
+        .map_err(|e| err("graphics card", e))?;
+    Ok(manager)
+}
+
+/// How many rows the first plane has when the picture is on the graphics card; the card may round
+/// it up past what the media type says. None for one in ordinary memory.
+unsafe fn rows_on_card(buf: &IMFMediaBuffer) -> Option<u32> {
+    let on_card: IMFDXGIBuffer = buf.cast().ok()?;
+    let mut texture: Option<ID3D11Texture2D> = None;
+    let to: *mut Option<ID3D11Texture2D> = &mut texture;
+    on_card.GetResource(&ID3D11Texture2D::IID, to.cast()).ok()?;
+    let mut about = D3D11_TEXTURE2D_DESC::default();
+    texture?.GetDesc(&mut about);
+    Some(about.Height)
 }
 
 /// How a picture lies in memory when it comes as the decoder made it (NV12): a plane of light, and
@@ -248,6 +299,15 @@ impl Decoder {
         let buf = sample
             .ConvertToContiguousBuffer()
             .map_err(|e| err("buffer", e))?;
+        // The card's own height says where the colors start, and that the rows are all there.
+        let card_rows = rows_on_card(&buf);
+        let s = Shape {
+            rows: card_rows.unwrap_or(s.rows),
+            ..s
+        };
+        if s.rows % 2 != 0 || s.rows < s.top + s.height {
+            return Err("Video: the picture is smaller than it says.".into());
+        }
         let long = buf.GetCurrentLength().map_err(|e| err("buffer", e))? as usize;
         let two = buf.cast::<IMF2DBuffer>().ok();
         let mut top: *mut u8 = std::ptr::null_mut();
@@ -263,7 +323,11 @@ impl Decoder {
         } else {
             s.pitch
         };
-        let made = copy_planes(top, pitch, long / row.max(1) as usize, s);
+        let have = match card_rows {
+            Some(rows) => rows as usize * 3 / 2,
+            None => long / row.max(1) as usize,
+        };
+        let made = copy_planes(top, pitch, have, s);
         match &two {
             Some(b) => b.Unlock2D(),
             None => buf.Unlock(),
@@ -332,11 +396,22 @@ impl Backend for Decoder {
                 .collect();
             // Let the reader convert the picture to plain color for us.
             let mut attrs: Option<IMFAttributes> = None;
-            MFCreateAttributes(&mut attrs, 2).map_err(|e| err("settings", e))?;
+            MFCreateAttributes(&mut attrs, 3).map_err(|e| err("settings", e))?;
             let attrs = attrs.ok_or("Video: could not make settings.")?;
-            attrs
-                .SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)
-                .map_err(|e| err("settings", e))?;
+            // Decoding on the graphics card goes with pictures as decoded: the Rust interface's
+            // new way. The card then also makes any change of format. The older way stays as it was.
+            if how.hardware && how.planes {
+                attrs
+                    .SetUnknown(&MF_SOURCE_READER_D3D_MANAGER, &card()?)
+                    .map_err(|e| err("graphics card", e))?;
+                attrs
+                    .SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)
+                    .map_err(|e| err("settings", e))?;
+            } else {
+                attrs
+                    .SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)
+                    .map_err(|e| err("settings", e))?;
+            }
             if how.hardware {
                 // Without this the reader decodes on the CPU only.
                 attrs
