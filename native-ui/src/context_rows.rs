@@ -155,6 +155,7 @@ impl View {
             "files" => self.session_rows(&bar),
             "file" | "files-blank" => self.files_rows(&bar, target == "file"),
             "voice-slot" => self.slot_rows(),
+            "head-slot" => self.head_slot_rows(),
             "levels" => self.level_rows(),
             "quickpass" => self.quickpass_rows(),
             "drive" => self.drive_rows(),
@@ -654,7 +655,7 @@ impl View {
             rows.push(Item::sep());
             rows.extend(close);
             rows.push(Item::sep());
-            rows.push(bar.item("Show in File Manager", "File > Show in File Manager"));
+            rows.push(bar.item(crate::drive_panel::REVEAL, "File > Show in File Manager"));
             if self.unread(true).next().is_some() {
                 rows.push(Item::new("Try Reading Again", "file:retry"));
             }
@@ -700,7 +701,33 @@ impl View {
             list.sort_by_key(|i| i.label.to_lowercase());
             rows.insert(0, Item::sub("Favorites", list));
         }
+        rows.insert(0, Item::search("Search effects and plug-ins"));
         rows
+    }
+
+    /// The menu of a slot in a track's header.
+    fn head_slot_rows(&self) -> Vec<Item> {
+        let mut all = self.effect_families("head:use:");
+        let Some(s) = self.head_menu_slot() else {
+            return all;
+        };
+        #[cfg(all(feature = "media", not(test)))]
+        let window = crate::plugins::find(&s.effect).is_some_and(|p| p.info.has_editor);
+        #[cfg(not(all(feature = "media", not(test))))]
+        let window = false;
+        let edit = match window {
+            true => "Open Plug-in Window",
+            false => "Edit Effect",
+        };
+        // In a submenu there is nothing to type in.
+        all.remove(0);
+        vec![
+            Item::new(edit, "head:open"),
+            Item::new(if s.enabled { "Bypass" } else { "Turn On" }, "head:onoff"),
+            Item::new("Remove Effect", "head:remove"),
+            Item::sep(),
+            Item::sub("Replace With", all),
+        ]
     }
 
     fn slot_rows(&self) -> Vec<Item> {
@@ -779,6 +806,7 @@ impl View {
             ("drive", rest) => self.drive_act("drive", rest),
             ("qp", rest) => self.quickpass_act(rest, w, h),
             ("slot", rest) => self.slot_act(rest),
+            ("head", rest) => self.corner_act(rest, w, h),
             ("do", "close-file") => self.close_picked_files(),
             ("session", what) => {
                 let row = self.picked_session.unwrap_or(0);
@@ -926,7 +954,7 @@ impl View {
         }
     }
 
-    fn slot_act(&mut self, act: &str) {
+    pub(crate) fn slot_act(&mut self, act: &str) {
         let Some(track) = self.chain_target() else {
             return;
         };

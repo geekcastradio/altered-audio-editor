@@ -469,6 +469,7 @@ pub mod fx_menu;
 pub mod generate;
 pub mod go_commands;
 pub mod guide_art;
+pub mod head_fx;
 pub mod hints;
 pub mod histories;
 pub mod lane_tools;

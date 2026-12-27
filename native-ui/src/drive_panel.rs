@@ -342,11 +342,20 @@ pub fn places() -> Vec<Place> {
     all
 }
 
-/// The system's own file browser, by name.
+/// What people call the system's file browser.
+pub(crate) const BROWSER: &str = if cfg!(target_os = "windows") {
+    "File Explorer"
+} else if cfg!(target_os = "macos") {
+    "Finder"
+} else {
+    "your file manager"
+};
+
+/// The row that shows a file in it.
 pub(crate) const REVEAL: &str = if cfg!(target_os = "windows") {
     "Show in Explorer"
 } else if cfg!(target_os = "macos") {
-    "Show in Finder"
+    "Reveal in Finder"
 } else {
     "Show in File Manager"
 };

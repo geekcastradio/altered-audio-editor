@@ -969,7 +969,12 @@ impl View {
                 None => (top + long, 60.0),
             };
             let left = e.min.x + header_w();
-            let lanes = r(left, e.min.y + 96.0, e.max.x - 14.0, e.max.y - 32.0);
+            let lanes = r(
+                left,
+                e.min.y + 96.0,
+                e.max.x - 14.0,
+                e.max.y - crate::transport_bar::high(e.width()),
+            );
             let q = p.p.with_clip_rect(lanes);
             let mut t = start;
             for long in longs {

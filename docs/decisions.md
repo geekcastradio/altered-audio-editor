@@ -5072,3 +5072,13 @@ The log under Settings > Video starts with the system, processor, memory and gra
 Compared with the web view side by side again. Clips, track colors and the spectrum keep their own colors in the Light theme, as in the web view, instead of being run through the theme's color change (`skin::as_drawn`). Icons are turned into pixels by how much of each pixel they cover, which is what the browser does, and are kept once made; the lines drawn before lost their gaps at small sizes. A row that was just picked scrolls into view, so a new track under the others is seen. A session that has a file goes by the file's name after an edit, too; one without a file goes by the name in its properties. The Metronome and MIDI headers and the Voice Chain panel have the web view's layout. Checked on Linux only.
 
 The same day, QuickPass, Batch Convert, Review, Takes, Spectrum Controls, automation lanes and the piano roll were compared as well. Spectrum Controls was rebuilt in the web panel's groups. It shares the row under the timeline with Levels, where a side panel takes 270 pixels elsewhere. Left different on purpose: the piano roll is larger and has a bar ruler, Batch Convert's steps are stacked, and the number of picked clips is not written over the tool strip (Time Info says it).
+
+## 2026-12-27: Rust interface, differences seen in 0.75.24
+
+- Compared again with a filled library, narrow windows and a saved workspace, which the earlier side by side pictures did not cover.
+- Workspaces saved in the web view are read into the Rust interface once each (`native.workspaces-read`), so one deleted there does not come back. The one in use in the web view is opened the first time. The files of the web view are not changed.
+- The workspace picker in the menu bar opens.
+- The Effects view of the track headers is drawn from the same parts as the web view's: the chain's power, the number of effects, and sixteen numbered slots that scroll. It lives in `head_fx.rs`.
+- The transport bar wraps into two or three rows in a narrow window, so no button is left out.
+- With nothing open, a press over the empty editor does nothing.
+- Effect menus have a search box and work from the keyboard.

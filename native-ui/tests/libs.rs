@@ -112,6 +112,12 @@ fn place(v: &mut View, act: &str) -> Pos2 {
     }
     // Further down in the details.
     v.wheel(W, H, Pos2::new(rect.center().x, rect.max.y - 8.0), -200.0);
+    if let Some(at) = look(v) {
+        return at;
+    }
+    // Or further down in the list.
+    v.small.scroll.remove("libraries-details");
+    v.wheel(W, H, Pos2::new(rect.center().x, rect.min.y + 120.0), -200.0);
     look(v).unwrap_or_else(|| panic!("nothing asks for {act}"))
 }
 

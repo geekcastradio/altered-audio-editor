@@ -30,6 +30,8 @@ pub struct Timeline {
     pub pan: bool,
     /// And the line of an effect setting.
     pub fx: bool,
+    /// The track headers show their Voice Chains.
+    pub heads_fx: bool,
 }
 
 /// The app's own view and marks, for its rules that take them.
@@ -52,6 +54,7 @@ impl Default for Timeline {
             volume: true,
             pan: false,
             fx: false,
+            heads_fx: false,
         }
     }
 }
@@ -98,6 +101,7 @@ impl Timeline {
             volume: true,
             pan: false,
             fx: false,
+            heads_fx: false,
         }
     }
 

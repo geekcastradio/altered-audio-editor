@@ -3,8 +3,8 @@
 // This file is part of Altered Audio Editor.
 
 //! The bar under both editors (`src/panels/editor/TransportBar.svelte`): the clock, the transport,
-//! the listening checks and the zoom buttons. The transport stays in the middle and the zooms at
-//! the right, however wide the panel is.
+//! the listening checks and the zoom buttons. The transport is in the middle and the zooms are at
+//! the right. In a narrow panel they go on rows of their own, so no button is ever left out.
 
 use crate::shell::{clock, layout, r, Scene, Transport, View, WaveKey, P};
 use crate::theme::*;
@@ -69,58 +69,92 @@ pub(crate) const CLOCK: &str = "transport-clock";
 /// How much wider the transport is while a take runs: its time and level sit after Record.
 const RUNNING: f32 = 128.0;
 
-fn clock_box(b: Rect) -> Rect {
-    r(b.min.x + 6.0, b.min.y + 4.0, b.min.x + 138.0, b.max.y - 3.0)
+/// The least widths of the clock and transport beside each other, and with the zooms.
+const TWO: f32 = 536.0;
+const THREE: f32 = 787.0;
+
+/// How many rows the bar has in a panel this wide.
+fn rows(wide: f32) -> u8 {
+    match wide {
+        w if w >= THREE => 1,
+        w if w >= TWO => 2,
+        _ => 3,
+    }
+}
+
+/// How high the bar is with the line over it, in a panel this wide.
+pub fn high(wide: f32) -> f32 {
+    match rows(wide) {
+        1 => 32.0,
+        2 => 55.0,
+        _ => 81.0,
+    }
 }
 
 /// The bar at the bottom of the Editor panel.
 pub fn bar(editor: Rect) -> Rect {
     r(
         editor.min.x,
-        editor.max.y - 31.0,
+        editor.max.y - high(editor.width()) + 1.0,
         editor.max.x,
         editor.max.y,
     )
 }
 
+/// The middle of the bar's row `n`.
+fn row(b: Rect, n: u8) -> f32 {
+    match rows(b.width()) {
+        1 => b.center().y,
+        _ => b.min.y + 14.0 + 26.0 * f32::from(n),
+    }
+}
+
+fn clock_box(b: Rect) -> Rect {
+    let y = row(b, 0);
+    r(b.min.x + 6.0, y - 11.5, b.min.x + 138.0, y + 12.5)
+}
+
 /// Every button with its picture (a letter for the listening checks) and its middle.
-pub fn buttons(editor: Rect, wave: bool, running: bool) -> Vec<(Press, &'static str, f32)> {
+pub fn buttons(editor: Rect, wave: bool, running: bool) -> Vec<(Press, &'static str, Pos2)> {
     let b = bar(editor);
-    // The clock keeps its place when the panel is narrow.
-    let mid = b.center().x.max(b.min.x + 150.0 + 194.0);
-    let right = b.max.x;
     let by_take = if running { RUNNING / 2.0 } else { 0.0 };
+    let (mid, across, below) = match rows(editor.width()) {
+        // The clock keeps its place when the panel is narrow.
+        1 => (b.center().x.max(b.min.x + 150.0 + 194.0), 0, 0),
+        2 => (b.max.x - 200.0 - by_take, 0, 1),
+        _ => (b.center().x, 1, 2),
+    };
+    let (across, under) = (row(b, across), row(b, below));
+    let right = b.max.x;
     let mut out: Vec<_> = MIDDLE
         .iter()
         .chain(&LISTEN)
         .map(|(p, i, dx)| {
-            (
-                *p,
-                *i,
-                mid + dx + if *dx > 10.0 { by_take } else { -by_take },
-            )
+            let by = if *dx > 10.0 { by_take } else { -by_take };
+            (*p, *i, pos2(mid + dx + by, across))
         })
         .collect();
     let by = if wave { ROWS_WIDE } else { 0.0 };
-    let rows: &[_] = if wave { &[] } else { &ROWS };
+    let tracks: &[_] = if wave { &[] } else { &ROWS };
     let zooms = AMPS
         .iter()
-        .map(|(p, i, dx)| (*p, *i, right - dx + by))
-        .chain(rows.iter().map(|(p, i, dx)| (*p, *i, right - dx)))
-        .chain(ZOOMS.iter().map(|(p, i, dx)| (*p, *i, right - dx)));
-    // Zooms that would lie over the transport are left out: the View menu and the keys have them.
-    let zooms: Vec<_> = zooms.collect();
-    let cramped = |z: &(Press, &str, f32)| z.2 <= mid + 206.0;
-    // Two that belong together go together.
-    let flat = zooms
-        .iter()
-        .any(|z| matches!(z.0, Press::Amp(_)) && cramped(z));
-    out.extend(
-        zooms
-            .into_iter()
-            .filter(|z| !cramped(z) && !(flat && matches!(z.0, Press::Amp(_)))),
-    );
+        .map(|(p, i, dx)| (*p, *i, pos2(right - dx + by, under)))
+        .chain(
+            tracks
+                .iter()
+                .chain(&ZOOMS)
+                .map(|(p, i, dx)| (*p, *i, pos2(right - dx, under))),
+        );
+    // While a take runs the transport is wider: zooms that would lie under it wait.
+    out.extend(zooms.filter(|z| under != across || z.2.x > mid + 206.0 + by_take));
     out
+}
+
+/// The button under `at`.
+fn under(editor: Rect, wave: bool, running: bool, at: Pos2) -> Option<Press> {
+    let all = buttons(editor, wave, running);
+    let on = |c: Pos2| (at.x - c.x).abs() <= 13.0 && (at.y - c.y).abs() <= 16.0;
+    all.into_iter().find(|b| on(b.2)).map(|b| b.0)
 }
 
 impl View {
@@ -166,11 +200,9 @@ impl View {
         if self.scene == Scene::Mixer || !bar(editor).contains(at) {
             return None;
         }
-        let hit = buttons(editor, self.scene == Scene::Waveform, self.recording)
-            .into_iter()
-            .find(|b| (at.x - b.2).abs() <= 13.0);
-        let Some((what, ..)) = hit else {
-            let clock = at.x < editor.min.x + 140.0;
+        let hit = under(editor, self.scene == Scene::Waveform, self.recording, at);
+        let Some(what) = hit else {
+            let clock = clock_box(bar(editor)).contains(at);
             return clock.then(|| "Playhead position. Click to type a time and jump there. Right-click to change how the time is shown.".into());
         };
         let selected = match self.bar_works(Press::ZoomSelection) {
@@ -219,11 +251,9 @@ impl View {
         if self.scene == Scene::Mixer || !bar(editor).contains(at) {
             return false;
         }
-        let hit = buttons(editor, self.scene == Scene::Waveform, self.recording)
-            .into_iter()
-            .find(|b| (at.x - b.2).abs() <= 13.0);
-        let Some((what, ..)) = hit else {
-            if at.x < editor.min.x + 140.0 && !self.bar_idle() {
+        let hit = under(editor, self.scene == Scene::Waveform, self.recording, at);
+        let Some(what) = hit else {
+            if clock_box(bar(editor)).contains(at) && !self.bar_idle() {
                 let now = clock(self.playhead);
                 self.clock_bad = false;
                 self.small.typing = Some((CLOCK, "number:clock".into(), now, true));
@@ -310,7 +340,7 @@ impl View {
         if self.scene == Scene::Mixer || !bar(editor).contains(at) {
             return false;
         }
-        if at.x < editor.min.x + 140.0 {
+        if clock_box(bar(editor)).contains(at) {
             let mut names = vec!["Minutes and Seconds", "Seconds", "Samples", "Timecode"];
             if self.beat.music {
                 names.push("Bars and Beats");
@@ -329,15 +359,14 @@ impl View {
 pub(crate) fn draw(p: &P, editor: Rect, view: &View) {
     let b = bar(editor);
     p.rect(b, SURFACE_1);
-    let y = b.center().y;
     let wave = view.scene == Scene::Waveform;
     let all = buttons(editor, wave, view.recording);
-    for (what, icon, x) in &all {
-        let (what, x) = (*what, *x);
+    for (what, icon, at) in &all {
+        let (what, x, y) = (*what, at.x, at.y);
         let on = view.bar_on(what);
         let colour = match what {
             Press::Transport(Transport::Record) => DANGER,
-            _ if !view.bar_works(what) => TEXT_FAINT,
+            _ if !view.bar_works(what) => TEXT_DIM.gamma_multiply(0.35),
             Press::Transport(Transport::Play) if on => PLAYS,
             _ if on => ACCENT,
             _ => TEXT_DIM,
@@ -371,7 +400,7 @@ pub(crate) fn draw(p: &P, editor: Rect, view: &View) {
     }
     let of = |what: Press| all.iter().find(|b| b.0 == what).map(|b| b.2);
     let listening = view.listen_mono || view.listen_side.is_some();
-    if let Some(x) = of(Press::Side(0)) {
+    if let Some(Pos2 { x, y }) = of(Press::Side(0)) {
         let ink = if listening { YELLOW } else { TEXT_FAINT };
         crate::icons::draw(p, "tp10", x - 24.0, y, 14.0, ink);
     }
@@ -383,11 +412,11 @@ pub(crate) fn draw(p: &P, editor: Rect, view: &View) {
         (Press::Rows(true), -21.0),
         (Press::ZoomIn, -21.0),
     ] {
-        if let Some(x) = of(what) {
+        if let Some(Pos2 { x, y }) = of(what) {
             p.vline(x + dx, y - 11.0, y + 11.0, BORDER);
         }
     }
-    if let (true, Some(x)) = (view.recording, of(Press::Transport(Transport::Record))) {
+    if let (true, Some(Pos2 { x, y })) = (view.recording, of(Press::Transport(Transport::Record))) {
         let (seconds, peak) = view.take_now();
         let s = seconds.max(0.0) as u32;
         let font = FontId::new(FONT_SIZE_SMALL, egui::FontFamily::Monospace);
@@ -399,6 +428,7 @@ pub(crate) fn draw(p: &P, editor: Rect, view: &View) {
         let ink = if peak > 0.9 { DANGER } else { PLAYS };
         p.p.rect_filled(level.with_max_x(to), 2.0, ink);
     }
+    let y = row(b, 0);
     let font = FontId::new(19.0, egui::FontFamily::Monospace);
     match &view.small.typing {
         Some((CLOCK, _, text, _)) => {

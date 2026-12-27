@@ -15,8 +15,6 @@ use crate::shell::{layout, r, Scene, View, P};
 use crate::theme::*;
 
 pub const ID: &str = "corner";
-/// The height of a slot's row in the effects view of a header.
-const SLOT: f32 = 17.0;
 /// The size of a stretch handle, and the title it sits in.
 const HANDLE: f32 = 11.0;
 
@@ -48,12 +46,15 @@ const BUTTONS: [(Button, f32, f32, &str); 7] = [
 pub struct Corner {
     /// The headers show their Voice Chains.
     pub effects: bool,
-    /// The slot being dragged: its track and number, and where it was pressed.
+    /// The effect being dragged: its track, its place in the chain, and where it was pressed.
     pub slot: Option<(usize, usize, Pos2)>,
     /// The held clip edge stretches the clip.
     pub stretch: bool,
-    /// The slot the open menu is for.
-    menu: Option<(usize, usize)>,
+    /// The track and numbered slot the open menu is for.
+    pub(crate) menu: Option<(usize, usize)>,
+    /// How far the slots of a header are scrolled, and the header whose bar is held.
+    pub(crate) rolled: std::collections::BTreeMap<usize, f32>,
+    pub(crate) rolling: Option<usize>,
 }
 
 /// The first two are at the left of the headers and the others at their right.
@@ -110,53 +111,6 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
     }
 }
 
-/// How many slots' rows a header `high` pixels tall has room for.
-fn room(high: f32) -> usize {
-    ((high - 30.0) / SLOT).max(0.0) as usize
-}
-
-fn slot_box(x0: f32, y0: f32, n: usize) -> Rect {
-    let y = y0 + 25.0 + n as f32 * SLOT;
-    r(
-        x0 + 14.0,
-        y,
-        x0 + 187.0 + crate::multitrack::wider(),
-        y + SLOT - 1.0,
-    )
-}
-
-/// The effects view of a header with this chain, whose row starts at `y0`.
-pub(crate) fn effects(p: &P, x0: f32, y0: f32, high: f32, chain: &[Slot]) {
-    let shown = room(high).min((chain.len() + 1).max(4));
-    for n in 0..shown {
-        let b = slot_box(x0, y0, n);
-        p.rect(b, SURFACE_1);
-        p.outline(b, BORDER);
-        let mid = b.center().y;
-        let slot = chain.get(n);
-        if let Some(s) = slot {
-            let on = if s.enabled { ACCENT } else { SURFACE_3 };
-            p.p.circle(
-                pos2(b.min.x + 8.0, mid),
-                3.5,
-                on,
-                Stroke::new(1.0, BORDER_STRONG),
-            );
-        }
-        p.text(b.min.x + 17.0, mid, &format!("{}", n + 1), 10.0, TEXT_FAINT);
-        let name = slot.map(|s| crate::chain_panel::slot_label(&s.effect));
-        let ink = if slot.is_some_and(|s| s.enabled) {
-            TEXT
-        } else {
-            TEXT_DIM
-        };
-        let room = r(b.min.x + 31.0, b.min.y, b.max.x - 14.0, b.max.y);
-        let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(room));
-        P { p: &inside }.text(room.min.x, mid, name.as_deref().unwrap_or(""), 11.0, ink);
-        p.text(b.max.x - 10.0, mid, "\u{203a}", 11.0, TEXT_DIM);
-    }
-}
-
 /// The two triangles in the top corners of a clip that stretch it.
 pub(crate) fn handles(p: &P, clip: Rect, k: &DemoClip) {
     if k.looped.is_some() || k.locked || clip.width() <= 26.0 {
@@ -187,7 +141,7 @@ pub(crate) fn draw_sends(p: &P, w: f32, h: f32, view: &View) {
         editor.min.x,
         editor.min.y + 96.0 + tl.head,
         editor.min.x + 188.0 + crate::multitrack::wider(),
-        editor.max.y - 32.0,
+        editor.max.y - crate::transport_bar::high(editor.width()),
     );
     for (who, y, room) in view.header_sends_at(w, h) {
         let clip = area.intersect(r(area.min.x, y, area.max.x, y + room));
@@ -258,7 +212,7 @@ impl View {
     }
 
     /// The chain of a track or bus, whichever tab the Voice Chain panel has in front.
-    fn own_chain(&self, track: usize) -> &[Slot] {
+    pub(crate) fn own_chain(&self, track: usize) -> &[Slot] {
         match bus_number(track) {
             Some(b) => self.master.buses.get(b).map_or(&[], |b| &b.chain),
             None => self.tracks.get(track).map_or(&[], |t| &t.chain),
@@ -266,11 +220,14 @@ impl View {
     }
 
     /// The track or bus whose row is at `at`, how far down it, and the row's height.
-    fn row_spot(&self, w: f32, h: f32, at: Pos2) -> Option<(usize, f32, f32)> {
+    pub(crate) fn row_spot(&self, w: f32, h: f32, at: Pos2) -> Option<(usize, f32, f32)> {
         let editor = layout(w, h).editor;
         let tl = self.timeline();
         let top = editor.min.y + 96.0 + tl.head;
-        if self.scene != Scene::Multitrack || at.y < top || at.y >= editor.max.y - 32.0 {
+        if self.scene != Scene::Multitrack
+            || at.y < top
+            || at.y >= editor.max.y - crate::transport_bar::high(editor.width())
+        {
             return None;
         }
         let (tracks, buses) = (&self.tracks, &self.master.buses);
@@ -282,21 +239,6 @@ impl View {
             What::Bus(b) => Some((BUS + b, y, p.high)),
             What::Auto(..) => None,
         }
-    }
-
-    /// The slot of a header's effects view under `at`.
-    fn slot_spot(&self, w: f32, h: f32, at: Pos2) -> Option<(usize, usize, f32)> {
-        if !self.corner.effects {
-            return None;
-        }
-        let x = at.x - layout(w, h).editor.min.x;
-        let (i, y, high) = self.row_spot(w, h, at)?;
-        let n = ((y - 25.0) / SLOT).floor();
-        let on = (14.0..187.0 + crate::multitrack::wider()).contains(&x)
-            && n >= 0.0
-            && (n as usize) < room(high);
-        let folded = self.tracks.get(i).is_some_and(|t| t.row.folded);
-        (on && !folded).then_some((i, n as usize, x))
     }
 
     /// A press on the Metronome track or the tempo strip.
@@ -344,28 +286,7 @@ impl View {
                 return true;
             }
         }
-        let Some((i, n, x)) = self.slot_spot(w, h, at) else {
-            // The dials and lists of the mix view are not there now.
-            let row =
-                self.corner.effects && at.x < editor.min.x + 190.0 + crate::multitrack::wider();
-            let on = self.row_spot(w, h, at);
-            return row && on.is_some_and(|(_, y, high)| y > 24.0 && y < high - 9.0);
-        };
-        self.pick_owner(i);
-        let chain = self.own_chain(i).to_vec();
-        if n >= chain.len() {
-            #[cfg(all(feature = "media", not(test)))]
-            self.open_effects(false);
-            return true;
-        }
-        if x < 30.0 {
-            let mut chain = chain;
-            chain[n].enabled = !chain[n].enabled;
-            self.set_track_chain(i, chain);
-        } else {
-            self.corner.slot = Some((i, n, at));
-        }
-        true
+        self.head_fx_pressed(w, h, at)
     }
 
     /// The track or bus is the chosen one, with its own chain in the Voice Chain panel.
@@ -374,22 +295,6 @@ impl View {
         self.selected_track = self.selected_bus.is_none().then_some(i);
         self.selected_clip = None;
         self.clip_scope = false;
-    }
-
-    /// The track or bus, and the row of its effects, under `at` in the headers' effects view.
-    #[cfg(all(feature = "media", not(test)))]
-    pub(crate) fn header_slot_at(&self, w: f32, h: f32, at: Pos2) -> Option<(usize, usize)> {
-        self.slot_spot(w, h, at).map(|s| (s.0, s.1))
-    }
-
-    #[cfg(all(feature = "media", not(test)))]
-    pub(crate) fn header_chain(&self, i: usize) -> Vec<Slot> {
-        self.own_chain(i).to_vec()
-    }
-
-    #[cfg(all(feature = "media", not(test)))]
-    pub(crate) fn set_header_chain(&mut self, i: usize, chain: Vec<Slot>) {
-        self.set_track_chain(i, chain);
     }
 
     /// Off, then page by page, then smooth, then off again.
@@ -421,7 +326,7 @@ impl View {
         }
     }
 
-    fn set_track_chain(&mut self, i: usize, after: Vec<Slot>) {
+    pub(crate) fn set_track_chain(&mut self, i: usize, after: Vec<Slot>, label: &'static str) {
         let before = self.own_chain(i).to_vec();
         let levels = match bus_number(i) {
             Some(b) => self.master.buses[b].levels,
@@ -435,7 +340,7 @@ impl View {
             after,
             levels_before: levels,
             levels_after: levels,
-            label: "Voice Chain",
+            label,
         });
     }
 
@@ -461,81 +366,14 @@ impl View {
             self.small.list = Some((ID, from, rows.to_vec()));
             return true;
         }
-        let Some((i, n, _)) = self.slot_spot(w, h, at) else {
-            return false;
-        };
-        self.pick_owner(i);
-        self.corner.menu = Some((i, n));
-        let row = |l: &str, a: &str| (l.to_string(), a.to_string());
-        let rows = match self.own_chain(i).get(n) {
-            None => vec![row("Add Effect...", "add")],
-            Some(s) => vec![
-                row("Edit Effect", "open"),
-                row(if s.enabled { "Bypass" } else { "Turn On" }, "onoff"),
-                row("Remove Effect", "remove"),
-            ],
-        };
-        self.small.list = Some((ID, from, rows));
-        true
+        self.head_fx_menu(w, h, at)
     }
 
     pub(crate) fn corner_act(&mut self, act: &str, w: f32, h: f32) {
         if let Some(path) = act.strip_prefix("do:") {
             return self.choose(path, w, h);
         }
-        let Some((i, n)) = self.corner.menu.take() else {
-            return;
-        };
-        self.clip_scope = false;
-        let mut chain = self.own_chain(i).to_vec();
-        match act {
-            "add" => {
-                #[cfg(all(feature = "media", not(test)))]
-                self.open_effects(false);
-            }
-            "open" => {
-                #[cfg(all(feature = "media", not(test)))]
-                self.open_slot_settings(i, n);
-            }
-            "onoff" if n < chain.len() => {
-                chain[n].enabled = !chain[n].enabled;
-                self.set_track_chain(i, chain);
-            }
-            "remove" if n < chain.len() => {
-                chain.remove(n);
-                self.set_track_chain(i, chain);
-            }
-            _ => {}
-        }
-    }
-
-    /// A slot is let go: on its own row it opens, on another it goes there, and on another track
-    /// it is copied there with its settings.
-    pub(crate) fn corner_released(&mut self, w: f32, h: f32, at: Pos2) {
-        self.corner.stretch = false;
-        let Some((i, n, from)) = self.corner.slot.take() else {
-            return;
-        };
-        let to = self.slot_spot(w, h, at);
-        if from.distance(at) < 4.0 {
-            #[cfg(all(feature = "media", not(test)))]
-            self.open_slot_settings(i, n);
-            return;
-        }
-        let Some((k, m, _)) = to else { return };
-        let Some(mut slot) = self.own_chain(i).get(n).cloned() else {
-            return;
-        };
-        let mut chain = self.own_chain(k).to_vec();
-        if k == i {
-            chain.remove(n);
-        } else {
-            slot.id = Default::default();
-        }
-        chain.insert(m.min(chain.len()), slot);
-        if k != i || m != n {
-            self.set_track_chain(k, chain);
-        }
+        self.head_fx_act(act);
     }
 
     /// A press on a clip's edge that stretches it: its handle, or the edge with Alt held.

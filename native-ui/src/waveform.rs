@@ -169,7 +169,12 @@ pub fn lane_box(rect: Rect) -> (f32, usize, f32, f32) {
     let wave_x0 = rect.min.x + 1.0;
     let wave_w = (rect.max.x - 46.0 - wave_x0) as usize;
     let lane_top = rect.min.y + 24.0 + 26.0 + 22.0;
-    (wave_x0, wave_w, lane_top, rect.max.y - 46.0)
+    (
+        wave_x0,
+        wave_w,
+        lane_top,
+        rect.max.y - 14.0 - crate::transport_bar::high(rect.width()),
+    )
 }
 
 /// The bottom of the lanes when they have only a share of the height.
@@ -352,7 +357,11 @@ pub(crate) fn editor(
     // The lanes: two of the same size with a divider.
     let lane_top = ry + 22.0;
     // Above the scroll bar row, and above the spectrum when that shows.
-    let lane_bottom = shared_bottom(lane_top, rect.max.y - 46.0, vw.share);
+    let lane_bottom = shared_bottom(
+        lane_top,
+        rect.max.y - 14.0 - crate::transport_bar::high(rect.width()),
+        vw.share,
+    );
     p.rect(r(x0, lane_top, x1, lane_bottom), SURFACE_0);
     p.rect(r(x1 - 46.0, lane_top, x1, lane_bottom), SURFACE_2);
     // The first lane is one pixel taller than the second, with the divider between them.
@@ -585,7 +594,7 @@ pub(crate) fn editor(
     );
 
     // The scroll bar and the transport.
-    let sy = rect.max.y - 46.0;
+    let sy = rect.max.y - 14.0 - crate::transport_bar::high(rect.width());
     p.rect(r(x0, sy, x1, sy + 14.0), SURFACE_1);
     let whole = d.length.max(1) as f64;
     let thumb_x0 = wave_x0 + (scroll / whole * wave_w as f64) as f32;

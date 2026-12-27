@@ -8,6 +8,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::context::Item;
 use crate::keys::Press;
 use crate::menus::{Kind, Menu, Open, Row};
 use crate::shell::View;
@@ -201,8 +202,66 @@ impl View {
         });
     }
 
+    /// What a right-click menu's search finds, each doing what the menu's effects do.
+    fn context_find(&mut self, text: String) {
+        let (w, h) = self.size;
+        let Some(mut c) = self.context.take() else {
+            return;
+        };
+        let act = match c.target.as_str() {
+            "head-slot" => "head:use:",
+            _ => "slot:use:",
+        };
+        c.search(text, w, h, |q| {
+            let row = |(name, family, id): (String, String, String)| Item {
+                shortcut: family,
+                ..Item::new(&name, &format!("{act}{id}"))
+            };
+            self.effects_found(q).into_iter().map(row).collect()
+        });
+        self.context = Some(c);
+    }
+
+    /// A key while a right-click menu is open: it has them all.
+    fn context_key(&mut self, press: &Press, w: f32, h: f32) {
+        let Some(c) = self.context.as_mut() else {
+            return;
+        };
+        let typed = c.find.clone();
+        match press.key.as_str() {
+            "Escape" if !typed.is_empty() => self.context_find(String::new()),
+            "Escape" if !c.path.is_empty() => {
+                let level = c.path.len();
+                c.hover = c.path.pop().map(|i| (level - 1, i));
+            }
+            "Escape" => self.context = None,
+            "Backspace" if !typed.is_empty() => {
+                let mut t = typed;
+                t.pop();
+                self.context_find(t);
+            }
+            // A space is a letter of what is searched for.
+            "Space" if c.searches() && c.hover.is_none() => {}
+            key => {
+                if let Some(act) = c.key(key) {
+                    self.context = None;
+                    self.context_act(&act, w, h);
+                }
+            }
+        }
+    }
+
     /// Letters typed while a menu is open. True when the menu had them.
     pub fn menu_text(&mut self, text: &str) -> bool {
+        if let Some(c) = self.context.as_mut() {
+            if c.searches() && c.path.is_empty() {
+                let t = c.find.clone() + text;
+                self.context_find(t.trim_start().to_string());
+            } else if !text.trim().is_empty() {
+                c.jump(text);
+            }
+            return true;
+        }
         let Some(o) = self.open else { return false };
         let opener = self.menu_keys.opener.take();
         if self.alt || opener.is_some_and(|l| l.eq_ignore_ascii_case(text)) {
@@ -254,6 +313,10 @@ impl View {
         }
         if self.dialog.is_some() {
             return false;
+        }
+        if self.context.is_some() {
+            self.context_key(press, w, h);
+            return true;
         }
         if press.alt && !press.ctrl && press.key.chars().count() == 1 {
             let menus = self.live_menus().into_owned();

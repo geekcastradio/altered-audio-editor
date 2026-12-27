@@ -97,7 +97,7 @@ fn every_row_of_the_right_click_menus_does_something() {
         for (name, item) in rows {
             assert!(item.off || !item.act.is_empty(), "{name}");
             // A row that names a command of the menu bar must name one that is there.
-            if item.off || item.act.starts_with("slot:use:") {
+            if item.off || item.act.starts_with("slot:use:") || item.is_search() {
                 continue;
             }
             let mut v = view();

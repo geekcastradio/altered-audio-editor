@@ -50,7 +50,7 @@ impl View {
             && !(self.shift || self.alt || self.ctrl)
             && at.x >= e.min.x + header_w()
             && at.y >= e.min.y + 96.0
-            && at.y < e.max.y - 32.0
+            && at.y < e.max.y - crate::transport_bar::high(e.width())
             && at.x < e.max.x - 14.0
             && self.nothing_open()
             && !self.large_video_covers(w, h, at);

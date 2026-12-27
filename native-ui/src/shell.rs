@@ -4071,7 +4071,7 @@ impl View {
         let (rect, tl) = (layout(w, h).editor, self.timeline());
         let long = crate::rows::length(&self.tracks, &self.master.buses);
         let down = crate::multitrack::scrolled(rect, long, tl);
-        let shown = rect.height() - 96.0 - tl.head - 32.0;
+        let shown = rect.height() - 96.0 - tl.head - crate::transport_bar::high(rect.width());
         self.mt_view.down = if row.top < down || row.high > shown {
             row.top
         } else {
@@ -4094,6 +4094,7 @@ impl View {
             volume: self.choices.volume,
             pan: self.choices.pan,
             fx: self.choices.fx,
+            heads_fx: self.corner.effects,
             ..self.mt_view
         }
     }
@@ -4223,6 +4224,9 @@ impl View {
 
     /// A double press at `at`: a file row opens in the Waveform editor.
     pub fn double_click(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.covered(at) {
+            return;
+        }
         if self.text_double(at) {
             return;
         }
@@ -5273,7 +5277,7 @@ impl View {
         if self.large_video_covers(w, h, at) {
             return;
         }
-        if self.chain_held(at) || self.chain_dragged(at) {
+        if self.heads_rolled(w, h, at) || self.chain_held(at) || self.chain_dragged(at) {
             return;
         }
         if let Some(d) = self
@@ -5399,6 +5403,7 @@ impl View {
         self.open = None;
         self.context = None;
         if self.large_video_covers(w, h, at)
+            || self.covered(at)
             || self.drive_right(w, h, at)
             || self.library_right(w, h, at)
             || self.quickpass_right(w, h, at)
@@ -5897,6 +5902,11 @@ impl View {
             }
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.open.is_none() && workspace_box(w).contains(at) {
+            self.workspace_list(w);
+            return;
+        }
         let menus = self.live_menus();
         // A greyed command says why, and what to do first.
         let off = self
@@ -6277,6 +6287,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             view.draw_tools(&p, w, h, ctx.input(|i| i.pointer.hover_pos()));
             crate::tempo_rows::draw(&p, l.editor, view, view.timeline());
             crate::corner::draw_sends(&p, w, h, view);
+            crate::head_fx::draw(&p, w, h, view);
             crate::row_press::draw_held(&p, l.editor, view);
             crate::lanes_look::draw(
                 &p,
@@ -6435,6 +6446,11 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     crate::skin::finish(ctx, view.theme, view.system_light);
 }
 
+/// The workspace picker in the menu bar.
+pub fn workspace_box(w: f32) -> Rect {
+    r(w - 130.0, 2.0, w - 10.0, 21.0)
+}
+
 fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu], letters: bool) {
     p.rect(l.menu, SURFACE_2);
     p.hline(23.0, 0.0, w, BORDER);
@@ -6445,7 +6461,7 @@ fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu], letters: bo
     }
     // The workspace picker at the right end.
     p.text(w - 197.0, 12.0, "Workspace", FONT_SIZE_SMALL, TEXT_DIM);
-    let sel = r(w - 130.0, 2.0, w - 10.0, 21.0);
+    let sel = workspace_box(w);
     p.rect(sel, SURFACE_1);
     p.outline(sel, BORDER);
     let name = crate::dock::now(|d| match d.workspace.strip_prefix("user:") {
@@ -6509,7 +6525,7 @@ pub fn large_video_box(editor: Rect) -> Rect {
         editor.min.x,
         editor.min.y + 24.0,
         editor.max.x,
-        editor.max.y - 36.0,
+        editor.max.y - 4.0 - crate::transport_bar::high(editor.width()),
     )
 }
 
@@ -6671,20 +6687,17 @@ fn files_panel(
     // The empty message, until a file has been added.
     if files.is_empty() {
         let hint = hy + 48.0 + 20.0 * before.max(1) as f32;
-        p.text_center(
-            x0 + 133.0,
-            hint,
-            "Drag audio files or folders here from your file",
-            FONT_SIZE,
-            TEXT_FAINT,
+        let words = format!(
+            "Drag audio files or folders here from {}, or use Import.",
+            crate::drive_panel::BROWSER
         );
-        p.text_center(
-            x0 + 133.0,
-            hint + 18.0,
-            "manager, or use Import.",
-            FONT_SIZE,
-            TEXT_FAINT,
-        );
+        let x = ((x0 + x1) / 2.0).round();
+        for (n, line) in crate::form::wrap(&words, FONT_SIZE, false, x1 - x0 - 24.0)
+            .iter()
+            .enumerate()
+        {
+            p.text_center(x, hint + 18.0 * n as f32, line, FONT_SIZE, TEXT_FAINT);
+        }
     }
     if sessions == 0 && wave && open_row.is_none() {
         crate::panels::files_wave_row(p, rect, name);

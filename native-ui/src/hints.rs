@@ -216,7 +216,7 @@ impl View {
             let off = crate::menus::off_under(&self.live_menus(), o, at)?;
             return Some(self.why_off(&off));
         }
-        if self.dialog.is_some() || self.context.is_some() {
+        if self.dialog.is_some() || self.context.is_some() || self.covered(at) {
             return None;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -225,6 +225,9 @@ impl View {
         }
         if self.small.list.is_some() || self.small.typing.is_some() {
             return None;
+        }
+        if crate::shell::workspace_box(w).contains(at) {
+            return Some("Switch workspace".into());
         }
         self.session_tab_hint(layout(w, h).editor, at)
             .or_else(|| self.strip_hint(w, at))
@@ -358,6 +361,9 @@ impl View {
     fn head_hint(&self, w: f32, h: f32, at: Pos2) -> Option<String> {
         let editor = layout(w, h).editor;
         if let Some(words) = self.corner_hint(editor, at) {
+            return Some(words);
+        }
+        if let Some(words) = self.head_fx_hint(w, h, at) {
             return Some(words);
         }
         if at.x > editor.min.x + crate::multitrack::header_w() + 1.0 {
