@@ -5113,3 +5113,4 @@ The same day, QuickPass, Batch Convert, Review, Takes, Spectrum Controls, automa
 - Removing a file that clips use asks first, as in the web view: with its clips (one undo step), or not at all.
 - Panel tabs move along so that the one in front shows whole. The list at the end has the ones that are hidden.
 - Kept different from the web view on purpose: Markers' search goes under the buttons when there is no room beside them (the web view cuts it off), and markers are listed by time at once instead of after the next edit. The count of selected clips is in the line over the overview, because in the web view it pushes the tool buttons away.
+- `zbus` 5 got a security advisory on 2026-12-26 (RUSTSEC-2026-0724, Linux only), fixed only in 6.9. The two Tauri plug-ins that use it have no release with the fix, so patched copies are in `src-tauri/vendor` until they do. The advisory was not put on the ignore list, because a fix exists.

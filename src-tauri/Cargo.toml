@@ -266,6 +266,9 @@ opt-level = 3
 # Seeking in MKV (see the note in its folder).
 symphonia-format-mkv = { path = "vendor/symphonia-format-mkv" }
 opus-decoder = { path = "vendor/opus-decoder" }
+# Linux: a fixed zbus (RUSTSEC-2026-0724), which no release of these uses yet (see the notes in their folders).
+tauri-plugin-opener = { path = "vendor/tauri-plugin-opener" }
+tauri-plugin-single-instance = { path = "vendor/tauri-plugin-single-instance" }
 
 # Linux: the window's WebKitGTK view is told to draw on the graphics card (see src/linux_graphics.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
