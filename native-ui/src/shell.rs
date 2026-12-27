@@ -282,6 +282,13 @@ pub enum Scene {
     Mixer,
 }
 
+/// The newest steps of the undo history stay ready; older ones are packed.
+const UNPACKED: usize = 4;
+/// The most an undo history may take, in bytes: of memory, and of the drive (long audio that an
+/// effect made). Past it the oldest steps go, but never the newest few.
+const UNDO_MOST: (usize, usize) = (256 << 20, 10 << 30);
+const UNDO_LEAST: (usize, usize) = (100, 5);
+
 /// A file in the Files panel.
 #[derive(Clone, Debug)]
 pub struct FileRow {
@@ -420,6 +427,8 @@ pub struct View {
     /// The made up file the demo clips play, when no real media is opened for them.
     pub synthetic: std::sync::Arc<crate::waveform::WaveData>,
     exact: std::cell::RefCell<crate::exact::Samples>,
+    /// What the last step of the undo history left, for the next one to share.
+    last_kept: Option<(crate::kept::Kept, crate::kept::Base)>,
     /// Files taken out of the list with their clips: Undo lists them again.
     pub(crate) taken_files: Vec<FileRow>,
     /// The scroll bar being dragged, and how far under its thumb's top it was taken.
@@ -1005,6 +1014,7 @@ impl View {
             media: Vec::new(),
             synthetic: std::sync::Arc::new(crate::waveform::demo()),
             exact: Default::default(),
+            last_kept: None,
             taken_files: Vec::new(),
             bar_held: None,
             looks: Default::default(),
@@ -1880,11 +1890,9 @@ impl View {
         label: &'static str,
         tracks: Vec<crate::multitrack::DemoTrack>,
     ) {
-        let now = |tracks| crate::edits::Snapshot {
-            name: self.name.clone(),
-            rate: self.session_rate,
-            tracks,
-            master: self.master.clone(),
+        let now = |tracks| {
+            let (name, master) = (self.name.clone(), self.master.clone());
+            crate::edits::Snapshot::new(name, self.session_rate, tracks, master)
         };
         let before = std::sync::Arc::new(now(self.tracks.clone()));
         let after = std::sync::Arc::new(now(tracks));
@@ -2628,7 +2636,7 @@ impl View {
     }
 
     /// Key of the live audio of a track (clip None) or of one of its clips.
-    fn live_key(track: usize, clip: Option<usize>) -> usize {
+    pub(crate) fn live_key(track: usize, clip: Option<usize>) -> usize {
         if track >= crate::multitrack::BUS {
             return track;
         }
@@ -3057,6 +3065,10 @@ impl View {
     pub(crate) fn record(&mut self, e: crate::edits::Edit) {
         self.rows_settle(true);
         let e = self.with_markers(e);
+        let mut e = e;
+        if let Some(left) = e.share(self.last_kept.as_ref()) {
+            self.last_kept = Some(left);
+        }
         let label = e.label();
         let next = e.clone();
         // A change to the session belongs in the session's history even with a file in front.
@@ -3067,6 +3079,10 @@ impl View {
         history.record(label, Self::now_ms(), e, |top| {
             crate::edits::merge(top, &next)
         });
+        if let Some(old) = history.back(UNPACKED) {
+            old.pack();
+        }
+        history.lighten(crate::edits::Edit::weight, UNDO_MOST, UNDO_LEAST);
         // What is playing follows an edit at once.
         if self.playing {
             self.sync_sound();
@@ -4019,8 +4035,8 @@ impl View {
                     clips.insert(j + 1, b);
                 }
                 self.edit(crate::edits::Edit::Arrange {
-                    tracks_before: self.tracks.clone(),
-                    tracks_after: after,
+                    tracks_before: self.tracks.clone().into(),
+                    tracks_after: after.into(),
                     markers_before: self.master.markers.clone(),
                     markers_after: self.master.markers.clone(),
                     label: "Split Clips",

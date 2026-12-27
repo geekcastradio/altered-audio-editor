@@ -114,6 +114,7 @@ pub mod format_fields;
 pub mod history_panel;
 mod icon_data;
 pub mod icons;
+pub mod kept;
 pub mod keys;
 pub mod lanes_look;
 pub mod layers;

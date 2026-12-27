@@ -5,9 +5,9 @@
 //! How much decoded audio may stay in memory, and the temporary folder for what may not.
 //!
 //! An hour of stereo is about 1.4 GB decoded. A computer with memory to spare keeps it there: it is
-//! faster, and nothing is written to the drive. The limit is a quarter of the memory installed, and
-//! a fifth of it (2 GB at least) always stays free for everything else. Past that, the audio goes
-//! to a temporary file, as all long audio did before.
+//! faster, and nothing is written to the drive. The limit is an eighth of the memory installed and
+//! never more than 2 GB, and a fifth (2 GB at least) always stays free for everything else. Past
+//! that, the audio goes to a temporary file. Long WAV files need neither: see `audio::direct`.
 
 use std::path::{Path, PathBuf};
 #[cfg(not(test))]
@@ -47,7 +47,7 @@ fn memory() -> Option<(u64, u64)> {
 
 /// Whether `more` bytes fit beside the `kept` ones on a computer with `all` memory and `free` of it.
 fn fits(kept: u64, more: u64, all: u64, free: u64) -> bool {
-    kept + more <= all / 4 && free >= more + (all / 5).max(2 * GB)
+    kept + more <= (all / 8).min(2 * GB) && free >= more + (all / 5).max(2 * GB)
 }
 
 /// Whether this piece of long audio may stay in memory. It counts until it is let go.
@@ -69,7 +69,18 @@ pub fn keep(piece: &Arc<Vec<f32>>) -> bool {
     .unwrap_or(false)
 }
 
+/// Has the system take large pieces back as soon as they are free. Windows and macOS do; Linux
+/// keeps them for the program once a few have come and gone, so a closed file would seem to stay.
+pub fn give_back() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: only sets a number inside the C library's allocator, which it guards itself.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 4 << 20);
+    }
+}
+
 const FOLDER: &str = "aae-native-";
+const WORK: [&str; 2] = ["altered-separator-", "aae-analysis-"];
 /// Held open and locked while the program that made the folder runs.
 const IN_USE: &str = "in-use";
 
@@ -92,10 +103,24 @@ pub fn sweep() {
     sweep_in(&std::env::temp_dir());
 }
 
+fn older(e: &std::fs::DirEntry, age: std::time::Duration) -> bool {
+    let made = e.metadata().and_then(|m| m.modified()).ok();
+    made.and_then(|m| m.elapsed().ok()).is_some_and(|a| a > age)
+}
+
 fn sweep_in(temp: &Path) {
-    let week = std::time::Duration::from_secs(7 * 24 * 3600);
+    let day = std::time::Duration::from_secs(24 * 3600);
     for e in std::fs::read_dir(temp).into_iter().flatten().flatten() {
         let name = e.file_name();
+        // Work files of the music remover and the analysis windows, left by a run that was cut off.
+        let work = |n: &str| WORK.iter().any(|w| n.starts_with(w));
+        if name.to_str().is_some_and(work) {
+            if older(&e, day) {
+                let _ = std::fs::remove_dir_all(e.path());
+                let _ = std::fs::remove_file(e.path());
+            }
+            continue;
+        }
         let Some(rest) = name.to_str().and_then(|n| n.strip_prefix(FOLDER)) else {
             continue;
         };
@@ -108,12 +133,8 @@ fn sweep_in(temp: &Path) {
         let dir = e.path();
         let over = match std::fs::File::open(dir.join(IN_USE)) {
             Ok(lock) => lock.try_lock().is_ok(),
-            // Made by a version without the lock: old enough that nothing can still use it.
-            Err(_) => {
-                let made = e.metadata().and_then(|m| m.modified()).ok();
-                made.and_then(|m| m.elapsed().ok())
-                    .is_some_and(|age| age > week)
-            }
+            // Made by a version without the lock, and only one runs at a time: a day is plenty.
+            Err(_) => older(&e, day),
         };
         if over {
             let _ = std::fs::remove_dir_all(dir);
@@ -126,11 +147,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_quarter_of_the_memory_is_the_most_and_enough_stays_free() {
-        // 16 GB with 10 free: up to 4 GB of audio.
+    fn two_gigabytes_are_the_most_and_enough_stays_free() {
+        // 16 GB with 10 free: up to 2 GB of audio, and no more on a computer with 128.
         assert!(fits(0, GB, 16 * GB, 10 * GB));
-        assert!(fits(3 * GB, GB, 16 * GB, 10 * GB));
-        assert!(!fits(4 * GB, 1, 16 * GB, 10 * GB));
+        assert!(fits(GB, GB, 16 * GB, 10 * GB));
+        assert!(!fits(2 * GB, 1, 16 * GB, 10 * GB));
+        assert!(!fits(2 * GB, 1, 128 * GB, 100 * GB));
+        // Half as much on one with 8.
+        assert!(!fits(GB, 1, 8 * GB, 6 * GB));
         // Little is free: it goes to the drive.
         assert!(!fits(0, GB, 16 * GB, 4 * GB));
         // A small computer keeps 2 GB free.
@@ -163,9 +187,17 @@ mod tests {
         drop(make("aae-native-2", true));
         make("aae-native-3", false);
         make("aae-native-notes", true);
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 3600);
+        for (name, aged) in [("aae-analysis-1.wav", true), ("aae-analysis-2.wav", false)] {
+            let f = std::fs::File::create(temp.join(name)).unwrap();
+            if aged {
+                f.set_modified(old).unwrap();
+            }
+        }
         make("other-4", true);
         sweep_in(&temp);
         let left = |n: &str| temp.join(n).exists();
+        assert!(!left("aae-analysis-1.wav") && left("aae-analysis-2.wav"));
         assert!(left("aae-native-1"), "still running");
         assert!(!left("aae-native-2"), "its program ended");
         assert!(left("aae-native-3"), "no lock, but new");

@@ -277,10 +277,35 @@ impl View {
                 || self
                     .files
                     .iter()
+                    .chain(&self.taken_files)
                     .any(|f| same(&f.wave) || f.of_session.as_ref().is_some_and(same))
+                || self.clip_board.iter().any(|c| c.plays(w))
+                || self
+                    .boards
+                    .iter()
+                    .any(|b| b.1.as_ref().is_some_and(|c| c.plays(w)))
                 || self.aside_plays(w)
         });
         self.pcm = pcm;
+    }
+
+    /// After files were closed: their sound goes, and so does the picture of the one that was open.
+    pub(crate) fn let_closed_sound_go(&mut self) {
+        let same = |w: &Arc<WaveData>| Arc::ptr_eq(w, &self.wave);
+        let shown =
+            self.files.iter().any(|f| same(&f.wave)) || self.media.iter().flatten().any(same);
+        if self.wave_doc.is_none() && !shown && !self.demo {
+            self.wave = Arc::new(crate::waveedit::wave_data("", &[], 48_000, 2));
+        }
+        if self.wave_doc.is_none() {
+            #[cfg(all(feature = "media", not(test)))]
+            self.spectrum.let_go();
+            self.quick.let_go();
+            self.live
+                .borrow_mut()
+                .remove(&Self::live_key(crate::multitrack::WAVE, None));
+        }
+        self.drop_unused_sound();
     }
 
     /// Closes the session in front for good, its recovery copy included.

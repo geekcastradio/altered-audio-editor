@@ -59,6 +59,10 @@ fn run(w: Work, stop: &AtomicBool, tx: &Sender<Report>) {
         say(Status::Running, 0.0, None);
         let carried = carry(&job, w.copy);
         let mut last = 0.0;
+        // A file the program plays from does not stand in the way of the new one.
+        if job.dest.exists() {
+            let _ = crate::audio::let_go(&job.dest);
+        }
         let out = convert_with(
             &job.source,
             &job.dest,

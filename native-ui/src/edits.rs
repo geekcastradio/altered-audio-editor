@@ -7,6 +7,9 @@
 //! merging of quick edits follow the same rules as the web interface. The edits act on the
 //! window's copy of the session only: nothing is written to a file.
 
+use std::sync::Arc;
+
+use crate::kept::{Base, Kept};
 use crate::multitrack::{DemoClip, DemoTrack};
 
 /// What the window shows at a point in the history.
@@ -14,13 +17,55 @@ use crate::multitrack::{DemoClip, DemoTrack};
 pub struct Snapshot {
     pub name: String,
     pub rate: u32,
-    pub tracks: Vec<DemoTrack>,
-    pub master: crate::multitrack::Master,
+    tracks: Kept,
+    /// Without its session file, which is in `base`.
+    master: crate::multitrack::Master,
+    base: Base,
+}
+
+impl Snapshot {
+    pub fn new(
+        name: String,
+        rate: u32,
+        tracks: Vec<DemoTrack>,
+        mut master: crate::multitrack::Master,
+    ) -> Self {
+        let base = master.base.take().into();
+        Self {
+            name,
+            rate,
+            tracks: tracks.into(),
+            master,
+            base,
+        }
+    }
+
+    pub fn tracks(&self) -> Vec<DemoTrack> {
+        self.tracks.tracks()
+    }
+
+    pub fn master(&self) -> crate::multitrack::Master {
+        crate::multitrack::Master {
+            base: self.base.session(),
+            ..self.master.clone()
+        }
+    }
+
+    /// The same with other markers.
+    pub fn marked(&self, markers: &[crate::multitrack::DemoMarker]) -> Self {
+        let mut to = self.clone();
+        to.master.markers = markers.to_vec();
+        to
+    }
+
+    fn bytes(&self) -> usize {
+        self.tracks.bytes() + self.base.bytes()
+    }
 }
 
 /// One recorded edit, with what it needs to be undone and done again.
 #[derive(Clone, Debug)]
-// The history holds a few hundred of these at most, so a large one costs nothing that matters.
+// What is large in one is shared with the step before it (`Edit::share`).
 #[allow(clippy::large_enum_variant)]
 pub enum Edit {
     /// A header or Mixer button: the track and 0 for M, 1 for S, 2 for R.
@@ -111,8 +156,8 @@ pub enum Edit {
     },
     /// Several clips and markers changed at once (a QuickPass fix): everything before and after.
     Arrange {
-        tracks_before: Vec<DemoTrack>,
-        tracks_after: Vec<DemoTrack>,
+        tracks_before: Kept,
+        tracks_after: Kept,
         markers_before: Vec<crate::multitrack::DemoMarker>,
         markers_after: Vec<crate::multitrack::DemoMarker>,
         label: &'static str,
@@ -142,6 +187,64 @@ pub enum Edit {
 }
 
 impl Edit {
+    /// Makes this step hold only what it changed: its two sides share what is the same in both, and
+    /// the first shares with `last`, what the step before it left. Gives what this one leaves.
+    pub fn share(&mut self, last: Option<&(Kept, Base)>) -> Option<(Kept, Base)> {
+        match self {
+            Edit::Arrange {
+                tracks_before,
+                tracks_after,
+                ..
+            } => {
+                if let Some((l, _)) = last {
+                    tracks_before.share(l);
+                }
+                tracks_after.share(tracks_before);
+                let base = last.map(|l| l.1.clone()).unwrap_or_default();
+                Some((tracks_after.clone(), base))
+            }
+            Edit::Session { before, after, .. } => {
+                let (b, a) = (Arc::make_mut(before), Arc::make_mut(after));
+                if let Some((tracks, base)) = last {
+                    b.tracks.share(tracks);
+                    b.base.share(base);
+                }
+                a.tracks.share(&b.tracks);
+                a.base.share(&b.base);
+                Some((a.tracks.clone(), a.base.clone()))
+            }
+            _ => None,
+        }
+    }
+
+    /// Packs what is seldom looked at again, once the step is not one of the newest.
+    pub fn pack(&self) {
+        if let Edit::Session { before, after, .. } = self {
+            before.base.pack();
+            after.base.pack();
+        }
+    }
+
+    /// About how much memory only this step takes, and how much of the drive (long audio an effect
+    /// made).
+    pub fn weight(&self) -> (usize, usize) {
+        match self {
+            Edit::Arrange {
+                tracks_before,
+                tracks_after,
+                ..
+            } => (tracks_before.bytes() + tracks_after.bytes(), 0),
+            // What a step begins with is what the one before it left.
+            Edit::Session { before, after, .. } => (before.tracks.bytes() + after.bytes(), 0),
+            Edit::Doc {
+                src_before: Some(b),
+                src_after: Some(a),
+                ..
+            } if !a.same(b) => a.weight(),
+            _ => (256, 0),
+        }
+    }
+
     /// The name the History list and the Edit menu show.
     pub fn label(&self) -> &'static str {
         match self {
@@ -223,8 +326,8 @@ fn apply_to(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master,
         }
         Edit::Dial { dial, to, .. } => dial.set(tracks, master, *to),
         Edit::Session { after, .. } => {
-            tracks.clone_from(&after.tracks);
-            master.clone_from(&after.master);
+            *tracks = after.tracks();
+            *master = after.master();
         }
         Edit::Rows { after, .. } => put_rows(tracks, after),
         Edit::Playlist { after, .. } => master.playlist.clone_from(after),
@@ -297,7 +400,7 @@ fn apply_to(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master,
             markers_after,
             ..
         } => {
-            tracks.clone_from(tracks_after);
+            *tracks = tracks_after.tracks();
             master.markers.clone_from(markers_after);
         }
         Edit::AddTrack { index, track } => {
@@ -322,8 +425,8 @@ fn revert_to(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
         }
         Edit::Dial { dial, from, .. } => dial.set(tracks, master, *from),
         Edit::Session { before, .. } => {
-            tracks.clone_from(&before.tracks);
-            master.clone_from(&before.master);
+            *tracks = before.tracks();
+            *master = before.master();
         }
         Edit::Rows { before, .. } => put_rows(tracks, before),
         Edit::Playlist { before, .. } => master.playlist.clone_from(before),
@@ -392,7 +495,7 @@ fn revert_to(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
             markers_before,
             ..
         } => {
-            tracks.clone_from(tracks_before);
+            *tracks = tracks_before.tracks();
             master.markers.clone_from(markers_before);
         }
         Edit::AddTrack { index, .. } => {

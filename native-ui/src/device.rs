@@ -23,7 +23,7 @@ pub struct Output {
     _stream: cpal::Stream,
     rate: u32,
     commands: Producer<Cmd>,
-    freed: Consumer<Vec<Source>>,
+    freed: std::cell::RefCell<Consumer<Vec<Source>>>,
     frame: Arc<AtomicU64>,
     playing: Arc<AtomicBool>,
     peaks: Arc<[AtomicU32; 2]>,
@@ -83,7 +83,7 @@ impl Output {
             _stream: stream,
             rate,
             commands,
-            freed,
+            freed: freed.into(),
             frame,
             playing,
             peaks,
@@ -140,7 +140,11 @@ where
                 st.at = from;
                 st.playing = true;
             }
-            Cmd::Stop => st.playing = false,
+            Cmd::Stop => {
+                st.playing = false;
+                // Handed back, so a closed file's audio does not stay in memory for the device.
+                let _ = st.back.push(std::mem::take(&mut st.sources));
+            }
         }
     }
     st.flag.store(st.playing, Ordering::Relaxed);
@@ -182,20 +186,27 @@ where
     st.frame.store(st.at, Ordering::Relaxed);
 }
 
+impl Output {
+    /// Lets go of what the sound thread is done with.
+    fn free(&self) {
+        while self.freed.borrow_mut().pop().is_ok() {}
+    }
+}
+
 impl Sink for Output {
     fn rate(&self) -> u32 {
         self.rate
     }
 
     fn play(&mut self, sources: Vec<Source>, from: u64) {
-        while self.freed.pop().is_ok() {}
+        self.free();
         self.frame.store(from, Ordering::Relaxed);
         self.playing.store(true, Ordering::Relaxed);
         let _ = self.commands.push(Cmd::Play(sources, from));
     }
 
     fn stop(&mut self) {
-        while self.freed.pop().is_ok() {}
+        self.free();
         self.playing.store(false, Ordering::Relaxed);
         let _ = self.commands.push(Cmd::Stop);
     }
@@ -206,6 +217,7 @@ impl Sink for Output {
     }
 
     fn peaks(&self) -> [f32; 2] {
+        self.free();
         [0, 1].map(|c| f32::from_bits(self.peaks[c].swap(0, Ordering::Relaxed)))
     }
 

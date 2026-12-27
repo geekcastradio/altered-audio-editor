@@ -215,6 +215,15 @@ pub struct Spectrum {
     file: Option<crate::audio::Audio>,
 }
 
+impl Spectrum {
+    /// The file is closed: its pictures go.
+    pub(crate) fn let_go(&mut self) {
+        self.panes = Default::default();
+        self.line = Default::default();
+        self.file = None;
+    }
+}
+
 struct Making {
     label: &'static str,
     doc: Arc<Value>,

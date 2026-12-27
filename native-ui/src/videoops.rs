@@ -248,6 +248,9 @@ impl View {
             if !i.codec.is_empty() {
                 out.push_str(&format!(" | {}", i.codec));
             }
+            if let Some(does) = v.card_does() {
+                out.push_str(&format!(" | {does}"));
+            }
             if s.frames > 0 {
                 out.push_str(&format!(" | {:.0} ms a picture", s.average_ms()));
             }

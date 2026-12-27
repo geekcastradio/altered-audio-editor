@@ -116,12 +116,8 @@ mod real {
             ids: Vec<(usize, String)>,
         ) -> Result<(), String> {
             let after = Self::shown_from(s, ids)?;
-            let before = Snapshot {
-                name: self.name.clone(),
-                rate: self.session_rate,
-                tracks: self.tracks.clone(),
-                master: self.master.clone(),
-            };
+            let (name, tracks) = (self.name.clone(), self.tracks.clone());
+            let before = Snapshot::new(name, self.session_rate, tracks, self.master.clone());
             self.edit(Edit::Session {
                 before: Arc::new(before),
                 after: Arc::new(after),
@@ -138,8 +134,8 @@ mod real {
             ids: Vec<(usize, String)>,
         ) -> Result<(), String> {
             let now = Self::shown_from(s, ids)?;
-            self.tracks = now.tracks;
-            self.master = now.master;
+            self.tracks = now.tracks();
+            self.master = now.master();
             Ok(())
         }
 
@@ -157,12 +153,7 @@ mod real {
             let mut master = l.master;
             master.base = Some(Arc::new(s));
             master.media_ids = ids;
-            Ok(Snapshot {
-                name: l.name,
-                rate: l.rate,
-                tracks: l.tracks,
-                master,
-            })
+            Ok(Snapshot::new(l.name, l.rate, l.tracks, master))
         }
 
         /// The window's media numbers with the id each has in `s`, as `build` just gave them.

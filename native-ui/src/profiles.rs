@@ -145,8 +145,8 @@ impl View {
             "Host Profile"
         };
         self.edit(Edit::Arrange {
-            tracks_before: self.tracks.clone(),
-            tracks_after: after,
+            tracks_before: self.tracks.clone().into(),
+            tracks_after: after.into(),
             markers_before: self.master.markers.clone(),
             markers_after: self.master.markers.clone(),
             label,

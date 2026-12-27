@@ -216,7 +216,12 @@ fn check(tmp: &Path, frames: u64, rate: u32, chapters: Vec<Chapter>) -> String {
 
 /// The finished file takes its name.
 fn into_place(tmp: &Path, path: &Path) -> Result<(), String> {
-    std::fs::rename(tmp, path).map_err(|e| {
+    let mut moved = std::fs::rename(tmp, path);
+    // Some drives do not let a file go while it plays from there.
+    if moved.is_err() && crate::audio::let_go(path).unwrap_or(false) {
+        moved = std::fs::rename(tmp, path);
+    }
+    moved.map_err(|e| {
         let _ = std::fs::remove_file(tmp);
         format!("Could not write {}: {e}", path.display())
     })

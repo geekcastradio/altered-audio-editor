@@ -536,7 +536,9 @@ pub(crate) fn file_session(
 ) -> Result<(crate::session::model::Session, std::path::PathBuf), String> {
     use crate::session::model::{new_id, ChannelLayout, MediaRef, Session, Track};
     let id = new_id();
-    let path = std::env::temp_dir().join(format!("aae-analysis-{id}.wav"));
+    let path = crate::ram::temp_folder()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join(format!("aae-analysis-{id}.wav"));
     let spec = hound::WavSpec {
         channels: 2,
         sample_rate: rate,

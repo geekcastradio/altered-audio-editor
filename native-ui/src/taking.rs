@@ -402,8 +402,8 @@ impl View {
         }
         let markers = self.master.markers.clone();
         self.edit(crate::edits::Edit::Arrange {
-            tracks_before: before,
-            tracks_after: after,
+            tracks_before: before.into(),
+            tracks_after: after.into(),
             markers_before: markers.clone(),
             markers_after: markers,
             label: match names.len() {

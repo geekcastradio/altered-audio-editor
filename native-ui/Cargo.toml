@@ -14,7 +14,7 @@ publish = false
 window = ["dep:eframe", "dep:winit", "dep:fs4", "media", "video"]
 # Reading audio files with the app's own decoder and peak builder, so a real file can be shown.
 # Off for the pictures, on in the window. The same crates and versions as the app uses.
-media = ["dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:ptx-format", "dep:zip", "dep:thiserror", "dep:image", "dep:interprocess", "dep:rusqlite"]
+media = ["dep:flate2", "dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:ptx-format", "dep:zip", "dep:thiserror", "dep:image", "dep:interprocess", "dep:rusqlite"]
 # Sound for the window: plays the transport through the system's output (cpal and rtrb, the
 # same crates and versions the app's own engine uses). Windows build only for now.
 sound = ["window", "dep:altered-os-asio", "dep:cpal", "dep:rtrb", "dep:rfd", "dep:midir"]
@@ -54,6 +54,8 @@ serde_json = "1"
 thiserror = { version = "2", optional = true }
 rubato = { version = "5.0.1", optional = true }
 hound = { version = "3.5", optional = true }
+# Packs the older steps of the undo history (already part of the app, under the zip reader).
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"], optional = true }
 mp4 = { version = "0.14", optional = true }
 symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "wav", "aiff", "pcm", "adpcm", "mp2", "mp3", "caf", "flac", "isomp4", "aac", "alac", "ogg", "vorbis", "mkv", "id3v2"], optional = true }
 audioadapter-buffers = { version = "5.2", optional = true }
@@ -77,6 +79,7 @@ midir = { version = "0.11", optional = true }
 
 # The Open window on Linux, through the same toolkit the app's window already needs there.
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 rfd = { version = "0.15", default-features = false, features = ["gtk3"], optional = true }
 
 [dev-dependencies]

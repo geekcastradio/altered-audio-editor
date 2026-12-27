@@ -166,6 +166,10 @@ pub trait FrameSource: Send {
     fn frame_at(&mut self, seconds: f64, max_width: u32) -> Result<Frame, String>;
     /// The picture after the last one given, or none at the end.
     fn next_frame(&mut self, max_width: u32) -> Result<Option<Frame>, String>;
+    /// Whether the graphics card decodes.
+    fn on_card(&self) -> bool {
+        false
+    }
 }
 
 impl FrameSource for VideoReader {
@@ -177,6 +181,9 @@ impl FrameSource for VideoReader {
     }
     fn next_frame(&mut self, max_width: u32) -> Result<Option<Frame>, String> {
         VideoReader::next_frame(self, max_width)
+    }
+    fn on_card(&self) -> bool {
+        self.hardware()
     }
 }
 
@@ -283,6 +290,9 @@ struct Shared {
     /// When the newest picture was asked for.
     asked: Mutex<Option<Instant>>,
     serial: AtomicU64,
+    /// The graphics card decodes; it colors and shrinks.
+    decodes: AtomicBool,
+    draws: AtomicBool,
     /// The picture last asked for again to be shown larger, and how wide.
     sharpened: Mutex<(u64, u32)>,
     stats: Mutex<Stats>,
@@ -437,6 +447,10 @@ impl Player {
                         Ok(Some(frame)) => {
                             let ms = began.elapsed().as_secs_f64() * 1000.0;
                             work.count(ms, budget_ms, asked);
+                            let draws = frame.planes.is_some();
+                            work.draws.store(draws, Ordering::Relaxed);
+                            let decodes = draws && source.on_card();
+                            work.decodes.store(decodes, Ordering::Relaxed);
                             // The picture at a place starts there, however its own time is rounded.
                             stands = Some(frame.time.max(go.unwrap_or(0.0)));
                             ended = false;
@@ -546,6 +560,16 @@ impl Player {
         let f = self.shared.frame.lock().ok()?;
         match f.as_ref() {
             Some((n, frame)) if *n > seen => Some((*n, frame.clone())),
+            _ => None,
+        }
+    }
+
+    /// What the graphics card does for this video, in words. None when it does nothing.
+    pub fn card_does(&self) -> Option<&'static str> {
+        let on = |b: &AtomicBool| b.load(Ordering::Relaxed);
+        match (on(&self.shared.decodes), on(&self.shared.draws)) {
+            (true, _) => Some("graphics card decodes and draws"),
+            (_, true) => Some("graphics card draws"),
             _ => None,
         }
     }

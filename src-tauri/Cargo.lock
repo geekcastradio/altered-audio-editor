@@ -19,10 +19,12 @@ dependencies = [
  "eframe",
  "egui",
  "flacenc",
+ "flate2",
  "fs4",
  "hound",
  "image",
  "interprocess",
+ "libc",
  "midir",
  "mp3lame-encoder",
  "mp4",
@@ -152,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "altered-audio-editor"
-version = "0.75.27"
+version = "0.75.28"
 dependencies = [
  "aae-native-ui",
  "allocation-counter",

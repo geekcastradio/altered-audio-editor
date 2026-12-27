@@ -67,8 +67,7 @@ impl View {
                 after,
                 label,
             } => {
-                let mut to = (*after).clone();
-                to.master.markers.clone_from(&markers);
+                let to = after.marked(&markers);
                 Edit::Session {
                     before,
                     after: std::sync::Arc::new(to),
@@ -76,8 +75,8 @@ impl View {
                 }
             }
             _ => Edit::Arrange {
-                tracks_before: tracks,
-                tracks_after: self.tracks.clone(),
+                tracks_before: tracks.into(),
+                tracks_after: self.tracks.clone().into(),
                 markers_before: master.markers,
                 markers_after: markers,
                 label,
@@ -128,8 +127,8 @@ impl View {
             m.clip.clear();
         }
         self.edit(Edit::Arrange {
-            tracks_before,
-            tracks_after,
+            tracks_before: tracks_before.into(),
+            tracks_after: tracks_after.into(),
             markers_before,
             markers_after,
             label: if on {

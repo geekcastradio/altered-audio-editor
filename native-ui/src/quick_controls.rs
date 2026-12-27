@@ -51,6 +51,14 @@ pub struct Quick {
     coming: Option<std::sync::mpsc::Receiver<Averages>>,
 }
 
+impl Quick {
+    /// The file is closed: what was measured of it goes.
+    pub(crate) fn let_go(&mut self) {
+        self.averages = Averages::default();
+        self.coming = None;
+    }
+}
+
 /// The level box over the first lane, in the middle of the editor.
 pub fn level_box(editor: Rect) -> Rect {
     let (_, _, top, _) = crate::waveform::lane_box(editor);
