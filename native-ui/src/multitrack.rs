@@ -1200,7 +1200,7 @@ fn header(
             egui::FontId::new(FONT_SIZE, face),
             TEXT,
         );
-        job.wrap = egui::text::TextWrapping::truncate_at_width((42.0 + e - less).max(21.0));
+        job.wrap = egui::text::TextWrapping::truncate_at_width((42.0 + e - less).max(23.0));
         let words = p.p.layout_job(job);
         let at = pos2(x0 + 31.0, y0 + 11.5 - words.size().y / 2.0);
         p.p.galley(at, words, TEXT);

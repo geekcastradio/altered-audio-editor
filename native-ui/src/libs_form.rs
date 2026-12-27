@@ -261,18 +261,18 @@ impl View {
             };
             if l.view.view == "grid" {
                 let (cols, wide) = tiles(w);
-                let high = wide * 0.62 + 18.0;
+                let high = tile_high(wide);
                 for (n, i) in s.items.iter().enumerate() {
                     if n > 0 && n % cols == 0 {
                         f.gap(high + 6.0);
                     }
                     if let Some(i) = l.item(&i.id).filter(|_| seen(f.y, high)) {
-                        let x = 8.0 + (n % cols) as f32 * (wide + 6.0);
-                        let b = f.at(x, wide, high).translate(vec2(0.0, 4.0));
+                        let x = 6.0 + (n % cols) as f32 * (wide + 6.0);
+                        let b = f.at(x, wide, high).translate(vec2(0.0, 6.0));
                         self.library_tile(f, o, i, &of(text(i, "id")), b);
                     }
                 }
-                f.gap(high + 10.0);
+                f.gap(high + 12.0);
             } else {
                 for i in &s.items {
                     let Some(i) = l.item(&i.id) else { continue };
@@ -417,28 +417,42 @@ impl View {
         let id = text(i, "id");
         let path = item_path(&o.dir, i);
         let plays = self.library_plays(&path);
-        let art = r(b.min.x, b.min.y, b.max.x, b.max.y - 18.0);
-        f.fill(art, SURFACE_0);
+        let on = self.library_on(i);
+        let under = |b: Rect| {
+            let seen = b.translate(vec2(0.0, -self.library_shift()));
+            self.small.over.is_some_and(|o| seen.contains(o)) && self.context.is_none()
+        };
+        if on {
+            f.round(b, 3.0, SURFACE_3);
+            f.ring(b, 3.0, ACCENT);
+        } else if under(b) {
+            f.round(b, 3.0, SURFACE_2);
+        }
+        let side = b.width() - 8.0;
+        let art = Rect::from_min_size(b.min + vec2(4.0, 4.0), vec2(side, side));
         f.press(b, &format!("lib:row:{id}"));
+        f.round(art, 2.0, SURFACE_1);
         if is_picture(i) {
             f.picture(art, path);
         } else {
-            f.wave(art.shrink(4.0), path, WAVE);
-            let b = Rect::from_min_size(art.min + vec2(2.0, art.height() - 20.0), vec2(20.0, 18.0));
-            let icon = if plays { "lib-stop" } else { "lib-play" };
-            let c = if plays { PLAYHEAD } else { TEXT };
-            f.icon(b, icon, c, &format!("lib:play:{id}"));
+            f.wave(art, path, WAVE);
+            // As in the list, the button shows under the pointer and while it plays.
+            if under(b) || on || plays {
+                let b = Rect::from_center_size(art.center(), vec2(18.0, 18.0));
+                let lit = plays || under(b);
+                f.round(b, 9.0, if lit { ACCENT } else { SURFACE_3 });
+                let icon = if plays { "lib-stop" } else { "lib-play" };
+                let ink = if lit { Color32::WHITE } else { TEXT_DIM };
+                f.mark(b, icon, 9.0, ink, &format!("lib:play:{id}"));
+            }
         }
         let stripe = color_of(i).or_else(|| bins.iter().find_map(|b| color_of(b)));
         if let Some(c) = stripe {
-            f.fill(r(art.min.x, art.min.y, art.max.x, art.min.y + 3.0), c);
-        }
-        if self.library_on(i) {
-            f.edge(art, ACCENT);
+            f.fill(r(b.min.x, b.min.y, b.min.x + 3.0, b.max.y), c);
         }
         let c = if plays { PLAYHEAD } else { TEXT };
-        let cap = r(b.min.x + 2.0, art.max.y, b.max.x, b.max.y);
-        f.text(cap, text(i, "name"), FONT_SIZE_SMALL, c, Face::Plain);
+        let cap = r(art.min.x, art.max.y + 2.0, art.max.x, b.max.y - 3.0);
+        f.line(cap, text(i, "name"), 11.0, c);
     }
 
     /// How high the details under the list are, and how high all that is in them: they take less
@@ -616,7 +630,7 @@ impl View {
         if self.libs.view.view == "grid" {
             let (cols, wide) = tiles(w);
             let rows = s.items.len().div_ceil(cols) as f32;
-            return rows * (wide * 0.62 + 18.0 + 6.0) + 4.0;
+            return rows * (tile_high(wide) + 6.0) + 6.0;
         }
         let binned = |id: &str| {
             let o = self.libs.shown();
@@ -1221,6 +1235,11 @@ impl View {
 
 /// How many tiles are in a row, and how wide each is.
 fn tiles(w: f32) -> (usize, f32) {
-    let cols = ((w - 16.0) / 100.0).floor().max(1.0);
-    (cols as usize, (w - 16.0 - (cols - 1.0) * 6.0) / cols)
+    let cols = ((w - 6.0) / 90.0).floor().max(1.0);
+    (cols as usize, (w - 12.0 - (cols - 1.0) * 6.0) / cols)
+}
+
+/// A square picture with the name under it.
+fn tile_high(wide: f32) -> f32 {
+    wide + 15.0
 }
