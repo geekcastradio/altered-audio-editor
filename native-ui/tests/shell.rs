@@ -1634,8 +1634,9 @@ fn the_mixer_has_buses_sends_and_a_master_fader() {
     // A bus goes with its menu, and comes back.
     let name = v.mixer_places(editor, Who::Bus(0)).unwrap().name;
     v.right_click(w, h, name.center());
-    let row = v.small.list.clone().unwrap();
-    v.click(w, h, row.1.left_bottom() + egui::vec2(20.0, 30.0));
+    let menu = v.context.as_ref().expect("a menu");
+    let b = menu.row_named("Delete Bus", w, h).expect("the row");
+    v.click(w, h, b.center());
     assert!(v.master.buses.is_empty(), "{:?}", v.chosen);
     v.undo();
     assert_eq!(v.master.buses.len(), 1);

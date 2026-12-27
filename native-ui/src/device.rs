@@ -249,3 +249,98 @@ pub fn list() -> Devices {
     }
     found
 }
+
+/// How the Audio Devices page asks this computer.
+#[cfg(all(feature = "media", not(test)))]
+pub const ASK: crate::audio_page::Ask = crate::audio_page::Ask {
+    found: found_for,
+    details: |name| {
+        let d = altered_os_asio::details(name)?;
+        Ok(crate::audio_page::Details {
+            driver: name.into(),
+            name: d.name,
+            inputs: d.inputs,
+            outputs: d.outputs,
+            rates: d.rates,
+            rate: d.rate,
+            buffer: d.buffer,
+            latency: d.latency,
+        })
+    },
+    set_rate: altered_os_asio::set_sample_rate,
+    panel: altered_os_asio::open_control_panel,
+    channels: crate::engine::output::output_channels,
+};
+
+/// The devices of the system driver or of ASIO. An ASIO driver may only be letting go of an earlier
+/// run, so one that lists nothing is asked a few times.
+#[cfg(all(feature = "media", not(test)))]
+fn found_for(asio: bool) -> crate::audio_page::Found {
+    use crate::engine::host;
+    let host = host::host_for(asio);
+    let name = |d: &cpal::Device| d.description().ok().map(|x| x.name().to_string());
+    let look = || {
+        let outputs: Vec<String> = host
+            .output_devices()
+            .map(|all| {
+                all.filter(|d| d.default_output_config().is_ok())
+                    .filter_map(|d| name(&d))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let inputs: Vec<(String, u16)> = host
+            .input_devices()
+            .map(|all| {
+                all.filter_map(|d| Some((name(&d)?, d.default_input_config().ok()?.channels())))
+                    .filter(|d| d.1 > 0)
+                    .collect()
+            })
+            .unwrap_or_default();
+        (outputs, inputs)
+    };
+    let drivers = host::asio_drivers();
+    let mut seen = look();
+    if asio && host::ASIO_BUILT && !drivers.is_empty() {
+        for _ in 0..4 {
+            if !seen.0.is_empty() || !seen.1.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            seen = look();
+        }
+    }
+    let usual = |d: Option<cpal::Device>| d.and_then(|d| name(&d));
+    let (out_usual, in_usual) = (
+        usual(host.default_output_device()),
+        usual(host.default_input_device()),
+    );
+    // The default one first, then by name, each name once.
+    let (mut outputs, mut inputs) = seen;
+    outputs.sort_by_key(|n| (Some(n) != out_usual.as_ref(), n.to_lowercase()));
+    outputs.dedup();
+    inputs.sort_by_key(|d| (Some(&d.0) != in_usual.as_ref(), d.0.to_lowercase()));
+    inputs.dedup_by(|a, b| a.0 == b.0);
+    // Windows can record what an output plays, such as a call app.
+    #[cfg(windows)]
+    if !asio {
+        let prefix = crate::engine::record::SYSTEM_AUDIO_PREFIX;
+        let mut heard: Vec<(String, u16)> = Vec::new();
+        for d in host.output_devices().into_iter().flatten() {
+            let channels = d.default_output_config().map(|c| c.channels());
+            if let (Some(n), Ok(c)) = (name(&d), channels) {
+                heard.push((format!("{prefix}{n}"), c));
+            }
+        }
+        heard.sort_by_key(|d| d.0.to_lowercase());
+        heard.dedup_by(|a, b| a.0 == b.0);
+        inputs.extend(heard);
+    }
+    crate::audio_page::Found {
+        asio,
+        outputs,
+        default_output: out_usual,
+        inputs,
+        asio_built: host::ASIO_BUILT,
+        drivers,
+    }
+}

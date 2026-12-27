@@ -24,7 +24,9 @@ use crate::theme::*;
 use crate::time_panel::size_text;
 
 pub const ID: &str = "settings-page";
-const PAGES: [&str; 6] = [
+const PAGES: [&str; 8] = [
+    "Audio Devices",
+    "Channel Routing",
     "Appearance",
     "Network Library",
     "Cache and Files",
@@ -136,6 +138,7 @@ pub struct Pages {
     models: Option<Models>,
     /// The colour being picked on the Appearance page.
     colour: Option<usize>,
+    pub(crate) audio: crate::audio_page::AudioPage,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -201,7 +204,7 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
 }
 
 /// A row of buttons, each as wide as its words.
-fn buttons(f: &mut Form, all: &[(&str, bool, &str)]) {
+pub(crate) fn buttons(f: &mut Form, all: &[(&str, bool, &str)]) {
     let mut x = 0.0;
     for (label, on, act) in all {
         let wide = crate::form::measure(label, FONT_SIZE, false) + 24.0;
@@ -220,14 +223,31 @@ pub(crate) fn tick(f: &mut Form, on: bool, label: &str, act: &str, why: &str) {
     let b = f.at(0.0, f.width(), 18.0);
     f.tick(b, on, label, act);
     f.gap(20.0);
-    if !why.is_empty() {
-        f.fine(why);
+    // The reason is under the words, not under the box.
+    for l in crate::form::wrap(why, 11.0, false, f.width() - 18.0) {
+        let b = f.at(18.0, f.width() - 18.0, 15.0);
+        f.text(b, &l, 11.0, TEXT_FAINT, Face::Plain);
+        f.gap(15.0);
     }
+    f.gap(if why.is_empty() { 0.0 } else { 8.0 });
+}
+
+/// A short note under what it is about, as narrow as on the web page.
+pub(crate) fn note(f: &mut Form, text: &str) {
+    const SIZE: f32 = 11.0;
+    const WIDE: f32 = 318.0;
+    f.gap(3.0);
+    for l in crate::form::wrap(text, SIZE, false, WIDE.min(f.width())) {
+        let b = f.at(0.0, WIDE.min(f.width()), 15.0);
+        f.text(b, &l, SIZE, TEXT_FAINT, Face::Plain);
+        f.gap(15.0);
+    }
+    f.gap(9.0);
 }
 
 impl View {
     /// Runs `work` off the window's thread. What it gives back is done to the window.
-    fn page_job(&mut self, work: impl FnOnce() -> Change + Send + 'static) {
+    pub(crate) fn page_job(&mut self, work: impl FnOnce() -> Change + Send + 'static) {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let _ = tx.send(work());
@@ -279,7 +299,7 @@ impl View {
         draft.map_or(Value::Null, |d| get(d, &format!("app/{key}")).clone())
     }
 
-    fn set_page_setting(&mut self, key: &str, to: Value) {
+    pub(crate) fn set_page_setting(&mut self, key: &str, to: Value) {
         if let Some(d) = self.settings_draft.as_mut() {
             put(d, &format!("app/{key}"), to);
         }
@@ -307,6 +327,8 @@ impl View {
                 }
                 self.read_net();
             }
+            "Audio Devices" => self.read_audio(true),
+            "Channel Routing" => self.read_routing(),
             "Cache and Files" => self.read_cache(),
             "Backup and Restore" => {
                 self.pages.incoming = None;
@@ -398,6 +420,8 @@ impl View {
         let mut f = Form::dialog(body, scroll, typing);
         match name {
             "Appearance" => self.looks_page(&mut f),
+            "Audio Devices" => self.audio_page(&mut f),
+            "Channel Routing" => self.routing_page(&mut f),
             "Network Library" => self.net_page(&mut f),
             "Cache and Files" => self.cache_page(&mut f),
             "Backup and Restore" => self.backup_page(&mut f),
@@ -414,8 +438,8 @@ impl View {
     }
 
     fn net_page(&self, f: &mut Form) {
-        f.fine("A folder of bumpers, promos, legal reads and beds shared by every show. It can be on an external drive, a network drive, or a folder that OneDrive, Dropbox or Google Drive keeps in step. This program only reads and writes the folder. It never goes online itself.");
-        f.fine("The folder you choose is saved on this computer only, because the same drive can have a different path on another one.");
+        note(f, "A folder of bumpers, promos, legal reads and beds shared by every show. It can be on an external drive, a network drive, or a folder that OneDrive, Dropbox or Google Drive keeps in step. This program only reads and writes the folder. It never goes online itself.");
+        note(f, "The folder you choose is saved on this computer only, because the same drive can have a different path on another one.");
         let dir = self.net_dir();
         buttons(
             f,
@@ -453,14 +477,14 @@ impl View {
         }
         let on = |k: &str| self.page_setting(k) == true;
         tick(f, on("networkLibraryReadOnly"), "Open it read-only on this computer", "check:networkLibraryReadOnly", "Nothing in the shared folder is added, changed or removed from here. Items can still be copied into your sessions. This is a guard against slips. Only the folder's own permissions stop another program from changing it.");
-        tick(f, on("networkLibraryCheckOnOpen"), "When the editor starts, tell me if copied library items have newer versions", "check:networkLibraryCheckOnOpen", "Off: nothing changes or nags until you choose Update from Network Library. On: you get one notice at start. It never replaces anything without asking.");
-        f.fine("To let other people use the library, share this folder from your drive's own Share menu (Google Drive, Dropbox, OneDrive or a network drive). The editor never signs in or shares anything itself. Libraries panel menu: Open Network Library, Export Network Library, Show Network Library Folder.");
+        tick(f, on("networkLibraryCheckOnOpen"), "When the editor starts, tell me if library items copied from the Network Library have newer versions", "check:networkLibraryCheckOnOpen", "Off: nothing changes or nags until you choose Update from Network Library. On: you get one notice at start. It never replaces anything without asking.");
+        note(f, "To let other people use the library, share this folder from your drive's own Share menu (Google Drive, Dropbox, OneDrive or a network drive). The editor never signs in or shares anything itself. Libraries panel menu: Open Network Library, Export Network Library, Show Network Library Folder.");
     }
 
     fn cache_page(&self, f: &mut Form) {
         let idle = self.pages.jobs.is_empty();
         match &self.pages.cache {
-            None => f.para("Reading the cache folder...", TEXT_DIM),
+            None => f.para("Reading the cache folder\u{2026}", TEXT_DIM),
             Some((path, sizes)) => {
                 f.para(
                     &format!("Working files live in {}", path.to_string_lossy()),
@@ -478,7 +502,7 @@ impl View {
         }
         self.said(f);
         buttons(f, &[("Clear Waveform Drawings", idle, "cache:peaks")]);
-        f.fine("Edit results, untitled files and unsaved recordings stay: an open file or session may use them.");
+        note(f, "Edit results, untitled files and unsaved recordings stay: an open file or session may use them.");
         let b = f.at(0.0, 110.0, 24.0);
         f.text(b, "Limit the cache to", FONT_SIZE, TEXT, Face::Plain);
         let now = self.page_setting("cacheLimitMb").as_f64().unwrap_or(0.0) as i64;
@@ -489,7 +513,7 @@ impl View {
         let b = f.at(114.0, 110.0, 24.0);
         f.pick(b, shown, true, "list:limits");
         f.gap(30.0);
-        f.fine("When the working files grow past this, the program first clears the ones it can rebuild. If that is not enough it asks you, and never deletes recordings or untitled files on its own.");
+        note(f, "When the working files grow past this, the program first clears the ones it can rebuild. If that is not enough it asks you, and never deletes recordings or untitled files on its own.");
         let on = |k: &str| self.page_setting(k) == true;
         tick(f, on("cleanCacheOnClose"), "When the app closes, remove edit results and stream copies", "check:cleanCacheOnClose", "Everything that can be rebuilt goes, except what a recent saved session uses. Recordings and untitled files stay. Reopening a video's audio stream copies it again.");
         tick(f, on("autoCleanCache"), "When the app starts, remove old edit results and stream copies nothing uses", "check:autoCleanCache", "Only files over a day old that no open file or recent session uses. They are rebuilt when needed.");
@@ -503,7 +527,7 @@ impl View {
             "Click again to delete",
         );
         buttons(f, &[(label, idle, "cache:all")]);
-        f.fine("Deletes every cache file that no open session or Waveform file uses, including recordings and untitled files. Anything not saved into a session or exported is lost, and older saved sessions that point into the cache will show missing media. Files from the last minute stay.");
+        note(f, "Deletes every cache file that no open session or Waveform file uses, including recordings and untitled files. Anything not saved into a session or exported is lost, and older saved sessions that point into the cache will show missing media. Files from the last minute stay.");
         tick(f, on("compressCache"), "When saving, store recordings and untitled files as FLAC", "check:compressCache", "Each file is written as 24-bit FLAC (16-bit stays 16-bit), compared with the original sample by sample, and used only if it matches. Audio that goes over full scale, or files with markers, stay WAV. The WAV is removed by Clear Unused Edit Results a day later.");
         let label = sure(
             "unused",
@@ -511,7 +535,7 @@ impl View {
             "Click again to clear",
         );
         buttons(f, &[(label, idle, "cache:unused")]);
-        f.fine("Deletes Spectrum and Voice Chain results, and WAVs already saved as FLAC, over a day old that no open file or recent session uses. A session saved somewhere you have not opened lately may still need its results, so keep those sessions' files if in doubt. Untitled files and recordings that exist only as WAV are never touched.");
+        note(f, "Deletes Spectrum and Voice Chain results, and WAVs already saved as FLAC, over a day old that no open file or recent session uses. A session saved somewhere you have not opened lately may still need its results, so keep those sessions' files if in doubt. Untitled files and recordings that exist only as WAV are never touched.");
         buttons(
             f,
             &[
@@ -519,7 +543,7 @@ impl View {
                 ("Use Default", idle, "cache:default"),
             ],
         );
-        f.fine("The default is Altered Audio/Cache in Documents. If Documents syncs to a cloud service, pick a local folder instead.");
+        note(f, "The default is Documents\\Altered Audio\\Cache. If Documents syncs to a cloud service, pick a local folder instead.");
     }
 
     fn backup_page(&self, f: &mut Form) {
@@ -601,7 +625,7 @@ impl View {
         f.text(b, "Automatic snapshots", FONT_SIZE, TEXT, Face::Strong);
         f.gap(22.0);
         let dir = self.backups_dir().unwrap_or_default();
-        f.fine(&format!("A snapshot is saved on start-up whenever something changed, and always before the first start of a new version. Backups live in {}.", dir.to_string_lossy()));
+        note(f, &format!("A snapshot is saved on start-up whenever something changed, and always before the first start of a new version. Backups live in {}.", dir.to_string_lossy()));
         let Some(o) = &self.pages.options else {
             return;
         };
@@ -610,7 +634,7 @@ impl View {
         let b = f.at(100.0, 50.0, 22.0);
         f.field(b, &o.keep.to_string(), "words:keep");
         f.gap(28.0);
-        f.fine("Backups you export by hand are never removed.");
+        note(f, "Backups you export by hand are never removed.");
         let to = o.sync_folder.as_deref().unwrap_or("nowhere");
         f.para(&format!("Also copy snapshots to: {to}"), TEXT);
         let mut row = vec![("Choose Folder...", idle, "backup:sync")];
@@ -618,7 +642,10 @@ impl View {
             row.push(("Stop", idle, "backup:sync-off"));
         }
         buttons(f, &row);
-        f.fine("A Dropbox, OneDrive or network folder protects you from a lost drive.");
+        note(
+            f,
+            "A Dropbox, OneDrive or network folder protects you from a lost drive.",
+        );
         if self.pages.snapshots.is_empty() {
             f.para("No snapshots yet.", TEXT_DIM);
         }
@@ -645,7 +672,7 @@ impl View {
     }
 
     fn models_page(&self, f: &mut Form) {
-        f.fine("Remove Music (Clip menu) splits a recording into voice and music on this computer's graphics card. Nothing is sent anywhere. It needs a model file, which you download once by hand and add here. The editor keeps a copy in its own folder, so you can delete the download afterwards.");
+        note(f, "Remove Music (Clip menu) splits a recording into voice and music on this computer's graphics card. Nothing is sent anywhere. It needs a model file, which you download once by hand and add here. The editor keeps a copy in its own folder, so you can delete the download afterwards.");
         let Some(m) = &self.pages.models else {
             return;
         };
@@ -678,15 +705,15 @@ impl View {
             };
             f.text_right(b, state, FONT_SIZE_SMALL, c, Face::Plain);
             f.gap(22.0);
-            f.fine(about);
+            note(f, about);
             if n == 1 && m.bundled {
-                f.fine("Built into this installer. Nothing to download.");
+                note(f, "Built into this installer. Nothing to download.");
             } else {
                 if ready {
-                    f.fine(&format!("The editor's copy is in {folder}."));
+                    note(f, &format!("The editor's copy is in {folder}."));
                 } else {
                     let file = [remover::MODEL_FILE, remover::MDX_MODEL_FILE][n];
-                    f.fine(&format!("1) Get {file}. 2) Choose that file here. The editor keeps a copy in {folder}."));
+                    note(f, &format!("1) Get {file}. 2) Choose that file here. The editor keeps a copy in {folder}."));
                 }
                 let pick = match ready {
                     true => "Choose a Different File...",
@@ -721,7 +748,7 @@ impl View {
     }
 
     fn looks_page(&self, f: &mut Form) {
-        f.fine("Colors set to Theme use the built-in one.");
+        note(f, "Colors set to Theme use the built-in one.");
         let top = f.y;
         for (n, (key, name, _)) in COLOURS.iter().enumerate() {
             let (now, own) = self.colour_of(n);
@@ -876,6 +903,8 @@ impl View {
             let row = |l: &(i64, &str)| (l.1.to_string(), format!("limit:{}", l.0));
             let from = form.under(at).unwrap_or(Rect::NOTHING);
             self.small.list = Some((ID, from, LIMITS.iter().map(row).collect()));
+        } else if self.audio_list(&act, form.under(at).unwrap_or(Rect::NOTHING)) {
+            // Its list is open.
         } else {
             self.live_page_act(&act, sure);
         }
@@ -928,6 +957,7 @@ impl View {
                 self.set_page_setting("cacheLimitMb", json!(mb));
             }
             ("look", rest) => self.look_act(rest),
+            ("audio", rest) => self.audio_act(rest),
             ("net", "connect") => self.pages.want = Some(Want::ConnectFolder),
             ("net", "create") => self.pages.want = Some(Want::CreateFolder),
             ("net", "restore") => self.pages.want = Some(Want::RestoreExport),

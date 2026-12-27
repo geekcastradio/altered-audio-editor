@@ -103,9 +103,9 @@ fn music_mode_brings_the_metronome_the_strip_and_bars() {
     v.released();
     assert_eq!(changes(&v)[0].bar, 1.0);
     v.right_click(W, H, pos2(tl.x(lane_x, 2.0) + 8.0, strip));
-    let (_, from, rows) = v.small.list.clone().expect("a menu");
-    assert_eq!(rows[1].0, "Delete Tempo Change");
-    press(&mut v, pos2(from.min.x + 10.0, from.max.y + 30.0));
+    let menu = v.context.as_ref().expect("a menu");
+    let b = menu.row_named("Delete Tempo Change", W, H).unwrap();
+    press(&mut v, b.center());
     assert!(changes(&v).is_empty(), "{:?}", v.chosen);
     // A press in the first track still finds it, under the rows.
     press(&mut v, pos2(e.min.x + 100.0, top + 79.0 + 60.0));

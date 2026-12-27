@@ -17,6 +17,8 @@ pub mod app_timeline;
 pub mod arrange;
 pub mod audio;
 #[cfg(all(feature = "media", not(test)))]
+pub mod audio_page;
+#[cfg(all(feature = "media", not(test)))]
 pub mod autosave;
 #[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/backup.rs"]
@@ -135,6 +137,7 @@ pub mod markers_panel;
 #[cfg(all(feature = "media", not(test)))]
 pub mod media;
 pub mod menu_keys;
+pub mod menu_state;
 pub mod menus;
 pub mod meters;
 pub mod mics;

@@ -5082,3 +5082,14 @@ The same day, QuickPass, Batch Convert, Review, Takes, Spectrum Controls, automa
 - The transport bar wraps into two or three rows in a narrow window, so no button is left out.
 - With nothing open, a press over the empty editor does nothing.
 - Effect menus have a search box and work from the keyboard.
+
+## 2026-12-27: Rust interface held to the web view by tests
+
+- Every menu row (name, shortcut, tick, greyed or not) is compared with the web view in eight states, every right-click menu with its submenus in twenty, and every built-in workspace panel by panel. The web side is read out by the tools in `native-ui/reference` and kept in `native-ui/tests/data`. Differences that are on purpose are listed in the tests with the reason.
+- What is greyed is decided in one place, `menu_state.rs`, by the web view's own rules.
+- Edit > Delete, Select All and Deselect All work on the panel pressed last (Files, Libraries, Batch Convert or the editor), as in the web view.
+- Whatever a right press opens is drawn as a right-click menu, never as the list of a picker.
+- Settings > Audio Devices and Channel Routing are real pages now. The driver, ASIO details, rate and control panel, and Mono were only a picture before.
+- An open file takes Retake, Cut This, Great Bit, Subclip, CD Track and Cart Timer markers.
+- Groups of panels that no workspace gives a height share theirs evenly at any window size.
+- Kept different: Loop Playback also works in the Multitrack editor, Analysis and Check Loudness work on an open file without a session, and MIDI and tempo rows stay hidden in right-click menus until Music Mode is on.

@@ -199,6 +199,19 @@ impl View {
                 let start = path.ends_with("In Point");
                 self.mark_point(start);
             }
+            "Edit > Select > Clear In Point" | "Edit > Select > Clear Out Point"
+                if self.scene == Scene::Waveform =>
+            {
+                let end = self.wave.length as f64;
+                let start = path.ends_with("In Point");
+                self.selection = self.selection.and_then(|(a, b)| {
+                    let (a, b) = (a.min(b), a.max(b));
+                    match start {
+                        true => (b < end).then_some((0.0, b)),
+                        false => (a > 0.0).then_some((a, end)),
+                    }
+                });
+            }
             "Edit > Select > Playhead to End" if self.scene == Scene::Multitrack => {
                 if self.end > self.playhead {
                     self.mt_selection = Some((self.playhead, self.end));

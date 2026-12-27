@@ -82,7 +82,7 @@ impl View {
     }
 
     pub(crate) fn can_restore(&self) -> bool {
-        self.scene == Scene::Multitrack && self.session_source.is_some()
+        self.scene == Scene::Multitrack && self.session_source.is_some() && !self.unsaved_new
     }
 
     pub(crate) fn open_restore(&mut self) {
