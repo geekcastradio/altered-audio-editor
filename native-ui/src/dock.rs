@@ -98,7 +98,7 @@ impl Node {
         }
     }
 
-    fn has(&self, id: &str) -> bool {
+    pub(crate) fn has(&self, id: &str) -> bool {
         match self {
             Self::Tabs { ids, .. } => ids.iter().any(|i| i == id),
             Self::Split { a, b, .. } => a.has(id) || b.has(id),

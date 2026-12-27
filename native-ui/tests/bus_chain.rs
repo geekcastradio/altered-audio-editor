@@ -104,10 +104,10 @@ fn a_bus_has_a_voice_chain_of_its_own() {
     assert_eq!(s.buses[0].effects.slots.len(), 1);
     v.choose("Edit > Undo", W, H);
     assert_eq!(v.master.buses[0].chain[0].effect, "altaudio.limiter");
-    // The headers' effects view shows it too: its light turns it off.
+    // The headers' effects view shows it too: its power button turns it off.
     v.click(W, H, pos2(e.min.x + 59.0, e.min.y + 85.0));
     v.released();
-    v.click(W, H, pos2(e.min.x + 22.0, row + 33.0));
+    v.click(W, H, pos2(e.min.x + 47.0, row + 56.0));
     v.released();
     assert!(!v.master.buses[0].chain[0].enabled);
 }

@@ -39,7 +39,8 @@ impl View {
     /// The scroll bar's row, and its thumb.
     fn wave_bar(&self, w: f32, h: f32) -> (Rect, Rect) {
         let (x0, width, _, _) = self.wave_box(w, h);
-        let y = layout(w, h).editor.max.y - 46.0;
+        let e = layout(w, h).editor;
+        let y = e.max.y - 14.0 - crate::transport_bar::high(e.width());
         let (scroll, spp) = self.wave_view().resolved(self.wave.length, width);
         let whole = self.wave.length.max(1) as f64;
         let at = |frame: f64| x0 + (frame / whole * width as f64) as f32;

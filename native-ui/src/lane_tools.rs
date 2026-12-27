@@ -176,7 +176,10 @@ impl View {
         let top = e.min.y + 96.0 + self.timeline().head;
         Rect::from_min_max(
             pos2(e.min.x + header_w(), top),
-            pos2(e.max.x - 14.0, e.max.y - 32.0),
+            pos2(
+                e.max.x - 14.0,
+                e.max.y - crate::transport_bar::high(e.width()),
+            ),
         )
     }
 
@@ -750,6 +753,9 @@ impl View {
 
     /// The middle button went down: it slides the timeline, and with Shift the tracks too.
     pub fn middle_pressed(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.covered(at) {
+            return;
+        }
         let files = layout(w, h).files;
         if files.contains(at) && self.nothing_open() {
             if let Some(i) = self.session_at(at.y - files.min.y) {

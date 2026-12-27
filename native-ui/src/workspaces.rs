@@ -3,9 +3,12 @@
 // This file is part of Altered Audio Editor.
 
 //! The workspaces a user saves. A panel arrangement here is described differently from the web
-//! view's, so these are kept on their own and do not carry across.
+//! view's, so these are kept on their own. Those saved in the web view are read once each and
+//! put beside them.
 
-use crate::dock::Dock;
+use serde_json::Value;
+
+use crate::dock::{Dock, Hold, Node};
 use crate::menus::{Kind, Menu};
 use crate::shell::View;
 
@@ -17,6 +20,82 @@ const SAVE_CHANGES: &str = "Save Changes to Workspace";
 const SAVE_NEW: &str = "Save as New Workspace...";
 const DELETE: &str = "Delete Workspace";
 
+/// The saved workspaces of the web view that have been read, by name.
+const READ: &str = "native.workspaces-read";
+
+fn side(at: &Value) -> Option<f32> {
+    let n = at["size"].as_f64()? as f32;
+    (n >= 1.0).then_some(n)
+}
+
+/// A part of the web view's arrangement: panels in tabs, or parts beside or above each other. The
+/// side with the editor takes the space that is left, the others keep their size.
+fn node(part: &Value, row: bool, known: &dyn Fn(&str) -> bool) -> Option<Node> {
+    if part["type"] == "leaf" {
+        let data = &part["data"];
+        let ids: Vec<String> = data["views"]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|id| known(id))
+            .map(Into::into)
+            .collect();
+        let front = ids.iter().position(|i| data["activeView"] == i.as_str());
+        let front = front.unwrap_or(0);
+        return (!ids.is_empty()).then_some(Node::Tabs { ids, front });
+    }
+    let mut parts: Vec<(f32, Node)> = part["data"]
+        .as_array()?
+        .iter()
+        .filter_map(|p| Some((side(p)?, node(p, !row, known)?)))
+        .collect();
+    let split = |hold: Hold, a: Node, b: Node| Node::Split {
+        row,
+        hold,
+        a: Box::new(a),
+        b: Box::new(b),
+    };
+    let main = parts.iter().position(|p| p.1.has("editor"));
+    let Some(main) = main else {
+        // No editor in it: every part keeps its share.
+        let (mut all, mut made) = parts.pop()?;
+        while let Some((n, p)) = parts.pop() {
+            all += n;
+            made = split(Hold::Share(n / all), p, made);
+        }
+        return Some(made);
+    };
+    let after = parts.split_off(main + 1);
+    let mut made = parts.pop()?.1;
+    for (n, p) in after {
+        made = split(Hold::Second(n), made, p);
+    }
+    while let Some((n, p)) = parts.pop() {
+        made = split(Hold::First(n), p, made);
+    }
+    Some(made)
+}
+
+/// The name and arrangement in a workspace file of the web view, when a user saved it.
+pub fn from_web(file: &Value) -> Option<(String, Dock)> {
+    if file["built_in"] != false {
+        return None;
+    }
+    let name = file["name"].as_str()?.trim();
+    let layout = &file["layout"];
+    let grid = match &layout["dockview"]["grid"] {
+        Value::Null => &layout["grid"],
+        g => g,
+    };
+    let all = &crate::docking::registry().panels;
+    let known = |id: &str| all.iter().any(|p| p.id == id);
+    let root = node(&grid["root"], grid["orientation"] == "HORIZONTAL", &known)?;
+    (!name.is_empty() && root.has("editor")).then(|| {
+        let workspace = format!("{USER}{name}");
+        (name.to_string(), Dock { workspace, root })
+    })
+}
+
 impl View {
     /// Reads the saved workspaces. Called at the start.
     pub fn read_workspaces(&mut self) {
@@ -27,6 +106,45 @@ impl View {
             .get(KEY)
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default();
+    }
+
+    /// Takes over the workspaces saved in the web view, after the arrangements in use were read.
+    pub fn read_web_workspaces(&mut self) {
+        let Some(dir) = self.settings_dir.as_ref().map(|d| d.join("workspaces")) else {
+            return;
+        };
+        let read = self.saved_value(READ);
+        let mut read: Vec<String> = serde_json::from_value(read).unwrap_or_default();
+        let before = read.len();
+        let current = self.saved_value("workspace.current");
+        let mut go = None;
+        for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let text = std::fs::read_to_string(f.path()).unwrap_or_default();
+            let file: Value = serde_json::from_str(&text).unwrap_or_default();
+            let Some((name, dock)) = from_web(&file) else {
+                continue;
+            };
+            // One that was deleted here does not come back.
+            if read.contains(&name) {
+                continue;
+            }
+            let there = |k: &String| k.eq_ignore_ascii_case(&name);
+            if !self.workspaces.keys().any(there) {
+                self.workspaces.insert(name.clone(), dock);
+                // The one in use there is the one to start in here.
+                if current.is_string() && file["id"] == current {
+                    go = Some(name.clone());
+                }
+            }
+            read.push(name);
+        }
+        if read.len() > before {
+            self.write_workspaces();
+            self.save_value(READ, serde_json::json!(read));
+        }
+        if let Some(name) = go {
+            self.go_to_workspace(&format!("{USER}{name}"));
+        }
     }
 
     fn write_workspaces(&mut self) {
@@ -73,6 +191,14 @@ impl View {
         self.dock_now();
         self.write_workspaces();
         self.chosen = Some(format!("Saved the workspace {name}."));
+    }
+
+    /// Opens the list of the picker in the menu bar.
+    pub(crate) fn workspace_list(&mut self, w: f32) {
+        let built_in = crate::docking::registry().presets.iter().map(|p| &p.name);
+        let rows = built_in.chain(self.workspaces.keys());
+        let rows = rows.map(|n| (n.clone(), format!("ws:{n}"))).collect();
+        self.small.list = Some((crate::row_press::ID, crate::shell::workspace_box(w), rows));
     }
 
     fn current_user_workspace(&self) -> Option<String> {

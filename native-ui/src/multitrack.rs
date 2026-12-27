@@ -851,6 +851,8 @@ thread_local! {
 
 /// The room of one more button at the top of a header.
 const LAYERS_ROOM: f32 = 23.5;
+/// Where the Mono button is when it has gone up to the other buttons.
+const MONO_UP: (f32, f32) = (168.5, 23.0);
 
 /// How wide the headers are now.
 pub fn header_w() -> f32 {
@@ -1179,11 +1181,13 @@ fn header(
     } else {
         crate::icons::draw(p, "ep10", x0 + 24.0, y0 + 12.0, 10.0, TEXT_DIM);
     }
+    // A header with no volume line has its Mono button beside the others.
+    let up = if folded || effects { MONO_UP.1 } else { 0.0 };
     {
         let less = if crate::layers::offered(t) {
-            LAYERS_ROOM
+            LAYERS_ROOM + up
         } else {
-            0.0
+            up
         };
         let face = if selected {
             semibold()
@@ -1196,11 +1200,22 @@ fn header(
             egui::FontId::new(FONT_SIZE, face),
             TEXT,
         );
-        job.wrap = egui::text::TextWrapping::truncate_at_width((42.0 + e - less).max(8.0));
+        job.wrap = egui::text::TextWrapping::truncate_at_width((42.0 + e - less).max(21.0));
         let words = p.p.layout_job(job);
         let at = pos2(x0 + 31.0, y0 + 11.5 - words.size().y / 2.0);
         p.p.galley(at, words, TEXT);
     }
+    if up > 0.0 {
+        let b = r(
+            x0 + MONO_UP.0 + e,
+            y0 + 4.0,
+            x0 + MONO_UP.0 + e + 20.0,
+            y0 + 21.0,
+        );
+        small_toggle(p, b, "MO", t.mono);
+    }
+    let e_all = e;
+    let e = e - up;
     // The layers button takes its room from the name.
     let left = if crate::layers::offered(t) {
         toggle(
@@ -1241,11 +1256,11 @@ fn header(
             _ => {}
         }
     }
+    let e = e_all;
     if folded {
         return;
     }
     if effects {
-        crate::corner::effects(p, x0, y0, high, &t.chain);
         meter(
             p,
             x0 + 192.0 + e,
@@ -1366,9 +1381,7 @@ fn bus_header(
     }
     toggle(p, x0 + 144.0 + e, y0 + 4.0, 20.0, 17.0, "M", 0, b.muted);
     toggle(p, x0 + 167.5 + e, y0 + 4.0, 20.0, 17.0, "S", 1, b.solo);
-    if effects {
-        crate::corner::effects(p, x0, y0, high, &b.chain);
-    } else {
+    if !effects {
         mix_line(p, x0, y0, b.volume_db, Some(b.pan));
         let (mode, (x, w)) = bus_tail(e);
         let mo = r(x0 + x, y0 + 27.0, x0 + x + w, y0 + 42.0);
@@ -1457,7 +1470,7 @@ pub(crate) fn tracks(
     let (x0, x1) = (rect.min.x, rect.max.x - 14.0);
     let base = rect.min.y + 96.0;
     let top = base + tl.head;
-    let bottom = rect.max.y - 32.0;
+    let bottom = rect.max.y - crate::transport_bar::high(rect.width());
     let lane_x = x0 + header_w();
     let down = scrolled(rect, crate::rows::length(list, buses), tl);
     // The area under the tracks: header column darker, lanes plain.
@@ -1813,7 +1826,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
     if at.y < top {
         return Hit::Nothing;
     }
-    if at.y >= rect.max.y - 32.0 {
+    if at.y >= rect.max.y - crate::transport_bar::high(rect.width()) {
         return Hit::Nothing;
     }
     if (lane_x - 6.0..lane_x + 1.0).contains(&at.x) {
@@ -1863,6 +1876,12 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
     if at.x < lane_x {
         if (4.0..21.0).contains(&y_in) {
             let mut e = e;
+            if list[i].row.folded || tl.heads_fx {
+                if over(MONO_UP.0 + e, 20.0) {
+                    return Hit::Button(i, 3);
+                }
+                e -= MONO_UP.1;
+            }
             if crate::layers::offered(&list[i]) {
                 if over(169.0 + e, 20.0) {
                     return Hit::Button(i, 7);
@@ -1943,7 +1962,8 @@ pub fn time_at(rect: Rect, tl: Timeline, x: f32) -> f32 {
 /// How far down rows `length` high together can scroll in the Editor panel `rect` (the Master row
 /// included, with a little room under it).
 pub fn max_down(rect: Rect, length: f32, head: f32) -> f32 {
-    (length + 96.0 - (rect.height() - 96.0 - head - 32.0)).max(0.0)
+    (length + 96.0 - (rect.height() - 96.0 - head - crate::transport_bar::high(rect.width())))
+        .max(0.0)
 }
 
 /// The scroll in effect: never past the last row, so deleting tracks cannot leave an empty view.
@@ -1971,7 +1991,8 @@ pub fn zone(
 ) -> Option<(usize, usize, Zone)> {
     let lane_x = rect.min.x + header_w();
     let top = rect.min.y + 96.0 + tl.head;
-    if at.x < lane_x || at.y < top || at.y >= rect.max.y - 32.0 {
+    if at.x < lane_x || at.y < top || at.y >= rect.max.y - crate::transport_bar::high(rect.width())
+    {
         return None;
     }
     let from_top = at.y - top + scrolled(rect, crate::rows::length(list, buses), tl);
@@ -2026,7 +2047,7 @@ pub fn row_at(
     y: f32,
 ) -> Option<usize> {
     let top = rect.min.y + 96.0 + tl.head;
-    if y < top || y >= rect.max.y - 32.0 {
+    if y < top || y >= rect.max.y - crate::transport_bar::high(rect.width()) {
         return None;
     }
     let from_top = y - top + scrolled(rect, crate::rows::length(list, buses), tl);

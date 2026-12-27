@@ -11,7 +11,7 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use crate::chain_json::{from_json, to_json};
-use crate::chain_panel::{places, Want, SLOTS};
+use crate::chain_panel::{places, Want};
 use crate::context::Item;
 use crate::effect_presets::sanitize_bank;
 use crate::multitrack::{Levels, Slot};
@@ -131,13 +131,9 @@ impl View {
         };
         let mut slot = slot.clone();
         (slot.id, slot.at) = (Default::default(), None);
-        let mut chain = self.header_chain(to);
-        if chain.len() >= SLOTS {
-            self.chosen = Some(FULL.into());
-            return true;
-        }
-        chain.insert(row.min(chain.len()), slot);
-        self.set_header_chain(to, chain);
+        self.with_owner(to, |v| {
+            v.put_effect(slot, Some(row));
+        });
         true
     }
 

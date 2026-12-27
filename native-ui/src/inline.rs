@@ -71,7 +71,9 @@ impl View {
         let Some(y) = place.map(|p| top + p.top) else {
             return false;
         };
-        if y < editor.min.y + 96.0 || y + 22.0 > editor.max.y - 32.0 {
+        if y < editor.min.y + 96.0
+            || y + 22.0 > editor.max.y - crate::transport_bar::high(editor.width())
+        {
             return false;
         }
         let x = editor.min.x;

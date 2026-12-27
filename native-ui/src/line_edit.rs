@@ -191,7 +191,10 @@ impl View {
         let tl = self.timeline();
         let lane_x = rect.min.x + header_w();
         let top = rect.min.y + 96.0 + tl.head;
-        if at.x < lane_x || at.y < top || at.y >= rect.max.y - 32.0 {
+        if at.x < lane_x
+            || at.y < top
+            || at.y >= rect.max.y - crate::transport_bar::high(rect.width())
+        {
             return None;
         }
         let length = crate::rows::length(&self.tracks, &self.master.buses);

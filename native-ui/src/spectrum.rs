@@ -338,7 +338,8 @@ impl View {
             return Vec::new();
         }
         let (x0, width, _, bottom) = self.wave_box(w, h);
-        let end = crate::shell::layout(w, h).editor.max.y - 46.0;
+        let e = crate::shell::layout(w, h).editor;
+        let end = e.max.y - 14.0 - crate::transport_bar::high(e.width());
         let (top, x1) = (bottom + 5.0, x0 + width as f32);
         if self.spectrum.stacked && self.wave.channels >= 2 {
             let half = ((end - top - 3.0) / 2.0).floor();
@@ -618,7 +619,8 @@ impl View {
         if let Hold::Split = hold {
             let l = crate::shell::layout(w, h).editor;
             let (_, _, top, _) = crate::waveform::lane_box(l);
-            let share = (at.y - top) / (l.max.y - 46.0 - top).max(1.0);
+            let share = (at.y - top)
+                / (l.max.y - 14.0 - crate::transport_bar::high(l.width()) - top).max(1.0);
             self.spectrum.share = share.clamp(0.12, 0.88);
             return true;
         }

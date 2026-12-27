@@ -1024,6 +1024,9 @@ impl View {
                     let n = rest.trim_end_matches(':').parse().unwrap_or(0);
                     self.vis_load(n);
                 }
+                ("ws", _) => {
+                    self.choose(&format!("Window > Workspace > {rest}"), w, h);
+                }
                 _ => self.row_act(act),
             }
             return;

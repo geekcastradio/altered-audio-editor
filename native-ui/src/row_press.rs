@@ -44,11 +44,19 @@ pub(crate) fn draw_held(p: &P, rect: Rect, view: &View) {
     let x = rect.min.x + header_w();
     let top = rect.min.y + 96.0;
     if view.head_edge.is_some() {
-        let edge = r(x - 6.0, top, x + 1.0, rect.max.y - 32.0);
+        let edge = r(
+            x - 6.0,
+            top,
+            x + 1.0,
+            rect.max.y - crate::transport_bar::high(rect.width()),
+        );
         p.rect(edge, ACCENT.gamma_multiply(0.35));
     }
     if let Some(d) = view.row_drag.as_ref().filter(|d| d.moved) {
-        let y = d.line.clamp(top, rect.max.y - 33.0);
+        let y = d.line.clamp(
+            top,
+            rect.max.y - 1.0 - crate::transport_bar::high(rect.width()),
+        );
         p.rect(r(rect.min.x, y - 1.0, rect.max.x - 14.0, y + 1.0), ACCENT);
     }
 }

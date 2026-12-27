@@ -232,7 +232,7 @@ impl View {
         let tl = self.timeline();
         let end = crate::rows::length(tracks, buses);
         let top = rect.min.y + 96.0 + tl.head;
-        if at.y < top || at.y >= rect.max.y - 32.0 {
+        if at.y < top || at.y >= rect.max.y - crate::transport_bar::high(rect.width()) {
             return false;
         }
         let y = at.y - top + crate::multitrack::scrolled(rect, end, tl);

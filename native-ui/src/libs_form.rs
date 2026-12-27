@@ -20,8 +20,13 @@ use crate::theme::*;
 
 /// The box of the details, which scrolls by itself.
 const DETAILS: &str = "libraries-details";
-const HEAD: f32 = 22.0;
+const HEAD: f32 = 23.0;
+/// The waveforms' blue, a little see-through.
+const WAVE: Color32 = Color32::from_rgb(0x3b, 0x67, 0xa3);
 const TOOL: f32 = 22.0;
+/// How high an item is with nothing under its name, and with its bins and tags there.
+const ONE: f32 = 31.0;
+const TWO: f32 = 32.0;
 /// How far a press goes before it drags.
 const FAR: f32 = 4.0;
 pub(crate) const NO_NETWORK: &str =
@@ -111,7 +116,7 @@ impl View {
         f.y = f.body.min.y + 4.0;
         self.library_head(f, o);
         let query = self.library_query().to_string();
-        let b = f.at(0.0, (w - 5.0 * TOOL - 4.0).max(30.0), 20.0);
+        let b = f.at(-4.0, (w - 5.0 * (TOOL + 3.0) + 8.0).max(30.0), 20.0);
         f.search(b, &l.query, "Search name, tag, note", "number:query");
         let grid = l.view.view == "grid";
         let tools = [
@@ -126,10 +131,13 @@ impl View {
             ("lib-add", false, "lib:bin-new"),
         ];
         for (n, (icon, on, act)) in tools.into_iter().enumerate() {
-            let b = f.at(w - (5 - n) as f32 * TOOL, TOOL, 20.0);
+            let b = f.at(w + 7.0 - (5 - n) as f32 * (TOOL + 3.0), TOOL, 20.0);
             f.icon(b, icon, if on { ACCENT } else { TEXT_DIM }, act);
         }
-        f.gap(25.0);
+        f.gap(24.0);
+        let line = f.at(-8.0, w + 16.0, 1.0);
+        f.fill(line, BORDER);
+        f.gap(1.0);
 
         let foot = f.body.max.y - self.library_foot(w).0;
         let area = r(
@@ -157,45 +165,51 @@ impl View {
     fn library_head(&self, f: &mut Form, o: &crate::libs::Open) {
         let (lib, w) = (&*o.lib, f.width());
         let name = text(lib, "name");
-        let badge = f.at(0.0, 26.0, 26.0);
         let own = color_of(lib);
-        f.fill(
-            badge,
-            own.or_else(|| paint(crate::pads_bins::default_color(name)))
-                .unwrap_or(ACCENT),
-        );
+        let own = own.or_else(|| paint(crate::pads_bins::default_color(name)));
         let cover = lib["cover"].as_str().and_then(|c| self.libs.item(c));
-        match cover.filter(|c| is_picture(c)) {
+        let cover = cover.filter(|c| is_picture(c));
+        let side = if cover.is_some() { 40.0 } else { 30.0 };
+        f.gap(4.0);
+        let badge = f.at(0.0, side, side);
+        f.round(badge, 6.0, own.unwrap_or(ACCENT));
+        match cover {
             Some(c) => f.picture(badge, item_path(&o.dir, c)),
             None => {
                 let two = crate::pads_bins::initials(name);
-                let wide = crate::form::measure(&two, FONT_SIZE_SMALL, true);
-                let b = r(
-                    badge.center().x - wide / 2.0,
-                    badge.min.y,
-                    badge.max.x + 4.0,
-                    badge.max.y,
+                let wide = crate::form::measure(&two, 12.0, true);
+                let x = badge.center().x - wide / 2.0;
+                let b = r(x, badge.min.y, badge.max.x + 4.0, badge.max.y);
+                f.text(
+                    b,
+                    &two,
+                    12.0,
+                    Color32::from_rgb(0x10, 0x10, 0x12),
+                    Face::Strong,
                 );
-                f.text(b, &two, FONT_SIZE_SMALL, Color32::WHITE, Face::Strong);
             }
         }
         f.press(badge, "lib:show-color");
-        let b = f.at(32.0, w - 32.0 - 2.0 * TOOL, 14.0);
-        f.text(b, name, FONT_SIZE, TEXT, Face::Strong);
+        // The name and what is in it, one above the other in the middle of the badge.
+        let x = side + 12.0;
+        let top = (side - 30.0) / 2.0;
+        let b = f.at(x, w - x - 2.0 * TOOL, 16.0).translate(vec2(0.0, top));
+        let shown = crate::form::short(name, FONT_SIZE, true, b.width());
+        f.text(b, &shown, FONT_SIZE, TEXT, Face::Strong);
         let (items, bins) = (list(lib, "items").len(), list(lib, "collections").len());
         let mut sub = format!("{} · {}", plural(items, "item"), plural(bins, "bin"));
         if o.network {
             sub += " · read only";
         }
-        let under = b.translate(vec2(0.0, 13.0));
-        f.text(under, &sub, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
-        let b = f.at(28.0, w - 28.0 - TOOL, 26.0);
+        let under = b.translate(vec2(0.0, 15.0));
+        f.text(under, &sub, 10.0, TEXT_FAINT, Face::Plain);
+        let b = f.at(side + 8.0, w - side - 8.0 - TOOL, side);
         f.press(b, "lib:libraries");
-        let b = f.at(w - 2.0 * TOOL, TOOL, 26.0);
+        let b = f.at(w - 2.0 * TOOL - 6.0, TOOL, side);
         f.icon(b, "lib-down", TEXT_DIM, "lib:libraries");
-        let b = f.at(w - TOOL, TOOL, 26.0);
+        let b = f.at(w - TOOL, TOOL, side);
         f.icon(b, "lib-more", TEXT_DIM, "lib:menu");
-        f.gap(31.0);
+        f.gap(side + 9.0);
     }
 
     /// The sections and their items. Only what shows between `top` and `high` under it is described.
@@ -213,16 +227,19 @@ impl View {
                 f.fill(b, SURFACE_2);
                 f.press(b, &format!("lib:fold:{}", s.id));
                 let icon = if shut { "lib-right" } else { "lib-down" };
-                let b = f.at(4.0, 16.0, HEAD - 1.0);
+                let edge = r(b.min.x, b.max.y, b.max.x, b.max.y + 1.0);
+                f.fill(edge, BORDER);
+                let b = f.at(3.0, 16.0, HEAD - 1.0);
                 f.icon(b, icon, TEXT_DIM, "");
-                let dot = f.at(24.0, 8.0, HEAD - 1.0).center();
+                let dot = f.at(22.0, 8.0, HEAD - 1.0).center();
                 let color = s.color.as_deref().and_then(paint).unwrap_or(TEXT_FAINT);
-                f.fill(Rect::from_center_size(dot, vec2(8.0, 8.0)), color);
-                let b = f.at(38.0, w - 78.0, HEAD - 1.0);
-                f.text(b, &s.name, FONT_SIZE, TEXT, Face::Strong);
-                let b = f.at(0.0, w - 10.0, HEAD - 1.0);
+                f.dot(dot, 8.0, color);
+                let b = f.at(36.0, w - 72.0, HEAD - 1.0);
+                let shown = crate::form::short(&s.name, FONT_SIZE, true, b.width());
+                f.text(b, &shown, FONT_SIZE, TEXT, Face::Strong);
+                let b = f.at(0.0, w - 6.0, HEAD - 1.0);
                 let n = s.items.len().to_string();
-                f.text_right(b, &n, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+                f.text_right(b, &n, FONT_SIZE, TEXT_DIM, Face::Plain);
             }
             f.gap(HEAD);
             if shut {
@@ -261,7 +278,7 @@ impl View {
                     let Some(i) = l.item(&i.id) else { continue };
                     let bins = of(text(i, "id"));
                     let two = !bins.is_empty() || !list(i, "tags").is_empty();
-                    let high = if two { 32.0 } else { 24.0 };
+                    let high = if two { TWO } else { ONE };
                     if seen(f.y, high) {
                         self.library_row(f, o, i, &bins, high);
                     }
@@ -298,55 +315,95 @@ impl View {
         let path = item_path(&o.dir, i);
         let plays = self.library_plays(&path);
         let b = f.at(0.0, w, h);
-        if self.library_on(i) {
-            f.fill(b, ACCENT.gamma_multiply(0.45));
+        let on = self.library_on(i);
+        let over = self.small.over.is_some_and(|o| {
+            let seen = b.translate(vec2(0.0, -self.library_shift()));
+            seen.contains(o) && o.y < seen.max.y && self.context.is_none()
+        });
+        if on {
+            f.fill(b, ACCENT_DIM);
+        } else if over {
+            f.fill(b, SURFACE_2);
         }
         f.press(b, &format!("lib:row:{id}"));
+        f.fill(r(b.min.x, b.max.y - 1.0, b.max.x, b.max.y), SURFACE_0);
         let stripe = color_of(i).or_else(|| bins.iter().find_map(|b| color_of(b)));
         if let Some(c) = stripe {
-            let b = f.at(0.0, 3.0, h);
+            let b = f.at(0.0, 3.0, h - 1.0);
             f.fill(b, c);
         }
-        let b = f.at(7.0, 20.0, h);
-        if is_picture(i) {
-            let b = Rect::from_center_size(b.center(), vec2(20.0, 20.0));
-            f.picture(b, path);
+        let quiet = if on {
+            Color32::from_rgb(0xe6, 0xf2, 0xfc)
         } else {
-            let icon = if plays { "lib-stop" } else { "lib-play" };
-            let c = if plays { PLAYHEAD } else { TEXT_DIM };
-            f.icon(b, icon, c, &format!("lib:play:{id}"));
-            let b = f
-                .at(w - 104.0, 56.0, h)
-                .shrink2(vec2(0.0, (h - 16.0) / 2.0));
-            f.wave(b, item_path(&o.dir, i));
-        }
-        let end = if is_picture(i) { 82.0 } else { 112.0 };
-        let name = f.at(
-            32.0,
-            (w - 32.0 - end).max(30.0),
-            if h > 24.0 { 18.0 } else { h },
-        );
-        let c = if plays { PLAYHEAD } else { TEXT };
-        f.text(name, text(i, "name"), FONT_SIZE, c, Face::Plain);
-        if h > 24.0 {
-            let line = r(name.min.x, name.max.y - 1.0, name.max.x, name.max.y + 11.0);
-            for (n, bin) in bins.iter().enumerate() {
-                let at = pos2(line.min.x + 4.0 + n as f32 * 10.0, line.center().y);
-                let dot = Rect::from_center_size(at, vec2(6.0, 6.0));
-                f.fill(dot, color_of(bin).unwrap_or(TEXT_FAINT));
-            }
-            let tags = list(i, "tags").iter().filter_map(Value::as_str).take(2);
-            let tags = tags.collect::<Vec<_>>().join(" · ");
-            let x = line.min.x + bins.len() as f32 * 10.0 + if bins.is_empty() { 0.0 } else { 3.0 };
-            let b = r(x, line.min.y, line.max.x, line.max.y);
-            f.text(b, &tags, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
-        }
-        let b = f.at(0.0, w - 8.0, h);
+            TEXT_DIM
+        };
         let said = match is_picture(i) {
             true => format!("{} × {}", i["width"], i["height"]),
             false => how_long(i),
         };
-        f.text_right(b, &said, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        let long = crate::form::measure(&said, 12.0, false).max(28.0);
+        let mid =
+            |b: Rect, wide: f32, high: f32| Rect::from_center_size(b.center(), vec2(wide, high));
+        let art = f.at(w - 8.0 - long - 6.0 - 56.0, 56.0, h - 1.0);
+        if is_picture(i) {
+            f.picture(mid(art, 22.0, 22.0), path);
+        } else {
+            // The button shows on the row under the pointer and while it plays.
+            if over || on || plays {
+                let b = f.at(9.0, 18.0, h - 1.0);
+                let lit = plays || self.small.over.is_some_and(|o| b.contains(o));
+                f.round(
+                    mid(b, 18.0, 18.0),
+                    9.0,
+                    if lit { ACCENT } else { SURFACE_3 },
+                );
+                let icon = if plays { "lib-stop" } else { "lib-play" };
+                let ink = if lit { Color32::WHITE } else { TEXT_DIM };
+                f.mark(
+                    mid(b, 18.0, 18.0),
+                    icon,
+                    9.0,
+                    ink,
+                    &format!("lib:play:{id}"),
+                );
+            }
+            let ink = if on {
+                Color32::from_rgb(0xcf, 0xe6, 0xfb)
+            } else {
+                WAVE
+            };
+            f.wave(mid(art, 56.0, 16.0), path, ink);
+        }
+        let two = h > ONE;
+        let name = f.at(
+            33.0,
+            (art.min.x - b.min.x - 39.0).max(30.0),
+            if two { 18.0 } else { h - 1.0 },
+        );
+        let c = match (plays, on) {
+            (true, _) => PLAYHEAD,
+            (_, true) => Color32::WHITE,
+            _ => TEXT,
+        };
+        f.line(name, text(i, "name"), FONT_SIZE, c);
+        if two {
+            let line = r(name.min.x, name.max.y, name.max.x, name.max.y + 11.0);
+            for (n, bin) in bins.iter().enumerate() {
+                let at = pos2(line.min.x + 3.0 + n as f32 * 9.0, line.center().y);
+                f.dot(at, 6.0, color_of(bin).unwrap_or(TEXT_FAINT));
+            }
+            let tags = list(i, "tags").iter().filter_map(Value::as_str).take(2);
+            let tags = tags.collect::<Vec<_>>().join(" · ");
+            let x = line.min.x + bins.len() as f32 * 9.0;
+            f.line(r(x, line.min.y, line.max.x, line.max.y), &tags, 10.0, quiet);
+        }
+        let b = f.at(0.0, w - 8.0, h - 1.0);
+        f.text_right(b, &said, 12.0, quiet, Face::Number);
+    }
+
+    /// How far the list is scrolled.
+    fn library_shift(&self) -> f32 {
+        self.small.scroll.get(ID).copied().unwrap_or(0.0)
     }
 
     fn library_tile(
@@ -366,7 +423,7 @@ impl View {
         if is_picture(i) {
             f.picture(art, path);
         } else {
-            f.wave(art.shrink(4.0), path);
+            f.wave(art.shrink(4.0), path, WAVE);
             let b = Rect::from_min_size(art.min + vec2(2.0, art.height() - 20.0), vec2(20.0, 18.0));
             let icon = if plays { "lib-stop" } else { "lib-play" };
             let c = if plays { PLAYHEAD } else { TEXT };
@@ -392,7 +449,7 @@ impl View {
             (_, false) => 0.0,
             (1, _) => {
                 let bins = self.library_chips(w).last().map_or(0.0, |c| c.1.max.y);
-                4.0 * 25.0 + bins + 6.0
+                4.0 * 25.0 + bins + 24.0
             }
             _ => 20.0 + 2.0 * 25.0,
         };
@@ -408,13 +465,13 @@ impl View {
         let (mut x, mut y) = (0.0, 0.0);
         let mut out = Vec::new();
         for c in list(&o.lib, "collections") {
-            let wide = crate::form::measure(text(c, "name"), FONT_SIZE_SMALL, false) + 24.0;
+            let wide = crate::form::measure(text(c, "name"), 10.0, false) + 26.0;
             let wide = wide.min(w);
             if x > 0.0 && x + wide > w {
                 x = 0.0;
-                y += 22.0;
+                y += 24.0;
             }
-            out.push((text(c, "id").into(), r(x, y, x + wide, y + 18.0)));
+            out.push((text(c, "id").into(), r(x, y, x + wide, y + 20.0)));
             x += wide + 4.0;
         }
         out
@@ -489,12 +546,16 @@ impl View {
         }
         let own = i["color"].as_str().unwrap_or_default();
         let swatch = |f: &mut Form, n: usize, token: &str, c: Color32| {
-            let b = f.at(n as f32 * 24.0, 18.0, 18.0);
+            let b = f.at(n as f32 * 18.0, 14.0, 14.0).translate(vec2(0.0, 2.0));
             f.fill(b, c);
+            if token.is_empty() {
+                // No color: a line across.
+                f.curve(b, vec![b.left_bottom(), b.right_top()], DANGER);
+            }
             f.edge(b, if own == token { TEXT } else { BORDER_STRONG });
             f.press(b, &format!("lib:color:{token}"));
         };
-        swatch(f, 0, "", SURFACE_2);
+        swatch(f, 0, "", SURFACE_0);
         for (n, (token, c)) in CLIP_TOKENS.iter().enumerate() {
             swatch(f, n + 1, token, *c);
         }
@@ -504,22 +565,36 @@ impl View {
         for (c, (id, b)) in bins.iter().zip(self.library_chips(w)) {
             let b = b.translate(from);
             let on = list(c, "items").iter().any(|x| x == &i["id"]);
-            f.fill(
-                b,
-                if on {
-                    ACCENT.gamma_multiply(0.45)
-                } else {
-                    SURFACE_2
-                },
-            );
-            f.edge(b, if on { ACCENT } else { BORDER });
-            let dot = Rect::from_center_size(pos2(b.min.x + 9.0, b.center().y), vec2(7.0, 7.0));
-            f.fill(dot, color_of(c).unwrap_or(TEXT_FAINT));
-            let words = r(b.min.x + 17.0, b.min.y, b.max.x - 2.0, b.max.y);
-            f.text(words, text(c, "name"), FONT_SIZE_SMALL, TEXT, Face::Plain);
+            if on {
+                f.round(b, 10.0, SURFACE_3);
+            }
+            f.ring(b, 10.0, if on { BORDER_STRONG } else { BORDER });
+            let c_own = color_of(c).unwrap_or(TEXT_FAINT);
+            let own = if on { c_own } else { c_own.gamma_multiply(0.5) };
+            f.dot(pos2(b.min.x + 11.0, b.center().y), 6.0, own);
+            let words = r(b.min.x + 18.0, b.min.y, b.max.x - 2.0, b.max.y);
+            let ink = if on { TEXT } else { TEXT_FAINT };
+            f.text(words, text(c, "name"), 10.0, ink, Face::Plain);
             f.press(b, &format!("lib:in-bin:{id}"));
         }
-        f.gap(self.library_foot(w).1 - 4.0 * 25.0);
+        f.gap(self.library_foot(w).1 - 4.0 * 25.0 - 18.0);
+        let linked = if i["copied"] == false { ", linked" } else { "" };
+        let said = match is_picture(i) {
+            true => format!("{} × {} px{linked}", i["width"], i["height"]),
+            false => {
+                let rate = i["sample_rate"].as_u64().unwrap_or(0);
+                let kind = match i["channels"].as_u64().unwrap_or(0) {
+                    1 => "Mono".to_string(),
+                    2 => "Stereo".into(),
+                    n => format!("{n} ch"),
+                };
+                let (big, small) = (rate / 1000, rate % 1000);
+                format!("{big},{small:03} Hz, {kind}{linked}")
+            }
+        };
+        let b = f.at(0.0, w, 16.0);
+        f.text(b, &said, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
+        f.gap(18.0);
     }
 
     /// The bin whose name is under a point.
@@ -554,9 +629,9 @@ impl View {
             let tagged = |i: &Value| !list(i, "tags").is_empty();
             let two = self.libs.item(&i.id).is_some_and(tagged) || binned(&i.id);
             if two {
-                32.0
+                TWO
             } else {
-                24.0
+                ONE
             }
         };
         s.items.iter().map(high).sum()

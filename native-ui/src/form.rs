@@ -71,7 +71,10 @@ enum Kind {
     /// A picture file.
     Picture(std::path::PathBuf),
     /// An audio file's waveform.
-    Wave(std::path::PathBuf),
+    Wave(std::path::PathBuf, Color32),
+    Round(f32, Color32),
+    Ring(f32, Color32),
+    Mark(&'static str, f32, Color32),
     /// A smaller button.
     Small {
         label: String,
@@ -164,6 +167,18 @@ pub(crate) fn lines(text: &str, width: f32) -> Vec<String> {
     wrap(text, FONT_SIZE_SMALL, false, width)
 }
 
+/// The text, ending in three dots when it is longer than `width`.
+pub(crate) fn short(text: &str, size: f32, strong: bool, width: f32) -> String {
+    let mut shown = text.to_string();
+    if measure(text, size, strong) > width {
+        while !shown.is_empty() && measure(&shown, size, strong) > width - 9.0 {
+            shown.pop();
+        }
+        shown.push('…');
+    }
+    shown
+}
+
 /// Part of a paragraph in one face.
 #[derive(Clone, Debug)]
 pub struct Run {
@@ -241,14 +256,13 @@ impl Form {
     /// Small print of a dialog that is as dark as its labels.
     /// One line, ending in three dots when it is longer than its box.
     pub fn line(&mut self, b: Rect, text: &str, size: f32, colour: Color32) {
-        let mut shown = text.to_string();
-        if measure(text, size, false) > b.width() {
-            while !shown.is_empty() && measure(&shown, size, false) > b.width() - 9.0 {
-                shown.pop();
-            }
-            shown.push('…');
-        }
-        self.text(b, &shown, size, colour, Face::Plain);
+        self.text(
+            b,
+            &short(text, size, false, b.width()),
+            size,
+            colour,
+            Face::Plain,
+        );
     }
 
     pub fn small(&mut self, text: &str) {
@@ -365,8 +379,29 @@ impl Form {
         self.push(b, Kind::Picture(path), None);
     }
 
-    pub fn wave(&mut self, b: Rect, path: std::path::PathBuf) {
-        self.push(b, Kind::Wave(path), None);
+    pub fn wave(&mut self, b: Rect, path: std::path::PathBuf, colour: Color32) {
+        self.push(b, Kind::Wave(path, colour), None);
+    }
+
+    /// A box with round corners.
+    pub fn round(&mut self, b: Rect, corner: f32, colour: Color32) {
+        self.push(b, Kind::Round(corner, colour), None);
+    }
+
+    /// The outline of a box with round corners.
+    pub fn ring(&mut self, b: Rect, corner: f32, colour: Color32) {
+        self.push(b, Kind::Ring(corner, colour), None);
+    }
+
+    /// A smaller icon than the panels' tools have.
+    pub fn mark(&mut self, b: Rect, name: &'static str, size: f32, colour: Color32, act: &str) {
+        self.push(b, Kind::Mark(name, size, colour), Some(act));
+    }
+
+    /// A round mark, `wide` across.
+    pub fn dot(&mut self, at: egui::Pos2, wide: f32, colour: Color32) {
+        let b = Rect::from_center_size(at, egui::vec2(wide, wide));
+        self.round(b, wide / 2.0, colour);
     }
 
     pub fn art(&mut self, b: Rect, name: &str) {
@@ -1107,7 +1142,14 @@ impl Form {
                     crate::icons::draw(p, name, b.center().x, b.center().y, 13.0, *c);
                 }
                 Kind::Picture(path) => crate::libs_art::picture(p, b, path),
-                Kind::Wave(path) => crate::libs_art::wave(p, b, path, TEXT_DIM),
+                Kind::Wave(path, c) => crate::libs_art::wave(p, b, path, *c),
+                Kind::Ring(corner, c) => p.outline_round(b, *c, *corner),
+                Kind::Mark(name, size, c) => {
+                    crate::icons::draw(p, name, b.center().x, b.center().y, *size, *c);
+                }
+                Kind::Round(corner, c) => {
+                    p.p.rect_filled(b, *corner, *c);
+                }
                 Kind::Art(name) => crate::guide_art::draw(p, b, name),
                 Kind::Logo => crate::dialogs::draw_logo(p, b),
                 Kind::Small { label, on } => {

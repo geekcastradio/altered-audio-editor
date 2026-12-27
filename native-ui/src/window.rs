@@ -1480,6 +1480,7 @@ impl eframe::App for App {
                 if let Some(v) = crate::session::preferences::load_preferences(&dir).get(DOCKS) {
                     self.view.restore_docks(v);
                 }
+                self.view.read_web_workspaces();
                 let on = |key| crate::window_commands::app_setting(&dir, key, true);
                 self.view.return_on_stop = on("returnOnStop");
                 self.view.stop_at_selection = on("stopAtSelectionEnd");

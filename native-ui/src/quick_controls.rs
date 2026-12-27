@@ -51,10 +51,11 @@ pub struct Quick {
     coming: Option<std::sync::mpsc::Receiver<Averages>>,
 }
 
-/// The level box over the first lane.
+/// The level box over the first lane, in the middle of the editor.
 pub fn level_box(editor: Rect) -> Rect {
-    let (x0, _, top, _) = crate::waveform::lane_box(editor);
-    r(x0 + 480.0, top + 11.0, x0 + 574.0, top + 34.0)
+    let (_, _, top, _) = crate::waveform::lane_box(editor);
+    let x = editor.center().x.round();
+    r(x - 47.0, top + 11.0, x + 47.0, top + 34.0)
 }
 
 fn search_box(files: Rect) -> Rect {

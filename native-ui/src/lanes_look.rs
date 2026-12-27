@@ -57,7 +57,7 @@ pub fn bar(rect: Rect, length: f32, tl: Timeline) -> (Rect, Rect) {
         rect.max.x - 13.0,
         rect.min.y + 96.0 + tl.head,
         rect.max.x - 1.0,
-        rect.max.y - 32.0,
+        rect.max.y - crate::transport_bar::high(rect.width()),
     );
     let max = max_down(rect, length, tl.head);
     let h = track.height();

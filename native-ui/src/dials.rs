@@ -109,7 +109,10 @@ pub fn at(
 ) -> Option<(Dial, bool, Rect)> {
     let x = at.x - rect.min.x;
     let top = rect.min.y + 96.0 + tl.head;
-    if !(0.0..header_w()).contains(&x) || at.y < top || at.y >= rect.max.y - 32.0 {
+    if !(0.0..header_w()).contains(&x)
+        || at.y < top
+        || at.y >= rect.max.y - crate::transport_bar::high(rect.width())
+    {
         return None;
     }
     let end = crate::rows::length(list, buses);
@@ -156,7 +159,7 @@ impl View {
         let top = rect.min.y + 96.0 + tl.head;
         let y = p.y - top + scrolled(rect, end, tl) - end;
         p.y >= top
-            && p.y < rect.max.y - 32.0
+            && p.y < rect.max.y - crate::transport_bar::high(rect.width())
             && (27.0..42.0).contains(&y)
             && (90.0..120.0).contains(&(p.x - rect.min.x))
     }

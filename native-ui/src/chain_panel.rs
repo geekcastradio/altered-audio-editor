@@ -398,7 +398,11 @@ impl View {
             for i in 0..SLOTS {
                 let line = f.at(0.0, w, ROW);
                 let seen = line.translate(egui::vec2(0.0, -shift));
-                let under = over.is_some_and(|o| seen.contains(o));
+                // With its menu open a slot stays lit; else the one under the pointer is.
+                let under = match &self.context {
+                    Some(c) => c.target == "voice-slot" && self.chain_free == Some(i),
+                    None => over.is_some_and(|o| (seen.min.y..seen.max.y).contains(&o.y)),
+                };
                 let n = at.iter().position(|p| *p == i);
                 let slot = n.map(|n| &chain[n]);
                 let picked = n.is_some() && n == self.chain_slot;

@@ -347,7 +347,7 @@ pub(crate) fn wedge(p: &P, c: egui::Pos2, down: bool, ink: Color32) {
         false => pos2(c.x + x, c.y + y),
     };
     p.p.add(egui::Shape::convex_polygon(
-        vec![at(-2.5, -3.0), at(3.0, 0.0), at(-2.5, 3.0)],
+        vec![at(-2.0, -2.5), at(2.5, 0.0), at(-2.0, 2.5)],
         ink,
         Stroke::NONE,
     ));

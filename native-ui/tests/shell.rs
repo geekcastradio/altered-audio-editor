@@ -1665,14 +1665,14 @@ fn many_strips_scroll_and_the_master_stays() {
 
 /// Presses a button of the bar under the editor.
 fn press_bar(v: &mut aae_native_ui::shell::View, what: aae_native_ui::transport_bar::Press) {
-    use aae_native_ui::transport_bar::{bar, buttons};
+    use aae_native_ui::transport_bar::buttons;
     let editor = aae_native_ui::shell::layout(1600.0, 900.0).editor;
-    let x = buttons(editor, v.scene == Scene::Waveform, false)
+    let at = buttons(editor, v.scene == Scene::Waveform, false)
         .into_iter()
         .find(|b| b.0 == what)
         .unwrap()
         .2;
-    v.click(1600.0, 900.0, egui::pos2(x, bar(editor).center().y));
+    v.click(1600.0, 900.0, at);
 }
 
 #[test]

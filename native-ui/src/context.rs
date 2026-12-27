@@ -36,6 +36,11 @@ impl Item {
         Self::default()
     }
 
+    /// A box to type in: what is found takes the place of the rows under it.
+    pub fn search(hint: &str) -> Self {
+        Self::new(hint, FIND)
+    }
+
     pub fn sub(label: &str, rows: Vec<Item>) -> Self {
         Self {
             label: label.into(),
@@ -59,10 +64,22 @@ impl Item {
         self.label.is_empty()
     }
 
+    pub fn is_search(&self) -> bool {
+        self.act == FIND
+    }
+
+    /// Whether the keys can stop on it.
+    fn usable(&self) -> bool {
+        !self.is_sep() && !self.is_search() && !self.off
+    }
+
     fn opens(&self) -> bool {
         !self.sub.is_empty() && !self.off
     }
 }
+
+/// What a search row does.
+const FIND: &str = "find:";
 
 /// An open right-click menu.
 #[derive(Clone, Debug, PartialEq)]
@@ -76,6 +93,10 @@ pub struct OpenContext {
     pub path: Vec<usize>,
     /// The row under the pointer: which of the open menus, and the row in it.
     pub hover: Option<(usize, usize)>,
+    /// What is typed in its search box.
+    pub find: String,
+    /// All of its rows, while the search shows others.
+    all: Vec<Item>,
 }
 
 const MENU_BG: Color32 = Color32::from_rgb(0xe4, 0xe5, 0xe9);
@@ -86,6 +107,7 @@ const MENU_HOVER: Color32 = Color32::from_rgb(0x2f, 0x6f, 0xd0);
 
 const ROW: f32 = 22.0;
 const SEP: f32 = 7.0;
+const SEARCH: f32 = 29.0;
 
 /// One menu that shows: its box and the box of each row.
 pub struct Shown {
@@ -111,16 +133,22 @@ fn width(rows: &[Item]) -> f32 {
 /// Lays a menu out with its top left corner at `at`, or as near as the window lets it. A menu taller
 /// than the window has its rows closer together.
 fn lay(rows: &[Item], at: Pos2, ww: f32, wh: f32) -> Shown {
-    let seps = rows.iter().filter(|i| i.is_sep()).count() as f32;
-    let full = rows.len() as f32 - seps;
-    let row = ((wh - 12.0 - seps * SEP) / full.max(1.0)).clamp(12.0, ROW);
-    let (w, h) = (width(rows), full * row + seps * SEP + 8.0);
+    let count = |f: fn(&Item) -> bool| rows.iter().filter(|i| f(i)).count() as f32;
+    let (seps, boxes) = (count(Item::is_sep), count(Item::is_search));
+    let full = rows.len() as f32 - seps - boxes;
+    let other = seps * SEP + boxes * SEARCH;
+    let row = ((wh - 12.0 - other) / full.max(1.0)).clamp(12.0, ROW);
+    let (w, h) = (width(rows), full * row + other + 8.0);
     let x = at.x.min(ww - w - 2.0).max(0.0);
     let mut y = at.y.min(wh - h - 2.0).max(0.0);
     let all = r(x, y, x + w, y + h);
     y += 4.0;
     let place = |i: &Item| {
-        let high = if i.is_sep() { SEP } else { row };
+        let high = match i {
+            i if i.is_sep() => SEP,
+            i if i.is_search() => SEARCH,
+            _ => row,
+        };
         let b = r(x + 1.0, y, x + w - 1.0, y + high);
         y += high;
         b
@@ -137,6 +165,114 @@ impl OpenContext {
             rows,
             path: Vec::new(),
             hover: None,
+            find: String::new(),
+            all: Vec::new(),
+        }
+    }
+
+    /// Whether it has a search box.
+    pub fn searches(&self) -> bool {
+        self.rows.iter().any(Item::is_search)
+    }
+
+    /// Puts what `found` gives for the text under the search box, or the menu's own rows when
+    /// nothing is typed. The menu stays where it is.
+    pub fn search(&mut self, text: String, ww: f32, wh: f32, found: impl Fn(&str) -> Vec<Item>) {
+        if self.all.is_empty() {
+            self.at = self.shown(ww, wh)[0].0.all.min;
+            self.all = self.rows.clone();
+        }
+        self.find = text;
+        self.path.clear();
+        self.hover = None;
+        self.rows = self.all.clone();
+        let query = self.find.trim();
+        if query.is_empty() {
+            return;
+        }
+        let Some(at) = self.rows.iter().position(Item::is_search) else {
+            return;
+        };
+        self.rows.truncate(at + 1);
+        let used = lay(&self.rows, self.at, ww, wh).all.height();
+        let mut rows = found(query);
+        rows.truncate((((wh - 8.0 - used) / ROW) as usize).max(1));
+        if rows.is_empty() {
+            rows.push(Item::new("No matches", "").on(false));
+        }
+        self.rows.append(&mut rows);
+    }
+
+    /// The rows of the menu `level` submenus in.
+    fn level(&self, level: usize) -> &[Item] {
+        let mut rows = &self.rows[..];
+        for n in self.path.iter().take(level) {
+            match rows.get(*n) {
+                Some(i) => rows = &i.sub,
+                None => return &[],
+            }
+        }
+        rows
+    }
+
+    /// A key: the arrows move in the menu, Enter and Space choose. What was chosen, if anything.
+    pub fn key(&mut self, key: &str) -> Option<String> {
+        let level = self.hover.map_or(self.path.len(), |h| h.0);
+        let now = self.hover.map(|h| h.1);
+        let rows = self.level(level);
+        match key {
+            "ArrowDown" | "ArrowUp" => {
+                let n = rows.len();
+                let to = (1..=n)
+                    .map(|k| match (key, now) {
+                        ("ArrowDown", Some(i)) => (i + k) % n,
+                        ("ArrowDown", None) => k - 1,
+                        (_, Some(i)) => (i + n - k) % n,
+                        (_, None) => n - k,
+                    })
+                    .find(|i| rows[*i].usable());
+                self.path.truncate(level);
+                self.hover = to.map(|i| (level, i));
+            }
+            "ArrowRight" | "Enter" | "Space" => {
+                // Enter in the search box takes the first one found.
+                let first = || rows.iter().position(Item::usable);
+                let typed = key == "Enter" && !self.find.trim().is_empty();
+                let i = now.or_else(|| first().filter(|_| typed))?;
+                let item = rows.get(i)?;
+                if item.opens() {
+                    let first = item.sub.iter().position(Item::usable);
+                    self.path.truncate(level);
+                    self.path.push(i);
+                    self.hover = first.map(|k| (level + 1, k));
+                } else if key != "ArrowRight" && item.usable() {
+                    return Some(item.act.clone());
+                }
+            }
+            "ArrowLeft" if level > 0 => {
+                self.path.truncate(level);
+                let from = self.path.pop();
+                self.hover = from.map(|i| (level - 1, i));
+            }
+            _ => {}
+        }
+        None
+    }
+
+    /// Jumps to the next row that starts with a letter.
+    pub fn jump(&mut self, letter: &str) {
+        let level = self.hover.map_or(self.path.len(), |h| h.0);
+        let rows = self.level(level);
+        let from = self.hover.map_or(0, |h| h.1 + 1);
+        let low = letter.to_lowercase();
+        let n = rows.len();
+        let to = (0..n).map(|k| (from + k) % n).find(|i| {
+            let starts = rows[*i].label.to_lowercase().starts_with(&low);
+            rows[*i].usable() && starts
+        });
+        if let Some(i) = to {
+            self.path.truncate(level);
+            self.hover = Some((level, i));
         }
     }
 
@@ -174,7 +310,10 @@ impl OpenContext {
             .rev()
             .find(|(_, (b, _))| b.all.contains(at))?;
         let row = b.rows.iter().position(|b| b.contains(at));
-        Some((n, row.filter(|i| !rows[*i].is_sep())))
+        Some((
+            n,
+            row.filter(|i| !rows[*i].is_sep() && !rows[*i].is_search()),
+        ))
     }
 
     /// The box of the row called `label` in one of the menus that show, for tests and pictures.
@@ -237,7 +376,7 @@ pub fn pressed(open: &mut Option<OpenContext>, at: Pos2, ww: f32, wh: f32) -> Ou
     }
 }
 
-fn list(p: &P, of: &Shown, rows: &[Item], hover: Option<usize>) {
+fn list(p: &P, of: &Shown, rows: &[Item], hover: Option<usize>, find: &str) {
     let b = of.all;
     // The shadow, a black outline and the light edge.
     p.rect(
@@ -251,6 +390,25 @@ fn list(p: &P, of: &Shown, rows: &[Item], hover: Option<usize>) {
         if row.is_sep() {
             let line = Color32::from_rgb(0xb4, 0xb7, 0xbf);
             p.hline(rect.center().y, rect.min.x, rect.max.x, line);
+            continue;
+        }
+        if row.is_search() {
+            let b = r(
+                rect.min.x + 6.0,
+                rect.min.y + 3.0,
+                rect.max.x - 6.0,
+                rect.min.y + 25.0,
+            );
+            p.p.rect_filled(b, 3.0, Color32::WHITE);
+            p.outline_round(b, Color32::from_rgb(0x10, 0x10, 0x10), 3.0);
+            let (words, ink) = match find {
+                "" => (row.label.as_str(), Color32::from_rgb(0x75, 0x75, 0x75)),
+                t => (t, MENU_TEXT),
+            };
+            let (x, y) = (b.min.x + 7.0, b.center().y);
+            let wide = p.text(x, y - 0.5, words, FONT_SIZE, ink);
+            let x = x + if find.is_empty() { -1.0 } else { wide + 1.0 };
+            p.rect(r(x, y - 7.0, x + 1.0, y + 7.0), MENU_TEXT);
             continue;
         }
         let active = hover == Some(i) && !row.off;
@@ -271,14 +429,14 @@ fn list(p: &P, of: &Shown, rows: &[Item], hover: Option<usize>) {
         }
         p.text(rect.min.x + 20.0, cy, &row.label, FONT_SIZE, fg);
         if !row.sub.is_empty() {
-            let (x, y) = (rect.max.x - 17.0, rect.center().y);
+            let (x, y) = (rect.max.x - 16.0, rect.center().y);
             p.p.add(egui::Shape::convex_polygon(
                 vec![
-                    egui::pos2(x, y - 3.5),
-                    egui::pos2(x + 6.0, y),
-                    egui::pos2(x, y + 3.5),
+                    egui::pos2(x, y - 2.5),
+                    egui::pos2(x + 4.5, y),
+                    egui::pos2(x, y + 2.5),
                 ],
-                fg,
+                dim,
                 egui::Stroke::NONE,
             ));
         } else if !row.shortcut.is_empty() {
@@ -291,6 +449,6 @@ fn list(p: &P, of: &Shown, rows: &[Item], hover: Option<usize>) {
 pub(crate) fn draw(p: &P, o: &OpenContext, ww: f32, wh: f32) {
     for (n, (of, rows)) in o.shown(ww, wh).iter().enumerate() {
         let under = o.hover.filter(|h| h.0 == n).map(|h| h.1);
-        list(p, of, rows, under.or(o.path.get(n).copied()));
+        list(p, of, rows, under.or(o.path.get(n).copied()), &o.find);
     }
 }

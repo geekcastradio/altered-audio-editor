@@ -27,7 +27,7 @@ fn cover(editor: Rect) -> Rect {
         editor.min.x,
         editor.min.y + 95.0,
         editor.max.x,
-        editor.max.y - 32.0,
+        editor.max.y - crate::transport_bar::high(editor.width()),
     )
 }
 
@@ -61,6 +61,14 @@ impl View {
             && !self.session_dirty()
             && self.master.video.is_none()
             && self.tracks.iter().all(|t| t.clips.is_empty())
+    }
+
+    /// Whether the cover lies over `at`: the lanes under it take no press, right press or tip.
+    pub(crate) fn covered(&self, at: Pos2) -> bool {
+        let (w, h) = self.size;
+        self.starting()
+            && self.scene == Scene::Multitrack
+            && cover(layout(w, h).editor).contains(at)
     }
 
     pub(crate) fn draw_start(&self, p: &P, editor: Rect, pointer: Option<Pos2>) {
