@@ -105,6 +105,11 @@ impl P<'_> {
         );
     }
 
+    pub(crate) fn mono_center(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+        let font = FontId::new(size, egui::FontFamily::Monospace);
+        self.p.text(pos2(x, y), Align2::CENTER_CENTER, s, font, c);
+    }
+
     pub(crate) fn strong(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
         self.p.text(
             pos2(x, y),
@@ -414,6 +419,9 @@ pub struct View {
     pub anchor: Option<f64>,
     /// The made up file the demo clips play, when no real media is opened for them.
     pub synthetic: std::sync::Arc<crate::waveform::WaveData>,
+    exact: std::cell::RefCell<crate::exact::Samples>,
+    /// The scroll bar being dragged, and how far under its thumb's top it was taken.
+    pub(crate) bar_held: Option<(crate::scroll_bars::Bar, f32)>,
     /// The audio files added to the Files panel, and the one selected there.
     pub files: Vec<FileRow>,
     pub selected_file: Option<usize>,
@@ -493,6 +501,9 @@ pub struct View {
     /// The open dialog that has results of its own.
     #[cfg(all(feature = "media", not(test)))]
     pub modal: Option<crate::modal::Modal>,
+    /// The Loudness Match panel's own work, when it has begun.
+    #[cfg(all(feature = "media", not(test)))]
+    pub match_panel: Option<crate::modal::Modal>,
     /// A result shown in the middle of the window.
     #[cfg(all(feature = "media", not(test)))]
     pub notice: Option<crate::notice::Notice>,
@@ -824,7 +835,7 @@ pub struct View {
     /// The number of the session in front, among those.
     pub(crate) front_id: u64,
     /// The session row picked in the Files panel.
-    pub(crate) picked_session: Option<usize>,
+    pub picked_session: Option<usize>,
     /// The editor the Mixer was opened from.
     pub(crate) behind_mixer: Scene,
     /// A session file to write, taken by the window program: path and text.
@@ -991,6 +1002,8 @@ impl View {
             wave: std::sync::Arc::new(crate::waveform::demo()),
             media: Vec::new(),
             synthetic: std::sync::Arc::new(crate::waveform::demo()),
+            exact: Default::default(),
+            bar_held: None,
             looks: Default::default(),
             wave_chain: Default::default(),
             vc: Default::default(),
@@ -1043,6 +1056,8 @@ impl View {
             want_shortcuts: false,
             #[cfg(all(feature = "media", not(test)))]
             modal: None,
+            #[cfg(all(feature = "media", not(test)))]
+            match_panel: None,
             #[cfg(all(feature = "media", not(test)))]
             notice: None,
             #[cfg(all(feature = "media", not(test)))]
@@ -1943,6 +1958,23 @@ impl View {
 
     /// The open file as it is, with no Voice Chain. An edited file plays from its clips over the
     /// decoded audio; one with no edits yet (no session) plays its audio from the start.
+    /// The samples under the Waveform editor when it is zoomed in past its peaks.
+    fn exact_samples(&self, editor: Rect) -> Option<std::cell::Ref<'_, crate::exact::Samples>> {
+        let (_, width, _, _) = crate::waveform::lane_box(editor);
+        let (scroll, spp) = self.wave_view().resolved(self.wave.length, width);
+        let known = self.wave_doc.is_some() || self.pcm_of(&self.wave).is_some();
+        if spp > crate::exact::limit(&self.wave) || !known {
+            return None;
+        }
+        let from = (scroll - 1.0).floor().max(0.0) as i64;
+        let to = (scroll + width as f64 * spp).ceil() as i64 + 2;
+        let of = std::sync::Arc::as_ptr(&self.wave) as usize;
+        let mut kept = self.exact.borrow_mut();
+        kept.settle(of, from, to, || self.wave_sources());
+        drop(kept);
+        Some(self.exact.borrow())
+    }
+
     pub(crate) fn wave_sources(&self) -> Vec<crate::sound::Source> {
         if let Some(doc) = self.wave_doc.as_ref() {
             return doc.clip_sources();
@@ -2191,9 +2223,12 @@ impl View {
             });
         if small_back {
             self.video_window.borrow_mut().held_back += 1;
-        } else if self.video_asked != Some(at) {
+        } else if self.video_asked != Some(at) || v.is_playing() != self.playing {
             self.video_asked = Some(at);
-            v.request(f64::from(at));
+            match self.playing {
+                true => v.play_at(f64::from(at)),
+                false => v.request(f64::from(at)),
+            }
         }
     }
 
@@ -5300,7 +5335,7 @@ impl View {
     /// The pointer moved to `at` with the button down or up: drags a fader, or tracks the open menu.
     pub fn pointer_dragged(&mut self, w: f32, h: f32, at: Pos2) {
         self.last_at = Some(at);
-        if self.text_dragged(at) {
+        if self.bar_dragged(at) || self.text_dragged(at) {
             return;
         }
         if self.middle_dragged(at) || self.files_dragged(w, h, at) || self.library_dragged(at) {
@@ -5621,6 +5656,7 @@ impl View {
 
     /// The button was let go.
     pub fn released(&mut self) {
+        self.bar_held = None;
         self.text_released();
         self.files_released();
         self.library_released();
@@ -5757,6 +5793,9 @@ impl View {
     fn click_inner(&mut self, w: f32, h: f32, at: Pos2) {
         #[cfg(all(feature = "media", not(test)))]
         if self.notice_pressed(w, h, at) {
+            return;
+        }
+        if self.scroll_bar_pressed(w, h, at) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -6318,7 +6357,11 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         files_panel(
             &p,
             (l.files, view.file_columns(l.files)[1]),
-            (view.session_list().len(), view.rows_before()),
+            (
+                view.session_list().len(),
+                view.rows_before(),
+                view.files_down(),
+            ),
             scene == Scene::Waveform,
             if scene == Scene::Waveform {
                 &view.wave.name
@@ -6388,6 +6431,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 &view.lanes,
                 (&view.auto, f64::from(view.session_rate)),
                 (view.corner.effects, view.choices.handles, view.in_3d()),
+                &view.pcm,
                 &view
                     .master
                     .tempo
@@ -6446,6 +6490,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             {
                 about.chained = None;
             }
+            let samples = view.exact_samples(l.editor);
+            about.samples = samples.as_deref();
             crate::waveform::editor(
                 &p,
                 l.editor,
@@ -6477,6 +6523,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         );
     }
     crate::small_panels::draw(&p, w, h, view);
+    let bars = view.files_bar(l.files);
+    view.draw_bars(&p, &bars);
     if let (Some(v), Some(stage)) = (&video, view.video_stage(l.video)) {
         if l.video != crate::dock::HIDDEN {
             video_in_tab(&P { p: &boxed(l.video) }, stage, v);
@@ -6754,7 +6802,7 @@ fn tool_strip(
 fn files_panel(
     p: &P,
     (rect, split): (Rect, f32),
-    (sessions, before): (usize, usize),
+    (sessions, before, down): (usize, usize, f32),
     wave: bool,
     name: &str,
     files: &[FileRow],
@@ -6816,7 +6864,7 @@ fn files_panel(
         crate::panels::files_list_row(
             p,
             (rect, split),
-            72.0 + (before + row) as f32 * 20.0,
+            72.0 + (before + row) as f32 * 20.0 - down,
             &files[i],
             selected.contains(&i),
             open_row == Some(i),

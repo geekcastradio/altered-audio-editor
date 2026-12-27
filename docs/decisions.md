@@ -5093,3 +5093,13 @@ The same day, QuickPass, Batch Convert, Review, Takes, Spectrum Controls, automa
 - An open file takes Retake, Cut This, Great Bit, Subclip, CD Track and Cart Timer markers.
 - Groups of panels that no workspace gives a height share theirs evenly at any window size.
 - Kept different: Loop Playback also works in the Multitrack editor, Analysis and Check Loudness work on an open file without a session, and MIDI and tempo rows stay hidden in right-click menus until Music Mode is on.
+
+## 2026-12-27: Project lead's list on the Rust interface
+
+- Zoomed in past its peaks, a waveform is drawn from the file's own samples (`exact.rs`), by the web view's limits: up to the finest peak block in the Waveform editor, 8 frames a pixel in the lanes. Peaks wider than a pixel are blended, not stepped.
+- One module draws and moves every scroll bar (`scroll_bars.rs`): Files, each described panel and its lists, the Mixer, Settings pages and dialogs. The Files list scrolls by the pixel, with the open sessions in it.
+- Tabs for open sessions are a setting, off by default, in both interfaces (`sessionTabs`, Settings > Multitrack). The Files panel switches between sessions.
+- Loudness Match works in its panel in both interfaces. Dialog and panel are one tool: in the web view one state with a flag (`match-view.svelte.ts`), in the Rust interface the panel's match stands in for the dialog's while it works. In the Rust panel, rows measured before the clips changed are not applied.
+- Pick lists in Rust panels are filled with the darkest surface, as the web view's look on Windows, so they stand out from the panel. Dialogs keep the web view's color.
+- Track headers were measured again from the web page's own boxes (`getBoundingClientRect`), not from scaled pictures, and moved by up to three pixels.
+- Video in the Rust interface: while playing, the decoder works up to six pictures ahead and each is shown when its time comes; more than two pictures behind, it skips to the sound. It was asked for one picture at a time at the playhead before, so each came at least one decode late. The idea of a line of pictures timed by the sound is common to players; the code is our own. Not confirmed on issue 493 until its reporter says so.

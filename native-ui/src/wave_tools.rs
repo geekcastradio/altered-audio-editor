@@ -42,9 +42,8 @@ impl View {
         let e = layout(w, h).editor;
         let y = e.max.y - 14.0 - crate::transport_bar::high(e.width());
         let (scroll, spp) = self.wave_view().resolved(self.wave.length, width);
-        let whole = self.wave.length.max(1) as f64;
-        let at = |frame: f64| x0 + (frame / whole * width as f64) as f32;
-        let thumb = r(at(scroll), y, at(scroll + width as f64 * spp), y + 14.0);
+        let t = crate::waveform::thumb(self.wave.length, (scroll, spp), width);
+        let thumb = r(x0 + t.min.x, y, x0 + t.max.x, y + 14.0);
         (r(x0, y, x0 + width as f32, y + 14.0), thumb)
     }
 

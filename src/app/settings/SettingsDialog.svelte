@@ -768,6 +768,7 @@
           <label><input type="checkbox" bind:checked={d.app.clipEditPart} /> Editing a clip in the Waveform editor opens only its part <span class="why">Off opens the whole file. On opens a copy of the part the clip plays, with a second either side, in a Clip Parts folder beside the session. One undo puts it back. Clip &gt; Edit Clip Part in Waveform Editor does this once whatever this says.</span></label>
           <label><input type="checkbox" bind:checked={d.app.attachMarkersToClips} /> Attach new markers to the clip under them <span class="why">A marker added over a clip moves with that clip. Off keeps new markers fixed on the timeline; you can still attach one from its right-click menu.</span></label>
           <label class="row">Name for new markers <input type="text" maxlength="40" bind:value={d.app.markerName} /> (numbered after it)</label>
+          <label><input type="checkbox" bind:checked={d.app.sessionTabs} /> Show a tab for each open session <span class="why">The tabs are over the Multitrack editor. Off, click a session in the Files panel to switch to it.</span></label>
         {:else if page === "Playback and Recording"}
           <fieldset>
             <legend>Playback</legend>

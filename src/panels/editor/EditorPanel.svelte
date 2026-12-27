@@ -399,10 +399,12 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
   // The metronome's on/off (app settings, not the session): it shows its track while on.
   // The metronome is a music tool: it is offered, and shows, only with View > Music Mode on.
   let music = $state(settings.current.musicMode);
+  let sessionTabs = $state(settings.current.sessionTabs);
   let metOn = $state(settings.current.musicMode && settings.current.metronome.on);
   $effect(() =>
     settings.subscribe((v) => {
       music = v.musicMode;
+      sessionTabs = v.sessionTabs;
       metOn = v.musicMode && v.metronome.on;
     }),
   );
@@ -2649,7 +2651,7 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
   <WaveformView {wave} file={wf} transport={waveTransport} {peaks} {actions} {shortcutFor} onLevel={onWaveLevel} onMarkerEdit={onWaveMarkerEdit} />
 {:else}
 <section class="editor" aria-label="Multitrack" data-area="multitrack">
-  {#if showTabs(sessionRows)}
+  {#if sessionTabs && showTabs(sessionRows)}
     <SessionTabs rows={sessionRows} onSwitch={onSwitchSession} onClose={onCloseSession} />
   {/if}
   <div class="toolbar">

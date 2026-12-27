@@ -220,7 +220,7 @@ export const PANELS: readonly PanelDef[] = [
     title: "Loudness Match",
     inDefault: false,
     home: LEFT_TABS,
-    pending: "Loudness Match is in the Effects menu.",
+    pending: null,
   },
   {
     id: "properties",

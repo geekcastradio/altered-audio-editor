@@ -797,6 +797,12 @@ impl View {
     pub fn modal_tick(&mut self) -> bool {
         self.save_next_tick();
         self.modal_first_field();
+        let panel = self.match_panel_tick();
+        self.modal_job() || panel
+    }
+
+    /// Takes in the open dialog's work when it has ended. True while some is running.
+    pub(crate) fn modal_job(&mut self) -> bool {
         let Some(m) = self.modal.as_mut() else {
             return false;
         };
@@ -867,6 +873,9 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         d.draw(p, at.inside);
     }
     at.feet.draw_in(p, at.feet.body.expand(1.0));
+    if !matches!(m.kind, Kind::Roll(_)) {
+        view.draw_bars(p, &view.scroll_bars(w, h));
+    }
 }
 
 /// A name and value in a table's cells, right-aligned numbers after a left-aligned name.

@@ -15,6 +15,12 @@ use std::time::{Duration, Instant};
 struct Fake {
     ms: u64,
     fps: f64,
+    at: f64,
+}
+
+fn fake(ms: u64) -> Box<Fake> {
+    let (fps, at) = (25.0, 0.0);
+    Box::new(Fake { ms, fps, at })
 }
 
 impl FrameSource for Fake {
@@ -30,12 +36,19 @@ impl FrameSource for Fake {
     }
     fn frame_at(&mut self, seconds: f64, _max_width: u32) -> Result<Frame, String> {
         std::thread::sleep(Duration::from_millis(self.ms));
+        self.at = seconds;
         Ok(Frame {
             width: 64,
             height: 36,
             time: seconds,
             rgba: vec![(seconds * 20.0) as u8; 64 * 36 * 4],
         })
+    }
+    fn next_frame(&mut self, max_width: u32) -> Result<Option<Frame>, String> {
+        match self.at + 1.0 / self.fps {
+            t if t >= 10.0 => Ok(None),
+            t => self.frame_at(t, max_width).map(Some),
+        }
     }
 }
 
@@ -52,7 +65,7 @@ fn wait_for(p: &Player, seen: u64) -> (u64, Frame) {
 
 #[test]
 fn the_picture_at_the_playhead_is_made_on_its_own_thread() {
-    let p = Player::with_source(Box::new(Fake { ms: 1, fps: 25.0 }), "a.mp4".into());
+    let p = Player::with_source(fake(1), "a.mp4".into());
     p.request(2.0);
     let (n, f) = wait_for(&p, 0);
     assert_eq!(f.time, 2.0);
@@ -65,7 +78,7 @@ fn the_picture_at_the_playhead_is_made_on_its_own_thread() {
 #[test]
 fn a_slow_decoder_skips_pictures_and_counts_the_late_ones() {
     // Each picture takes 60 ms and the video wants one every 40.
-    let p = Player::with_source(Box::new(Fake { ms: 60, fps: 25.0 }), "slow.mp4".into());
+    let p = Player::with_source(fake(60), "slow.mp4".into());
     for i in 0..30 {
         p.request(f64::from(i) * 0.04);
         std::thread::sleep(Duration::from_millis(10));
@@ -96,13 +109,64 @@ fn a_slow_decoder_skips_pictures_and_counts_the_late_ones() {
     assert!(s.average_ms() >= 55.0, "{s:?}");
 }
 
+/// Plays `p` for a second by the clock, drawing every 10 ms, and gives the times it showed, each with
+/// how late it was.
+fn play(p: &Player, from: f64) -> Vec<(f64, f64)> {
+    let (began, mut seen, mut out) = (Instant::now(), 0, Vec::new());
+    while began.elapsed().as_secs_f64() < 1.0 {
+        let at = from + began.elapsed().as_secs_f64();
+        p.play_at(at);
+        if let Some((n, f)) = p.take_frame(seen) {
+            seen = n;
+            out.push((f.time, at - f.time));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    out
+}
+
+#[test]
+fn while_playing_pictures_are_made_ahead_and_shown_when_they_are_due() {
+    // Each takes 30 of its 40 ms: asked for one by one at the playhead, each would be 30 ms late.
+    let p = Player::with_source(fake(30), "a.mp4".into());
+    let shown = play(&p, 2.0);
+    assert!(shown.len() >= 18, "nearly every picture: {shown:?}");
+    assert!(
+        shown.windows(2).all(|w| w[1].0 > w[0].0),
+        "in order: {shown:?}"
+    );
+    let late = |v: &[(f64, f64)]| v.iter().filter(|s| s.1 > 0.030).count();
+    assert!(
+        late(&shown[8..]) <= 3,
+        "on time once it is ahead: {shown:?}"
+    );
+    // The playhead is moved while it plays: the picture there is the next one.
+    let shown = play(&p, 7.0);
+    let first = shown
+        .iter()
+        .position(|s| s.0 >= 7.0)
+        .expect("it went there");
+    assert!(first <= 2 && shown.last().unwrap().0 > 7.6, "{shown:?}");
+    // Stopped, the picture asked for shows at once.
+    p.request(1.0);
+    let (mut seen, mut f) = wait_for(&p, 0);
+    while f.time != 1.0 {
+        (seen, f) = wait_for(&p, seen);
+    }
+}
+
+#[test]
+fn a_decoder_too_slow_to_keep_up_stays_near_the_sound() {
+    let p = Player::with_source(fake(90), "slow.mp4".into());
+    let shown = play(&p, 0.0);
+    assert!(shown.iter().all(|s| s.1 < 0.5), "{shown:?}");
+    assert!(shown.last().unwrap().0 > 0.5, "{shown:?}");
+}
+
 #[test]
 fn the_window_follows_the_playhead_and_the_tab_shows_up() {
     let mut v = View::demo(Scene::Multitrack);
-    v.open_video(Player::with_source(
-        Box::new(Fake { ms: 1, fps: 25.0 }),
-        "ep.mp4".into(),
-    ));
+    v.open_video(Player::with_source(fake(1), "ep.mp4".into()));
     assert!(v.dock.is_front("video"));
     assert!(v.dock.is_front("video"));
     v.playhead = 3.0;

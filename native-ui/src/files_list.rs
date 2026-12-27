@@ -218,7 +218,7 @@ impl View {
         if at.y < rect.max.y - 46.0 && self.session_pressed(rect, at) {
             return true;
         }
-        if y < self.first_file() || at.y > rect.max.y - 46.0 {
+        if y < self.first_file().max(72.0) || at.y > rect.max.y - 46.0 {
             return false;
         }
         self.list.focus = true;
@@ -735,10 +735,11 @@ impl View {
         self.click_file(i);
         self.shift = kept;
         // The row is scrolled into view.
-        let all = shown.len();
-        let fit = ((layout(w, h).files.height() - 138.0) / ROW).max(1.0) as usize;
-        if let Some(row) = shown.iter().position(|n| *n == i).filter(|r| *r >= fit) {
-            self.quick.first = (self.quick.first + row + 1 - fit).min(all);
+        if let Some(row) = shown.iter().position(|n| *n == i) {
+            let high = Self::files_box(layout(w, h).files).height();
+            let top = (self.rows_before() + row) as f32 * ROW;
+            let down = self.files_down();
+            self.quick.down = down.min(top).max(top + ROW - high).max(0.0);
         }
         true
     }
@@ -787,11 +788,17 @@ impl View {
         }
         let bottom = rect.max.y - 46.0;
         self.draw_sessions(p, rect);
+        let rows =
+            p.p.with_clip_rect(p.p.clip_rect().intersect(Self::files_box(rect)));
+        let p = &P { p: &rows };
         let first = self.first_file();
         for (row, i) in self.shown_files().into_iter().enumerate() {
             let y = rect.min.y + first + row as f32 * ROW;
-            if y + ROW > bottom {
+            if y > bottom {
                 break;
+            }
+            if y + ROW < rect.min.y + 72.0 {
+                continue;
             }
             let f = &self.files[i];
             let cy = y + ROW / 2.0;
@@ -815,6 +822,7 @@ impl View {
             let of = r(rect.min.x + 2.0, rect.min.y + from, rect.max.x - 2.0, to.y);
             p.p.rect_filled(of, 0.0, Color32::from_white_alpha(13));
         }
+        let p = &P { p: &inside };
         self.draw_strip(p, rect);
     }
 

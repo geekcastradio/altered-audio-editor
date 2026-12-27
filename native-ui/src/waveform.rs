@@ -119,6 +119,26 @@ pub fn columns(
     for (x, slot) in out.iter_mut().enumerate() {
         let a = scroll + x as f64 * frames_per_px;
         let b = a + frames_per_px;
+        if block > frames_per_px.max(1.0) {
+            // Narrower than a block: between the two blocks around it, not in steps.
+            if a < 0.0 || (a / block) as usize >= blocks {
+                continue;
+            }
+            let pos = (a + frames_per_px.max(1.0) / 2.0) / block - 0.5;
+            let t = (pos - pos.floor()) as f32;
+            let pick = |b: f64, high: usize| {
+                let b = (b.max(0.0) as usize).min(blocks - 1);
+                f32::from(data[b * d.channels * 2 + ch * 2 + high])
+            };
+            let of = |high| {
+                let v = pick(pos.floor(), high) * (1.0 - t) + pick(pos.floor() + 1.0, high) * t;
+                (v / 32767.0).clamp(-1.0, 1.0)
+            };
+            if of(0) <= of(1) {
+                *slot = (of(0), of(1));
+            }
+            continue;
+        }
         let first = (a.max(0.0) / block).floor() as usize;
         let last = ((b / block).ceil() as usize).max(first + 1).min(blocks);
         if first >= blocks {
@@ -144,7 +164,6 @@ const WAVE: Color32 = Color32::from_rgb(0x3d, 0x8f, 0x6a);
 const LINE: Color32 = Color32::from_rgb(0x2c, 0x2c, 0x2f);
 const AMBER: Color32 = Color32::from_rgb(0xb8, 0xa2, 0x3f);
 const PILL: Color32 = Color32::from_rgb(0x2e, 0x2e, 0x34);
-const LABEL: Color32 = Color32::from_rgb(0x9a, 0x9a, 0xa2);
 
 /// The whole Editor panel in the Waveform editor.
 /// What the Waveform editor shows of a file: the zoom (the left edge and frames per pixel; none
@@ -237,6 +256,8 @@ pub(crate) struct About<'a> {
     pub smooth: bool,
     /// The average levels, when they show.
     pub averages: Option<&'a [[f32; 2]]>,
+    /// The file's own samples, when it is zoomed in past the peaks.
+    pub samples: Option<&'a crate::exact::Samples>,
     /// What the Voice Chain makes of a pixel: where it starts, its length and the side.
     pub chained: Option<&'a Column<'a>>,
     /// Where in the file the take starts, in frames, and its waveform so far.
@@ -283,6 +304,16 @@ fn growing(
         let y_lo = (mid_y - (lo * amp).max(-1.0) * half).ceil().max(y_hi + 1.0);
         p.rect(r(a + i as f32, y_hi, a + i as f32 + 1.0, y_lo), WAVE);
     }
+}
+
+/// The scroll bar's thumb in a bar that starts at 0, 0: never too short to take hold of.
+pub(crate) fn thumb(length: u64, (scroll, spp): (f64, f64), width: usize) -> Rect {
+    let (wide, whole) = (width as f64, length.max(1) as f64);
+    let long = (wide * wide * spp / whole.max(wide * spp))
+        .min(wide)
+        .max(48.0);
+    let x = (scroll / whole * wide).min(wide - long).max(0.0);
+    r(x as f32, 1.0, (x + long) as f32, 13.0)
 }
 
 pub(crate) fn editor(
@@ -405,7 +436,21 @@ pub(crate) fn editor(
         // Nothing is drawn past the end of the file.
         let filled = ((d.length as f64 - scroll) / spp).ceil().max(0.0) as usize;
         let filled = filled.min(wave_w);
-        let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, filled);
+        if let Some(samples) = about.samples {
+            let from = scroll.floor() as i64 - 1;
+            let to = (scroll + filled as f64 * spp).ceil() as i64 + 1;
+            let line = crate::exact::points(
+                from.max(0)..to.min(d.length as i64),
+                |f| ((f as f64 - scroll) / spp) as f32 + wave_x0,
+                |f| mid_y - (samples.at(f, ch) * amp).clamp(-1.0, 1.0) * half,
+                spp,
+            );
+            let lane = r(wave_x0, top, wave_x0 + wave_w as f32, top + lane_h);
+            let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(lane));
+            crate::exact::draw(&P { p: &cut }, line, spp, wave);
+        }
+        let peaks = if about.samples.is_some() { 0 } else { filled };
+        let cols = columns(d, ch.min(d.channels.saturating_sub(1)), scroll, spp, peaks);
         for (i, (lo, hi)) in cols.iter().enumerate() {
             let xx = wave_x0 + i as f32;
             let y_hi = (mid_y - (hi * amp).min(1.0) * half).floor();
@@ -485,16 +530,16 @@ pub(crate) fn editor(
                 if under_badge && half < 100.0 {
                     continue;
                 }
-                p.text_center(
+                p.mono_center(
                     strip_x + 23.0,
-                    mid_y + sign * f * half - 1.0,
+                    mid_y + sign * f * half,
                     label,
-                    10.5,
-                    LABEL,
+                    10.0,
+                    TEXT_DIM,
                 );
             }
         }
-        p.text_center(strip_x + 23.0, mid_y, "-\u{221e}", 10.5, LABEL);
+        p.mono_center(strip_x + 23.0, mid_y, "-\u{221e}", 10.0, TEXT_DIM);
     }
     // The level strip's own background and border.
     p.vline(strip_x - 1.0, lane_top, lane_bottom, BORDER);
@@ -508,6 +553,7 @@ pub(crate) fn editor(
             p.text(tx + 3.0, ry + 7.0, label, 10.0, TEXT_DIM);
         }
     }
+    p.text(strip_x + 8.0, ry + 11.0, "dB", 10.0, TEXT_FAINT);
     // Where the file ends, when that is in view.
     let end = (d.length as f64 - scroll) / spp;
     if about.live.is_none() && end >= 0.0 && end < wave_w as f64 {
@@ -569,14 +615,21 @@ pub(crate) fn editor(
         ));
     }
 
+    // The scroll bar, over the transport.
+    let sy = rect.max.y - 14.0 - crate::transport_bar::high(rect.width());
+    p.rect(r(x0, sy, x1, sy + 14.0), SURFACE_1);
+    let thumb = thumb(d.length, (scroll, spp), wave_w).translate(egui::vec2(wave_x0, sy));
+    p.p.rect_filled(thumb, 4.0, BORDER_STRONG);
+    p.hline(sy + 14.0, x0, x1, BORDER);
+
     // The level box floating over the first lane: dragged, it turns the selection up or down.
     let Some(db) = vw.level else { return };
     let pill = crate::quick_controls::level_box(rect);
-    p.p.rect_filled(pill, 5.0, PILL);
-    let edge = if db == 0.0 { BORDER } else { ACCENT };
-    p.p.rect_stroke(pill, 5.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    p.p.rect_filled(pill, 3.0, PILL);
+    let edge = if db == 0.0 { BORDER_STRONG } else { ACCENT };
+    p.p.rect_stroke(pill, 3.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
     let dial = pos2(pill.min.x + 14.0, pill.center().y);
-    p.p.circle_stroke(dial, 5.0, Stroke::new(1.3, TEXT));
+    p.p.circle_stroke(dial, 6.0, Stroke::new(1.5, TEXT));
     let turn = db / 30.0 * 2.4;
     let hand = egui::vec2(turn.sin(), -turn.cos()) * 4.0;
     p.p.line_segment([dial, dial + hand], Stroke::new(1.3, TEXT));
@@ -585,28 +638,11 @@ pub(crate) fn editor(
     } else {
         format!("{db:.1} dB")
     };
-    p.text(
-        pill.min.x + 27.0,
+    p.mono(
+        pill.min.x + 30.0,
         pill.center().y,
         &shown,
         FONT_SIZE_SMALL,
         VALUE,
     );
-
-    // The scroll bar and the transport.
-    let sy = rect.max.y - 14.0 - crate::transport_bar::high(rect.width());
-    p.rect(r(x0, sy, x1, sy + 14.0), SURFACE_1);
-    let whole = d.length.max(1) as f64;
-    let thumb_x0 = wave_x0 + (scroll / whole * wave_w as f64) as f32;
-    let thumb_x1 = wave_x0 + ((scroll + wave_w as f64 * spp) / whole * wave_w as f64) as f32;
-    p.rect(
-        r(
-            thumb_x0.max(x0 + 1.0),
-            sy + 1.0,
-            thumb_x1.min(x1 - 46.0).max(thumb_x0 + 8.0),
-            sy + 13.0,
-        ),
-        BORDER_STRONG,
-    );
-    p.hline(sy + 14.0, x0, x1, BORDER);
 }

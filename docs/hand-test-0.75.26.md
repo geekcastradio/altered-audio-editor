@@ -18,3 +18,7 @@ Use a copy of a real session. Turn on Edit > Settings > General > Experimental >
 14. Settings > Audio Devices: pick another output, play. If you have an ASIO driver, pick ASIO, read its details, play, and go back to System.
 15. Settings > Channel Routing: tick Mono, play, untick it.
 16. Open each menu with nothing open, with a clip picked, and with a file in the Waveform editor. Greyed rows are the same as in the normal view.
+17. Open a file in the Waveform editor with the spectrum on. Zoom in all the way with Ctrl and the wheel: the waveform is a clean line, then a line with a dot on each sample. Do the same on a clip in the Multitrack editor.
+18. Open enough files to fill the Files panel. Scroll with the wheel and by dragging the bar. Make a dialog, the Mixer and Libraries scroll too.
+19. Window > Loudness Match, in both interfaces: Measure, untick one, Apply, undo.
+20. Open two sessions. There are no tabs over the Multitrack editor; click each in the Files panel. Tick Settings > Multitrack > Show a tab for each open session, and the tabs are there.

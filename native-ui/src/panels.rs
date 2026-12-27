@@ -39,9 +39,14 @@ pub(crate) fn files_list_row(
     let new = file.path.is_none() && !bad;
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y = rect.min.y + top;
-    if y + 20.0 > rect.max.y - 46.0 {
+    if y > rect.max.y - 46.0 || y + 20.0 < rect.min.y + 72.0 {
         return;
     }
+    let seen = p.p.with_clip_rect(
+        p.p.clip_rect()
+            .intersect(crate::shell::View::files_box(rect)),
+    );
+    let p = &P { p: &seen };
     p.rect(
         r(x0, y, x1, y + 20.0),
         if selected { ACCENT_DIM } else { SURFACE_1 },

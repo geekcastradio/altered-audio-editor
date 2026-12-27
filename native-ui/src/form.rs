@@ -280,23 +280,27 @@ impl Form {
     }
 
     /// A box that scrolls by itself, by `scroll`. What `fill` describes starts `pad` inside it.
-    pub fn pane(
-        &mut self,
-        id: &str,
-        rect: Rect,
-        pad: f32,
-        scroll: f32,
-        fill: impl FnOnce(&mut Form),
-    ) {
+    pub fn pane(&mut self, id: &str, rect: Rect, pad: f32, scroll: f32, fill: impl Fn(&mut Form)) {
         let (body, y, within) = (self.body, self.y, self.within);
         self.body = r(rect.min.x + pad, body.min.y, rect.max.x - pad, body.max.y);
         self.within = Some(rect);
         self.y = rect.min.y + pad;
         // How long it is does not depend on how far it is scrolled, so it is described once and
         // moved up by no more than there is.
-        let first = self.items.len();
+        let (first, marks) = (self.items.len(), (self.panes.len(), self.bare.len()));
         fill(self);
-        let most = (self.y + pad - rect.max.y).max(0.0);
+        let mut most = (self.y + pad - rect.max.y).max(0.0);
+        // The scroll bar takes its room from what scrolls, so it covers nothing.
+        let room = crate::scroll_bars::ROOM - pad;
+        if most > 0.0 && room > 0.0 {
+            self.items.truncate(first);
+            self.panes.truncate(marks.0);
+            self.bare.truncate(marks.1);
+            self.body.max.x -= room;
+            self.y = rect.min.y + pad;
+            fill(self);
+            most = (self.y + pad - rect.max.y).max(0.0);
+        }
         let by = egui::vec2(0.0, -scroll.min(most));
         for i in &mut self.items[first..] {
             i.rect = i.rect.translate(by);
@@ -1013,7 +1017,9 @@ impl Form {
                     p.text_center(b.center().x, b.center().y, label, size, seen(words));
                 }
                 Kind::Pick(shown) => {
-                    p.p.rect_filled(b, round, boxed);
+                    // In a panel a list to pick from is darker than the panel, so it stands out.
+                    let ground = if self.dialog { boxed } else { SURFACE_0 };
+                    p.p.rect_filled(b, round, ground);
                     p.outline_round(b, BORDER_STRONG, round);
                     let c = if i.act.is_some() { TEXT } else { TEXT_FAINT };
                     let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(r(

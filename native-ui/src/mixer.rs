@@ -161,6 +161,8 @@ enum Third {
     Nothing,
 }
 
+pub(crate) const BAR: &str = "mixer";
+
 impl View {
     /// The strips in order: tracks that show, then buses.
     pub fn mixer_strips(&self) -> Vec<Who> {
@@ -209,6 +211,18 @@ impl View {
             editor.max.x - 106.0,
             editor.max.y,
         )
+    }
+
+    /// The scroll bar under the strips, when there are more than fit.
+    pub(crate) fn mixer_bar(&self, editor: Rect) -> Option<crate::scroll_bars::Bar> {
+        let most = self.mixer_most(editor);
+        (most > 0.0).then(|| crate::scroll_bars::Bar {
+            id: BAR.into(),
+            rect: Self::mixer_area(editor),
+            most,
+            now: self.mixer.scroll,
+            flat: true,
+        })
     }
 
     fn mixer_most(&self, editor: Rect) -> f32 {
@@ -814,16 +828,7 @@ pub(crate) fn draw(p: &P, editor: Rect, view: &View) {
         }
     }
     // A bar along the bottom shows that there are more strips than fit.
-    let most = view.mixer_most(editor);
-    if most > 0.0 {
-        let wide = area.width();
-        let shown = wide * wide / (wide + most);
-        let left = area.min.x + (wide - shown) * (view.mixer.scroll / most);
-        p.rect(
-            r(left, editor.max.y - 6.0, left + shown, editor.max.y - 2.0),
-            SURFACE_3,
-        );
-    }
+    view.draw_bars(p, &view.mixer_bar(editor).into_iter().collect::<Vec<_>>());
     if let Some(at) = view.mixer_places(editor, Who::Master) {
         p.rect(r(area.max.x, area.min.y, x1, editor.max.y), SURFACE_0);
         strip(p, view, Who::Master, &at);

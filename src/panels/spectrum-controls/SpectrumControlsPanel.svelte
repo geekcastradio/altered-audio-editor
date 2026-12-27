@@ -93,7 +93,7 @@
           ></button>
         {/each}
       </div>
-      <p class="hint">Right-click the spectrum, then Spectrogram Colors, for your own pair.</p>
+      <p class="hint">Right-click the spectrum for your own colors.</p>
     </div>
   {/if}
 </section>
@@ -106,7 +106,7 @@
     gap: 10px 18px;
     height: 100%;
     overflow: auto;
-    padding: 6px 10px;
+    padding: 4px 10px;
     box-sizing: border-box;
     background: var(--surface-1);
     font-size: var(--font-size-small);
@@ -140,11 +140,11 @@
   .swatches {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 4px 6px;
   }
   .swatch {
     width: 54px;
-    height: 16px;
+    height: 14px;
     padding: 0;
     border: 1px solid var(--border);
     border-radius: 3px;
@@ -156,7 +156,7 @@
   }
   .hint {
     margin: 0;
-    max-width: 200px;
+    white-space: nowrap;
     color: var(--text-faint);
   }
 </style>
