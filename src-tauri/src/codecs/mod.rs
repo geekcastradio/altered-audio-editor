@@ -21,7 +21,7 @@ mod unzip;
 pub mod wavlong;
 
 pub use probe::{probe, probe_stream, AudioInfo, ProbeError};
-pub use reader::{map_channels, AudioReader};
+pub use reader::{map_channels, unbroken, AudioReader};
 pub use scan::{expand_paths, is_supported};
 pub use sniff::{sniff, Sniffed};
 pub use streams::{audio_streams, AudioStream};

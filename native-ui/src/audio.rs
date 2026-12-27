@@ -7,6 +7,8 @@
 //! fit is decoded once into a temporary file and read back in pieces, so a small computer still
 //! opens a long episode, and a big one does not write gigabytes to its drive for nothing. A long WAV
 //! at the output's rate is not decoded at all: it is read from the file itself, piece by piece.
+//! A long compressed file is decoded a second at a time as it is asked for (`pieces.rs`), when the
+//! file is one that gives the same sound that way.
 //!
 //! Two ways to read: `read` is for work off the sound thread (peaks, effects, export) and reads the
 //! file directly. `read_rt` is for the sound thread: it never waits and never reads the disk. It
@@ -338,6 +340,10 @@ pub struct FileAudio {
     own: AtomicBool,
     pub frames: u64,
     file: Mutex<std::fs::File>,
+    /// A compressed file, decoded as it is read. `file` and `layout` are not used then. There are
+    /// a few decoders, so a picture being made never keeps the sound waiting.
+    #[cfg(all(feature = "media", not(test)))]
+    coded: Vec<Mutex<crate::pieces::Pieces>>,
     /// Where the audio is after `let_go`.
     copy: Mutex<Option<Copied>>,
     window: Mutex<Window>,
@@ -381,12 +387,22 @@ pub fn let_go(path: &std::path::Path) -> std::io::Result<bool> {
     };
     let mut any = false;
     for a in all.iter().filter(|a| same(a)) {
-        let to = temp_path()?;
+        let mut to = temp_path()?;
+        // The decoder goes by the name's ending too.
+        if let Some(end) = a.path.extension() {
+            to.set_extension(end);
+        }
         std::fs::copy(&a.path, &to)?;
         // The copy is looked after like any temporary file, but the name it goes by is the old one.
         let copy = std::fs::File::open(&to)?;
         if let (Ok(mut f), Ok(mut c)) = (a.file.lock(), a.copy.lock()) {
             *f = copy;
+            #[cfg(all(feature = "media", not(test)))]
+            for p in &a.coded {
+                if let Ok(mut p) = p.lock() {
+                    p.move_to(to.clone());
+                }
+            }
             *c = Some(Copied(to));
             any = true;
         }
@@ -404,16 +420,58 @@ impl Drop for Copied {
     }
 }
 
+/// A file on another computer, where a slow moment would be heard.
+#[cfg(all(feature = "media", not(test)))]
+fn far(path: &std::path::Path) -> bool {
+    use std::path::{Component, Prefix};
+    match path.components().next() {
+        Some(Component::Prefix(p)) => {
+            matches!(p.kind(), Prefix::UNC(..) | Prefix::VerbatimUNC(..))
+        }
+        _ => false,
+    }
+}
+
+/// How many places of one compressed file can be decoded at once.
+#[cfg(all(feature = "media", not(test)))]
+const DECODERS: usize = 3;
+
+/// The audio of a long compressed file at `rate`, decoded as it is asked for. None for a short one,
+/// and for one that has to be decoded from its start.
+#[cfg(all(feature = "media", not(test)))]
+pub fn coded(path: &std::path::Path, stream: Option<u32>, rate: u32) -> Option<Audio> {
+    if far(path) {
+        return None;
+    }
+    let (pieces, frames) = crate::pieces::Pieces::open(path, stream, rate)?;
+    if frames <= MEMORY_SECONDS * u64::from(rate) {
+        return None;
+    }
+    let file = std::fs::File::open(path).ok()?;
+    let mut audio = FileAudio::new(path.to_path_buf(), file, Layout::OWN, frames, false);
+    let more: Vec<_> = (1..DECODERS).map(|_| pieces.another()).collect();
+    audio.coded = more.into_iter().chain([pieces]).map(Mutex::new).collect();
+    Some(played(Arc::new(audio), rate))
+}
+
+/// Notes a file that is played from where it is, for `let_go`.
+#[cfg(all(feature = "media", not(test)))]
+fn played(audio: Arc<FileAudio>, rate: u32) -> Audio {
+    if let Ok(mut all) = DIRECT.lock() {
+        all.retain(|a| a.strong_count() > 0);
+        all.push(Arc::downgrade(&audio));
+    }
+    keep_filled(&audio, rate);
+    Audio::File(audio)
+}
+
 /// The audio of a long WAV (or RF64, BW64 or Wave64) at `rate`, read from the file itself. None for
 /// anything that has to be decoded, or is short enough to be in memory. Not for a file on another
 /// computer, where a slow moment would be heard.
 #[cfg(all(feature = "media", not(test)))]
 pub fn direct(path: &std::path::Path, rate: u32) -> Option<Audio> {
-    use std::path::{Component, Prefix};
-    if let Some(Component::Prefix(p)) = path.components().next() {
-        if matches!(p.kind(), Prefix::UNC(..) | Prefix::VerbatimUNC(..)) {
-            return None;
-        }
+    if far(path) {
+        return None;
     }
     let mut file = std::fs::File::open(path).ok()?;
     let long = file.metadata().ok()?.len();
@@ -437,12 +495,7 @@ pub fn direct(path: &std::path::Path, rate: u32) -> Option<Audio> {
         kind,
     };
     let audio = FileAudio::over(path.to_path_buf(), file, layout, frames, false);
-    if let Ok(mut all) = DIRECT.lock() {
-        all.retain(|a| a.strong_count() > 0);
-        all.push(Arc::downgrade(&audio));
-    }
-    keep_filled(&audio, rate);
-    Some(Audio::File(audio))
+    Some(played(audio, rate))
 }
 
 impl FileAudio {
@@ -453,7 +506,11 @@ impl FileAudio {
         frames: u64,
         own: bool,
     ) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new(Self::new(path, file, layout, frames, own))
+    }
+
+    fn new(path: PathBuf, file: std::fs::File, layout: Layout, frames: u64, own: bool) -> Self {
+        Self {
             path,
             layout,
             own: AtomicBool::new(own),
@@ -466,7 +523,9 @@ impl FileAudio {
             }),
             hint: AtomicU64::new(0),
             dropouts: AtomicU64::new(0),
-        })
+            #[cfg(all(feature = "media", not(test)))]
+            coded: Vec::new(),
+        }
     }
 
     fn read_sync(&self, frame: u64, out: &mut [f32]) {
@@ -476,6 +535,17 @@ impl FileAudio {
             .min(want_end)
             .saturating_sub(frame.min(self.frames));
         let n = have as usize * 2;
+        #[cfg(all(feature = "media", not(test)))]
+        if let Some(last) = self.coded.last() {
+            // The first that is free, else the turn at the last.
+            let free = self.coded.iter().find_map(|p| p.try_lock().ok());
+            match free.or_else(|| last.lock().ok()) {
+                Some(mut p) if n > 0 => p.read(frame, &mut out[..n]),
+                _ => out[..n].fill(0.0),
+            }
+            out[n..].fill(0.0);
+            return;
+        }
         if n > 0 {
             if let Ok(mut f) = self.file.lock() {
                 let wide = self.layout.frame();
@@ -525,10 +595,16 @@ impl FileAudio {
             if !w.data.is_empty() && at >= w.start && at + rate <= end {
                 return;
             }
-            (
-                at.saturating_sub(BEHIND_SECONDS * rate),
-                WINDOW_SECONDS * rate,
-            )
+            // What is decoded on the way is read in smaller steps, so the first sound comes sooner.
+            #[cfg(all(feature = "media", not(test)))]
+            let short = !self.coded.is_empty();
+            #[cfg(not(all(feature = "media", not(test))))]
+            let short = false;
+            let (behind, whole) = match short {
+                true => (0, 4),
+                false => (BEHIND_SECONDS, WINDOW_SECONDS),
+            };
+            (at.saturating_sub(behind * rate), whole * rate)
         };
         let len = len.min(self.frames.saturating_sub(start));
         let mut data = vec![0.0f32; len as usize * 2];
@@ -562,6 +638,13 @@ fn keep_filled(audio: &Arc<FileAudio>, rate: u32) {
             let wait = if still > ASLEEP {
                 let old = a.window.lock().map(|mut w| std::mem::take(&mut w.data));
                 drop(old);
+                #[cfg(all(feature = "media", not(test)))]
+                for p in &a.coded {
+                    // One at work is not at rest.
+                    if let Ok(mut p) = p.try_lock() {
+                        p.rest();
+                    }
+                }
                 1000
             } else {
                 a.refill(u64::from(rate.max(1)));

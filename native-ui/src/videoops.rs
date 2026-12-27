@@ -59,6 +59,13 @@ const HARDWARE: &str = "video.hardware";
 /// Where the choice to color pictures on the graphics card is kept.
 #[cfg(all(feature = "video", feature = "window", not(test)))]
 const CARD: &str = "video.gpu";
+/// A graphics card is being used for the first time. Still there at the next start: the program
+/// ended while it was, so the plain way is used until the person ticks the box again.
+#[cfg(all(feature = "video", feature = "window", not(test)))]
+const TRYING: &str = "video.gpuTrying";
+/// The card has shown a video here without trouble.
+#[cfg(all(feature = "video", feature = "window", not(test)))]
+const PROVEN: &str = "video.gpuWorks";
 
 /// The choices a video is opened with: the built-in decoder first, a hardware one first, and
 /// pictures colored on the graphics card.
@@ -175,7 +182,7 @@ impl View {
             {
                 f.gap(21.0);
                 let b = f.at(0.0, w, 18.0);
-                let words = "Draw pictures with the graphics card (new)";
+                let words = "Draw pictures with the graphics card";
                 match crate::video_gpu::ready() {
                     true => f.tick(b, crate::video_gpu::chosen(), words, "video:card"),
                     false => f.text(
@@ -191,14 +198,59 @@ impl View {
         }
     }
 
+    /// At the start: when the last run ended while the graphics card was new to it, the card is
+    /// left alone.
+    #[cfg(all(feature = "video", feature = "window", not(test)))]
+    fn card_ended_badly(&mut self) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static LOOKED: AtomicBool = AtomicBool::new(false);
+        if LOOKED.swap(true, Ordering::Relaxed) || self.saved_value(TRYING) != true {
+            return;
+        }
+        for key in [TRYING, CARD, HARDWARE] {
+            self.save_value(key, serde_json::json!(false));
+        }
+        let why = "The program closed while the graphics card was showing a video, so video uses the processor now. The Video panel can turn the card on again.";
+        self.went_wrong(why);
+        self.say_center(why.into(), None);
+    }
+
+    /// A video is opened with the card (`Some(false)`), has played well with it (`Some(true)`), or
+    /// the program closes as it should (None).
+    #[cfg(all(feature = "video", feature = "window", not(test)))]
+    pub(crate) fn card_in_use(&mut self, well: Option<bool>) {
+        let (trying, works) = (
+            self.saved_value(TRYING) == true,
+            self.saved_value(PROVEN) == true,
+        );
+        match well {
+            Some(false) if !works && !trying => self.save_value(TRYING, serde_json::json!(true)),
+            Some(false) => {}
+            _ => {
+                if trying {
+                    self.save_value(TRYING, serde_json::json!(false));
+                }
+                if well == Some(true) && !works {
+                    self.save_value(PROVEN, serde_json::json!(true));
+                }
+            }
+        }
+    }
+
     /// Settings > Video: which decoder, how sharp the picture is while it plays, and the log.
     #[cfg(all(feature = "video", not(test)))]
     pub(crate) fn use_video_settings(&mut self, app: &serde_json::Value) {
         let on = |k: &str| app[k] == true;
         altered_os_video::set_prefer_built_in(on("videoBuiltIn"));
-        altered_os_video::set_prefer_hardware(self.saved_value(HARDWARE) == true);
         #[cfg(feature = "window")]
-        crate::video_gpu::choose(self.saved_value(CARD) == true);
+        {
+            self.card_ended_badly();
+            // On unless it was turned off: opening a video falls back by itself where a card, or
+            // its decoder, cannot do it.
+            crate::video_gpu::choose(self.saved_value(CARD) != false);
+        }
+        let hardware = self.saved_value(HARDWARE);
+        altered_os_video::set_prefer_hardware(hardware.as_bool().unwrap_or_else(on_card));
         let mode = app["videoResolution"].as_str().unwrap_or("auto");
         self.video_sharp.set(crate::video::Sharpness::of(mode));
         // The program starts the log by itself when it starts; a change here takes effect at once.

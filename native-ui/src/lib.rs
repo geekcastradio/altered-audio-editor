@@ -177,6 +177,8 @@ pub mod notice;
 pub mod package;
 pub mod panel_tabs;
 pub mod panels;
+#[cfg(all(feature = "media", not(test)))]
+pub mod pieces;
 pub mod presets;
 pub mod profiles;
 #[cfg(all(feature = "media", not(test)))]

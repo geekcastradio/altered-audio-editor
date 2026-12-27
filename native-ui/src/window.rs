@@ -223,6 +223,8 @@ struct App {
     /// Files being read. Finished takes (true) are never cancelled.
     jobs: Vec<(bool, std::sync::mpsc::Receiver<Done>)>,
     /// A video being opened on another thread (the system's decoder takes a moment to start).
+    /// When the graphics card began to show a video.
+    card_since: Option<std::time::Instant>,
     video_job: Option<std::sync::mpsc::Receiver<Result<crate::video::Player, String>>>,
     /// The video file the open player belongs to.
     video_for: Option<std::path::PathBuf>,
@@ -716,6 +718,10 @@ impl App {
         self.video_for = Some(path.to_path_buf());
         self.video_decoders = crate::videoops::decoders();
         self.video_attach = false;
+        if crate::videoops::on_card() {
+            self.view.card_in_use(Some(false));
+            self.card_since = Some(std::time::Instant::now());
+        }
         let path = path.to_path_buf();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
@@ -731,6 +737,12 @@ impl App {
 
     /// Keeps the open pictures the session's: after a session opens, an undo, or Remove.
     fn follow_session_video(&mut self, ctx: &egui::Context) {
+        // Pictures for a while and still here: the card is good.
+        let long = std::time::Duration::from_secs(15);
+        if self.card_since.is_some_and(|s| s.elapsed() > long) && self.video_job.is_none() {
+            self.card_since = None;
+            self.view.card_in_use(Some(true));
+        }
         if self.view.scene != Scene::Multitrack {
             return;
         }
@@ -1156,6 +1168,7 @@ fn plain_key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
 
 impl eframe::App for App {
     fn on_exit(&mut self) {
+        self.view.card_in_use(None);
         // A take still running is ended first, so it is in what gets kept.
         if self.view.recording {
             self.view.press(shell::Transport::Record);
@@ -2633,6 +2646,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 put_back(w);
             }
             let mut app = App {
+                card_since: None,
                 only,
                 title: String::new(),
                 dropped: None,

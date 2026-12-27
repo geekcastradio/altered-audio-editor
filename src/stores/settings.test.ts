@@ -119,11 +119,14 @@ describe("reveal after export setting", () => {
 });
 
 describe("cache size limit setting", () => {
-  it("is off by default and keeps whole megabytes between 0 and the cap", () => {
-    expect(DEFAULT_SETTINGS.cacheLimitMb).toBe(0);
+  it("is 5 GB by default and keeps whole megabytes between 0 and the cap", () => {
+    expect(DEFAULT_SETTINGS.cacheLimitMb).toBe(5120);
     expect(sanitizeSettings({ cacheLimitMb: 2048 }).cacheLimitMb).toBe(2048);
     expect(sanitizeSettings({ cacheLimitMb: -5 }).cacheLimitMb).toBe(0);
-    expect(sanitizeSettings({ cacheLimitMb: "2048" }).cacheLimitMb).toBe(0);
+    expect(sanitizeSettings({ cacheLimitMb: "2048" }).cacheLimitMb).toBe(5120);
+    // An old file's 0 was only the old default; one picked since then stays.
+    expect(sanitizeSettings({ cacheLimitMb: 0 }).cacheLimitMb).toBe(5120);
+    expect(sanitizeSettings({ cacheLimitMb: 0, cacheLimitChosen: true }).cacheLimitMb).toBe(0);
     expect(sanitizeSettings({ cacheLimitMb: 512.4 }).cacheLimitMb).toBe(512);
   });
 });
