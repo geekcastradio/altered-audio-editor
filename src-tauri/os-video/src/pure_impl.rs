@@ -28,7 +28,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{TimeBase, Timestamp};
 
-use crate::{Backend, RawFrame, VideoInfo};
+use crate::{Backend, How, Planes, RawFrame, VideoInfo};
 
 pub struct PureDecoder {
     format: Box<dyn FormatReader>,
@@ -49,6 +49,8 @@ pub struct PureDecoder {
     /// belongs to the next picture out.
     times: BinaryHeap<Reverse<i64>>,
     ended: bool,
+    /// Pictures go out as they were decoded, for the graphics card to color.
+    planes: bool,
 }
 
 fn err<E: std::fmt::Display>(what: &str) -> impl Fn(E) -> String + '_ {
@@ -179,6 +181,14 @@ impl PureDecoder {
         }
     }
 
+    /// A decoded picture as it is handed on.
+    fn picture(&self, f: &Picture, time: f64) -> RawFrame {
+        match self.planes {
+            true => to_planes(f, time),
+            false => to_bgra(f, time),
+        }
+    }
+
     fn finish(&mut self) {
         if !self.ended {
             self.ended = true;
@@ -296,16 +306,53 @@ impl PureDecoder {
     }
 }
 
+/// Whether a picture has BT.709 colors. Matrix 1 is BT.709, 5 and 6 are BT.601; when the file does
+/// not say, pictures from 720 lines up are taken as 709.
+fn is_hd(f: &Picture) -> bool {
+    match f.color.matrix {
+        1 => true,
+        5 | 6 => false,
+        _ => f.height >= 720,
+    }
+}
+
+/// A decoded picture without the padding, its two color planes in one.
+fn to_planes(f: &Picture, time: f64) -> RawFrame {
+    let (w, h) = (f.width as usize, f.height as usize);
+    let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+    let mut y = Vec::with_capacity(w * h);
+    for row in 0..h {
+        y.extend_from_slice(&f.y[row * f.y_stride..][..w]);
+    }
+    let mut uv = Vec::with_capacity(cw * ch * 2);
+    for row in 0..ch {
+        let at = row * f.uv_stride;
+        for (u, v) in f.u[at..at + cw].iter().zip(&f.v[at..at + cw]) {
+            uv.extend_from_slice(&[*u, *v]);
+        }
+    }
+    RawFrame {
+        width: f.width,
+        height: f.height,
+        stride: 0,
+        bgra: Vec::new(),
+        time,
+        planes: Some(Planes {
+            width: f.width,
+            height: f.height,
+            y,
+            uv,
+            hd: is_hd(f),
+            full_range: f.color.full_range,
+            turns: 0,
+        }),
+    }
+}
+
 /// Converts a decoded picture to blue, green, red, spare.
 fn to_bgra(f: &Picture, time: f64) -> RawFrame {
     let (w, h) = (f.width as usize, f.height as usize);
-    // Matrix 1 is BT.709, 5 and 6 are BT.601; when the file does not say,
-    // pictures from 720 lines up are taken as 709.
-    let hd = match f.color.matrix {
-        1 => true,
-        5 | 6 => false,
-        _ => h >= 720,
-    };
+    let hd = is_hd(f);
     let (kr, kb) = if hd {
         (0.2126f32, 0.0722f32)
     } else {
@@ -343,11 +390,12 @@ fn to_bgra(f: &Picture, time: f64) -> RawFrame {
         stride: w * 4,
         bgra,
         time,
+        planes: None,
     }
 }
 
 impl Backend for PureDecoder {
-    fn open(path: &Path, _hardware: bool) -> Result<(Self, VideoInfo), String> {
+    fn open(path: &Path, how: How) -> Result<(Self, VideoInfo), String> {
         let format = open_format(path)?;
         let tracks = format.tracks();
         let track = tracks
@@ -402,6 +450,7 @@ impl Backend for PureDecoder {
             queue: VecDeque::new(),
             times: BinaryHeap::new(),
             ended: false,
+            planes: how.planes,
         };
         let mut me = me;
         let fps = if fps > 0.0 { fps } else { me.estimate_fps() };
@@ -440,9 +489,9 @@ impl Backend for PureDecoder {
                     return Ok(match last {
                         Some((shown, shown_ts)) => {
                             self.ready.push_front((f, ts));
-                            to_bgra(&shown, self.secs(shown_ts))
+                            self.picture(&shown, self.secs(shown_ts))
                         }
-                        None => to_bgra(&f, self.secs(ts)),
+                        None => self.picture(&f, self.secs(ts)),
                     });
                 }
             }
@@ -454,7 +503,7 @@ impl Backend for PureDecoder {
                     }
                 }
                 return match last {
-                    Some((f, ts)) => Ok(to_bgra(&f, self.secs(ts))),
+                    Some((f, ts)) => Ok(self.picture(&f, self.secs(ts))),
                     None => Err("Video: no picture at this time".into()),
                 };
             }
@@ -464,13 +513,13 @@ impl Backend for PureDecoder {
     fn next_frame(&mut self) -> Result<Option<RawFrame>, String> {
         loop {
             if let Some((f, ts)) = self.ready.pop_front() {
-                return Ok(Some(to_bgra(&f, self.secs(ts))));
+                return Ok(Some(self.picture(&f, self.secs(ts))));
             }
             if self.ended || !self.feed_next_packet()? {
                 return Ok(self
                     .ready
                     .pop_front()
-                    .map(|(f, ts)| to_bgra(&f, self.secs(ts))));
+                    .map(|(f, ts)| self.picture(&f, self.secs(ts))));
             }
         }
     }

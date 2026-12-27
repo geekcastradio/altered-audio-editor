@@ -2183,6 +2183,8 @@ impl View {
     pub fn close_video(&mut self) {
         self.video_asked = None;
         *self.video_texture.borrow_mut() = None;
+        #[cfg(feature = "window")]
+        crate::video_gpu::forget();
         self.video = None;
     }
 
@@ -2192,6 +2194,8 @@ impl View {
         self.video_asked = None;
         self.video_serial.set(0);
         *self.video_texture.borrow_mut() = None;
+        #[cfg(feature = "window")]
+        crate::video_gpu::forget();
         self.video = Some(player);
         self.video_large = false;
         self.show_panel("video");
@@ -6933,22 +6937,43 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
             false => 1.0,
         };
         player.set_width(wide * ctx.pixels_per_point() * share);
+        let card_wide = (wide * ctx.pixels_per_point()).round() as u32;
+        let _ = card_wide;
+        if !view.playing {
+            player.sharpen();
+        }
         // A newer picture goes into the texture.
         if let Some((n, f)) = player.take_frame(view.video_serial.get()) {
-            let image = egui::ColorImage::from_rgba_unmultiplied(
-                [f.width as usize, f.height as usize],
-                &f.rgba,
-            );
             let began = std::time::Instant::now();
-            let mut tex = view.video_texture.borrow_mut();
-            match tex.as_mut() {
-                Some(t) => t.set(image, egui::TextureOptions::LINEAR),
-                None => *tex = Some(ctx.load_texture("video", image, egui::TextureOptions::LINEAR)),
+            let card = f.planes.is_some();
+            #[cfg_attr(not(feature = "window"), allow(unused_mut))]
+            let mut size = [f.width, f.height];
+            if let Some(p) = f.planes {
+                #[cfg(feature = "window")]
+                if let Some((_, [w, h])) = crate::video_gpu::show(Some(p), card_wide) {
+                    size = [w as u32, h as u32];
+                }
+                #[cfg(not(feature = "window"))]
+                drop(p);
+                *view.video_texture.borrow_mut() = None;
+            } else {
+                let image = egui::ColorImage::from_rgba_unmultiplied(
+                    [f.width as usize, f.height as usize],
+                    &f.rgba,
+                );
+                let mut tex = view.video_texture.borrow_mut();
+                match tex.as_mut() {
+                    Some(t) => t.set(image, egui::TextureOptions::LINEAR),
+                    None => {
+                        *tex = Some(ctx.load_texture("video", image, egui::TextureOptions::LINEAR));
+                    }
+                }
             }
             view.video_serial.set(n);
             let paint = began.elapsed().as_secs_f64() * 1000.0;
             let fps = player.info.fps;
-            if view.playing {
+            // The card makes it as sharp as it is shown, at no cost worth measuring.
+            if view.playing && !card {
                 let mut sharp = view.video_sharp.get();
                 let budget = if fps > 0.0 { 1000.0 / fps } else { 40.0 };
                 sharp.record(player.last_ms() + paint, budget);
@@ -6959,8 +6984,8 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
                 paint_ms: paint,
                 took_ms: player.since_asked_ms(),
                 budget_ms: if fps > 0.0 { 1000.0 / fps } else { 40.0 },
-                width: f.width,
-                height: f.height,
+                width: size[0],
+                height: size[1],
             }));
             if let Some(line) = view.video_window.borrow_mut().shown(
                 std::time::Instant::now(),
@@ -6969,7 +6994,8 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
                 f64::from(view.playhead),
             ) {
                 let view_size = if view.video_large { "large" } else { "panel" };
-                altered_os_video::log_page(&[format!("{line}  view={view_size}")]);
+                let how = if card { "-card" } else { "" };
+                altered_os_video::log_page(&[format!("{line}{how}  view={view_size}")]);
             }
         }
         let i = &player.info;
@@ -6992,6 +7018,11 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
             .as_ref()
             .filter(|_| waiting.is_none())
             .map(|t| (t.id(), t.resolution()));
+        #[cfg(feature = "window")]
+        let picture = match view.video_texture.borrow().is_none() && waiting.is_none() {
+            true => crate::video_gpu::show(None, card_wide),
+            false => picture,
+        };
         Some(VideoDraw { picture, timecode })
     }
     #[cfg(not(all(feature = "video", not(test))))]

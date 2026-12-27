@@ -100,7 +100,7 @@ pub struct Form {
     pub y: f32,
     items: Vec<Item>,
     /// How far it is scrolled.
-    scroll: f32,
+    pub(crate) scroll: f32,
     /// The field being typed in (by what it asks for) and its text so far.
     typing: Option<(String, String)>,
     /// A dialog's body: bigger type and controls than a side panel has.

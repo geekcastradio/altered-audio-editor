@@ -26,3 +26,4 @@ Use a copy of a real session. Turn on Edit > Settings > General > Experimental >
 22. Pick a file in the Files panel that is on the timeline and press Delete. Try each answer, then undo.
 23. Open Markers, Review and Takes from the Window menu so the tabs no longer fit. The one you picked shows whole; the rest are under the arrow.
 24. With Music Mode on, double-click a MIDI clip. Add, move, stretch and delete notes, scroll with the bar, press Done, undo.
+25. Open a video session. In the Video panel, tick Draw pictures with the graphics card. The video opens again. Colors are the same as before. Play for five minutes in the panel and in the large view, jump around, scrub, and stop: no black or green picture, and it stays with the sound. Do it with hardware decoding on and off, and with a vertical phone clip.

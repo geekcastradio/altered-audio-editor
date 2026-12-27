@@ -283,6 +283,8 @@ struct Shared {
     /// When the newest picture was asked for.
     asked: Mutex<Option<Instant>>,
     serial: AtomicU64,
+    /// The picture last asked for again to be shown larger, and how wide.
+    sharpened: Mutex<(u64, u32)>,
     stats: Mutex<Stats>,
     stop: AtomicBool,
     error: Mutex<Option<String>>,
@@ -364,7 +366,20 @@ impl Player {
     /// Opens a video file (a short wait for the system's decoder to start: call it off the
     /// window's thread).
     pub fn open(path: &Path) -> Result<Player, String> {
-        let reader = VideoReader::open(path)?;
+        Self::over(VideoReader::open(path)?, path)
+    }
+
+    /// The same, with the pictures as they were decoded, for the graphics card. `fits` says
+    /// whether the card takes pictures of a size; the plain way is taken for one it does not.
+    pub fn open_for_card(path: &Path, fits: fn(u32, u32) -> bool) -> Result<Player, String> {
+        let reader = VideoReader::open_planes(path)?;
+        match fits(reader.info().width, reader.info().height) {
+            true => Self::over(reader, path),
+            false => Self::open(path),
+        }
+    }
+
+    fn over(reader: VideoReader, path: &Path) -> Result<Player, String> {
         let name = path
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -483,6 +498,31 @@ impl Player {
     pub fn set_width(&self, pixels: f32) {
         let w = (pixels.max(160.0) as u32).min(MAX_WIDTH) / 2 * 2;
         self.shared.width.store(w, Ordering::Relaxed);
+    }
+
+    /// Nothing plays and the picture is shown larger than it was made: asks for it once more, at
+    /// the size it is shown.
+    pub fn sharpen(&self) {
+        let want = self.shared.width.load(Ordering::Relaxed);
+        let whole = want.min(self.info.width);
+        let Ok(shown) = self.shared.frame.lock() else {
+            return;
+        };
+        let Some((_, f)) = shown.as_ref() else { return };
+        let small = f.planes.is_none() && f.width + 2 < whole;
+        let (key, time) = ((f.time.to_bits(), want), f.time);
+        drop(shown);
+        let asked = |last: &mut (u64, u32)| std::mem::replace(last, key) == key;
+        if small
+            && !self.is_playing()
+            && !self
+                .shared
+                .sharpened
+                .lock()
+                .is_ok_and(|mut l| asked(&mut l))
+        {
+            self.request(time);
+        }
     }
 
     /// How long the newest picture took to decode, in milliseconds.

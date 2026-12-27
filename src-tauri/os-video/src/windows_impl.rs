@@ -14,16 +14,18 @@ use std::path::Path;
 
 use windows::core::{Interface, GUID, PCWSTR};
 use windows::Win32::Media::MediaFoundation::{
-    IMF2DBuffer, IMFAttributes, IMFSample, IMFSourceReader, MFCreateAttributes, MFCreateMediaType,
-    MFCreateSourceReaderFromURL, MFMediaType_Video, MFShutdown, MFStartup, MFVideoFormat_RGB32,
-    MFSTARTUP_LITE, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE,
-    MF_MT_SUBTYPE, MF_MT_VIDEO_ROTATION, MF_PD_DURATION, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,
+    IMF2DBuffer, IMFAttributes, IMFMediaType, IMFSample, IMFSourceReader, MFCreateAttributes,
+    MFCreateMediaType, MFCreateSourceReaderFromURL, MFMediaType_Video, MFShutdown, MFStartup,
+    MFVideoFormat_NV12, MFVideoFormat_RGB32, MFSTARTUP_LITE, MF_MT_DEFAULT_STRIDE,
+    MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE,
+    MF_MT_SUBTYPE, MF_MT_VIDEO_NOMINAL_RANGE, MF_MT_VIDEO_ROTATION, MF_MT_YUV_MATRIX,
+    MF_PD_DURATION, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,
     MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_VERSION,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 
-use super::{Backend, RawFrame, VideoInfo};
+use super::{Backend, How, Planes, RawFrame, VideoInfo};
 
 /// The source reader's names for "the first video stream", "the first audio
 /// stream", "every stream" and "the file itself".
@@ -34,6 +36,8 @@ const MEDIA_SOURCE: u32 = 0xFFFF_FFFF;
 /// Stream flags from a read: an error, and the end of the stream.
 const FLAG_ERROR: u32 = 0x1;
 const FLAG_END: u32 = 0x2;
+/// The pictures have another shape in memory from here on.
+const FLAG_NEW_TYPE: u32 = 0x20;
 
 /// Most pictures decoded and thrown away to land on one time after a seek.
 const MAX_DECODE: usize = 1500;
@@ -74,6 +78,68 @@ impl Drop for Mf {
     }
 }
 
+/// How a picture lies in memory when it comes as the decoder made it (NV12): a plane of light, and
+/// under it one of blue and red differences.
+#[derive(Clone, Copy, Debug)]
+struct Shape {
+    /// The rows of the first plane, some of them maybe outside the picture (1088 for 1080).
+    rows: u32,
+    /// Bytes to a row where the buffer does not say.
+    pitch: u32,
+    /// Where the picture starts in it, and its size.
+    left: u32,
+    top: u32,
+    width: u32,
+    height: u32,
+    hd: bool,
+    full_range: bool,
+}
+
+impl Shape {
+    /// What a media type says of its pictures.
+    unsafe fn of(t: &IMFMediaType) -> Result<Self, String> {
+        let a: &IMFAttributes = t;
+        let size = a.GetUINT64(&MF_MT_FRAME_SIZE).map_err(|e| err("size", e))?;
+        let (wide, rows) = ((size >> 32) as u32, size as u32);
+        let mut s = Self {
+            rows,
+            pitch: a
+                .GetUINT32(&MF_MT_DEFAULT_STRIDE)
+                .map_or(wide, |v| (v as i32).unsigned_abs()),
+            left: 0,
+            top: 0,
+            width: wide,
+            height: rows,
+            // 1 is BT.709 and 2 is BT.601. When it does not say, by the size.
+            hd: match a.GetUINT32(&MF_MT_YUV_MATRIX) {
+                Ok(1) => true,
+                Ok(2) => false,
+                _ => rows >= 720,
+            },
+            full_range: a.GetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE) == Ok(1),
+        };
+        // The part that is shown: two offsets (a fraction and a whole number each), then a size.
+        let mut b = [0u8; 16];
+        if a.GetBlob(&MF_MT_MINIMUM_DISPLAY_APERTURE, &mut b, None)
+            .is_ok()
+        {
+            let whole = |i: usize| u32::from(u16::from_le_bytes([b[i], b[i + 1]]));
+            let long = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+            let (left, top, w, h) = (whole(2), whole(6), long(8), long(12));
+            let inside = left.checked_add(w).is_some_and(|x| x <= wide)
+                && top.checked_add(h).is_some_and(|y| y <= rows);
+            if w > 0 && h > 0 && inside {
+                // The color plane has one row and column for two.
+                (s.left, s.top, s.width, s.height) = (left & !1, top & !1, w, h);
+            }
+        }
+        if s.width == 0 || s.height == 0 {
+            return Err("Video: the picture has no size.".into());
+        }
+        Ok(s)
+    }
+}
+
 pub struct Decoder {
     reader: IMFSourceReader,
     width: u32,
@@ -84,6 +150,8 @@ pub struct Decoder {
     frame_len: i64,
     /// Clockwise quarter turns that stand the picture upright.
     turns: u32,
+    /// Set when pictures come as the decoder made them.
+    shape: std::cell::Cell<Option<Shape>>,
     // Last, so it is dropped after the reader.
     _mf: Mf,
 }
@@ -109,6 +177,13 @@ impl Decoder {
             if flags & FLAG_ERROR != 0 {
                 return Err("Video: the decoder reported an error.".into());
             }
+            if flags & FLAG_NEW_TYPE != 0 && self.shape.get().is_some() {
+                let now = self
+                    .reader
+                    .GetCurrentMediaType(FIRST_VIDEO)
+                    .map_err(|e| err("format", e))?;
+                self.shape.set(Some(Shape::of(&now)?));
+            }
             if let Some(s) = sample {
                 return Ok(Some((s, at)));
             }
@@ -121,6 +196,9 @@ impl Decoder {
 
     /// Copies a decoded sample into rows of our own, top row first.
     unsafe fn raw(&self, sample: &IMFSample, at: i64) -> Result<RawFrame, String> {
+        if let Some(shape) = self.shape.get() {
+            return self.planes(sample, at, shape);
+        }
         let w = self.width as usize;
         let h = self.height as usize;
         let row = w * 4;
@@ -161,12 +239,90 @@ impl Decoder {
             stride: row,
             bgra,
             time: at as f64 / 10_000_000.0,
+            planes: None,
+        })
+    }
+
+    /// Copies a decoded sample's two planes, only the part that is shown.
+    unsafe fn planes(&self, sample: &IMFSample, at: i64, s: Shape) -> Result<RawFrame, String> {
+        let buf = sample
+            .ConvertToContiguousBuffer()
+            .map_err(|e| err("buffer", e))?;
+        let long = buf.GetCurrentLength().map_err(|e| err("buffer", e))? as usize;
+        let two = buf.cast::<IMF2DBuffer>().ok();
+        let mut top: *mut u8 = std::ptr::null_mut();
+        let mut pitch = s.pitch as i32;
+        match &two {
+            Some(b) => b.Lock2D(&mut top, &mut pitch),
+            None => buf.Lock(&mut top, None, None),
+        }
+        .map_err(|e| err("buffer", e))?;
+        // A plain buffer has its padding counted in its length; the other kind has not.
+        let row = if two.is_some() {
+            s.left + s.width
+        } else {
+            s.pitch
+        };
+        let made = copy_planes(top, pitch, long / row.max(1) as usize, s);
+        match &two {
+            Some(b) => b.Unlock2D(),
+            None => buf.Unlock(),
+        }
+        .map_err(|e| err("buffer", e))?;
+        let (y, uv) = made?;
+        Ok(RawFrame {
+            width: s.width,
+            height: s.height,
+            stride: 0,
+            bgra: Vec::new(),
+            time: at as f64 / 10_000_000.0,
+            planes: Some(Planes {
+                width: s.width,
+                height: s.height,
+                y,
+                uv,
+                hd: s.hd,
+                full_range: s.full_range,
+                turns: 0,
+            }),
         })
     }
 }
 
+/// The two planes at `top`, rows `pitch` apart. `have` is how many rows the buffer has, so one
+/// smaller than its size says is refused, not read past.
+unsafe fn copy_planes(
+    top: *const u8,
+    pitch: i32,
+    have: usize,
+    s: Shape,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let wide = (s.left + s.width) as usize;
+    let whole = s.rows as usize * 3 / 2;
+    if top.is_null() || (pitch as i64) < wide as i64 || have < whole {
+        return Err("Video: the picture is smaller than it says.".into());
+    }
+    let pitch = pitch as usize;
+    let (w, h) = (s.width as usize, s.height as usize);
+    let (left, first) = (s.left as usize, s.top as usize);
+    let mut y = Vec::with_capacity(w * h);
+    for row in first..first + h {
+        y.extend_from_slice(std::slice::from_raw_parts(top.add(row * pitch + left), w));
+    }
+    let colors = top.add(s.rows as usize * pitch);
+    let cw = w.div_ceil(2) * 2;
+    let mut uv = Vec::with_capacity(cw * h.div_ceil(2));
+    for row in first / 2..first / 2 + h.div_ceil(2) {
+        uv.extend_from_slice(std::slice::from_raw_parts(
+            colors.add(row * pitch + left),
+            cw,
+        ));
+    }
+    Ok((y, uv))
+}
+
 impl Backend for Decoder {
-    fn open(path: &Path, hardware: bool) -> Result<(Self, VideoInfo), String> {
+    fn open(path: &Path, how: How) -> Result<(Self, VideoInfo), String> {
         let mf = Mf::start()?;
         unsafe {
             let wide: Vec<u16> = path
@@ -181,7 +337,7 @@ impl Backend for Decoder {
             attrs
                 .SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)
                 .map_err(|e| err("settings", e))?;
-            if hardware {
+            if how.hardware {
                 // Without this the reader decodes on the CPU only.
                 attrs
                     .SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)
@@ -199,17 +355,36 @@ impl Backend for Decoder {
             let a: &IMFAttributes = &want;
             a.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)
                 .map_err(|e| err("format", e))?;
-            a.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32)
-                .map_err(|e| err("format", e))?;
-            reader
-                .SetCurrentMediaType(FIRST_VIDEO, None, &want)
-                .map_err(|e| err("format", e))?;
+            // As the decoder makes it when that is asked for and can be had, else as colors.
+            let mut planes = how.planes;
+            if planes {
+                a.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)
+                    .map_err(|e| err("format", e))?;
+                planes = reader.SetCurrentMediaType(FIRST_VIDEO, None, &want).is_ok();
+            }
+            if !planes {
+                a.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32)
+                    .map_err(|e| err("format", e))?;
+                reader
+                    .SetCurrentMediaType(FIRST_VIDEO, None, &want)
+                    .map_err(|e| err("format", e))?;
+            }
             let got = reader
                 .GetCurrentMediaType(FIRST_VIDEO)
                 .map_err(|e| err("format", e))?;
             let g: &IMFAttributes = &got;
             let size = g.GetUINT64(&MF_MT_FRAME_SIZE).map_err(|e| err("size", e))?;
-            let (width, height) = ((size >> 32) as u32, size as u32);
+            let (mut width, mut height) = ((size >> 32) as u32, size as u32);
+            let mut shape = None;
+            if planes {
+                let s = Shape::of(&got)?;
+                // Rows and columns come in twos in this kind of picture.
+                if s.rows % 2 != 0 || s.pitch % 2 != 0 {
+                    return Err("Video: a picture of an odd size.".into());
+                }
+                (width, height) = (s.width, s.height);
+                shape = Some(s);
+            }
             if width == 0 || height == 0 {
                 return Err("Video: the picture has no size.".into());
             }
@@ -285,6 +460,7 @@ impl Backend for Decoder {
                     stride,
                     frame_len,
                     turns,
+                    shape: std::cell::Cell::new(shape),
                     _mf: mf,
                 },
                 info,

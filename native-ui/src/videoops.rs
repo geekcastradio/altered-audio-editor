@@ -56,14 +56,28 @@ pub const ID: &str = "video";
 /// Where the choice of a hardware decoder is kept.
 #[cfg(all(feature = "video", not(test)))]
 const HARDWARE: &str = "video.hardware";
+/// Where the choice to color pictures on the graphics card is kept.
+#[cfg(all(feature = "video", feature = "window", not(test)))]
+const CARD: &str = "video.gpu";
 
-/// The choices a video is opened with: the built-in decoder first, a hardware one first.
+/// The choices a video is opened with: the built-in decoder first, a hardware one first, and
+/// pictures colored on the graphics card.
 #[cfg(all(feature = "video", not(test)))]
-pub fn decoders() -> (bool, bool) {
+pub fn decoders() -> (bool, bool, bool) {
     (
         altered_os_video::prefer_built_in(),
         altered_os_video::prefer_hardware(),
+        on_card(),
     )
+}
+
+/// Pictures are colored on the graphics card: chosen, and there is one.
+#[cfg(all(feature = "video", not(test)))]
+pub fn on_card() -> bool {
+    #[cfg(feature = "window")]
+    return crate::video_gpu::chosen() && crate::video_gpu::ready();
+    #[cfg(not(feature = "window"))]
+    return false;
 }
 
 impl View {
@@ -113,7 +127,9 @@ impl View {
         }
         let below = if video.is_some() { 107.0 } else { 77.0 };
         if self.prefs.video_picture {
-            let high = (f.body.max.y - f.y - below).max(60.0);
+            // The line for the graphics card is one more under it, and scrolling does not stretch it.
+            let below = below + if cfg!(feature = "window") { 21.0 } else { 0.0 };
+            let high = (f.body.max.y - f.y - f.scroll - below).max(60.0);
             let b = f.at(0.0, w, high);
             f.fill(b, egui::Color32::BLACK);
             f.press(b, "video:large");
@@ -155,6 +171,23 @@ impl View {
             let words = "Try hardware decoding for smoother playback";
             let on = altered_os_video::prefer_hardware();
             f.tick(b, on, words, "video:hardware");
+            #[cfg(feature = "window")]
+            {
+                f.gap(21.0);
+                let b = f.at(0.0, w, 18.0);
+                let words = "Draw pictures with the graphics card (new)";
+                match crate::video_gpu::ready() {
+                    true => f.tick(b, crate::video_gpu::chosen(), words, "video:card"),
+                    false => f.text(
+                        b,
+                        "No graphics card was found to color pictures on.",
+                        FONT_SIZE_SMALL,
+                        TEXT_FAINT,
+                        Face::Plain,
+                    ),
+                }
+            }
+            f.gap(21.0);
         }
     }
 
@@ -164,6 +197,8 @@ impl View {
         let on = |k: &str| app[k] == true;
         altered_os_video::set_prefer_built_in(on("videoBuiltIn"));
         altered_os_video::set_prefer_hardware(self.saved_value(HARDWARE) == true);
+        #[cfg(feature = "window")]
+        crate::video_gpu::choose(self.saved_value(CARD) == true);
         let mode = app["videoResolution"].as_str().unwrap_or("auto");
         self.video_sharp.set(crate::video::Sharpness::of(mode));
         // The program starts the log by itself when it starts; a change here takes effect at once.
@@ -239,6 +274,12 @@ impl View {
                 let on = !altered_os_video::prefer_hardware();
                 altered_os_video::set_prefer_hardware(on);
                 self.save_value(HARDWARE, serde_json::json!(on));
+            }
+            #[cfg(all(feature = "video", feature = "window", not(test)))]
+            "card" => {
+                let on = !crate::video_gpu::chosen();
+                crate::video_gpu::choose(on);
+                self.save_value(CARD, serde_json::json!(on));
             }
             _ => self.change_video("Remove Video", None),
         }

@@ -136,6 +136,7 @@ impl Decoder {
                 stride: row,
                 bgra,
                 time,
+                planes: None,
             }));
         }
     }
@@ -143,7 +144,7 @@ impl Decoder {
 
 impl Backend for Decoder {
     #[allow(deprecated)]
-    fn open(path: &Path, _hardware: bool) -> Result<(Self, VideoInfo), String> {
+    fn open(path: &Path, _how: super::How) -> Result<(Self, VideoInfo), String> {
         unsafe {
             let text = path
                 .to_str()
