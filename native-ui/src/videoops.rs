@@ -210,7 +210,9 @@ impl View {
         for key in [TRYING, CARD, HARDWARE] {
             self.save_value(key, serde_json::json!(false));
         }
-        self.went_wrong("The program closed while the graphics card was showing a video, so video uses the processor now. The Video panel can turn the card on again.");
+        let why = "The program closed while the graphics card was showing a video, so video uses the processor now. The Video panel can turn the card on again.";
+        self.went_wrong(why);
+        self.say_center(why.into(), None);
     }
 
     /// A video is opened with the card (`Some(false)`), has played well with it (`Some(true)`), or
