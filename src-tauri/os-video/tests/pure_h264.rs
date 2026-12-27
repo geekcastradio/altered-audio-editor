@@ -263,3 +263,32 @@ fn another_picture_size_while_playing_does_not_seek() {
     }
     assert_eq!(r.stats().seeks, seeks);
 }
+
+/// For the graphics card a picture comes as it was decoded, whole. Its colors, worked out the way
+/// the card does, are the ones the plain way gives.
+#[test]
+fn a_picture_as_decoded_has_the_same_colors() {
+    set_prefer_built_in(true);
+    let plain = VideoReader::open(&clip()).unwrap();
+    let raw = VideoReader::open_planes(&clip()).unwrap();
+    assert_eq!(plain.info(), raw.info());
+    for at in [0.0, 2.52, 4.0] {
+        let a = plain.frame_at(at, 320).unwrap();
+        let b = raw.frame_at(at, 100).unwrap();
+        assert_eq!(a.time, b.time);
+        assert!(a.planes.is_none() && b.rgba.is_empty());
+        let p = b.planes.unwrap();
+        assert_eq!((b.width, b.height, p.width, p.height), (320, 240, 320, 240));
+        assert_eq!((p.y.len(), p.uv.len()), (320 * 240, 320 * 120));
+        for (i, px) in a.rgba.as_chunks::<4>().0.iter().enumerate() {
+            let c = p.rgb(i as u32 % 320, i as u32 / 320);
+            for k in 0..3 {
+                assert!((c[k] - f32::from(px[k])).abs() <= 1.01, "{i} {c:?} {px:?}");
+            }
+        }
+    }
+    // Reading on, and stepping back a little, stay as decoded.
+    let next = raw.next_frame(320).unwrap().unwrap();
+    assert!(next.planes.is_some() && next.time > 4.0);
+    assert!(raw.frame_at(4.0, 320).unwrap().planes.is_some());
+}

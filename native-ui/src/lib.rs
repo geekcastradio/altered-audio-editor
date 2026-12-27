@@ -228,6 +228,8 @@ pub mod transport_bar;
 pub mod typing;
 #[cfg(all(feature = "video", not(test)))]
 pub mod video;
+#[cfg(all(feature = "video", feature = "window"))]
+pub mod video_gpu;
 #[cfg(all(feature = "media", not(test)))]
 pub mod video_mix;
 pub mod videoops;

@@ -234,7 +234,7 @@ struct App {
     /// The video being opened becomes the session's once its pictures open.
     video_attach: bool,
     /// The decoders the open video was asked of.
-    video_decoders: (bool, bool),
+    video_decoders: (bool, bool, bool),
     /// The open pictures are the session's video, so removing it closes them.
     video_from_session: bool,
     /// A Mixdown Into Video being written on another thread.
@@ -719,7 +719,11 @@ impl App {
         let path = path.to_path_buf();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(crate::video::Player::open(&path));
+            let player = match crate::videoops::on_card() {
+                true => crate::video::Player::open_for_card(&path, crate::video_gpu::takes),
+                false => crate::video::Player::open(&path),
+            };
+            let _ = tx.send(player);
             ctx.request_repaint();
         });
         self.video_job = Some(rx);
@@ -734,7 +738,11 @@ impl App {
         // Another decoder chosen opens the video again.
         if self.video_decoders != crate::videoops::decoders() {
             self.video_decoders = crate::videoops::decoders();
-            self.video_for = None;
+            let open = self.video_for.take();
+            // One that is open by itself is no session's to open again.
+            if let (Some(path), None, false) = (open, &want, self.video_from_session) {
+                self.open_pictures(&path, ctx);
+            }
         }
         match want {
             Some(path) if self.video_for.as_ref() != Some(&path) => {
@@ -2610,6 +2618,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
         options,
         Box::new(move |cc| {
             theme::install_fonts(&cc.egui_ctx);
+            crate::video_gpu::start(cc.wgpu_render_state.as_ref());
             let _ = ctx_later.set(cc.egui_ctx.clone());
             if let Some(w) = cc.winit_window() {
                 put_back(w);

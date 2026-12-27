@@ -5114,3 +5114,13 @@ The same day, QuickPass, Batch Convert, Review, Takes, Spectrum Controls, automa
 - Panel tabs move along so that the one in front shows whole. The list at the end has the ones that are hidden.
 - Kept different from the web view on purpose: Markers' search goes under the buttons when there is no room beside them (the web view cuts it off), and markers are listed by time at once instead of after the next edit. The count of selected clips is in the line over the overview, because in the web view it pushes the tool buttons away.
 - `zbus` 5 got a security advisory on 2026-12-26 (RUSTSEC-2026-0724, Linux only), fixed only in 6.9. The two Tauri plug-ins that use it have no release with the fix, so patched copies are in `src-tauri/vendor` until they do. The advisory was not put on the ignore list, because a fix exists.
+
+## 2026-12-27: Video pictures drawn by the graphics card (Rust interface)
+
+- The decoder's own planes (light, and color at half size) go to the graphics card, which colors, turns and shrinks them (`video_gpu.rs`). The processor did this before, one pixel at a time, at the video's full size. A 1080p picture is 3 MB this way, 8 MB in colors.
+- Off by default: Video panel > Draw pictures with the graphics card. The project lead decided (2026-12-27) that it becomes the default once he has seen it work on his computer. The plain way stays for computers without a graphics card, for pictures larger than the card takes, and for files whose decoder cannot give planes. A picture that fails that way is asked for again the plain way.
+- Works with both decoders: the built-in one, and Windows' own, which is asked for NV12.
+- Picture sharpness does not apply to it: the picture is made as large as it is shown, which costs the card nothing worth measuring.
+- Checked on Linux with a graphics card made of software: a 1080p test video played at a steady rate where the plain way fell to one or two pictures a second on two processor cores. This says nothing yet about a real card, or about issue 493.
+- The code is our own. lumina-video was not used for it.
+- A still picture shown larger is made again at that size. It was only stretched before.

@@ -38,6 +38,7 @@ impl FrameSource for Fake {
         std::thread::sleep(Duration::from_millis(self.ms));
         self.at = seconds;
         Ok(Frame {
+            planes: None,
             width: 64,
             height: 36,
             time: seconds,
@@ -268,4 +269,52 @@ fn a_slow_computer_gets_smaller_pictures_and_a_quick_one_full_ones() {
     let mut half = aae_native_ui::video::Sharpness::of("half");
     half.record(200.0, 33.0);
     assert_eq!(half.share, 0.5);
+}
+
+/// A source whose pictures are as wide as they are asked for, up to its own width.
+struct Wide(std::sync::Arc<std::sync::atomic::AtomicU32>);
+
+impl FrameSource for Wide {
+    fn info(&self) -> VideoInfo {
+        VideoInfo {
+            width: 1000,
+            ..fake(0).info()
+        }
+    }
+    fn frame_at(&mut self, seconds: f64, max_width: u32) -> Result<Frame, String> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut f = fake(0).frame_at(seconds, max_width)?;
+        f.width = max_width.min(1000);
+        Ok(f)
+    }
+    fn next_frame(&mut self, _: u32) -> Result<Option<Frame>, String> {
+        Ok(None)
+    }
+}
+
+#[test]
+fn a_still_picture_shown_larger_is_made_again_once() {
+    let made = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let p = Player::with_source(Box::new(Wide(made.clone())), "w.mp4".into());
+    p.set_width(200.0);
+    p.request(3.0);
+    let wide = |want: u32| {
+        let until = Instant::now() + Duration::from_secs(5);
+        while p.take_frame(0).is_none_or(|(_, f)| f.width != want) {
+            assert!(Instant::now() < until, "never {want} wide");
+            p.sharpen();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    wide(200);
+    p.set_width(800.0);
+    wide(800);
+    // Shown wider than the video is: as good as it gets, and not asked for again and again.
+    p.set_width(1200.0);
+    wide(1000);
+    for _ in 0..50 {
+        p.sharpen();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(made.load(std::sync::atomic::Ordering::Relaxed), 3);
 }

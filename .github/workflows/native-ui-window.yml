@@ -43,6 +43,10 @@ jobs:
       - name: cargo clippy (window)
         run: cargo clippy --features window,sound --release --all-targets -- -D warnings
 
+      # The graphics card's colors against the processor's, on Windows' own stand-in for a card.
+      - name: cargo test (video pictures on the graphics card)
+        run: cargo test --features window,video --release --lib video_gpu
+
       # The one program: the app with the native interface in it links as a whole.
       - name: cargo build (the program with the native interface in it)
         working-directory: src-tauri

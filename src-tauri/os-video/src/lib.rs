@@ -309,6 +309,65 @@ pub struct RawFrame {
     pub bgra: Vec<u8>,
     /// Where in the video this picture belongs, in seconds.
     pub time: f64,
+    /// The picture as the decoder made it, in place of `bgra`, when it was asked for that way.
+    pub planes: Option<Planes>,
+}
+
+/// A picture as decoders make it: how light each pixel is, and the color of every four together.
+/// The graphics card turns this into colors on the screen; it is less than half the size.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Planes {
+    /// The size as decoded, before `turns`.
+    pub width: u32,
+    pub height: u32,
+    /// `width` by `height` bytes, no padding.
+    pub y: Vec<u8>,
+    /// Blue and red differences in turn, half as many each way (rounded up), no padding.
+    pub uv: Vec<u8>,
+    /// BT.709 colors (high definition), else BT.601.
+    pub hd: bool,
+    /// Light runs from 0 to 255, not from 16 to 235.
+    pub full_range: bool,
+    /// Clockwise quarter turns that stand the picture upright.
+    pub turns: u32,
+}
+
+impl Planes {
+    /// The color of one pixel as decoded, worked out as `to_rgb` says. For tests.
+    pub fn rgb(&self, x: u32, y: u32) -> [f32; 3] {
+        let at = (y * self.width + x) as usize;
+        let c = ((y / 2) * self.width.div_ceil(2) + x / 2) as usize * 2;
+        let v = [self.y[at], self.uv[c], self.uv[c + 1]].map(f32::from);
+        let m = to_rgb(self.hd, self.full_range);
+        [0, 1, 2].map(|i| {
+            let r = &m[i];
+            (r[0] * v[0] + r[1] * v[1] + r[2] * v[2] + r[3]).clamp(0.0, 255.0)
+        })
+    }
+}
+
+/// How light, blue difference and red difference (0 to 255) make red, green and blue: three rows of
+/// what each is multiplied by, and what is added.
+pub fn to_rgb(hd: bool, full_range: bool) -> [[f32; 4]; 3] {
+    let (kr, kb) = if hd {
+        (0.2126f32, 0.0722f32)
+    } else {
+        (0.299, 0.114)
+    };
+    let kg = 1.0 - kr - kb;
+    let (ys, cs, off) = if full_range {
+        (1.0, 255.0 / 254.0, 0.0)
+    } else {
+        (255.0 / 219.0, 255.0 / 224.0, 16.0)
+    };
+    let red = 2.0 * (1.0 - kr) * cs;
+    let blue = 2.0 * (1.0 - kb) * cs;
+    let (gb, gr) = (-kb * blue / kg, -kr * red / kg);
+    [
+        [ys, 0.0, red, -off * ys - 128.0 * red],
+        [ys, gb, gr, -off * ys - 128.0 * (gb + gr)],
+        [ys, blue, 0.0, -off * ys - 128.0 * blue],
+    ]
 }
 
 /// A picture ready to draw: red, green, blue, alpha per pixel.
@@ -318,13 +377,30 @@ pub struct Frame {
     pub height: u32,
     pub time: f64,
     pub rgba: Vec<u8>,
+    /// In place of `rgba` for a reader opened with `open_planes`: the whole picture, not shrunk.
+    pub planes: Option<Arc<Planes>>,
+}
+
+impl Frame {
+    /// How much memory the picture takes.
+    fn bytes(&self) -> usize {
+        self.rgba.len() + self.planes.as_ref().map_or(0, |p| p.y.len() + p.uv.len())
+    }
 }
 
 /// Turns a picture clockwise by `quarters` quarter turns (phone clips carry a
 /// rotation the decoder does not apply). The result has no row padding.
-pub fn rotate(raw: RawFrame, quarters: u32) -> RawFrame {
+pub fn rotate(mut raw: RawFrame, quarters: u32) -> RawFrame {
     let q = quarters % 4;
     if q == 0 {
+        return raw;
+    }
+    if let Some(p) = raw.planes.as_mut() {
+        // The graphics card turns it.
+        p.turns = q;
+        if q % 2 == 1 {
+            std::mem::swap(&mut raw.width, &mut raw.height);
+        }
         return raw;
     }
     let (w, h) = (raw.width as usize, raw.height as usize);
@@ -350,6 +426,7 @@ pub fn rotate(raw: RawFrame, quarters: u32) -> RawFrame {
         stride: nw * 4,
         bgra: out,
         time: raw.time,
+        planes: None,
     }
 }
 
@@ -413,6 +490,7 @@ pub fn scale(raw: &RawFrame, max_width: u32) -> Frame {
         height: dh as u32,
         time: raw.time,
         rgba,
+        planes: None,
     }
 }
 
@@ -451,14 +529,23 @@ fn scale_checked(raw: &RawFrame, max_width: u32) -> Frame {
         height: dh as u32,
         time: raw.time,
         rgba,
+        planes: None,
     }
+}
+
+/// How a video is opened.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct How {
+    pub hardware: bool,
+    pub planes: bool,
 }
 
 /// How a platform's decoder is driven. Lives on the thread that made it,
 /// because system decoder objects are tied to the thread that opened them.
 trait Backend: Sized {
-    /// `hardware` asks the system for a hardware decoder first.
-    fn open(path: &Path, hardware: bool) -> Result<(Self, VideoInfo), String>;
+    /// `how` asks the system for a hardware decoder first, and for pictures as `Planes`. A decoder
+    /// that cannot give those gives colors.
+    fn open(path: &Path, how: How) -> Result<(Self, VideoInfo), String>;
     /// The picture showing at `seconds`: seeks to the key frame before it and
     /// decodes forward to it.
     fn frame_at(&mut self, seconds: f64) -> Result<RawFrame, String>;
@@ -514,11 +601,11 @@ enum Decoder {
 }
 
 impl Backend for Decoder {
-    fn open(path: &Path, hardware: bool) -> Result<(Self, VideoInfo), String> {
+    fn open(path: &Path, how: How) -> Result<(Self, VideoInfo), String> {
         #[cfg(feature = "pure-video")]
         {
             if PREFER_BUILT_IN.load(Ordering::Relaxed) || !SYSTEM {
-                match pure_impl::PureDecoder::open(path, hardware) {
+                match pure_impl::PureDecoder::open(path, how) {
                     Ok((d, info)) => return Ok((Decoder::BuiltIn(Box::new(d)), info)),
                     Err(e) if !SYSTEM => return Err(e),
                     Err(_) => {}
@@ -527,11 +614,11 @@ impl Backend for Decoder {
         }
         #[cfg(any(windows, all(target_os = "macos", feature = "apple")))]
         {
-            SysDecoder::open(path, hardware).map(|(d, info)| (Decoder::System(d), info))
+            SysDecoder::open(path, how).map(|(d, info)| (Decoder::System(d), info))
         }
         #[cfg(not(any(windows, all(target_os = "macos", feature = "apple"))))]
         {
-            let _ = (path, hardware);
+            let _ = (path, how);
             Err(UNAVAILABLE.into())
         }
     }
@@ -569,6 +656,22 @@ impl Backend for Decoder {
 #[cfg(feature = "pure-video")]
 const SYSTEM: bool = cfg!(windows) || cfg!(all(target_os = "macos", feature = "apple"));
 
+/// A decoded picture, upright and ready to hand over: shrunk to `max_width`, or as the decoder
+/// made it.
+fn finish(raw: RawFrame, quarters: u32, max_width: u32) -> Frame {
+    let mut raw = rotate(raw, quarters);
+    match raw.planes.take() {
+        Some(p) => Frame {
+            width: raw.width,
+            height: raw.height,
+            time: raw.time,
+            rgba: Vec::new(),
+            planes: Some(Arc::new(p)),
+        },
+        None => scale(&raw, max_width),
+    }
+}
+
 enum Cmd {
     At {
         seconds: f64,
@@ -591,15 +694,19 @@ pub struct VideoReader {
     hardware: Arc<AtomicBool>,
 }
 
-/// Opens with a hardware decoder when asked and one works, else with software.
-/// The flag says which one it ended up with.
-fn open_best(path: &Path) -> Result<(Decoder, VideoInfo, bool), String> {
-    if prefer_hardware() {
-        if let Ok((d, info)) = Decoder::open(path, true) {
-            return Ok((d, info, true));
+/// Opens with a hardware decoder when asked and one works, else with software. Says how it opened.
+fn open_best(path: &Path, planes: bool) -> Result<(Decoder, VideoInfo, How), String> {
+    let mut how = How {
+        hardware: prefer_hardware(),
+        planes,
+    };
+    if how != How::default() {
+        if let Ok((d, info)) = Decoder::open(path, how) {
+            return Ok((d, info, how));
         }
     }
-    Decoder::open(path, false).map(|(d, info)| (d, info, false))
+    how = How::default();
+    Decoder::open(path, how).map(|(d, info)| (d, info, how))
 }
 
 /// The least distance past the last picture that a request can be and still be reached by
@@ -727,19 +834,20 @@ fn picture_at(
     let raw = raw_at(dec, last, seconds, frame_len, ahead, &mut cost.passed)?;
     cost.get_ms = t.elapsed().as_secs_f64() * 1000.0;
     let t = Instant::now();
-    let raw = rotate(raw, q);
-    cost.full = raw.width;
-    let pic = scale(&raw, max_width);
+    cost.full = if q % 2 == 1 { raw.height } else { raw.width };
+    let pic = finish(raw, q, max_width);
     cost.scale_ms = t.elapsed().as_secs_f64() * 1000.0;
     Ok(pic)
 }
 
 /// How many pictures to keep ready: about a second, within a size that stays small in memory.
-fn line_cap(info: &VideoInfo, width: u32) -> usize {
+fn line_cap(info: &VideoInfo, width: u32, planes: bool) -> usize {
     const MAX_BYTES: usize = 48 * 1024 * 1024;
-    let w = width.min(info.width.max(1)).max(1) as usize;
+    let whole = info.width.max(1);
+    let w = if planes { whole } else { width.clamp(1, whole) } as usize;
     let h = (info.height.max(1) as usize * w / info.width.max(1) as usize).max(1);
-    let by_size = MAX_BYTES / (w * h * 4);
+    let one = if planes { w * h * 3 / 2 } else { w * h * 4 };
+    let by_size = MAX_BYTES / one.max(1);
     let by_time = if info.fps > 0.0 {
         info.fps.ceil() as usize
     } else {
@@ -812,13 +920,13 @@ impl Recent {
         if self.kept.back().is_some_and(|r| r.time >= pic.time) {
             self.clear();
         }
-        self.bytes += pic.rgba.len();
+        self.bytes += pic.bytes();
         self.kept.push_back(pic);
         while self.kept.len() > RECENT_PICTURES
             || (self.kept.len() > 1 && self.bytes > RECENT_BYTES)
         {
             if let Some(r) = self.kept.pop_front() {
-                self.bytes -= r.rgba.len();
+                self.bytes -= r.bytes();
             }
         }
     }
@@ -845,13 +953,22 @@ impl Recent {
 
 fn picture_next(dec: &mut Decoder, max_width: u32) -> Result<Option<Frame>, String> {
     let q = dec.quarter_turns();
-    dec.next_frame()
-        .map(|f| f.map(|f| scale(&rotate(f, q), max_width)))
+    dec.next_frame().map(|f| f.map(|f| finish(f, q, max_width)))
 }
 
 impl VideoReader {
     /// Opens `path` and reports what it holds.
     pub fn open(path: &Path) -> Result<Self, String> {
+        Self::open_as(path, false)
+    }
+
+    /// The same, for a graphics card that makes the colors: each picture comes with `planes` where
+    /// the decoder can give them, and with `rgba` where it cannot.
+    pub fn open_planes(path: &Path) -> Result<Self, String> {
+        Self::open_as(path, true)
+    }
+
+    fn open_as(path: &Path, planes: bool) -> Result<Self, String> {
         let (tx, rx) = mpsc::channel::<Cmd>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<VideoInfo, String>>();
         let owned = path.to_path_buf();
@@ -861,14 +978,14 @@ impl VideoReader {
         let thread = thread::Builder::new()
             .name("video".into())
             .spawn(move || {
-                let (mut dec, info, mut hw) = match open_best(&owned) {
+                let (mut dec, info, mut how) = match open_best(&owned, planes) {
                     Ok(opened) => opened,
                     Err(e) => {
                         let _ = ready_tx.send(Err(e));
                         return;
                     }
                 };
-                hardware_in.store(hw, Ordering::Relaxed);
+                hardware_in.store(how.hardware, Ordering::Relaxed);
                 // One frame of the video, the time a picture may take.
                 let budget = if info.fps > 0.0 {
                     1000.0 / info.fps
@@ -898,15 +1015,14 @@ impl VideoReader {
                         Err(mpsc::TryRecvError::Empty) => {
                             if read_ahead
                                 && last_width > 0
-                                && line.len() < line_cap(&cap_info, last_width)
+                                && line.len() < line_cap(&cap_info, last_width, planes)
                             {
                                 let ra_start = Instant::now();
                                 match dec.next_frame() {
                                     Ok(Some(f)) => {
                                         // The decoder now sits on this picture.
                                         dec_time = Some(f.time);
-                                        let pic =
-                                            scale(&rotate(f, dec.quarter_turns()), last_width);
+                                        let pic = finish(f, dec.quarter_turns(), last_width);
                                         line.push_back(pic);
                                         tally(
                                             Count::ReadAhead,
@@ -1024,15 +1140,13 @@ impl VideoReader {
                                     got
                                 }
                             };
-                            if r.is_err() && hw {
-                                // The hardware decoder failed: go on with software.
-                                if let Ok((d, _)) = Decoder::open(&owned, false) {
-                                    dec = d;
-                                    hw = false;
-                                    hardware_in.store(false, Ordering::Relaxed);
+                            if r.is_err() && how != How::default() {
+                                // The hardware decoder, or the picture as it made it: go on the plain
+                                // way, when that has this picture.
+                                if let Ok((mut plain, _)) = Decoder::open(&owned, How::default()) {
                                     let mut cost = Cost::default();
-                                    r = picture_at(
-                                        &mut dec,
+                                    let got = picture_at(
+                                        &mut plain,
                                         None,
                                         seconds,
                                         frame_len,
@@ -1040,6 +1154,11 @@ impl VideoReader {
                                         max_width,
                                         &mut cost,
                                     );
+                                    if got.is_ok() {
+                                        (dec, r) = (plain, got);
+                                        how = How::default();
+                                        hardware_in.store(false, Ordering::Relaxed);
+                                    }
                                 }
                             }
                             if !hit {
@@ -1055,7 +1174,7 @@ impl VideoReader {
                             if let (false, Some((_, f))) = (hit, &shown) {
                                 let q = dec.quarter_turns();
                                 for raw in passed {
-                                    recent.keep(scale(&rotate(raw, q), max_width));
+                                    recent.keep(finish(raw, q, max_width));
                                 }
                                 recent.keep(f.clone());
                             }
@@ -1071,10 +1190,10 @@ impl VideoReader {
                                     picture_next(&mut dec, max_width)
                                 }
                             };
-                            if r.is_err() && hw {
-                                if let Ok((d, _)) = Decoder::open(&owned, false) {
+                            if r.is_err() && how != How::default() {
+                                if let Ok((d, _)) = Decoder::open(&owned, How::default()) {
                                     dec = d;
-                                    hw = false;
+                                    how = How::default();
                                     hardware_in.store(false, Ordering::Relaxed);
                                     r = picture_next(&mut dec, max_width);
                                 }
@@ -1198,6 +1317,7 @@ mod tests {
             })
             .collect();
         RawFrame {
+            planes: None,
             width: w,
             height: h,
             stride,
@@ -1208,6 +1328,7 @@ mod tests {
 
     fn ready(time: f64) -> Frame {
         Frame {
+            planes: None,
             width: 1,
             height: 1,
             time,
@@ -1331,6 +1452,7 @@ mod tests {
             bgra.extend_from_slice(&[bgr[0], bgr[1], bgr[2], 0]);
         }
         RawFrame {
+            planes: None,
             width: w,
             height: h,
             stride: w as usize * 4,
@@ -1381,6 +1503,7 @@ mod tests {
     fn rows_are_read_by_their_stride() {
         // Two 1-pixel rows with 4 spare bytes after each.
         let raw = RawFrame {
+            planes: None,
             width: 1,
             height: 2,
             stride: 8,
@@ -1398,6 +1521,7 @@ mod tests {
     fn a_clockwise_turn_moves_the_top_left_to_the_top_right() {
         // 2 wide, 1 tall: [A][B] turned once clockwise is 1 wide, 2 tall: A over B.
         let raw = RawFrame {
+            planes: None,
             width: 2,
             height: 1,
             stride: 8,
@@ -1415,6 +1539,7 @@ mod tests {
         let raw = |q| {
             rotate(
                 RawFrame {
+                    planes: None,
                     width: 2,
                     height: 2,
                     stride: 8,
@@ -1497,7 +1622,7 @@ mod tests {
     }
 
     impl Backend for Counting {
-        fn open(_: &Path, _: bool) -> Result<(Self, VideoInfo), String> {
+        fn open(_: &Path, _: How) -> Result<(Self, VideoInfo), String> {
             Err("not a real decoder".into())
         }
         fn frame_at(&mut self, seconds: f64) -> Result<RawFrame, String> {
@@ -1527,6 +1652,7 @@ mod tests {
         }
         fn picture(&self, n: usize) -> RawFrame {
             RawFrame {
+                planes: None,
                 width: 1,
                 height: 1,
                 stride: 4,
