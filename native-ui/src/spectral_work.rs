@@ -327,8 +327,7 @@ pub fn run(open: Open, mask: &Mask, job: Job) -> Result<Done, String> {
 fn write(stereo: &[f32], rate: u32) -> Result<std::path::PathBuf, String> {
     use std::sync::atomic::AtomicU32;
     static TURN: AtomicU32 = AtomicU32::new(0);
-    let dir = std::env::temp_dir().join(format!("aae-native-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dir = crate::ram::temp_folder().map_err(|e| e.to_string())?;
     // Two names in turn: the player may still hold the last one.
     let turn = TURN.fetch_add(1, Ordering::Relaxed) % 2;
     let path = dir.join(format!("selected-area-{turn}.wav"));

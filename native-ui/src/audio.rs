@@ -3,8 +3,9 @@
 // This file is part of Altered Audio Editor.
 
 //! The decoded audio under the clips: stereo, interleaved 32-bit float at the sound output's rate.
-//! A short file lives in memory. A long one is decoded once into a temporary file and read back
-//! in pieces, so a 22 minute episode takes a few megabytes of memory instead of half a gigabyte.
+//! It lives in memory while the computer has plenty to spare (`ram.rs` says how much). What does not
+//! fit is decoded once into a temporary file and read back in pieces, so a small computer still
+//! opens a long episode, and a big one does not write gigabytes to its drive for nothing.
 //!
 //! Two ways to read: `read` is for work off the sound thread (peaks, effects, export) and reads the
 //! file directly. `read_rt` is for the sound thread: it never waits and never reads the disk. It
@@ -16,7 +17,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// Files shorter than this many frames' worth of seconds stay in memory.
+/// Files shorter than this many seconds always stay in memory. Longer ones are kept in pieces of
+/// this length: in memory while there is room, the rest in a temporary file.
 pub const MEMORY_SECONDS: u64 = 120;
 /// How much the sound thread's window holds, in seconds, and how far behind the playhead it starts.
 const WINDOW_SECONDS: u64 = 10;
@@ -350,27 +352,29 @@ fn keep_filled(audio: &Arc<FileAudio>, rate: u32) {
     });
 }
 
-/// Writes audio into a temporary file as it arrives, then becomes `Audio`: memory when it stayed
-/// short, the file when it did not.
+/// Takes audio in as it arrives, then becomes `Audio`: memory while there is room for it, a
+/// temporary file for what comes after that.
 pub struct Sink {
     rate: u32,
+    /// The pieces kept in memory so far.
+    parts: Vec<Audio>,
     mem: Vec<f32>,
     file: Option<(PathBuf, std::io::BufWriter<std::fs::File>)>,
     frames: u64,
 }
 
-fn temp_path() -> PathBuf {
+fn temp_path() -> std::io::Result<PathBuf> {
     use std::sync::atomic::AtomicUsize;
     static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!("aae-native-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
-    dir.join(format!("audio-{}.f32", N.fetch_add(1, Ordering::Relaxed)))
+    let name = format!("audio-{}.f32", N.fetch_add(1, Ordering::Relaxed));
+    Ok(crate::ram::temp_folder()?.join(name))
 }
 
 impl Sink {
     pub fn new(rate: u32) -> Self {
         Self {
             rate,
+            parts: Vec::new(),
             mem: Vec::new(),
             file: None,
             frames: 0,
@@ -384,12 +388,18 @@ impl Sink {
             return Self::write(w, samples);
         }
         self.mem.extend_from_slice(samples);
-        if self.frames > MEMORY_SECONDS * u64::from(self.rate) {
-            let path = temp_path();
-            let mut w = std::io::BufWriter::new(std::fs::File::create(&path)?);
-            Self::write(&mut w, &self.mem)?;
-            self.mem = Vec::new();
-            self.file = Some((path, w));
+        if (self.mem.len() / 2) as u64 > MEMORY_SECONDS * u64::from(self.rate) {
+            let mut piece = std::mem::take(&mut self.mem);
+            piece.shrink_to_fit();
+            let piece = Arc::new(piece);
+            if crate::ram::keep(&piece) {
+                self.parts.push(Audio::Mem(piece));
+            } else {
+                let path = temp_path()?;
+                let mut w = std::io::BufWriter::new(std::fs::File::create(&path)?);
+                Self::write(&mut w, &piece)?;
+                self.file = Some((path, w));
+            }
         }
         Ok(())
     }
@@ -408,15 +418,16 @@ impl Sink {
     }
 
     pub fn finish(self) -> std::io::Result<Audio> {
-        match self.file {
-            None => Ok(Audio::Mem(Arc::new(self.mem))),
+        let kept: u64 = self.parts.iter().map(Audio::frames).sum();
+        let last = match self.file {
+            None => Audio::Mem(Arc::new(self.mem)),
             Some((path, mut w)) => {
                 w.flush()?;
                 drop(w);
                 let file = std::fs::File::open(&path)?;
                 let audio = Arc::new(FileAudio {
                     path,
-                    frames: self.frames,
+                    frames: self.frames - kept,
                     file: Mutex::new(file),
                     window: Mutex::new(Window {
                         start: 0,
@@ -426,9 +437,25 @@ impl Sink {
                     dropouts: AtomicU64::new(0),
                 });
                 keep_filled(&audio, self.rate);
-                Ok(Audio::File(audio))
+                Audio::File(audio)
             }
+        };
+        if self.parts.is_empty() {
+            return Ok(last);
         }
+        let mut parts = Vec::with_capacity(self.parts.len() + 1);
+        let mut start = 0;
+        for a in self.parts.into_iter().chain([last]) {
+            let n = a.frames();
+            if n > 0 {
+                parts.push((start, a));
+            }
+            start += n;
+        }
+        Ok(Audio::Joined(Arc::new(Joined {
+            parts,
+            frames: self.frames,
+        })))
     }
 }
 
@@ -459,6 +486,32 @@ mod tests {
         let big = long(rate, MEMORY_SECONDS + 30);
         assert!(matches!(big, Audio::File(_)));
         assert_eq!(big.frames(), (MEMORY_SECONDS + 30) * 1000);
+    }
+
+    #[test]
+    fn long_audio_stays_in_memory_while_there_is_room_and_the_rest_goes_to_a_file() {
+        let rate = 1000;
+        let piece = (MEMORY_SECONDS + 10) * 8 * 1000;
+        // Room for everything, for two pieces, and for none.
+        for (room, at_hand, pieces) in [(piece * 20, true, 5), (piece * 2, false, 3), (0, false, 1)]
+        {
+            crate::ram::set_room(Some(room));
+            let a = long(rate, MEMORY_SECONDS * 4 + 77);
+            crate::ram::set_room(None);
+            assert_eq!(a.at_hand(), at_hand, "room {room}");
+            assert_eq!(a.parts().len(), pieces, "room {room}");
+            let total = a.frames();
+            assert_eq!(total, (MEMORY_SECONDS * 4 + 77) * 1000);
+            let all = a.to_vec();
+            for i in (0..total).step_by(997) {
+                assert_eq!(all[i as usize * 2], i as f32 / total as f32);
+            }
+            // Over the seam between two pieces.
+            let seam = a.parts().get(1).map_or(5000, |p| p.0);
+            let mut out = vec![0.0; 40];
+            a.read(seam - 10, &mut out);
+            assert_eq!(out[..], all[(seam as usize - 10) * 2..][..40]);
+        }
     }
 
     #[test]

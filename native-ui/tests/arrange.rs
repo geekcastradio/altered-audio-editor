@@ -189,6 +189,41 @@ fn a_sessions_audio_is_listed_once_and_leaves_with_the_next_session() {
 }
 
 #[test]
+fn a_file_the_timeline_uses_asks_before_it_goes() {
+    let mut v = setup();
+    let t = v.selected_track.unwrap();
+    let m = v.tracks[t].clips[0].media.unwrap();
+    v.files.clear();
+    let mut paths = vec![String::new(); m + 1];
+    paths[m] = "/show/host.wav".into();
+    v.list_session_files(&paths);
+    let clips = |v: &View| v.tracks.iter().map(|t| t.clips.len()).sum::<usize>();
+    let before = clips(&v);
+    let using = v.tracks.iter().flat_map(|t| &t.clips);
+    let using = using.filter(|c| c.media == Some(m)).count();
+    assert!(using > 0);
+    // Nothing goes while the question is open, and Keep It keeps both.
+    for answer in ["Cancel", "Keep It"] {
+        v.pick_files(&[0]);
+        v.close_picked_files();
+        assert!(v.dialog.is_some());
+        assert_eq!((v.files.len(), clips(&v)), (1, before));
+        v.remove_used(answer);
+        assert!(v.dialog.is_none());
+        assert_eq!((v.files.len(), clips(&v)), (1, before), "{answer}");
+    }
+    v.pick_files(&[0]);
+    v.close_picked_files();
+    v.remove_used("Remove with Clips");
+    assert_eq!((v.files.len(), clips(&v)), (0, before - using));
+    // One step back brings the file and its clips, and one forward takes them again.
+    assert_eq!(v.undo().as_deref(), Some("Remove File and Clips"));
+    assert_eq!((v.files.len(), clips(&v)), (1, before));
+    v.redo();
+    assert_eq!((v.files.len(), clips(&v)), (0, before - using));
+}
+
+#[test]
 fn music_ducks_under_the_voice_and_the_effect_comes_off_again() {
     let mut v = setup();
     let voice = v.selected_track.unwrap();

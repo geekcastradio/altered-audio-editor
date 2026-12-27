@@ -7,7 +7,7 @@
 
 use crate::form::{Face, Form};
 use crate::multitrack::DemoClip;
-use crate::shell::{Scene, View};
+use crate::shell::{r, Scene, View};
 use crate::theme::*;
 
 /// A set of takes as the panel shows it.
@@ -82,60 +82,60 @@ impl View {
             f.empty("Take lanes are off. Turn them on in Settings > Multitrack. Sessions with takes still play the chosen takes.");
             return;
         }
-        let b = f.at(0.0, f.width().min(210.0), 22.0);
+        let line = f.toolbar();
+        let b = r(
+            line.min.x,
+            line.min.y,
+            line.max.x.min(line.min.x + 174.0),
+            line.max.y,
+        );
         f.button(
             b,
             "Make Takes from Selected Clips",
             self.can_make_takes(),
             "make",
         );
-        f.gap(30.0);
         let sets = self.take_sets();
         if sets.is_empty() {
+            f.gap(8.0);
             f.empty("No takes yet. Stack two or more clips over the same passage on one track, select them, then choose Make Takes from Selected Clips.");
             return;
         }
-        let use_label = if self.mt_selection.is_some() {
-            ("Use over selection", 104.0)
-        } else {
-            ("Use", 36.0)
+        let (says, wide) = match self.mt_selection {
+            Some(_) => ("Use over selection", 104.0),
+            None => ("Use", 34.0),
         };
-        let w = f.width();
+        let (x0, x1) = (f.body.min.x - 8.0, f.body.max.x + 8.0);
         for s in sets {
-            let b = f.at(0.0, w * 0.4, 22.0);
-            f.text(
-                b,
-                &self.tracks[s.track].name,
-                FONT_SIZE_SMALL,
-                TEXT,
-                Face::Strong,
-            );
-            let b = f.at(w * 0.4, w * 0.6 - 60.0, 22.0);
-            f.text(
-                b,
-                &format!("{:.1} s to {:.1} s", s.start, s.end),
-                FONT_SIZE_SMALL,
-                TEXT_DIM,
-                Face::Plain,
-            );
-            let b = f.at(w - 54.0, 54.0, 20.0);
+            f.gap(6.0);
+            let part = |f: &Form, a: f32, b: f32, h: f32| r(a, f.y, b, f.y + h);
+            let name = &self.tracks[s.track].name;
+            let b = part(f, x0 + 6.0, x1 - 60.0, 20.0);
+            f.text(b, name, FONT_SIZE, TEXT, Face::Strong);
+            let after = x0 + 14.0 + crate::form::measure(name, FONT_SIZE, true);
+            let when = format!("{:.1} s to {:.1} s", s.start, s.end);
+            let b = part(f, after, x1 - 68.0, 20.0);
+            f.line(b, &when, FONT_SIZE_SMALL, TEXT_FAINT);
+            let b = part(f, x1 - 57.0, x1 - 6.0, 20.0);
             f.button(b, "Flatten", true, &format!("flatten:{}", s.id));
             f.gap(24.0);
             for (n, share) in s.lanes {
-                let b = f.at(6.0, 46.0, 22.0);
-                f.text(b, &format!("Take {n}"), FONT_SIZE_SMALL, TEXT, Face::Plain);
-                let right = 54.0 + 4.0 + use_label.1;
-                let b = f
-                    .at(54.0, (w - 60.0 - right).max(16.0), 6.0)
-                    .translate(egui::vec2(0.0, 8.0));
-                f.bar(b, share);
-                let b = f.at(w - right, use_label.1, 20.0);
-                f.button(b, use_label.0, true, &format!("use:{n}:{}", s.id));
-                let b = f.at(w - 50.0, 50.0, 20.0);
+                f.gap(2.0);
+                let b = part(f, x0 + 6.0, x0 + 66.0, 20.0);
+                f.text(b, &format!("Take {n}"), FONT_SIZE, TEXT, Face::Plain);
+                let del = x1 - 6.0 - 49.0;
+                let on = del - 6.0 - wide;
+                let b = part(f, x0 + 72.0, (on - 6.0).max(x0 + 112.0), 8.0);
+                f.bar(b.translate(egui::vec2(0.0, 6.0)), share);
+                let b = part(f, on, on + wide, 20.0);
+                f.button(b, says, true, &format!("use:{n}:{}", s.id));
+                let b = part(f, del, x1 - 6.0, 20.0);
                 f.button(b, "Delete", true, &format!("delete:{n}:{}", s.id));
-                f.gap(24.0);
+                f.gap(22.0);
             }
             f.gap(6.0);
+            f.fill(r(x0, f.y, x1, f.y + 1.0), BORDER);
+            f.gap(1.0);
         }
     }
 

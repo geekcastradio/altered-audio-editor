@@ -35,8 +35,8 @@ fn found() -> Vec<String> {
     if let Some(cpu) = text(cpu, "ProcessorNameString") {
         out.push(format!("processor: {}", cpu.trim()));
     }
-    if let Some(gb) = memory_gb() {
-        out.push(format!("memory: {gb:.0} GB"));
+    if let Some((all, _)) = memory() {
+        out.push(format!("memory: {:.0} GB", all as f64 / 1_073_741_824.0));
     }
     let cards = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
     for i in 0..4 {
@@ -76,8 +76,10 @@ fn text(key: &str, name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..end])).filter(|s| !s.is_empty())
 }
 
+/// The memory of this computer in bytes: all of it, and what is free now. None where it is not
+/// known how to ask.
 #[cfg(windows)]
-fn memory_gb() -> Option<f64> {
+pub fn memory() -> Option<(u64, u64)> {
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     let mut m = MEMORYSTATUSEX {
         dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
@@ -85,7 +87,23 @@ fn memory_gb() -> Option<f64> {
     };
     // SAFETY: the length is set, as the call asks.
     unsafe { GlobalMemoryStatusEx(&mut m) }.ok()?;
-    Some(m.ullTotalPhys as f64 / 1_073_741_824.0)
+    Some((m.ullTotalPhys, m.ullAvailPhys))
+}
+
+#[cfg(target_os = "linux")]
+pub fn memory() -> Option<(u64, u64)> {
+    let all = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let of = |name: &str| {
+        let line = all.lines().find(|l| l.starts_with(name))?;
+        let kb = line.split_whitespace().nth(1)?.parse::<u64>().ok()?;
+        Some(kb * 1024)
+    };
+    Some((of("MemTotal:")?, of("MemAvailable:")?))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn memory() -> Option<(u64, u64)> {
+    None
 }
 
 #[cfg(target_os = "linux")]
@@ -99,10 +117,8 @@ fn found() -> Vec<String> {
     if let Some(cpu) = after("/proc/cpuinfo", "model name") {
         out.push(format!("processor: {cpu}"));
     }
-    if let Some(kb) =
-        after("/proc/meminfo", "MemTotal").and_then(|m| m.split(' ').next()?.parse::<f64>().ok())
-    {
-        out.push(format!("memory: {:.0} GB", kb / 1_048_576.0));
+    if let Some((all, _)) = memory() {
+        out.push(format!("memory: {:.0} GB", all as f64 / 1_073_741_824.0));
     }
     out
 }

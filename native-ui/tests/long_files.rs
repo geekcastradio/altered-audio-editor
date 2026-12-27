@@ -23,6 +23,7 @@ fn sample(i: u64) -> f32 {
 }
 
 fn long() -> Audio {
+    aae_native_ui::ram::set_room(Some(0));
     let mut s = Store::new(RATE);
     for at in (0..LONG).step_by(10_000) {
         let n = 10_000.min(LONG - at);

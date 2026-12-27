@@ -5103,3 +5103,13 @@ The same day, QuickPass, Batch Convert, Review, Takes, Spectrum Controls, automa
 - Pick lists in Rust panels are filled with the darkest surface, as the web view's look on Windows, so they stand out from the panel. Dialogs keep the web view's color.
 - Track headers were measured again from the web page's own boxes (`getBoundingClientRect`), not from scaled pictures, and moved by up to three pixels.
 - Video in the Rust interface: while playing, the decoder works up to six pictures ahead and each is shown when its time comes; more than two pictures behind, it skips to the sound. It was asked for one picture at a time at the playhead before, so each came at least one decode late. The idea of a line of pictures timed by the sound is common to players; the code is our own. Not confirmed on issue 493 until its reporter says so.
+
+## 2026-12-27: Two more sources, long audio in memory, and the rest of the panels
+
+- Sources approved by the project lead: lumina-video (MIT or Apache-2.0) and Clint (MIT). Both may be adapted with credit, one feature at a time. Nothing has been taken yet. RustVideo and ReactPlayer-Rust are off limits because of their licences.
+- **Long audio stays in memory when the computer has room (`ram.rs`).** The Rust interface decoded every file over two minutes into a temporary file, about 1.4 GB for an hour of stereo. It is now kept in pieces of two minutes: in memory up to a quarter of what is installed, with a fifth (2 GB at least) always left free, and in a temporary file only past that. Checked piece by piece, so one long file can be part in memory and part on the drive. Reason: less wear and waiting, and the project lead asked for no massive cache files. On macOS the memory is not asked for yet, so it works as before there.
+- Temporary folders left by a crash are deleted at the next start. A lock file held open says a folder is in use; folders of older versions, which have no lock, go after a week.
+- Nothing is written to the drive for waveforms, the spectrum or video pictures, and that stays so. The next step for video is to hand the decoder's own picture format to the graphics card and convert there.
+- Removing a file that clips use asks first, as in the web view: with its clips (one undo step), or not at all.
+- Panel tabs move along so that the one in front shows whole. The list at the end has the ones that are hidden.
+- Kept different from the web view on purpose: Markers' search goes under the buttons when there is no room beside them (the web view cuts it off), and markers are listed by time at once instead of after the next edit. The count of selected clips is in the line over the overview, because in the web view it pushes the tool buttons away.

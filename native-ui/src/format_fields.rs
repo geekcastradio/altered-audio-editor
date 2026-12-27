@@ -163,6 +163,20 @@ fn cells(v: &OutputFormat, same: &str, parts: Parts) -> Vec<Cell> {
     out
 }
 
+/// The format's own choices as Output Settings shows them, without names: what is chosen and the
+/// list it opens.
+pub fn own(v: &OutputFormat) -> Vec<(String, &'static str)> {
+    let all = cells(v, "", Parts::Settings);
+    let word = |name: &str, shown: String| match (name, shown.as_str()) {
+        ("Bit rate", _) => format!("{shown} bit rate"),
+        ("Quality" | "Compression", _) => format!("{name} {shown}"),
+        _ => shown,
+    };
+    all.into_iter()
+        .map(|(name, shown, act, _)| (word(name, shown), act))
+        .collect()
+}
+
 /// Dither only matters when the file has fewer bits than the audio can carry.
 fn dithers(v: &OutputFormat) -> bool {
     !of::depths_for(v.kind).is_empty() && v.bit_depth != Some(32)

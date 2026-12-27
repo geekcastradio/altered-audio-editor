@@ -383,10 +383,11 @@ impl View {
         let (cut, retake, great) = review_counts(&markers);
         let marks = review_marks(&markers, self.small.filter);
         let at = f64::from(self.playhead);
-        let b = f.at(0.0, 50.0, 22.0);
-        f.button(b, "‹ Prev", step_mark(&marks, at, -1).is_some(), "prev");
-        let b = f.at(54.0, 50.0, 22.0);
-        f.button(b, "Next ›", step_mark(&marks, at, 1).is_some(), "next");
+        let line = f.toolbar();
+        let part = |x: f32, w: f32| r(x, line.min.y, x + w, line.max.y);
+        let can = |by| step_mark(&marks, at, by).is_some();
+        f.button(part(line.min.x, 46.0), "‹ Prev", can(-1), "prev");
+        f.button(part(line.min.x + 50.0, 46.0), "Next ›", can(1), "next");
         let shown = match self.small.filter {
             None => format!("All ({})", cut + retake + great),
             Some(k) => format!(
@@ -399,42 +400,43 @@ impl View {
                 }
             ),
         };
-        let b = f.at(108.0, (f.width() - 108.0).max(60.0), 22.0);
-        f.pick(b, &shown, true, "list:filter");
-        f.gap(30.0);
+        // As wide as its longest choice.
+        let wide = 96f32.min(line.width() - 104.0);
+        f.pick(part(line.max.x - wide, wide), &shown, true, "list:filter");
         if cut + retake + great == 0 {
+            f.gap(8.0);
             f.empty("No marks yet. While you record, drop them with Edit > Markers: Add Cut This Marker (Shift+F6), Add Retake Marker (F6) or Add Great Bit Marker (Ctrl+F6).");
             return;
         }
         if marks.is_empty() {
-            f.note("No marks of this kind.");
+            f.gap(8.0);
+            f.empty("No marks of this kind.");
             return;
         }
         for m in marks {
-            let row = f.at(0.0, f.width(), 22.0);
+            let (x0, x1) = (f.body.min.x - 8.0, f.body.max.x + 8.0);
+            let row = r(x0, f.y, x1, f.y + 22.0);
+            let part = |a: f32, b: f32| r(a, row.min.y, b, row.max.y);
             if self.picked_markers.contains(&m.id) {
-                f.fill(row, SURFACE_3);
+                f.fill(row, ACCENT_DIM);
             }
+            f.fill(r(x0, row.max.y - 1.0, x1, row.max.y), SURFACE_0);
             f.press(row, &format!("go:{}", m.id));
             let shown = self.master.markers.iter().find(|k| k.id == m.id);
-            let b = f.at(4.0, 8.0, 8.0).translate(egui::vec2(0.0, 7.0));
-            f.fill(b, shown.map_or(TEXT_DIM, DemoMarker::shown_colour));
-            let b = f.at(18.0, 56.0, 22.0);
-            f.text(
-                b,
-                review_kind(&m.name).map_or("", kind_name),
-                FONT_SIZE_SMALL,
-                TEXT_DIM,
-                Face::Plain,
-            );
-            let w = f.width();
-            let b = f.at(76.0, w - 76.0 - 92.0, 22.0);
-            f.text(b, &m.name, FONT_SIZE_SMALL, TEXT, Face::Plain);
-            let b = f.at(w - 90.0, 68.0, 22.0);
+            let b = r(x0 + 6.0, f.y + 6.0, x0 + 16.0, f.y + 16.0);
+            f.round(b, 2.0, shown.map_or(TEXT_DIM, DemoMarker::shown_colour));
+            let kind = review_kind(&m.name).map_or("", kind_name);
+            let b = part(x0 + 22.0, x0 + 92.0);
+            f.text(b, kind, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            let b = part(x0 + 98.0, x1 - 116.0);
+            f.line(b, &m.name, FONT_SIZE_SMALL, TEXT);
+            let b = part(x1 - 110.0, x1 - 30.0);
             f.text_right(b, &readout(m.position), 11.0, VALUE, Face::Number);
-            let b = f.at(w - 18.0, 18.0, 18.0).translate(egui::vec2(0.0, 2.0));
-            f.button(b, "×", true, &format!("delete:{}", m.id));
-            f.gap(23.0);
+            let b = part(x1 - 24.0, x1 - 6.0);
+            let cross = b.translate(egui::vec2(5.0, 0.0));
+            f.text(cross, "×", 14.0, TEXT_DIM, Face::Plain);
+            f.press(b, &format!("delete:{}", m.id));
+            f.gap(22.0);
         }
     }
 

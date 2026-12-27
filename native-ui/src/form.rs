@@ -52,7 +52,7 @@ enum Kind {
     /// The same without the accent.
     Thin(f32),
     /// Faint words in the middle of the box.
-    Centre(String),
+    Centre(String, f32),
     Fill(Color32),
     Line,
     /// A share of the box filled in.
@@ -491,7 +491,7 @@ impl Form {
             .iter()
             .filter_map(|i| match &i.kind {
                 Kind::Text { text, .. }
-                | Kind::Centre(text)
+                | Kind::Centre(text, _)
                 | Kind::Pick(text)
                 | Kind::Key(text) => Some(text.clone()),
                 _ => None,
@@ -501,6 +501,16 @@ impl Form {
 
     pub fn width(&self) -> f32 {
         self.body.width()
+    }
+
+    /// A panel's line of buttons, as the web panels have it: 4 pixels under the tabs, 6 from the
+    /// sides, with a line under it. Its buttons go in what this gives; the rest follows under it.
+    pub fn toolbar(&mut self) -> Rect {
+        let top = self.y - 4.0;
+        let (a, b) = (self.body.min.x - 8.0, self.body.max.x + 8.0);
+        self.fill(r(a, top + 24.0, b, top + 25.0), BORDER);
+        self.y = top + 25.0;
+        r(a + 6.0, top, b - 6.0, top + 20.0)
     }
 
     pub fn gap(&mut self, h: f32) {
@@ -543,13 +553,22 @@ impl Form {
 
     /// What an empty panel says, in the middle of it.
     pub fn empty(&mut self, text: &str) {
+        self.empty_of(text, FONT_SIZE, 18.0);
+    }
+
+    /// The same in small print.
+    pub fn empty_small(&mut self, text: &str) {
+        self.empty_of(text, FONT_SIZE_SMALL, LINE);
+    }
+
+    fn empty_of(&mut self, text: &str, size: f32, line: f32) {
         let pad = 8.0;
-        let all = lines(text, (self.width() - 2.0 * pad).max(40.0));
+        let all = wrap(text, size, false, (self.width() - 2.0 * pad).max(40.0));
         self.y += pad;
         for l in &all {
-            let b = self.at(pad, self.width() - 2.0 * pad, LINE);
-            self.push(b, Kind::Centre(l.clone()), None);
-            self.y += LINE;
+            let b = self.at(pad, self.width() - 2.0 * pad, line);
+            self.push(b, Kind::Centre(l.clone(), size), None);
+            self.y += line;
         }
         self.y += pad;
     }
@@ -1112,17 +1131,16 @@ impl Form {
                     p.outline_round(b, BORDER_STRONG, 2.0);
                     p.text_center(b.center().x, b.center().y, value, 11.0, ink);
                 }
-                Kind::Centre(t) => {
-                    p.text_center(b.center().x, b.center().y, t, FONT_SIZE_SMALL, TEXT_FAINT);
+                Kind::Centre(t, size) => {
+                    p.text_center(b.center().x, b.center().y, t, *size, TEXT_FAINT);
                 }
                 Kind::Fill(c) => p.rect(b, *c),
                 Kind::Line => p.rect(b, BORDER),
                 Kind::Bar(share) => {
-                    p.rect(b, SURFACE_0);
-                    p.rect(
-                        r(b.min.x, b.min.y, b.min.x + b.width() * share, b.max.y),
-                        ACCENT,
-                    );
+                    p.p.rect_filled(b, 2.0, SURFACE_2);
+                    let on = r(b.min.x, b.min.y, b.min.x + b.width() * share, b.max.y);
+                    p.p.rect_filled(on, 2.0, ACCENT);
+                    p.outline_round(b, BORDER_STRONG, 2.0);
                 }
                 Kind::Edge(c) => {
                     p.outline_round(b, *c, round);

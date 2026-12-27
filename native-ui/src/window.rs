@@ -2603,6 +2603,8 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
             .with_maximized(true),
         ..Default::default()
     };
+    // Temporary audio left by a run that ended badly.
+    std::thread::spawn(crate::ram::sweep);
     eframe::run_native(
         "Altered Audio Editor (native)",
         options,

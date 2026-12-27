@@ -11,16 +11,56 @@ use std::path::Path;
 use crate::batch::{context, stem};
 use crate::batch_rules::{self as rules, Naming, Settings, TAG_KEYS};
 use crate::form::{Face, Form};
-use crate::format_fields::{self as fields, Parts};
+use crate::format_fields as fields;
 use crate::modal::{foot, Foot, Kind, Modal};
 use crate::output_format as of;
-use crate::shell::View;
+use crate::shell::{r, View};
 use crate::theme::*;
+use egui::Rect;
 
 const SAME: &str = "Same as each file";
 const NAMES: f32 = 104.0;
 const TOKENS: [&str; 4] = ["{name}", "{number}", "{date}", "{format}"];
 const LABELS: [&str; 6] = ["Title", "Artist", "Album", "Year", "Genre", "Comment"];
+
+/// A line of the dialog: its name, set to the right, and the box for what goes beside it.
+fn named(f: &mut Form, name: &str, high: f32) -> Rect {
+    let b = f.at(0.0, NAMES, high);
+    f.text_right(b, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+    let b = f.at(NAMES + 10.0, f.width() - NAMES - 10.0, high);
+    f.y += high + 6.0;
+    b
+}
+
+/// The line between two parts of the dialog.
+fn parted(f: &mut Form) {
+    f.y += 4.0;
+    let b = f.at(0.0, f.width(), 1.0);
+    f.fill(b, BORDER);
+    f.y += 11.0;
+}
+
+/// Words in a box that cannot be typed in.
+fn boxed(f: &mut Form, b: Rect, words: &str, ink: egui::Color32) {
+    f.fill(b, SURFACE_1);
+    f.edge(b, BORDER);
+    f.line(b.shrink2(egui::vec2(7.0, 0.0)), words, FONT_SIZE_SMALL, ink);
+}
+
+/// What writes the file, in a few words.
+fn encoder(f: &of::OutputFormat) -> String {
+    use of::Kind as K;
+    match f.kind {
+        K::Mp3 if f.mp3_vbr => format!("MP3 variable, quality {} (0 is best)", f.mp3_quality),
+        K::Mp3 => format!("MP3 {} kbps constant", f.mp3_bitrate),
+        K::M4a => format!("AAC {} kbps", f.aac_bitrate),
+        K::Aac => format!("Raw AAC {} kbps", f.aac_bitrate),
+        K::Flac => "FLAC, lossless".into(),
+        K::Aiff => "AIFF, uncompressed".into(),
+        K::Caf => "CAF, uncompressed".into(),
+        K::Wav => "WAV, uncompressed".into(),
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Output {
@@ -86,93 +126,102 @@ impl Output {
         if self.sample.is_some() {
             return fields::sample(&s.format, SAME, self.open, f);
         }
-        let line = |f: &mut Form, on: bool, label: &str, act: &str| {
-            let b = f.at(0.0, f.width(), 20.0);
-            f.tick(b, on, label, act);
-            f.y += 24.0;
-        };
-        let b = f.row("Naming", NAMES);
-        let mut half = b;
-        half.max.x = b.min.x + b.width() * 0.5;
         let affix = s.naming == Naming::Affix;
-        f.tick(half, affix, "Add before and after", "naming:affix");
-        let mut half = b;
-        half.min.x = b.min.x + b.width() * 0.55;
-        f.tick(half, !affix, "Template", "naming:template");
+        let b = named(f, "Naming", 20.0);
+        let part = |b: Rect, x: f32, w: f32| r(b.min.x + x, b.min.y, b.min.x + x + w, b.max.y);
+        f.radio(
+            part(b, 0.0, 128.0),
+            affix,
+            "Add before and after",
+            "naming:affix",
+        );
+        f.radio(part(b, 138.0, 80.0), !affix, "Template", "naming:template");
         if affix {
-            let b = f.row("Before", NAMES);
-            f.search(b, &s.prefix, "Nothing", "words:prefix");
-            let b = f.row("After", NAMES);
-            f.search(b, &s.suffix, "Nothing", "words:suffix");
+            let b = named(f, "Before", 24.0);
+            let half = (b.width() - 42.0) / 2.0;
+            f.search(part(b, 0.0, half), &s.prefix, "Nothing", "words:prefix");
+            let word = part(b, half + 6.0, 30.0);
+            f.text(word, "After", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            let other = part(b, half + 42.0, half);
+            f.search(other, &s.suffix, "Nothing", "words:suffix");
         } else {
-            let b = f.row("Template", NAMES);
+            let b = named(f, "Template", 24.0);
             f.search(b, &s.template, "{name}", "words:template");
-            let mut x = NAMES + 8.0;
+            f.y -= 2.0;
+            let mut x = 0.0;
             for t in TOKENS {
-                let wide = crate::form::measure(t, FONT_SIZE_SMALL, false) + 16.0;
-                let b = f.at(x, wide, 22.0);
+                let wide = crate::form::measure(t, FONT_SIZE_SMALL, false) + 14.0;
+                let b = f.at(NAMES + 10.0 + x, wide, 24.0);
                 f.small_button(b, t, true, &format!("token:{t}"));
-                x += wide + 5.0;
+                x += wide + 4.0;
             }
-            f.y += 28.0;
+            f.y += 30.0;
         }
-        let b = f.row("Example", NAMES);
-        f.text(b, &self.example(), FONT_SIZE_SMALL, VALUE, Face::Number);
-        let b = f.row("Save to", NAMES);
-        let mut field = b;
-        field.max.x -= 86.0;
+        let b = named(f, "Example", 18.0);
+        f.text(b, &self.example(), FONT_SIZE_SMALL, TEXT_DIM, Face::Number);
+        parted(f);
+        let b = named(f, "Save to", 24.0);
+        let own = s.folder.is_some();
         let folder = s.folder.as_deref().unwrap_or("Next to each original");
-        let ink = if s.folder.is_some() { TEXT } else { TEXT_FAINT };
-        f.edge(field, BORDER);
-        let words = field.shrink2(egui::vec2(8.0, 0.0));
-        f.text(words, folder, FONT_SIZE_SMALL, ink, Face::Plain);
-        let mut e = b;
-        e.min.x = field.max.x + 6.0;
-        f.button(e, "Browse\u{2026}", true, "browse:");
-        line(f, s.folder.is_none(), "Next to each original", "beside:");
-        line(f, s.overwrite, "Replace existing files", "overwrite:");
-        let b = f.row("Format", NAMES);
+        let ink = if own { TEXT } else { TEXT_FAINT };
+        boxed(f, part(b, 0.0, b.width() - 70.0), folder, ink);
+        let browse = part(b, b.width() - 64.0, 64.0);
+        f.button(browse, "Browse\u{2026}", own, "browse:");
+        let b = named(f, "", 17.0);
+        f.tick(b, !own, "Next to each original", "beside:");
+        let b = named(f, "", 17.0);
+        f.tick(b, s.overwrite, "Replace existing files", "overwrite:");
+        parted(f);
+        let b = named(f, "Format", 24.0);
         f.pick(b, fields::label(s.format.kind).0, true, "list:format");
-        let b = f.row("Sample settings", NAMES);
-        let mut text = b;
-        text.max.x -= 86.0;
-        f.text(
-            text,
-            &self.sample_text(),
-            FONT_SIZE_SMALL,
-            VALUE,
-            Face::Number,
-        );
-        let mut e = b;
-        e.min.x = text.max.x + 6.0;
-        f.button(e, "Change\u{2026}", true, "sample:");
-        fields::body(&s.format, SAME, Parts::Settings, true, f);
-        line(
-            f,
-            s.remove_done,
-            "Take finished files off the list",
-            "remove-done:",
-        );
-        line(
-            f,
-            s.copy_tags,
-            "Keep each file's tags and markers",
-            "copy-tags:",
-        );
-        let b = f.at(0.0, f.width(), 20.0);
+        let b = named(f, "Sample settings", 24.0);
+        let text = part(b, 0.0, b.width() - 70.0);
+        boxed(f, text, &self.sample_text(), TEXT_DIM);
+        let change = part(b, b.width() - 64.0, 64.0);
+        f.button(change, "Change\u{2026}", true, "sample:");
+        let b = named(f, "Encoder", 24.0);
+        boxed(f, b, &encoder(&s.format), TEXT_DIM);
+        // The format's own choices, side by side.
+        let own = fields::own(&s.format);
+        if !own.is_empty() {
+            let b = named(f, "", 24.0);
+            let wide = (b.width() + 6.0) / own.len() as f32 - 6.0;
+            for (i, (shown, act)) in own.iter().enumerate() {
+                f.pick(part(b, i as f32 * (wide + 6.0), wide), shown, true, act);
+            }
+        }
+        parted(f);
+        for (on, label, act) in [
+            (
+                s.remove_done,
+                "Take finished files off the list",
+                "remove-done:",
+            ),
+            (
+                s.copy_tags,
+                "Keep each file's tags and markers",
+                "copy-tags:",
+            ),
+        ] {
+            let b = f.at(2.0, f.width() - 2.0, 18.0);
+            f.tick(b, on, label, act);
+            f.y += 23.0;
+        }
+        let b = f.at(0.0, f.width(), 24.0);
         let arrow = if self.tags { "▾" } else { "▸" };
         let head = format!("{arrow} Set tags on every file");
         f.text(b, &head, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
         f.press(b, "tags:");
-        f.y += 26.0;
+        f.y += 29.0;
         if self.tags {
             for (i, name) in LABELS.iter().enumerate() {
-                let b = f.row(name, NAMES);
+                let b = named(f, name, 24.0);
                 let hint = if s.copy_tags { "Keep" } else { "" };
                 f.search(b, &s.tags[i], hint, &format!("words:tag-{}", TAG_KEYS[i]));
             }
             f.fine("Filled fields replace the file's own and can use the name tokens. Tags go into WAV, FLAC, MP3 and M4A.");
         }
+        parted(f);
     }
 
     pub(crate) fn feet(&self) -> Vec<Foot> {

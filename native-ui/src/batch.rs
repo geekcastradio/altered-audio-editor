@@ -25,7 +25,7 @@ pub const CHAINS_KEY: &str = "batch.chains";
 pub const OPEN_KEY: &str = "batch.stepsOpen";
 const ROWS: &str = "batch:rows";
 const STEPS: &str = "batch:steps";
-const ROW: f32 = 20.0;
+const ROW: f32 = 22.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Status {
@@ -306,27 +306,53 @@ enum Part {
     Num(&'static str, f64),
 }
 
-fn parts(f: &mut Form, x0: f32, on: bool, all: &[Part]) {
-    let mut x = x0;
+/// How wide the names of the steps are, and where what goes beside them starts.
+const NAMES: f32 = 116.0;
+
+/// One step: its name (with a tick when it can be left out) at the left, and what goes with it
+/// beside that, on as many lines as it needs. The two are level with each other's middles.
+fn step(f: &mut Form, tick: Option<(bool, &str)>, name: &str, on: bool, all: &[Part]) {
+    let room = f.width() - NAMES;
+    let (mut lines, mut x) = (vec![Vec::new()], 0.0);
     for p in all {
         let wide = match p {
-            Part::Say(t) => crate::form::measure(t, FONT_SIZE_SMALL, false) + 5.0,
-            Part::Num(..) => 50.0,
+            Part::Say(t) => crate::form::measure(t, FONT_SIZE, false),
+            Part::Num(..) => 56.0,
         };
-        if x > x0 && x + wide > f.width() {
-            (x, f.y) = (x0, f.y + 24.0);
+        if x > 0.0 && x + wide > room {
+            lines.push(Vec::new());
+            x = 0.0;
         }
-        let b = f.at(x, wide - 5.0, 21.0);
-        match p {
-            Part::Say(t) => f.text(b, t, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain),
-            Part::Num(key, v) => {
-                let act = format!("number:{key}");
-                f.field(b, &number(*v), if on { &act } else { "none" });
+        lines.last_mut().expect("a line").push((x, wide, p));
+        x += wide + 4.0;
+    }
+    f.gap(3.0);
+    let high = 24.0 * lines.len() as f32 - 4.0;
+    let b = f
+        .at(0.0, NAMES - 6.0, 20.0)
+        .translate(egui::vec2(0.0, high / 2.0 - 10.0));
+    match tick {
+        Some((ticked, act)) => {
+            f.tick(b, ticked, "", act);
+            let b = b.translate(egui::vec2(18.0, 0.0));
+            f.text(b, name, FONT_SIZE, TEXT, Face::Plain);
+        }
+        None => f.text(b, name, FONT_SIZE, TEXT, Face::Plain),
+    }
+    for line in lines {
+        for (x, wide, p) in line {
+            let b = f.at(NAMES + x, wide, 20.0);
+            match p {
+                Part::Say(t) => f.text(b, t, FONT_SIZE, TEXT_DIM, Face::Plain),
+                Part::Num(key, v) => {
+                    let act = format!("number:{key}");
+                    f.field(b, &number(*v), if on { &act } else { "none" });
+                }
             }
         }
-        x += wide;
+        f.gap(24.0);
     }
-    f.gap(27.0);
+    f.gap(-1.0);
 }
 
 impl View {
@@ -363,23 +389,24 @@ impl View {
             ),
             (w - 24.0, "bc-done", "clear:", free && done),
         ];
+        f.y -= 7.0;
         for (x, icon, act, on) in tools {
             let at = f.at(x, 24.0, 22.0);
             let ink = if on { TEXT_DIM } else { BORDER_STRONG };
             f.icon(at, icon, ink, if on { act } else { "" });
         }
-        f.gap(23.0);
+        f.gap(25.0);
         f.fill(edge(f.y, f.y + 1.0), BORDER);
-        f.gap(5.0);
-        let at = f.at(0.0, 40.0, 22.0);
-        f.text(at, "Chain", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        f.gap(4.0);
+        let at = f.at(-2.0, 40.0, 22.0);
+        f.text(at, "Chain", FONT_SIZE, TEXT_DIM, Face::Plain);
         let shown = match b.picked.as_str() {
             "" => "Pick a chain",
             n => n,
         };
-        let at = f.at(44.0, w - 44.0 - 76.0, 22.0);
+        let at = f.at(39.0, w - 39.0 - 82.0, 22.0);
         f.pick(at, shown, free, "list:bc-chains");
-        let at = f.at(w - 72.0, 72.0, 22.0);
+        let at = f.at(w - 76.0, 78.0, 22.0);
         f.button(
             at,
             if b.steps { "Hide steps" } else { "Edit steps" },
@@ -389,17 +416,24 @@ impl View {
         f.gap(25.0);
         f.fill(edge(f.y, f.y + 1.0), BORDER);
         f.gap(2.0);
-        let at = f.at(0.0, w, 16.0);
+        let at = f.at(-2.0, w + 4.0, 16.0);
         f.line(at, &b.summary(), 11.0, TEXT_FAINT);
         f.gap(18.0);
         let foot = f.body.max.y - 30.0;
         if b.steps {
-            // The steps take what they need, but never all of the list's room.
-            let room = ((foot - f.y) * 0.62).clamp(60.0, 252.0);
+            // The steps take what they need, but the list of files keeps 70.
+            let mut all = Form::dialog(edge(f.y, foot).shrink2(egui::vec2(6.0, 0.0)), 0.0, None);
+            self.batch_steps(&mut all);
+            let need = all.y - f.y + 1.0;
+            let room = need.min(foot - f.y - 70.0).max(60.0);
             let at = edge(f.y, f.y + room);
             f.fill(edge(f.y, f.y + 1.0), BORDER);
             let scroll = self.small.scroll.get(STEPS).copied().unwrap_or(0.0);
-            f.pane(STEPS, at, 8.0, scroll, |f| self.batch_steps(f));
+            f.pane(STEPS, at, 6.0, scroll, |f| {
+                f.y -= 6.0;
+                self.batch_steps(f);
+                f.y -= 6.0;
+            });
             f.y = at.max.y;
         }
         f.fill(edge(f.y, f.y + 1.0), BORDER);
@@ -433,19 +467,14 @@ impl View {
         let free = !b.busy();
         let w = f.width();
         let on = |act: &'static str| if free { act } else { "none" };
-        let at = f.at(0.0, 76.0, 22.0);
-        f.text(at, "Process with", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
-        let at = f.at(80.0, w - 80.0, 22.0);
+        f.gap(4.0);
+        let at = f.at(0.0, NAMES - 6.0, 20.0);
+        f.text(at, "Process with", FONT_SIZE, TEXT, Face::Plain);
+        let at = f.at(NAMES, w - NAMES, 20.0);
         let shown = s.process.as_deref().unwrap_or("Nothing (convert only)");
         f.pick(at, shown, free, "list:bc-process");
-        f.gap(27.0);
-        let tick = |f: &mut Form, ticked: bool, label: &str, act: &'static str| {
-            let at = f.at(0.0, w, 20.0);
-            f.tick(at, ticked, label, on(act));
-            f.gap(23.0);
-        };
+        f.gap(23.0);
         use Part::{Num, Say};
-        tick(f, l.trim, "Trim silence", "trim:");
         let trim = [
             Say("below"),
             Num("trimDb", l.trim_db),
@@ -453,21 +482,19 @@ impl View {
             Num("trimKeepMs", l.trim_keep_ms),
             Say("ms"),
         ];
-        parts(f, 22.0, free && l.trim, &trim);
-        tick(f, l.loudness, "Loudness", "loudness:");
+        let tick = Some((l.trim, on("trim:")));
+        step(f, tick, "Trim silence", free && l.trim, &trim);
         let loud = [
             Num("loudnessLufs", l.loudness_lufs),
             Say("LUFS, peaks under"),
             Num("ceilingDb", l.ceiling_db),
             Say("dB"),
         ];
-        parts(f, 22.0, free && l.loudness, &loud);
-        tick(f, l.normalize, "Normalize", "normalize:");
+        let tick = Some((l.loudness, on("loudness:")));
+        step(f, tick, "Loudness", free && l.loudness, &loud);
         let peak = [Say("to"), Num("normalizeDb", l.normalize_db), Say("dB")];
-        parts(f, 22.0, free && l.normalize, &peak);
-        let at = f.at(0.0, w, 20.0);
-        f.text(at, "Fades", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
-        f.gap(20.0);
+        let tick = Some((l.normalize, on("normalize:")));
+        step(f, tick, "Normalize", free && l.normalize, &peak);
         let fades = [
             Say("in"),
             Num("fadeInMs", l.fade_in_ms),
@@ -475,21 +502,27 @@ impl View {
             Num("fadeOutMs", l.fade_out_ms),
             Say("ms"),
         ];
-        parts(f, 22.0, free, &fades);
+        step(f, None, "Fades", free, &fades);
+        f.gap(3.0);
+        // The name takes the room the rest leaves, or a line of its own.
+        let rest = 68.0 + 46.0 + 56.0 + 18.0;
+        let wide = if w >= rest + 80.0 { w - rest } else { w };
         #[cfg(all(feature = "media", not(test)))]
         {
-            let at = f.at(0.0, w, 22.0);
+            let at = f.at(0.0, wide, 20.0);
             f.search(at, &b.name, "Save these steps as a chain", on("words:name"));
         }
-        f.gap(27.0);
-        let at = f.at(0.0, 80.0, 22.0);
+        if wide == w {
+            f.gap(24.0);
+        }
+        let at = f.at(w - rest + 6.0, 68.0, 20.0);
         f.tick(at, b.with_format, "Format", on("with-format:"));
         let named = !b.name.trim().is_empty() || f.is_typing("words:name");
-        let at = f.at(w - 116.0, 50.0, 22.0);
+        let at = f.at(w - 108.0, 46.0, 20.0);
         f.button(at, "Save", free && named, "save:");
-        let at = f.at(w - 62.0, 62.0, 22.0);
+        let at = f.at(w - 56.0, 56.0, 20.0);
         f.button(at, "Delete", free && b.own_picked(), "delete:");
-        f.gap(24.0);
+        f.gap(23.0);
     }
 
     fn batch_list(&self, f: &mut Form, rect: egui::Rect) {

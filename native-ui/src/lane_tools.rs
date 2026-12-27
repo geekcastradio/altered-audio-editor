@@ -753,6 +753,10 @@ impl View {
 
     /// The middle button went down: it slides the timeline, and with Shift the tracks too.
     pub fn middle_pressed(&mut self, w: f32, h: f32, at: Pos2) {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.roll_middle(at) {
+            return;
+        }
         if self.covered(at) {
             return;
         }
@@ -792,6 +796,8 @@ impl View {
 
     /// The pointer moved with the view held. False when it is not.
     pub fn middle_dragged(&mut self, at: Pos2) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        self.roll_panned(at);
         let Some((from, start, down)) = self.lane.slide else {
             let (w, h) = self.size;
             return matches!(self.wave_hold, Some(crate::wave_tools::Hold::View(..)))
@@ -805,6 +811,8 @@ impl View {
     }
 
     pub fn middle_released(&mut self) {
+        #[cfg(all(feature = "media", not(test)))]
+        self.roll_released();
         self.lane.slide = None;
         if let Some(crate::wave_tools::Hold::View(..)) = self.wave_hold {
             self.wave_hold = None;

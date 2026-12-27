@@ -72,7 +72,9 @@ impl PlayFiles {
             .get_or_insert_with(|| {
                 static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                 let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                std::env::temp_dir().join(format!("aae-native-play-{}-{n}", std::process::id()))
+                let own = crate::ram::temp_folder();
+                let own = own.unwrap_or_else(|_| std::env::temp_dir());
+                own.join(format!("play-{n}"))
             })
             .clone();
         build(base, shown.tracks, shown.master, &media, &mut |idx, src| {

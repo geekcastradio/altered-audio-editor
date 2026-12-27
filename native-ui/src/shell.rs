@@ -420,6 +420,8 @@ pub struct View {
     /// The made up file the demo clips play, when no real media is opened for them.
     pub synthetic: std::sync::Arc<crate::waveform::WaveData>,
     exact: std::cell::RefCell<crate::exact::Samples>,
+    /// Files taken out of the list with their clips: Undo lists them again.
+    pub(crate) taken_files: Vec<FileRow>,
     /// The scroll bar being dragged, and how far under its thumb's top it was taken.
     pub(crate) bar_held: Option<(crate::scroll_bars::Bar, f32)>,
     /// The audio files added to the Files panel, and the one selected there.
@@ -1003,6 +1005,7 @@ impl View {
             media: Vec::new(),
             synthetic: std::sync::Arc::new(crate::waveform::demo()),
             exact: Default::default(),
+            taken_files: Vec::new(),
             bar_held: None,
             looks: Default::default(),
             wave_chain: Default::default(),
@@ -3118,6 +3121,7 @@ impl View {
             }
             self.chosen = Some(format!("Undo {label}"));
             self.libraries_back();
+            self.files_back();
             #[cfg(all(feature = "media", not(test)))]
             if whole {
                 self.files_follow_session();
@@ -3162,6 +3166,7 @@ impl View {
             }
             self.chosen = Some(format!("Redo {label}"));
             self.libraries_back();
+            self.files_back();
             #[cfg(all(feature = "media", not(test)))]
             if whole {
                 self.files_follow_session();
@@ -3216,6 +3221,7 @@ impl View {
         }
         self.selected_clip = None;
         self.libraries_back();
+        self.files_back();
         #[cfg(all(feature = "media", not(test)))]
         if whole {
             self.files_follow_session();
@@ -5931,6 +5937,9 @@ impl View {
                             }
                             return;
                         }
+                        if key.starts_with(crate::files_list::IN_USE) {
+                            return self.remove_used(&label);
+                        }
                         #[cfg(all(feature = "media", not(test)))]
                         if key == crate::favs::CLEAR_KEY {
                             self.dialog = None;
@@ -6459,6 +6468,16 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 11.0,
                 TEXT_FAINT,
             );
+            let chosen = view.chosen_clips().len();
+            if chosen > 1 {
+                p.text_right(
+                    l.editor.max.x - 60.0,
+                    l.editor.min.y + 37.0,
+                    &format!("{chosen} clips selected"),
+                    11.0,
+                    TEXT_DIM,
+                );
+            }
             if let Some(v) = &view.master.video {
                 let name = v
                     .path

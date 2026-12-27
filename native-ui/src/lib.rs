@@ -182,6 +182,7 @@ pub mod profiles;
 pub mod publish_box;
 #[cfg(all(feature = "media", not(test)))]
 pub mod quick_box;
+pub mod ram;
 pub mod raster;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
