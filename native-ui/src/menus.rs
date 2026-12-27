@@ -131,8 +131,20 @@ const TURNS: [(&str, &str); 7] = [
     ("Record", "Stop Recording"),
 ];
 
-/// The lasting name of a row, whatever it says now.
+/// The names the Delete row of the Edit menu has, by the panel in use.
+const DELETES: [&str; 5] = [
+    "Delete Clips",
+    "Close Gap",
+    "Remove from Session",
+    "Remove from Library",
+    "Remove from List",
+];
+
+/// The lasting name of a row that says what a press does next.
 pub fn steady(label: &str) -> &str {
+    if DELETES.contains(&label) {
+        return "Delete";
+    }
     let t = TURNS.iter().find(|t| t.1 == label);
     t.map_or(label, |t| t.0)
 }

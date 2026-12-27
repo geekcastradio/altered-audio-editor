@@ -8,6 +8,7 @@
 //! geometry is measured from the web interface's picture at 1600 x 900 and scaled in the
 //! panels that stretch (see `layout`).
 
+use crate::context::Item;
 use crate::theme::*;
 use egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Stroke};
 
@@ -677,6 +678,9 @@ pub struct View {
     pub(crate) record_told: (Option<String>, std::collections::HashSet<String>),
     /// Lists the machine's devices, when this build has sound, and what it last found.
     pub list_devices: Option<fn() -> crate::sound::Devices>,
+    /// How the Audio Devices page asks this computer.
+    #[cfg(all(feature = "media", not(test)))]
+    pub ask_audio: Option<crate::audio_page::Ask>,
     pub(crate) devices: crate::sound::Devices,
     /// Set when another playback device was chosen, for the window to open it.
     pub devices_changed: bool,
@@ -791,6 +795,8 @@ pub struct View {
     pub want_retry: Vec<std::path::PathBuf>,
     /// How many files are being read, and that no more of them are wanted.
     pub reading: usize,
+    /// The panel the rows of a right-click menu are for.
+    pub(crate) list_of: &'static str,
     pub stop_reading: bool,
     /// The QuickPass panel.
     pub quickpass: crate::quickpass::Panel,
@@ -1137,6 +1143,8 @@ impl View {
             monitor_note: None,
             record_told: Default::default(),
             list_devices: None,
+            #[cfg(all(feature = "media", not(test)))]
+            ask_audio: None,
             devices: Default::default(),
             devices_changed: false,
             size: (1600.0, 900.0),
@@ -1202,6 +1210,7 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             save_yes: Vec::new(),
             want_retry: Vec::new(),
+            list_of: "",
             reading: 0,
             stop_reading: false,
             quickpass: Default::default(),
@@ -2283,6 +2292,46 @@ impl View {
                 cues.push((a, b - a, next_mark_name(&cues, "Range")));
                 "Add Range Marker"
             }
+            "Edit > Markers > Add Retake Marker"
+            | "Edit > Markers > Add Cut This Marker"
+            | "Edit > Markers > Add Great Bit Marker" => {
+                let (base, label) = match path.rsplit(" > ").next() {
+                    Some("Add Retake Marker") => ("Retake", "Add Retake Marker"),
+                    Some("Add Cut This Marker") => ("Cut this", "Add Cut this Marker"),
+                    _ => ("Great bit", "Add Great bit Marker"),
+                };
+                let name = next_mark_name(&cues, base);
+                cues.push((playhead.min(doc.length()), 0, name));
+                label
+            }
+            "Edit > Markers > Add Subclip Marker"
+            | "Edit > Markers > Add CD Track Marker"
+            | "Edit > Markers > Add Cart Timer Marker" => {
+                let here = (playhead.min(doc.length()), 0);
+                let span = range.map(|(a, b)| (a, b - a));
+                let (kind, label) = match path.rsplit(" > ").next() {
+                    Some("Add Subclip Marker") => ("subclip", "Add Subclip Marker"),
+                    Some("Add CD Track Marker") => ("cd_track", "Add CD Track Marker"),
+                    _ => ("cart_timer", "Add Cart Timer Marker"),
+                };
+                let ((at, long), name) = match (kind, span) {
+                    ("subclip", None) => {
+                        self.chosen = Some("Select a time range first.".into());
+                        return;
+                    }
+                    ("subclip", Some(s)) => (s, next_mark_name(&cues, "Subclip")),
+                    ("cd_track", _) => {
+                        let one = |c: &&crate::waveedit::Mark| {
+                            doc.cue_kind(&c.2).as_deref() == Some("cd_track")
+                        };
+                        let n = cues.iter().filter(one).count() + 1;
+                        (here, format!("Track {n}"))
+                    }
+                    (_, s) => (s.unwrap_or(here), next_mark_name(&cues, "Cart")),
+                };
+                cues.push((at, long, name.clone()));
+                return self.put_cues_of(label, cues, Some((name, kind)));
+            }
             "Edit > Markers > Delete All Markers" if !cues.is_empty() => {
                 cues.clear();
                 "Delete All Markers"
@@ -2302,12 +2351,25 @@ impl View {
     }
 
     /// The open file's markers from now on, as one step.
-    pub(crate) fn put_cues(&mut self, label: &'static str, mut cues: Vec<(u64, u64, String)>) {
+    pub(crate) fn put_cues(&mut self, label: &'static str, cues: Vec<(u64, u64, String)>) {
+        self.put_cues_of(label, cues, None);
+    }
+
+    /// The same, with the kind of the one that is new.
+    fn put_cues_of(
+        &mut self,
+        label: &'static str,
+        mut cues: Vec<(u64, u64, String)>,
+        new: Option<(String, &'static str)>,
+    ) {
         cues.sort_by_key(|c| c.0);
         let selection = self.selection;
         self.edit_doc(label, move |d| {
             let before = d.doc.clone();
             d.set_cues(&cues);
+            if let Some((name, kind)) = &new {
+                d.set_cue_kind(name, kind);
+            }
             Some(before)
         });
         // Marking does not change what is selected.
@@ -4420,7 +4482,7 @@ impl View {
             }
             return;
         }
-        if self.profile_command(path) || self.quick_command(path) {
+        if self.area_command(path) || self.profile_command(path) || self.quick_command(path) {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -4865,11 +4927,26 @@ impl View {
                             let one = self.picked_markers.len() == 1;
                             row.disabled = !(one && self.picked_markers[0].starts_with("cue:"));
                         }
+                        ("Markers", "Add Subclip Marker") => row.disabled = !picked,
+                        (
+                            "Markers",
+                            "Add Retake Marker"
+                            | "Add Cut This Marker"
+                            | "Add Great Bit Marker"
+                            | "Add CD Track Marker"
+                            | "Add Cart Timer Marker",
+                        ) => row.disabled = false,
                         ("Markers", _) => row.disabled = true,
                         ("Zero Crossings", "Snap Selection to Zero Crossings") => {
                             row.disabled = !picked
                         }
-                        ("Select", "Deselect All" | "Clear Time Selection")
+                        (
+                            "Select",
+                            "Deselect All"
+                            | "Clear Time Selection"
+                            | "Clear In Point"
+                            | "Clear Out Point",
+                        )
                         | ("Export", "Save Selection As...")
                         | ("Zoom", "Zoom to Selection") => row.disabled = !picked,
                         _ => {}
@@ -5044,7 +5121,6 @@ impl View {
                                     | ("Edit", "Cut")
                                     | ("Edit", "Copy")
                                     | ("Edit", "Crop")
-                                    | ("Edit", "Silence Time Selection in Selected Clips")
                                     | ("Effects", "Silence")
                             )
                         {
@@ -5076,6 +5152,9 @@ impl View {
                 }
             }
         }
+        for m in &mut menus {
+            self.settle_rows(m);
+        }
         // A submenu is off when everything in it is.
         for m in &mut menus {
             let mut keys: Vec<String> = m.subs.keys().cloned().collect();
@@ -5087,6 +5166,8 @@ impl View {
                         && !r.disabled
                 };
                 let off = !m.subs[&k].rows.iter().any(on);
+                // The list of recent files says itself when it is empty.
+                let off = off && !(m.label == "File" && m.sub_path(&k) == "Open Recent");
                 let (above, row) = k.rsplit_once('/').unwrap_or(("", &k));
                 let rows = match above {
                     "" => Some(&mut m.dropdown.rows),
@@ -5387,6 +5468,29 @@ impl View {
 
     /// A right press at `at`: opens the right-click menu of what is there, if it has one.
     pub fn right_click(&mut self, w: f32, h: f32, at: Pos2) {
+        if self.dialog.is_none() {
+            // The menu's rows are about the panel that was pressed.
+            self.list.focus = layout(w, h).files.contains(at);
+            self.libs.focus = self.dock.rect(w, h, crate::libs::ID).contains(at);
+            self.batch.focus = self.dock.rect(w, h, "batch-convert").contains(at);
+        }
+        self.right_pressed(w, h, at);
+        // Whatever a right press opens is a menu, not the list of a picker.
+        let Some((id, _, rows)) = self.small.list.take() else {
+            return;
+        };
+        let row = |(label, act): (String, String)| {
+            let name = label.strip_prefix("\u{2713} ");
+            Item::new(name.unwrap_or(&label).trim_start(), &format!("list:{act}"))
+                .check(name.is_some())
+                .on(!act.is_empty())
+        };
+        let rows = rows.into_iter().map(row).collect();
+        self.list_of = id;
+        self.context = Some(crate::context::OpenContext::new("list", at, rows));
+    }
+
+    fn right_pressed(&mut self, w: f32, h: f32, at: Pos2) {
         #[cfg(all(feature = "media", not(test)))]
         if self.modal.is_some() {
             self.roll_right(at);
@@ -5403,7 +5507,6 @@ impl View {
         self.open = None;
         self.context = None;
         if self.large_video_covers(w, h, at)
-            || self.covered(at)
             || self.drive_right(w, h, at)
             || self.library_right(w, h, at)
             || self.quickpass_right(w, h, at)
@@ -5416,6 +5519,10 @@ impl View {
         }
         #[cfg(all(feature = "media", not(test)))]
         if self.wheel_right(w, h, at) {
+            return;
+        }
+        if self.covered(at) {
+            self.open_context("lane", at);
             return;
         }
         if self.corner_right(w, h, at) {
@@ -5625,11 +5732,14 @@ impl View {
         self.last_at = Some(at);
         self.chain_focus =
             self.dock.is_front("voice-chain") && self.dock.rect(w, h, "voice-chain").contains(at);
-        self.list.focus = false;
-        self.libs.focus = false;
-        self.quickpass.focus = false;
-        self.drive.focus = false;
-        self.batch.focus = false;
+        // The Edit menu works on the panel pressed before the menu bar.
+        if self.open.is_none() && at.y >= 24.0 {
+            self.list.focus = false;
+            self.libs.focus = false;
+            self.quickpass.focus = false;
+            self.drive.focus = false;
+            self.batch.focus = false;
+        }
         #[cfg(all(feature = "media", not(test)))]
         if self.in_program && back_button(layout(w, h).status).contains(at) {
             self.back_to_web();

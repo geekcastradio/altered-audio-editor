@@ -42,10 +42,10 @@ fn select_all_delete_and_silence_work_on_clips() {
     let mut v = setup();
     let t = v.selected_track.expect("a track");
     assert!(on(&v, "Edit", "Select All"));
-    assert!(!on(&v, "Edit", "Delete"));
+    assert!(!on(&v, "Edit", "Delete Clips"));
     v.choose("Edit > Select > Select All", 1600.0, 900.0);
     assert_eq!(v.chosen_clips().len(), 2);
-    assert!(on(&v, "Edit", "Delete"));
+    assert!(on(&v, "Edit", "Delete Clips"));
     assert!(on(&v, "Clip", "Make Takes from Selected Clips"));
     v.mt_selection = Some((0.5, 1.0));
     assert!(on(&v, "Edit", "Silence Time Selection in Selected Clips"));

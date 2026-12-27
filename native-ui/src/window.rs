@@ -2575,6 +2575,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
     #[cfg(feature = "sound")]
     {
         view.list_devices = Some(crate::device::list);
+        view.ask_audio = Some(crate::device::ASK);
     }
     // Multitrack playback goes through the app's own engine; AAE_OLD_AUDIO=1 keeps the window's
     // first, simpler path, to compare the two.

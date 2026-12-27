@@ -115,10 +115,17 @@ fn place(v: &mut View, act: &str) -> Pos2 {
     if let Some(at) = look(v) {
         return at;
     }
-    // Or further down in the list.
+    // Or further down in the list, no further than it has to go, or up again.
     v.small.scroll.remove("libraries-details");
-    v.wheel(W, H, Pos2::new(rect.center().x, rect.min.y + 120.0), -200.0);
-    look(v).unwrap_or_else(|| panic!("nothing asks for {act}"))
+    for lines in [-0.5, 0.5] {
+        for _ in 0..60 {
+            v.wheel(W, H, Pos2::new(rect.center().x, rect.min.y + 120.0), lines);
+            if let Some(at) = look(v) {
+                return at;
+            }
+        }
+    }
+    panic!("nothing asks for {act}")
 }
 
 fn seek(form: &aae_native_ui::form::Form, rect: Rect, act: &str) -> Option<Pos2> {

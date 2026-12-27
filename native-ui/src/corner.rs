@@ -359,7 +359,7 @@ impl View {
                     ""
                 };
                 (
-                    format!("{mark}{name}"),
+                    format!("{mark}{}", name.trim_start_matches("Strength: ")),
                     format!("do:Edit > Snapping > {name}"),
                 )
             });

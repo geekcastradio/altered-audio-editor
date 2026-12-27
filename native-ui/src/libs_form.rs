@@ -669,7 +669,7 @@ impl View {
         });
     }
 
-    fn library_ids(&self) -> Vec<String> {
+    pub(crate) fn library_ids(&self) -> Vec<String> {
         let (sections, folded) = self.libs.sections(self.library_query());
         crate::library_view::flat_ids(&sections, &folded)
     }

@@ -21,8 +21,9 @@ fn pin(v: &mut View, menu: &str, label: &str) {
     let at = pos2(d.x + row.x + 20.0, d.y + row.y + row.h / 2.0);
     v.pointer_moved(at);
     v.right_click(W, H, at);
-    assert!(v.small.list.is_some());
-    v.click(W, H, at + egui::vec2(10.0, 10.0));
+    let menu = v.context.as_ref().expect("a menu");
+    let b = menu.row_named(&menu.rows[0].label, W, H).unwrap();
+    v.click(W, H, b.center());
 }
 
 #[test]

@@ -1,4 +1,4 @@
-# Hand test: 0.75.25
+# Hand test: 0.75.26
 
 Use a copy of a real session. Turn on Edit > Settings > General > Experimental > Start the native interface instead of this one, and restart.
 
@@ -15,3 +15,6 @@ Use a copy of a real session. Turn on Edit > Settings > General > Experimental >
 11. Put the normal view and the Rust interface side by side in two half-screen windows, with the same session, library and workspace. Note anything that is different.
 12. Click the fx button above the track headers. Add an effect from a header, drag it to another slot, then onto another track. Undo each.
 13. Pick a workspace you saved from the list at the top right. The panels are where you left them.
+14. Settings > Audio Devices: pick another output, play. If you have an ASIO driver, pick ASIO, read its details, play, and go back to System.
+15. Settings > Channel Routing: tick Mono, play, untick it.
+16. Open each menu with nothing open, with a clip picked, and with a file in the Waveform editor. Greyed rows are the same as in the normal view.

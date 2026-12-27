@@ -343,12 +343,16 @@ impl View {
         if clock_box(bar(editor)).contains(at) {
             let mut names = vec!["Minutes and Seconds", "Seconds", "Samples", "Timecode"];
             if self.beat.music {
-                names.push("Bars and Beats");
+                names.insert(2, "Bars and Beats");
             }
-            let rows: Vec<_> = names
-                .iter()
-                .map(|f| (f.to_string(), format!("format:0:{f}")))
-                .collect();
+            let row = |f: &&str| {
+                let on = self.choices.checked("Time Format", f) == Some(true);
+                let tick = if on { "\u{2713} " } else { "" };
+                let (first, rest) = f.split_at(1);
+                let says = format!("{tick}{first}{}", rest.to_lowercase());
+                (says, format!("format:0:{f}"))
+            };
+            let rows: Vec<_> = names.iter().map(row).collect();
             let from = Rect::from_min_size(at, egui::vec2(150.0, 0.0));
             self.small.list = Some((crate::row_press::ID, from, rows));
         }

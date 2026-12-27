@@ -81,15 +81,6 @@ pub const HIDDEN: Rect = Rect {
     },
 };
 
-/// The heights the web page gives two groups that no step names a size for.
-fn measured(id: &str, reference: &str) -> Option<Hold> {
-    match (id, reference) {
-        ("voice-chain", "files") => Some(Hold::Second(413.0)),
-        ("libraries", "audio-fx") => Some(Hold::First(340.0)),
-        _ => None,
-    }
-}
-
 impl Node {
     fn tabs(id: &str) -> Self {
         Self::Tabs {
@@ -116,6 +107,32 @@ impl Node {
             a.group_mut(id)
         } else {
             b.group_mut(id)
+        }
+    }
+
+    /// Groups under each other that no step gave a height share theirs evenly, however many. For
+    /// those the panel `id` has just joined.
+    fn even(&mut self, id: &str) {
+        if !self.has(id) {
+            return;
+        }
+        fn count(n: &Node) -> f32 {
+            match n {
+                Node::Split {
+                    row: false,
+                    hold: Hold::Share(_),
+                    a,
+                    b,
+                } => count(a) + count(b),
+                _ => 1.0,
+            }
+        }
+        if let Self::Split { row, hold, a, b } = self {
+            if let (false, Hold::Share(s)) = (*row, hold) {
+                *s = count(a) / (count(a) + count(b));
+            }
+            a.even(id);
+            b.even(id);
         }
     }
 
@@ -259,7 +276,7 @@ impl Dock {
         match place {
             Placement::Edge { edge } => {
                 let old = std::mem::replace(&mut self.root, Node::tabs(id));
-                self.root = split(edge, Node::tabs(id), old, width, height, None);
+                self.root = split(edge, Node::tabs(id), old, width, height);
             }
             Placement::Beside {
                 reference,
@@ -277,14 +294,10 @@ impl Dock {
                     }
                 } else {
                     let old = std::mem::replace(group, Node::tabs(id));
-                    *group = split(
-                        direction,
-                        Node::tabs(id),
-                        old,
-                        width,
-                        height,
-                        measured(id, reference),
-                    );
+                    *group = split(direction, Node::tabs(id), old, width, height);
+                    if height.is_none() {
+                        self.root.even(id);
+                    }
                 }
             }
         }
@@ -446,32 +459,23 @@ fn smallest(n: &Node, row: bool) -> f32 {
 }
 
 /// `new` put on the `side` of `old`.
-fn split(
-    side: &str,
-    new: Node,
-    old: Node,
-    width: Option<f64>,
-    height: Option<f64>,
-    known: Option<Hold>,
-) -> Node {
+fn split(side: &str, new: Node, old: Node, width: Option<f64>, height: Option<f64>) -> Node {
     let row = side == "left" || side == "right";
     let first = side == "left" || side == "above";
     let size = if row { width } else { height };
-    let hold = match (size, known) {
-        (Some(px), _) if first => Hold::First(px as f32),
-        (Some(px), _) => Hold::Second(px as f32),
-        (None, Some(k)) => k,
+    let hold = match size {
+        Some(px) if first => Hold::First(px as f32),
+        Some(px) => Hold::Second(px as f32),
         // The row under the timeline is wide: Levels shares it.
-        (None, None)
-            if row
-                && matches!(&old, Node::Tabs { ids, .. } if ids.iter().any(|i| i == "levels")) =>
+        None if row
+            && matches!(&old, Node::Tabs { ids, .. } if ids.iter().any(|i| i == "levels")) =>
         {
             Hold::Share(0.5)
         }
         // A side panel turned on by itself takes a side panel's width.
-        (None, None) if row && first => Hold::First(270.0),
-        (None, None) if row => Hold::Second(270.0),
-        (None, None) => Hold::Share(0.5),
+        None if row && first => Hold::First(270.0),
+        None if row => Hold::Second(270.0),
+        None => Hold::Share(0.5),
     };
     let (a, b) = if first { (new, old) } else { (old, new) };
     Node::Split {
@@ -509,13 +513,16 @@ mod tests {
         for (w, h) in [(1600.0, 900.0), (1366.0, 768.0), (1280.0, 720.0)] {
             let d = Dock::default();
             let bottom = h - 24.0;
+            // Both side columns are halved, the right one over the Levels row.
+            let half = 54.0 + ((h - 76.0f32) / 2.0).round();
+            let up = 54.0 + ((h - 76.0f32 - 128.0) / 2.0).round();
             for (id, want) in [
-                ("files", r(2.0, 56.0, 268.0, bottom - 413.0)),
-                ("voice-chain", r(2.0, bottom - 409.0, 268.0, bottom)),
+                ("files", r(2.0, 56.0, 268.0, half - 2.0)),
+                ("voice-chain", r(2.0, half + 2.0, 268.0, bottom)),
                 ("editor", r(272.0, 56.0, w - 272.0, bottom - 128.0)),
                 ("levels", r(272.0, bottom - 124.0, w - 272.0, bottom)),
-                ("audio-fx", r(w - 268.0, 56.0, w - 2.0, 392.0)),
-                ("libraries", r(w - 268.0, 396.0, w - 2.0, bottom - 128.0)),
+                ("audio-fx", r(w - 268.0, 56.0, w - 2.0, up - 2.0)),
+                ("libraries", r(w - 268.0, up + 2.0, w - 2.0, bottom - 128.0)),
                 ("time-info", r(w - 268.0, bottom - 124.0, w - 2.0, bottom)),
                 ("mixer", HIDDEN),
                 ("markers", HIDDEN),
@@ -549,7 +556,7 @@ mod tests {
         assert!(d.is_front("markers") && !d.is_front("voice-chain"));
         assert_eq!(
             d.rect(1600.0, 900.0, "markers"),
-            r(2.0, 467.0, 268.0, 876.0)
+            r(2.0, 468.0, 268.0, 876.0)
         );
         d.close("markers");
         assert!(

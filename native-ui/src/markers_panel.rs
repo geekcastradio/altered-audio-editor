@@ -155,9 +155,12 @@ impl View {
                 let row = |(i, c): (usize, (u64, u64, String))| Row {
                     mark: DemoMarker {
                         id: format!("cue:{i}"),
-                        name: c.2,
                         position: secs(c.0),
                         duration: secs(c.1),
+                        kind: d
+                            .cue_kind(&c.2)
+                            .map_or_else(Default::default, |k| MarkKind::from_file(&k)),
+                        name: c.2,
                         ..Default::default()
                     },
                     plain: true,

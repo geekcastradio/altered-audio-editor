@@ -104,8 +104,28 @@ impl WaveDoc {
             .collect()
     }
 
-    /// Puts cue points (in this document's frames) in as its markers.
+    /// What kind of marker the one of this name is, as the session file names it.
+    pub fn cue_kind(&self, name: &str) -> Option<String> {
+        let all = self.doc.get("markers").and_then(Value::as_array)?;
+        let one = all.iter().find(|m| m["name"] == name)?;
+        one["kind"].as_str().map(Into::into)
+    }
+
+    pub fn set_cue_kind(&mut self, name: &str, kind: &str) {
+        let doc = Arc::make_mut(&mut self.doc);
+        let all = doc.get_mut("markers").and_then(Value::as_array_mut);
+        for m in all.into_iter().flatten().filter(|m| m["name"] == name) {
+            m["kind"] = kind.into();
+        }
+    }
+
+    /// Puts cue points (in this document's frames) in as its markers. One that keeps its name
+    /// keeps its kind.
     pub fn set_cues(&mut self, cues: &[Mark]) {
+        let kinds: Vec<(String, String)> = cues
+            .iter()
+            .filter_map(|c| Some((c.2.clone(), self.cue_kind(&c.2)?)))
+            .collect();
         let list: Vec<Value> = cues
             .iter()
             .enumerate()
@@ -116,6 +136,9 @@ impl WaveDoc {
             .collect();
         if let Some(doc) = Arc::make_mut(&mut self.doc).as_object_mut() {
             doc.insert("markers".into(), Value::Array(list));
+        }
+        for (name, kind) in &kinds {
+            self.set_cue_kind(name, kind);
         }
     }
 

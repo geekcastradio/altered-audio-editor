@@ -307,7 +307,7 @@ impl View {
 
     /// The Mix Role of a track, as the session names it.
     #[cfg(all(feature = "media", not(test)))]
-    fn mix_role(&self, i: usize) -> String {
+    pub(crate) fn mix_role(&self, i: usize) -> String {
         let of = self.tracks[i].origin;
         let base = self.master.base.as_ref();
         let role = of.and_then(|o| serde_json::to_value(base?.tracks.get(o)?.mix_role).ok());
@@ -316,7 +316,7 @@ impl View {
     }
 
     #[cfg(not(all(feature = "media", not(test))))]
-    fn mix_role(&self, _: usize) -> String {
+    pub(crate) fn mix_role(&self, _: usize) -> String {
         "normal".into()
     }
 
@@ -421,6 +421,16 @@ impl View {
         );
         marks.push(bar.item("Add Ad Slot", "Edit > Markers > Add Ad Slot..."));
         marks.push(bar.item("Add Social Clip", "Edit > Markers > Add Social Clip"));
+        let onto = "Multitrack > Bounce to New Track";
+        let mut bounce = bar.same(
+            onto,
+            &[
+                "Selected Track",
+                "Time Selection",
+                "Selected Clips in Time Selection",
+            ],
+        );
+        bounce.push(bar.item("Selected Clips Only", &format!("{onto} > Selected Clips")));
         vec![
             bar.item("Paste", "Edit > Paste"),
             Item::sep(),
@@ -477,6 +487,7 @@ impl View {
                         "Show Only Tracks with Clips at Playhead",
                         "",
                         "Show Only Bus Tracks",
+                        "",
                         "Load Visibility Preset...",
                         "Save Visibility Preset...",
                     ],
@@ -500,20 +511,12 @@ impl View {
                     bar.item("Selected Clips...", "File > Export > Selected Clips..."),
                 ],
             ),
-            Item::sub(
-                "Bounce to New Track",
-                bar.same(
-                    "Multitrack > Bounce to New Track",
-                    &[
-                        "Selected Track",
-                        "Time Selection",
-                        "Selected Clips in Time Selection",
-                        "Selected Clips",
-                    ],
-                ),
-            ),
+            Item::sub("Bounce to New Track", bounce),
             Item::sep(),
-            Item::new("Clip Properties", "props:"),
+            Item {
+                shortcut: bar.item("", "Window > Properties").shortcut,
+                ..Item::new("Clip Properties", "props:")
+            },
             bar.item(
                 "Session Properties...",
                 "Multitrack > Session Properties...",
@@ -609,7 +612,10 @@ impl View {
             Item::new(show, "session:open"),
             bar.item("Save", "File > Save").on(front),
             Item::sep(),
-            Item::new(close, "session:close"),
+            Item {
+                shortcut: "Delete".into(),
+                ..Item::new(close, "session:close")
+            },
             bar.item("Close All...", "File > Close All"),
         ]
     }
@@ -634,6 +640,8 @@ impl View {
             .on(self.unread(true).next().is_some()),
             Item::new("Dismiss Error Messages for All Files...", "file:dismiss")
                 .on(self.unread(false).next().is_some()),
+            // A file that is being read is not in the list yet, so it cannot be picked.
+            Item::new("Cancel Running Operations for Selected Files...", "file:").on(false),
             Item::new("Cancel Running Operations for All Files...", "file:cancel")
                 .on(self.reading > 0),
         ];
@@ -661,6 +669,7 @@ impl View {
             }
             rows.push(Item::sep());
             rows.extend(import());
+            rows.push(bar.item("Select All", "Edit > Select > Select All"));
         } else {
             let new = vec![
                 bar.item("Multitrack Session...", "File > New Session..."),
@@ -672,6 +681,8 @@ impl View {
             rows.extend(import());
             rows.push(Item::sep());
             rows.extend(close);
+            rows.push(Item::sep());
+            rows.push(bar.item("Select All", "Edit > Select > Select All"));
         }
         rows
     }
@@ -760,6 +771,7 @@ impl View {
     pub fn context_act(&mut self, act: &str, w: f32, h: f32) {
         let (what, rest) = act.split_once(':').unwrap_or((act, ""));
         match (what, rest) {
+            ("list", rest) => self.small_act(self.list_of, rest, w, h),
             ("menu", "Edit > Delete") => self.delete_selected(),
             ("menu", "Clip > Split at Playhead") => self.split_at_playhead(),
             ("menu", path) => self.choose(path, w, h),

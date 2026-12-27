@@ -145,6 +145,7 @@ async function openScene(browser, scene) {
       const opens = (r, sub) => r.kind === "item" && (ONLY ? true : !r.disabled) && (r.label.endsWith("...") || EXTRA.has(`${menu.label} > ${r.label}`) || (menu.label === "Edit" && sub === "Settings"));
       menu.rows.forEach((r) => { if (opens(r, null)) items.push({ label: r.label, sub: null }); });
       for (const [k, sub] of Object.entries(menu.subs ?? {})) {
+        if (k.includes("/")) continue;
         sub.rows.forEach((r) => { if (opens(r, menu.rows[Number(k)].label)) items.push({ label: r.label, sub: menu.rows[Number(k)].label }); });
       }
       for (const it of items) {
