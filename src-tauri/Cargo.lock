@@ -19,6 +19,7 @@ dependencies = [
  "eframe",
  "egui",
  "flacenc",
+ "flate2",
  "fs4",
  "hound",
  "image",
@@ -152,7 +153,7 @@ dependencies = [
 
 [[package]]
 name = "altered-audio-editor"
-version = "0.75.27"
+version = "0.75.28"
 dependencies = [
  "aae-native-ui",
  "allocation-counter",

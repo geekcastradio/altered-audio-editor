@@ -1178,6 +1178,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let began = std::time::Instant::now();
         self.view.plug.owner = window_handle(frame);
         // Settings > Appearance > Interface size.
         if ui.ctx().zoom_factor() != self.view.prefs.size {
@@ -1729,7 +1730,14 @@ impl eframe::App for App {
         }
         // The meters fall back for a moment after a stop.
         if self.view.playing || self.view.board.moving() {
-            ctx.request_repaint();
+            // As often as a common screen shows it. A screen of 144 or 240 pictures a second gets
+            // every second or third one: more is work nobody sees. Out of sight, now and then.
+            let hidden = ctx.input(|i| {
+                let v = i.viewport();
+                v.minimized == Some(true) || v.occluded == Some(true)
+            });
+            let every = std::time::Duration::from_millis(if hidden { 200 } else { 12 });
+            ctx.request_repaint_after(every.saturating_sub(began.elapsed()));
         }
         // A menu that was open takes Escape for itself.
         if !menu_had && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {

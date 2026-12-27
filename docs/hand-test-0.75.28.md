@@ -1,0 +1,32 @@
+# Hand test: 0.75.28
+
+Use a copy of a real session. Turn on Edit > Settings > General > Experimental > Start the native interface instead of this one, and restart.
+
+1. Sound: play, stop, pause. Change the output device and play again.
+2. Record a minute on two tracks. Listen back.
+3. Open a VST3 plug-in's window from a Voice Chain. Move a control while it plays.
+4. Open a video session. Play for two minutes with Frame Decoder, then with System Player. Note any stop, and whether picture and sound stay together. Change Picture sharpness and hardware decoding in Settings > Video and play again.
+5. Edit an episode for half an hour as you normally would. Note anything that is slow, missing or in the wrong place.
+6. Switch to the Light theme (the sun at the right of the tool strip). Clips and waveforms are easy to read.
+7. QuickPass: scan for silence, fix one, fix all, undo. Batch Convert: add three files, pick a chain, convert.
+8. Add tracks until they go past the bottom. Each new one scrolls into view.
+9. Export the session. Compare it with the same export from the normal view.
+10. Save. The file is named "(native edit)" beside the original. Open it in the normal view: everything is there.
+11. Put the normal view and the Rust interface side by side in two half-screen windows, with the same session, library and workspace. Note anything that is different.
+12. Click the fx button above the track headers. Add an effect from a header, drag it to another slot, then onto another track. Undo each.
+13. Pick a workspace you saved from the list at the top right. The panels are where you left them.
+14. Settings > Audio Devices: pick another output, play. If you have an ASIO driver, pick ASIO, read its details, play, and go back to System.
+15. Settings > Channel Routing: tick Mono, play, untick it.
+16. Open each menu with nothing open, with a clip picked, and with a file in the Waveform editor. Greyed rows are the same as in the normal view.
+17. Open a file in the Waveform editor with the spectrum on. Zoom in all the way with Ctrl and the wheel: the waveform is a clean line, then a line with a dot on each sample. Do the same on a clip in the Multitrack editor.
+18. Open enough files to fill the Files panel. Scroll with the wheel and by dragging the bar. Make a dialog, the Mixer and Libraries scroll too.
+19. Window > Loudness Match, in both interfaces: Measure, untick one, Apply, undo.
+20. Open two sessions. There are no tabs over the Multitrack editor; click each in the Files panel. Tick Settings > Multitrack > Show a tab for each open session, and the tabs are there.
+21. Open a session with an hour of audio on several tracks. In Task Manager, the editor's memory goes up and the Temp folder has no new files of a gigabyte. Play, jump around, cut and undo.
+22. Pick a file in the Files panel that is on the timeline and press Delete. Try each answer, then undo.
+23. Open Markers, Review and Takes from the Window menu so the tabs no longer fit. The one you picked shows whole; the rest are under the arrow.
+24. With Music Mode on, double-click a MIDI clip. Add, move, stretch and delete notes, scroll with the bar, press Done, undo.
+25. Open a video session. In the Video panel, tick Draw pictures with the graphics card. The video opens again. Colors are the same as before. Play for five minutes in the panel and in the large view, jump around, scrub, and stop: no black or green picture, and it stays with the sound. Do it with hardware decoding on and off, and with a vertical phone clip.
+26. With both video ticks on, the Video panel says "graphics card decodes and draws". Play for five minutes, jump around and scrub. Turn on the playback log first and keep it.
+27. Open an hour-long WAV. In Task Manager the program stays under about 400 MB. Play, cut, undo, and save over the file: it still sounds right, and so does undo.
+28. Make a hundred edits in a large session. Memory hardly moves. Undo them all.

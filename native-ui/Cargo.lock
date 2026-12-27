@@ -19,6 +19,7 @@ dependencies = [
  "eframe",
  "egui",
  "flacenc",
+ "flate2",
  "fs4",
  "hound",
  "image",

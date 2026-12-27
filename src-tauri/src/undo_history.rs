@@ -174,6 +174,36 @@ impl<T> History<T> {
         Ok(())
     }
 
+    /// The entry `n` before the newest applied one.
+    pub fn back(&self, n: usize) -> Option<&T> {
+        self.entries
+            .get(self.position.checked_sub(n + 1)?)
+            .map(|e| &e.payload)
+    }
+
+    /// Lets the oldest entries go while what `weigh` gives for all of them is more than `most`. Its
+    /// two numbers are looked at apart, and the newest `least` entries stay for each.
+    pub fn lighten(
+        &mut self,
+        weigh: impl Fn(&T) -> (usize, usize),
+        most: (usize, usize),
+        least: (usize, usize),
+    ) {
+        let (mut a, mut b) = (0usize, 0usize);
+        let mut keep = self.entries.len();
+        for (n, e) in self.entries.iter().rev().enumerate() {
+            let w = weigh(&e.payload);
+            (a, b) = (a.saturating_add(w.0), b.saturating_add(w.1));
+            if (a > most.0 && n >= least.0) || (b > most.1 && n >= least.1) {
+                keep = n;
+                break;
+            }
+        }
+        // What was undone is not for this to drop.
+        let gone = (self.entries.len() - keep).min(self.position);
+        self.drop_oldest(gone);
+    }
+
     /// Forgets all history and makes the current state the new base.
     pub fn clear(&mut self, base_label: Option<&str>) {
         self.entries.clear();
@@ -253,8 +283,15 @@ impl<T> History<T> {
         else {
             return;
         };
-        let dropped: Vec<Entry<T>> = self.entries.drain(..excess).collect();
-        self.position -= excess;
+        self.drop_oldest(excess);
+    }
+
+    fn drop_oldest(&mut self, n: usize) {
+        if n == 0 {
+            return;
+        }
+        let dropped: Vec<Entry<T>> = self.entries.drain(..n).collect();
+        self.position -= n;
         self.base_shifted = true;
         if dropped.iter().any(|e| e.id == self.saved_id) {
             self.saved_id = -1;
@@ -272,6 +309,33 @@ impl<T> History<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heavy_old_entries_go_and_the_newest_stay() {
+        let mut h: History<(usize, usize)> = History::new(None, None, Some(0));
+        for i in 0..10 {
+            h.record("a", i * 1000, (10, 1), |_| false);
+        }
+        h.mark_saved();
+        assert_eq!(h.back(0), Some(&(10, 1)));
+        assert_eq!(h.back(10), None);
+        // 100 in all, 45 may stay: the newest four.
+        h.lighten(|w| *w, (45, 100), (2, 2));
+        assert_eq!((h.snapshot().entries.len(), h.snapshot().position), (4, 4));
+        assert!(!h.snapshot().dirty);
+        // Never fewer than asked for, and the second number counts apart.
+        h.lighten(|w| *w, (0, 100), (3, 1));
+        assert_eq!(h.snapshot().entries.len(), 3);
+        h.lighten(|w| *w, (1000, 0), (3, 1));
+        assert_eq!(h.snapshot().entries.len(), 1);
+        // What was undone is not dropped.
+        h.record("b", 90_000, (10, 1), |_| false);
+        for _ in 0..2 {
+            h.step(Step::Undo, |_| Ok::<(), ()>(())).unwrap();
+        }
+        h.lighten(|w| *w, (0, 0), (0, 0));
+        assert_eq!((h.snapshot().entries.len(), h.snapshot().position), (2, 0));
+    }
 
     fn no_merge(_: &mut u8) -> bool {
         false

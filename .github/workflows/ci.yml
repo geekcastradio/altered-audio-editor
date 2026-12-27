@@ -396,7 +396,8 @@ jobs:
   native-ui:
     name: Native interface pictures
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Every step passes in 14 to 20 minutes, by how much of the build is in the cache.
+    timeout-minutes: 40
     continue-on-error: true
     steps:
       - uses: actions/checkout@v5
