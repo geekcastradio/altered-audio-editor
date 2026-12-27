@@ -208,3 +208,21 @@ fn a_long_files_list_scrolls_by_its_bar_with_the_sessions_in_it() {
     v.click(W, H, row(0));
     assert_eq!(v.picked_session, Some(0));
 }
+
+#[test]
+fn a_panel_with_room_for_everything_has_no_scroll_bar() {
+    let mut v = two();
+    for path in [
+        "Window > Markers",
+        "Window > History",
+        "Window > Drive Manager",
+    ] {
+        v.choose(path, W, H);
+        v.choose("Window > Reset to Default Layout", W, H);
+        v.choose(path, W, H);
+        let bars = v.scroll_bars(W, H);
+        let own = ["markers", "history", "drive-manager", "libraries"];
+        let some = bars.iter().find(|b| own.contains(&b.id.as_str()));
+        assert!(some.is_none(), "{path}: {some:?}");
+    }
+}

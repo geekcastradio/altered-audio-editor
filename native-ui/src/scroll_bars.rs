@@ -99,8 +99,10 @@ impl View {
                 flat: false,
             })
             .collect();
-        // A panel whose list scrolls by itself keeps the rest of it still.
-        if form.panes.iter().all(|p| p.most <= 0.0) {
+        // A panel whose list scrolls by itself keeps the rest of it still. One with a list that
+        // reaches down to its edge counts the 8 pixels under it, which are not worth a bar.
+        let whole = form.panes.is_empty() || most > 8.5;
+        if whole && form.panes.iter().all(|p| p.most <= 0.0) {
             out.push(Bar {
                 id: id.to_string(),
                 rect: inside,
