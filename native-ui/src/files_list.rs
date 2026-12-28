@@ -106,6 +106,8 @@ pub struct Landing {
     start: f32,
     /// Each file in the order it came: not read yet, or where it is, or none when it failed.
     files: Vec<Option<Option<PathBuf>>>,
+    /// Soundboard pads played live, when that is what lands.
+    pads: Vec<crate::pads_bins::PadHit>,
 }
 
 fn length(f: &FileRow) -> f32 {
@@ -563,8 +565,113 @@ impl View {
             track,
             start,
             files: vec![None; count],
+            pads: Vec::new(),
         });
         id
+    }
+
+    /// The pads played while the session ran, once it has stopped and any take is in: the files to
+    /// read and the number to report them under.
+    pub fn land_pads(&mut self) -> Option<(u32, Vec<PathBuf>)> {
+        let busy = self.playing || self.recording || self.taking.is_some();
+        if busy || self.small.hits.is_empty() || self.scene != crate::shell::Scene::Multitrack {
+            return None;
+        }
+        let pads = std::mem::take(&mut self.small.hits);
+        let mut files: Vec<PathBuf> = Vec::new();
+        for h in &pads {
+            let path = PathBuf::from(&h.path);
+            if !files.contains(&path) {
+                files.push(path);
+            }
+        }
+        let id = self.landings.iter().map(|l| l.id + 1).max().unwrap_or(0);
+        self.landings.push(Landing {
+            id,
+            track: None,
+            start: 0.0,
+            files: vec![None; files.len()],
+            pads,
+        });
+        Some((id, files))
+    }
+
+    /// Puts pads played live on the Soundboard tracks where they were heard, as one step.
+    fn put_pads(&mut self, pads: &[crate::pads_bins::PadHit]) {
+        use crate::pads_bins::{is_pad_track, pad_lanes, pad_track_name};
+        let row = |p: &str| {
+            let there = |f: &FileRow| {
+                f.error.is_none() && f.path.as_deref() == Some(std::path::Path::new(p))
+            };
+            self.files.iter().position(there)
+        };
+        let sounds: Vec<(usize, f32, f32)> = pads
+            .iter()
+            .filter_map(|h| {
+                let i = row(&h.path)?;
+                let whole = length(&self.files[i]);
+                let long = h.until.map_or(whole, |u| whole.min((u - h.at) as f32));
+                (long > 0.0).then_some((i, h.at as f32, long))
+            })
+            .collect();
+        if sounds.len() < pads.len() {
+            self.chosen = Some("Some of the pads' files could not be read.".into());
+        }
+        if sounds.is_empty() {
+            return;
+        }
+        let mut after = self.tracks.clone();
+        let mut rows: Vec<usize> = (0..after.len())
+            .filter(|t| after[*t].midi.is_none() && is_pad_track(&after[*t].name))
+            .collect();
+        let span = |at: f32, long: f32| (f64::from(at), f64::from(at) + f64::from(long));
+        let have = rows
+            .iter()
+            .map(|t| {
+                let clips = after[*t].clips.iter();
+                clips.map(|c| span(c.start, c.length)).collect()
+            })
+            .collect();
+        let want: Vec<(f64, f64)> = sounds.iter().map(|s| span(s.1, s.2)).collect();
+        for ((i, at, long), lane) in sounds.into_iter().zip(pad_lanes(have, &want)) {
+            while rows.len() <= lane {
+                let name = pad_track_name(rows.len());
+                after.push(crate::model::new_track(after.len(), &name));
+                rows.push(after.len() - 1);
+            }
+            let (number, name) = self.media_of_file(i);
+            let clip = crate::shell::plain_clip(name, at, long, number);
+            after[rows[lane]].clips.push(clip);
+            self.end = self.end.max(at + long);
+        }
+        self.arrange("Play Soundboard", after);
+    }
+
+    /// The media number of a file in the Files panel, given one when it had none, and its name
+    /// without the extension.
+    fn media_of_file(&mut self, i: usize) -> (usize, String) {
+        let f = &self.files[i];
+        let (wave, name, path) = (f.wave.clone(), f.name.clone(), f.path.clone());
+        let there = |m: &Option<std::sync::Arc<crate::waveform::WaveData>>| {
+            m.as_ref().is_some_and(|m| std::sync::Arc::ptr_eq(m, &wave))
+        };
+        let edited = f.doc.as_ref().is_some_and(|d| d.edited);
+        let number = self.media.iter().position(there).unwrap_or_else(|| {
+            self.media.push(Some(wave.clone()));
+            let n = self.media.len() - 1;
+            // A file that was not changed here is used where it is; anything else is saved with
+            // the session.
+            let src = match (path.filter(|_| !edited), self.pcm_of(&wave)) {
+                (Some(p), _) => Some(crate::audio::MediaSrc::File(p)),
+                (None, Some(pcm)) => Some(crate::audio::MediaSrc::Audio(pcm, name.clone())),
+                _ => None,
+            };
+            self.media_src.extend(src.map(|s| (n, s)));
+            n
+        });
+        let stem = std::path::Path::new(&name).file_stem();
+        let stem = stem.map(|s| s.to_string_lossy().into_owned());
+        (number, stem.unwrap_or(name))
     }
 
     /// File `n` of a landing was read, and is in the Files panel at `path`, or could not be.
@@ -584,6 +691,10 @@ impl View {
             .partition(|l| l.files.iter().all(Option::is_some));
         self.landings = wait;
         for l in ready {
+            if !l.pads.is_empty() {
+                self.put_pads(&l.pads);
+                continue;
+            }
             let row = |p: &PathBuf| {
                 let there = |f: &FileRow| f.error.is_none() && f.path.as_ref() == Some(p);
                 self.files.iter().position(there)
@@ -633,28 +744,8 @@ impl View {
                 },
                 _ => first.or(row),
             };
-            let f = &self.files[i];
-            let (wave, name, path) = (f.wave.clone(), f.name.clone(), f.path.clone());
-            let file_name = name.clone();
-            let there = |m: &Option<std::sync::Arc<crate::waveform::WaveData>>| {
-                m.as_ref().is_some_and(|m| std::sync::Arc::ptr_eq(m, &wave))
-            };
-            let edited = f.doc.as_ref().is_some_and(|d| d.edited);
-            let number = self.media.iter().position(there).unwrap_or_else(|| {
-                self.media.push(Some(wave.clone()));
-                let n = self.media.len() - 1;
-                // A file that was not changed here is used where it is; anything else is saved with
-                // the session.
-                let src = match (path.filter(|_| !edited), self.pcm_of(&wave)) {
-                    (Some(p), _) => Some(crate::audio::MediaSrc::File(p)),
-                    (None, Some(pcm)) => Some(crate::audio::MediaSrc::Audio(pcm, name.clone())),
-                    _ => None,
-                };
-                self.media_src.extend(src.map(|s| (n, s)));
-                n
-            });
-            let stem = std::path::Path::new(&name).file_stem();
-            let name = stem.map_or(name.clone(), |s| s.to_string_lossy().into_owned());
+            let file_name = self.files[i].name.clone();
+            let (number, name) = self.media_of_file(i);
             let track = track.unwrap_or_else(|| {
                 let n = after.len();
                 let has: Vec<String> = after.iter().map(|t| t.name.clone()).collect();

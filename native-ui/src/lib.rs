@@ -437,6 +437,9 @@ pub mod engine {
     #[path = "../../../src-tauri/src/engine/monitor.rs"]
     pub mod monitor;
     #[cfg(feature = "sound")]
+    #[path = "../../../src-tauri/src/engine/pads.rs"]
+    pub mod pads;
+    #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/preview.rs"]
     pub mod preview;
     #[cfg(feature = "sound")]

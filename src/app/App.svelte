@@ -70,7 +70,7 @@
   import VideoPanel from "../panels/video/VideoPanel.svelte";
   import TakesPanel from "../panels/takes/TakesPanel.svelte";
   import SoundboardPanel from "../panels/soundboard/SoundboardPanel.svelte";
-  import { PadsStore, PAD_COUNT, sanitizePads, withPad } from "../panels/soundboard/soundboard";
+  import { addHit, isPadTrack, padLanes, padTrackName, PadsStore, PAD_COUNT, sanitizePads, withPad, type PadHit } from "../panels/soundboard/soundboard";
   import { deleteTakeOps, flattenOps, makeTakesOps, pickRangeOps, silentGaps } from "../panels/editor/takes";
   import EditorPanel from "../panels/editor/EditorPanel.svelte";
   import { peaks, session, transport } from "../stores/open-session";
@@ -300,6 +300,8 @@
     recordStop,
     recordMonitor,
     recordChains,
+    padPlay,
+    padsStop,
     effectsCatalog,
     learnNoisePrint,
     type LearnSource,
@@ -2531,7 +2533,58 @@
     if (!pad) return;
     if (!pad.path) return assignPad(i);
     if (!session.current) return;
+    // While the session plays or records, the sound is heard at once and goes on the timeline after the stop.
+    if (transport.current.playing || take?.mode === "multitrack") {
+      padHits = addHit(padHits, i, pad.path, Math.max(0, Math.round(playheadNow())));
+      await padPlay(i, pad.path);
+      return;
+    }
     await placeFiles([pad.path], editor.current().selectedTrack ?? null, playheadNow());
+  }
+
+  let padHits: PadHit[] = [];
+  /** The pads played while the session ran go on the Soundboard track, where they were heard. One undo step. */
+  async function landPads(): Promise<void> {
+    const hits = padHits;
+    padHits = [];
+    if (hits.length === 0) return;
+    void padsStop().catch(() => {});
+    await mediaPool.importPaths([...new Set(hits.map((h) => h.path))], sessionHistory);
+    await mediaPool.whenIdle();
+    const doc = session.current;
+    if (!doc) return;
+    const ops: Op[] = [];
+    const known = new Set(doc.media.map((m) => m.id));
+    const sounds = hits.flatMap((h) => {
+      const it = mediaPool.current.items.find((x) => x.path === h.path && x.status === "ready" && x.info);
+      if (!it?.info) return [];
+      const whole = Math.round((it.info.length * doc.sample_rate) / it.info.sampleRate);
+      const length = Math.min(whole, h.until === null ? whole : h.until - h.at);
+      return length > 0 ? [{ h, it, info: it.info, whole, length }] : [];
+    });
+    if (sounds.length < hits.length) showNotice("Some of the pads' files could not be read.");
+    if (sounds.length === 0) return;
+    const rows = doc.tracks.filter((t) => t.kind !== "midi" && isPadTrack(t.name));
+    const ids = rows.map((t) => t.id);
+    const lanes = padLanes(
+      rows.map((t) => t.clips.map((c): [number, number] => [c.start, c.start + clipLength(c, doc.media.find((m) => m.id === c.media_id), doc.sample_rate)])),
+      sounds.map((s): [number, number] => [s.h.at, s.h.at + s.length]),
+    );
+    sounds.forEach((s, k) => {
+      const lane = lanes[k]!;
+      while (ids.length <= lane) {
+        const id = uuid();
+        ops.push({ op: "add_track", id, name: padTrackName(ids.length), stereo: true, index: doc.tracks.length + ids.length - rows.length });
+        ids.push(id);
+      }
+      if (!known.has(s.it.id)) {
+        known.add(s.it.id);
+        ops.push({ op: "add_media", media: { id: s.it.id, path: s.it.path, relative_path: null, sample_rate: s.info.sampleRate, channels: s.info.channels, length: s.info.length } });
+      }
+      const out = s.length === s.whole ? s.info.length : Math.round((s.length * s.info.sampleRate) / doc.sample_rate);
+      ops.push({ op: "add_clips", track_id: ids[lane]!, clips: [{ id: uuid(), name: stem(s.it.name), media_id: s.it.id, start: s.h.at, source_in: 0, source_out: Math.max(1, out) }] });
+    });
+    await session.edit("Play Soundboard", { op: "batch", ops }, sessionHistory);
   }
 
   /** Clip > Make Takes from Selected Clips: the chosen clips on one track become takes of one passage. */
@@ -4345,6 +4398,7 @@
   $effect(() =>
     transport.subscribe((t) => {
       dropouts = t.dropouts ?? 0;
+      if (!t.playing && !take && !savingTake && padHits.length > 0) void landPads().catch(showError);
     }),
   );
   // The assistant bridge follows its two switches. If the pipe cannot open, both go back off and the reason is shown.
@@ -5160,10 +5214,13 @@
   }
 
   /** Stops recording and places the take. The live waveform stays until the finished clip is in, so nothing is redrawn in between. */
+  let savingTake = false;
   async function finishRecord() {
     takePaths = [];
+    savingTake = true;
     try {
-      await finishRecordInner();
+      await finishRecordInner().finally(() => (savingTake = false));
+      await landPads().catch(showError);
       // Keep drawing the live waveform until the finished take's own drawing is ready (up to 4 seconds).
       for (let i = 0; i < 40 && takePaths.some((p) => peaks.get(p).status === "building"); i++) await new Promise((r) => setTimeout(r, 100));
     } finally {

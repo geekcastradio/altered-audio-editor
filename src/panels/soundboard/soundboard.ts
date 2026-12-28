@@ -43,6 +43,37 @@ export function withPad(pads: readonly Pad[], i: number, path: string | null): P
   return pads.map((p, k) => (k === i ? (path ? { path, label: padLabel(path) } : emptyPad()) : p));
 }
 
+/** A pad played while the session ran: which, when it began, and when the same pad cut it off. Session samples. */
+export interface PadHit {
+  pad: number;
+  path: string;
+  at: number;
+  until: number | null;
+}
+
+/** The hits with one more. A pad pressed again ends its own earlier sound there. */
+export function addHit(hits: readonly PadHit[], pad: number, path: string, at: number): PadHit[] {
+  return [...hits.map((h) => (h.pad === pad && h.until === null && at > h.at ? { ...h, until: at } : h)), { pad, path, at, until: null }];
+}
+
+/** The track names live pads land on: "Soundboard", then "Soundboard 2" when it has no room. */
+export const isPadTrack = (name: string): boolean => /^Soundboard( \d+)?$/.test(name);
+export const padTrackName = (have: number): string => (have === 0 ? "Soundboard" : `Soundboard ${have + 1}`);
+
+/**
+ * Which lane each sound goes on: the first where nothing overlaps it. `lanes` holds what is
+ * already on each Soundboard track; a number past its end is a new track.
+ */
+export function padLanes(lanes: readonly (readonly [number, number])[][], sounds: readonly [number, number][]): number[] {
+  const all = lanes.map((l) => [...l]);
+  return sounds.map(([from, to]) => {
+    let k = all.findIndex((l) => l.every(([a, b]) => b <= from || a >= to));
+    if (k < 0) k = all.push([]) - 1;
+    all[k]!.push([from, to]);
+    return k;
+  });
+}
+
 type Listener = (pads: Pad[]) => void;
 
 export class PadsStore {

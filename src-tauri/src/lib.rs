@@ -246,6 +246,7 @@ pub fn run() {
         .manage(controllers::Controllers::default())
         .manage(commands::native_wave::NativeWave::default())
         .manage(engine::PreviewPlayer::default())
+        .manage(engine::pads::PadPlayers::default())
         .manage(engine::Transport::default())
         .manage(engine::Recorder::default())
         .manage(commands::session::OpenSession::default())
@@ -500,6 +501,8 @@ pub fn run() {
             commands::record::record_status,
             commands::record::record_monitor,
             commands::record::record_chains,
+            commands::browse::pad_play,
+            commands::browse::pads_stop,
             commands::quickpass::quickpass_levels,
             commands::quickpass::find_breaths,
             commands::clip_mask::clip_mask_prepare,

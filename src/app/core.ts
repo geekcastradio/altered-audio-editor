@@ -191,6 +191,15 @@ export function previewPlay(key: string, start = 0): Promise<void> {
   return invoke<void>("preview_play", { path, start, stream: stream ?? null });
 }
 
+/** Plays a Soundboard pad over whatever is playing or recording. */
+export function padPlay(pad: number, path: string): Promise<void> {
+  return invoke<void>("pad_play", { pad, path });
+}
+
+export function padsStop(): Promise<void> {
+  return invoke<void>("pads_stop");
+}
+
 export function previewStop(): Promise<void> {
   return invoke<void>("preview_stop");
 }

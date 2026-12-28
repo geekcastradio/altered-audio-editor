@@ -16,6 +16,7 @@ pub mod host;
 pub mod metronome;
 pub mod monitor;
 pub mod output;
+pub mod pads;
 pub mod plan;
 pub mod preview;
 pub mod record;
