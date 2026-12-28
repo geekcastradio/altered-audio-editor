@@ -141,7 +141,7 @@ impl Modal {
         Self { kind, job: None }
     }
 
-    fn title(&self) -> &'static str {
+    pub(crate) fn title(&self) -> &'static str {
         match &self.kind {
             Kind::Match(_) => "Loudness Match",
             Kind::Analysis(_) => "Analysis",
@@ -667,7 +667,7 @@ impl View {
             Some(Kind::Loudness(_)) => self.loudness_act(what, rest),
             Some(Kind::Many(_)) => self.many_go(),
             Some(Kind::Quick(_)) => self.quick_box_act(what, rest),
-            Some(Kind::Pair(_)) => self.pair_act(what),
+            Some(Kind::Pair(_)) => self.pair_act(what, rest),
             Some(Kind::Shared(_)) => self.shared_act(what, rest),
             Some(Kind::Markers(_)) => self.chapters_act(what, rest),
             Some(Kind::Welcome(_)) => self.welcome_act(what),

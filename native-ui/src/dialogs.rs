@@ -932,6 +932,114 @@ pub fn select_at(
     })
 }
 
+/// Everything of the dialog that can be pressed or read. `pane` is the page that scrolls.
+pub(crate) fn reach(
+    d: &Snapshot,
+    pane: Option<&Pane>,
+    fields: &Fields,
+    texts: &Texts,
+) -> Vec<crate::reach::Reach> {
+    use crate::reach::{beside, Reach, Role};
+    let words: Vec<(String, Rect)> = d
+        .ops
+        .iter()
+        .filter_map(|o| match o {
+            Op::Text {
+                text,
+                x,
+                y,
+                w,
+                h,
+                input: false,
+                ..
+            } => Some((text.clone(), rect_of(*x, *y, *w, *h))),
+            _ => None,
+        })
+        .collect();
+    let is = |i: usize, on: bool| fields.get(&i).map_or(on, |v| *v > 0.5);
+    let mut out = vec![Reach::new(d.title.clone(), Rect::ZERO, Role::Words)];
+    for (i, o) in d.ops.iter().enumerate() {
+        let one = match o {
+            Op::Text {
+                text,
+                x,
+                y,
+                w,
+                h,
+                input: false,
+                ..
+            } => Reach::new(text.clone(), rect_of(*x, *y, *w, *h), Role::Words),
+            Op::Text {
+                text,
+                y,
+                h,
+                boxx,
+                boxw,
+                empty,
+                ..
+            } => {
+                let b = rect_of(*boxx, *y, *boxw, *h);
+                let mut one = Reach::new(beside(b, &words, false), b, Role::Field);
+                let first = if *empty { "" } else { text };
+                one.value = texts.get(&i).cloned().unwrap_or_else(|| first.into());
+                one.act = format!("text:{i}");
+                one
+            }
+            Op::Check { x, y, w, h, on } => {
+                let b = rect_of(*x, *y, *w, *h);
+                Reach::new(beside(b, &words, true), b, Role::Check(is(i, *on)))
+            }
+            Op::Radio { x, y, w, h, on } => {
+                let b = rect_of(*x, *y, *w, *h);
+                Reach::new(beside(b, &words, true), b, Role::Radio(is(i, *on)))
+            }
+            Op::Range { x, y, w, h, v } => {
+                let b = rect_of(*x, *y, *w, *h);
+                let share = fields.get(&i).copied().unwrap_or(*v);
+                Reach::new(beside(b, &words, false), b, Role::Slide(share))
+            }
+            Op::Arrow {
+                x,
+                y,
+                w,
+                h,
+                options,
+                sel,
+            } if !options.is_empty() => {
+                let b = rect_of(*x, *y, *w, *h);
+                let n = fields.get(&i).map_or(*sel, |v| *v as usize);
+                let mut one = Reach::new(beside(b, &words, false), b, Role::Pick);
+                one.value = options.get(n).cloned().unwrap_or_default();
+                one
+            }
+            Op::Button {
+                x,
+                y,
+                w,
+                h,
+                label,
+                off,
+                ..
+            } => {
+                let name = if label == "\u{d7}" { "Close" } else { label };
+                let mut one = Reach::new(name, rect_of(*x, *y, *w, *h), Role::Button);
+                one.on = !off;
+                one
+            }
+            _ => continue,
+        };
+        let mut one = one;
+        if one.name.trim().is_empty() {
+            one.name.clone_from(&one.value);
+        }
+        if let Some(p) = pane.filter(|p| p.steps.contains(&i)) {
+            one.seen = p.at.expand(1.0).contains_rect(one.rect);
+        }
+        out.push(one);
+    }
+    crate::reach::tidy(out)
+}
+
 /// Row height of an open select list.
 pub const OPTION_H: f32 = 22.0;
 

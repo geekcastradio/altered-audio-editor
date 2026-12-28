@@ -68,17 +68,6 @@ const COLOURS: [(&str, &str, &str); 11] = [
     ("phaseLow", "Phase Wheel, low notes", "#ff2a2a"),
     ("phaseHigh", "Phase Wheel, high notes", "#e02aff"),
 ];
-/// The hues to pick a colour from, in degrees; each in five shades, and a row of greys.
-const HUES: [f32; 12] = [
-    0.0, 25.0, 45.0, 65.0, 110.0, 150.0, 175.0, 200.0, 220.0, 260.0, 290.0, 330.0,
-];
-const SHADES: [(f32, f32); 5] = [
-    (0.45, 1.0),
-    (0.75, 1.0),
-    (0.75, 0.8),
-    (0.7, 0.55),
-    (0.65, 0.3),
-];
 const THEMES: [(&str, &str); 4] = [
     ("dark", "Dark"),
     ("light", "Light"),
@@ -774,18 +763,8 @@ impl View {
             // The colours to pick from, beside the rows.
             f.y = top;
             let x = 446.0;
-            for (row, (s, v)) in SHADES.iter().enumerate() {
-                for (col, h) in HUES.iter().enumerate() {
-                    let (h, s, v, a) = (h / 360.0, *s, *v, 1.0);
-                    let c = egui::ecolor::HsvaGamma { h, s, v, a };
-                    self.chip(f, x + col as f32 * 16.0, row, c.into());
-                }
-            }
-            for col in 0..HUES.len() {
-                let v = (col as f32 / 11.0 * 255.0).round() as u8;
-                let x = x + col as f32 * 16.0;
-                self.chip(f, x, SHADES.len(), egui::Color32::from_gray(v));
-            }
+            let now = crate::model::parse_hex(&self.colour_of(n).0);
+            f.colours(x, "look:to:", now);
             f.gap(106.0);
             let b = f.at(x, 90.0, 24.0);
             f.field(b, &self.colour_of(n).0, "words:colour");
@@ -835,15 +814,6 @@ impl View {
             f.text(b, why, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
             f.gap(34.0);
         }
-    }
-
-    /// One colour to pick.
-    fn chip(&self, f: &mut Form, x: f32, row: usize, c: egui::Color32) {
-        let b = f.at(x, 15.0, 15.0);
-        let b = b.translate(egui::vec2(0.0, row as f32 * 16.0));
-        f.fill(b, c);
-        let hex = format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
-        f.press(b, &format!("look:to:{hex}"));
     }
 
     fn look_act(&mut self, rest: &str) {

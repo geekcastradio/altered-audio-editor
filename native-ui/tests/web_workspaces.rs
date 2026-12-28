@@ -111,3 +111,36 @@ fn the_picker_in_the_menu_bar_opens_and_switches() {
     assert!(v.small.list.is_none());
     assert_ne!(v.dock.workspace, "default");
 }
+
+#[test]
+fn one_saved_again_in_the_web_view_is_read_again() {
+    let mut v = view("again", &[("mine", file("Mine", false))], &json!({}));
+    v.choose("Window > Workspace > Mine", 1600.0, 900.0);
+    let before = v.dock.rect(1600.0, 900.0, "files").width();
+    let at = v
+        .settings_dir
+        .clone()
+        .unwrap()
+        .join("workspaces/mine.alworkspace");
+    let write = |n: f64, seconds: u64| {
+        let mut f = file("Mine", false);
+        f["layout"]["dockview"]["grid"]["root"]["data"][0]["size"] = json!(n);
+        std::fs::write(&at, f.to_string()).unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(seconds);
+        std::fs::File::options()
+            .write(true)
+            .open(&at)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+    };
+    write(420.0, 60);
+    v.read_workspaces();
+    v.read_web_workspaces();
+    let now = v.dock.rect(1600.0, 900.0, "files").width();
+    assert!((now - before - 120.0).abs() < 5.0, "{before} {now}");
+    // Not saved there since: what is here stays.
+    v.workspaces.clear();
+    v.read_web_workspaces();
+    assert!(v.workspaces.is_empty());
+}

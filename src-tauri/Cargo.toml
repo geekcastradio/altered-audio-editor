@@ -4,7 +4,7 @@
 
 [package]
 name = "altered-audio-editor"
-version = "0.75.29"
+version = "0.75.30"
 description = "Free, open-source multitrack audio editor for podcasters and voiceover."
 authors = ["The GeekCast Radio Network, LLC"]
 license = "GPL-3.0-or-later"
@@ -263,6 +263,8 @@ opt-level = 3
 # which decoded Opus several times slower than real time. See
 # vendor/opus-decoder/ALTERED-AUDIO.md.
 [patch.crates-io]
+# Without its Linux part, for the same zbus advisory (see the note in its folder).
+accesskit_winit = { path = "vendor/accesskit_winit" }
 # Seeking in MKV (see the note in its folder).
 symphonia-format-mkv = { path = "vendor/symphonia-format-mkv" }
 opus-decoder = { path = "vendor/opus-decoder" }

@@ -22,6 +22,8 @@ pub struct ClipColor {
     row: Option<(bool, usize)>,
     /// A library ("show") or one of its bins ("bin:ID") instead.
     lib: Option<String>,
+    /// A marker, by its id, instead.
+    marker: Option<String>,
     /// What has been typed in "Other color".
     hex: String,
 }
@@ -29,6 +31,7 @@ pub struct ClipColor {
 impl ClipColor {
     pub(crate) fn title(&self) -> &'static str {
         match self.row {
+            _ if self.marker.is_some() => "Marker Color",
             None if self.lib.as_deref() == Some("show") => "Show Color",
             None if self.lib.is_some() => "Bin Color",
             None => "Clip Color",
@@ -39,13 +42,19 @@ impl ClipColor {
 
     pub(crate) fn body(&self, f: &mut Form) {
         let row = f.at(0.0, f.width(), 24.0);
-        for (i, (token, colour)) in CLIP_TOKENS.iter().enumerate() {
+        // A marker's color is one of its own, not one of the theme's.
+        let theme = self.marker.is_none();
+        for (i, (token, colour)) in CLIP_TOKENS.iter().enumerate().filter(|_| theme) {
             let x = row.min.x + i as f32 * 40.0;
             let b = egui::Rect::from_min_size(egui::pos2(x, row.min.y), egui::vec2(32.0, 24.0));
             f.fill(b, *colour);
             f.press(b, &format!("swatch:{token}"));
         }
-        f.y += 34.0;
+        if theme {
+            f.y += 34.0;
+        }
+        f.colours(0.0, "swatch:", parse_hex(&self.hex));
+        f.y += 110.0;
         let b = f.row("Other color", 96.0);
         f.search(b, &self.hex, "#rrggbb", "words:hex");
         if !self.hex.is_empty() && parse_hex(&self.hex).is_none() {
@@ -59,7 +68,7 @@ impl ClipColor {
     pub(crate) fn feet(&self) -> Vec<Foot> {
         vec![
             foot(
-                if self.row.is_some() || self.lib.is_some() {
+                if self.row.is_some() || self.lib.is_some() || self.marker.is_some() {
                     "Use Default Color"
                 } else {
                     "Use Track Color"
@@ -94,8 +103,11 @@ impl View {
             "apply" if parse_hex(&hex).is_some() => hex,
             _ => return,
         };
-        let (row, lib) = (c.row, c.lib.clone());
+        let (row, lib, marker) = (c.row, c.lib.clone(), c.marker.clone());
         self.close_modal();
+        if let Some(id) = marker {
+            return self.colour_marker(&id, parse_hex(&color));
+        }
         if let Some(of) = lib {
             return self.color_library(&of, &color);
         }
@@ -126,6 +138,7 @@ impl View {
                 at,
                 row: None,
                 lib: None,
+                marker: None,
                 hex: String::new(),
             }),
             job: None,
@@ -145,7 +158,24 @@ impl View {
                 at: Vec::new(),
                 row: Some((what == "bus", n)),
                 lib: None,
+                marker: None,
                 hex: String::new(),
+            }),
+            job: None,
+        });
+    }
+
+    /// Marker Color, with the one it has now.
+    pub(crate) fn open_marker_color(&mut self, id: String, now: String) {
+        self.close_modal();
+        self.dialog = None;
+        self.modal = Some(Modal {
+            kind: Kind::Color(ClipColor {
+                at: Vec::new(),
+                row: None,
+                lib: None,
+                marker: Some(id),
+                hex: now,
             }),
             job: None,
         });
@@ -160,6 +190,7 @@ impl View {
                 at: Vec::new(),
                 row: None,
                 lib: Some(of),
+                marker: None,
                 hex: String::new(),
             }),
             job: None,

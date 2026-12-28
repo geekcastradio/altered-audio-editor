@@ -431,6 +431,12 @@ pub struct View {
     last_kept: Option<(crate::kept::Kept, crate::kept::Base)>,
     /// Files taken out of the list with their clips: Undo lists them again.
     pub(crate) taken_files: Vec<FileRow>,
+    /// What Tab brought the keyboard to: its name, and which of those with that name.
+    pub reach_at: Option<(String, usize)>,
+    pub(crate) reach_kept: crate::reach::Kept,
+    /// Files dragged over the window from another program, and where the pointer is with them when
+    /// the system tells.
+    pub incoming: Option<(Vec<std::path::PathBuf>, Option<Pos2>)>,
     /// The scroll bar being dragged, and how far under its thumb's top it was taken.
     pub(crate) bar_held: Option<(crate::scroll_bars::Bar, f32)>,
     /// The audio files added to the Files panel, and the one selected there.
@@ -1016,6 +1022,9 @@ impl View {
             exact: Default::default(),
             last_kept: None,
             taken_files: Vec::new(),
+            reach_at: None,
+            reach_kept: Default::default(),
+            incoming: None,
             bar_held: None,
             looks: Default::default(),
             wave_chain: Default::default(),
@@ -5924,7 +5933,6 @@ impl View {
                             return;
                         }
                         if key == crate::mixer::BUS_NAME_PROMPT
-                            || key == crate::markers_panel::COLOUR_PROMPT
                             || key == crate::context_rows::CUE_PROMPT
                             || key == crate::metadata_panel::SET_PROMPT
                             || key == crate::quickpass::PRESET_PROMPT
@@ -5935,8 +5943,6 @@ impl View {
                             if label != "Cancel" {
                                 if key == crate::context_rows::CUE_PROMPT {
                                     self.cue_named(&text);
-                                } else if key == crate::markers_panel::COLOUR_PROMPT {
-                                    self.marker_coloured(&text);
                                 } else if key == crate::mixer::BUS_NAME_PROMPT {
                                     self.bus_named(&text);
                                 } else if key == crate::quickpass::PRESET_PROMPT {
@@ -6627,6 +6633,14 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     if view.in_program {
         draw_back_button(&p, l.status);
     }
+    if let Some(b) = view.reach_ring(w, h) {
+        // Dark, then light, so it shows on anything.
+        let b = b.expand(2.0);
+        let edge = egui::StrokeKind::Outside;
+        p.p.rect_stroke(b, 3.0, egui::Stroke::new(3.0, GUTTER), edge);
+        p.p.rect_stroke(b, 3.0, egui::Stroke::new(2.0, ACCENT), edge);
+    }
+    view.draw_drop_places(&p, w, h);
     view.draw_files_drag(&p, w, h);
     let pointer = ctx.input(|i| i.pointer.hover_pos());
     view.draw_line_tip(p.p, pointer);

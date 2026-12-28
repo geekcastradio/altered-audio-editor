@@ -10,7 +10,7 @@ use crate::shell::{r, tab_strip_rects, Scene, View, P};
 use crate::theme::*;
 use egui::{pos2, Color32, Pos2, Rect};
 
-fn title(id: &str) -> &'static str {
+pub(crate) fn title(id: &str) -> &'static str {
     crate::docking::panel_def(id).map_or("", |p| p.title.as_str())
 }
 
