@@ -422,8 +422,12 @@ impl Form {
     pub fn search(&mut self, b: Rect, value: &str, hint: &str, act: &str) {
         self.field(b, value, act);
         if self.field_text(act).is_empty() {
-            let b = r(b.min.x + 9.0, b.min.y, b.max.x, b.max.y);
-            self.text(b, hint, FONT_SIZE, TEXT.gamma_multiply(0.47), Face::Plain);
+            let b = r(b.min.x + 9.0, b.min.y, b.max.x - 6.0, b.max.y);
+            let hint = match measure(hint, FONT_SIZE, false) <= b.width() {
+                true => hint.to_string(),
+                false => short("Search", FONT_SIZE, false, b.width()),
+            };
+            self.text(b, &hint, FONT_SIZE, TEXT.gamma_multiply(0.47), Face::Plain);
         }
     }
 

@@ -1206,7 +1206,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         let own = self.libs.dragged_to().is_some();
         if library != crate::dock::HIDDEN && over(library) && !own {
-            edge(library, "Add to the library", 0.12);
+            match at.and_then(|a| self.library_art_box(a)) {
+                Some(b) => edge(b.expand(3.0), "", 0.2),
+                None => edge(library, "Add to the library", 0.12),
+            }
         }
         let batch = self.dock.rect(w, h, crate::batch::ID);
         if batch != crate::dock::HIDDEN && over(batch) {

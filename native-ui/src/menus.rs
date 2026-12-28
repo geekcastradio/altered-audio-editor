@@ -10,6 +10,7 @@
 //! compared with the web picture of it. Choosing an item only closes the menu and notes which one
 //! was chosen: nothing runs behind the items yet.
 
+use crate::context::ROUND;
 use crate::shell::{r, Scene, P};
 use crate::theme::*;
 use egui::{pos2, Color32, Pos2, Rect, Stroke};
@@ -374,14 +375,15 @@ fn arrow(p: &P, cx: f32, cy: f32, c: Color32) {
 fn dropdown(p: &P, d: &Dropdown, hover: Option<usize>) {
     // The shadow, a few soft steps.
     for (k, a) in [(10.0, 10u8), (6.0, 16), (3.0, 26)] {
-        p.rect(
+        p.p.rect_filled(
             r(d.x - k * 0.4, d.y + 2.0, d.x + d.w + k * 0.4, d.y + d.h + k),
+            ROUND + k * 0.4,
             Color32::from_black_alpha(a),
         );
     }
     let box_ = r(d.x, d.y, d.x + d.w, d.y + d.h);
-    p.rect(box_, SURFACE_2);
-    p.outline(box_, BORDER_STRONG);
+    p.p.rect_filled(box_, ROUND, SURFACE_2);
+    p.outline_round(box_, BORDER_STRONG, ROUND);
     for (i, row) in d.rows.iter().enumerate() {
         let rect = abs(d, row);
         match row.kind {

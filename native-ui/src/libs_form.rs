@@ -75,6 +75,9 @@ fn plural(n: usize, one: &str) -> String {
     }
 }
 
+/// The library's picture, at the top of the panel.
+pub(crate) const ART: &str = "lib:art";
+
 impl View {
     /// What the search box holds, also while it is typed.
     fn library_query(&self) -> &str {
@@ -116,7 +119,8 @@ impl View {
         f.y = f.body.min.y + 4.0;
         self.library_head(f, o);
         let query = self.library_query().to_string();
-        let b = f.at(-4.0, (w - 5.0 * (TOOL + 3.0) + 8.0).max(30.0), 20.0);
+        // In line with the picture above it.
+        let b = f.at(0.0, (w - 5.0 * (TOOL + 3.0) + 2.0).max(30.0), 20.0);
         f.search(b, &l.query, "Search name, tag, note", "number:query");
         let grid = l.view.view == "grid";
         let tools = [
@@ -154,7 +158,8 @@ impl View {
         if let Some(d) = l.drag.as_ref().filter(|d| d.moved) {
             let act = f.hit(d.at).unwrap_or_default();
             let bin = act.strip_prefix("lib:fold:").and_then(|b| l.bin(b));
-            if let Some(b) = bin.and_then(|_| f.under(d.at)) {
+            let art = act == ART && l.one_picture().is_some();
+            if let Some(b) = f.under(d.at).filter(|_| bin.is_some() || art) {
                 f.edge(b, ACCENT);
             }
         }
@@ -189,7 +194,7 @@ impl View {
                 );
             }
         }
-        f.press(badge, "lib:show-color");
+        f.press(badge, ART);
         // The name and what is in it, one above the other in the middle of the badge.
         let x = side + 12.0;
         let top = (side - 30.0) / 2.0;
@@ -623,6 +628,21 @@ impl View {
         Some(bin.to_string())
     }
 
+    /// Whether a point is on the library's own picture.
+    pub(crate) fn library_art_at(&self, at: Pos2) -> bool {
+        self.library_art_box(at).is_some()
+    }
+
+    /// The box of the library's own picture, when a point is on it.
+    pub(crate) fn library_art_box(&self, at: Pos2) -> Option<Rect> {
+        let rect = self.dock.rect(self.size.0, self.size.1, ID);
+        if !rect.contains(at) || self.libs.shown().is_none_or(|o| o.network) {
+            return None;
+        }
+        let form = self.small_form(ID, rect);
+        (form.hit(at)? == ART).then(|| form.under(at))?
+    }
+
     fn library_section_high(&self, s: &crate::library_view::Section, w: f32) -> f32 {
         if s.items.is_empty() {
             return 22.0;
@@ -714,6 +734,8 @@ impl View {
         if self.dock.rect(w, h, ID).contains(d.at) {
             if let Some(bin) = self.library_bin_at(d.at) {
                 self.file_in_bin(&bin);
+            } else if self.library_art_at(d.at) && self.libs.one_picture().is_some() {
+                self.library_act("lib:cover");
             }
         } else if l.files.contains(d.at) {
             self.drive.import.extend(paths);
@@ -729,6 +751,10 @@ impl View {
         let (w, h) = self.size;
         if !self.dock.rect(w, h, ID).contains(at) {
             return false;
+        }
+        if self.library_art_at(at) {
+            self.set_library_art(files);
+            return true;
         }
         let bin = self.library_bin_at(at);
         self.add_to_library(files, bin.as_deref());
@@ -865,9 +891,26 @@ impl View {
             "library-group" => choice(&GROUPS, &l.view.group_by, "group"),
             "library-sort" => choice(&SORTS, &l.view.sort_by, "sort"),
             "library-list" => self.library_list_rows(),
+            "library-art" => self.library_art_rows(),
             "library-bin" => self.library_bin_rows(),
             _ => self.library_menu_rows(),
         }
+    }
+
+    /// What a press on the library's picture offers.
+    fn library_art_rows(&self) -> Vec<Item> {
+        let Some(o) = self.libs.shown() else {
+            return Vec::new();
+        };
+        let mine = !o.network;
+        vec![
+            Item::new("Choose Picture...", "lib:art-pick").on(mine),
+            Item::new("Use Selected Picture", "lib:cover")
+                .on(mine && self.libs.one_picture().is_some()),
+            Item::new("Remove Picture", "lib:no-cover").on(mine && o.lib["cover"].is_string()),
+            Item::sep(),
+            Item::new("Show Color...", "lib:show-color").on(mine),
+        ]
     }
 
     fn library_list_rows(&self) -> Vec<Item> {
@@ -1016,9 +1059,22 @@ impl View {
             "filter" => self.libs.set_view(|v| v.filter = rest.into()),
             "group" => self.libs.set_view(|v| v.group_by = rest.into()),
             "sort" => self.libs.set_view(|v| v.sort_by = rest.into()),
-            "tiles" => self.libs.set_view(|v| {
-                v.view = if v.view == "grid" { "list" } else { "grid" }.into();
-            }),
+            "tiles" => {
+                // With every bin shut there would be nothing to see of it: those with something in
+                // them open.
+                let (sections, folded) = self.libs.sections(self.library_query());
+                let full = sections.iter().filter(|s| !s.items.is_empty());
+                let full: Vec<String> = full.map(|s| s.id.clone()).collect();
+                let shut = full.iter().all(|id| folded.contains(id));
+                self.libs.set_view(|v| {
+                    v.view = if v.view == "grid" { "list" } else { "grid" }.into();
+                    for id in full.iter().filter(|_| shut) {
+                        *v = crate::library_view::toggle_section(v, id, true);
+                    }
+                });
+            }
+            "art" => self.library_menu("library-art"),
+            "art-pick" => self.libs.want = Some(Want::Art),
             "details" => self.libs.toggle_details(),
             "fold" => {
                 let (_, folded) = self.libs.sections(self.library_query());

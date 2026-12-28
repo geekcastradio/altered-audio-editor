@@ -462,6 +462,11 @@ impl App {
                     self.view.add_to_library(&files, None);
                 }
             }
+            Want::Art => {
+                if let Some(file) = pick_library_art() {
+                    self.view.set_library_art(&[file]);
+                }
+            }
             Want::ExportNetwork => {
                 if let Some(dir) = pick_folder() {
                     self.view.export_network(&dir);
@@ -2427,6 +2432,14 @@ fn pick_pictures() -> Option<Vec<std::path::PathBuf>> {
 }
 
 #[cfg(feature = "sound")]
+fn pick_library_art() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Choose the Library's Picture")
+        .add_filter("Pictures", &["jpg", "jpeg", "png"])
+        .pick_file()
+}
+
+#[cfg(feature = "sound")]
 fn pick_library_list() -> Option<std::path::PathBuf> {
     rfd::FileDialog::new()
         .set_title("Import Library List")
@@ -2446,6 +2459,11 @@ fn save_library_list(text: &str) -> Option<Result<(), String>> {
 
 #[cfg(not(feature = "sound"))]
 fn pick_pictures() -> Option<Vec<std::path::PathBuf>> {
+    None
+}
+
+#[cfg(not(feature = "sound"))]
+fn pick_library_art() -> Option<std::path::PathBuf> {
     None
 }
 

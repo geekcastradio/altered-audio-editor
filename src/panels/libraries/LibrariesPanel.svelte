@@ -120,7 +120,8 @@
     return router.register({
       element: root,
       // Dropped on a bin's name, the files go into that bin as well as the library.
-      onDrop: (paths, at) => void addFiles(paths, binAtPoint(at.x, at.y)),
+      // Dropped on the library's picture, a picture takes its place.
+      onDrop: (paths, at) => void (artAt(at.x, at.y) ? setArt(paths) : addFiles(paths, binAtPoint(at.x, at.y))),
       onMove: (_paths, at) => (hoverBin = at ? binAtPoint(at.x, at.y) : null),
       onHover: (over) => (dropping = over),
     });
@@ -215,6 +216,13 @@
     viewMenu = { x: r.left, y: r.bottom, kind };
   }
 
+  /** List or tiles. With every bin shut there would be nothing to see of it: those with something in them open. */
+  function switchTiles() {
+    const full = sections.filter((s) => s.items.length > 0).map((s) => s.id);
+    const open = full.length > 0 && full.every((id) => folds.includes(id)) ? [...new Set([...view.open, ...full])] : view.open;
+    setView({ ...view, view: view.view === "list" ? "grid" : "list", open });
+  }
+
   async function addPictures() {
     try {
       const p = await libraryPickPictures();
@@ -243,6 +251,46 @@
   function binAtPoint(x: number, y: number): string | null {
     const bin = (document.elementFromPoint(x, y)?.closest("[data-bin]") as HTMLElement | null)?.dataset.bin ?? null;
     return bin && bin !== "all" ? bin : null;
+  }
+
+  /** Whether a window point is on the library's own picture. */
+  function artAt(x: number, y: number): boolean {
+    return !!document.elementFromPoint(x, y)?.closest("[data-art]");
+  }
+
+  async function setArt(paths: string[]) {
+    const file = paths.find((p) => /\.(png|jpe?g)$/i.test(p));
+    if (!file) {
+      onNotice("The library's picture can be a PNG or JPEG file.");
+      return;
+    }
+    try {
+      const r = await store.importLibraryCover(file, runner);
+      if (r.skipped.length > 0) onNotice(`Skipped ${r.skipped[0]!.path}: ${r.skipped[0]!.reason}`);
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  let artMenu = $state<{ x: number; y: number } | null>(null);
+  function artItems(): ContextItem[] {
+    if (!active) return [];
+    const { lib, dir } = active;
+    const mine = !store.isNetwork(dir);
+    const picked = store.selectedItems();
+    const one = picked.length === 1 && picked[0]!.kind === "image" ? picked[0]! : null;
+    return [
+      {
+        kind: "item",
+        label: "Choose Picture...",
+        disabled: !mine,
+        run: () => void libraryPickPictures().then((p) => (p.length ? setArt(p) : undefined)).catch(fail),
+      },
+      { kind: "item", label: "Use Selected Picture", disabled: !mine || !one, run: () => one && void store.setLibraryCover(one.id, runner).catch(fail) },
+      { kind: "item", label: "Remove Picture", disabled: !mine || !lib.cover, run: () => void store.setLibraryCover(null, runner).catch(fail) },
+      { kind: "sep" },
+      { kind: "item", label: "Show Color...", disabled: !mine, run: () => (colorFor = { kind: "show", current: lib.color ?? null }) },
+    ];
   }
 
   async function addFiles(paths: string[], bin: string | null = null) {
@@ -626,6 +674,12 @@
     const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("pointerup", up, true);
+      const picked = store.selectedItems();
+      if (artAt(ev.clientX, ev.clientY) && picked.length === 1 && picked[0]!.kind === "image") {
+        hoverBin = null;
+        void store.setLibraryCover(picked[0]!.id, runner).catch(fail);
+        return;
+      }
       const bin = hoverBin ?? binAt(ev.clientX, ev.clientY);
       hoverBin = null;
       if (Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) < 4 || !bin || bin === "all") return;
@@ -986,9 +1040,10 @@
         class="badge"
         class:has-cover={coverItem !== null}
         style:background="var({badge})"
-        title="Show color"
-        aria-label="Show color"
-        onclick={() => lib && (colorFor = { kind: "show", current: lib.color ?? null })}
+        data-art
+        title="The library's picture and color. A picture can be dropped here"
+        aria-label="Library picture and color"
+        onclick={(e) => lib && (artMenu = { x: e.clientX, y: e.clientY })}
         >{#if coverItem}{#key pathOf(coverItem)}<span class="cover" use:thumb={pathOf(coverItem)}>{#if thumbs[pathOf(coverItem)]}<img src={thumbs[pathOf(coverItem)]} alt="" draggable="false" />{/if}</span>{/key}{:else}{initials(lib?.name ?? "")}{/if}</button
       >
       <button
@@ -1025,7 +1080,7 @@
         class="tool"
         title={view.view === "list" ? "Show as tiles" : "Show as list"}
         aria-label={view.view === "list" ? "Show as tiles" : "Show as list"}
-        onclick={() => setView({ ...view, view: view.view === "list" ? "grid" : "list" })}
+        onclick={switchTiles}
       >
         {#if view.view === "list"}
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" /></svg>
@@ -1308,6 +1363,10 @@
 
 {#if libMenu}
   <ContextMenu x={libMenu.x} y={libMenu.y} items={libraryItems()} onClose={() => (libMenu = null)} />
+{/if}
+
+{#if artMenu}
+  <ContextMenu x={artMenu.x} y={artMenu.y} items={artItems()} onClose={() => (artMenu = null)} />
 {/if}
 
 {#if viewMenu}

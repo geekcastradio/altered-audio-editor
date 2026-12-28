@@ -99,6 +99,8 @@ pub struct OpenContext {
     all: Vec<Item>,
 }
 
+/// How round the corners of menus are.
+pub(crate) const ROUND: f32 = 6.0;
 const MENU_BG: Color32 = Color32::from_rgb(0xe4, 0xe5, 0xe9);
 const MENU_TEXT: Color32 = Color32::from_rgb(0x16, 0x17, 0x1a);
 const MENU_DIM: Color32 = Color32::from_rgb(0x4c, 0x4f, 0x57);
@@ -379,13 +381,11 @@ pub fn pressed(open: &mut Option<OpenContext>, at: Pos2, ww: f32, wh: f32) -> Ou
 fn list(p: &P, of: &Shown, rows: &[Item], hover: Option<usize>, find: &str) {
     let b = of.all;
     // The shadow, a black outline and the light edge.
-    p.rect(
-        r(b.min.x, b.min.y + 6.0, b.max.x + 2.0, b.max.y + 10.0),
-        Color32::from_black_alpha(36),
-    );
-    p.rect(b.expand(1.0), Color32::BLACK);
-    p.rect(b, MENU_BG);
-    p.outline(b, Color32::from_rgb(0xf5, 0xf6, 0xf8));
+    let under = r(b.min.x, b.min.y + 6.0, b.max.x + 2.0, b.max.y + 10.0);
+    p.p.rect_filled(under, ROUND, Color32::from_black_alpha(36));
+    p.p.rect_filled(b.expand(1.0), ROUND + 1.0, Color32::BLACK);
+    p.p.rect_filled(b, ROUND, MENU_BG);
+    p.outline_round(b, Color32::from_rgb(0xf5, 0xf6, 0xf8), ROUND);
     for (i, (row, rect)) in rows.iter().zip(&of.rows).enumerate() {
         if row.is_sep() {
             let line = Color32::from_rgb(0xb4, 0xb7, 0xbf);

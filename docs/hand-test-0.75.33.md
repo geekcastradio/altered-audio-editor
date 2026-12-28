@@ -1,4 +1,4 @@
-# Hand test: 0.75.32
+# Hand test: 0.75.33
 
 Use a copy of a real session. Turn on Edit > Settings > General > Experimental > Start the native interface instead of this one, and restart.
 
@@ -47,3 +47,4 @@ Use a copy of a real session. Turn on Edit > Settings > General > Experimental >
 43. If you have a pad controller: Edit > Controllers, give two buttons the actions Soundboard Pad 1 and 2, and do 42 with them.
 44. If you have a MIDI keyboard: View > Music Mode, add a MIDI track, pick an instrument, press R and play. How long until you hear it? Record along with the metronome, play it back: the notes are where you played them.
 45. Open an H.265 video from a phone, held upright, and one in MKV. Turn on the built-in decoder in Settings > Video and open them again. The picture stands up, and the sound opens.
+46. Libraries: click the show's picture and choose another, then drop a picture on it. Undo takes each back. Close every bin and press the tiles button: the full bins open as tiles.

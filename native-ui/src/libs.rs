@@ -28,6 +28,8 @@ const KEYS: [&str; 5] = [
     "libraries.view",
     "libraries.details",
 ];
+/// Larger pictures are not shown in the panel.
+const MOST_ART: u64 = 8 * 1024 * 1024;
 const READ_ONLY: &str =
     "The Network Library is read only here. Copy its items into a library of yours to change them.";
 
@@ -56,6 +58,8 @@ pub enum Want {
     Locate(String),
     AddFiles,
     AddPictures,
+    /// A picture for the library itself.
+    Art,
     ExportList,
     ImportList,
     ExportNetwork,
@@ -284,6 +288,13 @@ impl Panel {
         };
         let on = |i: &&Value| self.selected.iter().any(|s| s == text(i, "id"));
         list(&o.lib, "items").iter().filter(on).collect()
+    }
+
+    /// The picked item, when it is one picture and nothing else.
+    pub fn one_picture(&self) -> Option<&Value> {
+        let picked = self.picked();
+        let one = picked.first().filter(|_| picked.len() == 1);
+        one.copied().filter(|i| text(i, "kind") == "image")
     }
 
     /// Where the picked items' files are.
@@ -695,6 +706,59 @@ impl View {
             n => format!("Add {n} to Library"),
         });
         self.chosen = said.or(self.chosen.take());
+    }
+
+    /// Makes a picture file the library's own picture, copied in first when it is not in it. One
+    /// step of the history.
+    pub fn set_library_art(&mut self, files: &[PathBuf]) {
+        const KINDS: &str = "The library's picture can be a PNG or JPEG file.";
+        let Some(o) = self.libs.shown() else {
+            self.chosen = Some("Create or open a library first.".into());
+            return;
+        };
+        if o.network {
+            self.chosen = Some(READ_ONLY.into());
+            return;
+        }
+        let picture = |p: &&PathBuf| {
+            let kind = p.extension().and_then(|e| e.to_str()).unwrap_or_default();
+            ["png", "jpg", "jpeg"].contains(&kind.to_ascii_lowercase().as_str())
+        };
+        let Some(file) = files.iter().find(picture) else {
+            self.chosen = Some(KINDS.into());
+            return;
+        };
+        if std::fs::metadata(file).is_ok_and(|m| m.len() > MOST_ART) {
+            self.chosen = Some("That picture is over 8 MB. Choose a smaller one.".into());
+            return;
+        }
+        let dir = o.dir.clone();
+        let here = list(&o.lib, "items").iter();
+        let here = here.filter(|i| text(i, "kind") == "image");
+        let here = here.filter(|i| item_path(&dir, i) == *file);
+        let here = here.map(|i| i["id"].clone()).next();
+        let (id, item) = match here {
+            Some(id) => (id, None),
+            None => match disk::import(&dir, std::slice::from_ref(file)) {
+                Ok((mut items, _)) if !items.is_empty() => {
+                    let item = items.remove(0);
+                    (item["id"].clone(), Some(item))
+                }
+                Ok((_, skipped)) => {
+                    let why = skipped.first().cloned();
+                    self.chosen = Some(why.map_or(KINDS.into(), |w| format!("Skipped {w}")));
+                    return;
+                }
+                Err(e) => {
+                    self.chosen = Some(e);
+                    return;
+                }
+            },
+        };
+        self.change_library("Set Library Cover", |lib| {
+            push(&mut lib["items"], item);
+            lib["cover"] = id;
+        });
     }
 
     fn add_items(&mut self, items: Vec<Value>, bin: Option<&str>, label: impl Fn(usize) -> String) {

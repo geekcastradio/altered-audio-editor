@@ -129,6 +129,17 @@ describe("LibraryStore", () => {
     expect(store.current.active!.lib.collections[0]?.name).toBe("Cold Opens");
   });
 
+  it("copies in a picture as the library's own in one step", async () => {
+    const { store, stack } = setup();
+    await store.create("Show");
+    const art: LibraryItem = { ...item("new", "art/new.png"), kind: "image" };
+    store["backend"].import = async () => ({ items: [art], skipped: [] });
+    await store.importLibraryCover("C:\\new.png", stack);
+    expect([store.current.active!.lib.items.length, store.current.active!.lib.cover]).toEqual([1, "new"]);
+    await stack.undo();
+    expect([store.current.active!.lib.items.length, store.current.active!.lib.cover ?? null]).toEqual([0, null]);
+  });
+
   it("sets a cover from a picture only, clears it on request, and drops it when the picture is removed", async () => {
     const { store, stack, disk } = setup();
     const o = await store.create("Show");
