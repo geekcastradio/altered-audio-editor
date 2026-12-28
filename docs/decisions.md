@@ -5216,3 +5216,14 @@ Both interfaces. He finds the Rust interface matches the web view and fixes some
 
 - **Remove Music is in a clip's right-click menu**, where the editing steps say it belongs. It opens the same window.
 - **Download Network Library Files** is in the menu of the Libraries list. A sync program can list a file without having it. Reading such a file is what makes the program fetch it, so that is all this does; the editor still opens no connection. Only Windows says which files are waiting. It says how many came and names the first that did not.
+
+## 2026-12-28: What the web interface did at the start and the Rust one did not
+
+Compared line by line, for the day the web view goes. The Rust interface missed four things:
+
+- **Reversed clips played and exported forwards,** from the wrong place. The engine plays a reversed copy of the file, and the Rust interface never said where those copies go, so it fell back to the file itself. A test now listens to the mixdown.
+- **Settings were not backed up at launch,** nor before a new version first used them.
+- **Half-written exports** of a run that died stayed on the drive.
+- **Settings of very old versions** were not moved to their present folder. That is now done before either interface starts.
+
+What still ties the Rust interface to the web shell is listed at the top of `docs/swap-removal.md`.

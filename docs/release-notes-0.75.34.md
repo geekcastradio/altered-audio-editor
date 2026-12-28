@@ -11,4 +11,6 @@ In both interfaces.
 
 **Fixed**
 
+- **Reversed clips in the Rust interface** played and exported forwards, from the wrong place. The normal view was right. If you exported something with a reversed clip from the Rust interface, export it again.
+- **The Rust interface** backs up your settings at launch, as the normal view does, and clears half-written exports left by a crash.
 - **Opus files** start exactly with their sound. They played 6.5 thousandths of a second late, with a little silence at the end. The new decoder also gets some quiet passages right that came out slightly wrong. In an older session, clips from Opus files sound that much earlier than they did.

@@ -63,6 +63,8 @@ pathdiff = "0.2"
 roxmltree = "0.21"
 # AAF import: reads the storage-in-a-file the format is kept in (MIT). Already built in through `infer`.
 cfb = "0.14"
+# Where Documents is, for the native interface (already part of the app, under Tauri).
+dirs = "7"
 tauri-plugin-dialog = "2"
 # Help > Check for Updates. Talks to GitHub only when asked (see commands/update.rs).
 tauri-plugin-updater = "2"

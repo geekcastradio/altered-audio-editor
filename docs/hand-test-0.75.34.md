@@ -52,3 +52,4 @@ Use a copy of a real session. Turn on Edit > Settings > General > Experimental >
 48. File > Export > Edit Lists: pick AAF. Open the file in Premiere Pro or Resolve. The clips sit where they do here, with their fades and gain.
 49. The same with DAWproject, if you have a program that opens it.
 50. Right-click a clip, Remove Music. The window opens with that clip.
+51. In the Rust interface, reverse a clip with talking in it and play it, then export. It is backwards in both.
