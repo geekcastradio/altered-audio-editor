@@ -144,11 +144,22 @@ pub fn valid_out(bytes: &[u8]) -> bool {
         && bytes[2] < 0x80
 }
 
+/// What the open inputs are for.
+#[derive(Default)]
+struct Wanted {
+    /// The controllers.
+    controls: Vec<String>,
+    /// The keyboards MIDI tracks are played from, and who hears them, on the driver's own thread.
+    keys: Vec<String>,
+    hear: Option<fn(&Message)>,
+}
+
 /// The open input ports and what they received.
 #[derive(Default)]
 pub struct Controllers {
     open: Mutex<Vec<(String, MidiInputConnection<()>)>>,
     queue: Arc<Mutex<Queue>>,
+    wanted: Arc<Mutex<Wanted>>,
     /// Output ports opened for feedback, by the input name they were asked for.
     outs: Mutex<Vec<(String, MidiOutputConnection)>>,
     /// Inputs that have no matching output, so they are not looked up again until the list changes.
@@ -171,6 +182,34 @@ impl Controllers {
     /// Listens to exactly the ports in `names` (the rest are closed).
     /// Returns the ones that opened.
     pub fn open(&self, names: &[String]) -> Vec<String> {
+        if let Ok(mut w) = self.wanted.lock() {
+            w.controls = names.to_vec();
+        }
+        let mut open = self.settle();
+        open.retain(|n| names.contains(n));
+        open
+    }
+
+    /// Listens to keyboards for the armed MIDI tracks as well: these, or with None every one
+    /// there is. `hear` gets each message at once. An input can be opened only once on some
+    /// systems, so a keyboard that is also a controller is opened once for both.
+    pub fn listen(&self, names: Option<Vec<String>>, hear: fn(&Message)) -> Vec<String> {
+        let names = names.unwrap_or_else(Self::ports);
+        if let Ok(mut w) = self.wanted.lock() {
+            w.keys = names.clone();
+            w.hear = Some(hear);
+        }
+        let mut open = self.settle();
+        open.retain(|n| names.contains(n));
+        open
+    }
+
+    /// Opens what is wanted and closes the rest. The names that are open.
+    fn settle(&self) -> Vec<String> {
+        let names: Vec<String> = match self.wanted.lock() {
+            Ok(w) => w.controls.iter().chain(&w.keys).cloned().collect(),
+            Err(_) => return Vec::new(),
+        };
         let Ok(mut open) = self.open.lock() else {
             return Vec::new();
         };
@@ -186,7 +225,7 @@ impl Controllers {
             c.close();
         }
         *open = keep;
-        for name in names {
+        for name in &names {
             if open.iter().any(|(n, _)| n == name) {
                 continue;
             }
@@ -203,12 +242,26 @@ impl Controllers {
                 continue;
             };
             let queue = Arc::clone(&self.queue);
+            let wanted = Arc::clone(&self.wanted);
             let label = name.clone();
             let conn = input.connect(
                 &port,
                 "controller",
                 move |_, bytes, _| {
                     if let Some(m) = parse(&label, bytes) {
+                        let (control, hear) = match wanted.lock() {
+                            Ok(w) => (
+                                w.controls.contains(&label),
+                                w.hear.filter(|_| w.keys.contains(&label)),
+                            ),
+                            Err(_) => return,
+                        };
+                        if let Some(hear) = hear {
+                            hear(&m);
+                        }
+                        if !control {
+                            return;
+                        }
                         if let Ok(mut q) = queue.lock() {
                             q.push(m);
                         }

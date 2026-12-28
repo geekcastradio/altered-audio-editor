@@ -1017,10 +1017,10 @@ pub(crate) fn ramp(p: &P, x0: f32, y0: f32) {
 }
 
 /// The volume and pan line of a header: a little ramp, a double arrow, and the knobs.
-/// A MIDI track has no Arm and Monitor buttons: Mute and Solo move up to the Sync Lock.
+/// A MIDI track has no Monitor button: Mute, Solo and Arm move up to the Sync Lock.
 fn midi_shift(t: &DemoTrack, button: usize) -> f32 {
-    if t.midi.is_some() && button < 2 {
-        2.0
+    if t.midi.is_some() && button < 3 {
+        1.0
     } else {
         0.0
     }
@@ -1232,8 +1232,8 @@ fn header(
     };
     let on = [t.muted, t.solo, t.armed, t.row.monitor, t.row.sync_lock];
     for (k, label) in ["M", "S", "R", "", ""].iter().enumerate() {
-        // A MIDI track has nothing to record or listen to.
-        if t.midi.is_some() && matches!(k, 2 | 3) {
+        // An armed MIDI track is always heard.
+        if t.midi.is_some() && k == 3 {
             continue;
         }
         let bx = x0 + 75.0 + left + (k as f32 + midi_shift(t, k)) * 23.0;
@@ -1266,7 +1266,7 @@ fn header(
             high - 21.0,
             levels.0,
             levels.1,
-            t.armed,
+            t.armed && t.midi.is_none(),
         );
         return;
     }
@@ -1333,7 +1333,7 @@ fn header(
         high - 21.0,
         levels.0,
         levels.1,
-        t.armed,
+        t.armed && t.midi.is_none(),
     );
 }
 
@@ -1886,7 +1886,7 @@ pub fn hit(rect: Rect, list: &[DemoTrack], buses: &[DemoBus], tl: Timeline, at: 
                 e -= LAYERS_ROOM;
             }
             for (n, k) in [0, 1, 2, 4, 5].into_iter().enumerate() {
-                let there = [0, 1].contains(&n) || n == 4 || list[i].midi.is_none();
+                let there = n != 3 || list[i].midi.is_none();
                 if there && over(75.0 + e + (n as f32 + midi_shift(&list[i], n)) * 23.0, 20.0) {
                     return Hit::Button(i, k);
                 }

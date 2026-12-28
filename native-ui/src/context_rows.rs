@@ -273,6 +273,7 @@ impl View {
             Item::sep(),
             header("Rename Track"),
             Item::new(lanes, &format!("lanes:{i}")),
+            Item::new("MIDI Input...", &format!("keyboard:{i}")),
             Item::new("Track Color...", &format!("color:track:{i}")),
             Item::new("Sync Lock", &format!("sync:{i}")).check(t.row.sync_lock),
             Item::new("Pre-render Track", &format!("bake:{i}")).check(t.row.pre_render),
@@ -281,6 +282,9 @@ impl View {
             header("Delete Track"),
             Item::sep(),
         ];
+        if t.midi.is_none() {
+            rows.retain(|r| r.label != "MIDI Input...");
+        }
         if !on_clip {
             let add = "Multitrack > Tracks > Add Track";
             rows.push(bar.plain("Add Mono Track", &format!("{add} > Mono Track")));
@@ -782,6 +786,11 @@ impl View {
                 self.clip_command(&format!("track-header > {name}"));
             }
             ("row", rest) => self.row_act(rest),
+            ("keyboard", n) => {
+                if let Ok(n) = n.parse() {
+                    self.ask_keyboards(n);
+                }
+            }
             ("sync", n) => {
                 let Ok(n) = n.parse::<usize>() else { return };
                 let on = self.tracks.get(n).is_some_and(|t| t.row.sync_lock);

@@ -47,7 +47,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Item | Status |
 | --- | --- |
 | VST3 hosting in its own process, Plug-in Manager, plug-in windows on Windows | Built. Needs a PC for more plug-ins than the ones tried. |
-| Plug-in windows on Linux and macOS | Open. Cannot be tested in the cloud. |
+| Plug-in windows on Linux and macOS | Open. After the full Rust interface (project lead, 2026-12-28). Cannot be tested in the cloud. |
 | Sidechain inputs on plug-ins | Open. |
 | Monitoring a live input through a plug-in | Open. Needs its own low-latency path. |
 | Effects while monitoring (built-in effects only) | Built. |
@@ -82,7 +82,9 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Item | Status |
 | --- | --- |
 | Soundboard pads and panel | Built. |
-| Live play from a controller while recording | Not checked. |
+| Live play from a controller while recording | Built 2026-12-28, untested on a real controller. The nine pads are in the controller's list of actions. A pad pressed while the session plays or records is heard at once and lands on a Soundboard track after the stop. |
+| Hearing yourself through plug-ins while recording | Built 2026-12-28. Needs a PC with a microphone and real plug-ins. |
+| Recording a MIDI keyboard | Built 2026-12-28 (Music Mode). Needs a tester with a keyboard. |
 | ASIO | Needs a PC with an ASIO interface. The project lead has none. A tester is needed. |
 | Buffer, latency and sample rate controls | Built: buffer request in Settings > Audio Devices, ASIO sample rate and reported delay, recording offset. Real drivers untested (no ASIO interface). The "Next" list in CLAUDE.md is stale on this. |
 
@@ -97,7 +99,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Remove Music from a panel on the timeline | Open, after the two above. |
 | A smaller built-in separator | Waits on the listening test. |
 | Voice restoration | Planned, not tested. |
-| Find Music: a local scan that marks regions with music under or between speech, as markers with the Music audio type, then offers Remove Music, mute, duck or replace with a track from the user's own library | Open. New, 2026-12-15. No internet. Every region is reviewed; nothing is removed automatically. |
+| Find Music: a local scan that marks regions with music under or between speech, as markers with the Music audio type, then offers Remove Music, mute, duck or replace with a track from the user's own library | Open. After the full Rust interface (project lead, 2026-12-28). New, 2026-12-15. No internet. Every region is reviewed; nothing is removed automatically. |
 | Replacing a marked region with other music | Open, with Find Music. No one-click swap and nothing pulled in by the editor: the user places their own track by the usual means (drag, Music Fit on that clip). The editor never bundles or fetches anyone's tracks, and licensing is the user's responsibility. Help may link to outside sources of royalty-free music (opens the browser, allow list), each with its own terms. |
 
 ### The assistant connection (MCP)
@@ -106,7 +108,7 @@ Built, not tried with a real assistant: the local pipe, token file and two off-b
 
 ### Language
 
-Localization: open. There is no string table yet, so the first step is moving text into one place. It is cheaper after the full Rust interface exists than before, but a string table in the current interface would carry over.
+Localization: open. After the full Rust interface (project lead, 2026-12-28). There is no string table yet, so the first step is moving text into one place. It is cheaper after the full Rust interface exists than before, but a string table in the current interface would carry over.
 
 ### Cleanup and release work
 
@@ -148,12 +150,12 @@ Small and sure first, big and hardware-bound last.
 4. MIDI: quantize, free stretch.
 5. Music Remover: one window, Settings page.
 6. Smarter breath detector.
-7. Plug-ins: sidechain inputs (built 2026-12-27), then live monitoring.
+7. Plug-ins: sidechain inputs (built 2026-12-27), live monitoring (built 2026-12-28).
 8. Video: writing the mix back (ADR cues and the visual pre-roll moved to after 1.0 on 2026-12-16).
 9. Video: H.265, VP9, AV1.
-10. Localization string table.
-11. Release work: 0.80 review, installers, signing, soak.
-12. The Rust interface steps run beside all of this, one at a time, whenever a bug-free stretch allows.
+10. The full Rust interface, with the web view removed.
+11. Then: Find Music, localization, plug-in windows on Linux and macOS (order set by the project lead, 2026-12-28).
+12. Release work: 0.80 review, installers, signing, soak.
 
 ## After 1.0 (outside calls, or not worth holding 1.0 for)
 

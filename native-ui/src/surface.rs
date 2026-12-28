@@ -28,6 +28,8 @@ pub const PATH: &str = "Edit > Controllers...";
 pub enum Say {
     /// Listen to exactly these.
     Open(Vec<String>),
+    /// Listen to these keyboards for the armed MIDI tracks as well; None is every one there is.
+    Keys(Option<Vec<String>>),
     Send(String, Vec<Vec<u8>>),
     /// Find out what is connected.
     Look,
@@ -145,6 +147,21 @@ pub struct Panel {
     relative: bool,
     /// Waiting for a control to be moved.
     waiting: Option<u64>,
+}
+
+impl Surface {
+    /// The keys and pads that are given something to do, as (channel, number).
+    pub fn bound_notes(&self) -> Vec<(u8, u8)> {
+        if self.kept.ports.is_empty() {
+            return Vec::new();
+        }
+        let of = |b: &Value| {
+            let s = &b["source"];
+            let n = |k: &str| s[k].as_u64().and_then(|n| u8::try_from(n).ok());
+            (s["kind"] == "note").then(|| Some((n("channel")?, n("number")?)))?
+        };
+        self.kept.bindings.iter().filter_map(of).collect()
+    }
 }
 
 fn setting(all: &Value) -> Kept {

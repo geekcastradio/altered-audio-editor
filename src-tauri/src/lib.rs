@@ -109,6 +109,7 @@ pub mod metadata_rules;
 pub mod mic_tools;
 pub mod midi_edit;
 pub mod midi_file;
+pub mod midi_take;
 pub mod mix_routing;
 pub mod music_fit;
 pub mod music_midi_rules;
@@ -462,6 +463,10 @@ pub fn run() {
             commands::controllers::controller_open,
             commands::controllers::controller_events,
             commands::controllers::controller_send,
+            commands::controllers::keys_follow,
+            commands::controllers::keys_begin,
+            commands::controllers::keys_note,
+            commands::controllers::keys_finish,
             commands::video::video_support,
             commands::video::video_pick,
             commands::video::video_probe,

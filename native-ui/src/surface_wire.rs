@@ -41,6 +41,9 @@ impl Wire {
                 };
                 match asked.recv_timeout(wait) {
                     Ok(Say::Open(names)) => open = !devices.open(&names).is_empty(),
+                    Ok(Say::Keys(names)) => {
+                        devices.listen(names, crate::engine::keys::heard);
+                    }
                     Ok(Say::Send(port, all)) => {
                         devices.send(&port, &all);
                     }

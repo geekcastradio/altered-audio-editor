@@ -13,6 +13,7 @@ pub mod clip_mask;
 pub(crate) mod fx;
 pub mod graph;
 pub mod host;
+pub mod keys;
 pub mod metronome;
 pub mod monitor;
 pub mod output;

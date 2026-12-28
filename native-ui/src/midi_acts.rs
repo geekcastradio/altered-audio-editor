@@ -40,6 +40,13 @@ pub struct Acts {
     pub want_note: Option<(Slot, u8, f32, f64)>,
 }
 
+impl Acts {
+    /// The open list is for track `i`.
+    pub(crate) fn of(&mut self, i: usize) {
+        self.menu = Some((i, None, 0.0));
+    }
+}
+
 fn new_name() -> String {
     new_id().to_string()
 }
@@ -64,7 +71,7 @@ impl View {
     }
 
     /// The session is at least as long as its MIDI clips.
-    fn reach_midi(&mut self) {
+    pub(crate) fn reach_midi(&mut self) {
         let t = self.tempo_now();
         let midi = self.tracks.iter().filter_map(|t| t.midi.as_ref());
         let ends = midi.flat_map(|m| m.clips.iter().map(|c| c.start + c.length));
@@ -109,7 +116,7 @@ impl View {
         let is = |i: usize| self.tracks.get(i).is_some_and(|t| t.midi.is_some());
         match hit {
             // These have no place on a MIDI track.
-            Hit::Button(i, 2 | 4) if is(i) => true,
+            Hit::Button(i, 4) if is(i) => true,
             Hit::Pick(i, 0) if is(i) => {
                 self.selected_track = Some(i);
                 let x = at.x - layout(w, h).editor.min.x;
@@ -400,6 +407,9 @@ impl View {
         let Some((i, clip, beat)) = self.midi.menu.clone() else {
             return;
         };
+        if what == "keys" {
+            return self.set_keyboard(i, rest);
+        }
         if what == "play" {
             return self.set_instrument(i, rest);
         }

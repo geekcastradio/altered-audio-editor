@@ -1005,7 +1005,10 @@ impl App {
         while let Some(heard) = self.wire.as_ref().and_then(|w| w.heard.try_recv().ok()) {
             match heard {
                 Heard::Messages(all) => self.view.surface_heard(&all),
-                Heard::Ports(names) => self.view.surface.found = Some(names),
+                Heard::Ports(names) => {
+                    self.view.keyboards_found(&names);
+                    self.view.surface.found = Some(names);
+                }
             }
         }
         if let Some(soon) = self.view.surface_tick() {
@@ -1013,7 +1016,8 @@ impl App {
         }
         for say in std::mem::take(&mut self.view.surface.say) {
             // Without a device chosen there is no thread to start.
-            if self.wire.is_none() && say == Say::Open(Vec::new()) {
+            let nothing = [Say::Open(Vec::new()), Say::Keys(Some(Vec::new()))];
+            if self.wire.is_none() && nothing.contains(&say) {
                 continue;
             }
             let wire = self.wire.get_or_insert_with(|| {
@@ -1793,6 +1797,7 @@ impl eframe::App for App {
         self.view.show_picked_row(w, h);
         self.view.mixer_refresh();
         self.view.sync_meters();
+        self.view.sync_keys();
         if let Some(takes) = self.view.takes_done() {
             self.spawn(Job::Takes(takes), &ctx);
         }

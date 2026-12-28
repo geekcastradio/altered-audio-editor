@@ -52,7 +52,7 @@
   import TrackMeter from "./TrackMeter.svelte";
   import { inputLevels, liveTakes, meterInputAll, type LiveTakes } from "../../stores/record";
   import { keepLast } from "../../app/settings/device-cache";
-  import { audioInputs, openSoundSettings, probeMedia, type AudioInput } from "../../app/core";
+  import { audioInputs, controllerPorts, openSoundSettings, probeMedia, type AudioInput } from "../../app/core";
   import { laneWidths } from "../time-info/time-info";
   import WaveformView from "./WaveformView.svelte";
   import TransportBar, { type ZoomKind } from "./TransportBar.svelte";
@@ -1092,7 +1092,7 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
   /** Playback level of a track's channel, 0 when stopped. */
   /** A track's meter: the input while armed, otherwise playback (over lights stay after stopping). */
   function meterOf(track: TrackDoc): readonly [MeterLevel, MeterLevel] | null {
-    if (track.record_armed || (meterAll && levels[track.id] !== undefined)) {
+    if ((track.record_armed && !isMidi(track)) || (meterAll && levels[track.id] !== undefined)) {
       const v = levels[track.id] ?? 0;
       const m = { level: v, peak: v, over: v >= 1 };
       return [m, m];
@@ -2227,6 +2227,7 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
       { kind: "sep" },
       { kind: "item", label: "Rename Track", run: () => (renaming = track.id) },
       { kind: "item", label: track.show_automation ? "Hide Automation Lanes" : "Show Automation Lanes", run: () => toggleLanes(track) },
+      ...(isMidi(track) ? [{ kind: "item" as const, label: "MIDI Input...", run: () => void keysMenu(menuAt.x, menuAt.y, track) }] : []),
       { kind: "item", label: "Track Color...", run: () => (colorFor = { kind: "track", id: track.id, current: track.color ?? null }) },
       {
         kind: "item",
@@ -2444,6 +2445,22 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
   }
 
   /** Input picker: default, None, then Mono and Stereo submenus, each grouped by device. */
+  /** Where the last menu opened, for a menu that opens from it. */
+  let menuAt = { x: 0, y: 0 };
+  $effect(() => {
+    if (menu) menuAt = { x: menu.x, y: menu.y };
+  });
+  /** Which MIDI keyboard a MIDI track is played and recorded from. */
+  async function keysMenu(x: number, y: number, track: TrackDoc) {
+    const ports = await controllerPorts().catch((): string[] => []);
+    const now = track.input || null;
+    const pick = (value: string | null, label: string): ContextItem => ({ kind: "item", label, checked: now === value, run: () => setTrack(track, { input: value }, "Track Input") });
+    const items: ContextItem[] = [pick(null, "All MIDI Inputs"), { kind: "sep" }, ...ports.map((p) => pick(p, p))];
+    if (now && !ports.includes(now)) items.push(pick(now, `${now} (not connected)`));
+    if (ports.length === 0) items.push({ kind: "item", label: "No MIDI inputs found", run: () => {}, disabled: true });
+    menu = { x, y, items };
+  }
+
   async function openInputMenu(e: MouseEvent, track: TrackDoc) {
     e.stopPropagation();
     const x = e.clientX;
@@ -2875,7 +2892,16 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
               {/if}
               <button type="button" class="ms" class:on={track.muted} title="Mute" aria-pressed={track.muted} onclick={() => setTrack(track, { muted: !track.muted }, track.muted ? "Unmute Track" : "Mute Track")}>M</button>
               <button type="button" class="ms solo" class:on={track.solo} title="Solo" aria-pressed={track.solo} onclick={() => setTrack(track, { solo: !track.solo }, track.solo ? "Unsolo Track" : "Solo Track")}>S</button>
-              {#if !isMidi(track)}
+              {#if isMidi(track)}
+              <button
+                type="button"
+                class="ms rec"
+                class:on={track.record_armed}
+                title="Arm for recording: play the instrument from a MIDI keyboard, and Record keeps the notes. MIDI Input in the track's right-click menu picks the keyboard."
+                aria-pressed={track.record_armed}
+                onclick={() => setTrack(track, { record_armed: !track.record_armed }, "Arm Track")}>R</button
+              >
+              {:else}
               <button type="button" class="ms rec" class:on={track.record_armed} title="Arm for recording: Record records this track's input" aria-pressed={track.record_armed} onclick={() => setTrack(track, { record_armed: !track.record_armed }, "Arm Track")}>R</button>
               <button
                 type="button"
@@ -3016,7 +3042,7 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
               <div class="resize" title="Drag to change the track height" onpointerdown={(e) => startResize(e, track)}></div>
             {/if}
             <!-- Level meter: the input while armed, otherwise playback. -->
-            <TrackMeter levels={meterOf(track)} armed={track.record_armed} onClear={() => transport.clearOver(track.id)} />
+            <TrackMeter levels={meterOf(track)} armed={track.record_armed && !isMidi(track)} onClear={() => transport.clearOver(track.id)} />
           </div>
           {#if track.show_automation && !track.collapsed}
             {@const lanes = shownLanes(track)}

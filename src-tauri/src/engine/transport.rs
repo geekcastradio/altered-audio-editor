@@ -424,6 +424,11 @@ impl Transport {
         let Some(r) = cur.as_ref() else {
             return idle;
         };
+        // A MIDI keyboard that is being recorded needs to know where the playhead is.
+        let position = r.position();
+        if r.shared.played.load(Ordering::Relaxed) > 0 {
+            super::keys::clock(position as f64 / f64::from(r.session_rate.max(1)));
+        }
         let take = |a: &AtomicU32| bits_f32(a.swap(0, Ordering::Relaxed));
         let mut g = r.shared.played_meters();
         let n = r.track_ids.len();
@@ -442,7 +447,7 @@ impl Transport {
         g.bus_chains.resize(r.bus_ids.len(), None);
         TransportStatus {
             playing: true,
-            position: r.position(),
+            position,
             track_ids: r.track_ids.clone(),
             meters,
             master: [

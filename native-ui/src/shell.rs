@@ -922,6 +922,7 @@ pub struct View {
     pub space: crate::space_panel::SpacePanel,
     #[cfg(all(feature = "media", not(test)))]
     pub midi: crate::midi_acts::Acts,
+    pub keys_in: crate::keys_in::KeysIn,
     /// A take of automation, while a session plays.
     #[cfg(all(feature = "media", not(test)))]
     pub auto_take: Option<crate::auto_taking::Taking>,
@@ -1310,6 +1311,7 @@ impl View {
             space: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             midi: Default::default(),
+            keys_in: Default::default(),
             lanes: Default::default(),
             auto: Default::default(),
             corner: Default::default(),
@@ -5550,8 +5552,13 @@ impl View {
             self.libs.focus = self.dock.rect(w, h, crate::libs::ID).contains(at);
             self.batch.focus = self.dock.rect(w, h, "batch-convert").contains(at);
         }
+        self.keys_in.at = at;
         self.right_pressed(w, h, at);
-        // Whatever a right press opens is a menu, not the list of a picker.
+        self.list_as_menu(at);
+    }
+
+    /// Whatever a right press opens is a menu, not the list of a picker.
+    pub(crate) fn list_as_menu(&mut self, at: Pos2) {
         let Some((id, _, rows)) = self.small.list.take() else {
             return;
         };

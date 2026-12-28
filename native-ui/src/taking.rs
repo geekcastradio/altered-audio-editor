@@ -28,6 +28,8 @@ pub struct Taking {
     /// The highest input so far, 0 to 1.
     pub peak: f32,
     pub seconds: f64,
+    /// Only a MIDI keyboard is recorded, no input.
+    pub keys_only: bool,
 }
 
 /// A finished take with its peaks and its audio at the output's rate.
@@ -81,7 +83,7 @@ impl View {
         self.tracks
             .iter()
             .enumerate()
-            .filter(|(_, t)| t.armed || (!named && self.meter_all))
+            .filter(|(_, t)| t.midi.is_none() && (t.armed || (!named && self.meter_all)))
             .map(|(i, t)| TakeAsk {
                 key: i.to_string(),
                 input: (!t.row.input.is_empty()).then(|| t.row.input.clone()),
@@ -106,8 +108,13 @@ impl View {
     pub(crate) fn sync_recorder(&mut self) {
         if !self.recording {
             if let Some(rec) = self.recorder.as_mut() {
-                rec.stop();
+                // The keyboard first: keys still down end now, not when the takes are written.
+                self.keys_in.took = rec.keys_took();
                 self.playing = false;
+                if self.taking.as_ref().is_some_and(|t| t.keys_only) {
+                    return self.land_keys();
+                }
+                rec.stop();
             }
             return;
         }
@@ -137,7 +144,11 @@ impl View {
                     .ok_or("Arm a track first: click R on the track you want to record.")?;
                 self.edit(crate::edits::Edit::Toggle { track, which: 2 });
             }
-            self.track_asks(true)
+            let asks = self.track_asks(true);
+            if asks.is_empty() && !self.keys_armed() {
+                return Err("Arm an audio track first: click R on the track you want to record. MIDI tracks record with View > Music Mode on.".into());
+            }
+            asks
         } else {
             let base = self.wave.name.rsplit_once('.').map_or("", |n| n.0);
             let base = match (self.wave_doc.is_some(), base) {
@@ -158,15 +169,25 @@ impl View {
             .ok_or("There is no folder to record into.")?;
         let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
         self.plan_take(rate);
+        // What the keyboard plays goes to the tracks as they are now.
+        self.sync_keys();
+        let keys = multitrack && self.keys_armed();
+        let keys_only = asks.is_empty() && keys;
         let rec = self.recorder.as_mut().ok_or("No sound input")?;
-        rec.start(asks, Some(&dir))
-            .map_err(|e| format!("Could not record: {e}"))?;
+        if !keys_only {
+            rec.start(asks, Some(&dir))
+                .map_err(|e| format!("Could not record: {e}"))?;
+        }
+        if keys {
+            rec.keys_begin();
+        }
         self.taking = Some(Taking {
             wave: (!multitrack && self.wave_doc.is_some()).then(|| self.wave.clone()),
             multitrack,
             from: self.playhead,
             peak: 0.0,
             seconds: 0.0,
+            keys_only,
         });
         self.record_told = Default::default();
         Ok(())
@@ -216,7 +237,10 @@ impl View {
         let now = rec.now();
         if let Some(t) = self.taking.as_mut().filter(|_| self.recording) {
             t.peak = t.peak.max(now.peak);
-            t.seconds = now.seconds;
+            t.seconds = match t.keys_only {
+                true => f64::from((self.playhead - t.from).max(0.0)),
+                false => now.seconds,
+            };
         }
         if let Some(note) = now.note.filter(|n| self.monitor_note.as_ref() != Some(n)) {
             self.monitor_note = Some(note.clone());
@@ -242,7 +266,7 @@ impl View {
             .tracks
             .iter()
             .enumerate()
-            .filter(|(_, t)| t.armed || self.meter_all)
+            .filter(|(_, t)| t.midi.is_none() && (t.armed || self.meter_all))
             .map(|(i, _)| {
                 let v = now.peaks.get(&i.to_string()).copied();
                 (i, v.unwrap_or(0.0))
@@ -261,6 +285,11 @@ impl View {
             }
         };
         let takes: Vec<TakeDone> = takes.into_iter().filter(|t| t.frames > 0).collect();
+        if takes.is_empty() && !self.keys_in.took.is_empty() {
+            self.live_takes.clear();
+            self.land_keys();
+            return None;
+        }
         if takes.is_empty() {
             self.live_takes.clear();
             if let Some(t) = self.taking.take() {
@@ -368,6 +397,9 @@ impl View {
 
     fn land_on_tracks(&mut self, takes: Vec<Landed>, plan: Option<(RecordPlan, f64)>, from: f32) {
         let options = self.record_options();
+        let before = self.tracks.clone();
+        let mut after = before.clone();
+        let played = self.keys_onto(&mut after, plan, from);
         let (plan, plan_rate) = plan.unwrap_or((
             RecordPlan {
                 at: f64::from(from) * 48_000.0,
@@ -375,8 +407,6 @@ impl View {
             },
             48_000.0,
         ));
-        let before = self.tracks.clone();
-        let mut after = before.clone();
         let mut locked = false;
         let mut end = 0.0f32;
         let mut names = Vec::new();
@@ -413,7 +443,7 @@ impl View {
             names.push(after[i].name.clone());
             self.list_file(wave, Some(take.path));
         }
-        if names.is_empty() {
+        if names.is_empty() && !played {
             self.playhead = from;
             self.chosen = Some(
                 "The take was shorter than the recording offset, so nothing was added.".into(),
@@ -426,7 +456,7 @@ impl View {
             tracks_after: after.into(),
             markers_before: markers.clone(),
             markers_after: markers,
-            label: match names.len() {
+            label: match names.len() + usize::from(played) {
                 1 => "Record",
                 _ => "Record Tracks",
             },
@@ -439,7 +469,12 @@ impl View {
         let first = self.files.len() - names.len();
         self.pick_files(&(first..self.files.len()).collect::<Vec<_>>());
         // The playhead rests where the take ends.
-        self.playhead = end;
+        if end > 0.0 {
+            self.playhead = end;
+        }
+        if played {
+            self.reach_keys();
+        }
         if locked {
             self.chosen = Some(
                 "A locked clip is under the punch-in, so the new take was laid on top of it."

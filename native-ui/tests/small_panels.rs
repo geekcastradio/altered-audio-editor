@@ -107,7 +107,10 @@ fn a_pad_played_while_it_runs_is_heard_at_once_and_kept_for_after() {
     v.landed(id, 0, None);
     v.finish_landings();
     assert_eq!(v.tracks.len(), tracks);
-    assert!(v.chosen.as_deref().is_some_and(|c| c.contains("could not be read")));
+    assert!(v
+        .chosen
+        .as_deref()
+        .is_some_and(|c| c.contains("could not be read")));
 }
 
 #[test]

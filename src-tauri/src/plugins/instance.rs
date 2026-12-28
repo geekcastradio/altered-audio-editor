@@ -988,6 +988,13 @@ impl Instrument {
         }
     }
 
+    /// The slot's controls moved: they are set with the next block.
+    pub fn follow(&mut self, slot: &EffectSlot) {
+        if let Some(h) = self.host.as_ref().and_then(|h| h.lock().ok()) {
+            self.pending = h.differing(&slot_params(slot));
+        }
+    }
+
     /// Plays one block into `io` (stereo; zeroed here), with `notes` at
     /// their frame offsets.
     pub fn play(&mut self, notes: &[NoteEvent], io: &mut [f32]) {

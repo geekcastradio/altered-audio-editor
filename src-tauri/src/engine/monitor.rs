@@ -35,7 +35,7 @@ const MAX_BLOCKS: usize = 32;
 
 /// The part of a chain that can be monitored: not what listens to another track, which is not
 /// here, and with the plug-ins under the ids of their second copies.
-fn heard(chain: &EffectChain) -> EffectChain {
+pub(super) fn heard(chain: &EffectChain) -> EffectChain {
     let mut c = chain.clone();
     c.slots.retain(|s| s.sidechain.is_none());
     for s in &mut c.slots {
@@ -66,7 +66,10 @@ fn only(c: &EffectChain, keep: impl Fn(Id) -> bool) -> EffectChain {
 type Loaded = (usize, u64, Option<ChainProcessor>, HashSet<Id>, Vec<String>);
 
 /// Starts a chain's plug-ins and builds it, without the ones that cannot be monitored.
-fn load(c: &EffectChain, rate: u32) -> (Option<ChainProcessor>, HashSet<Id>, Vec<String>) {
+pub(super) fn load(
+    c: &EffectChain,
+    rate: u32,
+) -> (Option<ChainProcessor>, HashSet<Id>, Vec<String>) {
     let (mut out, mut why) = (HashSet::new(), Vec::new());
     let most = (MOST_LOOK_AHEAD * f64::from(rate)) as usize;
     let chain = instance::monitoring(|| {

@@ -150,3 +150,100 @@ fn midi_tracks_from_the_first_note_to_a_file() {
     assert!(clips(&v, two).is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// What the recorder was told of armed MIDI tracks: their places, the tempo, the bound notes.
+type Told = Vec<(Vec<usize>, serde_json::Value)>;
+
+/// A keyboard on which one key was held for a second, from half a second in.
+struct FakeKeys(std::rc::Rc<std::cell::RefCell<Told>>, bool);
+
+impl aae_native_ui::sound::Recorder for FakeKeys {
+    fn start(
+        &mut self,
+        _: Vec<aae_native_ui::sound::TakeAsk>,
+        dir: Option<&std::path::Path>,
+    ) -> Result<(), String> {
+        assert!(dir.is_none(), "there is no input to record");
+        Ok(())
+    }
+    fn stop(&mut self) {}
+    fn finished(&mut self) -> Option<Result<Vec<aae_native_ui::sound::TakeDone>, String>> {
+        None
+    }
+    fn keys(
+        &mut self,
+        tracks: Vec<(usize, serde_json::Value)>,
+        tempo: serde_json::Value,
+        _: Vec<(u8, u8)>,
+    ) {
+        let places = tracks.iter().map(|t| t.0).collect();
+        self.0.borrow_mut().push((places, tempo));
+    }
+    fn keys_begin(&mut self) {
+        self.1 = true;
+    }
+    fn keys_took(&mut self) -> Vec<(usize, Vec<aae_native_ui::midi_take::Played>)> {
+        assert!(std::mem::take(&mut self.1));
+        let last = self.0.borrow().last().unwrap().0[0];
+        let n = aae_native_ui::midi_take::Played {
+            pitch: 64,
+            velocity: 80,
+            from: 2.5,
+            to: 3.5,
+        };
+        vec![(last, vec![n])]
+    }
+}
+
+#[test]
+fn a_keyboard_is_recorded_onto_an_armed_midi_track() {
+    use aae_native_ui::shell::Transport;
+    let dir = std::env::temp_dir().join(format!("aae-native-keys-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut v = View::demo(Scene::Multitrack);
+    v.size = (W, H);
+    v.clear_session();
+    v.scene = Scene::Multitrack;
+    v.settings_dir = Some(dir.clone());
+    v.choose("View > Music Mode", W, H);
+    v.choose("Multitrack > Tracks > Add Track > MIDI Track", W, H);
+    let told = std::rc::Rc::new(std::cell::RefCell::new(Told::new()));
+    v.recorder = Some(Box::new(FakeKeys(told.clone(), false)));
+    let i = v.tracks.len() - 1;
+    // Its R button, where it is drawn.
+    let l = aae_native_ui::shell::layout(W, H);
+    let mut y = l.editor.min.y + 96.0;
+    for t in &v.tracks[..i] {
+        y += t.row.height;
+    }
+    let mut x = l.editor.min.x + 75.0;
+    while !v.tracks[i].armed && x < l.editor.min.x + 210.0 {
+        v.click(W, H, pos2(x, y + 12.0));
+        v.released();
+        if v.tracks[i].muted || v.tracks[i].solo {
+            v.undo();
+        }
+        x += 23.0;
+    }
+    assert!(v.tracks[i].armed, "it can be armed");
+    shot(&v, "armed");
+    v.playhead = 2.0;
+    v.press(Transport::Record);
+    assert!(v.recording, "{:?}", v.chosen);
+    {
+        let told = told.borrow();
+        let (places, tempo) = told.last().unwrap();
+        assert_eq!(places, &[i]);
+        assert_eq!(tempo["bpm"], 120.0);
+    }
+    v.press(Transport::Record);
+    assert!(v.taking.is_none() && !v.playing);
+    let c = clips(&v, i);
+    // At 120 a bar is two seconds: the note is in the second one.
+    assert_eq!((c.len(), c[0].start, c[0].length), (1, 4.0, 4.0));
+    let n = &c[0].notes[0];
+    assert_eq!((n.start, n.length, n.pitch), (1.0, 2.0, 64.0));
+    v.undo();
+    assert!(clips(&v, i).is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}

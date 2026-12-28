@@ -237,6 +237,20 @@ pub trait Recorder {
     fn close_meters(&mut self) {}
     /// The Voice Chains of what is monitored changed, by target: what the player hears follows.
     fn chains(&mut self, _asks: Vec<TakeAsk>) {}
+    /// The armed MIDI tracks by place, as the session file has them, its tempo, and the notes
+    /// (channel, number) a controller uses for something else.
+    fn keys(
+        &mut self,
+        _tracks: Vec<(usize, serde_json::Value)>,
+        _tempo: serde_json::Value,
+        _bound: Vec<(u8, u8)>,
+    ) {
+    }
+    /// Recording begins: what is played on them is kept until `keys_took`.
+    fn keys_begin(&mut self) {}
+    fn keys_took(&mut self) -> Vec<(usize, Vec<crate::midi_take::Played>)> {
+        Vec::new()
+    }
 }
 
 /// Decodes a file's stereo audio at `rate`: into memory when short, into a temporary file read back
