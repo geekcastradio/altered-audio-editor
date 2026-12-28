@@ -19,7 +19,7 @@ Before 1.0: the network library, all remaining audio plug-in work, the podcast t
 ## Pre-1.0: bugs
 
 - Issue 493 (video, Dean): the seek fix is merged (0.75.6 plus later). 0.75.7 is out; still to ask Dean for the Video panel details line. Open until he says it plays.
-- Issue 311 (.ses import): waiting on a session file. The zip is attached on GitHub but this workspace cannot download it. It needs to be attached some other way, or tried on the project lead's PC.
+- Issue 311 (.ses import): the reporter's sessions were checked against his screenshots. The track pan fix shipped in 0.75.18; he has yet to try it and say so.
 - Any new report from the issue list is looked at before the features below.
 
 ## Pre-1.0: features
@@ -48,8 +48,8 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | --- | --- |
 | VST3 hosting in its own process, Plug-in Manager, plug-in windows on Windows | Built. Needs a PC for more plug-ins than the ones tried. |
 | Plug-in windows on Linux and macOS | Open. After the full Rust interface (project lead, 2026-12-28). Cannot be tested in the cloud. |
-| Sidechain inputs on plug-ins | Open. |
-| Monitoring a live input through a plug-in | Open. Needs its own low-latency path. |
+| Sidechain inputs on plug-ins | Built 2026-12-27. Tried with our two test plug-ins only. |
+| Monitoring a live input through a plug-in | Built 2026-12-28. Needs a PC with a microphone and real plug-ins. |
 | Effects while monitoring (built-in effects only) | Built. |
 | VST2 | Not planned (it cannot be licensed any more). Its menu item is gone. |
 | CLAP | Built 2026-12-25, in the same separate program as VST3. Few plug-ins tried. |
@@ -62,7 +62,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Import and export of .mid files | Built. |
 | Controller mapping (transport, faders, pads) | Built, needs a controller to try. |
 | Quantize | Built 2026-12-16 (piano roll button and strength; the look is unchecked). |
-| Recording notes from a keyboard | Open. Needs a keyboard to test. |
+| Recording notes from a keyboard | Built 2026-12-28. Needs a keyboard to test. |
 | Free stretch of MIDI clips | Built 2026-12-16 (Alt+drag the clip edge; the look is unchecked). |
 
 ### Video and ADR
@@ -123,7 +123,7 @@ Localization: open. After the full Rust interface (project lead, 2026-12-28). Th
 
 ### Full Rust interface
 
-2026-12-27: every menu command and shortcut answers in it, the keyboard reaches every control, and a screen reader can read it. What is left is use on a real PC (`docs/hand-test-0.75.29.md`), then the changeover in `docs/swap-removal.md`.
+2026-12-27: every menu command and shortcut answers in it, the keyboard reaches every control, and a screen reader can read it. What is left is use on a real PC (`docs/hand-test-0.75.33.md`), then the changeover in `docs/swap-removal.md`.
 
 2026-12-23: the native window (`native-ui/`, handoff in `docs/native-handoff.md`) is the road to this. It sits beside the web interface, which stays the default, behind Edit > Settings > General > Experimental. Test builds and Windows releases carry it. Web code is removed piece by piece, only for what has reached parity (`docs/swap-removal.md`). The hybrid surface steps below are paused while the native window is tried.
 
