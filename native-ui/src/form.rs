@@ -485,6 +485,88 @@ impl Form {
         self.items.iter().find(asks).map(|i| i.rect)
     }
 
+    /// Everything that can be pressed or read, for the keyboard and a screen reader. `inside` is the
+    /// part that shows, and `of` names what has only a picture.
+    pub(crate) fn reach(
+        &self,
+        inside: Rect,
+        of: &dyn Fn(&str) -> Option<String>,
+    ) -> Vec<crate::reach::Reach> {
+        use crate::reach::{beside, Reach, Role};
+        let words: Vec<(String, Rect)> = self
+            .items
+            .iter()
+            .filter_map(|i| match &i.kind {
+                Kind::Text { text, .. } | Kind::Centre(text, _) => Some((text.clone(), i.rect)),
+                _ => None,
+            })
+            .collect();
+        let mut out = Vec::new();
+        for i in &self.items {
+            let act = i.act.clone().filter(|a| a != "none");
+            let near = |right: bool| {
+                let name = beside(i.rect, &words, right);
+                match name.is_empty() {
+                    true => act.as_deref().and_then(of).unwrap_or_default(),
+                    false => name,
+                }
+            };
+            let (name, value, role) = match &i.kind {
+                Kind::Text { text, .. } | Kind::Centre(text, _) => {
+                    (text.clone(), String::new(), Role::Words)
+                }
+                Kind::Button { label, .. } | Kind::Small { label, .. } => {
+                    (label.clone(), String::new(), Role::Button)
+                }
+                Kind::Tick(on, label) if label.is_empty() => {
+                    (near(true), String::new(), Role::Check(*on))
+                }
+                Kind::Tick(on, label) => (label.clone(), String::new(), Role::Check(*on)),
+                Kind::Radio(on, label) | Kind::Choice(label, on) => {
+                    (label.clone(), String::new(), Role::Radio(*on))
+                }
+                Kind::Pick(shown) => (near(false), shown.clone(), Role::Pick),
+                Kind::Field(text, _) | Kind::Area(text, _) | Kind::Number(text) => {
+                    (near(false), text.clone(), Role::Field)
+                }
+                Kind::Slide(share) | Kind::Thin(share) => {
+                    (near(false), String::new(), Role::Slide(*share))
+                }
+                Kind::Press | Kind::Icon(..) | Kind::Mark(..) => {
+                    let Some(a) = &act else { continue };
+                    // The small squares of a color picker: the color can be typed beside them.
+                    if i.rect.area() < 100.0 {
+                        continue;
+                    }
+                    let on_it = words.iter().filter(|t| i.rect.contains(t.1.center()));
+                    let on_it: Vec<&str> = on_it.map(|t| t.0.as_str()).collect();
+                    let name = match (of(a), on_it.is_empty()) {
+                        (Some(n), true) => n,
+                        (_, false) => on_it.join(" "),
+                        _ => match &i.kind {
+                            Kind::Icon(name, _) | Kind::Mark(name, ..) => name.replace('-', " "),
+                            _ => continue,
+                        },
+                    };
+                    (name, String::new(), Role::Button)
+                }
+                _ => continue,
+            };
+            let name = match name.trim().is_empty() {
+                true => crate::reach::plain(act.as_deref().unwrap_or_default(), &value),
+                false => name,
+            };
+            let mut one = Reach::new(name, i.rect, role);
+            one.value = value;
+            one.on = act.is_some() || role == Role::Words;
+            let part = i.within.map_or(inside, |b| b.intersect(inside));
+            one.seen = part.expand(1.0).contains_rect(i.rect);
+            one.act = act.unwrap_or_default();
+            out.push(one);
+        }
+        out
+    }
+
     /// The words shown, for the tests.
     pub fn words(&self) -> Vec<String> {
         self.items
@@ -837,6 +919,42 @@ impl Form {
     /// A slider with a grey line and a grey handle.
     pub fn thin_slide(&mut self, b: Rect, share: f32, act: &str) {
         self.push(b, Kind::Thin(share.clamp(0.0, 1.0)), Some(act));
+    }
+
+    /// Colors to pick from, 192 wide and 100 high: hues across, from light to dark, and a row of
+    /// grays. `act` gets the color as `#rrggbb`. The one that is `now` has a ring.
+    pub fn colours(&mut self, x: f32, act: &str, now: Option<Color32>) {
+        const ACROSS: usize = 24;
+        const DOWN: usize = 10;
+        let mut ring = None;
+        for row in 0..DOWN {
+            for col in 0..ACROSS {
+                let c: Color32 = if row == DOWN - 1 {
+                    Color32::from_gray((col as f32 / (ACROSS - 1) as f32 * 255.0).round() as u8)
+                } else {
+                    // Pale at the top, full in the middle, dark at the bottom.
+                    let t = row as f32 / (DOWN - 2) as f32;
+                    let (s, v) = match t < 0.5 {
+                        true => (0.25 + t * 1.4, 1.0),
+                        false => (0.95 - (t - 0.5) * 0.3, 1.0 - (t - 0.5) * 1.5),
+                    };
+                    let h = col as f32 / ACROSS as f32;
+                    egui::ecolor::HsvaGamma { h, s, v, a: 1.0 }.into()
+                };
+                let b = self.at(x + col as f32 * 8.0, 8.0, 10.0);
+                let b = b.translate(egui::vec2(0.0, row as f32 * 10.0));
+                // A little over the next one, so no line shows between them.
+                self.fill(b.with_max_y(b.max.y + 0.6), c);
+                let hex = format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
+                self.press(b, &format!("{act}{hex}"));
+                if now == Some(c) {
+                    ring = Some(b);
+                }
+            }
+        }
+        if let Some(b) = ring {
+            self.edge(b, Color32::WHITE);
+        }
     }
 
     pub fn fill(&mut self, b: Rect, colour: Color32) {

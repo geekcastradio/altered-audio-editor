@@ -798,7 +798,7 @@ impl View {
             }
             ("props", _) => self.dock.show("properties"),
             #[cfg(all(feature = "media", not(test)))]
-            ("colours", _) => self.open_spectrum_colours(),
+            ("colours", _) => self.open_spectrum_colours(0),
             ("bake", n) => {
                 if let Ok(n) = n.parse() {
                     self.toggle_pre_render(n);

@@ -186,14 +186,30 @@ const PARTS: &[(&str, &str, &str)] = &[
 ];
 
 /// The words for what asks for `act` in the panel `id`.
-fn part(id: &str, act: &str) -> Option<&'static str> {
+pub(crate) fn part(id: &str, act: &str) -> Option<&'static str> {
     let of = |p: &&(&str, &str, &str)| p.0 == id && act.starts_with(p.1);
     PARTS.iter().find(of).map(|p| p.2)
+}
+
+thread_local! {
+    /// Names only: the keys are looked up in all the menus, once for every button.
+    static BARE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with hints that leave the keys out.
+pub(crate) fn bare<T>(f: impl FnOnce() -> T) -> T {
+    let was = BARE.replace(true);
+    let out = f();
+    BARE.set(was);
+    out
 }
 
 impl View {
     /// `label` with the keys that do the menu row `row`, when it has some.
     pub(crate) fn keyed(&self, label: &str, row: &str) -> String {
+        if BARE.get() {
+            return label.to_string();
+        }
         let menus = self.live_menus();
         let drops = menus
             .iter()
@@ -433,6 +449,8 @@ impl View {
     }
 
     pub(crate) fn hint_pressed(&mut self) {
+        // The pointer takes over from the keyboard.
+        self.reach_at = None;
         self.rest.pressed = true;
     }
 

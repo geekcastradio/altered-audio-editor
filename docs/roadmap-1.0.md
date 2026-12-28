@@ -33,7 +33,7 @@ Before 1.0: the network library, all remaining audio plug-in work, the podcast t
 | Loudness Match, region targets | Built. |
 | Loudness card in the export windows | Built in PR 603: ask, quick, full or never; never blocks export. Room tone and length are shown. |
 | Marker keys (previous and next marker) | Built (`transport.prev-marker`, `transport.next-marker` in the keymap). |
-| Smarter breath detector (tells a breath from quiet speech) | Open. Needs spectral analysis. |
+| Smarter breath detector (tells a breath from quiet speech) | Built (`breath_detect.rs`, in QuickPass, marked experimental). Tuned by ear on few voices; more breathing clips would help. |
 | Markers move with their clip | Built 2026-12-17 (Attach to Clip in the marker menu; attached markers show a solid line and a clip tag; a split hands the marker to the right piece). |
 
 ### Network library
@@ -49,8 +49,8 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Sidechain inputs on plug-ins | Open. |
 | Monitoring a live input through a plug-in | Open. Needs its own low-latency path. |
 | Effects while monitoring (built-in effects only) | Built. |
-| VST2 | Not planned, on purpose (the menu item says why). |
-| CLAP | Open, optional. |
+| VST2 | Not planned (it cannot be licensed any more). Its menu item is gone. |
+| CLAP | Built 2026-12-25, in the same separate program as VST3. Few plug-ins tried. |
 
 ### MIDI
 
@@ -72,7 +72,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | AVI | Stays with the system player. A reader would help only for the rare H.264 AVI. |
 | Count-in beeps for recording | Built. |
 | Visual pre-roll cue, ADR cues, loop regions for re-recording | After 1.0 (project lead, 2026-12-16). |
-| Write the finished mix back into the video file without re-encoding the picture | Open. No muxer yet. |
+| Write the finished mix back into the video file without re-encoding the picture | Built (Mixdown with Video, `export/mp4mux.rs`). |
 | Interchange with video editors (xmeml, FCPXML export and import) | Built. Only checked against one tool, not against the real editors. |
 
 ### Soundboard and recording
@@ -90,8 +90,8 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | --- | --- |
 | Music Remover with the Demucs model file the user picks | Built. |
 | Speech noise reducers (RNNoise, DeepFilterNet3) | Built. No language model. |
-| One Remove Music window with a switch for selected clips or files | Open. |
-| Settings page holding the model cards | Open. |
+| One Remove Music window with a switch for selected clips or files | Built (Rust interface 2026-12-25). |
+| Settings page holding the model cards | Built (Settings > Music Remover). |
 | Remove Music from a panel on the timeline | Open, after the two above. |
 | A smaller built-in separator | Waits on the listening test. |
 | Voice restoration | Planned, not tested. |
@@ -110,7 +110,7 @@ Localization: open. There is no string table yet, so the first step is moving te
 
 | Item | Status |
 | --- | --- |
-| Menu items that read "Not built yet" | Done. Only the VST2 item stays, by design. |
+| Menu items that read "Not built yet" | Done. None are left. |
 | Schools and districts page, SECURITY.md | Exist. |
 | About: list of dependencies | Built (0.75.10): Help > About > Open source notices, a searchable list made by `scripts/gen-notices.mjs`. |
 | Document review (legal, security, readme, how-to) | Due at 0.80, full review with licence checks. |
@@ -118,6 +118,8 @@ Localization: open. There is no string table yet, so the first step is moving te
 | Soak (two clean weeks, fixes only), format freeze | Open, last. |
 
 ### Full Rust interface
+
+2026-12-27: every menu command and shortcut answers in it, the keyboard reaches every control, and a screen reader can read it. What is left is use on a real PC (`docs/hand-test-0.75.29.md`), then the changeover in `docs/swap-removal.md`.
 
 2026-12-23: the native window (`native-ui/`, handoff in `docs/native-handoff.md`) is the road to this. It sits beside the web interface, which stays the default, behind Edit > Settings > General > Experimental. Test builds and Windows releases carry it. Web code is removed piece by piece, only for what has reached parity (`docs/swap-removal.md`). The hybrid surface steps below are paused while the native window is tried.
 

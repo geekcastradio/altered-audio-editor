@@ -17,7 +17,6 @@ use crate::theme::*;
 
 pub const ID: &str = "markers";
 /// The box that asks for a marker's own colour.
-pub(crate) const COLOUR_PROMPT: &str = "prompt:marker-colour";
 /// The rows' box, which scrolls by itself.
 const ROWS: &str = "markers:rows";
 const HEAD: f32 = 22.0;
@@ -89,8 +88,6 @@ pub struct Markers {
     anchor: Option<String>,
     /// The picked marker last brought into view.
     seen: Option<String>,
-    /// The marker a colour is being asked for.
-    colouring: Option<String>,
 }
 
 /// A row: a marker of the session, or of the open file.
@@ -467,13 +464,16 @@ impl View {
                     return;
                 };
                 if c == "other" {
-                    self.marks.colouring = Some(id.to_string());
                     let now = self.master.markers.iter().find(|m| m.id == id);
                     let [r, g, b, _] = now
                         .map_or(TEXT, DemoMarker::shown_colour)
                         .to_srgba_unmultiplied();
                     let now = format!("#{r:02x}{g:02x}{b:02x}");
-                    return self.ask_text(COLOUR_PROMPT, "Marker Color", "Color", "Use", now);
+                    #[cfg(all(feature = "media", not(test)))]
+                    self.open_marker_color(id.to_string(), now);
+                    #[cfg(not(all(feature = "media", not(test))))]
+                    let _ = now;
+                    return;
                 }
                 let colour = crate::model::parse_hex(c);
                 self.change_marker("Marker Color", id, |m| m.colour = colour);
@@ -482,23 +482,10 @@ impl View {
         }
     }
 
-    /// The colour typed for a marker, as `#rrggbb`.
-    pub(crate) fn marker_coloured(&mut self, text: &str) {
-        let Some(id) = self.marks.colouring.take() else {
-            return;
-        };
-        let t = text.trim();
-        let hex = if t.starts_with('#') {
-            t.to_string()
-        } else {
-            format!("#{t}")
-        };
-        match crate::model::parse_hex(&hex) {
-            Some(c) => self.change_marker("Marker Color", &id, |m| m.colour = Some(c)),
-            None => {
-                self.chosen = Some("Write a color as # and six digits, such as #3d8f6a.".into())
-            }
-        }
+    #[cfg(all(feature = "media", not(test)))]
+    /// The color picked for a marker; None is the one of its kind.
+    pub(crate) fn colour_marker(&mut self, id: &str, colour: Option<egui::Color32>) {
+        self.change_marker("Marker Color", id, |m| m.colour = colour);
     }
 
     /// A marker's new type. Only ad slots carry an agreed length.

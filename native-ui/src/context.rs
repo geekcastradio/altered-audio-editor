@@ -60,7 +60,7 @@ impl Item {
         self
     }
 
-    fn is_sep(&self) -> bool {
+    pub(crate) fn is_sep(&self) -> bool {
         self.label.is_empty()
     }
 

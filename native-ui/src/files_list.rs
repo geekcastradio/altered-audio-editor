@@ -1031,6 +1031,9 @@ impl View {
     /// The files dragged out of a library or the Drive Manager.
     #[cfg(all(feature = "media", not(test)))]
     fn dragged_paths(&self, w: f32, h: f32) -> Option<(Pos2, Vec<PathBuf>)> {
+        if let Some((paths, Some(at))) = &self.incoming {
+            return Some((*at, paths.clone()));
+        }
         if let Some(at) = self.libs.dragged_to() {
             return Some((at, self.libs.picked_paths()));
         }
@@ -1059,6 +1062,65 @@ impl View {
             told
         });
         told.get().copied().unwrap_or(0.0)
+    }
+
+    /// While files are dragged: the place under the pointer that takes them has a dashed edge. When
+    /// the system does not say where the pointer is, the two main places have one.
+    pub(crate) fn draw_drop_places(&self, p: &P, w: f32, h: f32) {
+        let l = layout(w, h);
+        let lanes = r(
+            l.editor.min.x + header_w(),
+            l.editor.min.y + 96.0,
+            l.editor.max.x - 14.0,
+            l.editor.max.y - crate::transport_bar::high(l.editor.width()),
+        );
+        let tracks = self.on_tracks();
+        let files = self.dock.rect(w, h, "files");
+        let blind = matches!(&self.incoming, Some((_, None)));
+        let at = self.dragged(w, h).map(|d| d.0);
+        if at.is_none() && !blind {
+            return;
+        }
+        let over = |b: Rect| at.is_none_or(|a| b.contains(a));
+        let edge = |b: Rect, words: &str, tint: f32| {
+            let b = b.shrink(3.0);
+            p.p.rect_filled(b, 0.0, ACCENT.gamma_multiply(tint));
+            let ring = [
+                b.min,
+                pos2(b.max.x, b.min.y),
+                b.max,
+                pos2(b.min.x, b.max.y),
+                b.min,
+            ];
+            let line = Stroke::new(2.0, ACCENT);
+            p.p.extend(Shape::dashed_line(&ring, line, 6.0, 4.0));
+            if !words.is_empty() {
+                let wide = crate::form::measure(words, FONT_SIZE, true);
+                let c = b.center();
+                p.strong(c.x - wide / 2.0, c.y, words, FONT_SIZE, TEXT);
+            }
+        };
+        // Not over the list they are dragged out of.
+        let own = matches!(&self.list.hold, Some(Hold::Files { moved: true, .. }));
+        if files != crate::dock::HIDDEN && over(files) && !own {
+            edge(files, "Drop to import", 0.12);
+        }
+        if tracks && l.editor.is_positive() && over(lanes) {
+            edge(lanes, "", 0.06);
+        }
+        if at.is_none() {
+            return;
+        }
+        let library = self.dock.rect(w, h, crate::libs::ID);
+        #[cfg(all(feature = "media", not(test)))]
+        let own = self.libs.dragged_to().is_some();
+        if library != crate::dock::HIDDEN && over(library) && !own {
+            edge(library, "Add to the library", 0.12);
+        }
+        let batch = self.dock.rect(w, h, crate::batch::ID);
+        if batch != crate::dock::HIDDEN && over(batch) {
+            edge(batch, "Drop to convert", 0.12);
+        }
     }
 
     /// While files are dragged: their names by the pointer, and where each would land.

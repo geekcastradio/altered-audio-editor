@@ -173,6 +173,7 @@ impl View {
                 crate::color_pair::Pair {
                     own: pair,
                     spectrum: false,
+                    side: 0,
                 },
             )));
         }

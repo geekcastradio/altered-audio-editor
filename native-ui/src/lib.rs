@@ -187,6 +187,9 @@ pub mod publish_box;
 pub mod quick_box;
 pub mod ram;
 pub mod raster;
+pub mod reach;
+#[cfg(all(feature = "window", not(test)))]
+mod read_out;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/remover_run.rs"]

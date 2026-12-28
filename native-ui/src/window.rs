@@ -217,6 +217,8 @@ struct App {
     placing_asked: bool,
     /// Files let go over the window, until the pointer says where.
     dropped: Option<(Vec<std::path::PathBuf>, std::time::Instant)>,
+    /// Where the pointer was with them, when the system told.
+    dropped_at: Option<egui::Pos2>,
     /// Files being read for the Files panel. They join the session together.
     importing: usize,
     view: View,
@@ -1166,6 +1168,34 @@ fn plain_key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
     }
 }
 
+/// Where the pointer is in the window while another program's files are dragged over it. The window
+/// library does not say; Windows does.
+#[cfg(windows)]
+fn pointer_over(w: &winit::window::Window, per_point: f32) -> Option<egui::Pos2> {
+    #[repr(C)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetCursorPos(at: *mut Point) -> i32;
+    }
+    let mut at = Point { x: 0, y: 0 };
+    // SAFETY: the call writes one point to where it is told to.
+    if unsafe { GetCursorPos(&mut at) } == 0 {
+        return None;
+    }
+    let from = w.inner_position().ok()?;
+    let (x, y) = ((at.x - from.x) as f32, (at.y - from.y) as f32);
+    Some(egui::pos2(x / per_point, y / per_point))
+}
+
+#[cfg(not(windows))]
+fn pointer_over<W>(_: &W, _: f32) -> Option<egui::Pos2> {
+    None
+}
+
 impl eframe::App for App {
     fn on_exit(&mut self) {
         self.view.card_in_use(None);
@@ -1251,6 +1281,7 @@ impl eframe::App for App {
         self.view.text_settle();
         let events = ctx.input(|i| i.events.clone());
         let mut menu_had = false;
+        let mut space_used = false;
         let mut chorded = false;
         for ev in events {
             // The system's clipboard keys arrive as events of their own, not as keys.
@@ -1295,9 +1326,17 @@ impl eframe::App for App {
                         menu_had |= press.key == "Escape";
                         continue;
                     }
+                    if self.view.reach_key(&press, size_now.x, size_now.y) {
+                        // The letter Space types is not for what it just opened.
+                        space_used = press.key == "Space";
+                        continue;
+                    }
                 }
             }
             if let egui::Event::Text(t) = &ev {
+                if std::mem::take(&mut space_used) && t == " " {
+                    continue;
+                }
                 if self.view.menu_text(t) {
                     continue;
                 }
@@ -1802,6 +1841,17 @@ impl eframe::App for App {
         if let_go && !pressed {
             self.let_go(&ctx);
         }
+        let coming: Vec<_> = ctx.input(|i| {
+            let all = i.raw.hovered_files.iter();
+            all.filter_map(|f| f.path.clone()).collect()
+        });
+        if !coming.is_empty() {
+            let px = ctx.pixels_per_point();
+            let at = frame.winit_window().and_then(|w| pointer_over(w, px));
+            self.view.incoming = Some((coming, at));
+            // No event comes while they move over the window.
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        }
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {
             i.raw
                 .dropped_files
@@ -1833,7 +1883,18 @@ impl eframe::App for App {
                 Vec::new()
             }
         };
-        let at = ctx.input(|i| i.pointer.latest_pos());
+        let mut at = ctx.input(|i| i.pointer.latest_pos());
+        if ctx.input(|i| i.raw.hovered_files.is_empty()) {
+            // Let go, or taken away again.
+            let known = self.view.incoming.take().and_then(|i| i.1);
+            if !dropped.is_empty() {
+                at = self.dropped_at.take().or(known).or(at);
+            } else if self.dropped.is_some() {
+                self.dropped_at = known.or(self.dropped_at);
+            } else {
+                self.dropped_at = None;
+            }
+        }
         let took = !dropped.is_empty()
             && at.is_some_and(|a| {
                 self.view.cover_dropped(size.x, size.y, a, &dropped)
@@ -2105,6 +2166,7 @@ impl eframe::App for App {
             .set_active(self.view.playing || self.view.recording, now);
         self.view.perf.frame(ctx.input(|i| i.time) * 1000.0, now);
         shell::draw_view(&ctx, size.x, size.y, &self.view);
+        crate::read_out::tell(&ctx, &mut self.view, size.x, size.y);
         let took = began.elapsed().as_secs_f64() * 1000.0;
         self.view
             .perf
@@ -2490,6 +2552,18 @@ fn put_back(w: &winit::window::Window) {
             height: m.size().height.into(),
         })
         .collect();
+    // The smallest window has to fit the screen, whatever its scaling.
+    if let Some(m) = w
+        .current_monitor()
+        .or_else(|| w.available_monitors().next())
+    {
+        let points = m.size().to_logical::<f64>(m.scale_factor());
+        let least = winit::dpi::LogicalSize::new(
+            points.width.min(1024.0),
+            (points.height - 60.0).clamp(400.0, 640.0),
+        );
+        w.set_min_inner_size(Some(least));
+    }
     let Some(plan) = plan_restore(saved.as_ref(), &screens) else {
         return;
     };
@@ -2650,6 +2724,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 only,
                 title: String::new(),
                 dropped: None,
+                dropped_at: None,
                 importing: 0,
                 view,
                 jobs: Vec::new(),

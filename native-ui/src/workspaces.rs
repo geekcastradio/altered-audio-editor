@@ -3,8 +3,8 @@
 // This file is part of Altered Audio Editor.
 
 //! The workspaces a user saves. A panel arrangement here is described differently from the web
-//! view's, so these are kept on their own. Those saved in the web view are read once each and
-//! put beside them.
+//! view's, so these are kept on their own. Those saved in the web view are put beside them, and
+//! read again when they were saved there again since.
 
 use serde_json::Value;
 
@@ -20,8 +20,19 @@ const SAVE_CHANGES: &str = "Save Changes to Workspace";
 const SAVE_NEW: &str = "Save as New Workspace...";
 const DELETE: &str = "Delete Workspace";
 
-/// The saved workspaces of the web view that have been read, by name.
+/// The saved workspaces of the web view that have been read, by name, with when each was saved. An
+/// older version kept a list of names.
 const READ: &str = "native.workspaces-read";
+
+fn when_read(v: &Value) -> std::collections::BTreeMap<String, Option<u64>> {
+    match v.as_array() {
+        Some(names) => {
+            let names = names.iter().filter_map(Value::as_str);
+            names.map(|n| (n.to_string(), None)).collect()
+        }
+        None => serde_json::from_value(v.clone()).unwrap_or_default(),
+    }
+}
 
 fn side(at: &Value) -> Option<f32> {
     let n = at["size"].as_f64()? as f32;
@@ -114,31 +125,52 @@ impl View {
             return;
         };
         let read = self.saved_value(READ);
-        let mut read: Vec<String> = serde_json::from_value(read).unwrap_or_default();
-        let before = read.len();
+        let mut read = when_read(&read);
+        let mut changed = false;
         let current = self.saved_value("workspace.current");
         let mut go = None;
         for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let text = std::fs::read_to_string(f.path()).unwrap_or_default();
+            let saved = f.metadata().and_then(|m| m.modified()).ok();
+            let saved = saved.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+            let saved = saved.map_or(0, |d| d.as_secs());
             let file: Value = serde_json::from_str(&text).unwrap_or_default();
             let Some((name, dock)) = from_web(&file) else {
                 continue;
             };
-            // One that was deleted here does not come back.
-            if read.contains(&name) {
-                continue;
-            }
-            let there = |k: &String| k.eq_ignore_ascii_case(&name);
-            if !self.workspaces.keys().any(there) {
-                self.workspaces.insert(name.clone(), dock);
+            let again = match read.get(&name) {
+                // Read before it was noted when: that is the one here.
+                Some(None) => {
+                    changed = true;
+                    read.insert(name, Some(saved));
+                    continue;
+                }
+                // One that was changed or deleted here stays so, until it is saved there again.
+                Some(Some(at)) if saved <= *at => continue,
+                Some(_) => true,
+                None => false,
+            };
+            let there = |k: &&String| k.eq_ignore_ascii_case(&name);
+            let there = self.workspaces.keys().find(there).cloned();
+            if again || there.is_none() {
+                let key = there.unwrap_or_else(|| name.clone());
+                let id = format!("{USER}{key}");
+                // What is on screen, or was left there, was of the one before.
+                self.docks.remove(&id);
+                if again && self.dock.workspace == id {
+                    self.dock = dock.clone();
+                    self.dock_now();
+                }
+                self.workspaces.insert(key, dock);
                 // The one in use there is the one to start in here.
-                if current.is_string() && file["id"] == current {
+                if !again && current.is_string() && file["id"] == current {
                     go = Some(name.clone());
                 }
             }
-            read.push(name);
+            changed = true;
+            read.insert(name, Some(saved));
         }
-        if read.len() > before {
+        if changed {
             self.write_workspaces();
             self.save_value(READ, serde_json::json!(read));
         }

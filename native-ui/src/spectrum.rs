@@ -865,13 +865,15 @@ impl View {
             }
             "fft" => s.fft = rest.parse().unwrap_or(0),
             #[cfg(all(feature = "media", not(test)))]
-            "colours" => self.open_spectrum_colours(),
+            "colours" => self.open_spectrum_colours(0),
             "palette" => {
                 if let Some(p) = rest.parse::<usize>().ok().and_then(|i| PALETTES.get(i)) {
                     self.pick_palette([p.1, p.2, p.3].map(String::from));
                 }
             }
-            "quiet" | "loud" | "lowest" | "highest" => self.ask_box(what),
+            "quiet" => self.open_spectrum_colours(0),
+            "loud" => self.open_spectrum_colours(1),
+            "lowest" | "highest" => self.ask_box(what),
             _ => {}
         }
     }
@@ -959,7 +961,6 @@ impl View {
             .one_box()
             .map(|b| boxes::box_values(&b, f64::from(self.wave.rate), self.nyquist()));
         let s = &self.spectrum;
-        let or = |own: &str, d: &str| if own.is_empty() { d } else { own }.to_string();
         let (label, now) = match (field, v) {
             ("from", Some(v)) => ("Start time in seconds", format!("{:.3}", v.start)),
             ("to", Some(v)) => ("End time in seconds", format!("{:.3}", v.end)),
@@ -969,14 +970,6 @@ impl View {
             ("highest", _) => (
                 "Highest frequency in hertz (empty for the top)",
                 s.view.hi.map(hz_text).unwrap_or_default(),
-            ),
-            ("quiet", _) => (
-                "Color for quiet sound, as #rrggbb",
-                or(&s.scheme[1], crate::colors::SPECTRUM_LOW),
-            ),
-            ("loud", _) => (
-                "Color for loud sound, as #rrggbb",
-                or(&s.scheme[2], crate::colors::SPECTRUM_HIGH),
             ),
             _ => return,
         };
@@ -989,15 +982,6 @@ impl View {
         let text = text.trim().replace(',', ".");
         let n = text.parse::<f64>().ok().filter(|n| n.is_finite());
         match field {
-            "quiet" | "loud" => {
-                if crate::colors::hex_to_rgb(&text).is_none() {
-                    self.chosen = Some("Type a color as #rrggbb.".into());
-                    return;
-                }
-                let mut s = self.spectrum.scheme.clone();
-                s[usize::from(field == "loud") + 1] = text;
-                self.pick_palette(s);
-            }
             "highest" if text.is_empty() => self.spectrum.view.hi = None,
             "highest" => {
                 if let Some(n) = n.filter(|n| *n >= 0.0) {
@@ -1031,12 +1015,13 @@ impl View {
     }
 
     #[cfg(all(feature = "media", not(test)))]
-    pub(crate) fn open_spectrum_colours(&mut self) {
+    pub fn open_spectrum_colours(&mut self, side: usize) {
         let [_, low, high] = self.spectrum.scheme.clone();
         self.modal = Some(crate::modal::Modal::of(crate::modal::Kind::Pair(
             crate::color_pair::Pair {
                 own: [low, high],
                 spectrum: true,
+                side,
             },
         )));
     }

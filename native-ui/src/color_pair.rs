@@ -22,6 +22,8 @@ pub struct Pair {
     pub own: [String; 2],
     /// The spectrum's quiet and loud, not the wheel's low and high notes.
     pub spectrum: bool,
+    /// Which of the two the colors under them change.
+    pub side: usize,
 }
 
 fn ink(c: [f64; 3]) -> Color32 {
@@ -70,6 +72,10 @@ impl Pair {
             let mut chip = b;
             chip.max.x = b.min.x + 34.0;
             f.fill(chip, ink(self.rgb(k)));
+            if k == self.side {
+                f.edge(chip.expand(2.0), crate::theme::ACCENT);
+            }
+            f.press(chip, &format!("side:{k}"));
             let mut field = b;
             field.min.x = chip.max.x + 8.0;
             f.field(field, self.shown(k), ACTS[k]);
@@ -81,6 +87,8 @@ impl Pair {
             f.fill(b, ink(ramp(self.rgb(0), self.rgb(1), at)));
         }
         f.y += 18.0;
+        f.colours(0.0, "to:", Some(ink(self.rgb(self.side))));
+        f.y += 110.0;
         if self.wrong() {
             f.para(
                 "Type a color as # and six digits, such as #7fa7d9.",
@@ -99,7 +107,19 @@ impl Pair {
 }
 
 impl View {
-    pub(crate) fn pair_act(&mut self, what: &str) {
+    pub(crate) fn pair_act(&mut self, what: &str, rest: &str) {
+        if what == "side" {
+            if let Some(Kind::Pair(p)) = self.modal.as_mut().map(|m| &mut m.kind) {
+                p.side = usize::from(rest == "1");
+            }
+        }
+        if what == "to" {
+            let Some(Kind::Pair(p)) = self.modal.as_ref().map(|m| &m.kind) else {
+                return;
+            };
+            let field = ACTS[p.side.min(1)];
+            self.pair_typed(field, rest);
+        }
         if what == "default" {
             let Some(Kind::Pair(p)) = self.modal.as_ref().map(|m| &m.kind) else {
                 return;

@@ -5153,3 +5153,12 @@ Measured on Linux in the real program, memory as the system counts it for the pr
 - **Where the time goes while playing:** of the 21% of a core, 70% was waiting for this machine's made-up graphics card, 9% the program's own drawing. There is no other work in it to move to the card.
 - **Open:** the reader does not leave out the encoder's delay of M4A files (21 to 48 ms at the start), as it does for MP3. Changing it moves the clips of sessions that use such files, so it needs a decision.
 
+## 2026-12-27: The last known differences of the Rust interface
+
+- **Files dragged in from another program** show where they will land: a dashed edge on the Files panel, the tracks, Libraries or Batch Convert, and on the tracks a box as long as the audio. The window library does not say where the pointer is during such a drag. On Windows the system is asked; on Linux and macOS both main places show.
+- **Every color is picked from the same chart**, with a box to type one in: clips, tracks, buses, markers, libraries, the Phase Wheel, the spectrum and Appearance. Markers and the spectrum had only the box.
+- **A workspace saved again in the web view is read again.** One changed or deleted in the Rust interface stays as it is until then.
+- **Tab, Shift+Tab, Enter, Space and the arrows** reach and press everything (`reach.rs`). The browser gave the web view this; the Rust interface had it only for menus and between text fields. Space plays, as before, until Tab has moved to a control. A press with the mouse takes over again. No new shortcut: these are the keys the web view already answers to.
+- **Screen readers.** The same list goes to the system's accessibility interface (`read_out.rs`, through AccessKit, which the drawing library supports; MIT or Apache-2.0, 55 small packages, no network). It costs nothing until a reader is running. A test fails when anything on screen has no name. Not tried with a real reader yet. Effect windows and clips on the timeline are not in it.
+- **Screen scaling** at 125 and 150 percent looks right. At 200 percent on a small screen the smallest window was larger than the screen; it now shrinks to fit.
+

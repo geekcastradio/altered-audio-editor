@@ -62,7 +62,7 @@ audioadapter-buffers = { version = "5.2", optional = true }
 ptx-format = { path = "../src-tauri/vendor/ptx-format", optional = true }
 opus-decoder = { path = "../src-tauri/vendor/opus-decoder", optional = true }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
-eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland"], optional = true }
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "wgpu", "x11", "wayland"], optional = true }
 # The one eframe is built on, to put the window back where it was.
 winit = { version = "0.30", default-features = false, optional = true }
 
