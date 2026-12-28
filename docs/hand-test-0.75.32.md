@@ -1,4 +1,4 @@
-# Hand test: 0.75.31
+# Hand test: 0.75.32
 
 Use a copy of a real session. Turn on Edit > Settings > General > Experimental > Start the native interface instead of this one, and restart.
 
@@ -42,3 +42,8 @@ Use a copy of a real session. Turn on Edit > Settings > General > Experimental >
 38. Open an old session with M4A or video sound (a copy of it). It asks whether to move the clips. Leave them: it sounds as before. Save, open again: it does not ask. Open the old copy again, move them, undo.
 39. File > Open an `.aaf` from your video editor, with its audio beside it. Tracks, clips and fades are where they were. Try one with the audio kept inside.
 40. Scan plug-ins. Put a compressor plug-in with a side-chain input on the music track and pick the voice under Listen to. The music ducks when you talk.
+41. Arm a track, switch Monitor Input on and add a plug-in to its Voice Chain. Record while you talk, with headphones: you hear the plug-in, and a control you move is heard at once. The recording has no gaps.
+42. Fill two Soundboard pads. Play the session and press them, also twice quickly. You hear them at once. Stop: they are on a Soundboard track where you pressed them. Do the same while recording. Undo takes them away in one step.
+43. If you have a pad controller: Edit > Controllers, give two buttons the actions Soundboard Pad 1 and 2, and do 42 with them.
+44. If you have a MIDI keyboard: View > Music Mode, add a MIDI track, pick an instrument, press R and play. How long until you hear it? Record along with the metronome, play it back: the notes are where you played them.
+45. Open an H.265 video from a phone, held upright, and one in MKV. Turn on the built-in decoder in Settings > Video and open them again. The picture stands up, and the sound opens.
