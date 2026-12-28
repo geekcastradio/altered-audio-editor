@@ -29,8 +29,8 @@ fn aac_can_be_written_on_every_system() {
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("tone.m4a");
     let mut w = export::aac::AacWriter::create(&file, 48_000, 2, 128).unwrap();
-    let tone: Vec<f32> = (0..96_000)
-        .map(|i| ((i / 2) as f32 * 0.0576).sin() * 0.5)
+    let tone: Vec<i16> = (0..96_000)
+        .map(|i| (((i / 2) as f32 * 0.0576).sin() * 16_000.0) as i16)
         .collect();
     w.write(&tone).unwrap();
     w.finish().unwrap();

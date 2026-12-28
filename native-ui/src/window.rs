@@ -2703,6 +2703,25 @@ fn save_session(req: &shell::SaveRequest) -> Result<String, String> {
     }
 }
 
+/// Set once there is a window.
+static OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `run`, for a program with something else to offer when no window can be opened. A few systems
+/// lack a library the window needs, and that ends in a panic before anything is on the screen: it
+/// comes back as an error. A panic later on goes its way.
+pub fn run_or_say(args: &[String], log: Option<&std::path::Path>) -> Result<(), String> {
+    let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(args, log)));
+    ran.unwrap_or_else(|p| {
+        if OPENED.load(std::sync::atomic::Ordering::Relaxed) {
+            std::panic::resume_unwind(p);
+        }
+        let said = p.downcast_ref::<String>().cloned();
+        Err(said
+            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_else(|| "no window could be opened".into()))
+    })
+}
+
 /// Opens the native interface and stays in it until its window closes. `args` are the program's
 /// arguments (`--file`, `--session`); `log` is the file the video playback log goes to, when it is
 /// switched on.
@@ -2785,6 +2804,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
         "Altered Audio Editor (native)",
         options,
         Box::new(move |cc| {
+            OPENED.store(true, std::sync::atomic::Ordering::Relaxed);
             theme::install_fonts(&cc.egui_ctx);
             crate::video_gpu::start(cc.wgpu_render_state.as_ref());
             let _ = ctx_later.set(cc.egui_ctx.clone());

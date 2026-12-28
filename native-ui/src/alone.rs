@@ -26,7 +26,7 @@ pub fn run(args: &[String]) -> i32 {
     // Where the program was started with options of its own (`--demo`), they go along.
     let mut given = crate::ui_switch::native_args(args);
     given.extend(args.iter().filter(|a| a.starts_with("--")).cloned());
-    match crate::window::run(&given, log.as_deref()) {
+    match crate::window::run_or_say(&given, log.as_deref()) {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("{e}");
@@ -35,7 +35,7 @@ pub fn run(args: &[String]) -> i32 {
                 .set_level(rfd::MessageLevel::Error)
                 .set_title("Altered Audio Editor")
                 .set_description(format!(
-                    "The window could not be opened: {e}\n\nUpdating the graphics driver usually fixes this."
+                    "The window could not be opened: {e}\n\nOn Windows, updating the graphics driver usually fixes this."
                 ))
                 .show();
             1

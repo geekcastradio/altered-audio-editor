@@ -88,6 +88,16 @@
       "../docs/THIRD-PARTY-nnnoiseless.md": "licenses/THIRD-PARTY-nnnoiseless.md",
       "../docs/THIRD-PARTY-deepfilternet.md": "licenses/THIRD-PARTY-deepfilternet.md"
     },
+    "linux": {
+      "deb": {
+        "depends": ["libxkbcommon-x11-0", "libasound2 | libasound2t64"]
+      },
+      "appimage": {
+        "files": {
+          "/usr/lib/libxkbcommon-x11.so.0": "/usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0"
+        }
+      }
+    },
     "macOS": {
       "entitlements": "Entitlements.plist",
       "hardenedRuntime": true

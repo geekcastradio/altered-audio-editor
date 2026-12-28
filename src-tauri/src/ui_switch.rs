@@ -133,7 +133,7 @@ pub const BUILT_IN: bool = cfg!(feature = "native-ui");
 #[cfg(feature = "native-ui")]
 fn run_native(args: &[String]) -> Result<(), String> {
     let log = settings_dir().and_then(|d| video_log_for(&d));
-    aae_native_ui::window::run(&native_args(args), log.as_deref())
+    aae_native_ui::window::run_or_say(&native_args(args), log.as_deref())
 }
 
 #[cfg(not(feature = "native-ui"))]

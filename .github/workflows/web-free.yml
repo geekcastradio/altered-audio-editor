@@ -120,6 +120,7 @@ jobs:
           test: "true"
 
       - name: Put it over the version people have now
+        timeout-minutes: 12
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -130,7 +131,9 @@ jobs:
           $before | Format-List DisplayName, DisplayVersion, InstallLocation, Publisher
           if ($before.Count -ne 1) { throw "The old version did not install." }
           # As the updater of the old version starts it.
-          Start-Process -Wait (Get-Item installers/*-setup.exe) "/P /UPDATE /R"
+          # Not -Wait: that would wait for the program it starts again as well.
+          $setup = Start-Process -PassThru (Get-Item installers/*-setup.exe) "/P /UPDATE /R"
+          if (-not $setup.WaitForExit(240000)) { Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle; throw "The installer did not finish." }
           Start-Sleep 5
           $after = @(Entries)
           $after | Format-List DisplayName, DisplayVersion, InstallLocation, Publisher
@@ -153,6 +156,7 @@ jobs:
           "DIR=$dir" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: It runs, and its updater answers
+        timeout-minutes: 5
         run: |
           $p = Get-Process altered-audio-editor -ErrorAction Ignore
           Write-Host "Started again by the installer: $([bool]$p)"
@@ -168,6 +172,7 @@ jobs:
           if ($said -notmatch '"found"') { throw "The updater did not answer." }
 
       - name: The Store package
+        timeout-minutes: 15
         run: |
           New-Item -ItemType Directory -Force store | Out-Null
           Copy-Item to-sign/altered-audio-editor.exe store
@@ -268,7 +273,7 @@ jobs:
       - name: Install system libraries
         run: |
           sudo apt-get update
-          sudo timeout 600 apt-get install -y libgtk-3-dev libasound2-dev libxdo-dev librsvg2-dev patchelf libfuse2 xvfb mesa-vulkan-drivers libgl1-mesa-dri
+          sudo timeout 600 apt-get install -y libgtk-3-dev libasound2-dev libxdo-dev librsvg2-dev patchelf libfuse2 libxkbcommon-x11-0 xvfb mesa-vulkan-drivers libgl1-mesa-dri
       - run: npm ci
       - name: Build and package
         env:
@@ -287,6 +292,8 @@ jobs:
       - name: It opens and stays open
         run: |
           img=$(ls app/target/release/bundle/appimage/*.AppImage)
+          # Not every system has this one, so the AppImage brings its own.
+          sudo dpkg --remove --force-depends libxkbcommon-x11-0
           export APPIMAGE_EXTRACT_AND_RUN=1
           Xvfb :9 -screen 0 1400x900x24 & sleep 2
           DISPLAY=:9 "$img" & sleep 25
