@@ -32,13 +32,21 @@ impl View {
     pub fn ask_late_clips(&mut self) {
         let source = self.session_source.as_ref();
         let asks = source.is_some_and(|(_, text)| !text.contains("\"sound_starts\": {}"));
-        if !asks || self.modal.is_some() {
+        self.late_waits = asks && self.modal.is_some();
+        if !asks || self.late_waits {
             return;
         }
         let found = self.session_now().ok().and_then(|s| late_starts::late(&s));
         if let Some((clips, late)) = found {
             let text = late_starts::question(clips, late);
             self.modal = Some(Modal::of(Kind::Late(Late(text))));
+        }
+    }
+
+    /// Asks once the dialog that was in the way has closed.
+    pub fn late_tick(&mut self) {
+        if self.late_waits && self.modal.is_none() {
+            self.ask_late_clips();
         }
     }
 

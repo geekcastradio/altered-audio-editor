@@ -1603,6 +1603,7 @@ impl eframe::App for App {
             }
         }
         self.view.look_for_updates();
+        self.view.late_tick();
         if let Some(wait) = self.view.tidy_tick() {
             ctx.request_repaint_after(wait);
         }

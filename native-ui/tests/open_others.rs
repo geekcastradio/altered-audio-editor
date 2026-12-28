@@ -379,8 +379,15 @@ fn late_clips_of_an_older_session_are_offered_a_move() {
     v.undo();
     assert_eq!(at(&v), (49_024.0, 0.0));
 
+    // Another dialog in the way: it is asked after that one.
     let mut v = open();
+    v.choose("Help > About Altered Audio Editor", W, H);
+    assert!(v.modal.is_some());
     v.ask_late_clips();
+    v.modal_act("close");
+    assert!(v.modal.is_none());
+    v.late_tick();
+    assert!(v.modal.is_some(), "never asked");
     v.modal_act("leave");
     assert_eq!(at(&v), (49_024.0, 0.0));
     v.ask_late_clips();
