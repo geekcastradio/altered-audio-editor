@@ -55,7 +55,7 @@ fn bundle() -> Option<PathBuf> {
     bundle_of(&std::env::current_exe().ok()?)
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 fn bundle_of(exe: &std::path::Path) -> Option<PathBuf> {
     exe.ancestors()
         .skip(1)

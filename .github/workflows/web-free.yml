@@ -279,6 +279,7 @@ jobs:
           node scripts/app-conf.mjs
           node -e "const fs=require('fs');const p='app/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.createUpdaterArtifacts=false;fs.writeFileSync(p,JSON.stringify(c))"
           (cd app && npx tauri bundle --bundles appimage,deb)
+          scripts/deb-without-web-view.sh app/target/release/bundle/deb/*.deb
           ls -la app/target/release/bundle/*/
           # The web view must not come along by the back door.
           if ldd app/target/release/altered-audio-editor | grep -i webkit; then exit 1; fi
