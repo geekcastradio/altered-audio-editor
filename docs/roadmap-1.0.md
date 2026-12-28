@@ -12,6 +12,8 @@ How to read the status: **Built** means it is in main and tested here. **Needs a
 
 ## Scope (project lead, 2026-12-15, widening the 2026-11-20 and 2026-12-04 decisions)
 
+**Decided 2026-12-27 (project lead):** 1.0 is full Rust, with no web view in it, and has everything the web view has as well as everything on the pre-1.0 list. Order: reported issues, 1:1 parity, then the rest. Built that day for 0.75.31: side-chain inputs of plug-ins, AAF import, and AAC files that start with their sound.
+
 Before 1.0: the network library, all remaining audio plug-in work, the podcast tools, the cleanup list, MIDI, video and ADR, soundboard live play, localization and the full Rust interface. Local AI may come before 1.0 when it fills a need and runs on this computer with no network and no account. Anything that makes outside calls stays after 1.0.
 
 ## Pre-1.0: bugs
@@ -146,7 +148,7 @@ Small and sure first, big and hardware-bound last.
 4. MIDI: quantize, free stretch.
 5. Music Remover: one window, Settings page.
 6. Smarter breath detector.
-7. Plug-ins: sidechain inputs, then live monitoring.
+7. Plug-ins: sidechain inputs (built 2026-12-27), then live monitoring.
 8. Video: writing the mix back (ADR cues and the visual pre-roll moved to after 1.0 on 2026-12-16).
 9. Video: H.265, VP9, AV1.
 10. Localization string table.

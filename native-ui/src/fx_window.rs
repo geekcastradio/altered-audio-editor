@@ -85,7 +85,7 @@ impl Info {
             name: text(v, "name"),
             help: crate::app_text::effect_help(&id, v["description"].as_str()),
             plugin: crate::multitrack::is_plugin(&id),
-            sidechain: crate::dsp::effects::KEYED.contains(&id.as_str()),
+            sidechain: crate::plugins::hears_key(&id),
             params: v["params"]
                 .as_array()
                 .into_iter()

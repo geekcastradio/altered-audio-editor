@@ -159,7 +159,10 @@ unsafe extern "C" fn process(p: *const clap_plugin, d: *const clap_process) -> c
             let g = 10f64.powf(me(p).db / 20.0) as f32;
             let late = &mut me(p).late;
             late.push([*(*input.data32).add(i), *(*input.data32.add(1)).add(i)]);
-            late.remove(0).map(|s| s * g)
+            let s = late.remove(0);
+            // The second port is a key, whose sound is added at half level.
+            let key = &*d.audio_inputs.add(1);
+            [0, 1].map(|c| s[c] * g + *(*key.data32.add(c)).add(i) * 0.5)
         };
         for (c, s) in v.iter().enumerate().take(out.channel_count as usize) {
             *(*out.data32.add(c)).add(i) = *s;
@@ -175,16 +178,20 @@ fn put(to: &mut [c_char], text: &str) {
 }
 
 unsafe extern "C" fn port_count(p: *const clap_plugin, input: bool) -> u32 {
-    u32::from(!(input && me(p).tone))
+    match (input, me(p).tone) {
+        (true, true) => 0,
+        (true, false) => 2,
+        _ => 1,
+    }
 }
 unsafe extern "C" fn port(
     _: *const clap_plugin,
-    _: u32,
+    n: u32,
     _: bool,
     i: *mut clap_audio_port_info,
 ) -> bool {
     (*i).channel_count = 2;
-    (*i).flags = CLAP_AUDIO_PORT_IS_MAIN;
+    (*i).flags = if n == 0 { CLAP_AUDIO_PORT_IS_MAIN } else { 0 };
     true
 }
 unsafe extern "C" fn note_count(p: *const clap_plugin, input: bool) -> u32 {

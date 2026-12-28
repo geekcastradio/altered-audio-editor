@@ -120,6 +120,7 @@ pub fn open(path: &Path) -> Result<Opened, DocumentError> {
             _ => missing.push(m.id),
         }
     }
+    super::late_starts::settle(&mut s);
     Ok(Opened {
         session: s,
         missing,

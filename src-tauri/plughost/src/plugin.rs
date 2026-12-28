@@ -83,6 +83,8 @@ pub struct Plugin {
     /// Takes notes and has no audio input: it makes sound rather than
     /// processing it.
     pub instrument: bool,
+    /// It has a second input, a key it can listen to.
+    pub keyed: bool,
     _handler: ComWrapper<Handler>,
     _host: ComWrapper<HostApp>,
     _module: Arc<Module>,
@@ -252,6 +254,7 @@ impl Plugin {
             crate::stage("setting up its inputs and outputs");
             let (ins, outs, events) = setup_buses(&component, &processor);
             let instrument = events && ins.is_empty();
+            let keyed = ins.len() > 1;
             let mut setup = ProcessSetup {
                 processMode: kRealtime as i32,
                 symbolicSampleSize: kSample32 as i32,
@@ -294,6 +297,7 @@ impl Plugin {
                     latency,
                     params,
                     instrument,
+                    keyed,
                     _handler: handler,
                     _host: host,
                     _module: module,
@@ -518,6 +522,7 @@ impl Audio {
         changes: &[(u32, f64)],
         notes: &[NoteEvent],
         io: &mut [f32],
+        key: &[f32],
     ) {
         if position >= 0 {
             self.time = position;
@@ -536,7 +541,9 @@ impl Audio {
                 .filter(|n| self.events && n.offset >= from && n.offset < to)
                 .map(|n| vst_event(n, n.offset - from))
                 .collect();
-            self.block(&all, events, chunk);
+            let at = i * MAX_BLOCK * 2;
+            let key = key.get(at..at + chunk.len()).unwrap_or(&[]);
+            self.block(&all, events, chunk, key);
         }
     }
 
@@ -550,22 +557,27 @@ impl Audio {
         };
     }
 
-    fn block(&mut self, changes: &[(u32, f64)], events: Vec<Event>, io: &mut [f32]) {
+    fn block(&mut self, changes: &[(u32, f64)], events: Vec<Event>, io: &mut [f32], key: &[f32]) {
         let n = io.len() / 2;
         if n == 0 {
             return;
         }
-        // Main input: stereo as it is, mono as the average.
+        // Main input and the key on the second: stereo as it is, mono as the average.
         for (b, bus) in self.in_bufs.iter_mut().enumerate() {
             for (c, ch) in bus.iter_mut().enumerate() {
                 let ch = &mut ch[..n];
-                if b != 0 || c >= 2 {
+                let from: &[f32] = match b {
+                    0 => io,
+                    1 => key,
+                    _ => &[],
+                };
+                if from.is_empty() || c >= 2 {
                     ch.fill(0.0);
                     continue;
                 }
-                let mono = self.ins[0] == 1;
+                let mono = self.ins[b] == 1;
                 for (i, s) in ch.iter_mut().enumerate() {
-                    let (l, r) = (io[i * 2], io[i * 2 + 1]);
+                    let (l, r) = (from[i * 2], from[i * 2 + 1]);
                     *s = if mono {
                         (l + r) * 0.5
                     } else if c == 0 {

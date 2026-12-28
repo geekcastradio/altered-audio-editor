@@ -945,6 +945,7 @@ impl App {
                             None => format!("Opened {}", path.display()),
                         });
                         view.recovered_opened(&path);
+                        view.ask_late_clips();
                     }
                 },
             }

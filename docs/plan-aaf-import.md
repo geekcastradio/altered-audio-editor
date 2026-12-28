@@ -1,6 +1,8 @@
-# Plan: AAF import (and OMF), no code yet
+# Plan: AAF import (and OMF)
 
-Written 2026-12-16 after reading the `craft-aaf` crate in `storytold/craft-libs` (MIT or Apache-2.0, same repo and licence as the `craft-audio` and `craft-video` crates we already pin). Nothing here is built.
+**Built 2026-12-27** with a reader of our own (`src-tauri/src/aaf_import.rs`), steps 2, 3 and 5 below; see `decisions.md`. Still open: more real files, sound kept inside as MXF, OMF and AAF export. The rest of this page is the plan as it was.
+
+Written 2026-12-16 after reading the `craft-aaf` crate in `storytold/craft-libs` (MIT or Apache-2.0, same repo and licence as the `craft-audio` and `craft-video` crates we already pin). 
 
 ## What the crate gives us
 

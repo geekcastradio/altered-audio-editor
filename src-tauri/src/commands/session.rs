@@ -400,6 +400,25 @@ pub fn session_upgrade_notice(open: State<'_, OpenSession>) -> Result<Option<u32
     Ok(path.and_then(|p| file::older_than_current(&p)))
 }
 
+/// The question about clips of an older session that play late, when there is one to ask.
+#[tauri::command]
+pub fn session_late_clips(open: State<'_, OpenSession>) -> Result<Option<[String; 2]>, String> {
+    use crate::session::late_starts;
+    let s = &open.0.lock().map_err(|e| e.to_string())?.session;
+    Ok(late_starts::late(s)
+        .map(|(n, late)| [late_starts::TITLE.into(), late_starts::question(n, late)]))
+}
+
+/// The edit that answers it.
+#[tauri::command]
+pub fn session_late_clips_ops(
+    open: State<'_, OpenSession>,
+    move_them: bool,
+) -> Result<Vec<serde_json::Value>, String> {
+    let s = &open.0.lock().map_err(|e| e.to_string())?.session;
+    Ok(crate::session::late_starts::answer_ops(s, move_them))
+}
+
 /// The copies kept beside the open session's file, newest first. Empty when the session has
 /// never been saved.
 #[tauri::command]
@@ -606,6 +625,7 @@ pub async fn session_pick_import(app: AppHandle) -> Result<Option<PathBuf>, Stri
                     "xml",
                     "fcpxml",
                     "dawproject",
+                    "aaf",
                 ],
             )
             .add_filter("Multitrack session (.sesx)", &["sesx"])
@@ -616,7 +636,8 @@ pub async fn session_pick_import(app: AppHandle) -> Result<Option<PathBuf>, Stri
             .add_filter("OpenTimelineIO (.otio)", &["otio"])
             .add_filter("Final Cut Pro 7 / Premiere XML (.xml)", &["xml"])
             .add_filter("Final Cut Pro (.fcpxml)", &["fcpxml"])
-            .add_filter("DAWproject (.dawproject)", &["dawproject"]);
+            .add_filter("DAWproject (.dawproject)", &["dawproject"])
+            .add_filter("AAF (.aaf)", &["aaf"]);
         if let Some(w) = parent.as_ref() {
             d = d.set_parent(w);
         }
@@ -643,6 +664,7 @@ pub async fn file_pick_open(app: AppHandle) -> Result<Vec<PathBuf>, String> {
             "aup4",
             "otio",
             "dawproject",
+            "aaf",
         ];
         all.extend_from_slice(crate::codecs::SUPPORTED_EXTENSIONS);
         // Video files open as a reference picture (and their sound, when there is some).
@@ -665,6 +687,7 @@ pub async fn file_pick_open(app: AppHandle) -> Result<Vec<PathBuf>, String> {
             .add_filter("Project (.aup3, .aup4)", &["aup3", "aup4"])
             .add_filter("OpenTimelineIO (.otio)", &["otio"])
             .add_filter("DAWproject (.dawproject)", &["dawproject"])
+            .add_filter("AAF (.aaf)", &["aaf"])
             .add_filter("Audio files", crate::codecs::SUPPORTED_EXTENSIONS)
             .add_filter("Video files", &video);
         if let Some(w) = parent.as_ref() {
@@ -871,7 +894,9 @@ pub async fn session_import_otio(
         let ext = path
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase());
-        if ext.as_deref() == Some("dawproject") {
+        if ext.as_deref() == Some("aaf") {
+            crate::aaf_import::import(&path)
+        } else if ext.as_deref() == Some("dawproject") {
             crate::dawproject_import::import(&path)
         } else if ext.as_deref() == Some("fcpxml") {
             crate::fcpxml_import::import(&path)

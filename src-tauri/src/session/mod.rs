@@ -9,6 +9,7 @@ pub mod document;
 pub mod file;
 pub mod host_profile;
 pub mod keymap;
+pub mod late_starts;
 pub mod model;
 pub mod ops;
 pub mod preferences;

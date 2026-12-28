@@ -219,10 +219,17 @@ impl AudioReader {
                     at
                 }
             });
+        // The silence an AAC encoder put in front, which the MP4 file says to leave out.
+        let lead = if is_aac {
+            super::mp4_names::encoder_delay(path, track_id)
+        } else {
+            0.0
+        };
+        let first = first + lead;
         let mut reader = Self {
             path: path.to_path_buf(),
             first,
-            landing: None,
+            landing: (lead > 0.0).then_some(0),
             ahead,
             time_base,
             check_core: is_aac,
@@ -740,5 +747,41 @@ mod tests {
         let mut out = Vec::new();
         assert!(r.read_into(&mut out).unwrap());
         assert!((out[0] - 0.25).abs() < 1e-5 && (out[1] - 0.25).abs() < 1e-5);
+    }
+
+    /// Clicks at 0.25 and 0.75 seconds, with the 1024 samples of delay its encoder put in front.
+    #[test]
+    fn an_m4a_file_starts_with_its_sound() {
+        let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/clicks-48k.m4a");
+        assert_eq!(crate::codecs::lead_in(&p, None, 48_000), 1024);
+        let info = crate::codecs::probe(&p).unwrap();
+        for rate in [48_000u32, 44_100] {
+            let mut r = AudioReader::open(&p, 1, Some(rate)).unwrap();
+            let loudest = |r: &mut AudioReader| {
+                let mut all = Vec::new();
+                while r.read_into(&mut all).unwrap() {}
+                let half = all.len().min(rate as usize / 2);
+                let top = all[..half]
+                    .iter()
+                    .enumerate()
+                    .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()));
+                (top.unwrap().0 as i64, all.len() as u64)
+            };
+            let quarter = i64::from(rate / 4);
+            let (at, long) = loudest(&mut r);
+            assert!((at - quarter).abs() <= 1, "{at} of {quarter}");
+            if rate == 48_000 {
+                // The last packet is filled up; the header says where the sound ends.
+                assert_eq!(info.length, 48_000);
+                assert!((info.length..info.length + 1024).contains(&long), "{long}");
+            }
+            r.seek(0.5).unwrap();
+            let (at, _) = loudest(&mut r);
+            assert!((at - quarter).abs() <= 1, "{at} after a jump");
+            r.seek(0.0).unwrap();
+            let (at, _) = loudest(&mut r);
+            assert!((at - quarter).abs() <= 1, "{at} back at the start");
+        }
     }
 }

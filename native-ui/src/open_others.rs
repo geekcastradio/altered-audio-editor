@@ -13,7 +13,7 @@ use crate::open_rules as say;
 use crate::session::model::Session;
 
 /// Every kind that is read, with the name its files go by in the system's window.
-pub const KINDS: [(&str, &[&str]); 8] = [
+pub const KINDS: [(&str, &[&str]); 9] = [
     ("Multitrack session (.sesx)", &["sesx"]),
     ("Older multitrack session (.ses)", &["ses"]),
     ("Session (.ptx)", &["ptx"]),
@@ -25,6 +25,7 @@ pub const KINDS: [(&str, &[&str]); 8] = [
         &["xml", "fcpxml"],
     ),
     ("DAWproject (.dawproject)", &["dawproject"]),
+    ("AAF (.aaf)", &["aaf"]),
 ];
 
 fn kind(path: &Path) -> String {
@@ -64,6 +65,7 @@ pub fn import(path: &Path) -> Result<(Session, String), String> {
         }
         k => {
             let i = match k {
+                "aaf" => crate::aaf_import::import(path),
                 "dawproject" => crate::dawproject_import::import(path),
                 "fcpxml" => crate::fcpxml_import::import(path),
                 "xml" => crate::xmeml_import::import(path),

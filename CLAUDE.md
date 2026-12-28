@@ -16,7 +16,9 @@ Also read CLAUDE.local.md if present: it holds private notes and the naming map.
 
 ## Current phase: 0.75 line, working toward 1.0
 
-P1 to P5 are built and in releases (0.75.17 is the latest published). What is built, what is open and what waits is in `docs/roadmap-1.0.md`, checked against the code on 2026-12-15; that file is the place to look, not this paragraph. The history of each build is in `docs/decisions.md`. Rules for the work (project lead, 2026-12-15): bugs first, the Rust conversion second, then the pre-1.0 features, small and sure ones first.
+P1 to P5 are built and in releases (0.75.29 is the latest published). What is built, what is open and what waits is in `docs/roadmap-1.0.md`, checked against the code on 2026-12-15; that file is the place to look, not this paragraph. The history of each build is in `docs/decisions.md`. Rules for the work (project lead, 2026-12-15, confirmed 2026-12-27): reported issues and bugs first, 1:1 parity of the Rust interface with the web view second, then the pre-1.0 features, small and sure ones first.
+
+**1.0 scope for the interface (project lead, 2026-12-27):** full Rust, with the web view removed, is part of 1.0. So is every feature the web view has and every item still missing on the pre-1.0 list. The web view goes only after the project lead has tested the Rust interface and says so.
 
 `docs/decisions.md` records what was built and why. Later-phase features get data model fields (scaffolding) before their code. If a task pulls toward a later phase, say so before building it.
 

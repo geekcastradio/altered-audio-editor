@@ -265,7 +265,7 @@
     sessionRecover,
     sessionRecoverable,
     sessionSave,
-    sessionUpgradeNotice,
+    sessionUpgradeNotice, sessionLateClips, sessionLateClipsOps,
     setWindowTitle,
     waveSpectralEdit,
     waveSpectralChain,
@@ -921,7 +921,7 @@
   /** Opens picked or dropped files: a session (ours or .sesx), plus any audio files. */
   async function openPaths(picked: string[]): Promise<void> {
     if (picked.length === 0) return;
-    // Projects from other editors (.ptx, .rpp, .aup3, .aup4, .otio, .fcpxml, .dawproject) open like a .sesx: one at a time.
+    // Projects from other editors (.ptx, .rpp, .aup3, .aup4, .otio, .fcpxml, .dawproject, .aaf) open like a .sesx: one at a time.
     const others = picked.filter((p) => isProjectFile(p) && !/\.sesx?$/i.test(p));
     const plan = planOpen(picked.filter((p) => !others.includes(p)));
     if (others.length > 0) {
@@ -3042,6 +3042,23 @@
   const KEY_RECENT = "sessions.recent";
   const KEY_EDITOR = "editor.settings";
 
+  /** Clips of an older session that play AAC audio a little late: offers, once, to move them. */
+  async function askLateClips(id: string) {
+    const said = await sessionLateClips().catch(() => null);
+    if (!said || session.current?.id !== id) return;
+    const v = await ask(said[0], said[1], [
+      { label: "Move Clips", value: "move", primary: true },
+      { label: "Leave Them", value: "leave" },
+    ]);
+    if (session.current?.id !== id) return;
+    try {
+      const ops = await sessionLateClipsOps<Op>(v === "move");
+      await session.edit(v === "move" ? "Move Clips to Exact Start" : "Leave Clips in Place", { op: "batch", ops }, sessionHistory);
+    } catch (e) {
+      showError(e);
+    }
+  }
+
   const files = new SessionFiles({
     backend: {
       create: (options) => sessionNew<SessionDoc>(options),
@@ -3113,6 +3130,7 @@
     },
     onReplaced: (doc) => {
       editor.selectTrack(null);
+      void askLateClips(doc.id);
       // Reopen the libraries this session uses.
       for (const dir of doc.libraries ?? []) {
         if (!libraries.current.libs.some((l) => l.dir === dir)) {

@@ -11,6 +11,7 @@ dependencies = [
  "altered-os-video",
  "altered-plughost",
  "audioadapter-buffers",
+ "cfb",
  "chrono",
  "cpal",
  "deep-filter-rt",
@@ -218,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "altered-audio-editor"
-version = "0.75.30"
+version = "0.75.31"
 dependencies = [
  "aae-native-ui",
  "allocation-counter",
@@ -231,6 +232,7 @@ dependencies = [
  "altered-os-video",
  "altered-plughost",
  "audioadapter-buffers",
+ "cfb",
  "chrono",
  "cpal",
  "craft-audio",

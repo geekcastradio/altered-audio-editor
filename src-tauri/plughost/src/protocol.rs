@@ -58,6 +58,9 @@ pub struct ClassInfo {
     /// processing audio.
     #[serde(default)]
     pub instrument: bool,
+    /// It has a second input, a key it can listen to. None in a list made before this was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyed: Option<bool>,
     /// Why it was not fully read, when the scan only got its name (its
     /// controls and look-ahead are then learned when it runs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -333,13 +336,15 @@ pub fn read_frame(r: &mut impl Read, buf: &mut Vec<u8>) -> io::Result<Option<u8>
 
 /// An audio request: the timeline position of its first frame (-1 when
 /// unknown: the plug-in keeps counting on), frames, parameter changes and
-/// interleaved samples.
+/// interleaved samples. `key` is what the plug-in's second input hears, as long as `samples`, or
+/// empty.
 pub fn encode_audio(
     out: &mut Vec<u8>,
     position: i64,
     changes: &[(u32, f64)],
     notes: &[NoteEvent],
     samples: &[f32],
+    key: &[f32],
 ) {
     out.clear();
     out.extend_from_slice(&position.to_le_bytes());
@@ -356,7 +361,7 @@ pub fn encode_audio(
         out.push(n.pitch);
         out.extend_from_slice(&n.velocity.to_le_bytes());
     }
-    for s in samples {
+    for s in samples.iter().chain(key) {
         out.extend_from_slice(&s.to_le_bytes());
     }
 }
@@ -368,6 +373,7 @@ pub fn decode_audio(
     changes: &mut Vec<(u32, f64)>,
     notes: &mut Vec<NoteEvent>,
     samples: &mut Vec<f32>,
+    key: &mut Vec<f32>,
 ) -> Option<()> {
     *position = i64::from_le_bytes(buf.get(..8)?.try_into().ok()?);
     let buf = &buf[8..];
@@ -401,8 +407,10 @@ pub fn decode_audio(
         });
         at += 10;
     }
-    decode_samples(buf.get(at..)?, samples);
-    (samples.len() == frames * 2).then_some(())
+    let (own, more) = buf.get(at..)?.split_at_checked(frames.checked_mul(8)?)?;
+    decode_samples(own, samples);
+    decode_samples(more, key);
+    (more.is_empty() || more.len() == own.len()).then_some(())
 }
 
 pub fn encode_samples(out: &mut Vec<u8>, samples: &[f32]) {
@@ -476,6 +484,7 @@ mod tests {
             latency: 0,
             has_editor: true,
             instrument: false,
+            keyed: None,
             note: None,
         }
     }
@@ -555,6 +564,7 @@ mod tests {
             &[(7, 0.25)],
             &[note],
             &[0.5, -0.5, 1.0, 0.0],
+            &[0.1, 0.2, 0.3, 0.4],
         );
         write_frame(&mut wire, AUDIO, &body).unwrap();
         let mut r = &wire[..];
@@ -562,7 +572,16 @@ mod tests {
         assert_eq!(read_frame(&mut r, &mut buf).unwrap(), Some(AUDIO));
         let (mut ch, mut n, mut s) = (Vec::new(), Vec::new(), Vec::new());
         let mut pos = 0;
-        decode_audio(&buf, &mut pos, &mut ch, &mut n, &mut s).unwrap();
+        let mut key = vec![9.0];
+        decode_audio(&buf, &mut pos, &mut ch, &mut n, &mut s, &mut key).unwrap();
+        assert_eq!(key, vec![0.1, 0.2, 0.3, 0.4]);
+        let mut plain = Vec::new();
+        encode_audio(&mut plain, 0, &[], &[], &[0.5, -0.5], &[]);
+        decode_audio(&plain, &mut pos, &mut ch, &mut n, &mut s, &mut key).unwrap();
+        assert_eq!((s.len(), key.len()), (2, 0));
+        plain.truncate(plain.len() - 1);
+        assert!(decode_audio(&plain, &mut pos, &mut ch, &mut n, &mut s, &mut key).is_none());
+        decode_audio(&buf, &mut pos, &mut ch, &mut n, &mut s, &mut key).unwrap();
         assert_eq!(pos, 4800);
         assert_eq!(ch, vec![(7, 0.25)]);
         assert_eq!(n, vec![note]);

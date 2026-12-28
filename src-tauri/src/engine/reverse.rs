@@ -31,6 +31,13 @@ fn copy_path(path: &Path, stream: Option<u32>) -> Option<PathBuf> {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs());
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    // Copies from before AAC files were read from where their sound begins are not used.
+    let aac = ["m4a", "mp4", "m4v", "mov", "m4b"];
+    let read = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .filter(|x| aac.iter().any(|a| x.eq_ignore_ascii_case(a)))
+        .map(|_| 2u8);
     for b in path
         .to_string_lossy()
         .bytes()
@@ -38,6 +45,7 @@ fn copy_path(path: &Path, stream: Option<u32>) -> Option<PathBuf> {
         .chain(modified.to_le_bytes())
         // Only a chosen stream changes the name, so older copies keep theirs.
         .chain(stream.map(u32::to_le_bytes).into_iter().flatten())
+        .chain(read)
     {
         h ^= u64::from(b);
         h = h.wrapping_mul(0x0100_0000_01b3);

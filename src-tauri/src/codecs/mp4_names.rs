@@ -25,10 +25,92 @@ pub struct TrackNames {
 /// Track id to names, for every track in the file's movie header. An empty map when the
 /// file is not an MP4 family file or cannot be read.
 pub fn read_track_names(path: &Path) -> HashMap<u32, TrackNames> {
-    read(path).unwrap_or_default()
+    read(path).map(|m| parse_moov(&m)).unwrap_or_default()
 }
 
-fn read(path: &Path) -> Option<HashMap<u32, TrackNames>> {
+/// The longest encoder's delay believed, in seconds. More than this is not a delay but a cut made
+/// without touching the sound, and what was cut away is left for the user to see.
+const MOST_DELAY: f64 = 0.5;
+
+/// How long the encoder's own delay is at the start of an AAC track, in seconds: silence the
+/// encoder needed to get going, which the file says to leave out. 0 when the file names none or is
+/// not an MP4 family file.
+pub fn encoder_delay(path: &Path, track: u32) -> f64 {
+    read(path)
+        .and_then(|m| delay_in(&m, track))
+        .filter(|d| *d > 0.0 && *d <= MOST_DELAY)
+        .unwrap_or(0.0)
+}
+
+fn delay_in(moov: &[u8], track: u32) -> Option<f64> {
+    let traks: Vec<&[u8]> = boxes(moov)
+        .into_iter()
+        .filter(|(k, _)| k == b"trak")
+        .map(|(_, b)| b)
+        .collect();
+    let trak = traks
+        .iter()
+        .map(|t| boxes(t))
+        .find(|t| find(t, b"tkhd").and_then(track_id) == Some(track))?;
+    let listed = find(&trak, b"edts")
+        .and_then(|e| find(&boxes(e), b"elst"))
+        .and_then(first_played);
+    if let Some(at) = listed.filter(|at| *at > 0) {
+        let mdia = boxes(find(&trak, b"mdia")?);
+        let scale = find(&mdia, b"mdhd").and_then(time_scale)?;
+        return Some(at as f64 / f64::from(scale));
+    }
+    // Files from some music programs only say it in a comment, in samples.
+    if traks.len() != 1 {
+        return None;
+    }
+    let mdia = boxes(find(&trak, b"mdia")?);
+    let scale = find(&mdia, b"mdhd").and_then(time_scale)?;
+    Some(f64::from(delay_comment(moov)?) / f64::from(scale))
+}
+
+/// Where in the track the first part that plays begins, in the track's own units.
+fn first_played(elst: &[u8]) -> Option<i64> {
+    let long = *elst.first()? == 1;
+    let count = u32::from_be_bytes(elst.get(4..8)?.try_into().ok()?);
+    let size = if long { 20 } else { 12 };
+    for i in 0..(count as usize).min(16) {
+        let e = elst.get(8 + i * size..8 + (i + 1) * size)?;
+        let at = if long {
+            i64::from_be_bytes(e[8..16].try_into().ok()?)
+        } else {
+            i64::from(i32::from_be_bytes(e[4..8].try_into().ok()?))
+        };
+        // Minus one is a stretch with nothing in it.
+        if at >= 0 {
+            return Some(at);
+        }
+    }
+    None
+}
+
+fn time_scale(mdhd: &[u8]) -> Option<u32> {
+    let at = if *mdhd.first()? == 1 {
+        4 + 8 + 8
+    } else {
+        4 + 4 + 4
+    };
+    let b = mdhd.get(at..at + 4)?;
+    Some(u32::from_be_bytes(b.try_into().ok()?)).filter(|s| *s > 0)
+}
+
+/// The delay in an `iTunSMPB` comment: numbers in hexadecimal, of which the second is the delay.
+fn delay_comment(moov: &[u8]) -> Option<u32> {
+    let name = b"iTunSMPB";
+    let at = moov.windows(name.len()).position(|w| w == name)? + name.len();
+    let rest = &moov[at..moov.len().min(at + 200)];
+    let text = rest.windows(4).position(|w| w == b"data")? + 12;
+    let text = String::from_utf8_lossy(rest.get(text..)?);
+    u32::from_str_radix(text.split_whitespace().nth(1)?, 16).ok()
+}
+
+/// The file's movie header box, without its own header.
+fn read(path: &Path) -> Option<Vec<u8>> {
     let mut f = std::fs::File::open(path).ok()?;
     let len = f.metadata().ok()?.len();
     let mut pos = 0u64;
@@ -62,7 +144,7 @@ fn read(path: &Path) -> Option<HashMap<u32, TrackNames>> {
             f.seek(SeekFrom::Start(pos + header)).ok()?;
             let mut buf = vec![0u8; body as usize];
             f.read_exact(&mut buf).ok()?;
-            return Some(parse_moov(&buf));
+            return Some(buf);
         }
         pos += size;
     }
@@ -289,8 +371,51 @@ mod tests {
         assert_eq!(map[&1].name.as_deref(), Some("Română"));
     }
 
+    fn timed_trak(id: u32, scale: u32, played: &[i32]) -> Vec<u8> {
+        let mut head = vec![0u8; 12];
+        head.extend_from_slice(&scale.to_be_bytes());
+        head.extend_from_slice(&[0; 8]);
+        let mdia = bx(b"mdia", &bx(b"mdhd", &head));
+        let mut elst = vec![0u8; 4];
+        elst.extend_from_slice(&(played.len() as u32).to_be_bytes());
+        for p in played {
+            elst.extend_from_slice(&1000u32.to_be_bytes());
+            elst.extend_from_slice(&p.to_be_bytes());
+            elst.extend_from_slice(&[0, 1, 0, 0]);
+        }
+        let edts = bx(b"edts", &bx(b"elst", &elst));
+        bx(b"trak", &[tkhd(id), edts, mdia].concat())
+    }
+
+    #[test]
+    fn the_encoders_delay_is_read_for_the_track_asked_for() {
+        let moov = [
+            timed_trak(1, 90_000, &[3003]),
+            timed_trak(2, 48_000, &[-1, 1024]),
+        ]
+        .concat();
+        assert_eq!(delay_in(&moov, 2), Some(1024.0 / 48_000.0));
+        assert_eq!(delay_in(&moov, 1), Some(3003.0 / 90_000.0));
+        assert_eq!(delay_in(&moov, 3), None);
+    }
+
+    #[test]
+    fn the_delay_in_a_comment_counts_when_the_track_names_none() {
+        let mut comment = b"iTunSMPB\0\0\0\x20data\0\0\0\x01\0\0\0\0".to_vec();
+        comment.extend_from_slice(b" 00000000 00000840 000001CA 00000000003F31F6");
+        let moov = [timed_trak(1, 44_100, &[0]), comment.clone()].concat();
+        assert_eq!(delay_comment(&moov), Some(2112));
+        let udta = bx(b"udta", &comment);
+        let moov = [timed_trak(1, 44_100, &[0]), udta].concat();
+        assert_eq!(delay_in(&moov, 1), Some(2112.0 / 44_100.0));
+    }
+
     #[test]
     fn damaged_boxes_do_not_panic() {
+        let whole = timed_trak(1, 48_000, &[1024]);
+        for n in 0..whole.len() {
+            let _ = delay_in(&whole[..n], 1);
+        }
         let mut moov = trak(1, "eng", b"x\0");
         moov.truncate(moov.len() - 5);
         let _ = parse_moov(&moov);

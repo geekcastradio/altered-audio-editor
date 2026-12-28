@@ -78,6 +78,10 @@ pub struct Session {
     /// Left out of the file when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video: Option<VideoRef>,
+    /// Clip places in AAC files count from where the sound begins. Files from before 0.75.31
+    /// counted the encoder's delay too, and have no such entry: they are put right when opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound_starts: Option<SoundStarts>,
     /// 3D Space sessions: the speaker layout the mix is placed onto, each
     /// track and bus at a spot in the room instead of a pan. None for an
     /// ordinary stereo (or mono) session.
@@ -125,6 +129,27 @@ pub struct VideoRef {
     pub offset: f64,
 }
 
+/// What is still to do about clips placed while AAC files were read with the encoder's delay.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SoundStarts {
+    /// Files that could not be read when the session was opened. Their clips still count the old
+    /// way and are put right once the file is found.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<Id>,
+    /// Files whose clips sound where they always did, a little late. The user is asked once
+    /// whether to move them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub late: Vec<LateFile>,
+}
+
+/// A file whose clips play late by the encoder's delay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LateFile {
+    pub media_id: Id,
+    /// How late, in the file's own samples.
+    pub samples: u64,
+}
+
 impl Session {
     /// Creates an empty session at the given sample rate.
     pub fn new(name: impl Into<String>, sample_rate: u32) -> Self {
@@ -146,6 +171,7 @@ impl Session {
             loudness_target: None,
             tempo: Tempo::default(),
             video: None,
+            sound_starts: Some(SoundStarts::default()),
             space: None,
             markers: Vec::new(),
             playlist: Vec::new(),

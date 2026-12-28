@@ -226,6 +226,13 @@ pub fn session() -> Session {
         pan_law: Default::default(),
         loudness_target: None,
         video: None,
+        sound_starts: Some(altered_audio_editor_lib::session::model::SoundStarts {
+            waiting: vec![new_id()],
+            late: vec![altered_audio_editor_lib::session::model::LateFile {
+                media_id: new_id(),
+                samples: 1024,
+            }],
+        }),
         space: None,
         media: vec![MediaRef {
             id: id(100),

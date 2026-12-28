@@ -117,6 +117,8 @@ pub mod icons;
 pub mod kept;
 pub mod keys;
 pub mod lanes_look;
+#[cfg(all(feature = "media", not(test)))]
+pub mod late_box;
 pub mod layers;
 pub mod levels_panel;
 #[cfg(all(feature = "media", not(test)))]
@@ -360,6 +362,8 @@ pub mod session {
     pub mod file;
     #[path = "../../../src-tauri/src/session/keymap.rs"]
     pub mod keymap;
+    #[path = "../../../src-tauri/src/session/late_starts.rs"]
+    pub mod late_starts;
     #[path = "../../../src-tauri/src/session/model.rs"]
     pub mod model;
     #[path = "../../../src-tauri/src/session/ops.rs"]
@@ -851,6 +855,10 @@ pub mod delivery;
 #[path = "../../src-tauri/src/output_format.rs"]
 pub mod output_format;
 
+#[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/aaf_import.rs"]
+pub mod aaf_import;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/aup_import.rs"]

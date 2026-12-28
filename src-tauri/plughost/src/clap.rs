@@ -559,6 +559,8 @@ pub struct Plugin {
     pub latency: u32,
     pub params: Vec<ParamInfo>,
     pub instrument: bool,
+    /// It has a second input, a key it can listen to.
+    pub keyed: bool,
 }
 
 /// The half on the audio thread.
@@ -663,6 +665,7 @@ impl Plugin {
             latency,
             params,
             instrument: notes.is_some() && ins.is_empty(),
+            keyed: ins.len() > 1,
         };
         if !on {
             return Err("The plug-in would not run at this sample rate.".into());
@@ -893,6 +896,7 @@ impl Audio {
         changes: &[(u32, f64)],
         notes: &[NoteEvent],
         io: &mut [f32],
+        key: &[f32],
     ) {
         if position >= 0 {
             self.time = position;
@@ -922,7 +926,9 @@ impl Audio {
                     events.note(n, n.offset - from, midi);
                 }
             }
-            self.block(&events, chunk);
+            let at = i * MAX_BLOCK * 2;
+            let key = key.get(at..at + chunk.len()).unwrap_or(&[]);
+            self.block(&events, chunk, key);
         }
     }
 
@@ -965,21 +971,27 @@ impl Audio {
         }
     }
 
-    fn block(&mut self, events: &Events, io: &mut [f32]) {
+    fn block(&mut self, events: &Events, io: &mut [f32], key: &[f32]) {
         let n = io.len() / 2;
         if n == 0 {
             return;
         }
-        // Main input: stereo as it is, mono as the average. Other ports hear nothing.
+        // Main input and the key on the second: stereo as it is, mono as the average. Other ports
+        // hear nothing.
         for (b, port) in self.in_bufs.iter_mut().enumerate() {
             let mono = port.len() == 1;
             for (c, ch) in port.iter_mut().enumerate() {
                 let ch = &mut ch[..n];
-                if b != 0 || c >= 2 {
+                let from: &[f32] = match b {
+                    0 => io,
+                    1 => key,
+                    _ => &[],
+                };
+                if from.is_empty() || c >= 2 {
                     ch.fill(0.0);
                     continue;
                 }
-                for (s, f) in ch.iter_mut().zip(io.as_chunks::<2>().0) {
+                for (s, f) in ch.iter_mut().zip(from.as_chunks::<2>().0) {
                     *s = if mono { (f[0] + f[1]) * 0.5 } else { f[c] };
                 }
             }

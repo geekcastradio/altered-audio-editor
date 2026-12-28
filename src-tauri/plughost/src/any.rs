@@ -57,6 +57,7 @@ impl Module {
             vendor,
             version,
             instrument: named(&sub_categories),
+            keyed: None,
             sub_categories,
             params: Vec::new(),
             latency: 0,
@@ -130,6 +131,11 @@ impl Plugin {
         either!(self, p => p.instrument)
     }
 
+    /// It has a second input, a key it can listen to.
+    pub fn keyed(&self) -> bool {
+        either!(self, p => p.keyed)
+    }
+
     pub fn state(&self) -> String {
         either!(self, p => p.state())
     }
@@ -174,8 +180,9 @@ impl Audio {
         changes: &[(u32, f64)],
         notes: &[NoteEvent],
         io: &mut [f32],
+        key: &[f32],
     ) {
-        either!(self, a => a.process(position, changes, notes, io));
+        either!(self, a => a.process(position, changes, notes, io, key));
     }
 
     pub fn flush(&mut self, changes: &[(u32, f64)]) {
