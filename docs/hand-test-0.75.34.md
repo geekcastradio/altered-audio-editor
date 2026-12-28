@@ -48,7 +48,7 @@ Use a copy of a real session. Turn on Edit > Settings > General > Experimental >
 44. If you have a MIDI keyboard: View > Music Mode, add a MIDI track, pick an instrument, press R and play. How long until you hear it? Record along with the metronome, play it back: the notes are where you played them.
 45. Open an H.265 video from a phone, held upright, and one in MKV. Turn on the built-in decoder in Settings > Video and open them again. The picture stands up, and the sound opens.
 46. Libraries: click the show's picture and choose another, then drop a picture on it. Undo takes each back. Close every bin and press the tiles button: the full bins open as tiles.
-47. File > Export > Export: pick Ogg Vorbis, then Opus. Export an episode with chapters each time and play it in another player. The chapters are there.
+47. File > Export > Session Mixdown: pick Ogg Vorbis, then Opus. Export an episode with chapters each time and play it in another player. The chapters are there.
 48. File > Export > Edit Lists: pick AAF. Open the file in Premiere Pro or Resolve. The clips sit where they do here, with their fades and gain.
 49. The same with DAWproject, if you have a program that opens it.
 50. Right-click a clip, Remove Music. The window opens with that clip.

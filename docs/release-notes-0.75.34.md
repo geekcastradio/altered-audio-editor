@@ -4,7 +4,7 @@ In both interfaces.
 
 **New**
 
-- **Ogg Vorbis and Opus export**, in Export, Batch Convert and Save Audio As. Chapters, tags and cover art go in too. Most podcast hosts still want MP3.
+- **Ogg Vorbis and Opus export**, in Session Mixdown, Batch Convert and Save Audio As. Chapters, tags and cover art go in too. Most podcast hosts still want MP3.
 - **AAF and DAWproject export**, in File > Export > Edit Lists. AAF is for film and television editors and mixing programs. DAWproject is one file with the audio inside, for other music and audio programs. These are new and have not been tried in every program, so open one in yours before you count on it.
 - **Remove Music** is in a clip's right-click menu.
 - **Download Network Library Files**, in the menu of the Libraries list, fetches shared audio your sync program has listed but not brought to this computer yet.
