@@ -70,7 +70,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Item | Status |
 | --- | --- |
 | Video panel, reference track, frame decoder, built-in H.264 reader (MP4, MKV, MOV) | Built. Speed on a real PC is the open question in issue 493. |
-| H.265, VP9 and AV1 in the built-in decoder | Open. Large. The decoders exist in the craft libraries; wiring them in is its own project. |
+| H.265, VP9 and AV1 in the built-in decoder | Built 2026-12-28. Tested on made clips; needs real phone and camera files on a PC. |
 | AVI | Stays with the system player. A reader would help only for the rare H.264 AVI. |
 | Count-in beeps for recording | Built. |
 | Visual pre-roll cue, ADR cues, loop regions for re-recording | After 1.0 (project lead, 2026-12-16). |
@@ -152,7 +152,7 @@ Small and sure first, big and hardware-bound last.
 6. Smarter breath detector.
 7. Plug-ins: sidechain inputs (built 2026-12-27), live monitoring (built 2026-12-28).
 8. Video: writing the mix back (ADR cues and the visual pre-roll moved to after 1.0 on 2026-12-16).
-9. Video: H.265, VP9, AV1.
+9. Video: H.265, VP9, AV1 (built 2026-12-28).
 10. The full Rust interface, with the web view removed.
 11. Then: Find Music, localization, plug-in windows on Linux and macOS (order set by the project lead, 2026-12-28).
 12. Release work: 0.80 review, installers, signing, soak.

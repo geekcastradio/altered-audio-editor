@@ -10,8 +10,8 @@ description = "Video frames for Altered Audio Editor through the operating syste
 windows = { version = "0.62", features = ["Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_Foundation", "Win32_System_Variant", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
 
 [features]
-# Decode H.264 inside the program (experimental, off by default). Falls back to the system decoder on any error.
-pure-video = ["dep:craft-video", "dep:symphonia"]
+# Decode H.264, H.265, VP9 and AV1 inside the program. Falls back to the system decoder on any error.
+pure-video = ["dep:craft-video", "dep:craft-media", "dep:symphonia"]
 # The macOS decoder (AVFoundation). Off until it has been built and tried on a Mac.
 apple = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-media", "dep:objc2-core-video"]
 
@@ -24,5 +24,6 @@ objc2-core-video = { version = "0.3", optional = true }
 
 [dependencies]
 # ArtCraft's clean-room pure-Rust codecs (MIT OR Apache-2.0), pinned to one commit.
-craft-video = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", default-features = false, features = ["h264-decode"], optional = true }
+craft-video = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", default-features = false, features = ["h264-decode", "hevc-decode", "vp9-decode", "av1-decode", "threads"], optional = true }
+craft-media = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", default-features = false, optional = true }
 symphonia = { version = "0.6.1", default-features = false, features = ["isomp4", "mkv"], optional = true }

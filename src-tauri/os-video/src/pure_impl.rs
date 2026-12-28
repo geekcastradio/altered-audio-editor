@@ -5,13 +5,15 @@
 //! Video pictures decoded inside the program, with no system codecs.
 //!
 //! Opt-in and experimental (feature `pure-video`, and a switch in the Video
-//! panel). MP4 and MOV files with H.264 pictures are read with the same
-//! container reader the audio side uses and decoded by a pure Rust decoder.
-//! Anything else returns an error, and the caller falls back to the system
-//! decoder.
+//! panel), and used by itself when the system has no decoder for a file. MP4,
+//! MOV, MKV and WebM files with H.264, H.265 (HEVC), VP9 or AV1 pictures are
+//! read with the same container reader the audio side uses and decoded by pure
+//! Rust decoders. Anything else returns an error, and the caller falls back to
+//! the system decoder.
 //!
-//! Known gaps: no rotation (a phone clip that carries a turn shows sideways),
-//! and only 8-bit 4:2:0 pictures.
+//! H.264 is 8-bit 4:2:0 only. The others may have more bits and more color
+//! detail; both are brought down to 8-bit 4:2:0 for the screen, and HDR
+//! pictures get a plain brightness curve for a normal screen.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
@@ -19,16 +21,242 @@ use std::fs::File;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 
-use craft_video::h264::decode::{Decoder as H264, Picture};
-use symphonia::core::codecs::video::well_known::extra_data::VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG;
-use symphonia::core::codecs::video::well_known::CODEC_ID_H264;
+use craft_media::{CodecId, CodecParams};
+use craft_video::frame::{ColorFamily, Plane, Samples, VideoFrame};
+use craft_video::h264::decode::Decoder as H264;
+use craft_video::TrackDecoder;
+use symphonia::core::codecs::video::well_known::extra_data::{
+    VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG, VIDEO_EXTRA_DATA_ID_HEVC_DECODER_CONFIG,
+};
+use symphonia::core::codecs::video::well_known::{
+    CODEC_ID_AV1, CODEC_ID_H264, CODEC_ID_HEVC, CODEC_ID_VP9,
+};
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{TimeBase, Timestamp};
 
+use crate::mp4_boxes::{picture_tracks, Quiet};
 use crate::{Backend, How, Planes, RawFrame, VideoInfo};
+
+/// A decoded picture: 8-bit, 4:2:0, whatever it was made from.
+struct Picture {
+    width: u32,
+    height: u32,
+    y: Vec<u8>,
+    u: Vec<u8>,
+    v: Vec<u8>,
+    y_stride: usize,
+    uv_stride: usize,
+    matrix: u8,
+    full_range: bool,
+    pts: i64,
+}
+
+/// The picture formats read here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Codec {
+    H264,
+    Hevc,
+    Vp9,
+    Av1,
+}
+
+enum Engine {
+    H264(H264),
+    Other(Box<TrackDecoder>),
+}
+
+impl Engine {
+    /// The decoder, and how many bytes say how long each piece of a packet is (0 for formats
+    /// without such pieces).
+    fn new(codec: Codec, config: &[u8]) -> Result<(Self, usize), String> {
+        let id = match codec {
+            Codec::H264 => {
+                let dec = H264::from_avcc(config).map_err(|e| format!("Video (setup): {e}"))?;
+                // The length prefix size is the low two bits of byte 4, plus one.
+                let size = config.get(4).map_or(4, |b| usize::from(b & 3) + 1);
+                return Ok((Self::H264(dec), size));
+            }
+            Codec::Hevc => CodecId::Hevc,
+            Codec::Vp9 => CodecId::Vp9,
+            Codec::Av1 => CodecId::Av1,
+        };
+        let size = match codec {
+            Codec::Hevc => config.get(21).map_or(4, |b| usize::from(b & 3) + 1),
+            _ => 0,
+        };
+        let params = CodecParams::new(id).with_extradata(config);
+        // One core is left for the sound.
+        let cores = std::thread::available_parallelism().map_or(2, usize::from);
+        let threads = (cores - 1).clamp(2, 8);
+        let dec = TrackDecoder::with_threads(&params, threads)
+            .map_err(|e| format!("Video (setup): {e}"))?;
+        Ok((Self::Other(Box::new(dec)), size))
+    }
+
+    /// A damaged picture is skipped; the next key picture recovers.
+    fn decode(&mut self, data: &[u8], ts: i64) -> Vec<Picture> {
+        match self {
+            Self::H264(d) => {
+                let all = d.decode(data, ts).unwrap_or_default();
+                all.into_iter().map(Into::into).collect()
+            }
+            Self::Other(d) => {
+                let all = d.decode(data, ts).unwrap_or_default();
+                all.iter().filter_map(small).collect()
+            }
+        }
+    }
+
+    fn flush(&mut self) -> Vec<Picture> {
+        match self {
+            Self::H264(d) => d.flush().into_iter().map(Into::into).collect(),
+            Self::Other(d) => {
+                let all = d.flush().unwrap_or_default();
+                all.iter().filter_map(small).collect()
+            }
+        }
+    }
+}
+
+impl From<craft_video::h264::decode::Picture> for Picture {
+    fn from(p: craft_video::h264::decode::Picture) -> Self {
+        Self {
+            width: p.width,
+            height: p.height,
+            y: p.y,
+            u: p.u,
+            v: p.v,
+            y_stride: p.y_stride,
+            uv_stride: p.uv_stride,
+            matrix: p.color.matrix,
+            full_range: p.color.full_range,
+            pts: p.pts,
+        }
+    }
+}
+
+/// How HDR brightness (the PQ curve) shows on a normal screen: from a 10-bit light level, 0 to
+/// 1023, to an 8-bit one, both in the range of video.
+fn pq_table() -> &'static [u8; 1024] {
+    static T: std::sync::OnceLock<[u8; 1024]> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        let mut t = [0u8; 1024];
+        for (i, o) in t.iter_mut().enumerate() {
+            let e = ((i as f64 - 64.0) / 876.0).clamp(0.0, 1.0);
+            // SMPTE ST 2084, to candelas per square meter.
+            let p = e.powf(1.0 / 78.84375);
+            let top = (p - 0.8359375).max(0.0);
+            let nits = 10_000.0 * (top / (18.8515625 - 18.6875 * p)).powf(1.0 / 0.1593017578125);
+            // A white page is 203; what is brighter is folded in up to 1000.
+            let (l, most) = (nits / 203.0 * 2.0, 1000.0 / 203.0 * 2.0);
+            let shown = (l * (1.0 + l / (most * most)) / (1.0 + l)).min(1.0);
+            *o = (16.0 + 219.0 * shown.powf(1.0 / 2.4)).round() as u8;
+        }
+        t
+    })
+}
+
+/// Row `y` of a plane, as 8 bits.
+fn row8(p: &Plane, y: u32, pq: bool, out: &mut Vec<u8>) {
+    let from = y as usize * p.stride();
+    let to = from + p.width() as usize;
+    let more = u32::from(p.bit_depth().saturating_sub(8));
+    match p.samples() {
+        Samples::U8(v) => out.extend_from_slice(v.get(from..to).unwrap_or_default()),
+        Samples::U16(v) => {
+            let row = v.get(from..to).unwrap_or_default();
+            if pq && more >= 2 {
+                let t = pq_table();
+                out.extend(
+                    row.iter()
+                        .map(|s| t[usize::from(s >> (more - 2)).min(1023)]),
+                );
+            } else {
+                out.extend(row.iter().map(|s| (s >> more).min(255) as u8));
+            }
+        }
+    }
+}
+
+/// Any picture made 8-bit 4:2:0. None for a kind of picture that is not shown.
+fn small(f: &VideoFrame) -> Option<Picture> {
+    let (w, h) = (f.width(), f.height());
+    let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+    let pq = f.color.transfer == 16;
+    let mut y = Vec::with_capacity(w as usize * h as usize);
+    for row in 0..h {
+        row8(f.plane(0)?, row, pq, &mut y);
+    }
+    let count = cw as usize * ch as usize;
+    let chroma = |i: usize| -> Option<Vec<u8>> {
+        let p = f.plane(i)?;
+        let s = f.subsampling();
+        let mut out = Vec::with_capacity(count);
+        let mut line = Vec::new();
+        for row in 0..ch {
+            let at = if s.y == 0 { row * 2 } else { row };
+            if s.x == 1 {
+                row8(p, at, false, &mut out);
+                continue;
+            }
+            line.clear();
+            row8(p, at, false, &mut line);
+            out.extend(line.iter().step_by(2));
+        }
+        Some(out)
+    };
+    let (u, v) = match f.family() {
+        ColorFamily::YCbCr if f.subsampling().x <= 1 && f.subsampling().y <= 1 => {
+            (chroma(1)?, chroma(2)?)
+        }
+        ColorFamily::Gray => (vec![128; count], vec![128; count]),
+        _ => return None,
+    };
+    let full = (w as usize * h as usize, count, count);
+    if (y.len(), u.len(), v.len()) != full {
+        return None;
+    }
+    Some(Picture {
+        width: w,
+        height: h,
+        y,
+        u,
+        v,
+        y_stride: w as usize,
+        uv_stride: cw as usize,
+        matrix: f.color.matrix,
+        full_range: f.color.full_range,
+        pts: f.pts.unwrap_or(0),
+    })
+}
+
+/// The kinds (NAL types) of the pieces of an H.264 or H.265 packet.
+fn kinds(data: &[u8], length_size: usize, hevc: bool) -> impl Iterator<Item = u8> + '_ {
+    let mut i = 0;
+    std::iter::from_fn(move || {
+        let head = i + length_size;
+        let len = data
+            .get(i..head)?
+            .iter()
+            .fold(0usize, |a, b| (a << 8) | usize::from(*b));
+        let h = *data.get(head)?;
+        i = head.saturating_add(len);
+        Some(if hevc { (h >> 1) & 0x3f } else { h & 0x1f })
+    })
+}
+
+/// Whether pictures can be decoded from this packet on.
+fn is_key(codec: Codec, data: &[u8], length_size: usize) -> bool {
+    match codec {
+        Codec::H264 => kinds(data, length_size, false).any(|k| k == 5),
+        Codec::Hevc => kinds(data, length_size, true).any(|k| (16..=21).contains(&k)),
+        Codec::Vp9 => craft_video::vp9::decode::is_keyframe(data),
+        Codec::Av1 => craft_video::av1::decode::is_key_frame_unit(data),
+    }
+}
 
 pub struct PureDecoder {
     format: Box<dyn FormatReader>,
@@ -36,8 +264,13 @@ pub struct PureDecoder {
     track_id: u32,
     time_base: TimeBase,
     length_size: usize,
+    codec: Codec,
     config: Vec<u8>,
-    dec: H264,
+    dec: Engine,
+    /// Decoding began at a picture that others, later in the file but shown before it, need
+    /// something earlier for. Those cannot be decoded and are passed over.
+    open_start: Option<bool>,
+    turns: u32,
     /// Pictures decoded but not yet handed out, in display order, with their
     /// timestamps in track ticks.
     ready: VecDeque<(Picture, i64)>,
@@ -57,13 +290,39 @@ fn err<E: std::fmt::Display>(what: &str) -> impl Fn(E) -> String + '_ {
     move |e| format!("Video ({what}): {e}")
 }
 
+struct Source(Quiet);
+
+impl std::io::Read for Source {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl std::io::Seek for Source {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+impl MediaSource for Source {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+    fn byte_len(&self) -> Option<u64> {
+        self.0.byte_len()
+    }
+}
+
 fn open_format(path: &Path) -> Result<Box<dyn FormatReader>, String> {
     let file = File::open(path).map_err(err("open"))?;
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
     }
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let mss = MediaSourceStream::new(
+        Box::new(Source(Quiet::new(file).map_err(err("open"))?)),
+        Default::default(),
+    );
     symphonia::default::get_probe()
         .probe(
             &hint,
@@ -112,13 +371,6 @@ fn unsupported_picture_format(config: &[u8]) -> Option<String> {
 }
 
 impl PureDecoder {
-    fn fresh_decoder(config: &[u8]) -> Result<(H264, usize), String> {
-        let dec = H264::from_avcc(config).map_err(|e| format!("Video (setup): {e}"))?;
-        // The length prefix size is the low two bits of byte 4, plus one.
-        let length_size = config.get(4).map_or(4, |b| usize::from(b & 3) + 1);
-        Ok((dec, length_size))
-    }
-
     fn secs(&self, ts: i64) -> f64 {
         self.time_base
             .calc_time(Timestamp::new(ts))
@@ -164,13 +416,27 @@ impl PureDecoder {
 
     fn decode_packet(&mut self, data: &[u8], ts: i64) -> Result<(), String> {
         self.times.push(Reverse(ts));
-        let dec = &mut self.dec;
-        let out = catch_unwind(AssertUnwindSafe(|| dec.decode(data, ts)))
-            .map_err(|_| "Video: the built-in decoder stopped on this file".to_string())?;
-        // A damaged picture is skipped; the next key picture recovers.
-        if let Ok(pictures) = out {
-            self.take_times(pictures);
+        if self.codec == Codec::Hevc {
+            let has = |r: std::ops::RangeInclusive<u8>| {
+                kinds(data, self.length_size, true).any(|k| r.contains(&k))
+            };
+            let open = match self.open_start {
+                // The first packet: a picture of the kinds that may have such others.
+                None => has(16..=18) || has(21..=21),
+                Some(open) => open,
+            };
+            if open && self.open_start.is_some() && has(8..=9) {
+                // Its place in the order goes with it.
+                self.times.pop();
+                return Ok(());
+            }
+            // They come right after the picture they belong to.
+            self.open_start = Some(open && !has(0..=5));
         }
+        let dec = &mut self.dec;
+        let pictures = catch_unwind(AssertUnwindSafe(|| dec.decode(data, ts)))
+            .map_err(|_| "Video: the built-in decoder stopped on this file".to_string())?;
+        self.take_times(pictures);
         Ok(())
     }
 
@@ -229,22 +495,6 @@ impl PureDecoder {
         }
     }
 
-    /// Whether a packet holds a key picture (an IDR slice, NAL type 5).
-    fn is_key(data: &[u8], length_size: usize) -> bool {
-        let mut i = 0;
-        while i + length_size < data.len() {
-            let len = data[i..i + length_size]
-                .iter()
-                .fold(0usize, |a, b| (a << 8) | usize::from(*b));
-            let head = i + length_size;
-            if data.get(head).is_some_and(|h| h & 0x1f == 5) {
-                return true;
-            }
-            i = head.saturating_add(len);
-        }
-        false
-    }
-
     /// Reads from a little before `seconds` and queues every packet from the
     /// last key picture at or before it, plus a little after, ready to decode.
     fn queue_from_key_before(&mut self, seconds: f64) -> Result<(), String> {
@@ -288,7 +538,7 @@ impl PureDecoder {
                 // Reading from the very start, the first key picture counts even when it is later
                 // than the target (a file whose first picture comes after time zero).
                 if (ts <= target || (start <= 0.0 && !has_key))
-                    && Self::is_key(&p.data, self.length_size)
+                    && is_key(self.codec, &p.data, self.length_size)
                 {
                     run.clear();
                     has_key = true;
@@ -309,7 +559,7 @@ impl PureDecoder {
 /// Whether a picture has BT.709 colors. Matrix 1 is BT.709, 5 and 6 are BT.601; when the file does
 /// not say, pictures from 720 lines up are taken as 709.
 fn is_hd(f: &Picture) -> bool {
-    match f.color.matrix {
+    match f.matrix {
         1 => true,
         5 | 6 => false,
         _ => f.height >= 720,
@@ -343,7 +593,7 @@ fn to_planes(f: &Picture, time: f64) -> RawFrame {
             y,
             uv,
             hd: is_hd(f),
-            full_range: f.color.full_range,
+            full_range: f.full_range,
             turns: 0,
         }),
     }
@@ -359,12 +609,12 @@ fn to_bgra(f: &Picture, time: f64) -> RawFrame {
         (0.299, 0.114)
     };
     let kg = 1.0 - kr - kb;
-    let (ys, cs) = if f.color.full_range {
+    let (ys, cs) = if f.full_range {
         (1.0, 255.0 / 254.0)
     } else {
         (255.0 / 219.0, 255.0 / 224.0)
     };
-    let off = if f.color.full_range { 0.0 } else { 16.0 };
+    let off = if f.full_range { 0.0 } else { 16.0 };
     let mut bgra = vec![255u8; w * h * 4];
     for y in 0..h {
         for x in 0..w {
@@ -395,6 +645,10 @@ fn to_bgra(f: &Picture, time: f64) -> RawFrame {
 }
 
 impl Backend for PureDecoder {
+    fn quarter_turns(&self) -> u32 {
+        self.turns
+    }
+
     fn open(path: &Path, how: How) -> Result<(Self, VideoInfo), String> {
         let format = open_format(path)?;
         let tracks = format.tracks();
@@ -407,17 +661,41 @@ impl Backend for PureDecoder {
             .as_ref()
             .and_then(|p| p.video())
             .ok_or("Video: no picture track in this file")?;
-        if vp.codec != CODEC_ID_H264 {
-            return Err("Video: the built-in decoder reads H.264 only so far".into());
-        }
-        let config = vp
-            .extra_data
-            .iter()
-            .find(|e| e.id == VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG)
-            .map(|e| e.data.to_vec())
-            .ok_or("Video: this H.264 file has no decoder settings")?;
-        if let Some(why) = unsupported_picture_format(&config) {
-            return Err(why);
+        // An MP4 or MOV file is asked itself: the file reader does not name every format in it.
+        let own = File::open(path).ok();
+        let own = own.map(|mut f| picture_tracks(&mut f)).unwrap_or_default();
+        let own = own.into_iter().next().unwrap_or_default();
+        let codec = match (vp.codec, &own.kind) {
+            (CODEC_ID_H264, _) => Codec::H264,
+            (CODEC_ID_HEVC, _) | (_, b"hvc1" | b"hev1" | b"dvh1" | b"dvhe") => Codec::Hevc,
+            (CODEC_ID_VP9, _) | (_, b"vp09") => Codec::Vp9,
+            (CODEC_ID_AV1, _) | (_, b"av01") => Codec::Av1,
+            _ => {
+                return Err(
+                    "Video: the built-in decoder reads H.264, H.265, VP9 and AV1 only".into(),
+                )
+            }
+        };
+        let (name, extra) = match codec {
+            Codec::H264 => ("H.264", Some(VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG)),
+            Codec::Hevc => ("HEVC", Some(VIDEO_EXTRA_DATA_ID_HEVC_DECODER_CONFIG)),
+            // These say all they need in their pictures.
+            Codec::Vp9 => ("VP9", None),
+            Codec::Av1 => ("AV1", None),
+        };
+        let given = |id| vp.extra_data.iter().find(|e| e.id == id);
+        let config = match extra {
+            None => Vec::new(),
+            Some(id) => match given(id) {
+                Some(e) => e.data.to_vec(),
+                None if !own.config.is_empty() => own.config.clone(),
+                None => return Err(format!("Video: this {name} file has no decoder settings")),
+            },
+        };
+        if codec == Codec::H264 {
+            if let Some(why) = unsupported_picture_format(&config) {
+                return Err(why);
+            }
         }
         let time_base = track.time_base.ok_or("Video: the file has no timing")?;
         let has_audio = tracks
@@ -436,7 +714,8 @@ impl Backend for PureDecoder {
             _ => 0.0,
         };
         let track_id = track.id;
-        let (dec, length_size) = Self::fresh_decoder(&config)?;
+        let (dec, length_size) = Engine::new(codec, &config)?;
+        let turns = own.turns;
         let _ = TrackType::Video;
         let me = Self {
             format,
@@ -444,8 +723,11 @@ impl Backend for PureDecoder {
             track_id,
             time_base,
             length_size,
+            codec,
             config,
             dec,
+            open_start: None,
+            turns,
             ready: VecDeque::new(),
             queue: VecDeque::new(),
             times: BinaryHeap::new(),
@@ -454,13 +736,17 @@ impl Backend for PureDecoder {
         };
         let mut me = me;
         let fps = if fps > 0.0 { fps } else { me.estimate_fps() };
+        let (width, height) = match turns % 2 {
+            1 => (height, width),
+            _ => (width, height),
+        };
         let info = VideoInfo {
             width,
             height,
             fps,
             duration,
             has_audio,
-            codec: "H.264".into(),
+            codec: name.into(),
         };
         Ok((me, info))
     }
@@ -471,7 +757,8 @@ impl Backend for PureDecoder {
             self.format = open_format(&self.path)?;
         }
         self.queue_from_key_before(seconds)?;
-        let (dec, ls) = Self::fresh_decoder(&self.config)?;
+        let (dec, ls) = Engine::new(self.codec, &self.config)?;
+        self.open_start = None;
         self.dec = dec;
         self.length_size = ls;
         self.ready.clear();

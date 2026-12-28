@@ -391,8 +391,9 @@ If the picture stutters or lags, look at the details line under the file name in
 
 **Video you can open:** MP4, M4V, MOV, MKV, WMV, AVI and ASF.
 
-- The **built-in decoder** (Edit > Settings > Video) reads H.264 in MP4, MOV and MKV, 8-bit 4:2:0 only. It needs nothing from the system.
-- The **system player** shows whatever Windows can. H.265 (HEVC), VP9 and AV1 need Microsoft's codec extensions from the Microsoft Store, and without them the picture stays blank while the sound still plays. The built-in decoder does not read them yet.
+- The **built-in decoder** (Edit > Settings > Video) reads H.264, H.265 (HEVC), VP9 and AV1 in MP4, MOV, MKV and WebM. H.264 is 8-bit 4:2:0 only. It needs nothing from the system. HDR pictures are shown for a normal screen, so their colors are a guide, not a match.
+- When Windows has no decoder for a video, such as H.265 without Microsoft's extension, the built-in decoder takes over by itself.
+- The **system player** shows whatever Windows can. H.265 (HEVC), VP9 and AV1 need Microsoft's codec extensions from the Microsoft Store there, and without them its picture stays blank while the sound still plays.
 - A video with an unsupported picture still opens for its sound, so you can edit audio from any of them.
 
 **Export:** WAV, FLAC, MP3, AAC (on Windows) and chapters in MP3, AAC, M4A, FLAC and WAV. For video editors: EDL, OpenTimelineIO, Final Cut Pro 7 XML (Premiere Pro, Resolve) and Final Cut Pro (.fcpxml).
@@ -515,4 +516,4 @@ Keyboard shortcuts are listed in Help > Keyboard Shortcuts, and you can change t
 
 Help > Altered Audio Editor Github has the source code. Help > Support Altered Audio Editor shows ways to support the project.
 
-**Built-in video decoder.** Edit > Settings > Video has "Use the built-in video decoder first". It is off by default. When it is on, H.264 pictures in MP4 and MOV files are decoded inside the app, so they do not depend on what your system has installed. A file it cannot read opens with the system decoder instead. The open picture reloads when you press OK.
+**Built-in video decoder.** Edit > Settings > Video has "Use the built-in video decoder first". It is off by default. When it is on, H.264, H.265, VP9 and AV1 pictures are decoded inside the app, so they do not depend on what your system has installed. A file it cannot read opens with the system decoder instead. The open picture reloads when you press OK.

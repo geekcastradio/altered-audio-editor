@@ -851,7 +851,7 @@
                 {#if videoBuiltIn === false}
                   This build does not include it.
                 {:else}
-                  Decodes H.264 pictures in MP4 and MOV files inside the app, so the picture does not depend on what your system has installed. Any file it cannot read opens with the system decoder instead. Off by default; the open picture reloads when you press OK.
+                  Decodes H.264, H.265, VP9 and AV1 pictures inside the app, so the picture does not depend on what your system has installed. Any file it cannot read opens with the system decoder instead. Off by default; the open picture reloads when you press OK.
                 {/if}
               </span>
             </label>
