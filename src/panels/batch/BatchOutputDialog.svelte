@@ -10,7 +10,7 @@
 -->
 <script lang="ts">
   import { PLATFORM } from "../../lib/platform";
-  import { AAC_BITRATES, ditherNote, extensionOf, formatAvailable, FORMAT_KINDS, MP3_BITRATES, type OutputFormat } from "../../app/output-format";
+  import { AAC_BITRATES, ditherNote, extensionOf, formatAvailable, FORMAT_KINDS, isLossy, MP3_BITRATES, OPUS_BITRATES, opusLabel, VORBIS_KBPS, vorbisLabel, type OutputFormat } from "../../app/output-format";
   import { effectiveTemplate, expandTemplate, type BatchSettings, type TagFields } from "./batch";
   import SampleSettingsDialog from "./SampleSettingsDialog.svelte";
 
@@ -49,7 +49,7 @@
   const sampleSummary = (f: OutputFormat) => {
     const rate = f.sampleRate ? `${f.sampleRate} Hz` : "same rate";
     const ch = f.channels === 1 ? `mono${f.mixLeft !== 0.5 || f.mixRight !== 0.5 ? ` (L ${Math.round(f.mixLeft * 100)}%, R ${Math.round(f.mixRight * 100)}%)` : ""}` : f.channels === 2 ? "stereo" : "same channels";
-    const depth = f.kind === "mp3" || f.kind === "m4a" || f.kind === "aac" ? "" : f.bitDepth === 32 ? ", 32-bit float" : f.bitDepth ? `, ${f.bitDepth}-bit${ditherNote(f) ? `, ${ditherNote(f)}` : ""}` : ", same depth";
+    const depth = isLossy(f.kind) ? "" : f.bitDepth === 32 ? ", 32-bit float" : f.bitDepth ? `, ${f.bitDepth}-bit${ditherNote(f) ? `, ${ditherNote(f)}` : ""}` : ", same depth";
     return `${rate}, ${ch}${depth}`;
   };
   const encoderSummary = $derived(
@@ -59,6 +59,10 @@
         : `MP3 variable, quality ${s.format.mp3Quality} (0 is best)`
       : s.format.kind === "m4a" || s.format.kind === "aac"
         ? `${s.format.kind === "aac" ? "Raw AAC" : "AAC"} ${s.format.aacBitrate} kbps`
+        : s.format.kind === "ogg"
+          ? `Ogg Vorbis, quality ${s.format.vorbisQuality}`
+        : s.format.kind === "opus"
+          ? `Opus ${s.format.opusBitrate} kbps`
         : s.format.kind === "flac"
           ? "FLAC, lossless"
           : s.format.kind === "aiff"
@@ -185,6 +189,14 @@
             <select bind:value={s.format.flacLevel} aria-label="Compression">
               {#each [0, 1, 2, 3, 4, 5, 6, 7, 8] as q (q)}<option value={q}>Compression {q}{q === 0 ? " (fastest)" : q === 5 ? " (default)" : q === 8 ? " (smallest)" : ""}</option>{/each}
             </select>
+          {:else if s.format.kind === "ogg"}
+            <select bind:value={s.format.vorbisQuality} aria-label="Quality">
+              {#each VORBIS_KBPS as _, q (q)}<option value={q}>Quality {vorbisLabel(q)}</option>{/each}
+            </select>
+          {:else if s.format.kind === "opus"}
+            <select bind:value={s.format.opusBitrate} aria-label="Kbps">
+              {#each OPUS_BITRATES as b (b)}<option value={b}>{opusLabel(b)}</option>{/each}
+            </select>
           {:else if s.format.kind === "m4a" || s.format.kind === "aac"}
             <select bind:value={s.format.aacBitrate} aria-label="Kbps">
               {#each AAC_BITRATES as b (b)}<option value={b}>{b} kbps{b === 128 ? " (spoken word)" : b === 192 ? " (music)" : ""}</option>{/each}
@@ -196,7 +208,7 @@
 
     <section class="stack">
       <label class="check"><input type="checkbox" bind:checked={s.removeDone} /> Take finished files off the list</label>
-      <label class="check" title="Title, artist, album and so on. Markers carry over too: WAV cue points and the chapters of MP3, FLAC and M4A files, into any of those formats."><input type="checkbox" bind:checked={s.copyTags} /> Keep each file's tags and markers</label>
+      <label class="check" title="Title, artist, album and so on. Markers carry over too: WAV cue points and the chapters of MP3, FLAC, M4A, Ogg and Opus files, into any of those formats."><input type="checkbox" bind:checked={s.copyTags} /> Keep each file's tags and markers</label>
       <button type="button" class="more" aria-expanded={tagsOpen} onclick={() => (tagsOpen = !tagsOpen)}>{tagsOpen ? "▾" : "▸"} Set tags on every file</button>
       {#if tagsOpen}
         <div class="grid">

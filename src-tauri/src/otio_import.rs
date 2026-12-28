@@ -585,6 +585,7 @@ mod tests {
                     channels: 2,
                     gain_db: 0.0,
                     level_points: Vec::new(),
+                    ..Default::default()
                 },
                 InClip {
                     track: 1,
@@ -598,6 +599,7 @@ mod tests {
                     channels: 2,
                     gain_db: 0.0,
                     level_points: Vec::new(),
+                    ..Default::default()
                 },
             ],
             markers: vec![InMarker {

@@ -13,7 +13,8 @@
 //! FLAC uses the pure-Rust `flacenc` crate (Apache-2.0). MP3 uses LAME
 //! (LGPL) through `mp3lame-encoder`; MP3 is lossy, so the app warns
 //! before saving over an original with it. AAC (M4A) uses the encoder
-//! built into the operating system; see `aac.rs`.
+//! built into the operating system; see `aac.rs`. Ogg Vorbis and Opus use the
+//! pure-Rust `vorbis-enc` and `opus-pure` crates (BSD-3-Clause); see `ogg.rs`.
 
 use std::fs::File;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
@@ -42,6 +43,10 @@ pub enum FormatKind {
     M4a,
     /// Raw AAC (ADTS), a `.aac` file with no container.
     Aac,
+    /// Vorbis in an Ogg file.
+    Ogg,
+    /// Opus in an Ogg file (`.opus`). Always 48 kHz.
+    Opus,
 }
 
 impl FormatKind {
@@ -54,6 +59,8 @@ impl FormatKind {
             FormatKind::Mp3 => "mp3",
             FormatKind::M4a => "m4a",
             FormatKind::Aac => "aac",
+            FormatKind::Ogg => "ogg",
+            FormatKind::Opus => "opus",
         }
     }
 
@@ -67,6 +74,8 @@ impl FormatKind {
             "mp3" => Some(FormatKind::Mp3),
             "m4a" => Some(FormatKind::M4a),
             "aac" => Some(FormatKind::Aac),
+            "ogg" | "oga" => Some(FormatKind::Ogg),
+            "opus" => Some(FormatKind::Opus),
             _ => None,
         }
     }
@@ -138,6 +147,10 @@ pub struct OutputFormat {
     pub mp3_quality: u8,
     /// AAC bit rate in kbps: 96, 128, 160 or 192.
     pub aac_bitrate: u16,
+    /// Ogg Vorbis: 0 (smallest) to 10 (best).
+    pub vorbis_quality: u8,
+    /// Opus bit rate in kbps, one of [`super::ogg::OPUS_BITRATES`].
+    pub opus_bitrate: u16,
     /// FLAC compression level, 0 (fastest, largest) to 8 (slowest, smallest).
     /// Every level is lossless.
     pub flac_level: u8,
@@ -165,6 +178,8 @@ impl Default for OutputFormat {
             mp3_bitrate: 192,
             mp3_quality: 2,
             aac_bitrate: 128,
+            vorbis_quality: 5,
+            opus_bitrate: 96,
             flac_level: DEFAULT_FLAC_LEVEL,
             dither: true,
             dither_kind: DitherKind::Triangular,
@@ -231,6 +246,8 @@ pub struct Resolved {
     pub mp3_bitrate: u16,
     pub mp3_quality: u8,
     pub aac_bitrate: u16,
+    pub vorbis_quality: u8,
+    pub opus_bitrate: u16,
     pub flac_level: u8,
     pub dither: bool,
     pub dither_kind: DitherKind,
@@ -280,13 +297,21 @@ impl OutputFormat {
                     _ => 24,
                 }
             }
-            FormatKind::Mp3 | FormatKind::M4a | FormatKind::Aac => 16,
+            FormatKind::Mp3
+            | FormatKind::M4a
+            | FormatKind::Aac
+            | FormatKind::Ogg
+            | FormatKind::Opus => 16,
         };
         if let Some(b) = self.bit_depth {
             let ok = match self.kind {
                 FormatKind::Wav => [4, 8, 16, 24, 32].contains(&b),
                 FormatKind::Flac | FormatKind::Aiff | FormatKind::Caf => [16, 24].contains(&b),
-                FormatKind::Mp3 | FormatKind::M4a | FormatKind::Aac => true,
+                FormatKind::Mp3
+                | FormatKind::M4a
+                | FormatKind::Aac
+                | FormatKind::Ogg
+                | FormatKind::Opus => true,
             };
             if !ok {
                 return Err(EncodeError::Settings(format!(
@@ -320,6 +345,14 @@ impl OutputFormat {
             channels = channels.min(2);
             rate = super::aac::pick_rate(rate);
         }
+        if self.kind == FormatKind::Ogg {
+            channels = channels.min(2);
+            rate = rate.min(super::ogg::VORBIS_MAX_RATE);
+        }
+        if self.kind == FormatKind::Opus {
+            channels = channels.min(2);
+            rate = super::ogg::OPUS_RATE;
+        }
         if !(1..=8).contains(&channels) {
             return Err(EncodeError::Settings(
                 "Channels must be between 1 and 8.".into(),
@@ -339,6 +372,8 @@ impl OutputFormat {
             mp3_bitrate: self.mp3_bitrate,
             mp3_quality: self.mp3_quality.min(9),
             aac_bitrate: super::aac::nearest_bitrate(self.aac_bitrate),
+            vorbis_quality: self.vorbis_quality.min(10),
+            opus_bitrate: super::ogg::nearest_opus_bitrate(self.opus_bitrate),
             flac_level: self.flac_level.min(MAX_FLAC_LEVEL),
             dither: self.dither,
             dither_kind: self.dither_kind,
@@ -386,6 +421,13 @@ impl Resolved {
             FormatKind::M4a => format!("AAC {} kbps, {} Hz {ch}", self.aac_bitrate, self.rate),
             FormatKind::Aac => {
                 format!("AAC (raw) {} kbps, {} Hz {ch}", self.aac_bitrate, self.rate)
+            }
+            FormatKind::Ogg => format!(
+                "Ogg Vorbis quality {}, {} Hz {ch}",
+                self.vorbis_quality, self.rate
+            ),
+            FormatKind::Opus => {
+                format!("Opus {} kbps, {} Hz {ch}", self.opus_bitrate, self.rate)
             }
         }
     }
@@ -587,6 +629,8 @@ enum Inner {
         bits: u16,
         dither: Dither,
     },
+    Vorbis(Box<super::ogg::VorbisWriter>),
+    Opus(Box<super::ogg::OpusWriter>),
     Mp3 {
         enc: mp3lame_encoder::Encoder,
         file: BufWriter<File>,
@@ -820,6 +864,14 @@ impl Writer {
                     dither: Dither::for_format(fmt, fmt.bits),
                 }))
             }
+            FormatKind::Ogg => Inner::Vorbis(Box::new(
+                super::ogg::VorbisWriter::create(path, fmt.rate, fmt.channels, fmt.vorbis_quality)
+                    .map_err(werr)?,
+            )),
+            FormatKind::Opus => Inner::Opus(Box::new(
+                super::ogg::OpusWriter::create(path, fmt.channels, fmt.opus_bitrate)
+                    .map_err(werr)?,
+            )),
             FormatKind::Mp3 => {
                 use mp3lame_encoder::{Bitrate, Builder, Mode, Quality};
                 let mut b = Builder::new().ok_or_else(|| {
@@ -1013,6 +1065,8 @@ impl Writer {
                 }
                 f.pending.drain(..at);
             }
+            Inner::Vorbis(w) => w.write(data).map_err(werr)?,
+            Inner::Opus(w) => w.write(data).map_err(werr)?,
             Inner::Mp3 {
                 enc,
                 file,
@@ -1070,6 +1124,8 @@ impl Writer {
                 f.file.write_all(&header).map_err(werr)?;
                 f.file.flush().map_err(werr)?;
             }
+            Inner::Vorbis(w) => w.finish().map_err(werr)?,
+            Inner::Opus(w) => w.finish().map_err(werr)?,
             Inner::Mp3 {
                 mut enc,
                 mut file,

@@ -216,6 +216,10 @@ pub fn run() {
         update_helper::run(job, context());
         return;
     }
+    // Settings and backups from older versions move to their folder before anything reads one.
+    let sys = paths::SystemDirs::from_system();
+    paths::migrate_settings(&sys);
+    paths::migrate_documents(&sys);
     // Only when asked for (the Experimental switch, --ui=native or AAE_UI=native): the native
     // interface opens in this program instead. Otherwise, and whenever it cannot open, the web
     // interface starts as before.
@@ -402,6 +406,7 @@ pub fn run() {
             commands::library::network_library_create,
             commands::library::network_library_scan,
             commands::library::network_library_add,
+            commands::library::network_library_download,
             commands::library::network_library_export,
             commands::library::network_library_import,
             commands::library::network_library_pick_export,

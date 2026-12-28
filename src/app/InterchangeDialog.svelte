@@ -4,7 +4,7 @@
   This file is part of Altered Audio Editor.
 
   File > Export > Edit Lists: writes the cut as EDLs (one per track), a marker EDL for DaVinci
-  Resolve, or an OpenTimelineIO file, so it can move to another editor.
+  Resolve, an OpenTimelineIO file, or an AAF or DAWproject project, so it can move to another editor.
 -->
 <script lang="ts">
   import Dialog from "./Dialog.svelte";
@@ -30,6 +30,8 @@
     { id: "otio", label: "OpenTimelineIO (.otio)", hint: "Keeps tracks, clip names, source files and markers in one file." },
     { id: "xmeml", label: "Final Cut Pro 7 XML (Premiere Pro, Resolve)", hint: "Premiere Pro opens it with File > Import. Stereo files go on a left and a right track. Positions are rounded to whole frames." },
     { id: "fcpxml", label: "Final Cut Pro (.fcpxml)", hint: "Final Cut Pro opens it with File > Import > XML. Clips sit on connected lanes, one per track. Positions are rounded to whole frames." },
+    { id: "aaf", label: "AAF (.aaf)", hint: "Opens in most film and television editors and mixing programs. Points at the audio files, so keep those with it. Carries clip gain, fades and markers. Stereo files go on a left and a right track." },
+    { id: "dawproject", label: "DAWproject (.dawproject)", hint: "An open project format several music and audio programs read. One file with the audio inside. Carries tracks, levels, pan, fades, markers and the tempo." },
   ];
   const RATES = [
     { id: "23.976", label: "23.976" },
@@ -59,6 +61,8 @@
   const blocked = $derived(
     kind === "marker-edl" ? (hasMarkers ? "" : "The session has no markers.") : hasClips ? "" : "The session has no clips.",
   );
+  /** A project file carries more than a cut, and DAWproject has no pictures to count. */
+  const project = $derived(kind === "aaf" || kind === "dawproject");
   const hint = $derived(KINDS.find((k) => k.id === kind)?.hint ?? "");
 
   async function go() {
@@ -91,6 +95,7 @@
     </select>
   </label>
   <p class="hint">{hint}</p>
+  {#if kind !== "dawproject"}
   <label class="row">
     <span>Frame rate</span>
     <select bind:value={rate}>
@@ -101,6 +106,7 @@
     <span>Starts at</span>
     <input type="text" bind:value={start} spellcheck="false" aria-invalid={!startOk} />
   </label>
+  {/if}
   {#if kind === "marker-edl"}
     <label class="row">
       <span>Marker color</span>
@@ -116,7 +122,11 @@
     </label>
   {/if}
   <p class="hint">
-    {#if bake && kind !== "marker-edl"}
+    {#if bake && project}
+      Each clip is rendered with its Voice Chains, gain and fades to its own audio file, so the other program plays the processed sound. This can take a while.
+    {:else if project}
+      Voice Chain effects and track automation stay behind. Tick the box to bake them into the audio instead. Clips that are stretched, reversed or looped are rendered either way.
+    {:else if bake && kind !== "marker-edl"}
       Each clip is rendered with its Voice Chains, gain and fades to its own audio file, in a media folder beside the edit list. The edit list points at those files, so the other editor plays the processed sound. This can take a while. Track volume and pan stay behind.
     {:else}
       Fades, volume automation and effects stay behind: these formats do not carry them. Tick the box to bake them into the audio instead.

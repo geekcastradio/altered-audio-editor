@@ -933,6 +933,8 @@ pub mod plugins;
 pub mod export {
     #[path = "../../../src-tauri/src/export/aac.rs"]
     pub mod aac;
+    #[path = "../../../src-tauri/src/export/aaf.rs"]
+    pub mod aaf;
     #[path = "../../../src-tauri/src/export/adpcm.rs"]
     pub mod adpcm;
     #[path = "../../../src-tauri/src/export/aiff.rs"]
@@ -949,6 +951,8 @@ pub mod export {
     pub mod convert;
     #[path = "../../../src-tauri/src/export/cover.rs"]
     pub mod cover;
+    #[path = "../../../src-tauri/src/export/dawproject.rs"]
+    pub mod dawproject;
     #[path = "../../../src-tauri/src/export/edit_lists.rs"]
     pub mod edit_lists;
     #[path = "../../../src-tauri/src/export/edl.rs"]
@@ -969,6 +973,8 @@ pub mod export {
     pub mod mixdown;
     #[path = "../../../src-tauri/src/export/mp4mux.rs"]
     pub mod mp4mux;
+    #[path = "../../../src-tauri/src/export/ogg.rs"]
+    pub mod ogg;
     #[path = "../../../src-tauri/src/export/otio.rs"]
     pub mod otio;
     #[path = "../../../src-tauri/src/export/parts.rs"]

@@ -5201,3 +5201,29 @@ Both interfaces. He finds the Rust interface matches the web view and fixes some
 - **The assistant connection is on hold** (project lead). What is built stays, off by default. More tools come after the other features, once there is a map of the jobs worth automating.
 - **The web view goes once the project lead, the reporter of issue 493 and others have checked the Rust interface.** He starts with real episodes.
 - **No paid signing.** 1.0 does not wait for a certificate. The free ways are listed in `docs/roadmap-1.0.md`.
+
+## 2026-12-28: Ogg, Opus, AAF and DAWproject export
+
+- **Ogg Vorbis and Opus** in every place that has the format list: Export, Batch Convert and Save Audio As, in both interfaces. The encoders are pure Rust with a BSD licence (`vorbis-enc`, `opus-pure`), each checked by its author against the reference encoder. Opus is always 48 kHz: the format works at that rate inside. Tags, chapters and cover art go in and come out again with the sound untouched.
+- **The Opus decoder is the same library now.** The old one kept 8 bits for a value that needs 16, so some Opus files came out slightly wrong, and our wrapper did not cut off the 6.5 ms the encoder puts in front or the padding at the end. A session made with an Opus file plays it 6.5 ms earlier than before, which is where it belongs.
+- **AAF and DAWproject** are two more kinds in File > Export > Edit Lists. The AAF file is written by `craft-aaf`, from the same library and revision we already have; reading AAF stays our own code. DAWproject is our own writer, from the published description.
+- **What the formats cannot say is rendered.** Clips that are stretched, reversed, looped, inverted or have volume or pan drawn on them are written to new audio files, so they sound the same in the other program. Voice Chains are baked in only when the box is ticked. In DAWproject a clip's gain is rendered too: the format has no place for it that programs agree on.
+- **Overlapping clips get a track of their own,** and in AAF a stereo clip goes on a left and a right track, because most readers hold one clip and one channel at a time.
+- **All audio of an AAF is at the session's rate.** Programs differ on whether a place in a file is counted in the file's samples or the track's. With one rate both are the same number.
+- Both files open again in our own importers with every clip in its place (tests). Neither has been tried in another program.
+
+## 2026-12-28: Remove Music on a clip, and fetching Network Library files
+
+- **Remove Music is in a clip's right-click menu**, where the editing steps say it belongs. It opens the same window.
+- **Download Network Library Files** is in the menu of the Libraries list. A sync program can list a file without having it. Reading such a file is what makes the program fetch it, so that is all this does; the editor still opens no connection. Only Windows says which files are waiting. It says how many came and names the first that did not.
+
+## 2026-12-28: What the web interface did at the start and the Rust one did not
+
+Compared line by line, for the day the web view goes. The Rust interface missed four things:
+
+- **Reversed clips played and exported forwards,** from the wrong place. The engine plays a reversed copy of the file, and the Rust interface never said where those copies go, so it fell back to the file itself. A test now listens to the mixdown.
+- **Settings were not backed up at launch,** nor before a new version first used them.
+- **Half-written exports** of a run that died stayed on the drive.
+- **Settings of very old versions** were not moved to their present folder. That is now done before either interface starts.
+
+What still ties the Rust interface to the web shell is listed at the top of `docs/swap-removal.md`.

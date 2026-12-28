@@ -170,7 +170,7 @@ export const MENUS: readonly Menu[] = [
         item("file.export.stems", "Track Stems..."),
         sep,
         item("file.export.markers", "Markers and Chapters..."),
-        item("file.export.interchange", "Edit Lists (EDL, OTIO, Premiere XML)..."),
+        item("file.export.interchange", "Edit Lists (EDL, XML, AAF, DAWproject)..."),
         item("file.export.sesx", "Multitrack Session (.sesx)..."),
         item("file.export.midi", "MIDI File..."),
       ]),

@@ -13,6 +13,11 @@ use crate::js_compat::{js_number_to_string, js_round};
 use serde_json::Value;
 
 pub const AAC_BITRATES: [u32; 4] = [96, 128, 160, 192];
+pub const OPUS_BITRATES: [u32; 9] = [24, 32, 48, 64, 96, 128, 160, 192, 256];
+/// What each Vorbis quality comes to in kbps for stereo, roughly.
+pub const VORBIS_KBPS: [u32; 11] = [64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 500];
+/// Highest rate we write Vorbis at.
+pub const VORBIS_MAX_RATE: f64 = 96_000.0;
 pub const OUTPUT_RATES: [u32; 9] = [
     8_000, 11_025, 16_000, 22_050, 32_000, 44_100, 48_000, 88_200, 96_000,
 ];
@@ -28,9 +33,11 @@ pub enum Kind {
     Aac,
     Aiff,
     Caf,
+    Ogg,
+    Opus,
 }
 
-pub const KINDS: [Kind; 7] = [
+pub const KINDS: [Kind; 9] = [
     Kind::Wav,
     Kind::Flac,
     Kind::Mp3,
@@ -38,6 +45,8 @@ pub const KINDS: [Kind; 7] = [
     Kind::Aac,
     Kind::Aiff,
     Kind::Caf,
+    Kind::Ogg,
+    Kind::Opus,
 ];
 
 impl Kind {
@@ -50,7 +59,16 @@ impl Kind {
             Self::Aac => "aac",
             Self::Aiff => "aiff",
             Self::Caf => "caf",
+            Self::Ogg => "ogg",
+            Self::Opus => "opus",
         }
+    }
+    /// Formats that throw some of the sound away.
+    pub fn is_lossy(self) -> bool {
+        matches!(
+            self,
+            Self::Mp3 | Self::M4a | Self::Aac | Self::Ogg | Self::Opus
+        )
     }
     fn index(self) -> usize {
         KINDS.iter().position(|k| *k == self).unwrap_or(0)
@@ -121,6 +139,8 @@ pub struct OutputFormat {
     pub mp3_quality: u32,
     pub flac_level: u32,
     pub aac_bitrate: u32,
+    pub vorbis_quality: u32,
+    pub opus_bitrate: u32,
     pub dither: bool,
     pub dither_kind: DitherKind,
     pub dither_amount: f64,
@@ -140,6 +160,8 @@ pub const DEFAULT_FORMAT: OutputFormat = OutputFormat {
     mp3_quality: 2,
     flac_level: 5,
     aac_bitrate: 128,
+    vorbis_quality: 5,
+    opus_bitrate: 96,
     dither: true,
     dither_kind: DitherKind::Triangular,
     dither_amount: 1.0,
@@ -165,7 +187,7 @@ pub fn format_available(_kind: Kind, _windows: bool) -> bool {
 
 /// The bit depths a format offers, with their menu labels.
 pub fn depths_for(kind: Kind) -> Vec<(u32, &'static str)> {
-    if matches!(kind, Kind::Mp3 | Kind::M4a | Kind::Aac) {
+    if kind.is_lossy() {
         return Vec::new();
     }
     let d = [(16, "16-bit"), (24, "24-bit")];
@@ -194,6 +216,8 @@ pub fn kind_of_path(path: &str) -> Option<Kind> {
         "aac" => Some(Kind::Aac),
         "aif" | "aiff" => Some(Kind::Aiff),
         "caf" => Some(Kind::Caf),
+        "ogg" | "oga" => Some(Kind::Ogg),
+        "opus" => Some(Kind::Opus),
         _ => None,
     }
 }
@@ -221,6 +245,8 @@ pub fn sanitize_format(raw: &Value) -> OutputFormat {
         Some("aac") => Kind::Aac,
         Some("aiff") => Kind::Aiff,
         Some("caf") => Kind::Caf,
+        Some("ogg") => Kind::Ogg,
+        Some("opus") => Kind::Opus,
         _ => Kind::Wav,
     };
     let depths: Vec<u32> = depths_for(kind).iter().map(|d| d.0).collect();
@@ -245,6 +271,11 @@ pub fn sanitize_format(raw: &Value) -> OutputFormat {
             _ => 5,
         },
         aac_bitrate: listed(raw.get("aacBitrate"), &AAC_BITRATES).unwrap_or(128),
+        vorbis_quality: match raw.get("vorbisQuality").and_then(Value::as_f64) {
+            Some(q) if q.is_finite() => 10.0_f64.min(0.0_f64.max(js_round(q))) as u32,
+            _ => 5,
+        },
+        opus_bitrate: listed(raw.get("opusBitrate"), &OPUS_BITRATES).unwrap_or(96),
         dither: raw.get("dither") != Some(&Value::Bool(false)),
         dither_kind: match s("ditherKind") {
             Some("rectangular") => DitherKind::Rectangular,
@@ -303,6 +334,14 @@ fn effective(f: &OutputFormat, src: Src) -> (f64, f64) {
         ch = ch.min(2.0);
         rate = if rate > 44_100.0 { 48_000.0 } else { 44_100.0 };
     }
+    if f.kind == Kind::Ogg {
+        ch = ch.min(2.0);
+        rate = rate.min(VORBIS_MAX_RATE);
+    }
+    if f.kind == Kind::Opus {
+        ch = ch.min(2.0);
+        rate = 48_000.0;
+    }
     (rate, ch)
 }
 
@@ -348,6 +387,8 @@ pub fn describe_format(f: &OutputFormat, src: Src) -> String {
     match f.kind {
         Kind::M4a => return format!("AAC {} kbps, {hz} {chs}", f.aac_bitrate),
         Kind::Aac => return format!("AAC (raw) {} kbps, {hz} {chs}", f.aac_bitrate),
+        Kind::Ogg => return format!("Ogg Vorbis quality {}, {hz} {chs}", f.vorbis_quality),
+        Kind::Opus => return format!("Opus {} kbps, {hz} {chs}", f.opus_bitrate),
         Kind::Mp3 => {
             return if f.mp3_vbr {
                 format!("MP3 variable, quality {}, {hz} {chs}", f.mp3_quality)
@@ -379,6 +420,13 @@ pub fn estimate_bytes(f: &OutputFormat, seconds: f64, src: Src) -> f64 {
     let ch = f.channels.map_or(src.channels, f64::from);
     if f.kind == Kind::M4a || f.kind == Kind::Aac {
         return (f64::from(f.aac_bitrate) * 1000.0 * seconds) / 8.0;
+    }
+    if f.kind == Kind::Opus {
+        return (f64::from(f.opus_bitrate) * 1000.0 * seconds) / 8.0;
+    }
+    if f.kind == Kind::Ogg {
+        let kbps = VORBIS_KBPS[(f.vorbis_quality as usize).min(10)];
+        return (f64::from(kbps) * ch.min(2.0) * 500.0 * seconds) / 8.0;
     }
     if f.kind == Kind::Mp3 {
         // Variable quality 0..9 runs roughly 245 down to 65 kbps.
@@ -443,6 +491,8 @@ pub fn describe_settings(f: &OutputFormat) -> Option<String> {
         Kind::Mp3 => Some(format!("MP3, {} kbps, constant", f.mp3_bitrate)),
         Kind::M4a => Some(format!("M4A, {} kbps", f.aac_bitrate)),
         Kind::Aac => Some(format!("Raw AAC, {} kbps", f.aac_bitrate)),
+        Kind::Ogg => Some(format!("Ogg Vorbis, quality {}", f.vorbis_quality)),
+        Kind::Opus => Some(format!("Opus, {} kbps", f.opus_bitrate)),
         Kind::Flac => Some(format!("FLAC, compression {}", f.flac_level)),
         _ => None,
     }
@@ -454,6 +504,7 @@ pub fn to_json(f: &OutputFormat) -> Value {
         "kind": f.kind.as_str(), "bitDepth": f.bit_depth, "sampleRate": f.sample_rate,
         "channels": f.channels, "mp3Mode": if f.mp3_vbr { "vbr" } else { "cbr" },
         "mp3Bitrate": f.mp3_bitrate, "mp3Quality": f.mp3_quality, "aacBitrate": f.aac_bitrate,
+        "vorbisQuality": f.vorbis_quality, "opusBitrate": f.opus_bitrate,
         "flacLevel": f.flac_level, "dither": f.dither, "ditherKind": f.dither_kind.as_str(),
         "ditherAmount": f.dither_amount, "noiseShaping": f.noise_shaping.as_str(),
         "resampleQuality": f.resample_quality.as_str(), "mixLeft": f.mix_left,
@@ -471,7 +522,7 @@ pub fn memory_to_json(m: &Memory) -> Value {
 }
 
 /// Settings remembered for each format, indexed like `KINDS`.
-pub type Memory = [Option<OutputFormat>; 7];
+pub type Memory = [Option<OutputFormat>; 9];
 
 /// Keeps only valid remembered formats.
 pub fn sanitize_memory(raw: &Value) -> Memory {

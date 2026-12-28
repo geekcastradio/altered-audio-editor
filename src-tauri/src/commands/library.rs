@@ -171,6 +171,18 @@ pub async fn network_library_add(
         .map_err(|e| e.to_string())?
 }
 
+/// Fetches the Network Library audio a sync program only lists. What happened, in words.
+#[tauri::command]
+pub async fn network_library_download(dir: PathBuf) -> Result<String, String> {
+    spawn_blocking(move || {
+        network::download(&dir, |_, _| {})
+            .map(|(got, failed)| network::downloaded_words(got, &failed))
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Writes the whole Network Library, every version of every item, to one zip file.
 /// Progress arrives as `export-progress` events.
 #[tauri::command]

@@ -56,6 +56,8 @@ pub async fn export_pick_path(
         FormatKind::Mp3 => "MP3 audio",
         FormatKind::M4a => "AAC audio (M4A)",
         FormatKind::Aac => "Raw AAC audio",
+        FormatKind::Ogg => "Ogg Vorbis audio",
+        FormatKind::Opus => "Opus audio",
     };
     spawn_blocking(move || {
         let mut d = app
@@ -71,6 +73,8 @@ pub async fn export_pick_path(
                 FormatKind::Mp3,
                 FormatKind::M4a,
                 FormatKind::Aac,
+                FormatKind::Ogg,
+                FormatKind::Opus,
             ] {
                 if k != kind {
                     d = d.add_filter(label(k), &[k.extension()]);
@@ -530,8 +534,7 @@ pub async fn export_embed_chapters(
             }
             "flac" => crate::export::chapters::embed_flac(&path, &chapters).map(|_| true),
             "wav" => crate::export::chapters::embed_wav(&path, &chapters).map(|_| true),
-            "m4a" => crate::export::m4a_tags::write_m4a_chapters(&path, &chapters).map(|_| true),
-            _ => Ok(false),
+            _ => crate::export::chapters::embed_chapters(&path, &chapters),
         };
         r.map_err(|e| format!("Could not add chapters: {e}"))
     })

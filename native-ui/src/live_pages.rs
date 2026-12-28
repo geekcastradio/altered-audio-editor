@@ -269,19 +269,9 @@ impl View {
         }
     }
 
-    /// Where backups are kept: beside the settings of a portable copy, or in Documents.
+    /// Where backups are kept.
     fn backups_dir(&self) -> Option<PathBuf> {
-        let own = self.settings_dir.as_deref()?;
-        if own.ends_with(Path::new("data").join("config")) {
-            return Some(own.parent()?.join("Backups"));
-        }
-        // Settings kept anywhere but the usual place keep their backups beside them.
-        let usual = crate::ui_switch::settings_dir();
-        let docs = dirs::document_dir().filter(|_| usual.as_deref() == Some(own));
-        Some(
-            docs.map_or(own.to_path_buf(), |d| d.join("Altered Audio"))
-                .join("Backups"),
-        )
+        crate::startup::backups_of(self.settings_dir.as_deref()?)
     }
 
     pub(crate) fn page_setting(&self, key: &str) -> Value {

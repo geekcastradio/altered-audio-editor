@@ -1135,7 +1135,7 @@ mod tests {
                 }
                 FormatKind::Mp3 => embed_mp3(&out, &chapters, 3_000).unwrap(),
                 FormatKind::M4a => write_m4a_chapters(&out, &chapters).unwrap(),
-                FormatKind::Aac | FormatKind::Aiff | FormatKind::Caf => {}
+                _ => {}
             }
             let rep = verify(
                 &out,

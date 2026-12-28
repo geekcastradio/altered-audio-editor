@@ -15,15 +15,17 @@ use crate::modal::{foot, working, Foot, Kind, Modal};
 use crate::shell::View;
 use crate::theme::*;
 
-pub const PATH: &str = "File > Export > Edit Lists (EDL, OTIO, Premiere XML)...";
+pub const PATH: &str = "File > Export > Edit Lists (EDL, XML, AAF, DAWproject)...";
 /// Where both interfaces keep the last choices.
 const KEPT: &str = "export.interchange";
-const KINDS: [(&str, &str, &str); 5] = [
+const KINDS: [(&str, &str, &str); 7] = [
     ("edl", "EDL, one file per track (CMX3600)", "Opens in most editors. An EDL holds one clip at a time, so each track gets its own file."),
     ("marker-edl", "Markers as an EDL (DaVinci Resolve)", "Imports as timeline markers. Check the first import in Resolve before relying on it."),
     ("otio", "OpenTimelineIO (.otio)", "Keeps tracks, clip names, source files and markers in one file."),
     ("xmeml", "Final Cut Pro 7 XML (Premiere Pro, Resolve)", "Premiere Pro opens it with File > Import. Stereo files go on a left and a right track. Positions are rounded to whole frames."),
     ("fcpxml", "Final Cut Pro (.fcpxml)", "Final Cut Pro opens it with File > Import > XML. Clips sit on connected lanes, one per track. Positions are rounded to whole frames."),
+    ("aaf", "AAF (.aaf)", "Opens in most film and television editors and mixing programs. Points at the audio files, so keep those with it. Carries clip gain, fades and markers. Stereo files go on a left and a right track."),
+    ("dawproject", "DAWproject (.dawproject)", "An open project format several music and audio programs read. One file with the audio inside. Carries tracks, levels, pan, fades, markers and the tempo."),
 ];
 const RATES: [(&str, &str); 6] = [
     ("23.976", "23.976"),
@@ -82,10 +84,14 @@ impl EditLists {
         let b = f.row("Format", 96.0);
         f.pick(b, name, free, list("list:kind"));
         f.small(hint);
-        let b = f.row("Frame rate", 96.0);
-        f.pick(b, RATES[self.rate].1, free, list("list:rate"));
-        let b = f.row("Starts at", 96.0);
-        f.field(b, &self.start, list("words:start"));
+        let which = KINDS[self.kind].0;
+        let project = matches!(which, "aaf" | "dawproject");
+        if which != "dawproject" {
+            let b = f.row("Frame rate", 96.0);
+            f.pick(b, RATES[self.rate].1, free, list("list:rate"));
+            let b = f.row("Starts at", 96.0);
+            f.field(b, &self.start, list("words:start"));
+        }
         if self.marks() {
             let b = f.row("Marker color", 96.0);
             f.pick(b, COLORS[self.color], free, list("list:color"));
@@ -95,6 +101,8 @@ impl EditLists {
             f.y += 28.0;
         }
         f.small(match self.bake && !self.marks() {
+            true if project => "Each clip is rendered with its Voice Chains, gain and fades to its own audio file, so the other program plays the processed sound. This can take a while.",
+            false if project => "Voice Chain effects and track automation stay behind. Tick the box to bake them into the audio instead. Clips that are stretched, reversed or looped are rendered either way.",
             true => "Each clip is rendered with its Voice Chains, gain and fades to its own audio file, in a media folder beside the edit list. The edit list points at those files, so the other editor plays the processed sound. This can take a while. Track volume and pan stay behind.",
             false => "Fades, volume automation and effects stay behind: these formats do not carry them. Tick the box to bake them into the audio instead.",
         });

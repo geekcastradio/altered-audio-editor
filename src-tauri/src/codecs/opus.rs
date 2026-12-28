@@ -2,14 +2,14 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! Opus decoding (`.opus`, Ogg Opus) through the pure-Rust `opus-decoder`
-//! crate (MIT or Apache-2.0), wrapped as a Symphonia decoder so Opus
+//! Opus decoding (`.opus`, Ogg Opus) through the pure-Rust `opus-pure`
+//! crate (BSD-3-Clause), wrapped as a Symphonia decoder so Opus
 //! files open, play and edit like any other format. The Ogg container is
 //! read by Symphonia; this only turns Opus packets into samples.
 
 use std::sync::OnceLock;
 
-use opus_decoder::OpusDecoder;
+use opus_pure::OpusDecoder;
 use symphonia::core::audio::{
     AsGenericAudioBufferRef, AudioBuffer, AudioMut, AudioSpec, GenericAudioBufferRef,
 };
@@ -53,7 +53,7 @@ impl OpusAdapter {
         if count == 0 || count > 2 {
             return unsupported_error("opus: only mono and stereo are supported");
         }
-        let decoder = OpusDecoder::new(OPUS_RATE, count)
+        let decoder = OpusDecoder::new(OPUS_RATE as i32, count)
             .map_err(|_| symphonia::core::errors::Error::Unsupported("opus: decoder setup"))?;
         let mut params = params.clone();
         params.with_sample_rate(OPUS_RATE);
@@ -69,7 +69,8 @@ impl OpusAdapter {
 
 impl AudioDecoder for OpusAdapter {
     fn reset(&mut self) {
-        self.decoder.reset();
+        // Fails only for settings the decoder was not made with.
+        let _ = self.decoder.reset_state();
     }
 
     fn codec_info(&self) -> &CodecInfo {
@@ -83,7 +84,7 @@ impl AudioDecoder for OpusAdapter {
     fn decode_ref(&mut self, packet: &PacketRef<'_>) -> Result<GenericAudioBufferRef<'_>> {
         let n = match self
             .decoder
-            .decode_float(packet.data, &mut self.scratch, false)
+            .decode(packet.data, MAX_FRAMES, &mut self.scratch)
         {
             Ok(n) => n.min(MAX_FRAMES),
             Err(_) => {
@@ -95,6 +96,11 @@ impl AudioDecoder for OpusAdapter {
         self.buf.render_uninit(Some(n));
         self.buf
             .copy_from_slice_interleaved(&&self.scratch[..n * self.channels]);
+        // What the encoder put before and after the sound is not part of it.
+        self.buf.trim(
+            packet.trim_start.get() as usize,
+            packet.trim_end.get() as usize,
+        );
         Ok(self.buf.as_generic_audio_buffer_ref())
     }
 
@@ -124,6 +130,24 @@ impl RegisterableAudioDecoder for OpusAdapter {
                 profiles: &[],
             },
         }]
+    }
+}
+
+/// Frames an Opus encoder put in front of the sound, which an Ogg file says to leave out. The
+/// container reader knows the number but does not act on it. At 48 kHz.
+pub fn lead_frames(
+    format: &dyn symphonia::core::formats::FormatReader,
+    track: &symphonia::core::formats::Track,
+) -> u32 {
+    let opus = track
+        .codec_params
+        .as_ref()
+        .and_then(|p| p.audio())
+        .is_some_and(|p| p.codec == CODEC_ID_OPUS);
+    if opus && format.format_info().short_name == "ogg" {
+        track.delay.unwrap_or(0)
+    } else {
+        0
     }
 }
 

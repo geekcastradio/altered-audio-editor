@@ -29,6 +29,9 @@ pub fn portable_root_for(exe_dir: &Path) -> Option<PathBuf> {
 /// Windows). Older versions used a folder named after the app identifier.
 const SETTINGS_FOLDER: &str = "Altered Audio";
 
+/// The app's identifier, which older versions named their folders after.
+const IDENTIFIER: &str = "com.thegcrn.alteredaudioeditor";
+
 /// The folders the system names for this user, read once from the shell so the
 /// rest of this file needs no window handle. A native interface fills the same
 /// struct from its own system calls.
@@ -44,6 +47,29 @@ pub struct SystemDirs {
 }
 
 impl SystemDirs {
+    /// The same folders without a window handle, for the native interface.
+    pub fn from_system() -> Self {
+        let get = |k: &str| std::env::var(k).ok();
+        let config = crate::ui_switch::system_config_dir(std::env::consts::OS, &get);
+        let old = config.as_ref().map(|c| c.join(IDENTIFIER));
+        // On Linux the data folder is another one.
+        let data = if cfg!(target_os = "linux") {
+            get("XDG_DATA_HOME")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| get("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+                .map(|d| d.join(IDENTIFIER))
+        } else {
+            old.clone()
+        };
+        Self {
+            config,
+            app_config: old,
+            app_data: data,
+            documents: dirs::document_dir(),
+        }
+    }
+
     pub fn from_tauri(app: &AppHandle) -> Self {
         let p = app.path();
         Self {

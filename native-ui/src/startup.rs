@@ -26,6 +26,44 @@ const LOOK_EVERY: Duration = Duration::from_secs(600);
 /// Freeing less than this is not worth a word.
 const WORTH_SAYING: u64 = 50_000_000;
 
+/// Where the audio the engine makes for itself goes: reversed and masked copies of files, and
+/// pre-rendered tracks. Until this is set a reversed clip has no copy to play.
+pub fn use_cache(root: &Path) {
+    crate::engine::reverse::set_dir(root.join("Reversed"));
+    crate::engine::clip_mask::set_dir(root.join("Masked"));
+    crate::prerender::set_cache(root);
+}
+
+/// What every start does for the settings folder, once this is the only window: half-written
+/// exports of a run that died are removed, and the settings are backed up, always before a new
+/// version first uses them.
+#[cfg(all(feature = "media", not(test)))]
+pub fn look_after(dir: &Path, version: &'static str) {
+    crate::export::parts::set_folder(dir);
+    crate::export::parts::sweep();
+    let Some(backups) = backups_of(dir) else {
+        return;
+    };
+    let dir = dir.to_path_buf();
+    // Read before the window writes any setting: the copying itself is quick, a few small files.
+    crate::backup::on_launch(&dir, &backups, version);
+}
+
+/// Where the backups of the settings in `own` are kept: beside the settings of a portable copy, or
+/// in Documents.
+pub fn backups_of(own: &Path) -> Option<PathBuf> {
+    if own.ends_with(Path::new("data").join("config")) {
+        return Some(own.parent()?.join("Backups"));
+    }
+    // Settings kept anywhere but the usual place keep their backups beside them.
+    let usual = crate::ui_switch::settings_dir();
+    let docs = dirs::document_dir().filter(|_| usual.as_deref() == Some(own));
+    Some(
+        docs.map_or(own.to_path_buf(), |d| d.join("Altered Audio"))
+            .join("Backups"),
+    )
+}
+
 /// The question about work that was not saved.
 #[derive(Clone, Debug)]
 pub struct Recover(Recoverable);

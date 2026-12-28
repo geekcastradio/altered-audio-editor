@@ -59,7 +59,7 @@ fn clock(frames: u64, rate: u32) -> String {
 /// Lossy codecs pad and trim by a few frames; allow a tenth of a second.
 fn tolerance(ext: &str, rate: u32) -> u64 {
     match ext {
-        "mp3" | "m4a" | "aac" => u64::from(rate) / 10,
+        "mp3" | "m4a" | "aac" | "ogg" | "opus" => u64::from(rate) / 10,
         _ => 0,
     }
 }

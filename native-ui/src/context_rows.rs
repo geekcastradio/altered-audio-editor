@@ -209,6 +209,7 @@ impl View {
             ),
             bar.item("Clip Gain...", "Clip > Clip Gain..."),
             bar.item("Loudness Match...", "Effects > Loudness Match..."),
+            bar.item("Remove Music...", "Clip > Remove Music..."),
             bar.item("Clip Color...", "Clip > Clip Color..."),
             Item::sep(),
             Item::new(

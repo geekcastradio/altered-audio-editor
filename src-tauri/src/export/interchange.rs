@@ -31,6 +31,10 @@ pub struct InClip {
     /// samples, and the level in dB, which already includes `gain_db`. Empty when the level is
     /// steady.
     pub level_points: Vec<(u64, f64)>,
+    /// The media file's own sample rate.
+    pub media_rate: u32,
+    /// Lengths of the fade in and the fade out, in session samples.
+    pub fades: (u64, u64),
 }
 
 /// The level in dB for a linear gain, floored at -96 dB (silence).
@@ -39,6 +43,36 @@ pub fn to_db(gain: f64) -> f64 {
         -96.0
     } else {
         20.0 * gain.log10()
+    }
+}
+
+/// Puts one track's clips on as few lanes as it takes for none to overlap: most formats hold one
+/// clip at a time on a track. Clips keep their order in time.
+pub fn lanes(clips: &[InClip], track: usize) -> Vec<Vec<&InClip>> {
+    let mut mine: Vec<&InClip> = clips
+        .iter()
+        .filter(|c| c.track == track && c.length > 0)
+        .collect();
+    mine.sort_by_key(|c| c.start);
+    let mut out: Vec<Vec<&InClip>> = Vec::new();
+    for c in mine {
+        let free = out
+            .iter_mut()
+            .find(|l| l.last().is_none_or(|p| p.start + p.length <= c.start));
+        match free {
+            Some(lane) => lane.push(c),
+            None => out.push(vec![c]),
+        }
+    }
+    out
+}
+
+/// The name of lane `n` (from zero) of a track.
+pub fn lane_name(track: &str, n: usize) -> String {
+    if n == 0 {
+        track.to_string()
+    } else {
+        format!("{track} {}", n + 1)
     }
 }
 

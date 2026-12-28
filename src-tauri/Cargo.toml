@@ -4,7 +4,7 @@
 
 [package]
 name = "altered-audio-editor"
-version = "0.75.33"
+version = "0.75.34"
 description = "Free, open-source multitrack audio editor for podcasters and voiceover."
 authors = ["The GeekCast Radio Network, LLC"]
 license = "GPL-3.0-or-later"
@@ -63,6 +63,8 @@ pathdiff = "0.2"
 roxmltree = "0.21"
 # AAF import: reads the storage-in-a-file the format is kept in (MIT). Already built in through `infer`.
 cfb = "0.14"
+# Where Documents is, for the native interface (already part of the app, under Tauri).
+dirs = "7"
 tauri-plugin-dialog = "2"
 # Help > Check for Updates. Talks to GitHub only when asked (see commands/update.rs).
 tauri-plugin-updater = "2"
@@ -82,8 +84,12 @@ symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd
 hound = "3.5"
 ebur128 = "0.1.10"
 realfft = "3"
-opus-decoder = "0.1.1"
 mp3lame-encoder = "0.2.5"
+# Ogg Vorbis and Opus files, written by pure-Rust encoders (BSD-3-Clause, no dependencies).
+vorbis-enc = "0.1.2"
+opus-pure = "0.2.7"
+# AAF files, written (ArtCraft craft-libs, MIT OR Apache-2.0, same pinned revision as craft-audio).
+craft-aaf = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5" }
 flacenc = { version = "0.5.1", default-features = false }
 fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
@@ -111,7 +117,7 @@ members = ["plughost", "mcp"]
 # The Music Remover separator has its own workspace: its graphics libraries are large, and the
 # editor and its checks never need to build them.
 # The Opus decoder kept here is also used by native-ui, which is built into this program.
-exclude = ["separator", "vendor/opus-decoder", "vendor/ptx-format", "vendor/symphonia-format-mkv"]
+exclude = ["separator", "vendor/ptx-format", "vendor/symphonia-format-mkv"]
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -258,18 +264,17 @@ opt-level = 3
 [profile.dev.package.ebur128]
 opt-level = 3
 
-[profile.dev.package.opus-decoder]
+[profile.dev.package.opus-pure]
 opt-level = 3
 
-# opus-decoder 0.1.1 with one change: its forward FFT used a direct DFT,
-# which decoded Opus several times slower than real time. See
-# vendor/opus-decoder/ALTERED-AUDIO.md.
+[profile.dev.package.vorbis-enc]
+opt-level = 3
+
 [patch.crates-io]
 # Without its Linux part, for the same zbus advisory (see the note in its folder).
 accesskit_winit = { path = "vendor/accesskit_winit" }
 # Seeking in MKV (see the note in its folder).
 symphonia-format-mkv = { path = "vendor/symphonia-format-mkv" }
-opus-decoder = { path = "vendor/opus-decoder" }
 # Linux: a fixed zbus (RUSTSEC-2026-0724), which no release of these uses yet (see the notes in their folders).
 tauri-plugin-opener = { path = "vendor/tauri-plugin-opener" }
 tauri-plugin-single-instance = { path = "vendor/tauri-plugin-single-instance" }

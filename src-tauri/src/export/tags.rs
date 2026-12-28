@@ -6,7 +6,7 @@
 //! app opens, written into WAV, FLAC and MP3 files.
 //!
 //! - MP3: ID3v2.3 text frames at the front. Chapters already there stay.
-//! - FLAC: Vorbis comments. Chapters already there stay.
+//! - FLAC, Ogg and Opus: Vorbis comments. Chapters already there stay.
 //! - WAV: a `LIST` chunk of type `INFO`, before the audio, where readers
 //!   that stream the file see it.
 //!
@@ -234,6 +234,10 @@ pub fn write_tags(path: &Path, tags: &Tags) -> std::io::Result<bool> {
         "mp3" => write_mp3(path, tags).map(|_| true),
         "flac" => write_flac(path, tags).map(|_| true),
         "wav" | "wave" => write_wav(path, tags).map(|_| true),
+        "ogg" | "oga" | "opus" => {
+            let (keys, lines) = comment_lines(tags);
+            super::ogg::replace_keys(path, |k| keys.contains(&k), lines).map(|_| true)
+        }
         "m4a" | "mp4" | "m4b" => super::m4a_tags::write_m4a(path, tags).map(|_| true),
         _ => Ok(false),
     }
@@ -280,7 +284,8 @@ fn write_mp3(path: &Path, tags: &Tags) -> std::io::Result<()> {
     replace(path, &out)
 }
 
-fn write_flac(path: &Path, tags: &Tags) -> std::io::Result<()> {
+/// The Vorbis comment keys these tags touch, and the lines to write.
+fn comment_lines(tags: &Tags) -> (Vec<&'static str>, Vec<String>) {
     let keys: Vec<&str> = tags
         .set()
         .map(|(i, _)| i)
@@ -291,6 +296,11 @@ fn write_flac(path: &Path, tags: &Tags) -> std::io::Result<()> {
         .set()
         .map(|(i, v)| format!("{}={v}", FIELDS[i].1))
         .collect();
+    (keys, lines)
+}
+
+fn write_flac(path: &Path, tags: &Tags) -> std::io::Result<()> {
+    let (keys, lines) = comment_lines(tags);
     set_flac_comments(path, |old| {
         let mut v: Vec<String> = old
             .into_iter()

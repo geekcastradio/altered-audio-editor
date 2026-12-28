@@ -1527,8 +1527,7 @@ impl eframe::App for App {
             self.view.settings_dir = crate::ui_switch::settings_dir();
             self.view.in_program = true;
             if let Some(root) = crate::taking::cache_root(self.view.settings_dir.as_deref()) {
-                crate::engine::clip_mask::set_dir(root.join("Masked"));
-                crate::prerender::set_cache(&root);
+                crate::startup::use_cache(&root);
             }
             self.view.read_recent();
             self.view.read_workspaces();
@@ -2731,6 +2730,9 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
             // Without the folder there is no telling: two windows are better than none.
             Err(e) => eprintln!("{e}"),
         }
+    }
+    if let Some(dir) = crate::ui_switch::settings_dir() {
+        crate::startup::look_after(&dir, view.version());
     }
     view.sink = open_sound();
     #[cfg(feature = "sound")]

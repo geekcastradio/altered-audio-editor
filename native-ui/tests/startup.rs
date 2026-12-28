@@ -124,3 +124,90 @@ fn every_file_given_at_the_start_is_opened() {
     let want = ["/a/b c.wav", "/a/d.altaudio"].map(PathBuf::from);
     assert_eq!(files_in(&args), want);
 }
+
+/// Quiet for its first half and loud for its second, so forwards and backwards sound different.
+fn quiet_then_loud(path: &Path) {
+    use aae_native_ui::export::encode::{OutputFormat, Writer};
+    let fmt = OutputFormat {
+        bit_depth: Some(24),
+        ..Default::default()
+    };
+    let fmt = fmt.resolve(48_000, 1, 24).unwrap();
+    let mut w = Writer::create(path, &fmt, 48_000, 1).unwrap();
+    w.write(&vec![0.1; 24_000]).unwrap();
+    w.write(&vec![0.5; 24_000]).unwrap();
+    w.finish().unwrap();
+}
+
+#[test]
+fn a_backwards_clip_is_mixed_backwards() {
+    use aae_native_ui::export::mixdown::{mixdown, MixdownRequest};
+    use aae_native_ui::session::model::{
+        ChannelLayout, EffectChain, Fade, MediaRef, Session, Track,
+    };
+    let dir = folder("backwards");
+    aae_native_ui::startup::use_cache(&dir.join("Cache"));
+    let path = dir.join("a.wav");
+    quiet_then_loud(&path);
+    let id = uuid::Uuid::new_v4();
+    let mut s = Session::new("Show", 48_000);
+    s.media.push(MediaRef {
+        id,
+        path,
+        relative_path: None,
+        sample_rate: 48_000,
+        channels: 1,
+        length: 48_000,
+        stream: None,
+    });
+    let mut t = Track::new("T", ChannelLayout::Mono);
+    t.clips.push(
+        serde_json::from_value(serde_json::json!({
+            "id": uuid::Uuid::new_v4(), "name": "c", "media_id": id, "start": 0,
+            "source_in": 0, "source_out": 48_000, "gain_db": 0.0, "muted": false,
+            "locked": false, "color": null, "envelopes": [], "effects": EffectChain::default(),
+            "fade_in": Fade::default(),
+            "fade_out": Fade::default(), "reversed": true,
+        }))
+        .unwrap(),
+    );
+    s.tracks.push(t);
+    let out = dir.join("mix.wav");
+    let ask = MixdownRequest {
+        bit_depth: Some(24),
+        clip_only: true,
+        channels: Some(1),
+        ..Default::default()
+    };
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    mixdown(&s, &ask, &out, &stop, |_, _| {}).unwrap();
+    let mut r = aae_native_ui::codecs::AudioReader::open(&out, 1, None).unwrap();
+    let mut got = Vec::new();
+    while r.read_into(&mut got).unwrap() {}
+    let (first, last) = (got[6_000], got[42_000]);
+    assert!(first > last * 3.0, "loud first: {first} then {last}");
+}
+
+#[test]
+fn a_start_backs_up_the_settings_and_clears_half_written_exports() {
+    let dir = folder("look-after");
+    std::fs::write(
+        dir.join("preferences.alprefs"),
+        r#"{"format":"altaudio.preferences","schema_version":1,"values":{"a":1}}"#,
+    )
+    .unwrap();
+    let half = dir.join("Episode.mp3.part");
+    std::fs::write(&half, b"x").unwrap();
+    std::fs::write(
+        dir.join("export-parts.txt"),
+        half.to_string_lossy().as_bytes(),
+    )
+    .unwrap();
+    aae_native_ui::startup::look_after(&dir, "1.2.3");
+    assert!(!half.exists());
+    let backups = aae_native_ui::startup::backups_of(&dir).unwrap();
+    assert_eq!(backups, dir.join("Backups"));
+    assert!(std::fs::read_dir(&backups).unwrap().count() > 0);
+    let said = std::fs::read_to_string(dir.join("last-version.txt")).unwrap();
+    assert_eq!(said, "1.2.3");
+}

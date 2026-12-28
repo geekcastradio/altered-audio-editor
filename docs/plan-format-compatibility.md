@@ -19,17 +19,16 @@ Project lead, 2026-12-16: bring in the other project, video and audio formats, w
 | AAF import | Built 2026-12-27 with our own reader (`src-tauri/src/aaf_import.rs`). Tried on one real file, without its audio. | SoundCraft concepts, approved 2026-12-16 |
 | Avid-style media databases | After AAF. | SoundCraft concepts |
 | OMF import | After AAF, if a real file turns up. | |
-| DAWproject import | Built 2026-12-16 (`src-tauri/src/dawproject_import.rs`): audio tracks, clips, fades, markers; audio in the zip is unpacked next to the project. Export is still open. | docs/backlog.md |
-| AAF export | The crate has a writer for AAF and OMF, so this is mostly our mapping. After import works. | |
+| DAWproject import | Built 2026-12-16 (`src-tauri/src/dawproject_import.rs`): audio tracks, clips, fades, markers; audio in the zip is unpacked next to the project. Export built 2026-12-28 (`src-tauri/src/export/dawproject.rs`); not tried in another program. | docs/backlog.md |
+| AAF export | Built 2026-12-28 (`src-tauri/src/export/aaf.rs`) with the crate's writer. Opens again in our own reader; not tried in another program. | craft-libs, approved 2026-12-16 |
 | `.ptx` session import | Built 2026-12-25 (`src-tauri/src/ptx_import.rs`) on the MIT reader in `src-tauri/vendor/ptx-format`. Tried on two sessions its author made from scratch, not on one a studio made. | ptx-session-kit |
 
 ### Audio formats
 
 | Item | Notes |
 | --- | --- |
-| CAF and MP2 decode | Built 2026-12-16 (symphonia features `caf` and `mp2`). |
 | CAF and MP2 decode | Built 2026-12-16 (symphonia features, tested on a generated tone of each). |
-| Ogg and Opus export | Needs an encoder with a checked licence. |
+| Ogg and Opus export | Built 2026-12-28 (`src-tauri/src/export/ogg.rs`), with tags, chapters and cover art. |
 | AU export | Same size of job as AIFF, but the decoder we use does not read AU, so we could not check what we write. Left out until that is solved. |
 | MP2 export | Low priority. |
 | Phone video and odd-format audio import | Variable frame rate containers, odd rates and channel counts. Show what was read and what was skipped. |

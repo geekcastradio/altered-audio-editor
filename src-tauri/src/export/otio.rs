@@ -167,6 +167,7 @@ mod tests {
             channels: 2,
             gain_db: 0.0,
             level_points: Vec::new(),
+            ..Default::default()
         }
     }
 

@@ -11,7 +11,7 @@ use crate::output_format::{self as of, Kind as Format, OutputFormat, Resample};
 use crate::theme::*;
 
 /// The Format list, in its order, and what each is for.
-pub const FORMATS: [(Format, &str, &str); 7] = [
+pub const FORMATS: [(Format, &str, &str); 9] = [
     (Format::Wav, "WAV", "Uncompressed and exact. The best choice for a master you will keep editing, and what most editors and broadcast systems expect. Files are large."),
     (Format::Flac, "FLAC (lossless, smaller)", "Lossless compression: it sounds identical to WAV and takes about half the space. Good for archives and masters. Not every podcast host accepts it."),
     (Format::Mp3, "MP3", "The format podcast hosts and players all accept. Lossy, so keep a WAV or FLAC master. 128 kbps is plenty for speech, 192 for music."),
@@ -19,6 +19,8 @@ pub const FORMATS: [(Format, &str, &str); 7] = [
     (Format::Aiff, "AIFF", "Uncompressed like WAV, in the form Apple software and many studios use. 16 or 24 bit, up to 4 GB. It carries no chapters or tags here. Pick WAV unless a system asks for AIFF."),
     (Format::Caf, "CAF", "Apple's Core Audio Format: uncompressed 16 or 24 bit PCM with no 4 GB limit. It carries no chapters or tags here. Pick WAV unless a system asks for CAF."),
     (Format::Aac, "AAC (raw .aac stream)", "A bare AAC stream with no wrapper (.aac). Few podcast tools want this: it has no tags or chapters. Pick M4A unless a system asks for .aac."),
+    (Format::Ogg, "Ogg Vorbis", "Vorbis in an Ogg file. Free of patents and smaller than MP3 at the same quality, but Apple's apps do not play it. Good for games, wikis and Linux. Lossy. Chapters, tags and artwork are supported."),
+    (Format::Opus, "Opus", "The best sound at small sizes: 48 kbps is plenty for one voice. Always 48 kHz. Many players take it, but most podcast hosts still want MP3. Lossy. Chapters, tags and artwork are supported."),
 ];
 const QUALITY: [(Resample, &str); 4] = [
     (Resample::Draft, "Draft (fastest)"),
@@ -72,6 +74,20 @@ fn kbps_name(b: u32, high: &str) -> String {
     match b {
         128 => format!("{b} kbps (spoken word)"),
         192 => format!("{b} kbps ({high})"),
+        _ => format!("{b} kbps"),
+    }
+}
+
+fn vorbis_name(q: u32) -> String {
+    let kbps = of::VORBIS_KBPS[(q as usize).min(10)];
+    format!("{q} (about {kbps} kbps)")
+}
+
+fn opus_name(b: u32) -> String {
+    match b {
+        48 => format!("{b} kbps (one voice)"),
+        96 => format!("{b} kbps (voices and music)"),
+        160 => format!("{b} kbps (music)"),
         _ => format!("{b} kbps"),
     }
 }
@@ -156,6 +172,11 @@ fn cells(v: &OutputFormat, same: &str, parts: Parts) -> Vec<Cell> {
                 let b = kbps_name(v.aac_bitrate, "music");
                 out.push(("Kbps", b, "list:aac", true));
             }
+            Format::Ogg => {
+                let q = vorbis_name(v.vorbis_quality);
+                out.push(("Quality", q, "list:vorbis", true));
+            }
+            Format::Opus => out.push(("Kbps", opus_name(v.opus_bitrate), "list:opus", true)),
             Format::Flac => out.push(("Compression", level_name(v.flac_level), "list:level", true)),
             _ => {}
         }
@@ -263,6 +284,8 @@ pub fn rows(v: &OutputFormat, same: &str, which: &str) -> Vec<String> {
             let all = of::AAC_BITRATES.iter();
             all.map(|b| kbps_name(*b, "music")).collect()
         }
+        "vorbis" => (0..11).map(vorbis_name).collect(),
+        "opus" => of::OPUS_BITRATES.iter().map(|b| opus_name(*b)).collect(),
         "vbr" => (0..10).map(quality_name).collect(),
         "level" => (0..9).map(level_name).collect(),
         _ => Vec::new(),
@@ -305,6 +328,8 @@ pub fn picked(v: &mut OutputFormat, what: &str, n: usize) -> bool {
         "mode" => v.mp3_vbr = n == 1,
         "kbps" => v.mp3_bitrate = of::MP3_BITRATES.get(n).copied().unwrap_or(192),
         "aac" => v.aac_bitrate = of::AAC_BITRATES.get(n).copied().unwrap_or(128),
+        "vorbis" => v.vorbis_quality = n.min(10) as u32,
+        "opus" => v.opus_bitrate = of::OPUS_BITRATES.get(n).copied().unwrap_or(96),
         "vbr" => v.mp3_quality = n.min(9) as u32,
         "level" => v.flac_level = n.min(8) as u32,
         _ => return false,

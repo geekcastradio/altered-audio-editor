@@ -2114,7 +2114,7 @@ export function onOpenPaths(fn: (paths: string[]) => void): Promise<() => void> 
 }
 
 /** File > Export > Edit Lists. */
-export type InterchangeKind = "edl" | "marker-edl" | "otio" | "xmeml" | "fcpxml";
+export type InterchangeKind = "edl" | "marker-edl" | "otio" | "xmeml" | "fcpxml" | "aaf" | "dawproject";
 
 export interface InterchangeRequest {
   kind: InterchangeKind;
@@ -2214,6 +2214,11 @@ export interface NetworkLibraryAdded {
 /** Copies items into the shared folder as new items. Each entry is the audio file path and its item. Nothing there is overwritten. */
 export function networkLibraryAdd(dir: string, files: [string, LibraryItem][]): Promise<NetworkLibraryAdded> {
   return invoke<NetworkLibraryAdded>("network_library_add", { dir, files });
+}
+
+/** Fetches the Network Library audio a sync program only lists. Gives what happened, in words. */
+export function networkLibraryDownload(dir: string): Promise<string> {
+  return invoke<string>("network_library_download", { dir });
 }
 
 /** Writes the whole Network Library (every version of every item) to one file. Progress arrives as `export-progress` events. */

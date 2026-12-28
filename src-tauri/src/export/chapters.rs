@@ -538,7 +538,7 @@ pub fn embed_wav_markers(path: &Path, markers: &[Marker]) -> std::io::Result<()>
 }
 
 /// Embeds `chapters` in an exported file of any format that holds them
-/// (WAV, FLAC, MP3, raw AAC, M4A). False for other formats; they are left as they are.
+/// (WAV, FLAC, MP3, raw AAC, M4A, Ogg and Opus). False for other formats; they are left as they are.
 pub fn embed_chapters(path: &Path, chapters: &[Chapter]) -> std::io::Result<bool> {
     if chapters.is_empty() {
         return Ok(false);
@@ -560,12 +560,16 @@ pub fn embed_chapters(path: &Path, chapters: &[Chapter]) -> std::io::Result<bool
         "flac" => embed_flac(path, chapters).map(|_| true),
         "wav" | "wave" => embed_wav(path, chapters).map(|_| true),
         "m4a" => super::m4a_tags::write_m4a_chapters(path, chapters).map(|_| true),
+        "ogg" | "oga" | "opus" => {
+            let ours = chapter_comments(chapters);
+            super::ogg::replace_keys(path, |k| k.starts_with("CHAPTER"), ours).map(|_| true)
+        }
         _ => Ok(false),
     }
 }
 
 /// Chapters in an audio file: MP3 and raw AAC (ID3 chapters), FLAC (`CHAPTERnnn`
-/// comments) and M4A (`chpl`). Empty for other files or when there are none.
+/// comments), Ogg and Opus (the same comments) and M4A (`chpl`). Empty for other files or when there are none.
 pub fn read_chapters(path: &Path) -> Vec<Chapter> {
     let ext = path
         .extension()
@@ -576,6 +580,9 @@ pub fn read_chapters(path: &Path) -> Vec<Chapter> {
         "mp3" | "aac" => read_mp3(path).unwrap_or_default(),
         "flac" => read_flac(path).unwrap_or_default(),
         "m4a" | "mp4" => super::m4a_tags::read_m4a_chapters(path),
+        "ogg" | "oga" | "opus" => super::ogg::comments(path)
+            .map(|items| chapters_in(&items))
+            .unwrap_or_default(),
         _ => Vec::new(),
     };
     list.sort_by_key(|c| c.start_ms);
@@ -737,8 +744,13 @@ fn read_flac(path: &Path) -> std::io::Result<Vec<Chapter>> {
             break;
         }
     }
+    Ok(chapters_in(&items))
+}
+
+/// The chapters among comment lines.
+pub(crate) fn chapters_in(items: &[String]) -> Vec<Chapter> {
     let mut times: Vec<(String, u64)> = Vec::new();
-    for line in &items {
+    for line in items {
         let Some((key, value)) = line.split_once('=') else {
             continue;
         };
@@ -751,7 +763,7 @@ fn read_flac(path: &Path) -> std::io::Result<Vec<Chapter>> {
             }
         }
     }
-    Ok(times
+    times
         .into_iter()
         .map(|(n, ms)| {
             let want = format!("CHAPTER{n}NAME");
@@ -769,7 +781,7 @@ fn read_flac(path: &Path) -> std::io::Result<Vec<Chapter>> {
                 image: None,
             }
         })
-        .collect())
+        .collect()
 }
 
 /// Writes beside the file, then swaps it in, so a failure never leaves half a file.

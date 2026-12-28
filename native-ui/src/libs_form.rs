@@ -940,6 +940,7 @@ impl View {
             Item::new("Open Network Library", "lib:network"),
             Item::new("Export Network Library...", "lib:export-network").on(net),
             Item::new("Show Network Library Folder", "lib:show-network").on(net),
+            Item::new("Download Network Library Files", "lib:download-network").on(net),
             Item::new("Find Libraries in Folder...", "lib:find"),
             Item::sep(),
             Item::new("Export Library List...", "lib:export-list").on(!l.known.is_empty()),
@@ -1178,6 +1179,8 @@ impl View {
             "export-network" if self.libs.network.is_some() => {
                 self.libs.want = Some(Want::ExportNetwork);
             }
+            #[cfg(all(feature = "media", not(test)))]
+            "download-network" => self.download_network(),
             #[cfg(all(feature = "media", not(test)))]
             "show-network" | "reveal" => {
                 let path = match what {

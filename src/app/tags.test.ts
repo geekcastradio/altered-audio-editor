@@ -13,7 +13,8 @@ describe("file tags", () => {
   it("lists every field once and knows which files take tags", () => {
     expect(new Set(TAG_FIELDS.map((f) => f.key)).size).toBe(TAG_FIELDS.length);
     expect(TAGGABLE.test("a/b/Show.MP3")).toBe(true);
-    expect(TAGGABLE.test("a/b/Show.ogg")).toBe(false);
+    expect(TAGGABLE.test("a/b/Show.ogg")).toBe(true);
+    expect(TAGGABLE.test("a/b/Show.caf")).toBe(false);
   });
 });
 

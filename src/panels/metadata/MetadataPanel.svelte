@@ -52,7 +52,7 @@
   const shown = $derived(filterEntries(entries, query));
   const current = $derived(entries.find((e) => e.path === selected) ?? null);
   const unsupported = $derived(current ? !TAGGABLE.test(current.path) : false);
-  const isMp3 = $derived(current ? /\.(mp3|flac|m4a|mp4|m4b)$/i.test(current.path) : false);
+  const isMp3 = $derived(current ? /\.(mp3|flac|m4a|mp4|m4b|ogg|opus)$/i.test(current.path) : false);
   const issues = $derived(problems(draft as Partial<Record<TagKey, string>>));
   const chosenSet = $derived(sets.find((s) => s.name === setName) ?? null);
 
@@ -83,7 +83,7 @@
     const e = entries.find((x) => x.path === path);
     draft = Object.fromEntries(TAG_FIELDS.map((f) => [f.key, e?.tags[f.key] ?? ""]));
     cover = null;
-    if (/\.(mp3|flac|m4a|mp4|m4b)$/i.test(path)) cover = await coverRead(path).catch(() => null);
+    if (/\.(mp3|flac|m4a|mp4|m4b|ogg|opus)$/i.test(path)) cover = await coverRead(path).catch(() => null);
   }
 
   function clear() {
@@ -213,7 +213,7 @@
   </div>
 
   {#if !entries.length}
-    <p class="empty">Add audio files to see and edit their tags. WAV, FLAC, MP3 and M4A files take tags; MP3, FLAC and M4A files can also hold cover art.</p>
+    <p class="empty">Add audio files to see and edit their tags. WAV, FLAC, MP3, M4A, Ogg and Opus files take tags, and all but WAV can also hold cover art.</p>
   {:else}
     <div class="body">
       <ul class="files" aria-label="Files">

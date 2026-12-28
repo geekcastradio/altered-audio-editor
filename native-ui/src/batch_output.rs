@@ -55,6 +55,8 @@ fn encoder(f: &of::OutputFormat) -> String {
         K::Mp3 => format!("MP3 {} kbps constant", f.mp3_bitrate),
         K::M4a => format!("AAC {} kbps", f.aac_bitrate),
         K::Aac => format!("Raw AAC {} kbps", f.aac_bitrate),
+        K::Ogg => format!("Ogg Vorbis, quality {}", f.vorbis_quality),
+        K::Opus => format!("Opus {} kbps", f.opus_bitrate),
         K::Flac => "FLAC, lossless".into(),
         K::Aiff => "AIFF, uncompressed".into(),
         K::Caf => "CAF, uncompressed".into(),
