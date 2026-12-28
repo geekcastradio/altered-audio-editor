@@ -19,7 +19,7 @@ Before 1.0: the network library, all remaining audio plug-in work, the podcast t
 ## Pre-1.0: bugs
 
 - Issue 493 (video, Dean): the seek fix is merged (0.75.6 plus later). 0.75.7 is out; still to ask Dean for the Video panel details line. Open until he says it plays.
-- Issue 311 (.ses import): waiting on a session file. The zip is attached on GitHub but this workspace cannot download it. It needs to be attached some other way, or tried on the project lead's PC.
+- Issue 311 (.ses import): the reporter's sessions were checked against his screenshots. The track pan fix shipped in 0.75.18; he has yet to try it and say so.
 - Any new report from the issue list is looked at before the features below.
 
 ## Pre-1.0: features
@@ -48,8 +48,8 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | --- | --- |
 | VST3 hosting in its own process, Plug-in Manager, plug-in windows on Windows | Built. Needs a PC for more plug-ins than the ones tried. |
 | Plug-in windows on Linux and macOS | Open. After the full Rust interface (project lead, 2026-12-28). Cannot be tested in the cloud. |
-| Sidechain inputs on plug-ins | Open. |
-| Monitoring a live input through a plug-in | Open. Needs its own low-latency path. |
+| Sidechain inputs on plug-ins | Built 2026-12-27. Tried with our two test plug-ins only. |
+| Monitoring a live input through a plug-in | Built 2026-12-28. Needs a PC with a microphone and real plug-ins. |
 | Effects while monitoring (built-in effects only) | Built. |
 | VST2 | Not planned (it cannot be licensed any more). Its menu item is gone. |
 | CLAP | Built 2026-12-25, in the same separate program as VST3. Few plug-ins tried. |
@@ -62,7 +62,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Import and export of .mid files | Built. |
 | Controller mapping (transport, faders, pads) | Built, needs a controller to try. |
 | Quantize | Built 2026-12-16 (piano roll button and strength; the look is unchecked). |
-| Recording notes from a keyboard | Open. Needs a keyboard to test. |
+| Recording notes from a keyboard | Built 2026-12-28. Needs a keyboard to test. |
 | Free stretch of MIDI clips | Built 2026-12-16 (Alt+drag the clip edge; the look is unchecked). |
 
 ### Video and ADR
@@ -104,7 +104,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 
 ### The assistant connection (MCP)
 
-Built, not tried with a real assistant: the local pipe, token file and two off-by-default switches, the companion program (`altered-audio-mcp`, MCP over stdio), nine read tools, the Settings page with paste-in setup lines, and release packaging (built and bundled in the 0.75.7 Windows installer and portable zip; still not tried with a real assistant). Marker change tools built 2026-12-16 (add, update, remove; one labelled undo step each; not tried with a real assistant). Open: further change tool groups, one at a time, each one labelled undo step.
+Built, not tried with a real assistant: the local pipe, token file and two off-by-default switches, the companion program (`altered-audio-mcp`, MCP over stdio), nine read tools, the Settings page with paste-in setup lines, and release packaging (built and bundled in the 0.75.7 Windows installer and portable zip; still not tried with a real assistant). Marker change tools built 2026-12-16 (add, update, remove; one labelled undo step each; not tried with a real assistant). On hold (project lead, 2026-12-28): no more tools until the other features are in and there is a map of the jobs an assistant should do. First ideas for the map: closing gaps, placing files, and setting Voice Chains and cleanup by the kind of file added.
 
 ### Language
 
@@ -118,12 +118,14 @@ Localization: open. After the full Rust interface (project lead, 2026-12-28). Th
 | Schools and districts page, SECURITY.md | Exist. |
 | About: list of dependencies | Built (0.75.10): Help > About > Open source notices, a searchable list made by `scripts/gen-notices.mjs`. |
 | Document review (legal, security, readme, how-to) | Due at 0.80, full review with licence checks. |
-| Linux AppImage and deb, macOS dmg | Experimental builds exist. Installers, signing and testers still open. |
+| Linux AppImage and deb, macOS dmg | Experimental builds exist. A release waits for every platform (2026-12-28). Testers still open. |
+| Signed installers | No paid certificate (project lead, 2026-12-28), and 1.0 does not wait for one. Free ways to look at: the SignPath Foundation for Windows, and the Microsoft Store. Apple has no free way for a company, so the Mac app stays unsigned. |
+| Ogg, Opus, AAF and DAWproject export | Pre-1.0 (project lead, 2026-12-28). |
 | Soak (two clean weeks, fixes only), format freeze | Open, last. |
 
 ### Full Rust interface
 
-2026-12-27: every menu command and shortcut answers in it, the keyboard reaches every control, and a screen reader can read it. What is left is use on a real PC (`docs/hand-test-0.75.29.md`), then the changeover in `docs/swap-removal.md`.
+2026-12-27: every menu command and shortcut answers in it, the keyboard reaches every control, and a screen reader can read it. What is left is use on a real PC (`docs/hand-test-0.75.33.md`), then the changeover in `docs/swap-removal.md`.
 
 2026-12-23: the native window (`native-ui/`, handoff in `docs/native-handoff.md`) is the road to this. It sits beside the web interface, which stays the default, behind Edit > Settings > General > Experimental. Test builds and Windows releases carry it. Web code is removed piece by piece, only for what has reached parity (`docs/swap-removal.md`). The hybrid surface steps below are paused while the native window is tried.
 
@@ -145,7 +147,7 @@ File format compatibility has its own list in `docs/plan-format-compatibility.md
 Small and sure first, big and hardware-bound last.
 
 1. Loudness card setting (done, PR 603).
-2. MCP change tools (the bridge and read tools are built).
+2. Export to Ogg, Opus, DAWproject and AAF. (More assistant tools are on hold, 2026-12-28.)
 3. Network library: placeholder handling and pulling by collection (the rest is built).
 4. MIDI: quantize, free stretch.
 5. Music Remover: one window, Settings page.
@@ -155,7 +157,7 @@ Small and sure first, big and hardware-bound last.
 9. Video: H.265, VP9, AV1 (built 2026-12-28).
 10. The full Rust interface, with the web view removed.
 11. Then: Find Music, localization, plug-in windows on Linux and macOS (order set by the project lead, 2026-12-28).
-12. Release work: 0.80 review, installers, signing, soak.
+12. Release work: 0.80 review, soak.
 
 ## After 1.0 (outside calls, or not worth holding 1.0 for)
 

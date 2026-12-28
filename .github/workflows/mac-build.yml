@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) The GeekCast Radio Network, LLC.
+# This file is part of Altered Audio Editor.
+
+# One Mac build of a release: the app, its disk image and the updater's archive, handed over as a
+# build artifact. release.yml calls it for each kind of Mac, and calls it again on another kind of
+# machine when GitHub had none free the first time. Not signed or notarized (no Apple account).
+
+name: Mac build
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      # arm64 or intel. Both are built on Apple silicon; intel by cross-compiling.
+      kind:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build on ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    env:
+      TARGET: ${{ inputs.kind == 'intel' && 'x86_64-apple-darwin' || 'aarch64-apple-darwin' }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ env.TARGET }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ inputs.kind }}-${{ inputs.runner }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      # Remove Music: the separator program and the built-in MDX-Net model go into the package.
+      # If either fails, the build still goes on without it.
+      - name: Add the Music Remover
+        continue-on-error: true
+        uses: ./.github/actions/music-remover-bundle
+        with:
+          target: ${{ env.TARGET }}
+
+      # "-" means an ad hoc signature: no Apple account, no notarization.
+      # Apple silicon needs at least this to run the app at all.
+      - name: Build
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        run: bash scripts/build-mac.sh --target "$TARGET" --features pure-aac,pure-video,pure-he-aac
+
+      - name: Package
+        env:
+          TAG: ${{ inputs.tag }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          out="$RUNNER_TEMP/release"
+          from="src-tauri/target/$TARGET/release/bundle"
+          name="Altered-Audio-Editor-$TAG-macos-$KIND"
+          mkdir -p "$out"
+          cp "$from"/dmg/*.dmg "$out/$name.dmg"
+          # The archive and signature the in-app updater uses to replace the app.
+          cp "$from"/macos/*.app.tar.gz "$out/$name.app.tar.gz"
+          cp "$from"/macos/*.app.tar.gz.sig "$out/$name.app.tar.gz.sig"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macos-${{ inputs.kind }}
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+          overwrite: true

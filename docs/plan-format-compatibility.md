@@ -16,7 +16,7 @@ Project lead, 2026-12-16: bring in the other project, video and audio formats, w
 
 | Item | Notes | Where it comes from |
 | --- | --- | --- |
-| AAF import | Strict external-media files first. Built on the `craft-aaf` crate under the craft-libs rules. Plan in `docs/plan-aaf-import.md` (2026-12-16). Needs a real AAF file from a DAW to turn on by default. | SoundCraft concepts, approved 2026-12-16 |
+| AAF import | Built 2026-12-27 with our own reader (`src-tauri/src/aaf_import.rs`). Tried on one real file, without its audio. | SoundCraft concepts, approved 2026-12-16 |
 | Avid-style media databases | After AAF. | SoundCraft concepts |
 | OMF import | After AAF, if a real file turns up. | |
 | DAWproject import | Built 2026-12-16 (`src-tauri/src/dawproject_import.rs`): audio tracks, clips, fades, markers; audio in the zip is unpacked next to the project. Export is still open. | docs/backlog.md |
@@ -39,8 +39,8 @@ Project lead, 2026-12-16: bring in the other project, video and audio formats, w
 
 | Item | Notes |
 | --- | --- |
-| H.265, VP9, AV1 in the built-in decoder | Large. The decoders exist in the craft libraries. |
-| Write the mix back into the video file | Needs a muxer. |
+| H.265, VP9, AV1 in the built-in decoder | Built 2026-12-28. |
+| Write the mix back into the video file | Built (`export/mp4mux.rs`), H.264 only. |
 | Proxy copy for smooth playback | Plan in the project notes. Waits for the playback log from issue 493. |
 | AVI | Stays with the system player. |
 | Video ADR | After 1.0. |

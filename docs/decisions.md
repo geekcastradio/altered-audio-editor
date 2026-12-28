@@ -5193,3 +5193,11 @@ Both interfaces. He finds the Rust interface matches the web view and fixes some
 - **The library's picture opens a menu**: Choose Picture, Use Selected Picture, Remove Picture and Show Color. It opened only the color before. A PNG or JPEG dropped on it takes its place, copied into the library and set as one undo step; so does a picture dragged up from the list.
 - **The list and tiles button seemed to do nothing** when every bin was shut, because it changes what is inside the bins. It now opens the bins that have something in them when none is open.
 - **The Libraries search box lines up with the picture above it.** A search box too narrow for its hint says Search instead of a cut-off sentence.
+
+## 2026-12-28: A release waits for every platform, and what 1.0 still takes
+
+- **No draft without Linux and both Macs.** Version 0.75.32 went out without the Intel Mac files, because GitHub had no Mac machine free and cancels a job after a wait. The release workflow now makes the draft only when Windows, Linux and both Mac builds are there, and stops if one expected file is missing. Each Mac build has a second and a third try, on other kinds of Mac machine (`.github/workflows/mac-build.yml`). If all fail, Re-run failed jobs picks up where it stopped.
+- **Pre-1.0 now has Ogg, Opus, AAF and DAWproject export** (project lead).
+- **The assistant connection is on hold** (project lead). What is built stays, off by default. More tools come after the other features, once there is a map of the jobs worth automating.
+- **The web view goes once the project lead, the reporter of issue 493 and others have checked the Rust interface.** He starts with real episodes.
+- **No paid signing.** 1.0 does not wait for a certificate. The free ways are listed in `docs/roadmap-1.0.md`.

@@ -7,9 +7,8 @@
 # release, so nothing is public until you review and publish it. Publishing
 # makes it the Latest release, which is where the in-app updater looks.
 # Each platform builds in its own job and hands its files over as a build
-# artifact; the last job makes the draft with everything that built.
-# Linux and macOS are experimental: if one fails, the draft still gets
-# the Windows files. The macOS build is not signed or notarized (no Apple
+# artifact; the last job makes the draft, and only when every platform built:
+# Windows, Linux and both kinds of Mac. The macOS build is not signed or notarized (no Apple
 # developer account). Files are staged in the runner's temp folder, never
 # in the repository, so nothing old from the checkout can slip in.
 # The first job checks that the tag matches the version in the files, so a tag
@@ -229,7 +228,6 @@ jobs:
     # The oldest Ubuntu LTS still supported: an AppImage can only run on systems with at least the
     # glibc it was built against, so building on the newest runner locks out older distributions.
     runs-on: ubuntu-22.04
-    continue-on-error: true
     timeout-minutes: 60
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -294,7 +292,7 @@ jobs:
           mkdir -p "$out"
           cp src-tauri/target/release/bundle/appimage/*.AppImage "$out/Altered-Audio-Editor-$tag-x86_64.AppImage"
           # The AppImage is what the in-app updater replaces; its signature goes with it.
-          cp src-tauri/target/release/bundle/appimage/*.AppImage.sig "$out/Altered-Audio-Editor-$tag-x86_64.AppImage.sig" || echo "::warning::No AppImage signature, so Linux will not update itself."
+          cp src-tauri/target/release/bundle/appimage/*.AppImage.sig "$out/Altered-Audio-Editor-$tag-x86_64.AppImage.sig"
           cp src-tauri/target/release/bundle/deb/*.deb "$out/Altered-Audio-Editor-$tag-linux-amd64.deb"
 
       - uses: actions/upload-artifact@v6
@@ -303,127 +301,84 @@ jobs:
           path: ${{ runner.temp }}/release/*
           if-no-files-found: error
 
-  macos:
+  # The Macs. GitHub cancels a job when it has no machine free for a quarter of an hour, so each
+  # build has a second and a third try on other kinds of machine.
+  mac-arm64:
     name: macOS Apple silicon (experimental, unsigned)
     needs: verify
     if: needs.verify.outputs.proceed == 'true'
-    runs-on: macos-26
-    continue-on-error: true
-    env:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v5
+    uses: ./.github/workflows/mac-build.yml
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+      kind: arm64
+      runner: macos-26
+    secrets: inherit
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
+  mac-arm64-2:
+    name: macOS Apple silicon, second try
+    needs: [verify, mac-arm64]
+    if: ${{ always() && needs.verify.outputs.proceed == 'true' && needs.mac-arm64.result != 'success' }}
+    uses: ./.github/workflows/mac-build.yml
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+      kind: arm64
+      runner: macos-15
+    secrets: inherit
 
-      - uses: dtolnay/rust-toolchain@stable
+  mac-arm64-3:
+    name: macOS Apple silicon, third try
+    needs: [verify, mac-arm64, mac-arm64-2]
+    if: ${{ always() && needs.verify.outputs.proceed == 'true' && needs.mac-arm64.result != 'success' && needs.mac-arm64-2.result != 'success' }}
+    uses: ./.github/workflows/mac-build.yml
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+      kind: arm64
+      runner: macos-14
+    secrets: inherit
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      # Remove Music: the separator program and the built-in MDX-Net model go into the package.
-      # If either fails, the build still goes on without it.
-      - name: Add the Music Remover
-        continue-on-error: true
-        uses: ./.github/actions/music-remover-bundle
-
-      # "-" means an ad hoc signature: no Apple account, no notarization.
-      # Apple silicon needs at least this to run the app at all.
-      - name: Build
-        env:
-          APPLE_SIGNING_IDENTITY: "-"
-        run: bash scripts/build-mac.sh --features pure-aac,pure-video,pure-he-aac
-
-      - name: Package
-        run: |
-          tag="${{ env.TAG }}"
-          out="$RUNNER_TEMP/release"
-          mkdir -p "$out"
-          cp src-tauri/target/release/bundle/dmg/*.dmg "$out/Altered-Audio-Editor-$tag-macos-arm64.dmg"
-          # The archive and signature the in-app updater uses to replace the app.
-          cp src-tauri/target/release/bundle/macos/*.app.tar.gz "$out/Altered-Audio-Editor-$tag-macos-arm64.app.tar.gz" || echo "::warning::No updater archive, so this Mac will not update itself."
-          cp src-tauri/target/release/bundle/macos/*.app.tar.gz.sig "$out/Altered-Audio-Editor-$tag-macos-arm64.app.tar.gz.sig" || true
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: macos
-          path: ${{ runner.temp }}/release/*
-          if-no-files-found: error
-
-  # Intel Macs. Built on the Apple silicon runner by cross-compiling, so it needs no
-  # Intel runner. Experimental like the other non-Windows builds: if it fails, the
-  # draft still gets the rest.
-  macos-intel:
+  mac-intel:
     name: macOS Intel (experimental, unsigned)
     needs: verify
     if: needs.verify.outputs.proceed == 'true'
-    runs-on: macos-26
-    continue-on-error: true
-    timeout-minutes: 60
-    env:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v5
+    uses: ./.github/workflows/mac-build.yml
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+      kind: intel
+      runner: macos-26
+    secrets: inherit
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
+  mac-intel-2:
+    name: macOS Intel, second try
+    needs: [verify, mac-intel]
+    if: ${{ always() && needs.verify.outputs.proceed == 'true' && needs.mac-intel.result != 'success' }}
+    uses: ./.github/workflows/mac-build.yml
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+      kind: intel
+      runner: macos-15
+    secrets: inherit
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-apple-darwin
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: intel
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      # Remove Music: the separator program and the built-in MDX-Net model go into the package.
-      # If either fails, the build still goes on without it.
-      - name: Add the Music Remover
-        continue-on-error: true
-        uses: ./.github/actions/music-remover-bundle
-        with:
-          target: x86_64-apple-darwin
-
-      - name: Build
-        env:
-          APPLE_SIGNING_IDENTITY: "-"
-        run: bash scripts/build-mac.sh --target x86_64-apple-darwin --features pure-aac,pure-video,pure-he-aac
-
-      - name: Package
-        run: |
-          tag="${{ env.TAG }}"
-          out="$RUNNER_TEMP/release"
-          mkdir -p "$out"
-          cp src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg "$out/Altered-Audio-Editor-$tag-macos-intel.dmg"
-          cp src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz "$out/Altered-Audio-Editor-$tag-macos-intel.app.tar.gz" || echo "::warning::No updater archive, so this Mac will not update itself."
-          cp src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz.sig "$out/Altered-Audio-Editor-$tag-macos-intel.app.tar.gz.sig" || true
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: macos-intel
-          path: ${{ runner.temp }}/release/*
-          if-no-files-found: error
+  mac-intel-3:
+    name: macOS Intel, third try
+    needs: [verify, mac-intel, mac-intel-2]
+    if: ${{ always() && needs.verify.outputs.proceed == 'true' && needs.mac-intel.result != 'success' && needs.mac-intel-2.result != 'success' }}
+    uses: ./.github/workflows/mac-build.yml
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+      kind: intel
+      runner: macos-14
+    secrets: inherit
 
   draft:
     name: Draft release
-    needs: [verify, windows, linux, macos, macos-intel]
-    # Runs when Windows built, whatever happened to Linux and macOS.
-    if: always() && needs.verify.outputs.proceed == 'true' && (needs.windows.result == 'success' || inputs.mac_only == true)
+    needs: [verify, windows, linux, mac-arm64, mac-arm64-2, mac-arm64-3, mac-intel, mac-intel-2, mac-intel-3]
+    # Only with every platform there (project lead, 2026-12-28). When one is missing there is no
+    # draft: use Re-run failed jobs on this run. What did build is kept and not built again.
+    if: >-
+      ${{ always() && needs.verify.outputs.proceed == 'true'
+      && (inputs.mac_only == true || (needs.windows.result == 'success' && needs.linux.result == 'success'))
+      && (needs.mac-arm64.result == 'success' || needs.mac-arm64-2.result == 'success' || needs.mac-arm64-3.result == 'success')
+      && (needs.mac-intel.result == 'success' || needs.mac-intel-2.result == 'success' || needs.mac-intel-3.result == 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -463,6 +418,14 @@ jobs:
             gh release upload "$tag" --clobber ./*
             exit 0
           fi
+          # Every file a release has. One missing stops the draft here.
+          missing=0
+          for end in setup.exe setup.exe.sig portable.zip x86_64.AppImage x86_64.AppImage.sig linux-amd64.deb \
+            macos-arm64.dmg macos-arm64.app.tar.gz macos-arm64.app.tar.gz.sig \
+            macos-intel.dmg macos-intel.app.tar.gz macos-intel.app.tar.gz.sig; do
+            if [ ! -f "Altered-Audio-Editor-$tag-$end" ]; then echo "::error::Missing: Altered-Audio-Editor-$tag-$end"; missing=1; fi
+          done
+          if [ "$missing" = 1 ]; then exit 1; fi
           no_sep=0
           if [ -f NO-SEPARATOR.txt ]; then no_sep=1; echo "::warning::The separator build failed; the Windows installer has no Remove Music."; rm NO-SEPARATOR.txt; fi
           # The manifest the in-app updater reads. Windows is required; each other platform is
