@@ -146,11 +146,11 @@ jobs:
           if ((Get-FileHash $exe).Hash -ne (Get-FileHash to-sign/altered-audio-editor.exe).Hash) { throw "The installed program is not the signed one." }
           if ((Get-AuthenticodeSignature $exe).Status -ne "Valid") { throw "The signature did not survive the packaging." }
           foreach ($e in "altaudio", "wav", "opus") {
-            $id = (Get-ItemProperty "Registry::HKEY_CURRENT_USER\Software\Classes\.$e" -ErrorAction Ignore).'(default)'
-            $with = (Get-Item "Registry::HKEY_CURRENT_USER\Software\Classes\.$e\OpenWithProgids" -ErrorAction Ignore).Property
+            $id = (Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\.$e" -ErrorAction Ignore).'(default)'
+            $with = (Get-Item "Registry::HKEY_CLASSES_ROOT\.$e\OpenWithProgids" -ErrorAction Ignore).Property
             Write-Host ".$e opens with '$id', listed: $with"
             $all = @($id) + @($with) | Where-Object { $_ }
-            $ours = $all | Where-Object { (Get-ItemProperty "Registry::HKEY_CURRENT_USER\Software\Classes\$_\shell\open\command" -ErrorAction Ignore).'(default)' -like "*altered-audio-editor.exe*" }
+            $ours = $all | Where-Object { (Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\$_\shell\open\command" -ErrorAction Ignore).'(default)' -like "*altered-audio-editor.exe*" }
             if (-not $ours) { throw ".$e is not one of its file types." }
           }
           "DIR=$dir" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
