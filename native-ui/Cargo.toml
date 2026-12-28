@@ -99,5 +99,7 @@ required-features = ["window"]
 opt-level = 3
 
 [patch.crates-io]
+# Without its Linux part, for the same zbus advisory (see the note in its folder).
+accesskit_winit = { path = "../src-tauri/vendor/accesskit_winit" }
 # Seeking in MKV (see the note in its folder).
 symphonia-format-mkv = { path = "../src-tauri/vendor/symphonia-format-mkv" }
