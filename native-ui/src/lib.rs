@@ -563,12 +563,12 @@ pub mod time_input;
 pub mod ui_switch;
 
 /// The app's own folders, and moving what older versions left elsewhere, from its source.
-#[cfg(feature = "window")]
+#[cfg(all(feature = "window", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/paths.rs"]
 pub mod paths;
 
-#[cfg(feature = "window")]
+#[cfg(all(feature = "window", not(test)))]
 pub mod alone;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
