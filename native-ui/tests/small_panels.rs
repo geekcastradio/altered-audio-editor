@@ -87,6 +87,33 @@ fn an_empty_pad_asks_for_a_file_and_a_full_one_plays_it() {
 }
 
 #[test]
+fn a_pad_played_while_it_runs_is_heard_at_once_and_kept_for_after() {
+    let mut v = open("soundboard");
+    v.set_pad(0, Some("/sounds/Sting.wav"));
+    let tracks = v.tracks.len();
+    v.playing = true;
+    v.playhead = 2.0;
+    press(&mut v, "soundboard", "pad:0");
+    v.playhead = 3.0;
+    press(&mut v, "soundboard", "pad:0");
+    assert_eq!(v.small.play_pad, None);
+    assert_eq!(v.small.sound_pads.len(), 2);
+    assert!(v.land_pads().is_none(), "still playing");
+    v.playing = false;
+    let (id, files) = v.land_pads().expect("played pads land after the stop");
+    assert_eq!(files, [std::path::PathBuf::from("/sounds/Sting.wav")]);
+    assert!(v.land_pads().is_none(), "once");
+    // A file that cannot be read says so and changes nothing.
+    v.landed(id, 0, None);
+    v.finish_landings();
+    assert_eq!(v.tracks.len(), tracks);
+    assert!(v
+        .chosen
+        .as_deref()
+        .is_some_and(|c| c.contains("could not be read")));
+}
+
+#[test]
 fn a_playlist_is_built_ordered_and_undone() {
     let mut v = open("playlist");
     v.master.markers = vec![

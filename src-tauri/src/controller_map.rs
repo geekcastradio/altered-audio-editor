@@ -13,7 +13,7 @@ use crate::js_compat::js_round;
 use serde_json::{json, Value};
 
 /// A menu command a controller can run: (id, label).
-pub const ACTIONS: [(&str, &str); 10] = [
+pub const ACTIONS: [(&str, &str); 19] = [
     ("multitrack.play-pause", "Play / Stop"),
     ("multitrack.stop", "Stop"),
     ("multitrack.record", "Record"),
@@ -24,6 +24,15 @@ pub const ACTIONS: [(&str, &str); 10] = [
     ("edit.undo", "Undo"),
     ("edit.redo", "Redo"),
     ("file.save", "Save"),
+    ("soundboard.pad-1", "Soundboard Pad 1"),
+    ("soundboard.pad-2", "Soundboard Pad 2"),
+    ("soundboard.pad-3", "Soundboard Pad 3"),
+    ("soundboard.pad-4", "Soundboard Pad 4"),
+    ("soundboard.pad-5", "Soundboard Pad 5"),
+    ("soundboard.pad-6", "Soundboard Pad 6"),
+    ("soundboard.pad-7", "Soundboard Pad 7"),
+    ("soundboard.pad-8", "Soundboard Pad 8"),
+    ("soundboard.pad-9", "Soundboard Pad 9"),
 ];
 
 fn text<'a>(v: &'a Value, k: &str) -> &'a str {

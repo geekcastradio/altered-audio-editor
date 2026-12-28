@@ -91,6 +91,15 @@ export const ACTIONS: { id: string; label: string }[] = [
   { id: "edit.undo", label: "Undo" },
   { id: "edit.redo", label: "Redo" },
   { id: "file.save", label: "Save" },
+  { id: "soundboard.pad-1", label: "Soundboard Pad 1" },
+  { id: "soundboard.pad-2", label: "Soundboard Pad 2" },
+  { id: "soundboard.pad-3", label: "Soundboard Pad 3" },
+  { id: "soundboard.pad-4", label: "Soundboard Pad 4" },
+  { id: "soundboard.pad-5", label: "Soundboard Pad 5" },
+  { id: "soundboard.pad-6", label: "Soundboard Pad 6" },
+  { id: "soundboard.pad-7", label: "Soundboard Pad 7" },
+  { id: "soundboard.pad-8", label: "Soundboard Pad 8" },
+  { id: "soundboard.pad-9", label: "Soundboard Pad 9" },
 ];
 
 const TRACK_LABEL: Record<string, string> = { volume: "Volume", pan: "Pan", mute: "Mute", solo: "Solo", arm: "Arm", touch: "Fader Touch" };

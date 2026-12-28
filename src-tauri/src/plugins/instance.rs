@@ -629,6 +629,44 @@ pub fn fresh<T>(f: impl FnOnce() -> T) -> T {
     out
 }
 
+/// The scope of the copies the player hears while recording.
+const MONITOR_SCOPE: u64 = u64::MAX;
+
+/// The id of the second copy of a slot's plug-in, the one the player hears while recording.
+/// Asked of a copy, it gives the slot's own id.
+pub fn monitor_id(slot: Id) -> Id {
+    Id::from_u128(slot.as_u128() ^ 0x6d6f_6e69_746f_7221_5a5a_a5a5_0f0f_f0f0)
+}
+
+/// Runs `f` starting plug-ins as those second copies: a maker's shared process is not playback's.
+pub fn monitoring<T>(f: impl FnOnce() -> T) -> T {
+    let scope = SCOPE.with(|c| c.replace(MONITOR_SCOPE));
+    let out = f();
+    SCOPE.with(|c| c.set(scope));
+    out
+}
+
+/// Whether the plug-ins started on this thread are second copies.
+fn is_monitoring() -> bool {
+    SCOPE.with(Cell::get) == MONITOR_SCOPE
+}
+
+/// Second copies that run, so their news is not taken for the slots' own.
+fn copies() -> &'static Mutex<HashSet<Id>> {
+    static C: OnceLock<Mutex<HashSet<Id>>> = OnceLock::new();
+    C.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Lets go of the second copies in `ids`. One still in use ends when its user does.
+pub fn release(ids: &HashSet<Id>) {
+    if let Ok(mut p) = pool().lock() {
+        p.retain(|id, _| !ids.contains(id));
+    }
+    if let Ok(mut c) = copies().lock() {
+        c.retain(|id| !ids.contains(id));
+    }
+}
+
 fn slot_params(slot: &EffectSlot) -> Vec<(u32, f64)> {
     slot.params
         .iter()
@@ -671,11 +709,18 @@ pub fn host_for(slot: &EffectSlot, rate: u32) -> Option<Arc<Mutex<Host>>> {
     let host = match started {
         Ok(h) => Arc::new(Mutex::new(h)),
         Err(e) => {
-            report_failure(slot.id, e);
+            if !is_monitoring() {
+                report_failure(slot.id, e);
+            }
             return None;
         }
     };
     if !fresh {
+        if is_monitoring() {
+            if let Ok(mut c) = copies().lock() {
+                c.insert(slot.id);
+            }
+        }
         if let Ok(mut p) = pool().lock() {
             p.insert(
                 slot.id,
@@ -768,7 +813,7 @@ pub fn latency(slot: &EffectSlot) -> usize {
 /// Stops the hosts of slots no longer in the session.
 pub fn retain(slots: &HashSet<Id>) {
     if let Ok(mut p) = pool().lock() {
-        p.retain(|id, _| slots.contains(id));
+        p.retain(|id, _| slots.contains(id) || slots.contains(&monitor_id(*id)));
     }
 }
 
@@ -807,7 +852,11 @@ pub fn take_events() -> Vec<(Id, Events)> {
         .lock()
         .map(|p| p.iter().map(|(id, e)| (*id, e.host.clone())).collect())
         .unwrap_or_default();
+    let second = copies().lock().map(|c| c.clone()).unwrap_or_default();
     for (id, h) in hosts {
+        if second.contains(&id) {
+            continue;
+        }
         // A host busy processing is checked next time.
         if let Ok(h) = h.try_lock() {
             let e = h.take_events();
@@ -936,6 +985,13 @@ impl Instrument {
             host,
             latency,
             pending,
+        }
+    }
+
+    /// The slot's controls moved: they are set with the next block.
+    pub fn follow(&mut self, slot: &EffectSlot) {
+        if let Some(h) = self.host.as_ref().and_then(|h| h.lock().ok()) {
+            self.pending = h.differing(&slot_params(slot));
         }
     }
 

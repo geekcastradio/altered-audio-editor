@@ -399,6 +399,7 @@ impl View {
                 match k {
                     0 => "Mute",
                     1 => "Solo",
+                    2 if self.tracks[i].midi.is_some() => crate::keys_in::ARM,
                     2 => "Arm for recording: Record records this track's input",
                     3 => MONO,
                     4 => "Monitor Input: hear this track's input through the speakers while it is armed. Use headphones: speakers feed back into the mic.",

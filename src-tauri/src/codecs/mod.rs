@@ -10,6 +10,7 @@ pub mod cue;
 mod he_aac;
 mod longwav;
 mod mkv_names;
+mod mp4_boxes;
 mod mp4_names;
 mod opus;
 mod probe;

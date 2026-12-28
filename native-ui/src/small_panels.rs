@@ -52,6 +52,9 @@ pub struct Small {
     pub want_pad: Option<usize>,
     /// A pad was pressed: its file is to go on the session at the playhead.
     pub play_pad: Option<std::path::PathBuf>,
+    /// Pads pressed while the session runs: heard at once, on the timeline after the stop.
+    pub sound_pads: Vec<(usize, std::path::PathBuf)>,
+    pub hits: Vec<crate::pads_bins::PadHit>,
     pub pads_changed: bool,
     /// The kinds of mark Review shows; none is all of them.
     pub filter: Option<ReviewKind>,
@@ -1174,6 +1177,11 @@ impl View {
             Some(_) if self.scene != Scene::Multitrack => {
                 self.chosen = Some("Open a session in the Multitrack editor first".into());
             }
+            Some(path) if self.playing || self.recording => {
+                let at = f64::from(self.playhead.max(0.0));
+                crate::pads_bins::add_hit(&mut self.small.hits, i, &path, at);
+                self.small.sound_pads.push((i, path.into()));
+            }
             Some(path) => self.small.play_pad = Some(path.into()),
         }
     }
@@ -1199,6 +1207,23 @@ impl View {
             .iter()
             .map(|p| serde_json::json!({ "path": p.path, "label": p.label }))
             .collect()
+    }
+
+    /// The Soundboard's menu rows say what each pad holds.
+    pub(crate) fn pad_rows(&self, menu: &mut crate::menus::Menu) {
+        for row in menu.subs.values_mut().flat_map(|s| &mut s.rows) {
+            let Some(n) = row.label.strip_prefix("Pad ").and_then(|r| {
+                let n = r.split([' ', ':']).next()?;
+                n.parse::<usize>().ok()
+            }) else {
+                continue;
+            };
+            let pad = self.small.pads.get(n.wrapping_sub(1));
+            row.label = match pad.filter(|p| p.path.is_some()) {
+                Some(p) => format!("Pad {n}: {}", p.label),
+                None => format!("Pad {n} (empty)"),
+            };
+        }
     }
 
     /// The menu rows that belong to these panels. False when `path` is not one.

@@ -13,7 +13,7 @@ import type { ChannelLevels } from "../panels/editor/normalize";
 import { listen } from "@tauri-apps/api/event";
 import type { OutputFormat } from "./output-format";
 import { invoke } from "@tauri-apps/api/core";
-import type { EffectChainDoc, EffectSlotDoc, MediaRefDoc, MaskBoxDoc } from "../stores/session";
+import type { EffectChainDoc, EffectSlotDoc, MediaRefDoc, MaskBoxDoc, MidiClipDoc, TrackDoc } from "../stores/session";
 import type { VideoMeta, VideoStats } from "./video";
 import type { SpectralMask } from "../panels/editor/spectrum";
 
@@ -189,6 +189,15 @@ export interface PreviewStatus {
 export function previewPlay(key: string, start = 0): Promise<void> {
   const { path, stream } = splitSourceKey(key);
   return invoke<void>("preview_play", { path, start, stream: stream ?? null });
+}
+
+/** Plays a Soundboard pad over whatever is playing or recording. */
+export function padPlay(pad: number, path: string): Promise<void> {
+  return invoke<void>("pad_play", { pad, path });
+}
+
+export function padsStop(): Promise<void> {
+  return invoke<void>("pads_stop");
 }
 
 export function previewStop(): Promise<void> {
@@ -1372,6 +1381,11 @@ export function recordMonitor(targets: RecordTarget[]): Promise<void> {
   return invoke<void>("record_monitor", { targets });
 }
 
+/** The Voice Chains of monitored tracks changed: what is heard follows, also during a take. */
+export function recordChains(targets: RecordTarget[]): Promise<void> {
+  return invoke<void>("record_chains", { targets });
+}
+
 /** One file for Batch Convert. `id` ties progress events back to the list row. */
 export interface BatchJob {
   id: string;
@@ -1732,6 +1746,23 @@ export function controllerPorts(): Promise<string[]> {
 }
 
 /** Listens to exactly these inputs; resolves to the ones that opened. */
+/** The armed MIDI tracks: their keyboards are listened to and their instruments heard. */
+export function keysFollow(tracks: TrackDoc[], tempo: unknown, bound: [number, number][]): Promise<void> {
+  return invoke<void>("keys_follow", { tracks, tempo, bound });
+}
+/** Recording begins. True when a MIDI track is armed. */
+export function keysBegin(): Promise<boolean> {
+  return invoke<boolean>("keys_begin");
+}
+/** Why the keyboard is not heard, once. */
+export function keysNote(): Promise<string | null> {
+  return invoke<string | null>("keys_note");
+}
+/** Recording ended: the MIDI clips of each track that was played. `range` is in seconds. */
+export function keysFinish(range: [number, number], tempo: unknown, tracks: Record<string, { clips: MidiClipDoc[]; id: string; name: string }>): Promise<Record<string, MidiClipDoc[]>> {
+  return invoke<Record<string, MidiClipDoc[]>>("keys_finish", { range, tempo, tracks });
+}
+
 export function controllerOpen(names: string[]): Promise<string[]> {
   return invoke<string[]>("controller_open", { names });
 }

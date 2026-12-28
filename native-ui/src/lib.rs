@@ -433,6 +433,15 @@ pub mod engine {
         pub type Fill = Box<dyn FnMut(&mut Vec<f32>) -> bool + Send>;
         pub type MakeFill = Box<dyn FnOnce(usize, u32) -> Result<Fill, String> + Send>;
     }
+    #[cfg(all(feature = "sound", not(test)))]
+    #[path = "../../../src-tauri/src/engine/keys.rs"]
+    pub mod keys;
+    #[cfg(feature = "sound")]
+    #[path = "../../../src-tauri/src/engine/monitor.rs"]
+    pub mod monitor;
+    #[cfg(feature = "sound")]
+    #[path = "../../../src-tauri/src/engine/pads.rs"]
+    pub mod pads;
     #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/preview.rs"]
     pub mod preview;
@@ -680,6 +689,7 @@ pub mod js_compat;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/keymap_state.rs"]
 pub mod keymap_state;
+pub mod keys_in;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/library_view.rs"]
 pub mod library_view;
@@ -716,6 +726,9 @@ pub mod midi_edit;
 #[path = "../../src-tauri/src/midi_file.rs"]
 pub mod midi_file;
 pub mod midi_lane;
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/midi_take.rs"]
+pub mod midi_take;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/mix_routing.rs"]
 pub mod mix_routing;

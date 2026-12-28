@@ -407,9 +407,109 @@ fn plug_ins_scan_mix_keep_settings_and_survive_crashes() {
     assert!(frames >= hold + rate as usize / 3, "with a tail");
     instance::retain(&Default::default());
 
+    // Playing the keyboard live: a second copy of the instrument, through the Voice Chain.
+    use altered_audio_editor_lib::controllers::{Kind, Message};
+    use altered_audio_editor_lib::engine::keys;
+    use altered_audio_editor_lib::midi_take::Key;
+    s.tracks[0].record_armed = true;
+    let armed = keys::armed_of(&s.tracks, |i, _| i.to_string());
+    assert_eq!(keys::ports(&armed), None, "every keyboard");
+    let mut live = keys::Voices::new(48_000);
+    assert!(live.follow(armed.clone(), &s.tempo).is_empty());
+    let mut block = [0.0f32; 256];
+    let key = |on| Key {
+        on,
+        pitch: 60,
+        velocity: if on { 127 } else { 0 },
+    };
+    live.render(&mut block);
+    assert_eq!(block[100], 0.0);
+    live.key("any", key(true));
+    live.render(&mut block);
+    assert!((block[255] - 0.25).abs() < 0.01, "{}", block[255]);
+    live.key("any", key(false));
+    live.render(&mut block);
+    live.render(&mut block);
+    assert_eq!(block[255], 0.0);
+    drop(live);
+    // Recording it: the key's place in the session, whatever plays or not.
+    let mut silent = armed;
+    silent[0].instrument = None;
+    keys::follow(silent, s.tempo.clone(), [(9, 36)].into());
+    assert!(keys::begin());
+    keys::clock(10.0);
+    let m = |channel, number, value| Message {
+        port: "Keys".into(),
+        kind: Kind::Note,
+        channel,
+        number,
+        value,
+    };
+    keys::heard(&m(0, 60, 100));
+    // This pad is bound to something else.
+    keys::heard(&m(9, 36, 100));
+    keys::heard(&m(0, 60, 0));
+    let took = keys::finish();
+    assert_eq!(
+        (took.len(), took[0].0.as_str(), took[0].1.len()),
+        (1, "0", 1)
+    );
+    let n = took[0].1[0];
+    assert!(n.pitch == 60 && n.velocity == 100 && (n.from - 10.0).abs() < 0.2);
+    keys::follow(Vec::new(), s.tempo.clone(), Default::default());
+    assert!(!keys::begin());
+    s.tracks[0].record_armed = false;
+
     // No instrument: silent, nothing breaks.
     s.tracks[0].instrument = None;
     assert!(mix_range(&s, 0, 20_000).iter().all(|v| *v == 0.0));
+
+    // Hearing yourself through a plug-in while recording: its own copy, beside playback's, that
+    // follows the control while it runs and does not touch the one playback uses.
+    {
+        use altered_audio_editor_lib::engine::{monitor::MonitorMix, RecordTarget};
+        use std::collections::HashMap;
+        let fx = slot(&[("p0", 0.5)]);
+        let playing = instance::processor(&fx, 48_000).expect("starts");
+        let chain = |v: f64| {
+            let mut c = altered_audio_editor_lib::session::model::EffectChain::default();
+            let mut s = fx.clone();
+            s.params.insert("p0".into(), v);
+            c.slots.push(s);
+            c
+        };
+        let target = RecordTarget {
+            key: "mic".into(),
+            input: None,
+            channels: 1,
+            name: "mic".into(),
+            monitor: true,
+            chain: Some(chain(0.5)),
+        };
+        let mut m = MonitorMix::new(&[(target, vec![0])], 1, 48_000).unwrap();
+        let level = |m: &mut MonitorMix| {
+            let mut out = Vec::new();
+            m.mix(&[0.8; 256], &mut out);
+            (out[511] * 100.0).round() / 100.0
+        };
+        let first = level(&mut m);
+        assert!(first == 0.8 || first == 0.4, "heard at once: {first}");
+        let t0 = std::time::Instant::now();
+        while level(&mut m) != 0.4 {
+            assert!(t0.elapsed().as_secs() < 30, "the plug-in never joined");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        m.follow(&HashMap::from([("mic".to_string(), chain(0.25))]));
+        assert_eq!((level(&mut m), level(&mut m)), (0.2, 0.2));
+        let own = instance::running(fx.id).expect("playback keeps its own");
+        assert!(own.lock().unwrap().differing(&[(0, 0.5)]).is_empty());
+        let copy = instance::monitor_id(fx.id);
+        assert!(instance::running(copy).is_some());
+        instance::release(&[copy].into());
+        assert!(instance::running(copy).is_none());
+        drop(playing);
+        instance::retain(&Default::default());
+    }
 
     // Removing the folder forgets the plug-in at the next scan.
     plugins::set_folder(&folder, false);

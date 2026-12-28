@@ -77,6 +77,65 @@ pub fn with_pad(pads: &[Pad], i: usize, path: Option<&str>) -> Vec<Pad> {
         .collect()
 }
 
+/// A pad played while the session ran: which, when it began, and when the same pad cut it off.
+/// In seconds of the session.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PadHit {
+    pub pad: usize,
+    pub path: String,
+    pub at: f64,
+    pub until: Option<f64>,
+}
+
+/// Adds a hit. A pad pressed again ends its own earlier sound there.
+pub fn add_hit(hits: &mut Vec<PadHit>, pad: usize, path: &str, at: f64) {
+    for h in hits.iter_mut() {
+        if h.pad == pad && h.until.is_none() && at > h.at {
+            h.until = Some(at);
+        }
+    }
+    hits.push(PadHit {
+        pad,
+        path: path.to_string(),
+        at,
+        until: None,
+    });
+}
+
+/// The track names live pads land on: "Soundboard", then "Soundboard 2" when it has no room.
+pub fn is_pad_track(name: &str) -> bool {
+    name.strip_prefix("Soundboard").is_some_and(|r| {
+        r.is_empty()
+            || r.strip_prefix(' ')
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
+pub fn pad_track_name(have: usize) -> String {
+    if have == 0 {
+        "Soundboard".into()
+    } else {
+        format!("Soundboard {}", have + 1)
+    }
+}
+
+/// Which lane each sound goes on: the first where nothing overlaps it. `lanes` holds what is
+/// already on each Soundboard track; a number past its end is a new track.
+pub fn pad_lanes(mut lanes: Vec<Vec<(f64, f64)>>, sounds: &[(f64, f64)]) -> Vec<usize> {
+    sounds
+        .iter()
+        .map(|&(from, to)| {
+            let free = |l: &Vec<(f64, f64)>| l.iter().all(|&(a, b)| b <= from || a >= to);
+            let k = lanes.iter().position(free).unwrap_or_else(|| {
+                lanes.push(Vec::new());
+                lanes.len() - 1
+            });
+            lanes[k].push((from, to));
+            k
+        })
+        .collect()
+}
+
 /// Palette tokens used for bins and show badges.
 pub const PALETTE: [&str; 6] = [
     "--clip-1", "--clip-2", "--clip-3", "--clip-4", "--clip-5", "--clip-6",
@@ -130,4 +189,31 @@ pub fn default_color(name: &str) -> &'static str {
         h = h.wrapping_mul(31).wrapping_add(unit);
     }
     PALETTE[(h as usize) % PALETTE.len()]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pads_played_live_keep_apart() {
+        let mut hits = Vec::new();
+        add_hit(&mut hits, 0, "a.wav", 1.0);
+        add_hit(&mut hits, 1, "b.wav", 2.0);
+        add_hit(&mut hits, 0, "a.wav", 3.0);
+        let ends: Vec<_> = hits.iter().map(|h| (h.pad, h.at, h.until)).collect();
+        assert_eq!(ends, [(0, 1.0, Some(3.0)), (1, 2.0, None), (0, 3.0, None)]);
+        let on = pad_lanes(
+            vec![vec![(0.0, 100.0)]],
+            &[
+                (50.0, 150.0),
+                (100.0, 120.0),
+                (140.0, 160.0),
+                (150.0, 200.0),
+            ],
+        );
+        assert_eq!(on, [1, 0, 0, 1]);
+        assert!(is_pad_track(&pad_track_name(0)) && is_pad_track(&pad_track_name(1)));
+        assert!(!is_pad_track("Soundboard notes") && !is_pad_track("Soundboard "));
+    }
 }

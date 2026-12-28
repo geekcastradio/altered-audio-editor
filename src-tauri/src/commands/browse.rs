@@ -45,6 +45,21 @@ pub async fn preview_play(
     player.play(&path, start.unwrap_or(0.0), stream)
 }
 
+/// Plays a Soundboard pad over whatever is playing or recording.
+#[tauri::command]
+pub async fn pad_play(
+    pads: State<'_, crate::engine::pads::PadPlayers>,
+    pad: usize,
+    path: PathBuf,
+) -> Result<(), String> {
+    pads.play(pad, &path)
+}
+
+#[tauri::command]
+pub fn pads_stop(pads: State<'_, crate::engine::pads::PadPlayers>) {
+    pads.stop();
+}
+
 #[tauri::command]
 pub fn preview_stop(player: State<'_, PreviewPlayer>) {
     player.stop();

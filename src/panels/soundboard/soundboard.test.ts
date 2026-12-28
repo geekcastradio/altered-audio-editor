@@ -3,7 +3,7 @@
 // This file is part of Altered Audio Editor.
 
 import { describe, expect, it } from "vitest";
-import { emptyPads, PAD_COUNT, PadsStore, padLabel, sanitizePads, withPad } from "./soundboard";
+import { addHit, isPadTrack, padLanes, padTrackName, emptyPads, PAD_COUNT, PadsStore, padLabel, sanitizePads, withPad } from "./soundboard";
 
 describe("soundboard pads", () => {
   it("names a pad after its file", () => {
@@ -38,5 +38,33 @@ describe("soundboard pads", () => {
     s.set(emptyPads());
     expect(seen).toBe(2);
     expect(s.current[0]!.path).toBeNull();
+  });
+});
+
+describe("pads played live", () => {
+  it("a pad pressed again ends its own earlier sound, not another pad's", () => {
+    let hits = addHit([], 0, "a.wav", 100);
+    hits = addHit(hits, 1, "b.wav", 200);
+    hits = addHit(hits, 0, "a.wav", 300);
+    expect(hits.map((h) => [h.pad, h.at, h.until])).toEqual([
+      [0, 100, 300],
+      [1, 200, null],
+      [0, 300, null],
+    ]);
+  });
+  it("overlapping sounds go on lanes of their own", () => {
+    expect(
+      padLanes(
+        [[[0, 100]]],
+        [
+          [50, 150],
+          [100, 120],
+          [140, 160],
+          [150, 200],
+        ],
+      ),
+    ).toEqual([1, 0, 0, 1]);
+    expect([padTrackName(0), padTrackName(1)].map(isPadTrack)).toEqual([true, true]);
+    expect(isPadTrack("Soundboard notes")).toBe(false);
   });
 });

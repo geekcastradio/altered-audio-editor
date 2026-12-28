@@ -7,6 +7,7 @@
 //! the file. Nothing is copied or written to disk. A file past 4 GB gets a header whose sizes say
 //! "streamed", which the decoder reads to the end of the data.
 
+use super::mp4_boxes::Quiet;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -26,6 +27,30 @@ pub struct Opened {
     pub long: Option<(u64, &'static str)>,
 }
 
+/// A file as the decoder reads it, without what makes it refuse a video's sound.
+struct Source(Quiet);
+
+impl Read for Source {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Seek for Source {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+impl MediaSource for Source {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+    fn byte_len(&self) -> Option<u64> {
+        self.0.byte_len()
+    }
+}
+
 /// Opens `path` as a decoder source. Plain files are returned as they are.
 pub fn open_source(path: &Path) -> io::Result<Opened> {
     let mut file = File::open(path)?;
@@ -37,7 +62,7 @@ pub fn open_source(path: &Path) -> io::Result<Opened> {
         head.starts_with(b"RF64") || head.starts_with(b"BW64") || head.starts_with(&GUID_RIFF);
     if !is_long {
         return Ok(Opened {
-            source: Box::new(file),
+            source: Box::new(Source(Quiet::new(file)?)),
             long: None,
         });
     }

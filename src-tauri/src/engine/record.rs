@@ -10,7 +10,8 @@
 //! each track's channels to its own 32-bit float WAV file.
 //!
 //! Input monitoring: targets marked `monitor` are also mixed to stereo
-//! and sent to the default output, so the talent hears themselves.
+//! and sent to the default output, so the talent hears themselves (see
+//! `monitor.rs`).
 //! Software monitoring adds some delay (the device buffers plus about
 //! 10 to 30 ms here); an interface's own direct monitoring has none.
 
@@ -26,7 +27,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 use rtrb::{Consumer, Producer, RingBuffer};
 
-use crate::dsp::effects::ChainProcessor;
+use super::monitor::{Monitor, MonitorMix};
 use crate::session::model::EffectChain;
 use serde::{Deserialize, Serialize};
 
@@ -45,8 +46,7 @@ pub struct RecordTarget {
     /// Also play this input through the speakers.
     #[serde(default)]
     pub monitor: bool,
-    /// The track's Voice Chain. With `monitor`, the player hears the
-    /// built-in effects in it, as they were when monitoring started.
+    /// The track's Voice Chain, which the player hears with `monitor`.
     #[serde(default)]
     pub chain: Option<EffectChain>,
 }
@@ -261,91 +261,6 @@ impl LiveTap {
     }
 }
 
-/// The chain a monitored track's player hears: the track's own built-in
-/// effects. A VST3 plug-in is left out, since it runs in another process
-/// and its delay would be heard, and so is an effect that listens to
-/// another track.
-fn monitor_chain(chain: Option<&EffectChain>, rate: u32) -> Option<ChainProcessor> {
-    let mut c = chain?.clone();
-    c.slots
-        .retain(|s| !crate::plugins::is_plugin(&s.effect) && s.sidechain.is_none());
-    ChainProcessor::new(&c, rate)
-}
-
-/// Mixes the monitored targets' channels to stereo for the speakers. A
-/// mono target goes to both sides; a stereo one keeps its sides. A target
-/// with a Voice Chain is heard through its built-in effects.
-pub struct MonitorMix {
-    picks: Vec<Vec<usize>>,
-    chains: Vec<Option<ChainProcessor>>,
-    device_channels: usize,
-    side: Vec<f32>,
-    sum: Vec<f32>,
-}
-
-impl MonitorMix {
-    /// None when no target asks to be monitored.
-    pub fn new(
-        targets: &[(RecordTarget, Vec<usize>)],
-        device_channels: usize,
-        rate: u32,
-    ) -> Option<Self> {
-        let monitored: Vec<&(RecordTarget, Vec<usize>)> = targets
-            .iter()
-            .filter(|(t, c)| t.monitor && !c.is_empty())
-            .collect();
-        let picks: Vec<Vec<usize>> = monitored.iter().map(|(_, c)| c.clone()).collect();
-        let chains = monitored
-            .iter()
-            .map(|(t, _)| monitor_chain(t.chain.as_ref(), rate))
-            .collect();
-        (!picks.is_empty()).then_some(Self {
-            picks,
-            chains,
-            device_channels: device_channels.max(1),
-            side: Vec::new(),
-            sum: Vec::new(),
-        })
-    }
-
-    /// Appends one stereo frame (left, right) per whole input frame.
-    pub fn mix(&mut self, interleaved: &[f32], out: &mut Vec<f32>) {
-        let frames = interleaved.len() / self.device_channels;
-        self.sum.clear();
-        self.sum.resize(frames * 2, 0.0);
-        for (chans, chain) in self.picks.iter().zip(self.chains.iter_mut()) {
-            self.side.clear();
-            for frame in interleaved.chunks_exact(self.device_channels) {
-                let at = |i: usize| {
-                    chans
-                        .get(i)
-                        .and_then(|&c| frame.get(c))
-                        .copied()
-                        .unwrap_or(0.0)
-                };
-                if chans.len() == 1 {
-                    self.side.push(at(0));
-                    self.side.push(at(0));
-                } else {
-                    self.side.push(at(0));
-                    self.side.push(at(1));
-                }
-            }
-            if let Some(c) = chain {
-                c.process(&mut self.side);
-            }
-            for (s, v) in self.sum.iter_mut().zip(&self.side) {
-                *s += *v;
-            }
-        }
-        out.extend(self.sum.iter().map(|v| v.clamp(-1.0, 1.0)));
-    }
-}
-
-/// Most monitor audio allowed to wait for the speakers, in seconds. More
-/// than this and new audio is dropped, so the delay cannot creep up.
-const MONITOR_MAX_QUEUE: f64 = 0.08;
-
 struct Shared {
     stop: AtomicBool,
     /// Why monitoring could not start, if it could not.
@@ -405,6 +320,8 @@ enum Cmd {
     End {
         reply: mpsc::Sender<Result<Vec<Take>, String>>,
     },
+    /// The Voice Chains as they are now, by target key.
+    Chains(Arc<HashMap<String, EffectChain>>),
 }
 
 struct Running {
@@ -418,7 +335,24 @@ struct Running {
     signature: String,
 }
 
+/// The monitored targets' Voice Chains.
+fn chains_of<'a>(
+    targets: impl Iterator<Item = &'a RecordTarget>,
+) -> Arc<HashMap<String, EffectChain>> {
+    let chain = |t: &RecordTarget| (t.key.clone(), t.chain.clone().unwrap_or_default());
+    Arc::new(targets.filter(|t| t.monitor).map(chain).collect())
+}
+
 impl Running {
+    /// Passes the Voice Chains on to what the player hears.
+    fn follow(&self, chains: Arc<HashMap<String, EffectChain>>) {
+        if !chains.is_empty() {
+            for tx in &self.cmds {
+                let _ = tx.send(Cmd::Chains(chains.clone()));
+            }
+        }
+    }
+
     /// Finishes the take on every thread and leaves the streams open.
     fn end(&self) -> Result<Vec<Take>, String> {
         let mut replies = Vec::new();
@@ -485,8 +419,8 @@ impl Running {
     }
 }
 
-/// What a set of open input streams was built for: devices, channels,
-/// monitoring and the monitor chain, but not the file names. When it
+/// What a set of open input streams was built for: devices, channels
+/// and monitoring, but not the file names or the Voice Chains. When it
 /// matches, Record starts a take on the streams already open.
 fn signature(groups: &[DeviceGroup]) -> String {
     groups
@@ -496,8 +430,8 @@ fn signature(groups: &[DeviceGroup]) -> String {
                 .iter()
                 .map(|(t, c)| {
                     format!(
-                        "{}|{:?}|{}|{}|{:?}|{:?}",
-                        t.key, t.input, t.channels, t.monitor, t.chain, c
+                        "{}|{:?}|{}|{}|{:?}",
+                        t.key, t.input, t.channels, t.monitor, c
                     )
                 })
                 .collect();
@@ -580,6 +514,7 @@ impl Recorder {
         // moments of the take.
         if let Some(r) = cur.as_mut() {
             if r.signature == sig && !groups.is_empty() {
+                r.follow(chains_of(groups.iter().flat_map(|g| &g.1).map(|t| &t.0)));
                 match dir.as_deref() {
                     None => return Ok(()),
                     Some(d) => {
@@ -655,6 +590,14 @@ impl Recorder {
             signature: sig,
         });
         Ok(())
+    }
+
+    /// The monitored targets' Voice Chains changed: what the player hears follows, also during a
+    /// take. Nothing else about `targets` is looked at.
+    pub fn follow(&self, targets: &[RecordTarget]) {
+        if let Some(r) = self.current.lock().ok().as_ref().and_then(|c| c.as_ref()) {
+            r.follow(chains_of(targets.iter()));
+        }
     }
 
     /// Closes the meters, if only metering. Recording is left alone.
@@ -886,7 +829,7 @@ fn run(
 
     // Input monitoring. A system-audio take is already what the speakers
     // play, so it is never sent back to them.
-    let mut mix = if loopback {
+    let mix = if loopback {
         None
     } else {
         MonitorMix::new(&targets, channels, rate)
@@ -894,10 +837,19 @@ fn run(
     // An ASIO driver opens for one program at a time, so ASIO monitoring
     // plays on the input's own driver.
     let input_name = dev.description().ok().map(|d| d.name().to_string());
-    let mut monitor: Option<(Producer<f32>, cpal::Stream)> = None;
-    if mix.is_some() {
+    let mut monitor: Option<(Monitor, cpal::Stream)> = None;
+    let mut chains: Option<Arc<HashMap<String, EffectChain>>> = None;
+    if let Some(mix) = mix {
         match open_monitor(rate, input_name.as_deref()) {
-            Ok(v) => monitor = Some(v),
+            Ok((out, stream)) => {
+                let s = shared.clone();
+                let note = move |why: String| {
+                    if let Ok(mut n) = s.monitor_note.lock() {
+                        *n = Some(why);
+                    }
+                };
+                monitor = Monitor::start(mix, out, note).map(|m| (m, stream));
+            }
             Err(e) => {
                 if let Ok(mut n) = shared.monitor_note.lock() {
                     *n = Some(e);
@@ -905,14 +857,11 @@ fn run(
             }
         }
     }
-    let max_queue = (MONITOR_MAX_QUEUE * f64::from(rate)) as usize * 2;
-    let mut mixed: Vec<f32> = Vec::new();
-
     let mut block = vec![0f32; 4096 * channels];
     let mut drain = |consumer: &mut Consumer<f32>,
                      writer: &mut Option<TakeWriter>,
                      tap: &mut LiveTap,
-                     monitor: &mut Option<(Producer<f32>, cpal::Stream)>|
+                     monitor: &mut Option<(Monitor, cpal::Stream)>|
      -> Result<u64, String> {
         let mut frames = 0u64;
         loop {
@@ -942,17 +891,8 @@ fn run(
                     }
                 }
             }
-            if let (Some(m), Some((p, _))) = (mix.as_mut(), monitor.as_mut()) {
-                mixed.clear();
-                m.mix(&block[..n], &mut mixed);
-                let queued = p.buffer().capacity() - p.slots();
-                if queued + mixed.len() <= max_queue.max(mixed.len()) {
-                    for &v in &mixed {
-                        if p.push(v).is_err() {
-                            break;
-                        }
-                    }
-                }
+            if let Some((m, _)) = monitor.as_ref() {
+                m.push(&block[..n]);
             }
         }
     };
@@ -1020,6 +960,12 @@ fn run(
                         });
                     let _ = reply.send(r);
                 }
+                Cmd::Chains(c) => chains = Some(c),
+            }
+        }
+        if let (Some(c), Some((m, _))) = (&chains, &monitor) {
+            if m.follow(c.clone()) {
+                chains = None;
             }
         }
         if result.is_err() {
@@ -1096,7 +1042,9 @@ fn run(
                 got += pad;
             }
         }
-        thread::sleep(Duration::from_millis(10));
+        // Hearing yourself wants the shortest wait.
+        let wait = if monitor.is_some() { 2 } else { 10 };
+        thread::sleep(Duration::from_millis(wait));
     }
     drop(stream);
     if result.is_ok() {
@@ -1112,7 +1060,7 @@ fn run(
 
 /// Opens the default output at the input's rate for monitoring. Returns
 /// the ring that feeds it (stereo frames) and the running stream.
-fn open_monitor(
+pub(super) fn open_monitor(
     rate: u32,
     input_name: Option<&str>,
 ) -> Result<(Producer<f32>, cpal::Stream), String> {
@@ -1359,57 +1307,6 @@ mod tests {
                 channels: vec![0]
             })
         );
-    }
-
-    #[test]
-    fn monitor_mixes_only_marked_targets_to_stereo() {
-        let mk = |key: &str, monitor: bool| RecordTarget {
-            key: key.into(),
-            input: None,
-            channels: 1,
-            name: key.into(),
-            monitor,
-            chain: None,
-        };
-        assert!(MonitorMix::new(&[(mk("a", false), vec![0])], 3, 48_000).is_none());
-        // Device has 3 channels: a mono mic on 0 (monitored), a stereo pair
-        // on 1-2 (monitored), and nothing else.
-        let mut m = MonitorMix::new(
-            &[
-                (mk("mic", true), vec![0]),
-                (mk("pair", true), vec![1, 2]),
-                (mk("quiet", false), vec![0]),
-            ],
-            3,
-            48_000,
-        )
-        .unwrap();
-        let mut out = Vec::new();
-        m.mix(&[0.1, 0.2, 0.3, 0.9, 0.9, 0.9], &mut out);
-        assert_eq!(out.len(), 4);
-        assert!((out[0] - 0.3).abs() < 1e-6 && (out[1] - 0.4).abs() < 1e-6);
-        assert_eq!(out[2], 1.0, "sums are clamped");
-    }
-
-    #[test]
-    fn monitor_applies_the_tracks_built_in_effects() {
-        let chain = EffectChain {
-            output_gain_db: -6.0206,
-            ..EffectChain::default()
-        };
-        let target = RecordTarget {
-            key: "mic".into(),
-            input: None,
-            channels: 1,
-            name: "mic".into(),
-            monitor: true,
-            chain: Some(chain),
-        };
-        let mut m = MonitorMix::new(&[(target, vec![0])], 1, 48_000).unwrap();
-        let mut out = Vec::new();
-        m.mix(&[0.8, 0.8], &mut out);
-        assert_eq!(out.len(), 4);
-        assert!((out[0] - 0.4).abs() < 1e-3 && (out[1] - 0.4).abs() < 1e-3);
     }
 
     #[test]

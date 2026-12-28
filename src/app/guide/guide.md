@@ -50,6 +50,8 @@ Add a track with Multitrack > Add > Mono Track or Stereo Track, then arm it with
 
 Recording Options (Multitrack > Playback and Recording > Recording Options) holds pre-roll, punch-in and the recording offset.
 
+- With Monitor Input on, you hear yourself through the track's Voice Chain, plug-ins included, and a control you move is heard at once. A plug-in that adds more than 12 ms of delay is left out of what you hear, and a note says so. The recording and the mix are not affected.
+- To record a MIDI keyboard, turn on View > Music Mode, add a MIDI track, choose its instrument and press its R button. You hear what you play, and Record keeps the notes. The track's right-click menu has MIDI Input, to pick one keyboard.
 - With a time selection, Record starts a pre-roll before it, stops by itself at the end and replaces what was there on the recorded tracks (punch-in).
 - The offset trims a few milliseconds from the start of each take so takes line up with what they were played against.
 
@@ -219,9 +221,11 @@ When you report it, give your distribution and version, X11 or Wayland, the WebK
 
 The Soundboard panel (Window > Soundboard) has nine pads, each holding one sound such as a jingle, a stinger or an ad read. Press an empty pad to choose a file for it. Press a pad that has a sound and it goes on the session at the playhead, on the selected track (or the first track), as one undo step. Change and Clear sit under each pad.
 
-A pad puts the sound on the session.
+While the session plays or records, a pad plays live.
 
-- It does not play live over the transport, so press Play to hear it. Each pad is also an action under Multitrack > Soundboard, so you can give it a key in Edit > Keyboard Shortcuts.
+- You hear it at once, over everything else. After you stop, the sounds you played are on a Soundboard track where you played them, as one undo step. Sounds that overlap get another Soundboard track. A pad pressed again while it sounds starts over.
+- To play the pads from a pad controller or keyboard, open Edit > Controllers and give a button the action Soundboard Pad 1 to 9.
+- Each pad is also an action under Multitrack > Soundboard, so you can give it a key in Edit > Keyboard Shortcuts.
 - The pads are saved with the program, not with a session. If a pad's file has moved, pressing it says the file could not be read.
 
 ## Voice Chain and effects
@@ -387,8 +391,9 @@ If the picture stutters or lags, look at the details line under the file name in
 
 **Video you can open:** MP4, M4V, MOV, MKV, WMV, AVI and ASF.
 
-- The **built-in decoder** (Edit > Settings > Video) reads H.264 in MP4, MOV and MKV, 8-bit 4:2:0 only. It needs nothing from the system.
-- The **system player** shows whatever Windows can. H.265 (HEVC), VP9 and AV1 need Microsoft's codec extensions from the Microsoft Store, and without them the picture stays blank while the sound still plays. The built-in decoder does not read them yet.
+- The **built-in decoder** (Edit > Settings > Video) reads H.264, H.265 (HEVC), VP9 and AV1 in MP4, MOV, MKV and WebM. H.264 is 8-bit 4:2:0 only. It needs nothing from the system. HDR pictures are shown for a normal screen, so their colors are a guide, not a match.
+- When Windows has no decoder for a video, such as H.265 without Microsoft's extension, the built-in decoder takes over by itself.
+- The **system player** shows whatever Windows can. H.265 (HEVC), VP9 and AV1 need Microsoft's codec extensions from the Microsoft Store there, and without them its picture stays blank while the sound still plays.
 - A video with an unsupported picture still opens for its sound, so you can edit audio from any of them.
 
 **Export:** WAV, FLAC, MP3, AAC (on Windows) and chapters in MP3, AAC, M4A, FLAC and WAV. For video editors: EDL, OpenTimelineIO, Final Cut Pro 7 XML (Premiere Pro, Resolve) and Final Cut Pro (.fcpxml).
@@ -511,4 +516,4 @@ Keyboard shortcuts are listed in Help > Keyboard Shortcuts, and you can change t
 
 Help > Altered Audio Editor Github has the source code. Help > Support Altered Audio Editor shows ways to support the project.
 
-**Built-in video decoder.** Edit > Settings > Video has "Use the built-in video decoder first". It is off by default. When it is on, H.264 pictures in MP4 and MOV files are decoded inside the app, so they do not depend on what your system has installed. A file it cannot read opens with the system decoder instead. The open picture reloads when you press OK.
+**Built-in video decoder.** Edit > Settings > Video has "Use the built-in video decoder first". It is off by default. When it is on, H.264, H.265, VP9 and AV1 pictures are decoded inside the app, so they do not depend on what your system has installed. A file it cannot read opens with the system decoder instead. The open picture reloads when you press OK.

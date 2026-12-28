@@ -234,6 +234,7 @@ fn the_waveform_editor_says_what_the_file_is_and_shows_a_take_as_it_grows() {
         from: 1.0,
         peak: 0.0,
         seconds: 1.0,
+        keys_only: false,
     });
     let mut live = LiveWave::default();
     let block: Vec<i16> = [-16_000, 16_000].repeat(48_000 / 32);

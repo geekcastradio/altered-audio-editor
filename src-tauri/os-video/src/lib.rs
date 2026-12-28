@@ -569,6 +569,9 @@ mod mac_impl;
 use mac_impl::Decoder as SysDecoder;
 
 #[cfg(feature = "pure-video")]
+#[path = "../../src/codecs/mp4_boxes.rs"]
+mod mp4_boxes;
+#[cfg(feature = "pure-video")]
 mod pure_impl;
 
 /// Whether videos opened from now on try the built-in decoder first. Off by
@@ -616,7 +619,16 @@ impl Backend for Decoder {
         }
         #[cfg(any(windows, all(target_os = "macos", feature = "apple")))]
         {
-            SysDecoder::open(path, how).map(|(d, info)| (Decoder::System(d), info))
+            let got = SysDecoder::open(path, how).map(|(d, info)| (Decoder::System(d), info));
+            // The system has no decoder for it (H.265 on many PCs): the one in the program may.
+            #[cfg(feature = "pure-video")]
+            if let (Err(why), false) = (&got, how.hardware) {
+                if let Ok((d, info)) = pure_impl::PureDecoder::open(path, how) {
+                    log_line(&format!("built-in decoder, because: {why}"));
+                    return Ok((Decoder::BuiltIn(Box::new(d)), info));
+                }
+            }
+            got
         }
         #[cfg(not(any(windows, all(target_os = "macos", feature = "apple"))))]
         {
@@ -648,7 +660,7 @@ impl Backend for Decoder {
             #[cfg(any(windows, all(target_os = "macos", feature = "apple")))]
             Decoder::System(d) => d.quarter_turns(),
             #[cfg(feature = "pure-video")]
-            Decoder::BuiltIn(_) => 0,
+            Decoder::BuiltIn(d) => d.quarter_turns(),
             Decoder::None(n) => match *n {},
         }
     }

@@ -56,6 +56,11 @@ fn is(row: &Row, name: &str) -> bool {
         || (matches!(name, "Undo" | "Redo" | "Repeat Last Command")
             && label.starts_with(name)
             && label[name.len()..].starts_with(' '))
+        // A Soundboard pad's row also says what it holds.
+        || (name.starts_with("Pad ")
+            && label
+                .strip_prefix(name)
+                .is_some_and(|r| r == " (empty)" || r.starts_with(": ")))
 }
 
 /// The row of the command at `path` ("Menu > Item" or "Menu > Submenu > Item"), and how it is
@@ -158,6 +163,19 @@ mod tests {
             shift,
             key: key.into(),
         }
+    }
+
+    #[test]
+    fn a_pad_is_found_whatever_it_holds() {
+        let mut v = View::demo(Scene::Multitrack);
+        v.shortcuts.map.assign("soundboard.pad-2", "J").unwrap();
+        let how = v.command_for(&press(false, false, "J"));
+        let empty = "Multitrack > Soundboard > Pad 2 (empty)";
+        assert_eq!(how.as_deref(), Some(empty));
+        v.set_pad(1, Some("/sounds/Sting.wav"));
+        let how = v.command_for(&press(false, false, "J"));
+        let full = "Multitrack > Soundboard > Pad 2: Sting";
+        assert_eq!(how.as_deref(), Some(full));
     }
 
     #[test]

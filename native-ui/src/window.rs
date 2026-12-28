@@ -53,6 +53,8 @@ const DOCKS: &str = "native.docks";
 struct Preview {
     #[cfg(feature = "sound")]
     player: std::sync::Arc<crate::engine::preview::PreviewPlayer>,
+    #[cfg(feature = "sound")]
+    pads: std::sync::Arc<crate::engine::pads::PadPlayers>,
     starting: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
 }
 
@@ -70,6 +72,19 @@ impl Preview {
 
     fn stop(&self) {
         self.player.stop();
+    }
+
+    /// A Soundboard pad, over whatever is playing or recording.
+    fn pad(&self, i: usize, path: std::path::PathBuf) {
+        let pads = self.pads.clone();
+        std::thread::spawn(move || {
+            let _ = pads.play(i, &path);
+        });
+    }
+
+    fn stop_pads(&self) {
+        let pads = self.pads.clone();
+        std::thread::spawn(move || pads.stop());
     }
 
     /// Plays one note through an instrument. What goes wrong is not said: the note is just silent.
@@ -94,6 +109,8 @@ impl Preview {
 
 #[cfg(not(feature = "sound"))]
 impl Preview {
+    fn pad(&self, _: usize, _: std::path::PathBuf) {}
+    fn stop_pads(&self) {}
     fn note(&self, _: &crate::multitrack::Slot, _: u8, _: f32, _: f64) {}
     fn start(&mut self, _: std::path::PathBuf, _: f64, _: &egui::Context) {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -988,7 +1005,10 @@ impl App {
         while let Some(heard) = self.wire.as_ref().and_then(|w| w.heard.try_recv().ok()) {
             match heard {
                 Heard::Messages(all) => self.view.surface_heard(&all),
-                Heard::Ports(names) => self.view.surface.found = Some(names),
+                Heard::Ports(names) => {
+                    self.view.keyboards_found(&names);
+                    self.view.surface.found = Some(names);
+                }
             }
         }
         if let Some(soon) = self.view.surface_tick() {
@@ -996,7 +1016,8 @@ impl App {
         }
         for say in std::mem::take(&mut self.view.surface.say) {
             // Without a device chosen there is no thread to start.
-            if self.wire.is_none() && say == Say::Open(Vec::new()) {
+            let nothing = [Say::Open(Vec::new()), Say::Keys(Some(Vec::new()))];
+            if self.wire.is_none() && nothing.contains(&say) {
                 continue;
             }
             let wire = self.wire.get_or_insert_with(|| {
@@ -1776,6 +1797,7 @@ impl eframe::App for App {
         self.view.show_picked_row(w, h);
         self.view.mixer_refresh();
         self.view.sync_meters();
+        self.view.sync_keys();
         if let Some(takes) = self.view.takes_done() {
             self.spawn(Job::Takes(takes), &ctx);
         }
@@ -1994,6 +2016,22 @@ impl eframe::App for App {
         if let Some(i) = self.view.small.want_pad.take() {
             if let Some(path) = pick_file() {
                 self.view.set_pad(i, Some(&path.to_string_lossy()));
+            }
+        }
+        for (i, path) in std::mem::take(&mut self.view.small.sound_pads) {
+            self.preview.pad(i, path);
+        }
+        if let Some((id, files)) = self.view.land_pads() {
+            self.preview.stop_pads();
+            for (n, path) in files.into_iter().enumerate() {
+                let listed = |f: &crate::shell::FileRow| {
+                    f.error.is_none() && f.path.as_deref() == Some(path.as_path())
+                };
+                if self.view.files.iter().any(listed) {
+                    self.view.landed(id, n, Some(path));
+                } else {
+                    self.open_by_kind(&path, Place::Drop(id, n), &ctx);
+                }
             }
         }
         if let Some(path) = self.view.small.play_pad.take() {

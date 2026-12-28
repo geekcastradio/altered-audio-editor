@@ -270,3 +270,13 @@ mod alignment {
         assert_eq!(at, 2_205);
     }
 }
+
+/// A common encoder writes H.265 settings longer than the file reader takes. The sound of such a
+/// video opens all the same.
+#[test]
+fn the_sound_of_an_h265_video_with_long_settings_opens() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("os-video/tests/fixtures/hevc-sound.mp4");
+    let info = altered_audio_editor_lib::codecs::probe(&path).unwrap();
+    assert_eq!((info.sample_rate, info.channels), (44_100, 1));
+}

@@ -65,7 +65,8 @@ Build with `cargo build --features pure-he-aac`. HE-AAC files (an AAC core at ha
 
 | What | Supplied by | License | Notes |
 | --- | --- | --- | --- |
-| Video preview (H.264, usually HEVC, others as the system allows) | Windows Media Foundation, through `src-tauri/os-video`; macOS AVFoundation behind the `apple-video` feature (not yet built on a Mac) | Nothing bundled | One frame at a time. Linux has no system decoder, so there is no video preview there. |
+| Video preview (H.264, usually HEVC, others as the system allows) | Windows Media Foundation, through `src-tauri/os-video`; macOS AVFoundation behind the `apple-video` feature (not yet built on a Mac) | Nothing bundled | One frame at a time. Linux has no system decoder, so it uses the one below. |
+| Video preview inside the program: H.264 (8-bit 4:2:0), H.265, VP9 and AV1 (8-bit and more, any color detail) in MP4, MOV, MKV and WebM | `craft-video`, through `src-tauri/os-video` (feature `pure-video`, in release builds) | MIT OR Apache-2.0 | First when the user picks it in Settings, by itself when the system has no decoder for the file, and always on Linux. VP9 and AV1 are royalty-free. H.264 and H.265 have patent pools: the project lead closed that question for the decoders in the program on 2026-12-01 and asked for H.265 on 2026-12-28. |
 | Putting a mix back into a video (picture copied, not re-encoded) | `mp4` crate | MIT | H.264 in `.mp4`, `.m4v`, `.mov` only. The sound is the exported M4A. |
 
 ## Not used
@@ -78,5 +79,4 @@ Build with `cargo build --features pure-he-aac`. HE-AAC files (an AAC core at ha
 ## Open items
 
 - Legal opinion on AAC, H.264 and HEVC before any bundled software codec is on by default.
-- Whether to replace the operating system's video decoders with a pure-Rust set. A plan is written (opt-in, behind a feature, with fallback to the system decoder); nothing is built.
 - `symphonia`'s MPL-2.0 license applies to its own files only. We use it unmodified, apart from the debug-profile override in `Cargo.toml`, which changes build settings and not code.

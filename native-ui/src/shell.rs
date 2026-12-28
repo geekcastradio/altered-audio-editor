@@ -703,6 +703,8 @@ pub struct View {
     /// The armed inputs' levels by track number, and the inputs that are open for them.
     pub input_levels: std::collections::BTreeMap<String, f32>,
     pub(crate) meter_key: String,
+    /// While recording: when the monitored Voice Chains were last looked at, and what they were.
+    pub(crate) chains_told: Option<(std::time::Instant, String)>,
     pub(crate) monitor_note: Option<String>,
     /// What was said in this take: about inputs that went away, and the targets without sound.
     pub(crate) record_told: (Option<String>, std::collections::HashSet<String>),
@@ -920,6 +922,7 @@ pub struct View {
     pub space: crate::space_panel::SpacePanel,
     #[cfg(all(feature = "media", not(test)))]
     pub midi: crate::midi_acts::Acts,
+    pub keys_in: crate::keys_in::KeysIn,
     /// A take of automation, while a session plays.
     #[cfg(all(feature = "media", not(test)))]
     pub auto_take: Option<crate::auto_taking::Taking>,
@@ -1180,6 +1183,7 @@ impl View {
             after_take: None,
             input_levels: Default::default(),
             meter_key: String::new(),
+            chains_told: None,
             monitor_note: None,
             record_told: Default::default(),
             list_devices: None,
@@ -1307,6 +1311,7 @@ impl View {
             space: Default::default(),
             #[cfg(all(feature = "media", not(test)))]
             midi: Default::default(),
+            keys_in: Default::default(),
             lanes: Default::default(),
             auto: Default::default(),
             corner: Default::default(),
@@ -5116,6 +5121,9 @@ impl View {
         }
         for menu in &mut menus {
             self.check_rows(menu);
+            if menu.label == "Multitrack" {
+                self.pad_rows(menu);
+            }
             if menu.label == "File"
                 && self.scene == Scene::Multitrack
                 && self.master.video.is_some()
@@ -5547,8 +5555,13 @@ impl View {
             self.libs.focus = self.dock.rect(w, h, crate::libs::ID).contains(at);
             self.batch.focus = self.dock.rect(w, h, "batch-convert").contains(at);
         }
+        self.keys_in.at = at;
         self.right_pressed(w, h, at);
-        // Whatever a right press opens is a menu, not the list of a picker.
+        self.list_as_menu(at);
+    }
+
+    /// Whatever a right press opens is a menu, not the list of a picker.
+    pub(crate) fn list_as_menu(&mut self, at: Pos2) {
         let Some((id, _, rows)) = self.small.list.take() else {
             return;
         };

@@ -70,7 +70,7 @@
   import VideoPanel from "../panels/video/VideoPanel.svelte";
   import TakesPanel from "../panels/takes/TakesPanel.svelte";
   import SoundboardPanel from "../panels/soundboard/SoundboardPanel.svelte";
-  import { PadsStore, PAD_COUNT, sanitizePads, withPad } from "../panels/soundboard/soundboard";
+  import { addHit, isPadTrack, padLanes, padTrackName, PadsStore, PAD_COUNT, sanitizePads, withPad, type PadHit } from "../panels/soundboard/soundboard";
   import { deleteTakeOps, flattenOps, makeTakesOps, pickRangeOps, silentGaps } from "../panels/editor/takes";
   import EditorPanel from "../panels/editor/EditorPanel.svelte";
   import { peaks, session, transport } from "../stores/open-session";
@@ -299,6 +299,9 @@
     recordStatus,
     recordStop,
     recordMonitor,
+    recordChains,
+    padPlay,
+    padsStop,
     effectsCatalog,
     learnNoisePrint,
     type LearnSource,
@@ -328,6 +331,10 @@
     automationLiveClear,
     controllerEvents,
     controllerOpen,
+    keysBegin,
+    keysFinish,
+    keysFollow,
+    keysNote,
     controllerSend,
     batchConvert,
     type BatchProgress,
@@ -2530,7 +2537,58 @@
     if (!pad) return;
     if (!pad.path) return assignPad(i);
     if (!session.current) return;
+    // While the session plays or records, the sound is heard at once and goes on the timeline after the stop.
+    if (transport.current.playing || take?.mode === "multitrack") {
+      padHits = addHit(padHits, i, pad.path, Math.max(0, Math.round(playheadNow())));
+      await padPlay(i, pad.path);
+      return;
+    }
     await placeFiles([pad.path], editor.current().selectedTrack ?? null, playheadNow());
+  }
+
+  let padHits: PadHit[] = [];
+  /** The pads played while the session ran go on the Soundboard track, where they were heard. One undo step. */
+  async function landPads(): Promise<void> {
+    const hits = padHits;
+    padHits = [];
+    if (hits.length === 0) return;
+    void padsStop().catch(() => {});
+    await mediaPool.importPaths([...new Set(hits.map((h) => h.path))], sessionHistory);
+    await mediaPool.whenIdle();
+    const doc = session.current;
+    if (!doc) return;
+    const ops: Op[] = [];
+    const known = new Set(doc.media.map((m) => m.id));
+    const sounds = hits.flatMap((h) => {
+      const it = mediaPool.current.items.find((x) => x.path === h.path && x.status === "ready" && x.info);
+      if (!it?.info) return [];
+      const whole = Math.round((it.info.length * doc.sample_rate) / it.info.sampleRate);
+      const length = Math.min(whole, h.until === null ? whole : h.until - h.at);
+      return length > 0 ? [{ h, it, info: it.info, whole, length }] : [];
+    });
+    if (sounds.length < hits.length) showNotice("Some of the pads' files could not be read.");
+    if (sounds.length === 0) return;
+    const rows = doc.tracks.filter((t) => t.kind !== "midi" && isPadTrack(t.name));
+    const ids = rows.map((t) => t.id);
+    const lanes = padLanes(
+      rows.map((t) => t.clips.map((c): [number, number] => [c.start, c.start + clipLength(c, doc.media.find((m) => m.id === c.media_id), doc.sample_rate)])),
+      sounds.map((s): [number, number] => [s.h.at, s.h.at + s.length]),
+    );
+    sounds.forEach((s, k) => {
+      const lane = lanes[k]!;
+      while (ids.length <= lane) {
+        const id = uuid();
+        ops.push({ op: "add_track", id, name: padTrackName(ids.length), stereo: true, index: doc.tracks.length + ids.length - rows.length });
+        ids.push(id);
+      }
+      if (!known.has(s.it.id)) {
+        known.add(s.it.id);
+        ops.push({ op: "add_media", media: { id: s.it.id, path: s.it.path, relative_path: null, sample_rate: s.info.sampleRate, channels: s.info.channels, length: s.info.length } });
+      }
+      const out = s.length === s.whole ? s.info.length : Math.round((s.length * s.info.sampleRate) / doc.sample_rate);
+      ops.push({ op: "add_clips", track_id: ids[lane]!, clips: [{ id: uuid(), name: stem(s.it.name), media_id: s.it.id, start: s.h.at, source_in: 0, source_out: Math.max(1, out) }] });
+    });
+    await session.edit("Play Soundboard", { op: "batch", ops }, sessionHistory);
   }
 
   /** Clip > Make Takes from Selected Clips: the chosen clips on one track become takes of one passage. */
@@ -4344,6 +4402,7 @@
   $effect(() =>
     transport.subscribe((t) => {
       dropouts = t.dropouts ?? 0;
+      if (!t.playing && !take && !savingTake && padHits.length > 0) void landPads().catch(showError);
     }),
   );
   // The assistant bridge follows its two switches. If the pipe cannot open, both go back off and the reason is shown.
@@ -4961,7 +5020,7 @@
   // editor: the take goes into the file at the playhead.
   /** Loudest input peak seen during the current recording (0 to 1). */
   let recPeakMax = 0;
-  let take: { mode: "multitrack" | "wave"; at: number; plan?: RecordPlan; stopAfter?: number | null } | null = null;
+  let take: { mode: "multitrack" | "wave"; at: number; plan?: RecordPlan; stopAfter?: number | null; keys?: boolean; keysOnly?: boolean } | null = null;
   /** While recording, playback keeps going past the end of the old audio. */
   function holdEnd(on: boolean) {
     transport.holdAtEnd = on;
@@ -5043,7 +5102,13 @@
           await session.edit("Arm Track", { op: "set_track", id: sel.id, changes: { record_armed: true } }, sessionHistory);
           armed = [sel];
         }
-        const targets: RecordTarget[] = armed.map((t) => ({
+        const mics = armed.filter((t) => t.kind !== "midi");
+        const keys = armed.length > mics.length && settings.current.musicMode;
+        if (mics.length === 0 && !keys) {
+          showNotice("Arm an audio track first: click R on the track you want to record. MIDI tracks record with View > Music Mode on.");
+          return;
+        }
+        const targets: RecordTarget[] = mics.map((t) => ({
           key: t.id,
           input: t.input ?? null,
           channels: t.channels === "mono" ? 1 : 2,
@@ -5054,10 +5119,11 @@
         const plan = recordPlan(playheadNow(), timeSel(), recordOptions(), doc.sample_rate);
         const at = plan.at;
         await transport.stop();
-        await recordStart(targets);
+        if (targets.length) await recordStart(targets);
+        if (keys) await keysBegin();
         // What a punch-in records over goes quiet from the punch point until it stops.
-        if (plan.punch) await setRecordSilence(armed.map((t) => t.id), plan.punch.start).catch(() => {});
-        take = { mode: "multitrack", at, plan, stopAfter: punchStopAfter(plan, doc.sample_rate) };
+        if (plan.punch) await setRecordSilence(mics.map((t) => t.id), plan.punch.start).catch(() => {});
+        take = { mode: "multitrack", at, plan, stopAfter: punchStopAfter(plan, doc.sample_rate), keys, keysOnly: targets.length === 0 };
         holdEnd(true);
         if (plan.punch) showNotice(`Punch-in: recording stops at the end of the time selection.`);
         liveTakes.set({ at, rate: 0, waves: {}, tick: 0 });
@@ -5085,6 +5151,16 @@
   function startInputPoll() {
     if (recPoll) return;
     recPoll = setInterval(async () => {
+      // Only a keyboard is recorded: there is no audio input to ask.
+      if (take?.keysOnly) {
+        const seconds = Math.max(0, (playheadNow() - take.at) / (session.current?.sample_rate ?? 48_000));
+        recording.set({ active: true, seconds, peak: 0 });
+        if (take.stopAfter != null && seconds >= take.stopAfter) {
+          take = { ...take, stopAfter: null };
+          void finishRecord();
+        }
+        return;
+      }
       const st = await recordStatus().catch(() => null);
       if (!st || (!st.recording && !st.monitoring)) {
         inputLevels.set({});
@@ -5135,10 +5211,47 @@
 
   /** Opens or closes the armed tracks' inputs for their meters. */
   let monitorKey = "";
+  let chainKey = "";
+  /** What a monitored track sounds like changed: the player hears it, also while recording. */
+  function syncChains() {
+    const heard = (session.current?.tracks ?? []).filter((t) => t.record_armed && t.monitor_input);
+    const key = heard.length ? JSON.stringify(heard.map((t) => [t.id, t.effects])) : "";
+    if (key === chainKey) return;
+    chainKey = key;
+    if (heard.length) void recordChains(heard.map((t) => ({ key: t.id, input: null, channels: 1, name: "", monitor: true, chain: t.effects ?? null }))).catch(() => {});
+  }
+  /** The armed MIDI tracks are played from a keyboard: which ones, and what they sound like. */
+  let keysKey = "";
+  let keysNoteTimer: ReturnType<typeof setInterval> | undefined;
+  function syncKeys() {
+    if (!isTauri()) return;
+    const doc = session.current;
+    const armed = settings.current.musicMode ? (doc?.tracks ?? []).filter((t) => t.kind === "midi" && t.record_armed) : [];
+    const bound = settings.current.controllerPorts.length ? settings.current.controllerBindings.filter((b) => b.source.kind === "note").map((b): [number, number] => [b.source.channel, b.source.number]) : [];
+    const key = doc && armed.length ? JSON.stringify([armed.map((t) => [t.id, t.input, t.instrument, t.effects]), tempoOf(doc), bound]) : "";
+    if (key === keysKey) return;
+    keysKey = key;
+    const tempo = doc ? tempoOf(doc) : { bpm: 120, beats_per_bar: 4 };
+    void keysFollow(
+      armed.map((t) => ({ ...t, clips: [], midi_clips: [] })),
+      tempo,
+      bound,
+    ).catch(showError);
+    clearInterval(keysNoteTimer);
+    keysNoteTimer = undefined;
+    if (armed.length)
+      keysNoteTimer = setInterval(() => {
+        void keysNote()
+          .then((n) => n && showNotice(n))
+          .catch(() => {});
+      }, 1000);
+  }
   function syncMonitor(force = false) {
+    syncChains();
+    syncKeys();
     if (take) return;
     const meterAll = get(meterInputAll);
-    const armed = (session.current?.tracks ?? []).filter((t) => t.record_armed || meterAll);
+    const armed = (session.current?.tracks ?? []).filter((t) => t.kind !== "midi" && (t.record_armed || meterAll));
     const key = armed.map((t) => `${t.id}:${t.input ?? ""}:${t.channels}:${t.record_armed && t.monitor_input ? 1 : 0}`).join("|");
     if (!force && key === monitorKey) return;
     monitorKey = key;
@@ -5149,10 +5262,13 @@
   }
 
   /** Stops recording and places the take. The live waveform stays until the finished clip is in, so nothing is redrawn in between. */
+  let savingTake = false;
   async function finishRecord() {
     takePaths = [];
+    savingTake = true;
     try {
-      await finishRecordInner();
+      await finishRecordInner().finally(() => (savingTake = false));
+      await landPads().catch(showError);
       // Keep drawing the live waveform until the finished take's own drawing is ready (up to 4 seconds).
       for (let i = 0; i < 40 && takePaths.some((p) => peaks.get(p).status === "building"); i++) await new Promise((r) => setTimeout(r, 100));
     } finally {
@@ -5160,6 +5276,16 @@
     }
   }
   let takePaths: string[] = [];
+
+  /** What was played on the keyboard, as each armed MIDI track's new clips. */
+  async function finishKeys(plan: RecordPlan): Promise<Op[]> {
+    const doc = session.current;
+    if (!doc) return [];
+    const range: [number, number] = [(plan.punch?.start ?? plan.at) / doc.sample_rate, plan.punch ? plan.punch.end / doc.sample_rate : 1e9];
+    const onto = Object.fromEntries(doc.tracks.filter((t) => t.kind === "midi").map((t) => [t.id, { clips: t.midi_clips ?? [], id: uuid(), name: t.name }]));
+    const got = await keysFinish(range, tempoOf(doc), onto);
+    return Object.entries(got).map(([track_id, clips]): Op => ({ op: "set_midi_clips", track_id, clips }));
+  }
 
   async function finishRecordInner() {
     const t = take;
@@ -5169,9 +5295,11 @@
     stopInputPoll();
     metronomeRecording(false);
     recording.set({ active: false, seconds: 0, peak: 0 });
-    let takes;
+    // The keyboard first: keys still down end now, not when the takes are written.
+    const keyOps = t?.keys ? await finishKeys(t.plan ?? { at: t.at, punch: null }).catch((e: unknown) => (showError(e), [])) : [];
+    let takes: Awaited<ReturnType<typeof recordStop>> = [];
     try {
-      takes = await recordStop();
+      if (!t?.keysOnly) takes = await recordStop();
     } catch (e) {
       showError(e);
       syncMonitor(true);
@@ -5186,6 +5314,10 @@
     if (t.mode === "multitrack") await transport.pause();
     const usable = takes.filter((k) => k.length > 0);
     takePaths = usable.map((k) => k.path);
+    if (usable.length === 0 && keyOps.length > 0) {
+      await session.edit("Record", { op: "batch", ops: keyOps }, sessionHistory).catch(showError);
+      return;
+    }
     if (usable.length === 0) {
       if (t.mode === "multitrack") await transport.seek(t.at);
       showNotice("Nothing was recorded.");
@@ -5212,7 +5344,7 @@
       if (r && (await waveEdit("Record", r.op))) waveSetSelection([t.at, t.at + r.length], t.at + r.length);
       return;
     }
-    const ops: Op[] = [];
+    const ops: Op[] = [...keyOps];
     const doc = session.current;
     const opts = recordOptions();
     const plan: RecordPlan = t.plan ?? { at: t.at, punch: null };
@@ -5237,7 +5369,7 @@
       const name = k.path.split(/[\\/]/).pop()?.replace(/\.wav$/i, "") ?? "Take";
       ops.push({ op: "add_clips", track_id: k.key, clips: [{ id: uuid(), name, media_id: m.id, start: placed.start, source_in: placed.sourceIn, source_out: placed.sourceOut }] });
     }
-    if (!ops.some((o) => o.op === "add_clips")) {
+    if (!ops.some((o) => o.op === "add_clips" || o.op === "set_midi_clips")) {
       await transport.seek(t.at);
       showNotice("The take was shorter than the recording offset, so nothing was added.");
       return;
@@ -5245,7 +5377,7 @@
     try {
       await session.edit(usable.length === 1 ? "Record" : `Record ${usable.length} Tracks`, { op: "batch", ops }, sessionHistory);
       // Rest the playhead at the end of what was just recorded, ignoring Return to Start on Stop.
-      await transport.seek(endAt);
+      if (endAt > 0) await transport.seek(endAt);
       // The takes show in the Files panel too.
       await mediaPool.importPaths(
         usable.map((k) => k.path),
@@ -8399,6 +8531,7 @@
             const now = JSON.stringify(v);
             if (now === lastSettings) return;
             lastSettings = now;
+            syncKeys();
             prefs.set(KEY_SETTINGS, v);
           }),
         );

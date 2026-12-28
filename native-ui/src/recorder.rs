@@ -6,8 +6,11 @@
 //! take to disk as it runs. Opening inputs for the meters and finishing a take can take a moment,
 //! so both are done off the window's thread.
 
-use crate::engine::record as engine;
+use crate::engine::{keys, record as engine};
+use crate::midi_take::Played;
+use crate::session::model::Track;
 use crate::sound::{Recorder, TakeAsk, TakeDone, TakesNow};
+use serde_json::Value;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -108,7 +111,7 @@ impl Recorder for AppRecorder {
             seconds: s.seconds,
             peak: s.peak,
             peaks: s.live.iter().map(|(k, l)| (k.clone(), l.peak)).collect(),
-            note: s.monitor_note,
+            note: s.monitor_note.or_else(keys::take_note),
             lost: s.lost_note,
             silent: s.silent,
             rate: s.rate,
@@ -122,6 +125,32 @@ impl Recorder for AppRecorder {
                 false => Vec::new(),
             },
         }
+    }
+
+    fn chains(&mut self, asks: Vec<TakeAsk>) {
+        let targets: Vec<_> = asks.into_iter().map(target).collect();
+        if self.metering.is_none() && self.ending.is_none() {
+            self.inner.follow(&targets);
+        } else {
+            self.meter(move |r| r.follow(&targets));
+        }
+    }
+
+    fn keys(&mut self, tracks: Vec<(usize, Value)>, tempo: Value, bound: Vec<(u8, u8)>) {
+        let armed = tracks.into_iter().filter_map(|(i, t)| {
+            let t: Track = serde_json::from_value(t).ok()?;
+            keys::armed_of(&[t], |_, _| i.to_string()).pop()
+        });
+        let tempo = serde_json::from_value(tempo).unwrap_or_default();
+        keys::follow(armed.collect(), tempo, bound.into_iter().collect());
+    }
+
+    fn keys_begin(&mut self) {
+        keys::begin();
+    }
+
+    fn keys_took(&mut self) -> Vec<(usize, Vec<Played>)> {
+        crate::keys_in::by_track(keys::finish())
     }
 
     fn close_meters(&mut self) {
