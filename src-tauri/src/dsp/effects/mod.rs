@@ -678,6 +678,44 @@ impl ChainProcessor {
         }
     }
 
+    /// Takes the settings of `chain` while it runs. False, and nothing is promised about the
+    /// sound, when `chain` is more than this one with controls moved: build it anew then.
+    pub fn follow(&mut self, chain: &EffectChain) -> bool {
+        let on: Vec<&EffectSlot> = chain
+            .slots
+            .iter()
+            .take(MAX_SLOTS)
+            .filter(|s| s.enabled)
+            .collect();
+        let same = chain.enabled
+            && on.len() == self.slots.len()
+            && on
+                .iter()
+                .zip(&self.slots)
+                .zip(&self.keys)
+                .all(|((a, b), key)| {
+                    (a.id, a.effect.as_str(), &a.data) == (b.0, b.1.id, &b.3)
+                        && a.sidechain == key.as_ref().map(|k| k.0)
+                });
+        if !same {
+            return false;
+        }
+        for (i, want) in on.iter().enumerate() {
+            let (_, info, params, _) = &mut self.slots[i];
+            if want.params == *params {
+                continue;
+            }
+            params.clone_from(&want.params);
+            if !self.stages[i].update(&Params::resolve(info, params)) {
+                return false;
+            }
+        }
+        self.input = db_to_gain(chain.input_gain_db.clamp(-48.0, 24.0));
+        self.output = db_to_gain(chain.output_gain_db.clamp(-48.0, 24.0));
+        self.mix = chain.mix.clamp(0.0, 1.0) as f32;
+        self.stages.iter().map(|s| s.latency()).sum::<usize>() == self.latency
+    }
+
     pub fn reset(&mut self) {
         for s in &mut self.stages {
             s.reset();

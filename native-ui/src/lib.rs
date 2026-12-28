@@ -434,6 +434,9 @@ pub mod engine {
         pub type MakeFill = Box<dyn FnOnce(usize, u32) -> Result<Fill, String> + Send>;
     }
     #[cfg(feature = "sound")]
+    #[path = "../../../src-tauri/src/engine/monitor.rs"]
+    pub mod monitor;
+    #[cfg(feature = "sound")]
     #[path = "../../../src-tauri/src/engine/preview.rs"]
     pub mod preview;
     #[cfg(feature = "sound")]

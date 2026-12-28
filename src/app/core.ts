@@ -1372,6 +1372,11 @@ export function recordMonitor(targets: RecordTarget[]): Promise<void> {
   return invoke<void>("record_monitor", { targets });
 }
 
+/** The Voice Chains of monitored tracks changed: what is heard follows, also during a take. */
+export function recordChains(targets: RecordTarget[]): Promise<void> {
+  return invoke<void>("record_chains", { targets });
+}
+
 /** One file for Batch Convert. `id` ties progress events back to the list row. */
 export interface BatchJob {
   id: string;

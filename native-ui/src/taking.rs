@@ -296,8 +296,9 @@ impl View {
     /// Opens the armed tracks' inputs for their meters while not recording, and closes them.
     pub fn sync_meters(&mut self) {
         if self.recording || self.taking.is_some() {
-            return;
+            return self.sync_chains();
         }
+        self.chains_told = None;
         let asks = match self.scene {
             Scene::Multitrack | Scene::Mixer => self.track_asks(false),
             _ => Vec::new(),
@@ -316,6 +317,25 @@ impl View {
                 }
                 false => rec.start(asks, None),
             };
+        }
+    }
+
+    /// While recording, a control moved in a monitored track's Voice Chain is heard by the player.
+    /// Looked at a few times a second.
+    fn sync_chains(&mut self) {
+        const EVERY: std::time::Duration = std::time::Duration::from_millis(120);
+        let heard = self.tracks.iter().any(|t| t.armed && t.row.monitor);
+        let soon = |t: &(std::time::Instant, String)| t.0.elapsed() < EVERY;
+        if !heard || self.chains_told.as_ref().is_some_and(soon) {
+            return;
+        }
+        let mut asks = self.track_asks(false);
+        asks.retain(|a| a.monitor);
+        let now: String = asks.iter().map(|a| format!("{:?}|", a.chain)).collect();
+        let was = self.chains_told.replace((std::time::Instant::now(), now));
+        let changed = was.is_some_and(|w| Some(&w.1) != self.chains_told.as_ref().map(|t| &t.1));
+        if let Some(rec) = self.recorder.as_mut().filter(|_| changed) {
+            rec.chains(asks);
         }
     }
 

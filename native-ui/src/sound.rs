@@ -235,6 +235,8 @@ pub trait Recorder {
         TakesNow::default()
     }
     fn close_meters(&mut self) {}
+    /// The Voice Chains of what is monitored changed, by target: what the player hears follows.
+    fn chains(&mut self, _asks: Vec<TakeAsk>) {}
 }
 
 /// Decodes a file's stereo audio at `rate`: into memory when short, into a temporary file read back

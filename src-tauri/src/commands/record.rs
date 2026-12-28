@@ -51,6 +51,12 @@ pub fn record_monitor(
     recorder.start(targets, None)
 }
 
+/// The Voice Chains of monitored tracks changed: what the player hears follows.
+#[tauri::command]
+pub fn record_chains(recorder: State<'_, Recorder>, targets: Vec<RecordTarget>) {
+    recorder.follow(&targets);
+}
+
 /// Stops recording and returns the takes.
 #[tauri::command]
 pub async fn record_stop(recorder: State<'_, Recorder>) -> Result<Vec<Take>, String> {

@@ -499,6 +499,7 @@ pub fn run() {
             commands::record::record_stop,
             commands::record::record_status,
             commands::record::record_monitor,
+            commands::record::record_chains,
             commands::quickpass::quickpass_levels,
             commands::quickpass::find_breaths,
             commands::clip_mask::clip_mask_prepare,

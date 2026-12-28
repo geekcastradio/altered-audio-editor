@@ -14,6 +14,7 @@ pub(crate) mod fx;
 pub mod graph;
 pub mod host;
 pub mod metronome;
+pub mod monitor;
 pub mod output;
 pub mod plan;
 pub mod preview;

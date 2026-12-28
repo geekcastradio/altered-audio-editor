@@ -411,6 +411,53 @@ fn plug_ins_scan_mix_keep_settings_and_survive_crashes() {
     s.tracks[0].instrument = None;
     assert!(mix_range(&s, 0, 20_000).iter().all(|v| *v == 0.0));
 
+    // Hearing yourself through a plug-in while recording: its own copy, beside playback's, that
+    // follows the control while it runs and does not touch the one playback uses.
+    {
+        use altered_audio_editor_lib::engine::{monitor::MonitorMix, RecordTarget};
+        use std::collections::HashMap;
+        let fx = slot(&[("p0", 0.5)]);
+        let playing = instance::processor(&fx, 48_000).expect("starts");
+        let chain = |v: f64| {
+            let mut c = altered_audio_editor_lib::session::model::EffectChain::default();
+            let mut s = fx.clone();
+            s.params.insert("p0".into(), v);
+            c.slots.push(s);
+            c
+        };
+        let target = RecordTarget {
+            key: "mic".into(),
+            input: None,
+            channels: 1,
+            name: "mic".into(),
+            monitor: true,
+            chain: Some(chain(0.5)),
+        };
+        let mut m = MonitorMix::new(&[(target, vec![0])], 1, 48_000).unwrap();
+        let mut level = |m: &mut MonitorMix| {
+            let mut out = Vec::new();
+            m.mix(&[0.8; 256], &mut out);
+            (out[511] * 100.0).round() / 100.0
+        };
+        let first = level(&mut m);
+        assert!(first == 0.8 || first == 0.4, "heard at once: {first}");
+        let t0 = std::time::Instant::now();
+        while level(&mut m) != 0.4 {
+            assert!(t0.elapsed().as_secs() < 30, "the plug-in never joined");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        m.follow(&HashMap::from([("mic".to_string(), chain(0.25))]));
+        assert_eq!((level(&mut m), level(&mut m)), (0.2, 0.2));
+        let own = instance::running(fx.id).expect("playback keeps its own");
+        assert!(own.lock().unwrap().differing(&[(0, 0.5)]).is_empty());
+        let copy = instance::monitor_id(fx.id);
+        assert!(instance::running(copy).is_some());
+        instance::release(&[copy].into());
+        assert!(instance::running(copy).is_none());
+        drop(playing);
+        instance::retain(&Default::default());
+    }
+
     // Removing the folder forgets the plug-in at the next scan.
     plugins::set_folder(&folder, false);
     assert_eq!(plugins::scan(true, |_, _, _| {}).found, 0);

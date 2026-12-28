@@ -124,6 +124,15 @@ impl Recorder for AppRecorder {
         }
     }
 
+    fn chains(&mut self, asks: Vec<TakeAsk>) {
+        let targets: Vec<_> = asks.into_iter().map(target).collect();
+        if self.metering.is_none() && self.ending.is_none() {
+            self.inner.follow(&targets);
+        } else {
+            self.meter(move |r| r.follow(&targets));
+        }
+    }
+
     fn close_meters(&mut self) {
         self.meter(|r| r.stop_monitor());
     }

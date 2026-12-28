@@ -299,6 +299,7 @@
     recordStatus,
     recordStop,
     recordMonitor,
+    recordChains,
     effectsCatalog,
     learnNoisePrint,
     type LearnSource,
@@ -5135,7 +5136,17 @@
 
   /** Opens or closes the armed tracks' inputs for their meters. */
   let monitorKey = "";
+  let chainKey = "";
+  /** What a monitored track sounds like changed: the player hears it, also while recording. */
+  function syncChains() {
+    const heard = (session.current?.tracks ?? []).filter((t) => t.record_armed && t.monitor_input);
+    const key = heard.length ? JSON.stringify(heard.map((t) => [t.id, t.effects])) : "";
+    if (key === chainKey) return;
+    chainKey = key;
+    if (heard.length) void recordChains(heard.map((t) => ({ key: t.id, input: null, channels: 1, name: "", monitor: true, chain: t.effects ?? null }))).catch(() => {});
+  }
   function syncMonitor(force = false) {
+    syncChains();
     if (take) return;
     const meterAll = get(meterInputAll);
     const armed = (session.current?.tracks ?? []).filter((t) => t.record_armed || meterAll);

@@ -703,6 +703,8 @@ pub struct View {
     /// The armed inputs' levels by track number, and the inputs that are open for them.
     pub input_levels: std::collections::BTreeMap<String, f32>,
     pub(crate) meter_key: String,
+    /// While recording: when the monitored Voice Chains were last looked at, and what they were.
+    pub(crate) chains_told: Option<(std::time::Instant, String)>,
     pub(crate) monitor_note: Option<String>,
     /// What was said in this take: about inputs that went away, and the targets without sound.
     pub(crate) record_told: (Option<String>, std::collections::HashSet<String>),
@@ -1180,6 +1182,7 @@ impl View {
             after_take: None,
             input_levels: Default::default(),
             meter_key: String::new(),
+            chains_told: None,
             monitor_note: None,
             record_told: Default::default(),
             list_devices: None,
