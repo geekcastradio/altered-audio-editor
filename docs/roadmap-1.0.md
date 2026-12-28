@@ -40,7 +40,7 @@ Before 1.0: the network library, all remaining audio plug-in work, the podcast t
 
 ### Network library
 
-Built, but not tried on a real shared or synced folder. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cloud-synced folder; the app never uses the network itself. Built: the folder reader, create and scan, the per-machine folder setting and Settings page (connect, read-only and update-notice switches), the Libraries panel section (read only, with Show Network Library Folder), Add to Network Library, origin tags with Copy to a show library and Update from Network Library, Export to a `.aaelib` file and Restore from one. Built 2026-12-17: a listed but not downloaded file (cloud placeholder) is noticed on Windows and reported in the scan; needs a OneDrive folder to try. Open: a Download now button and letting show libraries pull items by collection.
+Built, but not tried on a real shared or synced folder. Plan in `docs/plan-network-library.md`. A shared folder on a drive or a cloud-synced folder; the app never uses the network itself. Built: the folder reader, create and scan, the per-machine folder setting and Settings page (connect, read-only and update-notice switches), the Libraries panel section (read only, with Show Network Library Folder), Add to Network Library, origin tags with Copy to a show library and Update from Network Library, Export to a `.aaelib` file and Restore from one. Built 2026-12-17: a listed but not downloaded file (cloud placeholder) is noticed on Windows and reported in the scan; needs a OneDrive folder to try. Built 2026-12-28: Download Network Library Files, in the Libraries panel's list menu, fetches them. Built 2026-12-25: a show library can copy whole bins from it.
 
 ### Audio plug-ins
 
@@ -96,7 +96,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Speech noise reducers (RNNoise, DeepFilterNet3) | Built. No language model. |
 | One Remove Music window with a switch for selected clips or files | Built (Rust interface 2026-12-25). |
 | Settings page holding the model cards | Built (Settings > Music Remover). |
-| Remove Music from a panel on the timeline | Open, after the two above. |
+| Remove Music from a panel on the timeline | Built 2026-12-28: Remove Music in a clip's right-click menu. |
 | A smaller built-in separator | Waits on the listening test. |
 | Voice restoration | Planned, not tested. |
 | Find Music: a local scan that marks regions with music under or between speech, as markers with the Music audio type, then offers Remove Music, mute, duck or replace with a track from the user's own library | Open. After the full Rust interface (project lead, 2026-12-28). New, 2026-12-15. No internet. Every region is reviewed; nothing is removed automatically. |
@@ -120,12 +120,12 @@ Localization: open. After the full Rust interface (project lead, 2026-12-28). Th
 | Document review (legal, security, readme, how-to) | Due at 0.80, full review with licence checks. |
 | Linux AppImage and deb, macOS dmg | Experimental builds exist. A release waits for every platform (2026-12-28). Testers still open. |
 | Signed installers | No paid certificate (project lead, 2026-12-28), and 1.0 does not wait for one. Free ways to look at: the SignPath Foundation for Windows, and the Microsoft Store. Apple has no free way for a company, so the Mac app stays unsigned. |
-| Ogg, Opus, AAF and DAWproject export | Pre-1.0 (project lead, 2026-12-28). |
+| Ogg, Opus, AAF and DAWproject export | Built 2026-12-28. The AAF and DAWproject files are not yet tried in another program. |
 | Soak (two clean weeks, fixes only), format freeze | Open, last. |
 
 ### Full Rust interface
 
-2026-12-27: every menu command and shortcut answers in it, the keyboard reaches every control, and a screen reader can read it. What is left is use on a real PC (`docs/hand-test-0.75.33.md`), then the changeover in `docs/swap-removal.md`.
+2026-12-27: every menu command and shortcut answers in it, the keyboard reaches every control, and a screen reader can read it. What is left is use on a real PC (`docs/hand-test-0.75.34.md`), then the changeover in `docs/swap-removal.md`.
 
 2026-12-23: the native window (`native-ui/`, handoff in `docs/native-handoff.md`) is the road to this. It sits beside the web interface, which stays the default, behind Edit > Settings > General > Experimental. Test builds and Windows releases carry it. Web code is removed piece by piece, only for what has reached parity (`docs/swap-removal.md`). The hybrid surface steps below are paused while the native window is tried.
 
@@ -147,8 +147,8 @@ File format compatibility has its own list in `docs/plan-format-compatibility.md
 Small and sure first, big and hardware-bound last.
 
 1. Loudness card setting (done, PR 603).
-2. Export to Ogg, Opus, DAWproject and AAF. (More assistant tools are on hold, 2026-12-28.)
-3. Network library: placeholder handling and pulling by collection (the rest is built).
+2. Export to Ogg, Opus, DAWproject and AAF (built 2026-12-28). (More assistant tools are on hold, 2026-12-28.)
+3. Network library: built, to be tried on a real synced folder.
 4. MIDI: quantize, free stretch.
 5. Music Remover: one window, Settings page.
 6. Smarter breath detector.

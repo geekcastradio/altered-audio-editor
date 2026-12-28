@@ -166,7 +166,7 @@ fn put_marks(
             }
         }
     }
-    if want_chapters && !cues && is(tmp, &["mp3", "flac", "wav", "m4a", "aac"]) {
+    if want_chapters && !cues && is(tmp, &["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus"]) {
         let list = chapters_of(&embed_list(marks, rate, range));
         if !list.is_empty() {
             let done = match is(tmp, &["mp3", "aac"]) {

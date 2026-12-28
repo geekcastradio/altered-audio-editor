@@ -167,7 +167,7 @@
     },
     {
       "path": "a/b/Show.ogg",
-      "want": false
+      "want": true
     },
     {
       "path": "x.WAV",

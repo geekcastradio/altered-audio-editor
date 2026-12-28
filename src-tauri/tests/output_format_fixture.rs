@@ -45,6 +45,8 @@ fn same_format(got: &OutputFormat, want: &Value) -> bool {
         && f64::from(got.mp3_bitrate) == f(&want["mp3Bitrate"])
         && f64::from(got.mp3_quality) == f(&want["mp3Quality"])
         && f64::from(got.aac_bitrate) == f(&want["aacBitrate"])
+        && f64::from(got.vorbis_quality) == f(&want["vorbisQuality"])
+        && f64::from(got.opus_bitrate) == f(&want["opusBitrate"])
         && got.dither == want["dither"].as_bool().unwrap()
         && got.dither_kind.as_str() == want["ditherKind"].as_str().unwrap()
         && close(got.dither_amount, f(&want["ditherAmount"]))

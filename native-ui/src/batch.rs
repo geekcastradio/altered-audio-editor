@@ -249,6 +249,8 @@ impl Panel {
             Format::Mp3 => format!("MP3 {} kbps", f.mp3_bitrate),
             Format::M4a => format!("AAC {} kbps", f.aac_bitrate),
             Format::Aac => format!("Raw AAC {} kbps", f.aac_bitrate),
+            Format::Ogg => format!("Ogg Vorbis q{}", f.vorbis_quality),
+            Format::Opus => format!("Opus {} kbps", f.opus_bitrate),
             k => k.as_str().to_uppercase(),
         };
         match &self.settings.folder {

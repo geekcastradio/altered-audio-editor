@@ -97,7 +97,7 @@
   import ExportDialog, { type ExportScopeInfo, type ExportSettings } from "./ExportDialog.svelte";
   import PublishDialog, { type PublishSettings } from "./PublishDialog.svelte";
   import { EMPTY_EPISODE, packageFiles, slugOf, type EpisodeInfo } from "./publish";
-  import { DEFAULT_FORMAT, describeFormat, extensionOf, kindOfPath, sanitizeFormat, sanitizeMemory, type OutputFormat } from "./output-format";
+  import { DEFAULT_FORMAT, describeFormat, extensionOf, isLossy, kindOfPath, sanitizeFormat, sanitizeMemory, type OutputFormat } from "./output-format";
   import SessionPropertiesDialog from "./SessionPropertiesDialog.svelte";
   import PromptDialog from "./PromptDialog.svelte";
   import ExportProgress from "./ExportProgress.svelte";
@@ -2191,7 +2191,7 @@
           }
         }
       }
-      if (!markersAsCues && chapters && doc && (format?.kind === "mp3" || format?.kind === "flac" || format?.kind === "wav" || format?.kind === "m4a" || format?.kind === "aac")) {
+      if (!markersAsCues && chapters && doc && (format?.kind === "mp3" || format?.kind === "flac" || format?.kind === "wav" || format?.kind === "m4a" || format?.kind === "aac" || format?.kind === "ogg" || format?.kind === "opus")) {
         const list = embedList(doc.markers, doc.sample_rate, what.range ?? null);
         if (list.length) {
           try {
@@ -4231,13 +4231,13 @@
     if (choice) {
       path = choice.path;
     } else if (as || !savesInPlace(f)) {
-      const why = !as && !savesInPlace(f) ? `Save ${f.format || "this file"} as WAV, FLAC, MP3 or AAC` : "Save Audio As";
+      const why = !as && !savesInPlace(f) ? `Save ${f.format || "this file"} as WAV, FLAC, MP3, AAC, Ogg or Opus` : "Save Audio As";
       path = await exportPickPath(stemName, folder, why, kindOfPath(f.path) ?? "wav", true);
       if (!path) return false;
       if (kindOfPath(path) === null) path = `${path}.wav`;
       const lossyKind = kindOfPath(path);
-      if (lossyKind === "mp3" || lossyKind === "m4a" || lossyKind === "aac") {
-        const name = lossyKind === "mp3" ? "MP3" : "AAC";
+      if (lossyKind !== null && isLossy(lossyKind)) {
+        const name = { mp3: "MP3", ogg: "Ogg Vorbis", opus: "Opus" }[lossyKind as string] ?? "AAC";
         const ok = await ask(`Save as ${name}?`, `${name} is lossy: fine for publishing, but keep a WAV or FLAC copy if you'll edit it again.`, [
           { label: `Save ${name}`, value: "yes", primary: true },
           { label: "Cancel", value: "no" },
@@ -4286,10 +4286,10 @@
       const markerCount = wave.current?.markers.length ?? 0;
       await saveWaveFile(path, null, choice?.format ?? null);
       const saved = waveFile.current()?.path ?? f.path;
-      // MP3, AAC, FLAC and M4A carry chapters inside the file (WAV keeps its markers as cue points). Written before the peaks and the
+      // MP3, AAC, FLAC, M4A, Ogg and Opus carry chapters inside the file (WAV keeps its markers as cue points). Written before the peaks and the
       // session read the file again, so they see the finished file.
       const saveDoc = wave.current;
-      const chapters = saveDoc && /\.(mp3|aac|flac|m4a)$/i.test(saved) ? embedList(saveDoc.markers, saveDoc.sample_rate, null) : [];
+      const chapters = saveDoc && /\.(mp3|aac|flac|m4a|ogg|opus)$/i.test(saved) ? embedList(saveDoc.markers, saveDoc.sample_rate, null) : [];
       let added = chapters.length;
       if (saveDoc && added > 0) {
         const totalMs = Math.round((sessionEnd(saveDoc) / saveDoc.sample_rate) * 1000);

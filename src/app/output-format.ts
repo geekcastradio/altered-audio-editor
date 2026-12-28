@@ -8,7 +8,7 @@
  * names match the core's `OutputFormat`, so a value goes over as is.
  */
 
-export type FormatKind = "wav" | "flac" | "aiff" | "caf" | "mp3" | "m4a" | "aac";
+export type FormatKind = "wav" | "flac" | "aiff" | "caf" | "mp3" | "m4a" | "aac" | "ogg" | "opus";
 export type Mp3Mode = "cbr" | "vbr";
 export type DitherKind = "rectangular" | "triangular" | "gaussian";
 export type NoiseShaping = "none" | "light" | "strong";
@@ -28,6 +28,10 @@ export interface OutputFormat {
   mp3Quality: number;
   /** AAC kbps: 96, 128, 160 or 192. */
   aacBitrate: number;
+  /** Ogg Vorbis quality, 0 (smallest) to 10 (best). */
+  vorbisQuality: number;
+  /** Opus kbps for the whole file. */
+  opusBitrate: number;
   /** FLAC compression, 0 (fastest, largest) to 8 (slowest, smallest). Always lossless. */
   flacLevel: number;
   /** Dither when writing fewer bits. On by default. */
@@ -63,6 +67,8 @@ export const FORMAT_KINDS: {
   { value: "caf", label: "CAF", lossy: false, group: "other" },
   { value: "m4a", label: "M4A (AAC)", lossy: true, group: "main" },
   { value: "aac", label: "AAC (raw .aac stream)", lossy: true, group: "other" },
+  { value: "ogg", label: "Ogg Vorbis", lossy: true, group: "other" },
+  { value: "opus", label: "Opus", lossy: true, group: "other" },
 ];
 
 /** What each format is for, shown behind the (i) next to the Format menu. */
@@ -74,6 +80,8 @@ export const FORMAT_INFO: Record<FormatKind, string> = {
   mp3: "The format podcast hosts and players all accept. Lossy, so keep a WAV or FLAC master. 128 kbps is plenty for speech, 192 for music.",
   m4a: "AAC in an M4A file. Sounds better than MP3 at the same size and works in Apple Podcasts and most players. Lossy. Chapters and artwork are supported.",
   aac: "A bare AAC stream with no wrapper (.aac). Few podcast tools want this: it has no tags or chapters. Pick M4A unless a system asks for .aac.",
+  ogg: "Vorbis in an Ogg file. Free of patents and smaller than MP3 at the same quality, but Apple's apps do not play it. Good for games, wikis and Linux. Lossy. Chapters, tags and artwork are supported.",
+  opus: "The best sound at small sizes: 48 kbps is plenty for one voice. Always 48 kHz. Many players take it, but most podcast hosts still want MP3. Lossy. Chapters, tags and artwork are supported.",
 };
 
 /** Every format is written on every system: Windows uses its own AAC encoder, the other systems a built-in one. */
@@ -82,6 +90,22 @@ export function formatAvailable(_kind: FormatKind, _platform: string): boolean {
 }
 
 export const AAC_BITRATES = [96, 128, 160, 192] as const;
+export const OPUS_BITRATES = [24, 32, 48, 64, 96, 128, 160, 192, 256] as const;
+/** What each Vorbis quality comes to in kbps for stereo, roughly. */
+export const VORBIS_KBPS = [
+  64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 500,
+] as const;
+/** Highest rate we write Vorbis at. */
+export const VORBIS_MAX_RATE = 96_000;
+
+export const vorbisLabel = (q: number): string =>
+  `${q} (about ${VORBIS_KBPS[q]} kbps)`;
+export const opusLabel = (b: number): string =>
+  `${b} kbps${b === 48 ? " (one voice)" : b === 96 ? " (voices and music)" : b === 160 ? " (music)" : ""}`;
+
+/** Formats that throw some of the sound away. */
+export const isLossy = (kind: FormatKind): boolean =>
+  FORMAT_KINDS.some((k) => k.value === kind && k.lossy);
 export const OUTPUT_RATES = [
   8_000, 11_025, 16_000, 22_050, 32_000, 44_100, 48_000, 88_200, 96_000,
 ] as const;
@@ -100,6 +124,8 @@ export const DEFAULT_FORMAT: OutputFormat = {
   mp3Bitrate: 192,
   mp3Quality: 2,
   aacBitrate: 128,
+  vorbisQuality: 5,
+  opusBitrate: 96,
   flacLevel: 5,
   dither: true,
   ditherKind: "triangular",
@@ -218,7 +244,7 @@ export function ditherNote(f: OutputFormat): string | null {
 export function depthsFor(
   kind: FormatKind,
 ): { value: number; label: string }[] {
-  if (kind === "mp3" || kind === "m4a" || kind === "aac") return [];
+  if (isLossy(kind)) return [];
   const d = [
     { value: 16, label: "16-bit" },
     { value: 24, label: "24-bit" },
@@ -245,6 +271,8 @@ export function kindOfPath(path: string): FormatKind | null {
   if (ext === "mp3") return "mp3";
   if (ext === "m4a") return "m4a";
   if (ext === "aac") return "aac";
+  if (ext === "ogg" || ext === "oga") return "ogg";
+  if (ext === "opus") return "opus";
   return null;
 }
 
@@ -259,7 +287,9 @@ export function sanitizeFormat(raw: unknown): OutputFormat {
     v.kind === "caf" ||
     v.kind === "mp3" ||
     v.kind === "m4a" ||
-    v.kind === "aac"
+    v.kind === "aac" ||
+    v.kind === "ogg" ||
+    v.kind === "opus"
       ? v.kind
       : "wav";
   const depth =
@@ -296,6 +326,15 @@ export function sanitizeFormat(raw: unknown): OutputFormat {
       (AAC_BITRATES as readonly number[]).includes(v.aacBitrate)
         ? v.aacBitrate
         : 128,
+    vorbisQuality:
+      typeof v.vorbisQuality === "number" && Number.isFinite(v.vorbisQuality)
+        ? Math.min(10, Math.max(0, Math.round(v.vorbisQuality)))
+        : 5,
+    opusBitrate:
+      typeof v.opusBitrate === "number" &&
+      (OPUS_BITRATES as readonly number[]).includes(v.opusBitrate)
+        ? v.opusBitrate
+        : 96,
     dither: v.dither !== false,
     ditherKind:
       v.ditherKind === "rectangular" || v.ditherKind === "gaussian"
@@ -325,6 +364,18 @@ const unit = (x: unknown) =>
     ? Math.min(1, Math.max(0, x))
     : 0.5;
 
+/** The rate and channels an Ogg or Opus file really has. */
+function oggShape(
+  kind: FormatKind,
+  rate: number,
+  ch: number,
+): { rate: number; ch: number } {
+  if (kind === "ogg")
+    return { rate: Math.min(rate, VORBIS_MAX_RATE), ch: Math.min(ch, 2) };
+  if (kind === "opus") return { rate: 48_000, ch: Math.min(ch, 2) };
+  return { rate, ch };
+}
+
 /** What the file will be, given the source it comes from. Matches the core's choices. */
 export function describeFormat(
   f: OutputFormat,
@@ -340,10 +391,14 @@ export function describeFormat(
     ch = Math.min(ch, 2);
     rate = rate > 44_100 ? 48_000 : 44_100;
   }
+  ({ rate, ch } = oggShape(f.kind, rate, ch));
   const chs = ch === 1 ? "mono" : ch === 2 ? "stereo" : `${ch} ch`;
   const hz = `${rate} Hz`;
   if (f.kind === "m4a") return `AAC ${f.aacBitrate} kbps, ${hz} ${chs}`;
   if (f.kind === "aac") return `AAC (raw) ${f.aacBitrate} kbps, ${hz} ${chs}`;
+  if (f.kind === "ogg")
+    return `Ogg Vorbis quality ${f.vorbisQuality}, ${hz} ${chs}`;
+  if (f.kind === "opus") return `Opus ${f.opusBitrate} kbps, ${hz} ${chs}`;
   if (f.kind === "mp3") {
     return f.mp3Mode === "cbr"
       ? `MP3 ${f.mp3Bitrate} kbps constant, ${hz} ${chs}`
@@ -388,6 +443,12 @@ export function estimateBytes(
   const ch = f.channels ?? src.channels;
   if (f.kind === "m4a" || f.kind === "aac")
     return (f.aacBitrate * 1000 * seconds) / 8;
+  if (f.kind === "opus") return (f.opusBitrate * 1000 * seconds) / 8;
+  if (f.kind === "ogg")
+    return (
+      ((VORBIS_KBPS[f.vorbisQuality] ?? 160) * Math.min(ch, 2) * 500 * seconds) /
+      8
+    );
   if (f.kind === "mp3") {
     // Variable quality 0..9 runs roughly 245 down to 65 kbps.
     const kbps = f.mp3Mode === "cbr" ? f.mp3Bitrate : 245 - f.mp3Quality * 20;
@@ -421,6 +482,7 @@ export function describeSampleType(f: OutputFormat, src: Src): string {
     ch = Math.min(ch, 2);
     rate = rate > 44_100 ? 48_000 : 44_100;
   }
+  ({ rate, ch } = oggShape(f.kind, rate, ch));
   const chs = ch === 1 ? "mono" : ch === 2 ? "stereo" : `${ch} channels`;
   const parts = [`${rate} Hz`, chs];
   if (depthsFor(f.kind).length > 0) {
@@ -460,6 +522,8 @@ export function describeSettings(f: OutputFormat): string | null {
       : `MP3, variable, quality ${f.mp3Quality}`;
   if (f.kind === "m4a") return `M4A, ${f.aacBitrate} kbps`;
   if (f.kind === "aac") return `Raw AAC, ${f.aacBitrate} kbps`;
+  if (f.kind === "ogg") return `Ogg Vorbis, quality ${f.vorbisQuality}`;
+  if (f.kind === "opus") return `Opus, ${f.opusBitrate} kbps`;
   if (f.kind === "flac") return `FLAC, compression ${f.flacLevel}`;
   return null;
 }
@@ -471,7 +535,7 @@ export type FormatMemory = Partial<Record<FormatKind, OutputFormat>>;
 export function sanitizeMemory(raw: unknown): FormatMemory {
   const out: FormatMemory = {};
   if (!raw || typeof raw !== "object") return out;
-  for (const kind of ["wav", "flac", "aiff", "caf", "mp3", "m4a", "aac"] as const) {
+  for (const kind of ["wav", "flac", "aiff", "caf", "mp3", "m4a", "aac", "ogg", "opus"] as const) {
     const v = (raw as Record<string, unknown>)[kind];
     if (v && typeof v === "object") out[kind] = { ...sanitizeFormat(v), kind };
   }

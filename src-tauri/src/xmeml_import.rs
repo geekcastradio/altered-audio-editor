@@ -397,6 +397,7 @@ mod tests {
             channels: ch,
             gain_db: 0.0,
             level_points: Vec::new(),
+            ..Default::default()
         }
     }
 

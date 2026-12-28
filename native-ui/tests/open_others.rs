@@ -110,7 +110,7 @@ fn edit_lists_are_written_and_read_back() {
     tone(&file, 3);
     let mut v = view(&dir.0, &file);
     v.name = "Episode".into();
-    let path = "File > Export > Edit Lists (EDL, OTIO, Premiere XML)...";
+    let path = "File > Export > Edit Lists (EDL, XML, AAF, DAWproject)...";
     v.choose(path, W, H);
     if let Ok(to) = std::env::var("SHOT") {
         let c = aae_native_ui::render_view(1600, 900, 1.0, &v);

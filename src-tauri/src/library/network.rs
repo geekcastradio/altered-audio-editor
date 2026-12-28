@@ -215,6 +215,60 @@ fn is_placeholder(path: &Path) -> bool {
     }
 }
 
+/// Fetches the audio a sync program only lists, by reading it: that is what makes the program
+/// bring it. The files fetched, and the names of those that would not come (no connection, or
+/// removed). Slow, so not for the interface's thread; `progress` counts the files.
+pub fn download(
+    dir: &Path,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<(usize, Vec<String>), NetworkError> {
+    let all = scan(dir)?.library.items;
+    let waiting: Vec<&LibraryItem> = all
+        .iter()
+        .filter(|i| is_placeholder(&dir.join(&i.file)))
+        .collect();
+    fetch(dir, &waiting, &mut progress)
+}
+
+fn fetch(
+    dir: &Path,
+    waiting: &[&LibraryItem],
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<(usize, Vec<String>), NetworkError> {
+    let total = waiting.len() as u64;
+    let mut failed = Vec::new();
+    for (n, item) in waiting.iter().enumerate() {
+        progress(n as u64, total);
+        let read = fs::File::open(dir.join(&item.file))
+            .and_then(|mut f| std::io::copy(&mut f, &mut std::io::sink()));
+        if read.is_err() {
+            failed.push(item.name.clone());
+        }
+    }
+    progress(total, total);
+    Ok((waiting.len() - failed.len(), failed))
+}
+
+/// What to say after `download`.
+pub fn downloaded_words(got: usize, failed: &[String]) -> String {
+    let files = |n: usize| {
+        if n == 1 {
+            "1 file".into()
+        } else {
+            format!("{n} files")
+        }
+    };
+    match (got, failed) {
+        (0, []) => "Every Network Library file is on this computer already.".into(),
+        (n, []) => format!("Downloaded {} from the Network Library.", files(n)),
+        (n, [first, ..]) => format!(
+            "Downloaded {} from the Network Library. {} could not be fetched, the first is {first}. Check that your sync program is running and online.",
+            files(n),
+            files(failed.len()),
+        ),
+    }
+}
+
 fn sorted_entries(dir: &Path) -> Vec<fs::DirEntry> {
     let mut v: Vec<_> = fs::read_dir(dir)
         .map(|rd| rd.filter_map(Result::ok).collect())
@@ -784,6 +838,27 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_download_reads_each_file_and_names_what_did_not_come() {
+        let dir = tempfile::tempdir().unwrap();
+        create(dir.path(), "Net").unwrap();
+        add_item(dir.path(), "Bumper", 1);
+        add_item(dir.path(), "Promo", 1);
+        let all = scan(dir.path()).unwrap().library.items;
+        fs::remove_file(dir.path().join(&all[1].file)).unwrap();
+        let mut told = Vec::new();
+        let list: Vec<&LibraryItem> = all.iter().collect();
+        let (got, failed) = fetch(dir.path(), &list, &mut |a, b| told.push((a, b))).unwrap();
+        assert_eq!((got, failed.as_slice()), (1, &["Promo".to_string()][..]));
+        assert_eq!(told, [(0, 2), (1, 2), (2, 2)]);
+        assert!(downloaded_words(got, &failed)
+            .contains("1 file could not be fetched, the first is Promo"));
+        // Nothing here is waiting in the cloud.
+        let (got, failed) = download(dir.path(), |_, _| {}).unwrap();
+        assert_eq!((got, failed.len()), (0, 0));
+        assert!(downloaded_words(0, &[]).starts_with("Every"));
+    }
 
     fn add_item(dir: &Path, name: &str, version: u32) -> Id {
         let id = new_id();

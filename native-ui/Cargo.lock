@@ -14,6 +14,7 @@ dependencies = [
  "cfb",
  "chrono",
  "cpal",
+ "craft-aaf",
  "deep-filter-rt",
  "dirs",
  "ebur128",
@@ -31,7 +32,7 @@ dependencies = [
  "mp4",
  "ndarray",
  "nnnoiseless",
- "opus-decoder",
+ "opus-pure",
  "pathdiff",
  "ptx-format",
  "realfft",
@@ -46,6 +47,7 @@ dependencies = [
  "symphonia",
  "thiserror 2.0.21",
  "uuid",
+ "vorbis-enc",
  "winit",
  "zip",
 ]
@@ -986,9 +988,58 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-aaf"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+dependencies = [
+ "craft-audio",
+ "craft-cfb",
+ "craft-timeline",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-audio"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+dependencies = [
+ "craft-media",
+ "craft-xml",
+ "log",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-cfb"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+
+[[package]]
 name = "craft-media"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-time"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-timeline"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+dependencies = [
+ "craft-time",
+ "serde",
+ "web-time",
+]
 
 [[package]]
 name = "craft-video"
@@ -998,6 +1049,16 @@ dependencies = [
  "craft-media",
  "rav1e",
  "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-xml"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+dependencies = [
+ "quick-xml",
+ "serde",
  "thiserror 2.0.21",
 ]
 
@@ -3194,12 +3255,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
-name = "opus-decoder"
-version = "0.1.1"
-dependencies = [
- "rustfft",
- "thiserror 2.0.21",
-]
+name = "opus-pure"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2da4787754eb8715b77c17af519b5de1e1c37d8fdb009c5aac8ae4c14da8fa79"
 
 [[package]]
 name = "orbclient"
@@ -5076,6 +5135,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "vorbis-enc"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7cdd0bc4af1d1d870947ed0db11833d35d14def0fa662e5b6bb89099d26b9eda"
 
 [[package]]
 name = "vst3"

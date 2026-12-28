@@ -187,6 +187,7 @@ impl AudioReader {
                 .ok_or(ProbeError::NoAudio)?,
         };
         let track_id = track.id;
+        let opus_lead = super::opus::lead_frames(format.as_ref(), track);
         let params = track
             .codec_params
             .as_ref()
@@ -219,11 +220,11 @@ impl AudioReader {
                     at
                 }
             });
-        // The silence an AAC encoder put in front, which the MP4 file says to leave out.
+        // The silence an AAC or Opus encoder put in front, which the file says to leave out.
         let lead = if is_aac {
             super::mp4_names::encoder_delay(path, track_id)
         } else {
-            0.0
+            f64::from(opus_lead) / 48_000.0
         };
         let first = first + lead;
         let mut reader = Self {

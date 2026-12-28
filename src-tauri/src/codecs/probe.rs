@@ -138,6 +138,7 @@ pub fn probe_stream(path: &Path, stream: Option<u32>) -> Result<AudioInfo, Probe
             .ok_or(ProbeError::NoAudio)?,
     }
     .clone();
+    let opus_lead = super::opus::lead_frames(format.as_ref(), &track);
     let params: AudioCodecParameters = track
         .codec_params
         .as_ref()
@@ -228,7 +229,7 @@ pub fn probe_stream(path: &Path, stream: Option<u32>) -> Result<AudioInfo, Probe
     let lead = if codec_name.eq_ignore_ascii_case("aac") {
         lead_frames(path, track.id, sample_rate)
     } else {
-        0
+        u64::from(opus_lead)
     };
     let length = length.saturating_sub(lead);
 

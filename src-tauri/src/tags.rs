@@ -16,9 +16,11 @@ pub const TAG_FIELDS: [&str; 7] = [
 /// Formats that take tags when saved (matched on the end of the path, ignoring case).
 pub fn is_taggable(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
-    ["wav", "wave", "flac", "mp3", "m4a", "mp4", "m4b"]
-        .iter()
-        .any(|ext| lower.ends_with(&format!(".{ext}")))
+    [
+        "wav", "wave", "flac", "mp3", "m4a", "mp4", "m4b", "ogg", "opus",
+    ]
+    .iter()
+    .any(|ext| lower.ends_with(&format!(".{ext}")))
 }
 
 /// The tags worth writing: trimmed, with blank fields left out so they don't

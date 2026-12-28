@@ -500,6 +500,13 @@ mod disk {
         Ok((r.items.len(), r.skipped.len()))
     }
 
+    /// Brings the files still in the cloud onto this computer. What happened, in words.
+    pub fn download(dir: &Path) -> Result<String, String> {
+        network::download(dir, |_, _| {})
+            .map(|(got, failed)| network::downloaded_words(got, &failed))
+            .map_err(|e| e.to_string())
+    }
+
     pub fn export(dir: &Path, to: &Path) -> Result<usize, String> {
         network::export(dir, to, |_, _| {})
             .map(|e| e.files)
@@ -1221,6 +1228,21 @@ impl View {
                 network_update_notice(&network_update_counts(&own, &library_view(&net)))
             }) as Box<dyn FnOnce() -> Option<String> + Send>
         })
+    }
+
+    /// Brings the shared files still in the cloud onto this computer, off the window's thread.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn download_network(&mut self) {
+        let Some(dir) = self.libs.network.clone() else {
+            return;
+        };
+        if self.libs.exporting.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.libs.exporting = Some(rx);
+        self.chosen = Some("Downloading Network Library files...".into());
+        std::thread::spawn(move || tx.send(disk::download(&dir)));
     }
 
     /// Writes the whole shared folder to one file in `to`, off the window's thread.

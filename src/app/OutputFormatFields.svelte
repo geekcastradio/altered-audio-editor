@@ -12,6 +12,10 @@
   import { formatRate } from "../panels/files/format";
   import {
     AAC_BITRATES,
+    OPUS_BITRATES,
+    VORBIS_KBPS,
+    opusLabel,
+    vorbisLabel,
     applyPreset,
     depthsFor,
     DITHER_AMOUNTS,
@@ -160,6 +164,24 @@
         <select bind:value={format.aacBitrate}>
           {#each AAC_BITRATES as b (b)}
             <option value={b}>{b} kbps{b === 128 ? " (spoken word)" : b === 192 ? " (music)" : ""}</option>
+          {/each}
+        </select>
+      </label>
+    {:else if format.kind === "ogg"}
+      <label>
+        <span>Quality</span>
+        <select bind:value={format.vorbisQuality}>
+          {#each VORBIS_KBPS as _, q (q)}
+            <option value={q}>{vorbisLabel(q)}</option>
+          {/each}
+        </select>
+      </label>
+    {:else if format.kind === "opus"}
+      <label>
+        <span>Kbps</span>
+        <select bind:value={format.opusBitrate}>
+          {#each OPUS_BITRATES as b (b)}
+            <option value={b}>{opusLabel(b)}</option>
           {/each}
         </select>
       </label>

@@ -16,7 +16,7 @@ export const TAG_FIELDS: { key: keyof FileTags; label: string }[] = [
 ];
 
 /** Formats that take tags when saved. */
-export const TAGGABLE = /\.(wav|wave|flac|mp3|m4a|mp4|m4b)$/i;
+export const TAGGABLE = /\.(wav|wave|flac|mp3|m4a|mp4|m4b|ogg|opus)$/i;
 
 /** The tags worth writing: trimmed, with blank fields left out so they don't touch what the file has. */
 export function cleanTags(draft: Record<string, string>): FileTags {

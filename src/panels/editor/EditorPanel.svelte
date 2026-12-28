@@ -1981,6 +1981,7 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
         act(actions.isChecked("clip.lock") ? "Unlock Position" : "Lock Position", "clip.lock"),
         act("Clip Gain...", "clip.gain"),
         act("Loudness Match...", "fx.loudness-match"),
+        act("Remove Music...", "clip.remove-music"),
         act("Clip Color...", "clip.color"),
         ...clipFlipItems(),
         act("Group Clips", "clip.group"),

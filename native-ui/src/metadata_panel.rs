@@ -54,11 +54,16 @@ fn ends(path: &str, kinds: &[&str]) -> bool {
 }
 
 fn takes_tags(path: &str) -> bool {
-    ends(path, &["wav", "wave", "flac", "mp3", "m4a", "mp4", "m4b"])
+    ends(
+        path,
+        &[
+            "wav", "wave", "flac", "mp3", "m4a", "mp4", "m4b", "ogg", "opus",
+        ],
+    )
 }
 
 fn takes_cover(path: &str) -> bool {
-    ends(path, &["mp3", "flac", "m4a", "mp4", "m4b"])
+    ends(path, &["mp3", "flac", "m4a", "mp4", "m4b", "ogg", "opus"])
 }
 
 impl Meta {
@@ -115,7 +120,7 @@ impl View {
         }
         f.gap(28.0);
         if m.files.is_empty() {
-            f.empty("Add audio files to see and edit their tags. WAV, FLAC, MP3 and M4A files take tags; MP3, FLAC and M4A files can also hold cover art.");
+            f.empty("Add audio files to see and edit their tags. WAV, FLAC, MP3, M4A, Ogg and Opus files take tags, and all but WAV can also hold cover art.");
             return;
         }
         let shown = m.shown();

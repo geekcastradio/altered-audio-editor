@@ -2,7 +2,7 @@
 
 Every audio and video codec and container the program reads or writes, who supplies it, and under what license. Written for contributors, packagers and anyone who has to answer "what is in this build, and who owns it?"
 
-Last checked against 0.75.0. If you add, remove or switch a codec, change this page in the same pull request. Third-party licenses are also listed in `ATTRIBUTION.md`.
+Last checked against 0.75.34. If you add, remove or switch a codec, change this page in the same pull request. Third-party licenses are also listed in `ATTRIBUTION.md`.
 
 ## At a glance
 
@@ -21,7 +21,7 @@ Last checked against 0.75.0. If you add, remove or switch a codec, change this p
 | AAC, M4A, MP4 audio | Symphonia | MPL-2.0 | Decoding is pure Rust, on every system. |
 | ALAC | Symphonia | MPL-2.0 | |
 | Ogg Vorbis | Symphonia | MPL-2.0 | |
-| Opus (`.opus`, Ogg Opus) | `opus-decoder` crate, patched copy in `src-tauri/vendor/opus-decoder` | MIT or Apache-2.0 | Pure Rust. The Ogg container is read by Symphonia. |
+| Opus (`.opus`, Ogg Opus) | `opus-pure` | BSD-3-Clause | Pure Rust, checked by its author against the reference decoder. The Ogg container is read by Symphonia. |
 | Matroska and WebM audio (`.mkv`, `.mka`, `.webm`) | Symphonia | MPL-2.0 | Opus, Vorbis, FLAC, AAC and MP3 inside. These containers store no length per packet, so the length is estimated from the packet times and can be off by up to one packet. |
 | Sound from video files (`.mov`, `.m4v`, `.mp4`, `.mkv`, `.webm`) | Symphonia | MPL-2.0 | Opened as audio sources. |
 | Sound from `.avi`, `.wmv`, `.asf` | **Windows only:** the system decoder (Media Foundation), through `src-tauri/os-mf-read`, which writes a WAV into the cache folder first | Nothing bundled | Other systems say the format is not supported. Not yet tried on real files at the time of writing. |
@@ -38,6 +38,9 @@ Last checked against 0.75.0. If you add, remove or switch a codec, change this p
 | MP3 | LAME 3.100 through `mp3lame-sys` and `mp3lame-encoder`, built from source and linked in | LAME: LGPL-2.0-or-later. The two Rust crates declare LGPL-3.0. | Linking LGPL code into a GPL-3.0-or-later program is allowed; the source for the whole program is public, which satisfies the relinking terms. |
 | AAC in M4A, raw AAC (ADTS `.aac`) | **Windows:** the system encoder (Media Foundation), through `src-tauri/os-aac`. Plain `cargo build` on any system without `pure-aac` also uses it, so AAC fails with a clear message off Windows. | Nothing bundled | The Linux and macOS release builds turn on `pure-aac` (below). |
 | AAC in M4A, raw AAC (ADTS `.aac`) | **`pure-aac` build:** `filmcraft-aac` (a clean-room encoder from ISO/IEC 14496-3, no `unsafe`), through `src-tauri/src/export/aac_pure.rs`. The M4A container is written by our own code. | `filmcraft-aac`: MIT OR Apache-2.0 | Off in a plain build; on in the Linux and macOS release builds. Works on every system. See below. |
+| Ogg Vorbis (`.ogg`) | `vorbis-enc` (`src-tauri/src/export/ogg.rs`) | BSD-3-Clause | Pure Rust port of aoTuV. Quality 0 to 10, up to 96 kHz, mono or stereo. |
+| Opus (`.opus`) | `opus-pure` (`src-tauri/src/export/ogg.rs`) | BSD-3-Clause | Pure Rust. Always 48 kHz, 24 to 256 kbps, mono or stereo. |
+| Ogg and Opus tags, chapters and cover art | Our own code (`export/ogg.rs`) | GPL-3.0-or-later | Comment lines in the file's header. |
 | Chapter and marker data (WAV cue and labl, FLAC cue sheet and tags, ID3 CHAP, MP4 `chpl`) | Our own writers | GPL-3.0-or-later | |
 
 ### The `pure-aac` feature

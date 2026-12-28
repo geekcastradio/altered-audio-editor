@@ -28,6 +28,7 @@
     libraryImageData,
     libraryOpen,
     networkLibraryAdd,
+    networkLibraryDownload,
     networkLibraryExport,
     networkLibraryScan,
     libraryPickFolder,
@@ -466,6 +467,22 @@
     }
   }
 
+  let downloading = $state(false);
+  /** Brings the shared files that are still in the cloud onto this computer. */
+  async function downloadNetwork() {
+    const dir = settings.current.networkLibraryPath;
+    if (!dir || downloading) return;
+    downloading = true;
+    onNotice("Downloading Network Library files...");
+    try {
+      onNotice(await networkLibraryDownload(dir));
+    } catch (e) {
+      fail(e);
+    } finally {
+      downloading = false;
+    }
+  }
+
   /** Why Add to Network Library is unavailable, or null when it works. */
   function networkAddBlock(): string | null {
     if (!settings.current.networkLibraryPath) return "Connect a folder in Settings > Network Library first.";
@@ -724,6 +741,7 @@
       { kind: "item", label: "Open Network Library", run: () => void openNetworkLibrary() },
       { kind: "item", label: "Export Network Library...", disabled: !settings.current.networkLibraryPath || exportPct !== null, reason: settings.current.networkLibraryPath ? null : "Connect a folder in Settings > Network Library first.", run: () => void exportNetwork() },
       { kind: "item", label: "Show Network Library Folder", disabled: !settings.current.networkLibraryPath, reason: settings.current.networkLibraryPath ? null : "Connect a folder in Settings > Network Library first.", run: () => void showNetworkFolder() },
+      { kind: "item", label: "Download Network Library Files", disabled: !settings.current.networkLibraryPath || downloading, reason: settings.current.networkLibraryPath ? null : "Connect a folder in Settings > Network Library first.", run: () => void downloadNetwork() },
       { kind: "item", label: "Find Libraries in Folder...", run: () => void findLibraries() },
       { kind: "sep" },
       { kind: "item", label: "Export Library List...", run: () => void exportList() },

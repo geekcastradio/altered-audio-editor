@@ -6,6 +6,7 @@
 //!
 //! - MP3: the APIC frame in the ID3v2.3 tag. Chapters stay.
 //! - FLAC: a PICTURE metadata block.
+//! - Ogg and Opus: the same block as text, in a `METADATA_BLOCK_PICTURE` comment.
 //! - M4A: the `covr` item (see [`super::m4a_tags`]).
 //!
 //! Other formats are left alone.
@@ -72,6 +73,7 @@ pub fn read_cover(path: &Path) -> Option<(String, Vec<u8>)> {
     match kind(path) {
         Kind::Flac => return read_flac_cover(path),
         Kind::M4a => return super::m4a_tags::read_cover_m4a(path),
+        Kind::Ogg => return read_ogg_cover(path),
         Kind::Mp3 => {}
         Kind::Other => return None,
     }
@@ -88,6 +90,7 @@ enum Kind {
     Mp3,
     Flac,
     M4a,
+    Ogg,
     Other,
 }
 
@@ -100,6 +103,7 @@ fn kind(path: &Path) -> Kind {
     match ext.as_str() {
         "mp3" => Kind::Mp3,
         "flac" => Kind::Flac,
+        "ogg" | "oga" | "opus" => Kind::Ogg,
         "m4a" | "mp4" | "m4b" => Kind::M4a,
         _ => Kind::Other,
     }
@@ -180,6 +184,19 @@ fn read_flac_cover(path: &Path) -> Option<(String, Vec<u8>)> {
     found
 }
 
+/// The comment that holds a picture in an Ogg file.
+const OGG_PICTURE: &str = "METADATA_BLOCK_PICTURE";
+
+fn read_ogg_cover(path: &Path) -> Option<(String, Vec<u8>)> {
+    super::ogg::comments(path)
+        .ok()?
+        .iter()
+        .filter_map(|l| l.split_once('='))
+        .filter(|(k, _)| k.eq_ignore_ascii_case(OGG_PICTURE))
+        .find_map(|(_, v)| parse_picture(&unbase64(v)))
+        .filter(|(_, img)| !img.is_empty())
+}
+
 /// Replaces the cover art of an MP3 with `image` (JPEG or PNG), or removes it when `image`
 /// is None. False when the file is not an MP3.
 pub fn write_cover(path: &Path, image: Option<&[u8]>) -> std::io::Result<bool> {
@@ -207,6 +224,11 @@ pub fn write_cover(path: &Path, image: Option<&[u8]>) -> std::io::Result<bool> {
                 }
                 Ok(blocks)
             })?;
+            return Ok(true);
+        }
+        Kind::Ogg => {
+            let line = image.map(|i| format!("{OGG_PICTURE}={}", base64(&picture_block(mime, i))));
+            super::ogg::replace_keys(path, |k| k == OGG_PICTURE, line.into_iter().collect())?;
             return Ok(true);
         }
         Kind::M4a => {
@@ -253,6 +275,30 @@ pub fn base64(bytes: &[u8]) -> String {
         } else {
             '='
         });
+    }
+    out
+}
+
+/// The bytes behind base64 text. Anything that is not part of it is passed over.
+fn unbase64(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut held, mut bits) = (0u32, 0);
+    for c in text.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => continue,
+        };
+        held = (held << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((held >> bits) as u8);
+            held &= (1 << bits) - 1;
+        }
     }
     out
 }
