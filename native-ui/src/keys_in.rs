@@ -119,7 +119,7 @@ impl View {
         let took = std::mem::take(&mut self.keys_in.took);
         let range = match plan {
             Some((p, rate)) => {
-                let punch = p.punch.map_or((p.at, f64::INFINITY), |b| b);
+                let punch = p.punch.unwrap_or((p.at, f64::INFINITY));
                 (punch.0 / rate, punch.1 / rate)
             }
             None => (f64::from(from), f64::INFINITY),
