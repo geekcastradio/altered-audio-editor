@@ -506,6 +506,27 @@ export class LibraryStore {
     }, runner);
   }
 
+  /** Copies a picture file into the library and makes it the library's own picture, as one step. */
+  async importLibraryCover(path: string, runner: CommandRunner): Promise<LibraryImportResult> {
+    const target = this.activeLib();
+    if (!target) throw new Error("Open or create a library first.");
+    if (this.isNetwork(target.dir)) throw new Error("The Network Library is read only here.");
+    const result = await this.backend.import(target.dir, [path], true);
+    const picture = result.items.find((i) => i.kind === "image");
+    if (picture) {
+      await this.edit(
+        "Set Library Cover",
+        (lib) => {
+          lib.items.push(picture);
+          lib.cover = picture.id;
+        },
+        runner,
+        target.dir,
+      );
+    }
+    return result;
+  }
+
   renameCollection(id: string, name: string, runner: CommandRunner): Promise<void> {
     return this.edit(
       "Rename Bin",

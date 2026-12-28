@@ -553,3 +553,64 @@ fn it_is_drawn() {
         shot(&draw(&v), "libs-tiles.png");
     }
 }
+
+#[test]
+fn a_picture_dropped_on_the_librarys_own_picture_takes_its_place() {
+    let dir = Folder::new("art");
+    let mut v = filled(&dir);
+    let at = place(&mut v, "lib:art");
+    let items = |v: &View| {
+        v.libs.shown().unwrap().lib["items"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    let cover = |v: &View| {
+        v.libs.shown().unwrap().lib["cover"]
+            .as_str()
+            .map(String::from)
+    };
+    let had = items(&v);
+    // Something that is no picture changes nothing and says why.
+    assert!(v.library_drop(&[dir.wav("no.wav", 1, 5)], at));
+    assert_eq!((items(&v), cover(&v)), (had, None));
+    assert!(v
+        .chosen
+        .as_deref()
+        .is_some_and(|c| c.contains("PNG or JPEG")));
+    // A picture is copied in and shown, as one step.
+    assert!(v.library_drop(&[dir.png("new.png")], at));
+    assert_eq!(items(&v), had + 1);
+    let now = cover(&v).expect("it has a picture");
+    let of = v.libs.shown().unwrap().lib["items"][had]["id"].clone();
+    assert_eq!(of.as_str(), Some(now.as_str()));
+    v.undo();
+    assert_eq!((items(&v), cover(&v)), (had, None));
+    // Elsewhere on the panel it is only added.
+    let b = v.dock.rect(W, H, ID);
+    let low = Pos2::new(b.center().x, b.max.y - 60.0);
+    assert!(v.library_drop(&[dir.png("other.png")], low));
+    assert_eq!((items(&v), cover(&v)), (had + 1, None));
+    // A press asks what to do with it.
+    click(&mut v, at);
+    let rows = v.context.as_ref().expect("a menu").rows.clone();
+    let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(labels[0], "Choose Picture...");
+    assert!(labels.contains(&"Show Color..."));
+}
+
+#[test]
+fn tiles_open_the_bins_that_have_something_when_all_are_shut() {
+    let dir = Folder::new("tiles");
+    let mut v = filled(&dir);
+    let shut = |v: &View| {
+        let (sections, folded) = v.libs.sections("");
+        let full = sections.iter().filter(|s| !s.items.is_empty());
+        full.map(|s| folded.contains(&s.id)).collect::<Vec<_>>()
+    };
+    v.libs.view.open.clear();
+    assert!(shut(&v).iter().all(|s| *s), "{:?}", shut(&v));
+    press(&mut v, "lib:tiles");
+    assert_eq!(v.libs.view.view, "grid");
+    assert!(shut(&v).iter().all(|s| !*s));
+}

@@ -489,7 +489,7 @@ Open Settings with Edit > Settings.
 The **Libraries** panel (Window > Libraries) holds a show's reusable sounds, such as intros, ads, promos, beds and legal reads, sorted into colored bins.
 
 - Drop files on it to copy them in, drag items onto a bin to file them, or drag them out onto tracks.
-- You can tag items, several at once. Click the show badge to set its color and cover picture.
+- You can tag items, several at once. Click the show's picture at the top to choose another, take it away or set the show's color. You can also drop a PNG or JPEG file on it.
 - Closing a library only hides it, and Remove Library from List never deletes files. Find Libraries in Folder adds every library it finds, and Export and Import Library List moves your list to another computer (the audio is copied separately).
 
 The Files panel lists the media in your session.

@@ -145,7 +145,7 @@ const PARTS: &[(&str, &str, &str)] = &[
     ("libraries", "lib:libraries", "Switch library"),
     ("libraries", "lib:menu", "Library menu"),
     ("libraries", "lib:bin-new", "New bin"),
-    ("libraries", "lib:show-color", "Show color"),
+    ("libraries", "lib:art", "The library's picture and color. A picture can be dropped here"),
     ("libraries", "lib:filter-menu", "Filter"),
     ("libraries", "lib:group-menu", "Group by"),
     ("libraries", "lib:sort-menu", "Sort by"),
