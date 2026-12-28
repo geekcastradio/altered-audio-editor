@@ -64,7 +64,7 @@ enum Codec {
 }
 
 enum Engine {
-    H264(H264),
+    H264(Box<H264>),
     Other(Box<TrackDecoder>),
 }
 
@@ -77,7 +77,7 @@ impl Engine {
                 let dec = H264::from_avcc(config).map_err(|e| format!("Video (setup): {e}"))?;
                 // The length prefix size is the low two bits of byte 4, plus one.
                 let size = config.get(4).map_or(4, |b| usize::from(b & 3) + 1);
-                return Ok((Self::H264(dec), size));
+                return Ok((Self::H264(Box::new(dec)), size));
             }
             Codec::Hevc => CodecId::Hevc,
             Codec::Vp9 => CodecId::Vp9,
