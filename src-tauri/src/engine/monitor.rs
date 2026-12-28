@@ -12,7 +12,7 @@
 //! monitoring goes on.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::Arc;
 use std::thread;
 
@@ -314,11 +314,7 @@ fn work(mut mix: MonitorMix, mut out: Producer<f32>, rx: &Receiver<Msg>, note: i
     let max_queue = (MAX_QUEUE * f64::from(mix.rate)) as usize * 2;
     let mut mixed: Vec<f32> = Vec::new();
     let mut copies = mix.copies();
-    loop {
-        let first = match rx.recv() {
-            Ok(m) => m,
-            Err(_) => break,
-        };
+    while let Ok(first) = rx.recv() {
         // After a slow moment only the newest sound matters.
         let mut next = Some(first);
         let mut waiting = Vec::new();
@@ -330,10 +326,7 @@ fn work(mut mix: MonitorMix, mut out: Producer<f32>, rx: &Receiver<Msg>, note: i
                     copies.extend(mix.copies());
                 }
             }
-            next = match rx.try_recv() {
-                Ok(m) => Some(m),
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => None,
-            };
+            next = rx.try_recv().ok();
         }
         for b in waiting {
             mixed.clear();

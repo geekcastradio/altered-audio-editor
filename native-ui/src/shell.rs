@@ -5121,6 +5121,9 @@ impl View {
         }
         for menu in &mut menus {
             self.check_rows(menu);
+            if menu.label == "Multitrack" {
+                self.pad_rows(menu);
+            }
             if menu.label == "File"
                 && self.scene == Scene::Multitrack
                 && self.master.video.is_some()

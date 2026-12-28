@@ -50,6 +50,8 @@ Add a track with Multitrack > Add > Mono Track or Stereo Track, then arm it with
 
 Recording Options (Multitrack > Playback and Recording > Recording Options) holds pre-roll, punch-in and the recording offset.
 
+- With Monitor Input on, you hear yourself through the track's Voice Chain, plug-ins included, and a control you move is heard at once. A plug-in that adds more than 12 ms of delay is left out of what you hear, and a note says so. The recording and the mix are not affected.
+- To record a MIDI keyboard, turn on View > Music Mode, add a MIDI track, choose its instrument and press its R button. You hear what you play, and Record keeps the notes. The track's right-click menu has MIDI Input, to pick one keyboard.
 - With a time selection, Record starts a pre-roll before it, stops by itself at the end and replaces what was there on the recorded tracks (punch-in).
 - The offset trims a few milliseconds from the start of each take so takes line up with what they were played against.
 
@@ -219,9 +221,11 @@ When you report it, give your distribution and version, X11 or Wayland, the WebK
 
 The Soundboard panel (Window > Soundboard) has nine pads, each holding one sound such as a jingle, a stinger or an ad read. Press an empty pad to choose a file for it. Press a pad that has a sound and it goes on the session at the playhead, on the selected track (or the first track), as one undo step. Change and Clear sit under each pad.
 
-A pad puts the sound on the session.
+While the session plays or records, a pad plays live.
 
-- It does not play live over the transport, so press Play to hear it. Each pad is also an action under Multitrack > Soundboard, so you can give it a key in Edit > Keyboard Shortcuts.
+- You hear it at once, over everything else. After you stop, the sounds you played are on a Soundboard track where you played them, as one undo step. Sounds that overlap get another Soundboard track. A pad pressed again while it sounds starts over.
+- To play the pads from a pad controller or keyboard, open Edit > Controllers and give a button the action Soundboard Pad 1 to 9.
+- Each pad is also an action under Multitrack > Soundboard, so you can give it a key in Edit > Keyboard Shortcuts.
 - The pads are saved with the program, not with a session. If a pad's file has moved, pressing it says the file could not be read.
 
 ## Voice Chain and effects

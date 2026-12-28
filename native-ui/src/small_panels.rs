@@ -1209,6 +1209,23 @@ impl View {
             .collect()
     }
 
+    /// The Soundboard's menu rows say what each pad holds.
+    pub(crate) fn pad_rows(&self, menu: &mut crate::menus::Menu) {
+        for row in menu.subs.values_mut().flat_map(|s| &mut s.rows) {
+            let Some(n) = row.label.strip_prefix("Pad ").and_then(|r| {
+                let n = r.split([' ', ':']).next()?;
+                n.parse::<usize>().ok()
+            }) else {
+                continue;
+            };
+            let pad = self.small.pads.get(n.wrapping_sub(1));
+            row.label = match pad.filter(|p| p.path.is_some()) {
+                Some(p) => format!("Pad {n}: {}", p.label),
+                None => format!("Pad {n} (empty)"),
+            };
+        }
+    }
+
     /// The menu rows that belong to these panels. False when `path` is not one.
     pub(crate) fn small_command(&mut self, path: &str) -> bool {
         if let Some(n) = path

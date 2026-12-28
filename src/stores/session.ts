@@ -804,6 +804,8 @@ export class SessionStore {
 
   /** Applies an op directly. For commands only. */
   async apply(op: Op): Promise<Op> {
+    // The answer holds the view the core knows: one still waiting goes first, or the playhead jumps back.
+    await this.flushView();
     const r = await this.backend.apply(op);
     this.set(r.session);
     return r.inverse;
