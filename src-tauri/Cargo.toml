@@ -4,7 +4,7 @@
 
 [package]
 name = "altered-audio-editor"
-version = "0.75.30"
+version = "0.75.31"
 description = "Free, open-source multitrack audio editor for podcasters and voiceover."
 authors = ["The GeekCast Radio Network, LLC"]
 license = "GPL-3.0-or-later"
@@ -61,6 +61,8 @@ tauri-plugin-opener = "2"
 url = "2"
 pathdiff = "0.2"
 roxmltree = "0.21"
+# AAF import: reads the storage-in-a-file the format is kept in (MIT). Already built in through `infer`.
+cfb = "0.14"
 tauri-plugin-dialog = "2"
 # Help > Check for Updates. Talks to GitHub only when asked (see commands/update.rs).
 tauri-plugin-updater = "2"

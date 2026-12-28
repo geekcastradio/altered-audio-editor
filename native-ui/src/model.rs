@@ -912,9 +912,28 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
     })
 }
 
+/// The session's text, with the clips of an older one counted from where the sound of their files
+/// begins (see `late_starts`).
+#[cfg(all(feature = "media", not(test)))]
+fn settled(path: &std::path::Path, text: String) -> String {
+    if text.contains("\"sound_starts\": {}") {
+        return text;
+    }
+    crate::session::file::open(path)
+        .ok()
+        .and_then(|o| serde_json::to_string(&o.session).ok())
+        .unwrap_or(text)
+}
+
+#[cfg(not(all(feature = "media", not(test))))]
+fn settled(_: &std::path::Path, text: String) -> String {
+    text
+}
+
 /// Reads a session file from disk.
 pub fn load(path: &std::path::Path) -> Result<Loaded, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let text = settled(path, text);
     let mut s = parse(&text)?;
     // The path from the session's folder comes first when the file is there, then the saved path.
     if let Some(dir) = path.parent() {

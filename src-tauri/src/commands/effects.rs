@@ -14,7 +14,7 @@ use tauri::State;
 use super::session::OpenSession;
 use super::wave::OpenWave;
 use crate::dsp::effects::print::{learn, print_params};
-use crate::dsp::effects::{build, full_catalog, EffectInfo, KEYED};
+use crate::dsp::effects::{build, full_catalog, EffectInfo};
 pub(crate) use crate::mic_tools::{isolate, render};
 use crate::session::model::{EffectSlot, Id};
 
@@ -37,7 +37,7 @@ pub fn effects_catalog() -> Vec<CatalogEntry> {
         .map(|info| {
             let found = crate::plugins::find(info.id);
             CatalogEntry {
-                sidechain: KEYED.contains(&info.id),
+                sidechain: crate::plugins::hears_key(info.id),
                 plugin: found.is_some(),
                 has_window: found.is_some_and(|f| f.info.has_editor),
                 info,

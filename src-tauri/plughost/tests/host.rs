@@ -119,8 +119,19 @@ impl Host {
         samples: &[f32],
     ) -> Option<Vec<f32>> {
         let mut body = Vec::new();
-        encode_audio(&mut body, -1, changes, notes, samples);
-        write_frame(&mut self.stdin, AUDIO, &body).ok()?;
+        encode_audio(&mut body, -1, changes, notes, samples, &[]);
+        self.send(&body)
+    }
+
+    /// As `process`, with a sound on the plug-in's second input.
+    fn process_keyed(&mut self, samples: &[f32], key: &[f32]) -> Option<Vec<f32>> {
+        let mut body = Vec::new();
+        encode_audio(&mut body, -1, &[], &[], samples, key);
+        self.send(&body)
+    }
+
+    fn send(&mut self, body: &[u8]) -> Option<Vec<f32>> {
+        write_frame(&mut self.stdin, AUDIO, body).ok()?;
         let mut buf = Vec::new();
         loop {
             match read_frame(&mut self.stdout, &mut buf).ok()?? {
@@ -419,7 +430,7 @@ fn one_process_runs_several_plugins_each_on_its_own() {
     for (id, want) in [(1u32, 0.25f32), (0, 0.5), (1, 0.25)] {
         select(&mut h, id);
         let mut body = Vec::new();
-        encode_audio(&mut body, 0, &[], &[], &impulse(256, 10));
+        encode_audio(&mut body, 0, &[], &[], &impulse(256, 10), &[]);
         write_frame(&mut h.stdin, AUDIO, &body).unwrap();
         let (from, kind, out) = next(&mut h);
         assert_eq!((from, kind), (id, AUDIO));
@@ -438,7 +449,7 @@ fn one_process_runs_several_plugins_each_on_its_own() {
     assert_eq!(next(&mut h).1, CONTROL);
     select(&mut h, 1);
     let mut body = Vec::new();
-    encode_audio(&mut body, 0, &[], &[], &impulse(256, 10));
+    encode_audio(&mut body, 0, &[], &[], &impulse(256, 10), &[]);
     write_frame(&mut h.stdin, AUDIO, &body).unwrap();
     let (from, _, out) = next(&mut h);
     let mut y = Vec::new();
@@ -572,4 +583,32 @@ fn a_clap_plugin_unloads_and_one_that_is_not_there_is_said() {
     assert!(matches!(h.request(&Request::Unload), Message::Ok));
     let m = h.load_class(&test_clap(), "com.thegcrn.not-there", None, Vec::new());
     assert!(matches!(m, Message::Error { .. }), "{m:?}");
+}
+
+/// Both kinds of plug-in hear the key on their second input, over more than one block, and the
+/// scan says they have one.
+#[test]
+fn a_plugin_hears_its_key() {
+    let clap = test_clap();
+    let vst3 = build_bundle();
+    for (file, name) in [
+        (&clap, "Altered Test Clap Gain"),
+        (&vst3, "Altered Test Gain"),
+    ] {
+        let mut h = Host::start();
+        let cid = cid_of(file, name);
+        assert!(matches!(
+            h.load_class(file, &cid, None, vec![]),
+            Message::Loaded { .. }
+        ));
+        let frames = 10_000;
+        let quiet = vec![0.0f32; frames * 2];
+        let key: Vec<f32> = (0..frames * 2).map(|i| i as f32 / 40_000.0).collect();
+        let out = h.process_keyed(&quiet, &key).unwrap();
+        for (o, k) in out.iter().zip(&key) {
+            assert!((o - k * 0.5).abs() < 1e-6, "{name}: {o} for {k}");
+        }
+        let out = h.process(&[], &quiet).unwrap();
+        assert!(out.iter().all(|s| *s == 0.0), "{name} still hears it");
+    }
 }

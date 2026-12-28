@@ -30,7 +30,7 @@ use crate::session::model::{
 /// The folder in the cache the files are kept in.
 pub const FOLDER: &str = "pre-render";
 /// Changes whenever a file made before would no longer match what the effects do.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// How long the editing has to pause before a file is made.
 const SETTLE: Duration = Duration::from_millis(1_500);
 /// How long a reverb or an echo may ring on after the last clip.

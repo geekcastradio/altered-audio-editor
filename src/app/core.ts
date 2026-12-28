@@ -558,6 +558,12 @@ export function sessionUpgradeNotice(): Promise<number | null> {
   return invoke<number | null>("session_upgrade_notice");
 }
 
+/** The title and text of the question about clips of an older session that play late, when there is one to ask. */
+export const sessionLateClips = (): Promise<[string, string] | null> => invoke<[string, string] | null>("session_late_clips");
+
+/** The edit that answers it. */
+export const sessionLateClipsOps = <T>(moveThem: boolean): Promise<T[]> => invoke<T[]>("session_late_clips_ops", { moveThem });
+
 /** One copy kept beside a session: an ordinary one from a save, the original before an upgrade, or the file a restore replaced. */
 export interface SessionBackup {
   path: string;

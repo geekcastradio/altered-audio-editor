@@ -595,6 +595,7 @@ export type Op =
   | { op: "set_sample_rate"; sample_rate: number; exact?: number[] }
   | { op: "set_session_info"; name?: string; bit_depth?: number }
   | { op: "set_pan_law"; pan_law: PanLawId }
+  | { op: "set_sound_starts"; sound_starts: Record<string, unknown> }
   | { op: "set_loudness_target"; target: string | null }
   | { op: "set_video"; video: VideoRefDoc | null }
   | { op: "set_clips"; changes: ClipChange[] }

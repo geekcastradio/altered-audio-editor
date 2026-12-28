@@ -17,8 +17,9 @@ use uuid::Uuid;
 use super::model::{
     AudioType, Bus, ChannelLayout, ChannelMix, ChapterInfo, Clip, ClipLoop, ClipStretch, ClipTake,
     EffectChain, EffectSlot, Envelope, EnvelopePoint, EnvelopeTarget, Fade, Id, Marker, MarkerKind,
-    MediaRef, MidiClip, MixRole, Output, PanLaw, RecordMode, Send, Session, SessionView, Space,
-    SpacePos, Tempo, Track, TrackKind, TrackRole, VideoRef, STRETCH_MAX, STRETCH_MIN,
+    MediaRef, MidiClip, MixRole, Output, PanLaw, RecordMode, Send, Session, SessionView,
+    SoundStarts, Space, SpacePos, Tempo, Track, TrackKind, TrackRole, VideoRef, STRETCH_MAX,
+    STRETCH_MIN,
 };
 
 /// Points for one effect setting's envelope on a clip.
@@ -439,6 +440,10 @@ pub enum Op {
         name: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bit_depth: Option<u16>,
+    },
+    /// Changes what is still to do about late AAC clips (see `late_starts`).
+    SetSoundStarts {
+        sound_starts: SoundStarts,
     },
     /// How panning divides a sound between left and right.
     SetPanLaw {
@@ -1110,6 +1115,12 @@ fn apply_one(s: &mut Session, op: &Op) -> Result<Op, OpError> {
             Ok(Op::SetSessionInfo {
                 name: old_name,
                 bit_depth: old_bits,
+            })
+        }
+        Op::SetSoundStarts { sound_starts } => {
+            let old = s.sound_starts.replace(sound_starts.clone());
+            Ok(Op::SetSoundStarts {
+                sound_starts: old.unwrap_or_default(),
             })
         }
         Op::SetPanLaw { pan_law } => {

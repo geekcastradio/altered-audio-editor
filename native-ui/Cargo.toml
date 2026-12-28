@@ -14,7 +14,7 @@ publish = false
 window = ["dep:eframe", "dep:winit", "dep:fs4", "media", "video"]
 # Reading audio files with the app's own decoder and peak builder, so a real file can be shown.
 # Off for the pictures, on in the window. The same crates and versions as the app uses.
-media = ["dep:flate2", "dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:ptx-format", "dep:zip", "dep:thiserror", "dep:image", "dep:interprocess", "dep:rusqlite"]
+media = ["dep:flate2", "dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:opus-decoder", "dep:ptx-format", "dep:zip", "dep:cfb", "dep:thiserror", "dep:image", "dep:interprocess", "dep:rusqlite"]
 # Sound for the window: plays the transport through the system's output (cpal and rtrb, the
 # same crates and versions the app's own engine uses). Windows build only for now.
 sound = ["window", "dep:altered-os-asio", "dep:cpal", "dep:rtrb", "dep:rfd", "dep:midir"]
@@ -29,6 +29,7 @@ pure-he-aac = []
 [dependencies]
 pathdiff = "0.2"
 roxmltree = "0.21"
+cfb = { version = "0.14", optional = true }
 altered-os-video = { path = "../src-tauri/os-video", features = ["pure-video"], optional = true }
 # Real channel names, rates and the control panel of an ASIO driver, as the app has.
 altered-os-asio = { path = "../src-tauri/os-asio", optional = true }

@@ -149,6 +149,7 @@ fn audio_loop(out: Out, tx: Sender<ToMain>) {
     let mut changes = Vec::new();
     let mut notes = Vec::new();
     let mut samples = Vec::new();
+    let mut key = Vec::new();
     let mut reply = Vec::new();
     let mut position = -1i64;
     loop {
@@ -164,13 +165,14 @@ fn audio_loop(out: Out, tx: Sender<ToMain>) {
                     &mut changes,
                     &mut notes,
                     &mut samples,
+                    &mut key,
                 )
                 .is_none()
                 {
                     break;
                 }
                 if let Some(a) = audio.get_mut(&cur) {
-                    a.process(position, &changes, &notes, &mut samples);
+                    a.process(position, &changes, &notes, &mut samples, &key);
                 }
                 if !changes.is_empty() {
                     let _ = tx.send(ToMain::Changes(cur, changes.clone()));
@@ -492,6 +494,7 @@ pub fn scan(bundle: &Path) -> i32 {
             Ok((p, a)) => {
                 scan_line(&ScanLine::Read(protocol::ClassInfo {
                     instrument: c.instrument || p.instrument(),
+                    keyed: Some(p.keyed()),
                     params: p.params().to_vec(),
                     latency: p.latency(),
                     has_editor: p.has_editor(),

@@ -46,6 +46,7 @@ Most dependencies are MIT or Apache-2.0 and are listed in `Cargo.lock` and `pack
 | `fs4` | MIT or Apache-2.0 | Asking the operating system how much free space a drive has, for the status bar. |
 | `accesskit` and its Windows and macOS parts (AccessKit; a changed copy of `accesskit_winit` is in `src-tauri/vendor`) | MIT or Apache-2.0 | Tells a screen reader what is in the native interface's window. |
 | `flate2` with `zlib-rs` | MIT or Apache-2.0; Zlib | Packing the older undo steps of the native interface in memory. |
+| `cfb` (Matthew D. Steele) | MIT | Reading the storage inside `.aaf` files. It was already part of the program through Tauri. |
 | `zip` | MIT | Reading zip downloads of recordings, and writing and reading settings backups. |
 | `vst3` (bindings generated from the VST 3 SDK headers) and `com-scrape-types` | MIT or Apache-2.0 | Hosting VST3 plug-ins, in a separate process (`src-tauri/plughost`). The VST 3 SDK itself is MIT licensed by Steinberg (since 2025). VST is a trademark of Steinberg Media Technologies GmbH; we do not use the VST logo. VST2 is not supported (its SDK is no longer licensed). |
 | `clap-sys` (micahrj, Copyright (c) Micah Johnston) | MIT or Apache-2.0 | The C types of the CLAP plug-in standard, for hosting CLAP plug-ins in the same separate process. CLAP itself is MIT licensed by its authors. |

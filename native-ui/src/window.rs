@@ -945,6 +945,7 @@ impl App {
                             None => format!("Opened {}", path.display()),
                         });
                         view.recovered_opened(&path);
+                        view.ask_late_clips();
                     }
                 },
             }
@@ -1602,6 +1603,7 @@ impl eframe::App for App {
             }
         }
         self.view.look_for_updates();
+        self.view.late_tick();
         if let Some(wait) = self.view.tidy_tick() {
             ctx.request_repaint_after(wait);
         }

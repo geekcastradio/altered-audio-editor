@@ -893,6 +893,26 @@
         "xml"
       ]
     },
+    "LateFile": {
+      "description": "A file whose clips play late by the encoder's delay.",
+      "type": "object",
+      "properties": {
+        "media_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "samples": {
+          "description": "How late, in the file's own samples.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "media_id",
+        "samples"
+      ]
+    },
     "Marker": {
       "description": "A point or range marker on the session timeline.",
       "type": "object",
@@ -1431,6 +1451,17 @@
           "format": "uint32",
           "minimum": 0
         },
+        "sound_starts": {
+          "description": "Clip places in AAC files count from where the sound begins. Files from before 0.75.31\ncounted the encoder's delay too, and have no such entry: they are put right when opened.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoundStarts"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "space": {
           "description": "3D Space sessions: the speaker layout the mix is placed onto, each\ntrack and bus at a spot in the room instead of a pan. None for an\nordinary stereo (or mono) session.",
           "anyOf": [
@@ -1558,6 +1589,27 @@
         "scroll_y",
         "playhead"
       ]
+    },
+    "SoundStarts": {
+      "description": "What is still to do about clips placed while AAC files were read with the encoder's delay.",
+      "type": "object",
+      "properties": {
+        "late": {
+          "description": "Files whose clips sound where they always did, a little late. The user is asked once\nwhether to move them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LateFile"
+          }
+        },
+        "waiting": {
+          "description": "Files that could not be read when the session was opened. Their clips still count the old\nway and are put right once the file is found.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
     },
     "Space": {
       "description": "What makes a session a 3D Space session.",

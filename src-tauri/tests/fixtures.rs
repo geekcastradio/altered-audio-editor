@@ -69,7 +69,10 @@ fn session_fixtures_open() {
         assert_eq!(validate(doc), vec![]);
     }
     // The current-version fixture matches the model exactly.
-    assert_eq!(docs.last().unwrap(), &common::session());
+    // It was written before sessions said how they count AAC files.
+    let mut expected = common::session();
+    expected.sound_starts = None;
+    assert_eq!(docs.last().unwrap(), &expected);
 }
 
 #[test]
@@ -81,7 +84,9 @@ fn library_fixtures_open() {
 #[test]
 fn template_fixtures_open() {
     let docs = load_all("template.altemplate", &common::template());
-    assert_eq!(docs.last().unwrap(), &common::template());
+    let mut expected = common::template();
+    expected.session.sound_starts = None;
+    assert_eq!(docs.last().unwrap(), &expected);
 }
 
 #[test]

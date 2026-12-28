@@ -29,6 +29,7 @@ fn foreign_session(path: &str) -> bool {
                 "otio",
                 "fcpxml",
                 "dawproject",
+                "aaf",
             ]
             .contains(&e.to_ascii_lowercase().as_str())
         })

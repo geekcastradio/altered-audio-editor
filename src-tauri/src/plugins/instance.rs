@@ -428,6 +428,18 @@ impl Host {
     /// Processes interleaved stereo in place, playing `notes` (for
     /// instruments). False (and `io` untouched) when the plug-in is gone.
     pub fn process(&mut self, changes: &[(u32, f64)], notes: &[NoteEvent], io: &mut [f32]) -> bool {
+        self.process_keyed(changes, notes, io, &[])
+    }
+
+    /// As `process`, with `key` on the plug-in's second input: another track's sound, as long as
+    /// `io`, or empty.
+    pub fn process_keyed(
+        &mut self,
+        changes: &[(u32, f64)],
+        notes: &[NoteEvent],
+        io: &mut [f32],
+        key: &[f32],
+    ) -> bool {
         if self.is_dead() || io.is_empty() {
             return false;
         }
@@ -449,7 +461,7 @@ impl Host {
                 }
             }
         }
-        encode_audio(&mut self.buf, position, changes, notes, io);
+        encode_audio(&mut self.buf, position, changes, notes, io, key);
         if !self.conn.write(self.id, AUDIO, &self.buf) {
             self.stop("The plug-in crashed and is bypassed.");
             return false;
@@ -855,8 +867,12 @@ pub fn processor(slot: &EffectSlot, rate: u32) -> Option<PluginProcessor> {
 
 impl Processor for PluginProcessor {
     fn process(&mut self, buf: &mut [f32]) {
+        self.process_keyed(buf, &[]);
+    }
+
+    fn process_keyed(&mut self, buf: &mut [f32], key: &[f32]) {
         let done = match self.host.lock() {
-            Ok(mut h) => h.process(&self.pending, &[], buf),
+            Ok(mut h) => h.process_keyed(&self.pending, &[], buf, key),
             Err(_) => false,
         };
         if done {

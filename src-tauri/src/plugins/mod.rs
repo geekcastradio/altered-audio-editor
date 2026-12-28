@@ -641,6 +641,13 @@ pub fn instruments() -> Vec<EffectInfo> {
         .collect()
 }
 
+/// Whether an effect can listen to another track or bus: the app's own that do, and plug-ins with
+/// a second input. One scanned before that was looked at counts as having it.
+pub fn hears_key(effect: &str) -> bool {
+    crate::dsp::effects::KEYED.contains(&effect)
+        || find(effect).is_some_and(|f| !f.info.instrument && f.info.keyed != Some(false))
+}
+
 /// A plug-in's look-ahead from the scan, without starting it.
 pub fn scanned_latency(effect: &str) -> usize {
     find(effect).map_or(0, |f| f.info.latency as usize)
@@ -682,6 +689,7 @@ mod tests {
             latency: 0,
             has_editor: false,
             instrument: false,
+            keyed: None,
             note: None,
         };
         let line = |l: &ScanLine| format!("{SCAN_PREFIX}{}\n", serde_json::to_string(l).unwrap());
@@ -756,6 +764,7 @@ mod tests {
                 latency: 0,
                 has_editor: true,
                 instrument: false,
+                keyed: None,
                 note: note.map(Into::into),
             },
         };
@@ -784,6 +793,7 @@ mod tests {
                 version: "1".into(),
                 sub_categories: "Fx".into(),
                 instrument: false,
+                keyed: None,
                 note: None,
                 params: vec![
                     altered_plughost::protocol::ParamInfo {

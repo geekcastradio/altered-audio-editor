@@ -10,6 +10,7 @@
 // The settings sanitizer builds one large JSON object literal.
 #![recursion_limit = "512"]
 
+pub mod aaf_import;
 pub mod action_registry;
 pub mod ad_read;
 pub mod align;
@@ -539,6 +540,8 @@ pub fn run() {
             commands::session::session_forget,
             commands::session::session_save,
             commands::session::session_upgrade_notice,
+            commands::session::session_late_clips,
+            commands::session::session_late_clips_ops,
             commands::session::session_backups,
             commands::session::session_restore_backup,
             commands::session::session_open,

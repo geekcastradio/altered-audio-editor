@@ -189,7 +189,7 @@ fn a_project_file_opens_and_a_broken_one_says_why() {
     let (s, said) = import(&p).unwrap();
     assert_eq!(said, "Imported 1 track and 1 clip.");
     assert_eq!(s.tracks[0].clips[0].start, 72_000);
-    for ext in ["sesx", "ses", "aup3", "otio", "dawproject"] {
+    for ext in ["sesx", "ses", "aup3", "otio", "dawproject", "aaf"] {
         let p = dir.0.join(format!("Bad.{ext}"));
         std::fs::write(&p, b"nothing like it").unwrap();
         assert!(!import(&p).unwrap_err().is_empty(), "{ext}");
@@ -318,4 +318,78 @@ fn a_ptx_session_comes_across() {
     assert!(s.tracks.iter().any(|t| t.name == "Au_Gtr_St L"));
     assert!(said.starts_with("Imported 8 tracks and "), "{said}");
     assert!(said.contains("MIDI and instrument tracks"), "{said}");
+}
+
+#[test]
+fn a_video_editors_aaf_opens() {
+    let real = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../src-tauri/tests/fixtures/premiere-external-audio.aaf");
+    assert!(is_project(&real));
+    let (s, said) = import(&real).unwrap();
+    assert_eq!(s.tracks.len(), 3);
+    assert!(said.starts_with("Imported 3 tracks and 3 clips"), "{said}");
+}
+
+/// A session from before AAC files were read from where their sound begins: it opens sounding the
+/// same, asks once, and moves the clip as one undo step.
+#[test]
+fn late_clips_of_an_older_session_are_offered_a_move() {
+    let dir = Folder::new("late");
+    let clicks =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-tauri/tests/fixtures/clicks-48k.m4a");
+    let file = dir.0.join("Host.m4a");
+    std::fs::copy(clicks, &file).unwrap();
+    let wav = dir.0.join("Host.wav");
+    tone(&wav, 3);
+    let mut s = view(&dir.0, &wav).session_now().unwrap();
+    s.media[0].path = file;
+    let c = &mut s.tracks[0].clips[0];
+    (c.start, c.source_in, c.source_out) = (48_000, 0, 48_000);
+    s.media[0].length = 49_024;
+    s.sound_starts = None;
+    let path = dir.0.join("Old.altaudio");
+    aae_native_ui::session::file::save(&s, &path, &[]).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("sound_starts"));
+
+    let open = || {
+        let mut v = View::demo(Scene::Multitrack);
+        v.clear_session();
+        let l = aae_native_ui::model::load(&path).unwrap();
+        (v.tracks, v.master) = (l.tracks, l.master);
+        v.session_source = Some((path.clone(), text.clone()));
+        v
+    };
+    let at = |v: &View| {
+        let c = &v.tracks[0].clips[0];
+        ((c.start * 48_000.0).round(), (c.offset * 48_000.0).round())
+    };
+    let mut v = open();
+    // The click is at the moment it was.
+    assert_eq!(at(&v), (49_024.0, 0.0));
+    v.ask_late_clips();
+    assert!(v.modal.is_some());
+    v.modal_act("move");
+    assert!(v.modal.is_none());
+    assert_eq!(at(&v), (48_000.0, 0.0));
+    v.ask_late_clips();
+    assert!(v.modal.is_none(), "asked again");
+    let saved = serde_json::to_string(&v.session_now().unwrap()).unwrap();
+    assert!(saved.contains("\"sound_starts\":{}"), "{saved}");
+    v.undo();
+    assert_eq!(at(&v), (49_024.0, 0.0));
+
+    // Another dialog in the way: it is asked after that one.
+    let mut v = open();
+    v.choose("Help > About Altered Audio Editor", W, H);
+    assert!(v.modal.is_some());
+    v.ask_late_clips();
+    v.modal_act("close");
+    assert!(v.modal.is_none());
+    v.late_tick();
+    assert!(v.modal.is_some(), "never asked");
+    v.modal_act("leave");
+    assert_eq!(at(&v), (49_024.0, 0.0));
+    v.ask_late_clips();
+    assert!(v.modal.is_none());
 }

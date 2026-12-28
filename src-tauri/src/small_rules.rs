@@ -78,6 +78,7 @@ fn is_session(path: &str) -> bool {
         ".otio",
         ".fcpxml",
         ".dawproject",
+        ".aaf",
     ]
     .iter()
     .any(|e| lower.ends_with(e))

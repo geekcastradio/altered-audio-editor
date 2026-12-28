@@ -612,6 +612,8 @@ pub struct View {
     pub keep_copies: u32,
     /// The session was made here and has no place of its own yet.
     pub unsaved_new: bool,
+    /// The question about late clips waits for another dialog to close.
+    pub late_waits: bool,
     /// A session just made, for the window to load: its file, and whether it has no place of its
     /// own yet.
     pub want_session: Option<(std::path::PathBuf, bool)>,
@@ -1133,6 +1135,7 @@ impl View {
             save_to: None,
             keep_copies: 0,
             unsaved_new: false,
+            late_waits: false,
             want_session: None,
             recent: Vec::new(),
             last_effect: None,

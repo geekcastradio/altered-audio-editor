@@ -224,6 +224,13 @@ pub fn probe_stream(path: &Path, stream: Option<u32>) -> Result<AudioInfo, Probe
             to_frames(ticks, time_base, sample_rate)
         }
     };
+    // The encoder's own silence at the start is not part of the sound.
+    let lead = if codec_name.eq_ignore_ascii_case("aac") {
+        lead_frames(path, track.id, sample_rate)
+    } else {
+        0
+    };
+    let length = length.saturating_sub(lead);
 
     Ok(AudioInfo {
         path: path.to_path_buf(),
@@ -249,6 +256,52 @@ pub fn probe_stream(path: &Path, stream: Option<u32>) -> Result<AudioInfo, Probe
         },
         file_size: meta.len(),
     })
+}
+
+fn lead_frames(path: &Path, track: u32, rate: u32) -> u64 {
+    (super::mp4_names::encoder_delay(path, track) * f64::from(rate)).round() as u64
+}
+
+/// The encoder's delay that is left out at the start of an AAC file, in frames at `rate`. Files
+/// were read with it until 0.75.30, so sessions from before count from there.
+pub fn lead_in(path: &Path, stream: Option<u32>, rate: u32) -> u64 {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let family = ["m4a", "mp4", "m4v", "mov", "m4b", "3gp"];
+    if !family.iter().any(|e| ext.eq_ignore_ascii_case(e)) {
+        return 0;
+    }
+    let mut hint = Hint::new();
+    hint.with_extension(ext);
+    let Ok(file) = std::fs::File::open(path) else {
+        return 0;
+    };
+    let source = MediaSourceStream::new(Box::new(file), Default::default());
+    let Ok(format) = symphonia::default::get_probe().probe(
+        &hint,
+        source,
+        FormatOptions::default(),
+        MetadataOptions::default(),
+    ) else {
+        return 0;
+    };
+    let sound = |t: &&symphonia::core::formats::Track| {
+        t.codec_params.as_ref().and_then(|p| p.audio()).is_some()
+    };
+    let track = stream
+        .and_then(|id| format.tracks().iter().filter(sound).find(|t| t.id == id))
+        .or_else(|| format.default_track(TrackType::Audio));
+    let aac = symphonia::core::codecs::audio::well_known::CODEC_ID_AAC;
+    match track {
+        Some(t)
+            if t.codec_params
+                .as_ref()
+                .and_then(|p| p.audio())
+                .is_some_and(|p| p.codec == aac) =>
+        {
+            lead_frames(path, t.id, rate)
+        }
+        _ => 0,
+    }
 }
 
 /// Sums packet durations to the end of the stream, without decoding.

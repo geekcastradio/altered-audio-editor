@@ -114,7 +114,8 @@ impl IComponentTrait for GainProcessor {
     unsafe fn getBusCount(&self, mediaType: MediaType, dir: BusDirection) -> i32 {
         match mediaType as BusDirections {
             MediaTypes_::kAudio => match dir as BusDirections {
-                BusDirections_::kInput => 1,
+                // The second one is a key, whose sound is added at half level.
+                BusDirections_::kInput => 2,
                 BusDirections_::kOutput => 1,
                 _ => 0,
             },
@@ -133,14 +134,18 @@ impl IComponentTrait for GainProcessor {
         match mediaType as MediaTypes {
             MediaTypes_::kAudio => match dir as BusDirections {
                 BusDirections_::kInput => match index {
-                    0 => {
+                    0 | 1 => {
                         let bus = &mut *bus;
 
                         bus.mediaType = MediaTypes_::kAudio as MediaType;
                         bus.direction = BusDirections_::kInput as BusDirection;
                         bus.channelCount = 2;
-                        copy_wstring("Input", &mut bus.name);
-                        bus.busType = BusTypes_::kMain as BusType;
+                        copy_wstring(if index == 0 { "Input" } else { "Key" }, &mut bus.name);
+                        bus.busType = if index == 0 {
+                            BusTypes_::kMain
+                        } else {
+                            BusTypes_::kAux
+                        } as BusType;
                         bus.flags = BusInfo_::BusFlags_::kDefaultActive as u32;
 
                         kResultOk
@@ -192,18 +197,23 @@ impl IComponentTrait for GainProcessor {
     }
 
     unsafe fn setState(&self, state: *mut IBStream) -> tresult {
-        let Some(s) = ComRef::from_raw(state) else { return kInvalidArgument };
+        let Some(s) = ComRef::from_raw(state) else {
+            return kInvalidArgument;
+        };
         let mut b = [0u8; 8];
         let mut n = 0;
         s.read(b.as_mut_ptr() as *mut c_void, 8, &mut n);
         if n == 8 {
-            self.gain.store(f64::from_le_bytes(b).to_bits(), Ordering::Relaxed);
+            self.gain
+                .store(f64::from_le_bytes(b).to_bits(), Ordering::Relaxed);
         }
         kResultOk
     }
 
     unsafe fn getState(&self, state: *mut IBStream) -> tresult {
-        let Some(s) = ComRef::from_raw(state) else { return kInvalidArgument };
+        let Some(s) = ComRef::from_raw(state) else {
+            return kInvalidArgument;
+        };
         let mut b = f64::from_bits(self.gain.load(Ordering::Relaxed)).to_le_bytes();
         let mut n = 0;
         s.write(b.as_mut_ptr() as *mut c_void, 8, &mut n);
@@ -219,7 +229,7 @@ impl IAudioProcessorTrait for GainProcessor {
         outputs: *mut SpeakerArrangement,
         num_outs: i32,
     ) -> tresult {
-        if num_ins != 1 || num_outs != 1 {
+        if num_ins != 2 || num_outs != 1 {
             return kResultFalse;
         }
 
@@ -238,7 +248,7 @@ impl IAudioProcessorTrait for GainProcessor {
     ) -> tresult {
         match dir as BusDirections {
             BusDirections_::kInput => {
-                if index == 0 {
+                if index < 2 {
                     *arr = SpeakerArr::kStereo;
                     kResultOk
                 } else {
@@ -322,7 +332,7 @@ impl IAudioProcessorTrait for GainProcessor {
 
         let num_samples = process_data.numSamples as usize;
 
-        if process_data.numInputs != 1 || process_data.numOutputs != 1 {
+        if process_data.numInputs != 2 || process_data.numOutputs != 1 {
             return kResultOk;
         }
 
@@ -339,6 +349,7 @@ impl IAudioProcessorTrait for GainProcessor {
             input_buses[0].__field0.channelBuffers32,
             input_buses[0].numChannels as usize,
         );
+        let key = slice::from_raw_parts(input_buses[1].__field0.channelBuffers32, 2);
         let output_channels = slice::from_raw_parts(
             output_buses[0].__field0.channelBuffers32,
             output_buses[0].numChannels as usize,
@@ -356,8 +367,8 @@ impl IAudioProcessorTrait for GainProcessor {
             dl[*at] = gain * input_l[i];
             dr[*at] = gain * input_r[i];
             *at = (*at + 1) % LATENCY;
-            output_l[i] = l;
-            output_r[i] = r;
+            output_l[i] = l + *key[0].add(i) * 0.5;
+            output_r[i] = r + *key[1].add(i) * 0.5;
         }
 
         kResultOk
@@ -486,18 +497,23 @@ impl IComponentTrait for TestSynth {
     }
 
     unsafe fn setState(&self, state: *mut IBStream) -> tresult {
-        let Some(s) = ComRef::from_raw(state) else { return kInvalidArgument };
+        let Some(s) = ComRef::from_raw(state) else {
+            return kInvalidArgument;
+        };
         let mut b = [0u8; 8];
         let mut n = 0;
         s.read(b.as_mut_ptr() as *mut c_void, 8, &mut n);
         if n == 8 {
-            self.gain.store(f64::from_le_bytes(b).to_bits(), Ordering::Relaxed);
+            self.gain
+                .store(f64::from_le_bytes(b).to_bits(), Ordering::Relaxed);
         }
         kResultOk
     }
 
     unsafe fn getState(&self, state: *mut IBStream) -> tresult {
-        let Some(s) = ComRef::from_raw(state) else { return kInvalidArgument };
+        let Some(s) = ComRef::from_raw(state) else {
+            return kInvalidArgument;
+        };
         let mut b = f64::from_bits(self.gain.load(Ordering::Relaxed)).to_le_bytes();
         let mut n = 0;
         s.write(b.as_mut_ptr() as *mut c_void, 8, &mut n);
@@ -611,7 +627,11 @@ impl IAudioProcessorTrait for TestSynth {
                 }
                 next += 1;
             }
-            let v = if h.0.is_empty() { 0.0 } else { 0.5 * h.1 * gain };
+            let v = if h.0.is_empty() {
+                0.0
+            } else {
+                0.5 * h.1 * gain
+            };
             l[i] = v;
             r[i] = v;
         }
@@ -659,7 +679,9 @@ impl IPluginBaseTrait for GainController {
 
 impl IEditControllerTrait for GainController {
     unsafe fn setComponentState(&self, state: *mut IBStream) -> tresult {
-        let Some(s) = ComRef::from_raw(state) else { return kInvalidArgument };
+        let Some(s) = ComRef::from_raw(state) else {
+            return kInvalidArgument;
+        };
         let mut b = [0u8; 8];
         let mut n = 0;
         s.read(b.as_mut_ptr() as *mut c_void, 8, &mut n);

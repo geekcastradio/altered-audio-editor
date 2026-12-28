@@ -102,5 +102,6 @@ pub fn session_from(path: &Path, name: &str) -> Result<Session, String> {
     let now = chrono::Utc::now();
     s.created = now;
     s.modified = now;
+    crate::session::late_starts::settle(&mut s);
     Ok(s)
 }
