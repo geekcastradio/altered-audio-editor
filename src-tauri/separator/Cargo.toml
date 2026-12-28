@@ -27,6 +27,9 @@ default = []
 # The processor only, no graphics card. Slow, but works anywhere; the tests use it.
 cpu = ["demucs-core/ndarray", "burn/ndarray"]
 
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
 [dependencies]
 # Demucs inference in Rust (Apache-2.0), pinned to one revision.
 demucs-core = { git = "https://github.com/nikhilunni/demucs-rs", rev = "9f156d08881f84201d13358510277a3028895da7", features = ["wgpu", "autotune", "fusion"] }

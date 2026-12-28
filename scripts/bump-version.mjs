@@ -5,7 +5,8 @@
 /**
  * Bumps the app version in every file that carries it, so they never
  * disagree: package.json, package-lock.json, src-tauri/Cargo.toml,
- * src-tauri/Cargo.lock and src-tauri/tauri.conf.json.
+ * src-tauri/Cargo.lock, src-tauri/tauri.conf.json, app/Cargo.toml and
+ * app/Cargo.lock.
  *
  *   npm run bump            0.1.1 -> 0.1.2  (each release)
  *   npm run bump -- minor   0.1.9 -> 0.2.0  (a phase lands)
@@ -56,16 +57,19 @@ swapJson("package.json", 1);
 swapJson("package-lock.json", 2); // the root entry and packages[""]
 swapJson("src-tauri/tauri.conf.json", 1);
 
-// Cargo.toml: the [package] version line.
-const toml = read("src-tauri/Cargo.toml");
-const toml2 = toml.replace(/(\[package\][\s\S]*?\nversion = ")[^"]+(")/, `$1${next}$2`);
-if (toml2 === toml) throw new Error("src-tauri/Cargo.toml: package version not found");
-write("src-tauri/Cargo.toml", toml2);
+// The program with the web view, and the one without it.
+for (const dir of ["src-tauri", "app"]) {
+  // Cargo.toml: the [package] version line.
+  const toml = read(`${dir}/Cargo.toml`);
+  const toml2 = toml.replace(/(\[package\][\s\S]*?\nversion = ")[^"]+(")/, `$1${next}$2`);
+  if (toml2 === toml) throw new Error(`${dir}/Cargo.toml: package version not found`);
+  write(`${dir}/Cargo.toml`, toml2);
 
-// Cargo.lock: the app's own entry.
-const lock = read("src-tauri/Cargo.lock");
-const lock2 = lock.replace(/(name = "altered-audio-editor"\nversion = ")[^"]+(")/, `$1${next}$2`);
-if (lock2 === lock) throw new Error("src-tauri/Cargo.lock: altered-audio-editor entry not found");
-write("src-tauri/Cargo.lock", lock2);
+  // Cargo.lock: the app's own entry.
+  const lock = read(`${dir}/Cargo.lock`);
+  const lock2 = lock.replace(/(name = "altered-audio-editor"\nversion = ")[^"]+(")/, `$1${next}$2`);
+  if (lock2 === lock) throw new Error(`${dir}/Cargo.lock: altered-audio-editor entry not found`);
+  write(`${dir}/Cargo.lock`, lock2);
+}
 
 console.log(`Version ${current} -> ${next}. Next: commit, push, then tag v${next} once CI is green.`);

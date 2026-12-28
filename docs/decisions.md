@@ -5227,3 +5227,17 @@ Compared line by line, for the day the web view goes. The Rust interface missed 
 - **Settings of very old versions** were not moved to their present folder. That is now done before either interface starts.
 
 What still ties the Rust interface to the web shell is listed at the top of `docs/swap-removal.md`.
+
+## 2026-12-28: The program without the web view, its updater and its installers
+
+Project lead: "Fix These: Web view replacements: started, not finished", with SignPath and the Microsoft Store for Windows, and the Mac app left unsigned.
+
+- **A second, thin program (`app/`)** is the Rust interface, the plug-in host and the updater, with nothing of the web shell in it. Releases keep both interfaces until the project lead says otherwise. Building it now, and trying its installers on every system, means the changeover is a change of folder and not a leap.
+- **The updater is ours and a crate of its own** (`src-tauri/updater`). It is the only code allowed online. The privacy check reads its source: one address, one fetch, nothing sent, and the signature check in place. It keeps the address, the key and the file names of today's updater, so old and new versions can follow each other. One thing is stricter: the number an update was signed for has to match the number announced, so an old release cannot be passed off as a new one.
+- **The normal view keeps the web shell's updater.** It is proven, and an updater that fails strands people. The Rust interface goes first.
+- **The encryption library is the one we already had** (`ring`). The newer choice brings a C build with it.
+- **The web shell's packager is still used, as a tool.** It works on a finished program, and only the same packager makes an installer that takes the place of the old one in the same folder with one uninstall entry. The program does not contain it.
+- **Files from Finder** come as an event. `src-tauri/os-open` listens from the moment the system lets it, before the first event is handed out.
+- **Signing is in two rounds,** the programs and then the installers, with the update signature last. It does nothing until the settings are filled in. The Store package is made from the same signed files, and a file in it turns the updater off.
+- **A Store copy keeps its settings apart.** Windows does that on its own. Asking to be let out of it needs a special permission from Microsoft, which would make the review harder for little gain.
+- **Found on the way:** the Rust interface read HE-AAC files at half their rate and could not write AAC on Linux and Mac, because two build choices did not reach it. The MSI and the Linux and Mac builds did not have the Rust interface at all, so the switch was missing there. All fixed.

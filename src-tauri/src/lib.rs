@@ -191,7 +191,6 @@ pub mod typeahead;
 pub mod ui_switch;
 pub mod undo_history;
 pub mod undo_stack;
-mod update_helper;
 pub mod update_notes;
 pub mod video_view;
 pub mod view_helpers;
@@ -204,17 +203,11 @@ pub mod welcome;
 pub mod window_bounds;
 pub mod xmeml_import;
 
-/// The program's settings and files, built in once.
-fn context() -> tauri::Context {
-    tauri::generate_context!()
-}
-
 /// Starts the desktop app.
 pub fn run() {
     // Started by the native interface to check for an update, or to install one.
-    if let Some(job) = update_helper::asked() {
-        update_helper::run(job, context());
-        return;
+    if let Some(job) = altered_updater::asked() {
+        std::process::exit(altered_updater::run(job, env!("CARGO_PKG_VERSION")));
     }
     // Settings and backups from older versions move to their folder before anything reads one.
     let sys = paths::SystemDirs::from_system();
@@ -265,7 +258,7 @@ pub fn run() {
         .manage(commands::update::PendingUpdate::default())
         .manage(commands::video::Videos::default())
         .setup(|app| {
-            let sys = paths::SystemDirs::from_tauri(app.handle());
+            let sys = commands::app::system_dirs(app.handle());
             // The assistant bridge: closed until Settings turns a switch on.
             tauri::Manager::manage(
                 &*app,
@@ -650,7 +643,7 @@ pub fn run() {
             commands::workspace::workspace_save,
             commands::workspace::workspace_clear,
         ])
-        .build(context())
+        .build(tauri::generate_context!())
         .expect("error while building Altered Audio Editor")
         .run(|app, event| {
             // macOS hands Finder's "Open With" and double-clicks to the app as an event, not as

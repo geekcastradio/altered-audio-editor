@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Copyright (c) The GeekCast Radio Network, LLC. This file is part of Altered Audio Editor. -->
+<!-- SignPath artifact configuration "installer": the installers, made from the signed programs. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="*-setup.exe" product-name="Altered Audio Editor">
+      <authenticode-sign />
+    </pe-file>
+    <msi-file path="*.msi" min-matches="0">
+      <authenticode-sign />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

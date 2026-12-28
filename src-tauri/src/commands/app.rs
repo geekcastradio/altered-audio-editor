@@ -6,6 +6,18 @@ use serde::Serialize;
 
 use crate::session::{Document, Session};
 
+/// The system's folders as the window names them.
+pub fn system_dirs(app: &tauri::AppHandle) -> crate::paths::SystemDirs {
+    use tauri::Manager;
+    let p = app.path();
+    crate::paths::SystemDirs {
+        config: p.config_dir().ok(),
+        app_config: p.app_config_dir().ok(),
+        app_data: p.app_data_dir().ok(),
+        documents: p.document_dir().ok(),
+    }
+}
+
 /// Basic facts about the running core, shown in the status bar.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

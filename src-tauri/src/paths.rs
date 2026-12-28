@@ -9,8 +9,6 @@
 
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Manager};
-
 /// The `data` folder beside the program when portable mode is on.
 pub fn portable_root() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -67,16 +65,6 @@ impl SystemDirs {
             app_config: old,
             app_data: data,
             documents: dirs::document_dir(),
-        }
-    }
-
-    pub fn from_tauri(app: &AppHandle) -> Self {
-        let p = app.path();
-        Self {
-            config: p.config_dir().ok(),
-            app_config: p.app_config_dir().ok(),
-            app_data: p.app_data_dir().ok(),
-            documents: p.document_dir().ok(),
         }
     }
 }

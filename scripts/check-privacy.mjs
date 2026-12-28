@@ -81,6 +81,29 @@ for (const f of walk(join(root, "native-ui", "src"), [".rs"])) {
   if (/std::net::|TcpStream|UdpSocket/.test(text)) problems.push(`${relative(root, f)}: opens network sockets`);
 }
 
+// The program without the web view is held to it too.
+const appCargo = readFileSync(join(root, "app", "Cargo.toml"), "utf8").match(crateBanned);
+if (appCargo) problems.push(`app/Cargo.toml: depends on ${appCargo[1]}`);
+const openCargo = readFileSync(join(root, "src-tauri", "os-open", "Cargo.toml"), "utf8").match(crateBanned);
+if (openCargo) problems.push(`src-tauri/os-open/Cargo.toml: depends on ${openCargo[1]}`);
+
+// The one part that may go online: our own updater. It is a crate of its own, it may ask for
+// nothing but this project's releases, and what it installs must be signed with our key. The list
+// of allowed addresses is checked by reading every address in its source.
+const updaterDir = join(root, "src-tauri", "updater", "src");
+const updaterText = walk(updaterDir, [".rs"]).map((f) => readFileSync(f, "utf8").split("#[cfg(test)]")[0]).join("\n");
+for (const address of updaterText.match(/https?:\/\/[^"\s)]+/g) ?? []) {
+  if (!/^https:\/\/github\.com\/geekcastradio\/altered-audio-editor\/releases\//.test(address)) {
+    problems.push(`src-tauri/updater: names another address, ${address}`);
+  }
+}
+if ((updaterText.match(/\.get\(url\)/g) ?? []).length !== 1 || /\.(post|put|patch|delete|send)\s*\(/.test(updaterText)) {
+  problems.push("src-tauri/updater: it may fetch in one place only, and send nothing");
+}
+if (!/starts_with\(downloads\)/.test(updaterText) || !/signed\(&data, &found\.signature, &from\.key/.test(updaterText)) {
+  problems.push("src-tauri/updater: the address check and the signature check must stay");
+}
+
 // The updater plugin is allowed for one purpose: reading the project's own
 // signed latest.json from GitHub releases when the user asks (or has
 // turned on the weekly check). It must stay pointed at that one place and
@@ -96,10 +119,13 @@ if (updater) {
   if (typeof updater.pubkey !== "string" || updater.pubkey.length < 40 || /PASTE_PUBLIC_KEY_HERE/.test(updater.pubkey)) {
     problems.push("src-tauri/tauri.conf.json: the updater needs the real public key (npm run tauri signer generate)");
   }
+  if (!updaterText.includes(updater.pubkey)) {
+    problems.push("src-tauri/updater: its key is not the one in tauri.conf.json");
+  }
 }
 
 // Tauri config: the page may only load the app's own files.
-const conf = JSON.parse(readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8"));
+const conf = JSON.parse(confText);
 const csp = conf?.app?.security?.csp ?? "";
 // `http://asset.localhost` is how Windows and Linux hand a local file to the web view (the Video
 // panel's player). It never leaves the computer, so it is the one address allowed; anything else

@@ -67,7 +67,7 @@ jobs:
       - name: Build
         env:
           APPLE_SIGNING_IDENTITY: "-"
-        run: bash scripts/build-mac.sh --target "$TARGET" --features pure-aac,pure-video,pure-he-aac
+        run: bash scripts/build-mac.sh --target "$TARGET" --features pure-aac,pure-video,pure-he-aac,native-ui
 
       - name: Package
         env:

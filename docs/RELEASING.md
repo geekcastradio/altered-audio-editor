@@ -2,7 +2,7 @@
 
 Every update that goes out gets its own version, so a bug report can name the build. Releases are normal releases, not pre-releases, so GitHub's "latest" points at them and the in-app update check finds them.
 
-1. Bump the version. One command changes all five files that carry it (`package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`):
+1. Bump the version. One command changes all seven files that carry it (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, and `Cargo.toml` and `Cargo.lock` in `src-tauri` and `app`):
 
    ```
    npm run bump              # 0.49.0 -> 0.49.1
@@ -17,5 +17,7 @@ Every update that goes out gets its own version, so a bug report can name the bu
 6. Edit the notes, then publish the draft. GitHub creates the tag on `main` when you publish. That tag push does not build again: the workflow sees a published release already exists and stops.
 
 Local build: `npm run tauri build`. The installer lands in `src-tauri/target/release/bundle/nsis/`.
+
+Signing on Windows is ready and waits for its account: `docs/signing-windows.md`. The Microsoft Store package: `docs/windows-store.md`.
 
 Files are unsigned for now, so Windows SmartScreen shows a warning and the macOS app needs a right-click, Open the first time. `SHA256SUMS.txt` is attached to each release so people can check their download. Updates are signed with the project's update key, and the app checks that signature before it installs.

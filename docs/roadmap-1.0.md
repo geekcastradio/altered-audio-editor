@@ -119,7 +119,7 @@ Localization: open. After the full Rust interface (project lead, 2026-12-28). Th
 | About: list of dependencies | Built (0.75.10): Help > About > Open source notices, a searchable list made by `scripts/gen-notices.mjs`. |
 | Document review (legal, security, readme, how-to) | Due at 0.80, full review with licence checks. |
 | Linux AppImage and deb, macOS dmg | Experimental builds exist. A release waits for every platform (2026-12-28). Testers still open. |
-| Signed installers | No paid certificate (project lead, 2026-12-28), and 1.0 does not wait for one. Free ways to look at: the SignPath Foundation for Windows, and the Microsoft Store. Apple has no free way for a company, so the Mac app stays unsigned. |
+| Signed installers | No paid certificate (project lead, 2026-12-28), and 1.0 does not wait for one. The free ways are built and wait for their accounts: SignPath for the Windows files (`docs/signing-windows.md`) and a Microsoft Store package (`docs/windows-store.md`). Apple has no free way for a company, so the Mac app stays unsigned. |
 | Ogg, Opus, AAF and DAWproject export | Built 2026-12-28. The AAF and DAWproject files are not yet tried in another program. |
 | Soak (two clean weeks, fixes only), format freeze | Open, last. |
 
