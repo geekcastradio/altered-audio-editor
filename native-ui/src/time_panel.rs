@@ -247,7 +247,7 @@ impl View {
         } else {
             self.time_field(f, b, "playhead", true);
         }
-        f.gap(24.0);
+        f.gap(22.0);
         let clips = self.time_selected().is_none() && self.time_of_clips().is_some();
         let names = [
             ("sel", if clips { "Clips" } else { "Selection" }),
@@ -304,7 +304,7 @@ impl View {
                 };
                 if empty {
                     let b = b.shrink2(egui::vec2(3.0, 0.0));
-                    f.text_right(b, "-", 12.0, TEXT_FAINT, Face::Number);
+                    f.text_right(b, "\u{2013}", 12.0, TEXT_FAINT, Face::Number);
                 } else {
                     self.time_field(f, b, &format!("{of}:{which}"), false);
                 }

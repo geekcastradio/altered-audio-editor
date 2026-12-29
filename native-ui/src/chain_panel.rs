@@ -95,14 +95,14 @@ impl Below {
         let wave_high = if wave { 82.0 } else { 0.0 };
         let high = 8.0 + io_high + wave_high + 28.0;
         let top = (body.max.y - high).max(least);
-        let input = top + 8.0;
-        let after = input + io_high;
+        let input = top + 10.0;
+        let after = top + 8.0 + io_high;
         Self {
             top,
             input,
             output: input + 22.0,
-            scale: input + 43.0,
-            mix: input + 62.0,
+            scale: input + 45.0,
+            mix: input + 63.0,
             apply: after,
             tools: after + wave_high,
         }
@@ -492,7 +492,7 @@ impl View {
         }
         f.y = at.scale;
         let b = f.at(74.0, 56.0, 14.0);
-        f.text(b, "dB", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        f.text(b, "dB", FONT_SIZE_SMALL, TEXT, Face::Plain);
         let range = self.board.manner.range;
         let ticks: &[f32] = match range {
             v if v >= 96.0 => &[-96.0, -72.0, -48.0, -24.0, 0.0],
@@ -505,7 +505,7 @@ impl View {
             let text = format!("{t}");
             // Each number ends where its level is.
             let wide = measure(&text, 10.0, false);
-            let at = f.at(x - wide, wide + 2.0, 14.0);
+            let at = f.at(x - wide, wide + 2.0, 16.0);
             f.text(at, &text, 10.0, TEXT_FAINT, Face::Plain);
         }
         f.y = at.mix;

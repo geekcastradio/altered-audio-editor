@@ -79,6 +79,7 @@ pub mod context_rows;
 pub mod convert_dialog;
 #[cfg(feature = "sound")]
 pub mod device;
+pub mod dialog_lang;
 pub mod dialogs;
 pub mod dials;
 pub mod doc;
@@ -178,12 +179,15 @@ pub mod music_remover;
 pub mod network_updates;
 #[cfg(all(feature = "media", not(test)))]
 pub mod notice;
+#[cfg(all(feature = "window", not(test)))]
+pub mod own_loop;
 #[cfg(all(feature = "media", not(test)))]
 pub mod package;
 pub mod panel_tabs;
 pub mod panels;
 #[cfg(all(feature = "media", not(test)))]
 pub mod pieces;
+pub mod pointers;
 pub mod presets;
 pub mod profiles;
 #[cfg(all(feature = "media", not(test)))]
@@ -214,6 +218,8 @@ pub mod session_backups;
 pub mod session_media;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_mix;
+#[cfg(all(feature = "media", not(test)))]
+pub mod session_reading;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_save;
 pub mod sessions;

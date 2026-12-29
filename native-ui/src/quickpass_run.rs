@@ -6,7 +6,7 @@
 //! their own, and what is found is fixed with the app's own operations as one undo step.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 
@@ -40,6 +40,8 @@ pub struct Running {
     done: Receiver<Result<Heard, String>>,
     stop: Arc<AtomicBool>,
     progress: Arc<Mutex<Progress>>,
+    /// How much of all the sound was heard, in thousandths.
+    share: Arc<AtomicU32>,
     info: ClipInfo,
     rate: f64,
     of_file: bool,
@@ -61,17 +63,39 @@ enum From {
 }
 
 impl From {
+    /// How long each clip is, for the share that is done.
+    fn lengths(&self) -> Vec<f64> {
+        match self {
+            Self::File(_, spans) => spans.iter().map(|(a, b)| (b - a) as f64).collect(),
+            Self::Session(s, clips) => {
+                let of = |(i, j): &(usize, usize)| {
+                    let c = s.tracks.get(*i).and_then(|t| t.clips.get(*j));
+                    c.map_or(0.0, |c| c.source_out.saturating_sub(c.source_in) as f64)
+                };
+                clips.iter().map(of).collect()
+            }
+        }
+    }
+
     /// The clip `n` as it plays, in stereo, and where it starts. None when it plays nothing.
-    fn hear(&self, n: usize, stop: &AtomicBool) -> Result<Option<(u64, Vec<f32>)>, String> {
+    /// `part` hears how much of it is done, from 0 to 1.
+    fn hear(
+        &self,
+        n: usize,
+        stop: &AtomicBool,
+        part: impl Fn(f64),
+    ) -> Result<Option<(u64, Vec<f32>)>, String> {
         match self {
             Self::File(sources, spans) => {
                 let (a, b) = spans[n];
                 let mut out = vec![0.0f32; b.saturating_sub(a) as usize * 2];
                 let mut scratch = Vec::new();
+                let blocks = out.len().div_ceil(65_536).max(1);
                 for (i, block) in out.chunks_mut(65_536).enumerate() {
                     if stop.load(Ordering::Relaxed) {
                         return Err("stopped".into());
                     }
+                    part(i as f64 / blocks as f64);
                     let at = a + (i * 32_768) as u64;
                     crate::sound::mix_into(sources, at, block, &mut scratch, false);
                 }
@@ -104,7 +128,14 @@ impl From {
                     out.extend_from_slice(b);
                     Ok(())
                 };
-                render_mix(&alone, &req, stop, |_, _| {}, each).map_err(|e| e.to_string())?;
+                render_mix(
+                    &alone,
+                    &req,
+                    stop,
+                    |a, b| part(a as f64 / b.max(1) as f64),
+                    each,
+                )
+                .map_err(|e| e.to_string())?;
                 Ok(Some((start, out)))
             }
         }
@@ -119,8 +150,11 @@ fn listen(
     rate: u32,
     spots: Option<Spots>,
     stop: &AtomicBool,
-    told: &Mutex<Progress>,
+    (told, share): (&Mutex<Progress>, &AtomicU32),
 ) -> Result<Heard, String> {
+    let lengths = from.lengths();
+    let whole = lengths.iter().sum::<f64>().max(1.0);
+    let mut before = 0.0;
     let window = (u64::from(rate) * WINDOW_MS / 1000).max(1) as usize;
     let (mut levels, mut spans) = (Vec::new(), Vec::new());
     let mut failed: Option<String> = None;
@@ -129,7 +163,14 @@ fn listen(
         if stop.load(Ordering::Relaxed) {
             return Err("Scan stopped.".into());
         }
-        match (from.hear(n, stop), spots) {
+        let long = lengths.get(n).copied().unwrap_or(0.0);
+        let part = |done: f64| {
+            let all = (before + long * done.clamp(0.0, 1.0)) / whole;
+            share.store((all * 1000.0) as u32, Ordering::Relaxed);
+        };
+        let heard = from.hear(n, stop, part);
+        before += long;
+        match (heard, spots) {
             (Ok(Some((start, audio))), Some(spots)) => {
                 let one = |(a, b): (u64, u64)| ((start + a) as f64, (start + b) as f64);
                 let found: Vec<_> = find_spots(&audio, 2, rate, spots)
@@ -179,6 +220,12 @@ impl View {
     pub(crate) fn quickpass_progress(&self) -> String {
         let told = self.quickpass.running.as_ref().map(|r| r.progress.lock());
         scan_label(told.and_then(|p| p.ok()).and_then(|p| *p))
+    }
+
+    /// How much of the scan is done, from 0 to 1.
+    pub(crate) fn quickpass_share(&self) -> f32 {
+        let run = self.quickpass.running.as_ref();
+        run.map_or(0.0, |r| r.share.load(Ordering::Relaxed) as f32 / 1000.0)
     }
 
     /// What is to be scanned: its sound, each clip's id and track, and the rate.
@@ -244,14 +291,16 @@ impl View {
             .flatten();
         let (stop, progress) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(None)));
         let (tx, done) = channel();
-        let (halt, told) = (stop.clone(), progress.clone());
+        let share = Arc::new(AtomicU32::new(0));
+        let (halt, told, sum) = (stop.clone(), progress.clone(), share.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(listen(&from, &ids, rate, spots, &halt, &told));
+            let _ = tx.send(listen(&from, &ids, rate, spots, &halt, (&told, &sum)));
         });
         self.quickpass.running = Some(Running {
             done,
             stop,
             progress,
+            share,
             info,
             rate: f64::from(rate),
             of_file: self.quickpass_of_file(),

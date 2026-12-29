@@ -5285,3 +5285,27 @@ Held on its own branch until the project lead has approved the Rust interface. F
 ## 2026-12-29: Open With on Linux
 
 The Linux package's menu entry named no file types and did not hand the file over, so a file manager could not open a session with the program. The entry is now ours (`packaging/linux`), with the audio types and one for sessions. The deb and the AppImage carry the same entry; an AppImage only shows in Open With when something on the system installs its entry.
+
+## 2026-12-29: Sessions open at once in the Rust interface
+
+- **The fault.** Opening a session decoded every file in full, one after another, before the session showed. Three minutes for an episode on a USB drive, with nothing on the screen (project lead, first full episode in the Rust interface).
+- **Stand-ins.** Each file starts as a flat line as long as the session says it is (`WaveData::stand_in`), and what is read takes its place wherever it is used, found by its pointer. That way nothing that counts on a clip having a file had to change. Three waveforms are read at a time, since more only makes a hard disk jump about. The sound the Waveform editor needs comes last, one file at a time; the session itself plays from the files.
+- **Missing files** are named in a question once the session shows. Linking one looks for the others in the same folder.
+
+## 2026-12-29: Pointers drawn by the system
+
+The Razor and the clip edges have pictures of our own as pointers, the same ones as the normal view. Drawing them in the window would leave them behind the hand when the window is busy, so the system draws them. Only the event loop can make such pointers, so the Rust interface now runs its own loop around eframe's (`native-ui/src/own_loop.rs`). eframe's reason for not opening a window is caught from its log, so the way back to the normal view still says why.
+
+## 2026-12-29: One click takes the track, two take the gap
+
+A click on empty space between clips used to pick the gap, which got in the way of only picking the track (project lead). Now a double-click picks the gap, in both interfaces.
+
+## 2026-12-29: The scroll bars are as in the browser after all
+
+The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The project lead asked for the ones he sees in the normal view on Windows, with their arrows. They were measured from his screenshot, and what scrolls gives them a lane of their own. The grey buttons of the start screen are still not copied.
+
+## 2026-12-29: Spanish as a beta, and a switch for plug-ins
+
+- **Spanish first** (project lead). It was made by machine and is marked beta until a speaker has read it. Short names on buttons and rows were chosen to fit.
+- **Use VST3 and CLAP plug-ins** (Settings > Effects) stops every plug-in from being started or scanned, on every system. Sessions keep the ones they have.
+- **On a Mac only the plug-in host may load other makers' code.** `com.apple.security.cs.disable-library-validation` goes on a small program of its own in the app, not on the editor, which uses the microphone. The packaged app is checked for that in every build.

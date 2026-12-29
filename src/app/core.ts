@@ -1721,7 +1721,7 @@ export function pluginsScanStop(): Promise<void> {
   return invoke<void>("plugins_scan_stop");
 }
 
-export function pluginsScan(all: boolean): Promise<[{ scanned: number; found: number; failed: number; stopped: boolean }, PluginRegistry]> {
+export function pluginsScan(all: boolean): Promise<[{ scanned: number; found: number; failed: number; stopped: boolean; off?: boolean }, PluginRegistry]> {
   return invoke("plugins_scan", { all });
 }
 

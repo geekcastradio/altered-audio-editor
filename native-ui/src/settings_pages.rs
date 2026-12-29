@@ -526,6 +526,23 @@ impl View {
         };
     }
 
+    /// Shows the interface in `code`. A list that cannot be read is said, and then it is English.
+    pub(crate) fn speak(&mut self, code: &str) {
+        if code == "en" {
+            return crate::lang::set(None);
+        }
+        match crate::lang::read(self.settings_dir.as_deref(), code) {
+            Ok(words) => crate::lang::set(Some(words)),
+            Err(e) => {
+                crate::lang::set(None);
+                #[cfg(all(feature = "media", not(test)))]
+                self.say_wrong(format!("The language could not be used: {e}"));
+                #[cfg(not(all(feature = "media", not(test))))]
+                let _ = e;
+            }
+        }
+    }
+
     /// What this window does by the app's settings.
     pub(crate) fn use_settings(&mut self, app: &Value) {
         let on = |k: &str| app[k].as_bool().unwrap_or(false);
@@ -536,6 +553,8 @@ impl View {
         {
             self.media_rules = crate::session_media::Rules::read(app);
         }
+        let code = app["language"].as_str().unwrap_or("en").to_string();
+        self.speak(&code);
         self.return_on_stop = on("returnOnStop");
         self.stop_at_selection = on("stopAtSelectionEnd");
         self.scrub_audio = on("scrubAudio");

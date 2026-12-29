@@ -33,7 +33,7 @@ pub struct Aside {
     rate: u32,
     tracks: Vec<DemoTrack>,
     master: Master,
-    media: Vec<Option<Arc<WaveData>>>,
+    pub(crate) media: Vec<Option<Arc<WaveData>>>,
     pub(crate) media_src: Vec<(usize, MediaSrc)>,
     history: Undo,
     seconds: f32,

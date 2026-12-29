@@ -764,7 +764,7 @@ impl View {
 
 #[cfg(not(all(feature = "media", not(test))))]
 impl View {
-    fn in_room(&self) -> bool {
+    pub(crate) fn in_room(&self) -> bool {
         false
     }
     pub(crate) fn speakers_now(&self) -> Vec<&'static str> {

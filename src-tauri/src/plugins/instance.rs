@@ -89,6 +89,9 @@ struct Route {
 
 impl Conn {
     fn spawn() -> Result<Arc<Conn>, String> {
+        if !super::allowed() {
+            return Err(super::TURNED_OFF.into());
+        }
         let exe = host_program().ok_or("The plug-in host could not be found.")?;
         let mut child = Command::new(exe)
             .arg("--plugin-host")

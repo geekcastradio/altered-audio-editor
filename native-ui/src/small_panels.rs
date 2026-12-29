@@ -220,7 +220,13 @@ impl View {
     /// The panel `id` described for the box `rect`.
     pub fn small_form(&self, id: &str, rect: Rect) -> Form {
         let down = self.small.scroll.get(id).copied().unwrap_or(0.0);
-        let form = self.form_at(id, rect, down);
+        let mut rect = rect;
+        let mut form = self.form_at(id, rect, down);
+        // The scroll bar has a place of its own beside what scrolls, as in the browser.
+        if form.panes.is_empty() && form.most() > 0.5 {
+            rect.max.x -= crate::scroll_bars::ROOM;
+            form = self.form_at(id, rect, down);
+        }
         // The panel grew, or there is less in it: no further down than there is.
         match form.panes.is_empty() && down > form.most() {
             true => self.form_at(id, rect, form.most()),

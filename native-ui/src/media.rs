@@ -16,11 +16,20 @@ pub fn wave_data(path: &Path) -> Result<WaveData, String> {
 
 /// Like `wave_data`, for one audio stream of a file that has several.
 pub fn wave_data_stream(path: &Path, stream: Option<u32>) -> Result<WaveData, String> {
+    wave_data_told(path, stream, |_| true)
+}
+
+/// The same, with the share that is read told to `progress`, which gives false to stop.
+pub fn wave_data_told(
+    path: &Path,
+    stream: Option<u32>,
+    progress: impl FnMut(f64) -> bool,
+) -> Result<WaveData, String> {
     let name = path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     );
-    crate::peaks::with_levels(path, stream, |summary, levels| WaveData {
+    crate::peaks::with_levels_told(path, stream, progress, |summary, levels| WaveData {
         name,
         rate: summary.sample_rate,
         channels: usize::from(summary.channels),

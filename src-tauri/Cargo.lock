@@ -30,6 +30,7 @@ dependencies = [
  "image",
  "interprocess",
  "libc",
+ "log",
  "midir",
  "mp3lame-encoder",
  "mp4",

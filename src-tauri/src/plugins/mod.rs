@@ -267,12 +267,42 @@ fn stamp(p: &Path) -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// The program that hosts plug-ins: this executable, unless a test says otherwise.
+/// Said when a plug-in would have to run and Settings says none may.
+pub const TURNED_OFF: &str = "Plug-ins are turned off in Edit > Settings > Effects.";
+
+/// Whether plug-ins may run (Edit > Settings > Effects). Read from the saved settings each time a
+/// plug-in is about to start, so it holds for both interfaces from the moment it is saved.
+pub fn allowed() -> bool {
+    let file = config_file().lock().ok().and_then(|f| f.clone());
+    file.as_deref()
+        .and_then(Path::parent)
+        .is_none_or(allowed_in)
+}
+
+fn allowed_in(dir: &Path) -> bool {
+    crate::session::preferences::load_preferences(dir)
+        .get("app.settings")
+        .and_then(|s| s.get("usePlugins"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// The program that hosts plug-ins: this executable, unless a test says otherwise. On a Mac it is
+/// a small program of its own beside this one. Only that one is signed to load code by other
+/// makers, so the editor itself, which may use the microphone, still cannot.
 pub fn host_program() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("ALTERED_PLUGIN_HOST") {
         return Some(PathBuf::from(p));
     }
-    std::env::current_exe().ok()
+    let own = std::env::current_exe().ok()?;
+    #[cfg(target_os = "macos")]
+    {
+        let helper = own.with_file_name("altered-plughost");
+        if helper.is_file() {
+            return Some(helper);
+        }
+    }
+    Some(own)
 }
 
 /// Set to stop a scan in progress (see [`stop_scan`]).
@@ -406,11 +436,20 @@ pub struct ScanReport {
     pub failed: usize,
     /// Stopped before the end; the rest are read at the next scan.
     pub stopped: bool,
+    /// Nothing was scanned, since plug-ins are turned off in Settings.
+    pub off: bool,
 }
 
 /// Scans every search folder. Unchanged bundles are skipped unless `all`.
 /// `progress` gets (done, total, bundle).
 pub fn scan(all: bool, mut progress: impl FnMut(usize, usize, &Path)) -> ScanReport {
+    if !allowed() {
+        // What was found before stays in the list.
+        return ScanReport {
+            off: true,
+            ..Default::default()
+        };
+    }
     let mut reg = snapshot();
     let mut bundles: Vec<PathBuf> = Vec::new();
     for f in search_folders(&reg) {
@@ -656,6 +695,21 @@ pub fn scanned_latency(effect: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugins_run_unless_settings_says_not() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(allowed_in(dir.path()), "nothing saved yet");
+        let mut v = std::collections::BTreeMap::new();
+        for (saved, may) in [
+            (serde_json::json!({}), true),
+            (serde_json::json!({"usePlugins": false}), false),
+        ] {
+            v.insert("app.settings".into(), saved);
+            crate::session::preferences::save_preferences(dir.path(), v.clone()).unwrap();
+            assert_eq!(allowed_in(dir.path()), may);
+        }
+    }
 
     #[test]
     fn finds_bundles_a_few_levels_down() {

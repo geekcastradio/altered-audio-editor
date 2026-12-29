@@ -237,6 +237,7 @@ jobs:
           APPLE_SIGNING_IDENTITY: "-"
         run: |
           (cd app && cargo build --locked --release --features pure-aac,pure-he-aac)
+          bash scripts/mac-plugin-host.sh
           node scripts/app-conf.mjs
           node -e "const fs=require('fs');const p='app/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.createUpdaterArtifacts=false;fs.writeFileSync(p,JSON.stringify(c))"
           (cd app && npx tauri bundle --bundles app)
@@ -252,6 +253,10 @@ jobs:
           cp "$dylib" "$v/Contents/MacOS/Gain"
           run="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
           out=$("$run" --plugin-scan "$v" 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q "Altered Test"
+          bash scripts/check-mac-plugin-host.sh "$app"
+          out=$("$app/Contents/MacOS/altered-plughost" --plugin-scan "$v" 2>&1 || true)
           echo "$out"
           echo "$out" | grep -q "Altered Test"
       - name: Open files as Finder does

@@ -82,6 +82,7 @@ pub(crate) fn files_list_row(
         match (bad, new) {
             (true, _) => "Error",
             (_, true) => "New",
+            _ if file.wave.is_stand_in() => "Reading",
             _ => "Ready",
         },
         FONT_SIZE_SMALL,

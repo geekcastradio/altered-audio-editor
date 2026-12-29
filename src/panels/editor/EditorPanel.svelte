@@ -1347,7 +1347,12 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
     const { x, y } = laneXY(e, e.currentTarget as HTMLElement);
     if (chipAt(track, x, y)) return;
     const z = zoneAt(track, x, y);
-    if (!z) return;
+    if (!z) {
+      // The empty space between two clips: picked, so Delete can close it.
+      const at = sampleAt(x, view);
+      if (ed.tool === "move" && doc && gapAt(doc, track.id, at)) editor.selectGap({ trackId: track.id, at });
+      return;
+    }
     // On a level or fade handle, a double-click puts it back to no change.
     if (z.kind === "gain" || z.kind === "fade-in" || z.kind === "fade-out") {
       const change = resetHandle(z.clip, z.kind);
@@ -1707,10 +1712,8 @@ import { attachedClip, clipForMarker } from "../markers/marker-attach";
       const cur = session.current;
       if (cur?.view.selection) session.setView({ ...cur.view, selection: null });
       if (!ev.shiftKey) editor.selectClips([]);
-      // A click in the empty space between two clips picks that gap, so Delete can close it.
+      // The space itself is picked by a double-click (onLaneDouble).
       const at = sampleAt(ev.clientX - box.left, v);
-      const over = hitLanes(ev.clientX, ev.clientY).trackId;
-      if (!ev.shiftKey && over && doc && gapAt(doc, over, at)) editor.selectGap({ trackId: over, at });
       if (!tp?.playing) void transport.seek(at);
     };
     window.addEventListener("pointermove", move, true);

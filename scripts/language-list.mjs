@@ -15,7 +15,7 @@ const found = new Set();
 /** Words somebody reads: starts like a sentence or a label, and is not a name in the code. */
 const reads = (/** @type {string} */ s) => /[A-Za-z]{2}/.test(s) && !/^[a-z0-9_.:/#-]+$/.test(s) && !/[<>=;]|::|\\/.test(s) && s.trim() === s;
 const add = (/** @type {string} */ s) => {
-  const t = s.replace(/\{[^{}]*\}/g, "{}").replace(/(\.\.\.|…|:)$/, "");
+  const t = s.replace(/^[▾▸] ?/, "").replace(/\{[^{}]*\}/g, "{}").replace(/(\.\.\.|…|:)$/, "");
   if (reads(t) && !/^(\{\}\W*)+$/.test(t)) found.add(t);
 };
 
@@ -27,17 +27,41 @@ const labels = (/** @type {any} */ o) => {
   }
 };
 labels(JSON.parse(readFileSync(join(root, "shared-fixtures/menus.json"), "utf8")));
+// The lines of a paragraph are one phrase, put together as native-ui/src/dialog_lang.rs does it.
 for (const f of ["dialogs-multitrack.json", "dialogs-waveform.json"]) {
-  for (const d of Object.values(JSON.parse(readFileSync(join(root, "native-ui/data", f), "utf8")))) {
-    for (const o of d.ops) for (const t of [o.text, ...(o.options ?? [])]) if (typeof t === "string") add(t);
+  const all = JSON.parse(readFileSync(join(root, "native-ui/data", f), "utf8"));
+  // The log's own lines and the guide's text are not part of the interface.
+  for (const [name, d] of Object.entries(all).filter(([k]) => !/Show Log|User Guide/.test(k))) {
+    /** @type {any} */
+    let last = null;
+    let words = "";
+    const done = () => words && add(words);
+    for (const o of [...d.ops, {}]) {
+      const text = o.k === "text" && !o.input;
+      const down = text && last ? o.y - last.y : 0;
+      if (text && last && Math.abs(o.x - last.x) < 0.6 && o.s === last.s && o.wt === last.wt && `${o.c}` === `${last.c}` && down > 0 && down <= last.s * 1.6) {
+        words += ` ${o.text}`;
+      } else {
+        done();
+        words = text ? o.text : "";
+      }
+      last = text ? o : null;
+      if (o.k === "text" && o.empty) add(o.text);
+      for (const t of o.options ?? []) add(t);
+    }
+    void name;
   }
 }
 const src = join(root, "native-ui/src");
 for (const f of readdirSync(src, { recursive: true }).filter((f) => String(f).endsWith(".rs"))) {
   const code = readFileSync(join(src, String(f)), "utf8").split("#[cfg(test)]")[0].replace(/^\s*\/\/.*$/gm, "");
-  for (const m of code.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
+  for (const m of code.matchAll(/"((?:[^"\\]|\\[^])*)"/g)) {
     // Labels and sentences start with a capital; the rest is mostly keys.
-    if (/^[A-Z]/.test(m[1]) || /^\{[^{}]*\} [a-z]/.test(m[1])) add(m[1]);
+    const said = m[1]
+      .replace(/\\\r?\n\s*/g, "")
+      .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/\\(["'\\])/g, "$1");
+    if (/^[A-Z▾▸]/.test(said) || /^\{[^{}]*\} [a-z]/.test(said)) add(said);
   }
 }
 

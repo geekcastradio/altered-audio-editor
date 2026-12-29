@@ -1675,7 +1675,7 @@ pub(crate) fn tracks(
         p.p.text(
             pos2(lane_x + 12.0, my + 35.0),
             Align2::LEFT_CENTER,
-            "Master: the whole mix, after every track and bus. Its fader and Voice Chain apply last.",
+            crate::lang::tr("Master: the whole mix, after every track and bus. Its fader and Voice Chain apply last."),
             FontId::proportional(FONT_SIZE),
             TEXT_FAINT,
         );

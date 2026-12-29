@@ -173,6 +173,7 @@ pub(crate) fn lines(text: &str, width: f32) -> Vec<String> {
 
 /// The text, ending in three dots when it is longer than `width`.
 pub(crate) fn short(text: &str, size: f32, strong: bool, width: f32) -> String {
+    let text = &*crate::lang::tr(text);
     let mut shown = text.to_string();
     if measure(text, size, strong) > width {
         while !shown.is_empty() && measure(&shown, size, strong) > width - 9.0 {
@@ -1138,12 +1139,20 @@ impl Form {
                     let arrow = arrow.or_else(|| text.strip_prefix('▸').map(|t| (false, t)));
                     if let Some((down, rest)) = arrow {
                         let c = pos2(at.x + 4.0, at.y);
-                        crate::menus::wedge(p, c, down, *colour);
+                        crate::menus::wedge(p, c, down, 0.75, *colour);
                         let at = pos2(at.x + 12.0, at.y);
-                        cut.text(at, align, rest.trim_start(), font, *colour);
+                        let rest = crate::lang::tr(rest.trim_start());
+                        cut.text(at, align, rest, font, *colour);
                         continue;
                     }
-                    cut.text(at, align, text, font, *colour);
+                    let said = crate::lang::tr(text);
+                    let mut font = font;
+                    if let std::borrow::Cow::Owned(t) = &said {
+                        // Longer than the English it stands for: smaller, rather than cut off.
+                        let long = measure(t, *size, *face == Face::Strong);
+                        font.size *= (b.width() / long.max(1.0)).clamp(0.7, 1.0);
+                    }
+                    cut.text(at, align, said, font, *colour);
                 }
                 Kind::Button { label, on, main } => {
                     // A greyed dialog button is the same button at half strength.
@@ -1174,8 +1183,9 @@ impl Form {
                         b.max.x - 16.0,
                         b.max.y,
                     )));
-                    P { p: &cut }.text(b.min.x + pad, b.center().y, shown, size, c);
-                    p.chevron(b.max.x - 9.0, b.center().y, c);
+                    // The browser puts a list's words a little further in than a field's.
+                    P { p: &cut }.text(b.min.x + pad + 4.0, b.center().y, shown, size, c);
+                    p.chevron_wide(b.max.x - 9.0, b.center().y, 1.8, c);
                 }
                 Kind::Field(value, false)
                     if i.act.as_ref().is_some_and(|a| self.bare.contains(a)) =>

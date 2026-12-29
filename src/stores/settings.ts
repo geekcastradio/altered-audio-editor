@@ -59,6 +59,8 @@ export interface AppSettings {
   theme: AppTheme;
   /** How large the whole interface is, in percent: one of TEXT_SIZES. Text, numbers and controls scale together. */
   textSize: number;
+  /** The language of the Rust interface, as a code such as "es". This interface is in English only. */
+  language: string;
   /** Try the decoder built into the app before the system's for video pictures. Off by default. */
   videoBuiltIn: boolean;
   /** Show the video picture in the Video panel. Off: no pictures are decoded, and the video's sound plays as usual. */
@@ -114,6 +116,8 @@ export interface AppSettings {
   autosaveMinutes: number;
   /** Mix down sessions that use VST3 plug-ins at playback speed, for plug-ins that only work in real time. */
   realtimePlugins: boolean;
+  /** VST3 and CLAP plug-ins may run. Off starts none; their slots stay in the file. */
+  usePlugins: boolean;
   /** Show the Voice Chain when an effect is added from the Effects menu. */
   openChainOnAdd: boolean;
   /** Effects > Fill Single Click: Natural adds back matched room noise in the gap; Smooth adds none. */
@@ -282,6 +286,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   colors: { ...NO_COLORS },
   theme: "dark",
   textSize: 100,
+  language: "en",
   videoBuiltIn: false,
   videoPicture: true,
   videoResolution: "auto",
@@ -313,6 +318,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   openChainOnAdd: true,
   fillClickTexture: "natural",
   realtimePlugins: false,
+  usePlugins: true,
   soloExclusive: false,
   autoThinPercent: 0.3,
   meterYellowDb: -12,
@@ -394,6 +400,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     theme:
       o.theme === "light" ? "light" : o.theme === "system" ? "system" : o.theme === "classic" || (o.surface === "classic" && (o.theme === undefined || o.theme === "dark")) ? "classic" : "dark",
     textSize: (TEXT_SIZES as readonly number[]).includes(o.textSize as number) ? (o.textSize as number) : 100,
+    language: typeof o.language === "string" && /^[A-Za-z0-9-]{2,12}$/.test(o.language) ? o.language : "en",
     videoBuiltIn: o.videoBuiltIn === true,
     videoPicture: o.videoPicture !== false,
     videoResolution:
@@ -459,6 +466,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     openChainOnAdd: bool(o.openChainOnAdd, d.openChainOnAdd),
     fillClickTexture: o.fillClickTexture === "smooth" ? "smooth" : d.fillClickTexture,
     realtimePlugins: bool(o.realtimePlugins, d.realtimePlugins),
+    usePlugins: bool(o.usePlugins, d.usePlugins),
     soloExclusive: bool(o.soloExclusive, d.soloExclusive),
     autoThinPercent: Math.round(num(o.autoThinPercent, 0, 2, d.autoThinPercent) * 100) / 100,
     meterYellowDb: yellow,

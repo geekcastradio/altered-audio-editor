@@ -106,6 +106,12 @@ pub enum Op {
         #[serde(default)]
         off: bool,
     },
+    /// The warning triangle of a question, `s` high.
+    Mark {
+        x: f32,
+        y: f32,
+        s: f32,
+    },
     Placeholder {
         x: f32,
         y: f32,
@@ -322,33 +328,41 @@ pub fn replace(key: &str, snapshot: Snapshot) -> &'static Snapshot {
     kept
 }
 
-/// A small question with buttons, in the look of the page's dialogs (a title bar, the message and
-/// the buttons at the bottom right; the last button is the main one). Kept under `key`, which must
-/// start with `ask:` and name the question, so one question is built once.
+/// The room for the mark at the left of a question.
+const MARK: f32 = 62.0;
+
+/// The warning triangle, `s` high.
+pub(crate) fn warning(p: &P, x: f32, y: f32, s: f32) {
+    let tip = pos2(x + s * 0.55, y);
+    let points = vec![tip, pos2(x + s * 1.1, y + s), pos2(x, y + s)];
+    // A stroke of its own colour rounds the corners.
+    let round = Stroke::new(2.5, PLAYHEAD);
+    p.p.add(egui::Shape::convex_polygon(points, PLAYHEAD, round));
+    let ink = Color32::from_rgb(0x2a, 0x22, 0x0c);
+    let line = Rect::from_min_size(pos2(tip.x - 1.5, y + s * 0.34), egui::vec2(3.0, s * 0.34));
+    p.p.rect_filled(line, 1.5, ink);
+    p.p.circle_filled(pos2(tip.x, y + s * 0.82), 1.9, ink);
+}
+
+/// A small question with buttons: a mark, the message beside it and the buttons at the bottom right,
+/// the main one first and Cancel last. `buttons` has them the other way round. Kept under `key`,
+/// which must start with `ask:` and name the question, so one question is built once.
 pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static Snapshot {
-    // The message, a line at a time (about 60 letters to a line).
-    let mut line = String::new();
-    let mut lines = Vec::new();
-    for word in message.split_whitespace() {
-        if !line.is_empty() && line.len() + 1 + word.len() > 58 {
-            lines.push(std::mem::take(&mut line));
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(word);
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    // As high as the message needs.
-    let wide = |label: &str| 84.0f32.max(label.len() as f32 * 8.0 + 26.0);
+    let long = |t: &str, strong: bool| {
+        crate::form::measure(
+            &crate::lang::tr(t),
+            if strong { 14.0 } else { 13.0 },
+            strong,
+        )
+    };
+    // As wide as the buttons need, and as high as the message does.
+    let wide = |label: &str| 88.0f32.max(long(label, false).ceil() + 30.0);
     let row: f32 = buttons.iter().map(|b| wide(b) + 8.0).sum();
-    let (w, h) = (
-        440.0f32.max(row + 22.0),
-        100.0 + 20.0 * lines.len().max(2) as f32,
-    );
-    let (x0, y0) = ((1600.0 - w) / 2.0, (900.0 - h) / 2.0);
+    let w = 520.0f32.max(row + 32.0).max(long(title, true) + 40.0);
+    let lines = crate::form::wrap(message, 13.0, false, w - MARK - 24.0);
+    let tall = 20.0 * lines.len().max(2) as f32;
+    let h = 41.0 + 18.0 + tall + 16.0 + 28.0 + 16.0;
+    let (x0, y0) = (((1600.0 - w) / 2.0).round(), ((900.0 - h) / 2.0).round());
     let text = |t: &str, x: f32, y: f32, c: [u8; 4], s: f32, bold: bool| Op::Text {
         text: t.to_string(),
         x,
@@ -396,64 +410,71 @@ pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static 
             w: w - 2.0,
             h: 40.0,
             c: [198, 199, 206, 255],
-            r: 6.0,
+            r: 4.0,
         },
-        text(title, x0 + 15.0, y0 + 11.0, [26, 26, 30, 255], 14.0, true),
+        text(title, x0 + 16.0, y0 + 11.0, [26, 26, 30, 255], 14.0, true),
+        Op::Mark {
+            x: x0 + 18.0,
+            y: y0 + 57.0,
+            s: 30.0,
+        },
     ];
+    // Beside the middle of the mark when there is only one line.
+    let first = y0 + 59.0 + if lines.len() < 2 { 4.0 } else { 0.0 };
     for (i, l) in lines.iter().enumerate() {
         ops.push(text(
             l,
-            x0 + 15.0,
-            y0 + 52.0 + 20.0 * i as f32,
+            x0 + MARK,
+            first + 20.0 * i as f32,
             [222, 222, 226, 255],
             13.0,
             false,
         ));
     }
-    let mut right = x0 + w - 15.0;
-    for (i, label) in buttons.iter().enumerate().rev() {
+    let mut right = x0 + w - 16.0;
+    for (i, label) in buttons.iter().enumerate() {
         let main = i + 1 == buttons.len();
         let bw = wide(label);
         let bx = right - bw;
-        let by = y0 + h - 40.0;
+        let by = y0 + h - 44.0;
         ops.push(Op::Rect {
             x: bx,
             y: by,
             w: bw,
-            h: 26.0,
+            h: 28.0,
             c: if main {
                 [63, 169, 245, 255]
             } else {
                 [59, 59, 66, 255]
             },
-            r: 3.0,
+            r: 4.0,
         });
         ops.push(Op::Stroke {
             x: bx,
             y: by,
             w: bw,
-            h: 26.0,
+            h: 28.0,
             c: if main {
                 [63, 169, 245, 255]
             } else {
                 [88, 88, 97, 255]
             },
-            r: 3.0,
+            r: 4.0,
             t: 1.0,
         });
         ops.push(Op::Button {
             x: bx,
             y: by,
             w: bw,
-            h: 26.0,
+            h: 28.0,
             label: label.to_string(),
             primary: main,
             off: false,
         });
         ops.push(text(
             label,
-            bx + (bw - label.len() as f32 * 7.0) / 2.0,
-            by + 4.0,
+            bx + (bw - long(label, false)) / 2.0,
+            by + 5.0,
             if main {
                 [255, 255, 255, 255]
             } else {
@@ -580,6 +601,7 @@ impl Op {
             | Op::Arrow { x, y, h, .. }
             | Op::Button { x, y, h, .. }
             | Op::Placeholder { x, y, h, .. } => (*x, *y, *h),
+            Op::Mark { x, y, s } => (*x, *y, *s),
         }
     }
 
@@ -596,6 +618,7 @@ impl Op {
             | Op::Range { x, y, .. }
             | Op::Arrow { x, y, .. }
             | Op::Button { x, y, .. }
+            | Op::Mark { x, y, .. }
             | Op::Placeholder { x, y, .. } => {
                 *x += dx;
                 *y += dy;
@@ -1146,6 +1169,7 @@ pub(crate) fn draw(
     texts: &Texts,
     focus: Option<usize>,
 ) {
+    let d = &*crate::dialog_lang::in_language(d);
     let cut = pane.map(|b| whole.p.with_clip_rect(whole.p.clip_rect().intersect(b.at)));
     let inside = cut.as_ref().map(|c| P { p: c });
     for (i, op) in d.ops.iter().enumerate() {
@@ -1324,6 +1348,7 @@ pub(crate) fn draw(
             Op::Arrow { x, y, w, h, .. } => {
                 p.chevron(x + w - 11.0, y + h / 2.0, TEXT);
             }
+            Op::Mark { x, y, s } => warning(p, *x, *y, *s),
             Op::Placeholder { x, y, w, h } => {
                 // The About dialog's one wide picture is the logo.
                 #[cfg(feature = "window")]

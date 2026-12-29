@@ -18,7 +18,7 @@ pub const BOARDS: usize = 5;
 /// first one, and the audio it played.
 #[derive(Clone)]
 pub struct ClipBoard {
-    items: Vec<(usize, DemoClip, Option<Arc<WaveData>>)>,
+    pub(crate) items: Vec<(usize, DemoClip, Option<Arc<WaveData>>)>,
     base: crate::doc::Base,
 }
 

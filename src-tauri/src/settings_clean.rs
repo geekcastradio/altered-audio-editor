@@ -21,11 +21,11 @@ pub fn default_settings() -> Value {
             "wave": "", "playhead": "", "accent": "", "laneSelected": "", "editorBg": "", "selectionBg": "", "selectionWave": "", "spectrumLow": "",
             "spectrumHigh": "", "spectrumScheme": "", "phaseLow": "", "phaseHigh": ""
         },
-        "theme": "dark", "textSize": 100, "videoBuiltIn": false, "videoPicture": true, "videoResolution": "auto", "videoAutoRev": 1, "videoPlayer": "system", "nativeWaveformTest": false, "output": null, "outputPair": [0, 1],
+        "theme": "dark", "textSize": 100, "language": "en", "videoBuiltIn": false, "videoPicture": true, "videoResolution": "auto", "videoAutoRev": 1, "videoPlayer": "system", "nativeWaveformTest": false, "output": null, "outputPair": [0, 1],
         "speakerOutputs": {}, "waveInput": null, "waveMonitor": false, "driver": "system",
         "bufferFrames": 0, "meterSpeed": "fast", "meterRangeDb": 60, "customLufs": -18, "customPeak": -1, "exportScan": "ask", "assistantRead": false, "assistantChange": false, "networkLibraryPath": "", "networkLibraryReadOnly": true, "networkLibraryCheckOnOpen": false, "showSettingsMenu": false, "videoLog": false, "videoFastRoute": true,
         "autosave": true, "autosaveMinutes": 2, "openChainOnAdd": true,
-        "fillClickTexture": "natural", "realtimePlugins": false, "soloExclusive": false,
+        "fillClickTexture": "natural", "realtimePlugins": false, "usePlugins": true, "soloExclusive": false,
         "autoThinPercent": 0.3, "meterYellowDb": -12, "meterRedDb": -3, "backups": false,
         "backupCount": 5, "recentCount": 10, "copyMedia": "never", "mediaFolder": "Audio", "collectOnSave": true, "compressCache": true, "autoCleanCache": true, "cleanCacheOnClose": true, "cacheLimitMb": 5120, "cacheLimitChosen": true,
         "leaveLibraryFiles": true, "countdownSec": 0, "markerName": "Marker", "timecodeFps": 30,
@@ -297,6 +297,11 @@ pub fn sanitize_settings(raw: &Value) -> Value {
             Some(v) if [90, 100, 110, 125, 150, 175, 200].contains(&v) => v,
             _ => 100,
         },
+        "language": g("language")
+            .and_then(Value::as_str)
+            .filter(|c| (2..=12).contains(&c.len()))
+            .filter(|c| c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+            .unwrap_or("en"),
         "videoBuiltIn": g("videoBuiltIn").and_then(Value::as_bool) == Some(true),
         "videoPicture": g("videoPicture").and_then(Value::as_bool) != Some(false),
         "videoResolution": if g("videoResolution").and_then(Value::as_str) == Some("full")
@@ -351,6 +356,7 @@ pub fn sanitize_settings(raw: &Value) -> Value {
         "openChainOnAdd": boolean(g("openChainOnAdd"), true),
         "fillClickTexture": if g("fillClickTexture").and_then(Value::as_str) == Some("smooth") { "smooth" } else { "natural" },
         "realtimePlugins": boolean(g("realtimePlugins"), false),
+        "usePlugins": boolean(g("usePlugins"), true),
         "soloExclusive": boolean(g("soloExclusive"), false),
         "autoThinPercent": round_to(num(g("autoThinPercent"), 0.0, 2.0, 0.3), 100.0),
         "meterYellowDb": yellow,

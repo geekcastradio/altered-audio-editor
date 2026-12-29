@@ -100,7 +100,7 @@ pub struct OpenContext {
 }
 
 /// How round the corners of menus are.
-pub(crate) const ROUND: f32 = 6.0;
+pub(crate) const ROUND: f32 = 4.0;
 const MENU_BG: Color32 = Color32::from_rgb(0xe4, 0xe5, 0xe9);
 const MENU_TEXT: Color32 = Color32::from_rgb(0x16, 0x17, 0x1a);
 const MENU_DIM: Color32 = Color32::from_rgb(0x4c, 0x4f, 0x57);
@@ -118,7 +118,7 @@ pub struct Shown {
 }
 
 fn width(rows: &[Item]) -> f32 {
-    let words = |s: &str| crate::form::measure(s, FONT_SIZE, false);
+    let words = |s: &str| crate::form::measure(&crate::lang::tr(s), FONT_SIZE, false);
     let of = |i: &Item| {
         let end = if !i.sub.is_empty() {
             24.0
@@ -140,7 +140,7 @@ fn lay(rows: &[Item], at: Pos2, ww: f32, wh: f32) -> Shown {
     let full = rows.len() as f32 - seps - boxes;
     let other = seps * SEP + boxes * SEARCH;
     let row = ((wh - 12.0 - other) / full.max(1.0)).clamp(12.0, ROW);
-    let (w, h) = (width(rows), full * row + other + 8.0);
+    let (w, h) = (width(rows).min(ww - 16.0), full * row + other + 8.0);
     let x = at.x.min(ww - w - 2.0).max(0.0);
     let mut y = at.y.min(wh - h - 2.0).max(0.0);
     let all = r(x, y, x + w, y + h);
@@ -427,7 +427,16 @@ fn list(p: &P, of: &Shown, rows: &[Item], hover: Option<usize>, find: &str) {
             let ink = if active { fg } else { MENU_HOVER };
             p.text_center(rect.min.x + 10.0, cy, "\u{2713}", FONT_SIZE, ink);
         }
-        p.text(rect.min.x + 20.0, cy, &row.label, FONT_SIZE, fg);
+        // A path that is wider than the window loses its middle.
+        let keys = match (row.shortcut.is_empty(), row.sub.is_empty()) {
+            (false, true) => 24.0 + p.width(&row.shortcut, FONT_SIZE),
+            (_, false) => 20.0,
+            _ => 6.0,
+        };
+        let x = rect.min.x + 20.0;
+        let words = crate::lang::tr(&row.label);
+        let words = crate::menus::shorten(&words, FONT_SIZE, rect.max.x - keys - x);
+        p.own_text(x, cy, &words, FONT_SIZE, fg);
         if !row.sub.is_empty() {
             let (x, y) = (rect.max.x - 16.0, rect.center().y);
             p.p.add(egui::Shape::convex_polygon(
