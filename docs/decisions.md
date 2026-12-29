@@ -5271,3 +5271,13 @@ Project lead: "Fix These: Web view replacements: started, not finished", with Si
 - **The fault.** The Rust interface makes a new session in a temporary folder and keeps that path as the session's source after Save gives it a place. Takes, Reduce Bleed, the export folder and Session Properties asked the source for the folder, so takes recorded after the first save went to the temporary folder.
 - **The fix.** Everything that wants the session's folder asks `session_folder` (or `session_file`), which knows where it was saved. Until it is saved, takes go to the cache, as in the web view, and Reduce Bleed asks for a save first.
 - **The rescue.** A save copies any audio in an `aae-new-` temporary folder into the session's media folder and names the copy. The file it came from is left alone.
+
+## 2026-12-29: Prepared for 0.76.0: the Rust interface by default, and Save writes the session
+
+Held on its own branch until the project lead has approved the Rust interface. Fixes go out as 0.75.x and are merged in here.
+
+- **On unless turned off.** Somebody who turned it off in an earlier version keeps that choice. `--ui=web` and the button in the status bar lead back, and the normal view starts when the window cannot open.
+- **Save writes the opened file.** The window tells tracks and clips apart by what the opened file held, so once that file is written over, later saves start from a copy of it kept in the temporary folder.
+- **The original is safe first.** The first save over a file always leaves a copy in Backups, also when Settings keeps none. So does one over a file that something else changed, which is told from the text this window read or wrote last. When that copy cannot be made, nothing is written.
+- **The new file is read back** and compared before it takes the old one's place, and a session the app's own check finds new faults in is refused with the reason.
+- **The web view's code stays in the program** until the project lead, the testers and the reporters say it can go. That change is of the folder releases are built from (`app/`).
