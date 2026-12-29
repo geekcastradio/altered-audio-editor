@@ -11,7 +11,7 @@ publish = false
 
 [features]
 # The window: needs a graphics card and a display, so it is built only on request.
-window = ["dep:eframe", "dep:winit", "dep:fs4", "media", "video"]
+window = ["dep:altered-os-open", "dep:eframe", "dep:winit", "dep:fs4", "media", "video"]
 # Reading audio files with the app's own decoder and peak builder, so a real file can be shown.
 # Off for the pictures, on in the window. The same crates and versions as the app uses.
 media = ["dep:flate2", "dep:mp4", "dep:symphonia", "dep:hound", "dep:rubato", "dep:audioadapter-buffers", "dep:ptx-format", "dep:zip", "dep:cfb", "dep:thiserror", "dep:image", "dep:interprocess", "dep:rusqlite"]
@@ -23,8 +23,10 @@ asio = ["sound", "cpal/asio"]
 # Video pictures for the window, through the app's own video reader (the system's decoder on
 # Windows, and the pure Rust H.264 one the app's builds turn on).
 video = ["dep:altered-os-video"]
-# Present only so the app's decoder source, which names it, builds here unchanged. Never on.
-pure-he-aac = []
+# AAC written on every system, and HE-AAC read with its high band: the same two choices the app
+# has (`src-tauri/Cargo.toml`), turned on with them.
+pure-aac = ["dep:filmcraft-aac"]
+pure-he-aac = ["dep:craft-audio"]
 
 [dependencies]
 pathdiff = "0.2"
@@ -33,6 +35,8 @@ cfb = { version = "0.14", optional = true }
 altered-os-video = { path = "../src-tauri/os-video", features = ["pure-video"], optional = true }
 # Real channel names, rates and the control panel of an ASIO driver, as the app has.
 altered-os-asio = { path = "../src-tauri/os-asio", optional = true }
+# Files opened from Finder on a Mac.
+altered-os-open = { path = "../src-tauri/os-open", optional = true }
 altered-os-aac = { path = "../src-tauri/os-aac" }
 altered-plughost = { path = "../src-tauri/plughost" }
 flacenc = { version = "0.5.1", default-features = false }
@@ -42,6 +46,8 @@ vorbis-enc = "0.1.2"
 opus-pure = "0.2.7"
 # AAF files, written (ArtCraft craft-libs, MIT OR Apache-2.0, same pinned revision as craft-audio).
 craft-aaf = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5" }
+filmcraft-aac = { version = "0.9", optional = true }
+craft-audio = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", default-features = false, features = ["aac-decode"], optional = true }
 nnnoiseless = { version = "0.5.2", default-features = false }
 deep-filter-rt = "0.2.0"
 ndarray = "0.17"

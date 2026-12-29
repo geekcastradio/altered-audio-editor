@@ -4,7 +4,7 @@
 
 [package]
 name = "altered-audio-editor"
-version = "0.75.34"
+version = "0.75.35"
 description = "Free, open-source multitrack audio editor for podcasters and voiceover."
 authors = ["The GeekCast Radio Network, LLC"]
 license = "GPL-3.0-or-later"
@@ -47,6 +47,8 @@ craft-captions = { version = "0.1.0", git = "https://github.com/storytold/craft-
 tauri = { version = "2", features = ["protocol-asset"] }
 # VST3 plug-in hosting, run in a separate process (see plughost/).
 altered-plughost = { path = "plughost" }
+# The only part that may go online: finds, checks and installs new versions for the Rust interface.
+altered-updater = { path = "updater" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = { version = "1", features = ["uuid1", "chrono04"] }
@@ -117,7 +119,7 @@ members = ["plughost", "mcp"]
 # The Music Remover separator has its own workspace: its graphics libraries are large, and the
 # editor and its checks never need to build them.
 # The Opus decoder kept here is also used by native-ui, which is built into this program.
-exclude = ["separator", "vendor/ptx-format", "vendor/symphonia-format-mkv"]
+exclude = ["separator", "updater", "os-open", "vendor/ptx-format", "vendor/symphonia-format-mkv"]
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -130,11 +132,11 @@ asio = ["cpal/asio", "aae-native-ui?/asio"]
 apple-video = ["altered-os-video/apple"]
 # AAC (M4A and .aac) written by a pure-Rust encoder on every system, instead of the
 # Windows-only system encoder. Off by default: nothing changes unless it is turned on.
-pure-aac = ["dep:filmcraft-aac"]
+pure-aac = ["dep:filmcraft-aac", "aae-native-ui?/pure-aac"]
 # HE-AAC files decoded with their high band (spectral band replication) by ArtCraft's pure-Rust
 # decoder, at the file's real sample rate. Off by default: without it the AAC core is read at half
 # the rate and the top of the sound is missing. AAC patents: see docs/codecs.md before turning it on.
-pure-he-aac = ["dep:craft-audio"]
+pure-he-aac = ["dep:craft-audio", "aae-native-ui?/pure-he-aac"]
 # Video pictures decoded by ArtCraft's pure-Rust H.264 decoder (MP4 and MOV). The decoder is
 # only tried first when Settings > Playback and Recording turns it on; release builds include it.
 pure-video = ["altered-os-video/pure-video"]

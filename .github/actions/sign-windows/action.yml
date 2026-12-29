@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) The GeekCast Radio Network, LLC.
+# This file is part of Altered Audio Editor.
+
+name: Sign Windows files
+description: >
+  Has the Windows programs in a folder signed and puts the signed ones back in their place. With the
+  SignPath settings filled in (see docs/signing-windows.md) the files go to SignPath, where a person
+  approves each release. With `test` they are signed with a throwaway certificate, to check the order
+  of the steps. With neither, nothing happens and the files stay unsigned, as before.
+inputs:
+  folder:
+    description: The folder with the files to sign, and nothing else.
+    required: true
+  kind:
+    description: What is in it, program or installer. Each has its own rules at SignPath.
+    required: true
+  token:
+    description: The SignPath token. Empty means no signing.
+    required: false
+    default: ""
+  organization:
+    required: false
+    default: ""
+  policy:
+    required: false
+    default: release-signing
+  test:
+    description: Set to true to sign with a throwaway certificate.
+    required: false
+    default: "false"
+outputs:
+  signed:
+    description: "true when the files were signed"
+    value: ${{ steps.done.outputs.signed }}
+runs:
+  using: composite
+  steps:
+    - name: Hand the files over
+      id: unsigned
+      if: inputs.token != ''
+      uses: actions/upload-artifact@v6
+      with:
+        name: unsigned-${{ inputs.kind }}
+        path: ${{ inputs.folder }}/*
+        if-no-files-found: error
+        retention-days: 7
+
+    # Waits for the approval, up to the job's own limit.
+    - name: Sign at SignPath
+      if: inputs.token != ''
+      uses: signpath/github-action-submit-signing-request@v3
+      with:
+        api-token: ${{ inputs.token }}
+        organization-id: ${{ inputs.organization }}
+        project-slug: altered-audio-editor
+        signing-policy-slug: ${{ inputs.policy }}
+        artifact-configuration-slug: ${{ inputs.kind }}
+        github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+        wait-for-completion: true
+        wait-for-completion-timeout-in-seconds: 14400
+        output-artifact-directory: ${{ runner.temp }}/signed-${{ inputs.kind }}
+
+    - name: Put the signed files back
+      if: inputs.token != ''
+      shell: pwsh
+      env:
+        FOLDER: ${{ inputs.folder }}
+        FROM: ${{ runner.temp }}/signed-${{ inputs.kind }}
+      run: Copy-Item (Join-Path $env:FROM "*") $env:FOLDER -Force
+
+    - name: Sign with a throwaway certificate
+      if: inputs.token == '' && inputs.test == 'true'
+      shell: pwsh
+      env:
+        FOLDER: ${{ inputs.folder }}
+      run: |
+        $name = "CN=Altered Audio Editor test"
+        $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object Subject -eq $name | Select-Object -First 1
+        if (-not $cert) {
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $name -CertStoreLocation Cert:\CurrentUser\My
+          # Trusted on this machine only, so a signature can be checked as Windows would.
+          $file = Join-Path $env:RUNNER_TEMP "test.cer"
+          Export-Certificate -Cert $cert -FilePath $file | Out-Null
+          Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+        }
+        Get-ChildItem $env:FOLDER -File | ForEach-Object {
+          $r = Set-AuthenticodeSignature $_.FullName -Certificate $cert -HashAlgorithm SHA256
+          if ($r.Status -ne "Valid") { throw "$($_.Name): $($r.StatusMessage)" }
+        }
+
+    # A release that was meant to be signed never goes out half signed.
+    - name: Check the signatures
+      id: done
+      shell: pwsh
+      env:
+        FOLDER: ${{ inputs.folder }}
+        WANTED: ${{ inputs.token != '' || inputs.test == 'true' }}
+      run: |
+        if ($env:WANTED -eq "true") {
+          Get-ChildItem $env:FOLDER -File | ForEach-Object {
+            $s = Get-AuthenticodeSignature $_.FullName
+            Write-Host "$($_.Name): $($s.Status), $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne "Valid") { throw "$($_.Name) is not signed: $($s.StatusMessage)" }
+          }
+        }
+        "signed=$($env:WANTED)" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8

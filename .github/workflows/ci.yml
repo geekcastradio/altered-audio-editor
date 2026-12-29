@@ -440,6 +440,11 @@ jobs:
         working-directory: native-ui
         run: cargo test --release --features media,video
 
+      # The choices the released program is built with have to reach this interface too.
+      - name: cargo test (AAC written, HE-AAC read with its high band)
+        working-directory: native-ui
+        run: cargo test --release --features media,pure-aac,pure-he-aac --test aac_choices
+
       - name: pictures
         working-directory: native-ui
         run: cargo run --release --bin preview -- ../native-ui-pictures

@@ -226,6 +226,8 @@ fn read_takes(takes: Vec<sound::TakeDone>, rate: Option<u32>) -> Vec<crate::taki
 struct App {
     /// Files opened from outside come here, as this is the window that is open.
     only: Option<crate::startup::Only>,
+    /// Files opened from Finder on a Mac, at the start or later.
+    opened: std::sync::mpsc::Receiver<Vec<std::path::PathBuf>>,
     /// What the title bar says.
     title: String,
     /// Files that wait for the answer whether they are copied into the session's folder.
@@ -1525,7 +1527,8 @@ impl eframe::App for App {
         }
         if self.view.settings_dir.is_none() {
             self.view.settings_dir = crate::ui_switch::settings_dir();
-            self.view.in_program = true;
+            // There is a view to go back to only where the web interface is built in too.
+            self.view.in_program = !crate::alone::is();
             if let Some(root) = crate::taking::cache_root(self.view.settings_dir.as_deref()) {
                 crate::startup::use_cache(&root);
             }
@@ -1632,7 +1635,8 @@ impl eframe::App for App {
         if let Some(wait) = self.view.tidy_tick() {
             ctx.request_repaint_after(wait);
         }
-        let asked: Vec<_> = self.only.iter().flat_map(|o| o.asked.try_iter()).collect();
+        let asked = self.only.iter().flat_map(|o| o.asked.try_iter());
+        let asked: Vec<_> = asked.chain(self.opened.try_iter()).collect();
         for files in asked {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -2699,6 +2703,25 @@ fn save_session(req: &shell::SaveRequest) -> Result<String, String> {
     }
 }
 
+/// Set once there is a window.
+static OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `run`, for a program with something else to offer when no window can be opened. A few systems
+/// lack a library the window needs, and that ends in a panic before anything is on the screen: it
+/// comes back as an error. A panic later on goes its way.
+pub fn run_or_say(args: &[String], log: Option<&std::path::Path>) -> Result<(), String> {
+    let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(args, log)));
+    ran.unwrap_or_else(|p| {
+        if OPENED.load(std::sync::atomic::Ordering::Relaxed) {
+            std::panic::resume_unwind(p);
+        }
+        let said = p.downcast_ref::<String>().cloned();
+        Err(said
+            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_else(|| "no window could be opened".into()))
+    })
+}
+
 /// Opens the native interface and stays in it until its window closes. `args` are the program's
 /// arguments (`--file`, `--session`); `log` is the file the video playback log goes to, when it is
 /// switched on.
@@ -2731,6 +2754,14 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
             Err(e) => eprintln!("{e}"),
         }
     }
+    let (tx, opened) = std::sync::mpsc::channel();
+    let wake = ctx_later.clone();
+    altered_os_open::listen(move |files| {
+        let _ = tx.send(files);
+        if let Some(c) = wake.get() {
+            c.request_repaint();
+        }
+    });
     if let Some(dir) = crate::ui_switch::settings_dir() {
         crate::startup::look_after(&dir, view.version());
     }
@@ -2773,6 +2804,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
         "Altered Audio Editor (native)",
         options,
         Box::new(move |cc| {
+            OPENED.store(true, std::sync::atomic::Ordering::Relaxed);
             theme::install_fonts(&cc.egui_ctx);
             crate::video_gpu::start(cc.wgpu_render_state.as_ref());
             let _ = ctx_later.set(cc.egui_ctx.clone());
@@ -2782,6 +2814,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
             let mut app = App {
                 card_since: None,
                 only,
+                opened,
                 title: String::new(),
                 dropped: None,
                 dropped_at: None,

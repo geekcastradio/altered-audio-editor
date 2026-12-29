@@ -26,6 +26,8 @@ const places = [
   ["package-lock.json", (s) => JSON.parse(s).version],
   ["src-tauri/tauri.conf.json", (s) => JSON.parse(s).version],
   ["src-tauri/Cargo.toml", (s) => /\[package\][\s\S]*?\nversion = "([^"]+)"/.exec(s)?.[1]],
+  ["app/Cargo.toml", (s) => /\[package\][\s\S]*?\nversion = "([^"]+)"/.exec(s)?.[1]],
+  ["app/Cargo.lock", (s) => /name = "altered-audio-editor"\nversion = "([^"]+)"/.exec(s)?.[1]],
   ["src-tauri/Cargo.lock", (s) => /name = "altered-audio-editor"\nversion = "([^"]+)"/.exec(s)?.[1]],
 ];
 

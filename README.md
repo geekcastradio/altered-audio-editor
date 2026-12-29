@@ -35,7 +35,7 @@ Windows 10 and 11 (64-bit). Get the latest build from the [Releases page](https:
 - **`Altered-Audio-Editor-<version>-x64.msi`** is the same app as an MSI package, for managed computers and schools that install with Group Policy or similar tools.
 - **`SHA256SUMS.txt`** lists a checksum for each file so you can confirm your download is intact.
 
-The app is not code signed yet, so Windows SmartScreen may say it does not recognize it. Choose More info, then Run anyway. Builds are made by GitHub Actions from this repository's source, so what you download matches what is in it.
+The app is not code signed yet, so Windows SmartScreen may say it does not recognize it. Choose More info, then Run anyway. Builds are made by GitHub Actions from this repository's source, so what you download matches what is in it. How the files will be signed is in the [code signing policy](docs/CODE_SIGNING_POLICY.md).
 
 A few antivirus scanners may flag the installer with a low-confidence guess. That is common for new, unsigned installers and goes away as the file builds a reputation. To check your copy, compare its SHA-256 with `SHA256SUMS.txt` (in PowerShell: `Get-FileHash <file>`).
 

@@ -1,0 +1,307 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) The GeekCast Radio Network, LLC.
+# This file is part of Altered Audio Editor.
+
+# Builds the program without the web view (`app/`), makes its installers and tries them on each
+# system: put over the version people have now, started, handed a file, updated. Nothing here is
+# released; the files can be downloaded from the run to try by hand. It also tries the parts that
+# need a real Windows or Mac: the Store package, the signing steps and opening files from Finder.
+name: Without the web view
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "app/**"
+      - "packaging/**"
+      - "scripts/app-conf.mjs"
+      - "scripts/make-msix.ps1"
+      - "scripts/before-signing.mjs"
+      - "src-tauri/updater/**"
+      - "src-tauri/os-open/**"
+      - "src-tauri/tauri.conf.json"
+      - "native-ui/Cargo.toml"
+      - ".github/actions/sign-windows/**"
+      - ".github/workflows/web-free.yml"
+
+concurrency:
+  group: web-free-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows installer, Store package and signing steps
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      # The last release with the web view that was out when this was made. People update from it.
+      OLD: 0.75.33
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            app
+            src-tauri/updater
+      - run: npm ci
+
+      - name: The updater
+        working-directory: src-tauri/updater
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          if ($LASTEXITCODE) { exit 1 }
+          cargo test --locked -- --include-ignored
+
+      - name: Fetch the ASIO SDK
+        uses: ./.github/actions/asio-sdk
+
+      - name: Build the program
+        working-directory: app
+        env:
+          LIBCLANG_PATH: C:\Program Files\LLVM\bin
+        run: |
+          cargo clippy --locked --release --features asio,pure-he-aac -- -D warnings
+          if ($LASTEXITCODE) { exit 1 }
+          cargo build --locked --release --features asio,pure-he-aac
+
+      - name: Its icon, version and maker
+        run: |
+          $exe = "app/target/release/altered-audio-editor.exe"
+          $v = (Get-Item $exe).VersionInfo
+          $v | Format-List ProductName, FileDescription, CompanyName, ProductVersion, FileVersion, LegalCopyright
+          $want = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($v.ProductName -ne "Altered Audio Editor" -or $v.ProductVersion -ne $want -or $v.CompanyName -notlike "The GeekCast*") { throw "The details are wrong." }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $exe)).ToBitmap()
+          # The icon is colored; the plain stand-in Windows shows for none is not.
+          $colored = 0
+          for ($x = 0; $x -lt $icon.Width; $x++) { for ($y = 0; $y -lt $icon.Height; $y++) { $p = $icon.GetPixel($x, $y); if ($p.A -gt 128 -and $p.GetSaturation() -gt 0.4) { $colored++ } } }
+          Write-Host "Colored dots in the icon: $colored"
+          if ($colored -lt 100) { throw "The program has no icon." }
+
+      # In the order a signed release goes: the program, then the installers around it.
+      - name: Gather the program to sign
+        run: |
+          node scripts/before-signing.mjs app/target/release/altered-audio-editor.exe
+          New-Item -ItemType Directory -Force to-sign | Out-Null
+          Copy-Item app/target/release/altered-audio-editor.exe to-sign
+      - uses: ./.github/actions/sign-windows
+        with:
+          folder: to-sign
+          kind: program
+          test: "true"
+
+      - name: Make the installers
+        run: |
+          Copy-Item to-sign/altered-audio-editor.exe app/target/release/altered-audio-editor.exe -Force
+          node scripts/app-conf.mjs
+          node -e "const fs=require('fs');const p='app/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.createUpdaterArtifacts=false;fs.writeFileSync(p,JSON.stringify(c))"
+          Set-Location app
+          npx tauri bundle --bundles nsis,msi --no-sign
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Location ..
+          New-Item -ItemType Directory -Force installers | Out-Null
+          Copy-Item app/target/release/bundle/nsis/*-setup.exe installers
+          Copy-Item app/target/release/bundle/msi/*.msi installers
+      - uses: ./.github/actions/sign-windows
+        with:
+          folder: installers
+          kind: installer
+          test: "true"
+
+      - name: Put it over the version people have now
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v$env:OLD" --repo geekcastradio/altered-audio-editor --pattern "*-setup.exe" --dir old
+          Start-Process -Wait (Get-Item old/*-setup.exe) "/S"
+          function Entries { @("HKCU:", "HKLM:", "HKLM:\SOFTWARE\WOW6432Node") | ForEach-Object { $p = if ($_ -like "*WOW*") { "$_\Microsoft\Windows\CurrentVersion\Uninstall" } else { "$_\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" }; Get-ChildItem $p -ErrorAction Ignore } | Get-ItemProperty | Where-Object DisplayName -eq "Altered Audio Editor" }
+          $before = @(Entries)
+          $before | Format-List DisplayName, DisplayVersion, InstallLocation, Publisher
+          if ($before.Count -ne 1) { throw "The old version did not install." }
+          # As the updater of the old version starts it.
+          # Not -Wait: that would wait for the program it starts again as well.
+          $setup = Start-Process -PassThru (Get-Item installers/*-setup.exe) "/P /UPDATE /R"
+          if (-not $setup.WaitForExit(240000)) { Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle; throw "The installer did not finish." }
+          Start-Sleep 5
+          $after = @(Entries)
+          $after | Format-List DisplayName, DisplayVersion, InstallLocation, Publisher
+          $want = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($after.Count -ne 1 -or $after[0].DisplayVersion -ne $want) { throw "It did not take the place of the old version." }
+          if ($after[0].InstallLocation -ne $before[0].InstallLocation) { throw "It went to another folder." }
+          $dir = $after[0].InstallLocation.Trim('"')
+          Get-ChildItem $dir -Recurse -File | Select-Object -ExpandProperty FullName
+          $exe = Join-Path $dir "altered-audio-editor.exe"
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash to-sign/altered-audio-editor.exe).Hash) { throw "The installed program is not the signed one." }
+          if ((Get-AuthenticodeSignature $exe).Status -ne "Valid") { throw "The signature did not survive the packaging." }
+          foreach ($e in "altaudio", "wav", "opus") {
+            $id = (Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\.$e" -ErrorAction Ignore).'(default)'
+            $with = (Get-Item "Registry::HKEY_CLASSES_ROOT\.$e\OpenWithProgids" -ErrorAction Ignore).Property
+            Write-Host ".$e opens with '$id', listed: $with"
+            $all = @($id) + @($with) | Where-Object { $_ }
+            $ours = $all | Where-Object { (Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\$_\shell\open\command" -ErrorAction Ignore).'(default)' -like "*altered-audio-editor.exe*" }
+            if (-not $ours) { throw ".$e is not one of its file types." }
+          }
+          "DIR=$dir" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: It runs, and its updater answers
+        timeout-minutes: 5
+        run: |
+          $p = Get-Process altered-audio-editor -ErrorAction Ignore
+          Write-Host "Started again by the installer: $([bool]$p)"
+          $p | Stop-Process -Force
+          $exe = Join-Path $env:DIR "altered-audio-editor.exe"
+          $i = [Diagnostics.ProcessStartInfo]::new($exe)
+          $i.UseShellExecute = $false
+          $i.RedirectStandardOutput = $true
+          $i.Environment["AAE_UPDATE"] = "check"
+          $c = [Diagnostics.Process]::Start($i)
+          $said = $c.StandardOutput.ReadToEnd()
+          Write-Host $said
+          if ($said -notmatch '"found"') { throw "The updater did not answer." }
+
+      - name: The Store package
+        timeout-minutes: 15
+        run: |
+          New-Item -ItemType Directory -Force store | Out-Null
+          Copy-Item to-sign/altered-audio-editor.exe store
+          Copy-Item LICENSE, ATTRIBUTION.md store
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          ./scripts/make-msix.ps1 -Program store -Version $v -Out out/Altered-Audio-Editor-store.msix -SelfSign
+          Import-Certificate out/Altered-Audio-Editor-store.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Add-AppxPackage out/Altered-Audio-Editor-store.try.msix
+          $a = Get-AppxPackage | Where-Object Name -like "*AlteredAudioEditor*"
+          $a | Format-List Name, Version, Status, InstallLocation
+          if (-not $a) { throw "The package did not install." }
+          Start-Process "shell:AppsFolder\$($a.PackageFamilyName)!AlteredAudioEditor"
+          Start-Sleep 12
+          $p = Get-Process altered-audio-editor -ErrorAction Ignore | Where-Object Path -like "*WindowsApps*"
+          if (-not $p) { Get-WinEvent -LogName Application -MaxEvents 10 | Format-List TimeCreated, ProviderName, Message; throw "The Store copy did not start or did not stay open." }
+          Write-Host "The Store copy runs: $($p.Path)"
+          $p | Stop-Process -Force
+          Remove-AppxPackage $a.PackageFullName
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows-without-web-view
+          path: |
+            installers/*
+            out/*.msix
+          retention-days: 7
+
+  mac:
+    name: Mac app, and files opened from Finder
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            app
+            src-tauri/updater
+            src-tauri/os-open
+      - run: npm ci
+      - name: The updater and the file opener
+        run: |
+          (cd src-tauri/updater && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked -- --include-ignored)
+          (cd src-tauri/os-open && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+      - name: Build the app
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        run: |
+          (cd app && cargo build --locked --release --features pure-aac,pure-he-aac)
+          node scripts/app-conf.mjs
+          node -e "const fs=require('fs');const p='app/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.createUpdaterArtifacts=false;fs.writeFileSync(p,JSON.stringify(c))"
+          (cd app && npx tauri bundle --bundles app)
+          plutil -p "app/target/release/bundle/macos/Altered Audio Editor.app/Contents/Info.plist"
+      - name: Open files as Finder does
+        run: |
+          app="$PWD/app/target/release/bundle/macos/Altered Audio Editor.app"
+          say() { python3 -c "import wave,sys;w=wave.open(sys.argv[1],'wb');w.setnchannels(1);w.setsampwidth(2);w.setframerate(48000);w.writeframes(b'\0\1'*48000);w.close()" "$1"; }
+          say "$HOME/first take.wav"; say "$HOME/second.wav"
+          look() { grep -rl "$1" "$HOME/Library/Application Support/Altered Audio" 2>/dev/null | head -3; }
+          seen() { for _ in $(seq 40); do if [ -n "$(look "$1")" ]; then echo "$1 opened: $(look "$1")"; return 0; fi; sleep 1; done; screencapture -x "$RUNNER_TEMP/screen.png" || true; ls -R "$HOME/Library/Application Support/Altered Audio" || true; echo "::error::$1 did not open"; return 1; }
+          # One that starts the program, then one while it runs.
+          open -a "$app" "$HOME/first take.wav"
+          seen "first take.wav"
+          open -a "$app" "$HOME/second.wav"
+          seen "second.wav"
+          sleep 2; screencapture -x "$RUNNER_TEMP/screen.png" || true
+          test "$(pgrep -f 'Altered Audio Editor.app' | wc -l)" -ge 1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: mac-screen
+          path: ${{ runner.temp }}/screen.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  linux:
+    name: Linux AppImage and deb
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo timeout 600 apt-get install -y libgtk-3-dev libasound2-dev libxdo-dev librsvg2-dev patchelf libfuse2 libxkbcommon-x11-0 xvfb mesa-vulkan-drivers libgl1-mesa-dri
+      - run: npm ci
+      - name: Build and package
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          NO_STRIP: true
+        run: |
+          (cd app && cargo build --locked --release --features pure-aac,pure-he-aac)
+          node scripts/app-conf.mjs
+          node -e "const fs=require('fs');const p='app/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.createUpdaterArtifacts=false;fs.writeFileSync(p,JSON.stringify(c))"
+          (cd app && npx tauri bundle --bundles appimage,deb)
+          scripts/deb-without-web-view.sh app/target/release/bundle/deb/*.deb
+          ls -la app/target/release/bundle/*/
+          # The web view must not come along by the back door.
+          if ldd app/target/release/altered-audio-editor | grep -i webkit; then exit 1; fi
+          if dpkg-deb -f app/target/release/bundle/deb/*.deb Depends | grep -i webkit; then echo "::error::The deb still asks for the web view."; exit 1; fi
+      - name: It opens and stays open
+        run: |
+          img=$(ls app/target/release/bundle/appimage/*.AppImage)
+          # Not every system has this one, so the AppImage brings its own.
+          sudo dpkg --remove --force-depends libxkbcommon-x11-0
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          Xvfb :9 -screen 0 1400x900x24 & sleep 2
+          DISPLAY=:9 "$img" & sleep 25
+          kill -0 $! || { echo "::error::It did not stay open."; exit 1; }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux-without-web-view
+          path: |
+            app/target/release/bundle/appimage/*.AppImage
+            app/target/release/bundle/deb/*.deb
+          retention-days: 7

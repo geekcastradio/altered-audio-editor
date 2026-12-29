@@ -2,15 +2,17 @@
 
 ## What the Rust interface still needs from the web shell (checked in the code, 2026-12-28)
 
-It already runs without the web view: `ui_switch.rs` opens it before anything of the web shell starts. It has its own window, menus, file dialogs, single window, files handed over from File Explorer, Help links and notices. What is left:
+The program without the web view exists: `app/`. It has its own window, menus, file dialogs, updater, icon and installers, and nothing of the web shell in its list of parts. Releases still ship the one with both interfaces.
 
-| Part | Today | Before the web view is deleted |
+| Part | How it is done | Checked by |
 | --- | --- | --- |
-| Updates | The same program started without a window, with the web shell's updater (`update_helper.rs`). No web view is involved. | Our own reader of `latest.json` with the same signature check, or keep the updater alone. The first update from an old version must still work, so the file names, the signing key and `latest.json` stay as they are. |
-| Installers | Made by the web shell's packager (NSIS, MSI, AppImage, deb, dmg). | Another packager, or the same one without the web files. The Windows installer must replace an older version in place: same product name, folder and uninstall entry. Try it on a PC that has 0.75.x. |
-| Opening a file from Finder on a Mac | Only the web interface gets it: a Mac sends an event, not an argument. | The Rust window has to listen for that event. Needs a Mac tester. |
-| Icons, version details and file types in the Windows program | Put in by the web shell's build step. | Our own build step. |
+| Updates | `src-tauri/updater`: our own reader of `latest.json`, with the same address, key, file names and signature check. The Rust interface uses it in today's releases already. The normal view keeps the web shell's updater until it goes. | Tests against a local server, with a changed file, a wrong key and an old file under a new number. It also downloads the real latest release and checks it. |
+| Installers | The web shell's packager, used as a tool on the finished program (`scripts/app-conf.mjs`). It is not in the program. Same name, folder, uninstall entry and file types. | The workflow "Without the web view" puts it over 0.75.33 on Windows the way the old updater does. |
+| Opening a file from Finder on a Mac | `src-tauri/os-open` hears the event a Mac sends. In today's Rust interface too. | The same workflow opens two files on a Mac: one that starts the program, one while it runs. |
+| Icon, version details and file types in the Windows program | `app/build.rs` and `packaging/about.rs`. | The same workflow reads them back. |
 | Old code | About 81,000 lines of web code, the command layer (`src-tauri/src/commands`) and the comparison hooks. | Deleted on the project lead's word, after he, the reporter of issue 493 and others have checked the Rust interface. |
+
+On the day: point `release.yml` and `mac-build.yml` at `app/` (build there, then `node scripts/app-conf.mjs` and `tauri bundle` in that folder), and delete the web code.
 
 Done 2026-12-28, found by comparing what each interface does at the start: settings are backed up at launch, half-written exports are cleared, settings of very old versions are moved, and reversed clips have the folder their copies go in.
 

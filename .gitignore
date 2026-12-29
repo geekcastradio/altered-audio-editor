@@ -41,3 +41,10 @@ web-ui-pictures/
 preview.log
 native-ui/target/
 native-ui-pictures/
+
+# The program without the web view: build output, and the packager settings made for it.
+app/target/
+app/tauri.conf.json
+src-tauri/updater/target/
+src-tauri/os-open/target/
+*.msix

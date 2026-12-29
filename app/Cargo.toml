@@ -1,0 +1,29 @@
+[package]
+name = "altered-audio-editor"
+version = "0.75.35"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Multitrack audio editor for podcasters and voiceover"
+authors = ["The GeekCast Radio Network, LLC"]
+
+# Its own workspace: nothing of the web shell is in its list of parts.
+[workspace]
+
+[features]
+# The same choices as the app that has the web view (`src-tauri/Cargo.toml`).
+asio = ["aae-native-ui/asio"]
+pure-aac = ["aae-native-ui/pure-aac"]
+pure-he-aac = ["aae-native-ui/pure-he-aac"]
+
+[dependencies]
+aae-native-ui = { path = "../native-ui", features = ["window", "sound"] }
+altered-plughost = { path = "../src-tauri/plughost" }
+altered-updater = { path = "../src-tauri/updater" }
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
+[patch.crates-io]
+accesskit_winit = { path = "../src-tauri/vendor/accesskit_winit" }
+symphonia-format-mkv = { path = "../src-tauri/vendor/symphonia-format-mkv" }

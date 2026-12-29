@@ -37,6 +37,10 @@ Most dependencies are MIT or Apache-2.0 and are listed in `Cargo.lock` and `pack
 | LAME 3.100 (via `mp3lame-sys` and `mp3lame-encoder`) | LGPL-2.0-or-later (LAME); LGPL-3.0 (the two Rust binding crates, as their `Cargo.toml` declares) | MP3 encoding. Built from source and linked into the app; LGPL-2.0-or-later and LGPL-3.0 are both compatible with the app's GPL-3.0-or-later. The app's source is public, which meets the relinking terms. |
 | `flacenc` | Apache-2.0 | FLAC encoding. |
 | `allocation-counter` (fornwall/allocation-counter) | MIT or Apache-2.0 | Test-only (a dev dependency, never shipped): counts heap allocations so a test can prove the audio callback never allocates. |
+| `ureq` 3.6 (Martin Algesten), with `rustls`, `ring` (Brian Smith; Apache-2.0 AND ISC) and `rustls-platform-verifier` | MIT or Apache-2.0 | Fetches the update file and the new version, in `src-tauri/updater` only. |
+| `minisign-verify` (Frank Denis) | MIT | Checks that an update is signed with the project's key. |
+| Tauri updater plug-in 2.14.1 (Tauri Programme within The Commons Conservancy) | MIT or Apache-2.0 | Our own updater puts a new version in place the way it does; rewritten, for `src-tauri/updater/src/place.rs`. The normal view still uses the plug-in itself. |
+| `winresource` (Max Resch, Benjamin Fry) | MIT | Build step only: the icon and details of the Windows programs. |
 | `opus-pure` 0.2.7 (Stephen Berry; follows libopus, Xiph.Org) | BSD-3-Clause | Reads and writes Opus. The notices are in `docs/THIRD-PARTY-ogg-opus.md`. |
 | `vorbis-enc` 0.1.2 (a port of aoTuV by Aoyumi, on libvorbis by Xiph.Org) | BSD-3-Clause | Writes Ogg Vorbis files. The notices are in `docs/THIRD-PARTY-ogg-opus.md`. |
 | `craft-aaf`, with `craft-cfb`, `craft-timeline` and `craft-audio` (ArtCraft `craft-libs`, same revision as `craft-video`) | MIT OR Apache-2.0 | Writes AAF files (`src-tauri/src/export/aaf.rs`). Reading them is our own code. |

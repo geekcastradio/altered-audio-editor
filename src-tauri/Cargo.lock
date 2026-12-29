@@ -8,6 +8,7 @@ version = "0.0.1"
 dependencies = [
  "altered-os-aac",
  "altered-os-asio",
+ "altered-os-open",
  "altered-os-video",
  "altered-plughost",
  "audioadapter-buffers",
@@ -15,11 +16,13 @@ dependencies = [
  "chrono",
  "cpal",
  "craft-aaf",
+ "craft-audio",
  "deep-filter-rt",
  "dirs",
  "ebur128",
  "eframe",
  "egui",
+ "filmcraft-aac",
  "flacenc",
  "flate2",
  "fs4",
@@ -239,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "altered-audio-editor"
-version = "0.75.34"
+version = "0.75.35"
 dependencies = [
  "aae-native-ui",
  "allocation-counter",
@@ -251,6 +254,7 @@ dependencies = [
  "altered-os-surface",
  "altered-os-video",
  "altered-plughost",
+ "altered-updater",
  "audioadapter-buffers",
  "cfb",
  "chrono",
@@ -306,6 +310,7 @@ version = "0.1.0"
 dependencies = [
  "interprocess",
  "serde_json",
+ "winresource",
 ]
 
 [[package]]
@@ -331,6 +336,14 @@ name = "altered-os-mf-read"
 version = "0.1.0"
 dependencies = [
  "windows 0.62.2",
+]
+
+[[package]]
+name = "altered-os-open"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "objc2 0.6.5",
 ]
 
 [[package]]
@@ -368,6 +381,22 @@ dependencies = [
  "serde_json",
  "vst3",
  "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "altered-updater"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "minisign-verify",
+ "rustls",
+ "semver",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "ureq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6129,10 +6158,11 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.49"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
+ "log",
  "once_cell",
  "ring",
  "rustls-pki-types",
@@ -8276,6 +8306,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
+name = "ureq"
+version = "3.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b019e091c7f0b7d69ff216293c10bfaffc2073516b55ee4bb38e897fbed17559"
+dependencies = [
+ "base64 0.23.1",
+ "log",
+ "percent-encoding",
+ "rustls",
+ "rustls-pki-types",
+ "rustls-platform-verifier",
+ "ureq-proto",
+ "utf8-zero",
+]
+
+[[package]]
+name = "ureq-proto"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c52bf72dd94070b2931265ffa590a5a6db92a6878e1795ce0c5591196edb0704"
+dependencies = [
+ "base64 0.23.1",
+ "http",
+ "httparse",
+ "log",
+]
+
+[[package]]
 name = "url"
 version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8299,6 +8357,12 @@ dependencies = [
  "serde",
  "url",
 ]
+
+[[package]]
+name = "utf8-zero"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
 
 [[package]]
 name = "utf8_iter"
@@ -9632,6 +9696,15 @@ checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "version_check",
 ]
 
 [[package]]

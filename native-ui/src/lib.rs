@@ -561,6 +561,15 @@ pub mod time_input;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/ui_switch.rs"]
 pub mod ui_switch;
+
+/// The app's own folders, and moving what older versions left elsewhere, from its source.
+#[cfg(all(feature = "window", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/paths.rs"]
+pub mod paths;
+
+#[cfg(all(feature = "window", not(test)))]
+pub mod alone;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/update_notes.rs"]
@@ -933,6 +942,9 @@ pub mod plugins;
 pub mod export {
     #[path = "../../../src-tauri/src/export/aac.rs"]
     pub mod aac;
+    #[cfg(feature = "pure-aac")]
+    #[path = "../../../src-tauri/src/export/aac_pure.rs"]
+    pub mod aac_pure;
     #[path = "../../../src-tauri/src/export/aaf.rs"]
     pub mod aaf;
     #[path = "../../../src-tauri/src/export/adpcm.rs"]

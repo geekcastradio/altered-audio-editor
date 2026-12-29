@@ -293,7 +293,7 @@ pub fn video_set_hardware(on: bool) {
 /// on; a file it cannot read still opens with the system decoder.
 /// The file the playback log is written to, in the settings folder.
 fn video_log_file(app: &AppHandle) -> Result<PathBuf, String> {
-    let sys = crate::paths::SystemDirs::from_tauri(app);
+    let sys = super::app::system_dirs(app);
     Ok(crate::paths::config_dir(&sys)?.join("video-playback.log"))
 }
 
