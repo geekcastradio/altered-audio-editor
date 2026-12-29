@@ -23,7 +23,7 @@ fn recording() -> Vec<f32> {
             dice ^= dice << 5;
             let t = i as f32 / RATE as f32;
             let on = (10.0..25.0).contains(&t);
-            let up = if (t / 2.0) as u32 % 2 == 0 {
+            let up = if ((t / 2.0) as u32).is_multiple_of(2) {
                 1.0
             } else {
                 1.122

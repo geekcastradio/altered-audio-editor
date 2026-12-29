@@ -13,13 +13,13 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const found = new Set();
 /** Words somebody reads: starts like a sentence or a label, and is not a name in the code. */
-const reads = (s) => /[A-Za-z]{2}/.test(s) && !/^[a-z0-9_.:/#-]+$/.test(s) && !/[<>=;]|::|\\/.test(s) && s.trim() === s;
-const add = (s) => {
+const reads = (/** @type {string} */ s) => /[A-Za-z]{2}/.test(s) && !/^[a-z0-9_.:/#-]+$/.test(s) && !/[<>=;]|::|\\/.test(s) && s.trim() === s;
+const add = (/** @type {string} */ s) => {
   const t = s.replace(/\{[^{}]*\}/g, "{}").replace(/(\.\.\.|…|:)$/, "");
   if (reads(t) && !/^(\{\}\W*)+$/.test(t)) found.add(t);
 };
 
-const labels = (o) => {
+const labels = (/** @type {any} */ o) => {
   if (Array.isArray(o)) o.forEach(labels);
   else if (o && typeof o === "object") {
     for (const k of ["label", "title"]) if (typeof o[k] === "string") add(o[k]);

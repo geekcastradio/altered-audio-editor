@@ -220,10 +220,8 @@ impl View {
             "mute" => {
                 self.take_music("Mute Music", |c| c.muted = true);
             }
-            "remove" => {
-                if self.take_music("Cut Out Music", |_| {}) {
-                    self.split_command("Clip > Remove Music...");
-                }
+            "remove" if self.take_music("Cut Out Music", |_| {}) => {
+                self.split_command("Clip > Remove Music...");
             }
             _ => {}
         }
