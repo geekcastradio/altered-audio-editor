@@ -293,7 +293,7 @@ jobs:
       - name: Install system libraries
         run: |
           sudo apt-get update
-          sudo timeout 600 apt-get install -y libgtk-3-dev libasound2-dev libxdo-dev librsvg2-dev patchelf libfuse2 libxkbcommon-x11-0 xvfb mesa-vulkan-drivers libgl1-mesa-dri
+          sudo timeout 600 apt-get install -y libgtk-3-dev libasound2-dev libxdo-dev librsvg2-dev patchelf libfuse2 libxkbcommon-x11-0 desktop-file-utils xvfb mesa-vulkan-drivers libgl1-mesa-dri
       - name: Plug-ins and their windows
         working-directory: src-tauri/plughost
         run: xvfb-run -a cargo test
@@ -309,6 +309,13 @@ jobs:
           (cd app && npx tauri bundle --bundles appimage,deb)
           scripts/deb-without-web-view.sh app/target/release/bundle/deb/*.deb
           ls -la app/target/release/bundle/*/
+          # Open With in the file manager: the file is handed over, and sessions have a type.
+          mkdir -p /tmp/deb && dpkg-deb -x app/target/release/bundle/deb/*.deb /tmp/deb
+          cat /tmp/deb/usr/share/applications/*.desktop
+          desktop-file-validate /tmp/deb/usr/share/applications/*.desktop
+          grep -q '^Exec=.*%F$' /tmp/deb/usr/share/applications/*.desktop
+          grep -q 'application/x-altaudio-session' /tmp/deb/usr/share/applications/*.desktop
+          test -f /tmp/deb/usr/share/mime/packages/altered-audio-editor.xml
           # The web view must not come along by the back door.
           if ldd app/target/release/altered-audio-editor | grep -i webkit; then exit 1; fi
           if dpkg-deb -f app/target/release/bundle/deb/*.deb Depends | grep -i webkit; then echo "::error::The deb still asks for the web view."; exit 1; fi
