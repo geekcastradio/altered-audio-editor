@@ -50,7 +50,13 @@ fn say_what_it_is(bundle: &Path, program: &str) {
     std::fs::write(bundle.join("Contents/Info.plist"), list).unwrap();
 }
 
+/// Built once: the tests run side by side, and one must not read the file while another writes it.
 fn build_bundle() -> PathBuf {
+    static BUNDLE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    BUNDLE.get_or_init(make_bundle).clone()
+}
+
+fn make_bundle() -> PathBuf {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = here.join("testplug").join("Cargo.toml");
     let target = here.join("target").join("testplug");
