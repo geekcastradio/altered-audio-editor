@@ -250,7 +250,8 @@ jobs:
           v="$RUNNER_TEMP/Gain.vst3"; mkdir -p "$v/Contents/MacOS"
           dylib=$(find src-tauri -name libaltered_testplug.dylib -not -path '*/deps/*' | head -1)
           cp "$dylib" "$v/Contents/MacOS/Gain"
-          out=$("$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")" --plugin-scan "$v" 2>&1 || true)
+          run="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
+          out=$("$run" --plugin-scan "$v" 2>&1 || true)
           echo "$out"
           echo "$out" | grep -q "Altered Test"
       - name: Open files as Finder does

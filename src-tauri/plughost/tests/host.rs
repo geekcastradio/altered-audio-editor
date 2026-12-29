@@ -36,6 +36,20 @@ pub fn test_bundle() -> PathBuf {
     BUNDLE.get_or_init(build_bundle).clone()
 }
 
+/// The list a Mac bundle has: which file in it is the program.
+fn say_what_it_is(bundle: &Path, program: &str) {
+    let list = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>{program}</string>
+<key>CFBundleIdentifier</key><string>com.thegcrn.altered-test.{program}</string>
+<key>CFBundlePackageType</key><string>BNDL</string>
+</dict></plist>
+"#
+    );
+    std::fs::write(bundle.join("Contents/Info.plist"), list).unwrap();
+}
+
 fn build_bundle() -> PathBuf {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = here.join("testplug").join("Cargo.toml");
@@ -64,16 +78,7 @@ fn build_bundle() -> PathBuf {
     };
     std::fs::copy(target.join("debug").join(lib), dir.join(&name)).unwrap();
     if cfg!(target_os = "macos") {
-        let list = format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>{name}</string>
-<key>CFBundleIdentifier</key><string>com.thegcrn.alteredtestgain</string>
-<key>CFBundlePackageType</key><string>BNDL</string>
-</dict></plist>
-"#
-        );
-        std::fs::write(bundle.join("Contents/Info.plist"), list).unwrap();
+        say_what_it_is(&bundle, &name);
     }
     bundle
 }
@@ -496,6 +501,14 @@ fn test_clap() -> PathBuf {
             "libaltered_testclap.so"
         };
         let to = target.join("AlteredTest.clap");
+        if cfg!(target_os = "macos") {
+            let dir = to.join("Contents/MacOS");
+            std::fs::create_dir_all(&dir).unwrap();
+            let lib = target.join("debug/libaltered_testclap.dylib");
+            std::fs::copy(lib, dir.join("AlteredTest")).unwrap();
+            say_what_it_is(&to, "AlteredTest");
+            return to;
+        }
         std::fs::copy(target.join("debug").join(lib), &to).unwrap();
         to
     };

@@ -120,12 +120,11 @@ impl Listed {
 
 impl Module {
     pub fn open(path: &Path) -> Result<Module, String> {
-        if cfg!(target_os = "macos") {
-            return Err("Plug-ins on macOS are not supported yet.".into());
-        }
+        // A Mac's `.clap` is a bundle, as its `.vst3` is; elsewhere it is the library itself.
+        let file = crate::module::library_path(path)?;
         // SAFETY: loading a library runs its initializers, which Rust cannot check. That is why
         // this host is a process of its own: a plug-in that misbehaves takes down only that.
-        let lib = unsafe { Library::new(path) }
+        let lib = unsafe { Library::new(file) }
             .map_err(|e| format!("Could not load the plug-in: {e}"))?;
         let place = CString::new(path.to_string_lossy().as_bytes())
             .map_err(|_| "The path has a character plug-ins cannot read.")?;
