@@ -5259,3 +5259,9 @@ Project lead: "Fix These: Web view replacements: started, not finished", with Si
 - **Mac plug-ins did not load at all.** The host refused them outright. A Mac plug-in is a bundle whose Info.plist names the program in it, and a VST3 one is told which bundle it is in through `bundleEntry`. Both are done now. The window is made with the Objective-C runtime directly, in the host process, which stays out of the Dock.
 - **Not settled:** a Mac program with the hardened runtime may refuse a library signed by somebody else unless it is signed with an entitlement that allows it. GitHub's Macs load the test plug-in without it, but they check less than a person's Mac does.
 - **craft-libs moved to 00becd3.** The video decoder gave the same pictures bit for bit in three test files, at the same speed.
+
+## 2026-12-29: The way in for other languages
+
+- **The English words are the key**, looked up where text is drawn and measured (`native-ui/src/lang.rs`). The other way, a code name for each phrase, would have meant changing about 3,600 places at once, in a program people are editing shows with.
+- **English costs one look at a flag.** With no language chosen nothing else happens.
+- **No language is included.** Which come first is the project lead's choice, and a machine-made list has to be read by somebody who speaks the language before it is offered.

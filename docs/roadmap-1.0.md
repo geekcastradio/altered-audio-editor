@@ -156,7 +156,7 @@ Small and sure first, big and hardware-bound last.
 8. Video: writing the mix back (ADR cues and the visual pre-roll moved to after 1.0 on 2026-12-16).
 9. Video: H.265, VP9, AV1 (built 2026-12-28).
 10. The full Rust interface, with the web view removed.
-11. Then: localization. (Find Music and plug-in windows on Linux and macOS were built 2026-12-29.)
+11. Then: localization (the way in was built 2026-12-29, see `docs/languages.md`; no language is included yet). (Find Music and plug-in windows on Linux and macOS were built 2026-12-29.)
 12. Release work: 0.80 review, soak.
 
 ## After 1.0 (outside calls, or not worth holding 1.0 for)

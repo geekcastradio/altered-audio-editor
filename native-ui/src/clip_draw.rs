@@ -352,7 +352,7 @@ fn title(
         crate::corner::handles(&q, r(x0, l.top + 1.0, x1, l.top + 1.0 + TITLE), k);
     }
     if from < right {
-        q.text(from, l.top + 10.0, &name, 11.0, ink);
+        q.own_text(from, l.top + 10.0, &name, 11.0, ink);
     }
     // Which automation lines show, and what else the clip is.
     let label = chip_label(l.tl.volume, l.tl.pan, l.tl.fx);
