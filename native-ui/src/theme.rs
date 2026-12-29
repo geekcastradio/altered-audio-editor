@@ -48,13 +48,29 @@ pub fn semibold() -> FontFamily {
     FontFamily::Name("semibold".into())
 }
 
+/// How heavy text is, to match the web page's. egui makes light letters on dark bolder on its own,
+/// which is too much. The browser on Linux and macOS draws them as they are; on Windows it draws
+/// light letters on dark about a tenth heavier (measured on a pair of screenshots, 2026-12-28).
+pub fn text_weight(ctx: &egui::Context, dark: bool) {
+    use egui::epaint::FontColorTransferFunction as Weight;
+    let weight = match cfg!(windows) && dark {
+        true => Weight::Gamma(0.8),
+        false => Weight::Off,
+    };
+    if ctx
+        .global_style()
+        .visuals
+        .text_options
+        .color_transfer_function
+        != weight
+    {
+        ctx.all_styles_mut(|s| s.visuals.text_options.color_transfer_function = weight);
+    }
+}
+
 /// Installs Source Sans 3 (SIL Open Font License) as the interface font.
 pub fn install_fonts(ctx: &egui::Context) {
-    // Text as light as the browser draws it: egui makes light letters on dark bolder on its own.
-    ctx.all_styles_mut(|s| {
-        s.visuals.text_options.color_transfer_function =
-            egui::epaint::FontColorTransferFunction::Off;
-    });
+    text_weight(ctx, true);
     let mut fonts = FontDefinitions::empty();
     fonts.font_data.insert(
         "source-sans-3".into(),

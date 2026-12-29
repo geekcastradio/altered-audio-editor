@@ -9,6 +9,7 @@
 
 :root {
   color-scheme: dark;
+  accent-color: var(--accent);
 
   /* A slight rounding on menus, dialogs and fields. */
   --radius-sm: 3px;

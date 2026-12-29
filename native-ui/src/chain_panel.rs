@@ -91,7 +91,7 @@ struct Below {
 
 impl Below {
     fn of(body: Rect, io: bool, wave: bool, least: f32) -> Self {
-        let io_high = if io { 92.0 } else { 0.0 };
+        let io_high = if io { 90.0 } else { 0.0 };
         let wave_high = if wave { 82.0 } else { 0.0 };
         let high = 8.0 + io_high + wave_high + 28.0;
         let top = (body.max.y - high).max(least);
@@ -100,9 +100,9 @@ impl Below {
         Self {
             top,
             input,
-            output: input + 24.0,
-            scale: input + 46.0,
-            mix: input + 64.0,
+            output: input + 22.0,
+            scale: input + 43.0,
+            mix: input + 62.0,
             apply: after,
             tools: after + wave_high,
         }
@@ -282,7 +282,7 @@ impl View {
         };
         let b = f.at(0.0, 46.0, 22.0);
         f.text(b, "Presets:", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
-        let b = f.at(48.0, w - 48.0 - 74.0, 22.0);
+        let b = f.at(44.0, w - 44.0 - 85.0, 22.0);
         let name = self.preset_of.get(&track).filter(|_| clip.is_none());
         let shown = name.map_or("(Choose a preset)", String::as_str);
         f.fill(b, SURFACE_0);
@@ -308,7 +308,7 @@ impl View {
             ),
         ];
         for (k, (icon, act, on, ink)) in icons.into_iter().enumerate() {
-            let b = f.at(w - 72.0 + 24.0 * k as f32, 24.0, 22.0);
+            let b = f.at(w - 80.0 + 28.0 * k as f32, 24.0, 22.0);
             let (ink, act) = if on { (ink, act) } else { (BORDER_STRONG, "") };
             f.icon(b, icon, ink, act);
         }
@@ -486,13 +486,13 @@ impl View {
             let b = f.at(0.0, 46.0, 20.0);
             f.text(b, name, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
             // The knob is drawn over the panel; here it only takes the press.
-            f.press(f.at(48.0, 20.0, 20.0), &format!("knob:{key}"));
-            let b = f.at(72.0, 56.0, 20.0);
+            f.press(f.at(50.0, 20.0, 20.0), &format!("knob:{key}"));
+            let b = f.at(74.0, 56.0, 20.0);
             f.number(b, &format!("{db:.1} dB"), &format!("number:{key}"));
         }
         f.y = at.scale;
-        let b = f.at(72.0, 56.0, 14.0);
-        centred(f, b, "dB", TEXT_DIM);
+        let b = f.at(74.0, 56.0, 14.0);
+        f.text(b, "dB", FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
         let range = self.board.manner.range;
         let ticks: &[f32] = match range {
             v if v >= 96.0 => &[-96.0, -72.0, -48.0, -24.0, 0.0],
@@ -503,20 +503,21 @@ impl View {
         for t in ticks.iter().filter(|t| **t >= -range) {
             let x = a + (b - a) * (1.0 + t / range);
             let text = format!("{t}");
-            let wide = measure(&text, 9.0, false);
-            let at = f.at((x - wide * 0.5).min(w - wide), wide + 2.0, 14.0);
-            f.text(at, &text, 9.0, TEXT_FAINT, Face::Plain);
+            // Each number ends where its level is.
+            let wide = measure(&text, 10.0, false);
+            let at = f.at(x - wide, wide + 2.0, 14.0);
+            f.text(at, &text, 10.0, TEXT_FAINT, Face::Plain);
         }
         f.y = at.mix;
         let words = [
             (0.0, 26.0, "Mix:", TEXT_DIM),
-            (30.0, 22.0, "Dry", TEXT_FAINT),
+            (50.0, 22.0, "Dry", TEXT_FAINT),
         ];
         for (x, wide, text, ink) in words {
             let b = f.at(x, wide, 20.0);
             f.text(b, text, FONT_SIZE_SMALL, ink, Face::Plain);
         }
-        let b = f.at(54.0, w - 54.0 - 82.0, 20.0);
+        let b = f.at(74.0, w - 74.0 - 82.0, 20.0);
         f.thin_slide(b, l.mix, "knob:mix");
         let b = f.at(w - 78.0, 24.0, 20.0);
         f.text(b, "Wet", FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
@@ -545,7 +546,7 @@ impl View {
             let tip = c + egui::vec2(a.sin(), -a.cos()) * 6.4;
             p.p.line_segment([c, tip], egui::Stroke::new(1.5, TEXT));
             let area = r(
-                b.min.x + 86.0,
+                b.min.x + 84.0,
                 b.min.y + 2.0,
                 form.body.max.x - 2.0,
                 b.max.y - 2.0,

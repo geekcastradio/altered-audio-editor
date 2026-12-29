@@ -5242,3 +5242,11 @@ Project lead: "Fix These: Web view replacements: started, not finished", with Si
 - **A Store copy keeps its settings apart.** Windows does that on its own. Asking to be let out of it needs a special permission from Microsoft, which would make the review harder for little gain.
 - **Found on the way:** the Rust interface read HE-AAC files at half their rate and could not write AAC on Linux and Mac, because two build choices did not reach it. The MSI and the Linux and Mac builds did not have the Rust interface at all, so the switch was missing there. All fixed.
 - **The packages for Linux bring `libxkbcommon-x11`.** The Rust window loads it as it opens, and not every system has it; the check on GitHub's bare machine found that. When a window cannot open at all, the program with both interfaces now starts the normal view, and the one without says why.
+
+## 2026-12-28: Matching looks, from the project lead's screenshots
+
+- **Measured, not judged by eye.** Both views were compared pixel by pixel. The colors were already the same; the difference was in weight, places and a few boxes.
+- **Dark text boxes everywhere in the panels** (project lead: "I like the darker text box").
+- **Text weight on Windows.** The web view there draws light letters on dark about a tenth heavier than on Linux, where the Rust text was matched. `theme::text_weight` makes up for it, in the dark themes on Windows only.
+- **The browser's raw controls are not copied.** The grey buttons, beveled boxes and arrowed scroll bars in the web view are the browser's defaults, not a design. The Rust interface keeps its own. The web view's sliders now take the program's blue, so the two agree.
+- **Five palettes left the Spectrum Controls panel** in the Rust interface. They are in Spectrogram Colors, as in the web view.

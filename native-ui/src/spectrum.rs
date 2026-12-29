@@ -46,6 +46,26 @@ const PALETTES: [(&str, &str, &str, &str); 9] = [
     ("Gray", "", "#303036", "#ffffff"),
 ];
 
+/// How the first four are shown in Spectrum Controls: a few colours that run into each other.
+const SWATCHES: [&[u32]; 4] = [
+    &[0x08080d, 0x4a1470, 0xc0204a, 0xf07a20, 0xffd23f],
+    &[0x060304, 0x600808, 0xd63408, 0xffaa14, 0xfffad6],
+    &[0x08080d, 0x2a1a5e, 0x26808c, 0xdeb246, 0xfffae4],
+    &[0x010101, 0x0a2a52, 0x7a1ea0, 0xe8507a, 0xff8a3c, 0xf5e9c8],
+];
+
+/// The colour `share` of the way along `stops`.
+fn blend(stops: &[u32], share: f32) -> Color32 {
+    let at = share.clamp(0.0, 1.0) * (stops.len() - 1) as f32;
+    let n = (at as usize).min(stops.len() - 2);
+    let mix = |shift: u32| {
+        let part = |c: u32| ((c >> shift) & 0xff) as f32;
+        let (a, b) = (part(stops[n]), part(stops[n + 1]));
+        (a + (b - a) * (at - n as f32)).round() as u8
+    };
+    Color32::from_rgb(mix(16), mix(8), mix(0))
+}
+
 /// The colours of a spectrum: 256 steps from quiet to loud. A pair of colours wins over a scheme.
 fn palette(scheme: &str, low: &str, high: &str) -> Vec<Color32> {
     use crate::colors::{spectrum_lut, SPECTRUM_HIGH, SPECTRUM_LOW};
@@ -1426,6 +1446,7 @@ impl View {
     pub(crate) fn spectrum_form(&self, f: &mut crate::form::Form) {
         use crate::form::Face;
         let s = &self.spectrum;
+        f.bright = true;
         // Groups beside each other while there is room, as wide as they need.
         let (wide, top) = (f.width(), f.y);
         let words = |f: &mut crate::form::Form, x: f32, text: &str, ink: Color32| {
@@ -1441,7 +1462,7 @@ impl View {
             f.text(b, text, FONT_SIZE_SMALL, TEXT_FAINT, Face::Strong);
             f.gap(18.0);
         };
-        let widths = [131.0, 196.0, 170.0, 200.0];
+        let widths = [131.0, 196.0, 152.0, 226.0];
         let (mut x, mut row, mut low) = (0.0, top, top);
         for (k, w) in widths.into_iter().enumerate() {
             if x > 0.0 && x + w > wide {
@@ -1464,7 +1485,8 @@ impl View {
                     f.gap(24.0);
                     let b = f.at(x, 131.0, 22.0);
                     f.button(b, "Show All", self.freq_zoomed(), "all:");
-                    f.gap(22.0);
+                    // Less than its height: there is room under it, and no scroll bar for a few dots.
+                    f.gap(14.0);
                 }
                 1 => {
                     head(f, x, "SCALE");
@@ -1482,7 +1504,7 @@ impl View {
                 2 => {
                     head(f, x, "DETAIL");
                     words(f, x, "Resolution", TEXT);
-                    let b = f.at(x + 66.0, 100.0, 20.0);
+                    let b = f.at(x + 66.0, 86.0, 20.0);
                     let name = fft_name(s.fft);
                     let name = name.trim_start_matches("Resolution ");
                     f.pick(b, name.trim_end_matches(" Resolution"), true, "list:fft");
@@ -1493,30 +1515,30 @@ impl View {
                 }
                 _ => {
                     head(f, x, "COLORS");
-                    // Close together: all of it fits beside Levels without scrolling.
-                    f.gap(-2.0);
-                    for (i, p) in PALETTES.iter().enumerate() {
-                        let b = f.at(x + (i % 3) as f32 * 60.0, 54.0, 14.0);
+                    // The four with a name of their own; the rest are a right-click away.
+                    for (i, stops) in SWATCHES.iter().enumerate() {
+                        let b = f.at(x + i as f32 * 60.0, 54.0, 14.0);
                         f.press(b, &format!("palette:{i}"));
-                        let lut = palette(p.1, p.2, p.3);
-                        for k in 0..12 {
-                            let x = b.min.x + b.width() * k as f32 / 12.0;
-                            let next = b.min.x + b.width() * (k + 1) as f32 / 12.0;
-                            f.fill(r(x, b.min.y, next, b.max.y), lut[k * 23]);
+                        for k in 0..54 {
+                            let left = b.min.x + k as f32;
+                            let ink = blend(stops, k as f32 / 53.0);
+                            f.fill(r(left, b.min.y, left + 1.0, b.max.y), ink);
                         }
+                        let p = PALETTES[i];
                         let on = s.scheme.iter().zip([p.1, p.2, p.3]).all(|(a, b)| a == b);
                         if on {
-                            f.edge(b.expand(1.0), ACCENT);
-                        }
-                        if i % 3 == 2 || i + 1 == PALETTES.len() {
-                            f.gap(18.0);
+                            f.edge(b.expand(2.0), ACCENT);
+                            f.edge(b.expand(3.0), ACCENT);
                         }
                     }
-                    let b = f.at(x, 96.0, 20.0);
-                    f.button(b, "Quiet color...", true, "quiet:");
-                    let b = f.at(x + 102.0, 96.0, 20.0);
-                    f.button(b, "Loud color...", true, "loud:");
                     f.gap(18.0);
+                    words(
+                        f,
+                        x,
+                        "Right-click the spectrum for your own colors.",
+                        TEXT_FAINT,
+                    );
+                    f.gap(20.0);
                 }
             }
             low = low.max(f.y);

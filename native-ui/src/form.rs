@@ -109,6 +109,8 @@ pub struct Form {
     pub panes: Vec<Pane>,
     /// The fields that show a box only while they are typed in.
     pub bare: Vec<String>,
+    /// The words beside a tick are as bright as the rest, as in a dialog.
+    pub bright: bool,
 }
 
 /// The text's height in a line, and how wide a character is on average, for breaking lines the
@@ -215,6 +217,7 @@ impl Form {
             within: None,
             panes: Vec::new(),
             bare: Vec::new(),
+            bright: false,
         }
     }
 
@@ -230,6 +233,7 @@ impl Form {
             within: None,
             panes: Vec::new(),
             bare: Vec::new(),
+            bright: false,
         }
     }
 
@@ -1073,7 +1077,8 @@ impl Form {
         } else {
             (FONT_SIZE_SMALL, 5.0, 2.0)
         };
-        let boxed = if self.dialog { SURFACE_1 } else { SURFACE_2 };
+        // What is typed in sits in a box darker than what is around it.
+        let boxed = if self.dialog { SURFACE_1 } else { SURFACE_0 };
         for i in &self.items {
             let b = i.rect;
             let held = i
@@ -1158,9 +1163,7 @@ impl Form {
                     p.text_center(b.center().x, b.center().y, label, size, seen(words));
                 }
                 Kind::Pick(shown) => {
-                    // In a panel a list to pick from is darker than the panel, so it stands out.
-                    let ground = if self.dialog { boxed } else { SURFACE_0 };
-                    p.p.rect_filled(b, round, ground);
+                    p.p.rect_filled(b, round, boxed);
                     p.outline_round(b, BORDER_STRONG, round);
                     let c = if i.act.is_some() { TEXT } else { TEXT_FAINT };
                     let cut = p.p.with_clip_rect(p.p.clip_rect().intersect(r(
@@ -1213,7 +1216,11 @@ impl Form {
                         b.center().y,
                         label,
                         size,
-                        if self.dialog { TEXT } else { TEXT_DIM },
+                        if self.dialog || self.bright {
+                            TEXT
+                        } else {
+                            TEXT_DIM
+                        },
                     );
                 }
                 Kind::Radio(on, label) => {

@@ -26,7 +26,7 @@ const WAVE: Color32 = Color32::from_rgb(0x3b, 0x67, 0xa3);
 const TOOL: f32 = 22.0;
 /// How high an item is with nothing under its name, and with its bins and tags there.
 const ONE: f32 = 31.0;
-const TWO: f32 = 32.0;
+const TWO: f32 = 30.0;
 /// How far a press goes before it drags.
 const FAR: f32 = 4.0;
 pub(crate) const NO_NETWORK: &str =

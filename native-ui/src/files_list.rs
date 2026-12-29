@@ -1059,14 +1059,15 @@ impl View {
             share = ((at.x - bar.min.x) / bar.width()).clamp(0.0, 1.0);
         }
         let at = bar.min.x + share * bar.width();
+        let y = bar.center().y;
         let line = |a: f32, b: f32, c: Color32| {
-            p.rect(r(a, bar.center().y - 1.5, b, bar.center().y + 1.5), c);
+            p.p.rect_filled(r(a, y - 2.0, b, y + 2.0), 2.0, c);
         };
         line(bar.min.x, bar.max.x, SURFACE_3);
-        if long > 0.0 {
-            line(bar.min.x, at, ACCENT);
-            p.p.circle_filled(pos2(at, bar.center().y), 5.0, ACCENT);
-        }
+        // The handle is there with nothing to play too, only grey.
+        let ink = if long > 0.0 { ACCENT } else { TEXT_FAINT };
+        line(bar.min.x, at, ink);
+        p.p.circle_filled(pos2(at, y), 6.0, ink);
         let picked = self.picked_files().len();
         let bad = self.files.iter().filter(|f| f.error.is_some()).count();
         let count = match self.files.len() {
