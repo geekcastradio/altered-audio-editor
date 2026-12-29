@@ -271,6 +271,7 @@ pub fn decode_stream(
 }
 
 /// The same, with the share that is decoded told to `progress`.
+#[cfg(all(feature = "media", not(test)))]
 pub fn decode_told(
     path: &std::path::Path,
     rate: u32,

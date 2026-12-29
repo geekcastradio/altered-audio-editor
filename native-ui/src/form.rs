@@ -1183,8 +1183,9 @@ impl Form {
                         b.max.x - 16.0,
                         b.max.y,
                     )));
-                    P { p: &cut }.text(b.min.x + pad, b.center().y, shown, size, c);
-                    p.chevron(b.max.x - 9.0, b.center().y, c);
+                    // The browser puts a list's words a little further in than a field's.
+                    P { p: &cut }.text(b.min.x + pad + 4.0, b.center().y, shown, size, c);
+                    p.chevron_wide(b.max.x - 9.0, b.center().y, 1.8, c);
                 }
                 Kind::Field(value, false)
                     if i.act.as_ref().is_some_and(|a| self.bare.contains(a)) =>

@@ -14,7 +14,7 @@ use crate::form::{measure, wrap};
 use crate::lang::{is_on, tr};
 
 /// The smallest a text is made to fit, as a share of its size.
-const SMALLEST: f32 = 0.7;
+const SMALLEST: f32 = 0.65;
 
 /// The steps of one paragraph and the words of it. `scripts/language-list.mjs` puts lines together
 /// by the same rule: it has to, or the words are not found.

@@ -403,7 +403,7 @@ impl View {
     }
 
     /// After one missing file was found: the others that are in the same folder, each with its place.
-    pub(crate) fn missing_beside(&self, found: &Path) -> Vec<(PathBuf, PathBuf)> {
+    pub fn missing_beside(&self, found: &Path) -> Vec<(PathBuf, PathBuf)> {
         let Some(dir) = found.parent() else {
             return Vec::new();
         };

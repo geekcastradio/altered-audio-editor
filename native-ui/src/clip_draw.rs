@@ -160,8 +160,8 @@ fn draw(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under: Color32) 
             let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(body));
             let p = P { p: &inside };
             p.text(
-                left + 6.0,
-                body.min.y + 8.0,
+                left + 8.0,
+                body.max.y - 26.0,
                 "Media offline",
                 11.0,
                 colour(crate::skin::shown(DANGER)),

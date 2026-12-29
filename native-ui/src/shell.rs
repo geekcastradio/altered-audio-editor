@@ -178,7 +178,11 @@ impl P<'_> {
 
     /// A small downward chevron centred at (x, y).
     pub(crate) fn chevron(&self, x: f32, y: f32, c: Color32) {
-        let s = Stroke::new(1.3, c);
+        self.chevron_wide(x, y, 1.3, c);
+    }
+
+    pub(crate) fn chevron_wide(&self, x: f32, y: f32, wide: f32, c: Color32) {
+        let s = Stroke::new(wide, c);
         self.p
             .line_segment([pos2(x - 4.0, y - 2.0), pos2(x, y + 2.0)], s);
         self.p
@@ -6698,6 +6702,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
     #[cfg(all(feature = "media", not(test)))]
     view.draw_notice(&p, w, h);
+    #[cfg(all(feature = "media", not(test)))]
     if view.dialog.is_none() && view.modal.is_none() {
         view.draw_reading(&p, w, h);
     }

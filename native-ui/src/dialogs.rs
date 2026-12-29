@@ -331,6 +331,19 @@ pub fn replace(key: &str, snapshot: Snapshot) -> &'static Snapshot {
 /// The room for the mark at the left of a question.
 const MARK: f32 = 62.0;
 
+/// The warning triangle, `s` high.
+pub(crate) fn warning(p: &P, x: f32, y: f32, s: f32) {
+    let tip = pos2(x + s * 0.55, y);
+    let points = vec![tip, pos2(x + s * 1.1, y + s), pos2(x, y + s)];
+    // A stroke of its own colour rounds the corners.
+    let round = Stroke::new(2.5, PLAYHEAD);
+    p.p.add(egui::Shape::convex_polygon(points, PLAYHEAD, round));
+    let ink = Color32::from_rgb(0x2a, 0x22, 0x0c);
+    let line = Rect::from_min_size(pos2(tip.x - 1.5, y + s * 0.34), egui::vec2(3.0, s * 0.34));
+    p.p.rect_filled(line, 1.5, ink);
+    p.p.circle_filled(pos2(tip.x, y + s * 0.82), 1.9, ink);
+}
+
 /// A small question with buttons: a mark, the message beside it and the buttons at the bottom right,
 /// the main one first and Cancel last. `buttons` has them the other way round. Kept under `key`,
 /// which must start with `ask:` and name the question, so one question is built once.
@@ -1335,17 +1348,7 @@ pub(crate) fn draw(
             Op::Arrow { x, y, w, h, .. } => {
                 p.chevron(x + w - 11.0, y + h / 2.0, TEXT);
             }
-            Op::Mark { x, y, s } => {
-                let tip = pos2(x + s * 0.55, *y);
-                let points = vec![tip, pos2(x + s * 1.1, y + s), pos2(*x, y + s)];
-                // A stroke of its own colour rounds the corners.
-                let round = Stroke::new(2.5, PLAYHEAD);
-                p.p.add(egui::Shape::convex_polygon(points, PLAYHEAD, round));
-                let ink = Color32::from_rgb(0x2a, 0x22, 0x0c);
-                let line = rect_of(tip.x - 1.5, y + s * 0.34, 3.0, s * 0.34);
-                p.p.rect_filled(line, 1.5, ink);
-                p.p.circle_filled(pos2(tip.x, y + s * 0.82), 1.9, ink);
-            }
+            Op::Mark { x, y, s } => warning(p, *x, *y, *s),
             Op::Placeholder { x, y, w, h } => {
                 // The About dialog's one wide picture is the logo.
                 #[cfg(feature = "window")]

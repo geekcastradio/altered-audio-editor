@@ -67,7 +67,9 @@ jobs:
       - name: Build
         env:
           APPLE_SIGNING_IDENTITY: "-"
-        run: bash scripts/build-mac.sh --target "$TARGET" --features pure-aac,pure-video,pure-he-aac,native-ui
+        run: |
+          bash scripts/mac-plugin-host.sh "$TARGET"
+          bash scripts/build-mac.sh --target "$TARGET" --features pure-aac,pure-video,pure-he-aac,native-ui
 
       - name: Package
         env:
@@ -78,6 +80,9 @@ jobs:
           from="src-tauri/target/$TARGET/release/bundle"
           name="Altered-Audio-Editor-$TAG-macos-$KIND"
           mkdir -p "$out"
+          mkdir -p "$RUNNER_TEMP/check"
+          tar -xzf "$from"/macos/*.app.tar.gz -C "$RUNNER_TEMP/check"
+          bash scripts/check-mac-plugin-host.sh "$RUNNER_TEMP/check/Altered Audio Editor.app"
           cp "$from"/dmg/*.dmg "$out/$name.dmg"
           # The archive and signature the in-app updater uses to replace the app.
           cp "$from"/macos/*.app.tar.gz "$out/$name.app.tar.gz"

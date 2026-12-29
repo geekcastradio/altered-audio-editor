@@ -125,7 +125,7 @@ impl Bar {
                     (false, false) => egui::pos2(c.x + across, lane.max.y - along),
                 }
             };
-            let points = vec![at(5.0, 0.0), at(11.5, 4.5), at(11.5, -4.5)];
+            let points = vec![at(5.0, 0.0), at(11.0, 4.0), at(11.0, -4.0)];
             let round = egui::Stroke::new(1.0, LIT);
             p.p.add(egui::Shape::convex_polygon(points, LIT, round));
         }
@@ -141,7 +141,11 @@ impl View {
             .iter()
             .map(|p| Bar {
                 id: p.id.clone(),
-                rect: p.rect,
+                // The Voice Chain's list has a line around it, which the bar leaves free.
+                rect: match p.id.as_str() {
+                    "vc:rows" => p.rect.shrink(1.0),
+                    _ => p.rect,
+                },
                 most: p.most,
                 now: now(&p.id),
                 flat: false,

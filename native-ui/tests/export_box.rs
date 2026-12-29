@@ -146,11 +146,10 @@ fn a_mix_is_written_in_the_format_and_sample_type_that_were_picked() {
     assert!(words(&v).contains("192 kbps (common)"), "{}", words(&v));
     v.modal_act("kbps:4");
     v.modal_act("sub");
-    assert!(
-        words(&v).contains("MP3 96 kbps constant, 44100 Hz mono"),
-        "{}",
-        words(&v)
-    );
+    let said = words(&v);
+    for part in ["44100 Hz, mono", "MP3, 96 kbps, constant", "About 36 KB"] {
+        assert!(said.contains(part), "{said}");
+    }
     v.modal_act("write");
     work(&mut v);
     let out = dir.0.join("Episode 1.mp3");
@@ -184,11 +183,11 @@ fn a_mix_is_written_in_the_format_and_sample_type_that_were_picked() {
     work(&mut v);
     // The next export starts from the same choices, and a WAV keeps its own.
     open(&mut v, "File > Export > Session Mixdown...", &dir.0);
-    assert!(words(&v).contains("MP3 96 kbps"), "{}", words(&v));
+    assert!(words(&v).contains("MP3, 96 kbps"), "{}", words(&v));
     v.modal_act("format:0");
     assert!(words(&v).contains("48000 Hz, stereo"), "{}", words(&v));
     v.modal_act("format:2");
-    assert!(words(&v).contains("MP3 96 kbps"), "{}", words(&v));
+    assert!(words(&v).contains("MP3, 96 kbps"), "{}", words(&v));
 }
 
 #[test]
@@ -498,7 +497,9 @@ fn stems_and_playlist_ranges_are_written_as_files_of_their_own() {
         .collect();
     assert_eq!(lengths.iter().sum::<u64>(), 72_000, "{lengths:?}");
     shot(&v, "notice");
-    // A press on the notice closes it and goes no further.
+    // A press on the notice goes no further, and its button closes it.
     v.click(W, H, egui::pos2(W / 2.0, H / 2.0 - 20.0));
+    assert!(v.notice.is_some());
+    v.click(W, H, egui::pos2(W / 2.0 + 170.0, H / 2.0 + 46.0));
     assert!(v.notice.is_none());
 }
