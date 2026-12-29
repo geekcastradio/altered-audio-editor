@@ -5281,3 +5281,7 @@ Held on its own branch until the project lead has approved the Rust interface. F
 - **The original is safe first.** The first save over a file always leaves a copy in Backups, also when Settings keeps none. So does one over a file that something else changed, which is told from the text this window read or wrote last. When that copy cannot be made, nothing is written.
 - **The new file is read back** and compared before it takes the old one's place, and a session the app's own check finds new faults in is refused with the reason.
 - **The web view's code stays in the program** until the project lead, the testers and the reporters say it can go. That change is of the folder releases are built from (`app/`).
+
+## 2026-12-29: Open With on Linux
+
+The Linux package's menu entry named no file types and did not hand the file over, so a file manager could not open a session with the program. The entry is now ours (`packaging/linux`), with the audio types and one for sessions. The deb and the AppImage carry the same entry; an AppImage only shows in Open With when something on the system installs its entry.
