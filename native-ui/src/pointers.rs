@@ -99,7 +99,7 @@ impl Own {
         let n = (side * scale).round() as usize;
         let shapes = self.shapes();
         let mut out = vec![0u8; n * n * 4];
-        for (i, px) in out.chunks_exact_mut(4).enumerate() {
+        for (i, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let (mut sum, mut hits) = ([0u32; 3], 0u32);
             for s in 0..SUB * SUB {
                 let part = |k: usize| (k as f32 + 0.5) / SUB as f32;
