@@ -200,3 +200,97 @@ fn delete_and_select_all_work_on_the_panel_pressed_last() {
     assert!(v.batch.files.is_empty());
     assert!(v.selected_clip.is_some(), "the clip was left alone");
 }
+
+/// Every menu and all that opens from it, in a small window, a usual one and a big one, in English
+/// and in Spanish: inside the window, wide enough for its words, no row over another.
+#[test]
+fn every_menu_fits_its_words_and_the_window() {
+    let es = aae_native_ui::lang::read(None, "es").unwrap();
+    for words in [None, Some(es)] {
+        aae_native_ui::lang::set(words);
+        for (w, h) in [(1100.0, 640.0), (1366.0, 700.0), (1920.0, 1008.0)] {
+            for state in ["empty", "mt_clip", "wave_sel"] {
+                let mut v = view(state);
+                v.size = (w, h);
+                let long = "D:\\Shared\\Company Name\\Photos and Videos\\Video Library\\Training Videos\\RAW\\Look up People, Revised.mp4";
+                v.recent = vec![long.into(), "C:\\a.altaudio".into(), "C:\\b.wav".into()];
+                for i in 0..v.live_menus().len() {
+                    v.open = Some(aae_native_ui::menus::Open {
+                        menu: i,
+                        ..Default::default()
+                    });
+                    let m = v.live_menus()[i].clone();
+                    for (key, d) in std::iter::once(("", &m.dropdown))
+                        .chain(m.subs.iter().map(|(k, d)| (k.as_str(), d)))
+                    {
+                        let at = format!("{state} {w}x{h} {} {key}", m.label);
+                        assert!(
+                            d.x >= 0.0 && d.x + d.w <= w,
+                            "{at}: {} to {}",
+                            d.x,
+                            d.x + d.w
+                        );
+                        assert!(
+                            d.y >= 0.0 && d.y + d.h <= h,
+                            "{at}: {} to {}",
+                            d.y,
+                            d.y + d.h
+                        );
+                        let mut under = 0.0;
+                        for r in &d.rows {
+                            assert!(r.y >= under - 0.01, "{at}: {} lies over another", r.label);
+                            assert!(r.kind == Kind::Sep || r.h >= 12.0, "{at}: {}", r.label);
+                            under = r.y + r.h;
+                            assert!((r.w - (d.w - 2.0)).abs() < 1.5, "{at}: {}", r.label);
+                        }
+                        assert!(under <= d.h, "{at}");
+                    }
+                }
+            }
+        }
+    }
+    aae_native_ui::lang::set(None);
+}
+
+#[test]
+fn open_recent_has_sessions_then_files_then_find_and_clear() {
+    let mut v = view("mt");
+    v.recent = ["C:\\a.wav", "C:\\b.altaudio", "C:\\c.mp4", "C:\\d.sesx"]
+        .map(String::from)
+        .to_vec();
+    let menus = v.live_menus();
+    let file = &menus[0];
+    let sub = file
+        .subs
+        .iter()
+        .find(|(k, _)| file.sub_path(k) == "Open Recent");
+    let rows: Vec<&str> = sub
+        .unwrap()
+        .1
+        .rows
+        .iter()
+        .map(|r| r.label.as_str())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "1  C:\\b.altaudio",
+            "2  C:\\d.sesx",
+            "",
+            "3  C:\\a.wav",
+            "4  C:\\c.mp4",
+            "",
+            "Find Recent File...",
+            "Clear Recent Files...",
+        ]
+    );
+    drop(menus);
+    v.last_at = Some(pos2(500.0, 200.0));
+    v.choose("File > Open Recent > Find Recent File...", W, H);
+    v.menu_text("mp4");
+    let found = v.context.as_ref().unwrap().rows.clone();
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[1].label, "C:\\c.mp4");
+    v.choose("File > Open Recent > Clear Recent Files...", W, H);
+    assert_eq!(v.recent.len(), 4, "asks first");
+}

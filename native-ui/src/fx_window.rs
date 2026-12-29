@@ -1201,7 +1201,13 @@ fn paint(p: &P, all: &[Draw]) {
                 } else {
                     egui::FontFamily::Proportional
                 };
-                p.p.text(*at, *align, crate::lang::tr(s), FontId::new(*size, family), *c);
+                p.p.text(
+                    *at,
+                    *align,
+                    crate::lang::tr(s),
+                    FontId::new(*size, family),
+                    *c,
+                );
             }
             Draw::Icon(name, at, size, c) => crate::icons::draw(p, name, at.x, at.y, *size, *c),
         }

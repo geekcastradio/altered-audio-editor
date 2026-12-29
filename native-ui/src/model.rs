@@ -197,6 +197,10 @@ struct FileMedia {
     #[serde(default)]
     sample_rate: f64,
     #[serde(default)]
+    channels: u16,
+    #[serde(default)]
+    length: u64,
+    #[serde(default)]
     id: String,
     #[serde(default)]
     path: String,
@@ -482,6 +486,8 @@ pub struct Loaded {
     pub media_paths: Vec<String>,
     /// The audio stream each media entry plays; None is the file's default.
     pub media_streams: Vec<Option<u32>>,
+    /// What the session says of each file: its rate, channels and length in frames.
+    pub media_sizes: Vec<(u32, u16, u64)>,
     /// Each file's path from the session's folder, when the file says one.
     pub relative_paths: Vec<Option<String>>,
 }
@@ -908,6 +914,11 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         end,
         media_paths: f.media.iter().map(|m| m.path.clone()).collect(),
         media_streams: f.media.iter().map(|m| m.stream).collect(),
+        media_sizes: f
+            .media
+            .iter()
+            .map(|m| (m.sample_rate as u32, m.channels, m.length))
+            .collect(),
         relative_paths: f.media.iter().map(|m| m.relative_path.clone()).collect(),
     })
 }

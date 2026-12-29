@@ -202,6 +202,120 @@ pub fn with_settings(menus: &mut Vec<Menu>) {
     menus.insert(at, menu);
 }
 
+/// How near the edge of the window a menu may come.
+const MARGIN: f32 = 8.0;
+/// What stands beside a row's words: the tick before them, the arrow after them, the menu's edge.
+const BESIDE: f32 = 24.0 + 24.0 + 2.0;
+
+/// What a row says on the screen: the file manager by its name on this system, in the language
+/// chosen.
+fn said(row: &Row) -> std::borrow::Cow<'_, str> {
+    crate::lang::tr(match row.label.as_str() {
+        "Show in File Manager" => crate::drive_panel::REVEAL,
+        l => l,
+    })
+}
+
+/// How wide a menu has to be for its rows.
+fn needed(d: &Dropdown) -> f32 {
+    let of = |row: &Row| {
+        let wide = |s: &str, size: f32| crate::form::measure(&crate::lang::tr(s), size, false);
+        let keys = match row.shortcut.is_empty() {
+            true => 0.0,
+            false => 24.0 + wide(&row.shortcut, FONT_SIZE_SMALL),
+        };
+        match row.kind {
+            Kind::Item | Kind::Submenu => {
+                BESIDE + crate::form::measure(&said(row), FONT_SIZE, false) + keys
+            }
+            _ => 0.0,
+        }
+    };
+    d.rows.iter().map(of).fold(0.0, f32::max).ceil()
+}
+
+/// Makes the menu and what opens from it as wide as their words need, and keeps all of it in the
+/// window (`room`): one that is too low goes up, one with no room on the right opens on the left,
+/// and one taller than the window has its rows closer together.
+pub(crate) fn fit(m: &mut Menu, room: (f32, f32)) {
+    let (ww, wh) = room;
+    if ww < 100.0 || wh < 100.0 {
+        return;
+    }
+    let size = |d: &mut Dropdown, top: f32| {
+        d.w = d.w.max(needed(d)).min(ww - 2.0 * MARGIN);
+        let most = wh - MARGIN - top;
+        let rows: f32 = d.rows.iter().filter(|r| r.h > 12.0).map(|r| r.h).sum();
+        let less = match d.h > most && rows > 0.0 {
+            true => (1.0 - (d.h - most) / rows).clamp(12.0 / 22.0, 1.0),
+            false => 1.0,
+        };
+        let mut up = 0.0;
+        for row in &mut d.rows {
+            row.w = d.w - 2.0;
+            row.y -= up;
+            if row.h > 12.0 {
+                up += row.h * (1.0 - less);
+                row.h *= less;
+            }
+        }
+        d.h -= up;
+    };
+    let top = m.dropdown.y;
+    size(&mut m.dropdown, top);
+    m.dropdown.x = m.dropdown.x.min(ww - MARGIN - m.dropdown.w).max(0.0);
+    let mut keys: Vec<String> = m.subs.keys().cloned().collect();
+    // The ones that open from the menu itself first: the others hang from those.
+    keys.sort_by_key(|k| k.matches('/').count());
+    for k in keys {
+        let (above, row) = k.rsplit_once('/').unwrap_or(("", &k));
+        let from = match above {
+            "" => Some(&m.dropdown),
+            a => m.subs.get(a),
+        };
+        let place = from.and_then(|d| {
+            let row = d.rows.get(row.parse::<usize>().ok()?)?;
+            Some((d.x, d.x + d.w - 1.0, d.y + row.y))
+        });
+        let (Some((left, right, y)), Some(d)) = (place, m.subs.get_mut(&k)) else {
+            continue;
+        };
+        size(d, MARGIN);
+        d.x = match right + d.w <= ww - MARGIN {
+            true => right,
+            false if left + 1.0 - d.w >= MARGIN => left + 1.0 - d.w,
+            false => ww - MARGIN - d.w,
+        };
+        d.y = (y - 5.0).min(wh - MARGIN - d.h).max(MARGIN);
+    }
+}
+
+/// `s` with its middle left out where it is wider than `room`: a path keeps its drive and its name.
+pub(crate) fn shorten(s: &str, size: f32, room: f32) -> String {
+    let wide = |t: &str| crate::form::measure(t, size, false);
+    if wide(s) <= room {
+        return s.to_string();
+    }
+    let all: Vec<char> = s.chars().collect();
+    let cut = |keep: usize| {
+        let first = keep / 3;
+        let last = all.len() - (keep - first);
+        let (a, b): (String, String) =
+            (all[..first].iter().collect(), all[last..].iter().collect());
+        format!("{a}\u{2026}{b}")
+    };
+    // The most letters that fit.
+    let (mut fits, mut over) = (0, all.len());
+    while over - fits > 1 {
+        let half = (fits + over) / 2;
+        match wide(&cut(half)) <= room {
+            true => fits = half,
+            false => over = half,
+        }
+    }
+    cut(fits)
+}
+
 /// Which menu is open, which row of it is under the pointer, and which submenu is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Open {
@@ -423,8 +537,14 @@ fn dropdown(p: &P, d: &Dropdown, hover: Option<usize>) {
                 if !row.check.is_empty() {
                     p.text_center(rect.min.x + 12.0, cy, &row.check, FONT_SIZE, fg);
                 }
-                p.text(rect.min.x + 24.0, cy, &row.label, FONT_SIZE, fg);
                 let right = rect.max.x - 6.0 - 18.0;
+                let keys = match row.shortcut.is_empty() {
+                    true => 0.0,
+                    false => 12.0 + p.width(&row.shortcut, FONT_SIZE_SMALL),
+                };
+                let x = rect.min.x + 24.0;
+                let words = shorten(&said(row), FONT_SIZE, right - keys - x);
+                p.own_text(x, cy, &words, FONT_SIZE, fg);
                 if !row.shortcut.is_empty() {
                     p.text_right(right, cy, &row.shortcut, FONT_SIZE_SMALL, dim);
                 }

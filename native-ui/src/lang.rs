@@ -15,7 +15,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 /// One language.
 #[derive(Debug, Default)]
@@ -24,7 +24,13 @@ pub struct Words {
     /// Phrases with places in them, by their first piece: the pieces between the places, and the
     /// phrase to fill in.
     filled: Vec<(Vec<String>, Vec<String>)>,
+    /// What was looked up among the phrases with places, since the same words are drawn again in
+    /// every frame.
+    seen: Mutex<HashMap<String, Option<String>>>,
 }
+
+/// How many looked up words are kept before the list starts anew.
+const KEPT: usize = 4096;
 
 fn pieces(s: &str) -> Vec<String> {
     s.split("{}").map(str::to_string).collect()
@@ -70,7 +76,16 @@ impl Words {
                 return Some(format!("{t}{mark}"));
             }
         }
-        self.filled.iter().find_map(|(a, b)| fill(s, a, b))
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(t) = seen.get(s) {
+            return t.clone();
+        }
+        let t = self.filled.iter().find_map(|(a, b)| fill(s, a, b));
+        if seen.len() >= KEPT {
+            seen.clear();
+        }
+        seen.insert(s.to_string(), t.clone());
+        t
     }
 }
 
@@ -236,5 +251,38 @@ mod tests {
         assert_eq!(w.get("Saved a.wav"), None, "its places do not match");
         assert_eq!(w.get("a.wav"), None, "a place alone is no phrase");
         assert_eq!(w.get(" files"), None);
+    }
+
+    #[test]
+    fn spanish_comes_with_the_program() {
+        assert_eq!(all(None), ["en", "es"]);
+        assert_eq!(name_of("en"), "English");
+        let list: BTreeMap<String, String> = serde_json::from_str(OWN[0].2).unwrap();
+        for (en, to) in list.iter().filter(|(_, to)| !to.is_empty()) {
+            assert_eq!(pieces(en).len(), pieces(to).len(), "{en}");
+        }
+        let es = read(None, "es").unwrap();
+        assert_eq!(es.get("Save").as_deref(), Some("Guardar"));
+        assert_eq!(es.get("Save"), es.get("Save"), "the same the second time");
+        assert_eq!(es.get("Split at 0:12").as_deref(), Some("Dividir en 0:12"));
+    }
+
+    #[test]
+    fn a_file_of_ones_own_stands_before_what_comes_with_the_program() {
+        let dir = std::env::temp_dir().join(format!("aae-lang-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("languages")).unwrap();
+        let put = |n: &str, t: &str| std::fs::write(dir.join("languages").join(n), t).unwrap();
+        put("es.json", r#"{"Save": "Grabar", "Cut": ""}"#);
+        put("pt-BR.json", r#"{"Save": "Salvar"}"#);
+        put("not a language.json", "{}");
+        assert_eq!(all(Some(&dir)), ["en", "es", "pt-BR"]);
+        let es = read(Some(&dir), "es").unwrap();
+        assert_eq!(es.get("Save").as_deref(), Some("Grabar"));
+        assert_eq!(es.get("Cut").as_deref(), Some("Cortar"));
+        let pt = read(Some(&dir), "pt-BR").unwrap();
+        assert_eq!(pt.get("Save").as_deref(), Some("Salvar"));
+        assert!(read(Some(&dir), "de").is_err());
+        assert!(read(Some(&dir), "../es").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

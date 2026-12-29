@@ -177,7 +177,8 @@ enum Done {
         path: std::path::PathBuf,
         text: Option<String>,
         loaded: Box<Result<model::Loaded, String>>,
-        media: Vec<Option<Decoded>>,
+        /// Which of its audio files are on the disk.
+        there: Vec<bool>,
         /// Of another program: that file, and what came across.
         other: Option<(std::path::PathBuf, String)>,
     },
@@ -398,7 +399,7 @@ impl App {
                                     path,
                                     text: None,
                                     loaded: Box::new(Err(e)),
-                                    media: Vec::new(),
+                                    there: Vec::new(),
                                     other: None,
                                 });
                                 ctx.request_repaint();
@@ -408,23 +409,19 @@ impl App {
                     };
                     let text = std::fs::read_to_string(&path).ok();
                     let loaded = model::load(&path);
-                    let media = loaded
-                        .as_ref()
-                        .map(|s| {
-                            s.media_paths
-                                .iter()
-                                .zip(&s.media_streams)
-                                .map(|(p, stream)| {
-                                    decode_stream_of(std::path::Path::new(p), *stream, rate).ok()
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
+                    // Which files are there; reading them comes after the session shows.
+                    let there = loaded.as_ref().map_or_else(
+                        |_| Vec::new(),
+                        |s| {
+                            let there = |p: &String| std::path::Path::new(p).is_file();
+                            s.media_paths.iter().map(there).collect()
+                        },
+                    );
                     Done::Session {
                         path,
                         text,
                         loaded: Box::new(loaded),
-                        media,
+                        there,
                         other,
                     }
                 }
@@ -799,7 +796,7 @@ impl App {
     }
 
     /// Takes up the files the worker threads have finished with.
-    fn finish_jobs(&mut self) {
+    fn finish_jobs(&mut self, ctx: &egui::Context) {
         let mut finished = Vec::new();
         self.jobs.retain(|(_, rx)| match rx.try_recv() {
             Ok(done) => {
@@ -906,7 +903,7 @@ impl App {
                     path,
                     text,
                     loaded,
-                    media,
+                    there,
                     other,
                 } => match *loaded {
                     Err(e) => view.say_wrong(format!("Could not open {}: {e}", path.display())),
@@ -951,19 +948,24 @@ impl App {
                             _ => "Open",
                         }));
                         view.media = Vec::new();
-                        for m in media {
-                            match m {
-                                Some((wave, pcm)) => {
-                                    let wave = std::sync::Arc::new(wave);
-                                    if let Some(pcm) = pcm {
-                                        view.set_pcm(&wave, pcm);
-                                    }
-                                    view.media.push(Some(wave));
-                                }
-                                None => view.media.push(None),
+                        for ((path, size), there) in
+                            s.media_paths.iter().zip(&s.media_sizes).zip(there)
+                        {
+                            let path = std::path::Path::new(path);
+                            let wave = there.then(|| {
+                                std::sync::Arc::new(crate::session_reading::stand_in(path, *size))
+                            });
+                            if let Some(w) = &wave {
+                                view.waits.push(crate::session_reading::Waits {
+                                    wave: std::sync::Arc::downgrade(w),
+                                    path: path.to_path_buf(),
+                                });
                             }
+                            view.media.push(wave);
                         }
                         view.list_session_files(&s.media_paths);
+                        let wake = ctx.clone();
+                        view.read_session_files(move || wake.request_repaint());
                         view.chosen = Some(match other {
                             Some((_, said)) => said,
                             None => format!("Opened {}", path.display()),
@@ -2000,7 +2002,7 @@ impl eframe::App for App {
             self.spawn(Job::Link(path.clone(), path), &ctx);
         }
         if std::mem::take(&mut self.view.stop_reading) {
-            let n = self.jobs.iter().filter(|j| !j.0).count();
+            let n = self.jobs.iter().filter(|j| !j.0).count() + self.view.stop_session_files();
             self.jobs.retain(|j| j.0);
             self.importing = 0;
             self.view.landings.clear();
@@ -2010,7 +2012,7 @@ impl eframe::App for App {
                 n => format!("Cancelled {n} waiting reads."),
             });
         }
-        self.view.reading = self.jobs.iter().filter(|j| !j.0).count();
+        self.view.reading = self.jobs.iter().filter(|j| !j.0).count() + self.view.waits.len();
         if self.view.mics_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -2181,7 +2183,8 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("No file picked".into()),
             }
         }
-        self.finish_jobs();
+        self.finish_jobs(&ctx);
+        self.view.session_files_read();
         if !self.jobs.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }

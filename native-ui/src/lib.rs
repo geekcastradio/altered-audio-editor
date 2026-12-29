@@ -215,6 +215,8 @@ pub mod session_media;
 #[cfg(all(feature = "media", not(test)))]
 pub mod session_mix;
 #[cfg(all(feature = "media", not(test)))]
+pub mod session_reading;
+#[cfg(all(feature = "media", not(test)))]
 pub mod session_save;
 pub mod sessions;
 pub mod shell;

@@ -274,7 +274,9 @@ pub const TURNED_OFF: &str = "Plug-ins are turned off in Edit > Settings > Effec
 /// plug-in is about to start, so it holds for both interfaces from the moment it is saved.
 pub fn allowed() -> bool {
     let file = config_file().lock().ok().and_then(|f| f.clone());
-    file.as_deref().and_then(Path::parent).is_none_or(allowed_in)
+    file.as_deref()
+        .and_then(Path::parent)
+        .is_none_or(allowed_in)
 }
 
 fn allowed_in(dir: &Path) -> bool {
@@ -699,7 +701,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(allowed_in(dir.path()), "nothing saved yet");
         let mut v = std::collections::BTreeMap::new();
-        for (saved, may) in [(serde_json::json!({}), true), (serde_json::json!({"usePlugins": false}), false)] {
+        for (saved, may) in [
+            (serde_json::json!({}), true),
+            (serde_json::json!({"usePlugins": false}), false),
+        ] {
             v.insert("app.settings".into(), saved);
             crate::session::preferences::save_preferences(dir.path(), v.clone()).unwrap();
             assert_eq!(allowed_in(dir.path()), may);

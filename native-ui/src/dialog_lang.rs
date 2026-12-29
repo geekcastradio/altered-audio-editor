@@ -21,7 +21,10 @@ const SMALLEST: f32 = 0.7;
 fn paragraphs(d: &Snapshot) -> Vec<(Vec<usize>, String)> {
     let mut all: Vec<(Vec<usize>, String)> = Vec::new();
     for (i, op) in d.ops.iter().enumerate() {
-        let Op::Text { text, input: false, .. } = op else {
+        let Op::Text {
+            text, input: false, ..
+        } = op
+        else {
             continue;
         };
         if let Some((steps, words)) = all.last_mut() {
@@ -69,8 +72,17 @@ fn room(d: &Snapshot, x: f32, y: f32, under: f32) -> f32 {
                 edge = edge.max(x + w);
                 (*x, *y, *w, *h)
             }
-            Op::Text { x, y, w, h, input: false, .. } => (*x, *y, *w, *h),
-            Op::Text { boxx, y, boxw, h, .. } => (*boxx, *y, *boxw, *h),
+            Op::Text {
+                x,
+                y,
+                w,
+                h,
+                input: false,
+                ..
+            } => (*x, *y, *w, *h),
+            Op::Text {
+                boxx, y, boxw, h, ..
+            } => (*boxx, *y, *boxw, *h),
             Op::Stroke { x, y, w, h, .. }
             | Op::Button { x, y, w, h, .. }
             | Op::Check { x, y, w, h, .. }
@@ -99,7 +111,12 @@ fn button_of(d: &Snapshot, i: usize) -> Option<(f32, f32)> {
             w: bw,
             h: bh,
             ..
-        } if *bw < 160.0 && bx <= x && by <= &(y + 3.0) && bx + bw >= x + w && by + bh + 3.0 >= y + h => {
+        } if *bw < 160.0
+            && bx <= x
+            && by <= &(y + 3.0)
+            && bx + bw >= x + w
+            && by + bh + 3.0 >= y + h =>
+        {
             Some((*bx, *bw))
         }
         _ => None,
@@ -111,9 +128,17 @@ pub fn in_language(d: &Snapshot) -> Cow<'_, Snapshot> {
     if !is_on() {
         return Cow::Borrowed(d);
     }
+    Cow::Owned(put_in(d, |s| match tr(s) {
+        Cow::Owned(t) => Some(t),
+        Cow::Borrowed(_) => None,
+    }))
+}
+
+/// `d` with every paragraph that `said_for` knows said that way.
+fn put_in(d: &Snapshot, said_for: impl Fn(&str) -> Option<String>) -> Snapshot {
     let mut out = d.clone();
     for (steps, words) in paragraphs(d) {
-        let Cow::Owned(said) = tr(&words) else {
+        let Some(said) = said_for(&words) else {
             continue;
         };
         let (Op::Text { x, y, s, wt, .. }, Op::Text { y: y2, h: h2, .. }) =
@@ -153,5 +178,61 @@ pub fn in_language(d: &Snapshot) -> Cow<'_, Snapshot> {
             }
         }
     }
-    Cow::Owned(out)
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dialogs::{choices, dialog_for};
+    use crate::shell::Scene;
+
+    /// Every dialog, in Spanish: the steps stay the same in number, and little is cut at the edge.
+    #[test]
+    fn the_dialogs_fit_in_spanish() {
+        let es = crate::lang::read(None, "es").unwrap();
+        let (mut said, mut long) = (0, Vec::new());
+        for key in choices(Scene::Multitrack) {
+            if key.contains("Show Log") || key.contains("User Guide") {
+                continue;
+            }
+            let d = dialog_for(Scene::Multitrack, key).unwrap();
+            let out = put_in(d, |s| es.get(s));
+            assert_eq!(out.ops.len(), d.ops.len(), "{key}");
+            for (steps, words) in paragraphs(d) {
+                let Some(whole) = es.get(&words) else {
+                    continue;
+                };
+                said += 1;
+                let mut now = Vec::new();
+                for i in &steps {
+                    let Op::Text {
+                        text, x, y, w, h, ..
+                    } = &out.ops[*i]
+                    else {
+                        panic!("{key}: step {i} is no text now");
+                    };
+                    if button_of(d, steps[0]).is_none() && *w > room(d, *x, *y, y + h) + 1.0 {
+                        long.push(format!("{key}: {text}"));
+                    }
+                    now.push(text.as_str());
+                }
+                let now = now.join(" ");
+                assert_eq!(
+                    now.split_whitespace().collect::<Vec<_>>(),
+                    whole.split_whitespace().collect::<Vec<_>>(),
+                    "{key}: words were lost"
+                );
+            }
+        }
+        assert!(said > 1000, "{said} phrases");
+        for l in &long {
+            println!("{l}");
+        }
+        assert!(
+            long.len() * 100 <= said,
+            "{} of {said} do not fit",
+            long.len()
+        );
+    }
 }

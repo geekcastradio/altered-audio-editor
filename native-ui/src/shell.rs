@@ -839,6 +839,14 @@ pub struct View {
     pub want_retry: Vec<std::path::PathBuf>,
     /// How many files are being read, and that no more of them are wanted.
     pub reading: usize,
+    /// The files of open sessions that are being read, and what stands for each until then.
+    #[cfg(all(feature = "media", not(test)))]
+    pub readings: Vec<crate::session_reading::Reading>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub waits: Vec<crate::session_reading::Waits>,
+    /// The file to open in the Waveform editor once it is read.
+    #[cfg(all(feature = "media", not(test)))]
+    pub open_once_read: Option<std::sync::Weak<crate::waveform::WaveData>>,
     /// The panel the rows of a right-click menu are for.
     pub(crate) list_of: &'static str,
     pub stop_reading: bool,
@@ -1268,6 +1276,12 @@ impl View {
             want_retry: Vec::new(),
             list_of: "",
             reading: 0,
+            #[cfg(all(feature = "media", not(test)))]
+            readings: Vec::new(),
+            #[cfg(all(feature = "media", not(test)))]
+            waits: Vec::new(),
+            #[cfg(all(feature = "media", not(test)))]
+            open_once_read: None,
             stop_reading: false,
             quickpass: Default::default(),
             batch: Default::default(),
@@ -4355,6 +4369,11 @@ impl View {
             self.chosen = Some(format!("{}: {why}", f.name));
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.opens_later(i) {
+            return;
+        }
+        let f = &self.files[i];
         let (wave, doc) = (f.wave.clone(), f.doc.clone());
         self.change_sides(Scene::Waveform);
         self.wave = wave;
@@ -5295,6 +5314,9 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         crate::favs::show(&self.favs, &mut menus);
         self.menu_found(&mut menus);
+        if let Some(m) = self.open.and_then(|o| menus.get_mut(o.menu)) {
+            crate::menus::fit(m, self.size);
+        }
         std::borrow::Cow::Owned(menus)
     }
 
@@ -5999,6 +6021,14 @@ impl View {
                             self.dialog = None;
                             if label == "Remove All" {
                                 self.clear_favs();
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key == crate::recent::CLEAR_KEY {
+                            self.dialog = None;
+                            if label == "Clear" {
+                                self.clear_recent();
                             }
                             return;
                         }

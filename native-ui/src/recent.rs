@@ -4,21 +4,28 @@
 
 //! Open Recent, kept in the same saved list as the web view, so both show the same entries.
 
-use crate::menus::{Kind, Menu};
+use crate::context::{Item, OpenContext};
+use crate::menus::{Kind, Menu, Row};
 use crate::shell::View;
 use std::path::{Path, PathBuf};
 
 const KEY: &str = "sessions.recent";
 const PREFIX: &str = "File > Open Recent > ";
-const CLEAR: &str = "Clear Recent Files";
+const FIND: &str = "Find Recent File...";
+const CLEAR: &str = "Clear Recent Files...";
+/// What the menu with the search box is called.
+pub(crate) const SEARCH: &str = "recent";
+/// The question Clear Recent Files asks.
+pub(crate) const CLEAR_KEY: &str = "ask:recent";
 
-/// Sessions and projects from other editors; this window opens only its own.
-fn foreign_session(path: &str) -> bool {
+/// The session and those of other editors, listed before the audio files.
+fn is_session(path: &str) -> bool {
     Path::new(path)
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| {
             [
+                "altaudio",
                 "ses",
                 "sesx",
                 "ptx",
@@ -113,29 +120,73 @@ impl View {
         let Some(template) = sub.rows.iter().find(|r| r.kind == Kind::Item).cloned() else {
             return;
         };
-        let session = |p: &&String| p.ends_with(".altaudio") || foreign_session(p);
-        let mut names: Vec<&String> = self.recent.iter().filter(session).collect();
-        names.extend(self.recent.iter().filter(|p| !session(p)));
-        let longest = names.iter().map(|n| n.chars().count()).max().unwrap_or(0);
-        let wide = (longest as f32 * 7.0 + 40.0).clamp(260.0, 560.0);
+        let (sessions, files) = self.recent_in_order();
+        let line = Row {
+            kind: Kind::Sep,
+            h: 1.0,
+            label: String::new(),
+            shortcut: String::new(),
+            ..template.clone()
+        };
         let mut rows = Vec::new();
-        let mut y = template.y.min(5.0);
-        for label in names
-            .into_iter()
-            .map(String::as_str)
-            .chain(std::iter::once(CLEAR))
-        {
-            let mut row = template.clone();
-            row.label = label.to_string();
-            row.disabled = foreign_session(label);
-            row.y = y;
-            row.w = wide - 2.0;
-            y += row.h;
+        let mut y = 5.0;
+        let mut put = |label: Option<String>| {
+            let row = match label {
+                Some(label) => Row {
+                    label,
+                    kind: Kind::Item,
+                    disabled: false,
+                    y,
+                    ..template.clone()
+                },
+                None => Row {
+                    y: y + 4.0,
+                    ..line.clone()
+                },
+            };
+            y += if row.kind == Kind::Sep { 9.0 } else { row.h };
             rows.push(row);
+        };
+        // Numbered as in the normal view, so a number typed goes to its row.
+        let mut n = 0;
+        for list in [sessions, files] {
+            if list.is_empty() {
+                continue;
+            }
+            for path in list {
+                n += 1;
+                put(Some(format!("{n}  {path}")));
+            }
+            put(None);
         }
+        put(Some(FIND.into()));
+        put(Some(CLEAR.into()));
         sub.h = y + 5.0;
-        sub.w = wide;
         sub.rows = rows;
+    }
+
+    /// The saved entries: sessions, then audio files, each with the newest first.
+    fn recent_in_order(&self) -> (Vec<&String>, Vec<&String>) {
+        self.recent.iter().partition(|p| is_session(p))
+    }
+
+    /// What the search in Find Recent File finds; every entry when nothing is typed.
+    pub(crate) fn recent_found(&self, query: &str) -> Vec<Item> {
+        let low = query.to_lowercase();
+        let (sessions, files) = self.recent_in_order();
+        let fits = |p: &&&String| {
+            let path = p.to_lowercase();
+            low.split_whitespace().all(|w| path.contains(w))
+        };
+        let row = |p: &String| Item::new(p, &format!("menu:{PREFIX}{p}"));
+        let all = sessions.iter().chain(&files).filter(fits);
+        all.map(|p| row(p)).collect()
+    }
+
+    /// Clear was pressed in the question.
+    pub(crate) fn clear_recent(&mut self) {
+        self.write_recent(Vec::new());
+        self.chosen = Some("Cleared the recent list. No files were touched.".into());
     }
 
     pub(crate) fn recent_command(&mut self, path: &str) -> bool {
@@ -143,10 +194,34 @@ impl View {
             return false;
         };
         if entry == CLEAR {
-            self.write_recent(Vec::new());
-            self.chosen = Some("Cleared the recent list. No files were touched.".into());
+            let what = match self.recent.len() {
+                0 => return true,
+                1 => "1 entry".to_string(),
+                n => format!("{n} entries"),
+            };
+            let message =
+                format!("This empties Open Recent ({what}). The files themselves are not touched.");
+            crate::dialogs::ask(
+                CLEAR_KEY,
+                "Clear recent files?",
+                &message,
+                &["Cancel", "Clear"],
+            );
+            self.open_prompt(CLEAR_KEY);
             return true;
         }
+        if entry == FIND {
+            let mut rows = vec![Item::search("Search recent files")];
+            rows.extend(self.recent_found(""));
+            let at = self.last_at.unwrap_or(egui::pos2(60.0, 60.0));
+            self.context = Some(OpenContext::new(SEARCH, at, rows));
+            return true;
+        }
+        // Without its number, which a pick from the search does not have.
+        let entry = match entry.split_once("  ") {
+            Some((n, path)) if n.parse::<usize>().is_ok() => path,
+            _ => entry,
+        };
         let file = PathBuf::from(entry);
         if !file.is_file() {
             self.chosen = Some(format!("{entry} is not there any more."));

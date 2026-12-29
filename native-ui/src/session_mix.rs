@@ -205,7 +205,10 @@ impl View {
     /// simpler mix is used and the status line says so.
     pub fn mix_sources(&mut self, rate: u32) -> Vec<Source> {
         let own = self.sources(rate);
-        if self.scene == crate::shell::Scene::Waveform || own.is_empty() {
+        // Without clips there is nothing to mix. A file that is still being read has none of its
+        // sound here yet, but the engine plays it from the disk.
+        let silent = own.is_empty() && self.tracks.iter().all(|t| t.clips.is_empty());
+        if self.scene == crate::shell::Scene::Waveform || silent {
             return own;
         }
         match self.session_on_disk(rate) {

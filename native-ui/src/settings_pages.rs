@@ -535,7 +535,10 @@ impl View {
             Ok(words) => crate::lang::set(Some(words)),
             Err(e) => {
                 crate::lang::set(None);
-                self.went_wrong(&format!("The language could not be used: {e}"));
+                #[cfg(all(feature = "media", not(test)))]
+                self.say_wrong(format!("The language could not be used: {e}"));
+                #[cfg(not(all(feature = "media", not(test))))]
+                let _ = e;
             }
         }
     }
