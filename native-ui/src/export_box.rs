@@ -678,10 +678,7 @@ impl View {
         if scopes[at].seconds.is_none() {
             return Err(scopes[at].reason.into());
         }
-        let own = self
-            .session_source
-            .as_ref()
-            .and_then(|s| Some(s.0.parent()?.display().to_string()));
+        let own = self.session_folder().map(|d| d.display().to_string());
         let suffix = ["", " Selection", " Clips"][at];
         let name = format!("{}{suffix}", file_safe(&self.name));
         let mut b = self.kept_box(What::Mix, scopes, name, own);
