@@ -37,13 +37,13 @@ altered-os-draw = { path = "os-draw" }
 filmcraft-aac = { version = "0.9", optional = true }
 # Optional high band (SBR) for HE-AAC files (feature `pure-he-aac`): ArtCraft's clean-room AAC
 # decoder, MIT OR Apache-2.0. Same repository and revision as the video decoder in os-video/.
-craft-audio = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", default-features = false, features = ["aac-decode"], optional = true }
+craft-audio = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "00becd3dac8c13478f340d56a2bf28095ebe53ca", default-features = false, features = ["aac-decode"], optional = true }
 # SoundFont 2 reader (ArtCraft craft-libs, MIT OR Apache-2.0, same pinned revision as craft-audio).
 # Used through src/soundfont.rs only; see docs/decisions.md (2026-12-17).
-craft-sf2 = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5" }
+craft-sf2 = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "00becd3dac8c13478f340d56a2bf28095ebe53ca" }
 # Caption and subtitle files (SRT, WebVTT, TTML and more; ArtCraft craft-libs, MIT OR Apache-2.0,
 # same pinned revision). Used through src/captions.rs only; see docs/decisions.md (2026-12-17).
-craft-captions = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5" }
+craft-captions = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "00becd3dac8c13478f340d56a2bf28095ebe53ca" }
 tauri = { version = "2", features = ["protocol-asset"] }
 # VST3 plug-in hosting, run in a separate process (see plughost/).
 altered-plughost = { path = "plughost" }
@@ -91,7 +91,7 @@ mp3lame-encoder = "0.2.5"
 vorbis-enc = "0.1.2"
 opus-pure = "0.2.7"
 # AAF files, written (ArtCraft craft-libs, MIT OR Apache-2.0, same pinned revision as craft-audio).
-craft-aaf = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5" }
+craft-aaf = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "00becd3dac8c13478f340d56a2bf28095ebe53ca" }
 flacenc = { version = "0.5.1", default-features = false }
 fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
@@ -104,7 +104,7 @@ pretty_assertions = "1"
 # Reads the shared fixtures' numbers exactly (the default parser can be one bit off).
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # Writes small valid SoundFont files for the tests of src/soundfont.rs.
-craft-sf2 = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "0ebc5915b0aeef571ccc68531056e49a67d13bb5", features = ["test-support"] }
+craft-sf2 = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "00becd3dac8c13478f340d56a2bf28095ebe53ca", features = ["test-support"] }
 tempfile = "3"
 # Counts heap allocations on the calling thread; proves the audio callback never allocates.
 allocation-counter = "0.8"

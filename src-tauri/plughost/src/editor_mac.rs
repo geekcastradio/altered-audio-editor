@@ -13,7 +13,7 @@ use objc2::runtime::{AnyObject, NSObject};
 use objc2::{class, define_class, msg_send, AnyThread};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
-use crate::editor::{EditorWindow, Parent, View};
+use crate::editor::{EditorWindow, View};
 
 #[link(name = "AppKit", kind = "framework")]
 extern "C" {

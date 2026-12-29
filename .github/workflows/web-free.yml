@@ -230,8 +230,8 @@ jobs:
       - name: Plug-ins and their windows
         working-directory: src-tauri/plughost
         run: |
-          cargo clippy --all-targets -- -D warnings
           cargo test
+          cargo clippy --all-targets -- -D warnings
       - name: Build the app
         env:
           APPLE_SIGNING_IDENTITY: "-"
