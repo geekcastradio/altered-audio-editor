@@ -279,10 +279,7 @@ impl View {
                 ..DEFAULT_FORMAT
             };
         }
-        let own = self
-            .session_source
-            .as_ref()
-            .and_then(|s| Some(s.0.parent()?.display().to_string()));
+        let own = self.session_folder().map(|d| d.display().to_string());
         let near = self.last_dir.as_ref().map(|d| d.display().to_string());
         let folder = kept["folder"].as_str().filter(|f| !f.is_empty());
         let count =

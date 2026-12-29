@@ -415,9 +415,9 @@ impl Quick {
             .collect();
         files.sort_unstable();
         files.dedup();
-        let saved = match &view.session_source {
-            Some((p, _)) if !view.unsaved_new => p.display().to_string(),
-            _ => "Not saved yet".into(),
+        let saved = match view.session_file() {
+            Some(p) => p.display().to_string(),
+            None => "Not saved yet".into(),
         };
         // A long place keeps its end, which tells more than its start.
         let long = saved.chars().count().saturating_sub(40);
