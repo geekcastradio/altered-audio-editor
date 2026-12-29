@@ -358,7 +358,7 @@ impl View {
         crate::dialogs::ask(
             &key,
             "Unsaved Changes",
-            &format!("Save the changes to {name} first?"),
+            &format!("Save changes to \"{name}\" before closing it?"),
             if self.leave_many {
                 &["Cancel", "Don't Save Any", "Save All", "Don't Save", "Save"]
             } else {

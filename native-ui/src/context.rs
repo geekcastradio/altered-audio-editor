@@ -100,7 +100,7 @@ pub struct OpenContext {
 }
 
 /// How round the corners of menus are.
-pub(crate) const ROUND: f32 = 6.0;
+pub(crate) const ROUND: f32 = 4.0;
 const MENU_BG: Color32 = Color32::from_rgb(0xe4, 0xe5, 0xe9);
 const MENU_TEXT: Color32 = Color32::from_rgb(0x16, 0x17, 0x1a);
 const MENU_DIM: Color32 = Color32::from_rgb(0x4c, 0x4f, 0x57);

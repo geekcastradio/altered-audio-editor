@@ -1139,7 +1139,7 @@ impl Form {
                     let arrow = arrow.or_else(|| text.strip_prefix('▸').map(|t| (false, t)));
                     if let Some((down, rest)) = arrow {
                         let c = pos2(at.x + 4.0, at.y);
-                        crate::menus::wedge(p, c, down, *colour);
+                        crate::menus::wedge(p, c, down, 0.75, *colour);
                         let at = pos2(at.x + 12.0, at.y);
                         let rest = crate::lang::tr(rest.trim_start());
                         cut.text(at, align, rest, font, *colour);

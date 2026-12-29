@@ -179,12 +179,15 @@ pub mod music_remover;
 pub mod network_updates;
 #[cfg(all(feature = "media", not(test)))]
 pub mod notice;
+#[cfg(all(feature = "window", not(test)))]
+pub mod own_loop;
 #[cfg(all(feature = "media", not(test)))]
 pub mod package;
 pub mod panel_tabs;
 pub mod panels;
 #[cfg(all(feature = "media", not(test)))]
 pub mod pieces;
+pub mod pointers;
 pub mod presets;
 pub mod profiles;
 #[cfg(all(feature = "media", not(test)))]

@@ -467,11 +467,11 @@ pub fn pressed(menus: &[Menu], open: &mut Option<Open>, at: Pos2) -> Outcome {
     Outcome::Ignored
 }
 
-/// A small filled arrow, to the right or down.
-pub(crate) fn wedge(p: &P, c: egui::Pos2, down: bool, ink: Color32) {
+/// A small filled arrow, to the right or down; `size` is 1 for one five pixels long.
+pub(crate) fn wedge(p: &P, c: egui::Pos2, down: bool, size: f32, ink: Color32) {
     let at = |x: f32, y: f32| match down {
-        true => pos2(c.x - y, c.y + x),
-        false => pos2(c.x + x, c.y + y),
+        true => pos2(c.x - y * size, c.y + x * size),
+        false => pos2(c.x + x * size, c.y + y * size),
     };
     p.p.add(egui::Shape::convex_polygon(
         vec![at(-2.0, -2.5), at(2.5, 0.0), at(-2.0, 2.5)],
@@ -548,7 +548,7 @@ fn dropdown(p: &P, d: &Dropdown, hover: Option<usize>) {
                 if !row.shortcut.is_empty() {
                     p.text_right(right, cy, &row.shortcut, FONT_SIZE_SMALL, dim);
                 }
-                if row.kind == Kind::Submenu {
+                if row.kind == Kind::Submenu || row.label == "Find Recent File..." {
                     arrow(p, rect.max.x - 6.0 - 9.0, cy, fg);
                 }
             }

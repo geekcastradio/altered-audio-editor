@@ -253,7 +253,7 @@ fn every_menu_fits_its_words_and_the_window() {
 }
 
 #[test]
-fn open_recent_has_sessions_then_files_then_find_and_clear() {
+fn open_recent_has_find_and_clear_then_sessions_then_files() {
     let mut v = view("mt");
     v.recent = ["C:\\a.wav", "C:\\b.altaudio", "C:\\c.mp4", "C:\\d.sesx"]
         .map(String::from)
@@ -274,14 +274,14 @@ fn open_recent_has_sessions_then_files_then_find_and_clear() {
     assert_eq!(
         rows,
         [
-            "1  C:\\b.altaudio",
-            "2  C:\\d.sesx",
-            "",
-            "3  C:\\a.wav",
-            "4  C:\\c.mp4",
-            "",
             "Find Recent File...",
             "Clear Recent Files...",
+            "",
+            "1 C:\\b.altaudio",
+            "2 C:\\d.sesx",
+            "",
+            "3 C:\\a.wav",
+            "4 C:\\c.mp4",
         ]
     );
     drop(menus);

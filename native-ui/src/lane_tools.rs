@@ -171,7 +171,7 @@ impl View {
     }
 
     /// The lanes, without the ruler over them and the bar under them.
-    fn lanes_rect(&self, w: f32, h: f32) -> Rect {
+    pub(crate) fn lanes_rect(&self, w: f32, h: f32) -> Rect {
         let e = layout(w, h).editor;
         let top = e.min.y + 96.0 + self.timeline().head;
         Rect::from_min_max(
@@ -277,6 +277,23 @@ impl View {
             y: at.y - self.rows_top(w, h),
             keep,
         });
+    }
+
+    /// A double press on the space between two clips picks it, so that Delete closes it.
+    pub(crate) fn gap_double(&mut self, w: f32, h: f32, at: Pos2) -> bool {
+        let Hit::Lane(i) = self.lane_hit(w, h, at) else {
+            return false;
+        };
+        let t = self.lane_time(w, h, at);
+        if self.tool != MOVE || self.tracks.get(i).and_then(|k| gap_at(k, t)).is_none() {
+            return false;
+        }
+        self.lane.hold = None;
+        self.selected_clip = None;
+        self.selected_track = Some(i);
+        self.lane.gap = Some((i, t));
+        self.chosen = Some("Press Delete to close this gap.".into());
+        true
     }
 
     fn range_from(&mut self, w: f32, h: f32, at: Pos2) {
@@ -564,9 +581,8 @@ impl View {
             Some(Hold::Pick { .. }) if !p.moved => {
                 if !self.shift {
                     self.selected_clip = None;
-                    let on = self.selected_track;
-                    let empty = on.and_then(|i| gap_at(self.tracks.get(i)?, p.time));
-                    self.lane.gap = on.zip(empty.map(|_| p.time));
+                    // One press takes the track. The space itself is picked by a double press.
+                    self.lane.gap = None;
                 }
                 self.lane_click(p.time);
             }
@@ -870,8 +886,17 @@ impl View {
             _ => {}
         }
         let on = |c: C| Some(c);
-        if self.dial_under(w, h, at) {
-            return on(C::ResizeVertical);
+        match self.dial_part(w, h, at) {
+            Some(true) => return on(C::Text),
+            Some(false) => return on(C::ResizeVertical),
+            None => {}
+        }
+        if let Some(c) = self.overview_pointer(e, at) {
+            return on(c);
+        }
+        // An empty place on a header takes the track.
+        if matches!(under, Hit::Header(_)) {
+            return on(C::Grab);
         }
         if let Hit::Ruler(_) = under {
             let hand = at.y < e.min.y + 74.0 + crate::wave_tools::HAND;
@@ -913,6 +938,26 @@ impl View {
             None if self.over_line(w, h, at) => None,
             None if self.tool == SLIP => on(C::ResizeHorizontal),
             None => on(C::Grab),
+        }
+    }
+
+    /// The bracket to show over the edge of a clip that a press would trim.
+    pub(crate) fn trim_under(&self, w: f32, h: f32, at: Pos2) -> Option<crate::pointers::Own> {
+        use crate::multitrack::Zone;
+        let editor = layout(w, h).editor;
+        let shaped = self.lane_cursor(w, h, at) == Some(CursorIcon::ResizeHorizontal);
+        if !shaped
+            || self.alt
+            || matches!(self.tool, TIME | RAZOR)
+            || !self.lanes_rect(w, h).contains(at)
+        {
+            return None;
+        }
+        let (tracks, buses) = (&self.tracks, &self.master.buses);
+        match crate::multitrack::zone(editor, tracks, buses, self.timeline(), at)?.2 {
+            Zone::Start => Some(crate::pointers::Own::TrimLeft),
+            Zone::End => Some(crate::pointers::Own::TrimRight),
+            _ => None,
         }
     }
 

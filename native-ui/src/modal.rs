@@ -347,10 +347,41 @@ pub fn working(f: &mut Form, share: f32, what: &str) {
     let b = f.at(0.0, f.width(), 6.0);
     f.bar(b, share);
     f.y += 16.0;
+    let left = match time_left(share) {
+        Some(t) => format!("   {t}"),
+        None => String::new(),
+    };
     f.para(
-        &format!("{what}... {}%", (share * 100.0).round() as i32),
+        &format!("{what}... {}%{left}", (share * 100.0).round() as i32),
         TEXT_DIM,
     );
+}
+
+/// How long work still takes, from how long its share took so far. Nothing until that can be told.
+/// There is one such work at a time: a share that goes back is a new one.
+pub fn time_left(share: f32) -> Option<String> {
+    static WORK: std::sync::Mutex<Option<(std::time::Instant, f32)>> = std::sync::Mutex::new(None);
+    let mut work = WORK.lock().ok()?;
+    let (since, _) = match *work {
+        Some(w) if share >= w.1 => w,
+        _ => (std::time::Instant::now(), share),
+    };
+    *work = Some((since, share));
+    left_after(since.elapsed().as_secs_f32(), share)
+}
+
+pub(crate) fn left_after(took: f32, share: f32) -> Option<String> {
+    if took < 2.0 || !(0.02..1.0).contains(&share) {
+        return None;
+    }
+    let left = took * (1.0 - share) / share;
+    Some(match left.round() as u32 {
+        s if s < 5 => "A few seconds left".to_string(),
+        s if s < 60 => format!("About {} seconds left", s.div_ceil(5) * 5),
+        s if s < 90 => "About a minute left".to_string(),
+        s if s < 3600 => format!("About {} minutes left", (s + 30) / 60),
+        s => format!("About {:.1} hours left", s as f32 / 3600.0),
+    })
 }
 
 impl View {

@@ -4461,7 +4461,7 @@ impl View {
                 }
                 return;
             }
-            if self.line_double(w, h, at) {
+            if self.line_double(w, h, at) || self.gap_double(w, h, at) {
                 return;
             }
             #[cfg(all(feature = "media", not(test)))]
@@ -5877,7 +5877,7 @@ impl View {
 
     fn click_inner(&mut self, w: f32, h: f32, at: Pos2) {
         #[cfg(all(feature = "media", not(test)))]
-        if self.notice_pressed(w, h, at) {
+        if self.notice_pressed(w, h, at) || self.card_pressed(w, h, at) {
             return;
         }
         if self.scroll_bar_pressed(w, h, at) {
@@ -6021,6 +6021,14 @@ impl View {
                             self.dialog = None;
                             if label == "Remove All" {
                                 self.clear_favs();
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with(crate::session_reading::MISSING) {
+                            self.dialog = None;
+                            if label != "OK" {
+                                self.link_missing();
                             }
                             return;
                         }
@@ -6690,6 +6698,9 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
     #[cfg(all(feature = "media", not(test)))]
     view.draw_notice(&p, w, h);
+    if view.dialog.is_none() && view.modal.is_none() {
+        view.draw_reading(&p, w, h);
+    }
     if view.in_program {
         draw_back_button(&p, l.status);
     }

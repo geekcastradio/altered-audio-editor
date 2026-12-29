@@ -378,6 +378,13 @@ impl View {
         if self.dialog.is_some() || self.open.is_some() || self.context.is_some() {
             return None;
         }
+        // An effect's window lies over the lanes and the panels.
+        #[cfg(all(feature = "media", not(test)))]
+        if self.fx.is_some() || self.modal.is_some() {
+            if let Some(c) = self.over_pointer(w, h, at) {
+                return c;
+            }
+        }
         #[cfg(all(feature = "media", not(test)))]
         if let Some(c) = self.spectrum_cursor(w, h, at) {
             return Some(c);
@@ -389,7 +396,9 @@ impl View {
             return Some(egui::CursorIcon::ResizeHorizontal);
         }
         let Some(d) = self.dock.divider_at(w, h, at) else {
-            return self.lane_cursor(w, h, at);
+            return self
+                .lane_cursor(w, h, at)
+                .or_else(|| self.plain_pointer(w, h, at));
         };
         Some(if d.row {
             egui::CursorIcon::ResizeHorizontal

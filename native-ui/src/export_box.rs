@@ -27,7 +27,7 @@ use crate::theme::*;
 /// Where both interfaces keep the last choices.
 const KEPT: &str = "export.mixdown";
 const SAME: &str = "Same as the session";
-const NAMES: f32 = 76.0;
+const NAMES: f32 = 92.0;
 const WIDE: f32 = 110.0;
 
 /// What is written.
@@ -87,6 +87,9 @@ pub struct ExportBox {
     scanned: String,
     sub: Option<Sub>,
     about: bool,
+    /// Which of the two parts under the choices are unfolded.
+    more: bool,
+    loud: bool,
     replace: Option<PathBuf>,
     failed: Option<String>,
     doing: &'static str,
@@ -142,7 +145,7 @@ impl ExportBox {
         if self.sub.is_some() {
             440.0
         } else {
-            520.0
+            680.0
         }
     }
 
@@ -229,24 +232,42 @@ impl ExportBox {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             return f.para(&format!("{name} already exists in that folder."), TEXT);
         }
+        // Names as bright as what they name, so they read well on the box.
+        let row = |f: &mut Form, name: &str| {
+            let b = f.at(0.0, NAMES, 26.0);
+            f.text(b, name, FONT_SIZE, TEXT, Face::Plain);
+            let b = f.at(NAMES + 8.0, f.width() - NAMES - 8.0, 26.0);
+            f.y += 36.0;
+            b
+        };
+        // While it is written there is nothing to choose, only how far it is.
+        if let Some(share) = share.filter(|_| self.doing != "Scanning") {
+            let name = format!("{}.{}", self.name, self.format.kind.as_str());
+            let b = row(f, "File");
+            f.line(b, &name, FONT_SIZE, TEXT);
+            let b = row(f, "Location");
+            f.line(b, &self.folder, FONT_SIZE, TEXT);
+            f.y += 4.0;
+            return working(f, share, self.doing);
+        }
         let free = share.is_none();
         let on = |act: &'static str| if free { act } else { "none" };
-        let b = f.row("File name", NAMES);
+        let b = row(f, "File name");
         let ext = format!(".{}", self.format.kind.as_str());
         let mut field = b;
         field.max.x -= 44.0;
         f.field(field, &self.name, on("words:name"));
         let mut e = b;
         e.min.x = field.max.x + 6.0;
-        f.text(e, &ext, FONT_SIZE, TEXT_FAINT, Face::Number);
-        let b = f.row("Location", NAMES);
+        f.text(e, &ext, FONT_SIZE, TEXT, Face::Number);
+        let b = row(f, "Location");
         let mut field = b;
         field.max.x -= 86.0;
         f.search(field, &self.folder, "Choose a folder", on("words:folder"));
         let mut e = b;
         e.min.x = field.max.x + 6.0;
         f.button(e, "Browse\u{2026}", free, "browse");
-        let b = f.row("Format", NAMES);
+        let b = row(f, "Format");
         let (label, about) = fields::label(self.format.kind);
         let mut field = b;
         field.max.x -= 32.0;
@@ -261,59 +282,72 @@ impl ExportBox {
             f.fine("Surround layouts are written as a WAV with one channel per speaker.");
         }
         let settings = of::describe_settings(&self.format);
-        let boxes: [(&str, String, &'static str, bool); 3] = [
+        let rows: [(&str, String, &'static str, bool); 3] = [
             (
-                "SAMPLE TYPE",
+                "Sample type",
                 of::describe_sample_type(&self.format, self.src),
                 "sub:type",
                 true,
             ),
             (
-                "FORMAT SETTINGS",
+                "Settings",
                 settings.clone().unwrap_or("No extra options".into()),
                 "sub:settings",
                 settings.is_some(),
             ),
-            ("MIXDOWN OPTIONS", self.mix_text(), "sub:mix", true),
+            ("Mixdown", self.mix_text(), "sub:mix", true),
         ];
-        for (name, text, act, able) in boxes {
-            let b = f.at(0.0, f.width(), 54.0);
-            f.fill(b, SURFACE_1);
-            f.edge(b, BORDER);
-            f.y += 6.0;
-            let head = f.at(10.0, 200.0, 22.0);
-            f.text(head, name, FONT_SIZE_SMALL, TEXT_FAINT, Face::Strong);
-            let but = f.at(f.width() - 88.0, 78.0, 22.0);
-            f.button(but, "Change\u{2026}", free && able, act);
-            f.y += 24.0;
-            let line = f.at(10.0, f.width() - 20.0, 18.0);
-            f.text(line, &text, FONT_SIZE_SMALL, VALUE, Face::Number);
-            f.y += 30.0;
+        for (name, text, act, able) in rows {
+            let b = row(f, name);
+            let mut line = b;
+            line.max.x -= 88.0;
+            let ink = if able { TEXT } else { TEXT_DIM };
+            f.line(line, &text, FONT_SIZE, ink);
+            let mut but = b;
+            but.min.x = b.max.x - 80.0;
+            if able {
+                f.button(but, "Change\u{2026}", free, act);
+            }
         }
         let size = self.size();
-        let mut said = of::describe_format(&self.format, self.src);
         if !size.is_empty() {
-            said = format!("{said}  \u{00b7} about {size}");
+            let b = row(f, "File size");
+            f.line(b, &format!("About {size}"), FONT_SIZE, TEXT);
         }
-        f.y += 4.0;
-        f.para(&said, VALUE);
-        let line = |f: &mut Form, ticked: bool, label: &str, act: &'static str, x: f32| {
-            let b = f.at(x, f.width() - x, 20.0);
-            f.tick(b, ticked, label, if free { act } else { "none" });
-            f.y += 24.0;
+        // The rest is folded away, with what is chosen in it beside its name.
+        let fold = |f: &mut Form, open: bool, name: &str, said: &str, act: &'static str| {
+            let b = f.at(0.0, f.width(), 1.0);
+            f.fill(b, BORDER);
+            f.y += 8.0;
+            let b = f.at(0.0, f.width(), 24.0);
+            f.press(b, act);
+            let icon = f.at(-2.0, 16.0, 24.0);
+            f.icon(icon, if open { "lib-down" } else { "lib-right" }, TEXT, "");
+            let b = f.at(18.0, NAMES + 60.0, 24.0);
+            f.text(b, name, FONT_SIZE, TEXT, Face::Strong);
+            let b = f.at(NAMES + 78.0, f.width() - NAMES - 78.0, 24.0);
+            f.text_right(b, said, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+            f.y += 32.0;
         };
+        let line = |f: &mut Form, ticked: bool, label: &str, act: &'static str| {
+            let b = f.at(18.0, f.width() - 18.0, 20.0);
+            f.tick(b, ticked, label, if free { act } else { "none" });
+            f.y += 26.0;
+        };
+        // What is left to choose besides the file itself.
         let lossless = matches!(self.format.kind, Format::Wav | Format::Flac);
+        let mut ticks: Vec<(bool, String, &'static str)> = Vec::new();
         if !self.simple() {
-            line(f, self.add, "Add the file to the Files panel", "add", 0.0);
-            let can = !matches!(self.format.kind, Format::Aiff | Format::Caf);
-            if self.chapter_count == 0 {
-                let label = "Add chapters to the file (no chapter markers yet)";
-                line(f, false, label, "none", 0.0);
-            } else {
+            ticks.push((self.add, "Add the file to the Files panel".into(), "add"));
+            if self.chapter_count > 0 {
+                let can = !matches!(self.format.kind, Format::Aiff | Format::Caf);
                 let n = plural(self.chapter_count, "chapter marker");
                 let act = if can { "chapters" } else { "none" };
-                let label = format!("Add the {n} to the file");
-                line(f, self.chapters && can, &label, act, 0.0);
+                ticks.push((
+                    self.chapters && can,
+                    format!("Add the {n} to the file"),
+                    act,
+                ));
             }
         }
         if self.marker_count > 0 && lossless {
@@ -322,29 +356,49 @@ impl ExportBox {
                 Format::Wav => "as cue points",
                 _ => "as a cue sheet",
             };
-            let label = format!("Add all {n} {kind}");
-            line(f, self.markers, &label, "markers", 0.0);
+            ticks.push((self.markers, format!("Add all {n} {kind}"), "markers"));
         }
-        line(f, self.verify, "Check the file after saving", "verify", 0.0);
-        if !self.simple() {
-            let act = if self.multi() { "none" } else { "normalize" };
-            let label = "Bring the file to a loudness target";
-            line(f, self.goal().is_some(), label, act, 0.0);
-            if let Some(t) = self.goal() {
-                let b = f.at(22.0, 300.0, 24.0);
-                f.pick(b, &t.name, free, "list:target");
-                f.y += 32.0;
+        ticks.push((self.verify, "Check the file after saving".into(), "verify"));
+        let on = ticks.iter().filter(|t| t.0).count();
+        let said = match on {
+            0 => "None on".to_string(),
+            n => format!("{n} on"),
+        };
+        fold(f, self.more, "More options", &said, "more");
+        if self.more {
+            for (ticked, label, act) in &ticks {
+                line(f, *ticked, label, act);
             }
-            if self.scan != "never" && !self.multi() {
-                scan_rows(
-                    self.report.as_ref(),
-                    self.goal(),
-                    self.mono(),
-                    &self.scan,
-                    free,
-                    22.0,
-                    f,
-                );
+            f.y += 6.0;
+        }
+        if !self.simple() {
+            let said = match (self.goal(), &self.report) {
+                (Some(t), _) => t.name.clone(),
+                (None, Some(_)) => "Scanned".into(),
+                _ => "Not changed".into(),
+            };
+            let open = self.loud || self.report.is_some();
+            fold(f, open, "Loudness", &said, "loud");
+            if open {
+                let act = if self.multi() { "none" } else { "normalize" };
+                let label = "Bring the file to a loudness target";
+                line(f, self.goal().is_some(), label, act);
+                if let Some(t) = self.goal() {
+                    let b = f.at(40.0, 300.0, 24.0);
+                    f.pick(b, &t.name, free, "list:target");
+                    f.y += 34.0;
+                }
+                if self.scan != "never" && !self.multi() {
+                    scan_rows(
+                        self.report.as_ref(),
+                        self.goal(),
+                        self.mono(),
+                        &self.scan,
+                        free,
+                        18.0,
+                        f,
+                    );
+                }
             }
         }
         if let Some(why) = &self.failed {
@@ -630,6 +684,8 @@ impl View {
             scanned: String::new(),
             sub: None,
             about: false,
+            more: false,
+            loud: false,
             replace: None,
             failed: None,
             doing: "Exporting",
@@ -779,6 +835,8 @@ impl View {
                     }
                 }
                 "about" => e.about = !e.about,
+                "more" => e.more = !e.more,
+                "loud" => e.loud = !e.loud,
                 "keep" => e.replace = None,
                 "add" => e.add = !e.add,
                 "chapters" => e.chapters = !e.chapters,

@@ -86,6 +86,29 @@ pub fn demo() -> WaveData {
     }
 }
 
+/// Frames in a block of a stand-in's one level.
+pub(crate) const FLAT_BLOCK: u32 = 1 << 16;
+
+impl WaveData {
+    /// A flat line for a file of which only the length is known, until it is read.
+    pub fn stand_in(name: String, (rate, channels, length): (u32, u16, u64)) -> Self {
+        let channels = usize::from(channels.max(1));
+        let blocks = length.div_ceil(u64::from(FLAT_BLOCK)).max(1) as usize;
+        Self {
+            name,
+            rate: rate.max(1),
+            channels,
+            length,
+            levels: vec![(FLAT_BLOCK, vec![0; blocks * channels * 2])],
+        }
+    }
+
+    /// Whether it is one: a file that was read has finer levels too.
+    pub fn is_stand_in(&self) -> bool {
+        matches!(self.levels[..], [(FLAT_BLOCK, _)])
+    }
+}
+
 /// Which level to read: the coarsest whose blocks are no wider than a pixel, else the finest.
 fn pick_level(levels: &[(u32, Vec<i16>)], frames_per_px: f64) -> usize {
     let mut best: Option<usize> = None;

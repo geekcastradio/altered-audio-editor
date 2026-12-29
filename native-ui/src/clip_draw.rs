@@ -128,6 +128,17 @@ fn draw(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under: Color32) 
     p.rect(r(left, y(1.0), right, y(1.0 + bottom)), over);
     let body = r(left, y(1.0 + TITLE), right, y(1.0 + bottom));
     match file {
+        Some(f) if f.is_stand_in() => {
+            let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(body));
+            let p = P { p: &inside };
+            let ink = colour(if day {
+                dark(own, 0.55)
+            } else {
+                light(own, 0.55)
+            });
+            p.hline(body.center().y, left, right, ink.gamma_multiply(0.5));
+            p.text(left + 8.0, body.max.y - 26.0, "Reading...", 11.0, ink);
+        }
         Some(f) => wave(
             p,
             l,
@@ -364,7 +375,7 @@ fn title(
             p.p.rect_filled(b, 3.0, Color32::from_rgba_unmultiplied(14, 14, 16, 140));
             let ink = Color32::from_gray(0xf2);
             let wide = p.text(x + 6.0, l.top + 8.0, &label, 10.0, ink);
-            crate::menus::wedge(p, pos2(x + 13.0 + wide, l.top + 8.0), true, ink);
+            crate::menus::wedge(p, pos2(x + 13.0 + wide, l.top + 8.0), true, 1.0, ink);
             tag_right = x - 6.0;
         }
     }

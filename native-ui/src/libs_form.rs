@@ -1080,6 +1080,8 @@ impl View {
             "fold" => {
                 let (_, folded) = self.libs.sections(self.library_query());
                 let shut = folded.iter().any(|f| f == rest);
+                // The details are for a file that was pressed, not for one put out of sight.
+                self.libs.selected.clear();
                 self.libs
                     .set_view(|v| *v = crate::library_view::toggle_section(v, rest, shut));
             }

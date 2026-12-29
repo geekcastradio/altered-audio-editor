@@ -147,20 +147,20 @@ impl View {
             y += if row.kind == Kind::Sep { 9.0 } else { row.h };
             rows.push(row);
         };
+        put(Some(FIND.into()));
+        put(Some(CLEAR.into()));
         // Numbered as in the normal view, so a number typed goes to its row.
         let mut n = 0;
         for list in [sessions, files] {
             if list.is_empty() {
                 continue;
             }
+            put(None);
             for path in list {
                 n += 1;
-                put(Some(format!("{n}  {path}")));
+                put(Some(format!("{n} {path}")));
             }
-            put(None);
         }
-        put(Some(FIND.into()));
-        put(Some(CLEAR.into()));
         sub.h = y + 5.0;
         sub.rows = rows;
     }
@@ -218,7 +218,7 @@ impl View {
             return true;
         }
         // Without its number, which a pick from the search does not have.
-        let entry = match entry.split_once("  ") {
+        let entry = match entry.split_once(' ') {
             Some((n, path)) if n.parse::<usize>().is_ok() => path,
             _ => entry,
         };

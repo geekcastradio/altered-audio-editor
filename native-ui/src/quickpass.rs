@@ -566,7 +566,8 @@ impl View {
             x += wide + 3.0;
         };
         if q.busy() {
-            put(f, &self.quickpass_progress(), false, "", true);
+            let share = (self.quickpass_share() * 100.0) as u32;
+            put(f, &format!("Scanning {share}%"), false, "", true);
             put(f, "Cancel", true, "cancel:", false);
         } else {
             put(f, "Scan", true, "scan:", true);
@@ -668,8 +669,13 @@ impl View {
             }
         });
         f.fill(edge(foot, foot + 1.0), BORDER);
+        if q.busy() {
+            let share = self.quickpass_share();
+            f.bar(edge(foot - 6.0, foot), share);
+        }
         let fixed = q.done.len();
         let said = match q.scanned {
+            _ if q.busy() => format!("{}...", self.quickpass_progress()),
             false => "Ready.".to_string(),
             true => format!(
                 "{waiting} {} to fix{}.",
@@ -950,6 +956,9 @@ impl View {
 impl View {
     fn quickpass_progress(&self) -> String {
         String::new()
+    }
+    fn quickpass_share(&self) -> f32 {
+        0.0
     }
     pub fn quickpass_scan(&mut self, _: bool) {}
     fn quickpass_stop(&mut self) {}
