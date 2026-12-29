@@ -324,6 +324,9 @@ fn makers(reg: &plugins::Registry) -> BTreeMap<String, String> {
 }
 
 fn scanned(report: &plugins::ScanReport) -> String {
+    if report.off {
+        return plugins::TURNED_OFF.into();
+    }
     let many = if report.found == 1 { "" } else { "s" };
     let failed = match report.failed {
         0 => String::new(),

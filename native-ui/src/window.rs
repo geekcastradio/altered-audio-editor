@@ -1531,7 +1531,6 @@ impl eframe::App for App {
             self.view.settings_dir = crate::ui_switch::settings_dir();
             // There is a view to go back to only where the web interface is built in too.
             self.view.in_program = !crate::alone::is();
-            self.view.speak();
             if let Some(root) = crate::taking::cache_root(self.view.settings_dir.as_deref()) {
                 crate::startup::use_cache(&root);
             }

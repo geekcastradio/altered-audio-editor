@@ -891,7 +891,7 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
     p.p.text(
         pos2(o.min.x + 15.0, o.min.y + 21.0),
         egui::Align2::LEFT_CENTER,
-        m.title(),
+        crate::lang::tr(m.title().as_ref()),
         egui::FontId::new(14.0, semibold()),
         TITLE,
     );

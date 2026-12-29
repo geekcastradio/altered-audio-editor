@@ -71,6 +71,10 @@
       const [report, r] = await pluginsScan(all);
       reg = r;
       pluginsVersion.update((n) => n + 1);
+      if (report.off) {
+        onNotice("Plug-ins are turned off in Edit > Settings > Effects.");
+        return;
+      }
       const failed = report.failed ? `, ${report.failed} could not be read` : "";
       const stopped = report.stopped ? " Stopped early: Scan again to read the rest." : "";
       onNotice(`Plug-in scan: ${report.found} plug-in${report.found === 1 ? "" : "s"} found${failed}.${stopped}`);

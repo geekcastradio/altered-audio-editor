@@ -277,7 +277,7 @@
   function resetPage() {
     const def = DEFAULT_SETTINGS;
     if (page === "General") Object.assign(d.app, { zoomStep: def.zoomStep, wheelAnchor: def.wheelAnchor, wheelZooms: def.wheelZooms, fadeShape: def.fadeShape, dropMany: def.dropMany, nativeWaveformTest: def.nativeWaveformTest, showSettingsMenu: def.showSettingsMenu });
-    else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, theme: def.theme, textSize: def.textSize });
+    else if (page === "Appearance") Object.assign(d.app, { colors: { ...NO_COLORS }, theme: def.theme, textSize: def.textSize, language: def.language });
     else if (page === "Autosave") Object.assign(d.app, { autosave: def.autosave, autosaveMinutes: def.autosaveMinutes, backups: def.backups, backupCount: def.backupCount, recentCount: def.recentCount });
     else if (page === "Session Media") Object.assign(d.app, { copyMedia: def.copyMedia, mediaFolder: def.mediaFolder, collectOnSave: def.collectOnSave, leaveLibraryFiles: def.leaveLibraryFiles });
     else if (page === "Playback and Recording") Object.assign(d.app, { meterYellowDb: def.meterYellowDb, meterRedDb: def.meterRedDb, meterSpeed: def.meterSpeed, meterRangeDb: def.meterRangeDb, autoThinPercent: def.autoThinPercent, playbackSpeed: def.playbackSpeed, stopAtSelectionEnd: def.stopAtSelectionEnd });
@@ -510,6 +510,7 @@
           </div>
           <label><select bind:value={d.app.theme}><option value="dark">Dark</option><option value="light">Light</option><option value="system">Sync with System</option><option value="classic">Classic</option></select> Theme <span class="why">Dark is the default. Classic is a darker, older look and is chosen here only.</span></label>
           <label><select bind:value={d.app.textSize}>{#each TEXT_SIZES as t}<option value={t}>{t}%</option>{/each}</select> Interface size <span class="why">Scales all text and controls. Applies when you press OK.</span></label>
+          <label><select bind:value={d.app.language}><option value="en">English</option><option value="es">Español (beta)</option>{#if d.app.language !== "en" && d.app.language !== "es"}<option value={d.app.language}>{d.app.language}</option>{/if}</select> Language <span class="why">For the Rust interface. This one is in English.</span></label>
         {:else if page === "Audio Devices"}
           <label class="row">
             Play through
@@ -696,6 +697,8 @@
           </fieldset>
           <label><input type="checkbox" bind:checked={d.app.ampModelAlways} /> Offer the Amp Model in the Add effect menus without Music Mode</label>
           <label><input type="checkbox" bind:checked={d.app.revealAfterExport} /> Offer to show the file when an export finishes</label>
+          <label><input type="checkbox" bind:checked={d.app.usePlugins} /> Use VST3 and CLAP plug-ins</label>
+          <p class="why">Off, no plug-in is started and none is scanned. Sessions keep the ones they have, skipped.</p>
           <label><input type="checkbox" bind:checked={d.app.realtimePlugins} /> Mix down sessions that use VST3 or CLAP plug-ins in real time</label>
           <p class="note">For plug-ins that only work at normal speed, such as pitch correction. Mixdowns and stems of sessions with plug-ins then run at playback speed, so an hour takes an hour. Built-in effects never need it.</p>
         {:else if page === "Cache and Files"}
@@ -773,7 +776,7 @@
           <fieldset>
             <legend>Playback</legend>
             <label><input type="checkbox" bind:checked={d.editor.followPlayhead} /> Scroll to follow the playhead</label>
-            <label><input type="checkbox" bind:checked={d.app.stopAtSelectionEnd} /> When playback starts within a selection, stop at the end of the selection <span class="why">On, as in Audition: select a stretch, press Space, and it stops at the end. Off: it plays on past the selection. Loop Playback and Skip Selection are not affected.</span></label>
+            <label><input type="checkbox" bind:checked={d.app.stopAtSelectionEnd} /> When playback starts within a selection, stop at the end of the selection <span class="why">On: select a stretch, press Space, and it stops at the end. Off: it plays on past the selection. Loop Playback and Skip Selection are not affected.</span></label>
             <label><input type="checkbox" bind:checked={d.app.playbackSpeed} /> Playback speed (experimental): adds Transport > Playback Speed, 0.5x to 2x with the pitch kept <span class="why">For listening and reviewing only; recording, exports and saved files are not affected. 0.5x and 2x sound smeared, the metronome is silent while it is not 1x, and it does not apply to 3D Space sessions heard on speakers. Back to 1x each time the program starts.</span></label>
             <label><input type="checkbox" bind:checked={d.app.scrubAudio} /> Play audio while scrubbing <span class="why">Drag the playhead along the ruler to hear it. Approximate: playback restarts at the pointer every moment.</span></label>
           </fieldset>

@@ -98,7 +98,8 @@
   {"n": 3, "kind": "radio", "at": "app/fillClickTexture", "is": "smooth"},
   {"n": 4, "kind": "check", "at": "app/ampModelAlways"},
   {"n": 5, "kind": "check", "at": "app/revealAfterExport"},
-  {"n": 6, "kind": "check", "at": "app/realtimePlugins"}
+  {"n": 6, "kind": "check", "at": "app/usePlugins"},
+  {"n": 7, "kind": "check", "at": "app/realtimePlugins"}
  ],
  "Loudness": [
   {"n": 1, "kind": "select", "at": "other/loudness.region", "values": ["us", "canada", "europe", "uk", "australia", "japan"]},

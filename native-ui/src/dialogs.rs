@@ -1146,6 +1146,7 @@ pub(crate) fn draw(
     texts: &Texts,
     focus: Option<usize>,
 ) {
+    let d = &*crate::dialog_lang::in_language(d);
     let cut = pane.map(|b| whole.p.with_clip_rect(whole.p.clip_rect().intersect(b.at)));
     let inside = cut.as_ref().map(|c| P { p: c });
     for (i, op) in d.ops.iter().enumerate() {

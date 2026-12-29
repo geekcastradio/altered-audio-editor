@@ -778,6 +778,8 @@ impl View {
         let theme = self.page_setting("theme");
         let shown = THEMES.iter().find(|t| theme == *t.0).unwrap_or(&THEMES[0]);
         let size = self.page_setting("textSize").as_i64().unwrap_or(100);
+        let lang = self.page_setting("language");
+        let lang = crate::lang::name_of(lang.as_str().unwrap_or("en"));
         for (x, shown, list, name, why) in [
             (
                 130.0,
@@ -792,6 +794,13 @@ impl View {
                 "list:size",
                 "Interface size",
                 "Scales all text and controls. Applies when you press OK.",
+            ),
+            (
+                130.0,
+                lang,
+                "list:lang",
+                "Language",
+                "A beta is not checked by a speaker yet. Applies when you press OK.",
             ),
         ] {
             let b = f.at(0.0, x, 22.0);
@@ -819,6 +828,7 @@ impl View {
             "export" => self.pages.want = Some(Want::SaveTheme(self.theme_text())),
             "import" => self.pages.want = Some(Want::OpenTheme),
             "base" => self.set_page_setting("theme", json!(to)),
+            "lang" => self.set_page_setting("language", json!(to)),
             "size" => {
                 let size: i64 = to.parse().unwrap_or(100);
                 self.set_page_setting("textSize", json!(size));
@@ -847,12 +857,16 @@ impl View {
             let now = form.field_text(&act);
             let _ = which;
             self.small.typing = Some((ID, act, now, true));
-        } else if act == "list:theme" || act == "list:size" {
+        } else if act == "list:theme" || act == "list:size" || act == "list:lang" {
             let rows = match act.as_str() {
                 "list:theme" => {
                     let row = |t: &(&str, &str)| (t.1.to_string(), format!("look:base:{}", t.0));
                     THEMES.iter().map(row).collect()
                 }
+                "list:lang" => crate::lang::all(self.settings_dir.as_deref())
+                    .iter()
+                    .map(|c| (crate::lang::name_of(c), format!("look:lang:{c}")))
+                    .collect(),
                 _ => {
                     let row = |s: &i64| (format!("{s}%"), format!("look:size:{s}"));
                     SIZES.iter().map(row).collect()

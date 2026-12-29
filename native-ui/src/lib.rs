@@ -79,6 +79,7 @@ pub mod context_rows;
 pub mod convert_dialog;
 #[cfg(feature = "sound")]
 pub mod device;
+pub mod dialog_lang;
 pub mod dialogs;
 pub mod dials;
 pub mod doc;

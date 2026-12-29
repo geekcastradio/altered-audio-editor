@@ -6,8 +6,8 @@
 //! drawn is looked up here first, and what is not in the list stays English. So nothing else in the
 //! program knows about languages, and a press on a button goes by its English name as before.
 //!
-//! A language is a file of its own, `languages/<code>.json` in the settings folder: English on the
-//! left, the other language on the right. `{}` stands for a number or a name, in the same order on
+//! A language is a file of its own, `languages/<code>.json`: English on the left, the other language
+//! on the right. Some come with the program; more can be put in the settings folder. `{}` stands for a number or a name, in the same order on
 //! both sides. `scripts/language-list.mjs` writes the list of what there is to translate.
 //! See `docs/languages.md`.
 
@@ -16,9 +16,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
-
-/// The preference that names the language (`es`). Without it the interface is English.
-pub const PREF_KEY: &str = "app.language";
 
 /// One language.
 #[derive(Debug, Default)]
@@ -112,6 +109,11 @@ pub fn set(words: Option<Words>) {
     *NOW.write().unwrap_or_else(PoisonError::into_inner) = words;
 }
 
+/// Whether another language than English is shown.
+pub fn is_on() -> bool {
+    ON.load(Ordering::Relaxed)
+}
+
 /// What to show for the English words `s`.
 pub fn tr(s: &str) -> Cow<'_, str> {
     // English is one look at a flag.
@@ -125,14 +127,71 @@ pub fn tr(s: &str) -> Cow<'_, str> {
     }
 }
 
-/// Reads `languages/<code>.json` in the settings folder.
-pub fn read(settings: &Path, code: &str) -> Result<Words, String> {
-    if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+/// The languages that come with the program: code, what it is called, its list.
+const OWN: &[(&str, &str, &str)] = &[(
+    "es",
+    "Espa\u{f1}ol (beta)",
+    include_str!("../../languages/es.json"),
+)];
+
+/// What a language is called in the list of them. One that somebody added is called by its code.
+pub fn name_of(code: &str) -> String {
+    if code == "en" {
+        return "English".into();
+    }
+    let own = OWN.iter().find(|l| l.0 == code);
+    own.map_or(code, |l| l.1).to_string()
+}
+
+fn file_in(settings: &Path, code: &str) -> std::path::PathBuf {
+    settings.join("languages").join(format!("{code}.json"))
+}
+
+fn is_code(code: &str) -> bool {
+    (2..=12).contains(&code.len()) && code.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+}
+
+/// The languages to choose from: English, those that come with the program, and those with a file
+/// in the settings folder.
+pub fn all(settings: Option<&Path>) -> Vec<String> {
+    let mut list: Vec<String> = vec!["en".into()];
+    list.extend(OWN.iter().map(|l| l.0.to_string()));
+    let files = settings.and_then(|s| std::fs::read_dir(s.join("languages")).ok());
+    let mut more: Vec<String> = files
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|f| Some(f.file_name().to_str()?.strip_suffix(".json")?.to_string()))
+        .filter(|c| is_code(c) && !list.contains(c))
+        .collect();
+    more.sort();
+    list.extend(more);
+    list
+}
+
+/// The words of a language. A file in the settings folder adds to those that come with the program
+/// and stands before them, so a translator sees a change without building anything.
+pub fn read(settings: Option<&Path>, code: &str) -> Result<Words, String> {
+    if !is_code(code) {
         return Err("that is not the name of a language".into());
     }
-    let file = settings.join("languages").join(format!("{code}.json"));
-    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let list = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+    let own = OWN.iter().find(|l| l.0 == code);
+    let mut list: BTreeMap<String, String> = match own {
+        Some(l) => serde_json::from_str(l.2).map_err(|e| e.to_string())?,
+        None => BTreeMap::new(),
+    };
+    let file = settings.map(|s| file_in(s, code)).filter(|f| f.is_file());
+    match file {
+        Some(file) => {
+            let said = |e: String| format!("{}: {e}", file.display());
+            let text = std::fs::read_to_string(&file).map_err(|e| said(e.to_string()))?;
+            let more: BTreeMap<String, String> =
+                serde_json::from_str(&text).map_err(|e| said(e.to_string()))?;
+            list.extend(more.into_iter().filter(|(_, to)| !to.trim().is_empty()));
+        }
+        None if own.is_none() => return Err(format!("there is no file for {code}")),
+        None => {}
+    }
     Ok(Words::of(list))
 }
 

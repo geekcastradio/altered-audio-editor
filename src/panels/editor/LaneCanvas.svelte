@@ -242,7 +242,7 @@
       g.fillStyle = color;
       g.globalAlpha *= light ? 0.42 : 0.2;
       g.fillRect(left, 1, right - left, lh - 2);
-      // No solid title bar (as in Audition): the name floats over the clip, in light text.
+      // No solid title bar: the name floats over the clip, in light text.
       g.globalAlpha = clip.muted || clip.take?.active === false ? 0.35 : 1;
       g.fillStyle = light ? "#15151a" : "#eef0f4";
       g.font = `11px ${css("--font-ui")}`;
