@@ -109,6 +109,22 @@ pub struct Tidy {
 }
 
 impl View {
+    /// Takes the language named in the saved settings. A list that cannot be read is said, and the
+    /// interface is English.
+    pub fn speak(&mut self) {
+        let Some(dir) = self.settings_dir.clone() else {
+            return;
+        };
+        let code = self.saved_value(crate::lang::PREF_KEY);
+        let Some(code) = code.as_str().filter(|c| !c.is_empty() && *c != "en") else {
+            return crate::lang::set(None);
+        };
+        match crate::lang::read(&dir, code) {
+            Ok(words) => crate::lang::set(Some(words)),
+            Err(e) => self.went_wrong(&format!("The language could not be used: {e}")),
+        }
+    }
+
     fn autosaves(&self) -> Option<PathBuf> {
         Some(self.settings_dir.as_ref()?.join("autosave"))
     }

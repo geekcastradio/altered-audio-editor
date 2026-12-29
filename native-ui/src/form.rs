@@ -136,6 +136,7 @@ const STRONG_WIDTHS: [u16; 95] = [
 
 /// How wide `text` is at `size`, semibold or not.
 pub(crate) fn measure(text: &str, size: f32, strong: bool) -> f32 {
+    let text = &*crate::lang::tr(text);
     let table = if strong {
         &STRONG_WIDTHS
     } else {
@@ -150,6 +151,7 @@ pub(crate) fn measure(text: &str, size: f32, strong: bool) -> f32 {
 
 /// `text` broken between words into lines no wider than `width`.
 pub(crate) fn wrap(text: &str, size: f32, strong: bool, width: f32) -> Vec<String> {
+    let text = &*crate::lang::tr(text);
     let mut out = vec![String::new()];
     for word in text.split([' ', '\n']).filter(|w| !w.is_empty()) {
         let last = out.last_mut().expect("a line");

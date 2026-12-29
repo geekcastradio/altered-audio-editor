@@ -48,3 +48,4 @@ app/tauri.conf.json
 src-tauri/updater/target/
 src-tauri/os-open/target/
 *.msix
+languages/template.json

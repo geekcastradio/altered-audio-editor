@@ -119,6 +119,7 @@ pub mod icons;
 pub mod kept;
 pub mod keys;
 pub mod lanes_look;
+pub mod lang;
 #[cfg(all(feature = "media", not(test)))]
 pub mod late_box;
 pub mod layers;
