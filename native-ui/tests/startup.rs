@@ -211,3 +211,12 @@ fn a_start_backs_up_the_settings_and_clears_half_written_exports() {
     let said = std::fs::read_to_string(dir.join("last-version.txt")).unwrap();
     assert_eq!(said, "1.2.3");
 }
+
+#[test]
+fn what_did_not_open_is_said_in_the_middle_of_the_window() {
+    let mut v = View::empty();
+    v.say_wrong("Could not open Show.altaudio: it is damaged".into());
+    let said = v.notice.as_ref().expect("a message over the window");
+    assert!(said.text.contains("Show.altaudio"));
+    assert_eq!(v.chosen.as_deref(), Some(said.text.as_str()));
+}

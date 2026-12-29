@@ -840,7 +840,7 @@ impl App {
                     ..
                 } => match file {
                     Err(e) => {
-                        view.chosen = Some(format!("Could not open {}: {e}", path.display()));
+                        view.say_wrong(format!("Could not open {}: {e}", path.display()));
                         view.list_unread(&path, Some(e), false);
                         if let Place::Drop(id, n) = drop {
                             view.landed(id, n, None);
@@ -909,7 +909,7 @@ impl App {
                     media,
                     other,
                 } => match *loaded {
-                    Err(e) => view.chosen = Some(format!("Could not open {}: {e}", path.display())),
+                    Err(e) => view.say_wrong(format!("Could not open {}: {e}", path.display())),
                     Ok(s) => {
                         let from = other.as_ref().map_or(&path, |o| &o.0).clone();
                         view.last_dir = from.parent().map(std::path::Path::to_path_buf);
@@ -1505,7 +1505,9 @@ impl eframe::App for App {
                 Err(e) => {
                     // Not written, so nothing closes.
                     self.view.leaving = None;
-                    format!("Could not save {}: {e}", req.target.display())
+                    let said = format!("Could not save {}: {e}", req.target.display());
+                    self.view.say_wrong(said.clone());
+                    said
                 }
             });
         }
