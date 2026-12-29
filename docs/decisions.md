@@ -5253,6 +5253,6 @@ Project lead: "Fix These: Web view replacements: started, not finished", with Si
 
 ## 2026-12-29: A saved session's folder is where it was saved, not where it was made
 
-- **The fault.** The Rust interface makes a new session in a temporary folder and keeps that path as the session's source after Save gives it a place. Takes, Reduce Mic Bleed, the export folder and Session Properties asked the source for the folder, so takes recorded after the first save went to the temporary folder.
-- **The fix.** Everything that wants the session's folder asks `session_folder` (or `session_file`), which knows where it was saved. Until it is saved, takes and made files go to the cache, as in the web view.
+- **The fault.** The Rust interface makes a new session in a temporary folder and keeps that path as the session's source after Save gives it a place. Takes, Reduce Bleed, the export folder and Session Properties asked the source for the folder, so takes recorded after the first save went to the temporary folder.
+- **The fix.** Everything that wants the session's folder asks `session_folder` (or `session_file`), which knows where it was saved. Until it is saved, takes go to the cache, as in the web view, and Reduce Bleed asks for a save first.
 - **The rescue.** A save copies any audio in an `aae-new-` temporary folder into the session's media folder and names the copy. The file it came from is left alone.

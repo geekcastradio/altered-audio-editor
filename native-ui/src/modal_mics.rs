@@ -837,13 +837,9 @@ impl View {
         }
     }
 
-    /// The folder for files a tool makes, beside the session, or beside the takes until it is
-    /// saved.
+    /// The folder for files a tool makes, beside the session. None until it is saved.
     pub(crate) fn beside_session(&self, name: &str) -> Option<std::path::PathBuf> {
-        match self.session_folder() {
-            Some(d) => Some(d.join(name)),
-            None => self.take_dir().map(|d| d.join(name)),
-        }
+        Some(self.session_folder()?.join(name))
     }
 
     /// Takes a file a tool made into the window. Gives its number and its place in the list of
