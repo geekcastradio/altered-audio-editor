@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "altered-audio-editor"
-version = "0.75.35"
+version = "0.75.36"
 dependencies = [
  "aae-native-ui",
  "allocation-counter",

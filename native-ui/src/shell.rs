@@ -6387,6 +6387,8 @@ pub fn draw(ctx: &egui::Context, w: f32, h: f32, scene: Scene) {
 pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     view.set_readouts();
     crate::skin::begin(view.theme, view.system_light);
+    #[cfg(not(test))]
+    crate::theme::text_weight(ctx, !crate::skin::is_light());
     crate::dock::set_now(&view.dock);
     let scene = view.scene;
     let l = layout(w, h);
