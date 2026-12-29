@@ -2,20 +2,65 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! The plug-in's own window. The host process opens a plain top-level
-//! window and lets the plug-in draw into it, so a plug-in window that
-//! hangs never freezes the editor. Windows only for now; elsewhere the
-//! plug-in's controls show in the editor's own effect window.
+//! The plug-in's own window. The host process opens a plain top-level window and lets the plug-in
+//! draw into it, so a plug-in window that hangs never freezes the editor. What a plug-in is told is
+//! the same everywhere and is here; the window itself is each system's own (`win`, `editor_x11.rs`
+//! and `editor_mac.rs`).
 
-#[cfg(not(windows))]
+use std::ffi::{c_void, CStr};
+use std::ptr;
 use std::sync::{Arc, Mutex};
 
-#[cfg(not(windows))]
-use crate::com::Edit;
-#[cfg(not(windows))]
-use vst3::ComPtr;
-#[cfg(not(windows))]
-use vst3::Steinberg::Vst::IEditController;
+use clap_sys::ext::gui::{clap_plugin_gui, clap_window, clap_window_handle};
+use clap_sys::plugin::clap_plugin;
+use vst3::Steinberg::Vst::{IEditController, IEditControllerTrait, ViewType};
+use vst3::Steinberg::{kResultTrue, FIDString, IPlugFrame, IPlugView, IPlugViewTrait, ViewRect};
+use vst3::{ComPtr, ComWrapper};
+
+use crate::com::{Edit, Frame};
+
+/// The window a plug-in goes into: a window handle on Windows, a window's number on X11, a view on
+/// a Mac.
+pub(crate) type Parent = *mut c_void;
+
+#[cfg(windows)]
+mod kind {
+    use super::*;
+    pub const PLATFORM: FIDString = vst3::Steinberg::kPlatformTypeHWND;
+    pub const API: &CStr = clap_sys::ext::gui::CLAP_WINDOW_API_WIN32;
+    pub const NOT_HERE: &str = "This plug-in's window does not support Windows.";
+    pub fn handle(p: Parent) -> clap_window_handle {
+        clap_window_handle { win32: p }
+    }
+}
+#[cfg(target_os = "macos")]
+mod kind {
+    use super::*;
+    pub const PLATFORM: FIDString = vst3::Steinberg::kPlatformTypeNSView;
+    pub const API: &CStr = clap_sys::ext::gui::CLAP_WINDOW_API_COCOA;
+    pub const NOT_HERE: &str = "This plug-in's window does not support this Mac.";
+    pub fn handle(p: Parent) -> clap_window_handle {
+        clap_window_handle { cocoa: p }
+    }
+}
+#[cfg(not(any(windows, target_os = "macos")))]
+mod kind {
+    use super::*;
+    pub const PLATFORM: FIDString = vst3::Steinberg::kPlatformTypeX11EmbedWindowID;
+    pub const API: &CStr = clap_sys::ext::gui::CLAP_WINDOW_API_X11;
+    pub const NOT_HERE: &str = "This plug-in's window does not support X11.";
+    pub fn handle(p: Parent) -> clap_window_handle {
+        clap_window_handle { x11: p as _ }
+    }
+}
+use kind::{handle, API, NOT_HERE, PLATFORM};
+
+#[cfg(target_os = "macos")]
+use crate::editor_mac as sys;
+#[cfg(not(any(windows, target_os = "macos")))]
+use crate::editor_x11 as sys;
+#[cfg(windows)]
+use win as sys;
 
 pub trait EditorWindow {
     /// Handles window messages; false once the user has closed it.
@@ -25,51 +70,199 @@ pub trait EditorWindow {
     fn raise(&mut self);
 }
 
-#[cfg(not(windows))]
-pub fn open(
-    _controller: &ComPtr<IEditController>,
-    _title: &str,
-    _edits: Arc<Mutex<Vec<Edit>>>,
-    _owner: u64,
-) -> Result<Box<dyn EditorWindow>, String> {
-    Err(
-        "Plug-in windows open on Windows for now. The plug-in's controls are in its effect window."
-            .into(),
-    )
+/// What a plug-in draws into its window with, whichever kind it is.
+pub(crate) trait View {
+    fn size(&self) -> (i32, i32);
+    fn can_resize(&self) -> bool;
+    /// Puts it in the window. False when it would not.
+    fn attach(&mut self, parent: Parent) -> bool;
+    fn sized(&mut self, w: i32, h: i32);
+    /// Takes it out again, before the window goes.
+    fn detach(&mut self);
 }
 
-/// A CLAP plug-in's window.
-#[cfg(not(windows))]
+struct Vst3View {
+    view: ComPtr<IPlugView>,
+    frame: ComWrapper<Frame>,
+    /// It is in a window, and has to be taken out.
+    inside: bool,
+}
+
+impl View for Vst3View {
+    fn size(&self) -> (i32, i32) {
+        // SAFETY: ViewRect is plain C data, so zeroed is valid, and the live view only writes
+        // into the one on this stack.
+        let r = unsafe {
+            let mut r: ViewRect = std::mem::zeroed();
+            self.view.getSize(&mut r);
+            r
+        };
+        (r.right - r.left, r.bottom - r.top)
+    }
+
+    fn can_resize(&self) -> bool {
+        // SAFETY: a live view (owned by self) on the main thread.
+        unsafe { self.view.canResize() == kResultTrue }
+    }
+
+    fn attach(&mut self, parent: Parent) -> bool {
+        // SAFETY: as above. The frame is kept as long as the view, and hwnd is our own live window.
+        unsafe {
+            if let Some(f) = self.frame.as_com_ref::<IPlugFrame>() {
+                self.view.setFrame(f.as_ptr());
+            }
+            self.inside = self.view.attached(parent, PLATFORM) == kResultTrue;
+        }
+        self.inside
+    }
+
+    fn sized(&mut self, w: i32, h: i32) {
+        let mut r = ViewRect {
+            left: 0,
+            top: 0,
+            right: w,
+            bottom: h,
+        };
+        // SAFETY: a live view, and a ViewRect on this stack.
+        unsafe {
+            self.view.onSize(&mut r);
+        }
+    }
+
+    fn detach(&mut self) {
+        // SAFETY: as VST3 asks: no frame, then out of the window, before the window goes.
+        unsafe {
+            self.view.setFrame(ptr::null_mut());
+            if std::mem::take(&mut self.inside) {
+                self.view.removed();
+            }
+        }
+    }
+}
+
+struct ClapView {
+    plugin: *const clap_plugin,
+    gui: clap_plugin_gui,
+}
+
+impl View for ClapView {
+    fn size(&self) -> (i32, i32) {
+        let (mut w, mut h) = (0u32, 0u32);
+        // SAFETY: the plug-in outlives its window (see `Loaded`), its gui was created, and this
+        // is the main thread. The sizes are written into this stack.
+        unsafe {
+            if let Some(f) = self.gui.get_size {
+                f(self.plugin, &mut w, &mut h);
+            }
+        }
+        (w as i32, h as i32)
+    }
+
+    fn can_resize(&self) -> bool {
+        // SAFETY: as above.
+        unsafe { self.gui.can_resize.is_some_and(|f| f(self.plugin)) }
+    }
+
+    fn attach(&mut self, parent: Parent) -> bool {
+        let window = clap_window {
+            api: API.as_ptr(),
+            specific: handle(parent),
+        };
+        // SAFETY: as above, with our own live window. The struct outlives the call.
+        unsafe {
+            let into = self.gui.set_parent.is_some_and(|f| f(self.plugin, &window));
+            if into {
+                if let Some(f) = self.gui.show {
+                    f(self.plugin);
+                }
+            }
+            into
+        }
+    }
+
+    fn sized(&mut self, w: i32, h: i32) {
+        let (mut w, mut h) = (w.max(1) as u32, h.max(1) as u32);
+        // SAFETY: as above.
+        unsafe {
+            if let Some(f) = self.gui.adjust_size {
+                f(self.plugin, &mut w, &mut h);
+            }
+            if let Some(f) = self.gui.set_size {
+                f(self.plugin, w, h);
+            }
+        }
+    }
+
+    fn detach(&mut self) {
+        // SAFETY: as above. Destroyed once, before the window it is in.
+        unsafe {
+            if let Some(f) = self.gui.hide {
+                f(self.plugin);
+            }
+            if let Some(f) = self.gui.destroy {
+                f(self.plugin);
+            }
+        }
+    }
+}
+
+/// Opens a CLAP plug-in's window.
 pub fn open_clap(
-    _plugin: &crate::clap::Plugin,
-    _title: &str,
-    _owner: u64,
+    plugin: &crate::clap::Plugin,
+    title: &str,
+    owner: u64,
 ) -> Result<Box<dyn EditorWindow>, String> {
-    Err(
-        "Plug-in windows open on Windows for now. The plug-in's controls are in its effect window."
-            .into(),
-    )
+    let (plugin, gui) = plugin
+        .gui()
+        .ok_or("This plug-in has no window of its own.")?;
+    let api = API.as_ptr();
+    // SAFETY: on the main thread, with a live plug-in whose gui is not open yet (the host keeps
+    // one window per plug-in).
+    unsafe {
+        if !gui.is_api_supported.is_some_and(|f| f(plugin, api, false)) {
+            return Err(NOT_HERE.into());
+        }
+        if !gui.create.is_some_and(|f| f(plugin, api, false)) {
+            return Err("The plug-in could not open its window.".into());
+        }
+    }
+    sys::open_view(Box::new(ClapView { plugin, gui }), title, owner)
 }
 
-#[cfg(windows)]
-pub use win::{open, open_clap};
+pub fn open(
+    controller: &ComPtr<IEditController>,
+    title: &str,
+    edits: Arc<Mutex<Vec<Edit>>>,
+    owner: u64,
+) -> Result<Box<dyn EditorWindow>, String> {
+    // SAFETY: on the host's main thread, as VST3 requires for views. The controller is alive
+    // (borrowed from the Plugin), and the view from createView is taken over by ComPtr (null
+    // gives None).
+    let view = unsafe {
+        let view = ComPtr::<IPlugView>::from_raw(controller.createView(ViewType::kEditor))
+            .ok_or("This plug-in has no window of its own.")?;
+        if view.isPlatformTypeSupported(PLATFORM) != kResultTrue {
+            return Err(NOT_HERE.into());
+        }
+        view
+    };
+    let frame = ComWrapper::new(Frame { edits });
+    sys::open_view(
+        Box::new(Vst3View {
+            view,
+            frame,
+            inside: false,
+        }),
+        title,
+        owner,
+    )
+}
 
 #[cfg(windows)]
 mod win {
     use std::cell::Cell;
-    use std::ffi::c_void;
     use std::ptr;
-    use std::sync::{Arc, Mutex};
 
-    use clap_sys::ext::gui::{
-        clap_plugin_gui, clap_window, clap_window_handle, CLAP_WINDOW_API_WIN32,
-    };
-    use clap_sys::plugin::clap_plugin;
-    use vst3::Steinberg::Vst::{IEditController, IEditControllerTrait, ViewType};
-    use vst3::Steinberg::{
-        kPlatformTypeHWND, kResultTrue, IPlugFrame, IPlugView, IPlugViewTrait, ViewRect,
-    };
-    use vst3::{ComPtr, ComWrapper};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -80,8 +273,7 @@ mod win {
         WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_THICKFRAME,
     };
 
-    use super::EditorWindow;
-    use crate::com::{Edit, Frame};
+    use super::{EditorWindow, View};
 
     thread_local! {
         static CLOSED: Cell<bool> = const { Cell::new(false) };
@@ -122,145 +314,6 @@ mod win {
         }
     }
 
-    /// What a plug-in draws into its window with, whichever kind it is.
-    trait View {
-        fn size(&self) -> (i32, i32);
-        fn can_resize(&self) -> bool;
-        /// Puts it in the window. False when it would not.
-        fn attach(&mut self, hwnd: HWND) -> bool;
-        fn sized(&mut self, w: i32, h: i32);
-        /// Takes it out again, before the window goes.
-        fn detach(&mut self);
-    }
-
-    struct Vst3View {
-        view: ComPtr<IPlugView>,
-        frame: ComWrapper<Frame>,
-        /// It is in a window, and has to be taken out.
-        inside: bool,
-    }
-
-    impl View for Vst3View {
-        fn size(&self) -> (i32, i32) {
-            // SAFETY: ViewRect is plain C data, so zeroed is valid, and the live view only writes
-            // into the one on this stack.
-            let r = unsafe {
-                let mut r: ViewRect = std::mem::zeroed();
-                self.view.getSize(&mut r);
-                r
-            };
-            (r.right - r.left, r.bottom - r.top)
-        }
-
-        fn can_resize(&self) -> bool {
-            // SAFETY: a live view (owned by self) on the main thread.
-            unsafe { self.view.canResize() == kResultTrue }
-        }
-
-        fn attach(&mut self, hwnd: HWND) -> bool {
-            // SAFETY: as above. The frame is kept as long as the view, and hwnd is our live window.
-            unsafe {
-                if let Some(f) = self.frame.as_com_ref::<IPlugFrame>() {
-                    self.view.setFrame(f.as_ptr());
-                }
-                self.inside =
-                    self.view.attached(hwnd as *mut c_void, kPlatformTypeHWND) == kResultTrue;
-            }
-            self.inside
-        }
-
-        fn sized(&mut self, w: i32, h: i32) {
-            let mut r = ViewRect {
-                left: 0,
-                top: 0,
-                right: w,
-                bottom: h,
-            };
-            // SAFETY: a live view, and a ViewRect on this stack.
-            unsafe {
-                self.view.onSize(&mut r);
-            }
-        }
-
-        fn detach(&mut self) {
-            // SAFETY: as VST3 asks: no frame, then out of the window, before the window goes.
-            unsafe {
-                self.view.setFrame(ptr::null_mut());
-                if std::mem::take(&mut self.inside) {
-                    self.view.removed();
-                }
-            }
-        }
-    }
-
-    struct ClapView {
-        plugin: *const clap_plugin,
-        gui: clap_plugin_gui,
-    }
-
-    impl View for ClapView {
-        fn size(&self) -> (i32, i32) {
-            let (mut w, mut h) = (0u32, 0u32);
-            // SAFETY: the plug-in outlives its window (see `Loaded`), its gui was created, and this
-            // is the main thread. The sizes are written into this stack.
-            unsafe {
-                if let Some(f) = self.gui.get_size {
-                    f(self.plugin, &mut w, &mut h);
-                }
-            }
-            (w as i32, h as i32)
-        }
-
-        fn can_resize(&self) -> bool {
-            // SAFETY: as above.
-            unsafe { self.gui.can_resize.is_some_and(|f| f(self.plugin)) }
-        }
-
-        fn attach(&mut self, hwnd: HWND) -> bool {
-            let window = clap_window {
-                api: CLAP_WINDOW_API_WIN32.as_ptr(),
-                specific: clap_window_handle {
-                    win32: hwnd as *mut c_void,
-                },
-            };
-            // SAFETY: as above, with our live window. The struct outlives the call.
-            unsafe {
-                let into = self.gui.set_parent.is_some_and(|f| f(self.plugin, &window));
-                if into {
-                    if let Some(f) = self.gui.show {
-                        f(self.plugin);
-                    }
-                }
-                into
-            }
-        }
-
-        fn sized(&mut self, w: i32, h: i32) {
-            let (mut w, mut h) = (w.max(1) as u32, h.max(1) as u32);
-            // SAFETY: as above.
-            unsafe {
-                if let Some(f) = self.gui.adjust_size {
-                    f(self.plugin, &mut w, &mut h);
-                }
-                if let Some(f) = self.gui.set_size {
-                    f(self.plugin, w, h);
-                }
-            }
-        }
-
-        fn detach(&mut self) {
-            // SAFETY: as above. Destroyed once, before the window it is in.
-            unsafe {
-                if let Some(f) = self.gui.hide {
-                    f(self.plugin);
-                }
-                if let Some(f) = self.gui.destroy {
-                    f(self.plugin);
-                }
-            }
-        }
-    }
-
     struct Win {
         hwnd: HWND,
         view: Box<dyn View>,
@@ -268,59 +321,7 @@ mod win {
         resizable: bool,
     }
 
-    /// Opens a CLAP plug-in's window.
-    pub fn open_clap(
-        plugin: &crate::clap::Plugin,
-        title: &str,
-        owner: u64,
-    ) -> Result<Box<dyn EditorWindow>, String> {
-        let (plugin, gui) = plugin
-            .gui()
-            .ok_or("This plug-in has no window of its own.")?;
-        let api = CLAP_WINDOW_API_WIN32.as_ptr();
-        // SAFETY: on the main thread, with a live plug-in whose gui is not open yet (the host keeps
-        // one window per plug-in).
-        unsafe {
-            if !gui.is_api_supported.is_some_and(|f| f(plugin, api, false)) {
-                return Err("This plug-in's window does not support Windows.".into());
-            }
-            if !gui.create.is_some_and(|f| f(plugin, api, false)) {
-                return Err("The plug-in could not open its window.".into());
-            }
-        }
-        open_view(Box::new(ClapView { plugin, gui }), title, owner)
-    }
-
-    pub fn open(
-        controller: &ComPtr<IEditController>,
-        title: &str,
-        edits: Arc<Mutex<Vec<Edit>>>,
-        owner: u64,
-    ) -> Result<Box<dyn EditorWindow>, String> {
-        // SAFETY: on the host's main thread, as VST3 requires for views. The controller is alive
-        // (borrowed from the Plugin), and the view from createView is taken over by ComPtr (null
-        // gives None).
-        let view = unsafe {
-            let view = ComPtr::<IPlugView>::from_raw(controller.createView(ViewType::kEditor))
-                .ok_or("This plug-in has no window of its own.")?;
-            if view.isPlatformTypeSupported(kPlatformTypeHWND) != kResultTrue {
-                return Err("This plug-in's window does not support Windows.".into());
-            }
-            view
-        };
-        let frame = ComWrapper::new(Frame { edits });
-        open_view(
-            Box::new(Vst3View {
-                view,
-                frame,
-                inside: false,
-            }),
-            title,
-            owner,
-        )
-    }
-
-    fn open_view(
+    pub(super) fn open_view(
         mut view: Box<dyn View>,
         title: &str,
         owner: u64,
@@ -385,7 +386,7 @@ mod win {
                 view.detach();
                 return Err("Could not open a window for the plug-in.".into());
             }
-            if !view.attach(hwnd) {
+            if !view.attach(hwnd as super::Parent) {
                 view.detach();
                 DestroyWindow(hwnd);
                 return Err("The plug-in could not open its window.".into());

@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::bleed_copy::clean_wav;
 use crate::dsp::automix::{hop_len, mix_from_levels, talk_seconds, track_levels, Settings};
 use crate::dsp::bleed;
+use crate::dsp::find_music::{Finder, Found, Sense};
 use crate::export::mixdown::{self, MixdownRequest};
 use crate::export::region;
 use crate::session::model::{EnvelopeCurve, EnvelopePoint, Id, Session};
@@ -151,6 +152,40 @@ fn levels_for(session: &Session, track: Id, end: u64) -> Result<Vec<f32>, String
         out.extend(track_levels(&mono, rate));
         at = to;
     }
+    Ok(out)
+}
+
+/// Where these tracks have music in them, each track by itself. `step` hears how far it is and says
+/// whether to go on; when it says no, nothing is given.
+pub fn find_music(
+    session: &Session,
+    tracks: &[Id],
+    sense: Sense,
+    mut step: impl FnMut(f32) -> bool,
+) -> Result<Vec<(Id, Found)>, String> {
+    let rate = session.sample_rate;
+    let end = session_end(session);
+    if end == 0 {
+        return Err("There is no audio to work from.".into());
+    }
+    let chunk = u64::from(rate) * 30;
+    let whole = (end * tracks.len().max(1) as u64) as f32;
+    let mut out = Vec::new();
+    for (n, id) in tracks.iter().enumerate() {
+        let only = isolate(session, Some(*id), None);
+        let mut finder = Finder::new(rate);
+        let mut at = 0u64;
+        while at < end {
+            let to = (at + chunk).min(end);
+            finder.push(&mono(&render(&only, at, to)?));
+            at = to;
+            if !step((n as u64 * end + at) as f32 / whole) {
+                return Ok(Vec::new());
+            }
+        }
+        out.extend(finder.finish(sense).into_iter().map(|f| (*id, f)));
+    }
+    out.sort_by(|a, b| a.1.start.total_cmp(&b.1.start));
     Ok(out)
 }
 

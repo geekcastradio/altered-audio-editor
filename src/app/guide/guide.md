@@ -154,6 +154,7 @@ These tools are for a conversation recorded with one mic per person, or a call r
 - **Auto Mic Mix and Talk Time** (Multitrack > Auto Mic Mix and Talk Time) finds who is talking and writes a volume lane on each mic that turns it down while someone else speaks. When nobody talks every mic stays open, so the room sound stays even. The same measurement reports how long each voice spoke. The lanes are ordinary automation you can edit.
 - **Sync Tracks** (Multitrack > Sync Tracks) lines up two recordings of the same conversation, such as a call recording against a local mic. It reports how far the second track trails the first and how fast their clocks drift apart, then moves the second track into line. It needs at least two minutes of shared audio. It measures drift but does not correct it yet.
 - **Close Dead Space** (Multitrack > Close Dead Space) shortens every stretch where no track has audio to a pause you pick. Everything after moves left together, so tracks stay in step.
+- **Find Music** (Multitrack > Find Music, in the Rust interface) lists where your tracks have music, also behind talk. Play each stretch, then mark it, mute it, or send it to Remove Music. It can be wrong both ways, so listen before you use it.
 - **Find Isolated Short Clips** (Multitrack > Find Isolated Short Clips) lists stray bumps, coughs and breaths left behind as tiny clips. You tick the ones to remove.
 
 ## Recording a remote guest

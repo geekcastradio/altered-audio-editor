@@ -376,11 +376,15 @@ name = "altered-plughost"
 version = "0.1.0"
 dependencies = [
  "clap-sys",
+ "libc",
  "libloading 0.8.9",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
  "serde",
  "serde_json",
  "vst3",
  "windows-sys 0.59.0",
+ "x11rb",
 ]
 
 [[package]]

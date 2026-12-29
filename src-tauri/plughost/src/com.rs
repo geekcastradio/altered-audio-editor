@@ -438,7 +438,82 @@ pub struct Frame {
 }
 
 impl Class for Frame {
+    #[cfg(not(target_os = "linux"))]
     type Interfaces = (IPlugFrame,);
+    #[cfg(target_os = "linux")]
+    type Interfaces = (IPlugFrame, vst3::Steinberg::Linux::IRunLoop);
+}
+
+/// On Linux a plug-in's window asks its frame for timers and to hear of its files: see `turns`.
+#[cfg(target_os = "linux")]
+mod run_loop {
+    use super::*;
+    use crate::turns;
+    use std::rc::Rc;
+    use vst3::ComRef;
+    use vst3::Steinberg::Linux::{
+        FileDescriptor, IEventHandler, IEventHandlerTrait, IRunLoopTrait, ITimerHandler,
+        ITimerHandlerTrait, TimerInterval,
+    };
+
+    /// A number for what one window asked for, to take out what is left when it goes.
+    fn mine(f: &Frame) -> u32 {
+        // CLAP plug-ins count their timers from 0, so the top bit keeps the two apart.
+        (std::ptr::from_ref(f) as usize >> 3) as u32 | 1 << 31
+    }
+
+    impl Drop for Frame {
+        fn drop(&mut self) {
+            let me = mine(self);
+            turns::drop_timers(|w| w.1 == me);
+            turns::drop_files(|w, _| w.1 == me);
+        }
+    }
+
+    impl IRunLoopTrait for Frame {
+        unsafe fn registerEventHandler(
+            &self,
+            handler: *mut IEventHandler,
+            fd: FileDescriptor,
+        ) -> tresult {
+            // SAFETY: the plug-in's own live object, or null, which gives None. Keeping a
+            // reference of our own keeps it alive until it is taken out.
+            let Some(h) = (unsafe { ComRef::from_raw(handler) }) else {
+                return kInvalidArgument;
+            };
+            let h = h.to_com_ptr();
+            // SAFETY: alive as said, called on the main thread as VST3 asks.
+            let call = move |_| unsafe { h.onFDIsSet(fd) };
+            turns::add_file((handler as usize, mine(self)), fd, 1, Rc::new(call));
+            kResultTrue
+        }
+
+        unsafe fn unregisterEventHandler(&self, handler: *mut IEventHandler) -> tresult {
+            match turns::drop_files(|w, _| w.0 == handler as usize) {
+                true => kResultTrue,
+                false => kInvalidArgument,
+            }
+        }
+
+        unsafe fn registerTimer(&self, handler: *mut ITimerHandler, ms: TimerInterval) -> tresult {
+            // SAFETY: as above.
+            let Some(h) = (unsafe { ComRef::from_raw(handler) }) else {
+                return kInvalidArgument;
+            };
+            let h = h.to_com_ptr();
+            // SAFETY: as above.
+            let call = move |_| unsafe { h.onTimer() };
+            turns::add_timer((handler as usize, mine(self)), ms, Rc::new(call));
+            kResultTrue
+        }
+
+        unsafe fn unregisterTimer(&self, handler: *mut ITimerHandler) -> tresult {
+            match turns::drop_timers(|w| w.0 == handler as usize) {
+                true => kResultTrue,
+                false => kInvalidArgument,
+            }
+        }
+    }
 }
 
 impl IPlugFrameTrait for Frame {

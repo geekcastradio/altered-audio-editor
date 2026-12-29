@@ -50,17 +50,31 @@ fn build_bundle() -> PathBuf {
     assert!(status.success(), "the test plug-in builds");
     let (lib, arch_dir, ext) = if cfg!(windows) {
         ("altered_testplug.dll", "x86_64-win", "vst3")
+    } else if cfg!(target_os = "macos") {
+        ("libaltered_testplug.dylib", "MacOS", "")
     } else {
         ("libaltered_testplug.so", "x86_64-linux", "so")
     };
     let bundle = target.join("AlteredTestGain.vst3");
     let dir = bundle.join("Contents").join(arch_dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(
-        target.join("debug").join(lib),
-        dir.join(format!("AlteredTestGain.{ext}")),
-    )
-    .unwrap();
+    let name = match ext {
+        "" => "AlteredTestGain".to_string(),
+        ext => format!("AlteredTestGain.{ext}"),
+    };
+    std::fs::copy(target.join("debug").join(lib), dir.join(&name)).unwrap();
+    if cfg!(target_os = "macos") {
+        let list = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>{name}</string>
+<key>CFBundleIdentifier</key><string>com.thegcrn.alteredtestgain</string>
+<key>CFBundlePackageType</key><string>BNDL</string>
+</dict></plist>
+"#
+        );
+        std::fs::write(bundle.join("Contents/Info.plist"), list).unwrap();
+    }
     bundle
 }
 
@@ -72,8 +86,13 @@ struct Host {
 
 impl Host {
     fn start() -> Host {
+        Self::start_with(&[])
+    }
+
+    fn start_with(vars: &[(&str, &std::ffi::OsStr)]) -> Host {
         let mut child = Command::new(env!("CARGO_BIN_EXE_altered-plughost"))
             .arg("--plugin-host")
+            .envs(vars.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -611,4 +630,49 @@ fn a_plugin_hears_its_key() {
         let out = h.process(&[], &quiet).unwrap();
         assert!(out.iter().all(|s| *s == 0.0), "{name} still hears it");
     }
+}
+
+/// Opens the test plug-in's window and gives what the plug-in saw from inside it: that its timer
+/// comes round, that the window takes the size it asks for, and that it hears of its own files.
+#[cfg(unix)]
+#[test]
+fn a_plug_in_window_opens_and_the_plug_in_is_called_in_it() {
+    // Needs a screen: the check on GitHub has one, and so has a computer in use.
+    if cfg!(target_os = "linux") && std::env::var_os("DISPLAY").is_none() {
+        eprintln!("no display, so no window to try");
+        return;
+    }
+    let said = std::env::temp_dir().join(format!("altered-view-{}", std::process::id()));
+    let _ = std::fs::remove_file(&said);
+    let bundle = test_bundle();
+    let mut h = Host::start_with(&[("ALTERED_TEST_VIEW", said.as_os_str())]);
+    assert!(matches!(
+        h.load(&bundle, None, vec![]),
+        Message::Loaded { .. }
+    ));
+    let open = Request::OpenEditor {
+        title: "Test window".into(),
+        owner: 0,
+    };
+    let opened = h.request(&open);
+    assert!(matches!(opened, Message::Ok), "{opened:?}");
+    let from = std::time::Instant::now();
+    let text = loop {
+        match std::fs::read_to_string(&said) {
+            Ok(t) if !t.is_empty() => break t,
+            _ if from.elapsed().as_secs() > 20 => panic!("the plug-in's timer never came round"),
+            _ => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
+    };
+    assert!(
+        text.starts_with("parent 420x260 sized 420x260 heard ") && !text.ends_with(" 0"),
+        "{text}"
+    );
+    // Asking again brings it up, closing takes it away, and it opens again after that.
+    assert!(matches!(h.request(&open), Message::Ok));
+    assert!(matches!(h.request(&Request::CloseEditor), Message::Ok));
+    assert!(matches!(h.request(&open), Message::Ok));
+    let y = h.process(&[], &impulse(256, 10));
+    assert!(y.is_some(), "it still plays with its window open");
+    let _ = std::fs::remove_file(&said);
 }

@@ -34,7 +34,7 @@ type Opened = Receiver<Result<(), String>>;
 /// What the window remembers about running plug-ins.
 #[derive(Default)]
 pub struct Plug {
-    /// The main window, for plug-in windows to stay above (Windows only; 0 elsewhere).
+    /// The main window, for plug-in windows to stay above (0 where there is none to give).
     pub owner: u64,
     /// The plug-in folder is to be asked for.
     pub want_folder: bool,

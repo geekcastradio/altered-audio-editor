@@ -2579,12 +2579,15 @@ fn pick_presets(_: crate::chain_panel::Want) -> Option<std::path::PathBuf> {
     None
 }
 
-/// Writes the session with the app's own saver and says how it went.
-/// The window itself on Windows, for plug-in windows to stay above it.
+/// The window itself on Windows and Linux, for plug-in windows to stay above it. A Mac gives no
+/// way to do that from another process.
 fn window_handle(frame: &eframe::Frame) -> u64 {
     use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
     match frame.window_handle().map(|h| h.as_raw()) {
         Ok(RawWindowHandle::Win32(h)) => h.hwnd.get() as usize as u64,
+        #[allow(clippy::unnecessary_cast)] // 32 bits wide on Windows
+        Ok(RawWindowHandle::Xlib(h)) => h.window as u64,
+        Ok(RawWindowHandle::Xcb(h)) => u64::from(h.window.get()),
         _ => 0,
     }
 }

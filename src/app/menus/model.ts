@@ -393,6 +393,7 @@ export const MENUS: readonly Menu[] = [
       item("multitrack.close-dead-space", "Close Dead Space..."),
       item("multitrack.run-chain", "Run Process Chain..."),
       item("multitrack.isolated-clips", "Find Isolated Short Clips..."),
+      item("multitrack.find-music", "Find Music..."),
       item("multitrack.sync-tracks", "Sync Tracks..."),
       item("multitrack.reduce-bleed", "Reduce Bleed..."),
       sep,

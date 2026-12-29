@@ -109,6 +109,8 @@ fn on_purpose(state: &str, menu: &str, label: &str) -> bool {
     match (menu, label) {
         // Loops the session's time selection too; the web view only a file's.
         ("Multitrack > Playback and Recording", "Loop Playback") => state != "empty",
+        // Only in this interface: the web view goes away.
+        ("Multitrack", "Find Music...") => state.starts_with("mt"),
         // These look at the open file when there is no session; the web view needs a session.
         ("Analysis", _) | ("File", "Check Loudness...") => state.starts_with("wave"),
         ("Edit > Select", "Select All Time" | "Clear Time Selection") => state.starts_with("wave"),

@@ -7927,6 +7927,13 @@
         enabled: () => !inWave() && session.current !== null,
         reason: () => (inWave() ? "Insert Session as Clip works in a Multitrack session." : "Open or start a session first."),
       }),
+      // Built in the Rust interface only: the web interface is on its way out.
+      actions.register({
+        id: "multitrack.find-music",
+        run: () => {},
+        enabled: () => false,
+        reason: () => "Find Music is in the Rust interface. Turn it on in Edit > Settings > General.",
+      }),
       actions.register({
         id: "multitrack.isolated-clips",
         run: () => {
