@@ -99,7 +99,7 @@ pub fn aaf(
                 start_tc: None,
                 tc_rate: picture,
                 embedded: None,
-                markers: Vec::new(),
+                markers: Vec::new().into(),
                 nested: None,
             });
             sources.len() - 1
