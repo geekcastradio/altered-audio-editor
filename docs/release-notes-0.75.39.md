@@ -22,7 +22,8 @@ Most of what is new came from editing and exporting a full episode in the Rust i
 - **One click on empty track space picks the track.** Double-click the space between two clips to pick the gap, then Delete closes it. This is so in both interfaces.
 - **Export Mixdown** is wider and easier to read. The less used choices are folded away, and while a file is written the box shows only the file, the percent and the time left.
 - **QuickPass** shows a percent while it scans. Other long jobs say how much time is left.
-- The "Exported" message and the questions about unsaved changes have a new look and are harder to miss.
+- The box after an export has a new look, stays until you close it and shows the file in its folder. If you would rather go straight back to your tracks, turn it off in Settings > Effects.
+- The questions about unsaved changes have a new look too.
 
 **New**
 

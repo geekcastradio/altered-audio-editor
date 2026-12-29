@@ -500,6 +500,26 @@ fn stems_and_playlist_ranges_are_written_as_files_of_their_own() {
     // A press on the notice goes no further, and its button closes it.
     v.click(W, H, egui::pos2(W / 2.0, H / 2.0 - 20.0));
     assert!(v.notice.is_some());
-    v.click(W, H, egui::pos2(W / 2.0 + 170.0, H / 2.0 + 46.0));
+    v.click(W, H, egui::pos2(W / 2.0 + 280.0, H / 2.0 + 48.0));
     assert!(v.notice.is_none());
+}
+
+#[test]
+fn the_box_after_an_export_can_be_switched_off() {
+    let dir = Folder::new("no-box");
+    let file = dir.0.join("tone.wav");
+    tone(&file, 1);
+    let mut v = view(&dir.0, &file);
+    v.say_center("Exported a.wav.".into(), Some(&file));
+    assert!(v.notice.take().is_some());
+    v.save_value(
+        "app.settings",
+        serde_json::json!({ "revealAfterExport": false }),
+    );
+    v.say_center("Exported a.wav.".into(), Some(&file));
+    assert!(v.notice.is_none());
+    assert_eq!(v.chosen.as_deref(), Some("Exported a.wav."));
+    // What went wrong is still said.
+    v.say_wrong("Could not write a.wav.".into());
+    assert!(v.notice.is_some());
 }

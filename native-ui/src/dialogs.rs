@@ -358,10 +358,10 @@ pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static 
     // As wide as the buttons need, and as high as the message does.
     let wide = |label: &str| 88.0f32.max(long(label, false).ceil() + 30.0);
     let row: f32 = buttons.iter().map(|b| wide(b) + 8.0).sum();
-    let w = 460.0f32.max(row + 32.0).max(long(title, true) + 40.0);
+    let w = 520.0f32.max(row + 32.0).max(long(title, true) + 40.0);
     let lines = crate::form::wrap(message, 13.0, false, w - MARK - 24.0);
     let tall = 20.0 * lines.len().max(2) as f32;
-    let h = 36.0 + 18.0 + tall + 16.0 + 28.0 + 16.0;
+    let h = 41.0 + 18.0 + tall + 16.0 + 28.0 + 16.0;
     let (x0, y0) = (((1600.0 - w) / 2.0).round(), ((900.0 - h) / 2.0).round());
     let text = |t: &str, x: f32, y: f32, c: [u8; 4], s: f32, bold: bool| Op::Text {
         text: t.to_string(),
@@ -408,19 +408,19 @@ pub fn ask(key: &str, title: &str, message: &str, buttons: &[&str]) -> &'static 
             x: x0 + 1.0,
             y: y0 + 1.0,
             w: w - 2.0,
-            h: 35.0,
-            c: [41, 41, 46, 255],
+            h: 40.0,
+            c: [198, 199, 206, 255],
             r: 4.0,
         },
-        text(title, x0 + 16.0, y0 + 8.0, [222, 222, 226, 255], 14.0, true),
+        text(title, x0 + 16.0, y0 + 11.0, [26, 26, 30, 255], 14.0, true),
         Op::Mark {
             x: x0 + 18.0,
-            y: y0 + 52.0,
+            y: y0 + 57.0,
             s: 30.0,
         },
     ];
     // Beside the middle of the mark when there is only one line.
-    let first = y0 + 54.0 + if lines.len() < 2 { 4.0 } else { 0.0 };
+    let first = y0 + 59.0 + if lines.len() < 2 { 4.0 } else { 0.0 };
     for (i, l) in lines.iter().enumerate() {
         ops.push(text(
             l,

@@ -696,7 +696,7 @@
             <label><input type="radio" bind:group={d.app.fillClickTexture} value="smooth" /> Smooth (no added noise)</label>
           </fieldset>
           <label><input type="checkbox" bind:checked={d.app.ampModelAlways} /> Offer the Amp Model in the Add effect menus without Music Mode</label>
-          <label><input type="checkbox" bind:checked={d.app.revealAfterExport} /> Offer to show the file when an export finishes</label>
+          <label><input type="checkbox" bind:checked={d.app.revealAfterExport} /> Show a box when an export finishes, with a button to show the file</label>
           <label><input type="checkbox" bind:checked={d.app.usePlugins} /> Use VST3 and CLAP plug-ins</label>
           <p class="why">Off, no plug-in is started and none is scanned. Sessions keep the ones they have, skipped.</p>
           <label><input type="checkbox" bind:checked={d.app.realtimePlugins} /> Mix down sessions that use VST3 or CLAP plug-ins in real time</label>

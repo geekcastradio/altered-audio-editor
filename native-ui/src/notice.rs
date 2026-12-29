@@ -16,7 +16,7 @@ use crate::theme::*;
 
 const LINE: f32 = 20.0;
 /// The strip with the title, and the room of the mark beside the words.
-const HEAD: f32 = 36.0;
+const HEAD: f32 = 41.0;
 const MARK: f32 = 62.0;
 const GREEN: egui::Color32 = egui::Color32::from_rgb(0x3d, 0x8f, 0x6a);
 
@@ -44,10 +44,14 @@ impl View {
     /// Shows a result in the middle of the window, and in the status line. One with a file to show
     /// stays until it is closed.
     pub fn say_center(&mut self, text: String, reveal: Option<&Path>) {
-        let on = self.saved_value("app.settings")["revealAfterExport"] != false;
-        let reveal = reveal.filter(|_| on).map(Path::to_path_buf);
-        let stays = reveal.is_none().then(|| Duration::from_secs(12));
         self.chosen = Some(text.clone());
+        // Settings > Effects: somebody who wants no box after an export has the status line.
+        let on = self.saved_value("app.settings")["revealAfterExport"] != false;
+        if reveal.is_some() && !on {
+            return;
+        }
+        let reveal = reveal.map(Path::to_path_buf);
+        let stays = reveal.is_none().then(|| Duration::from_secs(12));
         self.notice = Some(Notice {
             text,
             reveal,
@@ -78,7 +82,12 @@ impl View {
     fn notice_placed(&self, w: f32, h: f32) -> Option<Placed> {
         let n = self.notice.as_ref()?;
         let long = |t: &str| crate::form::measure(&crate::lang::tr(t), FONT_SIZE, false);
-        let wide = 460f32.min(w - 32.0);
+        // One with a file follows an export, and is as wide as the box that was there before it.
+        let wide = match n.reveal {
+            Some(_) => crate::export_box::WIDTH,
+            None => 520.0,
+        };
+        let wide = wide.min(w - 32.0);
         let said = crate::lang::tr(&n.text);
         let lines = wrap(&said, FONT_SIZE, false, wide - MARK - 20.0);
         let place = n.reveal.as_ref().and_then(|p| p.parent()).map(|p| {
@@ -132,14 +141,14 @@ impl View {
         }
         p.p.rect_filled(c, 5.0, SURFACE_2);
         let head = r(c.min.x + 1.0, c.min.y + 1.0, c.max.x - 1.0, c.min.y + HEAD);
-        p.p.rect_filled(head, 4.0, SURFACE_1);
+        p.p.rect_filled(head, 4.0, TITLE_BAR);
         p.outline_round(c, BORDER_STRONG, 5.0);
         let title = if of.bad {
             "Something went wrong"
         } else {
             "Done"
         };
-        p.strong(c.min.x + 16.0, head.center().y, title, 14.0, TEXT);
+        p.strong(c.min.x + 16.0, head.center().y, title, 14.0, TITLE_INK);
         let mark = egui::pos2(c.min.x + 34.0, head.max.y + 34.0);
         if of.bad {
             crate::dialogs::warning(p, mark.x - 16.0, mark.y - 15.0, 30.0);

@@ -28,6 +28,8 @@ use crate::theme::*;
 const KEPT: &str = "export.mixdown";
 const SAME: &str = "Same as the session";
 const NAMES: f32 = 92.0;
+/// How wide the box is, and the one that says it is done.
+pub(crate) const WIDTH: f32 = 680.0;
 const WIDE: f32 = 110.0;
 
 /// What is written.
@@ -145,7 +147,7 @@ impl ExportBox {
         if self.sub.is_some() {
             440.0
         } else {
-            680.0
+            WIDTH
         }
     }
 

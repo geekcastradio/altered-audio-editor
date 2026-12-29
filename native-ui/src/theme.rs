@@ -26,6 +26,9 @@ pub const ACCENT_DIM: Color32 = hex(0x2a6f9f);
 pub const PLAYHEAD: Color32 = hex(0xf2c14e);
 pub const VALUE: Color32 = hex(0x5cb8ff);
 pub const GUTTER: Color32 = hex(0x151518);
+/// The title bar of a box, and the words on it.
+pub const TITLE_BAR: Color32 = hex(0xc6c7ce);
+pub const TITLE_INK: Color32 = hex(0x1a1a1e);
 pub const DANGER: Color32 = hex(0xe5534b);
 
 /// 13 px, the interface's standard size.
