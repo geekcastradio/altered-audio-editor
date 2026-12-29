@@ -13,12 +13,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 target="${1:-}"
-args=(build --release --manifest-path src-tauri/plughost/Cargo.toml --bin altered-plughost)
+args=(build --release --manifest-path src-tauri/plughost/Cargo.toml --bin altered-plughost --target-dir src-tauri/target/plugin-host)
 [ -n "$target" ] && args+=(--target "$target")
 cargo "${args[@]}"
 
 mkdir -p src-tauri/binaries
-cp "src-tauri/plughost/target/${target:+$target/}release/altered-plughost" src-tauri/binaries/altered-plughost
+cp "src-tauri/target/plugin-host/${target:+$target/}release/altered-plughost" src-tauri/binaries/altered-plughost
 codesign --force --options runtime --sign "${APPLE_SIGNING_IDENTITY:--}" \
   --entitlements src-tauri/PluginHost.entitlements src-tauri/binaries/altered-plughost
 
