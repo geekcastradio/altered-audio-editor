@@ -5250,3 +5250,9 @@ Project lead: "Fix These: Web view replacements: started, not finished", with Si
 - **Text weight on Windows.** The web view there draws light letters on dark about a tenth heavier than on Linux, where the Rust text was matched. `theme::text_weight` makes up for it, in the dark themes on Windows only.
 - **The browser's raw controls are not copied.** The grey buttons, beveled boxes and arrowed scroll bars in the web view are the browser's defaults, not a design. The Rust interface keeps its own. The web view's sliders now take the program's blue, so the two agree.
 - **Five palettes left the Spectrum Controls panel** in the Rust interface. They are in Spectrogram Colors, as in the web view.
+
+## 2026-12-29: A saved session's folder is where it was saved, not where it was made
+
+- **The fault.** The Rust interface makes a new session in a temporary folder and keeps that path as the session's source after Save gives it a place. Takes, Reduce Mic Bleed, the export folder and Session Properties asked the source for the folder, so takes recorded after the first save went to the temporary folder.
+- **The fix.** Everything that wants the session's folder asks `session_folder` (or `session_file`), which knows where it was saved. Until it is saved, takes and made files go to the cache, as in the web view.
+- **The rescue.** A save copies any audio in an `aae-new-` temporary folder into the session's media folder and names the copy. The file it came from is left alone.
