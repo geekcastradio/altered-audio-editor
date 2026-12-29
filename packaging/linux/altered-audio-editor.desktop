@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment={{comment}}
+Categories=AudioVideo;Audio;AudioVideoEditing;
+Exec={{exec}} %F
+Icon={{icon}}
+StartupWMClass={{exec}}
+Terminal=false
+MimeType=application/x-altaudio-session;audio/x-wav;audio/vnd.wave;audio/x-aiff;audio/mpeg;audio/flac;audio/x-flac;audio/mp4;audio/aac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;

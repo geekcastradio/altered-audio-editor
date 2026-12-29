@@ -622,7 +622,7 @@ fn a_clap_plugin_unloads_and_one_that_is_not_there_is_said() {
 #[test]
 fn a_plugin_hears_its_key() {
     let clap = test_clap();
-    let vst3 = build_bundle();
+    let vst3 = test_bundle();
     for (file, name) in [
         (&clap, "Altered Test Clap Gain"),
         (&vst3, "Altered Test Gain"),

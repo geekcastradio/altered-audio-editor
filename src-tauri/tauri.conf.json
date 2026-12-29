@@ -90,7 +90,11 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libxkbcommon-x11-0", "libasound2 | libasound2t64"]
+        "depends": ["libxkbcommon-x11-0", "libasound2 | libasound2t64"],
+        "desktopTemplate": "../packaging/linux/altered-audio-editor.desktop",
+        "files": {
+          "/usr/share/mime/packages/altered-audio-editor.xml": "../packaging/linux/altered-audio-editor.xml"
+        }
       },
       "appimage": {
         "files": {
