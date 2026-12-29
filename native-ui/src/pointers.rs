@@ -113,12 +113,10 @@ impl Own {
                     sum.iter_mut().zip(c).for_each(|(a, b)| *a += u32::from(b));
                 }
             }
-            if hits > 0 {
-                for (to, of) in px.iter_mut().zip(sum) {
-                    *to = (of / hits) as u8;
-                }
-                px[3] = (hits * 255 / (SUB * SUB) as u32) as u8;
+            for (to, of) in px.iter_mut().zip(sum) {
+                *to = of.checked_div(hits).unwrap_or(0) as u8;
             }
+            px[3] = (hits * 255 / (SUB * SUB) as u32) as u8;
         }
         let at = |v: f32| (v * scale).round() as u16;
         (out, n as u16, (at(spot.0), at(spot.1)))

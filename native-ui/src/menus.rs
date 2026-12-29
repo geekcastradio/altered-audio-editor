@@ -202,6 +202,23 @@ pub fn with_settings(menus: &mut Vec<Menu>) {
     menus.insert(at, menu);
 }
 
+/// Puts the names on the bar side by side again, as wide as they are in the language chosen.
+pub(crate) fn spread(menus: &mut [Menu]) {
+    if !crate::lang::is_on() {
+        return;
+    }
+    let mut x = menus.first().map_or(0.0, |m| m.bar.x);
+    for m in menus {
+        let name = crate::lang::tr(&m.label);
+        let wide = crate::form::measure(&name, FONT_SIZE, false).ceil() + 19.0;
+        let by = x - m.bar.x;
+        (m.bar.x, m.bar.width) = (x, wide);
+        m.dropdown.x += by;
+        m.subs.values_mut().for_each(|d| d.x += by);
+        x += wide;
+    }
+}
+
 /// How near the edge of the window a menu may come.
 const MARGIN: f32 = 8.0;
 /// What stands beside a row's words: the tick before them, the arrow after them, the menu's edge.
@@ -563,6 +580,8 @@ pub(crate) fn bar_name(p: &P, m: &Menu, letters: bool) {
     let x = m.bar.x + 9.5;
     p.text(x, 11.0, &m.label, FONT_SIZE, TEXT);
     let letter = crate::menu_keys::letter_of(&m.label).filter(|_| letters);
+    // The letters are those of the English names.
+    let letter = letter.filter(|_| !crate::lang::is_on());
     let Some(at) = letter.and_then(|l| {
         let low = l.to_ascii_lowercase();
         m.label.find([l, low])

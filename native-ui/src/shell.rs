@@ -5318,6 +5318,7 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         crate::favs::show(&self.favs, &mut menus);
         self.menu_found(&mut menus);
+        crate::menus::spread(&mut menus);
         if let Some(m) = self.open.and_then(|o| menus.get_mut(o.menu)) {
             crate::menus::fit(m, self.size);
         }
@@ -6747,8 +6748,18 @@ fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu], letters: bo
         crate::menus::bar_name(p, m, letters);
     }
     // The workspace picker at the right end.
-    p.text(w - 197.0, 12.0, "Workspace", FONT_SIZE_SMALL, TEXT_DIM);
     let sel = workspace_box(w);
+    if crate::lang::is_on() {
+        p.text_right(
+            sel.min.x - 7.0,
+            12.0,
+            "Workspace",
+            FONT_SIZE_SMALL,
+            TEXT_DIM,
+        );
+    } else {
+        p.text(w - 197.0, 12.0, "Workspace", FONT_SIZE_SMALL, TEXT_DIM);
+    }
     p.rect(sel, SURFACE_1);
     p.outline(sel, BORDER);
     let name = crate::dock::now(|d| match d.workspace.strip_prefix("user:") {

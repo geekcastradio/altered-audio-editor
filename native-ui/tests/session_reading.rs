@@ -95,7 +95,7 @@ fn files_come_in_behind_the_session() {
     assert!(Arc::ptr_eq(&row.wave, v.media[0].as_ref().unwrap()));
 
     // One that is opened too early opens when it is there.
-    let mut v = opened(&[a.clone()]);
+    let mut v = opened(std::slice::from_ref(&a));
     v.open_file(0);
     if v.scene != Scene::Waveform {
         assert!(v.chosen.clone().unwrap().contains("still being read"));
@@ -104,7 +104,7 @@ fn files_come_in_behind_the_session() {
     assert!(v.wave_doc.is_some());
 
     // Stopped: what has no waveform yet is listed as not read.
-    let mut v = opened(&[a.clone()]);
+    let mut v = opened(std::slice::from_ref(&a));
     v.readings.clear();
     assert_eq!(v.stop_session_files(), 1);
     assert!(v.media[0].is_none() && v.files[0].error.is_some());
