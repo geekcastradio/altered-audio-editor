@@ -59,9 +59,9 @@ fn unsaved_work_is_offered_and_opened_as_not_saved() {
     v.recovered_opened(&path);
     assert!(v.session_dirty(), "it is not saved yet");
     assert_eq!(v.window_title(), "Show * - Altered Audio Editor");
-    // Save never writes over the session it was made from.
+    // Save puts it back in the session it was made from, which is kept as a backup first.
     let to = v.save_to.clone().unwrap();
-    assert_eq!(to, dir.join("Show (native edit).altaudio"));
+    assert_eq!(to, dir.join("Show.altaudio"));
     // The copy it came from is gone, and it has one of its own.
     let left: Vec<_> = std::fs::read_dir(dir.join("autosave"))
         .unwrap()

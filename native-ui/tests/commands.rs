@@ -114,8 +114,16 @@ fn a_new_session_can_be_edited_and_asks_where_to_be_saved() {
         added: &v.media_src,
         rate: 48_000,
     };
-    let bad =
-        aae_native_ui::session_save::save(&original, &target, &v.tracks, &v.master, &used).unwrap();
+    let bad = aae_native_ui::session_save::save(
+        &original,
+        &target,
+        &v.tracks,
+        &v.master,
+        &used,
+        Default::default(),
+    )
+    .unwrap()
+    .problems;
     assert!(bad.is_empty(), "{bad:?}");
     let back = aae_native_ui::session::file::open(&target).unwrap().session;
     assert_eq!((back.name.as_str(), back.tracks.len()), ("Episode 12", 1));

@@ -70,15 +70,9 @@ impl Restore {
 }
 
 impl View {
-    /// The file a restore would put back: the one Save writes to, else the opened one.
+    /// The file a restore would put back: the one Save writes to.
     fn restore_target(&self) -> Option<PathBuf> {
-        if let Some(p) = &self.save_to {
-            return Some(p.clone());
-        }
-        let source = self.session_source.as_ref()?.0.clone();
-        let stem = source.file_stem()?.to_string_lossy().into_owned();
-        let edit = source.with_file_name(format!("{stem} (native edit).altaudio"));
-        Some(if list(&edit).is_empty() { source } else { edit })
+        self.session_file()
     }
 
     pub(crate) fn can_restore(&self) -> bool {

@@ -204,6 +204,7 @@ pub mod restore;
 pub mod ripple;
 #[cfg(all(feature = "media", not(test)))]
 pub mod save_over;
+pub mod saving;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/session_backups.rs"]

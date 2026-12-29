@@ -151,8 +151,10 @@ fn a_clips_gain_and_fades_are_heard_kept_through_a_cut_and_saved() {
         &req.tracks,
         &req.master,
         &used,
+        req.over,
     )
-    .unwrap();
+    .unwrap()
+    .problems;
     assert!(problems.is_empty(), "{problems:?}");
     let back = file::open(&req.target).unwrap().session;
     let clips = &back.tracks[0].clips;

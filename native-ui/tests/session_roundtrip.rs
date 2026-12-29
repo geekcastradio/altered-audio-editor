@@ -176,8 +176,10 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
         &req.tracks,
         &req.master,
         &used,
+        req.over,
     )
-    .unwrap();
+    .unwrap()
+    .problems;
     assert!(problems.is_empty(), "the app's check found: {problems:?}");
     let back = file::open(&req.target).unwrap();
     assert!(
@@ -242,9 +244,11 @@ fn a_session_saved_from_the_window_opens_in_the_app() {
         .find(|m| m.id == new_track.clips[0].media_id)
         .unwrap();
     assert_eq!(m.path, b, "a dropped file is a pointer to it, not a copy");
-    // The original was never written over, and the native loader reads the copy too.
-    assert_eq!(std::fs::read(&original).unwrap(), before);
-    assert_ne!(req.target, original);
+    // It is the session that was opened, which is kept as it was; the native loader reads it too.
+    assert_eq!(req.target, original);
+    let kept = aae_native_ui::session_backups::list(&original);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(std::fs::read(&kept[0].path).unwrap(), before);
     let again = aae_native_ui::model::load(&req.target).unwrap();
     assert_eq!(again.tracks.len(), 2);
     // The Voice Chain came through the app's saver and loader, and the native loader reads it too.
@@ -505,8 +509,16 @@ fn takes_are_made_chosen_and_flattened_by_the_apps_own_rules() {
         rate: 48_000,
     };
     let target = dir.join("out.altaudio");
-    let problems =
-        aae_native_ui::session_save::save(&path, &target, &v.tracks, &v.master, &used).unwrap();
+    let problems = aae_native_ui::session_save::save(
+        &path,
+        &target,
+        &v.tracks,
+        &v.master,
+        &used,
+        Default::default(),
+    )
+    .unwrap()
+    .problems;
     assert!(problems.is_empty(), "{problems:?}");
     let back = file::open(&target).unwrap().session;
     assert_eq!(back.media.len(), 1);

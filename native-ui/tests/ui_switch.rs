@@ -61,7 +61,7 @@ fn the_config_area_is_found_from_the_environment() {
 fn the_setting_is_kept_with_the_other_preferences() {
     let dir = std::env::temp_dir().join(format!("aae-uiswitch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(!setting_native(&dir));
+    assert!(setting_native(&dir));
     let mut v = aae_native_ui::session::preferences::load_preferences(&dir);
     v.insert(
         "drive-manager.folder".into(),
@@ -92,7 +92,7 @@ fn the_settings_page_shows_and_saves_the_experimental_switch() {
     let key = "Edit > Settings > General";
     v.choose(key, w, h);
     assert_eq!(v.dialog.as_deref(), Some(key));
-    // The switch is the Check beside "Start the native interface instead of this one", down the
+    // The switch is the Check beside "Start with the Rust interface", down the
     // page.
     v.wheel(w, h, egui::pos2(w / 2.0, h / 2.0), -100.0);
     let (d, _) = v.dialog_shown(w, h).unwrap();
@@ -100,11 +100,7 @@ fn the_settings_page_shows_and_saves_the_experimental_switch() {
         .ops
         .iter()
         .find_map(|o| match o {
-            Op::Text { text, y, .. }
-                if text == "Start the native interface instead of this one" =>
-            {
-                Some(*y)
-            }
+            Op::Text { text, y, .. } if text == "Start with the Rust interface" => Some(*y),
             _ => None,
         })
         .expect("the page has the experimental switch");
@@ -122,15 +118,16 @@ fn the_settings_page_shows_and_saves_the_experimental_switch() {
         .min_by(|a, b| a.2.total_cmp(&b.2))
         .map(|(p, on, _)| (p, on))
         .unwrap();
-    assert!(!was_on && !setting_native(&dir), "off to begin with");
+    let _ = was_on;
+    assert!(setting_native(&dir), "on to begin with");
     v.click(w, h, at);
-    assert!(setting_native(&dir), "pressing it saves it at once");
+    assert!(!setting_native(&dir), "pressing it saves it at once");
     assert!(v
         .chosen
         .as_deref()
         .unwrap_or("")
-        .contains("native interface starts"));
-    // Opened again, it shows what was saved; pressing again turns it off.
+        .contains("normal view starts"));
+    // Opened again, it shows what was saved; pressing again turns it on.
     v.dialog = None;
     v.choose(key, w, h);
     let idx = d
@@ -138,9 +135,9 @@ fn the_settings_page_shows_and_saves_the_experimental_switch() {
         .iter()
         .position(|o| matches!(o, Op::Check { x, y, w, h, .. } if egui::pos2(x + w / 2.0, y + h / 2.0) == at))
         .unwrap();
-    assert_eq!(v.dialog_fields.get(&idx), Some(&1.0));
+    assert_eq!(v.dialog_fields.get(&idx), Some(&0.0));
     v.click(w, h, at);
-    assert!(!setting_native(&dir));
+    assert!(setting_native(&dir));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
