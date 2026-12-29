@@ -14,6 +14,7 @@ pub mod convolve;
 pub mod diffuse;
 pub mod effects;
 pub mod elliptic;
+pub mod find_music;
 pub mod generate;
 pub mod meters;
 pub mod musicfit;

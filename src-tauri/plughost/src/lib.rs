@@ -33,9 +33,15 @@ pub mod any;
 pub mod clap;
 pub mod com;
 pub mod editor;
+#[cfg(target_os = "macos")]
+mod editor_mac;
+#[cfg(not(any(windows, target_os = "macos")))]
+mod editor_x11;
 pub mod module;
 pub mod plugin;
 pub mod protocol;
+#[cfg(target_os = "linux")]
+mod turns;
 
 use std::collections::HashMap;
 use std::io::{self, Write};
@@ -285,6 +291,11 @@ fn main_loop(out: &Out, rx: mpsc::Receiver<ToMain>) {
     let mut loaded: HashMap<u32, Loaded> = HashMap::new();
     loop {
         let mut windows = false;
+        #[cfg(target_os = "linux")]
+        {
+            turns::run();
+            windows |= turns::any();
+        }
         for (id, l) in loaded.iter_mut() {
             if let Some(w) = l.window.as_mut() {
                 windows = true;

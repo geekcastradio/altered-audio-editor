@@ -105,6 +105,8 @@ pub mod favorites;
 #[cfg(all(feature = "media", not(test)))]
 pub mod file_rows;
 #[cfg(all(feature = "media", not(test)))]
+pub mod find_music;
+#[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/fit_plan.rs"]
 pub mod fit_plan;
@@ -117,6 +119,7 @@ pub mod icons;
 pub mod kept;
 pub mod keys;
 pub mod lanes_look;
+pub mod lang;
 #[cfg(all(feature = "media", not(test)))]
 pub mod late_box;
 pub mod layers;
@@ -334,6 +337,8 @@ pub mod dsp {
     pub mod effects;
     #[path = "../../../src-tauri/src/dsp/elliptic.rs"]
     pub mod elliptic;
+    #[path = "../../../src-tauri/src/dsp/find_music.rs"]
+    pub mod find_music;
     #[path = "../../../src-tauri/src/dsp/meters.rs"]
     pub mod meters;
     #[path = "../../../src-tauri/src/dsp/musicfit.rs"]

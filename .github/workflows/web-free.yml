@@ -19,6 +19,7 @@ on:
       - "scripts/before-signing.mjs"
       - "src-tauri/updater/**"
       - "src-tauri/os-open/**"
+      - "src-tauri/plughost/**"
       - "src-tauri/tauri.conf.json"
       - "native-ui/Cargo.toml"
       - ".github/actions/sign-windows/**"
@@ -225,6 +226,12 @@ jobs:
         run: |
           (cd src-tauri/updater && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked -- --include-ignored)
           (cd src-tauri/os-open && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+      # A test plug-in is loaded, played and given its window.
+      - name: Plug-ins and their windows
+        working-directory: src-tauri/plughost
+        run: |
+          cargo test
+          cargo clippy --all-targets -- -D warnings
       - name: Build the app
         env:
           APPLE_SIGNING_IDENTITY: "-"
@@ -234,6 +241,19 @@ jobs:
           node -e "const fs=require('fs');const p='app/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.createUpdaterArtifacts=false;fs.writeFileSync(p,JSON.stringify(c))"
           (cd app && npx tauri bundle --bundles app)
           plutil -p "app/target/release/bundle/macos/Altered Audio Editor.app/Contents/Info.plist"
+      # The packaged program itself, as the system checks its signature: a plug-in is somebody
+      # else's code, and a Mac only loads that if the program was signed to allow it.
+      - name: The packaged program loads a plug-in
+        run: |
+          app="$PWD/app/target/release/bundle/macos/Altered Audio Editor.app"
+          codesign -d --verbose=2 --entitlements - "$app" 2>&1 | head -40
+          v="$RUNNER_TEMP/Gain.vst3"; mkdir -p "$v/Contents/MacOS"
+          dylib=$(find src-tauri -name libaltered_testplug.dylib -not -path '*/deps/*' | head -1)
+          cp "$dylib" "$v/Contents/MacOS/Gain"
+          run="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
+          out=$("$run" --plugin-scan "$v" 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q "Altered Test"
       - name: Open files as Finder does
         run: |
           app="$PWD/app/target/release/bundle/macos/Altered Audio Editor.app"
@@ -274,6 +294,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo timeout 600 apt-get install -y libgtk-3-dev libasound2-dev libxdo-dev librsvg2-dev patchelf libfuse2 libxkbcommon-x11-0 xvfb mesa-vulkan-drivers libgl1-mesa-dri
+      - name: Plug-ins and their windows
+        working-directory: src-tauri/plughost
+        run: xvfb-run -a cargo test
       - run: npm ci
       - name: Build and package
         env:

@@ -87,6 +87,7 @@ const OWN: &[(&str, &str)] = &[
         "Delete Workspace...",
         "Built-in workspaces cannot be deleted.",
     ),
+    ("Find Music...", "Needs a track with audio on it."),
     ("Sync Tracks...", "Needs two tracks with audio on them."),
     ("Reduce Bleed...", "Needs two tracks with audio on them."),
     ("Match EQ...", "Needs two tracks with audio on them."),

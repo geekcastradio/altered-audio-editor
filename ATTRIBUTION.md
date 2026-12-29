@@ -16,6 +16,7 @@ Code ported or adapted from other projects is credited here. Each entry lists th
 | --- | --- | --- |
 | Robert Bristow-Johnson, "Cookbook formulae for audio EQ biquad filter coefficients" (published freely for use) | Coefficient formulas for the low-pass, high-pass, band-pass, notch, peak and shelf filters behind Parametric EQ, Hum Cut and De-Esser. Formulas only; the filter code is our own. | `src-tauri/src/dsp/biquad.rs` |
 | Sophocles J. Orfanidis, "Lecture Notes on Elliptic Filter Design" (Rutgers University, freely published) | The textbook elliptic design method: Landen's transformation for the Jacobi elliptic functions, the degree equation, and the pole and zero formulas. Method only; the code is our own. | `src-tauri/src/dsp/elliptic.rs` |
+| Klaus Seyerlehner, Tim Pohle, Markus Schedl and Gerhard Widmer, "Automatic Music Detection in Television Productions" (DAFx 2007) | The idea that music holds steady tones: strong peaks that stay at one pitch from frame to frame are counted. Idea only; the measure, the limits and the code are our own. | `src-tauri/src/dsp/find_music.rs` |
 | MP4 file format (ISO/IEC 14496-12 box layout, as publicly documented) | The box layout for writing M4A tags (`moov/udta/meta/ilst`). Our own writer. | `src-tauri/src/export/m4a_tags.rs` |
 
 ## Bundled assets
@@ -40,6 +41,8 @@ Most dependencies are MIT or Apache-2.0 and are listed in `Cargo.lock` and `pack
 | `ureq` 3.6 (Martin Algesten), with `rustls`, `ring` (Brian Smith; Apache-2.0 AND ISC) and `rustls-platform-verifier` | MIT or Apache-2.0 | Fetches the update file and the new version, in `src-tauri/updater` only. |
 | `minisign-verify` (Frank Denis) | MIT | Checks that an update is signed with the project's key. |
 | Tauri updater plug-in 2.14.1 (Tauri Programme within The Commons Conservancy) | MIT or Apache-2.0 | Our own updater puts a new version in place the way it does; rewritten, for `src-tauri/updater/src/place.rs`. The normal view still uses the plug-in itself. |
+| `x11rb` (the x11rb contributors) | MIT or Apache-2.0 | The window a plug-in is shown in on Linux. |
+| `objc2` and `objc2-foundation` (Steven Sheldon, Mads Marquart) | MIT | The window a plug-in is shown in on a Mac. |
 | `winresource` (Max Resch, Benjamin Fry) | MIT | Build step only: the icon and details of the Windows programs. |
 | `opus-pure` 0.2.7 (Stephen Berry; follows libopus, Xiph.Org) | BSD-3-Clause | Reads and writes Opus. The notices are in `docs/THIRD-PARTY-ogg-opus.md`. |
 | `vorbis-enc` 0.1.2 (a port of aoTuV by Aoyumi, on libvorbis by Xiph.Org) | BSD-3-Clause | Writes Ogg Vorbis files. The notices are in `docs/THIRD-PARTY-ogg-opus.md`. |

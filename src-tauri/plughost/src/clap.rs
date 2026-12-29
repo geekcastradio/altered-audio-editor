@@ -120,12 +120,11 @@ impl Listed {
 
 impl Module {
     pub fn open(path: &Path) -> Result<Module, String> {
-        if cfg!(target_os = "macos") {
-            return Err("Plug-ins on macOS are not supported yet.".into());
-        }
+        // A Mac's `.clap` is a bundle, as its `.vst3` is; elsewhere it is the library itself.
+        let file = crate::module::library_path(path)?;
         // SAFETY: loading a library runs its initializers, which Rust cannot check. That is why
         // this host is a process of its own: a plug-in that misbehaves takes down only that.
-        let lib = unsafe { Library::new(path) }
+        let lib = unsafe { Library::new(file) }
             .map_err(|e| format!("Could not load the plug-in: {e}"))?;
         let place = CString::new(path.to_string_lossy().as_bytes())
             .map_err(|_| "The path has a character plug-ins cannot read.")?;
@@ -221,6 +220,11 @@ struct Shared {
     restart: AtomicBool,
     flush: AtomicBool,
     closed: AtomicBool,
+    /// The plug-in itself, once it is made, and the next number for a timer of its own.
+    #[cfg(target_os = "linux")]
+    plugin: std::sync::atomic::AtomicPtr<clap_plugin>,
+    #[cfg(target_os = "linux")]
+    timers: std::sync::atomic::AtomicU32,
 }
 
 /// The plug-in and what both halves need of it.
@@ -295,6 +299,95 @@ host_calls! {
     }
 }
 
+/// On Linux a plug-in's window asks the host for timers and to hear of its files: see `turns`. The
+/// plug-in's side of it is looked up when a turn comes, on the main thread, where it lives.
+#[cfg(target_os = "linux")]
+mod waits {
+    use super::*;
+    use crate::turns;
+    use clap_sys::ext::{posix_fd_support::*, timer_support::*};
+    use std::rc::Rc;
+
+    /// # Safety
+    /// `p` is the live plug-in, on the main thread.
+    unsafe fn its<T: Copy>(p: *const clap_plugin, id: &CStr) -> Option<T> {
+        // SAFETY: as the caller says; the table is the plug-in's own and stays as long as it does.
+        unsafe {
+            let get = p.as_ref()?.get_extension?;
+            get(p, id.as_ptr()).cast::<T>().as_ref().copied()
+        }
+    }
+
+    host_calls! {
+        add_timer(s, ms: u32, id: *mut u32) -> bool {
+            if id.is_null() {
+                return false;
+            }
+            let n = s.timers.fetch_add(1, Ordering::SeqCst);
+            let p = s.plugin.load(Ordering::SeqCst);
+            // SAFETY: the plug-in's own number to write to, checked.
+            unsafe { *id = n };
+            turns::add_timer((ptr::from_ref(s) as usize, n), u64::from(ms), Rc::new(move |n| {
+                // SAFETY: its turns are taken out before the plug-in is destroyed (see Drop).
+                unsafe {
+                    if let Some(f) = its::<clap_plugin_timer_support>(p, CLAP_EXT_TIMER_SUPPORT)
+                        .and_then(|t| t.on_timer)
+                    {
+                        f(p, n);
+                    }
+                }
+            }));
+            true
+        }
+        drop_timer(s, id: u32) -> bool {
+            let me = ptr::from_ref(s) as usize;
+            turns::drop_timers(|w| w == (me, id))
+        }
+        add_fd(s, fd: i32, flags: u32) -> bool {
+            let p = s.plugin.load(Ordering::SeqCst);
+            turns::add_file((ptr::from_ref(s) as usize, 0), fd, flags, Rc::new(move |now| {
+                // SAFETY: as above.
+                unsafe {
+                    if let Some(f) =
+                        its::<clap_plugin_posix_fd_support>(p, CLAP_EXT_POSIX_FD_SUPPORT)
+                            .and_then(|t| t.on_fd)
+                    {
+                        f(p, fd, now);
+                    }
+                }
+            }));
+            true
+        }
+        change_fd(s, fd: i32, flags: u32) -> bool {
+            turns::change_file(ptr::from_ref(s) as usize, fd, flags)
+        }
+        drop_fd(s, fd: i32) -> bool {
+            let me = ptr::from_ref(s) as usize;
+            turns::drop_files(|w, f| w.0 == me && f == fd)
+        }
+    }
+
+    pub static TIMERS: clap_host_timer_support = clap_host_timer_support {
+        register_timer: Some(add_timer),
+        unregister_timer: Some(drop_timer),
+    };
+    pub static FILES: clap_host_posix_fd_support = clap_host_posix_fd_support {
+        register_fd: Some(add_fd),
+        modify_fd: Some(change_fd),
+        unregister_fd: Some(drop_fd),
+    };
+
+    pub fn find(id: &CStr) -> *const c_void {
+        if id == CLAP_EXT_TIMER_SUPPORT {
+            ptr::from_ref(&TIMERS).cast()
+        } else if id == CLAP_EXT_POSIX_FD_SUPPORT {
+            ptr::from_ref(&FILES).cast()
+        } else {
+            ptr::null()
+        }
+    }
+}
+
 /// # Safety
 /// Only a plug-in calls this, with the host pointer and a C string.
 unsafe extern "C" fn extension(_: *const clap_host, id: *const c_char) -> *const c_void {
@@ -332,6 +425,10 @@ unsafe extern "C" fn extension(_: *const clap_host, id: *const c_char) -> *const
         (CLAP_EXT_GUI, ptr::from_ref(&GUI).cast()),
         (CLAP_EXT_THREAD_CHECK, ptr::from_ref(&THREADS).cast()),
     ];
+    #[cfg(target_os = "linux")]
+    if !waits::find(id).is_null() {
+        return waits::find(id);
+    }
     let found = all.iter().find(|e| e.0 == id);
     found.map_or(ptr::null(), |e| e.1)
 }
@@ -604,6 +701,10 @@ impl Plugin {
             restart: AtomicBool::new(false),
             flush: AtomicBool::new(false),
             closed: AtomicBool::new(false),
+            #[cfg(target_os = "linux")]
+            plugin: Default::default(),
+            #[cfg(target_os = "linux")]
+            timers: Default::default(),
         });
         shared.host.host_data = ptr::from_ref(&*shared).cast_mut().cast();
         let want = CString::new(id).map_err(|_| "Bad plug-in id.")?;
@@ -621,6 +722,8 @@ impl Plugin {
         if plugin.is_null() {
             return Err("The plug-in could not be created.".into());
         }
+        #[cfg(target_os = "linux")]
+        shared.plugin.store(plugin.cast_mut(), Ordering::SeqCst);
         let mut core = Core {
             plugin,
             shared,
@@ -753,7 +856,6 @@ impl Plugin {
     }
 
     /// The plug-in and its window functions, for the window that holds them.
-    #[cfg(windows)]
     pub(crate) fn gui(&self) -> Option<(*const clap_plugin, clap_plugin_gui)> {
         let g = self.core.ext::<clap_plugin_gui>(CLAP_EXT_GUI)?;
         Some((self.core.plugin, *g))
@@ -771,6 +873,13 @@ impl Drop for Plugin {
             if let Some(f) = c.p().destroy {
                 f(c.plugin);
             }
+        }
+        // It may take its own turns out as it goes. Any it forgot go here.
+        #[cfg(target_os = "linux")]
+        {
+            let me = ptr::from_ref::<Shared>(&c.shared) as usize;
+            crate::turns::drop_timers(|w| w.0 == me);
+            crate::turns::drop_files(|w, _| w.0 == me);
         }
     }
 }

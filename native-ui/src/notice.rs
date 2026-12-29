@@ -45,6 +45,13 @@ impl View {
         });
     }
 
+    /// Something did not open or was not saved: said in the middle of the window, where it cannot
+    /// be missed, and kept for the bug report.
+    pub fn say_wrong(&mut self, text: String) {
+        self.went_wrong(&text);
+        self.say_center(text, None);
+    }
+
     /// Once a frame. True while one is shown.
     pub fn notice_tick(&mut self) -> bool {
         if self

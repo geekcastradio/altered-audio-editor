@@ -9,6 +9,7 @@
 //! panels that stretch (see `layout`).
 
 use crate::context::Item;
+use crate::lang::tr;
 use crate::theme::*;
 use egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Stroke};
 
@@ -84,6 +85,11 @@ impl P<'_> {
 
     /// Text with its left edge at `x` and its vertical middle at `y`.
     pub(crate) fn text(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) -> f32 {
+        self.own_text(x, y, &tr(s), size, c)
+    }
+
+    /// The same for a name somebody gave, which is never put in another language.
+    pub(crate) fn own_text(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) -> f32 {
         let rect = self.p.text(
             pos2(x, y),
             Align2::LEFT_CENTER,
@@ -111,6 +117,7 @@ impl P<'_> {
     }
 
     pub(crate) fn strong(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+        let s = &*tr(s);
         self.p.text(
             pos2(x, y),
             Align2::LEFT_CENTER,
@@ -121,6 +128,7 @@ impl P<'_> {
     }
 
     pub(crate) fn text_right(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+        let s = &*tr(s);
         self.p.text(
             pos2(x, y),
             Align2::RIGHT_CENTER,
@@ -131,6 +139,7 @@ impl P<'_> {
     }
 
     pub(crate) fn strong_center(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+        let s = &*tr(s);
         self.p.text(
             pos2(x, y),
             Align2::CENTER_CENTER,
@@ -141,6 +150,7 @@ impl P<'_> {
     }
 
     pub(crate) fn text_center(&self, x: f32, y: f32, s: &str, size: f32, c: Color32) {
+        let s = &*tr(s);
         self.p.text(
             pos2(x, y),
             Align2::CENTER_CENTER,
@@ -151,6 +161,7 @@ impl P<'_> {
     }
 
     pub(crate) fn width(&self, s: &str, size: f32) -> f32 {
+        let s = &*tr(s);
         self.p
             .layout_no_wrap(s.to_string(), FontId::proportional(size), TEXT)
             .size()
@@ -184,6 +195,7 @@ impl P<'_> {
         c: Color32,
         bold: bool,
     ) -> f32 {
+        let s = &*tr(s);
         let family = if bold {
             semibold()
         } else {

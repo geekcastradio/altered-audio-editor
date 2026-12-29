@@ -7,8 +7,6 @@
 //! A bundle is a folder (`Name.vst3/Contents/<arch>-<os>/Name.<ext>`); on
 //! Windows an older plug-in may also be a single `Name.vst3` file.
 
-#[cfg(all(unix, not(target_os = "macos")))]
-use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
 use libloading::Library;
@@ -22,6 +20,65 @@ use crate::com::from_cstring;
 
 /// The category VST3 effects and instruments are listed under.
 pub const AUDIO_CLASS: &str = "Audio Module Class";
+
+/// A Mac plug-in is told which bundle it is in, to find its own pictures and files.
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::ffi::c_void;
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    use std::path::{Path, PathBuf};
+
+    type Ref = *const c_void;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFURLCreateFromFileSystemRepresentation(a: Ref, b: *const u8, n: isize, dir: u8) -> Ref;
+        fn CFURLGetFileSystemRepresentation(url: Ref, whole: u8, to: *mut u8, max: isize) -> u8;
+        fn CFBundleCreate(a: Ref, url: Ref) -> Ref;
+        fn CFBundleCopyExecutableURL(b: Ref) -> Ref;
+        fn CFRelease(r: Ref);
+    }
+
+    /// Kept for as long as the process runs, as the plug-in's library is.
+    pub fn bundle(path: &Path) -> Option<Ref> {
+        let b = path.as_os_str().as_bytes();
+        // SAFETY: the bytes and their length are our own, and what is made is checked and let go.
+        unsafe {
+            let url = CFURLCreateFromFileSystemRepresentation(
+                std::ptr::null(),
+                b.as_ptr(),
+                b.len() as isize,
+                1,
+            );
+            if url.is_null() {
+                return None;
+            }
+            let bundle = CFBundleCreate(std::ptr::null(), url);
+            CFRelease(url);
+            (!bundle.is_null()).then_some(bundle)
+        }
+    }
+
+    /// The program file the bundle names, which is not always called like the bundle.
+    pub fn program(path: &Path) -> Option<PathBuf> {
+        let bundle = bundle(path)?;
+        let mut to = [0u8; 4096];
+        // SAFETY: a live bundle, let go at the end; the text goes into our own array, ended by zero.
+        let ok = unsafe {
+            let url = CFBundleCopyExecutableURL(bundle);
+            let ok = !url.is_null()
+                && CFURLGetFileSystemRepresentation(url, 1, to.as_mut_ptr(), to.len() as isize)
+                    != 0;
+            if !url.is_null() {
+                CFRelease(url);
+            }
+            CFRelease(bundle);
+            ok
+        };
+        let n = to.iter().position(|b| *b == 0)?;
+        ok.then(|| PathBuf::from(std::ffi::OsString::from_vec(to[..n].to_vec())))
+    }
+}
 
 pub struct Module {
     factory: Option<ComPtr<IPluginFactory>>,
@@ -55,12 +112,16 @@ pub fn library_path(bundle: &Path) -> Result<PathBuf, String> {
         "x86_64"
     };
     let contents = bundle.join("Contents");
+    #[cfg(target_os = "macos")]
+    if let Some(p) = mac::program(bundle).filter(|p| p.is_file()) {
+        return Ok(p);
+    }
     let p = if cfg!(windows) {
         contents
             .join(format!("{arch}-win"))
             .join(format!("{stem}.vst3"))
     } else if cfg!(target_os = "macos") {
-        return Err("Plug-ins on macOS are not supported yet.".into());
+        contents.join("MacOS").join(&stem)
     } else {
         contents
             .join(format!("{arch}-linux"))
@@ -87,7 +148,7 @@ impl Module {
             .map_err(|e| format!("Could not load the plug-in: {e}"))?;
         // SAFETY: the symbol types below are the VST3 module entry points as
         // the SDK declares them (InitDll and GetPluginFactory take nothing,
-        // ModuleEntry takes the library handle, which may be null). Each is
+        // ModuleEntry takes the library handle, bundleEntry the bundle). Each is
         // called on the main thread, once, while `lib` is loaded, and the
         // factory pointer is taken over by ComPtr, which owns its reference.
         unsafe {
@@ -97,11 +158,23 @@ impl Module {
             }
             #[cfg(all(unix, not(target_os = "macos")))]
             if let Ok(entry) =
-                lib.get::<unsafe extern "C" fn(*mut c_void) -> bool>(b"ModuleEntry\0")
+                lib.get::<unsafe extern "C" fn(*mut std::ffi::c_void) -> bool>(b"ModuleEntry\0")
             {
-                // Plug-ins use the handle to find their own files; a null one is allowed.
-                if !entry(std::ptr::null_mut()) {
+                // Plug-ins find their own pictures and files by the handle. Opening the same file
+                // again gives the same one; it is not let go, as the library never is.
+                let handle = libloading::os::unix::Library::new(&path)
+                    .map_or(std::ptr::null_mut(), |l| l.into_raw());
+                if !entry(handle) {
                     return Err("The plug-in refused to start (ModuleEntry failed).".into());
+                }
+            }
+            #[cfg(target_os = "macos")]
+            if let Ok(entry) =
+                lib.get::<unsafe extern "C" fn(*const std::ffi::c_void) -> bool>(b"bundleEntry\0")
+            {
+                let own = mac::bundle(bundle).unwrap_or(std::ptr::null());
+                if !entry(own) {
+                    return Err("The plug-in refused to start (bundleEntry failed).".into());
                 }
             }
             let get = lib
@@ -194,6 +267,10 @@ impl Drop for Module {
             }
             #[cfg(all(unix, not(target_os = "macos")))]
             if let Ok(exit) = lib.get::<unsafe extern "C" fn() -> bool>(b"ModuleExit\0") {
+                exit();
+            }
+            #[cfg(target_os = "macos")]
+            if let Ok(exit) = lib.get::<unsafe extern "C" fn() -> bool>(b"bundleExit\0") {
                 exit();
             }
         }

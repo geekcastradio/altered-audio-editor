@@ -88,6 +88,7 @@ describe("menu model", () => {
       "soundboard.pad-9",
       "multitrack.close-dead-space",
       "multitrack.isolated-clips",
+      "multitrack.find-music",
       "multitrack.sync-tracks",
       "multitrack.space",
       "multitrack.profile.close-mic",

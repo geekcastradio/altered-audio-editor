@@ -460,6 +460,7 @@ impl View {
             "Multitrack > Auto Mic Mix and Talk Time..." => 1,
             "Multitrack > Reduce Bleed..." => 2,
             "Multitrack > Find Isolated Short Clips..." => 3,
+            "Multitrack > Find Music..." => 4,
             _ => return None,
         };
         let s = match self.session_now() {
@@ -521,6 +522,12 @@ impl View {
                     message: String::new(),
                 });
                 (enough.then_some(k), "Needs two tracks with audio on them.")
+            }
+            4 => {
+                let tracks = some(&|t| t.kind != TrackKind::Midi && !t.clips.is_empty());
+                let enough = !tracks.is_empty();
+                let k = Kind::Music(crate::find_music::FindMusic::of(tracks));
+                (enough.then_some(k), "Needs a track with audio on it.")
             }
             _ => {
                 let k = Kind::Isolated(Lone {

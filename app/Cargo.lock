@@ -205,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "altered-audio-editor"
-version = "0.75.37"
+version = "0.75.38"
 dependencies = [
  "aae-native-ui",
  "altered-plughost",
@@ -247,11 +247,15 @@ name = "altered-plughost"
 version = "0.1.0"
 dependencies = [
  "clap-sys",
+ "libc",
  "libloading",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
  "serde",
  "serde_json",
  "vst3",
  "windows-sys 0.59.0",
+ "x11rb",
 ]
 
 [[package]]
@@ -1039,7 +1043,7 @@ dependencies = [
 [[package]]
 name = "craft-aaf"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+source = "git+https://github.com/storytold/craft-libs?rev=00becd3dac8c13478f340d56a2bf28095ebe53ca#00becd3dac8c13478f340d56a2bf28095ebe53ca"
 dependencies = [
  "craft-audio",
  "craft-cfb",
@@ -1050,7 +1054,7 @@ dependencies = [
 [[package]]
 name = "craft-audio"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+source = "git+https://github.com/storytold/craft-libs?rev=00becd3dac8c13478f340d56a2bf28095ebe53ca#00becd3dac8c13478f340d56a2bf28095ebe53ca"
 dependencies = [
  "craft-media",
  "craft-xml",
@@ -1061,20 +1065,21 @@ dependencies = [
 [[package]]
 name = "craft-cfb"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+source = "git+https://github.com/storytold/craft-libs?rev=00becd3dac8c13478f340d56a2bf28095ebe53ca#00becd3dac8c13478f340d56a2bf28095ebe53ca"
 
 [[package]]
 name = "craft-media"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+source = "git+https://github.com/storytold/craft-libs?rev=00becd3dac8c13478f340d56a2bf28095ebe53ca#00becd3dac8c13478f340d56a2bf28095ebe53ca"
 dependencies = [
+ "libc",
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "craft-time"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+source = "git+https://github.com/storytold/craft-libs?rev=00becd3dac8c13478f340d56a2bf28095ebe53ca#00becd3dac8c13478f340d56a2bf28095ebe53ca"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1083,7 +1088,7 @@ dependencies = [
 [[package]]
 name = "craft-timeline"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+source = "git+https://github.com/storytold/craft-libs?rev=00becd3dac8c13478f340d56a2bf28095ebe53ca#00becd3dac8c13478f340d56a2bf28095ebe53ca"
 dependencies = [
  "craft-time",
  "serde",
@@ -1093,7 +1098,7 @@ dependencies = [
 [[package]]
 name = "craft-video"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+source = "git+https://github.com/storytold/craft-libs?rev=00becd3dac8c13478f340d56a2bf28095ebe53ca#00becd3dac8c13478f340d56a2bf28095ebe53ca"
 dependencies = [
  "craft-media",
  "rav1e",
@@ -1104,7 +1109,7 @@ dependencies = [
 [[package]]
 name = "craft-xml"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=0ebc5915b0aeef571ccc68531056e49a67d13bb5#0ebc5915b0aeef571ccc68531056e49a67d13bb5"
+source = "git+https://github.com/storytold/craft-libs?rev=00becd3dac8c13478f340d56a2bf28095ebe53ca#00becd3dac8c13478f340d56a2bf28095ebe53ca"
 dependencies = [
  "quick-xml",
  "serde",
