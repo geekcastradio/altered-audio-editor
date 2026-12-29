@@ -42,7 +42,7 @@ Most dependencies are MIT or Apache-2.0 and are listed in `Cargo.lock` and `pack
 | `minisign-verify` (Frank Denis) | MIT | Checks that an update is signed with the project's key. |
 | Tauri updater plug-in 2.14.1 (Tauri Programme within The Commons Conservancy) | MIT or Apache-2.0 | Our own updater puts a new version in place the way it does; rewritten, for `src-tauri/updater/src/place.rs`. The normal view still uses the plug-in itself. |
 | `x11rb` (the x11rb contributors) | MIT or Apache-2.0 | The window a plug-in is shown in on Linux. |
-| `objc2` and `objc2-foundation` (Steven Sheldon, Mads Marquart) | MIT (`objc2`); MIT, Apache-2.0 or Zlib (the frameworks) | The window a plug-in is shown in on a Mac. |
+| `objc2` and `objc2-foundation` (Steven Sheldon, Mads Marquart) | MIT | The window a plug-in is shown in on a Mac. |
 | `winresource` (Max Resch, Benjamin Fry) | MIT | Build step only: the icon and details of the Windows programs. |
 | `opus-pure` 0.2.7 (Stephen Berry; follows libopus, Xiph.Org) | BSD-3-Clause | Reads and writes Opus. The notices are in `docs/THIRD-PARTY-ogg-opus.md`. |
 | `vorbis-enc` 0.1.2 (a port of aoTuV by Aoyumi, on libvorbis by Xiph.Org) | BSD-3-Clause | Writes Ogg Vorbis files. The notices are in `docs/THIRD-PARTY-ogg-opus.md`. |
