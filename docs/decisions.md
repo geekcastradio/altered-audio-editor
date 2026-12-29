@@ -5265,3 +5265,9 @@ Project lead: "Fix These: Web view replacements: started, not finished", with Si
 - **The English words are the key**, looked up where text is drawn and measured (`native-ui/src/lang.rs`). The other way, a code name for each phrase, would have meant changing about 3,600 places at once, in a program people are editing shows with.
 - **English costs one look at a flag.** With no language chosen nothing else happens.
 - **No language is included.** Which come first is the project lead's choice, and a machine-made list has to be read by somebody who speaks the language before it is offered.
+
+## 2026-12-29: A saved session's folder is where it was saved, not where it was made
+
+- **The fault.** The Rust interface makes a new session in a temporary folder and keeps that path as the session's source after Save gives it a place. Takes, Reduce Bleed, the export folder and Session Properties asked the source for the folder, so takes recorded after the first save went to the temporary folder.
+- **The fix.** Everything that wants the session's folder asks `session_folder` (or `session_file`), which knows where it was saved. Until it is saved, takes go to the cache, as in the web view, and Reduce Bleed asks for a save first.
+- **The rescue.** A save copies any audio in an `aae-new-` temporary folder into the session's media folder and names the copy. The file it came from is left alone.
