@@ -13,18 +13,16 @@ It follows the editing workflow that experienced audio editors already know, wit
 
 > Status: pre-1.0 and in active development, with a new release every few days. Multitrack and Waveform editing, playback, recording, the Voice Chain effects, mixing, takes and comping, multi-mic tools, video reference, conversion and export all work today. Pre-release: keep backups of your recordings. Saving keeps a copy of a session as it was before it is first written over.
 
-![Multitrack editor with a four-track episode: themes, a host and a co-host with the Podcast Voice chain on the host track, a promo, fades, a volume envelope and chapter markers](docs/images/multitrack.png)
+![Multitrack editor with a four-track episode: themes, a host with a four-effect Voice Chain, a co-host, a promo, fades, a volume line and chapter markers](docs/images/multitrack.png)
 
-![Waveform editor previewing a Voice Chain on one recording, with the Parametric EQ's response graph in the panel and a selection ready to apply to](docs/images/waveform.png)
+![Waveform editor with one recording open, and the Voice Chain and Audio FX panels ready to preview on it](docs/images/waveform.png)
 
-![Spectrum view with a whistle boxed for removal](docs/images/spectrum.png)
+![The same recording with its spectrum below the waveform](docs/images/spectrum.png)
 
 <p>
   <img src="docs/images/settings.png" alt="Edit &gt; Settings on the General page" width="520">
-  <img src="docs/images/batch.png" alt="Batch Convert with five files saved, normalize to -1 dB and fades on" width="270">
+  <img src="docs/images/export.png" alt="Export Mixdown with chapter markers going into the file and the finished file checked" width="330">
 </p>
-
-![Export Mixdown dialog set to a 192 kbps MP3 with chapter markers written into the file](docs/images/export.png)
 
 ## Download
 
