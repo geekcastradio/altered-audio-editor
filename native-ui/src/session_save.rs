@@ -638,6 +638,47 @@ fn points_of(shown: &[(f32, f64)], rate: f64) -> Vec<crate::session::model::Enve
     shown.iter().map(point).collect()
 }
 
+/// Audio in the folder a new session is made in, which is a temporary one the system empties, is
+/// copied into `media_dir` beside the session. A copy that is there already is used again.
+fn bring_in(s: &mut Session, media_dir: &Path) -> Result<(), String> {
+    let temp = std::env::temp_dir();
+    for m in &mut s.media {
+        let mut inside = m
+            .path
+            .strip_prefix(&temp)
+            .into_iter()
+            .flat_map(Path::components);
+        let passing = inside
+            .next()
+            .is_some_and(|c| c.as_os_str().to_string_lossy().starts_with("aae-new-"));
+        let Some(name) = m.path.file_name().filter(|_| passing && m.path.is_file()) else {
+            continue;
+        };
+        let size = |p: &Path| std::fs::metadata(p).ok().map(|d| d.len());
+        let name = Path::new(name);
+        let stem = name.file_stem().unwrap_or_default().to_string_lossy();
+        let ext = name.extension().unwrap_or_default().to_string_lossy();
+        let mut to = media_dir.join(name);
+        let mut n = 1;
+        while to.exists() && size(&to) != size(&m.path) {
+            n += 1;
+            to = media_dir.join(format!("{stem} {n}.{ext}"));
+        }
+        if !to.exists() {
+            std::fs::create_dir_all(media_dir).map_err(|e| e.to_string())?;
+            std::fs::copy(&m.path, &to).map_err(|e| {
+                let _ = std::fs::remove_file(&to);
+                format!(
+                    "{} could not be copied beside the session: {e}",
+                    name.display()
+                )
+            })?;
+        }
+        (m.path, m.relative_path) = (to, None);
+    }
+    Ok(())
+}
+
 /// Saves. `original` is the session file that was opened and `target` the new file (never the
 /// same). Returns the problems the app's own checks find in the result (none when it is sound).
 pub fn save(
@@ -662,9 +703,10 @@ pub fn save(
         )
     ));
     let rate = media.rate;
-    let s = build(&base, tracks, master, media, &mut |_, src| {
+    let mut s = build(&base, tracks, master, media, &mut |_, src| {
         media_ref(src, rate, &media_dir)
     })?;
+    bring_in(&mut s, &media_dir)?;
     let saved = crate::session::file::save(&s, target, &[]).map_err(|e| e.to_string())?;
     // Read it back with the app's loader and check it, so a file the app would refuse is said.
     let back = crate::session::file::open(target).map_err(|e| e.to_string())?;

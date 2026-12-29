@@ -54,12 +54,24 @@ pub(crate) fn cache_root(settings: Option<&Path>) -> Option<PathBuf> {
 }
 
 impl View {
+    /// The folder of the saved session. None until it is saved.
+    pub(crate) fn session_folder(&self) -> Option<PathBuf> {
+        let place = self
+            .save_to
+            .clone()
+            .or_else(|| self.session_source.as_ref().map(|s| s.0.clone()))
+            .filter(|_| !(self.unsaved_new && self.save_to.is_none()))?;
+        place.parent().map(Path::to_path_buf)
+    }
+
     /// Where takes are written: beside the saved session, or in the cache until it is saved.
-    fn take_dir(&self) -> Option<PathBuf> {
-        let saved = self.session_source.as_ref().and_then(|s| s.0.parent());
+    pub fn take_dir(&self) -> Option<PathBuf> {
+        // By where it is saved, not where it was made: a new session's own file stays in the
+        // temporary folder, which the system empties.
+        let saved = self.session_folder();
         match saved.filter(|p| !p.as_os_str().is_empty()) {
-            Some(dir) if !self.unsaved_new => Some(dir.join("Recordings")),
-            _ => cache_root(self.settings_dir.as_deref()).map(|d| d.join("recordings")),
+            Some(dir) => Some(dir.join("Recordings")),
+            None => cache_root(self.settings_dir.as_deref()).map(|d| d.join("recordings")),
         }
     }
 
