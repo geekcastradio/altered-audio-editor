@@ -158,6 +158,23 @@ pub enum Act {
     Still,
 }
 
+impl Act {
+    /// The pointer over it.
+    pub(crate) fn pointer(&self) -> Option<egui::CursorIcon> {
+        use egui::CursorIcon as C;
+        match self {
+            Act::Bar => Some(C::Move),
+            Act::Dial(_) | Act::Slide(_, _, true) => Some(C::ResizeVertical),
+            Act::Field(_) => Some(C::Text),
+            Act::Flip(_) => Some(C::PointingHand),
+            Act::Graph(Grip::Wide(_), _) => Some(C::ResizeHorizontal),
+            Act::Graph(Grip::Ground, _) => Some(C::Crosshair),
+            Act::Graph(..) => Some(C::Move),
+            _ => None,
+        }
+    }
+}
+
 /// A thing on a graph.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Grip {
@@ -1201,7 +1218,13 @@ fn paint(p: &P, all: &[Draw]) {
                 } else {
                     egui::FontFamily::Proportional
                 };
-                p.p.text(*at, *align, s, FontId::new(*size, family), *c);
+                p.p.text(
+                    *at,
+                    *align,
+                    crate::lang::tr(s),
+                    FontId::new(*size, family),
+                    *c,
+                );
             }
             Draw::Icon(name, at, size, c) => crate::icons::draw(p, name, at.x, at.y, *size, *c),
         }

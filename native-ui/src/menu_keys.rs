@@ -208,6 +208,12 @@ impl View {
         let Some(mut c) = self.context.take() else {
             return;
         };
+        #[cfg(all(feature = "media", not(test)))]
+        if c.target == crate::recent::SEARCH {
+            c.search(text, w, h, |q| self.recent_found(q));
+            self.context = Some(c);
+            return;
+        }
         let act = match c.target.as_str() {
             "head-slot" => "head:use:",
             _ => "slot:use:",

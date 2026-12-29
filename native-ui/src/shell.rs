@@ -178,7 +178,11 @@ impl P<'_> {
 
     /// A small downward chevron centred at (x, y).
     pub(crate) fn chevron(&self, x: f32, y: f32, c: Color32) {
-        let s = Stroke::new(1.3, c);
+        self.chevron_wide(x, y, 1.3, c);
+    }
+
+    pub(crate) fn chevron_wide(&self, x: f32, y: f32, wide: f32, c: Color32) {
+        let s = Stroke::new(wide, c);
         self.p
             .line_segment([pos2(x - 4.0, y - 2.0), pos2(x, y + 2.0)], s);
         self.p
@@ -839,6 +843,14 @@ pub struct View {
     pub want_retry: Vec<std::path::PathBuf>,
     /// How many files are being read, and that no more of them are wanted.
     pub reading: usize,
+    /// The files of open sessions that are being read, and what stands for each until then.
+    #[cfg(all(feature = "media", not(test)))]
+    pub readings: Vec<crate::session_reading::Reading>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub waits: Vec<crate::session_reading::Waits>,
+    /// The file to open in the Waveform editor once it is read.
+    #[cfg(all(feature = "media", not(test)))]
+    pub open_once_read: Option<std::sync::Weak<crate::waveform::WaveData>>,
     /// The panel the rows of a right-click menu are for.
     pub(crate) list_of: &'static str,
     pub stop_reading: bool,
@@ -1268,6 +1280,12 @@ impl View {
             want_retry: Vec::new(),
             list_of: "",
             reading: 0,
+            #[cfg(all(feature = "media", not(test)))]
+            readings: Vec::new(),
+            #[cfg(all(feature = "media", not(test)))]
+            waits: Vec::new(),
+            #[cfg(all(feature = "media", not(test)))]
+            open_once_read: None,
             stop_reading: false,
             quickpass: Default::default(),
             batch: Default::default(),
@@ -4355,6 +4373,11 @@ impl View {
             self.chosen = Some(format!("{}: {why}", f.name));
             return;
         }
+        #[cfg(all(feature = "media", not(test)))]
+        if self.opens_later(i) {
+            return;
+        }
+        let f = &self.files[i];
         let (wave, doc) = (f.wave.clone(), f.doc.clone());
         self.change_sides(Scene::Waveform);
         self.wave = wave;
@@ -4442,7 +4465,7 @@ impl View {
                 }
                 return;
             }
-            if self.line_double(w, h, at) {
+            if self.line_double(w, h, at) || self.gap_double(w, h, at) {
                 return;
             }
             #[cfg(all(feature = "media", not(test)))]
@@ -5295,6 +5318,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         crate::favs::show(&self.favs, &mut menus);
         self.menu_found(&mut menus);
+        crate::menus::spread(&mut menus);
+        if let Some(m) = self.open.and_then(|o| menus.get_mut(o.menu)) {
+            crate::menus::fit(m, self.size);
+        }
         std::borrow::Cow::Owned(menus)
     }
 
@@ -5855,7 +5882,7 @@ impl View {
 
     fn click_inner(&mut self, w: f32, h: f32, at: Pos2) {
         #[cfg(all(feature = "media", not(test)))]
-        if self.notice_pressed(w, h, at) {
+        if self.notice_pressed(w, h, at) || self.card_pressed(w, h, at) {
             return;
         }
         if self.scroll_bar_pressed(w, h, at) {
@@ -5999,6 +6026,22 @@ impl View {
                             self.dialog = None;
                             if label == "Remove All" {
                                 self.clear_favs();
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key.starts_with(crate::session_reading::MISSING) {
+                            self.dialog = None;
+                            if label != "OK" {
+                                self.link_missing();
+                            }
+                            return;
+                        }
+                        #[cfg(all(feature = "media", not(test)))]
+                        if key == crate::recent::CLEAR_KEY {
+                            self.dialog = None;
+                            if label == "Clear" {
+                                self.clear_recent();
                             }
                             return;
                         }
@@ -6660,6 +6703,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
     #[cfg(all(feature = "media", not(test)))]
     view.draw_notice(&p, w, h);
+    #[cfg(all(feature = "media", not(test)))]
+    if view.dialog.is_none() && view.modal.is_none() {
+        view.draw_reading(&p, w, h);
+    }
     if view.in_program {
         draw_back_button(&p, l.status);
     }
@@ -6701,8 +6748,18 @@ fn menu_bar(p: &P, l: &Layout, w: f32, menus: &[crate::menus::Menu], letters: bo
         crate::menus::bar_name(p, m, letters);
     }
     // The workspace picker at the right end.
-    p.text(w - 197.0, 12.0, "Workspace", FONT_SIZE_SMALL, TEXT_DIM);
     let sel = workspace_box(w);
+    if crate::lang::is_on() {
+        p.text_right(
+            sel.min.x - 7.0,
+            12.0,
+            "Workspace",
+            FONT_SIZE_SMALL,
+            TEXT_DIM,
+        );
+    } else {
+        p.text(w - 197.0, 12.0, "Workspace", FONT_SIZE_SMALL, TEXT_DIM);
+    }
     p.rect(sel, SURFACE_1);
     p.outline(sel, BORDER);
     let name = crate::dock::now(|d| match d.workspace.strip_prefix("user:") {

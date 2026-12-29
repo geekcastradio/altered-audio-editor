@@ -459,8 +459,10 @@
    * it to close it, or it clears itself.
    */
   function showCenterNotice(text: string, reveal?: string) {
+    // Settings > Effects: no box after an export, only the line in the corner.
+    if (reveal && !settings.current.revealAfterExport) return showNotice(text);
     centerNotice = text;
-    centerReveal = reveal && settings.current.revealAfterExport ? reveal : null;
+    centerReveal = reveal ?? null;
     clearTimeout(centerTimer);
     centerTimer = setTimeout(() => (centerNotice = null), centerReveal ? 20000 : 12000);
   }

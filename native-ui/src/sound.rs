@@ -267,6 +267,17 @@ pub fn decode_stream(
     rate: u32,
     stream: Option<u32>,
 ) -> Result<crate::audio::Audio, String> {
+    decode_told(path, rate, stream, |_| {})
+}
+
+/// The same, with the share that is decoded told to `progress`.
+#[cfg(all(feature = "media", not(test)))]
+pub fn decode_told(
+    path: &std::path::Path,
+    rate: u32,
+    stream: Option<u32>,
+    mut progress: impl FnMut(f64),
+) -> Result<crate::audio::Audio, String> {
     if let Some(whole) = crate::audio::direct(path, rate) {
         return Ok(whole);
     }
@@ -291,6 +302,9 @@ pub fn decode_stream(
         sink.push(&block[..frames * 2])
             .map_err(|e| format!("{}: {e}", path.display()))?;
         block.clear();
+        if let Some(l) = limit.filter(|l| *l > 0) {
+            progress(sink.frames() as f64 / l as f64);
+        }
         if room == 0 {
             break;
         }

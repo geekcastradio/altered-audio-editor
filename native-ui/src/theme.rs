@@ -26,6 +26,9 @@ pub const ACCENT_DIM: Color32 = hex(0x2a6f9f);
 pub const PLAYHEAD: Color32 = hex(0xf2c14e);
 pub const VALUE: Color32 = hex(0x5cb8ff);
 pub const GUTTER: Color32 = hex(0x151518);
+/// The title bar of a box, and the words on it.
+pub const TITLE_BAR: Color32 = hex(0xc6c7ce);
+pub const TITLE_INK: Color32 = hex(0x1a1a1e);
 pub const DANGER: Color32 = hex(0xe5534b);
 
 /// 13 px, the interface's standard size.
@@ -50,11 +53,12 @@ pub fn semibold() -> FontFamily {
 
 /// How heavy text is, to match the web page's. egui makes light letters on dark bolder on its own,
 /// which is too much. The browser on Linux and macOS draws them as they are; on Windows it draws
-/// light letters on dark about a tenth heavier (measured on a pair of screenshots, 2026-12-28).
+/// light letters on dark heavier: bright words by a fifth, dim ones less (measured on two pairs of
+/// screenshots, 2026-12-28 and 2026-12-29).
 pub fn text_weight(ctx: &egui::Context, dark: bool) {
     use egui::epaint::FontColorTransferFunction as Weight;
     let weight = match cfg!(windows) && dark {
-        true => Weight::Gamma(0.8),
+        true => Weight::Gamma(0.65),
         false => Weight::Off,
     };
     if ctx

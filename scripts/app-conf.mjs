@@ -29,6 +29,7 @@ b.icon = b.icon.map(from);
 b.resources = Object.fromEntries(Object.entries(b.resources).map(([k, v]) => [from(k), v]));
 b.resources["../native-ui/fonts/OFL.txt"] = "licenses/OFL-SourceSans3.txt";
 b.macOS.entitlements = from(b.macOS.entitlements);
+if (b.macOS.files) b.macOS.files = Object.fromEntries(Object.entries(b.macOS.files).map(([k, v]) => [k, from(v)]));
 b.macOS.infoPlist = "../src-tauri/Info.plist";
 // The web view's own installer is not fetched or run.
 b.windows.webviewInstallMode = { type: "skip" };

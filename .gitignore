@@ -49,3 +49,4 @@ src-tauri/updater/target/
 src-tauri/os-open/target/
 *.msix
 languages/template.json
+src-tauri/binaries/

@@ -7,14 +7,21 @@
 
 use crate::form::Form;
 use crate::shell::{layout, r, Scene, View, P};
-use crate::theme::*;
 use egui::{Color32, Pos2, Rect};
 
-/// How wide the strip is that takes a press, and the thumb drawn in it.
-const STRIP: f32 = 10.0;
-const THUMB: f32 = 6.0;
+/// As the browser draws them on Windows (measured on a screenshot, 2026-12-29): a lane with the
+/// thumb in its middle and an arrow at each end.
+const STRIP: f32 = 15.0;
+const THUMB: f32 = 9.0;
+/// What an arrow takes at an end of the lane.
+const ARROW: f32 = 18.0;
+/// How far a press on an arrow goes.
+const STEP: f32 = 40.0;
+const LANE: Color32 = Color32::from_rgb(0x2c, 0x2c, 0x2c);
+const LIT: Color32 = Color32::from_rgb(0x9f, 0x9f, 0x9f);
+const HELD: Color32 = Color32::from_rgb(0xd1, 0xd1, 0xd1);
 /// What a list that scrolls leaves free for its bar.
-pub(crate) const ROOM: f32 = 10.0;
+pub(crate) const ROOM: f32 = STRIP;
 const SHORTEST: f32 = 24.0;
 pub(crate) const FILES: &str = "files";
 const DIALOG: &str = "dialog";
@@ -31,15 +38,39 @@ pub struct Bar {
 }
 
 impl Bar {
-    /// Its two ends along the way it scrolls, and how long the thumb is.
+    /// The room an arrow takes; none where the bar is too short for them.
+    fn arrow(&self) -> f32 {
+        let all = match self.flat {
+            true => self.rect.width(),
+            false => self.rect.height(),
+        };
+        match all >= 2.0 * ARROW + SHORTEST {
+            true => ARROW,
+            false => 0.0,
+        }
+    }
+
+    /// The two ends between the arrows, along the way it scrolls, and how long the thumb is.
     fn along(&self) -> (f32, f32, f32) {
         let (from, to) = match self.flat {
             true => (self.rect.min.x, self.rect.max.x),
             false => (self.rect.min.y, self.rect.max.y),
         };
-        let all = to - from;
-        let long = (all * all / (all + self.most)).max(SHORTEST).min(all);
+        let seen = to - from;
+        let (from, to) = (from + self.arrow(), to - self.arrow());
+        let lane = to - from;
+        let long = (lane * seen / (seen + self.most)).max(SHORTEST).min(lane);
         (from, to, long)
+    }
+
+    /// Which arrow `at` is on: -1 back, 1 on.
+    fn arrow_at(&self, at: Pos2) -> Option<f32> {
+        let (from, to, _) = self.along();
+        match self.spot(at) {
+            s if s < from => Some(-1.0),
+            s if s > to => Some(1.0),
+            _ => None,
+        }
     }
 
     /// Where on that way a point is.
@@ -62,7 +93,7 @@ impl Bar {
     pub fn thumb(&self) -> Rect {
         let (from, to, long) = self.along();
         let at = from + (to - from - long) * (self.now / self.most).clamp(0.0, 1.0);
-        let side = self.rect.max - egui::vec2(2.0, 2.0);
+        let side = self.rect.max - egui::vec2(3.0, 3.0);
         match self.flat {
             true => r(at, side.y - THUMB, at + long, side.y),
             false => r(side.x - THUMB, at, side.x, at + long),
@@ -76,11 +107,28 @@ impl Bar {
     }
 
     fn draw(&self, p: &P, held: bool, over: bool) {
-        let ink: Color32 = match held || over {
-            true => TEXT_FAINT,
-            false => BORDER_STRONG,
-        };
+        let ink = if held || over { HELD } else { LIT };
+        let lane = self.strip();
+        p.rect(lane, LANE);
         p.p.rect_filled(self.thumb(), THUMB / 2.0, ink);
+        if self.arrow() == 0.0 {
+            return;
+        }
+        // A triangle 9 wide and 7 high, 5 from the end of the lane.
+        for way in [-1.0f32, 1.0] {
+            let at = |along: f32, across: f32| {
+                let c = lane.center();
+                match (self.flat, way < 0.0) {
+                    (true, true) => egui::pos2(lane.min.x + along, c.y + across),
+                    (true, false) => egui::pos2(lane.max.x - along, c.y + across),
+                    (false, true) => egui::pos2(c.x + across, lane.min.y + along),
+                    (false, false) => egui::pos2(c.x + across, lane.max.y - along),
+                }
+            };
+            let points = vec![at(5.0, 0.0), at(11.0, 4.0), at(11.0, -4.0)];
+            let round = egui::Stroke::new(1.0, LIT);
+            p.p.add(egui::Shape::convex_polygon(points, LIT, round));
+        }
     }
 }
 
@@ -93,7 +141,11 @@ impl View {
             .iter()
             .map(|p| Bar {
                 id: p.id.clone(),
-                rect: p.rect,
+                // The Voice Chain's list has a line around it, which the bar leaves free.
+                rect: match p.id.as_str() {
+                    "vc:rows" => p.rect.shrink(1.0),
+                    _ => p.rect,
+                },
                 most: p.most,
                 now: now(&p.id),
                 flat: false,
@@ -218,6 +270,10 @@ impl View {
         let Some(b) = bars.into_iter().find(|b| b.strip().contains(at)) else {
             return false;
         };
+        if let Some(way) = b.arrow_at(at) {
+            self.scroll_to(&b.id, (b.now + way * STEP).clamp(0.0, b.most));
+            return true;
+        }
         let (t, spot) = (b.thumb(), b.spot(at));
         let (from, to) = (b.spot(t.min), b.spot(t.max));
         let grab = match (from..to).contains(&spot) {
@@ -259,8 +315,11 @@ mod tests {
             now: 0.0,
             flat: false,
         };
-        assert_eq!(b.thumb().min.y, 100.0);
-        assert_eq!(b.thumb().height(), 50.0);
+        assert_eq!(b.thumb().min.y, 118.0);
+        assert_eq!(b.thumb().height(), 164.0 / 4.0);
+        assert_eq!(b.arrow_at(egui::pos2(195.0, 105.0)), Some(-1.0));
+        assert_eq!(b.arrow_at(egui::pos2(195.0, 200.0)), None);
+        assert_eq!(b.arrow_at(egui::pos2(195.0, 295.0)), Some(1.0));
         for now in [0.0, 150.0, 600.0] {
             b.now = now;
             assert!((b.when(b.thumb().min.y) - now).abs() < 0.01);

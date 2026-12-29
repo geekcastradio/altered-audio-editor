@@ -149,7 +149,7 @@ fn time_is_selected_over_clips_and_its_borders_move() {
 }
 
 #[test]
-fn a_box_picks_clips_and_a_click_picks_the_space_between_two() {
+fn a_box_picks_clips_and_a_double_click_picks_the_space_between_two() {
     let mut v = view();
     v.tool = MOVE;
     let (from, to) = (spot(&v, 0, 5.5), spot(&v, 1, 3.0));
@@ -168,6 +168,11 @@ fn a_box_picks_clips_and_a_click_picks_the_space_between_two() {
     v.click(W, H, at);
     v.released();
     assert!(v.chosen_clips().is_empty() && near(v.playhead, 6.0));
+    assert!(v.lane.gap.is_none(), "one click is for the track");
+    assert_eq!(v.selected_track, Some(0));
+    v.click(W, H, at);
+    v.double_click(W, H, at);
+    v.released();
     assert!(v.lane.gap.is_some());
     v.delete_selected();
     assert_eq!(done(&v), "Close Gap");

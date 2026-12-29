@@ -75,7 +75,7 @@ describe("app settings", () => {
 });
 
 describe("stop at selection end setting", () => {
-  it("is on by default, as in Audition, and keeps only booleans", () => {
+  it("is on by default and keeps only booleans", () => {
     expect(DEFAULT_SETTINGS.stopAtSelectionEnd).toBe(true);
     expect(sanitizeSettings({ stopAtSelectionEnd: false }).stopAtSelectionEnd).toBe(false);
     expect(sanitizeSettings({ stopAtSelectionEnd: "no" }).stopAtSelectionEnd).toBe(true);

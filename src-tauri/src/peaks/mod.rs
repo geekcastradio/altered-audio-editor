@@ -352,7 +352,18 @@ pub fn with_levels<R>(
     stream: Option<u32>,
     f: impl FnOnce(&PeakSummary, &[Vec<i16>]) -> R,
 ) -> Result<R, PeakError> {
-    let entry = entry_for(source, stream, &mut |_| true)?;
+    with_levels_told(source, stream, |_| true, f)
+}
+
+/// Like `with_levels`, for a file that may still have to be read: `progress` gets values from 0 to
+/// 1 and returns false to cancel.
+pub fn with_levels_told<R>(
+    source: &Path,
+    stream: Option<u32>,
+    mut progress: impl FnMut(f64) -> bool,
+    f: impl FnOnce(&PeakSummary, &[Vec<i16>]) -> R,
+) -> Result<R, PeakError> {
+    let entry = entry_for(source, stream, &mut progress)?;
     Ok(f(&entry.summary, &entry.levels))
 }
 

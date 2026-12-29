@@ -93,6 +93,10 @@ static LIGHT: Skin = Skin {
         (0x37373e, 0xb8b8c2),
         // A picked tab (`PICKED`).
         (0x7a7a83, 0x55555f),
+        // The scroll bars, as the browser has them in its light scheme.
+        (0x2c2c2c, 0xfcfcfc),
+        (0x9f9f9f, 0x8b8b8b),
+        (0xd1d1d1, 0x636363),
         // The lit tool and button.
         (0x2c3f51, 0xb4c8da),
     ],

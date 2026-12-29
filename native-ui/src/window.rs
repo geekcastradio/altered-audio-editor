@@ -177,7 +177,8 @@ enum Done {
         path: std::path::PathBuf,
         text: Option<String>,
         loaded: Box<Result<model::Loaded, String>>,
-        media: Vec<Option<Decoded>>,
+        /// Which of its audio files are on the disk.
+        there: Vec<bool>,
         /// Of another program: that file, and what came across.
         other: Option<(std::path::PathBuf, String)>,
     },
@@ -198,8 +199,22 @@ fn decode_stream_of(
     stream: Option<u32>,
     rate: Option<u32>,
 ) -> Result<Decoded, String> {
-    let wave = media::wave_data_stream(path, stream)?;
-    let pcm = rate.and_then(|r| match sound::decode_stream(path, r, stream) {
+    decode_shown(path, stream, rate, |_| {})
+}
+
+/// The same, with the share that is done told to `told`: the waveform first, then the sound.
+fn decode_shown(
+    path: &std::path::Path,
+    stream: Option<u32>,
+    rate: Option<u32>,
+    told: impl Fn(f64),
+) -> Result<Decoded, String> {
+    let wave = media::wave_data_told(path, stream, |v| {
+        told(v * 0.5);
+        true
+    })?;
+    let half = |v: f64| told(0.5 + v * 0.5);
+    let pcm = rate.and_then(|r| match sound::decode_told(path, r, stream, half) {
         Ok(p) => Some(p),
         Err(e) => {
             eprintln!("Could not play {}: {e}", path.display());
@@ -224,6 +239,8 @@ fn read_takes(takes: Vec<sound::TakeDone>, rate: Option<u32>) -> Vec<crate::taki
 }
 
 struct App {
+    /// The pointer's shape in the last frame.
+    pointer_held: Option<(egui::CursorIcon, Option<crate::pointers::Own>)>,
     /// Files opened from outside come here, as this is the window that is open.
     only: Option<crate::startup::Only>,
     /// Files opened from Finder on a Mac, at the start or later.
@@ -363,8 +380,18 @@ impl App {
                         Some(into) => into.take(&path),
                         None => (path, None),
                     };
+                    let shown = crate::session_reading::Shown::new(&name);
+                    let wake = ctx.clone();
+                    let last = std::cell::Cell::new(0.0);
+                    let told = |v: f64| {
+                        if v - last.get() >= 0.01 {
+                            last.set(v);
+                            shown.share(v as f32);
+                            wake.request_repaint();
+                        }
+                    };
                     Done::Audio {
-                        file: decode_file(&path, rate),
+                        file: decode_shown(&path, None, rate, told),
                         others: match drop {
                             Place::Window | Place::List => media::other_streams(&path)
                                 .into_iter()
@@ -398,7 +425,7 @@ impl App {
                                     path,
                                     text: None,
                                     loaded: Box::new(Err(e)),
-                                    media: Vec::new(),
+                                    there: Vec::new(),
                                     other: None,
                                 });
                                 ctx.request_repaint();
@@ -408,23 +435,19 @@ impl App {
                     };
                     let text = std::fs::read_to_string(&path).ok();
                     let loaded = model::load(&path);
-                    let media = loaded
-                        .as_ref()
-                        .map(|s| {
-                            s.media_paths
-                                .iter()
-                                .zip(&s.media_streams)
-                                .map(|(p, stream)| {
-                                    decode_stream_of(std::path::Path::new(p), *stream, rate).ok()
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
+                    // Which files are there; reading them comes after the session shows.
+                    let there = loaded.as_ref().map_or_else(
+                        |_| Vec::new(),
+                        |s| {
+                            let there = |p: &String| std::path::Path::new(p).is_file();
+                            s.media_paths.iter().map(there).collect()
+                        },
+                    );
                     Done::Session {
                         path,
                         text,
                         loaded: Box::new(loaded),
-                        media,
+                        there,
                         other,
                     }
                 }
@@ -798,8 +821,38 @@ impl App {
         }
     }
 
+    /// The pointer's shape. While a button is held it stays what it was at the press, however far
+    /// the hand strays from the edge or the knob that was taken.
+    fn show_pointer(
+        &mut self,
+        ctx: &egui::Context,
+        size: egui::Vec2,
+        at: Option<egui::Pos2>,
+        frame: &eframe::Frame,
+    ) {
+        use egui::CursorIcon as C;
+        let now = at.map(|at| {
+            let shape = self.view.pointer_shape(size.x, size.y, at);
+            let own = shape.and_then(|_| self.view.own_pointer(size.x, size.y, at));
+            (shape.unwrap_or(C::Default), own)
+        });
+        let Some(now) = now else {
+            self.pointer_held = None;
+            return;
+        };
+        let down = ctx.input(|i| i.pointer.primary_down());
+        let (shape, own) = match (down, self.pointer_held) {
+            (true, Some(_)) if matches!(now.0, C::Grabbing | C::Copy) => now,
+            (true, Some(held)) => held,
+            _ => now,
+        };
+        self.pointer_held = Some((shape, own));
+        ctx.set_cursor_icon(shape);
+        crate::own_loop::point(frame.winit_window().map(|w| &**w), own, shape, ctx);
+    }
+
     /// Takes up the files the worker threads have finished with.
-    fn finish_jobs(&mut self) {
+    fn finish_jobs(&mut self, ctx: &egui::Context) {
         let mut finished = Vec::new();
         self.jobs.retain(|(_, rx)| match rx.try_recv() {
             Ok(done) => {
@@ -810,6 +863,7 @@ impl App {
             Err(_) => false,
         });
         let view = &mut self.view;
+        let mut beside: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
         for done in finished {
             if let Done::Audio {
                 stayed: Some(why), ..
@@ -897,7 +951,12 @@ impl App {
                     }
                 },
                 Done::Link(old, new, file) => match file {
-                    Ok((wave, pcm)) => view.link_file(&old, &new, wave, pcm),
+                    Ok((wave, pcm)) => {
+                        view.link_file(&old, &new, wave, pcm);
+                        if old != new {
+                            beside.extend(view.missing_beside(&new));
+                        }
+                    }
                     Err(e) => {
                         view.chosen = Some(format!("Could not read {}: {e}", new.display()));
                     }
@@ -906,7 +965,7 @@ impl App {
                     path,
                     text,
                     loaded,
-                    media,
+                    there,
                     other,
                 } => match *loaded {
                     Err(e) => view.say_wrong(format!("Could not open {}: {e}", path.display())),
@@ -951,28 +1010,39 @@ impl App {
                             _ => "Open",
                         }));
                         view.media = Vec::new();
-                        for m in media {
-                            match m {
-                                Some((wave, pcm)) => {
-                                    let wave = std::sync::Arc::new(wave);
-                                    if let Some(pcm) = pcm {
-                                        view.set_pcm(&wave, pcm);
-                                    }
-                                    view.media.push(Some(wave));
-                                }
-                                None => view.media.push(None),
+                        for ((path, size), there) in
+                            s.media_paths.iter().zip(&s.media_sizes).zip(there)
+                        {
+                            let path = std::path::Path::new(path);
+                            let wave = there.then(|| {
+                                std::sync::Arc::new(crate::session_reading::stand_in(path, *size))
+                            });
+                            if let Some(w) = &wave {
+                                view.waits.push(crate::session_reading::Waits {
+                                    wave: std::sync::Arc::downgrade(w),
+                                    path: path.to_path_buf(),
+                                    share: 0.0,
+                                });
                             }
+                            view.media.push(wave);
                         }
                         view.list_session_files(&s.media_paths);
+                        let wake = ctx.clone();
+                        view.read_session_files(move || wake.request_repaint());
                         view.chosen = Some(match other {
                             Some((_, said)) => said,
                             None => format!("Opened {}", path.display()),
                         });
                         view.recovered_opened(&path);
+                        view.ask_missing();
                         view.ask_late_clips();
                     }
                 },
             }
+        }
+        beside.dedup();
+        for (old, new) in beside {
+            self.start(Job::Link(old, new), None, ctx);
         }
         if self.importing == 0 {
             self.view.join_imported();
@@ -1531,7 +1601,6 @@ impl eframe::App for App {
             self.view.settings_dir = crate::ui_switch::settings_dir();
             // There is a view to go back to only where the web interface is built in too.
             self.view.in_program = !crate::alone::is();
-            self.view.speak();
             if let Some(root) = crate::taking::cache_root(self.view.settings_dir.as_deref()) {
                 crate::startup::use_cache(&root);
             }
@@ -1596,11 +1665,7 @@ impl eframe::App for App {
                 }
             }
         }
-        if let Some(shape) =
-            pos_now.and_then(|at| self.view.pointer_shape(size_now.x, size_now.y, at))
-        {
-            ctx.set_cursor_icon(shape);
-        }
+        self.show_pointer(&ctx, size_now, pos_now, frame);
         if let Some(url) = self.view.want_page.take() {
             if let Err(e) = open_page(url) {
                 self.view.chosen = Some(format!("The page did not open: {e}"));
@@ -2001,7 +2066,7 @@ impl eframe::App for App {
             self.spawn(Job::Link(path.clone(), path), &ctx);
         }
         if std::mem::take(&mut self.view.stop_reading) {
-            let n = self.jobs.iter().filter(|j| !j.0).count();
+            let n = self.jobs.iter().filter(|j| !j.0).count() + self.view.stop_session_files();
             self.jobs.retain(|j| j.0);
             self.importing = 0;
             self.view.landings.clear();
@@ -2011,7 +2076,7 @@ impl eframe::App for App {
                 n => format!("Cancelled {n} waiting reads."),
             });
         }
-        self.view.reading = self.jobs.iter().filter(|j| !j.0).count();
+        self.view.reading = self.jobs.iter().filter(|j| !j.0).count() + self.view.waits.len();
         if self.view.mics_poll() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -2182,7 +2247,8 @@ impl eframe::App for App {
                 None => self.view.chosen = Some("No file picked".into()),
             }
         }
-        self.finish_jobs();
+        self.finish_jobs(&ctx);
+        self.view.session_files_read();
         if !self.jobs.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -2806,7 +2872,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
     crate::ram::give_back();
     // Temporary audio left by a run that ended badly.
     std::thread::spawn(crate::ram::sweep);
-    eframe::run_native(
+    crate::own_loop::run(
         "Altered Audio Editor (native)",
         options,
         Box::new(move |cc| {
@@ -2818,6 +2884,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 put_back(w);
             }
             let mut app = App {
+                pointer_held: None,
                 card_since: None,
                 only,
                 opened,
@@ -2856,6 +2923,10 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
             }
             Ok(Box::new(app))
         }),
-    )
-    .map_err(|e| e.to_string())
+    )?;
+    // The window's own code says nothing more than this in its log when it cannot be made.
+    match OPENED.load(std::sync::atomic::Ordering::Relaxed) {
+        true => Ok(()),
+        false => Err(crate::own_loop::last_error()),
+    }
 }

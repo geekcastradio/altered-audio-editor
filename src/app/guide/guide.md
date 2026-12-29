@@ -82,9 +82,9 @@ A **track** holds clips. A **clip** is a piece of an audio file placed on the ti
 - Snap (Edit > Snap) pulls edges to clips, the playhead, markers or ruler ticks.
 - Undo and Redo cover every edit. A fader drag or a recorded automation take is one step.
 
-**Closing gaps.** Click an empty space between two clips and it lights up. Press Delete (or use Edit > Ripple Delete > Gap Between Clips) and the clips after it slide left to close it. Undo puts everything back.
+**Closing gaps.** Double-click the empty space between two clips and it lights up. (One click only picks the track.) Press Delete (or use Edit > Ripple Delete > Gap Between Clips) and the clips after it slide left to close it. Undo puts everything back.
 
-![Click the gap between clips and press Delete: everything after it slides left](ripple-gap)
+![Double-click the gap between clips and press Delete: everything after it slides left](ripple-gap)
 
 **Ripple Delete a time selection.** Drag across a stretch of time, then choose one of the Ripple Delete commands. Time Selection in Selected Clips (Alt+Backspace) cuts that stretch out of only the clips you selected and slides the later clips on their tracks left. Time Selection in Selected Track and in All Tracks cut whole tracks.
 
@@ -322,7 +322,7 @@ Motorized faders can follow the screen.
 
 ## Plug-ins
 
-The program loads VST3 and CLAP plug-ins on Windows, Linux and macOS (Linux and macOS are new and little tried). Open Effects > Plug-in Manager to see what was found and to add folders to scan. Plug-ins appear in the effect menus next to the built-in ones.
+The program loads VST3 and CLAP plug-ins on Windows, Linux and macOS (Linux and macOS are new and little tried). Settings > Effects > Use VST3 and CLAP plug-ins switches them all off. Open Effects > Plug-in Manager to see what was found and to add folders to scan. Plug-ins appear in the effect menus next to the built-in ones.
 
 A plug-in's own window opens from its slot in the Voice Chain. What you change there is saved with the session. Heavy plug-ins can be slow to start. If one stops responding, the program switches it off and tells you instead of freezing the sound.
 
