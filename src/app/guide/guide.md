@@ -322,7 +322,7 @@ Motorized faders can follow the screen.
 
 ## Plug-ins
 
-The program loads VST3 plug-ins. Open Effects > Plug-in Manager to see what was found and to add folders to scan. Plug-ins appear in the effect menus next to the built-in ones.
+The program loads VST3 and CLAP plug-ins on Windows, Linux and macOS (Linux and macOS are new and little tried). Open Effects > Plug-in Manager to see what was found and to add folders to scan. Plug-ins appear in the effect menus next to the built-in ones.
 
 A plug-in's own window opens from its slot in the Voice Chain. What you change there is saved with the session. Heavy plug-ins can be slow to start. If one stops responding, the program switches it off and tells you instead of freezing the sound.
 

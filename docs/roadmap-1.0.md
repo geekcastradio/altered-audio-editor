@@ -47,7 +47,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Item | Status |
 | --- | --- |
 | VST3 hosting in its own process, Plug-in Manager, plug-in windows on Windows | Built. Needs a PC for more plug-ins than the ones tried. |
-| Plug-in windows on Linux and macOS | Open. After the full Rust interface (project lead, 2026-12-28). Cannot be tested in the cloud. |
+| Plug-in windows on Linux and macOS, and plug-ins on a Mac at all | Built 2026-12-29. Tried with test plug-ins on GitHub's machines, not yet with a real one. |
 | Sidechain inputs on plug-ins | Built 2026-12-27. Tried with our two test plug-ins only. |
 | Monitoring a live input through a plug-in | Built 2026-12-28. Needs a PC with a microphone and real plug-ins. |
 | Effects while monitoring (built-in effects only) | Built. |
@@ -99,7 +99,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Remove Music from a panel on the timeline | Built 2026-12-28: Remove Music in a clip's right-click menu. |
 | A smaller built-in separator | Waits on the listening test. |
 | Voice restoration | Planned, not tested. |
-| Find Music: a local scan that marks regions with music under or between speech, as markers with the Music audio type, then offers Remove Music, mute, duck or replace with a track from the user's own library | Open. After the full Rust interface (project lead, 2026-12-28). New, 2026-12-15. No internet. Every region is reviewed; nothing is removed automatically. |
+| Find Music: a local scan that marks regions with music under or between speech, as markers with the Music audio type, then offers Remove Music, mute, duck or replace with a track from the user's own library | Built 2026-12-29 in the Rust interface: mark, mute, or hand to Remove Music. On real recordings it finds themes and beds whole and leaves a few short false marks in long talk. Ducking under it is the usual tool. |
 | Replacing a marked region with other music | Open, with Find Music. No one-click swap and nothing pulled in by the editor: the user places their own track by the usual means (drag, Music Fit on that clip). The editor never bundles or fetches anyone's tracks, and licensing is the user's responsibility. Help may link to outside sources of royalty-free music (opens the browser, allow list), each with its own terms. |
 
 ### The assistant connection (MCP)
@@ -156,7 +156,7 @@ Small and sure first, big and hardware-bound last.
 8. Video: writing the mix back (ADR cues and the visual pre-roll moved to after 1.0 on 2026-12-16).
 9. Video: H.265, VP9, AV1 (built 2026-12-28).
 10. The full Rust interface, with the web view removed.
-11. Then: Find Music, localization, plug-in windows on Linux and macOS (order set by the project lead, 2026-12-28).
+11. Then: localization. (Find Music and plug-in windows on Linux and macOS were built 2026-12-29.)
 12. Release work: 0.80 review, soak.
 
 ## After 1.0 (outside calls, or not worth holding 1.0 for)

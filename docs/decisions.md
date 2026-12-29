@@ -5250,3 +5250,12 @@ Project lead: "Fix These: Web view replacements: started, not finished", with Si
 - **Text weight on Windows.** The web view there draws light letters on dark about a tenth heavier than on Linux, where the Rust text was matched. `theme::text_weight` makes up for it, in the dark themes on Windows only.
 - **The browser's raw controls are not copied.** The grey buttons, beveled boxes and arrowed scroll bars in the web view are the browser's defaults, not a design. The Rust interface keeps its own. The web view's sliders now take the program's blue, so the two agree.
 - **Five palettes left the Spectrum Controls panel** in the Rust interface. They are in Spectrogram Colors, as in the web view.
+
+## 2026-12-29: Find Music, and plug-ins on Linux and Mac
+
+- **Find Music is a measure, not a model.** It counts tones that hold still from one moment to the next, and a beat that repeats. Hum that never stops is left out. The three settings were set against real recordings: themes and beds were found whole, solo voices gave nothing, and a 20 minute interview gave about eleven short false marks at Normal. So it lists what it found and changes nothing until a button is pressed.
+- **It is in the Rust interface only.** The normal view shows the menu row greyed, with the reason. Building it twice for a view that is leaving would be wasted.
+- **Plug-in windows on Linux** follow the XEmbed convention. Plug-ins there have no message loop of their own, so the host gives them timers and file events: `IRunLoop` for VST3, and the timer and file support extensions for CLAP.
+- **Mac plug-ins did not load at all.** The host refused them outright. A Mac plug-in is a bundle whose Info.plist names the program in it, and a VST3 one is told which bundle it is in through `bundleEntry`. Both are done now. The window is made with the Objective-C runtime directly, in the host process, which stays out of the Dock.
+- **Not settled:** a Mac program with the hardened runtime may refuse a library signed by somebody else unless it is signed with an entitlement that allows it. GitHub's Macs load the test plug-in without it, but they check less than a person's Mac does.
+- **craft-libs moved to 00becd3.** The video decoder gave the same pictures bit for bit in three test files, at the same speed.
