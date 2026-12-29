@@ -52,7 +52,7 @@ fn clock(s: f32) -> String {
 
 fn sure(strength: f32) -> &'static str {
     match strength {
-        s if s >= 2.3 => "plain",
+        s if s >= 2.3 => "clear",
         s if s >= 1.8 => "likely",
         _ => "maybe",
     }
