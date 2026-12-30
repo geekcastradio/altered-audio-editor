@@ -16,14 +16,14 @@
 | **Price** | Free. No subscription, no paid version, no ads |
 | **Works on** | Windows 10 and 11 (64-bit). Linux and macOS builds are experimental |
 | **Good for** | Podcasts, voiceover, audiobooks, radio, interviews |
-| **Audio it opens** | WAV, AIFF, MP3, FLAC, M4A (AAC), Ogg |
-| **Projects it opens** | Audacity, Adobe Audition, Reaper, Pro Tools, Final Cut Pro, Premiere Pro and more ([full list](#switching-from-another-editor)) |
-| **Audio it saves** | WAV, FLAC, MP3, AAC, Ogg Vorbis, Opus |
+| **Audio it opens** | WAV, AIFF, CAF, FLAC, MP3, M4A, AAC, Ogg Vorbis, Opus |
+| **Multitrack sessions it opens** | `.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.dawproject`, `.aaf`, `.otio`, `.fcpxml` ([all formats](#formats-it-supports)) |
+| **Audio it saves** | WAV, AIFF, CAF, FLAC, MP3, M4A, AAC, Ogg Vorbis, Opus |
 | **Plug-ins** | VST3 and CLAP |
 | **Languages** | English, and Spanish as a beta |
 | **License** | Open source, GPL-3.0-or-later |
 
-[Download](#download) | [What it does](#what-it-does-today) | [Switching](#switching-from-another-editor) | [Questions](#questions) | [User Guide](src/app/guide/guide.md) | [Website](https://thegcrn.com/altered-editor/)
+[Download](#download) | [What it does](#what-it-does-today) | [Formats](#formats-it-supports) | [Questions](#questions) | [User Guide](src/app/guide/guide.md) | [Website](https://thegcrn.com/altered-editor/)
 
 > Status: pre-1.0 and in active development, with a new release every few days. Multitrack and Waveform editing, playback, recording, the Voice Chain effects, mixing, takes and comping, multi-mic tools, video reference, conversion and export all work today. Pre-release: keep backups of your recordings. Saving keeps a copy of a session as it was before it is first written over.
 
@@ -107,32 +107,26 @@ The full guide is built into the app: choose **Help > User Guide**. It is search
 - The finished file is opened again and checked.
 
 **Bring work in, take work out**
-- Opens projects from Audacity, Adobe Audition, Reaper, Pro Tools, Final Cut Pro, Premiere Pro and others. See [Switching from another editor](#switching-from-another-editor).
+- Opens multitrack sessions and timelines from other editors, and lists what could not come across. See [Formats it supports](#formats-it-supports).
 - Writes `.sesx`, AAF, DAWproject, OpenTimelineIO and EDL files. AAF and DAWproject are new: reports from other programs are welcome.
 
 **For musicians, off by default:** View > Music Mode adds MIDI tracks with a piano roll, instruments, a metronome, tempo and an amp model player. The podcast layouts do not change.
 
 The full list of changes is on the [Releases page](https://github.com/geekcastradio/altered-audio-editor/releases).
 
-## Switching from another editor
+## Formats it supports
 
-If you make podcasts or voiceover, Altered Audio Editor is a good replacement for a general audio editor such as Audacity, or for a paid one you no longer want to rent. You can bring your work with you: use **File > Import > Session** and pick the file.
-
-| Coming from | File it opens | Good to know |
+| | Opens | Saves |
 | --- | --- | --- |
-| Audacity 3 and 4 | `.aup3`, `.aup4` | For an older `.aup` project, open it in Audacity 3 and save it as `.aup3` first |
-| Adobe Audition | `.sesx` | Older `.ses` files are experimental. `.sesx` can be written too |
-| Reaper | `.rpp` | |
-| Pro Tools | `.ptx` | New. Also keeps buses, sends and clip gain where it can |
-| Final Cut Pro | `.fcpxml` | |
-| Premiere Pro, DaVinci Resolve | `.xml` (Final Cut Pro 7 XML) | |
-| Editors that write OpenTimelineIO | `.otio` | |
-| Editors that write DAWproject, such as Bitwig Studio and Studio One | `.dawproject` | |
-| Editors that write AAF | `.aaf` | New, and tried on few files so far |
+| **Audio** | WAV (with BWF, RF64 and W64), AIFF, CAF, FLAC, MP3, MP2, M4A, AAC, ALAC, Ogg Vorbis, Opus | WAV, AIFF, CAF, FLAC, MP3, M4A, AAC, Ogg Vorbis, Opus |
+| **Multitrack sessions and projects** | `.altaudio` (its own), `.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.dawproject`, `.aaf`, and older `.ses` as an experiment | `.altaudio`, `.sesx`, `.dawproject`, `.aaf` |
+| **Timelines and edit lists** | `.otio`, `.fcpxml`, `.xml` (Final Cut Pro 7 XML) | `.otio`, `.fcpxml`, `.xml`, EDL |
+| **Video** | MP4, MOV and MKV, as a picture to edit against and for their sound | The finished mix back into an H.264 video |
+| **MIDI** | `.mid` | `.mid` |
+| **Chapters and markers** | | MP3, M4A, FLAC and WAV files, chapters JSON |
+| **Plug-ins** | VST3 and CLAP | |
 
-Tracks, clips, fades and markers come across. Plug-ins and most effect settings do not, and automation may not. After each import the program lists what it left out. Your original file is only read, never changed.
-
-The names above belong to their owners. They are here to say which files open, and none of those companies is connected with this project.
+**A good replacement for the editor you use now.** If you make podcasts or voiceover, you can bring your sessions with you: use **File > Import > Session** and pick the file. Tracks, clips, fades and markers come across. Plug-ins and most effect settings do not, and automation may not; the program lists what it left out. Your original file is only read, never changed. `.aaf`, `.dawproject` and `.ptx` are new and tried on few files so far, so reports are welcome.
 
 ## Questions
 
@@ -146,9 +140,9 @@ The names above belong to their owners. They are here to say which files open, a
 
 **Can it remove background noise?** Yes. There are tools for noise, hiss, hum, room sound, clicks and breaths, and they run on your computer.
 
-**Is it a good replacement for Audacity?** For podcasts and voiceover, yes. It opens Audacity 3 and 4 projects, keeps every edit non-destructive in the multitrack view, and adds podcast tools such as loudness checks, chapters and multi-mic cleanup. It is newer and still before version 1.0, so keep your original projects while you try it.
+**Can it replace the editor I use now?** For podcasts and voiceover, yes. Edits in the multitrack view never change your recordings, and loudness checks, chapters and multi-mic cleanup are built in. It is still before version 1.0, so keep your original projects while you try it.
 
-**Can it open sessions from other editors?** Yes. See [Switching from another editor](#switching-from-another-editor) for the list and for what comes across.
+**Can it open sessions from other editors?** Yes, many of them. See [Formats it supports](#formats-it-supports).
 
 **Why does Windows warn me when I install it?** The program is not code signed yet. See [Download](#download).
 

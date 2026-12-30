@@ -274,7 +274,7 @@ Defaults are stored in `src/keymap/default.json`. Users change them in Edit > Ke
 
 ## Naming conventions
 
-All feature, panel and workspace names are our own. Never use other products' panel names, workspace names or feature brand names in UI copy, code comments, docs or error messages; see the naming map in CLAUDE.local.md. The one exception (project lead, 2026-12-29): the README, the website and software lists may name a product to say which of its files open and that the editor is a good replacement for podcast and voiceover work; see docs/design-principles.md. When a name is in doubt, pick a plain descriptive one (for example Voice Chain, Audio FX Panel, Batch Convert, QuickPass, Time Info, Drive Manager, Noise Reducer, Speech Leveler, Dynamics, Limiter, Click Repair, Breath Gate, Loudness Match).
+All feature, panel and workspace names are our own. Never use other products' panel names, workspace names or feature brand names in UI copy, code comments, docs or error messages; see the naming map in CLAUDE.local.md. When a name is in doubt, pick a plain descriptive one (for example Voice Chain, Audio FX Panel, Batch Convert, QuickPass, Time Info, Drive Manager, Noise Reducer, Speech Leveler, Dynamics, Limiter, Click Repair, Breath Gate, Loudness Match).
 
 ## Legal guardrails (non-negotiable)
 

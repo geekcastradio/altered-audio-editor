@@ -5316,8 +5316,3 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - There were many more English lines than thought. The script that lists the phrases lost its place at the first quotation mark written as a character, skipped any sentence with `>` or `;` in it, and never looked at the program's own rules, effects and presets. A test now paints every screen in both languages, so this cannot come back unseen.
 - More languages wait until somebody asks for one in the Issues. German, Russian and Portuguese are the likely next ones. Russian also needs a font with its letters.
 - Names a person gave stay as they are, also when they are words of the interface (a track called Host).
-
-## 2026-12-29: the README names other editors
-
-- The project lead asked for the README to list the formats of other editors by name and to present the program as a good replacement for them. That changes the earlier rule against naming products in public text. Reason: people search by the name of the editor they have, and an answer with the name in it is the one that gets found.
-- Limits: names only, no logos, no claim of a connection, nothing said against the other product, and what does not come across is said in the same place. Nothing changes inside the program.
