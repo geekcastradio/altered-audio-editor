@@ -116,3 +116,8 @@ opt-level = 3
 accesskit_winit = { path = "../src-tauri/vendor/accesskit_winit" }
 # Seeking in MKV (see the note in its folder).
 symphonia-format-mkv = { path = "../src-tauri/vendor/symphonia-format-mkv" }
+
+# Loops over the two channels, and limits written as two plain comparisons, read better here.
+[lints.clippy]
+manual_range_contains = "allow"
+needless_range_loop = "allow"
