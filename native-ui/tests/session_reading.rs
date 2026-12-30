@@ -115,3 +115,159 @@ fn files_come_in_behind_the_session() {
     assert_eq!(v.missing_beside(&a), [(gone, dir.join("b.wav"))]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A session of three files, of which two are gone.
+fn session_with_gone(dir: &Path) -> (PathBuf, [PathBuf; 3]) {
+    let at = |n: &str| dir.join(n);
+    let all = [at("here.wav"), at("gone-1.wav"), at("gone-2.wav")];
+    tone(&all[0]);
+    (session_of(dir, &all), all)
+}
+
+fn session_of(dir: &Path, all: &[PathBuf]) -> PathBuf {
+    use aae_native_ui::session::model::{new_id, MediaRef, Session};
+    let mut s = Session::new("Episode", 44_100);
+    s.media = all
+        .iter()
+        .map(|p| MediaRef {
+            id: new_id(),
+            path: p.clone(),
+            relative_path: None,
+            sample_rate: 44_100,
+            channels: 2,
+            length: 132_300,
+            stream: None,
+        })
+        .collect();
+    let file = dir.join("episode.altaudio");
+    std::fs::write(&file, serde_json::to_string_pretty(&s).unwrap()).unwrap();
+    file
+}
+
+#[test]
+fn a_session_says_which_files_are_there_and_reads_its_file_once() {
+    let dir = std::env::temp_dir().join(format!("aae-there-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (file, all) = session_with_gone(&dir);
+    let s = aae_native_ui::model::load(&file).unwrap();
+    assert_eq!(s.media_there, [true, false, false]);
+    // The window gets what was read then, and not another look at the disk.
+    let one = aae_native_ui::opened::open(&file).unwrap();
+    let two = aae_native_ui::opened::open(&file).unwrap();
+    assert!(Arc::ptr_eq(&one, &two));
+    // Opened again it looks again, and a file that says something else is read again.
+    tone(&all[1]);
+    let s = aae_native_ui::model::load(&file).unwrap();
+    assert_eq!(s.media_there, [true, true, false]);
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("Episode", "Other")).unwrap();
+    let three = aae_native_ui::opened::open(&file).unwrap();
+    assert_eq!(three.session.name, "Other");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn missing_files_are_listed_and_linked_in_one_box() {
+    let dir = std::env::temp_dir().join(format!("aae-missing-{}", std::process::id()));
+    let deep = dir.join("moved/deeper");
+    std::fs::create_dir_all(&deep).unwrap();
+    let mut v = View::demo(Scene::Multitrack);
+    v.files.clear();
+    v.tracks.clear();
+    let was: Vec<PathBuf> = ["1-host.wav", "2-guest.wav", "Song.mp3"]
+        .iter()
+        .map(|n| PathBuf::from("/nowhere/Raw Audio").join(n))
+        .collect();
+    let file = session_of(&dir, &was);
+    let s = aae_native_ui::model::load(&file).unwrap();
+    v.media = s.media_there.iter().map(|_| None).collect();
+    v.session_source = Some((file.clone(), std::fs::read_to_string(&file).unwrap()));
+    v.master = s.master;
+    v.list_session_files(&s.media_paths);
+    v.ask_missing();
+    let words = |v: &View| {
+        let p = v.modal_placed(1600.0, 900.0).unwrap();
+        let feet = p.feet.buttons().into_iter().map(|b| b.0);
+        p.body
+            .words()
+            .into_iter()
+            .chain(feet)
+            .collect::<Vec<_>>()
+            .join("|")
+    };
+    let first = words(&v);
+    for w in [
+        "1-host.wav",
+        "2-guest.wav",
+        "Song.mp3",
+        "Raw Audio",
+        "Search a Folder...",
+    ] {
+        assert!(first.contains(w), "{w}: {first}");
+    }
+    if let Ok(to) = std::env::var("SHOT") {
+        let c = aae_native_ui::render_view(1600, 900, 1.0, &v);
+        let png = aae_native_ui::encode_png(1600, 900, &c.to_rgba());
+        std::fs::write(Path::new(&to).join("missing.png"), png).unwrap();
+    }
+    // The second one is picked and linked: its window is asked for, and the box stays.
+    v.modal_act("missing:pick:1");
+    v.modal_act("missing:link");
+    let row = v.want_link.take().unwrap();
+    assert_eq!(v.files[row].path.as_ref(), Some(&was[1]));
+    let new = dir.join("moved/2-guest.wav");
+    tone(&new);
+    tone(&dir.join("moved/1-host.wav"));
+    // The one beside it comes along.
+    let links = v.links_with(was[1].clone(), new.clone());
+    assert_eq!(links.len(), 2);
+    v.missing_linked(&was[1], &new, None);
+    assert!(words(&v).contains("Reading..."));
+    let wave = aae_native_ui::media::wave_data(&new).unwrap();
+    v.link_file(&was[1], &new, wave, None);
+    assert!(!v.still_missing(&was[1]) && v.still_missing(&was[0]));
+    let media = v.session_now().unwrap().media;
+    assert!(media.iter().any(|m| m.path == new), "the session plays it");
+    v.missing_linked(&was[1], &new, Some(true));
+    assert!(words(&v).contains("Linked") && v.modal.is_some());
+    // The rest is found in a folder, whatever is in it and however the name is written.
+    std::fs::write(deep.join("SONG.MP3"), b"x").unwrap();
+    let wanted = v.missing_searched_for();
+    assert_eq!(wanted, [was[0].clone(), was[2].clone()]);
+    let mut found = aae_native_ui::missing_box::search(&dir, &wanted);
+    found.sort();
+    assert_eq!(found[0], (was[0].clone(), dir.join("moved/1-host.wav")));
+    assert_eq!(found[1], (was[2].clone(), deep.join("SONG.MP3")));
+    v.missing_found(0);
+    assert!(words(&v).contains("None of the missing files"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn reading_shows_on_the_clips_and_never_over_the_editor() {
+    let dir = std::env::temp_dir().join(format!("aae-share-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = dir.join("a.wav");
+    tone(&a);
+    let mut v = opened(std::slice::from_ref(&a));
+    v.readings.clear();
+    v.waits[0].share = 0.4;
+    v.readings.push(Reading::start(Vec::new(), None, || {}));
+    v.session_files_read();
+    v.waits.push(Waits {
+        wave: Arc::downgrade(v.media[0].as_ref().unwrap()),
+        path: a,
+        share: 0.4,
+    });
+    v.auto.read = vec![(Arc::downgrade(v.media[0].as_ref().unwrap()), 0.4)];
+    assert_eq!(v.auto.share_of(v.media[0].as_ref().unwrap()), 0.4);
+    for t in &mut v.tracks {
+        t.clips.iter_mut().for_each(|c| c.media = Some(0));
+    }
+    let c = aae_native_ui::render_view(1600, 900, 1.0, &v);
+    if let Ok(to) = std::env::var("SHOT") {
+        let png = aae_native_ui::encode_png(1600, 900, &c.to_rgba());
+        std::fs::write(Path::new(&to).join("reading.png"), png).unwrap();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

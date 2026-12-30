@@ -401,7 +401,7 @@ jobs:
     with:
       tag: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
       kind: arm64
-      runner: macos-14
+      runner: macos-26
     secrets: inherit
 
   mac-intel:
@@ -434,7 +434,7 @@ jobs:
     with:
       tag: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
       kind: intel
-      runner: macos-14
+      runner: macos-26
     secrets: inherit
 
   draft:

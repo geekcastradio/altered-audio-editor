@@ -817,9 +817,13 @@ impl View {
                     return true;
                 }
                 // A slider is set where it is pressed, and follows the pointer until it is let go.
-                if act == "amount:" || act == "log:slide" {
+                if act == "amount:" || act == "log:slide" || act == "strength:slide" {
                     self.small.slide = form.under(at);
-                    self.small.slide_act = (act == "log:slide").then(|| "slide:log".into());
+                    self.small.slide_act = match act.as_str() {
+                        "log:slide" => Some("slide:log".into()),
+                        "strength:slide" => Some("slide:strength".into()),
+                        _ => None,
+                    };
                     self.small_slide(at);
                     return true;
                 }
@@ -851,6 +855,10 @@ impl View {
             let what = what.trim_start_matches("slide:");
             if what == "log" {
                 self.spectrum_slid(share);
+                return true;
+            }
+            if what == "strength" {
+                self.strength_slid(share);
                 return true;
             }
             match self.modal.as_mut().map(|m| &mut m.kind) {

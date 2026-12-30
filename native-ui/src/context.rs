@@ -101,11 +101,9 @@ pub struct OpenContext {
 
 /// How round the corners of menus are.
 pub(crate) const ROUND: f32 = 4.0;
-const MENU_BG: Color32 = Color32::from_rgb(0xe4, 0xe5, 0xe9);
-const MENU_TEXT: Color32 = Color32::from_rgb(0x16, 0x17, 0x1a);
-const MENU_DIM: Color32 = Color32::from_rgb(0x4c, 0x4f, 0x57);
-const MENU_FAINT: Color32 = Color32::from_rgb(0x8b, 0x8e, 0x97);
-const MENU_HOVER: Color32 = Color32::from_rgb(0x2f, 0x6f, 0xd0);
+/// The edge, a step lighter than that of a panel, and the words of a row that does nothing now.
+const EDGE: Color32 = Color32::from_rgb(0x74, 0x74, 0x7e);
+const OFF: Color32 = Color32::from_rgb(0x7e, 0x7e, 0x87);
 
 const ROW: f32 = 22.0;
 const SEP: f32 = 7.0;
@@ -380,16 +378,21 @@ pub fn pressed(open: &mut Option<OpenContext>, at: Pos2, ww: f32, wh: f32) -> Ou
 
 fn list(p: &P, of: &Shown, rows: &[Item], hover: Option<usize>, find: &str) {
     let b = of.all;
-    // The shadow, a black outline and the light edge.
-    let under = r(b.min.x, b.min.y + 6.0, b.max.x + 2.0, b.max.y + 10.0);
-    p.p.rect_filled(under, ROUND, Color32::from_black_alpha(36));
-    p.p.rect_filled(b.expand(1.0), ROUND + 1.0, Color32::BLACK);
-    p.p.rect_filled(b, ROUND, MENU_BG);
-    p.outline_round(b, Color32::from_rgb(0xf5, 0xf6, 0xf8), ROUND);
+    // The look of the menu bar's menus, with a lighter edge, so it stands off the panel under it.
+    for (k, a) in [(10.0, 14u8), (6.0, 22), (3.0, 34)] {
+        let under = r(
+            b.min.x - k * 0.4,
+            b.min.y + 2.0,
+            b.max.x + k * 0.4,
+            b.max.y + k,
+        );
+        p.p.rect_filled(under, ROUND + k * 0.4, Color32::from_black_alpha(a));
+    }
+    p.p.rect_filled(b, ROUND, SURFACE_2);
+    p.outline_round(b, EDGE, ROUND);
     for (i, (row, rect)) in rows.iter().zip(&of.rows).enumerate() {
         if row.is_sep() {
-            let line = Color32::from_rgb(0xb4, 0xb7, 0xbf);
-            p.hline(rect.center().y, rect.min.x, rect.max.x, line);
+            p.hline(rect.center().y, rect.min.x, rect.max.x, BORDER);
             continue;
         }
         if row.is_search() {
@@ -399,32 +402,32 @@ fn list(p: &P, of: &Shown, rows: &[Item], hover: Option<usize>, find: &str) {
                 rect.max.x - 6.0,
                 rect.min.y + 25.0,
             );
-            p.p.rect_filled(b, 3.0, Color32::WHITE);
-            p.outline_round(b, Color32::from_rgb(0x10, 0x10, 0x10), 3.0);
+            p.p.rect_filled(b, 3.0, SURFACE_0);
+            p.outline_round(b, ACCENT, 3.0);
             let (words, ink) = match find {
-                "" => (row.label.as_str(), Color32::from_rgb(0x75, 0x75, 0x75)),
-                t => (t, MENU_TEXT),
+                "" => (row.label.as_str(), TEXT_FAINT),
+                t => (t, TEXT),
             };
             let (x, y) = (b.min.x + 7.0, b.center().y);
             let wide = p.text(x, y - 0.5, words, FONT_SIZE, ink);
             let x = x + if find.is_empty() { -1.0 } else { wide + 1.0 };
-            p.rect(r(x, y - 7.0, x + 1.0, y + 7.0), MENU_TEXT);
+            p.rect(r(x, y - 7.0, x + 1.0, y + 7.0), TEXT);
             continue;
         }
         let active = hover == Some(i) && !row.off;
         let (fg, dim) = if active {
-            (Color32::WHITE, Color32::from_rgb(0xdb, 0xe6, 0xfb))
+            (Color32::WHITE, Color32::WHITE)
         } else if row.off {
-            (MENU_FAINT, MENU_FAINT)
+            (OFF, OFF)
         } else {
-            (MENU_TEXT, MENU_DIM)
+            (TEXT, TEXT_DIM)
         };
         if active {
-            p.rect(*rect, MENU_HOVER);
+            p.rect(*rect, ACCENT_DIM);
         }
         let cy = rect.center().y - 1.0;
         if row.checked {
-            let ink = if active { fg } else { MENU_HOVER };
+            let ink = if active { fg } else { ACCENT };
             p.text_center(rect.min.x + 10.0, cy, "\u{2713}", FONT_SIZE, ink);
         }
         // A path that is wider than the window loses its middle.

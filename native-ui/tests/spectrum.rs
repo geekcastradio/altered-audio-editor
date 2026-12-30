@@ -298,3 +298,52 @@ fn audio_pastes_from_one_file_into_another() {
     v.choose("Edit > Undo", W, H);
     assert_eq!(v.wave_doc.as_ref().unwrap().length(), u64::from(RATE));
 }
+
+#[test]
+fn the_bar_over_a_selection_is_one_row_and_its_details_are_in_the_panel() {
+    let mut v = open();
+    select(&mut v, 3000.0, 12_000.0);
+    v.spectrum.shapes = vec![SpectralShape::Box {
+        start: f64::from(RATE) * 0.3,
+        end: f64::from(RATE) * 0.6,
+        bottom: 0.35,
+        top: 0.7,
+    }];
+    // Every place of it, by what it says it is for.
+    let find = |v: &View, says: &str| {
+        for y in (200..800).step_by(4) {
+            for x in (300..1300).step_by(4) {
+                let at = egui::pos2(x as f32, y as f32);
+                if v.hint_at(W, H, at).is_some_and(|t| t.starts_with(says)) {
+                    return at + egui::vec2(3.0, 3.0);
+                }
+            }
+        }
+        panic!("no {says}");
+    };
+    let shot = |v: &View, name: &str| {
+        if let Ok(to) = std::env::var("SHOT") {
+            let c = aae_native_ui::render_view(W as usize, H as usize, 1.0, v);
+            let png = aae_native_ui::encode_png(W as u32, H as u32, &c.to_rgba());
+            std::fs::write(std::path::Path::new(&to).join(name), png).unwrap();
+        }
+    };
+    let (play, clear) = (find(&v, "Play the"), find(&v, "Clear the"));
+    assert_eq!(play.y, clear.y, "one row");
+    assert!(clear.x - play.x < 300.0);
+    shot(&v, "bar.png");
+    // The amount is picked from its list, used at once, and kept for the next press.
+    v.click(W, H, find(&v, "Pick how far"));
+    assert_eq!(v.context.as_ref().unwrap().rows.len(), 2);
+    shot(&v, "bar-list.png");
+    v.context = None;
+    v.context_act("cut:24", W, H);
+    v.settle_spectrum();
+    assert!(v.spectrum.deep);
+    // The dots bring the panel, with the box's numbers in it.
+    v.click(W, H, find(&v, "Show its times"));
+    shot(&v, "bar-panel.png");
+    assert!(v.dock.is_open(aae_native_ui::spectrum::ID));
+    v.click(W, H, find(&v, "Clear the"));
+    assert!(v.spectrum.shapes.is_empty());
+}

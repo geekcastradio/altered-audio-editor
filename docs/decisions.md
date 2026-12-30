@@ -5322,3 +5322,17 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - Reported on issue 493 for 0.76.0: a video takes long to load in the Rust interface. Each sound track was read from start to end twice, first for the waveform and then for the sound, one track after another, and nothing showed until all of them were done.
 - The waveform and the sound are now read side by side, and the file shows when its main track is ready. The other tracks are listed after it, one by one. On a 40 minute, 2 GB test video with three tracks this went from about 41 to 17 seconds as MP4, and from about 20 to 6 as MKV.
 - The two checkboxes in the Video panel did nothing until the video was opened again when it was open in the Waveform editor. They now take effect at once there too.
+
+## 2026-12-30: opening a session, missing files and reading (0.76.2)
+
+- Project lead, after opening an episode with three missing files in the Rust interface: a session should just open, missing files belong in one list, and the box that says which file is read is in the way of the tracks.
+- **One look at the disk.** Until its first edit, a session was read from its file again each time the window needed it, and each time every audio file was looked for, some of it on the thread that draws. It is now read once, on the thread that opens it (`opened.rs`). The kept copy counts only while the file says the same, and opening a session always looks again. Saving still reads the file itself.
+- **Files Not Found is a list**, a line for each file with its state and folder. Link Media and Search a Folder work from it, it stays open, and each line says when its file is linked. The system's own window still opens to pick the file or folder. This replaces the question with two buttons.
+- **No box while files are read.** Each clip has a thin bar and its percent, the Files rows and the editor's tab show it too, and the status bar has the total, the time left and Cancel. This replaces the card over the editor, also for a single file.
+
+## 2026-12-30: right-click menus and the bar over a spectrum selection (0.76.2)
+
+- **Right-click menus are dark** in the Rust interface (project lead). They were light so they would stand out, with a cool tint, a black outline and a blue of their own, and looked as if they came from another program beside the dark menu bar menus. They now use the same colours as those, with a lighter edge and a softer shadow to stand off the panels.
+- **One row over a selection in the spectrum:** Play, turn down by 12 or 24 dB, Repair, Remove, three dots and Clear. It had eleven controls in two rows over the sound being worked on. The box shows its own times and frequencies at its sides.
+- **The details are in Spectrum Controls** (project lead: simple unless the panel is open). It has a Selection group while something is selected, with From, To, Low, High and Repair strength. The three dots bring that panel to the front.
+- A core test failed now and then because two tests share the table of held settings and each emptied it for both. They now take turns. The third try for a Mac build asked for a machine GitHub no longer has; it now asks for a current one.

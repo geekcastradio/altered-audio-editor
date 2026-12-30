@@ -780,6 +780,8 @@ impl View {
             ("menu", "Edit > Delete") => self.delete_selected(),
             ("menu", "Clip > Split at Playhead") => self.split_at_playhead(),
             ("menu", path) => self.choose(path, w, h),
+            #[cfg(all(feature = "media", not(test)))]
+            ("cut", by) => self.cut_area(by == "24", w, h),
             ("clip", name) => {
                 self.clip_command(&format!("clip > {name}"));
             }

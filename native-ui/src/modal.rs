@@ -97,6 +97,7 @@ pub enum Kind {
     Welcome(crate::welcome_box::Welcome),
     Recover(crate::startup::Recover),
     Late(crate::late_box::Late),
+    Missing(crate::missing_box::Missing),
 }
 
 pub struct Modal {
@@ -180,6 +181,7 @@ impl Modal {
             Kind::Welcome(w) => w.title(),
             Kind::Recover(_) => "Recover unsaved work?",
             Kind::Late(_) => crate::session::late_starts::TITLE,
+            Kind::Missing(_) => "Files Not Found",
             Kind::Newer(_) => "An Update Is Available",
             Kind::Mask(_) => "Mask to Frequency Range",
             Kind::Tempo(_) => "Tempo and Time Signature",
@@ -216,6 +218,7 @@ impl Modal {
             Kind::Markers(_) => 520.0,
             Kind::Welcome(_) => 480.0,
             Kind::Recover(_) | Kind::Late(_) => 460.0,
+            Kind::Missing(_) => 680.0,
             Kind::Publish(_) => 560.0,
             Kind::Loudness(_) | Kind::Many(_) => 440.0,
             Kind::Restore(_) => 560.0,
@@ -271,6 +274,7 @@ impl Modal {
             Kind::Welcome(d) => d.body(f),
             Kind::Recover(d) => d.body(f),
             Kind::Late(d) => d.body(f),
+            Kind::Missing(d) => d.body(view, f),
             Kind::Work(d) => d.body(self.share().unwrap_or(1.0), f),
             Kind::Tempo(d) => d.body(f),
             Kind::Roll(d) => d.body(f),
@@ -324,6 +328,7 @@ impl Modal {
             Kind::Welcome(d) => d.feet(),
             Kind::Recover(_) => crate::startup::Recover::feet(),
             Kind::Late(_) => crate::late_box::Late::feet(),
+            Kind::Missing(d) => d.feet(),
             Kind::Tempo(_) => crate::tempo_acts::TempoBox::feet(),
             // It draws its own, beside what it says.
             Kind::Roll(_) => Vec::new(),
@@ -714,6 +719,7 @@ impl View {
             Some(Kind::Welcome(_)) => self.welcome_act(what),
             Some(Kind::Recover(_)) => self.recover_act(what),
             Some(Kind::Late(_)) => self.late_act(what),
+            Some(Kind::Missing(_)) => self.missing_act(what, rest),
             Some(Kind::Tempo(_)) => self.tempo_applied(),
             Some(Kind::Roll(_)) => self.roll_act(what, rest),
             Some(Kind::Effects(_) | Kind::Plugins(_)) => self.plug_act(what, rest),

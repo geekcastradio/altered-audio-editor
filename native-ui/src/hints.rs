@@ -253,6 +253,8 @@ impl View {
             .or_else(|| match self.scene {
                 Scene::Mixer => self.mixer_hint(w, h, at),
                 Scene::Multitrack => self.head_hint(w, h, at),
+                #[cfg(all(feature = "media", not(test)))]
+                Scene::Waveform => self.spectrum_hint(w, h, at).map(str::to_string),
                 _ => None,
             })
     }

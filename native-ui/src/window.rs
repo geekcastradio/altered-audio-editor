@@ -156,6 +156,8 @@ enum Job {
     Link(std::path::PathBuf, std::path::PathBuf),
     /// Finished takes to read back.
     Takes(Vec<sound::TakeDone>),
+    /// A folder to look through for the files a session misses.
+    Search(std::path::PathBuf, Vec<std::path::PathBuf>),
     /// The other audio streams of an open file, each with its name, one after another.
     Streams(std::path::PathBuf, Vec<(u32, String)>),
 }
@@ -179,8 +181,6 @@ enum Done {
         path: std::path::PathBuf,
         text: Option<String>,
         loaded: Box<Result<model::Loaded, String>>,
-        /// Which of its audio files are on the disk.
-        there: Vec<bool>,
         /// Of another program: that file, and what came across.
         other: Option<(std::path::PathBuf, String)>,
     },
@@ -189,6 +189,8 @@ enum Done {
         std::path::PathBuf,
         Result<Decoded, String>,
     ),
+    /// What such a search found: each missing file with where it is.
+    Found(Vec<(std::path::PathBuf, std::path::PathBuf)>),
     /// One more audio stream of the file at the path, at a rate, and those still to be read.
     Stream(
         std::path::PathBuf,
@@ -365,7 +367,7 @@ impl App {
             Job::Audio(p, _) | Job::Session(p) | Job::Link(_, p) => p
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-            Job::Takes(_) | Job::Streams(..) => String::new(),
+            Job::Takes(_) | Job::Streams(..) | Job::Search(..) => String::new(),
         };
         if !name.is_empty() {
             self.view.chosen = Some(format!("Opening {name}..."));
@@ -400,6 +402,7 @@ impl App {
                         stayed: failed,
                     }
                 }
+                Job::Search(dir, wanted) => Done::Found(crate::missing_box::search(&dir, &wanted)),
                 Job::Streams(path, mut left) => {
                     let (id, label) = left.remove(0);
                     let read = decode_stream_of(&path, Some(id), rate);
@@ -425,7 +428,6 @@ impl App {
                                     path,
                                     text: None,
                                     loaded: Box::new(Err(e)),
-                                    there: Vec::new(),
                                     other: None,
                                 });
                                 ctx.request_repaint();
@@ -435,19 +437,10 @@ impl App {
                     };
                     let text = std::fs::read_to_string(&path).ok();
                     let loaded = model::load(&path);
-                    // Which files are there; reading them comes after the session shows.
-                    let there = loaded.as_ref().map_or_else(
-                        |_| Vec::new(),
-                        |s| {
-                            let there = |p: &String| std::path::Path::new(p).is_file();
-                            s.media_paths.iter().map(there).collect()
-                        },
-                    );
                     Done::Session {
                         path,
                         text,
                         loaded: Box::new(loaded),
-                        there,
                         other,
                     }
                 }
@@ -956,14 +949,18 @@ impl App {
                         streams.push((path, left));
                     }
                 }
+                Done::Found(found) => {
+                    view.missing_found(found.len());
+                    beside.extend(found);
+                }
                 Done::Link(old, new, file) => match file {
                     Ok((wave, pcm)) => {
                         view.link_file(&old, &new, wave, pcm);
-                        if old != new {
-                            beside.extend(view.missing_beside(&new));
-                        }
+                        let linked = !view.still_missing(&old);
+                        view.missing_linked(&old, &new, Some(linked));
                     }
                     Err(e) => {
+                        view.missing_linked(&old, &new, Some(false));
                         view.chosen = Some(format!("Could not read {}: {e}", new.display()));
                     }
                 },
@@ -971,7 +968,6 @@ impl App {
                     path,
                     text,
                     loaded,
-                    there,
                     other,
                 } => match *loaded {
                     Err(e) => view.say_wrong(format!("Could not open {}: {e}", path.display())),
@@ -1017,10 +1013,10 @@ impl App {
                         }));
                         view.media = Vec::new();
                         for ((path, size), there) in
-                            s.media_paths.iter().zip(&s.media_sizes).zip(there)
+                            s.media_paths.iter().zip(&s.media_sizes).zip(&s.media_there)
                         {
                             let path = std::path::Path::new(path);
-                            let wave = there.then(|| {
+                            let wave = (*there).then(|| {
                                 std::sync::Arc::new(crate::session_reading::stand_in(path, *size))
                             });
                             if let Some(w) = &wave {
@@ -1048,6 +1044,7 @@ impl App {
         }
         beside.dedup();
         for (old, new) in beside {
+            self.view.missing_linked(&old, &new, None);
             self.start(Job::Link(old, new), None, ctx);
         }
         for (path, left) in streams {
@@ -2062,7 +2059,16 @@ impl eframe::App for App {
             let old = self.view.files.get(i).and_then(|f| f.path.clone());
             // The same file again is a second try at reading it.
             if let (Some(old), Some(new)) = (old, pick_file()) {
-                self.spawn(Job::Link(old, new), &ctx);
+                for (old, new) in self.view.links_with(old, new) {
+                    self.view.missing_linked(&old, &new, None);
+                    self.spawn(Job::Link(old, new), &ctx);
+                }
+            }
+        }
+        if std::mem::take(&mut self.view.want_search) {
+            if let Some(dir) = pick_folder() {
+                let wanted = self.view.missing_searched_for();
+                self.spawn(Job::Search(dir, wanted), &ctx);
             }
         }
         for path in std::mem::take(&mut self.view.want_retry) {

@@ -419,14 +419,14 @@ fn right_click_menus_open_where_the_web_ones_do_and_choose_items() {
     v.right_click(w, h, egui::pos2(100.0, 300.0));
     let target = v.context.as_ref().map(|c| c.target.as_str());
     assert_eq!(target, Some("files-blank"));
-    // A drawn menu shows the light menu colour.
+    // It is drawn like the menu bar's menus.
     let mut open = View::demo(Scene::Multitrack);
     open.right_click(w, h, on_clip);
     let c = render_view_pixels(&open);
     assert_eq!(
         px(&c, 750, 400),
-        [0xe4, 0xe5, 0xe9],
-        "the menu is drawn light"
+        [0x31, 0x31, 0x37],
+        "the menu is drawn dark"
     );
 }
 

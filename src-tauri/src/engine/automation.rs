@@ -60,7 +60,12 @@ pub fn clear_live() {
 /// The held settings of one strip. Read once a block on the render thread;
 /// a busy table counts as nothing held for that block.
 fn live_of(strip: Id) -> Vec<(LiveKey, f32)> {
-    match live_map().try_lock() {
+    // In a test another one may be at the table, and what is held there must still be seen.
+    #[cfg(test)]
+    let table = live_map().lock();
+    #[cfg(not(test))]
+    let table = live_map().try_lock();
+    match table {
         Ok(m) if !m.is_empty() => m
             .iter()
             .filter(|((s, _), _)| *s == strip)
@@ -355,8 +360,16 @@ mod tests {
         assert!(StripAuto::new(&[off, env(EnvelopeTarget::Pan, &[])], &[], 1_000, 1_000).is_none());
     }
 
+    /// The table is one for the whole program, and `clear_live` empties it for everybody: the
+    /// tests that hold something take turns.
+    fn alone() -> std::sync::MutexGuard<'static, ()> {
+        static TURN: Mutex<()> = Mutex::new(());
+        TURN.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     #[test]
     fn a_held_setting_replaces_its_lane() {
+        let _turn = alone();
         let strip = new_id();
         let envs = vec![
             env(EnvelopeTarget::Volume, &[(0, 0.0), (1_000, -6.0206)]),
@@ -381,6 +394,7 @@ mod tests {
 
     #[test]
     fn a_held_effect_setting_replaces_its_lane() {
+        let _turn = alone();
         let strip = new_id();
         let slot = new_id();
         let envs = vec![env(

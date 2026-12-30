@@ -34,6 +34,7 @@ pub(crate) fn files_list_row(
     file: &crate::shell::FileRow,
     selected: bool,
     open: bool,
+    read: Option<u32>,
 ) {
     let bad = file.error.is_some();
     let new = file.path.is_none() && !bad;
@@ -79,11 +80,12 @@ pub(crate) fn files_list_row(
     p.text(
         split + 20.0,
         y + 10.0,
-        match (bad, new) {
-            (true, _) => "Error",
-            (_, true) => "New",
-            _ if file.wave.is_stand_in() => "Reading",
-            _ => "Ready",
+        &match (bad, new, read) {
+            (true, ..) => "Error".to_string(),
+            (_, true, _) => "New".to_string(),
+            (_, _, Some(n)) if n > 0 => format!("{n}%"),
+            _ if file.wave.is_stand_in() => "Reading".to_string(),
+            _ => "Ready".to_string(),
         },
         FONT_SIZE_SMALL,
         match (bad, selected) {
