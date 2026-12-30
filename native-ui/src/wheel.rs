@@ -52,8 +52,7 @@ impl View {
             && at.y >= e.min.y + 96.0
             && at.y < e.max.y - crate::transport_bar::high(e.width())
             && at.x < e.max.x - 14.0
-            && self.nothing_open()
-            && !self.large_video_covers(w, h, at);
+            && self.nothing_open();
         if over && pixels != 0.0 {
             self.scroll_down(w, h, -pixels);
         }

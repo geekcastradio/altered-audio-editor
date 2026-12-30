@@ -139,9 +139,14 @@ fn every_menu_row_is_as_in_the_web_view() {
         for (menu, want) in want.as_object().unwrap() {
             let none = Vec::new();
             let have = have.get(menu).and_then(Value::as_array).unwrap_or(&none);
+            // The Analysis panel and the Clean Up workspace are only in this interface.
+            let ours = |r: &&Value| {
+                menu.starts_with("Window") && (r[1] == "Analysis" || r[1] == "Clean Up")
+            };
+            let have: Vec<&Value> = have.iter().filter(|r| !ours(r)).collect();
             let want = want.as_array().unwrap();
             for i in 0..want.len().max(have.len()) {
-                let (w, h) = (want.get(i), have.get(i));
+                let (w, h) = (want.get(i), have.get(i).copied());
                 let label = w.and_then(|w| w[1].as_str()).unwrap_or_default();
                 if w != h && !on_purpose(state, menu, label) {
                     let say = |r: Option<&Value>| r.map_or("nothing".into(), Value::to_string);

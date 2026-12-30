@@ -254,6 +254,8 @@ pub mod video;
 pub mod video_gpu;
 #[cfg(all(feature = "media", not(test)))]
 pub mod video_mix;
+#[cfg(all(feature = "video", not(test)))]
+pub mod video_window;
 pub mod videoops;
 #[cfg(all(feature = "media", not(test)))]
 #[allow(dead_code)]

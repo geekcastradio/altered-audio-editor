@@ -1,0 +1,209 @@
+{
+ "panels": [
+  {
+   "id": "analysis",
+   "title": "Analysis",
+   "inDefault": false,
+   "home": [
+    {
+     "reference": "audio-fx",
+     "direction": "within"
+    },
+    {
+     "reference": "levels",
+     "direction": "right"
+    },
+    {
+     "edge": "right"
+    }
+   ],
+   "pending": null
+  }
+ ],
+ "presets": [
+  {
+   "id": "video-edit",
+   "name": "Video Edit",
+   "description": "The video large over the timeline, files and the Voice Chain on the left, audio types on the right.",
+   "version": 2,
+   "steps": [
+    {
+     "id": "editor",
+     "placement": null
+    },
+    {
+     "id": "mixer",
+     "placement": {
+      "reference": "editor",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "video",
+     "placement": {
+      "reference": "editor",
+      "direction": "above"
+     }
+    },
+    {
+     "id": "audio-fx",
+     "placement": {
+      "edge": "right"
+     },
+     "width": 270
+    },
+    {
+     "id": "levels",
+     "placement": {
+      "edge": "below"
+     },
+     "height": 110
+    },
+    {
+     "id": "time-info",
+     "placement": {
+      "reference": "levels",
+      "direction": "right"
+     },
+     "width": 270
+    },
+    {
+     "id": "files",
+     "placement": {
+      "edge": "left"
+     },
+     "width": 300
+    },
+    {
+     "id": "voice-chain",
+     "placement": {
+      "reference": "files",
+      "direction": "below"
+     }
+    },
+    {
+     "id": "properties",
+     "placement": {
+      "reference": "voice-chain",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "markers",
+     "placement": {
+      "reference": "voice-chain",
+      "direction": "within"
+     },
+     "inactive": true
+    }
+   ]
+  },
+  {
+   "id": "clean-up",
+   "name": "Clean Up",
+   "description": "For repairing sound: Analysis, Phase Wheel and Spectrum Controls over the editor, QuickPass and History on the left.",
+   "version": 1,
+   "steps": [
+    {
+     "id": "editor",
+     "placement": null
+    },
+    {
+     "id": "mixer",
+     "placement": {
+      "reference": "editor",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "analysis",
+     "placement": {
+      "reference": "editor",
+      "direction": "above"
+     },
+     "height": 300
+    },
+    {
+     "id": "spectrum-controls",
+     "placement": {
+      "reference": "analysis",
+      "direction": "right"
+     },
+     "width": 300
+    },
+    {
+     "id": "phase-wheel",
+     "placement": {
+      "reference": "analysis",
+      "direction": "right"
+     },
+     "width": 330
+    },
+    {
+     "id": "levels",
+     "placement": {
+      "edge": "below"
+     },
+     "height": 110
+    },
+    {
+     "id": "time-info",
+     "placement": {
+      "reference": "levels",
+      "direction": "right"
+     },
+     "width": 270
+    },
+    {
+     "id": "files",
+     "placement": {
+      "edge": "left"
+     },
+     "width": 320
+    },
+    {
+     "id": "quickpass",
+     "placement": {
+      "reference": "files",
+      "direction": "below"
+     }
+    },
+    {
+     "id": "voice-chain",
+     "placement": {
+      "reference": "quickpass",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "markers",
+     "placement": {
+      "reference": "quickpass",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "properties",
+     "placement": {
+      "reference": "quickpass",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "history",
+     "placement": {
+      "reference": "quickpass",
+      "direction": "below"
+     },
+     "height": 170
+    }
+   ]
+  }
+ ]
+}

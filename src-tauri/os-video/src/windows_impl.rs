@@ -189,6 +189,16 @@ impl Shape {
         }
         Ok(s)
     }
+
+    /// Leaves out a decoder's padding where its own media type does not say there is any: the
+    /// file's size is a little smaller than what came.
+    fn trim_to(&mut self, file: Option<(u32, u32)>) {
+        let Some((w, h)) = file else { return };
+        let padded = |all: u32, part: u32| part <= all && all - part < 64;
+        if self.left == 0 && self.top == 0 && padded(self.width, w) && padded(self.height, h) {
+            (self.width, self.height) = (w, h);
+        }
+    }
 }
 
 pub struct Decoder {
@@ -233,7 +243,10 @@ impl Decoder {
                     .reader
                     .GetCurrentMediaType(FIRST_VIDEO)
                     .map_err(|e| err("format", e))?;
-                self.shape.set(Some(Shape::of(&now)?));
+                let mut s = Shape::of(&now)?;
+                // The file keeps its size: only the padding can have changed.
+                s.trim_to(Some((self.width, self.height)));
+                self.shape.set(Some(s));
             }
             if let Some(s) = sample {
                 return Ok(Some((s, at)));
@@ -385,8 +398,54 @@ unsafe fn copy_planes(
     Ok((y, uv))
 }
 
+/// Who makes the pictures when they come as decoded.
+#[derive(Clone, Copy, PartialEq)]
+enum Made {
+    /// The decoder alone, so nothing scales or blends them on the way.
+    ByDecoder,
+    /// With Windows' video processor after it, for what the decoder gives in another format
+    /// (10-bit video).
+    ByProcessor,
+}
+
 impl Backend for Decoder {
     fn open(path: &Path, how: How) -> Result<(Self, VideoInfo), String> {
+        if how.hardware && how.planes {
+            if let Ok(d) = Self::open_as(path, how, Made::ByDecoder) {
+                return Ok(d);
+            }
+        }
+        Self::open_as(path, how, Made::ByProcessor)
+    }
+
+    fn frame_at(&mut self, seconds: f64) -> Result<RawFrame, String> {
+        self.picture_at(seconds)
+    }
+
+    fn next_frame(&mut self) -> Result<Option<RawFrame>, String> {
+        unsafe {
+            match self.read()? {
+                Some((s, at)) => self.raw(&s, at).map(Some),
+                None => Ok(None),
+            }
+        }
+    }
+
+    fn quarter_turns(&self) -> u32 {
+        self.turns
+    }
+}
+
+/// The size the file gives its first video stream.
+unsafe fn size_in_file(reader: &IMFSourceReader) -> Option<(u32, u32)> {
+    let t = reader.GetNativeMediaType(FIRST_VIDEO, 0).ok()?;
+    let a: &IMFAttributes = &t;
+    let size = a.GetUINT64(&MF_MT_FRAME_SIZE).ok()?;
+    Some(((size >> 32) as u32, size as u32)).filter(|(w, h)| *w > 0 && *h > 0)
+}
+
+impl Decoder {
+    fn open_as(path: &Path, how: How, made: Made) -> Result<(Self, VideoInfo), String> {
         let mf = Mf::start()?;
         unsafe {
             let wide: Vec<u16> = path
@@ -404,9 +463,11 @@ impl Backend for Decoder {
                 attrs
                     .SetUnknown(&MF_SOURCE_READER_D3D_MANAGER, &card()?)
                     .map_err(|e| err("graphics card", e))?;
-                attrs
-                    .SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)
-                    .map_err(|e| err("settings", e))?;
+                if made == Made::ByProcessor {
+                    attrs
+                        .SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)
+                        .map_err(|e| err("settings", e))?;
+                }
             } else {
                 attrs
                     .SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)
@@ -435,7 +496,25 @@ impl Backend for Decoder {
             if planes {
                 a.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)
                     .map_err(|e| err("format", e))?;
-                planes = reader.SetCurrentMediaType(FIRST_VIDEO, None, &want).is_ok();
+                // The processor would stretch the picture over the decoder's padded rows and columns,
+                // which softens it, and say no more of its size: it is told the size to make.
+                let size = size_in_file(&reader)
+                    .filter(|(w, h)| made == Made::ByProcessor && w % 2 == 0 && h % 2 == 0);
+                if let Some((w, h)) = size.filter(|_| how.hardware) {
+                    let size = u64::from(w) << 32 | u64::from(h);
+                    a.SetUINT64(&MF_MT_FRAME_SIZE, size)
+                        .map_err(|e| err("format", e))?;
+                    planes = reader.SetCurrentMediaType(FIRST_VIDEO, None, &want).is_ok();
+                    if !planes {
+                        a.DeleteItem(&MF_MT_FRAME_SIZE)
+                            .map_err(|e| err("format", e))?;
+                    }
+                }
+                planes = size.is_some_and(|_| how.hardware && planes)
+                    || reader.SetCurrentMediaType(FIRST_VIDEO, None, &want).is_ok();
+            }
+            if !planes && made == Made::ByDecoder {
+                return Err("Video: the decoder makes another kind of picture.".into());
             }
             if !planes {
                 a.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32)
@@ -452,7 +531,10 @@ impl Backend for Decoder {
             let (mut width, mut height) = ((size >> 32) as u32, size as u32);
             let mut shape = None;
             if planes {
-                let s = Shape::of(&got)?;
+                let mut s = Shape::of(&got)?;
+                if made == Made::ByDecoder {
+                    s.trim_to(size_in_file(&reader));
+                }
                 // Rows and columns come in twos in this kind of picture.
                 if s.rows % 2 != 0 || s.pitch % 2 != 0 {
                     return Err("Video: a picture of an odd size.".into());
@@ -543,7 +625,7 @@ impl Backend for Decoder {
         }
     }
 
-    fn frame_at(&mut self, seconds: f64) -> Result<RawFrame, String> {
+    fn picture_at(&mut self, seconds: f64) -> Result<RawFrame, String> {
         unsafe {
             let target = (seconds.max(0.0) * 10_000_000.0) as i64;
             self.reader
@@ -568,18 +650,5 @@ impl Backend for Decoder {
                 None => Err("Video: there is no picture at that time.".into()),
             }
         }
-    }
-
-    fn next_frame(&mut self) -> Result<Option<RawFrame>, String> {
-        unsafe {
-            match self.read()? {
-                Some((s, at)) => self.raw(&s, at).map(Some),
-                None => Ok(None),
-            }
-        }
-    }
-
-    fn quarter_turns(&self) -> u32 {
-        self.turns
     }
 }

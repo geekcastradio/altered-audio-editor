@@ -1524,24 +1524,31 @@ fn the_files_toolbar_buttons_do_their_jobs() {
 }
 
 #[test]
-fn a_press_on_the_video_picture_shows_it_large_over_the_editor_and_back() {
-    use aae_native_ui::shell::{large_video_box, layout, View};
+fn a_press_on_the_video_picture_shows_it_in_a_window_and_back() {
+    use aae_native_ui::shell::{layout, View};
     let (w, h) = (1600.0, 900.0);
     let l = layout(w, h);
     let mut v = View::demo(Scene::Multitrack);
     v.choose("Window > Video", w, h);
     v.set_video("interview.mp4".into());
-    let small = v.video_stage(l.voice).unwrap().center();
-    v.click(w, h, small);
-    assert!(v.video_large);
-    // Presses on the large picture go back and do not reach the timeline under it.
-    let before = v.selected_clip;
-    let at = large_video_box(l.editor).center();
-    v.right_click(w, h, at);
-    assert!(v.context.is_none());
-    v.click(w, h, at);
+    let picture = v.video_stage(l.voice).unwrap().center();
+    v.click(w, h, picture);
+    assert!(v.video_large && !v.video_full);
+    v.click(w, h, picture);
     assert!(!v.video_large);
-    assert_eq!(v.selected_clip, before);
+    let id = aae_native_ui::videoops::ID;
+    let press = |v: &mut View, act: &str| {
+        let at = v.small_form(id, v.dock.rect(w, h, id)).hits_of(act);
+        v.click(w, h, at.unwrap().center());
+    };
+    press(&mut v, "video:full");
+    assert!(v.video_large && v.video_full);
+    // The details open and close, and the picture gives up room for them.
+    let before = v.video_stage(l.voice).unwrap().height();
+    press(&mut v, "video:details");
+    assert!(v.video_stage(l.voice).unwrap().height() < before);
+    press(&mut v, "video:details");
+    assert_eq!(v.video_stage(l.voice).unwrap().height(), before);
 }
 
 #[test]

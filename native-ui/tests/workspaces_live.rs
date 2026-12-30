@@ -14,13 +14,15 @@ use serde_json::{Map, Value};
 fn every_workspace_is_laid_out_as_in_the_web_view() {
     let want: Map<String, Value> =
         serde_json::from_str(include_str!("data/workspaces-live.json")).unwrap();
-    assert_eq!(want.len(), registry().presets.len());
+    // Clean Up is only in this interface.
+    assert_eq!(want.len() + 1, registry().presets.len());
     let title = |id: &String| {
         let p = registry().panels.iter().find(|p| p.id == *id);
         p.map_or(id.clone(), |p| p.title.clone())
     };
     let mut off = Vec::new();
-    for (name, want) in &want {
+    // Video Edit was laid out anew here, with the video over the timeline.
+    for (name, want) in want.iter().filter(|w| w.0 != "Video Edit") {
         let mut v = View::demo(Scene::Multitrack);
         v.size = (1600.0, 900.0);
         v.choose(&format!("Window > Workspace > {name}"), 1600.0, 900.0);

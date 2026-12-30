@@ -134,3 +134,31 @@ fn tabs_that_do_not_fit_are_in_a_list() {
     v.released();
     assert!(v.dock.is_front(&ids[0]));
 }
+
+/// Video Edit was laid out anew. One kept from before follows, unless somebody had changed it.
+#[test]
+fn a_workspace_laid_out_anew_reaches_those_who_left_it_alone() {
+    let (w, h) = (1920.0, 1080.0);
+    let mut v = View::demo(Scene::Multitrack);
+    v.size = (w, h);
+    v.choose("Window > Workspace > Video Edit", w, h);
+    let new = v.dock.clone();
+    let (video, editor) = (new.rect(w, h, "video"), new.rect(w, h, "editor"));
+    assert!(video.max.y <= editor.min.y + 4.0 && video.width() > 1000.0);
+    let old = r#"{"now":"video-edit","docks":{"video-edit":OLD}}"#;
+    let was = aae_native_ui::dock::Dock::before("video-edit").unwrap();
+    let kept = |d: &aae_native_ui::dock::Dock| {
+        let mut v = View::demo(Scene::Multitrack);
+        let old = old.replace("OLD", &serde_json::to_string(d).unwrap());
+        v.restore_docks(&serde_json::from_str(&old).unwrap());
+        v.dock
+    };
+    assert_eq!(kept(&was), new);
+    let mut changed = was.clone();
+    changed.show("history");
+    assert_eq!(
+        kept(&changed).groups(w, h).len(),
+        changed.groups(w, h).len()
+    );
+    assert!(kept(&changed).is_open("history"));
+}

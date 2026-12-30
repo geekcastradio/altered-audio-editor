@@ -19,7 +19,7 @@ use egui::{Pos2, Rect};
 /// Where the pads are saved, the same place the web interface uses.
 pub const PADS_KEY: &str = "soundboard.pads";
 /// The panels built here.
-pub const BUILT: [&str; 19] = [
+pub const BUILT: [&str; 20] = [
     crate::videoops::ID,
     crate::chain_panel::ID,
     crate::batch::ID,
@@ -39,6 +39,7 @@ pub const BUILT: [&str; 19] = [
     "metadata",
     "spectrum-controls",
     "loudness-match",
+    "analysis",
 ];
 
 /// The panel an open list belongs to, the box it hangs from, and its rows with what each does.
@@ -263,6 +264,8 @@ impl View {
             "spectrum-controls" => self.spectrum_form(&mut f),
             #[cfg(all(feature = "media", not(test)))]
             "loudness-match" => self.match_form(&mut f),
+            #[cfg(all(feature = "media", not(test)))]
+            "analysis" => self.analysis_form(&mut f),
             _ => self.properties(&mut f),
         }
         f
@@ -1015,6 +1018,10 @@ impl View {
         #[cfg(all(feature = "media", not(test)))]
         if id == "loudness-match" {
             return self.match_panel_act(act);
+        }
+        #[cfg(all(feature = "media", not(test)))]
+        if id == "analysis" {
+            return self.analysis_panel_act(act);
         }
         if id == crate::libs::ID {
             return self.library_act(act);

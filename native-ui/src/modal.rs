@@ -874,7 +874,8 @@ impl View {
         self.save_next_tick();
         self.modal_first_field();
         let panel = self.match_panel_tick();
-        self.modal_job() || panel
+        let analysis = self.analysis_panel_tick();
+        self.modal_job() || panel || analysis
     }
 
     /// Takes in the open dialog's work when it has ended. True while some is running.

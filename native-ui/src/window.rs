@@ -2286,6 +2286,8 @@ impl eframe::App for App {
         self.view.perf.frame(ctx.input(|i| i.time) * 1000.0, now);
         shell::draw_view(&ctx, size.x, size.y, &self.view);
         crate::read_out::tell(&ctx, &mut self.view, size.x, size.y);
+        #[cfg(all(feature = "video", not(test)))]
+        self.view.video_window(&ctx);
         let took = began.elapsed().as_secs_f64() * 1000.0;
         self.view
             .perf
