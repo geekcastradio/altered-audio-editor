@@ -392,7 +392,6 @@ pub mod session {
     pub mod validate;
 }
 
-
 // The app's own playback engine, from its source (spike).
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
@@ -546,6 +545,10 @@ pub mod sound_types;
 #[path = "../../src-tauri/src/split_channels.rs"]
 pub mod split_channels;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/start_place.rs"]
+pub mod start_place;
+#[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/stretch_mix.rs"]
 pub mod stretch_mix;
 #[allow(warnings, clippy::all)]
@@ -559,10 +562,6 @@ pub mod taking;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/time_input.rs"]
 pub mod time_input;
-#[cfg(all(feature = "media", not(test)))]
-#[allow(warnings, clippy::all)]
-#[path = "../../src-tauri/src/start_place.rs"]
-pub mod start_place;
 
 /// The app's own folders, and moving what older versions left elsewhere, from its source.
 #[cfg(all(feature = "window", not(test)))]

@@ -11,7 +11,8 @@ pub fn run(args: &[String]) -> i32 {
     let sys = crate::paths::SystemDirs::from_system();
     crate::paths::migrate_settings(&sys);
     crate::paths::migrate_documents(&sys);
-    let log = crate::start_place::settings_dir().and_then(|d| crate::start_place::video_log_for(&d));
+    let log =
+        crate::start_place::settings_dir().and_then(|d| crate::start_place::video_log_for(&d));
     // Where the program was started with options of its own (`--demo`), they go along.
     let mut given = crate::start_place::native_args(args);
     given.extend(args.iter().filter(|a| a.starts_with("--")).cloned());
