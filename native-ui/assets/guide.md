@@ -365,7 +365,7 @@ The video settings are on their own page, **Edit > Settings > Video**: whether t
 - Press the picture, or Own Window under it, for a window you can size or move to another screen. Full Screen fills the screen. In that window Space plays and stops, F or a double click fills the screen, and Escape goes back.
 - The file's name, its size and the decoder choices are under Details in the Video panel. Window > Workspace > Video Edit puts the video over the timeline.
 - Click or drag on the bar to move the playhead, as on the ruler. Drag the small grip at the bar's left end to change when the picture starts, or type it in the Video panel's Starts at box. The picture is a reference to cut against, not a frame-accurate player.
-- The session remembers which video it uses and where it starts. If the video had sound and the session is empty, the sound goes onto the first track.
+- The session remembers which video it uses and where it starts. If the video has sound, it goes on the first track with nothing on it, or on a new one, where the video starts.
 
 A video can hold more than one audio track, such as two languages or a game and a microphone track.
 

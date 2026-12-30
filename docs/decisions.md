@@ -5347,6 +5347,13 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - **Clean Up** is our name for it. It holds our own panels. Analysis became a panel as well as a box, one tool in two places.
 - These are only in the Rust interface: `src-tauri/data/docking-more.json` adds to the shared lists. When the web view goes the two files can be one.
 
+## 2026-12-30: files put on a track are there at once (0.76.3)
+
+- Reporter of issue 493: with a video, the track stayed empty for a while and the file never came into the Files panel; the web view had it at once.
+- A file for the list or a track was read in full before anything showed, and one put straight on a track skipped the list. Its length now comes from its header, it goes in the list, the session and on the track with the stand-in a session's files have, and is read behind it. If the header was a little off, clips that play it to the end follow when the true length is known.
+- Its other audio streams are read after that and listed.
+- Project lead: a video's sound always shows in the Multitrack editor. It goes on the first track with nothing on it, else on a new one, where the video starts. This was only so for a session with no clips.
+
 ## 2026-12-30: The web view is taken out
 
 Prepared on 2026-12-30 and held: it goes in when the project lead says so, after he has made a whole episode in the Rust interface and the reporter of issue 493 is content with how videos load.
