@@ -9,7 +9,21 @@
   A free, open-source multitrack audio editor for podcasters and voiceover, from The GeekCast Radio Network.
 </p>
 
-It follows the editing workflow that experienced audio editors already know, with its own original design, then adds tools built for podcast production.
+**Altered Audio Editor is a free audio editor and recorder for podcasts and voiceover on Windows 10 and 11.** Record your hosts on separate tracks, cut and arrange the episode, clean up the voices, set the loudness and export an MP3 with chapters, all in one program. It has a multitrack editor for whole episodes and a waveform editor for single files, and it works offline with no account.
+
+| | |
+| --- | --- |
+| **Price** | Free. No subscription, no paid version, no ads |
+| **Works on** | Windows 10 and 11 (64-bit). Linux and macOS builds are experimental |
+| **Good for** | Podcasts, voiceover, audiobooks, radio, interviews |
+| **Audio it opens** | WAV, AIFF, CAF, FLAC, MP3, M4A, AAC, Ogg Vorbis, Opus |
+| **Multitrack sessions it opens** | `.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.dawproject`, `.aaf`, `.otio`, `.fcpxml` ([all formats](#formats-it-supports)) |
+| **Audio it saves** | WAV, AIFF, CAF, FLAC, MP3, M4A, AAC, Ogg Vorbis, Opus |
+| **Plug-ins** | VST3 and CLAP |
+| **Languages** | English, and Spanish as a beta |
+| **License** | Open source, GPL-3.0-or-later |
+
+[Download](#download) | [What it does](#what-it-does-today) | [Formats](#formats-it-supports) | [Questions](#questions) | [User Guide](src/app/guide/guide.md) | [Website](https://thegcrn.com/altered-editor/)
 
 > Status: pre-1.0 and in active development, with a new release every few days. Multitrack and Waveform editing, playback, recording, the Voice Chain effects, mixing, takes and comping, multi-mic tools, video reference, conversion and export all work today. Pre-release: keep backups of your recordings. Saving keeps a copy of a session as it was before it is first written over.
 
@@ -93,12 +107,46 @@ The full guide is built into the app: choose **Help > User Guide**. It is search
 - The finished file is opened again and checked.
 
 **Bring work in, take work out**
-- Opens `.sesx` and `.ptx` sessions, `.rpp`, `.aup3` and `.aup4` projects, `.otio` timelines and Final Cut or Premiere XML. What cannot come across is listed.
+- Opens multitrack sessions and timelines from other editors, and lists what could not come across. See [Formats it supports](#formats-it-supports).
 - Writes `.sesx`, AAF, DAWproject, OpenTimelineIO and EDL files. AAF and DAWproject are new: reports from other programs are welcome.
 
 **For musicians, off by default:** View > Music Mode adds MIDI tracks with a piano roll, instruments, a metronome, tempo and an amp model player. The podcast layouts do not change.
 
 The full list of changes is on the [Releases page](https://github.com/geekcastradio/altered-audio-editor/releases).
+
+## Formats it supports
+
+| | Opens | Saves |
+| --- | --- | --- |
+| **Audio** | WAV (with BWF, RF64 and W64), AIFF, CAF, FLAC, MP3, MP2, M4A, AAC, ALAC, Ogg Vorbis, Opus | WAV, AIFF, CAF, FLAC, MP3, M4A, AAC, Ogg Vorbis, Opus |
+| **Multitrack sessions and projects** | `.altaudio` (its own), `.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.dawproject`, `.aaf`, and older `.ses` as an experiment | `.altaudio`, `.sesx`, `.dawproject`, `.aaf` |
+| **Timelines and edit lists** | `.otio`, `.fcpxml`, `.xml` (Final Cut Pro 7 XML) | `.otio`, `.fcpxml`, `.xml`, EDL |
+| **Video** | MP4, MOV and MKV, as a picture to edit against and for their sound | The finished mix back into an H.264 video |
+| **MIDI** | `.mid` | `.mid` |
+| **Chapters and markers** | | MP3, M4A, FLAC and WAV files, chapters JSON |
+| **Plug-ins** | VST3 and CLAP | |
+
+**A good replacement for the editor you use now.** If you make podcasts or voiceover, you can bring your sessions with you: use **File > Import > Session** and pick the file. Tracks, clips, fades and markers come across. Plug-ins and most effect settings do not, and automation may not; the program lists what it left out. Your original file is only read, never changed. `.aaf`, `.dawproject` and `.ptx` are new and tried on few files so far, so reports are welcome.
+
+## Questions
+
+**Is it really free?** Yes. There is no paid version, trial or subscription. You can support the project if you want to.
+
+**Does it need an account or the internet?** No. It works offline and does not collect anything. See [Private by design](#private-by-design).
+
+**Does it run on Windows 7, 8 or 8.1?** No. It needs 64-bit Windows 10 or 11.
+
+**Can it record several microphones at once?** Yes. Arm a track for each one and pick its input. ASIO interfaces work on Windows.
+
+**Can it remove background noise?** Yes. There are tools for noise, hiss, hum, room sound, clicks and breaths, and they run on your computer.
+
+**Can it replace the editor I use now?** For podcasts and voiceover, yes. Edits in the multitrack view never change your recordings, and loudness checks, chapters and multi-mic cleanup are built in. It is still before version 1.0, so keep your original projects while you try it.
+
+**Can it open sessions from other editors?** Yes, many of them. See [Formats it supports](#formats-it-supports).
+
+**Why does Windows warn me when I install it?** The program is not code signed yet. See [Download](#download).
+
+**Is it connected to other products with "Altered" in the name?** No. It is made by The GeekCast Radio Network, a podcast network that has been running since 2009.
 
 ## Under the hood
 - **Rust, all the way to the screen.** The interface is drawn by the program itself, on the graphics card, with no web page inside it. The earlier interface, the normal view, is still in the program: the button at the bottom right goes back to it, and it starts by itself if the new one cannot open.
@@ -150,39 +198,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test
 ```
 
-## File formats
-
-Every file the app writes is versioned JSON with a `format` and `schema_version` header. Schemas live in [`/schemas`](schemas).
-
-| File | Format id | Extension |
-| --- | --- | --- |
-| Session | `altaudio.session` | `.altaudio` |
-| Library index | `altaudio.library` | `library.json` |
-| Session template | `altaudio.template` | `.altemplate` |
-| Workspace | `altaudio.workspace` | `.alworkspace` |
-| Host voice profile | `altaudio.host_profile` | `.alhost` |
-| Keyboard shortcuts | `altaudio.keymap` | `.alkeys` |
-| App preferences | `altaudio.preferences` | `.alprefs` |
-
-## Markers and chapters inside exported files
-
-What Export Mixdown writes into the audio file itself, and what we have checked. "Checked" means the app reads the file back after export, and our test suite also runs `ffprobe` and `flac -t` on the files. Other programs differ in what they read, so the last column says what to expect rather than promising it.
-
-| Format | What is written | Names | Ranges | Checked here | Notes |
-| --- | --- | --- | --- | --- | --- |
-| MP3 | ID3v2.3 chapters (`CHAP` frames and a `CTOC` table of contents), with a link per chapter | yes | start and end | read back by the app and `ffprobe` | Chapter markers only. The format podcast apps read. |
-| M4A | A `chpl` chapter list | yes | start only | read back by the app and `ffprobe` | Chapter markers only. |
-| FLAC | `CHAPTERnnn` and `CHAPTERnnnNAME` comments | yes | start only | read back by the app and `ffprobe` | Chapter markers only. |
-| FLAC, optional cue sheet | A `CUESHEET` block with a track at each marker start, for every marker type | no | start only | `flac -t` accepts it | Off by default. A cue sheet has no names, and programs built on ffmpeg then show it as unnamed chapters in place of the named ones. Use it only when a program asks for a cue sheet. |
-| WAV | `cue ` points with `labl` names, and an `ltxt` length for ranges | yes | start and length | read back by the app | By default chapter markers only. With "Add all markers", every marker type goes in. `ffprobe` does not show cue points as chapters. Not written to RF64 files (over 4 GB). |
-
-Audio editors that keep markers in WAV cue chunks, which includes most of the editors the app imports from, are the ones to try first for WAV markers. We have not tested every editor, so if one drops names or ranges, open an issue with the editor and version.
-
 ## Project docs
 
 - [CLAUDE.md](CLAUDE.md): scope, phase plan, architecture and clean-room rules.
 - [docs/decisions.md](docs/decisions.md): architecture decisions log.
 - [docs/design-principles.md](docs/design-principles.md): what stays familiar, what is our own, and the no-AI-unless-you-turn-it-on rule.
+- [docs/file-formats.md](docs/file-formats.md): the files the app writes, and what goes into exported audio as markers and chapters.
 - [ATTRIBUTION.md](ATTRIBUTION.md): credits for any adapted third-party code.
 
 ## No AI training, please
