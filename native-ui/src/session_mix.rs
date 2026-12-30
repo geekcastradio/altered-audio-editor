@@ -51,8 +51,8 @@ impl PlayFiles {
     pub fn session(&mut self, shown: &Shown) -> Result<Session, String> {
         if let Some(path) = shown.original {
             if self.base.as_ref().is_none_or(|b| b.0 != path) {
-                let opened = crate::session::file::open(path).map_err(|e| e.to_string())?;
-                self.base = Some((path.to_path_buf(), opened.session));
+                let opened = crate::opened::open(path)?;
+                self.base = Some((path.to_path_buf(), opened.session.clone()));
                 self.files.clear();
             }
         } else if self.base.as_ref().is_none_or(|b| b.0 != PathBuf::new()) {

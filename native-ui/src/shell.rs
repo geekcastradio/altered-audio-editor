@@ -817,6 +817,8 @@ pub struct View {
     pub want_import_folder: bool,
     /// A session of another program is to be picked, or audio files to add to the list.
     pub want_import_session: bool,
+    /// Search a Folder was pressed in Files Not Found.
+    pub want_search: bool,
     pub want_import_files: bool,
     /// The file in this row of the Files panel is to be looked for, once one was picked.
     pub want_link: Option<usize>,
@@ -855,6 +857,8 @@ pub struct View {
     /// The panel the rows of a right-click menu are for.
     pub(crate) list_of: &'static str,
     pub stop_reading: bool,
+    /// Where Cancel is in the status bar while files are read.
+    pub cancel_at: std::cell::Cell<Option<Rect>>,
     /// The QuickPass panel.
     pub quickpass: crate::quickpass::Panel,
     pub batch: crate::batch::Panel,
@@ -1267,6 +1271,7 @@ impl View {
             want_open: false,
             want_import_folder: false,
             want_import_session: false,
+            want_search: false,
             want_import_files: false,
             want_link: None,
             want_edit_folder: false,
@@ -1289,6 +1294,7 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             open_once_read: None,
             stop_reading: false,
+            cancel_at: Default::default(),
             quickpass: Default::default(),
             batch: Default::default(),
             libs: Default::default(),
@@ -5901,7 +5907,7 @@ impl View {
 
     fn click_inner(&mut self, w: f32, h: f32, at: Pos2) {
         #[cfg(all(feature = "media", not(test)))]
-        if self.notice_pressed(w, h, at) || self.card_pressed(w, h, at) {
+        if self.notice_pressed(w, h, at) || self.reading_pressed(at) {
             return;
         }
         if self.scroll_bar_pressed(w, h, at) {
@@ -6045,14 +6051,6 @@ impl View {
                             self.dialog = None;
                             if label == "Remove All" {
                                 self.clear_favs();
-                            }
-                            return;
-                        }
-                        #[cfg(all(feature = "media", not(test)))]
-                        if key.starts_with(crate::session_reading::MISSING) {
-                            self.dialog = None;
-                            if label != "OK" {
-                                self.link_missing();
                             }
                             return;
                         }
@@ -6508,6 +6506,7 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
             } else {
                 None
             },
+            &view.auto,
         );
         view.draw_files(&p, l.files);
     }
@@ -6722,10 +6721,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
     #[cfg(all(feature = "media", not(test)))]
     view.draw_notice(&p, w, h);
-    #[cfg(all(feature = "media", not(test)))]
-    if view.dialog.is_none() && view.modal.is_none() {
-        view.draw_reading(&p, w, h);
-    }
     if view.in_program {
         draw_back_button(&p, l.status);
     }
@@ -6969,6 +6964,7 @@ fn files_panel(
     (query, typing): (&str, bool),
     selected: &[usize],
     open_row: Option<usize>,
+    look: &crate::auto_rows::Look,
 ) {
     p.rect(rect, SURFACE_1);
     tab_strip(p, rect, &["Files"], false);
@@ -7027,6 +7023,10 @@ fn files_panel(
             &files[i],
             selected.contains(&i),
             open_row == Some(i),
+            files[i]
+                .wave
+                .is_stand_in()
+                .then(|| (look.share_of(&files[i].wave) * 100.0) as u32),
         );
     }
     // The preview strip (`files_list.rs`) and the count at the bottom.

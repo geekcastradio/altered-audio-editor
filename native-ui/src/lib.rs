@@ -148,6 +148,8 @@ pub mod menu_state;
 pub mod menus;
 pub mod meters;
 pub mod mics;
+#[cfg(all(feature = "media", not(test)))]
+pub mod missing_box;
 pub mod mixer;
 #[cfg(all(feature = "media", not(test)))]
 pub mod modal;
@@ -179,6 +181,8 @@ pub mod music_remover;
 pub mod network_updates;
 #[cfg(all(feature = "media", not(test)))]
 pub mod notice;
+#[cfg(all(feature = "media", not(test)))]
+pub mod opened;
 #[cfg(all(feature = "window", not(test)))]
 pub mod own_loop;
 #[cfg(all(feature = "media", not(test)))]

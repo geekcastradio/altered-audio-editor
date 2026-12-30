@@ -61,6 +61,10 @@ impl View {
     /// Whether the status line says `text`. The name of a command that was run, of a panel that was
     /// opened or of a step taken or taken back is no message.
     fn worth_saying(&self, text: &str) -> bool {
+        #[cfg(all(feature = "media", not(test)))]
+        if self.says_opening() {
+            return false;
+        }
         let step = |l: &str| {
             let of = |s: &crate::undo_history::Row| s.label == l;
             self.history.snapshot().entries.iter().any(of)
@@ -170,6 +174,8 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
     }
     // What there is to say, for a while. It never runs into what is right of it. The name of a menu
     // item that was picked is no message.
+    #[cfg(all(feature = "media", not(test)))]
+    let end = view.draw_reading(p, end, y, x);
     if let Some(said) = view.chosen.as_deref().filter(|c| view.worth_saying(c)) {
         let b = r(end + 14.0, rect.min.y, x.max(end + 14.0), rect.max.y);
         let inside = p.p.with_clip_rect(p.p.clip_rect().intersect(b));

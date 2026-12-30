@@ -488,6 +488,8 @@ pub struct Loaded {
     pub media_streams: Vec<Option<u32>>,
     /// What the session says of each file: its rate, channels and length in frames.
     pub media_sizes: Vec<(u32, u16, u64)>,
+    /// Whether each file was found when the session was read from disk.
+    pub media_there: Vec<bool>,
     /// Each file's path from the session's folder, when the file says one.
     pub relative_paths: Vec<Option<String>>,
 }
@@ -914,6 +916,7 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
         end,
         media_paths: f.media.iter().map(|m| m.path.clone()).collect(),
         media_streams: f.media.iter().map(|m| m.stream).collect(),
+        media_there: Vec::new(),
         media_sizes: f
             .media
             .iter()
@@ -923,29 +926,37 @@ pub fn parse(text: &str) -> Result<Loaded, String> {
     })
 }
 
-/// The session's text, with the clips of an older one counted from where the sound of their files
-/// begins (see `late_starts`).
+/// What the app's own reading of the session says: its text, with the clips of an older one counted
+/// from where the sound of their files begins (see `late_starts`), and where each audio file is,
+/// with whether it is there. None when the app cannot read it.
 #[cfg(all(feature = "media", not(test)))]
-fn settled(path: &std::path::Path, text: String) -> String {
-    if text.contains("\"sound_starts\": {}") {
-        return text;
-    }
-    crate::session::file::open(path)
-        .ok()
-        .and_then(|o| serde_json::to_string(&o.session).ok())
-        .unwrap_or(text)
+#[allow(clippy::type_complexity)]
+fn settled(path: &std::path::Path, text: &str) -> Option<(Option<String>, Vec<(String, bool)>)> {
+    let o = crate::opened::fresh(path).ok()?;
+    let older = !text.contains("\"sound_starts\": {}");
+    let settled = older.then(|| serde_json::to_string(&o.session).ok());
+    let there = |m: &crate::session::model::MediaRef| !o.missing.contains(&m.id);
+    let files = o.session.media.iter();
+    let files = files.map(|m| (m.path.display().to_string(), there(m)));
+    Some((settled.flatten(), files.collect()))
 }
 
 #[cfg(not(all(feature = "media", not(test))))]
-fn settled(_: &std::path::Path, text: String) -> String {
-    text
+#[allow(clippy::type_complexity)]
+fn settled(_: &std::path::Path, _: &str) -> Option<(Option<String>, Vec<(String, bool)>)> {
+    None
 }
 
 /// Reads a session file from disk.
 pub fn load(path: &std::path::Path) -> Result<Loaded, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let text = settled(path, text);
-    let mut s = parse(&text)?;
+    let known = settled(path, &text);
+    let own = known.as_ref().and_then(|k| k.0.as_ref());
+    let mut s = parse(own.unwrap_or(&text))?;
+    if let Some((_, files)) = known.filter(|k| k.1.len() == s.media_paths.len()) {
+        (s.media_paths, s.media_there) = files.into_iter().unzip();
+        return Ok(s);
+    }
     // The path from the session's folder comes first when the file is there, then the saved path.
     if let Some(dir) = path.parent() {
         for (p, rel) in s.media_paths.iter_mut().zip(&s.relative_paths) {
@@ -954,6 +965,8 @@ pub fn load(path: &std::path::Path) -> Result<Loaded, String> {
             }
         }
     }
+    let there = |p: &String| std::path::Path::new(p).is_file();
+    s.media_there = s.media_paths.iter().map(there).collect();
     Ok(s)
 }
 

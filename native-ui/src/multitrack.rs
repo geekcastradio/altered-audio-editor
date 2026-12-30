@@ -1570,6 +1570,7 @@ pub(crate) fn tracks(
                 };
                 let (down, high) = layers.as_ref().map_or((0.0, high), |l| l.place(j, high));
                 let lane = crate::clip_draw::Lane {
+                    read: file.map_or(0.0, |f| auto.share_of(f)),
                     left: lane_x,
                     right: x1,
                     top: y0 + down,
@@ -1603,6 +1604,7 @@ pub(crate) fn tracks(
                 let long = wave.length as f32 / wave.rate.max(1) as f32;
                 let k = crate::shell::plain_clip("Recording".into(), *start, long, 0);
                 let lane = crate::clip_draw::Lane {
+                    read: 1.0,
                     left: lane_x,
                     right: x1,
                     top: y0,

@@ -41,11 +41,7 @@ mod real {
         pub fn session_now(&self) -> Result<Session, String> {
             let base = match (&self.master.base, &self.session_source) {
                 (Some(b), _) => (**b).clone(),
-                (None, Some((path, _))) => {
-                    crate::session::file::open(path)
-                        .map_err(|e| e.to_string())?
-                        .session
-                }
+                (None, Some((path, _))) => crate::opened::open(path)?.session.clone(),
                 (None, None) => Session::new(&self.name, self.rate_now()),
             };
             let used = crate::session_save::MediaUse {

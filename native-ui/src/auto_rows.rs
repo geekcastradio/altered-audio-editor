@@ -61,8 +61,18 @@ pub struct Look {
     pub picked: Option<(usize, usize, Vec<usize>)>,
     /// The picked points of a clip's line.
     pub clip_points: Option<crate::line_edit::Picked>,
+    /// How much is read of each file that still is, from 0 to 1.
+    pub read: Vec<(std::sync::Weak<crate::waveform::WaveData>, f32)>,
     /// The effect setting picked to show on a clip, by the slot it is in.
     pub fx_lanes: std::collections::HashMap<uuid::Uuid, String>,
+}
+
+impl Look {
+    /// How much of `file` is read, when it is one that still is.
+    pub fn share_of(&self, file: &crate::waveform::WaveData) -> f32 {
+        let one = self.read.iter().find(|r| std::ptr::eq(r.0.as_ptr(), file));
+        one.map_or(0.0, |r| r.1)
+    }
 }
 
 /// Every effect with its controls, as the app lists them. Made again now and then, since a scan can

@@ -18,6 +18,8 @@ pub const TITLE: f32 = 14.0;
 
 /// What of the clip is shown, and where.
 pub(crate) struct Lane<'a> {
+    /// How much of its file is read, from 0 to 1, while the waveform is not there yet.
+    pub read: f32,
     pub left: f32,
     pub right: f32,
     /// The lane's top, and its height without the break under it.
@@ -137,7 +139,18 @@ fn draw(p: &P, l: &Lane, k: &DemoClip, file: Option<&WaveData>, under: Color32) 
                 light(own, 0.55)
             });
             p.hline(body.center().y, left, right, ink.gamma_multiply(0.5));
-            p.text(left + 8.0, body.max.y - 26.0, "Reading...", 11.0, ink);
+            // A thin bar along the clip's foot says how far the file is; the percent where it fits.
+            let done = (x0 + (x1 - x0) * l.read.clamp(0.0, 1.0)).clamp(left, right);
+            let foot = body.max.y - 4.0;
+            p.rect(r(left, foot, right, body.max.y), ink.gamma_multiply(0.25));
+            p.rect(r(left, foot, done, body.max.y), ink);
+            let words = match (l.read * 100.0) as u32 {
+                0 => "Reading...".to_string(),
+                n => format!("Reading {n}%"),
+            };
+            if right - left > crate::form::measure(&words, 11.0, false) + 12.0 {
+                p.text(left + 8.0, body.max.y - 26.0, &words, 11.0, ink);
+            }
         }
         Some(f) => wave(
             p,

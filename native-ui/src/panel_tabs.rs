@@ -160,8 +160,16 @@ fn editor_title(view: &View) -> String {
                 false => &view.name,
             };
             let star = if view.session_dirty() { " *" } else { "" };
-            format!("Editor - {name}{star}")
+            let read = view.read_percent().unwrap_or_default();
+            format!("Editor - {name}{star}{read}")
         }
+    }
+}
+
+#[cfg(not(all(feature = "media", not(test))))]
+impl View {
+    fn read_percent(&self) -> Option<String> {
+        None
     }
 }
 
