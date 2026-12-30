@@ -5316,3 +5316,9 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - There were many more English lines than thought. The script that lists the phrases lost its place at the first quotation mark written as a character, skipped any sentence with `>` or `;` in it, and never looked at the program's own rules, effects and presets. A test now paints every screen in both languages, so this cannot come back unseen.
 - More languages wait until somebody asks for one in the Issues. German, Russian and Portuguese are the likely next ones. Russian also needs a font with its letters.
 - Names a person gave stay as they are, also when they are words of the interface (a track called Host).
+
+## 2026-12-30: a video shows as soon as its first sound track is read (0.76.1)
+
+- Reported on issue 493 for 0.76.0: a video takes long to load in the Rust interface. Each sound track was read from start to end twice, first for the waveform and then for the sound, one track after another, and nothing showed until all of them were done.
+- The waveform and the sound are now read side by side, and the file shows when its main track is ready. The other tracks are listed after it, one by one. On a 40 minute, 2 GB test video with three tracks this went from about 41 to 17 seconds as MP4, and from about 20 to 6 as MKV.
+- The two checkboxes in the Video panel did nothing until the video was opened again when it was open in the Waveform editor. They now take effect at once there too.

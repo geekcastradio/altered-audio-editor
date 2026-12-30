@@ -156,6 +156,8 @@ enum Job {
     Link(std::path::PathBuf, std::path::PathBuf),
     /// Finished takes to read back.
     Takes(Vec<sound::TakeDone>),
+    /// The other audio streams of an open file, each with its name, one after another.
+    Streams(std::path::PathBuf, Vec<(u32, String)>),
 }
 
 /// A decoded audio file: its peaks and, with a sound output, its sound at the output's rate.
@@ -166,8 +168,8 @@ enum Done {
     Audio {
         path: std::path::PathBuf,
         file: Result<Decoded, String>,
-        /// The file's other audio streams, for one opened in the Waveform editor.
-        others: Vec<Decoded>,
+        /// The file's other audio streams, still to be read: the file shows without them.
+        others: Vec<(u32, String)>,
         rate: u32,
         drop: Place,
         /// Why it was not copied into the session's folder, when it should have been.
@@ -187,6 +189,13 @@ enum Done {
         std::path::PathBuf,
         Result<Decoded, String>,
     ),
+    /// One more audio stream of the file at the path, at a rate, and those still to be read.
+    Stream(
+        std::path::PathBuf,
+        Option<Box<Decoded>>,
+        u32,
+        Vec<(u32, String)>,
+    ),
 }
 
 fn decode_file(path: &std::path::Path, rate: Option<u32>) -> Result<Decoded, String> {
@@ -202,26 +211,15 @@ fn decode_stream_of(
     decode_shown(path, stream, rate, |_| {})
 }
 
-/// The same, with the share that is done told to `told`: the waveform first, then the sound.
+/// The same, with the share that is done told to `told`. The waveform and the sound are read side
+/// by side: in a video each is a way through the whole file.
 fn decode_shown(
     path: &std::path::Path,
     stream: Option<u32>,
     rate: Option<u32>,
     told: impl Fn(f64),
 ) -> Result<Decoded, String> {
-    let wave = media::wave_data_told(path, stream, |v| {
-        told(v * 0.5);
-        true
-    })?;
-    let half = |v: f64| told(0.5 + v * 0.5);
-    let pcm = rate.and_then(|r| match sound::decode_told(path, r, stream, half) {
-        Ok(p) => Some(p),
-        Err(e) => {
-            eprintln!("Could not play {}: {e}", path.display());
-            None
-        }
-    });
-    Ok((wave, pcm))
+    crate::media::wave_and_sound(path, stream, rate, told)
 }
 
 /// Finished takes with their peaks and sound. One that cannot be read back stays on disk.
@@ -367,7 +365,7 @@ impl App {
             Job::Audio(p, _) | Job::Session(p) | Job::Link(_, p) => p
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-            Job::Takes(_) => String::new(),
+            Job::Takes(_) | Job::Streams(..) => String::new(),
         };
         if !name.is_empty() {
             self.view.chosen = Some(format!("Opening {name}..."));
@@ -393,15 +391,7 @@ impl App {
                     Done::Audio {
                         file: decode_shown(&path, None, rate, told),
                         others: match drop {
-                            Place::Window | Place::List => media::other_streams(&path)
-                                .into_iter()
-                                .filter_map(|(id, label)| {
-                                    let (mut wave, pcm) =
-                                        decode_stream_of(&path, Some(id), rate).ok()?;
-                                    wave.name = format!("{} - {label}", wave.name);
-                                    Some((wave, pcm))
-                                })
-                                .collect(),
+                            Place::Window | Place::List => media::other_streams(&path),
                             _ => Vec::new(),
                         },
                         path,
@@ -409,6 +399,16 @@ impl App {
                         drop,
                         stayed: failed,
                     }
+                }
+                Job::Streams(path, mut left) => {
+                    let (id, label) = left.remove(0);
+                    let read = decode_stream_of(&path, Some(id), rate);
+                    let read = read.map(|(mut wave, pcm)| {
+                        wave.name = format!("{} - {label}", wave.name);
+                        Box::new((wave, pcm))
+                    });
+                    let read = read.map_err(|e| eprintln!("Could not read {label}: {e}"));
+                    Done::Stream(path, read.ok(), rate.unwrap_or(48_000), left)
                 }
                 Job::Link(old, new) => {
                     let file = decode_file(&new, rate);
@@ -793,6 +793,14 @@ impl App {
             self.view.card_in_use(Some(true));
         }
         if self.view.scene != Scene::Multitrack {
+            // A video open by itself, beside its sound: another decoder chosen opens it again.
+            let other = self.video_decoders != crate::videoops::decoders();
+            if other && !self.video_from_session && !self.video_attach {
+                self.video_decoders = crate::videoops::decoders();
+                if let Some(path) = self.video_for.clone() {
+                    self.open_pictures(&path, ctx);
+                }
+            }
             return;
         }
         let want = self.view.master.video.as_ref().map(|v| v.path.clone());
@@ -864,6 +872,7 @@ impl App {
         });
         let view = &mut self.view;
         let mut beside: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
+        let mut streams = Vec::new();
         for done in finished {
             if let Done::Audio {
                 stayed: Some(why), ..
@@ -917,14 +926,12 @@ impl App {
                             }
                             Place::List => {
                                 view.list_read(Some(&path), wave, pcm, rate);
-                                for (wave, pcm) in others {
-                                    view.list_read(None, wave, pcm, rate);
-                                }
                             }
                             Place::Window => {
                                 view.add_file(wave);
-                                let main = view.selected_file;
-                                if let Some(f) = main.and_then(|i| view.files.get_mut(i)) {
+                                if let Some(f) =
+                                    view.selected_file.and_then(|i| view.files.get_mut(i))
+                                {
                                     f.path = Some(path.clone());
                                 }
                                 if let Some(pcm) = pcm {
@@ -932,24 +939,23 @@ impl App {
                                     view.open_audio(&open, pcm, rate);
                                 }
                                 view.load_cues(&path);
-                                // Each other stream is listed under it, ready to open.
-                                let any = !others.is_empty();
-                                for (wave, pcm) in others {
-                                    view.add_file(wave);
-                                    if let Some(pcm) = pcm {
-                                        let open = view.wave.clone();
-                                        view.open_audio(&open, pcm, rate);
-                                    }
-                                }
-                                if let (true, Some(i)) = (any, main) {
-                                    view.selected_file = Some(i);
-                                    view.open_file(i);
-                                }
                             }
                         }
                         view.chosen = Some(format!("Opened {name}"));
+                        if !others.is_empty() {
+                            streams.push((path, others));
+                        }
                     }
                 },
+                Done::Stream(path, read, rate, left) => {
+                    let there = match read {
+                        Some(read) => view.list_stream(&path, read.0, read.1, rate),
+                        None => view.has_file(&path),
+                    };
+                    if there && !left.is_empty() {
+                        streams.push((path, left));
+                    }
+                }
                 Done::Link(old, new, file) => match file {
                     Ok((wave, pcm)) => {
                         view.link_file(&old, &new, wave, pcm);
@@ -1043,6 +1049,9 @@ impl App {
         beside.dedup();
         for (old, new) in beside {
             self.start(Job::Link(old, new), None, ctx);
+        }
+        for (path, left) in streams {
+            self.start(Job::Streams(path, left), None, ctx);
         }
         if self.importing == 0 {
             self.view.join_imported();

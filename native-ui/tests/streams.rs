@@ -63,5 +63,41 @@ fn the_other_streams_of_a_file_are_read_on_their_own() {
         other.length,
         main.length
     );
+    // The waveform and the sound read side by side are what each is alone.
+    let told = std::cell::RefCell::new(Vec::new());
+    let id = Some(others[0].0);
+    let (wave, sound) =
+        media::wave_and_sound(&file, id, Some(48_000), |v| told.borrow_mut().push(v)).unwrap();
+    assert_eq!((wave.length, wave.rate), (other.length, other.rate));
+    assert!(wave.levels == other.levels, "the same peaks");
+    assert!(sound.is_some_and(|s| s.frames() >= 2 * 48_000 - 64));
+    assert!(told.borrow().iter().all(|v| (0.0..=1.0).contains(v)));
+    // Without a sound output there is only the waveform, and it does not wait for more.
+    let (_, none) = media::wave_and_sound(&file, id, None, |_| {}).unwrap();
+    assert!(none.is_none());
+    // The file shows first. Its other streams are listed after it, with it still picked.
+    let mut view = aae_native_ui::shell::View::empty();
+    let path = std::path::Path::new(&file);
+    assert!(!view.list_stream(path, wave.clone(), None, 48_000));
+    assert!(view.files.is_empty(), "nothing is listed for a closed file");
+    view.list_read(Some(path), main, None, 48_000);
+    assert!(view.list_stream(path, wave, None, 48_000));
+    assert_eq!((view.files.len(), view.selected_file), (2, Some(0)));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_file_that_is_not_there_is_an_error_and_not_a_wait() {
+    let no = std::path::Path::new("/no/such/file.mkv");
+    assert!(media::wave_and_sound(no, None, Some(48_000), |_| {}).is_err());
+}
+
+#[test]
+#[ignore = "needs a long file: AAE_LONG_VIDEO=/path"]
+fn how_long_a_video_takes_to_show() {
+    let file = std::env::var("AAE_LONG_VIDEO").unwrap();
+    let t = std::time::Instant::now();
+    let read = media::wave_and_sound(std::path::Path::new(&file), None, Some(48_000), |_| {});
+    assert!(read.is_ok());
+    eprintln!("{file}: {:?}", t.elapsed());
 }

@@ -51,6 +51,29 @@ impl View {
         }
     }
 
+    /// A file is in the Files panel.
+    pub fn has_file(&self, path: &Path) -> bool {
+        self.files.iter().any(|f| f.path.as_deref() == Some(path))
+    }
+
+    /// Another audio stream of the file at `path`, read after it: listed, with what is open and
+    /// picked left as it is. False when that file was closed since; then it is not listed.
+    pub fn list_stream(
+        &mut self,
+        path: &Path,
+        wave: crate::waveform::WaveData,
+        pcm: Option<crate::audio::Audio>,
+        rate: u32,
+    ) -> bool {
+        if !self.has_file(path) {
+            return false;
+        }
+        let picked = self.selected_file;
+        self.list_read(None, wave, pcm, rate);
+        self.selected_file = picked;
+        true
+    }
+
     /// Once all the files of an import are read: they join the session, as one undo step, so they
     /// are saved with it.
     #[cfg(all(feature = "media", not(test)))]

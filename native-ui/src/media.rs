@@ -44,6 +44,47 @@ pub fn wave_data_told(
     .map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// A file's peaks and, with a rate, its sound at that rate. Both are read at the same time, each on
+/// its own thread. `told` hears how much of the two is done, from 0 to 1.
+pub fn wave_and_sound(
+    path: &Path,
+    stream: Option<u32>,
+    rate: Option<u32>,
+    told: impl Fn(f64),
+) -> Result<(WaveData, Option<crate::audio::Audio>), String> {
+    let (tx, rx) = std::sync::mpsc::channel::<(usize, f64)>();
+    std::thread::scope(|s| {
+        let of_wave = tx.clone();
+        let wave = s.spawn(move || {
+            wave_data_told(path, stream, |v| {
+                let _ = of_wave.send((0, v));
+                true
+            })
+        });
+        let sound = rate.map(|r| {
+            s.spawn(move || {
+                crate::sound::decode_told(path, r, stream, |v| {
+                    let _ = tx.send((1, v));
+                })
+            })
+        });
+        // Ends when both threads have let go of their side.
+        let mut done = [0.0, if rate.is_some() { 0.0 } else { 1.0 }];
+        for (which, v) in rx {
+            done[which] = v;
+            told((done[0] + done[1]) / 2.0);
+        }
+        let stopped = |_| "The file could not be read.".to_string();
+        let wave = wave.join().map_err(stopped).and_then(|w| w);
+        let sound = sound.map(|s| s.join().map_err(stopped).and_then(|p| p));
+        let sound = sound.and_then(|p| {
+            p.map_err(|e| eprintln!("Could not play {}: {e}", path.display()))
+                .ok()
+        });
+        Ok((wave?, sound))
+    })
+}
+
 /// The audio streams of a file beyond the one it plays by default: the other languages or
 /// microphones of a video. Each comes with the name to show for it.
 pub fn other_streams(path: &Path) -> Vec<(u32, String)> {
