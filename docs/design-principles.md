@@ -18,5 +18,6 @@ Written down so the intent is on record. Altered Audio Editor is its own product
 ## Words we use in public
 
 - Say what the app is: free, private, no subscription, open source.
-- Do not describe it as a clone of, a replacement for, or an alternative to another named product, and do not disparage anyone's product.
+- Do not call it a clone or a copy of another product, and do not run anyone's product down.
+- In the README, on the website and in software lists we may name another product to say which files open, and to say that the editor is a good replacement for podcast and voiceover work (project lead, 2026-12-29). Say what does not come across, use names only and never logos, and do not suggest a connection. Inside the program the rule stands: no other product's names.
 - The Help menu holds a support link and the book link only. The link is worded "support", not "donate".
