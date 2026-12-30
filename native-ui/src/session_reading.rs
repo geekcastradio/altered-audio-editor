@@ -245,6 +245,63 @@ impl View {
         self.readings.push(Reading::start(files, rate, wake));
     }
 
+    /// Reads files that were just put in the list or on a track behind a stand-in.
+    pub fn read_new_files(
+        &mut self,
+        paths: &[PathBuf],
+        wake: impl Fn() + Send + Sync + Clone + 'static,
+    ) {
+        let mut files = Vec::new();
+        for path in paths {
+            let row = |f: &&crate::shell::FileRow| f.path.as_ref() == Some(path);
+            let Some(f) = self.files.iter().find(row).filter(|f| f.wave.is_stand_in()) else {
+                continue;
+            };
+            let wave = f.wave.clone();
+            if self.stands_in(&wave) {
+                continue;
+            }
+            let of = Arc::downgrade(&wave);
+            self.waits.push(Waits {
+                wave: of.clone(),
+                path: path.clone(),
+                share: 0.0,
+            });
+            self.guessed.push(of.clone());
+            files.push((path.clone(), None, of));
+        }
+        if !files.is_empty() {
+            let rate = self.output_rate();
+            self.readings.push(Reading::start(files, rate, wake));
+        }
+    }
+
+    /// The length of a new file was taken from its header. Clips that play it to its end follow
+    /// when it turns out a little different.
+    fn true_length(&mut self, was: &Arc<WaveData>, now: &Arc<WaveData>) {
+        let of = Arc::downgrade(was);
+        let n = self.guessed.len();
+        self.guessed
+            .retain(|g| !g.ptr_eq(&of) && g.strong_count() > 0);
+        let long = |w: &WaveData| w.length as f32 / w.rate.max(1) as f32;
+        let (old, new) = (long(was), long(now));
+        if self.guessed.len() == n || (old - new).abs() < 0.0005 {
+            return;
+        }
+        let media = &self.media;
+        let its = |m: Option<usize>| {
+            let w = m.and_then(|m| media.get(m)).and_then(Option::as_ref);
+            w.is_some_and(|w| Arc::ptr_eq(w, now))
+        };
+        for c in self.tracks.iter_mut().flat_map(|t| &mut t.clips) {
+            let plain = c.stretch.is_none() && c.looped.is_none();
+            if plain && its(c.media) && (c.offset + c.length - old).abs() < 0.001 {
+                c.length = (new - c.offset).max(0.01);
+                self.end = self.end.max(c.start + c.length);
+            }
+        }
+    }
+
     /// How many of the front session's files have their waveform, how many it plays, and how much of
     /// all of them is read. None once all of them are.
     pub(crate) fn waves_read(&self) -> Option<(usize, usize, f32)> {
@@ -408,6 +465,7 @@ impl View {
                                 share: 1.0,
                             });
                             self.put_wave(&was, Some(&now));
+                            self.true_length(&was, &now);
                         }
                         Err(e) => {
                             eprintln!("Could not read {}: {e}", path.display());
@@ -458,6 +516,11 @@ impl View {
             .iter_mut()
             .flat_map(|a| a.media.iter_mut())
             .for_each(swap);
+        if let Some(now) = now {
+            for (_, w) in self.imported.iter_mut().filter(|i| Arc::ptr_eq(&i.1, was)) {
+                *w = now.clone();
+            }
+        }
         let copied = self.boards.iter_mut().filter_map(|b| b.1.as_mut());
         for board in self.clip_board.iter_mut().chain(copied) {
             board.items.iter_mut().for_each(|i| swap(&mut i.2));

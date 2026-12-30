@@ -536,6 +536,8 @@ pub struct View {
     /// The Loudness Match panel's own work, when it has begun.
     #[cfg(all(feature = "media", not(test)))]
     pub match_panel: Option<crate::modal::Modal>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub analysis_panel: Option<crate::modal::Modal>,
     /// A result shown in the middle of the window.
     #[cfg(all(feature = "media", not(test)))]
     pub notice: Option<crate::notice::Notice>,
@@ -755,8 +757,12 @@ pub struct View {
     pub media_rules: crate::session_media::Rules,
     #[cfg(all(feature = "media", not(test)))]
     pub copy_said: Option<bool>,
-    /// The video is shown large over the editor (a press on its picture switches).
+    /// The video is shown in a window of its own, and that window fills its screen.
     pub video_large: bool,
+    pub video_full: bool,
+    /// How large that window's picture is, in screen pixels.
+    #[cfg(all(feature = "video", not(test)))]
+    pub(crate) video_room: std::cell::Cell<egui::Vec2>,
     #[cfg(all(feature = "video", not(test)))]
     pub video: Option<crate::video::Player>,
     #[cfg(all(feature = "video", not(test)))]
@@ -849,6 +855,8 @@ pub struct View {
     /// The files of open sessions that are being read, and what stands for each until then.
     #[cfg(all(feature = "media", not(test)))]
     pub readings: Vec<crate::session_reading::Reading>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) guessed: Vec<std::sync::Weak<crate::waveform::WaveData>>,
     #[cfg(all(feature = "media", not(test)))]
     pub waits: Vec<crate::session_reading::Waits>,
     /// The file to open in the Waveform editor once it is read.
@@ -1115,6 +1123,8 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             match_panel: None,
             #[cfg(all(feature = "media", not(test)))]
+            analysis_panel: None,
+            #[cfg(all(feature = "media", not(test)))]
             notice: None,
             #[cfg(all(feature = "media", not(test)))]
             match_choices: Default::default(),
@@ -1236,6 +1246,9 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             copy_said: None,
             video_large: false,
+            video_full: false,
+            #[cfg(all(feature = "video", not(test)))]
+            video_room: Default::default(),
             #[cfg(all(feature = "video", not(test)))]
             video: None,
             #[cfg(all(feature = "video", not(test)))]
@@ -1289,6 +1302,8 @@ impl View {
             reading: 0,
             #[cfg(all(feature = "media", not(test)))]
             readings: Vec::new(),
+            #[cfg(all(feature = "media", not(test)))]
+            guessed: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
             waits: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
@@ -1597,9 +1612,6 @@ impl View {
         if lines != 0.0 && self.files_wheel(w, h, at, lines) {
             return;
         }
-        if self.large_video_covers(w, h, at) {
-            return;
-        }
         if lines != 0.0 && self.small_wheel(w, h, at, lines * 40.0) {
             return;
         }
@@ -1863,6 +1875,69 @@ impl View {
             .min(self.tracks.len().saturating_sub(1));
         let start = if as_track { 0.0 } else { self.playhead };
         self.add_clip(track, start, wave, pcm);
+        true
+    }
+
+    /// Whether a clip of the session plays the file at `path`.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn plays_file(&self, path: &std::path::Path) -> bool {
+        let row = |f: &&FileRow| f.path.as_deref() == Some(path);
+        let Some(f) = self.files.iter().find(row) else {
+            return false;
+        };
+        let its = |m: usize| {
+            let w = self.media.get(m).and_then(Option::as_ref);
+            w.is_some_and(|w| std::sync::Arc::ptr_eq(w, &f.wave))
+        };
+        let mut clips = self.tracks.iter().flat_map(|t| &t.clips);
+        clips.any(|c| c.media.is_some_and(its))
+    }
+
+    /// The sound of the session's video, which is in the Files panel: a clip where the video
+    /// starts, on the first track with nothing on it, else on a new one.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn insert_video_sound(&mut self, path: &std::path::Path) -> bool {
+        if self.scene != Scene::Multitrack || self.plays_file(path) {
+            return false;
+        }
+        let free = |t: &crate::multitrack::DemoTrack| t.midi.is_none() && t.clips.is_empty();
+        let free = self.tracks.iter().position(free);
+        self.selected_track = free.or(self.tracks.len().checked_sub(1));
+        // One that takes another's place starts where that one did, also before it has.
+        let video = self.master.video.as_ref();
+        let start = video.map_or(0.0, |v| v.offset.max(0.0)) as f32;
+        self.insert_listed(free.is_none(), path, Some(start))
+    }
+
+    /// The same as `insert_audio` for a file that is in the Files panel.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn insert_listed(
+        &mut self,
+        as_track: bool,
+        path: &std::path::Path,
+        start: Option<f32>,
+    ) -> bool {
+        let row = |f: &FileRow| f.path.as_deref() == Some(path) && f.error.is_none();
+        let Some(i) = self.files.iter().position(row) else {
+            return false;
+        };
+        if self.scene != Scene::Multitrack {
+            return false;
+        }
+        if as_track || self.tracks.is_empty() {
+            self.add_track();
+        }
+        let last = self.tracks.len().saturating_sub(1);
+        let track = self.selected_track.unwrap_or(0).min(last);
+        let start = start.unwrap_or(if as_track { 0.0 } else { self.playhead });
+        let wave = &self.files[i].wave;
+        let length = wave.length as f32 / wave.rate.max(1) as f32;
+        let (number, name) = self.media_of_file(i);
+        let clip = plain_clip(name, start, length, number);
+        let index = self.tracks[track].clips.len();
+        self.edit(crate::edits::Edit::AddClip { track, index, clip });
+        self.end = self.end.max(start + length);
+        self.selected_track = Some(track);
         true
     }
 
@@ -2260,7 +2335,6 @@ impl View {
         #[cfg(feature = "window")]
         crate::video_gpu::forget();
         self.video = Some(player);
-        self.video_large = false;
         self.show_panel("video");
         self.video_follow();
     }
@@ -4448,9 +4522,6 @@ impl View {
         if self.dialog.is_none() && self.fx_double(w, h, at) {
             return;
         }
-        if self.large_video_covers(w, h, at) {
-            return;
-        }
         if self.corner_double(w, h, at) || self.dial_double(w, h, at) {
             return;
         }
@@ -4553,18 +4624,6 @@ impl View {
             3 => self.want_import_folder = true,
             _ => self.close_picked_files(),
         }
-    }
-
-    /// The Video tab is the one in front of the left bottom group.
-    fn video_tab_front(&self) -> bool {
-        self.dock.is_front("video")
-    }
-
-    /// Whether the large video view is up and over `at`, so nothing under it takes the pointer.
-    pub(crate) fn large_video_covers(&self, w: f32, h: f32, at: Pos2) -> bool {
-        self.video_large
-            && self.video_tab_front()
-            && large_video_box(layout(w, h).editor).contains(at)
     }
 
     pub(crate) fn file_row_at(&self, w: f32, h: f32, at: Pos2) -> Option<usize> {
@@ -5500,9 +5559,6 @@ impl View {
             *moved |= from.distance(at) >= 6.0;
             return;
         }
-        if self.large_video_covers(w, h, at) {
-            return;
-        }
         if self.heads_rolled(w, h, at) || self.chain_held(at) || self.chain_dragged(at) {
             return;
         }
@@ -5656,8 +5712,7 @@ impl View {
         }
         self.open = None;
         self.context = None;
-        if self.large_video_covers(w, h, at)
-            || self.drive_right(w, h, at)
+        if self.drive_right(w, h, at)
             || self.library_right(w, h, at)
             || self.quickpass_right(w, h, at)
             || self.chain_right(w, h, at)
@@ -6256,10 +6311,6 @@ impl View {
                 return;
             }
         }
-        if self.large_video_covers(w, h, at) {
-            self.video_large = false;
-            return;
-        }
         if self.levels_pressed(w, h, at) || self.header_light(w, h, at) {
             return;
         }
@@ -6510,20 +6561,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         );
         view.draw_files(&p, l.files);
     }
-    let large = view.video_large && view.dock.is_front("video");
-    let video = video_draw(
-        ctx,
-        view,
-        match (large, view.video_stage(l.video)) {
-            (true, _) => large_video_box(l.editor),
-            (_, Some(b)) => b,
-            _ => Rect::NOTHING,
-        },
-    );
-    let large_picture = video
-        .as_ref()
-        .filter(|_| large && view.video_tab_front())
-        .map(|v| v.picture);
+    let stage = view.video_stage(l.video).unwrap_or(Rect::NOTHING);
+    let video = video_draw(ctx, view, stage);
     let shown = |b: Rect| b != crate::dock::HIDDEN;
     // A panel made shorter than what it holds is cut off at its own edge.
     let boxed = |b: Rect| p.p.with_clip_rect(p.p.clip_rect().intersect(b));
@@ -6645,9 +6684,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         view.draw_inline(&p);
         view.draw_start(&p, l.editor, ctx.input(|i| i.pointer.hover_pos()));
         crate::transport_bar::draw(&p, l.editor, view);
-    }
-    if let Some(picture) = large_picture {
-        large_video(&p, large_video_box(l.editor), picture);
     }
     if shown(l.levels) {
         crate::levels_panel::draw(
@@ -6829,16 +6865,6 @@ pub fn files_tool_at(files: Rect, at: Pos2) -> Option<usize> {
     let x = at.x - (files.min.x + 4.0);
     let y = at.y - files.min.y;
     ((26.0..50.0).contains(&y) && (0.0..120.0).contains(&x)).then_some((x / 24.0) as usize)
-}
-
-/// The large video view: the editor, leaving the transport below it free.
-pub fn large_video_box(editor: Rect) -> Rect {
-    r(
-        editor.min.x,
-        editor.min.y + 24.0,
-        editor.max.x,
-        editor.max.y - 4.0 - crate::transport_bar::high(editor.width()),
-    )
 }
 
 /// What is under `at` on the tool strip, if anything.
@@ -7053,8 +7079,8 @@ pub(crate) struct VideoDraw {
 
 /// The Video tab's content for `view`, when the tab is on.
 #[allow(unused_variables)]
-fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDraw> {
-    if !view.dock.is_front("video") {
+pub(crate) fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDraw> {
+    if !view.dock.is_front("video") && !view.video_large {
         return None;
     }
     if !view.prefs.video_picture {
@@ -7066,14 +7092,19 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
         // A picture as wide as it is shown, inside the box with its shape kept.
         let i = &player.info;
         let shape = i.width.max(1) as f32 / i.height.max(1) as f32;
-        let wide = _stage.width().min(_stage.height() * shape).max(16.0);
+        let fits = |s: egui::Vec2| s.x.min(s.y * shape).max(16.0);
+        // Made once, for the larger of the two places it is shown.
+        let mut wide = fits(_stage.size() * ctx.pixels_per_point());
+        if view.video_large {
+            wide = wide.max(fits(view.video_room.get()));
+        }
         // It is sharp again as soon as nothing plays.
         let share = match view.playing {
             true => view.video_sharp.get().share,
             false => 1.0,
         };
-        player.set_width(wide * ctx.pixels_per_point() * share);
-        let card_wide = (wide * ctx.pixels_per_point()).round() as u32;
+        player.set_width(wide * share);
+        let card_wide = wide.round() as u32;
         let _ = card_wide;
         if !view.playing {
             player.sharpen();
@@ -7129,7 +7160,7 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
                 paint,
                 f64::from(view.playhead),
             ) {
-                let view_size = if view.video_large { "large" } else { "panel" };
+                let view_size = if view.video_large { "window" } else { "panel" };
                 let how = if card { "-card" } else { "" };
                 altered_os_video::log_page(&[format!("{line}{how}  view={view_size}")]);
             }
@@ -7166,7 +7197,7 @@ fn video_draw(ctx: &egui::Context, view: &View, _stage: Rect) -> Option<VideoDra
 }
 
 /// The picture as large as fits `rect`, on black, keeping its shape.
-fn large_video(p: &P, rect: Rect, picture: Option<(egui::TextureId, [usize; 2])>) {
+pub(crate) fn large_video(p: &P, rect: Rect, picture: Option<(egui::TextureId, [usize; 2])>) {
     p.rect(rect, egui::Color32::BLACK);
     let Some((id, [w, h])) = picture else {
         return;

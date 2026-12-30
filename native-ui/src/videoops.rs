@@ -52,6 +52,9 @@ pub fn timecode(seconds: f64, fps: f64) -> String {
 }
 
 pub const ID: &str = "video";
+/// The part of the tab under Details, among those opened by hand.
+const DETAILS: &str = "video-details";
+const NOT_SHOWN: &str = "Not shown: ";
 
 /// Where the choice of a hardware decoder is kept.
 #[cfg(all(feature = "video", not(test)))]
@@ -132,41 +135,85 @@ impl View {
         if !self.prefs.video_picture {
             f.empty("The video picture is off in Edit > Settings > Video. The video's sound plays as usual.");
         }
-        let below = if video.is_some() { 107.0 } else { 77.0 };
+        let open = self.small.closed.iter().any(|c| c == DETAILS);
+        let facts = self.video_facts();
+        // Wide enough for everything on one row.
+        let one_row = w >= 470.0;
         if self.prefs.video_picture {
-            // The line for the graphics card is one more under it, and scrolling does not stretch it.
-            let below = below + if cfg!(feature = "window") { 21.0 } else { 0.0 };
-            let high = (f.body.max.y - f.y - f.scroll - below).max(60.0);
+            let under = match (video.is_some(), one_row) {
+                (true, false) => 92.0,
+                _ => 64.0,
+            };
+            // The details take room from the picture, down to a point; then the panel scrolls.
+            let lines = 1 + usize::from(facts.is_some());
+            let more =
+                lines as f32 * 16.0 + 24.0 + if cfg!(feature = "window") { 21.0 } else { 0.0 };
+            let under = under + if open { more } else { 0.0 };
+            let high = (f.body.max.y - f.y - f.scroll - under).max(60.0);
             let b = f.at(0.0, w, high);
             f.fill(b, egui::Color32::BLACK);
             f.press(b, "video:large");
             f.gap(high + 6.0);
         }
-        let b = f.at(0.0, w, 16.0);
-        let (now, long) = (f64::from(self.playhead), self.video_long());
-        let offset = video.map_or(0.0, |v| v.offset);
-        let why = waiting(now, offset, long).filter(|_| long > 0.0);
-        let said = why.unwrap_or(match self.video_large {
-            true => "Press the large picture to go back.",
-            false => "Press the picture for a large view.",
-        });
-        f.text(b, said, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
-        f.gap(19.0);
+        let mut x = 0.0;
         if let Some(v) = video {
-            let words = "Video starts at (s)";
+            let words = "Starts at (s)";
             let wide = crate::form::measure(words, FONT_SIZE_SMALL, false) + 6.0;
             let b = f.at(0.0, wide, 22.0);
             f.text(b, words, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
-            let b = f.at(wide, (w - wide - 136.0).max(44.0), 22.0);
+            let room = (w - wide - 136.0).clamp(44.0, 90.0);
+            let b = f.at(wide, room, 22.0);
             f.field(b, &format!("{}", v.offset), "number:starts");
-            let b = f.at(w - 132.0, 70.0, 22.0);
+            x = wide + room + 4.0;
+            let b = f.at(x, 70.0, 22.0);
             f.button(b, "Change\u{2026}", true, "video:open");
-            let b = f.at(w - 58.0, 58.0, 22.0);
+            let b = f.at(x + 74.0, 58.0, 22.0);
             f.button(b, "Remove", true, "video:remove");
-            f.gap(28.0);
+            x += 136.0;
+            if !one_row {
+                f.gap(28.0);
+                x = 0.0;
+            }
+        }
+        if self.prefs.video_picture {
+            let (own, full) = (86.0, 80.0);
+            if one_row {
+                x = x.max(w - own - full - 4.0);
+            }
+            let b = f.at(x, own, 22.0);
+            let words = if self.video_large {
+                "Close Window"
+            } else {
+                "Own Window"
+            };
+            f.button(b, words, true, "video:large");
+            let b = f.at(x + own + 4.0, full, 22.0);
+            f.button(b, "Full Screen", true, "video:full");
+        }
+        f.gap(28.0);
+        let (now, long) = (f64::from(self.playhead), self.video_long());
+        let offset = video.map_or(0.0, |v| v.offset);
+        let mark = if open {
+            "\u{25BE} Details"
+        } else {
+            "\u{25B8} Details"
+        };
+        let b = f.at(0.0, 66.0, 18.0);
+        f.press(b, "video:details");
+        f.text(b, mark, FONT_SIZE_SMALL, TEXT_DIM, Face::Plain);
+        // Trouble shows whether the details are open or not.
+        let trouble = facts.clone().filter(|t| t.starts_with(NOT_SHOWN));
+        let why = waiting(now, offset, long).filter(|_| long > 0.0);
+        if let Some(said) = trouble.or(why.map(String::from)) {
+            let b = f.at(70.0, w - 70.0, 18.0);
+            f.text(b, &said, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
+        }
+        f.gap(20.0);
+        if !open {
+            return;
         }
         let path = video.map(|v| v.path.display().to_string());
-        for line in path.or(alone).into_iter().chain(self.video_facts()) {
+        for line in path.or(alone).into_iter().chain(facts) {
             let b = f.at(0.0, w, 16.0);
             f.text(b, &line, 11.0, TEXT_FAINT, Face::Plain);
             f.gap(16.0);
@@ -288,7 +335,7 @@ impl View {
         {
             let v = self.video.as_ref()?;
             if let Some(e) = v.error() {
-                return Some(format!("Not shown: {e}"));
+                return Some(format!("{NOT_SHOWN}{e}"));
             }
             let (i, s) = (&v.info, v.stats());
             let mut out = format!(
@@ -322,7 +369,15 @@ impl View {
 
     pub(crate) fn video_act(&mut self, rest: &str) {
         match rest {
-            "large" => self.video_large = !self.video_large,
+            "large" => {
+                self.video_large = !self.video_large;
+                self.video_full = false;
+            }
+            "full" => (self.video_large, self.video_full) = (true, true),
+            "details" => match self.small.closed.iter().position(|c| c == DETAILS) {
+                Some(i) => drop(self.small.closed.remove(i)),
+                None => self.small.closed.push(DETAILS.into()),
+            },
             "open" => self.want_video_file = true,
             #[cfg(all(feature = "video", not(test)))]
             "hardware" => {

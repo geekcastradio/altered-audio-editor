@@ -234,16 +234,34 @@ impl Default for Dock {
 impl Dock {
     /// A built-in workspace as it ships.
     pub fn workspace(id: &str) -> Option<Self> {
-        let preset = docking::preset_by_id(id)?;
+        Some(Self::laid_out(docking::preset_by_id(id)?))
+    }
+
+    /// It is the workspace as it shipped before it was laid out anew: nobody changed it.
+    pub fn is_old_start(&self) -> bool {
+        Self::before(&self.workspace).is_some_and(|mut was| {
+            was.show("editor");
+            let mut now = self.clone();
+            now.show("editor");
+            was == now
+        })
+    }
+
+    /// The workspace as it shipped before, when it was laid out anew.
+    pub fn before(id: &str) -> Option<Self> {
+        docking::preset_before(id).map(|p| Self::laid_out(&p))
+    }
+
+    fn laid_out(preset: &docking::Preset) -> Self {
         let mut steps = preset.steps.iter();
         let mut dock = Self {
-            workspace: id.to_string(),
-            root: Node::tabs(&steps.next()?.id),
+            workspace: preset.id.clone(),
+            root: Node::tabs(steps.next().map_or("editor", |s| s.id.as_str())),
         };
         for s in steps {
             dock.step(s);
         }
-        Some(dock)
+        dock
     }
 
     fn step(&mut self, s: &LayoutStep) {

@@ -327,6 +327,13 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
     }
     if !view.playing {
         let said = "Stopped: the audio at the playhead.";
+        // The short form where the long one would run into the wheel's own words.
+        let free = mid.x - space.min.x - 30.0;
+        let said = if p.width(said, 10.0) > free {
+            "Stopped"
+        } else {
+            said
+        };
         p.text(space.min.x + 6.0, space.min.y + 9.0, said, 10.0, TEXT_DIM);
     }
     // The colours by frequency.

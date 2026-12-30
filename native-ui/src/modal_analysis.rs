@@ -23,6 +23,8 @@ pub struct Analysis {
     pub tab: usize,
     pub report: Option<AnalysisReport>,
     scope: &'static str,
+    /// It is the panel, not the box from the menu.
+    panel: bool,
 }
 
 /// One finding: what it is, where, what to do, and the effect that does it.
@@ -154,22 +156,42 @@ impl Analysis {
             tab,
             report: None,
             scope: "the whole session",
+            panel: false,
         })
+    }
+
+    fn for_panel() -> Self {
+        Self {
+            tab: 0,
+            report: None,
+            scope: "the whole session",
+            panel: true,
+        }
     }
 
     pub(crate) fn body(&self, share: Option<f32>, f: &mut Form) {
         self.tabs(f);
-        f.fine(&format!("Measuring {}.", self.scope));
+        if !self.panel || self.report.is_some() || share.is_some() {
+            f.fine(&format!("Measuring {}.", self.scope));
+        }
         if let Some(share) = share {
             return working(f, share, "Analyzing");
         }
         let Some(rep) = &self.report else {
-            return f.fine("Measure to see the results.");
+            return f.fine(match self.panel {
+                true => "Measure looks at the time selection, or at everything when none is made.",
+                false => "Measure to see the results.",
+            });
+        };
+        // In the panel the whole plot shows, with a line of words under it.
+        let room = match self.panel {
+            true => (f.body.max.y - f.y - f.scroll - 48.0).max(120.0),
+            false => f32::INFINITY,
         };
         match self.tab {
-            0 => spectrum(f, rep),
+            0 => spectrum(f, rep, room),
             1 => statistics(f, rep),
-            2 => histogram(f, rep),
+            2 => histogram(f, rep, room),
             _ => problems(f, rep),
         }
     }
@@ -181,7 +203,10 @@ impl Analysis {
             r(under.min.x, under.max.y - 1.0, under.max.x, under.max.y),
             BORDER,
         );
+        // Closer together in a narrow panel.
+        let fit = (f.width() / 324.0).min(1.0);
         for (i, (t, w)) in TABS.iter().zip([82.9, 74.9, 82.2, 78.0]).enumerate() {
+            let w = w * fit;
             let b = f.at(x, w, 24.0);
             let on = i == self.tab;
             if on {
@@ -191,7 +216,7 @@ impl Analysis {
                     SURFACE_1,
                 );
             }
-            let words = r(b.min.x + 13.0, b.min.y, b.max.x, b.max.y);
+            let words = r(b.min.x + 13.0 * fit * fit, b.min.y, b.max.x, b.max.y);
             f.text(
                 words,
                 t,
@@ -216,8 +241,9 @@ impl Analysis {
 }
 
 /// The plot's box, with room under it for what its ends mean.
-fn plot(f: &mut Form) -> egui::Rect {
-    let high = f.width() * 242.0 / 560.0;
+/// At most `room` high.
+fn plot(f: &mut Form, room: f32) -> egui::Rect {
+    let high = (f.width() * 242.0 / 560.0).min(room);
     let b = f.at(0.0, f.width(), high);
     f.fill(b, SURFACE_0);
     f.edge(b, BORDER);
@@ -226,7 +252,7 @@ fn plot(f: &mut Form) -> egui::Rect {
         b.min.x,
         b.min.y,
         b.max.x,
-        b.min.y + f.width() * 220.0 / 560.0,
+        b.min.y + high - f.width().min(560.0) * 22.0 / 560.0,
     )
 }
 
@@ -235,8 +261,8 @@ fn label(f: &mut Form, x: f32, y: f32, text: &str) {
     f.text(b, text, 10.0, TEXT_FAINT, Face::Plain);
 }
 
-fn spectrum(f: &mut Form, rep: &AnalysisReport) {
-    let b = plot(f);
+fn spectrum(f: &mut Form, rep: &AnalysisReport, room: f32) {
+    let b = plot(f, room);
     for d in [0, -20, -40, -60, -80, -100] {
         let y = b.min.y + b.height() * db_y(f64::from(d), 0.0, -100.0) as f32;
         f.fill(r(b.min.x, y, b.max.x, y + 0.5), BORDER);
@@ -322,8 +348,8 @@ fn statistics(f: &mut Form, rep: &AnalysisReport) {
     }
 }
 
-fn histogram(f: &mut Form, rep: &AnalysisReport) {
-    let b = plot(f);
+fn histogram(f: &mut Form, rep: &AnalysisReport, room: f32) {
+    let b = plot(f, room);
     let bins: Vec<f64> = rep.histogram.iter().map(|n| *n as f64).collect();
     let bars = histogram_bars(&bins);
     let w = b.width() / bars.len().max(1) as f32;
@@ -390,6 +416,47 @@ impl View {
     /// The left channel's peak in the shown report (tests).
     pub fn analysis_peak(&mut self) -> Option<f64> {
         Some(self.the_analysis()?.report.as_ref()?.left.peak_db)
+    }
+
+    /// The Analysis panel: the same tool as the menu's box, with its button over the results.
+    pub(crate) fn analysis_form(&self, f: &mut Form) {
+        let m = self.analysis_panel.as_ref();
+        let share = m.and_then(|m| m.share());
+        let fresh = Analysis::for_panel();
+        let a = match m.map(|m| &m.kind) {
+            Some(Kind::Analysis(a)) => a,
+            _ => &fresh,
+        };
+        let b = f.at(0.0, 110.0, 22.0);
+        match share {
+            Some(_) => f.button(b, "Cancel", true, "stop"),
+            None => f.main_button(b, &a.feet()[0].label, true, "measure"),
+        }
+        f.y += 30.0;
+        a.body(share, f);
+    }
+
+    fn with_analysis_panel<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> T {
+        std::mem::swap(&mut self.modal, &mut self.analysis_panel);
+        let out = work(self);
+        std::mem::swap(&mut self.modal, &mut self.analysis_panel);
+        out
+    }
+
+    pub fn analysis_panel_act(&mut self, act: &str) {
+        self.analysis_panel
+            .get_or_insert_with(|| crate::modal::Modal {
+                kind: Kind::Analysis(Analysis::for_panel()),
+                job: None,
+            });
+        self.with_analysis_panel(|v| v.modal_act(act));
+    }
+
+    /// Once a frame: takes in what the panel measured. True while it works.
+    pub(crate) fn analysis_panel_tick(&mut self) -> bool {
+        let busy = |m: &crate::modal::Modal| m.job.is_some();
+        self.analysis_panel.as_ref().is_some_and(busy)
+            && self.with_analysis_panel(|v| v.modal_job())
     }
 
     fn the_analysis(&mut self) -> Option<&mut Analysis> {
@@ -498,7 +565,9 @@ impl View {
         else {
             return;
         };
-        self.close_modal();
+        if !self.the_analysis().is_some_and(|a| a.panel) {
+            self.close_modal();
+        }
         if self.scene == Scene::Waveform {
             self.chosen = Some(
                 "Add Hum Cut from the Multitrack editor. It is not added to a single file here."
