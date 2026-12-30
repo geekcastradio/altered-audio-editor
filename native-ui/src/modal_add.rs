@@ -53,19 +53,17 @@ impl AddTracks {
         f.search(b, &self.base, "Track", "words:base");
         let have: Vec<String> = view.tracks.iter().map(|t| t.name.clone()).collect();
         let n = self.count;
-        let first = new_track_names(&have, n.min(4), self.base()).join(", ");
-        let more = if n > 4 {
-            format!(", and {} more", n - 4)
-        } else {
-            String::new()
-        };
+        let mut first = new_track_names(&have, n.min(4), self.base()).join(", ");
+        if n > 4 {
+            first += &format!(" (+{})", n - 4);
+        }
         let after = view.selected_track.and_then(|i| view.tracks.get(i));
         let place = match after {
-            _ if self.kind == 2 => " below the audio tracks".into(),
-            Some(t) => format!(" after {}", t.name),
-            None => " at the bottom".to_string(),
+            _ if self.kind == 2 => format!("Adds {first} below the audio tracks."),
+            Some(t) => format!("Adds {first} after {}.", t.name),
+            None => format!("Adds {first} at the bottom."),
         };
-        f.para(&format!("Adds {first}{more}{place}."), TEXT_DIM);
+        f.para(&place, TEXT_DIM);
     }
 
     pub(crate) fn feet() -> Vec<Foot> {

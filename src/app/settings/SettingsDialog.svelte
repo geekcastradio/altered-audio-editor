@@ -473,12 +473,12 @@
             <legend>Experimental</legend>
             <label>
               <input type="checkbox" bind:checked={nativeUi} onchange={() => prefs.set(NATIVE_UI_KEY, nativeUi)} />
-              Start the native interface instead of this one
-              <span class="why">For testing. It is part of this program. If it cannot open, this interface starts as usual. Much of the editor is not built there yet. Takes effect the next time the program starts, and saves at once, not with OK. Files, sessions and settings are the same in both. Start the program with --ui=web to get this interface back whatever is set here. Off by default.</span>
+              Start with the Rust interface
+              <span class="why">On unless you turn it off. It is part of this program, and the normal view starts by itself if it cannot open. Takes effect the next time the program starts, and saves at once, not with OK. Files, sessions and settings are the same in both. Start the program with --ui=web to get the normal view whatever is set here.</span>
             </label>
             <p>
-              <button type="button" onclick={() => openNativeUi().catch((e) => onNotice(`The native window did not open: ${e}`))}>Open the Native Window Now</button>
-              <span class="why">Opens it beside this one to compare the two. Work on a copy of a session, and do not save the same one from both: it saves a copy beside the session, never over it.</span>
+              <button type="button" onclick={() => openNativeUi().catch((e) => onNotice(`The native window did not open: ${e}`))}>Open the Rust Window Now</button>
+              <span class="why">Opens it beside this one to compare the two. Work on a copy of a session, and do not save the same one from both: each writes the session's own file.</span>
             </p>
             <label>
               <select bind:value={rustRules} onchange={() => prefs.set(RUST_RULES_KEY, rustRules)}>

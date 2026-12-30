@@ -5272,6 +5272,16 @@ Project lead: "Fix These: Web view replacements: started, not finished", with Si
 - **The fix.** Everything that wants the session's folder asks `session_folder` (or `session_file`), which knows where it was saved. Until it is saved, takes go to the cache, as in the web view, and Reduce Bleed asks for a save first.
 - **The rescue.** A save copies any audio in an `aae-new-` temporary folder into the session's media folder and names the copy. The file it came from is left alone.
 
+## 2026-12-29: Prepared for 0.76.0: the Rust interface by default, and Save writes the session
+
+Held on its own branch until the project lead has approved the Rust interface. Fixes go out as 0.75.x and are merged in here.
+
+- **On unless turned off.** Somebody who turned it off in an earlier version keeps that choice. `--ui=web` and the button in the status bar lead back, and the normal view starts when the window cannot open.
+- **Save writes the opened file.** The window tells tracks and clips apart by what the opened file held, so once that file is written over, later saves start from a copy of it kept in the temporary folder.
+- **The original is safe first.** The first save over a file always leaves a copy in Backups, also when Settings keeps none. So does one over a file that something else changed, which is told from the text this window read or wrote last. When that copy cannot be made, nothing is written.
+- **The new file is read back** and compared before it takes the old one's place, and a session the app's own check finds new faults in is refused with the reason.
+- **The web view's code stays in the program** until the project lead, the testers and the reporters say it can go. That change is of the folder releases are built from (`app/`).
+
 ## 2026-12-29: Open With on Linux
 
 The Linux package's menu entry named no file types and did not hand the file over, so a file manager could not open a session with the program. The entry is now ours (`packaging/linux`), with the audio types and one for sessions. The deb and the AppImage carry the same entry; an AppImage only shows in Open With when something on the system installs its entry.
@@ -5299,3 +5309,10 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - **Spanish first** (project lead). It was made by machine and is marked beta until a speaker has read it. Short names on buttons and rows were chosen to fit.
 - **Use VST3 and CLAP plug-ins** (Settings > Effects) stops every plug-in from being started or scanned, on every system. Sessions keep the ones they have.
 - **On a Mac only the plug-in host may load other makers' code.** `com.apple.security.cs.disable-library-validation` goes on a small program of its own in the app, not on the editor, which uses the microphone. The packaged app is checked for that in every build.
+
+## 2026-12-29: 0.76.0 held for two things, and how Spanish is checked
+
+- The project lead held 0.76.0 for Remove from Recent Files in the Rust interface and for the lines still in English in the Spanish one. Both are done.
+- There were many more English lines than thought. The script that lists the phrases lost its place at the first quotation mark written as a character, skipped any sentence with `>` or `;` in it, and never looked at the program's own rules, effects and presets. A test now paints every screen in both languages, so this cannot come back unseen.
+- More languages wait until somebody asks for one in the Issues. German, Russian and Portuguese are the likely next ones. Russian also needs a font with its letters.
+- Names a person gave stay as they are, also when they are words of the interface (a track called Host).

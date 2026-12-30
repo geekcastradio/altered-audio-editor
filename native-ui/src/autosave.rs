@@ -80,18 +80,11 @@ impl Autosave {
             },
         )?;
         session.id = id;
-        if !view.unsaved_new {
-            session.name = format!("{} (native edit)", session.name);
-        }
-        let stem = original.file_stem().map_or_else(
-            || "session".to_string(),
-            |s| s.to_string_lossy().into_owned(),
-        );
-        // Saving a recovered copy writes beside the original, never over it.
-        let target = original.with_file_name(format!("{stem} (native edit).altaudio"));
-        // One that was never saved has no place to go back to.
-        let target = (!view.unsaved_new).then_some(target.as_path());
-        crate::session::file::autosave(dir, &session, target, &[]).map_err(|e| e.to_string())?;
+        // A recovered copy is saved where the session is. One that was never saved has no place
+        // to go back to.
+        let place = view.session_file();
+        crate::session::file::autosave(dir, &session, place.as_deref(), &[])
+            .map_err(|e| e.to_string())?;
         self.written.insert(original.clone(), id);
         Ok(true)
     }

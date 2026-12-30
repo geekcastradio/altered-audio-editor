@@ -1,6 +1,6 @@
 [package]
 name = "altered-audio-editor"
-version = "0.75.39"
+version = "0.76.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false

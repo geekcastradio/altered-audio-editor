@@ -69,7 +69,16 @@ fn a_save_brings_in_what_an_older_version_left_in_the_temporary_folder() {
             added: &v.media_src,
             rate: 48_000,
         };
-        let problems = save(&made, &target, &v.tracks, &v.master, &used).unwrap();
+        let problems = save(
+            &made,
+            &target,
+            &v.tracks,
+            &v.master,
+            &used,
+            Default::default(),
+        )
+        .unwrap()
+        .problems;
         assert!(problems.is_empty(), "{problems:?}");
     }
     std::fs::remove_file(&take).unwrap();

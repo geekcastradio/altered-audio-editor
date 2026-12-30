@@ -1224,7 +1224,7 @@ fn a_count_comes_before_recording_and_can_be_called_off() {
 }
 
 #[test]
-fn save_writes_a_copy_beside_the_session_never_over_it() {
+fn save_writes_the_session_that_was_opened() {
     use aae_native_ui::shell::View;
     let (w, h) = (1600.0, 900.0);
     let mut v = View::demo(Scene::Multitrack);
@@ -1244,10 +1244,7 @@ fn save_writes_a_copy_beside_the_session_never_over_it() {
     v.sink = Some(Box::new(FakeSink { log, at: None }));
     v.choose("File > Save", w, h);
     let req = v.session_save.take().expect("a file to write");
-    assert_eq!(
-        req.target,
-        std::path::PathBuf::from("/shows/ep1 (native edit).altaudio")
-    );
+    assert_eq!(req.target, std::path::PathBuf::from("/shows/ep1.altaudio"));
     assert_eq!(
         req.original,
         std::path::PathBuf::from("/shows/ep1.altaudio")

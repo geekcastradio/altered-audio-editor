@@ -9,7 +9,7 @@
 
 use std::borrow::Cow;
 
-use crate::dialogs::{Op, Snapshot};
+use crate::dialogs::{Op, Snapshot, AWAY};
 use crate::form::{measure, wrap};
 use crate::lang::{is_on, tr};
 
@@ -40,6 +40,15 @@ fn paragraphs(d: &Snapshot) -> Vec<(Vec<usize>, String)> {
     all
 }
 
+/// Where a text is on its page, in view or scrolled away.
+fn in_page(y: f32) -> f32 {
+    if y > AWAY / 2.0 {
+        y - AWAY
+    } else {
+        y
+    }
+}
+
 /// Whether `b` is the next line of the paragraph `a` is a line of.
 fn goes_on(a: &Op, b: &Op) -> bool {
     match (a, b) {
@@ -54,7 +63,8 @@ fn goes_on(a: &Op, b: &Op) -> bool {
                 ..
             },
         ) => {
-            let down = y2 - y;
+            // The edge of a scrolled page may have one line of a paragraph in view and the next not.
+            let down = in_page(*y2) - in_page(*y);
             (x - x2).abs() < 0.6 && s == s2 && wt == wt2 && c == c2 && down > 0.0 && down <= s * 1.6
         }
         _ => false,
@@ -148,9 +158,10 @@ fn put_in(d: &Snapshot, said_for: impl Fn(&str) -> Option<String>) -> Snapshot {
         };
         let (x, size, strong) = (*x, *s, *wt >= 600.0);
         let button = button_of(d, steps[0]);
+        let (top, under) = (in_page(*y), in_page(*y2) + h2);
         let wide = match button {
             Some((_, w)) => w - 8.0,
-            None => room(d, x, *y, y2 + h2),
+            None => room(d, x, top, under),
         };
         let mut now = size;
         let mut lines = wrap(&said, now, strong, wide);
@@ -184,8 +195,24 @@ fn put_in(d: &Snapshot, said_for: impl Fn(&str) -> Option<String>) -> Snapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dialogs::{choices, dialog_for};
+    use crate::dialogs::{arranged, choices, dialog_for};
     use crate::shell::Scene;
+
+    /// A paragraph half out of view at the edge of a scrolled page is still one paragraph.
+    #[test]
+    fn a_paragraph_at_the_edge_of_the_page_stays_whole() {
+        let key = "Edit > Settings > Playback and Recording";
+        let d = dialog_for(Scene::Multitrack, key).unwrap();
+        let whole = |d: &Snapshot| -> Vec<String> {
+            let mut all: Vec<String> = paragraphs(d).into_iter().map(|p| p.1).collect();
+            all.sort();
+            all
+        };
+        for n in 0..60 {
+            let (now, _) = arranged(d, 1600.0, 900.0, n as f32 * 10.0);
+            assert_eq!(whole(&now), whole(d), "scrolled {}", n * 10);
+        }
+    }
 
     /// Every dialog, in Spanish: the steps stay the same in number, and little is cut at the edge.
     #[test]

@@ -52,12 +52,20 @@ fn the_video_is_kept_with_the_session() {
     assert!(v.master.video.is_none());
     v.undo();
 
-    let target = dir.join("ep (native edit).altaudio");
+    let target = dir.join("ep two.altaudio");
     let used = aae_native_ui::session_save::MediaUse {
         added: &v.media_src,
         rate: 48_000,
     };
-    aae_native_ui::session_save::save(&original, &target, &v.tracks, &v.master, &used).unwrap();
+    aae_native_ui::session_save::save(
+        &original,
+        &target,
+        &v.tracks,
+        &v.master,
+        &used,
+        Default::default(),
+    )
+    .unwrap();
     let back = aae_native_ui::model::load(&target).unwrap();
     let video = back.master.video.unwrap();
     assert_eq!((video.path, video.offset), (clip, 2.5));

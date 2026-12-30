@@ -70,27 +70,93 @@ impl Words {
         if let Some(t) = self.plain.get(s) {
             return Some(t.clone());
         }
-        // A menu row's three dots and a label's colon are the same words with a mark after them.
-        for mark in ["...", "\u{2026}", ":"] {
+        // A menu row's three dots, a label's colon and a full stop leave the words as they are.
+        for mark in ["...", "\u{2026}", ":", "."] {
             if let Some(t) = s.strip_suffix(mark).and_then(|p| self.plain.get(p)) {
                 return Some(format!("{t}{mark}"));
             }
         }
-        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(t) = seen.get(s) {
             return t.clone();
         }
-        let t = self.filled.iter().find_map(|(a, b)| fill(s, a, b));
+        drop(seen);
+        let t = self.put_together(s).or_else(|| {
+            // What stands in the place may be a phrase of the list too, such as an effect. One
+            // word alone is taken for a name somebody gave.
+            let known = |p: &str| {
+                let t = self.plain.get(p).filter(|_| p.contains(' '));
+                t.cloned()
+            };
+            let mut all = self.filled.iter();
+            all.find_map(|(a, b)| fill(s, a, b, known))
+        });
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         if seen.len() >= KEPT {
             seen.clear();
         }
         seen.insert(s.to_string(), t.clone());
         t
     }
+
+    /// Words that are put together from phrases of the list: a place in the menus (`File > Open`), a
+    /// button with its key (`Razor (R): Click a clip`), a state (`Loop: off`) and sentences one
+    /// after another. Only when every part is known, so nothing is half in English.
+    fn put_together(&self, s: &str) -> Option<String> {
+        let all = |by: &str| -> Option<String> {
+            let parts: Vec<&str> = s.split(by).collect();
+            let known = |p: &&str| self.get(p);
+            let said: Option<Vec<String>> = (parts.len() > 1)
+                .then(|| parts.iter().map(known).collect())
+                .flatten();
+            Some(said?.join(by))
+        };
+        if let Some(t) = all(" > ") {
+            return Some(t);
+        }
+        // The key at the end, whatever else is in brackets before it.
+        let last = s.strip_suffix(')').and_then(|p| p.rsplit_once(" ("));
+        if let Some((words, key)) = last.filter(|(_, key)| is_key(key)) {
+            return self.get(words).map(|t| format!("{t} ({key})"));
+        }
+        if let Some((name, rest)) = s.split_once(" (") {
+            if let Some((key, after)) = rest.split_once(')') {
+                let name = is_key(key).then(|| self.get(name)).flatten();
+                if let (Some(n), Some(more)) = (name, after.strip_prefix(": ")) {
+                    return self.get(more).map(|m| format!("{n} ({key}): {m}"));
+                }
+            }
+        }
+        if let Some((a, b)) = s.split_once(". ") {
+            let first = self.get(&format!("{a}.")).or_else(|| {
+                let t = self.get(a)?;
+                Some(format!("{t}."))
+            });
+            if let (Some(a), Some(b)) = (first, self.get(b)) {
+                return Some(format!("{a} {b}"));
+            }
+        }
+        let (a, b) = s.split_once(": ")?;
+        Some(format!("{}: {}", self.get(a)?, self.get(b)?))
+    }
+}
+
+/// Whether `s` is a key or a chord as the hints write them: `R`, `Ctrl+Shift+N`, `Space`.
+fn is_key(s: &str) -> bool {
+    let named = |k: &str| {
+        let c = k.chars().next();
+        k.chars().count() == 1 || (c.is_some_and(char::is_uppercase) && !k.contains(' '))
+    };
+    !s.is_empty() && s.split('+').all(|k| k.is_empty() || named(k))
 }
 
 /// `s` against the pieces `a`, with what stood between them put between the pieces `b`.
-fn fill(s: &str, a: &[String], b: &[String]) -> Option<String> {
+fn fill(
+    s: &str,
+    a: &[String],
+    b: &[String],
+    known: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
     let mut rest = s.strip_prefix(a[0].as_str())?;
     let mut out = b[0].clone();
     for (i, piece) in a.iter().enumerate().skip(1) {
@@ -107,7 +173,8 @@ fn fill(s: &str, a: &[String], b: &[String]) -> Option<String> {
         if at == 0 {
             return None;
         }
-        out.push_str(&rest[..at]);
+        let put = &rest[..at];
+        out.push_str(&known(put).unwrap_or_else(|| put.to_string()));
         out.push_str(&b[i]);
         rest = &rest[at + piece.len()..];
     }
@@ -251,6 +318,41 @@ mod tests {
         assert_eq!(w.get("Saved a.wav"), None, "its places do not match");
         assert_eq!(w.get("a.wav"), None, "a place alone is no phrase");
         assert_eq!(w.get(" files"), None);
+        let w = words(&[
+            ("Added {} to {}.", "Se añadió {} a {}."),
+            ("Curve EQ", "EQ de curva"),
+            ("Host", "Presentador"),
+        ]);
+        let said = w.get("Added Curve EQ to Host.");
+        assert_eq!(said.as_deref(), Some("Se añadió EQ de curva a Host."));
+    }
+
+    #[test]
+    fn places_keys_and_sentences_are_put_together() {
+        let w = words(&[
+            ("File", "Archivo"),
+            ("Open", "Abrir"),
+            ("Razor", "Cuchilla"),
+            ("Click a clip", "Pulsa un clip"),
+            ("Open a file first.", "Abre antes un archivo."),
+            ("Loop", "Bucle"),
+            ("off", "no"),
+        ]);
+        let is = |a: &str, b: &str| assert_eq!(w.get(a).as_deref(), Some(b));
+        is("File > Open...", "Archivo > Abrir...");
+        is("Razor (Ctrl+R)", "Cuchilla (Ctrl+R)");
+        is("Razor (R): Click a clip", "Cuchilla (R): Pulsa un clip");
+        is(
+            "Razor (R): Click a clip. Open a file first.",
+            "Cuchilla (R): Pulsa un clip. Abre antes un archivo.",
+        );
+        is("Loop: off", "Bucle: no");
+        is(
+            "Loop: Click a clip (Ctrl+R)",
+            "Bucle: Pulsa un clip (Ctrl+R)",
+        );
+        assert_eq!(w.get("File > Close"), None, "one part is not known");
+        assert_eq!(w.get("Razor (my take)"), None);
     }
 
     #[test]

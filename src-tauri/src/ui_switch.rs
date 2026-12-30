@@ -2,15 +2,13 @@
 // Copyright (c) The GeekCast Radio Network, LLC.
 // This file is part of Altered Audio Editor.
 
-//! The start-up switch between the web interface (the default) and the native interface.
+//! The start-up switch between the native interface (the default) and the web interface.
 //!
-//! Nothing happens unless it is asked for: with no `--ui=native` argument, no `AAE_UI=native`
-//! in the environment and the experimental setting off (Edit > Settings > General, saved as the
-//! preference `experimental.native-ui`) the web interface starts exactly as before. Asking for the
-//! native one opens it in this same program (feature `native-ui`, from `native-ui/`): there is no
-//! second program. If it cannot open, the web interface starts as usual, so the old interface is
-//! always the fallback. `--ui=web` (or `AAE_UI=web`) asks for the web interface plainly, and wins
-//! over the environment.
+//! The native interface opens in this same program (feature `native-ui`, from `native-ui/`): there
+//! is no second program. The normal view starts instead when it is chosen in Edit > Settings >
+//! General (saved as the preference `experimental.native-ui`, off), when `--ui=web` or
+//! `AAE_UI=web` asks for it, and whenever the native interface cannot open, so it is always the
+//! fallback. A choice somebody made in an earlier version is kept.
 
 use std::path::{Path, PathBuf};
 
@@ -40,7 +38,7 @@ pub fn choice_from(env: Option<&str>, args: &[String]) -> UiChoice {
 }
 
 /// The choice with the setting counted in: an argument or `AAE_UI` wins (so `--ui=web` is always a
-/// way back), then the experimental setting, then the web interface.
+/// way back), then the setting.
 pub fn resolve(env: Option<&str>, args: &[String], setting_native: bool) -> UiChoice {
     explicit_choice(env, args).unwrap_or(if setting_native {
         UiChoice::Native
@@ -83,12 +81,13 @@ pub fn settings_dir() -> Option<PathBuf> {
     )
 }
 
-/// Is the experimental switch on in the preferences saved in `dir`?
+/// Does the program start with the native interface, by the preferences saved in `dir`? It does
+/// unless somebody turned it off.
 pub fn setting_native(dir: &Path) -> bool {
     crate::session::preferences::load_preferences(dir)
         .get(PREF_KEY)
         .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false)
+        .unwrap_or(true)
 }
 
 /// Where the native window should write its playback log: set when the playback log is switched
@@ -160,7 +159,7 @@ pub fn native_took_over() -> bool {
     let env = std::env::var("AAE_UI").ok();
     // The saved setting is read only when nothing was asked for outright.
     let setting = explicit_choice(env.as_deref(), &args).is_none()
-        && settings_dir().is_some_and(|d| setting_native(&d));
+        && settings_dir().is_none_or(|d| setting_native(&d));
     if resolve(env.as_deref(), &args, setting) != UiChoice::Native {
         return false;
     }
@@ -267,13 +266,14 @@ mod tests {
     #[test]
     fn the_setting_is_kept_with_the_other_preferences() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(!setting_native(dir.path()));
+        assert!(setting_native(dir.path()), "on until somebody turns it off");
         let mut v = crate::session::preferences::load_preferences(dir.path());
         v.insert(
             "drive-manager.folder".into(),
             serde_json::Value::from("C:\\Shows"),
         );
         crate::session::preferences::save_preferences(dir.path(), v).unwrap();
+        assert!(setting_native(dir.path()));
         set_setting_native(dir.path(), true).unwrap();
         assert!(setting_native(dir.path()));
         let kept = crate::session::preferences::load_preferences(dir.path());

@@ -14,6 +14,8 @@ use crate::multitrack::DemoTrack;
 use crate::session::model::{ChannelLayout, Clip, Id, MediaRef, Session, Track};
 use std::path::Path;
 
+pub use crate::saving::{mark, Over, Saved};
+
 pub use crate::audio::MediaSrc;
 
 /// What the window knows about the clips' audio.
@@ -679,18 +681,71 @@ fn bring_in(s: &mut Session, media_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Saves. `original` is the session file that was opened and `target` the new file (never the
-/// same). Returns the problems the app's own checks find in the result (none when it is sound).
+/// What the app's own checks say about a session.
+fn faults(s: &Session) -> Vec<String> {
+    crate::session::validate::validate(s)
+        .into_iter()
+        .map(|i| format!("{}: {}", i.location, i.message))
+        .collect()
+}
+
+/// The session as it was opened, in a file of its own in the temporary folder. The window's tracks
+/// and clips are told apart by what the opened file held, so once that file is written over, later
+/// saves start from this copy.
+fn keep_opened(original: &Path) -> Result<std::path::PathBuf, String> {
+    let opened = crate::session::file::open(original).map_err(|e| e.to_string())?;
+    let dir = std::env::temp_dir().join(format!("aae-new-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let to = dir.join(format!("{}.altaudio", crate::session::model::new_id()));
+    crate::session::file::save(&opened.session, &to, &[]).map_err(|e| e.to_string())?;
+    Ok(to)
+}
+
+/// Keeps a copy of the file at `target` before it is written over. The first save over a file, and
+/// one over a file that something else changed, always leaves a copy: when it cannot be made,
+/// nothing is written. Returns whether the file had changed.
+fn keep_copy(target: &Path, over: Over) -> Result<bool, String> {
+    if !target.exists() {
+        return Ok(false);
+    }
+    let now = chrono::Local::now();
+    let older = crate::session::file::older_than_current(target);
+    let text = std::fs::read_to_string(target).map_err(|e| e.to_string())?;
+    let changed = over.known.is_some_and(|k| k != mark(&text));
+    let must = over.known.is_none()
+        || changed
+        || older.is_some()
+        || crate::session_backups::list(target).is_empty();
+    if !must && over.keep == 0 {
+        return Ok(false);
+    }
+    // One that must be kept does not push others out when none are asked for.
+    let keep = if over.keep == 0 {
+        usize::MAX
+    } else {
+        over.keep
+    };
+    match crate::session_backups::backup_previous(target, keep, now, older) {
+        Err(e) if must => Err(format!(
+            "a copy of the file as it was could not be made first ({e}), so nothing was written. Save As puts your work in another file"
+        )),
+        Err(e) => {
+            eprintln!("session backup skipped: {e}");
+            Ok(changed)
+        }
+        Ok(()) => Ok(changed),
+    }
+}
+
+/// Saves the session in the window to `target`: `original`, the file that was opened, or another.
 pub fn save(
     original: &Path,
     target: &Path,
     tracks: &[DemoTrack],
     master: &crate::multitrack::Master,
     media: &MediaUse,
-) -> Result<Vec<String>, String> {
-    if original == target {
-        return Err("the window never writes over the file it opened".into());
-    }
+    over: Over,
+) -> Result<Saved, String> {
     let base = crate::session::file::open(original)
         .map_err(|e| e.to_string())?
         .session;
@@ -707,15 +762,25 @@ pub fn save(
         media_ref(src, rate, &media_dir)
     })?;
     bring_in(&mut s, &media_dir)?;
-    let saved = crate::session::file::save(&s, target, &[]).map_err(|e| e.to_string())?;
-    // Read it back with the app's loader and check it, so a file the app would refuse is said.
-    let back = crate::session::file::open(target).map_err(|e| e.to_string())?;
-    let mut problems: Vec<String> = crate::session::validate::validate(&back.session)
-        .into_iter()
-        .map(|i| format!("{}: {}", i.location, i.message))
-        .collect();
-    if back.session.tracks.len() != saved.tracks.len() {
-        problems.push("the saved file has a different number of tracks".into());
+    // A file that is there is only written over by a session the app would open again.
+    let problems = faults(&s);
+    let was = faults(&base);
+    if target.exists() && problems.iter().any(|p| !was.contains(p)) {
+        return Err(format!(
+            "the app's check found: {}. Nothing was written. Save As puts your work in another file",
+            problems.join("; ")
+        ));
     }
-    Ok(problems)
+    let opened = match original == target {
+        true => Some(keep_opened(original)?),
+        false => None,
+    };
+    let had_changed = keep_copy(target, over)?;
+    // Written beside it and read back before it takes the file's place.
+    crate::session::file::save_verified(&s, target, &[]).map_err(|e| e.to_string())?;
+    Ok(Saved {
+        problems,
+        opened,
+        had_changed,
+    })
 }

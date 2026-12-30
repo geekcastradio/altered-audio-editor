@@ -258,6 +258,7 @@ pub struct Page {
 
 /// `s`, cut off with dots when it is wider than `w`.
 pub fn fit(s: &str, w: f32, size: f32) -> String {
+    let s = &*crate::lang::tr(s);
     if crate::form::measure(s, size, false) <= w {
         return s.to_string();
     }
@@ -952,7 +953,11 @@ impl View {
         let bank = self.fx.as_ref().map(|f| &f.bank);
         let mine = bank.is_some_and(|b| b.contains_key(&slot.effect));
         let any = mine || !builtin(&slot.effect).is_empty();
-        let b = r(o.x + 53.0, y + 6.0, o.x + w - 65.0, y + 28.0);
+        let words = match crate::lang::is_on() {
+            true => PAD + 6.0 + crate::form::measure("Presets:", FONT_SIZE - 1.0, false),
+            false => 0.0,
+        };
+        let b = r(o.x + words.max(53.0), y + 6.0, o.x + w - 65.0, y + 28.0);
         let (s, c) = match (&slot.preset, any) {
             (Some(p), _) if !p.is_empty() => (p.as_str(), TEXT),
             (_, true) => ("(Choose a preset)", TEXT),

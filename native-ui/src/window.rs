@@ -1563,14 +1563,13 @@ impl eframe::App for App {
         }
         if let Some(req) = self.view.session_save.take() {
             self.view.chosen = Some(match save_session(&req) {
-                Ok(note) => {
-                    self.view.unsaved_new = false;
-                    self.view.saved();
+                Ok(saved) => {
+                    self.view.session_saved(&req.target, &saved);
                     self.view.note_recent(&req.target);
                     if let Some(dir) = autosave_dir(&self.view) {
                         self.view.autosave.clear(Some(&req.original), &dir);
                     }
-                    note
+                    say_saved(&req.target, &saved)
                 }
                 Err(e) => {
                     // Not written, so nothing closes.
@@ -1676,11 +1675,6 @@ impl eframe::App for App {
         }
         if std::mem::take(&mut self.view.want_save_as) {
             match pick_session_place(&self.view.name) {
-                Some(p) if self.view.session_source.as_ref().is_some_and(|s| s.0 == p) => {
-                    self.view.leaving = None;
-                    self.view.chosen =
-                        Some("Pick another name: the opened file is never written over".into());
-                }
                 Some(p) => {
                     self.view.save_to = Some(p);
                     self.view.save_session();
@@ -2747,32 +2741,31 @@ fn keep_place(w: &winit::window::Window) {
     }
 }
 
-fn save_session(req: &shell::SaveRequest) -> Result<String, String> {
+fn save_session(req: &shell::SaveRequest) -> Result<crate::session_save::Saved, String> {
     let used = crate::session_save::MediaUse {
         added: &req.added,
         rate: req.rate,
     };
-    #[cfg(all(feature = "media", not(test)))]
-    if req.keep > 0 {
-        // As in the web interface, a copy that cannot be made does not stop the save.
-        let now = chrono::Local::now();
-        if let Err(e) =
-            crate::session_backups::backup_previous(&req.target, req.keep as usize, now, None)
-        {
-            eprintln!("session backup skipped: {e}");
-        }
+    crate::session_save::save(
+        &req.original,
+        &req.target,
+        &req.tracks,
+        &req.master,
+        &used,
+        req.over,
+    )
+}
+
+/// What the status line says of a save.
+fn say_saved(target: &std::path::Path, saved: &crate::session_save::Saved) -> String {
+    let mut said = format!("Saved {}", target.display());
+    if saved.had_changed {
+        said += ". Something else had changed the file since it was opened: that version is in the Backups folder";
     }
-    let problems =
-        crate::session_save::save(&req.original, &req.target, &req.tracks, &req.master, &used)?;
-    if problems.is_empty() {
-        Ok(format!("Saved {}", req.target.display()))
-    } else {
-        Ok(format!(
-            "Saved {} but the app's check found: {}",
-            req.target.display(),
-            problems.join("; ")
-        ))
+    if !saved.problems.is_empty() {
+        said += &format!(", but the app's check found: {}", saved.problems.join("; "));
     }
+    said
 }
 
 /// Set once there is a window.

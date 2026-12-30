@@ -3,17 +3,17 @@
 // This file is part of Altered Audio Editor.
 
 /**
- * The experimental switch in Edit > Settings > General: start the native interface instead of this
- * one. It is kept in the preferences under one key, which the program reads before any window
+ * The switch in Edit > Settings > General: start with the native interface, not this one. On until
+ * somebody turns it off. It is kept in the preferences under one key, which the program reads before any window
  * exists (`src-tauri/src/ui_switch.rs`). To be removed with the web interface.
  */
 
 /** The preference the start-up switch reads. */
 export const NATIVE_UI_KEY = "experimental.native-ui";
 
-/** Is the switch on? Anything but `true` counts as off. */
+/** Is the switch on? Anything but `false` counts as on. */
 export function nativeUiOn(prefs: { raw(key: string): unknown }): boolean {
-  return prefs.raw(NATIVE_UI_KEY) === true;
+  return prefs.raw(NATIVE_UI_KEY) !== false;
 }
 
 /** The preference the Rust rule checks choice keeps (read by `src-tauri/src/twin_check.rs`). */

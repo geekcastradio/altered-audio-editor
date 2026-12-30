@@ -355,8 +355,7 @@ pub struct SaveRequest {
     pub tracks: Vec<crate::multitrack::DemoTrack>,
     pub added: Vec<(usize, crate::audio::MediaSrc)>,
     pub rate: u32,
-    /// Older copies to keep of the file this replaces.
-    pub keep: u32,
+    pub over: crate::saving::Over,
 }
 
 /// A text the window is to save where the person says (the chapter list).
@@ -624,6 +623,8 @@ pub struct View {
     pub want_save_as: bool,
     /// Where Save writes, once a place has been picked.
     pub save_to: Option<std::path::PathBuf>,
+    /// The session files this window wrote, with the mark of what it put in each.
+    pub written_files: std::collections::HashMap<std::path::PathBuf, u64>,
     /// How many older copies Save keeps in the Backups folder (0 keeps none).
     pub keep_copies: u32,
     /// The session was made here and has no place of its own yet.
@@ -1160,6 +1161,7 @@ impl View {
             want_page: None,
             want_save_as: false,
             save_to: None,
+            written_files: Default::default(),
             keep_copies: 0,
             unsaved_new: false,
             late_waits: false,
@@ -3495,9 +3497,7 @@ impl View {
     #[cfg(all(feature = "media", not(test)))]
     fn native_switch_check(d: &crate::dialogs::Snapshot) -> Option<(usize, bool)> {
         let label_y = d.ops.iter().find_map(|o| match o {
-            crate::dialogs::Op::Text { text, y, .. }
-                if text == "Start the native interface instead of this one" =>
-            {
+            crate::dialogs::Op::Text { text, y, .. } if text == "Start with the Rust interface" => {
                 Some(*y)
             }
             _ => None,
@@ -3541,9 +3541,9 @@ impl View {
         let now = self.dialog_fields.get(&i).map_or(on, |v| *v > 0.5);
         self.chosen = Some(match crate::ui_switch::set_setting_native(&dir, now) {
             Ok(()) if now => {
-                "Saved. The native interface starts the next time the program starts".into()
+                "Saved. The Rust interface starts the next time the program starts".into()
             }
-            Ok(()) => "Saved. The web interface starts the next time the program starts".into(),
+            Ok(()) => "Saved. The normal view starts the next time the program starts".into(),
             Err(e) => format!("Could not save the setting: {e}"),
         });
     }
@@ -3833,7 +3833,7 @@ impl View {
     }
 
     /// Save (Multitrack): asks the window to write the session with the changes made here. It is
-    /// written beside the opened file as "<name> (native edit).altaudio" and never over it.
+    /// written over the opened file, which is kept as a backup first.
     pub fn save_session(&mut self) -> bool {
         // The copies come first, so the file names them.
         #[cfg(all(feature = "media", not(test)))]
@@ -3841,6 +3841,29 @@ impl View {
             return true;
         }
         self.write_session()
+    }
+
+    /// The mark of the text of the session file at `target` as this window read or wrote it last.
+    fn known_text(&self, target: &std::path::Path) -> Option<u64> {
+        if let Some(k) = self.written_files.get(target) {
+            return Some(*k);
+        }
+        let (path, text) = self.session_source.as_ref()?;
+        (path == target && !text.is_empty()).then(|| crate::saving::mark(text))
+    }
+
+    /// The session was written to `target`.
+    pub fn session_saved(&mut self, target: &std::path::Path, saved: &crate::saving::Saved) {
+        if let Ok(text) = std::fs::read_to_string(target) {
+            let mark = crate::saving::mark(&text);
+            self.written_files.insert(target.to_path_buf(), mark);
+        }
+        if let (Some(at), Some(source)) = (&saved.opened, self.session_source.as_mut()) {
+            source.0.clone_from(at);
+        }
+        self.save_to = Some(target.to_path_buf());
+        self.unsaved_new = false;
+        self.saved();
     }
 
     /// Asks the window to write the session as it is.
@@ -3853,20 +3876,13 @@ impl View {
         };
         // Without a sound output the audio was read at the usual rate.
         let rate = self.sink.as_ref().map_or(48_000, |s| s.rate());
-        let stem = path.file_stem().map_or_else(
-            || "session".to_string(),
-            |s| s.to_string_lossy().into_owned(),
-        );
         if self.unsaved_new && self.save_to.is_none() {
             // It has no place yet: the window asks for one, then saves.
             self.want_save_as = true;
             return true;
         }
-        // A file this window did not write is never written over.
-        let target = self
-            .save_to
-            .clone()
-            .unwrap_or_else(|| path.with_file_name(format!("{stem} (native edit).altaudio")));
+        let target = self.save_to.clone().unwrap_or_else(|| path.clone());
+        let known = self.known_text(&target);
         self.session_save = Some(SaveRequest {
             original: path,
             target,
@@ -3874,7 +3890,10 @@ impl View {
             master: self.master.clone(),
             added: self.media_src.clone(),
             rate,
-            keep: self.keep_copies,
+            over: crate::saving::Over {
+                keep: self.keep_copies as usize,
+                known,
+            },
         });
         true
     }

@@ -94,18 +94,9 @@ impl Recover {
 pub struct Recovered {
     /// The file it is read from.
     pub file: PathBuf,
-    /// Where Save puts it: beside the session it was made from. None asks.
+    /// Where Save puts it: the session it was made from. None asks.
     target: Option<PathBuf>,
     from: Recoverable,
-}
-
-/// The place for a session recovered from `original`, which is never written over from here.
-fn beside(original: &Path) -> PathBuf {
-    let stem = original.file_stem().unwrap_or_default().to_string_lossy();
-    match stem.ends_with(" (native edit)") {
-        true => original.to_path_buf(),
-        false => original.with_file_name(format!("{stem} (native edit).altaudio")),
-    }
 }
 
 /// What is looked at on another thread after the start.
@@ -166,7 +157,7 @@ impl View {
         std::fs::copy(&from.autosave, &file).map_err(|e| e.to_string())?;
         self.recovered = Some(Recovered {
             file: file.clone(),
-            target: from.note.original_path.as_deref().map(beside),
+            target: from.note.original_path.clone(),
             from,
         });
         self.want_session = Some((file, true));
