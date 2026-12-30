@@ -290,7 +290,7 @@ fn a_file_put_on_a_track_is_listed_at_once_and_read_behind_it() {
     v.list_read(Some(&path), guess, None, 48_000);
     v.join_imported();
     assert!(v.insert_listed(false, &path, None), "{:?}", v.chosen);
-    v.read_new_files(&[path.clone()], || {});
+    v.read_new_files(std::slice::from_ref(&path), || {});
     assert_eq!(v.files.len(), rows + 1);
     assert_eq!(v.files[rows].path.as_deref(), Some(path.as_path()));
     let clip = |v: &View| v.tracks.iter().flat_map(|t| &t.clips).next().cloned();
@@ -330,7 +330,7 @@ fn the_sound_of_a_video_goes_on_a_track() {
         );
         v.join_imported();
         let put = v.insert_video_sound(&path);
-        v.read_new_files(&[path.clone()], || {});
+        v.read_new_files(std::slice::from_ref(&path), || {});
         assert!(v.plays_file(&path));
         assert!(!v.insert_video_sound(&path), "once is enough");
         put
