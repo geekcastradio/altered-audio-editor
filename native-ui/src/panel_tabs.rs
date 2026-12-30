@@ -432,6 +432,10 @@ impl View {
         self.docks = docks
             .into_iter()
             .filter(|(_, d)| d.is_open("editor"))
+            .map(|(id, d)| match d.is_old_start() {
+                true => (id.clone(), Dock::workspace(&id).unwrap_or(d)),
+                false => (id, d),
+            })
             .collect();
         if let Some(d) = v["now"].as_str().and_then(|n| self.docks.get(n)) {
             self.dock = d.clone();

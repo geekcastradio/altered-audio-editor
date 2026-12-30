@@ -5336,3 +5336,13 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - **One row over a selection in the spectrum:** Play, turn down by 12 or 24 dB, Repair, Remove, three dots and Clear. It had eleven controls in two rows over the sound being worked on. The box shows its own times and frequencies at its sides.
 - **The details are in Spectrum Controls** (project lead: simple unless the panel is open). It has a Selection group while something is selected, with From, To, Low, High and Repair strength. The three dots bring that panel to the front.
 - A core test failed now and then because two tests share the table of held settings and each emptied it for both. They now take turns. The third try for a Mac build asked for a machine GitHub no longer has; it now asks for a current one.
+
+## 2026-12-30: the video in its own window, and the Clean Up workspace (0.76.3)
+
+- Project lead: hardware decoding looks blurred, there is no real large view, the Video panel needs work, and there should be a workspace for restoration and one for video.
+- **Hardware decoding.** Windows' video processor was always put after the decoder. It gave 1184x2544 for a 1170x2532 file: the picture stretched over the decoder's padding, with nothing said of it. The decoder's own pictures are now taken first and only the padding is left out. The processor is used only when the decoder makes another format (10-bit), and is told the file's size. Found by reading the sizes on his screen; it cannot be tried on the build machines, so he checks it.
+- **Own window.** The large view covered the editor, and did nothing useful when the Video tab was in the editor's own group. It is now a window of the system, with full screen. Space, F, F11 and Escape work only in that window and are not in the shortcut table.
+- **Details.** File, facts and the two decoder switches are closed by default. Trouble with a picture shows either way.
+- **Video Edit** has the video over the timeline. An arrangement nobody changed follows; a changed one is kept.
+- **Clean Up** is our name for it. It holds our own panels. Analysis became a panel as well as a box, one tool in two places.
+- These are only in the Rust interface: `src-tauri/data/docking-more.json` adds to the shared lists. When the web view goes the two files can be one.

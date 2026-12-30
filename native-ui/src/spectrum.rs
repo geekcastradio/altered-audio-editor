@@ -1575,7 +1575,16 @@ impl View {
                     let b = f.at(x + 66.0, 86.0, 20.0);
                     let name = fft_name(s.fft);
                     let name = name.trim_start_matches("Resolution ");
-                    f.pick(b, name.trim_end_matches(" Resolution"), true, "list:fft");
+                    f.pick(
+                        b,
+                        if name.starts_with("Auto") {
+                            "Automatic"
+                        } else {
+                            name
+                        },
+                        true,
+                        "list:fft",
+                    );
                     f.gap(24.0);
                     let b = f.at(x, 150.0, 20.0);
                     f.tick(b, s.stacked, "Stack left and right", "stacked:");

@@ -82,9 +82,36 @@ pub struct Registry {
 pub fn registry() -> &'static Registry {
     static R: OnceLock<Registry> = OnceLock::new();
     R.get_or_init(|| {
-        serde_json::from_str(include_str!("../data/docking.json"))
-            .expect("data/docking.json is valid")
+        let mut all = first_registry();
+        let more: More = serde_json::from_str(include_str!("../data/docking-more.json"))
+            .expect("data/docking-more.json is valid");
+        all.panels.extend(more.panels);
+        for p in more.presets {
+            match all.presets.iter_mut().find(|q| q.id == p.id) {
+                Some(q) => *q = p,
+                None => all.presets.push(p),
+            }
+        }
+        all
     })
+}
+
+/// What only the Rust interface has: panels and workspaces added, and workspaces laid out anew.
+#[derive(Deserialize)]
+struct More {
+    panels: Vec<PanelDef>,
+    presets: Vec<Preset>,
+}
+
+fn first_registry() -> Registry {
+    serde_json::from_str(include_str!("../data/docking.json")).expect("data/docking.json is valid")
+}
+
+/// A workspace as it shipped before it was laid out anew, to tell one nobody has changed.
+pub fn preset_before(id: &str) -> Option<Preset> {
+    let now = preset_by_id(id)?;
+    let was = first_registry().presets.into_iter().find(|p| p.id == id)?;
+    (was.version < now.version).then_some(was)
 }
 
 /// The panel with this id, if there is one.

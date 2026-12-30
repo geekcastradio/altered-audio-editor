@@ -33,7 +33,7 @@ const labels = (/** @type {any} */ o) => {
 };
 labels(JSON.parse(readFileSync(join(root, "shared-fixtures/menus.json"), "utf8")));
 // Presets, sound types, QuickPass modes and workspaces.
-for (const f of ["voice-presets", "effect-presets", "quickpass", "sound-types", "docking"]) {
+for (const f of ["voice-presets", "effect-presets", "quickpass", "sound-types", "docking", "docking-more"]) {
   labels(JSON.parse(readFileSync(join(root, "src-tauri/data", `${f}.json`), "utf8")));
 }
 // The lines of a paragraph are one phrase, put together as native-ui/src/dialog_lang.rs does it.

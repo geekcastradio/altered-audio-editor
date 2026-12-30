@@ -415,6 +415,51 @@ fn analysis_measures_the_open_file_in_the_waveform_editor() {
 }
 
 #[test]
+fn the_analysis_panel_measures_beside_the_editor_and_keeps_what_it_found() {
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    let tone = vec![0.5f32; 96_000 * 2];
+    let wave = aae_native_ui::waveedit::wave_data("b", &tone, 48_000, 2);
+    v.add_file(wave);
+    let open = v.wave.clone();
+    v.open_audio(&open, Audio::from(tone), 48_000);
+    v.scene = Scene::Waveform;
+    v.size = (w, h);
+    v.choose("Window > Workspace > Clean Up", w, h);
+    let press = |v: &mut View, act: &str| {
+        let at = v.small_form("analysis", v.dock.rect(w, h, "analysis"));
+        v.click(w, h, at.hits_of(act).unwrap().center());
+        v.released();
+    };
+    press(&mut v, "tab:1");
+    press(&mut v, "measure");
+    assert!(v.modal.is_none(), "no box opens");
+    for _ in 0..500 {
+        if !v.modal_tick() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let of = |v: &View| match v.analysis_panel.as_ref().map(|m| &m.kind) {
+        Some(aae_native_ui::modal::Kind::Analysis(a)) => (a.tab, a.report.is_some()),
+        _ => (9, false),
+    };
+    assert_eq!(of(&v), (1, true), "{:?}", v.chosen);
+    press(&mut v, "tab:0");
+    assert_eq!(of(&v), (0, true));
+    if let Ok(dir) = std::env::var("SHOT") {
+        for (name, w, h) in [("clean-up", 1920, 1080), ("clean-up-small", 1366, 768)] {
+            v.size = (w as f32, h as f32);
+            let at = format!("{dir}/{name}.png");
+            let rgba = aae_native_ui::render_view(w, h, 1.6, &v).to_rgba();
+            let png = aae_native_ui::encode_png(w as u32, h as u32, &rgba);
+            std::fs::write(at, png).unwrap();
+        }
+    }
+}
+
+#[test]
 fn the_waveform_editor_fills_a_click_and_a_gap() {
     let mut v = View::demo(Scene::Multitrack);
     v.clear_session();
