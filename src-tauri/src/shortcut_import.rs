@@ -32,7 +32,7 @@ pub struct ShortcutImport {
 fn actions() -> &'static HashMap<String, String> {
     static MAP: OnceLock<HashMap<String, String>> = OnceLock::new();
     MAP.get_or_init(|| {
-        serde_json::from_str(include_str!("../../src/keymap/audition-map.json"))
+        serde_json::from_str(include_str!("../data/keymap/shortcut-map.json"))
             .expect("audition-map.json")
     })
 }

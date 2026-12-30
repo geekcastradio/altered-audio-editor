@@ -12,7 +12,7 @@ Thanks for helping. Bug fixes, small features, tests, translations of docs and h
 
 1. Fork the repo and make a branch for your change.
 2. Keep each pull request to one fix or feature.
-3. Run the checks (the same ones CI runs): `npm run check`, `npm test`, `cargo fmt --check`, `cargo clippy`, `cargo test` from the README. They must pass.
+3. Run the checks (the same ones CI runs): `npm run check`, `cargo fmt --check`, `cargo clippy`, `cargo test` from the README. They must pass.
 4. Open a pull request. The template has a checklist; fill it in and describe how you tested.
 
 The maintainers review every pull request. Nothing reaches `main` without a maintainer merging it. Bigger features: open an issue first so we can agree on the approach before you spend the time.

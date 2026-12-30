@@ -10,8 +10,8 @@ import { extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const SCAN = ["src", "src-tauri/src", "src-tauri/tests", "scripts"];
-const EXTENSIONS = new Set([".rs", ".ts", ".js", ".mjs", ".svelte", ".css"]);
+const SCAN = ["src-tauri/src", "src-tauri/tests", "native-ui/src", "native-ui/tests", "app", "scripts"];
+const EXTENSIONS = new Set([".rs", ".js", ".mjs"]);
 const SKIP_DIRS = new Set(["node_modules", "target", "gen", "fixtures", "dist"]);
 const REQUIRED = [
   "SPDX-License-Identifier: GPL-3.0-or-later",

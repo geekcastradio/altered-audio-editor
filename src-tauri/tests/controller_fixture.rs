@@ -6,9 +6,12 @@
 //! `shared-fixtures/controller.json`: the same calls in the same order, the same bank and the
 //! same last message after every step.
 
+#[path = "common/diff.rs"]
+mod diff;
+
 use altered_audio_editor_lib::auto_take::Phase;
 use altered_audio_editor_lib::controller_engine::*;
-use altered_audio_editor_lib::twin_check::diff;
+use diff::diff;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::rc::Rc;

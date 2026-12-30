@@ -7,7 +7,7 @@ Link the issue: Closes #
 ## Checklist
 
 - [ ] One fix or feature in this pull request
-- [ ] `npm run check`, `npm test`, `cargo fmt --check`, `cargo clippy` and `cargo test` pass
+- [ ] `npm run check`, `cargo fmt --check`, `cargo clippy` and `cargo test` pass
 - [ ] No network calls, telemetry, accounts or tracking added
 - [ ] No code, icons, artwork, names or layouts copied from other software, and no other products' names in text, code or comments
 - [ ] New source files start with the GPL header

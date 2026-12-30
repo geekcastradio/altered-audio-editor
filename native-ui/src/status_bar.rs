@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use egui::Rect;
 
-use crate::shell::{back_button, is_menu_path, r, View, P};
+use crate::shell::{is_menu_path, r, View, P};
 use crate::theme::*;
 use crate::time_panel::size_text;
 
@@ -158,7 +158,7 @@ pub(crate) fn draw(p: &P, rect: Rect, view: &View) {
     let end = rect.min.x + 8.0 + p.text(rect.min.x + 8.0, y, core, small, dim);
     let end = end + 14.0 + p.text(end + 14.0, y, "Session format v1", small, dim);
     // From the right: free space, the session's format, dropouts.
-    let mut x = back_button(rect).min.x - 14.0;
+    let mut x = rect.max.x - 10.0;
     let mut put = |text: &str, ink: egui::Color32| {
         p.text_right(x, y, text, small, ink);
         x -= p.width(text, small) + 14.0;

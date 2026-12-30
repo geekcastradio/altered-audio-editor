@@ -3,33 +3,7 @@
   "productName": "Altered Audio Editor",
   "version": "0.76.2",
   "identifier": "com.thegcrn.alteredaudioeditor",
-  "build": {
-    "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
-  },
-  "app": {
-    "windows": [
-      {
-        "title": "Altered Audio Editor",
-        "width": 1440,
-        "height": 900,
-        "minWidth": 1024,
-        "minHeight": 640,
-        "maximized": true,
-        "visible": false,
-        "theme": "Dark"
-      }
-    ],
-    "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost altvideo: http://altvideo.localhost",
-      "assetProtocol": {
-        "enable": true,
-        "scope": []
-      }
-    }
-  },
+  "build": {},
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNGMUQyMEI3NjdFNTFBOUMKUldTY0d1Vm50eUFkUDZxNVdxK2dxV0llVVl3M25hazNLaW9BS2xLM3ZCbVdHdCtmQXp1MzNhR3AK",
@@ -52,13 +26,25 @@
     "category": "Music",
     "fileAssociations": [
       {
-        "ext": ["altaudio"],
+        "ext": [
+          "altaudio"
+        ],
         "name": "Altered Audio Editor Session",
         "description": "Altered Audio Editor multitrack session",
         "role": "Editor"
       },
       {
-        "ext": ["wav", "aif", "aiff", "mp3", "flac", "m4a", "aac", "ogg", "opus"],
+        "ext": [
+          "wav",
+          "aif",
+          "aiff",
+          "mp3",
+          "flac",
+          "m4a",
+          "aac",
+          "ogg",
+          "opus"
+        ],
         "name": "Audio File",
         "description": "Audio file to edit in Altered Audio Editor",
         "role": "Editor",
@@ -90,7 +76,10 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libxkbcommon-x11-0", "libasound2 | libasound2t64"],
+        "depends": [
+          "libxkbcommon-x11-0",
+          "libasound2 | libasound2t64"
+        ],
         "desktopTemplate": "../packaging/linux/altered-audio-editor.desktop",
         "files": {
           "/usr/share/mime/packages/altered-audio-editor.xml": "../packaging/linux/altered-audio-editor.xml"

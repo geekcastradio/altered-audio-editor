@@ -30,8 +30,8 @@ P1 exit gate (kept as a regression check): open a real `.sesx`, see its tracks a
 2. Data model in Rust with serde: Session, Track, Bus, Clip, Envelope, Marker, EffectChain, Library, LibraryItem, Template, HostProfile, Workspace. Every file type carries `schema_version`. Publish JSON Schemas to `/schemas`. Round-trip tests for each type.
 3. Command and undo stack in the frontend: every state change is a command with `do` and `undo`. History panel lists the stack.
 4. Docking shell with dockview: Default workspace (see Workspace section below). Panels are individually toggled on/off; there are no named workspace presets beyond Default and Podcast mode.
-5. Menu bar (File, Edit, Multitrack, Clip, Effects, View, Window, Help). Item contents are our own, defined in `src/app/menus/model.ts`. Panel toggles and Reset to Default Layout live in the Window menu. Help links to thegcrn.com and the GCRN plugins page. Unbuilt items show disabled with the reason as a tooltip, never fake.
-6. Keymap as data (`src/keymap/default.json`), user changes saved to `keymap.alkeys` in the app config folder, edited in Edit > Keyboard Shortcuts. See Keyboard shortcuts section below.
+5. Menu bar (File, Edit, Multitrack, Clip, Effects, View, Window, Help). Item contents are our own, defined in `native-ui/data/menu-dump-*.json` and `native-ui/src/menus.rs`. Panel toggles and Reset to Default Layout live in the Window menu. Help links to thegcrn.com and the GCRN plugins page. Unbuilt items show disabled with the reason as a tooltip, never fake.
+6. Keymap as data (`src-tauri/data/keymap/default.json`), user changes saved to `keymap.alkeys` in the app config folder, edited in Edit > Keyboard Shortcuts. See Keyboard shortcuts section below.
 7. Files panel: import WAV, AIFF, MP3, FLAC, M4A/AAC, OGG via symphonia. Columns: name, status, duration, sample rate, channels. Drag from OS into the panel.
 8. Drive Manager panel: browse drives and folders, preview audio.
 9. Libraries panel: folder plus `library.json`, collections, copy-in by default, item metadata, search, drag item to track.
@@ -41,12 +41,12 @@ P1 exit gate (kept as a regression check): open a real `.sesx`, see its tracks a
 
 ## Stack
 
-- Shell: Tauri 2
-- Frontend: Svelte 5, TypeScript strict, Vite, dockview for docking (the public package that wraps dockview-core)
+- Program: `app/`, a window (winit, wgpu) with the interface and the core in it. No web view (removed with the project lead's word; see `docs/swap-removal.md`). Tauri's packager makes the installers and is not in the program.
+- Interface: Rust, egui (`native-ui/`)
 - Core: Rust stable
 - Crates: symphonia (decode), hound (WAV), rubato (resample), cpal (audio I/O, P2), rtrb (lock-free command queue, P2), ebur128 (loudness, P5), nnnoiseless (noise reduction, P5), chapters and id3 (metadata, P7), roxmltree (.sesx), serde and serde_json
 - Platforms, in priority order: Windows first, Linux (Zorin OS) second, macOS third. Windows is the main and only tested target. Linux and macOS release builds are experimental until testers confirm them. Code stays portable from day one:
-  - No Windows-only APIs outside clearly marked platform modules (`src/lib/platform.ts` in the interface, `#[cfg(target_os)]` blocks in the core).
+  - No Windows-only APIs outside clearly marked platform modules (`#[cfg(target_os)]` blocks).
   - Paths go through `PathBuf` in Rust and are never built by string concatenation. Path case matters on Linux, not on Windows.
   - UI copy names the right system tool per platform (Explorer, File Manager, Finder).
   - Every Rust test and live check also runs on Linux, since Claude's workspace is Linux.
@@ -57,7 +57,6 @@ P1 exit gate (kept as a regression check): open a real `.sesx`, see its tracks a
 
 ```
 /src-tauri/src
-  commands/     Tauri command handlers, thin
   session/      data model, load/save, migrations
   library/      libraries and templates
   sesx/         .sesx session import
@@ -66,20 +65,18 @@ P1 exit gate (kept as a regression check): open a real `.sesx`, see its tracks a
   engine/       P2: transport, mixer graph, real-time thread
   dsp/          P5: effects
   export/       P3+: mixdown, metadata, chapters
-/src
-  app/          app shell, menus, docking
-  panels/       one folder per panel
-  keymap/       default.json and keymap loader
-  commands/     undo stack and command definitions
-  stores/       Svelte stores mirroring core state
-  styles/       design tokens
+/native-ui     the interface
+  src/          panels, dialogs, menus, the window
+  data/         menus and dialogs as data
+  assets/       the guide and its pictures, notices, welcome pages
+/app            the program: the interface and the core, icon, installers' config
 /schemas        JSON Schemas for every file format
 /docs           architecture notes, decisions log
 ```
 
 ## Workspace layout
 
-Window > Workspace lists the built-in workspaces (Default, Focused Edit, Mixing, Voiceover, Music, Review and Export) plus any the user saves. They let the app cover a full editing job out of the box; names and layouts are our own, built in `src/app/docking/registry.ts`. Each workspace remembers its arrangement. Built-in ones can be reset, not deleted; user ones can be saved, reset and deleted. Panels are toggled from the Window menu or a tab's right-click menu. Tabs have no close button, so a stray click never closes a panel.
+Window > Workspace lists the built-in workspaces (Default, Focused Edit, Mixing, Voiceover, Music, Review and Export) plus any the user saves. They let the app cover a full editing job out of the box; names and layouts are our own, built in `native-ui/src`. Each workspace remembers its arrangement. Built-in ones can be reset, not deleted; user ones can be saved, reset and deleted. Panels are toggled from the Window menu or a tab's right-click menu. Tabs have no close button, so a stray click never closes a panel.
 
 Default layout. This is the only Default layout. It puts the common podcast workflow in reach: files and voice processing on the left, the timeline in the center, effects and libraries on the right.
 
@@ -270,7 +267,7 @@ Approved 2026-10-23 (the right-click menu rework; disabled items hold their chor
 | Deselect All, next clip in selected track, clips to end of track, clear time selection | Ctrl+Shift+A, Period, Ctrl+Alt+T, G |
 | Add CD Track marker, add Cart Timer marker | Shift+M, C |
 
-Defaults are stored in `src/keymap/default.json`. Users change them in Edit > Keyboard Shortcuts; only their changes are saved, to `keymap.alkeys` in the app config folder. Every menu item shows its shortcut. No other shortcuts are added without the project lead's explicit approval. We never ship another product's complete shortcut set as a preset.
+Defaults are stored in `src-tauri/data/keymap/default.json`. Users change them in Edit > Keyboard Shortcuts; only their changes are saved, to `keymap.alkeys` in the app config folder. Every menu item shows its shortcut. No other shortcuts are added without the project lead's explicit approval. We never ship another product's complete shortcut set as a preset.
 
 ## Naming conventions
 
@@ -297,9 +294,9 @@ These rules exist because reproducing the exact visual expression of a commercia
 Zero logins, zero telemetry, zero tracking. The app is fully usable offline without anyone doing anything.
 - No network requests from the app or the core, except the update check below: no analytics, crash reporting or license checks.
 - No accounts or sign-in, ever.
-- The only web access is the Help menu opening pages in the user's browser when they pick a link, limited to the allow list in `src-tauri/src/commands/links.rs`.
+- The only web access is the Help menu opening pages in the user's browser when they pick a link, limited to the allow list in `native-ui/src/window_commands.rs`.
 - A support link and the project lead's book, Altered Audio: Podcasting Demystified, live in the Help menu only. Never in the user's face, never a nag, never forced.
-- Updates (decided 2026-10-14, built 2026-10-25 for 0.3.1; releases are published as normal releases, not pre-release, so GitHub's "latest" points at them): Help > Check for Updates, plus an optional weekly check that is OFF by default, set in Preferences and on the first-run screen as an unticked box. The check fetches one signed `latest.json` from GitHub Releases through the Tauri updater; no login, no API calls. A found update shows a non-modal notice in the middle of the window (moved from the bottom right corner 2026-11-20), never a window that blocks work, never during playback or recording, and never installs without a click unless the user turned on the off-by-default install-at-launch option. The privacy guard allows only the updater plugin and that one host.
+- Updates (decided 2026-10-14, built 2026-10-25 for 0.3.1; releases are published as normal releases, not pre-release, so GitHub's "latest" points at them): Help > Check for Updates, plus an optional weekly check that is OFF by default, set in Preferences and on the first-run screen as an unticked box. The check fetches one signed `latest.json` from GitHub Releases through our own updater (`src-tauri/updater`); no login, no API calls. A found update shows a non-modal notice in the middle of the window (moved from the bottom right corner 2026-11-20), never a window that blocks work, never during playback or recording, and never installs without a click unless the user turned on the off-by-default install-at-launch option. The privacy guard allows only that updater and that one host.
 - Any future feature that needs the network (for example Podcast Manager sync) must be off by default, clearly labeled, and never required. See `PRIVACY.md`.
 
 ## Loudness defaults
@@ -381,7 +378,6 @@ Rules:
 ## Conventions
 
 - Rust: `cargo fmt`, `cargo clippy -- -D warnings`, unit tests beside code, integration tests in `/src-tauri/tests`.
-- TypeScript: strict mode, `svelte-check` clean, Vitest for logic.
 - Every source file starts with the GPLv3 header naming The GeekCast Radio Network, LLC.
 - Small commits, one task per branch, conventional commit messages.
 - Log every architecture decision in `/docs/decisions.md` with date and reason.

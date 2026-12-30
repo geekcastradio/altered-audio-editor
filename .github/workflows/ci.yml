@@ -36,18 +36,8 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Frontend checks
+      - name: Headers, privacy and private terms
         run: npm run check
-
-      - name: Frontend tests
-        run: npm test
-
-      # The Rust build embeds the built frontend, so build it first.
-      - name: Build frontend
-        run: npm run build
 
       - name: cargo fmt
         working-directory: src-tauri
@@ -85,12 +75,6 @@ jobs:
         with:
           workspaces: src-tauri
           key: asio
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Build frontend
-        run: npm run build
 
       # Without this, a cached build skips cpal's SDK download, so a change
       # to the SDK would pass here and break the release build.
@@ -152,22 +136,13 @@ jobs:
             if [ "$attempt" -ge 2 ]; then use_azure; fi
             sudo dpkg --configure -a || true
             if sudo timeout 120 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update \
-              && sudo timeout 330 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev patchelf flac ffmpeg; then
+              && sudo timeout 330 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends libasound2-dev patchelf flac ffmpeg; then
               exit 0
             fi
             echo "Attempt $attempt of 3 did not finish; trying again."
             sleep 10
           done
           exit 1
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Frontend tests
-        run: npm test
-
-      - name: Build frontend
-        run: npm run build
 
       - name: cargo clippy
         working-directory: src-tauri
@@ -180,19 +155,6 @@ jobs:
         env:
           AAE_REQUIRE_TOOLS: "1"
         run: cargo test --workspace
-
-      # Pictures of what the native Waveform surface draws, made on the processor, so they can
-      # be opened on any computer. Download them from the run's Artifacts.
-      - name: native waveform preview pictures
-        working-directory: src-tauri
-        run: cargo run --example native_wave_preview -- ../native-wave-preview
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: native-wave-preview
-          path: native-wave-preview/*.png
-          retention-days: 14
-          if-no-files-found: error
 
       # The optional pure-Rust AAC encoder (off in release builds). Same checks, with
       # ffmpeg in the tests as the independent decoder.
@@ -285,22 +247,8 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install frontend dependencies
-        run: npm ci
-
       - name: Privacy guard (no network, tracking or accounts)
         run: node scripts/check-privacy.mjs
-
-      # The gate is what ships. Build and test tools (vite, vitest, svelte-check)
-      # never reach the installed app, so their advisories are reported in the
-      # next step without failing the run. Drop that step's continue-on-error
-      # once a fixed release exists.
-      - name: npm audit (shipped dependencies)
-        run: npm audit --omit=dev --audit-level=moderate
-
-      - name: npm audit (build and test tools, informational)
-        continue-on-error: true
-        run: npm audit --audit-level=moderate
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -309,6 +257,10 @@ jobs:
 
       - name: cargo audit (known vulnerabilities)
         working-directory: src-tauri
+        run: cargo audit
+
+      - name: cargo audit (the program)
+        working-directory: app
         run: cargo audit
 
       - name: cargo audit (Music Remover separator)
@@ -346,59 +298,13 @@ jobs:
         run: cargo test -p altered-os-video --features apple
 
 
-  # Pictures of the web interface as it draws today, so a native panel can be compared with the
-  # real thing on any computer. Download them from the run's Artifacts. Two states: the empty
-  # default workspace with no core behind it (a "Core not connected" line at the bottom), and the
-  # Waveform editor with one synthetic stereo file, drawn with a pretend core that lives in
-  # `native-ui/reference/` (the app is not changed). Playwright is installed here for the job only;
-  # it is not a dependency of the project. It only reports: a failure here never fails the run.
-  web-ui-pictures:
-    name: Web UI pictures
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: npm ci
-        run: npm ci
-
-      - name: build the interface
-        run: npm run build
-
-      - name: install the browser for the pictures
-        run: |
-          npm install -g playwright@1.63.0
-          playwright install --with-deps chromium
-
-      - name: take the pictures
-        run: |
-          npx vite preview --port 4173 --host 127.0.0.1 > preview.log 2>&1 &
-          sleep 5
-          NODE_PATH="$(npm root -g)" node native-ui/reference/web-reference.cjs http://127.0.0.1:4173/ web-ui-pictures
-          ls -la web-ui-pictures
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web-ui-pictures
-          path: web-ui-pictures/*.png
-          retention-days: 14
-          if-no-files-found: error
-
-  # The native interface in progress (`native-ui/`, its own workspace): built, tested, and its
-  # pictures made on the processor, so they can be compared with the web interface's pictures
-  # (`web-ui-pictures`). Not part of the app build; it only reports.
+  # The interface (`native-ui/`, its own workspace): built, tested, and pictures of it made on the
+  # processor, to look at on any computer.
   native-ui:
-    name: Native interface pictures
+    name: Interface
     runs-on: ubuntu-24.04
     # Every step passes in 14 to 20 minutes, by how much of the build is in the cache.
     timeout-minutes: 40
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v5
 

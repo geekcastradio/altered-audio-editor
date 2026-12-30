@@ -175,10 +175,7 @@ fn plug_ins_scan_mix_keep_settings_and_survive_crashes() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("MyPlugins");
     bundle(&folder);
-    std::env::set_var(
-        "ALTERED_PLUGIN_HOST",
-        env!("CARGO_BIN_EXE_altered-audio-editor"),
-    );
+    std::env::set_var("ALTERED_PLUGIN_HOST", env!("CARGO_BIN_EXE_plugin-host"));
     plugins::load(dir.path());
 
     // The user's folder is searched; the plug-in is found and cached.
@@ -526,10 +523,7 @@ fn a_real_reverb_rings_on_a_midi_track() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("MyPlugins");
     bundle(&folder);
-    std::env::set_var(
-        "ALTERED_PLUGIN_HOST",
-        env!("CARGO_BIN_EXE_altered-audio-editor"),
-    );
+    std::env::set_var("ALTERED_PLUGIN_HOST", env!("CARGO_BIN_EXE_plugin-host"));
     plugins::load(dir.path());
     plugins::set_folder(&folder, true);
     plugins::set_folder(&rev, true);

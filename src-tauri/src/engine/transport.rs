@@ -607,7 +607,7 @@ fn start(session: Session, from: u64, jump: Option<Jump>) -> Result<Running, Str
         Vec::new()
     };
     let session_rate = session.sample_rate;
-    let has_plugins = !crate::commands::plugins::playing_plugin_slots(&session).is_empty();
+    let has_plugins = !playing_plugin_slots(&session).is_empty();
     // Routed: one ring for the whole mix, at unity before the master fader.
     let (rings, gains) = if routed {
         (1, vec![[1.0, 1.0]])
@@ -1007,6 +1007,34 @@ fn has_room(
 
 /// Where the device's outputs get the mix from: the stereo mix's left and
 /// right outputs, or each speaker of the bed on its own output.
+/// Every plug-in slot in the session that plays: enabled chain slots on
+/// tracks, clips, buses and the master, and MIDI tracks' instruments.
+fn playing_plugin_slots(s: &Session) -> Vec<crate::session::model::EffectSlot> {
+    let mut out = Vec::new();
+    let mut add = |c: &crate::session::model::EffectChain| {
+        if c.enabled {
+            out.extend(
+                c.slots
+                    .iter()
+                    .filter(|x| x.enabled && crate::plugins::is_plugin(&x.effect))
+                    .cloned(),
+            );
+        }
+    };
+    for t in &s.tracks {
+        add(&t.effects);
+        for c in &t.clips {
+            add(&c.effects);
+        }
+    }
+    for b in &s.buses {
+        add(&b.effects);
+    }
+    add(&s.master.effects);
+    out.extend(s.tracks.iter().filter_map(|t| t.instrument.clone()));
+    out
+}
+
 #[derive(Default)]
 struct Routing {
     stereo: [usize; 2],

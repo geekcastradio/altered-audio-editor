@@ -48,10 +48,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: app
           key: ${{ inputs.kind }}-${{ inputs.runner }}
 
-      - name: Install frontend dependencies
+      - name: Install the packager
         run: npm ci
 
       # Remove Music: the separator program and the built-in MDX-Net model go into the package.
@@ -69,7 +69,9 @@ jobs:
           APPLE_SIGNING_IDENTITY: "-"
         run: |
           bash scripts/mac-plugin-host.sh "$TARGET"
-          bash scripts/build-mac.sh --target "$TARGET" --features pure-aac,pure-video,pure-he-aac,native-ui
+          (cd app && cargo build --locked --release --target "$TARGET" --features pure-aac,pure-he-aac)
+          node scripts/app-conf.mjs
+          bash scripts/build-mac.sh --target "$TARGET"
 
       - name: Package
         env:
@@ -77,7 +79,7 @@ jobs:
           KIND: ${{ inputs.kind }}
         run: |
           out="$RUNNER_TEMP/release"
-          from="src-tauri/target/$TARGET/release/bundle"
+          from="app/target/$TARGET/release/bundle"
           name="Altered-Audio-Editor-$TAG-macos-$KIND"
           mkdir -p "$out"
           mkdir -p "$RUNNER_TEMP/check"

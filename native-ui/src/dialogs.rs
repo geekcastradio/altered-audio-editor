@@ -1144,7 +1144,7 @@ fn logo(p: &P, at: Rect) -> bool {
     let texture = ctx
         .data(|d| d.get_temp::<egui::TextureHandle>(id))
         .or_else(|| {
-            let png = include_bytes!("../../src/assets/logo-dark.png");
+            let png = include_bytes!("../assets/logo-dark.png");
             let i = eframe::icon_data::from_png_bytes(png).ok()?;
             let image = egui::ColorImage::from_rgba_unmultiplied(
                 [i.width as usize, i.height as usize],

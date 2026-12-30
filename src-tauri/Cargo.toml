@@ -15,10 +15,7 @@ publish = false
 [lib]
 # The _lib suffix avoids a name clash with the binary on Windows.
 name = "altered_audio_editor_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
-
-[build-dependencies]
-tauri-build = { version = "2", features = [] }
+crate-type = ["rlib"]
 
 [dependencies]
 # AAC export through the encoder built into the OS (see os-aac/).
@@ -44,11 +41,8 @@ craft-sf2 = { version = "0.1.0", git = "https://github.com/storytold/craft-libs"
 # Caption and subtitle files (SRT, WebVTT, TTML and more; ArtCraft craft-libs, MIT OR Apache-2.0,
 # same pinned revision). Used through src/captions.rs only; see docs/decisions.md (2026-12-17).
 craft-captions = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "00becd3dac8c13478f340d56a2bf28095ebe53ca" }
-tauri = { version = "2", features = ["protocol-asset"] }
 # VST3 plug-in hosting, run in a separate process (see plughost/).
 altered-plughost = { path = "plughost" }
-# The only part that may go online: finds, checks and installs new versions for the Rust interface.
-altered-updater = { path = "updater" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = { version = "1", features = ["uuid1", "chrono04"] }
@@ -59,7 +53,6 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 thiserror = "2"
 # Reads .ptx session files (see vendor/ptx-format/ALTERED-AUDIO.md).
 ptx-format = { path = "vendor/ptx-format" }
-tauri-plugin-opener = "2"
 url = "2"
 pathdiff = "0.2"
 roxmltree = "0.21"
@@ -67,10 +60,6 @@ roxmltree = "0.21"
 cfb = "0.14"
 # Where Documents is, for the native interface (already part of the app, under Tauri).
 dirs = "7"
-tauri-plugin-dialog = "2"
-# Help > Check for Updates. Talks to GitHub only when asked (see commands/update.rs).
-tauri-plugin-updater = "2"
-tauri-plugin-single-instance = "2"
 cpal = "0.18.2"
 # Hardware controllers (MIDI in): faders, buttons, knobs. Local only (see controllers.rs).
 midir = "0.11"
@@ -96,8 +85,6 @@ flacenc = { version = "0.5.1", default-features = false }
 fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
-# The native interface, built into this program (feature `native-ui`). See native-ui/.
-aae-native-ui = { path = "../native-ui", optional = true, features = ["window", "sound"] }
 
 [dev-dependencies]
 pretty_assertions = "1"
@@ -127,22 +114,19 @@ unsafe_code = "forbid"
 [features]
 # ASIO drivers on Windows. Needs LLVM (for bindgen) to build; the ASIO SDK
 # is fetched by cpal's build script. Release builds turn it on.
-asio = ["cpal/asio", "aae-native-ui?/asio"]
+asio = ["cpal/asio"]
 # Video pictures on macOS (AVFoundation). Off until the decoder has been built on a Mac.
 apple-video = ["altered-os-video/apple"]
 # AAC (M4A and .aac) written by a pure-Rust encoder on every system, instead of the
 # Windows-only system encoder. Off by default: nothing changes unless it is turned on.
-pure-aac = ["dep:filmcraft-aac", "aae-native-ui?/pure-aac"]
+pure-aac = ["dep:filmcraft-aac"]
 # HE-AAC files decoded with their high band (spectral band replication) by ArtCraft's pure-Rust
 # decoder, at the file's real sample rate. Off by default: without it the AAC core is read at half
 # the rate and the top of the sound is missing. AAC patents: see docs/codecs.md before turning it on.
-pure-he-aac = ["dep:craft-audio", "aae-native-ui?/pure-he-aac"]
+pure-he-aac = ["dep:craft-audio"]
 # Video pictures decoded by ArtCraft's pure-Rust H.264 decoder (MP4 and MOV). The decoder is
 # only tried first when Settings > Playback and Recording turns it on; release builds include it.
 pure-video = ["altered-os-video/pure-video"]
-# The native interface inside this program: the Experimental switch opens it from the same file.
-# Off here so everyday checks stay quick; release and test builds turn it on.
-native-ui = ["dep:aae-native-ui"]
 
 # Dev builds: the audio crates (decoders, resampler, FFT, audio I/O)
 # are optimized and our own code lightly, so playback and mixdowns run
@@ -273,18 +257,5 @@ opt-level = 3
 opt-level = 3
 
 [patch.crates-io]
-# Without its Linux part, for the same zbus advisory (see the note in its folder).
-accesskit_winit = { path = "vendor/accesskit_winit" }
 # Seeking in MKV (see the note in its folder).
 symphonia-format-mkv = { path = "vendor/symphonia-format-mkv" }
-# Linux: a fixed zbus (RUSTSEC-2026-0724), which no release of these uses yet (see the notes in their folders).
-tauri-plugin-opener = { path = "vendor/tauri-plugin-opener" }
-tauri-plugin-single-instance = { path = "vendor/tauri-plugin-single-instance" }
-
-# Linux: the window's WebKitGTK view is told to draw on the graphics card (see src/linux_graphics.rs).
-[target.'cfg(target_os = "linux")'.dependencies]
-webkit2gtk = { version = "2", features = ["v2_40"] }
-
-# The native Waveform surface (Windows only, off by default): a child window drawn on the graphics card (see os-surface/).
-[target.'cfg(windows)'.dependencies]
-altered-os-surface = { path = "os-surface" }

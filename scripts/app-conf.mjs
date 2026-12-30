@@ -3,10 +3,9 @@
 // This file is part of Altered Audio Editor.
 
 /**
- * Writes app/tauri.conf.json, what the packager reads to make installers of the program without
- * the web view. It is made from src-tauri/tauri.conf.json, so the name, version, folder, uninstall
- * entry, file types, licences and update key are always the same as in the program people have now,
- * and the one replaces the other in place. Run it after anything changed that file (the release
+ * Writes app/tauri.conf.json, what the packager reads to make the installers. It is made from
+ * src-tauri/tauri.conf.json, which keeps the name, version, folder, uninstall entry, file types,
+ * licences and update key that every version has had, so a new one replaces an old one in place. Run it after anything changed that file (the release
  * steps add the separator there).
  *
  *   node scripts/app-conf.mjs
@@ -21,9 +20,6 @@ const c = JSON.parse(readFileSync(join(root, "src-tauri", "tauri.conf.json"), "u
 /** Paths in the original are from src-tauri; these are from app. @param {string} p */
 const from = (p) => (p.startsWith("../") ? p : `../src-tauri/${p}`);
 
-// No page, so nothing to build and nothing to load.
-c.build = {};
-delete c.app;
 const b = c.bundle;
 b.icon = b.icon.map(from);
 b.resources = Object.fromEntries(Object.entries(b.resources).map(([k, v]) => [from(k), v]));

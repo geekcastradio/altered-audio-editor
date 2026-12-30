@@ -104,10 +104,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
+            app
             src-tauri
-            native-ui
 
-      - name: Install frontend dependencies
+      - name: Install the packager
         run: npm ci
 
       # ASIO needs LLVM (preinstalled on the runner) and the ASIO SDK.
@@ -156,12 +156,6 @@ jobs:
         run: >-
           node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.resources['target/release/altered-audio-mcp.exe']='altered-audio-mcp.exe';fs.writeFileSync(p,JSON.stringify(c,null,2))"
 
-      # The native interface is built into the program itself (feature native-ui, off until the
-      # experimental switch is on). Its font's licence goes with the installer.
-      - name: Add the font licence to the installer
-        run: >-
-          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle.resources['../native-ui/fonts/OFL.txt']='licenses/OFL-SourceSans3.txt';fs.writeFileSync(p,JSON.stringify(c,null,2))"
-
       - name: Add the separator to the installer
         if: steps.separator.outcome == 'success'
         env:
@@ -173,15 +167,22 @@ jobs:
       - name: Build the program (with ASIO)
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
-        run: npm run tauri build -- --no-bundle --features asio,pure-video,pure-he-aac,native-ui
+        shell: pwsh
+        run: |
+          Push-Location app
+          cargo build --locked --release --features asio,pure-he-aac
+          if ($LASTEXITCODE -ne 0) { throw "The program was not built." }
+          Pop-Location
+          # What the packager reads, after everything above was added to it.
+          node scripts/app-conf.mjs
 
       - name: Gather the programs to sign
         shell: pwsh
         run: |
-          node scripts/before-signing.mjs src-tauri/target/release/altered-audio-editor.exe
+          node scripts/before-signing.mjs app/target/release/altered-audio-editor.exe
           $to = Join-Path $env:RUNNER_TEMP "programs"
           New-Item -ItemType Directory -Force -Path $to | Out-Null
-          Copy-Item src-tauri/target/release/altered-audio-editor.exe $to
+          Copy-Item app/target/release/altered-audio-editor.exe $to
           if ("${{ steps.separator.outcome }}" -eq "success") { Copy-Item src-tauri/separator/target/release/altered-separator.exe $to }
           if ("${{ steps.companion.outcome }}" -eq "success") { Copy-Item src-tauri/target/release/altered-audio-mcp.exe $to }
 
@@ -198,17 +199,19 @@ jobs:
         shell: pwsh
         run: |
           $from = Join-Path $env:RUNNER_TEMP "programs"
-          Copy-Item (Join-Path $from "altered-audio-editor.exe") src-tauri/target/release -Force
+          Copy-Item (Join-Path $from "altered-audio-editor.exe") app/target/release -Force
           if (Test-Path (Join-Path $from "altered-separator.exe")) { Copy-Item (Join-Path $from "altered-separator.exe") src-tauri/separator/target/release -Force }
           if (Test-Path (Join-Path $from "altered-audio-mcp.exe")) { Copy-Item (Join-Path $from "altered-audio-mcp.exe") src-tauri/target/release -Force }
+          Push-Location app
           npx tauri bundle --bundles nsis
           if ($LASTEXITCODE -ne 0) { throw "The installer was not made." }
+          Pop-Location
           $ver = "${{ env.TAG }}".TrimStart("v")
           $to = Join-Path $env:RUNNER_TEMP "installers"
           New-Item -ItemType Directory -Force -Path $to | Out-Null
           # Only the installer for this tag's version. An older one left in the build cache
           # must never be packaged under a new tag.
-          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*_${ver}_*-setup.exe" | Select-Object -First 1
+          $setup = Get-ChildItem "app/target/release/bundle/nsis/*_${ver}_*-setup.exe" | Select-Object -First 1
           if (-not $setup) { throw "No installer for version $ver in the build output, so the build does not carry this version." }
           Copy-Item $setup.FullName (Join-Path $to "Altered-Audio-Editor-${{ env.TAG }}-setup.exe")
 
@@ -218,10 +221,12 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
+          Push-Location app
           npx tauri bundle --bundles msi
           if ($LASTEXITCODE -ne 0) { throw "The MSI was not made." }
+          Pop-Location
           $ver = "${{ env.TAG }}".TrimStart("v")
-          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi/*_${ver}_*.msi" | Select-Object -First 1
+          $msi = Get-ChildItem "app/target/release/bundle/msi/*_${ver}_*.msi" | Select-Object -First 1
           if (-not $msi) { throw "No MSI for version $ver in the build output." }
           Copy-Item $msi.FullName (Join-Path $env:RUNNER_TEMP "installers/Altered-Audio-Editor-${{ env.TAG }}-x64.msi")
 
@@ -251,7 +256,7 @@ jobs:
           $portable = Join-Path $env:RUNNER_TEMP "portable"
           New-Item -ItemType Directory -Force -Path $out, $portable | Out-Null
           Copy-Item (Join-Path $env:RUNNER_TEMP "installers/*") $out
-          Copy-Item src-tauri/target/release/altered-audio-editor.exe (Join-Path $portable "Altered Audio Editor.exe")
+          Copy-Item app/target/release/altered-audio-editor.exe (Join-Path $portable "Altered Audio Editor.exe")
           # The separator is found next to the editor's own file, whatever that file is called.
           if ("${{ steps.separator.outcome }}" -eq "success") { Copy-Item src-tauri/separator/target/release/altered-separator.exe $portable }
           if ("${{ steps.companion.outcome }}" -eq "success") { Copy-Item src-tauri/target/release/altered-audio-mcp.exe $portable }
@@ -312,7 +317,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: app
 
       - name: Install system libraries
         timeout-minutes: 25
@@ -328,7 +333,7 @@ jobs:
             if [ "$attempt" -ge 2 ]; then use_azure; fi
             sudo dpkg --configure -a || true
             if sudo timeout 120 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update \
-              && sudo timeout 330 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y build-essential file xdg-utils libxdo-dev libssl-dev libfuse2 libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libxkbcommon-x11-0 patchelf; then
+              && sudo timeout 330 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y build-essential file xdg-utils libxdo-dev libssl-dev libfuse2 libgtk-3-dev librsvg2-dev libasound2-dev libxkbcommon-x11-0 patchelf; then
               exit 0
             fi
             echo "Attempt $attempt of 3 did not finish; trying again."
@@ -336,7 +341,7 @@ jobs:
           done
           exit 1
 
-      - name: Install frontend dependencies
+      - name: Install the packager
         run: npm ci
 
       # Remove Music: the separator program and the built-in MDX-Net model go into the package.
@@ -351,17 +356,21 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
           NO_STRIP: true
-        run: npm run tauri build -- --bundles appimage,deb --features pure-aac,pure-video,pure-he-aac,native-ui
+        run: |
+          (cd app && cargo build --locked --release --features pure-aac,pure-he-aac)
+          node scripts/app-conf.mjs
+          (cd app && npx tauri bundle --bundles appimage,deb)
+          scripts/deb-without-web-view.sh app/target/release/bundle/deb/*.deb
 
       - name: Package
         run: |
           tag="${{ env.TAG }}"
           out="$RUNNER_TEMP/release"
           mkdir -p "$out"
-          cp src-tauri/target/release/bundle/appimage/*.AppImage "$out/Altered-Audio-Editor-$tag-x86_64.AppImage"
+          cp app/target/release/bundle/appimage/*.AppImage "$out/Altered-Audio-Editor-$tag-x86_64.AppImage"
           # The AppImage is what the in-app updater replaces; its signature goes with it.
-          cp src-tauri/target/release/bundle/appimage/*.AppImage.sig "$out/Altered-Audio-Editor-$tag-x86_64.AppImage.sig"
-          cp src-tauri/target/release/bundle/deb/*.deb "$out/Altered-Audio-Editor-$tag-linux-amd64.deb"
+          cp app/target/release/bundle/appimage/*.AppImage.sig "$out/Altered-Audio-Editor-$tag-x86_64.AppImage.sig"
+          cp app/target/release/bundle/deb/*.deb "$out/Altered-Audio-Editor-$tag-linux-amd64.deb"
 
       - uses: actions/upload-artifact@v6
         with:

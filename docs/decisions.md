@@ -5336,3 +5336,14 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - **One row over a selection in the spectrum:** Play, turn down by 12 or 24 dB, Repair, Remove, three dots and Clear. It had eleven controls in two rows over the sound being worked on. The box shows its own times and frequencies at its sides.
 - **The details are in Spectrum Controls** (project lead: simple unless the panel is open). It has a Selection group while something is selected, with From, To, Low, High and Repair strength. The three dots bring that panel to the front.
 - A core test failed now and then because two tests share the table of held settings and each emptied it for both. They now take turns. The third try for a Mac build asked for a machine GitHub no longer has; it now asks for a current one.
+
+## 2026-12-30: The web view is taken out
+
+Prepared on 2026-12-30 and held: it goes in when the project lead says so, after he has made a whole episode in the Rust interface and the reporter of issue 493 is content with how videos load.
+
+- **Gone:** the Svelte interface (`src/`), the command layer it called (`src-tauri/src/commands`), Tauri and its plugins, the switch between the two interfaces and its box in Settings, the comparison of the two sets of rules, and the native Waveform surface inside the web page.
+- **What is released** is built from `app/`, the program that has been built and tested on every change since 0.75.34. Name, folder, uninstall entry, file types and update key are the same, so it replaces an older version in place.
+- **Kept:** the fixtures in `shared-fixtures/`. They were written by the TypeScript rules and hold the answers the Rust ones must go on giving. Comments that name a file under `src/` say where a rule came from; the file is in the history.
+- **Moved:** the guide, its pictures, the notices and the welcome pages to `native-ui/assets`, the shortcuts to `src-tauri/data/keymap`.
+- **npm** is needed for two things only: the packager, which is a tool and not in the program, and the small check scripts.
+- **The cost:** there is no second interface to fall back on. A computer whose graphics card or driver cannot open the window gets a message that says so. Versions up to the last one with both interfaces stay on the releases page.

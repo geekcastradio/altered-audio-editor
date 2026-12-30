@@ -130,7 +130,6 @@ fn other_default(at: &str) -> Value {
         "other/record.options/punch" => json!(true),
         "other/loudness.region" => json!("us"),
         "other/loudness.target" => json!("podcast-stereo"),
-        "other/experimental.rust-rules" => json!("off"),
         _ => Value::Null,
     }
 }
@@ -447,9 +446,6 @@ impl View {
                 self.chosen = Some("How the middle of a filled click sounds. Natural adds back a little noise matched to the sound around it, so a longer fill blends into room tone. Smooth adds none: the cleanest curve, best on very quiet or very clean recordings, but a longer fill can sound like a short dip.".into());
             }
             "Open Download Page" => self.want_page = Some(MODEL_PAGE),
-            "Open the Rust Window Now" => {
-                self.chosen = Some("This is the native window".into());
-            }
             "Reset This Page" => {
                 let base = json!({ "app": default_settings(), "other": {} });
                 if let Some(all) = self.settings_draft.as_mut() {

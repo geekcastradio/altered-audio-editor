@@ -112,10 +112,8 @@ pub fn prepare_in(dir: &Path, job: &Job) -> Result<PathBuf, String> {
     if have == 0 {
         return Err("The clip has no sound to process.".into());
     }
-    let processed = crate::commands::wave_fx::chain_over_range(
-        job.chain, &audio, ch, rate, 0, have,
-    )?
-    .ok_or("The clip's Voice Chain is empty or bypassed, so the mask has nothing to apply.")?;
+    let processed = crate::chain_range::chain_over_range(job.chain, &audio, ch, rate, 0, have)?
+        .ok_or("The clip's Voice Chain is empty or bypassed, so the mask has nothing to apply.")?;
     let scale = f64::from(rate) / f64::from(job.session_rate.max(1));
     let nyquist = rate as f32 / 2.0;
     let mut result = audio.clone();

@@ -5,8 +5,11 @@
 //! The Rust read tools must answer like the TypeScript ones, from
 //! `shared-fixtures/assistant-read.json`.
 
+#[path = "common/diff.rs"]
+mod diff;
+
 use altered_audio_editor_lib::assistant_read::*;
-use altered_audio_editor_lib::twin_check::diff;
+use diff::diff;
 use serde_json::{json, Value};
 
 #[test]
