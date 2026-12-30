@@ -54,7 +54,7 @@ fn opened(paths: &[PathBuf]) -> View {
         v.media.push(Some(w));
     }
     let names: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
-    v.list_session_files(&names);
+    v.list_session_files(&names, &[]);
     v.readings.push(Reading::start(files, Some(48_000), || {}));
     v
 }
@@ -183,7 +183,7 @@ fn missing_files_are_listed_and_linked_in_one_box() {
     v.media = s.media_there.iter().map(|_| None).collect();
     v.session_source = Some((file.clone(), std::fs::read_to_string(&file).unwrap()));
     v.master = s.master;
-    v.list_session_files(&s.media_paths);
+    v.list_session_files(&s.media_paths, &[]);
     v.ask_missing();
     let words = |v: &View| {
         let p = v.modal_placed(1600.0, 900.0).unwrap();
@@ -269,6 +269,34 @@ fn reading_shows_on_the_clips_and_never_over_the_editor() {
         let png = aae_native_ui::encode_png(1600, 900, &c.to_rgba());
         std::fs::write(Path::new(&to).join("reading.png"), png).unwrap();
     }
+    // The box is there only for those who ask for one. Its cross leaves the reading alone, and its
+    // Cancel ends it.
+    let (w, h) = (1600.0, 900.0);
+    v.size = (w, h);
+    let mid = egui::pos2(w / 2.0, h / 2.0);
+    let wait = || std::thread::sleep(Duration::from_millis(450));
+    aae_native_ui::render_view(1600, 900, 1.0, &v);
+    wait();
+    let at = |v: &View| v.loading_box().map(|b| (b.min.x, b.max.y));
+    assert_eq!(at(&v), None);
+    v.prefs.loading_box = true;
+    assert_eq!(at(&v), None, "not for what is quick");
+    wait();
+    let b = v.loading_box().expect("the box");
+    assert!(b.contains(mid));
+    let c = aae_native_ui::render_view(1600, 900, 1.0, &v);
+    if let Ok(to) = std::env::var("SHOT") {
+        let png = aae_native_ui::encode_png(1600, 900, &c.to_rgba());
+        std::fs::write(Path::new(&to).join("loading.png"), png).unwrap();
+    }
+    let playhead = v.playhead;
+    v.click(w, h, mid);
+    assert_eq!(v.playhead, playhead, "nothing under it is pressed");
+    v.click(w, h, egui::pos2(b.max.x - 25.0, b.min.y + 21.0));
+    assert!(v.loading_box().is_none() && !v.stop_reading);
+    v.box_again();
+    v.click(w, h, egui::pos2(b.max.x - 50.0, b.max.y - 26.0));
+    assert!(v.stop_reading);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

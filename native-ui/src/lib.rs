@@ -237,6 +237,10 @@ pub mod source_channels;
 #[path = "../../src-tauri/src/space_ui.rs"]
 pub mod space_ui;
 pub mod status_bar;
+#[cfg(all(feature = "media", not(test)))]
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/system_decode.rs"]
+pub mod system_decode;
 /// The system's sound settings, from the app's own source.
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/system_sound.rs"]

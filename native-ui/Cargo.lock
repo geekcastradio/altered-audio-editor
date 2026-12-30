@@ -8,6 +8,7 @@ version = "0.0.1"
 dependencies = [
  "altered-os-aac",
  "altered-os-asio",
+ "altered-os-mf-read",
  "altered-os-open",
  "altered-os-video",
  "altered-plughost",
@@ -27,6 +28,7 @@ dependencies = [
  "flate2",
  "fs4",
  "hound",
+ "iana-time-zone",
  "image",
  "interprocess",
  "libc",
@@ -214,6 +216,13 @@ dependencies = [
 [[package]]
 name = "altered-os-asio"
 version = "0.1.0"
+
+[[package]]
+name = "altered-os-mf-read"
+version = "0.1.0"
+dependencies = [
+ "windows",
+]
 
 [[package]]
 name = "altered-os-open"

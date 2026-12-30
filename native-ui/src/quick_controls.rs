@@ -89,7 +89,21 @@ impl View {
             .collect();
         self.sort_files(&mut all);
         // The ones that were never saved come first, as they were made.
-        all.sort_by_key(|i| self.files[*i].path.is_some());
+        let new = |f: &crate::shell::FileRow| f.path.is_none() && f.stream.is_none();
+        all.sort_by_key(|i| !new(&self.files[*i]));
+        // A file's other audio streams come right under it.
+        let (streams, mut all): (Vec<_>, Vec<_>) = all
+            .into_iter()
+            .partition(|i| self.files[*i].stream.is_some());
+        for i in streams {
+            let of = |j: usize| self.files[j].stream.as_ref().map(|s| &s.path);
+            let path = of(i);
+            let its = |j: &usize| self.files[*j].path.as_ref() == path || of(*j) == path;
+            match all.iter().rposition(its) {
+                Some(at) => all.insert(at + 1, i),
+                None => all.push(i),
+            }
+        }
         all
     }
 

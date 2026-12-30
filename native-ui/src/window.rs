@@ -160,20 +160,25 @@ enum Job {
     Takes(Vec<sound::TakeDone>),
     /// A folder to look through for the files a session misses.
     Search(std::path::PathBuf, Vec<std::path::PathBuf>),
-    /// The other audio streams of an open file, each with its name, one after another.
-    Streams(std::path::PathBuf, Vec<(u32, String)>),
+    /// Files of a session to look into for more audio streams.
+    Others(Vec<std::path::PathBuf>),
 }
 
 /// A decoded audio file: its peaks and, with a sound output, its sound at the output's rate.
 type Decoded = (crate::waveform::WaveData, Option<crate::audio::Audio>);
 
+/// Audio streams of a file: each with its id, its name and its size.
+type Others = Vec<(u32, String, (u32, u16, u64))>;
+
 enum Done {
     Takes(Vec<crate::taking::Landed>, u32),
     Audio {
         path: std::path::PathBuf,
+        /// The file that was picked, where `path` is a WAV of its sound.
+        from: std::path::PathBuf,
         file: Result<Decoded, String>,
-        /// The file's other audio streams, still to be read: the file shows without them.
-        others: Vec<(u32, String)>,
+        /// The file's other audio streams.
+        others: Others,
         rate: u32,
         drop: Place,
         /// Why it was not copied into the session's folder, when it should have been.
@@ -193,37 +198,22 @@ enum Done {
     ),
     /// What such a search found: each missing file with where it is.
     Found(Vec<(std::path::PathBuf, std::path::PathBuf)>),
-    /// One more audio stream of the file at the path, at a rate, and those still to be read.
-    Stream(
-        std::path::PathBuf,
-        Option<Box<Decoded>>,
-        u32,
-        Vec<(u32, String)>,
-    ),
+    /// The other audio streams of files that have some.
+    Others(Vec<(std::path::PathBuf, Others)>),
 }
 
 fn decode_file(path: &std::path::Path, rate: Option<u32>) -> Result<Decoded, String> {
-    decode_stream_of(path, None, rate)
+    decode_shown(path, rate, |_| {})
 }
 
-/// Like `decode_file`, for one audio stream of the file.
-fn decode_stream_of(
-    path: &std::path::Path,
-    stream: Option<u32>,
-    rate: Option<u32>,
-) -> Result<Decoded, String> {
-    decode_shown(path, stream, rate, |_| {})
-}
-
-/// The same, with the share that is done told to `told`. The waveform and the sound are read side
+/// Like `decode_file`, with the share that is done told to `told`. The waveform and the sound are read side
 /// by side: in a video each is a way through the whole file.
 fn decode_shown(
     path: &std::path::Path,
-    stream: Option<u32>,
     rate: Option<u32>,
     told: impl Fn(f64),
 ) -> Result<Decoded, String> {
-    crate::media::wave_and_sound(path, stream, rate, told)
+    crate::media::wave_and_sound(path, None, rate, told)
 }
 
 /// Finished takes with their peaks and sound. One that cannot be read back stays on disk.
@@ -257,8 +247,6 @@ struct App {
     dropped: Option<(Vec<std::path::PathBuf>, std::time::Instant)>,
     /// Where the pointer was with them, when the system told.
     dropped_at: Option<egui::Pos2>,
-    /// The other audio streams of files whose first one is still being read.
-    streams_wait: Vec<(std::path::PathBuf, Vec<(u32, String)>)>,
     /// Files being read for the Files panel. They join the session together.
     importing: usize,
     view: View,
@@ -371,15 +359,41 @@ impl App {
             Job::Audio(p, _) | Job::Session(p) | Job::Link(_, p) => p
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-            Job::Takes(_) | Job::Streams(..) | Job::Search(..) => String::new(),
+            Job::Takes(_) | Job::Others(..) | Job::Search(..) => String::new(),
         };
         if !name.is_empty() {
             self.view.chosen = Some(format!("Opening {name}..."));
         }
+        let cache = crate::taking::cache_root(self.view.settings_dir.as_deref());
+        let cache = cache.map(|c| c.join("streams"));
         std::thread::spawn(move || {
             let done = match job {
                 Job::Takes(takes) => Done::Takes(read_takes(takes, rate), rate.unwrap_or(48_000)),
-                Job::Audio(path, drop) => {
+                Job::Audio(from, drop) => {
+                    // What only the system can decode becomes a WAV in the cache first.
+                    let path = match crate::system_decode::needs_system(&from) {
+                        true => match &cache {
+                            Some(c) => crate::system_decode::convert(&from, c),
+                            None => Err("There is no cache folder for its sound.".into()),
+                        },
+                        false => Ok(from.clone()),
+                    };
+                    let path = match path {
+                        Ok(p) => p,
+                        Err(e) => {
+                            let _ = tx.send(Done::Audio {
+                                path: from.clone(),
+                                from,
+                                file: Err(e),
+                                others: Vec::new(),
+                                rate: 48_000,
+                                drop,
+                                stayed: None,
+                            });
+                            ctx.request_repaint();
+                            return;
+                        }
+                    };
                     let (path, failed) = match &into {
                         Some(into) => into.take(&path),
                         None => (path, None),
@@ -405,9 +419,10 @@ impl App {
                             let size = (i.sample_rate, i.channels, i.length);
                             Ok((crate::session_reading::stand_in(&path, size), None))
                         }
-                        _ => decode_shown(&path, None, rate, told),
+                        _ => decode_shown(&path, rate, told),
                     };
                     Done::Audio {
+                        from,
                         file,
                         others: media::other_streams(&path),
                         path,
@@ -417,15 +432,12 @@ impl App {
                     }
                 }
                 Job::Search(dir, wanted) => Done::Found(crate::missing_box::search(&dir, &wanted)),
-                Job::Streams(path, mut left) => {
-                    let (id, label) = left.remove(0);
-                    let read = decode_stream_of(&path, Some(id), rate);
-                    let read = read.map(|(mut wave, pcm)| {
-                        wave.name = format!("{} - {label}", wave.name);
-                        Box::new((wave, pcm))
+                Job::Others(paths) => {
+                    let all = paths.into_iter().map(|p| {
+                        let others = media::other_streams(&p);
+                        (p, others)
                     });
-                    let read = read.map_err(|e| eprintln!("Could not read {label}: {e}"));
-                    Done::Stream(path, read.ok(), rate.unwrap_or(48_000), left)
+                    Done::Others(all.filter(|a| !a.1.is_empty()).collect())
                 }
                 Job::Link(old, new) => {
                     let file = decode_file(&new, rate);
@@ -877,7 +889,7 @@ impl App {
         });
         let view = &mut self.view;
         let mut beside: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
-        let mut streams = Vec::new();
+        let mut sessions = Vec::new();
         let mut new = Vec::new();
         for done in finished {
             if let Done::Audio {
@@ -902,6 +914,7 @@ impl App {
                 }
                 Done::Audio {
                     path,
+                    from,
                     file,
                     others,
                     rate,
@@ -923,9 +936,9 @@ impl App {
                         }
                     }
                     Ok((wave, pcm)) => {
-                        view.last_dir = path.parent().map(std::path::Path::to_path_buf);
+                        view.last_dir = from.parent().map(std::path::Path::to_path_buf);
                         if !matches!(drop, Place::Insert { .. }) {
-                            view.note_recent(&path);
+                            view.note_recent(&from);
                         }
                         let name = wave.name.clone();
                         if !matches!(drop, Place::Window) && wave.is_stand_in() {
@@ -964,18 +977,12 @@ impl App {
                             }
                         }
                         view.chosen = Some(format!("Opened {name}"));
-                        if !others.is_empty() {
-                            self.streams_wait.push((path, others));
-                        }
+                        view.list_streams(&path, &others);
                     }
                 },
-                Done::Stream(path, read, rate, left) => {
-                    let there = match read {
-                        Some(read) => view.list_stream(&path, read.0, read.1, rate),
-                        None => view.has_file(&path),
-                    };
-                    if there && !left.is_empty() {
-                        streams.push((path, left));
+                Done::Others(all) => {
+                    for (path, others) in all {
+                        view.list_streams(&path, &others);
                     }
                 }
                 Done::Found(found) => {
@@ -1057,7 +1064,9 @@ impl App {
                             }
                             view.media.push(wave);
                         }
-                        view.list_session_files(&s.media_paths);
+                        view.list_session_files(&s.media_paths, &s.media_streams);
+                        let more = s.media_paths.iter().map(std::path::PathBuf::from);
+                        sessions.extend(more.filter(|p| crate::video::looks_like_video(p)));
                         let wake = ctx.clone();
                         view.read_session_files(move || wake.request_repaint());
                         view.chosen = Some(match other {
@@ -1081,16 +1090,13 @@ impl App {
             self.view
                 .read_new_files(&new, move || wake.request_repaint());
         }
-        // A file's other streams are read once its first one is.
-        for (path, others) in std::mem::take(&mut self.streams_wait) {
-            match self.view.waits.iter().any(|w| w.path == path) {
-                true => self.streams_wait.push((path, others)),
-                false => streams.push((path, others)),
-            }
+        if !sessions.is_empty() {
+            self.start(Job::Others(sessions), None, ctx);
         }
-        for (path, left) in streams {
-            self.start(Job::Streams(path, left), None, ctx);
-        }
+        let wake = ctx.clone();
+        self.view
+            .read_wanted_streams(move || wake.request_repaint());
+        self.view.drop_lost_streams();
         if self.importing == 0 {
             self.view.join_imported();
             self.view.finish_landings();
@@ -2937,7 +2943,6 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 title: String::new(),
                 dropped: None,
                 dropped_at: None,
-                streams_wait: Vec::new(),
                 importing: 0,
                 view,
                 jobs: Vec::new(),

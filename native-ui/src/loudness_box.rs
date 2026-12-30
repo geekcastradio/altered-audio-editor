@@ -313,7 +313,10 @@ impl View {
             .or_else(|| kept.as_str().map(str::to_string))
             .unwrap_or_else(|| "podcast-stereo".into());
         let region = self.saved_value(KEY_REGION);
-        let region = region.as_str().unwrap_or(DEFAULT_REGION);
+        // Until one is picked, the one this computer's time zone is in.
+        let zone = iana_time_zone::get_timezone().ok();
+        let guess = crate::loudness_check::region_for_zone(zone.as_deref());
+        let region = region.as_str().unwrap_or(guess);
         let custom = self.loudness_targets().pop();
         self.close_modal();
         self.dialog = None;

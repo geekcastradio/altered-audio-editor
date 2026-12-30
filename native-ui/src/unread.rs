@@ -8,7 +8,14 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::shell::{FileRow, View};
+use crate::shell::{FileRow, StreamOf, View};
+
+/// What a stream's row is found by, and its clips are called.
+fn stream_name(of: &StreamOf) -> String {
+    let file = of.path.file_name();
+    let file = file.map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    format!("{file} - {}", of.label)
+}
 
 impl View {
     /// Lists a file in the Files panel; what is open stays open. A file that is there is only
@@ -34,6 +41,7 @@ impl View {
         }
         let doc = pcm.map(|pcm| crate::waveedit::WaveDoc::drawn(&wave, pcm, rate));
         self.files.push(FileRow {
+            stream: None,
             history: None,
             live: false,
             own: false,
@@ -56,22 +64,74 @@ impl View {
         self.files.iter().any(|f| f.path.as_deref() == Some(path))
     }
 
-    /// Another audio stream of the file at `path`, read after it: listed, with what is open and
-    /// picked left as it is. False when that file was closed since; then it is not listed.
-    pub fn list_stream(
-        &mut self,
-        path: &Path,
-        wave: crate::waveform::WaveData,
-        pcm: Option<crate::audio::Audio>,
-        rate: u32,
-    ) -> bool {
+    /// The other audio streams of the file at `path`, each with its id, its name and its size:
+    /// listed under it, with what is open and picked left as it is. They are read when they are
+    /// first used. Nothing is listed for a file that was closed since.
+    pub fn list_streams(&mut self, path: &Path, others: &[(u32, String, (u32, u16, u64))]) {
         if !self.has_file(path) {
-            return false;
+            return;
         }
-        let picked = self.selected_file;
-        self.list_read(None, wave, pcm, rate);
-        self.selected_file = picked;
-        true
+        for (id, label, size) in others {
+            let of = StreamOf {
+                path: path.to_path_buf(),
+                id: *id,
+                label: label.clone(),
+            };
+            let same = |s: &StreamOf| s.path == of.path && s.id == of.id;
+            if let Some(f) = self
+                .files
+                .iter_mut()
+                .find(|f| f.stream.as_ref().is_some_and(same))
+            {
+                f.name = stream_name(&of);
+                f.stream = Some(of);
+                continue;
+            }
+            let wave = crate::waveform::WaveData::stand_in(stream_name(&of), *size);
+            self.push_stream(of, Arc::new(wave), false);
+        }
+    }
+
+    pub(crate) fn push_stream(
+        &mut self,
+        of: StreamOf,
+        wave: Arc<crate::waveform::WaveData>,
+        of_session: bool,
+    ) {
+        self.files.push(FileRow {
+            history: None,
+            live: false,
+            own: false,
+            error: None,
+            name: stream_name(&of),
+            path: None,
+            stream: Some(of),
+            chain: Default::default(),
+            of_session: of_session.then(|| wave.clone()),
+            wave,
+            doc: None,
+        });
+    }
+
+    /// The streams of a file that was closed go with it, unless something plays or changed them.
+    pub fn drop_lost_streams(&mut self) {
+        let lost = |i: &usize| {
+            let f = &self.files[*i];
+            let of = f.stream.as_ref().filter(|s| !self.has_file(&s.path));
+            of.is_some()
+                && f.of_session.is_none()
+                && f.doc.as_ref().is_none_or(|d| !d.edited)
+                && !Arc::ptr_eq(&f.wave, &self.wave)
+                && !self.file_used(*i)
+        };
+        let lost: Vec<usize> = (0..self.files.len()).filter(lost).collect();
+        if lost.is_empty() {
+            return;
+        }
+        for i in lost.into_iter().rev() {
+            self.files.remove(i);
+        }
+        self.pick_files(&[]);
     }
 
     /// Once all the files of an import are read: they join the session, as one undo step, so they
@@ -136,6 +196,18 @@ impl View {
             let Some((m, Some(wave))) = m.zip(self.media.get(n).cloned()) else {
                 continue;
             };
+            if let Some(id) = m.stream {
+                let same = |s: &StreamOf| s.path == m.path && s.id == id;
+                if !self
+                    .files
+                    .iter()
+                    .any(|f| f.stream.as_ref().is_some_and(same))
+                {
+                    let (path, label) = (m.path.clone(), format!("Audio {id}"));
+                    self.push_stream(StreamOf { path, id, label }, wave, true);
+                }
+                continue;
+            }
             let there = |f: &FileRow| f.path.as_deref() == Some(m.path.as_path());
             if self.files.iter().any(there) {
                 continue;
@@ -144,6 +216,7 @@ impl View {
                 .pcm_of(&wave)
                 .map(|pcm| crate::waveedit::WaveDoc::drawn(&wave, pcm, rate));
             self.files.push(FileRow {
+                stream: None,
                 history: None,
                 live: false,
                 own: false,
@@ -182,6 +255,7 @@ impl View {
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let wave = Arc::new(crate::media_less_wave(&name, 48_000, 0));
         self.files.push(FileRow {
+            stream: None,
             history: None,
             live: false,
             own: false,

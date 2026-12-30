@@ -823,6 +823,8 @@ impl View {
             f.text(b, why, FONT_SIZE_SMALL, TEXT_FAINT, Face::Plain);
             f.gap(34.0);
         }
+        let on = self.page_setting("loadingBox") == true;
+        tick(f, on, "Show a box while files load", "check:loadingBox", "Off, the clips, the Files panel and the status bar say how far it is. On, a box says it too. It never stops you from working.");
     }
 
     fn look_act(&mut self, rest: &str) {
