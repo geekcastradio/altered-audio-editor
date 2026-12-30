@@ -649,7 +649,7 @@ impl View {
 
     /// The media number of a file in the Files panel, given one when it had none, and its name
     /// without the extension.
-    fn media_of_file(&mut self, i: usize) -> (usize, String) {
+    pub(crate) fn media_of_file(&mut self, i: usize) -> (usize, String) {
         let f = &self.files[i];
         let (wave, name, path) = (f.wave.clone(), f.name.clone(), f.path.clone());
         let there = |m: &Option<std::sync::Arc<crate::waveform::WaveData>>| {

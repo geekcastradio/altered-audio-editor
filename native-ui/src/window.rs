@@ -142,6 +142,8 @@ enum Place {
     Drop(u32, usize),
     /// A clip at the playhead on the selected track, or on a new track.
     Insert { as_track: bool },
+    /// The sound of the session's video: a clip where the video starts.
+    VideoSound,
     /// Listed in the Files panel, with whatever is open staying open.
     List,
 }
@@ -255,6 +257,8 @@ struct App {
     dropped: Option<(Vec<std::path::PathBuf>, std::time::Instant)>,
     /// Where the pointer was with them, when the system told.
     dropped_at: Option<egui::Pos2>,
+    /// The other audio streams of files whose first one is still being read.
+    streams_wait: Vec<(std::path::PathBuf, Vec<(u32, String)>)>,
     /// Files being read for the Files panel. They join the session together.
     importing: usize,
     view: View,
@@ -390,12 +394,22 @@ impl App {
                             wake.request_repaint();
                         }
                     };
+                    // What goes to the list or a track is there at once, and is read behind it.
+                    let about = match drop {
+                        Place::Window => None,
+                        _ => Some(crate::codecs::probe(&path)),
+                    };
+                    let file = match about {
+                        Some(Err(e @ crate::codecs::ProbeError::NoAudio)) => Err(e.to_string()),
+                        Some(Ok(i)) if i.length > 0 => {
+                            let size = (i.sample_rate, i.channels, i.length);
+                            Ok((crate::session_reading::stand_in(&path, size), None))
+                        }
+                        _ => decode_shown(&path, None, rate, told),
+                    };
                     Done::Audio {
-                        file: decode_shown(&path, None, rate, told),
-                        others: match drop {
-                            Place::Window | Place::List => media::other_streams(&path),
-                            _ => Vec::new(),
-                        },
+                        file,
+                        others: media::other_streams(&path),
                         path,
                         rate: rate.unwrap_or(48_000),
                         drop,
@@ -580,14 +594,12 @@ impl App {
         }
         let job = Job::Audio(path.to_path_buf(), drop);
         let video = crate::video::looks_like_video(path);
-        // With a session in front a video becomes the session's video, and its sound goes on the
-        // first track only when the session has no clips yet.
+        // With a session in front a video becomes the session's video, and its sound goes on a
+        // track: the first with nothing on it, else a new one.
         let attach = video && self.view.scene == Scene::Multitrack;
         match job {
             Job::Audio(p, Place::Window) if attach => {
-                if self.view.tracks.iter().all(|t| t.clips.is_empty()) {
-                    self.spawn(Job::Audio(p, Place::Insert { as_track: false }), ctx);
-                }
+                self.spawn(Job::Audio(p, Place::VideoSound), ctx);
             }
             job => self.spawn(job, ctx),
         }
@@ -866,6 +878,7 @@ impl App {
         let view = &mut self.view;
         let mut beside: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
         let mut streams = Vec::new();
+        let mut new = Vec::new();
         for done in finished {
             if let Done::Audio {
                 stayed: Some(why), ..
@@ -895,6 +908,13 @@ impl App {
                     drop,
                     ..
                 } => match file {
+                    Err(e)
+                        if matches!(drop, Place::VideoSound)
+                            && e.contains(&crate::codecs::ProbeError::NoAudio.to_string()) =>
+                    {
+                        view.chosen =
+                            Some("This video has no sound. The picture was added.".into());
+                    }
                     Err(e) => {
                         view.say_wrong(format!("Could not open {}: {e}", path.display()));
                         view.list_unread(&path, Some(e), false);
@@ -908,14 +928,23 @@ impl App {
                             view.note_recent(&path);
                         }
                         let name = wave.name.clone();
+                        if !matches!(drop, Place::Window) && wave.is_stand_in() {
+                            new.push(path.clone());
+                        }
                         match drop {
                             Place::Drop(id, n) => {
                                 view.list_read(Some(&path), wave, pcm, rate);
                                 view.landed(id, n, Some(path.clone()));
                             }
                             Place::Insert { as_track } => {
-                                view.pending_src = Some(crate::audio::MediaSrc::File(path.clone()));
-                                view.insert_audio(as_track, wave, pcm.map(|p| (p, rate)));
+                                view.list_read(Some(&path), wave, pcm, rate);
+                                view.join_imported();
+                                view.insert_listed(as_track, &path, None);
+                            }
+                            Place::VideoSound => {
+                                view.list_read(Some(&path), wave, pcm, rate);
+                                view.join_imported();
+                                view.insert_video_sound(&path);
                             }
                             Place::List => {
                                 view.list_read(Some(&path), wave, pcm, rate);
@@ -936,7 +965,7 @@ impl App {
                         }
                         view.chosen = Some(format!("Opened {name}"));
                         if !others.is_empty() {
-                            streams.push((path, others));
+                            self.streams_wait.push((path, others));
                         }
                     }
                 },
@@ -1046,6 +1075,18 @@ impl App {
         for (old, new) in beside {
             self.view.missing_linked(&old, &new, None);
             self.start(Job::Link(old, new), None, ctx);
+        }
+        if !new.is_empty() {
+            let wake = ctx.clone();
+            self.view
+                .read_new_files(&new, move || wake.request_repaint());
+        }
+        // A file's other streams are read once its first one is.
+        for (path, others) in std::mem::take(&mut self.streams_wait) {
+            match self.view.waits.iter().any(|w| w.path == path) {
+                true => self.streams_wait.push((path, others)),
+                false => streams.push((path, others)),
+            }
         }
         for (path, left) in streams {
             self.start(Job::Streams(path, left), None, ctx);
@@ -1809,7 +1850,9 @@ impl eframe::App for App {
         }
         if std::mem::take(&mut self.view.want_video_file) {
             if let Some(path) = pick_video() {
-                self.view.set_video(path);
+                if self.view.set_video(path.clone()) && !self.view.plays_file(&path) {
+                    self.spawn(Job::Audio(path, Place::VideoSound), &ctx);
+                }
             }
         }
         if std::mem::take(&mut self.view.want_video_mix) {
@@ -2901,6 +2944,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
                 title: String::new(),
                 dropped: None,
                 dropped_at: None,
+                streams_wait: Vec::new(),
                 importing: 0,
                 view,
                 jobs: Vec::new(),

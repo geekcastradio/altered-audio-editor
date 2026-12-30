@@ -856,6 +856,8 @@ pub struct View {
     #[cfg(all(feature = "media", not(test)))]
     pub readings: Vec<crate::session_reading::Reading>,
     #[cfg(all(feature = "media", not(test)))]
+    pub(crate) guessed: Vec<std::sync::Weak<crate::waveform::WaveData>>,
+    #[cfg(all(feature = "media", not(test)))]
     pub waits: Vec<crate::session_reading::Waits>,
     /// The file to open in the Waveform editor once it is read.
     #[cfg(all(feature = "media", not(test)))]
@@ -1300,6 +1302,8 @@ impl View {
             reading: 0,
             #[cfg(all(feature = "media", not(test)))]
             readings: Vec::new(),
+            #[cfg(all(feature = "media", not(test)))]
+            guessed: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
             waits: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
@@ -1871,6 +1875,69 @@ impl View {
             .min(self.tracks.len().saturating_sub(1));
         let start = if as_track { 0.0 } else { self.playhead };
         self.add_clip(track, start, wave, pcm);
+        true
+    }
+
+    /// Whether a clip of the session plays the file at `path`.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn plays_file(&self, path: &std::path::Path) -> bool {
+        let row = |f: &&FileRow| f.path.as_deref() == Some(path);
+        let Some(f) = self.files.iter().find(row) else {
+            return false;
+        };
+        let its = |m: usize| {
+            let w = self.media.get(m).and_then(Option::as_ref);
+            w.is_some_and(|w| std::sync::Arc::ptr_eq(w, &f.wave))
+        };
+        let mut clips = self.tracks.iter().flat_map(|t| &t.clips);
+        clips.any(|c| c.media.is_some_and(its))
+    }
+
+    /// The sound of the session's video, which is in the Files panel: a clip where the video
+    /// starts, on the first track with nothing on it, else on a new one.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn insert_video_sound(&mut self, path: &std::path::Path) -> bool {
+        if self.scene != Scene::Multitrack || self.plays_file(path) {
+            return false;
+        }
+        let free = |t: &crate::multitrack::DemoTrack| t.midi.is_none() && t.clips.is_empty();
+        let free = self.tracks.iter().position(free);
+        self.selected_track = free.or(self.tracks.len().checked_sub(1));
+        // One that takes another's place starts where that one did, also before it has.
+        let video = self.master.video.as_ref();
+        let start = video.map_or(0.0, |v| v.offset.max(0.0)) as f32;
+        self.insert_listed(free.is_none(), path, Some(start))
+    }
+
+    /// The same as `insert_audio` for a file that is in the Files panel.
+    #[cfg(all(feature = "media", not(test)))]
+    pub fn insert_listed(
+        &mut self,
+        as_track: bool,
+        path: &std::path::Path,
+        start: Option<f32>,
+    ) -> bool {
+        let row = |f: &FileRow| f.path.as_deref() == Some(path) && f.error.is_none();
+        let Some(i) = self.files.iter().position(row) else {
+            return false;
+        };
+        if self.scene != Scene::Multitrack {
+            return false;
+        }
+        if as_track || self.tracks.is_empty() {
+            self.add_track();
+        }
+        let last = self.tracks.len().saturating_sub(1);
+        let track = self.selected_track.unwrap_or(0).min(last);
+        let start = start.unwrap_or(if as_track { 0.0 } else { self.playhead });
+        let wave = &self.files[i].wave;
+        let length = wave.length as f32 / wave.rate.max(1) as f32;
+        let (number, name) = self.media_of_file(i);
+        let clip = plain_clip(name, start, length, number);
+        let index = self.tracks[track].clips.len();
+        self.edit(crate::edits::Edit::AddClip { track, index, clip });
+        self.end = self.end.max(start + length);
+        self.selected_track = Some(track);
         true
     }
 

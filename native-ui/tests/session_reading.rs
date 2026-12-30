@@ -271,3 +271,82 @@ fn reading_shows_on_the_clips_and_never_over_the_editor() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A file put on a track is there at once: a row in the Files panel, a clip, and how far it is
+/// read. Its length is the file's own once that is known.
+#[test]
+fn a_file_put_on_a_track_is_listed_at_once_and_read_behind_it() {
+    let dir = std::env::temp_dir().join(format!("aae-new-file-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("video sound.wav");
+    tone(&path);
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    v.scene = Scene::Multitrack;
+    v.files.clear();
+    let rows = v.files.len();
+    // A header that says a little more than there is.
+    let guess = stand_in(&path, (44_100, 2, 44_100 * 3 + 900));
+    v.list_read(Some(&path), guess, None, 48_000);
+    v.join_imported();
+    assert!(v.insert_listed(false, &path, None), "{:?}", v.chosen);
+    v.read_new_files(&[path.clone()], || {});
+    assert_eq!(v.files.len(), rows + 1);
+    assert_eq!(v.files[rows].path.as_deref(), Some(path.as_path()));
+    let clip = |v: &View| v.tracks.iter().flat_map(|t| &t.clips).next().cloned();
+    let first = clip(&v).expect("a clip at once");
+    assert_eq!(first.name, "video sound");
+    assert!(first.length > 3.01);
+    until(&mut v, |v| v.readings.is_empty());
+    let now = clip(&v).unwrap();
+    assert!((now.length - 3.0).abs() < 0.001, "{}", now.length);
+    let wave = v.media[now.media.unwrap()].clone().unwrap();
+    assert!(!wave.is_stand_in() && Arc::ptr_eq(&wave, &v.files[rows].wave));
+    // Undo takes the clip off and leaves the file.
+    v.undo();
+    assert!(clip(&v).is_none());
+    assert_eq!(v.files.len(), rows + 1);
+}
+
+/// A video's sound shows in the Multitrack editor: on a track with
+/// nothing on it, where the video starts, and not twice.
+#[test]
+fn the_sound_of_a_video_goes_on_a_track() {
+    let dir = std::env::temp_dir().join(format!("aae-video-sound-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut v = View::demo(Scene::Multitrack);
+    v.clear_session();
+    v.scene = Scene::Multitrack;
+    v.files.clear();
+    let add = |v: &mut View, name: &str| {
+        let path = dir.join(name);
+        tone(&path);
+        v.set_video(path.clone());
+        v.list_read(
+            Some(&path),
+            stand_in(&path, (44_100, 2, 44_100 * 3)),
+            None,
+            48_000,
+        );
+        v.join_imported();
+        let put = v.insert_video_sound(&path);
+        v.read_new_files(&[path.clone()], || {});
+        assert!(v.plays_file(&path));
+        assert!(!v.insert_video_sound(&path), "once is enough");
+        put
+    };
+    let tracks = v.tracks.len().max(1);
+    assert!(add(&mut v, "one.wav"));
+    assert_eq!(v.tracks.len(), tracks);
+    assert_eq!(v.tracks[0].clips.len(), 1);
+    // The next video takes the place of the first, and starts where that one did.
+    v.set_video_start("2");
+    assert!(add(&mut v, "two.wav"));
+    // A free track is used before one is added.
+    assert_eq!(v.tracks.len(), tracks.max(2));
+    let new = v.tracks.iter().skip(1).find(|t| !t.clips.is_empty());
+    assert_eq!(new.unwrap().clips[0].start, 2.0);
+    assert_eq!(v.files.len(), 2);
+    until(&mut v, |v| v.readings.is_empty());
+    assert!(v.media.iter().flatten().all(|w| !w.is_stand_in()));
+}
