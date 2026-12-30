@@ -14,7 +14,7 @@ This page is for teachers and the people who manage school computers. It states 
 - The release page has an **MSI package** for Group Policy and similar tools, an installer for single computers, and a portable zip that runs from a folder or a USB drive without installing.
 - Each release lists SHA-256 checksums (`SHA256SUMS.txt`) so a copy can be verified before it is deployed.
 - The app is **not code signed yet**. Managed computers that only allow signed software will need an exception until it is.
-- Windows 10 and 11 (64-bit) is the supported and tested system. Linux and macOS builds are experimental.
+- Windows 10 and 11 (64-bit) is the supported and tested system. Windows 7, 8 and 8.1 are not supported. Linux and macOS builds are experimental.
 
 ## Network use
 
