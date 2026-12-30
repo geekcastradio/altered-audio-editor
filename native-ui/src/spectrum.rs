@@ -193,7 +193,6 @@ enum Hold {
     Band(Pos2, f64),
     /// The one box, by a side, a corner or its inside.
     Box(BoxShape, BoxHit, Pos2),
-    Strength(Rect),
 }
 
 pub struct Spectrum {
@@ -211,6 +210,8 @@ pub struct Spectrum {
     pub brush: f32,
     /// How far Repair goes, in percent.
     pub strength: f32,
+    /// The bar's button turns the area down by 24 dB, not 12.
+    pub deep: bool,
     pub shapes: Vec<SpectralShape>,
     /// The side the shapes were drawn on, with the two views stacked.
     pub owner: Option<usize>,
@@ -262,6 +263,7 @@ impl Default for Spectrum {
             share: 0.4,
             brush: 16.0,
             strength: 100.0,
+            deep: false,
             shapes: Vec::new(),
             owner: None,
             sides: [true; 2],
@@ -461,65 +463,119 @@ impl View {
             left = left.min(across.x(e.t0));
             top = top.min(up.y_frac(e.f1));
         }
-        let one = self.one_box();
-        let high = if one.is_some() { 46.0 } else { 24.0 };
-        let x = left.min(b.max.x - 398.0).max(b.min.x + 4.0);
-        let y = (top - high - 4.0).clamp(b.min.y + 4.0, (b.max.y - high).max(b.min.y + 4.0));
+        let parts = [
+            ("Play", "do:Play Selected Area", 30.0),
+            ("|", "none", 7.0),
+            (["-12 dB", "-24 dB"][usize::from(s.deep)], "cut", 52.0),
+            ("", "cuts", 18.0),
+            ("Repair", "do:Auto Heal Selection", 58.0),
+            ("Remove", "do:Remove Selected Area", 62.0),
+            ("|", "none", 7.0),
+            ("Details", "more", 26.0),
+            ("Clear", "clear", 24.0),
+        ];
+        let wide = parts.iter().map(|p| p.2).sum::<f32>() + 6.0;
+        let high = 28.0;
+        let x = left.min(b.max.x - wide - 4.0).max(b.min.x + 4.0);
+        let y = (top - high - 5.0).clamp(b.min.y + 4.0, (b.max.y - high).max(b.min.y + 4.0));
         let mut out = vec![(
-            r(x, y, x + 394.0, y + high),
+            r(x, y, x + wide, y + high),
             String::new(),
             "bar".to_string(),
         )];
-        let mut row = y + 2.0;
-        if let Some(one) = one {
-            let v = boxes::box_values(&one, f64::from(self.wave.rate), self.nyquist());
-            let mut at = x + 4.0;
-            for (name, shown, act, wide) in [
-                ("From", format!("{:.3} s", v.start), "from", 92.0),
-                ("to", format!("{:.3} s", v.end), "to", 78.0),
-                ("Low", format!("{} Hz", hz_text(v.low)), "low", 98.0),
-                ("High", format!("{} Hz", hz_text(v.high)), "high", 104.0),
-            ] {
-                out.push((
-                    r(at, row, at + wide, row + 20.0),
-                    format!("{name}|{shown}"),
-                    format!("field:{act}"),
-                ));
-                at += wide + 5.0;
-            }
-            row += 22.0;
+        let mut at = x + 3.0;
+        for (name, act, wide) in parts {
+            let of = r(at, y + 3.0, at + wide, y + high - 3.0);
+            out.push((of, name.into(), act.into()));
+            at += wide;
         }
-        let mut at = x + 4.0;
-        for (name, act, wide) in [
-            ("Play", "Play Selected Area", 38.0),
-            ("-12 dB", "Reduce Selected Area 12 dB", 50.0),
-            ("-24 dB", "Reduce Selected Area 24 dB", 50.0),
-            ("Remove", "Remove Selected Area", 58.0),
-            ("Repair", "Auto Heal Selection", 50.0),
-        ] {
-            out.push((
-                r(at, row, at + wide, row + 20.0),
-                name.into(),
-                format!("do:{act}"),
-            ));
-            at += wide + 4.0;
-        }
-        out.push((
-            r(at, row, at + 62.0, row + 20.0),
-            String::new(),
-            "strength".into(),
-        ));
-        out.push((
-            r(at + 64.0, row, at + 100.0, row + 20.0),
-            format!("{}%", s.strength.round()),
-            "none".into(),
-        ));
-        out.push((
-            r(x + 370.0, row, x + 390.0, row + 20.0),
-            "\u{d7}".into(),
-            "clear".into(),
-        ));
         out
+    }
+
+    /// The box's own times and frequencies, beside its sides, where there is room for them.
+    fn box_marks(&self, b: Rect, pane: usize) -> Vec<(Pos2, egui::Align2, String)> {
+        let shown = self.tool != SPOT && self.pane_shows(pane);
+        let Some(one) = self.one_box().filter(|_| shown) else {
+            return Vec::new();
+        };
+        let (across, up) = (self.across(b), self.up(b));
+        let v = boxes::box_values(&one, f64::from(self.wave.rate), self.nyquist());
+        let (left, right) = (across.x(one.start), across.x(one.end));
+        let (top, bottom) = (up.y_frac(one.top), up.y_frac(one.bottom));
+        let mut out = Vec::new();
+        let mut put = |x: f32, y: f32, to: egui::Align2, text: String| {
+            let wide = crate::form::measure(&text, 11.0, false);
+            let from = if to.x() == egui::Align::Max {
+                x - wide
+            } else {
+                x
+            };
+            if from >= b.min.x + 2.0 && from + wide <= b.max.x - 2.0 && y > b.min.y && y < b.max.y {
+                out.push((pos2(x, y), to, text));
+            }
+        };
+        let under = bottom + 9.0;
+        if under < b.max.y - 6.0 {
+            put(
+                left,
+                under,
+                egui::Align2::LEFT_CENTER,
+                format!("{:.3} s", v.start),
+            );
+            // Both only where they do not run into each other.
+            if right - left > 110.0 {
+                put(
+                    right,
+                    under,
+                    egui::Align2::RIGHT_CENTER,
+                    format!("{:.3} s", v.end),
+                );
+            }
+        }
+        put(
+            right + 5.0,
+            top + 6.0,
+            egui::Align2::LEFT_CENTER,
+            format!("{} Hz", hz_text(v.high)),
+        );
+        if bottom - top > 24.0 {
+            put(
+                right + 5.0,
+                bottom - 6.0,
+                egui::Align2::LEFT_CENTER,
+                format!("{} Hz", hz_text(v.low)),
+            );
+        }
+        out
+    }
+
+    /// Turns the selected area down by 12 or 24 dB. The bar's button keeps that amount.
+    pub(crate) fn cut_area(&mut self, deep: bool, w: f32, h: f32) {
+        self.spectrum.deep = deep;
+        let by = if deep { 24 } else { 12 };
+        self.choose(
+            &format!("Effects > Spectrum > Reduce Selected Area {by} dB"),
+            w,
+            h,
+        );
+    }
+
+    /// What a button of the bar over the selected area is for.
+    pub(crate) fn spectrum_hint(&self, w: f32, h: f32, at: Pos2) -> Option<&'static str> {
+        let views = self.spectrum_boxes(w, h);
+        let (pane, b) = views.iter().enumerate().find(|(_, b)| b.contains(at))?;
+        let bar = self.spectrum_bar(*b, pane);
+        let (.., act) = bar.iter().rev().find(|(of, ..)| of.contains(at))?;
+        Some(match act.as_str() {
+            "do:Play Selected Area" => "Play the selected area only",
+            "cut" => "Turn the selected area down",
+            "cuts" => "Pick how far to turn it down",
+            "do:Auto Heal Selection" => "Fill the selected area in from the sound around it",
+            "do:Remove Selected Area" => "Remove the selected area",
+            "more" => "Show its times, frequencies and repair strength in Spectrum Controls",
+            "clear" => "Clear the selection",
+            _ => return None,
+        })
     }
 
     /// The Waveform editor's file line: Follow, Spectrum, Save and Close.
@@ -580,11 +636,23 @@ impl View {
                     let path = format!("Effects > Spectrum > {path}");
                     self.choose(&path, w, h);
                 }
-                Some(("field", field)) => self.ask_box(field),
-                _ if act == "strength" => {
-                    self.spectrum.hold = Some((Hold::Strength(*of), pane));
-                    self.spectrum_dragged(w, h, at);
+                _ if act == "cut" => self.cut_area(self.spectrum.deep, w, h),
+                #[cfg(all(feature = "media", not(test)))]
+                _ if act == "cuts" => {
+                    let deep = self.spectrum.deep;
+                    let row = |name: &str, is: bool, act: &str| {
+                        let mut i = crate::context::Item::new(name, act);
+                        i.checked = is;
+                        i
+                    };
+                    let rows = vec![
+                        row("-12 dB", !deep, "cut:12"),
+                        row("-24 dB", deep, "cut:24"),
+                    ];
+                    let under = pos2(of.min.x - 52.0, of.max.y + 4.0);
+                    self.context = Some(crate::context::OpenContext::new("cut", under, rows));
                 }
+                _ if act == "more" => self.show_panel(ID),
                 _ if act == "clear" => self.spectrum.shapes.clear(),
                 _ => {}
             }
@@ -653,11 +721,6 @@ impl View {
             self.spectrum.share = share.clamp(0.12, 0.88);
             return true;
         }
-        if let Hold::Strength(b) = hold {
-            let share = ((at.x - b.min.x - 4.0) / (b.width() - 8.0)).clamp(0.0, 1.0);
-            self.spectrum.strength = (share * 20.0).round().max(1.0) * 5.0;
-            return true;
-        }
         let Some(b) = self.spectrum_boxes(w, h).get(pane).copied() else {
             return true;
         };
@@ -719,7 +782,7 @@ impl View {
                     _ => self.selection = Some((s0.min(frame), s0.max(frame))),
                 }
             }
-            Hold::Split | Hold::Strength(_) => {}
+            Hold::Split => {}
         }
         true
     }
@@ -1462,6 +1525,11 @@ impl View {
             f.text(b, text, FONT_SIZE_SMALL, TEXT_FAINT, Face::Strong);
             f.gap(18.0);
         };
+        // What is selected comes first, while something is.
+        if !s.shapes.is_empty() {
+            self.selection_group(f);
+        }
+        let top = f.y.max(top);
         let widths = [131.0, 196.0, 152.0, 226.0];
         let (mut x, mut row, mut low) = (0.0, top, top);
         for (k, w) in widths.into_iter().enumerate() {
@@ -1545,6 +1613,57 @@ impl View {
             x += w + 18.0;
         }
         f.y = low;
+    }
+
+    /// The selected area's numbers, to be typed, and how far Repair goes.
+    fn selection_group(&self, f: &mut crate::form::Form) {
+        use crate::form::{measure, Face};
+        let b = f.at(0.0, 160.0, 14.0);
+        f.text(b, "SELECTION", FONT_SIZE_SMALL, TEXT_FAINT, Face::Strong);
+        f.gap(18.0);
+        let (wide, mut x) = (f.width(), 0.0);
+        let mut place = |f: &mut crate::form::Form, need: f32| {
+            if x > 0.0 && x + need > wide {
+                x = 0.0;
+                f.gap(24.0);
+            }
+            let at = x;
+            x += need + 14.0;
+            at
+        };
+        let word = |f: &mut crate::form::Form, x: f32, text: &str| {
+            let long = measure(&crate::lang::tr(text), FONT_SIZE_SMALL, false) + 6.0;
+            let b = f.at(x, long, 20.0);
+            f.text(b, text, FONT_SIZE_SMALL, TEXT, Face::Plain);
+            long
+        };
+        if let Some(one) = self.one_box() {
+            let v = boxes::box_values(&one, f64::from(self.wave.rate), self.nyquist());
+            for (name, now, act, unit) in [
+                ("From", format!("{:.3}", v.start), "number:from", "s"),
+                ("To", format!("{:.3}", v.end), "number:to", "s"),
+                ("Low", hz_text(v.low), "number:low", "Hz"),
+                ("High", hz_text(v.high), "number:high", "Hz"),
+            ] {
+                let at = place(f, 124.0);
+                let long = word(f, at, name).max(32.0);
+                let b = f.at(at + long, 64.0, 20.0);
+                f.field(b, &now, act);
+                word(f, at + long + 70.0, unit);
+            }
+        }
+        let at = place(f, 230.0);
+        let long = word(f, at, "Repair strength");
+        let b = f.at(at + long, 90.0, 20.0);
+        f.slide(b, self.spectrum.strength / 100.0, "strength:slide");
+        let percent = format!("{}%", self.spectrum.strength.round());
+        word(f, at + long + 98.0, &percent);
+        f.gap(30.0);
+    }
+
+    /// The Repair strength slider: steps of five.
+    pub(crate) fn strength_slid(&mut self, share: f32) {
+        self.spectrum.strength = (share * 20.0).round().max(1.0) * 5.0;
     }
 
     /// The Linear to Log slider: five steps.
@@ -1727,32 +1846,57 @@ fn one_view(ctx: &egui::Context, p: &P, view: &View, b: Rect, pane: usize) {
             TEXT_DIM,
         );
     }
+    // Light on a dark ground, so they are read on any colours.
+    for (at, to, text) in view.box_marks(b, pane) {
+        let font = egui::FontId::proportional(11.0);
+        let words = within.layout_no_wrap(text, font, Color32::WHITE);
+        let of = to.anchor_size(at, words.size());
+        within.rect_filled(
+            of.expand2(egui::vec2(3.0, 0.0)),
+            2.0,
+            Color32::from_black_alpha(150),
+        );
+        within.galley(of.min, words, Color32::WHITE);
+    }
     let bar = view.spectrum_bar(b, pane);
     for (of, words, act) in &bar {
         match act.as_str() {
             "bar" => {
-                q.rect(*of, SURFACE_2);
-                q.outline(*of, BORDER_STRONG);
+                within.rect_filled(*of, 5.0, SURFACE_2);
+                q.outline_round(*of, BORDER_STRONG, 5.0);
             }
-            "strength" => {
-                let mid = of.center().y;
-                q.hline(mid, of.min.x + 4.0, of.max.x - 4.0, BORDER_STRONG);
-                let x = of.min.x + 4.0 + (of.width() - 8.0) * s.strength / 100.0;
-                within.circle_filled(pos2(x, mid), 5.0, ACCENT);
-            }
-            "none" => q.text_center(of.center().x, of.center().y, words, 11.0, TEXT_DIM),
-            _ if act.starts_with("field:") => {
-                let (name, shown) = words.split_once('|').unwrap_or_default();
-                let used = q.text(of.min.x, of.center().y, name, FONT_SIZE_SMALL, TEXT_DIM) + 4.0;
-                let box_ = r(of.min.x + used, of.min.y + 1.0, of.max.x, of.max.y - 1.0);
-                q.rect(box_, SURFACE_3);
-                q.outline(box_, BORDER_STRONG);
-                q.text_right(box_.max.x - 4.0, of.center().y, shown, 11.0, TEXT);
-            }
+            "none" => q.vline(of.center().x, of.min.y + 3.0, of.max.y - 3.0, BORDER_STRONG),
             _ => {
-                q.rect(*of, SURFACE_3);
-                q.outline(*of, BORDER_STRONG);
-                q.text_center(of.center().x, of.center().y, words, FONT_SIZE_SMALL, TEXT);
+                let over = s.hover.is_some_and(|at| of.contains(at));
+                if over {
+                    within.rect_filled(*of, 3.0, SURFACE_3);
+                }
+                let (c, ink) = (of.center(), TEXT);
+                let line = egui::Stroke::new(1.4, ink);
+                match act.as_str() {
+                    "do:Play Selected Area" => {
+                        let tip = [(-3.5, -5.0), (5.0, 0.0), (-3.5, 5.0)];
+                        let tip = tip.map(|(x, y)| pos2(c.x + x, c.y + y));
+                        let none = egui::Stroke::NONE;
+                        within.add(egui::Shape::convex_polygon(tip.to_vec(), ink, none));
+                    }
+                    "cuts" => {
+                        let to = pos2(c.x, c.y + 2.0);
+                        within.line_segment([pos2(c.x - 3.5, c.y - 1.5), to], line);
+                        within.line_segment([to, pos2(c.x + 3.5, c.y - 1.5)], line);
+                    }
+                    "more" => {
+                        for k in [-5.0, 0.0, 5.0] {
+                            within.circle_filled(pos2(c.x + k, c.y), 1.5, ink);
+                        }
+                    }
+                    "clear" => {
+                        let (a, z) = (pos2(c.x - 4.0, c.y - 4.0), pos2(c.x + 4.0, c.y + 4.0));
+                        within.line_segment([a, z], line);
+                        within.line_segment([pos2(a.x, z.y), pos2(z.x, a.y)], line);
+                    }
+                    _ => q.text_center(c.x, c.y, words, FONT_SIZE_SMALL, ink),
+                }
             }
         }
     }
