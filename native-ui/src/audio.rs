@@ -32,6 +32,8 @@ const BEHIND_SECONDS: u64 = 2;
 pub enum MediaSrc {
     /// A file on disk (a dropped or inserted file).
     File(PathBuf),
+    /// One audio stream of a file that has several.
+    Stream(PathBuf, u32),
     /// Audio in memory or in a temporary file (a recording, an effect's result), with its name.
     Audio(Audio, String),
 }

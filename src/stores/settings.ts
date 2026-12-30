@@ -59,6 +59,8 @@ export interface AppSettings {
   theme: AppTheme;
   /** How large the whole interface is, in percent: one of TEXT_SIZES. Text, numbers and controls scale together. */
   textSize: number;
+  /** The Rust interface shows a box while files load. This interface has one of its own. */
+  loadingBox: boolean;
   /** The language of the Rust interface, as a code such as "es". This interface is in English only. */
   language: string;
   /** Try the decoder built into the app before the system's for video pictures. Off by default. */
@@ -286,6 +288,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   colors: { ...NO_COLORS },
   theme: "dark",
   textSize: 100,
+  loadingBox: false,
   language: "en",
   videoBuiltIn: false,
   videoPicture: true,
@@ -400,6 +403,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     theme:
       o.theme === "light" ? "light" : o.theme === "system" ? "system" : o.theme === "classic" || (o.surface === "classic" && (o.theme === undefined || o.theme === "dark")) ? "classic" : "dark",
     textSize: (TEXT_SIZES as readonly number[]).includes(o.textSize as number) ? (o.textSize as number) : 100,
+    loadingBox: o.loadingBox === true,
     language: typeof o.language === "string" && /^[A-Za-z0-9-]{2,12}$/.test(o.language) ? o.language : "en",
     videoBuiltIn: o.videoBuiltIn === true,
     videoPicture: o.videoPicture !== false,

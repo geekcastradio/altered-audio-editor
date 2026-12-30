@@ -7,6 +7,7 @@
 //! from here: they are rebuilt on demand. Edit results, untitled files
 //! and recordings stay, since an open file or session may still use them.
 
+use crate::system_decode::{clean_name, reuse_or_write};
 use std::path::{Path, PathBuf};
 
 use crate::app_core::AppCore;
@@ -127,54 +128,6 @@ pub async fn cache_clear_peaks(app: State<'_, AppCore>) -> Result<u64, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Characters a file name cannot hold, plus anything unprintable, become `_`.
-fn clean_name(name: &str) -> String {
-    let s: String = name
-        .chars()
-        .map(|c| {
-            if "<>:\"/\\|?*".contains(c) || c.is_control() {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let s = s.trim().trim_end_matches('.');
-    if s.is_empty() {
-        "Audio".into()
-    } else {
-        s.into()
-    }
-}
-
-/// Returns `dest` if it is a finished copy newer than `source_time`; otherwise runs `write`
-/// into a `.part` file and moves it into place, so a stopped copy never looks finished.
-fn reuse_or_write(
-    dest: &Path,
-    source_time: Option<std::time::SystemTime>,
-    write: impl FnOnce(&Path) -> Result<(), String>,
-) -> Result<PathBuf, String> {
-    let fresh = std::fs::metadata(dest).ok().is_some_and(|m| {
-        m.len() > 0
-            && match (m.modified().ok(), source_time) {
-                (Some(copy), Some(src)) => copy >= src,
-                _ => true,
-            }
-    });
-    if fresh {
-        return Ok(dest.to_path_buf());
-    }
-    let part = dest.with_extension("part");
-    if let Err(e) = write(&part) {
-        let _ = std::fs::remove_file(&part);
-        return Err(e);
-    }
-    let _ = std::fs::remove_file(dest);
-    std::fs::rename(&part, dest)
-        .map_err(|e| format!("Could not finish {}: {e}", dest.display()))?;
-    Ok(dest.to_path_buf())
-}
-
 /// The sound of one audio stream of a file, copied out as a WAV in the cache's Streams folder
 /// and named `name`. Asking again for the same stream gives the same file, as long as the
 /// source has not changed, so opening a stream twice never makes a second copy.
@@ -211,63 +164,10 @@ pub async fn cache_convert_video(
     app: State<'_, AppCore>,
     source: PathBuf,
 ) -> Result<PathBuf, String> {
-    use std::hash::{Hash, Hasher};
     let folder = app.cache_root()?.join("streams");
-    spawn_blocking(move || {
-        std::fs::create_dir_all(&folder)
-            .map_err(|e| format!("Could not create {}: {e}", folder.display()))?;
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        key(&source).hash(&mut h);
-        let stem = source
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "video".into());
-        let dest = folder.join(format!(
-            "{} {:08x}.wav",
-            clean_name(&stem),
-            h.finish() as u32
-        ));
-        let src_time = std::fs::metadata(&source).and_then(|m| m.modified()).ok();
-        reuse_or_write(&dest, src_time, |part| decode_to_wav(&source, part))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Writes the system-decoded sound of `source` to `part` as a 16-bit WAV.
-fn decode_to_wav(source: &Path, part: &Path) -> Result<(), String> {
-    use std::cell::RefCell;
-    let writer: RefCell<Option<hound::WavWriter<std::io::BufWriter<std::fs::File>>>> =
-        RefCell::new(None);
-    let frames = altered_os_mf_read::read_audio(
-        source,
-        |f| {
-            let spec = hound::WavSpec {
-                channels: f.channels,
-                sample_rate: f.rate,
-                bits_per_sample: 16,
-                sample_format: hound::SampleFormat::Int,
-            };
-            *writer.borrow_mut() =
-                Some(hound::WavWriter::create(part, spec).map_err(|e| e.to_string())?);
-            Ok(())
-        },
-        |samples| match writer.borrow_mut().as_mut() {
-            Some(w) => samples
-                .iter()
-                .try_for_each(|s| w.write_sample(*s))
-                .map_err(|e| e.to_string()),
-            None => Err("The decoder gave sound before its format.".into()),
-        },
-    )?;
-    if frames == 0 {
-        return Err("This file has no sound the system could decode.".into());
-    }
-    writer
-        .into_inner()
-        .ok_or_else(|| "No sound was written.".to_string())?
-        .finalize()
-        .map_err(|e| e.to_string())
+    spawn_blocking(move || crate::system_decode::convert(&source, &folder))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// What each file is, judged by its first bytes: "audio" (the app reads it), "convert" (Windows decodes

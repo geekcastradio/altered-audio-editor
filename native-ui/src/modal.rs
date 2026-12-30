@@ -913,7 +913,22 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         return;
     };
     p.rect(r(0.0, 0.0, w, h), Color32::from_black_alpha(128));
-    let o = at.outer;
+    let shade = if m.job.is_some() {
+        TITLE.gamma_multiply(0.5)
+    } else {
+        TITLE
+    };
+    frame(p, at.outer, m.title(), at.close, shade);
+    at.body.draw_in(p, at.inside.expand(1.0));
+    if let Kind::Roll(d) = &m.kind {
+        d.draw(p, at.inside);
+    }
+    at.feet.draw_in(p, at.feet.body.expand(1.0));
+    view.draw_bars(p, &view.scroll_bars(w, h));
+}
+
+/// The frame every box has: its ground, its title and the cross that closes it.
+pub(crate) fn frame(p: &P, o: Rect, title: &str, close: Rect, shade: Color32) {
     p.p.rect_filled(o, 5.0, SURFACE_2);
     p.p.rect_filled(
         r(o.min.x + 1.0, o.min.y + 1.0, o.max.x - 1.0, o.min.y + 41.0),
@@ -929,28 +944,11 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
     p.p.text(
         pos2(o.min.x + 15.0, o.min.y + 21.0),
         egui::Align2::LEFT_CENTER,
-        crate::lang::tr(m.title()),
+        crate::lang::tr(title),
         egui::FontId::new(14.0, semibold()),
         TITLE,
     );
-    let shade = if m.job.is_some() {
-        TITLE.gamma_multiply(0.5)
-    } else {
-        TITLE
-    };
-    p.text_center(
-        at.close.center().x,
-        at.close.center().y,
-        "\u{d7}",
-        18.0,
-        shade,
-    );
-    at.body.draw_in(p, at.inside.expand(1.0));
-    if let Kind::Roll(d) = &m.kind {
-        d.draw(p, at.inside);
-    }
-    at.feet.draw_in(p, at.feet.body.expand(1.0));
-    view.draw_bars(p, &view.scroll_bars(w, h));
+    p.text_center(close.center().x, close.center().y, "\u{d7}", 18.0, shade);
 }
 
 /// A name and value in a table's cells, right-aligned numbers after a left-aligned name.

@@ -187,6 +187,8 @@ pub struct Prefs {
     pub install: bool,
     /// The session's video shows its pictures.
     pub video_picture: bool,
+    /// A box shows how far files are read, besides the clips and the status bar.
+    pub loading_box: bool,
 }
 
 impl Default for Prefs {
@@ -200,6 +202,7 @@ impl Default for Prefs {
             session_tabs: false,
             amp_always: false,
             video_picture: true,
+            loading_box: false,
             settings_menu: false,
             install: false,
         }
@@ -523,6 +526,7 @@ impl View {
             settings_menu: on("showSettingsMenu"),
             install: on("updateAutoInstall"),
             video_picture: unless_off("videoPicture"),
+            loading_box: on("loadingBox"),
         };
     }
 

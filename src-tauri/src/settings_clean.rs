@@ -21,7 +21,7 @@ pub fn default_settings() -> Value {
             "wave": "", "playhead": "", "accent": "", "laneSelected": "", "editorBg": "", "selectionBg": "", "selectionWave": "", "spectrumLow": "",
             "spectrumHigh": "", "spectrumScheme": "", "phaseLow": "", "phaseHigh": ""
         },
-        "theme": "dark", "textSize": 100, "language": "en", "videoBuiltIn": false, "videoPicture": true, "videoResolution": "auto", "videoAutoRev": 1, "videoPlayer": "system", "nativeWaveformTest": false, "output": null, "outputPair": [0, 1],
+        "theme": "dark", "textSize": 100, "language": "en", "loadingBox": false, "videoBuiltIn": false, "videoPicture": true, "videoResolution": "auto", "videoAutoRev": 1, "videoPlayer": "system", "nativeWaveformTest": false, "output": null, "outputPair": [0, 1],
         "speakerOutputs": {}, "waveInput": null, "waveMonitor": false, "driver": "system",
         "bufferFrames": 0, "meterSpeed": "fast", "meterRangeDb": 60, "customLufs": -18, "customPeak": -1, "exportScan": "ask", "assistantRead": false, "assistantChange": false, "networkLibraryPath": "", "networkLibraryReadOnly": true, "networkLibraryCheckOnOpen": false, "showSettingsMenu": false, "videoLog": false, "videoFastRoute": true,
         "autosave": true, "autosaveMinutes": 2, "openChainOnAdd": true,
@@ -297,6 +297,7 @@ pub fn sanitize_settings(raw: &Value) -> Value {
             Some(v) if [90, 100, 110, 125, 150, 175, 200].contains(&v) => v,
             _ => 100,
         },
+        "loadingBox": boolean(g("loadingBox"), false),
         "language": g("language")
             .and_then(Value::as_str)
             .filter(|c| (2..=12).contains(&c.len()))

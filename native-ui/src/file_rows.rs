@@ -317,7 +317,9 @@ impl View {
         let behind = self.asides.iter().flat_map(|a| &a.media_src);
         let mut busy: std::collections::HashSet<PathBuf> = behind
             .filter_map(|(_, s)| match s {
-                crate::audio::MediaSrc::File(p) => Some(key(p)),
+                crate::audio::MediaSrc::File(p) | crate::audio::MediaSrc::Stream(p, _) => {
+                    Some(key(p))
+                }
                 crate::audio::MediaSrc::Audio(..) => None,
             })
             .collect();

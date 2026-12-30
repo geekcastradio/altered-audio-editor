@@ -26,7 +26,8 @@ pub(crate) fn files_wave_row(p: &P, rect: Rect, name: &str) {
 }
 
 /// A file of the list, `top` under the panel's. One that was never saved has a note mark and says
-/// so, with its name lit while it is the one in the Waveform editor. The selected ones are lit.
+/// so, with its name lit while it is the one in the Waveform editor. The selected ones are lit. An
+/// audio stream listed `under` its file has only its own name.
 pub(crate) fn files_list_row(
     p: &P,
     (rect, split): (Rect, f32),
@@ -34,10 +35,10 @@ pub(crate) fn files_list_row(
     file: &crate::shell::FileRow,
     selected: bool,
     open: bool,
-    read: Option<u32>,
+    (read, under): (Option<u32>, bool),
 ) {
     let bad = file.error.is_some();
-    let new = file.path.is_none() && !bad;
+    let new = file.path.is_none() && file.stream.is_none() && !bad;
     let (x0, x1) = (rect.min.x, rect.max.x);
     let y = rect.min.y + top;
     if y > rect.max.y - 46.0 || y + 20.0 < rect.min.y + 72.0 {
@@ -64,6 +65,11 @@ pub(crate) fn files_list_row(
         } else {
             p.text(x0 + 18.0, y + 10.0, &file.name, FONT_SIZE, TEXT_DIM);
         }
+    } else if let Some(s) = file.stream.as_ref().filter(|_| under) {
+        // An elbow from the file above.
+        p.vline(x0 + 16.0, y + 3.0, y + 11.0, TEXT_FAINT);
+        p.hline(y + 10.0, x0 + 16.0, x0 + 24.0, TEXT_FAINT);
+        p.text(x0 + 30.0, y + 10.0, &s.label, FONT_SIZE, TEXT);
     } else {
         p.text(x0 + 6.0, y + 10.0, &file.name, FONT_SIZE, TEXT);
     }
@@ -84,6 +90,7 @@ pub(crate) fn files_list_row(
             (true, ..) => "Error".to_string(),
             (_, true, _) => "New".to_string(),
             (_, _, Some(n)) if n > 0 => format!("{n}%"),
+            _ if file.stream.is_some() => "Ready".to_string(),
             _ if file.wave.is_stand_in() => "Reading".to_string(),
             _ => "Ready".to_string(),
         },

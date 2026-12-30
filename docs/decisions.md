@@ -5353,3 +5353,10 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - A file for the list or a track was read in full before anything showed, and one put straight on a track skipped the list. Its length now comes from its header, it goes in the list, the session and on the track with the stand-in a session's files have, and is read behind it. If the header was a little off, clips that play it to the end follow when the true length is known.
 - Its other audio streams are read after that and listed.
 - Project lead: a video's sound always shows in the Multitrack editor. It goes on the first track with nothing on it, else on a new one, where the video starts. This was only so for a session with no clips.
+
+## 2026-12-30: what only the web view had (0.76.4)
+
+- Project lead: be sure nothing is lost before the web view goes. Every public function of the core was looked for in the Rust interface. What only the web view's commands used: opening one audio stream of a video as itself, the system's decoder for AVI and WMV, and the broadcast region from the time zone. All three are in now. The rest of the list is helpers the Rust interface has in its own code.
+- **Streams.** A row under its file, with the file and the stream's id. It is read when it is first used: a video with six languages would otherwise be decoded six times. A clip of one is saved as that stream of the file, as the web view saved it. The rows made before were loose, marked New, and saved as a full copy.
+- **AVI and WMV.** The code moved from the command layer to `system_decode.rs`, so both interfaces use it until one goes.
+- **A loading box is a choice** (project lead, after he and the reporter wanted opposite things): off by default, in the frame every other box has, and it holds nothing up.

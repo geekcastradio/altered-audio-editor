@@ -131,7 +131,9 @@ impl View {
             .iter()
             .chain(behind)
             .filter_map(|(_, s)| match s {
-                crate::audio::MediaSrc::File(p) => Some(crate::cache_clean::key(p)),
+                crate::audio::MediaSrc::File(p) | crate::audio::MediaSrc::Stream(p, _) => {
+                    Some(crate::cache_clean::key(p))
+                }
                 crate::audio::MediaSrc::Audio(..) => None,
             })
             .collect();
