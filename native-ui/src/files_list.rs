@@ -335,7 +335,13 @@ impl View {
     fn start_preview(&mut self, from: f32) {
         let Some((path, _)) = self.preview_file() else {
             if self.picked_files().len() == 1 {
-                self.chosen = Some("Save the file first to hear it here.".into());
+                let i = self.picked_files()[0];
+                self.chosen = Some(match self.files[i].stream {
+                    Some(_) => {
+                        "Double-click the audio track to hear it, or drag it to a track.".into()
+                    }
+                    None => "Save the file first to hear it here.".into(),
+                });
             }
             return;
         };
@@ -656,12 +662,17 @@ impl View {
             m.as_ref().is_some_and(|m| std::sync::Arc::ptr_eq(m, &wave))
         };
         let edited = f.doc.as_ref().is_some_and(|d| d.edited);
+        let stream = f.stream.clone().filter(|_| !edited);
+        let stream = stream.map(|s| crate::audio::MediaSrc::Stream(s.path, s.id));
+        #[cfg(all(feature = "media", not(test)))]
+        self.want_stream(i);
         let number = self.media.iter().position(there).unwrap_or_else(|| {
             self.media.push(Some(wave.clone()));
             let n = self.media.len() - 1;
             // A file that was not changed here is used where it is; anything else is saved with
             // the session.
             let src = match (path.filter(|_| !edited), self.pcm_of(&wave)) {
+                _ if stream.is_some() => stream,
                 (Some(p), _) => Some(crate::audio::MediaSrc::File(p)),
                 (None, Some(pcm)) => Some(crate::audio::MediaSrc::Audio(pcm, name.clone())),
                 _ => None,
@@ -932,7 +943,7 @@ impl View {
         same(&f.wave) || f.of_session.as_ref().is_some_and(same)
     }
 
-    fn file_used(&self, row: usize) -> bool {
+    pub(crate) fn file_used(&self, row: usize) -> bool {
         !self.clips_of(&[row]).is_empty()
     }
 

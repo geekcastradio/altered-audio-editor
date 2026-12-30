@@ -51,7 +51,7 @@ mod real {
             crate::session_save::build(&base, &self.tracks, &self.master, &used, &mut |idx, src| {
                 let wave = self.media.get(idx).and_then(|m| m.as_ref());
                 let (path, name) = match src {
-                    MediaSrc::File(p) => (p.clone(), String::new()),
+                    MediaSrc::File(p) | MediaSrc::Stream(p, _) => (p.clone(), String::new()),
                     MediaSrc::Audio(_, n) => (Default::default(), n.clone()),
                 };
                 let wave = wave.ok_or("audio of a clip is not loaded yet")?;
@@ -62,7 +62,10 @@ mod real {
                     sample_rate: wave.rate,
                     channels: wave.channels as u16,
                     length: wave.length,
-                    stream: None,
+                    stream: match src {
+                        MediaSrc::Stream(_, id) => Some(*id),
+                        _ => None,
+                    },
                 })
             })
         }

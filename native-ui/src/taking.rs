@@ -549,6 +549,7 @@ impl View {
             .pcm_of(&wave)
             .map(|pcm| crate::waveedit::WaveDoc::drawn(&wave, pcm, rate));
         self.files.push(FileRow {
+            stream: None,
             history: None,
             live: false,
             own: false,

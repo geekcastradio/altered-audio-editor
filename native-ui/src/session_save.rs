@@ -129,9 +129,16 @@ fn write_chain(
 /// A media entry for audio the window added: the file it is, or a WAV written for it in
 /// `media_dir` (a new name each time, so nothing is written over).
 pub fn media_ref(src: &MediaSrc, rate: u32, media_dir: &Path) -> Result<MediaRef, String> {
+    let mut stream = None;
     let (path, rate, channels, length) = match src {
         MediaSrc::File(p) => {
             let info = crate::codecs::probe(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            (p.clone(), info.sample_rate, info.channels, info.length)
+        }
+        MediaSrc::Stream(p, id) => {
+            stream = Some(*id);
+            let info = crate::codecs::probe_stream(p, stream);
+            let info = info.map_err(|e| format!("{}: {e}", p.display()))?;
             (p.clone(), info.sample_rate, info.channels, info.length)
         }
         MediaSrc::Audio(a, name) => {
@@ -153,7 +160,7 @@ pub fn media_ref(src: &MediaSrc, rate: u32, media_dir: &Path) -> Result<MediaRef
         sample_rate: rate,
         channels,
         length,
-        stream: None,
+        stream,
     })
 }
 
@@ -195,7 +202,7 @@ pub fn build(
     for (idx, src) in media.added {
         // A file the session already names is where the session says it is now: Collect
         // Session Media may have pointed it at a copy.
-        if matches!(src, MediaSrc::File(_)) {
+        if matches!(src, MediaSrc::File(_) | MediaSrc::Stream(..)) {
             if let Some(id) = known(*idx).filter(|id| s.media.iter().any(|m| m.id == *id)) {
                 ids[*idx] = Some(id);
                 continue;

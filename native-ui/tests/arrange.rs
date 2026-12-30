@@ -178,13 +178,13 @@ fn a_sessions_audio_is_listed_once_and_leaves_with_the_next_session() {
     v.files.clear();
     let mut paths = vec![String::new(); m + 1];
     paths[m] = "/show/host.wav".into();
-    v.list_session_files(&paths);
-    v.list_session_files(&paths);
+    v.list_session_files(&paths, &[]);
+    v.list_session_files(&paths, &[]);
     assert_eq!(v.files.len(), 1);
     assert!(v.files[0].doc.is_some(), "it can be edited");
     run(&mut v, "Clip > Show in Files Panel");
     assert_eq!(v.selected_file, Some(0), "{:?}", v.chosen);
-    v.list_session_files(&[]);
+    v.list_session_files(&[], &[]);
     assert!(v.files.is_empty());
 }
 
@@ -196,7 +196,7 @@ fn a_file_the_timeline_uses_asks_before_it_goes() {
     v.files.clear();
     let mut paths = vec![String::new(); m + 1];
     paths[m] = "/show/host.wav".into();
-    v.list_session_files(&paths);
+    v.list_session_files(&paths, &[]);
     let clips = |v: &View| v.tracks.iter().map(|t| t.clips.len()).sum::<usize>();
     let before = clips(&v);
     let using = v.tracks.iter().flat_map(|t| &t.clips);

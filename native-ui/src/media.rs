@@ -86,8 +86,9 @@ pub fn wave_and_sound(
 }
 
 /// The audio streams of a file beyond the one it plays by default: the other languages or
-/// microphones of a video. Each comes with the name to show for it.
-pub fn other_streams(path: &Path) -> Vec<(u32, String)> {
+/// microphones of a video. Each comes with the name to show for it
+/// and its size.
+pub fn other_streams(path: &Path) -> Vec<(u32, String, (u32, u16, u64))> {
     let streams = crate::codecs::audio_streams(path).unwrap_or_default();
     if streams.len() < 2 {
         return Vec::new();
@@ -97,7 +98,10 @@ pub fn other_streams(path: &Path) -> Vec<(u32, String)> {
         .iter()
         .enumerate()
         .filter(|(i, _)| *i != default)
-        .map(|(_, s)| (s.id, s.label()))
+        .filter_map(|(_, s)| {
+            let i = crate::codecs::probe_stream(path, Some(s.id)).ok()?;
+            Some((s.id, s.label(), (i.sample_rate, i.channels, i.length)))
+        })
         .collect()
 }
 

@@ -26,6 +26,9 @@ pub fn stand_in(path: &Path, size: (u32, u16, u64)) -> WaveData {
     WaveData::stand_in(name, size)
 }
 
+/// How large the box is.
+const BOX: (f32, f32) = (420.0, 160.0);
+
 /// What the status bar says of the reading.
 struct Said {
     text: String,
@@ -276,6 +279,39 @@ impl View {
         }
     }
 
+    /// The stream in row `i` is used for the first time: it is read now.
+    pub(crate) fn want_stream(&mut self, i: usize) {
+        let Some(f) = self.files.get(i).filter(|f| f.stream.is_some()) else {
+            return;
+        };
+        let of = Arc::downgrade(&f.wave);
+        let known = self.streams_wanted.iter().any(|w| w.ptr_eq(&of));
+        if f.wave.is_stand_in() && !known && !self.stands_in(&f.wave) {
+            self.streams_wanted.push(of);
+        }
+    }
+
+    /// Reads the streams that were asked for since the last time.
+    pub fn read_wanted_streams(&mut self, wake: impl Fn() + Send + Sync + Clone + 'static) {
+        let mut files = Vec::new();
+        for of in std::mem::take(&mut self.streams_wanted) {
+            let row = |f: &&crate::shell::FileRow| Arc::downgrade(&f.wave).ptr_eq(&of);
+            let stream = self.files.iter().find(row).and_then(|f| f.stream.clone());
+            let Some(s) = stream else { continue };
+            self.waits.push(Waits {
+                wave: of.clone(),
+                path: s.path.clone(),
+                share: 0.0,
+            });
+            self.guessed.push(of.clone());
+            files.push((s.path, Some(s.id), of));
+        }
+        if !files.is_empty() {
+            let rate = self.output_rate();
+            self.readings.push(Reading::start(files, rate, wake));
+        }
+    }
+
     /// The length of a new file was taken from its header. Clips that play it to its end follow
     /// when it turns out a little different.
     fn true_length(&mut self, was: &Arc<WaveData>, now: &Arc<WaveData>) {
@@ -360,8 +396,95 @@ impl View {
         said.is_some_and(|c| c.starts_with("Opening ")) && self.opening().is_some()
     }
 
-    /// A press on Cancel in the status bar.
+    /// The box that says how far files are read, for those who like one (Settings > Appearance).
+    /// It has the frame of every other box, and nothing behind it is held up.
+    fn reading_box(&self) -> Option<(egui::Rect, Said)> {
+        let said = self.opening().filter(|_| self.prefs.loading_box);
+        let Some(said) = said else {
+            self.box_since.set(None);
+            self.box_closed.set(false);
+            return None;
+        };
+        let since = self.box_since.get().unwrap_or_else(std::time::Instant::now);
+        self.box_since.set(Some(since));
+        // One that is gone at once would only blink.
+        let quick = since.elapsed().as_millis() < 400;
+        if quick || self.box_closed.get() || self.modal.is_some() || self.dialog.is_some() {
+            return None;
+        }
+        let (w, h) = self.size;
+        let mid = egui::pos2((w / 2.0).round(), (h / 2.0).round());
+        let at = egui::Rect::from_center_size(mid, egui::vec2(BOX.0, BOX.1));
+        Some((at, said))
+    }
+
+    /// Where the box is now, and to have it again after it was closed (tests).
+    pub fn loading_box(&self) -> Option<egui::Rect> {
+        self.reading_box().map(|b| b.0)
+    }
+
+    pub fn box_again(&self) {
+        self.box_closed.set(false);
+    }
+
+    /// Where the box's cross and its Cancel are.
+    fn box_parts(o: egui::Rect) -> (egui::Rect, egui::Rect) {
+        use crate::shell::r;
+        (
+            r(
+                o.max.x - 37.0,
+                o.min.y + 9.0,
+                o.max.x - 13.0,
+                o.min.y + 33.0,
+            ),
+            r(
+                o.max.x - 95.0,
+                o.max.y - 39.0,
+                o.max.x - 15.0,
+                o.max.y - 13.0,
+            ),
+        )
+    }
+
+    pub(crate) fn draw_reading_box(&self, p: &crate::shell::P) {
+        use crate::shell::r;
+        use crate::theme::*;
+        let Some((o, said)) = self.reading_box() else {
+            return;
+        };
+        let (close, cancel) = Self::box_parts(o);
+        let ink = egui::Color32::from_rgb(26, 26, 30);
+        crate::modal::frame(p, o, "Loading", close, ink);
+        let (x0, x1) = (o.min.x + 15.0, o.max.x - 15.0);
+        let text = crate::menus::shorten(&said.text, FONT_SIZE, x1 - x0);
+        p.own_text(x0, o.min.y + 62.0, &text, FONT_SIZE, TEXT);
+        let bar = r(x0, o.min.y + 80.0, x1, o.min.y + 86.0);
+        p.p.rect_filled(bar, 3.0, SURFACE_0);
+        let filled = bar.width() * said.share.clamp(0.0, 1.0);
+        if filled >= 1.0 {
+            let done = r(bar.min.x, bar.min.y, bar.min.x + filled, bar.max.y);
+            p.p.rect_filled(done, 3.0, ACCENT);
+        }
+        let percent = format!("{}%", (said.share * 100.0) as u32);
+        let left = crate::modal::time_left(said.share).unwrap_or_default();
+        let y = o.min.y + 102.0;
+        let next = p.own_text(x0, y, &percent, FONT_SIZE_SMALL, TEXT) + 10.0;
+        p.text(x0 + next, y, &left, FONT_SIZE_SMALL, TEXT_DIM);
+        p.p.rect_filled(cancel, 3.0, SURFACE_3);
+        p.outline_round(cancel, BORDER_STRONG, 3.0);
+        let mid = cancel.center();
+        p.text_center(mid.x, mid.y, "Cancel", FONT_SIZE, TEXT);
+    }
+
+    /// A press on Cancel in the status bar, or in the box.
     pub(crate) fn reading_pressed(&mut self, at: Pos2) -> bool {
+        if let Some((o, _)) = self.reading_box().filter(|b| b.0.contains(at)) {
+            let (close, cancel) = Self::box_parts(o);
+            self.stop_reading |= cancel.contains(at);
+            // Closed, the reading goes on and the status bar says how far it is.
+            self.box_closed.set(close.contains(at));
+            return true;
+        }
         let on = self.opening().is_some() && self.cancel_at.get().is_some_and(|b| b.contains(at));
         self.stop_reading |= on;
         on
@@ -374,7 +497,8 @@ impl View {
         use crate::shell::r;
         use crate::theme::*;
         self.cancel_at.set(None);
-        let Some(c) = self.opening() else {
+        let boxed = self.reading_box().is_some();
+        let Some(c) = self.opening().filter(|_| !boxed) else {
             return x;
         };
         let size = FONT_SIZE_SMALL;
@@ -560,7 +684,10 @@ impl View {
     /// Row `i` was opened before it was read: it opens once it is, and is read before the others.
     /// False when it can be opened now.
     pub(crate) fn opens_later(&mut self, i: usize) -> bool {
-        if !self.being_read(i) {
+        let of = |f: &crate::shell::FileRow| f.stream.is_some() && f.wave.is_stand_in();
+        if self.files.get(i).is_some_and(of) {
+            self.want_stream(i);
+        } else if !self.being_read(i) {
             return false;
         }
         let f = &self.files[i];

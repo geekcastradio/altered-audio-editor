@@ -327,6 +327,18 @@ pub struct FileRow {
     pub own: bool,
     /// Why it could not be read. Such a row has no sound; it can be looked for or let go.
     pub error: Option<String>,
+    /// One more audio stream of a file that has several, listed under that file. It has no path of
+    /// its own, and is read when it is first used.
+    pub stream: Option<StreamOf>,
+}
+
+/// Which stream of which file a row stands for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StreamOf {
+    pub path: std::path::PathBuf,
+    pub id: u32,
+    /// Its title or language.
+    pub label: String,
 }
 
 /// A file to write: the edited audio of the open file, or the session's mix.
@@ -858,6 +870,8 @@ pub struct View {
     #[cfg(all(feature = "media", not(test)))]
     pub(crate) guessed: Vec<std::sync::Weak<crate::waveform::WaveData>>,
     #[cfg(all(feature = "media", not(test)))]
+    pub(crate) streams_wanted: Vec<std::sync::Weak<crate::waveform::WaveData>>,
+    #[cfg(all(feature = "media", not(test)))]
     pub waits: Vec<crate::session_reading::Waits>,
     /// The file to open in the Waveform editor once it is read.
     #[cfg(all(feature = "media", not(test)))]
@@ -867,6 +881,11 @@ pub struct View {
     pub stop_reading: bool,
     /// Where Cancel is in the status bar while files are read.
     pub cancel_at: std::cell::Cell<Option<Rect>>,
+    /// Since when the loading box could show, and that it was closed for this load.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) box_since: std::cell::Cell<Option<std::time::Instant>>,
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) box_closed: std::cell::Cell<bool>,
     /// The QuickPass panel.
     pub quickpass: crate::quickpass::Panel,
     pub batch: crate::batch::Panel,
@@ -1305,11 +1324,17 @@ impl View {
             #[cfg(all(feature = "media", not(test)))]
             guessed: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
+            streams_wanted: Vec::new(),
+            #[cfg(all(feature = "media", not(test)))]
             waits: Vec::new(),
             #[cfg(all(feature = "media", not(test)))]
             open_once_read: None,
             stop_reading: false,
             cancel_at: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            box_since: Default::default(),
+            #[cfg(all(feature = "media", not(test)))]
+            box_closed: Default::default(),
             quickpass: Default::default(),
             batch: Default::default(),
             libs: Default::default(),
@@ -4400,6 +4425,7 @@ impl View {
     pub fn add_file(&mut self, wave: crate::waveform::WaveData) {
         let wave = std::sync::Arc::new(wave);
         self.files.push(FileRow {
+            stream: None,
             history: None,
             live: false,
             own: false,
@@ -4418,7 +4444,7 @@ impl View {
 
     /// Lists the audio of a session that has just opened in the Files panel, one row a file.
     /// The rows the session before it listed go first, unless they were edited since.
-    pub fn list_session_files(&mut self, paths: &[String]) {
+    pub fn list_session_files(&mut self, paths: &[String], streams: &[Option<u32>]) {
         let mut files = std::mem::take(&mut self.files);
         files.retain(|f| {
             let edited = |w| !std::sync::Arc::ptr_eq(w, &f.wave);
@@ -4427,6 +4453,15 @@ impl View {
         self.files = files;
         for (i, path) in paths.iter().enumerate() {
             let path = std::path::PathBuf::from(path);
+            // One of a file's other streams has a row of its own under it.
+            if let (Some(id), Some(wave)) = (
+                streams.get(i).copied().flatten(),
+                self.media.get(i).cloned().flatten(),
+            ) {
+                let label = format!("Audio {id}");
+                self.push_stream(StreamOf { path, id, label }, wave, true);
+                continue;
+            }
             // Another open session plays the same file: both share its sound.
             let same = |f: &&FileRow| f.path.as_ref() == Some(&path);
             let row = self.files.iter().find(same).and_then(|f| {
@@ -4449,6 +4484,7 @@ impl View {
                 .pcm_of(&wave)
                 .map(|pcm| crate::waveedit::WaveDoc::drawn(&wave, pcm, rate));
             self.files.push(FileRow {
+                stream: None,
                 history: None,
                 live: false,
                 own: false,
@@ -6751,6 +6787,8 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
         }
     }
     #[cfg(all(feature = "media", not(test)))]
+    view.draw_reading_box(&p);
+    #[cfg(all(feature = "media", not(test)))]
     if view.modal.is_some() {
         crate::modal::draw(&p, w, h, view);
         crate::small_panels::draw_list(&p, h, view);
@@ -7042,6 +7080,8 @@ fn files_panel(
         crate::panels::files_wave_row(p, rect, name);
     }
     for (row, i) in shown.iter().copied().enumerate() {
+        let of = files[i].stream.as_ref().map(|s| &s.path);
+        let under = files.iter().any(|f| of.is_some() && f.path.as_ref() == of);
         crate::panels::files_list_row(
             p,
             (rect, split),
@@ -7049,10 +7089,13 @@ fn files_panel(
             &files[i],
             selected.contains(&i),
             open_row == Some(i),
-            files[i]
-                .wave
-                .is_stand_in()
-                .then(|| (look.share_of(&files[i].wave) * 100.0) as u32),
+            (
+                files[i]
+                    .wave
+                    .is_stand_in()
+                    .then(|| (look.share_of(&files[i].wave) * 100.0) as u32),
+                under,
+            ),
         );
     }
     // The preview strip (`files_list.rs`) and the count at the bottom.
@@ -7061,7 +7104,7 @@ fn files_panel(
     p.text(
         x0 + 6.0,
         rect.max.y - 10.0,
-        &match files.len() {
+        &match files.iter().filter(|f| f.stream.is_none()).count() {
             1 => "1 file".to_string(),
             n => format!("{n} files"),
         },
