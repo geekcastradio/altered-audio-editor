@@ -8,5 +8,7 @@
 - If something else changed the session file while it was open here, that version is kept in Backups too.
 - File > Restore From Backup lists the copies.
 - Sessions named "(native edit)" from earlier versions open and save like any other.
+- **Open Recent:** right-click an entry and pick Remove from Recent Files to take only that one off the list.
+- **Spanish (beta):** about 1,300 more phrases are translated, among them the effect windows, the built-in presets and most messages. Lines at the edge of a scrolled page no longer switch back to English. The User Guide is still in English. It was made by machine, so please tell us what sounds wrong.
 
 Please tell us about anything that is missing, slower or looks wrong next to the normal view. It leaves the program only when the people using it say the new one does the job.

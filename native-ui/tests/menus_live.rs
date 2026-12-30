@@ -294,3 +294,49 @@ fn open_recent_has_find_and_clear_then_sessions_then_files() {
     v.choose("File > Open Recent > Clear Recent Files...", W, H);
     assert_eq!(v.recent.len(), 4, "asks first");
 }
+
+/// A right press on an entry of Open Recent offers to take it off the list, and only that one goes.
+#[test]
+fn an_entry_of_open_recent_is_taken_off_with_a_right_press() {
+    let dir = std::env::temp_dir().join(format!("aae-forget-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let all = ["C:\\a b.wav", "C:\\b.altaudio", "C:\\c.mp4"];
+    let saved = [("sessions.recent".to_string(), json!(all))];
+    aae_native_ui::session::preferences::save_preferences(&dir, saved.into_iter().collect())
+        .unwrap();
+    let mut v = view("mt");
+    v.settings_dir = Some(dir.clone());
+    v.read_recent();
+    let menus = v.live_menus().to_vec();
+    let file = &menus[0];
+    let (key, sub) = file
+        .subs
+        .iter()
+        .find(|(k, _)| file.sub_path(k) == "Open Recent")
+        .unwrap();
+    let press = |v: &mut View, label: &str| {
+        v.context = None;
+        v.open = Some(aae_native_ui::menus::Open {
+            menu: 0,
+            sub: Some(key.parse().unwrap()),
+            ..Default::default()
+        });
+        let row = sub.rows.iter().find(|r| r.label == label).unwrap();
+        let at = pos2(sub.x + 40.0, sub.y + row.y + row.h / 2.0);
+        v.right_click(W, H, at);
+        at
+    };
+    // The two commands at the top are no entries.
+    press(&mut v, "Clear Recent Files...");
+    let offered = |v: &View| Some(v.context.as_ref()?.rows.first()?.label.clone());
+    assert_ne!(offered(&v).as_deref(), Some("Remove from Recent Files"));
+    let at = press(&mut v, "2 C:\\a b.wav");
+    assert_eq!(offered(&v).as_deref(), Some("Remove from Recent Files"));
+    v.click(W, H, at + egui::vec2(10.0, 10.0));
+    assert_eq!(v.recent, ["C:\\b.altaudio", "C:\\c.mp4"]);
+    let mut again = view("mt");
+    again.settings_dir = Some(dir.clone());
+    again.read_recent();
+    assert_eq!(again.recent, v.recent, "kept for the next start");
+    let _ = std::fs::remove_dir_all(&dir);
+}

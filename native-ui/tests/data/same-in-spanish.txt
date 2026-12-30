@@ -1,0 +1,68 @@
+#e02aff
+#ffd23f
+#rrggbb
++ Mono
++ Stereo
+-inf
+.wav
+24 dB/oct
+32-bit
+60 fps
+90 deg
+Audio
+Auto
+Cart 1
+Chapter 1
+Chorus
+Clip
+Clip: host-intro
+Clips
+Copyright (c) The GeekCast Radio Network, LLC.
+Cut this 1
+Demucs
+Editor
+Editor - synthetic
+Editor - synthetic.wav
+Experimental
+Flanger
+General
+Great bit 1
+Guest
+Host
+Host copy
+Mono
+Music
+Normal (1x)
+Phaser
+Ping-pong
+QuickPass
+Retake 1
+Solo
+Track 1
+Track 2
+Track 3
+Track 4
+Track 5
+Vocal
+Vox Strip
+Zoom
+guest-answer
+host-intro
+host-main
+synthetic
+synthetic.wav
+theme-bed
++ Bus
+Lrs
+Lss
+Ltf
+Ltm
+Ltr
+MDX-Net (Voc FT)
+Rrs
+Rss
+Rtf
+Rtm
+Rtr
+Vol + FX
+Vol + Pan

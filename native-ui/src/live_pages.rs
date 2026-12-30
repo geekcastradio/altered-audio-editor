@@ -74,6 +74,16 @@ const THEMES: [(&str, &str); 4] = [
     ("system", "Sync with System"),
     ("classic", "Classic"),
 ];
+/// What a theme is called in the list. Other languages have one word for a light theme and another
+/// for a light effect, so there the View menu's names are used.
+fn theme_name(t: &(&'static str, &'static str)) -> String {
+    let name = match (crate::lang::is_on(), t.0) {
+        (true, "dark") => "Dark Mode",
+        (true, "light") => "Light Mode",
+        _ => t.1,
+    };
+    name.to_string()
+}
 const SIZES: [i64; 7] = [90, 100, 110, 125, 150, 175, 200];
 
 /// A file or folder these pages ask the system's window for.
@@ -783,7 +793,7 @@ impl View {
         for (x, shown, list, name, why) in [
             (
                 130.0,
-                shown.1.to_string(),
+                theme_name(shown),
                 "list:theme",
                 "Theme",
                 "Dark is the default. Classic is a darker, older look and is chosen here only.",
@@ -860,7 +870,9 @@ impl View {
         } else if act == "list:theme" || act == "list:size" || act == "list:lang" {
             let rows = match act.as_str() {
                 "list:theme" => {
-                    let row = |t: &(&str, &str)| (t.1.to_string(), format!("look:base:{}", t.0));
+                    let row = |t: &(&'static str, &'static str)| {
+                        (theme_name(t), format!("look:base:{}", t.0))
+                    };
                     THEMES.iter().map(row).collect()
                 }
                 "list:lang" => crate::lang::all(self.settings_dir.as_deref())

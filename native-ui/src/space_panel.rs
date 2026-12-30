@@ -408,16 +408,8 @@ impl View {
                 TEXT,
                 Face::Strong,
             );
-            for (i, line) in [
-                "A 3D Space session places each track at a spot in a room",
-                "instead of panning it. You hear it on stereo speakers or",
-                "headphones while you work, and export it to any speaker",
-                "layout: 5.1, 7.1, 7.1.4 and more, or stereo and headphone",
-                "mixes, from the same session.",
-            ]
-            .iter()
-            .enumerate()
-            {
+            let about = "A 3D Space session places each track at a spot in a room instead of panning it. You hear it on stereo speakers or headphones while you work, and export it to any speaker layout: 5.1, 7.1, 7.1.4 and more, or stereo and headphone mixes, from the same session.";
+            for (i, line) in crate::form::lines(about, 340.0).iter().enumerate() {
                 let y = y + 28.0 + i as f32 * 17.0;
                 f.text(
                     r(x, y, x + wide, y + 17.0),

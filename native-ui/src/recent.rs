@@ -183,6 +183,25 @@ impl View {
         all.map(|p| row(p)).collect()
     }
 
+    /// The file of an Open Recent row, by the row's path in the menus. None for the rows that are
+    /// commands.
+    pub(crate) fn recent_entry(&self, path: &str) -> Option<String> {
+        let (n, file) = path.strip_prefix(PREFIX)?.split_once(' ')?;
+        n.parse::<usize>().ok()?;
+        self.recent.iter().find(|p| *p == file).cloned()
+    }
+
+    /// Takes one entry off the list. The file itself is not touched.
+    pub(crate) fn forget_recent(&mut self, path: &str) {
+        // Read again first, so an entry made elsewhere is not lost.
+        if self.settings_dir.is_some() {
+            self.read_recent();
+        }
+        let mut list = std::mem::take(&mut self.recent);
+        list.retain(|p| p != path);
+        self.write_recent(list);
+    }
+
     /// Clear was pressed in the question.
     pub(crate) fn clear_recent(&mut self) {
         self.write_recent(Vec::new());
@@ -224,7 +243,9 @@ impl View {
         };
         let file = PathBuf::from(entry);
         if !file.is_file() {
-            self.chosen = Some(format!("{entry} is not there any more."));
+            self.chosen = Some(format!(
+                "{entry} is not there any more. A right-click on it in Open Recent takes it off the list."
+            ));
         } else if file
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("altaudio"))

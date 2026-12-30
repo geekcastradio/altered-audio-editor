@@ -267,9 +267,20 @@ impl View {
         true
     }
 
-    /// A right press: a button of the bar can be unpinned, and a row of an open menu pinned.
+    /// A right press: a button of the bar can be unpinned, a row of an open menu pinned, and an
+    /// entry of Open Recent taken off the list.
     pub(crate) fn favs_right(&mut self, w: f32, at: Pos2) -> bool {
         let menus = self.live_menus();
+        let row = |o| crate::menus::row_under(&menus, o, at);
+        if let Some(path) = self.open.as_ref().and_then(row) {
+            if let Some(file) = self.recent_entry(&path) {
+                let from = r(at.x, at.y, at.x + 160.0, at.y);
+                let row = ("Remove from Recent Files".into(), format!("forget:{file}"));
+                self.small.list = Some((ID, from, vec![row]));
+                self.open = None;
+                return true;
+            }
+        }
         let on_bar = buttons(&self.favs, &menus, w)
             .into_iter()
             .find(|b| b.path.is_some() && b.at.contains(at))
@@ -313,6 +324,9 @@ impl View {
         if let Some(id) = act.strip_prefix("pin:") {
             self.favs.list = toggle(&self.favs.list, id);
             self.save_favs();
+        }
+        if let Some(path) = act.strip_prefix("forget:") {
+            self.forget_recent(path);
         }
     }
 }

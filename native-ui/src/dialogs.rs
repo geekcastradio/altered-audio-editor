@@ -694,11 +694,13 @@ fn pane_of(d: &Snapshot) -> Option<Pane> {
     })
 }
 
+/// How far down a step goes that is scrolled out of its page.
+pub(crate) const AWAY: f32 = 100_000.0;
+
 /// The dialog as it stands in a window `w` by `h`: in the middle, the backdrop over everything, and
 /// the page of a long one scrolled by `scroll`. Steps keep their places in the list. What is
 /// scrolled out of sight is put where no press can reach it.
 pub fn arranged(d: &Snapshot, w: f32, h: f32, scroll: f32) -> (Snapshot, Option<Pane>) {
-    const AWAY: f32 = 100_000.0;
     let mut out = d.clone();
     let mut pane = pane_of(d);
     let mut dx = ((w - MADE.0) / 2.0).round();
