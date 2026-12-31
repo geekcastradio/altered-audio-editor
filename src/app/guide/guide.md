@@ -53,6 +53,8 @@ Recording Options (Multitrack > Playback and Recording > Recording Options) hold
 - With Monitor Input on, you hear yourself through the track's Voice Chain, plug-ins included, and a control you move is heard at once. A plug-in that adds more than 12 ms of delay is left out of what you hear, and a note says so. The recording and the mix are not affected.
 - To record a MIDI keyboard, turn on View > Music Mode, add a MIDI track, choose its instrument and press its R button. You hear what you play, and Record keeps the notes. The track's right-click menu has MIDI Input, to pick one keyboard.
 - With a time selection, Record starts a pre-roll before it, stops by itself at the end and replaces what was there on the recorded tracks (punch-in).
+![Sound from before Record sits hidden behind the left edge of the take](before-record)
+
 - **Keep what was said before Record.** Settings > Playback and Recording has "Keep the last ... seconds from before Record", from 0 (off, as it starts) to 30. While a track is armed in the Multitrack, that much of its input stays in memory, and a line under its R button fills as it does. When you press Record it is saved at the front of the take, and the clip still starts where you pressed Record. Drag the clip's left edge out to hear it. If the clip is at the very start of the session, move it to the right first. Nothing is saved unless you record, and disarming the track clears it.
 - The offset trims a few milliseconds from the start of each take so takes line up with what they were played against.
 
@@ -157,6 +159,8 @@ These tools are for a conversation recorded with one mic per person, or a call r
 - **Close Dead Space** (Multitrack > Close Dead Space) shortens every stretch where no track has audio to a pause you pick. Everything after moves left together, so tracks stay in step.
 - **Find Music** (Multitrack > Find Music, in the Rust interface) lists where your tracks have music, also behind talk. Play each stretch, then mark it, mute it, or send it to Remove Music. It can be wrong both ways, so listen before you use it.
 - **Find Isolated Short Clips** (Multitrack > Find Isolated Short Clips) lists stray bumps, coughs and breaths left behind as tiny clips. You tick the ones to remove.
+
+![Find Music lists the stretches it found, to play, mark, mute or send to Remove Music](find-music)
 
 ## Recording a remote guest
 
@@ -368,6 +372,8 @@ The video settings are on their own page, **Edit > Settings > Video**: whether t
 - Click or drag on the bar to move the playhead, as on the ruler. Drag the small grip at the bar's left end to change when the picture starts, or type it in the Video panel's Starts at box. The picture is a reference to cut against, not a frame-accurate player.
 - The session remembers which video it uses and where it starts. If the video has sound, it goes on the first track with nothing on it, or on a new one, where the video starts.
 
+![The video in a window of its own, beside the editor](video-window)
+
 A video can hold more than one audio track, such as two languages or a game and a microphone track.
 
 - In the Files panel, a video lists each of its audio tracks under its name. Double-click one to open that track in the Waveform editor. Its sound is copied out once, named after the track's title (or its language), and the copy is reused the next time you open the same track. The video's picture stays with it.
@@ -439,8 +445,10 @@ Each session can have its own loudness target.
 
 Every panel is in the Window menu.
 
-- A **workspace** is a saved arrangement of panels. Window > Workspace lists Default, Focused Edit, Mixing, Voiceover, Music, Review and Export, Clean Up (noise tools, the spectrum and Analysis), Video Edit and a few more, plus any you save, with commands to save changes, save the arrangement under a new name, reset the current one and delete it.
+- A **workspace** is a saved arrangement of panels. Window > Workspace lists Default, Focused Edit, Mixing, Voiceover, Music, Review and Export, Clean Up (Analysis, the Phase Wheel and Spectrum Controls over the editor), Video Edit and a few more, plus any you save, with commands to save changes, save the arrangement under a new name, reset the current one and delete it.
 - Built-in workspaces cannot be deleted. Drag a panel's tab to move it, and Reset puts the current workspace back the way it was.
+
+![The Clean Up workspace: Analysis, the Phase Wheel and Spectrum Controls over the editor](clean-up)
 
 View > Podcast Mode switches to the Default workspace and turns Music Mode off.
 

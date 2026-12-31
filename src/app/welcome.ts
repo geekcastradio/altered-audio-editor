@@ -89,6 +89,22 @@ export const WELCOME_PAGES: readonly WelcomePage[] = [
     ],
     image: "panel-keys",
   },
+  {
+    rev: 8,
+    title: "Never lose the line before Record",
+    body: [
+      "An armed track can keep the last seconds of its input, up to 30, and put them at the front of the take. Turn it on in Settings > Playback and Recording. It is off until you do.",
+    ],
+    image: "before-record",
+  },
+  {
+    rev: 9,
+    title: "New ways to clean up an episode",
+    body: [
+      "Multitrack > Find Music lists where your tracks have music, also behind talk, so you can mark it, mute it or send it to Remove Music. Window > Workspace > Clean Up puts the repair tools around the editor.",
+    ],
+    image: "find-music",
+  },
 ];
 
 /** Raise this with the newest page's rev. */

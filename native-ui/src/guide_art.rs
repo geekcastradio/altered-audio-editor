@@ -30,7 +30,11 @@ macro_rules! art {
     };
 }
 
-const FILES: [(&str, &str); 12] = art![
+const FILES: [(&str, &str); 16] = art![
+    "before-record",
+    "clean-up",
+    "find-music",
+    "video-window",
     "automation",
     "bus-routing",
     "controllers",
