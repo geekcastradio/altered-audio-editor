@@ -421,7 +421,7 @@ impl View {
             }
             _ => match rest.strip_prefix("use:") {
                 Some(path) => self.use_video(path.into()),
-                None => self.change_video("Remove Video", None),
+                None => self.remove_video(),
             },
         }
     }
@@ -445,14 +445,65 @@ impl View {
         is_video(&path).then_some(path)
     }
 
-    /// Whether a clip plays the sound of the video the session shows.
-    pub(crate) fn video_heard(&self) -> bool {
+    /// The clips that play the sound of the video the session shows.
+    fn clips_of_video(&self) -> Vec<(usize, usize)> {
         let Some(video) = &self.master.video else {
-            return false;
+            return Vec::new();
         };
         let clips = self.tracks.iter().enumerate();
-        let mut at = clips.flat_map(|(i, t)| (0..t.clips.len()).map(move |j| (i, j)));
-        at.any(|at| self.video_of_clip(at).as_ref() == Some(&video.path))
+        let all = clips.flat_map(|(i, t)| (0..t.clips.len()).map(move |j| (i, j)));
+        all.filter(|at| self.video_of_clip(*at).as_ref() == Some(&video.path))
+            .collect()
+    }
+
+    /// Runs a command that deletes clips. The picture goes with the last of its sound.
+    pub(crate) fn taking_video(&mut self, run: impl FnOnce(&mut Self)) {
+        self.video_goes = true;
+        run(self);
+        self.video_goes = false;
+    }
+
+    /// The step, taking the video with it when it takes the last of the video's sound.
+    pub(crate) fn with_its_video(&mut self, mut e: crate::edits::Edit) -> crate::edits::Edit {
+        use crate::edits::Edit;
+        if self.clips_of_video().is_empty() {
+            return e;
+        }
+        let was = (self.tracks.clone(), self.master.clone());
+        crate::edits::apply(&mut self.tracks, &mut self.master, &e);
+        let left = !self.clips_of_video().is_empty();
+        (self.tracks, self.master) = was;
+        if left {
+            return e;
+        }
+        self.chosen = Some(
+            "The video went with its sound. Undo brings both back. To keep the picture, mute the clip instead."
+                .into(),
+        );
+        if let Edit::Session { after, .. } = &mut e {
+            std::sync::Arc::make_mut(after).drop_video();
+            return e;
+        }
+        Edit::WithVideo {
+            edit: Box::new(e),
+            before: self.master.video.clone(),
+            after: None,
+        }
+    }
+
+    /// Takes the video out of the session, and the clips of its sound with it, as one step.
+    fn remove_video(&mut self) {
+        let gone = self.clips_of_video();
+        if gone.is_empty() {
+            return self.change_video("Remove Video", None);
+        }
+        let mut after = self.tracks.clone();
+        for (i, j) in gone.into_iter().rev() {
+            after[i].clips.remove(j);
+        }
+        self.taking_video(|v| v.arrange("Remove Video", after));
+        (self.selected_clip, self.also) = (None, None);
+        self.chosen = Some("The video and its sound are removed. Undo brings both back.".into());
     }
 
     /// Makes `path` the video the session shows, lined up with the first clip of its sound. With

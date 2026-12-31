@@ -774,6 +774,8 @@ pub struct View {
     pub video_full: bool,
     /// Its window has been on the screen for a frame.
     pub video_up: bool,
+    /// The next step takes the video with it, when that takes away the last of its sound.
+    pub(crate) video_goes: bool,
     /// How large that window's picture is, in screen pixels.
     #[cfg(all(feature = "video", not(test)))]
     pub(crate) video_room: std::cell::Cell<egui::Vec2>,
@@ -1267,6 +1269,7 @@ impl View {
             video_large: false,
             video_full: false,
             video_up: false,
+            video_goes: false,
             #[cfg(all(feature = "video", not(test)))]
             video_room: Default::default(),
             #[cfg(all(feature = "video", not(test)))]
@@ -3245,6 +3248,10 @@ impl View {
 
     /// Does an edit and records it.
     pub fn edit(&mut self, e: crate::edits::Edit) {
+        let e = match std::mem::take(&mut self.video_goes) {
+            true => self.with_its_video(e),
+            false => e,
+        };
         crate::edits::apply(&mut self.tracks, &mut self.master, &e);
         if let crate::edits::Edit::Session { after, .. } = &e {
             self.renamed(&after.name);
@@ -3252,7 +3259,9 @@ impl View {
         }
         if matches!(
             e,
-            crate::edits::Edit::DeleteClip { .. } | crate::edits::Edit::SplitClip { .. }
+            crate::edits::Edit::DeleteClip { .. }
+                | crate::edits::Edit::SplitClip { .. }
+                | crate::edits::Edit::WithVideo { .. }
         ) {
             self.selected_clip = None;
         }
@@ -3853,7 +3862,7 @@ impl View {
             return false;
         }
         let track = self.tracks[index].clone();
-        self.edit(crate::edits::Edit::DeleteTrack { index, track });
+        self.taking_video(|v| v.edit(crate::edits::Edit::DeleteTrack { index, track }));
         self.selected_track = if self.tracks.is_empty() {
             None
         } else {
@@ -4057,13 +4066,7 @@ impl View {
         if self.close_picked_gap() {
             return;
         }
-        let heard = self.video_heard();
-        self.delete_picked_clips();
-        if heard && !self.video_heard() {
-            self.chosen = Some(
-                "The video still shows without its sound. Right-click its bar to remove it.".into(),
-            );
-        }
+        self.taking_video(Self::delete_picked_clips);
     }
 
     fn delete_picked_clips(&mut self) {

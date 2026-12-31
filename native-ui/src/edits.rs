@@ -24,6 +24,11 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// The same without its video.
+    pub fn drop_video(&mut self) {
+        self.master.video = None;
+    }
+
     pub fn new(
         name: String,
         rate: u32,
@@ -142,13 +147,19 @@ pub enum Edit {
         levels_after: crate::multitrack::Levels,
         label: &'static str,
     },
-    /// The markers changed: the whole list before and after.
+    /// Another step that takes the session's video with it, or brings one.
+    WithVideo {
+        edit: Box<Edit>,
+        before: Option<crate::multitrack::SessionVideo>,
+        after: Option<crate::multitrack::SessionVideo>,
+    },
     /// The session's video opened, moved or removed.
     Video {
         before: Option<crate::multitrack::SessionVideo>,
         after: Option<crate::multitrack::SessionVideo>,
         label: &'static str,
     },
+    /// The markers changed: the whole list before and after.
     Markers {
         before: Vec<crate::multitrack::DemoMarker>,
         after: Vec<crate::multitrack::DemoMarker>,
@@ -191,6 +202,7 @@ impl Edit {
     /// the first shares with `last`, what the step before it left. Gives what this one leaves.
     pub fn share(&mut self, last: Option<&(Kept, Base)>) -> Option<(Kept, Base)> {
         match self {
+            Edit::WithVideo { edit, .. } => edit.share(last),
             Edit::Arrange {
                 tracks_before,
                 tracks_after,
@@ -229,6 +241,7 @@ impl Edit {
     /// made).
     pub fn weight(&self) -> (usize, usize) {
         match self {
+            Edit::WithVideo { edit, .. } => edit.weight(),
             Edit::Arrange {
                 tracks_before,
                 tracks_after,
@@ -258,6 +271,7 @@ impl Edit {
             | Edit::Library { label, .. } => label,
             Edit::Session { label, .. } => label,
             Edit::Volume { .. } => "Track Volume",
+            Edit::WithVideo { edit, .. } => edit.label(),
             Edit::DeleteClip { .. } => "Delete Clip",
             Edit::SplitClip { .. } => "Split Clip",
             Edit::MoveClip { .. } => "Move Clip",
@@ -394,6 +408,10 @@ fn apply_to(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master,
             }
         }
         Edit::Markers { after, .. } => master.markers = after.clone(),
+        Edit::WithVideo { edit, after, .. } => {
+            apply(tracks, master, edit);
+            master.video = after.clone();
+        }
         Edit::Video { after, .. } => master.video = after.clone(),
         Edit::Arrange {
             tracks_after,
@@ -489,6 +507,10 @@ fn revert_to(tracks: &mut Vec<DemoTrack>, master: &mut crate::multitrack::Master
             }
         }
         Edit::Markers { before, .. } => master.markers = before.clone(),
+        Edit::WithVideo { edit, before, .. } => {
+            revert(tracks, master, edit);
+            master.video = before.clone();
+        }
         Edit::Video { before, .. } => master.video = before.clone(),
         Edit::Arrange {
             tracks_before,
