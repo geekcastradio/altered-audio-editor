@@ -5384,7 +5384,7 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 
 ## 2026-12-30: The web view is taken out
 
-Prepared on 2026-12-30 and held: it goes in when the project lead says so, after he has made a whole episode in the Rust interface and the reporter of issue 493 is content with how videos load.
+Prepared on 2026-12-30 and held: it goes in when the project lead says so, after he has made a whole episode in the Rust interface and the reporter of issue 493 is content with how videos load. On 2026-12-31 he decided not to wait for the reporter any longer: what is left there is about the Rust interface, and two interfaces slow down every fix. It goes in as 0.77.0 once he has installed the test build over his own version and used it. 0.76.6 is the last with both.
 
 - **Gone:** the Svelte interface (`src/`), the command layer it called (`src-tauri/src/commands`), Tauri and its plugins, the switch between the two interfaces and its box in Settings, the comparison of the two sets of rules, and the native Waveform surface inside the web page.
 - **What is released** is built from `app/`, the program that has been built and tested on every change since 0.75.34. Name, folder, uninstall entry, file types and update key are the same, so it replaces an older version in place.
