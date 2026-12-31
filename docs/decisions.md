@@ -5361,6 +5361,27 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - **AVI and WMV.** The code moved from the command layer to `system_decode.rs`, so both interfaces use it until one goes.
 - **A loading box is a choice** (project lead, after he and the reporter wanted opposite things): off by default, in the frame every other box has, and it holds nothing up.
 
+## 2026-12-31: sound from before Record
+
+- Project lead: keep it, with a setting from off to 30 seconds, so a person who wants ten gets ten. Off by default.
+- **Where.** An armed track's input is open for its meter already. Its thread keeps the last seconds in memory, only the channels that are used. The device callback does nothing new.
+- **On Record** the thread answers first, so playback starts at once, then writes what it kept to the file and goes on with what came in meanwhile. The take says how much of it is from before (`Take::lead`), and its clip starts after that.
+- **It is kept only while the input is open.** So not in the Waveform editor, whose input opens with Record, and not for a track that Record arms by itself. An input that went away and came back starts over, because there is a hole in it.
+- **Inputs stay open when Record starts** even if Meter Input Signal has more of them open than are recorded. Before, they were closed and opened again, which would have lost it.
+- Only the Rust interface has it. The web view keeps the setting as it is saved.
+
+## 2026-12-31: the document review for 0.80, ahead of time
+
+- Done while the removal of the web view waits. What it found is in `docs/doc-review-0.80.0.md`.
+- **The guide is tested against the menus** (`native-ui/tests/guide_places.rs`): every place it names has to be there. Twelve were not.
+
+## 2026-12-31: the session format, looked at before it is locked
+
+- The layout of every release was compared (22 versions of the session's schema and 4 of the library's, over 178 releases). Nothing was ever taken out or changed its meaning; fields were only added.
+- **A file of each layout** with every field filled in is kept in `src-tauri/tests/fixtures/v1/releases`. Two tests open them: the core's own (`tests/fixtures.rs`), and the Rust interface's, which also saves them (`native-ui/tests/every_release.rs`). Nothing in them may be lost.
+- **Two things were, on Save.** Where a missing file was beside the session was forgotten or worked out again from a path on another computer, so putting the folder back did not help. And a MIDI track's instrument lost its side-chain and slot number. Both are kept now.
+- AAF and DAWproject files made by the Rust interface named version 0.0.1 as the program that wrote them.
+
 ## 2026-12-30: The web view is taken out
 
 Prepared on 2026-12-30 and held: it goes in when the project lead says so, after he has made a whole episode in the Rust interface and the reporter of issue 493 is content with how videos load.

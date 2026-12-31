@@ -73,7 +73,14 @@ fn save_with(
     }
     let base = path.parent().unwrap_or(Path::new(""));
     for m in &mut s.media {
-        m.relative_path = relative_to(&m.path, base);
+        let now = relative_to(&m.path, base);
+        // A file that is not there: where it was beside the session is what finds it again once
+        // its folder is put back, and its full path may be from another computer. The disk is
+        // asked only when the two do not agree.
+        if m.relative_path.is_some() && m.relative_path != now && !m.path.is_file() {
+            continue;
+        }
+        m.relative_path = now;
     }
     s.modified = Utc::now();
     if verify {
@@ -296,6 +303,31 @@ mod tests {
             opened.session.media[0].path,
             moved.join("Raw").join("host.wav")
         );
+    }
+
+    /// Opened before its audio was copied over, and saved: the place beside the session is kept, so
+    /// the files are found once they are put there.
+    #[test]
+    fn a_save_while_files_are_missing_does_not_forget_where_they_were() {
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Session::new("Ep 7", 48_000);
+        let mut m = media(
+            new_id(),
+            PathBuf::from("/another/computer/Show/Raw/host.wav"),
+        );
+        m.relative_path = Some("Raw/host.wav".into());
+        s.media.push(m);
+        let file = root.path().join("ep7.altaudio");
+        save(&s, &file, &[]).unwrap();
+        let opened = open(&file).unwrap();
+        assert_eq!(opened.missing.len(), 1);
+        save(&opened.session, &file, &[]).unwrap();
+        let wav = root.path().join("Raw").join("host.wav");
+        fs::create_dir_all(wav.parent().unwrap()).unwrap();
+        fs::write(&wav, b"x").unwrap();
+        let opened = open(&file).unwrap();
+        assert!(opened.missing.is_empty());
+        assert_eq!(opened.session.media[0].path, wav);
     }
 
     #[test]

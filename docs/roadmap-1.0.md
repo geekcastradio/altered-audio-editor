@@ -86,6 +86,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Hearing yourself through plug-ins while recording | Built 2026-12-28. Needs a PC with a microphone and real plug-ins. |
 | Recording a MIDI keyboard | Built 2026-12-28 (Music Mode). Needs a tester with a keyboard. |
 | ASIO | Needs a PC with an ASIO interface. The project lead has none. A tester is needed. |
+| Sound from before Record: the last seconds of an armed input, kept in memory and put behind the take's left edge | Built 2026-12-31 in the Rust interface. Off by default, up to 30 seconds. Needs a PC with a microphone. |
 | Buffer, latency and sample rate controls | Built: buffer request in Settings > Audio Devices, ASIO sample rate and reported delay, recording offset. Real drivers untested (no ASIO interface). The "Next" list in CLAUDE.md is stale on this. |
 
 ### Music Remover and speech cleanup
@@ -98,7 +99,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Settings page holding the model cards | Built (Settings > Music Remover). |
 | Remove Music from a panel on the timeline | Built 2026-12-28: Remove Music in a clip's right-click menu. |
 | A smaller built-in separator | Waits on the listening test. |
-| Voice restoration | Planned, not tested. |
+| Voice restoration | Wanted (project lead, 2026-12-31). Two rounds of listening tests in December 2026 found no free model that repairs the voice itself. Two newer ones that rebuild the speech, Sidon and UniPASE, are to be tried next. |
 | Find Music: a local scan that marks regions with music under or between speech, as markers with the Music audio type, then offers Remove Music, mute, duck or replace with a track from the user's own library | Built 2026-12-29 in the Rust interface: mark, mute, or hand to Remove Music. On real recordings it finds themes and beds whole and leaves a few short false marks in long talk. Ducking under it is the usual tool. |
 | Replacing a marked region with other music | Open, with Find Music. No one-click swap and nothing pulled in by the editor: the user places their own track by the usual means (drag, Music Fit on that clip). The editor never bundles or fetches anyone's tracks, and licensing is the user's responsibility. Help may link to outside sources of royalty-free music (opens the browser, allow list), each with its own terms. |
 
@@ -108,7 +109,7 @@ Built, not tried with a real assistant: the local pipe, token file and two off-b
 
 ### Language
 
-Localization: open. After the full Rust interface (project lead, 2026-12-28). There is no string table yet, so the first step is moving text into one place. It is cheaper after the full Rust interface exists than before, but a string table in the current interface would carry over.
+Localization: Spanish is in as a beta (2026-12-29); other languages when someone asks. The older note: after the full Rust interface (project lead, 2026-12-28). There is no string table yet, so the first step is moving text into one place. It is cheaper after the full Rust interface exists than before, but a string table in the current interface would carry over.
 
 ### Cleanup and release work
 
@@ -117,7 +118,7 @@ Localization: open. After the full Rust interface (project lead, 2026-12-28). Th
 | Menu items that read "Not built yet" | Done. None are left. |
 | Schools and districts page, SECURITY.md | Exist. |
 | About: list of dependencies | Built (0.75.10): Help > About > Open source notices, a searchable list made by `scripts/gen-notices.mjs`. |
-| Document review (legal, security, readme, how-to) | Due at 0.80, full review with licence checks. |
+| Document review (legal, security, readme, how-to) | The full review for 0.80 was done ahead on 2026-12-31 (`docs/doc-review-0.80.0.md`). |
 | Linux AppImage and deb, macOS dmg | Experimental builds exist. A release waits for every platform (2026-12-28). Testers still open. |
 | Signed installers | No paid certificate (project lead, 2026-12-28), and 1.0 does not wait for one. The free ways are built and wait for their accounts: SignPath for the Windows files (`docs/signing-windows.md`) and a Microsoft Store package (`docs/windows-store.md`). Apple has no free way for a company, so the Mac app stays unsigned. |
 | Ogg, Opus, AAF and DAWproject export | Built 2026-12-28. The AAF and DAWproject files are not yet tried in another program. |

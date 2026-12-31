@@ -127,6 +127,7 @@ fn other_default(at: &str) -> Value {
         "other/editor.settings/timeFormat" => json!("time"),
         "other/record.options/offsetMs" => json!(0),
         "other/record.options/prerollSec" => json!(2),
+        "other/record.options/keepSec" => json!(0),
         "other/record.options/punch" => json!(true),
         "other/loudness.region" => json!("us"),
         "other/loudness.target" => json!("podcast-stereo"),
@@ -476,6 +477,10 @@ impl View {
             return;
         };
         saved.insert(APP.into(), app.clone());
+        if let Some(v) = saved.get_mut("record.options") {
+            let keep = crate::recording::sanitize_record_options(v).keep_sec;
+            v["keepSec"] = json!(keep.round());
+        }
         self.use_settings(&app);
         let Some(dir) = self.settings_dir.clone() else {
             self.chosen = Some("There is no settings folder, so nothing was saved".into());

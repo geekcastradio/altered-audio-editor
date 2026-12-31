@@ -890,6 +890,8 @@ pub struct View {
     pub board: crate::meters::Board,
     /// Takes being recorded, as they look so far, by track number (or "wave").
     pub live_takes: std::collections::BTreeMap<String, crate::meters::LiveWave>,
+    /// The seconds kept so far from each armed track's input, for the front of the next take.
+    pub(crate) kept_before: std::collections::BTreeMap<String, f32>,
     /// The levels of the armed tracks' inputs.
     pub(crate) track_inputs: std::collections::BTreeMap<usize, f32>,
     /// A Speaker Balance or Sync Tracks measurement under way.
@@ -1335,6 +1337,7 @@ impl View {
             board: Default::default(),
             live_takes: Default::default(),
             track_inputs: Default::default(),
+            kept_before: Default::default(),
             mic_job: None,
             want_batch_files: false,
             want_batch_folder: false,

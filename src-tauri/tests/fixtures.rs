@@ -75,6 +75,76 @@ fn session_fixtures_open() {
     assert_eq!(docs.last().unwrap(), &expected);
 }
 
+/// What `was` has that `now` does not have, or has another way.
+fn lost(at: &str, was: &serde_json::Value, now: &serde_json::Value, out: &mut Vec<String>) {
+    use serde_json::Value;
+    match (was, now) {
+        (Value::Object(a), Value::Object(b)) => {
+            for (k, v) in a {
+                let at = format!("{at}/{k}");
+                match b.get(k) {
+                    Some(n) => lost(&at, v, n, out),
+                    // Off, empty and none may be left out.
+                    None if is_nothing(v) => {}
+                    None => out.push(format!("{at} is gone (was {v})")),
+                }
+            }
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            if a.len() != b.len() {
+                out.push(format!("{at} had {} and has {}", a.len(), b.len()));
+            }
+            for (i, (x, y)) in a.iter().zip(b).enumerate() {
+                lost(&format!("{at}[{i}]"), x, y, out);
+            }
+        }
+        (Value::Number(a), Value::Number(b)) => {
+            let (a, b) = (a.as_f64().unwrap(), b.as_f64().unwrap());
+            if (a - b).abs() > 1e-6 {
+                out.push(format!("{at} was {a} and is {b}"));
+            }
+        }
+        (a, b) if a != b => out.push(format!("{at} was {a} and is {b}")),
+        _ => {}
+    }
+}
+
+fn is_nothing(v: &serde_json::Value) -> bool {
+    // An audio track does not say that it is one.
+    v.is_null()
+        || *v == serde_json::json!("audio")
+        || *v == serde_json::json!(false)
+        || v.as_f64() == Some(0.0)
+        || v.as_array().is_some_and(Vec::is_empty)
+}
+
+/// Every layout a release has written: a file with every field of that release's schema filled in.
+/// The version number stayed 1 while fields were added, so these stand for the versions between.
+#[test]
+fn files_of_every_release_keep_all_that_is_in_them() {
+    let dir = fixture_path(1, "releases");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    names.sort();
+    assert!(names.len() >= 24, "{}", names.len());
+    for path in names {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let was: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let text = if name.starts_with("library") {
+            to_json(&load::<Library>(&path).unwrap_or_else(|e| panic!("{name}: {e}")))
+        } else {
+            to_json(&load::<Session>(&path).unwrap_or_else(|e| panic!("{name}: {e}")))
+        };
+        let now = serde_json::from_str(&text.unwrap()).unwrap();
+        let mut out = Vec::new();
+        lost("", &was, &now, &mut out);
+        assert!(out.is_empty(), "{name}:\n{}", out.join("\n"));
+    }
+}
+
 #[test]
 fn library_fixtures_open() {
     let docs = load_all("library.json", &common::library());

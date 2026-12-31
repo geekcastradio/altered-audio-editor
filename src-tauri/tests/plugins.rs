@@ -482,6 +482,7 @@ fn plug_ins_scan_mix_keep_settings_and_survive_crashes() {
             name: "mic".into(),
             monitor: true,
             chain: Some(chain(0.5)),
+            keep_secs: 0.0,
         };
         let mut m = MonitorMix::new(&[(target, vec![0])], 1, 48_000).unwrap();
         let level = |m: &mut MonitorMix| {

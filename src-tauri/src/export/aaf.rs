@@ -174,7 +174,7 @@ pub fn aaf(
         identity: Identity {
             company: "The GeekCast Radio Network",
             product: "Altered Audio Editor",
-            version: env!("CARGO_PKG_VERSION"),
+            version: super::interchange::PROGRAM_VERSION,
             platform: std::env::consts::OS,
             product_id: PRODUCT,
         },

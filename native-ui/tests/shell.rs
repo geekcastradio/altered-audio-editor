@@ -1087,6 +1087,7 @@ fn invert_and_reverse_change_the_audio_and_undo_brings_it_back() {
 struct FakeInput {
     asked: std::rc::Rc<std::cell::RefCell<Vec<aae_native_ui::sound::TakeAsk>>>,
     ended: bool,
+    lead: u64,
 }
 
 impl aae_native_ui::sound::Recorder for FakeInput {
@@ -1109,7 +1110,8 @@ impl aae_native_ui::sound::Recorder for FakeInput {
                 path: format!("/takes/{}.wav", a.name).into(),
                 rate: 100,
                 channels: 1,
-                frames: 200,
+                frames: 200 + self.lead,
+                lead: self.lead,
             };
             Ok(self.asked.borrow().iter().map(done).collect())
         })
@@ -1189,6 +1191,31 @@ fn every_tracks_input_can_show_on_its_meter() {
     v.choose(row, 1600.0, 900.0);
     v.sync_meters();
     assert_eq!(asked.borrow().len(), 1);
+}
+
+/// What was kept from before Record is behind the clip's left edge: the clip starts where Record
+/// was pressed, and drawing its edge out brings the rest back.
+#[test]
+fn a_take_with_time_from_before_record_starts_where_record_was_pressed() {
+    use aae_native_ui::shell::{Transport, View};
+    let mut v = View::demo(Scene::Multitrack);
+    let input = FakeInput {
+        lead: 1000,
+        ..Default::default()
+    };
+    let asked = input.asked.clone();
+    v.recorder = Some(Box::new(input));
+    v.tracks[0].armed = true;
+    v.playhead = 12.0;
+    let had = v.tracks[0].clips.len();
+    v.press(Transport::Record);
+    assert_eq!(asked.borrow()[0].keep, 0.0, "off until it is set");
+    land(&mut v);
+    let clip = v.tracks[0].clips[had].clone();
+    assert!((clip.start - 12.0).abs() < 0.01, "{}", clip.start);
+    // The fake take is 100 frames a second: ten seconds from before, two since.
+    assert!((clip.length - 2.0).abs() < 0.01, "{}", clip.length);
+    assert!((clip.offset - 10.0).abs() < 0.01, "{}", clip.offset);
 }
 
 #[test]
@@ -1332,7 +1359,7 @@ fn every_armed_track_records_its_own_input() {
     v.sink = Some(Box::new(FakeSink { log, at: Some(400) }));
     v.recorder = Some(Box::new(FakeInput {
         asked: asked.clone(),
-        ended: false,
+        ..Default::default()
     }));
     for t in &mut v.tracks {
         t.armed = false;

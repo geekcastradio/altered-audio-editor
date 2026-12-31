@@ -397,6 +397,12 @@ impl View {
             at,
         );
         // The effects view has a list in place of everything under the name.
+        if let Hit::Button(i, 2) = hit {
+            if let Some(secs) = self.kept_before.get(&i.to_string()).filter(|s| **s > 0.0) {
+                let secs = secs.floor() as i64;
+                return Some(format!("Armed. The last {secs} s are in memory. Press Record and they are saved at the front of the take, behind the clip's left edge."));
+            }
+        }
         let words = match hit {
             Hit::Button(i, k) => {
                 let row = &self.tracks.get(i)?.row;
