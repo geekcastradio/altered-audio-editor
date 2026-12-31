@@ -5,12 +5,11 @@
 //! Crash recovery for the native window: a copy of the unsaved session in the app's own autosave
 //! folder, so the app offers it at its next start, the same as one of its own.
 
-use crate::session::model::{Id, MediaRef};
+use crate::audio::MediaSrc;
+use crate::session::model::{Id, MediaRef, Session};
 use crate::shell::View;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-
-/// How often unsaved changes are copied, the app's own interval.
 
 #[derive(Default)]
 pub struct Autosave {
@@ -20,6 +19,11 @@ pub struct Autosave {
     made: HashMap<usize, MediaRef>,
     /// The copies on disk now, by the session's own file.
     written: HashMap<PathBuf, Id>,
+    /// The session as it was last read from its file, for when its drive is gone.
+    base: Option<(PathBuf, Session)>,
+    /// The session file `remember_session` has tried.
+    #[cfg_attr(not(feature = "window"), allow(dead_code))]
+    tried: Option<PathBuf>,
 }
 
 /// The copy gets an id of its own, so it never overwrites the app's autosave of the same session
@@ -30,7 +34,40 @@ fn own_id(id: Id) -> Id {
     Id::from_bytes(bytes)
 }
 
+/// A file that cannot be reached now, by what was read of it before. The copy points at it, so it
+/// plays again when its drive is back.
+fn as_it_was(view: &View, key: usize, src: &MediaSrc) -> Option<MediaRef> {
+    let (path, stream) = match src {
+        MediaSrc::File(p) => (p, None),
+        MediaSrc::Stream(p, id) => (p, Some(*id)),
+        MediaSrc::Audio(..) => return None,
+    };
+    let wave = view.media.get(key)?.as_ref()?;
+    Some(MediaRef {
+        id: crate::session::model::new_id(),
+        path: path.clone(),
+        relative_path: None,
+        sample_rate: wave.rate,
+        channels: wave.channels as u16,
+        length: wave.length,
+        stream,
+    })
+}
+
 impl Autosave {
+    /// Keeps the session at `original` at hand as its file has it. When the file cannot be read,
+    /// what was read before stands.
+    pub fn read(&mut self, original: &Path) -> Result<&Session, String> {
+        match crate::session::file::open(original) {
+            Ok(got) => self.base = Some((original.to_path_buf(), got.session)),
+            Err(e) if self.base.as_ref().is_none_or(|b| b.0 != original) => {
+                return Err(e.to_string())
+            }
+            Err(_) => {}
+        }
+        self.base.as_ref().map(|b| &b.1).ok_or_else(String::new)
+    }
+
     /// Writes the copy when there are unsaved changes to a session opened from a file. True when
     /// one was written.
     pub fn write(&mut self, view: &View, dir: &Path) -> Result<bool, String> {
@@ -45,9 +82,7 @@ impl Autosave {
             self.original = Some(original.clone());
             self.made.clear();
         }
-        let base = crate::session::file::open(original)
-            .map_err(|e| e.to_string())?
-            .session;
+        let base = self.read(original)?.clone();
         // One left by a run that did not end well is somebody's work until they say otherwise.
         let id = match self.written.get(original) {
             Some(id) => *id,
@@ -74,9 +109,14 @@ impl Autosave {
                 if let Some(m) = made.get(&key) {
                     return Ok(m.clone());
                 }
-                let m = crate::session_save::media_ref(src, rate, &media_dir)?;
-                made.insert(key, m.clone());
-                Ok(m)
+                match crate::session_save::media_ref(src, rate, &media_dir) {
+                    Ok(m) => {
+                        made.insert(key, m.clone());
+                        Ok(m)
+                    }
+                    // Not remembered: it may be back the next time.
+                    Err(e) => as_it_was(view, key, src).ok_or(e),
+                }
             },
         )?;
         session.id = id;
@@ -111,19 +151,39 @@ impl Autosave {
 }
 
 impl View {
-    /// Writes the recovery copy of the session in front, when it has unsaved changes.
-    pub(crate) fn keep_copy(&mut self) {
-        let Some(dir) = self.settings_dir.as_ref().map(|d| d.join("autosave")) else {
+    /// Reads the session in front once while its file is there, for `keep_copy` after its drive
+    /// went away.
+    #[cfg_attr(not(feature = "window"), allow(dead_code))]
+    pub(crate) fn remember_session(&mut self) {
+        let original = self.session_source.as_ref().map(|s| &s.0);
+        if self.autosave.tried.as_ref() == original {
             return;
+        }
+        let original = original.cloned();
+        if let Some(o) = &original {
+            let _ = self.autosave.read(o);
+        }
+        self.autosave.tried = original;
+    }
+
+    /// Writes the recovery copy of the session in front, when it has unsaved changes. False when
+    /// that did not work.
+    pub(crate) fn keep_copy(&mut self) -> bool {
+        let Some(dir) = self.settings_dir.as_ref().map(|d| d.join("autosave")) else {
+            return true;
         };
         if !self.session_dirty() {
-            return self.drop_copy();
+            self.drop_copy();
+            return true;
         }
         let mut all = std::mem::take(&mut self.autosave);
-        if let Err(e) = all.write(self, &dir) {
-            self.chosen = Some(format!("Autosave did not work: {e}"));
-        }
+        let wrote = all.write(self, &dir);
         self.autosave = all;
+        let Err(e) = wrote else {
+            return true;
+        };
+        self.chosen = Some(format!("Autosave did not work: {e}"));
+        false
     }
 
     /// Removes the recovery copy of the session in front.

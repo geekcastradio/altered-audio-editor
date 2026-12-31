@@ -45,7 +45,7 @@ fn the_video_is_kept_with_the_session() {
     let form = v.small_form(id, v.dock.rect(w, h, id));
     assert_eq!(form.field_text("number:starts"), "2.5");
     let stage = v.video_stage(v.dock.rect(w, h, id)).unwrap();
-    v.click(w, h, stage.center());
+    v.double_click(w, h, stage.center());
     assert!(v.video_large);
     v.video_large = false;
     v.click(w, h, form.hits_of("video:remove").unwrap().center());
@@ -88,4 +88,69 @@ fn a_video_mix_never_overwrites_its_video() {
     assert!(aae_native_ui::video_mix::refuse(&a, 0.0, &a).is_some());
     assert!(aae_native_ui::video_mix::refuse(&a, -1.0, Path::new("b.mp4")).is_some());
     assert!(aae_native_ui::video_mix::refuse(&a, 0.0, Path::new("b.mp4")).is_none());
+}
+
+/// Which video a session shows can be changed from its bar, from a clip and from the Files panel,
+/// and it lines up with the clip of its own sound (issue 493).
+#[test]
+fn another_video_of_the_session_can_be_shown() {
+    use aae_native_ui::context::Item;
+    fn act(rows: &[Item], label: &str) -> String {
+        let all = rows.iter().chain(rows.iter().flat_map(|r| &r.sub));
+        let mut found = all.filter(|r| r.label == label);
+        let row = found.next().unwrap_or_else(|| panic!("no {label}"));
+        assert!(!row.off, "{label} is off");
+        row.act.clone()
+    }
+    let (w, h) = (1600.0, 900.0);
+    let mut v = View::demo(Scene::Multitrack);
+    v.scene = Scene::Multitrack;
+    let (one, two) = (PathBuf::from("one.mp4"), PathBuf::from("two.mkv"));
+    // Two files of the session are videos, and a clip plays the second from 1.5 seconds in.
+    for path in [&one, &two] {
+        v.list_read(Some(path), aae_native_ui::waveform::demo(), None, 48_000);
+    }
+    let first = v.files.iter().position(|f| f.path.as_ref() == Some(&one));
+    let wave = v.files.last().unwrap().wave.clone();
+    v.media = vec![Some(wave)];
+    v.tracks[0].clips[0].media = Some(0);
+    v.tracks[0].clips[0].offset = 1.5;
+    assert!(v.set_video(one.clone()));
+    let starts = f64::from(v.tracks[0].clips[0].start) - 1.5;
+    let shows = |v: &View| v.master.video.clone().map(|s| (s.path, s.offset));
+    let near = |v: &View, path: &PathBuf, at: f64| {
+        let (p, o) = shows(v).unwrap();
+        assert_eq!(&p, path);
+        assert!((o - at).abs() < 0.002, "{o} for {at}");
+    };
+    let menu = |v: &mut View, target: &str| {
+        v.open_context(target, egui::pos2(700.0, 200.0));
+        v.context.take().unwrap().rows
+    };
+    // From the bar.
+    let rows = menu(&mut v, "video-bar");
+    v.context_act(&act(&rows, "two.mkv"), w, h);
+    near(&v, &two, starts);
+    v.undo();
+    near(&v, &one, 0.0);
+    // From the clip.
+    (v.selected_track, v.selected_clip) = (Some(0), Some((0, 0)));
+    let rows = menu(&mut v, "clip");
+    v.context_act(&act(&rows, "Show This Clip's Video"), w, h);
+    near(&v, &two, starts);
+    // Taking its sound away leaves the picture, and says how to take that away too.
+    v.delete_selected();
+    assert!(shows(&v).is_some());
+    assert!(v.chosen.as_deref().unwrap().contains("Right-click its bar"));
+    v.undo();
+    // From the Files panel. No clip plays this one, so it starts where the other did.
+    v.selected_file = first;
+    let rows = menu(&mut v, "file");
+    v.context_act(&act(&rows, "Use as the Session's Video"), w, h);
+    near(&v, &one, starts);
+    assert!(v.plays_file(&one), "its sound comes with it");
+    // And away.
+    let rows = menu(&mut v, "video-bar");
+    v.context_act(&act(&rows, "Remove Video"), w, h);
+    assert!(shows(&v).is_none());
 }

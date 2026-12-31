@@ -5392,3 +5392,19 @@ Prepared on 2026-12-30 and held: it goes in when the project lead says so, after
 - **Moved:** the guide, its pictures, the notices and the welcome pages to `native-ui/assets`, the shortcuts to `src-tauri/data/keymap`.
 - **npm** is needed for two things only: the packager, which is a tool and not in the program, and the small check scripts.
 - **The cost:** there is no second interface to fall back on. A computer whose graphics card or driver cannot open the window gets a message that says so. Versions up to the last one with both interfaces stay on the releases page.
+
+## 2026-12-31: the video's full screen, and which video a session shows (issue 493)
+
+- **Full Screen** opened a window that was full screen from its first frame. On Windows the picture stayed at the size the window was asked for, in the top left corner, until a double click took it out of full screen and back. The window now opens first and fills the screen a frame later, the way the double click did.
+- **A double click on the picture in the Video panel fills the screen**, as video players do. One press does nothing now; Own Window is its own button.
+- **A session still shows one video at a time.** Which one can be picked from the Video Reference bar, from a clip and from the Files panel. It lines up with its own sound.
+- **Deleting the video's clip keeps the picture.** Cutting other sound against a picture is what the reference is for. A message says where to remove it, and the bar has a menu with Remove Video.
+- Only the Rust interface has these.
+
+## 2026-12-31: a full disk or a lost drive costs less
+
+- Found while reading what another open-source editor fixed this week. No code was taken.
+- **A take that cannot be written further is kept up to there.** Before, a full disk lost the whole take, from every track on that input. Its header is put right in place, which works on a full disk, and a message says at once that the recording stopped.
+- **A take is a whole file every second**, header too. A crash leaves a file that opens with all but the last second. Before, the header said it was empty.
+- **Autosave no longer needs the session's own file.** It read that file each time, so with its drive gone nothing was kept, although the copies are on another disk. What was read before is used, and audio that cannot be reached is named as it was.
+- An autosave that did not work is tried again after 15 seconds, not after the full wait.

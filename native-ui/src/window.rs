@@ -1159,11 +1159,8 @@ impl App {
     }
 }
 
-impl App {
-    fn keep_copy(&mut self) {
-        self.view.keep_copy();
-    }
-}
+/// How soon a recovery copy that could not be written is tried again.
+const AUTOSAVE_AGAIN: std::time::Duration = std::time::Duration::from_secs(15);
 
 impl App {
     /// Asks for a name, then writes the copy of the video on another thread.
@@ -1368,7 +1365,7 @@ impl eframe::App for App {
             self.view.forget_copies();
         } else {
             // Closed with unsaved changes: the app offers them at its next start.
-            self.keep_copy();
+            self.view.keep_copy();
         }
     }
 
@@ -1642,9 +1639,17 @@ impl eframe::App for App {
             if let Some(every) = every {
                 ctx.request_repaint_after(every);
             }
-            if every.is_some_and(|e| self.autosaved_at.elapsed() >= e) {
-                self.autosaved_at = std::time::Instant::now();
-                self.keep_copy();
+            if every.is_some() {
+                self.view.remember_session();
+            }
+            if let Some(e) = every.filter(|e| self.autosaved_at.elapsed() >= *e) {
+                let now = std::time::Instant::now();
+                let wait = match self.view.keep_copy() {
+                    true => e,
+                    false => AUTOSAVE_AGAIN,
+                };
+                self.autosaved_at = now.checked_sub(e - wait).unwrap_or(now);
+                ctx.request_repaint_after(wait);
             }
         } else {
             self.autosaved_at = std::time::Instant::now();
