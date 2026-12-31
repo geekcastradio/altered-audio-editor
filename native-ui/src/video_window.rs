@@ -4,6 +4,10 @@
 
 //! The video in a window of its own: any size, on any screen, or filling one. Space plays and
 //! stops, F, F11 or a double click fills the screen, and Escape goes back a step.
+//!
+//! Full Screen opens the window first and fills the screen with it a frame later, the way the keys
+//! do. A window made full screen at once kept the size it was asked for on Windows, and its picture
+//! stayed in the top left corner (issue 493).
 
 use crate::shell::{large_video, r, video_draw, Transport, View, P};
 use crate::theme::*;
@@ -42,6 +46,7 @@ impl View {
     /// Draws the video's window while it is open.
     pub fn video_window(&mut self, ctx: &egui::Context) {
         if !self.video_large {
+            self.video_up = false;
             return;
         }
         if self.video.is_none() || !self.prefs.video_picture {
@@ -53,7 +58,7 @@ impl View {
             .with_title(format!("{name} - Video"))
             .with_inner_size([960.0, 540.0])
             .with_min_inner_size([240.0, 135.0])
-            .with_fullscreen(self.video_full);
+            .with_fullscreen(self.video_full && self.video_up);
         let id = ViewportId::from_hash_of("the video");
         let asked = ctx.show_viewport_immediate(id, window, |ui, _| {
             let ctx = ui.ctx().clone();
@@ -89,6 +94,9 @@ impl View {
             }
             asked
         });
+        if !std::mem::replace(&mut self.video_up, true) {
+            ctx.request_repaint();
+        }
         if asked != Asked::default() {
             self.video_window_does(asked);
             if !self.video_large {

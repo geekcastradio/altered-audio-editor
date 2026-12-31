@@ -1551,7 +1551,7 @@ fn the_files_toolbar_buttons_do_their_jobs() {
 }
 
 #[test]
-fn a_press_on_the_video_picture_shows_it_in_a_window_and_back() {
+fn the_video_has_a_window_and_a_double_click_fills_the_screen() {
     use aae_native_ui::shell::{layout, View};
     let (w, h) = (1600.0, 900.0);
     let l = layout(w, h);
@@ -1560,14 +1560,22 @@ fn a_press_on_the_video_picture_shows_it_in_a_window_and_back() {
     v.set_video("interview.mp4".into());
     let picture = v.video_stage(l.voice).unwrap().center();
     v.click(w, h, picture);
-    assert!(v.video_large && !v.video_full);
-    v.click(w, h, picture);
-    assert!(!v.video_large);
+    assert!(!v.video_large, "one press is half of a double click");
+    v.double_click(w, h, picture);
+    assert!(v.video_large && v.video_full);
+    v.video_window_does(aae_native_ui::video_window::Asked {
+        close: true,
+        ..Default::default()
+    });
     let id = aae_native_ui::videoops::ID;
     let press = |v: &mut View, act: &str| {
         let at = v.small_form(id, v.dock.rect(w, h, id)).hits_of(act);
         v.click(w, h, at.unwrap().center());
     };
+    press(&mut v, "video:large");
+    assert!(v.video_large && !v.video_full);
+    press(&mut v, "video:large");
+    assert!(!v.video_large);
     press(&mut v, "video:full");
     assert!(v.video_large && v.video_full);
     // The details open and close, and the picture gives up room for them.

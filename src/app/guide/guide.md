@@ -55,6 +55,7 @@ Recording Options (Multitrack > Playback and Recording > Recording Options) hold
 - With a time selection, Record starts a pre-roll before it, stops by itself at the end and replaces what was there on the recorded tracks (punch-in).
 ![Sound from before Record sits hidden behind the left edge of the take](before-record)
 
+- **If the disk fills up during a take**, recording stops and a message says so. Press Stop: what was recorded until then is kept. If the program or the computer goes down, the take's file in the Recordings folder beside the session still opens.
 - **Keep what was said before Record.** Settings > Playback and Recording has "Keep the last ... seconds from before Record", from 0 (off, as it starts) to 30. While a track is armed in the Multitrack, that much of its input stays in memory, and a line under its R button fills as it does. When you press Record it is saved at the front of the take, and the clip still starts where you pressed Record. Drag the clip's left edge out to hear it. If the clip is at the very start of the session, move it to the right first. Nothing is saved unless you record, and disarming the track clears it.
 - The offset trims a few milliseconds from the start of each take so takes line up with what they were played against.
 
@@ -367,9 +368,11 @@ File > Open takes video files (MP4, M4V, MOV, WMV, AVI, and MKV where the system
 The video settings are on their own page, **Edit > Settings > Video**: whether to show the picture, the video player (System video player, the default, or the older Frame decoder), the picture sharpness and the built-in decoder. If a video's sound and picture drift apart after you jump the playhead during playback, try the other video player. With the Frame decoder, the details line under the file name shows how far the picture is behind the playhead while it plays. MKV files with far-apart key frames are the likeliest to drift; an MP4 copy of the same video is the usual workaround.
 
 - The video becomes the session's reference: the **Video** panel (Window > Video) shows the picture at the playhead with a timecode, and a Video Reference bar under the ruler follows the zoom.
-- Press the picture, or Own Window under it, for a window you can size or move to another screen. Full Screen fills the screen. In that window Space plays and stops, F or a double click fills the screen, and Escape goes back.
+- Own Window, under the picture, gives a window you can size or move to another screen. Full Screen, or a double click on the picture, fills the screen. In that window Space plays and stops, F or a double click fills the screen, and Escape goes back.
 - The file's name, its size and the decoder choices are under Details in the Video panel. Window > Workspace > Video Edit puts the video over the timeline.
 - Click or drag on the bar to move the playhead, as on the ruler. Drag the small grip at the bar's left end to change when the picture starts, or type it in the Video panel's Starts at box. The picture is a reference to cut against, not a frame-accurate player.
+- A session shows one video at a time. To see another, right-click the Video Reference bar and pick Change Video, right-click a clip and pick Show This Clip's Video, or right-click the file in the Files panel and pick Use as the Session's Video. It lines up with its own sound.
+- Deleting a video's clip takes away its sound only, so you can keep cutting against the picture. To take the picture away too, right-click the bar and pick Remove Video, or press Remove in the Video panel.
 - The session remembers which video it uses and where it starts. If the video has sound, it goes on the first track with nothing on it, or on a new one, where the video starts.
 
 ![The video in a window of its own, beside the editor](video-window)

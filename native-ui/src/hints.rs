@@ -161,6 +161,7 @@ const PARTS: &[(&str, &str, &str)] = &[
     ("video", "number:starts", "Where the video begins on the session's timeline, in seconds. 0 puts the first picture at the start of the session."),
     ("video", "video:full", "Fill the screen with the picture. Escape goes back."),
     ("video", "video:details", "The file, how its pictures are made, and the decoder"),
+    ("video", "video:picture", "Double click to fill the screen"),
     ("video", "video:large", "Show the picture in a window of its own, to size or move to another screen"),
     ("properties", "type:", "Single voice suits speech and a lead vocal. Several notes suits music and chords. With Varispeed the pitch follows the speed, like tape."),
     ("properties", "list:type", "Single voice suits speech and a lead vocal. Several notes suits music and chords. With Varispeed the pitch follows the speed, like tape."),

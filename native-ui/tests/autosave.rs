@@ -55,6 +55,21 @@ fn unsaved_changes_are_copied_and_cleared() {
     );
     assert_eq!(std::fs::read(&original).unwrap(), before);
 
+    // The drive with the session on it goes away: what is not saved is still kept.
+    let away = dir.join("away.altaudio");
+    std::fs::rename(&original, &away).unwrap();
+    v.choose(
+        "Multitrack > Tracks > Add Track > Add Stereo Track",
+        1600.0,
+        900.0,
+    );
+    assert!(a.write(&v, &folder).unwrap());
+    let back = file::open(&copy).unwrap().session;
+    assert_eq!(back.tracks.len(), v.tracks.len());
+    // One that never saw it says so.
+    assert!(Autosave::default().write(&v, &folder).is_err());
+    std::fs::rename(&away, &original).unwrap();
+
     a.clear(v.session_source.as_ref().map(|s| s.0.as_path()), &folder);
     assert!(!copy.exists());
     std::fs::remove_dir_all(&dir).unwrap();
