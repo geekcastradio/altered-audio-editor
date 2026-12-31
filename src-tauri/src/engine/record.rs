@@ -132,6 +132,47 @@ pub struct TakeWriter {
         hound::WavWriter<std::io::BufWriter<std::fs::File>>,
     )>,
     device_channels: usize,
+    rate: u64,
+    /// Frames written since the files were last whole on the disk.
+    loose: u64,
+}
+
+/// Sets the lengths in a WAV file's header to what the file holds, after a write that failed. It
+/// writes over what is there, so it works on a full disk. Returns how many frames there are.
+fn mend(path: &Path, channels: u16) -> Result<u64, String> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let said = |e: std::io::Error| e.to_string();
+    let open = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path);
+    let mut f = open.map_err(said)?;
+    let size = f.metadata().map_err(said)?.len();
+    let mut at = 12;
+    loop {
+        let mut head = [0; 8];
+        f.seek(SeekFrom::Start(at)).map_err(said)?;
+        f.read_exact(&mut head).map_err(said)?;
+        at += 8;
+        if &head[..4] == b"data" {
+            break;
+        }
+        at += u64::from(u32::from_le_bytes([head[4], head[5], head[6], head[7]]));
+    }
+    // 32-bit float samples.
+    let frame = u64::from(channels.max(1)) * 4;
+    let frames = size.saturating_sub(at) / frame;
+    if frames == 0 {
+        return Err("nothing was written".into());
+    }
+    let long = |n: u64| u32::try_from(n).unwrap_or(u32::MAX).to_le_bytes();
+    f.set_len(at + frames * frame).map_err(said)?;
+    f.seek(SeekFrom::Start(4)).map_err(said)?;
+    f.write_all(&long(at + frames * frame - 8)).map_err(said)?;
+    f.seek(SeekFrom::Start(at - 4)).map_err(said)?;
+    f.write_all(&long(frames * frame)).map_err(said)?;
+    f.sync_all().map_err(said)?;
+    Ok(frames)
 }
 
 impl TakeWriter {
@@ -169,6 +210,8 @@ impl TakeWriter {
         Ok(Self {
             takes,
             device_channels: device_channels.max(1),
+            rate: u64::from(rate.max(1)),
+            loose: 0,
         })
     }
 
@@ -183,6 +226,15 @@ impl TakeWriter {
                         .map_err(|e| e.to_string())?;
                 }
                 take.length += 1;
+            }
+        }
+        // Once a second the files are made whole, header too, so one that is never finished
+        // (a crash, a power cut) still opens with all but the last second.
+        self.loose += (interleaved.len() / n) as u64;
+        if self.loose >= self.rate {
+            self.loose = 0;
+            for (_, _, w) in &mut self.takes {
+                w.flush().map_err(|e| e.to_string())?;
             }
         }
         Ok(())
@@ -208,13 +260,30 @@ impl TakeWriter {
         Ok(())
     }
 
+    /// Closes the files. One that cannot be written to the end keeps what did arrive, and takes
+    /// none of the others with it. An error only when nothing of any take is left.
     pub fn finish(self) -> Result<Vec<Take>, String> {
         let mut out = Vec::new();
-        for (take, _, w) in self.takes {
-            w.finalize().map_err(|e| e.to_string())?;
+        let mut err = None;
+        for (mut take, _, w) in self.takes {
+            if let Err(e) = w.finalize() {
+                match mend(&take.path, take.channels) {
+                    Ok(frames) => {
+                        take.length = frames;
+                        take.lead = take.lead.min(frames);
+                    }
+                    Err(_) => {
+                        err.get_or_insert(e.to_string());
+                        continue;
+                    }
+                }
+            }
             out.push(take);
         }
-        Ok(out)
+        match err {
+            Some(e) if out.is_empty() => Err(e),
+            _ => Ok(out),
+        }
     }
 }
 
@@ -390,6 +459,8 @@ struct Shared {
     overruns: AtomicU64,
     /// Inputs that stopped sending sound while open.
     lost: Mutex<Vec<String>>,
+    /// Why a take could not be written further, if one could not.
+    broke: Mutex<Option<String>>,
     /// The highest sample each target has had since its take began. Only what is recorded is in
     /// it: an input can be open for its meter alone.
     loudest: Mutex<HashMap<String, f32>>,
@@ -674,6 +745,7 @@ impl Recorder {
             peak: AtomicU32::new(0),
             overruns: AtomicU64::new(0),
             lost: Mutex::new(Vec::new()),
+            broke: Mutex::new(None),
             loudest: Mutex::new(HashMap::new()),
             kept: Mutex::new(HashMap::new()),
         });
@@ -751,29 +823,28 @@ impl Recorder {
     pub fn stop(&self) -> Result<Vec<Take>, String> {
         crate::prerender::hold(crate::prerender::RECORDING, false);
         let mut cur = self.current.lock().map_err(|e| e.to_string())?;
+        let mut takes = Vec::new();
+        let mut first_err = None;
         // Finish the take but leave the inputs open for their meters.
         if let Some(r) = cur.as_mut() {
             if r.writing {
                 r.writing = false;
                 let res = r.end();
-                if res.is_err() {
-                    // A thread is unhealthy: close everything; the interface reopens the meters.
-                    if let Some(r) = cur.take() {
-                        r.shared.stop.store(true, Ordering::SeqCst);
-                        for t in r.threads {
-                            let _ = t.join();
-                        }
-                    }
+                if res.is_ok() && !r.threads.iter().any(|t| t.is_finished()) {
+                    return res;
                 }
-                return res;
+                // A thread is unhealthy, or ended when it could not write on: close everything
+                // and take what each still has. The interface reopens the meters.
+                match res {
+                    Ok(v) => takes = v,
+                    Err(e) => first_err = Some(e),
+                }
             }
         }
         let Some(r) = cur.take() else {
-            return Ok(Vec::new());
+            return Ok(takes);
         };
         r.shared.stop.store(true, Ordering::SeqCst);
-        let mut takes = Vec::new();
-        let mut first_err = None;
         for t in r.threads {
             match t.join() {
                 Ok(Ok(v)) => takes.extend(v),
@@ -825,6 +896,8 @@ impl Recorder {
         }
         let seconds = r.shared.frames.load(Ordering::Relaxed) as f64 / f64::from(rate);
         let lost = r.shared.lost.lock().map(|l| l.clone());
+        let broke = r.shared.broke.lock().ok().and_then(|b| b.clone());
+        let broke = broke.filter(|_| r.writing);
         let silent = match r.shared.loudest.lock() {
             Ok(all) if r.writing && seconds >= SILENT_AFTER_SECS => {
                 let quiet = all.iter().filter(|(_, v)| **v < SILENT_PEAK);
@@ -841,7 +914,8 @@ impl Recorder {
             peak: f32::from_bits(r.shared.peak.swap(0, Ordering::Relaxed)),
             overruns: r.shared.overruns.load(Ordering::Relaxed),
             monitor_note: r.shared.monitor_note.lock().ok().and_then(|n| n.clone()),
-            lost_note: lost.ok().filter(|_| r.writing).and_then(|l| lost_note(&l)),
+            lost_note: broke
+                .or_else(|| lost.ok().and_then(|l| lost_note(&l)).filter(|_| r.writing)),
             silent,
             kept: match r.writing {
                 true => HashMap::new(),
@@ -1145,17 +1219,15 @@ fn run(
                     }
                 }
                 Cmd::End { reply } => {
-                    let r = drain(
+                    // The last of it that cannot be written does not cost the rest.
+                    let _ = drain(
                         &mut consumer,
                         &mut writer,
                         &mut before,
                         &mut tap,
                         &mut monitor,
-                    )
-                    .and_then(|_| match writer.take() {
-                        Some(w) => w.finish(),
-                        None => Ok(Vec::new()),
-                    });
+                    );
+                    let r = writer.take().map_or(Ok(Vec::new()), TakeWriter::finish);
                     let _ = reply.send(r);
                 }
                 Cmd::Chains(c) => chains = Some(c),
@@ -1298,11 +1370,18 @@ fn run(
         );
     }
     drop(monitor);
-    let takes = match writer {
-        Some(w) => w.finish()?,
-        None => Vec::new(),
-    };
-    result.map(|_| takes)
+    if let (Err(e), true, Ok(mut broke)) = (&result, writer.is_some(), shared.broke.lock()) {
+        *broke = Some(format!(
+            "The recording stopped, because its file could not be written. Press Stop to keep what was recorded until then. ({e})"
+        ));
+    }
+    let takes = writer.map_or(Ok(Vec::new()), TakeWriter::finish);
+    match (result, takes) {
+        // What was recorded until it went wrong is kept.
+        (_, Ok(takes)) if !takes.is_empty() => Ok(takes),
+        (Err(e), _) => Err(e),
+        (Ok(_), takes) => takes,
+    }
 }
 
 /// Opens the default output at the input's rate for monitoring. Returns
@@ -1489,6 +1568,46 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_take_cut_short_still_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let mk = |key: &str| RecordTarget {
+            key: key.into(),
+            input: None,
+            channels: 1,
+            name: key.into(),
+            monitor: false,
+            chain: None,
+            keep_secs: 0.0,
+        };
+        let targets = [(mk("a"), vec![0]), (mk("b"), vec![0, 1])];
+        let mut w = TakeWriter::create(dir.path(), &targets, 8_000, 2).unwrap();
+        for _ in 0..25 {
+            w.push(&[0.25; 2_000]).unwrap();
+        }
+        let paths: Vec<_> = w.takes.iter().map(|t| t.0.path.clone()).collect();
+        // The program ends here without closing the files.
+        std::mem::forget(w);
+        for path in &paths {
+            let left = hound::WavReader::open(path).unwrap().duration();
+            assert!((24_000..=25_000).contains(&left), "{left}");
+        }
+        // A header that never got its lengths, and half a frame at the end.
+        for (path, channels) in paths.iter().zip([1u16, 2]) {
+            let mut raw = std::fs::read(path).unwrap();
+            let at = raw.windows(4).position(|w| w == b"data").unwrap();
+            raw[4..8].fill(0);
+            raw[at + 4..at + 8].fill(0);
+            let frame = 4 * usize::from(channels);
+            raw.truncate(at + 8 + 20_000 * frame + 3);
+            std::fs::write(path, raw).unwrap();
+            assert_eq!(mend(path, channels), Ok(20_000));
+            let mut read = hound::WavReader::open(path).unwrap();
+            assert_eq!(read.duration(), 20_000);
+            assert!(read.samples::<f32>().all(|v| v.unwrap() == 0.25));
+        }
+    }
 
     #[test]
     fn open_inputs_are_reused_only_for_the_same_setup() {

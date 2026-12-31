@@ -772,6 +772,8 @@ pub struct View {
     /// The video is shown in a window of its own, and that window fills its screen.
     pub video_large: bool,
     pub video_full: bool,
+    /// Its window has been on the screen for a frame.
+    pub video_up: bool,
     /// How large that window's picture is, in screen pixels.
     #[cfg(all(feature = "video", not(test)))]
     pub(crate) video_room: std::cell::Cell<egui::Vec2>,
@@ -1268,6 +1270,7 @@ impl View {
             copy_said: None,
             video_large: false,
             video_full: false,
+            video_up: false,
             #[cfg(all(feature = "video", not(test)))]
             video_room: Default::default(),
             #[cfg(all(feature = "video", not(test)))]
@@ -4134,6 +4137,16 @@ impl View {
         if self.close_picked_gap() {
             return;
         }
+        let heard = self.video_heard();
+        self.delete_picked_clips();
+        if heard && !self.video_heard() {
+            self.chosen = Some(
+                "The video still shows without its sound. Right-click its bar to remove it.".into(),
+            );
+        }
+    }
+
+    fn delete_picked_clips(&mut self) {
         if self.chosen_clips().len() > 1 {
             self.delete_chosen();
             return;
@@ -4561,7 +4574,8 @@ impl View {
         if self.dialog.is_none() && self.fx_double(w, h, at) {
             return;
         }
-        if self.corner_double(w, h, at) || self.dial_double(w, h, at) {
+        if self.corner_double(w, h, at) || self.dial_double(w, h, at) || self.video_double(w, h, at)
+        {
             return;
         }
         #[cfg(all(feature = "media", not(test)))]
@@ -5819,7 +5833,7 @@ impl View {
                 }
                 crate::multitrack::Hit::VideoBar(t) => {
                     self.ruler_at = t;
-                    Some("ruler")
+                    Some("video-bar")
                 }
                 crate::multitrack::Hit::Bus(b)
                 | crate::multitrack::Hit::BusButton(b, _)

@@ -90,6 +90,10 @@ pub fn on_card() -> bool {
     return false;
 }
 
+fn is_video(path: &std::path::Path) -> bool {
+    crate::open_rules::is_video_file(&path.to_string_lossy())
+}
+
 impl View {
     /// Makes `path` the session's video, as one undo step. The same video again changes nothing.
     pub fn set_video(&mut self, path: PathBuf) -> bool {
@@ -152,7 +156,7 @@ impl View {
             let high = (f.body.max.y - f.y - f.scroll - under).max(60.0);
             let b = f.at(0.0, w, high);
             f.fill(b, egui::Color32::BLACK);
-            f.press(b, "video:large");
+            f.press(b, "video:picture");
             f.gap(high + 6.0);
         }
         let mut x = 0.0;
@@ -364,7 +368,18 @@ impl View {
 
     /// Where the tab's picture goes.
     pub fn video_stage(&self, rect: Rect) -> Option<Rect> {
-        self.small_form(ID, rect).hits_of("video:large")
+        self.small_form(ID, rect).hits_of("video:picture")
+    }
+
+    /// A double click on the picture in its tab fills the screen with it.
+    pub(crate) fn video_double(&mut self, w: f32, h: f32, at: egui::Pos2) -> bool {
+        let rect = self.dock.rect(w, h, ID);
+        let front = self.dock.is_front(ID) && rect.contains(at);
+        let on = front && self.video_stage(rect).is_some_and(|s| s.contains(at));
+        if on {
+            self.video_act("full");
+        }
+        on
     }
 
     pub(crate) fn video_act(&mut self, rest: &str) {
@@ -378,6 +393,19 @@ impl View {
                 Some(i) => drop(self.small.closed.remove(i)),
                 None => self.small.closed.push(DETAILS.into()),
             },
+            // One press on the picture is the first half of a double click.
+            "picture" => {}
+            "clip" => {
+                if let Some(at) = self.chosen_clips().first().copied() {
+                    self.use_video_of_clip(at);
+                }
+            }
+            "file" => {
+                let file = self.selected_file.and_then(|i| self.files.get(i));
+                if let Some(path) = file.and_then(|f| f.path.clone()) {
+                    self.use_video(path);
+                }
+            }
             "open" => self.want_video_file = true,
             #[cfg(all(feature = "video", not(test)))]
             "hardware" => {
@@ -391,8 +419,101 @@ impl View {
                 crate::video_gpu::choose(on);
                 self.save_value(CARD, serde_json::json!(on));
             }
-            _ => self.change_video("Remove Video", None),
+            _ => match rest.strip_prefix("use:") {
+                Some(path) => self.use_video(path.into()),
+                None => self.change_video("Remove Video", None),
+            },
         }
+    }
+
+    /// The videos in the Files panel, each once.
+    pub(crate) fn listed_videos(&self) -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = Vec::new();
+        for path in self.files.iter().filter_map(|f| f.path.as_ref()) {
+            if is_video(path) && !out.contains(path) {
+                out.push(path.clone());
+            }
+        }
+        out
+    }
+
+    /// The video file a clip's sound is from.
+    pub(crate) fn video_of_clip(&self, (i, j): (usize, usize)) -> Option<PathBuf> {
+        let wave = self.media.get(self.tracks[i].clips[j].media?)?.as_ref()?;
+        let its = |f: &&crate::shell::FileRow| std::sync::Arc::ptr_eq(&f.wave, wave);
+        let path = self.files.iter().find(its)?.path.clone()?;
+        is_video(&path).then_some(path)
+    }
+
+    /// Whether a clip plays the sound of the video the session shows.
+    pub(crate) fn video_heard(&self) -> bool {
+        let Some(video) = &self.master.video else {
+            return false;
+        };
+        let clips = self.tracks.iter().enumerate();
+        let mut at = clips.flat_map(|(i, t)| (0..t.clips.len()).map(move |j| (i, j)));
+        at.any(|at| self.video_of_clip(at).as_ref() == Some(&video.path))
+    }
+
+    /// Makes `path` the video the session shows, lined up with the first clip of its sound. With
+    /// no such clip it starts where the one before it did, and its sound goes on a track.
+    fn use_video(&mut self, path: PathBuf) {
+        let clips = self.tracks.iter().enumerate();
+        let mut at = clips.flat_map(|(i, t)| (0..t.clips.len()).map(move |j| (i, j)));
+        match at.find(|at| self.video_of_clip(*at).as_ref() == Some(&path)) {
+            Some(at) => self.use_video_of_clip(at),
+            None => {
+                self.set_video(path.clone());
+                #[cfg(all(feature = "media", not(test)))]
+                if self.sounds(&path) {
+                    self.insert_video_sound(&path);
+                }
+                self.show_panel(ID);
+            }
+        }
+    }
+
+    /// Whether the file has been read and has sound.
+    #[cfg(all(feature = "media", not(test)))]
+    fn sounds(&self, path: &std::path::Path) -> bool {
+        let its = |f: &&crate::shell::FileRow| f.path.as_deref() == Some(path);
+        let file = self.files.iter().find(its);
+        file.is_some_and(|f| f.wave.length > 0)
+    }
+
+    /// The same, lined up with this clip.
+    fn use_video_of_clip(&mut self, at: (usize, usize)) {
+        let Some(path) = self.video_of_clip(at) else {
+            return;
+        };
+        let clip = &self.tracks[at.0].clips[at.1];
+        // To the millisecond, as the Starts At box shows it.
+        let offset = (f64::from(clip.start - clip.offset) * 1000.0).round() / 1000.0;
+        self.change_video("Change Video", Some(SessionVideo { path, offset }));
+        self.show_panel(ID);
+    }
+
+    /// The menu of the video's bar: another video, or none.
+    pub(crate) fn video_rows(&self) -> Vec<crate::context::Item> {
+        use crate::context::Item;
+        let now = self.master.video.as_ref().map(|v| &v.path);
+        let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned());
+        let mut others: Vec<Item> = self
+            .listed_videos()
+            .iter()
+            .filter_map(|p| {
+                let act = format!("video:use:{}", p.display());
+                Some(Item::new(&name(p)?, &act).check(now == Some(p)))
+            })
+            .collect();
+        if !others.is_empty() {
+            others.push(Item::sep());
+        }
+        others.push(Item::new("Choose File...", "video:open"));
+        vec![
+            Item::sub("Change Video", others),
+            Item::new("Remove Video", "video:remove"),
+        ]
     }
 
     /// What was typed in the Starts At box. Words that are not a number change nothing.

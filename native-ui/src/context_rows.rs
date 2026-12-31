@@ -139,6 +139,12 @@ impl View {
             "bus" => self.bus_rows(),
             "lane" => self.lane_rows(&bar),
             "ruler" => self.ruler_rows(&bar),
+            "video-bar" => {
+                let mut rows = self.video_rows();
+                rows.push(Item::sep());
+                rows.extend(self.ruler_rows(&bar));
+                rows
+            }
             "marker" | "marker-row" => self.mark_rows(&bar, target == "marker-row"),
             "cue-row" => self.cue_rows(),
             "wave" => {
@@ -243,8 +249,13 @@ impl View {
                 "Edit > Ripple Delete > Selected Clips",
             ),
             bar.item("Show in Files Panel", "Clip > Show in Files Panel"),
-            Item::sep(),
         ];
+        if let [at] = chosen[..] {
+            if self.video_of_clip(at).is_some() {
+                rows.push(Item::new("Show This Clip's Video", "video:clip"));
+            }
+        }
+        rows.push(Item::sep());
         rows.extend(self.track_rows(bar, true));
         rows
     }
@@ -665,6 +676,12 @@ impl View {
             ];
             rows.push(Item::new("Edit File", "do:edit-file").on(picked));
             rows.push(Item::sub("Insert into Multitrack", insert));
+            let file = self.selected_file.and_then(|i| self.files.get(i));
+            let path = file.and_then(|f| f.path.as_ref());
+            if path.is_some_and(|p| self.listed_videos().contains(p)) {
+                let here = self.scene == crate::shell::Scene::Multitrack;
+                rows.push(Item::new("Use as the Session's Video", "video:file").on(here));
+            }
             rows.push(Item::sep());
             rows.extend(close);
             rows.push(Item::sep());
@@ -780,6 +797,7 @@ impl View {
             ("menu", "Edit > Delete") => self.delete_selected(),
             ("menu", "Clip > Split at Playhead") => self.split_at_playhead(),
             ("menu", path) => self.choose(path, w, h),
+            ("video", rest) => self.video_act(rest),
             #[cfg(all(feature = "media", not(test)))]
             ("cut", by) => self.cut_area(by == "24", w, h),
             ("clip", name) => {
