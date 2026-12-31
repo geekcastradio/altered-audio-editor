@@ -152,9 +152,12 @@ impl View {
             self.chosen = Some("Select clips first.".into());
             return;
         }
-        if self.run_ops_said("Ripple Delete", "Select clips first.", |s, doc| {
+        self.video_goes = true;
+        let done = self.run_ops_said("Ripple Delete", "Select clips first.", |s, doc| {
             ops(clip_edit::ripple_delete_clips(doc, &all_ids(s, &chosen)))
-        }) {
+        });
+        self.video_goes = false;
+        if done {
             self.after_cut();
         }
     }

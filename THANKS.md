@@ -14,7 +14,7 @@ This file is for ideas and reports. Code contributions are recorded separately (
 - eugenialoli (GitHub): Linux arm64 and AppImage report (issue 306).
 - diego_au (Discord): the Favorites toolbar idea.
 
-## 0.71.0 to 0.76.5
+## 0.71.0 to 0.76.6
 - Dean-Corso (GitHub): audio tracks and playback of video files, and the comparison of the two interfaces (issue 493), analysis tools (issue 443), editing part of a clip's file (issue 382), Voice Chain effects in the spectrum preview (issue 359).
 - Garretiko (GitHub): the ruler you can drag (issue 572), the remembered layout (issue 470), editor and selection colors (issue 469), the flickering waveform (issue 426).
 - IcedQuinn (GitHub): Batch Convert, Loudness Match over many clips and files on one track (issues 434 to 439).

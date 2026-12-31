@@ -5397,3 +5397,10 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - **A take is a whole file every second**, header too. A crash leaves a file that opens with all but the last second. Before, the header said it was empty.
 - **Autosave no longer needs the session's own file.** It read that file each time, so with its drive gone nothing was kept, although the copies are on another disk. What was read before is used, and audio that cannot be reached is named as it was.
 - An autosave that did not work is tried again after 15 seconds, not after the full wait.
+
+## 2026-12-31: a video and its sound go together
+
+- Project lead, after 0.76.5: removing a movie should take its audio away. The reporter of issue 493 expected the same the other way round. This replaces "deleting the video's clip keeps the picture" from earlier today.
+- Remove Video takes out every clip of its sound. Delete, Ripple Delete and Delete Track take the picture out with the last clip of its sound. Each is one undo step. The file stays in the Files panel, and another video's sound is not touched.
+- Cut does not take the picture, because Paste would not bring it back. To keep the picture without the sound, mute the clip.
+- Only the Rust interface has this.
