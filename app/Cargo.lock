@@ -208,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "altered-audio-editor"
-version = "0.76.5"
+version = "0.76.6"
 dependencies = [
  "aae-native-ui",
  "altered-plughost",

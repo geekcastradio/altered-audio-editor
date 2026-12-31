@@ -138,11 +138,30 @@ fn another_video_of_the_session_can_be_shown() {
     let rows = menu(&mut v, "clip");
     v.context_act(&act(&rows, "Show This Clip's Video"), w, h);
     near(&v, &two, starts);
-    // Taking its sound away leaves the picture, and says how to take that away too.
+    // Its sound deleted, the picture goes too, as one step.
+    let clips = v.tracks[0].clips.len();
+    v.delete_selected();
+    assert!(shows(&v).is_none());
+    assert_eq!(v.tracks[0].clips.len(), clips - 1);
+    v.undo();
+    near(&v, &two, starts);
+    assert_eq!(v.tracks[0].clips.len(), clips);
+    v.redo();
+    assert!(shows(&v).is_none());
+    v.undo();
+    // So it does with its track, but not while another piece of the sound is left.
+    v.selected_track = Some(0);
+    v.delete_track();
+    assert!(shows(&v).is_none());
+    v.undo();
+    let mut piece = v.tracks[0].clips[0].clone();
+    piece.start += 100.0;
+    v.tracks[0].clips.push(piece);
+    (v.selected_track, v.selected_clip) = (Some(0), Some((0, 0)));
     v.delete_selected();
     assert!(shows(&v).is_some());
-    assert!(v.chosen.as_deref().unwrap().contains("Right-click its bar"));
     v.undo();
+    v.tracks[0].clips.pop();
     // From the Files panel. No clip plays this one, so it starts where the other did.
     v.selected_file = first;
     let rows = menu(&mut v, "file");
@@ -153,4 +172,8 @@ fn another_video_of_the_session_can_be_shown() {
     let rows = menu(&mut v, "video-bar");
     v.context_act(&act(&rows, "Remove Video"), w, h);
     assert!(shows(&v).is_none());
+    assert!(!v.plays_file(&one), "its sound goes with it");
+    assert!(v.plays_file(&two), "another video's sound stays");
+    v.undo();
+    assert!(shows(&v).is_some() && v.plays_file(&one));
 }

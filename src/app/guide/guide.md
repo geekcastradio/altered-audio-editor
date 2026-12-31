@@ -372,7 +372,7 @@ The video settings are on their own page, **Edit > Settings > Video**: whether t
 - The file's name, its size and the decoder choices are under Details in the Video panel. Window > Workspace > Video Edit puts the video over the timeline.
 - Click or drag on the bar to move the playhead, as on the ruler. Drag the small grip at the bar's left end to change when the picture starts, or type it in the Video panel's Starts at box. The picture is a reference to cut against, not a frame-accurate player.
 - A session shows one video at a time. To see another, right-click the Video Reference bar and pick Change Video, right-click a clip and pick Show This Clip's Video, or right-click the file in the Files panel and pick Use as the Session's Video. It lines up with its own sound.
-- Deleting a video's clip takes away its sound only, so you can keep cutting against the picture. To take the picture away too, right-click the bar and pick Remove Video, or press Remove in the Video panel.
+- The picture and its sound go together. Remove Video, on the bar's right-click menu or in the Video panel, takes the sound's clips out too, and deleting the last clip of the sound takes the picture out. Undo brings both back. To cut against the picture without its sound, mute the clip.
 - The session remembers which video it uses and where it starts. If the video has sound, it goes on the first track with nothing on it, or on a new one, where the video starts.
 
 ![The video in a window of its own, beside the editor](video-window)
