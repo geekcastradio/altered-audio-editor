@@ -773,7 +773,7 @@ pub struct View {
     pub video_large: bool,
     pub video_full: bool,
     /// Its window has been on the screen for a frame.
-    pub(crate) video_up: bool,
+    pub video_up: bool,
     /// How large that window's picture is, in screen pixels.
     #[cfg(all(feature = "video", not(test)))]
     pub(crate) video_room: std::cell::Cell<egui::Vec2>,

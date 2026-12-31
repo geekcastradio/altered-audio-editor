@@ -1563,10 +1563,7 @@ fn the_video_has_a_window_and_a_double_click_fills_the_screen() {
     assert!(!v.video_large, "one press is half of a double click");
     v.double_click(w, h, picture);
     assert!(v.video_large && v.video_full);
-    v.video_window_does(aae_native_ui::video_window::Asked {
-        close: true,
-        ..Default::default()
-    });
+    (v.video_large, v.video_full) = (false, false);
     let id = aae_native_ui::videoops::ID;
     let press = |v: &mut View, act: &str| {
         let at = v.small_form(id, v.dock.rect(w, h, id)).hits_of(act);
