@@ -255,8 +255,8 @@ impl Start {
                 });
                 f.boxed("Before Record", |f| {
                     let now = o.keep_sec.to_string();
-                    line(f, "Keep the last", now, "seconds (0 is off)", "number:keep");
-                    f.para("While a track is armed, the last seconds of its input stay in memory, up to 30. Press Record and they are saved at the front of the take, hidden. Drag the clip's left edge out to hear them.", TEXT_DIM);
+                    line(f, "Keep the last", now, "seconds", "number:keep");
+                    f.para("While a track is armed, the last seconds of its input stay in memory: 0 is off, 30 is the most. Press Record and they are saved at the front of the take, hidden. Drag the clip's left edge out to hear them.", TEXT_DIM);
                     f.y -= 6.0;
                 });
             }

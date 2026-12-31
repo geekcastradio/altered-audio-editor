@@ -379,7 +379,15 @@ pub fn build(
         write_chain(&mut t.effects, &shown.chain, shown.levels)?;
         if let Some(m) = &shown.midi {
             let made = m.instrument.first().map(crate::chain::effect_slot);
+            let was = t.instrument.take();
             t.instrument = made.transpose()?;
+            // What the window does not show stays as it was in the file.
+            if let (Some(now), Some(was)) = (t.instrument.as_mut(), was) {
+                if now.effect == was.effect {
+                    now.sidechain = now.sidechain.or(was.sidechain);
+                    now.position = now.position.or(was.position);
+                }
+            }
         }
         for c in &shown.clips {
             let media_id = c
