@@ -190,6 +190,8 @@ pub struct TakeAsk {
     /// Heard through the speakers while it is open, through this Voice Chain.
     pub monitor: bool,
     pub chain: Option<serde_json::Value>,
+    /// Seconds of the input to keep in memory until recording begins, for the front of the take.
+    pub keep: f32,
 }
 
 /// A take that is written.
@@ -200,6 +202,8 @@ pub struct TakeDone {
     pub rate: u32,
     pub channels: u16,
     pub frames: u64,
+    /// How many of them, at the front, are from before Record was pressed.
+    pub lead: u64,
 }
 
 /// What the inputs give now, since it was last asked.
@@ -220,6 +224,8 @@ pub struct TakesNow {
     pub lost: Option<String>,
     /// The targets that have had no sound at all, some seconds into the take.
     pub silent: Vec<String>,
+    /// While not recording: the seconds kept so far from each target's input.
+    pub kept: std::collections::BTreeMap<String, f32>,
 }
 
 /// The sound inputs the window records from.

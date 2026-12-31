@@ -34,6 +34,7 @@ fn target(ask: TakeAsk) -> engine::RecordTarget {
         name: ask.name,
         monitor: ask.monitor,
         chain: ask.chain.and_then(|c| serde_json::from_value(c).ok()),
+        keep_secs: ask.keep,
     }
 }
 
@@ -79,6 +80,7 @@ impl Recorder for AppRecorder {
                 rate: t.sample_rate,
                 channels: t.channels,
                 frames: t.length,
+                lead: t.lead,
             };
             let takes = inner.stop();
             let _ = tx.send(takes.map(|all| all.into_iter().map(done).collect()));
@@ -114,6 +116,7 @@ impl Recorder for AppRecorder {
             note: s.monitor_note.or_else(keys::take_note),
             lost: s.lost_note,
             silent: s.silent,
+            kept: s.kept.into_iter().collect(),
             rate: s.rate,
             block: engine::LIVE_BLOCK,
             live: match s.recording {

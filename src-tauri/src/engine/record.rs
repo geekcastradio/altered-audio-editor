@@ -9,6 +9,11 @@
 //! the same thread drains the ring every few milliseconds and writes
 //! each track's channels to its own 32-bit float WAV file.
 //!
+//! Sound from before Record: while an armed input is only open for its meter, the thread can keep
+//! the last seconds of it in memory (`keep_secs`, off unless set). A take then begins with them,
+//! and says how many frames they are (`Take::lead`), so its clip can start where Record was
+//! pressed. Nothing of it reaches the disk unless a take starts.
+//!
 //! Input monitoring: targets marked `monitor` are also mixed to stereo
 //! and sent to the default output, so the talent hears themselves (see
 //! `monitor.rs`).
@@ -49,7 +54,13 @@ pub struct RecordTarget {
     /// The track's Voice Chain, which the player hears with `monitor`.
     #[serde(default)]
     pub chain: Option<EffectChain>,
+    /// Seconds of the input to keep in memory while no take runs, for the front of the next one.
+    #[serde(default)]
+    pub keep_secs: f32,
 }
+
+/// The most that is ever kept from before Record, in seconds.
+pub const KEEP_MAX: f32 = 30.0;
 
 /// A finished take.
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -60,6 +71,8 @@ pub struct Take {
     pub channels: u16,
     /// Frames written.
     pub length: u64,
+    /// How many of them, at the front, are from before Record was pressed.
+    pub lead: u64,
 }
 
 /// Which device and which of its channels (0-based) a target records.
@@ -147,6 +160,7 @@ impl TakeWriter {
                     sample_rate: rate,
                     channels,
                     length: 0,
+                    lead: 0,
                 },
                 chans.clone(),
                 w,
@@ -174,6 +188,26 @@ impl TakeWriter {
         Ok(())
     }
 
+    /// Writes what was kept from before Record. Called once, before anything else is written. A
+    /// take gets what its own target asked for, however much there is for another.
+    pub fn push_before(&mut self, kept: &Before) -> Result<(), String> {
+        for (take, chans, w) in &mut self.takes {
+            let have = kept.frames();
+            let want = kept.wants.get(&take.key).map_or(0, |w| (*w).min(have));
+            // A channel the device does not have is silence, as in the rest of the take.
+            let at: Vec<Option<usize>> = chans.iter().map(|c| kept.place(*c)).collect();
+            for n in have - want..have {
+                for i in &at {
+                    w.write_sample(i.map_or(0.0, |i| kept.sample(n, i)))
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            take.length += want as u64;
+            take.lead = want as u64;
+        }
+        Ok(())
+    }
+
     pub fn finish(self) -> Result<Vec<Take>, String> {
         let mut out = Vec::new();
         for (take, _, w) in self.takes {
@@ -181,6 +215,88 @@ impl TakeWriter {
             out.push(take);
         }
         Ok(out)
+    }
+}
+
+/// The last seconds of the inputs that ask for it, kept in memory while no take runs. Only the
+/// channels that are asked for are kept.
+pub struct Before {
+    /// The device channels kept, in the order they are in a kept frame.
+    chans: Vec<usize>,
+    /// The frames each target asked for.
+    wants: HashMap<String, usize>,
+    /// Frames, oldest first.
+    kept: std::collections::VecDeque<f32>,
+    device_channels: usize,
+    most: usize,
+}
+
+impl Before {
+    /// None when no target asks for it.
+    pub fn new(
+        targets: &[(RecordTarget, Vec<usize>)],
+        rate: u32,
+        device_channels: usize,
+    ) -> Option<Self> {
+        let mut chans = Vec::new();
+        let mut wants = HashMap::new();
+        for (t, c) in targets {
+            // What is not a number becomes no frames below.
+            let secs = t.keep_secs.clamp(0.0, KEEP_MAX);
+            let frames = (f64::from(secs) * f64::from(rate)).round() as usize;
+            if frames == 0 {
+                continue;
+            }
+            wants.insert(t.key.clone(), frames);
+            for &c in c {
+                if c < device_channels && !chans.contains(&c) {
+                    chans.push(c);
+                }
+            }
+        }
+        let most = wants
+            .values()
+            .copied()
+            .max()
+            .filter(|_| !chans.is_empty())?;
+        Some(Self {
+            chans,
+            wants,
+            kept: Default::default(),
+            device_channels: device_channels.max(1),
+            most,
+        })
+    }
+
+    /// Adds whole frames, and lets the oldest go.
+    pub fn push(&mut self, interleaved: &[f32]) {
+        for frame in interleaved.chunks_exact(self.device_channels) {
+            self.kept.extend(
+                self.chans
+                    .iter()
+                    .map(|c| frame.get(*c).copied().unwrap_or(0.0)),
+            );
+        }
+        let over = self.frames().saturating_sub(self.most);
+        self.kept.drain(..over * self.chans.len());
+    }
+
+    pub fn frames(&self) -> usize {
+        self.kept.len() / self.chans.len()
+    }
+
+    pub fn clear(&mut self) {
+        self.kept.clear();
+    }
+
+    /// Where a device channel is in each kept frame.
+    fn place(&self, channel: usize) -> Option<usize> {
+        self.chans.iter().position(|c| *c == channel)
+    }
+
+    fn sample(&self, frame: usize, place: usize) -> f32 {
+        let at = frame * self.chans.len() + place;
+        self.kept.get(at).copied().unwrap_or(0.0)
     }
 }
 
@@ -274,8 +390,11 @@ struct Shared {
     overruns: AtomicU64,
     /// Inputs that stopped sending sound while open.
     lost: Mutex<Vec<String>>,
-    /// The highest sample each target has had since its take began.
+    /// The highest sample each target has had since its take began. Only what is recorded is in
+    /// it: an input can be open for its meter alone.
     loudest: Mutex<HashMap<String, f32>>,
+    /// Seconds kept so far from before Record, by target.
+    kept: Mutex<HashMap<String, f32>>,
 }
 
 impl Shared {
@@ -313,8 +432,10 @@ fn lost_note(lost: &[String]) -> Option<String> {
 enum Cmd {
     Begin {
         dir: PathBuf,
-        /// New file name per target key.
+        /// New file name per target key. A target that is not here is not recorded.
         names: HashMap<String, String>,
+        /// This input's frames are the take's elapsed time.
+        clock: bool,
         ack: mpsc::Sender<Result<(), String>>,
     },
     End {
@@ -332,7 +453,9 @@ struct Running {
     /// One sender per thread, in the same order.
     cmds: Vec<mpsc::Sender<Cmd>>,
     /// What the open streams were set up for (see [`signature`]).
-    signature: String,
+    signature: Vec<String>,
+    /// The targets of each thread, in the same order.
+    keys: Vec<Vec<String>>,
 }
 
 /// The monitored targets' Voice Chains.
@@ -385,11 +508,14 @@ impl Running {
     fn begin(&self, dir: &Path, names: &HashMap<String, String>) -> Result<(), String> {
         let mut acks = Vec::new();
         let mut err = None;
-        for tx in &self.cmds {
+        let takes = |keys: &Vec<String>| keys.iter().any(|k| names.contains_key(k));
+        let clock = self.keys.iter().position(takes);
+        for (i, tx) in self.cmds.iter().enumerate() {
             let (a, b) = mpsc::channel();
             let cmd = Cmd::Begin {
                 dir: dir.to_path_buf(),
                 names: names.clone(),
+                clock: clock == Some(i),
                 ack: a,
             };
             if tx.send(cmd).is_err() {
@@ -419,26 +545,21 @@ impl Running {
     }
 }
 
-/// What a set of open input streams was built for: devices, channels
-/// and monitoring, but not the file names or the Voice Chains. When it
-/// matches, Record starts a take on the streams already open.
-fn signature(groups: &[DeviceGroup]) -> String {
-    groups
+/// What a set of open input streams was built for, a line for each target: device, channels,
+/// monitoring and how much is kept from before Record, but not the file names or the Voice
+/// Chains. When all that is to be recorded is among them, Record starts a take on the streams
+/// already open.
+fn signature(groups: &[DeviceGroup]) -> Vec<String> {
+    let of = |d: &Option<String>, (t, c): &(RecordTarget, Vec<usize>)| {
+        format!(
+            "{d:?}:{}|{:?}|{}|{}|{:?}|{}",
+            t.key, t.input, t.channels, t.monitor, c, t.keep_secs
+        )
+    };
+    let all = groups
         .iter()
-        .map(|(d, list)| {
-            let inner: Vec<String> = list
-                .iter()
-                .map(|(t, c)| {
-                    format!(
-                        "{}|{:?}|{}|{}|{:?}",
-                        t.key, t.input, t.channels, t.monitor, c
-                    )
-                })
-                .collect();
-            format!("{d:?}:{}", inner.join(";"))
-        })
-        .collect::<Vec<_>>()
-        .join("#")
+        .flat_map(|(d, list)| list.iter().map(move |t| of(d, t)));
+    all.collect()
 }
 
 /// One input device and the targets (with their channels) it feeds.
@@ -467,6 +588,8 @@ pub struct RecordStatus {
     pub lost_note: Option<String>,
     /// Targets that have had no sound at all, some seconds into the take.
     pub silent: Vec<String>,
+    /// Seconds in memory from before Record, by target. Empty while a take runs.
+    pub kept: HashMap<String, f32>,
 }
 
 #[derive(Default)]
@@ -513,7 +636,12 @@ impl Recorder {
         // reopening an interface is slow on some systems and loses the first
         // moments of the take.
         if let Some(r) = cur.as_mut() {
-            if r.signature == sig && !groups.is_empty() {
+            // More inputs may be open than are recorded: those that only show their level.
+            let same = match writing {
+                true => sig.iter().all(|s| r.signature.contains(s)),
+                false => r.signature == sig,
+            };
+            if same && !groups.is_empty() {
                 r.follow(chains_of(groups.iter().flat_map(|g| &g.1).map(|t| &t.0)));
                 match dir.as_deref() {
                     None => return Ok(()),
@@ -547,7 +675,10 @@ impl Recorder {
             overruns: AtomicU64::new(0),
             lost: Mutex::new(Vec::new()),
             loudest: Mutex::new(HashMap::new()),
+            kept: Mutex::new(HashMap::new()),
         });
+        let keys = |g: &DeviceGroup| g.1.iter().map(|(t, _)| t.key.clone()).collect();
+        let keys: Vec<Vec<String>> = groups.iter().map(keys).collect();
         let mut threads = Vec::new();
         let mut cmds = Vec::new();
         for (i, (device, list)) in groups.into_iter().enumerate() {
@@ -588,6 +719,7 @@ impl Recorder {
             threads,
             cmds,
             signature: sig,
+            keys,
         });
         Ok(())
     }
@@ -670,6 +802,7 @@ impl Recorder {
             monitor_note: None,
             lost_note: None,
             silent: Vec::new(),
+            kept: HashMap::new(),
         };
         let Ok(cur) = self.current.lock() else {
             return idle;
@@ -678,12 +811,18 @@ impl Recorder {
             return idle;
         };
         let rate = r.shared.rate.load(Ordering::Relaxed).max(1);
-        let live = r
+        let mut live = r
             .shared
             .live
             .lock()
             .map(|mut m| std::mem::take(&mut *m))
             .unwrap_or_default();
+        if let (true, Ok(taken)) = (r.writing, r.shared.loudest.lock()) {
+            // An input open only for its meter draws no take.
+            for (_, l) in live.iter_mut().filter(|(k, _)| !taken.contains_key(*k)) {
+                l.blocks.clear();
+            }
+        }
         let seconds = r.shared.frames.load(Ordering::Relaxed) as f64 / f64::from(rate);
         let lost = r.shared.lost.lock().map(|l| l.clone());
         let silent = match r.shared.loudest.lock() {
@@ -704,6 +843,10 @@ impl Recorder {
             monitor_note: r.shared.monitor_note.lock().ok().and_then(|n| n.clone()),
             lost_note: lost.ok().filter(|_| r.writing).and_then(|l| lost_note(&l)),
             silent,
+            kept: match r.writing {
+                true => HashMap::new(),
+                false => r.shared.kept.lock().map(|k| k.clone()).unwrap_or_default(),
+            },
         }
     }
 }
@@ -809,6 +952,12 @@ fn run(
         },
         None => None,
     };
+    if let (Some(_), Ok(mut top)) = (&writer, shared.loudest.lock()) {
+        top.extend(targets.iter().map(|(t, _)| (t.key.clone(), 0.0)));
+    }
+    // What is kept from before Record, while there is no take.
+    let mut before = Before::new(&targets, rate, channels);
+    let clock = std::cell::Cell::new(first);
     let mut tap = LiveTap::new(&targets, channels);
     let broken = Arc::new(AtomicBool::new(false));
     let opened = open_input(&dev, config, format, &shared, &broken);
@@ -860,6 +1009,7 @@ fn run(
     let mut block = vec![0f32; 4096 * channels];
     let mut drain = |consumer: &mut Consumer<f32>,
                      writer: &mut Option<TakeWriter>,
+                     before: &mut Option<Before>,
                      tap: &mut LiveTap,
                      monitor: &mut Option<(Monitor, cpal::Stream)>|
      -> Result<u64, String> {
@@ -875,19 +1025,22 @@ fn run(
             }
             if let Some(w) = writer.as_mut() {
                 w.push(&block[..n])?;
-                if first {
+                if clock.get() {
                     shared
                         .frames
                         .fetch_add((n / channels) as u64, Ordering::Relaxed);
                 }
+            } else if let Some(b) = before.as_mut() {
+                b.push(&block[..n]);
             }
             if let Ok(mut live) = shared.live.lock() {
                 tap.push(&block[..n], &mut live);
                 if let (true, Ok(mut top)) = (writer.is_some(), shared.loudest.lock()) {
                     for (t, _) in &targets {
                         let now = live.get(&t.key).map_or(0.0, |l| l.peak);
-                        let high = top.entry(t.key.clone()).or_insert(0.0);
-                        *high = high.max(now);
+                        if let Some(high) = top.get_mut(&t.key) {
+                            *high = high.max(now);
+                        }
                     }
                 }
             }
@@ -905,6 +1058,9 @@ fn run(
     let mut heard = Instant::now();
     let mut looked = Instant::now();
     let mut lost = false;
+    // When system audio last came, and the silence kept since.
+    let mut came = Instant::now();
+    let mut padded = 0u64;
     let called = input_name
         .clone()
         .or_else(|| device.clone())
@@ -913,9 +1069,21 @@ fn run(
         // Start or finish a take without closing the streams.
         while let Ok(cmd) = cmds.try_recv() {
             match cmd {
-                Cmd::Begin { dir, names, ack } => {
-                    // Whatever arrived before now is not part of the take.
-                    if let Err(e) = drain(&mut consumer, &mut no_writer, &mut tap, &mut monitor) {
+                Cmd::Begin {
+                    dir,
+                    names,
+                    clock: is_clock,
+                    ack,
+                } => {
+                    // Whatever arrived before now is not part of the take, only of what is kept
+                    // from before it.
+                    if let Err(e) = drain(
+                        &mut consumer,
+                        &mut no_writer,
+                        &mut before,
+                        &mut tap,
+                        &mut monitor,
+                    ) {
                         let _ = ack.send(Err(e.clone()));
                         result = Err(e);
                         break;
@@ -926,23 +1094,49 @@ fn run(
                             t.name = n.clone();
                         }
                     }
+                    named.retain(|(t, _)| names.contains_key(&t.key));
+                    clock.set(is_clock);
+                    if is_clock {
+                        shared.rate.store(rate, Ordering::Relaxed);
+                    }
+                    if let Ok(mut top) = shared.loudest.lock() {
+                        for (t, _) in &targets {
+                            top.remove(&t.key);
+                        }
+                    }
+                    // An input that is not recorded is not missed.
+                    shared.set_lost(&called, lost && !named.is_empty());
+                    if named.is_empty() {
+                        // This input only shows its level.
+                        let _ = ack.send(Ok(()));
+                        continue;
+                    }
                     match TakeWriter::create(&dir, &named, rate, channels) {
                         Ok(w) => {
                             writer = Some(w);
                             started = Instant::now();
                             got = 0;
-                            if first {
+                            if clock.get() {
                                 shared.frames.store(0, Ordering::Relaxed);
                             }
                             if let (Ok(mut top), Ok(mut live)) =
                                 (shared.loudest.lock(), shared.live.lock())
                             {
-                                for (t, _) in &targets {
+                                for (t, _) in &named {
                                     top.insert(t.key.clone(), 0.0);
                                     live.remove(&t.key);
                                 }
                             }
                             let _ = ack.send(Ok(()));
+                            // After the answer, so playback does not wait for it: what comes in
+                            // meanwhile is in the ring, and is written right behind this.
+                            if let (Some(w), Some(b)) = (writer.as_mut(), before.as_mut()) {
+                                if let Err(e) = w.push_before(b) {
+                                    result = Err(format!("Could not write the recording: {e}"));
+                                    break;
+                                }
+                                b.clear();
+                            }
                         }
                         Err(e) => {
                             let _ =
@@ -951,13 +1145,17 @@ fn run(
                     }
                 }
                 Cmd::End { reply } => {
-                    let r =
-                        drain(&mut consumer, &mut writer, &mut tap, &mut monitor).and_then(|_| {
-                            match writer.take() {
-                                Some(w) => w.finish(),
-                                None => Ok(Vec::new()),
-                            }
-                        });
+                    let r = drain(
+                        &mut consumer,
+                        &mut writer,
+                        &mut before,
+                        &mut tap,
+                        &mut monitor,
+                    )
+                    .and_then(|_| match writer.take() {
+                        Some(w) => w.finish(),
+                        None => Ok(Vec::new()),
+                    });
                     let _ = reply.send(r);
                 }
                 Cmd::Chains(c) => chains = Some(c),
@@ -975,14 +1173,20 @@ fn run(
             let gone = broken.load(Ordering::SeqCst) || heard.elapsed() > STALLED;
             if gone && !lost {
                 lost = true;
-                shared.set_lost(&called, true);
+                shared.set_lost(&called, writer.is_some());
             }
             if lost && looked.elapsed() > RETRY {
                 looked = Instant::now();
                 let again = find_again(device.as_deref(), input_name.as_deref(), &config, format);
                 if let Some(dev) = again {
                     // The old stream goes first: some drivers open an input only once.
-                    let _ = drain(&mut consumer, &mut writer, &mut tap, &mut monitor);
+                    let _ = drain(
+                        &mut consumer,
+                        &mut writer,
+                        &mut before,
+                        &mut tap,
+                        &mut monitor,
+                    );
                     drop(stream.take());
                     broken.store(false, Ordering::SeqCst);
                     if let Ok((s, c)) = open_input(&dev, config, format, &shared, &broken) {
@@ -995,6 +1199,10 @@ fn run(
                 heard = Instant::now();
                 if lost {
                     lost = false;
+                    // There is a hole in it.
+                    if let Some(b) = before.as_mut() {
+                        b.clear();
+                    }
                     shared.set_lost(&called, false);
                     // What was missed is silence, so the take stays in step with the others.
                     let elapsed = (started.elapsed().as_secs_f64() * f64::from(rate)) as u64;
@@ -1002,7 +1210,7 @@ fn run(
                     match pad_take(writer.as_mut(), &mut quiet, pad, channels) {
                         Ok(()) if writer.is_some() => {
                             got += pad;
-                            if first {
+                            if clock.get() {
                                 shared.frames.fetch_add(pad, Ordering::Relaxed);
                             }
                             if let Ok(mut live) = shared.live.lock() {
@@ -1018,8 +1226,20 @@ fn run(
                 }
             }
         }
-        match drain(&mut consumer, &mut writer, &mut tap, &mut monitor) {
-            Ok(n) => got += n,
+        match drain(
+            &mut consumer,
+            &mut writer,
+            &mut before,
+            &mut tap,
+            &mut monitor,
+        ) {
+            Ok(n) => {
+                got += n;
+                if n > 0 {
+                    came = Instant::now();
+                    padded = 0;
+                }
+            }
             Err(e) => {
                 result = Err(e);
                 break;
@@ -1033,7 +1253,7 @@ fn run(
                     result = Err(e);
                     break;
                 }
-                if first {
+                if clock.get() {
                     shared.frames.fetch_add(pad, Ordering::Relaxed);
                 }
                 if let Ok(mut live) = shared.live.lock() {
@@ -1042,13 +1262,40 @@ fn run(
                 got += pad;
             }
         }
+        if let Some(b) = before.as_mut() {
+            if writer.is_some() {
+                b.clear();
+            } else if loopback {
+                // System audio sends nothing while nothing plays: that is silence, not no time.
+                let quiet_for = (came.elapsed().as_secs_f64() * f64::from(rate)) as u64;
+                let pad = silence_to_add(quiet_for, padded, rate);
+                if pad > 0 {
+                    pad_take(None, &mut quiet, pad, channels)?;
+                    b.push(&quiet);
+                    padded += pad;
+                }
+            }
+            if let Ok(mut kept) = shared.kept.lock() {
+                let have = b.frames();
+                for (k, most) in &b.wants {
+                    let secs = have.min(*most) as f32 / rate.max(1) as f32;
+                    kept.insert(k.clone(), secs);
+                }
+            }
+        }
         // Hearing yourself wants the shortest wait.
         let wait = if monitor.is_some() { 2 } else { 10 };
         thread::sleep(Duration::from_millis(wait));
     }
     drop(stream);
     if result.is_ok() {
-        result = drain(&mut consumer, &mut writer, &mut tap, &mut monitor);
+        result = drain(
+            &mut consumer,
+            &mut writer,
+            &mut before,
+            &mut tap,
+            &mut monitor,
+        );
     }
     drop(monitor);
     let takes = match writer {
@@ -1253,6 +1500,7 @@ mod tests {
                 name: name.into(),
                 monitor,
                 chain: None,
+                keep_secs: 0.0,
             };
             vec![(None, vec![(t, vec![0])])]
         };
@@ -1318,6 +1566,7 @@ mod tests {
             name: key.into(),
             monitor: false,
             chain: None,
+            keep_secs: 0.0,
         };
         let mut tap = LiveTap::new(&[(mk("a"), vec![0]), (mk("b"), vec![1])], 2);
         let mut live = HashMap::new();
@@ -1343,6 +1592,7 @@ mod tests {
             name: key.into(),
             monitor: false,
             chain: None,
+            keep_secs: 0.0,
         };
         let mut w = TakeWriter::create(
             dir.path(),
@@ -1400,5 +1650,94 @@ mod tests {
         );
         assert_eq!(silence_to_add(96_000, 48_000, 48_000), 48_000 - 2_400);
         assert_eq!(silence_to_add(0, 10, 48_000), 0);
+    }
+
+    fn asks(key: &str, keep_secs: f32) -> RecordTarget {
+        RecordTarget {
+            key: key.into(),
+            input: None,
+            channels: 1,
+            name: key.into(),
+            monitor: false,
+            chain: None,
+            keep_secs,
+        }
+    }
+
+    fn read(t: &Take) -> Vec<f32> {
+        let r = hound::WavReader::open(&t.path).unwrap();
+        r.into_samples::<f32>().map(|s| s.unwrap()).collect()
+    }
+
+    /// Frames `from..to` of two channels that count up, the second below zero.
+    fn count(from: usize, to: usize) -> Vec<f32> {
+        (from..to).flat_map(|i| [i as f32, -(i as f32)]).collect()
+    }
+
+    #[test]
+    fn a_take_begins_with_what_was_kept_and_nothing_is_lost_or_doubled() {
+        // At ten frames a second: one keeps two seconds, one half a second, one nothing.
+        let targets = [
+            (asks("a", 2.0), vec![0]),
+            (asks("b", 0.5), vec![1, 0]),
+            (asks("c", 0.0), vec![1]),
+        ];
+        let mut b = Before::new(&targets, 10, 2).unwrap();
+        for i in 0..7 {
+            b.push(&count(i * 5, i * 5 + 5));
+        }
+        assert_eq!(b.frames(), 20);
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = TakeWriter::create(dir.path(), &targets, 10, 2).unwrap();
+        w.push_before(&b).unwrap();
+        w.push(&count(35, 38)).unwrap();
+        let takes = w.finish().unwrap();
+        assert_eq!((takes[0].lead, takes[0].length), (20, 23));
+        let want: Vec<f32> = (15..38).map(|i| i as f32).collect();
+        assert_eq!(read(&takes[0]), want);
+        assert_eq!((takes[1].lead, takes[1].length), (5, 8));
+        let want: Vec<f32> = (30..38).flat_map(|i| [-(i as f32), i as f32]).collect();
+        assert_eq!(read(&takes[1]), want);
+        assert_eq!((takes[2].lead, takes[2].length), (0, 3));
+        assert_eq!(read(&takes[2]), vec![-35.0, -36.0, -37.0]);
+    }
+
+    #[test]
+    fn what_was_kept_can_be_short_of_what_was_asked() {
+        let targets = [(asks("a", 30.0), vec![0]), (asks("gone", 30.0), vec![7])];
+        let mut b = Before::new(&targets, 10, 2).unwrap();
+        b.push(&count(1, 4));
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = TakeWriter::create(dir.path(), &targets, 10, 2).unwrap();
+        w.push_before(&b).unwrap();
+        let takes = w.finish().unwrap();
+        assert_eq!((takes[0].lead, read(&takes[0])), (3, vec![1.0, 2.0, 3.0]));
+        // An input the device does not have stays silent, and as long as the others.
+        assert_eq!((takes[1].lead, read(&takes[1])), (3, vec![0.0; 3]));
+    }
+
+    #[test]
+    fn nothing_is_kept_unless_it_is_asked_for() {
+        for secs in [0.0, -1.0, f32::NAN] {
+            assert!(Before::new(&[(asks("a", secs), vec![0])], 48_000, 2).is_none());
+        }
+        // Never more than the most there is.
+        let b = Before::new(&[(asks("a", 9000.0), vec![0])], 48_000, 2).unwrap();
+        assert_eq!(b.most, 48_000 * 30);
+        // Only the channels asked for take room.
+        let mut b = Before::new(&[(asks("a", 1.0), vec![6])], 10, 8).unwrap();
+        b.push(&[0.0; 80]);
+        assert_eq!((b.frames(), b.kept.len()), (10, 10));
+    }
+
+    #[test]
+    fn recording_some_of_the_open_inputs_keeps_them_open() {
+        let g = |keys: &[&str]| -> Vec<DeviceGroup> {
+            let t = keys.iter().map(|k| (asks(k, 10.0), vec![0])).collect();
+            vec![(None, t)]
+        };
+        let open = signature(&g(&["0", "1", "2"]));
+        assert!(signature(&g(&["1"])).iter().all(|s| open.contains(s)));
+        assert!(!signature(&g(&["3"])).iter().all(|s| open.contains(s)));
     }
 }

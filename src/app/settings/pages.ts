@@ -63,6 +63,7 @@ export function cleanDraft(d: SettingsDraft): SettingsDraft {
       ...d.record,
       offsetMs: Math.round(clamp(d.record.offsetMs, 0, 1000, 0)),
       prerollSec: clamp(d.record.prerollSec, 0, 10, 2),
+      keepSec: Math.round(clamp(d.record.keepSec, 0, 30, 0)),
     },
     loudness: { ...d.loudness },
   };

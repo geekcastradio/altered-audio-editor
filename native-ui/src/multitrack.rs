@@ -1152,6 +1152,7 @@ fn header(
     (selected, chained): (bool, bool),
     to: &str,
     levels: ([Level; 2], Manner),
+    kept: Option<f32>,
     (effects, space): (bool, bool),
 ) {
     let high = full - crate::rows::GAP;
@@ -1249,6 +1250,13 @@ fn header(
         );
         let ink = if on[k] { Color32::WHITE } else { TEXT_DIM };
         match k {
+            // A line under the R fills as the time before Record is kept.
+            2 if on[k] => {
+                if let Some(full) = kept {
+                    let (x, y) = (bx + 3.0, y0 + 17.5);
+                    p.rect(r(x, y, x + 14.0 * full.clamp(0.0, 1.0), y + 2.0), ink);
+                }
+            }
             3 => crate::icons::draw(p, "ep11", bx + 10.0, y0 + 12.0, 12.0, ink),
             4 => crate::icons::draw(p, "ep17", bx + 10.0, y0 + 12.0, 12.0, ink),
             _ => {}
@@ -1540,6 +1548,7 @@ pub(crate) fn tracks(
                     board.tracks.get(i).copied().unwrap_or_default(),
                     board.manner,
                 ),
+                board.kept.get(&i).copied(),
                 (effects, space),
             );
             let under = if t.midi.is_some() {

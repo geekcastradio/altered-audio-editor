@@ -662,7 +662,7 @@ impl View {
     }
 
     fn models_page(&self, f: &mut Form) {
-        note(f, "Remove Music (Clip menu) splits a recording into voice and music on this computer's graphics card. Nothing is sent anywhere. It needs a model file, which you download once by hand and add here. The editor keeps a copy in its own folder, so you can delete the download afterwards.");
+        note(f, "Remove Music (Clip menu) splits a recording into voice and music on this computer's graphics card. Nothing is sent anywhere. A model that is not built in is a file you download once by hand and add here. The editor keeps a copy in its own folder, so you can delete the download afterwards.");
         let Some(m) = &self.pages.models else {
             return;
         };

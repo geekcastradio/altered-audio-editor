@@ -92,7 +92,7 @@ The full guide is built into the app: choose **Help > User Guide**. It is search
 
 **Fix voices**
 - Voice Chain: up to 16 effects on any clip or track, heard live and part of every export. EQ, Dynamics, Limiter, De-Esser, Speech Leveler, Breath Gate, noise, hiss, room, hum and click tools, reverb, delay and more, plus your VST3 and CLAP plug-ins.
-- Speech Denoiser (RNNoise or DeepFilterNet3) and Remove Music (Demucs) run on your computer. Remove Music is Windows only for now, and you choose its model file yourself.
+- Speech Denoiser (RNNoise or DeepFilterNet3) and Remove Music (MDX-Net, built in) run on your computer. Remove Music can also use a Demucs model file you add yourself.
 - QuickPass finds silences, noises, clicks and clipping, keeps natural pauses, and never changes your original file.
 
 **Podcast tools**
@@ -121,7 +121,7 @@ The full list of changes is on the [Releases page](https://github.com/geekcastra
 | **Audio** | WAV (with BWF, RF64 and W64), AIFF, CAF, FLAC, MP3, MP2, M4A, AAC, ALAC, Ogg Vorbis, Opus | WAV, AIFF, CAF, FLAC, MP3, M4A, AAC, Ogg Vorbis, Opus |
 | **Multitrack sessions and projects** | `.altaudio` (its own), `.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.dawproject`, `.aaf`, and older `.ses` as an experiment | `.altaudio`, `.sesx`, `.dawproject`, `.aaf` |
 | **Timelines and edit lists** | `.otio`, `.fcpxml`, `.xml` (Final Cut Pro 7 XML) | `.otio`, `.fcpxml`, `.xml`, EDL |
-| **Video** | MP4, MOV and MKV, as a picture to edit against and for their sound | The finished mix back into an H.264 video |
+| **Video** | MP4, MOV and MKV, as a picture to edit against and for their sound. AVI, WMV and ASF on Windows | The finished mix back into an H.264 video |
 | **MIDI** | `.mid` | `.mid` |
 | **Chapters and markers** | | MP3, M4A, FLAC and WAV files, chapters JSON |
 | **Plug-ins** | VST3 and CLAP | |

@@ -33,6 +33,6 @@ describe("recording placement", () => {
     expect(recordPlan(5, { start: R, end: 2 * R }, { ...RECORD_DEFAULTS, punch: false }, R)).toEqual({ at: 5, punch: null });
   });
   it("cleans saved options", () => {
-    expect(sanitizeRecordOptions({ offsetMs: 5000, prerollSec: -1, punch: false })).toEqual({ offsetMs: 1000, punch: false, prerollSec: 0, replace: true });
+    expect(sanitizeRecordOptions({ offsetMs: 5000, prerollSec: -1, punch: false })).toEqual({ offsetMs: 1000, punch: false, prerollSec: 0, replace: true, keepSec: 0 });
   });
 });

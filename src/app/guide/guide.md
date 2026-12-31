@@ -23,7 +23,7 @@ Opening files: one audio file opens in the Waveform Editor as itself, and two or
 
 - A video file opens as a picture to cut against (see Video). With more than one session open, click one in the Files panel to switch to it. Settings > Multitrack can also show a tab for each along the top of the Multitrack.
 - File > Open Recent keeps sessions and audio files, with a line between the two. Find Recent File at the top searches the whole list (type several words, in any order), Clear Recent Files empties it after asking, and a right-click on an entry offers Remove from Recent Files. Opening an audio file shows it in the Waveform editor. Help > Show Log lists how long each drawing and slow moment took, which helps when reporting stutter. The Discord button by the Workspace switch (and Help > Altered Audio Editor Discord) opens the community chat.
-- File > Import > Session (also reachable from File > Open) opens sessions saved by other editors: pick the file type in the dialog (`.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.otio`, `.fcpxml` from Final Cut Pro, or `.xml` from Premiere Pro, Resolve or Final Cut Pro 7). Tracks, clips, fades, markers and regions come across; plug-ins, sends and automation are left out, and the notice says what was left behind. A `.ptx` session also keeps its buses, sends, clip gain, and volume and pan automation; its audio is looked for in the Audio Files folder beside it.
+- File > Import > Session (also reachable from File > Open) opens sessions saved by other editors: pick the file type in the dialog (`.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.dawproject`, `.aaf`, `.otio`, `.fcpxml` from Final Cut Pro, `.xml` from Premiere Pro, Resolve or Final Cut Pro 7, or an older `.ses`). Tracks, clips, fades, markers and regions come across; plug-ins, sends and automation are left out, and the notice says what was left behind. A `.ptx` session also keeps its buses, sends, clip gain, and volume and pan automation; its audio is looked for in the Audio Files folder beside it.
 - Favorites: right-click any menu item and choose Add to Favorites. Pinned commands show in the Favorites menu, and in a bar in the tool strip when View > Quick Actions Bar is on. The bar is off by default and not drawn at all when off. Commands that only work in the Waveform or Multitrack editor grey out in the other one.
 - Save Audio As in the Waveform editor asks for the format, bit depth or bitrate before saving. Edit > Settings > Autosave has an option to ask before Save writes over the original file.
 
@@ -43,7 +43,7 @@ There is no account, no sign-in, no tracking and no telemetry.
 
 ## Recording
 
-Add a track with Multitrack > Add > Mono Track or Stereo Track, then arm it with the **R** button in its header.
+Add a track with Multitrack > Tracks > Add Track > Mono Track (or Stereo Track), then arm it with the **R** button in its header.
 
 - Pick the input in the track header. Press Record (Multitrack > Playback and Recording > Record) and press Stop when you are done.
 - The take lands on the armed track as a new clip at the playhead.
@@ -53,6 +53,9 @@ Recording Options (Multitrack > Playback and Recording > Recording Options) hold
 - With Monitor Input on, you hear yourself through the track's Voice Chain, plug-ins included, and a control you move is heard at once. A plug-in that adds more than 12 ms of delay is left out of what you hear, and a note says so. The recording and the mix are not affected.
 - To record a MIDI keyboard, turn on View > Music Mode, add a MIDI track, choose its instrument and press its R button. You hear what you play, and Record keeps the notes. The track's right-click menu has MIDI Input, to pick one keyboard.
 - With a time selection, Record starts a pre-roll before it, stops by itself at the end and replaces what was there on the recorded tracks (punch-in).
+![Sound from before Record sits hidden behind the left edge of the take](before-record)
+
+- **Keep what was said before Record.** Settings > Playback and Recording has "Keep the last ... seconds from before Record", from 0 (off, as it starts) to 30. While a track is armed in the Multitrack, that much of its input stays in memory, and a line under its R button fills as it does. When you press Record it is saved at the front of the take, and the clip still starts where you pressed Record. Drag the clip's left edge out to hear it. If the clip is at the very start of the session, move it to the right first. Nothing is saved unless you record, and disarming the track clears it.
 - The offset trims a few milliseconds from the start of each take so takes line up with what they were played against.
 
 To record a call, each output device is also offered as an input named "System audio" followed by the device. It records what the computer plays, while microphones record on their own tracks.
@@ -69,7 +72,7 @@ To record a call, each output device is also offered as an input named "System a
 
 **Scrubbing.** Settings > Playback and Recording has Play audio while scrubbing. With it on, dragging the playhead along the ruler plays what is under it. It is approximate: playback restarts at the pointer every moment. It is off by default.
 
-**Playback speed.** Settings > Playback and Recording has Playback speed (experimental). With it on, Transport > Playback Speed plays the mix from 0.5x to 2x with the pitch kept, which is handy for reviewing speech. It is for listening only: recording, exports and saved files are not affected. At 0.5x and 2x the sound is smeared, the metronome is silent whenever the speed is not Normal, and it does not apply to 3D Space sessions heard on speakers. Recording puts it back to Normal, and so does starting the program again.
+**Playback speed.** Settings > Playback and Recording has Playback speed (experimental). With it on, Multitrack > Playback and Recording > Playback Speed plays the mix from 0.5x to 2x with the pitch kept, which is handy for reviewing speech. It is for listening only: recording, exports and saved files are not affected. At 0.5x and 2x the sound is smeared, the metronome is silent whenever the speed is not Normal, and it does not apply to 3D Space sessions heard on speakers. Recording puts it back to Normal, and so does starting the program again.
 
 ## Tracks, clips and editing
 
@@ -79,7 +82,7 @@ A **track** holds clips. A **clip** is a piece of an audio file placed on the ti
 - Drag a clip to move it. Lock Position keeps a clip where it is.
 - Drag the small square handles in a clip's title bar to set its fade in and fade out. New fades start as an S curve, which sounds smooth on speech.
 - Ripple editing (Edit > Ripple Delete) closes the gap when you delete, so the rest of the episode slides left.
-- Snap (Edit > Snap) pulls edges to clips, the playhead, markers or ruler ticks.
+- Snapping (Edit > Snapping) pulls edges to clips, the playhead, markers or ruler ticks.
 - Undo and Redo cover every edit. A fader drag or a recorded automation take is one step.
 
 **Closing gaps.** Double-click the empty space between two clips and it lights up. (One click only picks the track.) Press Delete (or use Edit > Ripple Delete > Gap Between Clips) and the clips after it slide left to close it. Undo puts everything back.
@@ -96,7 +99,7 @@ If a Sync Lock track has audio in the space you are closing, the program stops a
 
 Press **I** to set the start of the time selection at the playhead and **O** to set the end. Shift+I and Shift+O clear them. With no end set the selection runs to the end of the content. They work in both editors.
 
-Markers (Edit > Add Marker) can mark cues, chapters, ad slots and social clips. Chapters and ad slots can be exported from File > Export > Markers and Chapters.
+Markers (Edit > Markers) can mark cues, chapters, ad slots and social clips. Chapters and ad slots can be exported from File > Export > Markers and Chapters.
 
 In the Markers panel, click a marker to pick it and jump to it.
 
@@ -104,16 +107,16 @@ In the Markers panel, click a marker to pick it and jump to it.
 - The panel has End and Description columns, a search box and resizable columns. Ctrl+click adds or removes one, and Shift+click picks a run.
 - Edit > Markers > Rename Selected Marker, Delete Selected Markers and Delete All Markers work on the pick, and Undo brings them back.
 
-**Track Visibility.** Multitrack > Track Visibility hides tracks from the Editor and Mixer lists without stopping them from playing. Save Visibility Preset remembers which tracks are hidden under a name, and Load Visibility Preset brings it back. Presets match tracks by name, so a preset made for one episode works in the next one. The newest eight are kept.
+**Track Visibility.** Multitrack > Tracks > Track Visibility hides tracks from the Editor and Mixer lists without stopping them from playing. Save Visibility Preset remembers which tracks are hidden under a name, and Load Visibility Preset brings it back. Presets match tracks by name, so a preset made for one episode works in the next one. The newest eight are kept.
 
 **Groups.** Group Clips (Clip > Group) ties clips together so clicking one picks them all and they move as one. Suspend Groups (Ctrl+Shift+G) turns that off for a while so you can pick a single clip without breaking the group. Remove Focus Clip from Group takes just the clip you clicked last out of its group, and Ungroup Selected Clips takes out every clip you have picked.
 
-**Meter Input Signal** (Multitrack > Meter Input Signal, Alt+I) shows the input level on every track, not only the armed ones, so you can check a mic before you arm it.
+**Meter Input Signal** (Multitrack > Playback and Recording > Meter Input Signal, Alt+I) shows the input level on every track, not only the armed ones, so you can check a mic before you arm it.
 
 **Host profiles and Guest Track.** Multitrack > Host Profile gives a voice track a starting Voice Chain set for how that person sounds: Close Mic, Standard Mic or Remote Guest.
 
 - It replaces the track's chain in one undo step, and Clear Profile takes it away. Remote Guest uses stronger noise and room cleanup, a gentler gate and a low-pass that keeps call fizz out above 7 kHz, and marks the track as a guest track.
-- Multitrack > Add > Guest Track adds a mono track named Guest with that profile already on, ready for a guest's recording.
+- Multitrack > Tracks > Add Track > Guest Track adds a mono track named Guest with that profile already on, ready for a guest's recording.
 
 **Overlapping clips.** Clips on one track can lie on top of each other. The one later in the stack covers the ones below it and is the one you hear and click; Clip > Bring Clip to Front and Send Clip to Back change the order. A thin line along the lane marks where clips overlap. An overlap that both clips fade through is a crossfade, made on purpose, and is not marked.
 
@@ -157,6 +160,8 @@ These tools are for a conversation recorded with one mic per person, or a call r
 - **Find Music** (Multitrack > Find Music, in the Rust interface) lists where your tracks have music, also behind talk. Play each stretch, then mark it, mute it, or send it to Remove Music. It can be wrong both ways, so listen before you use it.
 - **Find Isolated Short Clips** (Multitrack > Find Isolated Short Clips) lists stray bumps, coughs and breaths left behind as tiny clips. You tick the ones to remove.
 
+![Find Music lists the stretches it found, to play, mark, mute or send to Remove Music](find-music)
+
 ## Recording a remote guest
 
 ![A double-ender: each person records locally, then the files are synced and cleaned](remote-guest)
@@ -197,12 +202,14 @@ Select a clip and open the **Properties** panel.
 
 ## Removing music
 
-Clip > Remove Music splits recordings into the voice and the music, and keeps the part you pick. Use it to take music from under speech in an old episode. It runs on your computer's graphics card and nothing is sent anywhere. It is a first version, for Windows.
+Clip > Remove Music splits recordings into the voice and the music, and keeps the part you pick. Use it to take music from under speech in an old episode. It runs on your computer's graphics card and nothing is sent anywhere.
 
-1. The first time, set up a model in Edit > Settings > Music Remover (the Remove Music window has a button that takes you there). The model is made by Meta's Demucs project, is about 84 MB and is not included. Click Open Download Page, save `htdemucs.safetensors`, then click Choose Model File. The licence of the trained model is not clear: its author says it is provided for scientific purposes and is not covered by the MIT licence its code has, so check that your use of it is allowed before you rely on it. The editor keeps a copy, so you do this once.
-2. Open Clip > Remove Music. At the top, choose what to split: the clips you have selected in the open session, or recordings from disk. Choose to keep the voice or the music, then click Remove Music.
+1. Open Clip > Remove Music. The MDX-Net model is built in, so there is nothing to download.
+2. At the top, choose what to split: the clips you have selected in the open session, or recordings from disk. Choose to keep the voice or the music, then click Remove Music.
 3. The progress card shows how far it is. The first run is slower while the graphics card prepares. Cancel stops it and changes nothing.
 4. For clips, each one plays a new copy, kept in a Music Removed folder beside your session. Your original files are not changed, and one undo puts every clip back.
+
+**A second model.** Edit > Settings > Music Remover also takes a model from Meta's Demucs project. It is about 84 MB and not included: click Open Download Page, save `htdemucs.safetensors`, then click Choose Model File. The editor keeps a copy, so you do this once. The licence of that trained model is not clear: its author says it is provided for scientific purposes and is not covered by the MIT licence its code has, so check that your use of it is allowed before you rely on it.
 
 Tips: try a 30 to 60 second clip first. Listen all the way through, since some voice can end up in the music part or the other way round, and singing counts as voice. Locked, looped and stretched clips are left alone. A very long clip uses a lot of memory.
 
@@ -261,7 +268,7 @@ Open the Mixer from the Window menu if it is not showing. Every track and bus ha
 
 ![Host and Guest feed a Voices bus, a send adds a shared reverb bus, and everything reaches the master](bus-routing)
 
-A **bus** is a track that other tracks feed. Add one with Multitrack > Add > Bus Track. A typical use is a Voices bus: send all voice tracks to it and put the compressor and limiter on the bus once.
+A **bus** is a track that other tracks feed. Add one with Multitrack > Tracks > Add Track > Bus Track. A typical use is a Voices bus: send all voice tracks to it and put the compressor and limiter on the bus once.
 
 In a track's header (taller headers show more) you can choose where its sound goes after its fader:
 
@@ -296,8 +303,6 @@ The mode box in the track header decides what happens:
 To record, set the mode, press Play, and move a fader, a pan control, or a slider in the Voice Chain. When you stop, the moves become points on the lane, and the controls go back to where they were. The whole take is one undo step named Record Automation.
 
 Recorded moves are thinned so lanes are not flooded with points. Settings > Playback and Recording has a slider for how much. Zero keeps every point.
-
-Process chains work now (Multitrack > Run Process Chain). Scripting and a local endpoint are planned after 1.0, and nothing listens on your computer.
 
 Buses have the same mode box. Plug-in controls and the master strip cannot be recorded yet.
 
@@ -334,7 +339,7 @@ Open a file with File > Open, or send a clip over with Clip > Open in Waveform E
 
 - Select a stretch of audio and use the Effects menu to Amplify, Normalize, Fade In, Fade Out, Invert, Reverse or Silence it.
 - Playing a selection stops at its end when playback starts inside it. Edit > Settings > Playback and Recording > "When playback starts within a selection, stop at the end of the selection" turns that off.
-- To fix a selection you made a little off, hold Shift and click to change its borders, or use Edit > Select > Adjust Selection: Move Start Left, Move Start Right, Move End Left and Move End Right. They move one pixel at the current zoom. Keys: Shift+H and Shift+J move the left side, Shift+K and Shift+L move the right side (Shift+Left and Shift+Right move the start, Ctrl+Shift+Left and Ctrl+Shift+Right move the end), and you can change them in Edit > Keyboard Shortcuts. They work in the multitrack view too. Transport > Stop at End of Selection (Shift+V) turns the stop-at-selection behavior on and off.
+- To fix a selection you made a little off, hold Shift and click to change its borders, or use Edit > Select > Adjust Selection: Move Start Left, Move Start Right, Move End Left and Move End Right. They move one pixel at the current zoom. Keys: Shift+H and Shift+J move the left side, Shift+K and Shift+L move the right side (Shift+Left and Shift+Right move the start, Ctrl+Shift+Left and Ctrl+Shift+Right move the end), and you can change them in Edit > Keyboard Shortcuts. They work in the multitrack view too. Multitrack > Playback and Recording > Stop at End of Selection (Shift+V) turns the stop-at-selection behavior on and off.
 - The Spectrum view (View > Show Spectrum) shows frequency over time, with selection tools to reduce, remove or repair a marked area.
 - A box you draw can be moved by dragging inside it and resized by its edges and corners. Its start, end, low and high values show above it and can be typed in. Dragging on the Hz scale beside the picture selects a frequency band across the whole file, or across the time selection if there is one. The lowest frequency a selection can reach is 30 Hz.
 - The L, R and M buttons at the right end of the transport buttons play the left side only, play the right side only, or fold the mix to mono while you listen. They change only what you hear, never the file or an export. With M on and one side picked, that side plays in both ears. Files panel previews do not follow them.
@@ -367,6 +372,8 @@ The video settings are on their own page, **Edit > Settings > Video**: whether t
 - Click or drag on the bar to move the playhead, as on the ruler. Drag the small grip at the bar's left end to change when the picture starts, or type it in the Video panel's Starts at box. The picture is a reference to cut against, not a frame-accurate player.
 - The session remembers which video it uses and where it starts. If the video has sound, it goes on the first track with nothing on it, or on a new one, where the video starts.
 
+![The video in a window of its own, beside the editor](video-window)
+
 A video can hold more than one audio track, such as two languages or a game and a microphone track.
 
 - In the Files panel, a video lists each of its audio tracks under its name. Double-click one to open that track in the Waveform editor. Its sound is copied out once, named after the track's title (or its language), and the copy is reused the next time you open the same track. The video's picture stays with it.
@@ -382,15 +389,15 @@ A video can hold more than one audio track, such as two languages or a game and 
 
 This is a manual loop, not a link between the two programs. A "send this clip to my audio editor and bring it back" command would need support in the video editor too. If the video editor still shows the old sound, close and reopen it, and tell us which one and what happened. If Save says the file is in use, the video editor is holding it: close the clip there first.
 
-Pictures need Windows for now. On Mac and Linux the Video panel says so, and a video's sound still imports. The video file itself is not changed or mixed in.
+On Linux the built-in decoder shows the picture, because there is no system one to ask. A video whose picture cannot be shown still opens for its sound. The video file itself is not changed or mixed in.
 
 If the picture stutters or lags, open Details in the Video panel and look at the line under the file name. It shows the codec, the size and rate, how long each picture takes, and how many took longer than one frame. A heavy file (4K, a high bitrate, HEVC) can be more than the processor can keep up with. The checkbox **Try hardware decoding for smoother playback** asks the system to use the graphics hardware for the picture instead. If that fails, the video opens the usual way. If a picture goes wrong with it on, turn it off. When Windows has no decoder for a file's codec, the message says so and names what to install (for HEVC and AV1, the video extensions from the Microsoft Store).
 
-**Mixdown Into Video** (File > Export > Mixdown Into Video) mixes your session from the video's first picture on and writes a copy of the video with that mix as its sound. The picture is copied without re-encoding, so it is fast and loses nothing. It works for H.264 files in MP4, M4V and MOV, on Windows.
+**Mixdown Into Video** (File > Export > Mixdown Into Video) mixes your session from the video's first picture on and writes a copy of the video with that mix as its sound. The picture is copied without re-encoding, so it is fast and loses nothing. It works for H.264 files in MP4, M4V and MOV.
 
 ## Supported formats
 
-**Audio you can open:** WAV (also W64, RF64, BWF), AIFF, MP3, FLAC, Ogg Vorbis, Opus, AAC and M4A (HE-AAC plays at its core rate, so sound above about 12 kHz is missing), and the sound of MP4, M4V, MOV, MKV, MKA and WebM files. AVI, WMV and ASF sound opens on Windows through the system decoder.
+**Audio you can open:** WAV (also W64, RF64, BWF), AIFF, MP3, FLAC, Ogg Vorbis, Opus, AAC and M4A (with HE-AAC version 1), CAF, and the sound of MP4, M4V, MOV, MKV, MKA and WebM files. AVI, WMV and ASF sound opens on Windows through the system decoder.
 
 **Video you can open:** MP4, M4V, MOV, MKV, WMV, AVI and ASF.
 
@@ -401,7 +408,7 @@ If the picture stutters or lags, open Details in the Video panel and look at the
 
 **Export:** WAV, FLAC, MP3, AAC, AIFF, CAF, Ogg Vorbis and Opus, with chapters in MP3, AAC, M4A, FLAC, WAV, Ogg and Opus. For other editors: EDL, OpenTimelineIO, Final Cut Pro 7 XML (Premiere Pro, Resolve), Final Cut Pro (.fcpxml), AAF and DAWproject.
 
-**Sessions you can import:** `.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.otio`, `.xml` (Final Cut Pro 7 XML) and `.fcpxml`.
+**Sessions you can import:** `.sesx`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.dawproject`, `.aaf`, `.otio`, `.xml` (Final Cut Pro 7 XML) and `.fcpxml`, and older `.ses` files as an experiment.
 
 ## Exporting
 
@@ -438,8 +445,10 @@ Each session can have its own loudness target.
 
 Every panel is in the Window menu.
 
-- A **workspace** is a saved arrangement of panels. Window lists Default, Focused Edit, Mixing, Voiceover, Music and Review and Export, plus any you save, with commands to save changes, save the arrangement under a new name, reset the current one and delete it.
+- A **workspace** is a saved arrangement of panels. Window > Workspace lists Default, Focused Edit, Mixing, Voiceover, Music, Review and Export, Clean Up (Analysis, the Phase Wheel and Spectrum Controls over the editor), Video Edit and a few more, plus any you save, with commands to save changes, save the arrangement under a new name, reset the current one and delete it.
 - Built-in workspaces cannot be deleted. Drag a panel's tab to move it, and Reset puts the current workspace back the way it was.
+
+![The Clean Up workspace: Analysis, the Phase Wheel and Spectrum Controls over the editor](clean-up)
 
 View > Podcast Mode switches to the Default workspace and turns Music Mode off.
 
@@ -486,8 +495,8 @@ Open Settings with Edit > Settings.
 **Clearing the cache.** The cache holds waveform drawings, effect results, copies of a video's audio tracks and recordings that are not saved to a file yet. It is safe to clear, and it stays small by itself.
 
 - Edit > Clear Cache removes what nothing is using, in one click, and says how much it freed. Files in an open session or open in the Waveform editor are never touched.
-- Settings > Cache has **Clear Everything Not In Use** (click twice to confirm, and it only runs when you press it), a tick box to clean when the app closes, and a tick box for a quick tidy 30 seconds after the app starts. Both tick boxes are on by default.
-- When you save a session, recordings and untitled files are stored as FLAC. This often halves their size and loses nothing: each file is checked sample by sample before it is used. Audio over full scale and files with markers stay WAV. Turn it off in Settings > Cache.
+- Settings > Cache and Files has **Clear Everything Not In Use** (click twice to confirm, and it only runs when you press it), a tick box to clean when the app closes, and a tick box for a quick tidy 30 seconds after the app starts. Both tick boxes are on by default.
+- When you save a session, recordings and untitled files are stored as FLAC. This often halves their size and loses nothing: each file is checked sample by sample before it is used. Audio over full scale and files with markers stay WAV. Turn it off in Settings > Cache and Files.
 
 The **Libraries** panel (Window > Libraries) holds a show's reusable sounds, such as intros, ads, promos, beds and legal reads, sorted into colored bins.
 
@@ -505,7 +514,7 @@ Collect Session Media (File > Collect Session Media) copies everything a session
 Keyboard shortcuts are listed in Help > Keyboard Shortcuts, and you can change them in Edit > Keyboard Shortcuts.
 
 - They follow the common editor shortcuts wherever the same command exists, including the panel keys (Alt+1 Editor, Alt+2 Mixer, Alt+3 Properties, Alt+5 Loudness Match, Alt+6 Time Info, Alt+7 Levels, Alt+8 Markers, Alt+9 Files, Ctrl+P Metadata) and the function keys (F1 Help, F2 and F3 repeat the last command, F4 Settings, F9 spectral view, F10 meter input, F11 Convert Sample Type, F12 swap editors).
-- The playhead moves with Left and Right (one pixel at the current zoom), Page Up and Page Down (one screen), Q and W (the start and end of the time selection) and Ctrl+J (type a time to jump to); the same moves are under Multitrack > Go To.
+- The playhead moves with Left and Right (one pixel at the current zoom), Page Up and Page Down (one screen), Q and W (the start and end of the time selection) and Ctrl+J (type a time to jump to); the same moves are under Multitrack > Playback and Recording > Go To.
 - K stops and L plays, as in most editors. Ctrl+Shift+Space plays and pauses like Space. Ctrl+L turns Loop Playback on and off in the Waveform Editor. Play backward (J) is not built.
 - Panels of our own take their own keys: Voice Chain Alt+0, Sound Types Alt+4, Audio FX Ctrl+Alt+1, Libraries Ctrl+Alt+2 and History Ctrl+Alt+3.
 - Edit > Keyboard Shortcuts can bring in a shortcut file exported from another editor.

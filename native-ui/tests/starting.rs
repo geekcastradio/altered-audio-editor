@@ -84,6 +84,110 @@ fn recording_options_are_kept() {
     assert!(!v.record_options().punch);
 }
 
+/// An input that has kept four seconds for the track that asked.
+struct Keeping(std::rc::Rc<std::cell::RefCell<Vec<aae_native_ui::sound::TakeAsk>>>);
+
+impl aae_native_ui::sound::Recorder for Keeping {
+    fn start(
+        &mut self,
+        asks: Vec<aae_native_ui::sound::TakeAsk>,
+        _dir: Option<&std::path::Path>,
+    ) -> Result<(), String> {
+        *self.0.borrow_mut() = asks;
+        Ok(())
+    }
+    fn stop(&mut self) {}
+    fn finished(&mut self) -> Option<Result<Vec<aae_native_ui::sound::TakeDone>, String>> {
+        None
+    }
+    fn now(&mut self) -> aae_native_ui::sound::TakesNow {
+        let kept = |a: &aae_native_ui::sound::TakeAsk| (a.key.clone(), a.keep.min(4.0));
+        aae_native_ui::sound::TakesNow {
+            kept: self.0.borrow().iter().map(kept).collect(),
+            ..Default::default()
+        }
+    }
+}
+
+fn shot(v: &View, name: &str) {
+    if let Ok(to) = std::env::var("SHOT") {
+        let c = aae_native_ui::render_view(2 * W as usize, 2 * H as usize, 2.0, v);
+        let png = aae_native_ui::encode_png(2 * W as u32, 2 * H as u32, &c.to_rgba());
+        std::fs::write(std::path::Path::new(&to).join(name), png).unwrap();
+    }
+}
+
+#[test]
+fn time_from_before_record_is_asked_for_shown_and_can_be_any_number_of_seconds() {
+    use aae_native_ui::dialogs::{dialog_for, Op};
+    let dir = folder("before");
+    let mut v = view(&dir);
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    v.recorder = Some(Box::new(Keeping(asked.clone())));
+    v.load_settings();
+    v.tracks[0].armed = true;
+    v.sync_meters();
+    assert_eq!(asked.borrow()[0].keep, 0.0, "off until it is set");
+    // Set on the Settings page, where any number can be typed.
+    let page = "Edit > Settings > Playback and Recording";
+    for (typed, want) in [
+        ("10", 10.0),
+        ("7", 7.0),
+        ("99", 30.0),
+        ("0", 0.0),
+        ("10", 10.0),
+    ] {
+        v.choose(page, W, H);
+        let d = dialog_for(Scene::Multitrack, page).unwrap();
+        let label = |o: &Op| matches!(o, Op::Text { text, .. } if text == "Keep the last");
+        let at = d.ops.iter().position(label).expect("the page has it");
+        let field = |o: &Op| matches!(o, Op::Text { input: true, .. });
+        let at = at + d.ops[at..].iter().position(field).unwrap();
+        v.dialog_texts.insert(at, typed.into());
+        v.dialog_scroll = (page.into(), 9999.0);
+        shot(&v, "before-settings.png");
+        let (d, _) = v.dialog_shown(W, H).unwrap();
+        let ok = d.ops.iter().find_map(|o| match o {
+            Op::Button {
+                x, y, w, h, label, ..
+            } if label == "OK" => Some(egui::pos2(x + w / 2.0, y + h / 2.0)),
+            _ => None,
+        });
+        v.click(W, H, ok.expect("OK"));
+        assert_eq!(v.record_options().keep_sec, want, "{typed}");
+        v.sync_meters();
+        assert_eq!(asked.borrow()[0].keep as f64, want);
+    }
+    // The other box shows the same, and keeps it.
+    v.choose(
+        "Multitrack > Playback and Recording > Recording Options...",
+        W,
+        H,
+    );
+    shot(&v, "before-options.png");
+    v.modal_act("apply");
+    assert_eq!(v.record_options().keep_sec, 10.0);
+    // Four of ten seconds: said when the pointer rests on R, and drawn under it.
+    let _ = v.takes_done();
+    assert_eq!(v.board.kept.get(&0), Some(&0.4));
+    let editor = aae_native_ui::shell::layout(W, H).editor;
+    let at = egui::pos2(editor.min.x + 131.0, editor.min.y + 106.0);
+    let said = v.hint_at(W, H, at).unwrap();
+    assert!(
+        said.starts_with("Armed. The last 4 s are in memory."),
+        "{said}"
+    );
+    shot(&v, "before-mark.png");
+    // A track opened only for its meter keeps nothing.
+    v.choose(
+        "Multitrack > Playback and Recording > Meter Input Signal",
+        W,
+        H,
+    );
+    v.sync_meters();
+    assert!(asked.borrow()[1..].iter().all(|a| a.keep == 0.0));
+}
+
 #[test]
 fn a_new_audio_file_is_empty_and_still_draws_and_edits() {
     let dir = folder("audio");

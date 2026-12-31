@@ -5,6 +5,13 @@
 //! What the interchange writers (EDL, OTIO) need from a session, as plain values. The command
 //! that calls them builds these from the session model, so the writers stay easy to test.
 
+/// The program's version, for the files that say what wrote them. The Rust interface is a package
+/// of its own with another number, and is told the program's when it is built.
+pub const PROGRAM_VERSION: &str = match option_env!("AAE_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 /// One clip on one track, positions in session samples.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct InClip {

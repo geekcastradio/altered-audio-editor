@@ -16,9 +16,9 @@ The app has no accounts and no telemetry. Its only network use is the update che
 
 Reports are most useful when they are about:
 
-- Opening crafted audio, video, session (`.altaudio`, `.sesx`, `.rpp`, `.aup3`, `.aup4`, `.otio`) or zip files.
+- Opening crafted audio, video, MIDI, session (`.altaudio`, `.sesx`, `.ses`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.dawproject`, `.aaf`, `.otio`, `.fcpxml`, `.xml`), library (`.aaelib`), theme, settings backup or zip files.
 - The installer and the update check (`src-tauri/updater`, the only part that goes online).
-- The helper process that runs VST3 plug-ins, and how the app talks to it.
+- The helper programs, and how the app talks to them: the one that runs VST3 and CLAP plug-ins, the one behind Remove Music, and the assistant bridge (a local pipe, off unless it is turned on).
 - How the app opens links and files.
 
 Out of scope: bugs in plug-ins made by other companies, in the decoders that come with your operating system, or in GitHub itself, and anything that needs access to an unlocked computer. Please don't test against systems you don't own.
