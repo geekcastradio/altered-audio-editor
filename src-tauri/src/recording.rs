@@ -24,6 +24,9 @@ pub struct RecordOptions {
     pub preroll_sec: f64,
     /// A punch-in replaces the audio already in that range on the recorded track.
     pub replace: bool,
+    /// Seconds kept from before Record, put at the front of each take behind its clip. 0 is off.
+    /// Only the Rust interface uses it; the web one keeps it as it is saved.
+    pub keep_sec: f64,
 }
 
 pub const RECORD_DEFAULTS: RecordOptions = RecordOptions {
@@ -31,6 +34,7 @@ pub const RECORD_DEFAULTS: RecordOptions = RecordOptions {
     punch: true,
     preroll_sec: 2.0,
     replace: true,
+    keep_sec: 0.0,
 };
 
 fn num(v: Option<&Value>, lo: f64, hi: f64, d: f64) -> f64 {
@@ -48,6 +52,7 @@ pub fn sanitize_record_options(raw: &Value) -> RecordOptions {
         punch: get("punch") != Some(&Value::Bool(false)),
         preroll_sec: num(get("prerollSec"), 0.0, 10.0, RECORD_DEFAULTS.preroll_sec),
         replace: get("replace") != Some(&Value::Bool(false)),
+        keep_sec: num(get("keepSec"), 0.0, 30.0, RECORD_DEFAULTS.keep_sec),
     }
 }
 

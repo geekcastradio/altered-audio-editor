@@ -5,7 +5,7 @@ Rule (Steve, 2026-11-20): the legal, security, readme and how-to documents drift
 - **Every 5th release** (0.50, 0.55, 0.60 and so on): a light review. Read each item below against what shipped since the last review and fix what is out of date.
 - **Every 10th release** (0.50, 0.60, 0.70 and so on): the full review. Everything in the light review, plus the legal and licence checks marked (full).
 - The review is the first item of that release, logged in `docs/decisions.md`, and the release notes say it happened. Nothing else in that release is allowed to push it out.
-- First due: **0.50.0** (full). It covers everything since 0.40. Done 2026-11-20, see `docs/doc-review-0.50.0.md`. 0.70.0 (full) done 2026-11-25, see `docs/doc-review-0.70.0.md` (no record exists for 0.55 or 0.60). Next: 0.75 (light), 0.80 (full).
+- First due: **0.50.0** (full). It covers everything since 0.40. Done 2026-11-20, see `docs/doc-review-0.50.0.md`. 0.70.0 (full) done 2026-11-25, see `docs/doc-review-0.70.0.md` (no record exists for 0.55 or 0.60). 0.75.0 (light) done 2026-12-12, see `docs/doc-review-0.75.0.md`. 0.80 (full) done ahead on 2026-12-31, see `docs/doc-review-0.80.0.md`; what changes between then and 0.80 is looked at again for that release. Next: 0.85 (light).
 
 ## Light review (every 5th release)
 - [ ] `README.md`: what the app does, install steps, platforms, download links, screenshots.

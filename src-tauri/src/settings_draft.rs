@@ -28,7 +28,9 @@ pub fn clean_draft(d: &Value) -> Value {
     let mut record: Map<String, Value> = d["record"].as_object().cloned().unwrap_or_default();
     let offset = js_round(clamp(record.get("offsetMs"), 0.0, 1000.0, 0.0));
     let preroll = clamp(record.get("prerollSec"), 0.0, 10.0, 2.0);
+    let keep = js_round(clamp(record.get("keepSec"), 0.0, 30.0, 0.0));
     record.insert("offsetMs".into(), json!(offset));
+    record.insert("keepSec".into(), json!(keep));
     record.insert("prerollSec".into(), json!(preroll));
     json!({
         "app": sanitize_settings(&d["app"]),

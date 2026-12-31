@@ -136,6 +136,7 @@ fn options(v: &Value) -> RecordOptions {
         punch: v["punch"].as_bool().unwrap(),
         preroll_sec: f(&v["prerollSec"]),
         replace: v["replace"].as_bool().unwrap(),
+        keep_sec: f(&v["keepSec"]),
     }
 }
 

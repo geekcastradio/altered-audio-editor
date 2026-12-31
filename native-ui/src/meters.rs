@@ -120,6 +120,8 @@ pub struct Board {
     /// The speaker channels of a 3D Space session with more than two, and their names.
     pub bed: Vec<Level>,
     pub speakers: Vec<&'static str>,
+    /// How full each armed track's memory of the time before Record is, 0 to 1.
+    pub kept: std::collections::BTreeMap<usize, f32>,
     running: bool,
 }
 

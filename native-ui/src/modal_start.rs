@@ -229,7 +229,7 @@ impl Start {
                     f.text(b, before, FONT_SIZE, TEXT, Face::Plain);
                     let b = f.at(wide, 72.0, 26.0);
                     f.field(b, &value, act);
-                    let b = f.at(wide + 78.0, 80.0, 26.0);
+                    let b = f.at(wide + 78.0, 140.0, 26.0);
                     f.text(b, after, FONT_SIZE, TEXT, Face::Plain);
                     f.y += 30.0;
                 };
@@ -251,6 +251,12 @@ impl Start {
                     f.tick(b, o.replace, words, "replace");
                     f.y += 22.0;
                     f.para("Recording stops by itself at the end of the selection. Without a time selection, recording works as usual from the playhead.", TEXT_DIM);
+                    f.y -= 6.0;
+                });
+                f.boxed("Before Record", |f| {
+                    let now = o.keep_sec.to_string();
+                    line(f, "Keep the last", now, "seconds (0 is off)", "number:keep");
+                    f.para("While a track is armed, the last seconds of its input stay in memory, up to 30. Press Record and they are saved at the front of the take, hidden. Drag the clip's left edge out to hear them.", TEXT_DIM);
                     f.y -= 6.0;
                 });
             }
@@ -308,6 +314,12 @@ impl Start {
                     .trim()
                     .parse::<f64>()
                     .map_or(0.0, |v| v.clamp(0.0, 1000.0));
+            }
+            ("keep", Start::Record(o)) => {
+                o.keep_sec = text
+                    .trim()
+                    .parse::<f64>()
+                    .map_or(0.0, |v| v.clamp(0.0, 30.0).round());
             }
             ("preroll", Start::Record(o)) => {
                 o.preroll_sec = text
@@ -465,6 +477,7 @@ impl View {
                         "punch": o.punch,
                         "prerollSec": o.preroll_sec,
                         "replace": o.replace,
+                        "keepSec": o.keep_sec,
                     }),
                 );
             }

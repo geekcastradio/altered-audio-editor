@@ -23,9 +23,11 @@ export interface RecordOptions {
   prerollSec: number;
   /** A punch-in replaces the audio already in that range on the recorded track. */
   replace: boolean;
+  /** Seconds kept from before Record, 0 for off. The Rust interface uses it; here it is only kept as it is saved. */
+  keepSec: number;
 }
 
-export const RECORD_DEFAULTS: RecordOptions = { offsetMs: 0, punch: true, prerollSec: 2, replace: true };
+export const RECORD_DEFAULTS: RecordOptions = { offsetMs: 0, punch: true, prerollSec: 2, replace: true, keepSec: 0 };
 
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
@@ -36,6 +38,7 @@ export function sanitizeRecordOptions(raw: unknown): RecordOptions {
     punch: r.punch !== false,
     prerollSec: num(r.prerollSec, 0, 10, RECORD_DEFAULTS.prerollSec),
     replace: r.replace !== false,
+    keepSec: num(r.keepSec, 0, 30, RECORD_DEFAULTS.keepSec),
   };
 }
 

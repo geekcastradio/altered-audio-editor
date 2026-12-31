@@ -92,6 +92,7 @@ impl View {
         #[cfg(not(all(feature = "media", not(test))))]
         let chains: Vec<Option<serde_json::Value>> = Vec::new();
         let at = stamp();
+        let keep = self.record_options().keep_sec as f32;
         self.tracks
             .iter()
             .enumerate()
@@ -111,6 +112,8 @@ impl View {
                     .cloned()
                     .flatten()
                     .filter(|_| t.armed && t.row.monitor),
+                // An input opened only for its meter keeps nothing.
+                keep: if t.armed { keep } else { 0.0 },
             })
             .collect()
     }
@@ -174,6 +177,8 @@ impl View {
                 name: format!("{base} take {}", stamp()),
                 monitor: self.wave_monitor,
                 chain: None,
+                // The input is not open before Record here, so there is nothing to keep.
+                keep: 0.0,
             }]
         };
         let dir = self
@@ -284,6 +289,15 @@ impl View {
                 (i, v.unwrap_or(0.0))
             })
             .collect();
+        self.kept_before = now.kept;
+        let most = self.record_options().keep_sec as f32;
+        self.board.kept = self
+            .kept_before
+            .iter()
+            .filter(|_| most > 0.0 && !self.recording)
+            .filter_map(|(k, secs)| Some((k.parse::<usize>().ok()?, secs / most)))
+            .filter(|(i, _)| self.tracks.get(*i).is_some_and(|t| t.armed))
+            .collect();
         self.input_levels = now.peaks;
         let done = self.recorder.as_mut()?.finished()?;
         let takes = match done {
@@ -296,7 +310,7 @@ impl View {
                 return None;
             }
         };
-        let takes: Vec<TakeDone> = takes.into_iter().filter(|t| t.frames > 0).collect();
+        let takes: Vec<TakeDone> = takes.into_iter().filter(|t| t.frames > t.lead).collect();
         if takes.is_empty() && !self.keys_in.took.is_empty() {
             self.live_takes.clear();
             self.land_keys();
@@ -393,7 +407,7 @@ impl View {
         let quiet = taking.peak < SILENT
             && takes
                 .iter()
-                .any(|t| t.0.frames >= u64::from(t.0.rate.max(1)));
+                .any(|t| t.0.frames - t.0.lead >= u64::from(t.0.rate.max(1)));
         if taking.multitrack {
             self.land_on_tracks(takes, plan, taking.from);
         } else {
@@ -427,7 +441,10 @@ impl View {
             let Some(i) = take.key.parse::<usize>().ok().filter(|i| *i < after.len()) else {
                 continue;
             };
-            let placed = place_take(plan, take.frames as f64, rate, plan_rate, options.offset_ms);
+            // What was kept from before Record is behind the clip's left edge, not on the timeline.
+            let lead = take.lead as f64;
+            let played = take.frames as f64 - lead;
+            let placed = place_take(plan, played, rate, plan_rate, options.offset_ms);
             let Some(p) = placed else { continue };
             let start = (p.start / plan_rate) as f32;
             let length = ((p.source_out - p.source_in) / rate) as f32;
@@ -449,7 +466,7 @@ impl View {
             let name = name.strip_suffix(".wav").unwrap_or(&name).to_string();
             let mut clip = crate::shell::plain_clip(name, start, length, number);
             // The whole take stays behind its clip, so its edges can be drawn back out.
-            clip.offset = (p.source_in / rate) as f32;
+            clip.offset = ((lead + p.source_in) / rate) as f32;
             after[i].clips.push(clip);
             end = end.max(start + length);
             names.push(after[i].name.clone());

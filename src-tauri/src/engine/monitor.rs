@@ -362,6 +362,7 @@ mod tests {
             name: key.into(),
             monitor,
             chain,
+            keep_secs: 0.0,
         }
     }
 
