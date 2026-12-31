@@ -29,6 +29,6 @@ The branch that removes it has its own changes to `ATTRIBUTION.md`, `PRIVACY.md`
 
 ## Needs the project lead
 
-1. **Another editor's name in old pages.** Still open from 0.50 and 0.70: old release notes, hand-test pages, `docs/audition-shortcuts.md` and the opening of `docs/clean-room.md`. They can be reworded, or left as history. The names in importers and file formats are fine.
+1. **Another editor's name in old pages.** Decided 2026-12-31: `docs/clean-room.md` is reworded and names no other editor. Old release notes, hand-test pages and `docs/audition-shortcuts.md` stay as they are, as history.
 2. **Pages outside this repository:** the editor's page on thegcrn.com, and the repository's description and topics.
 3. **Every Help link** should be pressed once before 1.0.
