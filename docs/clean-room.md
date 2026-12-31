@@ -4,7 +4,7 @@ Altered Audio Editor is built for podcasters and voiceover artists. Anyone who h
 
 ## The rules
 
-1. **Behavior, not code.** Features are written from how an editor behaves when you use it, from public documentation, and from open standards and published research. No source code, decompiled code or leaked material of a commercial editor is used or looked at. The open-source projects we study are named, with their licenses, in `ATTRIBUTION.md`.
+1. **Behavior, not code.** Features are written from how an editor behaves when you use it, from public documentation, and from open standards and published research. No source code, decompiled code or leaked material of a commercial editor is used or looked at. The open-source projects we may study are listed with their licenses in `CLAUDE.md`, and what came from one is credited in `ATTRIBUTION.md`.
 2. **No copied assets.** Icons, artwork, sounds, fonts, screenshots, sample files and wording in the program and in the User Guide are our own, or are under a license recorded in `THIRD-PARTY` files. Nothing is taken from another product.
 3. **Our own words.** Menu names, command names and shortcuts follow common editing vocabulary and the shortcuts people already know, because names and key chords are facts about how to use a tool. Help text, error messages and the guide are written for this program.
 4. **Files a person already has.** The shortcut import reads a shortcut file that a person exports from their own copy of another program. Session and project import (`.sesx`, `.ses`, `.ptx`, `.rpp`, `.aup3`, `.aup4`, `.dawproject`, `.aaf`, `.otio` and timelines) reads files that a person already has. Neither includes or ships a file of another product, and neither needs another program to run.
