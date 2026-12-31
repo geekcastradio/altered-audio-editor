@@ -241,8 +241,8 @@ impl Before {
         let mut chans = Vec::new();
         let mut wants = HashMap::new();
         for (t, c) in targets {
-            // `max` first: it turns what is not a number into 0.
-            let secs = t.keep_secs.max(0.0).min(KEEP_MAX);
+            // What is not a number becomes no frames below.
+            let secs = t.keep_secs.clamp(0.0, KEEP_MAX);
             let frames = (f64::from(secs) * f64::from(rate)).round() as usize;
             if frames == 0 {
                 continue;
