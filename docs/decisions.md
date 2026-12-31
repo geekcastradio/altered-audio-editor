@@ -5374,3 +5374,10 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 
 - Done while the removal of the web view waits. What it found is in `docs/doc-review-0.80.0.md`.
 - **The guide is tested against the menus** (`native-ui/tests/guide_places.rs`): every place it names has to be there. Twelve were not.
+
+## 2026-12-31: the session format, looked at before it is locked
+
+- The layout of every release was compared (22 versions of the session's schema and 4 of the library's, over 178 releases). Nothing was ever taken out or changed its meaning; fields were only added.
+- **A file of each layout** with every field filled in is kept in `src-tauri/tests/fixtures/v1/releases`. Two tests open them: the core's own (`tests/fixtures.rs`), and the Rust interface's, which also saves them (`native-ui/tests/every_release.rs`). Nothing in them may be lost.
+- **Two things were, on Save.** Where a missing file was beside the session was forgotten or worked out again from a path on another computer, so putting the folder back did not help. And a MIDI track's instrument lost its side-chain and slot number. Both are kept now.
+- AAF and DAWproject files made by the Rust interface named version 0.0.1 as the program that wrote them.
