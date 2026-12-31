@@ -49,7 +49,7 @@ fn is_nothing(v: &Value) -> bool {
     let usual = ["audio", "normal", "balance"];
     v.as_str().is_some_and(|s| usual.contains(&s))
         || v.is_null()
-        || *v == Value::from(false)
+        || v.as_bool() == Some(false)
         || v.as_f64() == Some(0.0)
         || v.as_array().is_some_and(Vec::is_empty)
 }

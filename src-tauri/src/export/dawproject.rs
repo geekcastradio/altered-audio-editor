@@ -153,7 +153,7 @@ fn project_xml(session: &Session, input: &InSession, inside: &Inside) -> String 
 <Scenes/>
 </Project>
 "#,
-        env!("CARGO_PKG_VERSION"),
+        super::interchange::PROGRAM_VERSION,
         ids.next(),
         meter.beat_unit,
         meter.beats_per_bar,
