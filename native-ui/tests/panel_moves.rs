@@ -5,7 +5,6 @@
 //! Moving a panel says where it can go and where it will be, and Spectrum Controls fits beside
 //! Levels. `SHOT=folder` writes pictures of both.
 
-use aae_native_ui::dock::HIDDEN;
 use aae_native_ui::panel_tabs::tab_point;
 use aae_native_ui::shell::{Scene, View};
 use aae_native_ui::{encode_png, render_view};
@@ -75,6 +74,8 @@ fn a_tab_shows_that_it_can_be_moved_and_the_editor_does_not() {
     assert_eq!(v.dock.drop_groups(W, H, "quickpass").len(), all);
 }
 
+// Without the audio parts there is no spectrum, and the panel is another one's.
+#[cfg(feature = "media")]
 #[test]
 fn spectrum_controls_needs_no_more_room_than_levels() {
     for (w, h) in [(1920.0, 1032.0), (1600.0, 900.0), (1366.0, 768.0)] {
@@ -85,7 +86,7 @@ fn spectrum_controls_needs_no_more_room_than_levels() {
             v.show_panel("spectrum-controls");
             shot(&v, w, h, &format!("spectrum-{name}-{w}"));
             let b = v.dock.rect(w, h, "spectrum-controls");
-            assert_ne!(b, HIDDEN);
+            assert_ne!(b, aae_native_ui::dock::HIDDEN);
             assert_eq!(b.height(), 124.0, "{name} {w}");
             let f = v.small_form("spectrum-controls", b);
             for act in ["number:lowest", "log:slide", "list:fft", "stacked:"]
