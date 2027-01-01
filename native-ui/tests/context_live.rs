@@ -152,7 +152,15 @@ fn every_right_click_menu_is_as_in_the_web_view() {
         }
         for (menu, want) in want.as_object().unwrap() {
             let none = Vec::new();
-            let have = have.get(menu).and_then(Value::as_array).unwrap_or(&none);
+            let mut have = have
+                .get(menu)
+                .and_then(Value::as_array)
+                .unwrap_or(&none)
+                .clone();
+            // The way back to a removed video is only in this interface (issue 493).
+            if have.last().is_some_and(|r| r[1] == "Add Video") {
+                have.truncate(have.len() - 2);
+            }
             let mut want = want.as_array().unwrap().clone();
             // Music features show with Music Mode on; the web view forgets that in these menus.
             want.retain(|r| {

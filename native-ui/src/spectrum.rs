@@ -1530,7 +1530,17 @@ impl View {
             self.selection_group(f);
         }
         let top = f.y.max(top);
-        let widths = [131.0, 196.0, 152.0, 226.0];
+        // All of it fits in a panel as low as Levels: side by side, closer together when there is
+        // less width, and in lines without headings when there is less still.
+        let roomy = [131.0, 196.0, 152.0, 226.0];
+        let close = [108.0, 150.0, 150.0, 114.0];
+        let need = |w: &[f32; 4], gap: f32| w.iter().sum::<f32>() + gap * 3.0;
+        let tight = need(&roomy, 18.0) > wide && need(&close, 14.0) <= wide;
+        if need(&close, 14.0) > wide && f.body.height() < 160.0 {
+            self.spectrum_lines(f);
+            return;
+        }
+        let (widths, apart) = if tight { (close, 14.0) } else { (roomy, 18.0) };
         let (mut x, mut row, mut low) = (0.0, top, top);
         for (k, w) in widths.into_iter().enumerate() {
             if x > 0.0 && x + w > wide {
@@ -1542,16 +1552,16 @@ impl View {
                     head(f, x, "RANGE");
                     let high = s.view.hi.map_or_else(String::new, hz_text);
                     words(f, x, "Low", TEXT);
-                    let b = f.at(x + 32.0, 64.0, 20.0);
+                    let b = f.at(x + 32.0, if tight { 52.0 } else { 64.0 }, 20.0);
                     f.field(b, &hz_text(s.view.lo), "number:lowest");
-                    words(f, x + 102.0, "Hz", TEXT);
+                    words(f, x + if tight { 89.0 } else { 102.0 }, "Hz", TEXT);
                     f.gap(24.0);
                     words(f, x, "High", TEXT);
-                    let b = f.at(x + 32.0, 64.0, 20.0);
+                    let b = f.at(x + 32.0, if tight { 52.0 } else { 64.0 }, 20.0);
                     f.search(b, &high, "top", "number:highest");
-                    words(f, x + 102.0, "Hz", TEXT);
+                    words(f, x + if tight { 89.0 } else { 102.0 }, "Hz", TEXT);
                     f.gap(24.0);
-                    let b = f.at(x, 131.0, 22.0);
+                    let b = f.at(x, w, 22.0);
                     f.button(b, "Show All", self.freq_zoomed(), "all:");
                     // Less than its height: there is room under it, and no scroll bar for a few dots.
                     f.gap(14.0);
@@ -1559,9 +1569,9 @@ impl View {
                 1 => {
                     head(f, x, "SCALE");
                     words(f, x, "Linear", TEXT);
-                    let b = f.at(x + 40.0, 128.0, 20.0);
+                    let b = f.at(x + 40.0, if tight { 82.0 } else { 128.0 }, 20.0);
                     f.slide(b, s.view.log as f32, "log:slide");
-                    words(f, x + 174.0, "Log", TEXT);
+                    words(f, x + if tight { 128.0 } else { 174.0 }, "Log", TEXT);
                     f.gap(24.0);
                     let b = f.at(x, 60.0, 20.0);
                     f.radio(b, !s.notes, "Hertz", "notes:no");
@@ -1572,19 +1582,8 @@ impl View {
                 2 => {
                     head(f, x, "DETAIL");
                     words(f, x, "Resolution", TEXT);
-                    let b = f.at(x + 66.0, 86.0, 20.0);
-                    let name = fft_name(s.fft);
-                    let name = name.trim_start_matches("Resolution ");
-                    f.pick(
-                        b,
-                        if name.starts_with("Auto") {
-                            "Automatic"
-                        } else {
-                            name
-                        },
-                        true,
-                        "list:fft",
-                    );
+                    let b = f.at(x + 66.0, if tight { 84.0 } else { 86.0 }, 20.0);
+                    f.pick(b, &resolution(s.fft), true, "list:fft");
                     f.gap(24.0);
                     let b = f.at(x, 150.0, 20.0);
                     f.tick(b, s.stacked, "Stack left and right", "stacked:");
@@ -1593,35 +1592,102 @@ impl View {
                 _ => {
                     head(f, x, "COLORS");
                     // The four with a name of their own; the rest are a right-click away.
-                    for (i, stops) in SWATCHES.iter().enumerate() {
-                        let b = f.at(x + i as f32 * 60.0, 54.0, 14.0);
-                        f.press(b, &format!("palette:{i}"));
-                        for k in 0..54 {
-                            let left = b.min.x + k as f32;
-                            let ink = blend(stops, k as f32 / 53.0);
-                            f.fill(r(left, b.min.y, left + 1.0, b.max.y), ink);
+                    if tight {
+                        for i in 0..4 {
+                            let at = f.at(x + (i % 2) as f32 * 60.0, 54.0, 14.0);
+                            self.swatch(f, at.translate(egui::vec2(0.0, (i / 2) as f32 * 24.0)), i);
                         }
-                        let p = PALETTES[i];
-                        let on = s.scheme.iter().zip([p.1, p.2, p.3]).all(|(a, b)| a == b);
-                        if on {
-                            f.edge(b.expand(2.0), ACCENT);
-                            f.edge(b.expand(3.0), ACCENT);
+                        f.gap(44.0);
+                    } else {
+                        for i in 0..4 {
+                            let b = f.at(x + i as f32 * 60.0, 54.0, 14.0);
+                            self.swatch(f, b, i);
                         }
+                        f.gap(18.0);
+                        let more = "Right-click the spectrum for your own colors.";
+                        words(f, x, more, TEXT_FAINT);
+                        f.gap(20.0);
                     }
-                    f.gap(18.0);
-                    words(
-                        f,
-                        x,
-                        "Right-click the spectrum for your own colors.",
-                        TEXT_FAINT,
-                    );
-                    f.gap(20.0);
                 }
             }
             low = low.max(f.y);
-            x += w + 18.0;
+            x += w + apart;
         }
         f.y = low;
+    }
+
+    /// One of the four color schemes with a name, as its colors from quiet to loud.
+    fn swatch(&self, f: &mut crate::form::Form, b: Rect, i: usize) {
+        f.press(b, &format!("palette:{i}"));
+        let wide = b.width() as usize;
+        for k in 0..wide {
+            let left = b.min.x + k as f32;
+            let ink = blend(SWATCHES[i], k as f32 / (wide - 1) as f32);
+            f.fill(r(left, b.min.y, left + 1.0, b.max.y), ink);
+        }
+        let p = PALETTES[i];
+        let scheme = self.spectrum.scheme.iter();
+        if scheme.zip([p.1, p.2, p.3]).all(|(a, b)| a == b) {
+            f.edge(b.expand(2.0), ACCENT);
+            f.edge(b.expand(3.0), ACCENT);
+        }
+    }
+
+    /// The same settings in lines without headings, for a low panel that is not wide either.
+    fn spectrum_lines(&self, f: &mut crate::form::Form) {
+        use crate::form::Face;
+        let s = &self.spectrum;
+        let (wide, mut x) = (f.width(), 0.0);
+        let mut place = |f: &mut crate::form::Form, need: f32| {
+            if x > 0.0 && x + need > wide {
+                x = 0.0;
+                f.gap(22.0);
+            }
+            let at = x;
+            x += need + 14.0;
+            at
+        };
+        let words = |f: &mut crate::form::Form, x: f32, text: &str| {
+            let b = f.at(x, 70.0, 20.0);
+            f.text(b, text, FONT_SIZE_SMALL, TEXT, Face::Plain);
+        };
+        let x = place(f, 100.0);
+        words(f, x, "Low");
+        let b = f.at(x + 30.0, 50.0, 20.0);
+        f.field(b, &hz_text(s.view.lo), "number:lowest");
+        words(f, x + 85.0, "Hz");
+        let x = place(f, 100.0);
+        words(f, x, "High");
+        let b = f.at(x + 30.0, 50.0, 20.0);
+        let high = s.view.hi.map_or_else(String::new, hz_text);
+        f.search(b, &high, "top", "number:highest");
+        words(f, x + 85.0, "Hz");
+        let x = place(f, 76.0);
+        let b = f.at(x, 76.0, 20.0);
+        f.button(b, "Show All", self.freq_zoomed(), "all:");
+        let x = place(f, 142.0);
+        words(f, x, "Linear");
+        let b = f.at(x + 38.0, 76.0, 20.0);
+        f.slide(b, s.view.log as f32, "log:slide");
+        words(f, x + 120.0, "Log");
+        let x = place(f, 122.0);
+        let b = f.at(x, 60.0, 20.0);
+        f.radio(b, !s.notes, "Hertz", "notes:no");
+        let b = f.at(x + 62.0, 60.0, 20.0);
+        f.radio(b, s.notes, "Notes", "notes:yes");
+        let x = place(f, 150.0);
+        words(f, x, "Resolution");
+        let b = f.at(x + 64.0, 86.0, 20.0);
+        f.pick(b, &resolution(s.fft), true, "list:fft");
+        let x = place(f, 140.0);
+        let b = f.at(x, 140.0, 20.0);
+        f.tick(b, s.stacked, "Stack left and right", "stacked:");
+        let x = place(f, 184.0);
+        for i in 0..4 {
+            let b = f.at(x + 3.0 + i as f32 * 47.0, 38.0, 14.0);
+            self.swatch(f, b.translate(egui::vec2(0.0, 3.0)), i);
+        }
+        f.gap(18.0);
     }
 
     /// The selected area's numbers, to be typed, and how far Repair goes.
@@ -1724,6 +1790,15 @@ fn floor_of(log: f64) -> f64 {
         axis::MIN_HZ
     } else {
         0.0
+    }
+}
+
+/// The resolution as its list names it, without the word in front.
+fn resolution(fft: usize) -> String {
+    let name = fft_name(fft);
+    match name.trim_start_matches("Resolution ") {
+        n if n.starts_with("Auto") => "Automatic".into(),
+        n => n.into(),
     }
 }
 

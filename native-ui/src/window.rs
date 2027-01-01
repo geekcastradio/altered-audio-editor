@@ -1939,8 +1939,11 @@ impl eframe::App for App {
             ctx.request_repaint_after(every.saturating_sub(began.elapsed()));
         }
         // A menu that was open takes Escape for itself.
-        if !menu_had && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if !menu_had && escape && !self.view.clear_sought() {
             self.view.close_dialog();
+            // A panel being moved stays where it was.
+            self.view.tab_drag = None;
             self.view.leaving = None;
             self.view.open = None;
             self.view.context = None;

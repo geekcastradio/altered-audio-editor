@@ -3,7 +3,8 @@
 // This file is part of Altered Audio Editor.
 
 //! The video in a window of its own: any size, on any screen, or filling one. Space plays and
-//! stops, F, F11 or a double click fills the screen, and Escape goes back a step.
+//! stops, F, F11 or a double click fills the screen, and Escape goes back a step: to the window it
+//! was, or to the program when it was opened full screen.
 //!
 //! Full Screen opens the window first and fills the screen with it a frame later, the way the keys
 //! do. A window made full screen at once kept the size it was asked for on Windows, and its picture
@@ -29,7 +30,9 @@ pub struct Asked {
 impl View {
     /// Does what was asked in the video's window.
     pub fn video_window_does(&mut self, a: Asked) {
-        if a.close {
+        // Opened full screen it has no smaller window to go back to: leaving closes it.
+        let leaves = self.video_full && self.video_straight && (a.escape || a.fill);
+        if a.close || leaves {
             (self.video_large, self.video_full) = (false, false);
         } else if a.escape {
             // Out of the full screen first, then the window goes.

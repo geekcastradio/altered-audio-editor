@@ -448,13 +448,35 @@ impl Dock {
         } else {
             ("within", b)
         };
-        Some((
-            Placement::Beside {
-                reference,
-                direction: direction.into(),
-            },
-            lit,
-        ))
+        let place = Placement::Beside {
+            reference,
+            direction: direction.into(),
+        };
+        // Half of the group is a guess: it lights up as wide or as high as it will be.
+        let mut then = self.clone();
+        then.add(id, &place, None, None, true);
+        let size = then.rect(w, h, id).size();
+        let (wide, high) = (size.x.min(b.width()), size.y.min(b.height()));
+        let lit = match direction {
+            "left" => r(b.min.x, b.min.y, b.min.x + wide, b.max.y),
+            "right" => r(b.max.x - wide, b.min.y, b.max.x, b.max.y),
+            "above" => r(b.min.x, b.min.y, b.max.x, b.min.y + high),
+            "below" => r(b.min.x, b.max.y - high, b.max.x, b.max.y),
+            _ => lit,
+        };
+        Some((place, lit))
+    }
+
+    /// The groups the panel `id` can be dropped on: all but one where it is alone.
+    pub fn drop_groups(&self, w: f32, h: f32, id: &str) -> Vec<Rect> {
+        let groups = self.groups(w, h).into_iter();
+        let open = groups.filter(|g| g.ids.iter().any(|i| i != id));
+        open.map(|g| g.rect).collect()
+    }
+
+    /// The Editor and the Mixer are one place, which stays.
+    pub fn can_move(id: &str) -> bool {
+        !matches!(id, "editor" | "mixer")
     }
 }
 

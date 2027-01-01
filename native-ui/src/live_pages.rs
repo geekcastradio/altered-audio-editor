@@ -403,6 +403,18 @@ impl View {
     pub fn live_page(&self, w: f32, h: f32) -> Option<(Form, Rect)> {
         let name = page(self.dialog.as_deref()?)?;
         let a = area(corner(w, h));
+        Some((self.page_form(name, a), a))
+    }
+
+    /// What one of these pages says, for the search. None for another page.
+    pub(crate) fn live_words(&self, key: &str) -> Option<Vec<String>> {
+        let a = area(corner(1600.0, 900.0));
+        let form = self.page_form(page(key)?, a);
+        let says = |w: (String, Rect)| w.0;
+        Some(form.placed_words().into_iter().map(says).collect())
+    }
+
+    fn page_form(&self, name: &str, a: Rect) -> Form {
         let body = r(a.min.x + 20.0, a.min.y, a.max.x - 18.0, a.max.y);
         let typing = self.small.typing.as_ref().filter(|t| t.0 == ID);
         let typing = typing.map(|t| (t.1.clone(), t.2.clone()));
@@ -418,7 +430,7 @@ impl View {
             "Music Remover" => self.models_page(&mut f),
             _ => self.assistant_page(&mut f),
         }
-        Some((f, a))
+        f
     }
 
     fn said(&self, f: &mut Form) {

@@ -269,6 +269,7 @@ impl View {
             (*text, *fresh) = (new, false);
             self.small_typed_live();
         } else if let (Some(i), true) = (self.text_focus, self.dialog.is_some()) {
+            self.settings_sought(i, &new);
             self.dialog_texts.insert(i, new);
         }
     }

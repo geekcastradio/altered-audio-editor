@@ -137,8 +137,14 @@ impl View {
             "clip" => self.clip_rows(&bar),
             "track-header" => self.track_rows(&bar, false),
             "bus" => self.bus_rows(),
-            "lane" => self.lane_rows(&bar),
-            "ruler" => self.ruler_rows(&bar),
+            "lane" | "ruler" => {
+                let mut rows = match target {
+                    "lane" => self.lane_rows(&bar),
+                    _ => self.ruler_rows(&bar),
+                };
+                self.add_video_row(&mut rows);
+                rows
+            }
             "video-bar" => {
                 let mut rows = self.video_rows();
                 rows.push(Item::sep());

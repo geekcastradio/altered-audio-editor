@@ -358,11 +358,12 @@ File > Open takes video files (MP4, M4V, MOV, WMV, AVI, and MKV where the system
 The video settings are on their own page, **Edit > Settings > Video**: whether to show the picture, its sharpness while playing, the built-in decoder and a playback log. The details line under the file name shows how far the picture is behind the playhead while it plays. MKV files with far-apart key frames are the likeliest to fall behind; an MP4 copy of the same video is the usual workaround.
 
 - The video becomes the session's reference: the **Video** panel (Window > Video) shows the picture at the playhead with a timecode, and a Video Reference bar under the ruler follows the zoom.
-- Own Window, under the picture, gives a window you can size or move to another screen. Full Screen, or a double click on the picture, fills the screen. In that window Space plays and stops, F or a double click fills the screen, and Escape goes back.
+- Own Window, under the picture, gives a window you can size or move to another screen. Full Screen, or a double click on the picture, fills the screen. In that window Space plays and stops, and F or a double click fills the screen. Escape goes back: from Full Screen to the program, or to the window if Own Window was open first.
 - The file's name, its size and the decoder choices are under Details in the Video panel. Window > Workspace > Video Edit puts the video over the timeline.
 - Click or drag on the bar to move the playhead, as on the ruler. Drag the small grip at the bar's left end to change when the picture starts, or type it in the Video panel's Starts at box. The picture is a reference to cut against, not a frame-accurate player.
 - A session shows one video at a time. To see another, right-click the Video Reference bar and pick Change Video, right-click a clip and pick Show This Clip's Video, or right-click the file in the Files panel and pick Use as the Session's Video. It lines up with its own sound.
 - The picture and its sound go together. Remove Video, on the bar's right-click menu or in the Video panel, takes the sound's clips out too, and deleting the last clip of the sound takes the picture out. Undo brings both back. To cut against the picture without its sound, mute the clip.
+- To bring a video back after Remove Video, put it on a track again from the Files panel, or right-click the ruler or an empty part of a lane and pick Add Video.
 - The session remembers which video it uses and where it starts. If the video has sound, it goes on the first track with nothing on it, or on a new one, where the video starts.
 
 ![The video in a window of its own, beside the editor](video-window)
@@ -438,8 +439,8 @@ Each session can have its own loudness target.
 
 Every panel is in the Window menu.
 
-- A **workspace** is a saved arrangement of panels. Window > Workspace lists Default, Focused Edit, Mixing, Voiceover, Music, Review and Export, Clean Up (Analysis, the Phase Wheel and Spectrum Controls over the editor), Video Edit and a few more, plus any you save, with commands to save changes, save the arrangement under a new name, reset the current one and delete it.
-- Built-in workspaces cannot be deleted. Drag a panel's tab to move it, and Reset puts the current workspace back the way it was.
+- A **workspace** is a saved arrangement of panels. Window > Workspace lists Default, Focused Edit, Mixing, Voiceover, Music, Review and Export, Clean Up (Analysis, the Phase Wheel and Spectrum Controls over the editor), Master (the Default with Properties, takes, video, loudness, soundboard, markers and Spectrum Controls in reach), Video Edit and a few more, plus any you save, with commands to save changes, save the arrangement under a new name, reset the current one and delete it.
+- Built-in workspaces cannot be deleted. Drag a panel's tab to move it: every place it can go has a line around it, the one it would take lights up, and words by the pointer say where that is. Escape leaves it where it was. Reset puts the current workspace back the way it was.
 
 ![The Clean Up workspace: Analysis, the Phase Wheel and Spectrum Controls over the editor](clean-up)
 
@@ -479,7 +480,7 @@ View > Podcast Mode switches to the Default workspace and turns Music Mode off.
 Open Settings with Edit > Settings.
 
 - **Search boxes** across the program (Open Recent, Drive Manager, Libraries, Markers, Plug-in Manager, Keyboard Shortcuts and the Voice Chain effect search) match every word you type, in any order, so "depeche silence" finds "Depeche Mode - Enjoy The Silence".
-- **Search settings.** Type in the box at the top of the page list. Only the pages that have all of your words are listed, each with a line of its text, and the words are marked on the page you open. Escape clears the box; Escape again closes Settings.
+- **Search settings.** Type in the box at the top of the page list. Only the pages that have all of your words are listed, and the words are marked on the page you open. Escape clears the box; Escape again closes Settings.
 
 - Pages cover audio hardware, playback and recording, appearance, colors and where files go.
 - Every setting you see does something. Channel Routing has a Mono option that plays both sides together on one output, for a single speaker.

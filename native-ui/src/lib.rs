@@ -541,6 +541,7 @@ pub mod session_rules;
 #[path = "../../src-tauri/src/settings_clean.rs"]
 pub mod settings_clean;
 pub mod settings_pages;
+pub mod settings_search;
 pub mod shortcuts;
 pub mod small_panels;
 #[allow(warnings, clippy::all)]
