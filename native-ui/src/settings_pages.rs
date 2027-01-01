@@ -264,7 +264,9 @@ impl View {
         };
         if self.settings_draft.is_none() {
             self.settings_draft = Some(whole(self.saved_preferences()));
+            self.settings_find.clear();
         }
+        self.keep_sought(key);
         let Some(all) = self.settings_draft.clone() else {
             return;
         };

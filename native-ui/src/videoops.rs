@@ -386,9 +386,13 @@ impl View {
         match rest {
             "large" => {
                 self.video_large = !self.video_large;
-                self.video_full = false;
+                (self.video_full, self.video_straight) = (false, false);
             }
-            "full" => (self.video_large, self.video_full) = (true, true),
+            "full" => {
+                // From the panel, and not with a window that was open already.
+                self.video_straight = !self.video_large;
+                (self.video_large, self.video_full) = (true, true);
+            }
             "details" => match self.small.closed.iter().position(|c| c == DETAILS) {
                 Some(i) => drop(self.small.closed.remove(i)),
                 None => self.small.closed.push(DETAILS.into()),
@@ -491,6 +495,39 @@ impl View {
         }
     }
 
+    /// The step, with the video of the clip it puts down when the session has no video.
+    pub(crate) fn with_new_video(&mut self, e: crate::edits::Edit) -> crate::edits::Edit {
+        if self.master.video.is_some() || self.listed_videos().is_empty() {
+            return e;
+        }
+        let clips = |v: &Self| {
+            let all = v.tracks.iter().enumerate();
+            let all = all.flat_map(|(i, t)| (0..t.clips.len()).map(move |j| (i, j)));
+            let its = all.filter_map(|at| Some((v.video_of_clip(at)?, at)));
+            let start = |(path, (i, j)): (PathBuf, (usize, usize))| {
+                let c = &v.tracks[i].clips[j];
+                (path, f64::from(c.start - c.offset))
+            };
+            its.map(start).collect::<Vec<_>>()
+        };
+        let had = clips(self);
+        let was = (self.tracks.clone(), self.master.clone());
+        crate::edits::apply(&mut self.tracks, &mut self.master, &e);
+        let has = clips(self);
+        (self.tracks, self.master) = was;
+        // A video whose sound is there already was left without its picture on purpose.
+        let new = has.into_iter().find(|n| had.iter().all(|h| h.0 != n.0));
+        let Some((path, start)) = new else {
+            return e;
+        };
+        let offset = (start * 1000.0).round() / 1000.0;
+        crate::edits::Edit::WithVideo {
+            edit: Box::new(e),
+            before: None,
+            after: Some(SessionVideo { path, offset }),
+        }
+    }
+
     /// Takes the video out of the session, and the clips of its sound with it, as one step.
     fn remove_video(&mut self) {
         let gone = self.clips_of_video();
@@ -547,6 +584,23 @@ impl View {
     /// The menu of the video's bar: another video, or none.
     pub(crate) fn video_rows(&self) -> Vec<crate::context::Item> {
         use crate::context::Item;
+        vec![
+            Item::sub("Change Video", self.video_choices()),
+            Item::new("Remove Video", "video:remove"),
+        ]
+    }
+
+    /// With no video there is no bar to press, so the ruler and the lanes have the way to one.
+    pub(crate) fn add_video_row(&self, rows: &mut Vec<crate::context::Item>) {
+        use crate::context::Item;
+        if self.master.video.is_none() {
+            rows.push(Item::sep());
+            rows.push(Item::sub("Add Video", self.video_choices()));
+        }
+    }
+
+    fn video_choices(&self) -> Vec<crate::context::Item> {
+        use crate::context::Item;
         let now = self.master.video.as_ref().map(|v| &v.path);
         let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned());
         let mut others: Vec<Item> = self
@@ -561,10 +615,7 @@ impl View {
             others.push(Item::sep());
         }
         others.push(Item::new("Choose File...", "video:open"));
-        vec![
-            Item::sub("Change Video", others),
-            Item::new("Remove Video", "video:remove"),
-        ]
+        others
     }
 
     /// What was typed in the Starts At box. Words that are not a number change nothing.

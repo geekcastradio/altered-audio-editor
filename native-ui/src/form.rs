@@ -578,6 +578,22 @@ impl Form {
         out
     }
 
+    /// The words shown, each with where it is.
+    #[cfg(all(feature = "media", not(test)))]
+    pub(crate) fn placed_words(&self) -> Vec<(String, Rect)> {
+        let word = |i: &Item| match &i.kind {
+            Kind::Text { text, .. }
+            | Kind::Centre(text, _)
+            | Kind::Button { label: text, .. }
+            | Kind::Pick(text)
+            | Kind::Tick(_, text)
+            | Kind::Radio(_, text)
+            | Kind::Choice(text, _) => Some((text.clone(), i.rect)),
+            _ => None,
+        };
+        self.items.iter().filter_map(word).collect()
+    }
+
     /// The words shown, for the tests.
     pub fn words(&self) -> Vec<String> {
         self.items

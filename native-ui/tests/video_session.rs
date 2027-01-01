@@ -176,4 +176,54 @@ fn another_video_of_the_session_can_be_shown() {
     assert!(v.plays_file(&two), "another video's sound stays");
     v.undo();
     assert!(shows(&v).is_some() && v.plays_file(&one));
+    v.redo();
+    // With no bar left, the ruler and the lanes have the way to a video.
+    for target in ["ruler", "lane"] {
+        let rows = menu(&mut v, target);
+        v.context_act(&act(&rows, "one.mp4"), w, h);
+        assert_eq!(shows(&v).unwrap().0, one, "{target}");
+        assert!(v.plays_file(&one));
+        let rows = menu(&mut v, target);
+        assert!(rows.iter().all(|r| r.label != "Add Video"));
+        let rows = menu(&mut v, "video-bar");
+        v.context_act(&act(&rows, "Remove Video"), w, h);
+        assert!(shows(&v).is_none());
+    }
+    // Put down again from the Files panel, its picture comes with it, as one step.
+    v.selected_file = first;
+    v.choose("Multitrack > Insert Selected Files as Tracks", w, h);
+    near(&v, &one, 0.0);
+    v.undo();
+    assert!(shows(&v).is_none() && !v.plays_file(&one));
+    assert!(v.insert_listed(true, &one, None));
+    near(&v, &one, 0.0);
+}
+
+/// Opened full screen, one Escape or double click goes back to the program. A window that was
+/// there first stays (issue 493).
+#[cfg(feature = "video")]
+#[test]
+fn leaving_the_full_screen_goes_back_to_where_it_came_from() {
+    use aae_native_ui::video_window::Asked;
+    let escape = Asked {
+        escape: true,
+        ..Asked::default()
+    };
+    let fill = Asked {
+        fill: true,
+        ..Asked::default()
+    };
+    let mut v = View::demo(Scene::Multitrack);
+    for leave in [escape, fill] {
+        (v.video_large, v.video_full, v.video_straight) = (true, true, true);
+        v.video_window_does(leave);
+        assert!(!v.video_large && !v.video_full);
+        (v.video_large, v.video_full, v.video_straight) = (true, false, false);
+        v.video_window_does(fill);
+        assert!(v.video_large && v.video_full);
+        v.video_window_does(leave);
+        assert!(v.video_large && !v.video_full);
+    }
+    v.video_window_does(escape);
+    assert!(!v.video_large);
 }

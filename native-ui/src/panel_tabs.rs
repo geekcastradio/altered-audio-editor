@@ -125,14 +125,53 @@ pub(crate) fn draw(p: &P, w: f32, h: f32, view: &View) {
         }
     }
     *view.tab_lists.borrow_mut() = lists;
-    // A tab being moved: where it would go lights up, with its name under the pointer.
     if let Some((id, _, at, true)) = &view.tab_drag {
-        if let Some((_, lit)) = view.dock.drop_at(w, h, id, *at) {
-            p.rect(lit, Color32::from_rgba_unmultiplied(63, 169, 245, 50));
-            p.outline(lit, ACCENT);
-        }
-        p.text(at.x + 12.0, at.y + 4.0, title(id), FONT_SIZE, TEXT);
+        moving(p, w, h, view, id, *at);
     }
+}
+
+/// A tab being moved: the rest goes darker, every group that can take it has a line around it, the
+/// place it would go lights up at its real size, and words by the pointer say which place that is.
+fn moving(p: &P, w: f32, h: f32, view: &View, id: &str, at: Pos2) {
+    let mut says = "This panel stays here";
+    if Dock::can_move(id) {
+        p.rect(
+            crate::dock::area(w, h),
+            Color32::from_rgba_unmultiplied(0, 0, 0, 80),
+        );
+        for g in view.dock.drop_groups(w, h, id) {
+            p.outline(g, ACCENT.gamma_multiply(0.6));
+        }
+        says = "Cannot go here";
+        if let Some((place, lit)) = view.dock.drop_at(w, h, id, at) {
+            p.rect(lit, Color32::from_rgba_unmultiplied(63, 169, 245, 90));
+            p.outline(lit, ACCENT);
+            p.outline(lit.shrink(1.0), ACCENT);
+            says = match &place {
+                crate::docking::Placement::Beside { direction, .. } => match direction.as_str() {
+                    "left" => "To the left of this panel",
+                    "right" => "To the right of this panel",
+                    "above" => "Above this panel",
+                    "below" => "Below this panel",
+                    _ => "As a tab in this group",
+                },
+                crate::docking::Placement::Edge { .. } => "",
+            };
+        }
+        if let Some((_, b)) = view.tabs.borrow().iter().find(|t| t.0 == id) {
+            p.outline(*b, ACCENT);
+        }
+    }
+    // The name and the place beside the pointer, kept in the window.
+    let name = title(id);
+    let long = p.width(name, FONT_SIZE).max(p.width(says, FONT_SIZE_SMALL)) + 20.0;
+    let x = (at.x + 14.0).min(w - long - 4.0).max(4.0);
+    let y = (at.y + 14.0).min(h - 46.0);
+    let b = r(x, y, x + long, y + 42.0);
+    p.rect(b, SURFACE_2);
+    p.outline(b, ACCENT);
+    p.text(x + 10.0, y + 13.0, name, FONT_SIZE, TEXT);
+    p.text(x + 10.0, y + 30.0, says, FONT_SIZE_SMALL, TEXT_DIM);
 }
 
 /// The Editor or the Mixer is in front of this group, not a panel docked beside them.
@@ -279,8 +318,7 @@ impl View {
             return;
         };
         let (w, h) = self.size;
-        if id == "mixer" || id == "editor" {
-            // The two are one place here: they are not parted yet.
+        if !Dock::can_move(&id) {
             return;
         }
         if let Some((place, _)) = self.dock.drop_at(w, h, &id, at) {
@@ -397,9 +435,18 @@ impl View {
         if let Some(c) = self.spectrum_cursor(w, h, at) {
             return Some(c);
         }
-        if self.dragging_files() {
+        if self.dragging_files() || self.tab_drag.as_ref().is_some_and(|t| t.3) {
             return Some(egui::CursorIcon::Grabbing);
         }
+        // An open hand over a tab that can be moved.
+        let tabs = self.tabs.borrow();
+        if tabs
+            .iter()
+            .any(|(id, b)| b.contains(at) && Dock::can_move(id))
+        {
+            return Some(egui::CursorIcon::Grab);
+        }
+        drop(tabs);
         if self.over_file_edge(w, h, at) {
             return Some(egui::CursorIcon::ResizeHorizontal);
         }

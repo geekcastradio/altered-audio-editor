@@ -796,6 +796,7 @@ impl View {
             1 => "Add Clip",
             n => crate::fx_line::kept(format!("Add {n} Clips")),
         };
+        self.video_comes = true;
         self.arrange(label, after);
         self.selected_track = first;
         self.choose_clips(&made);

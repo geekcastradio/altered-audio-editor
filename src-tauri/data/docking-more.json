@@ -204,6 +204,156 @@
      "height": 170
     }
    ]
+  },
+  {
+   "id": "master",
+   "name": "Master",
+   "description": "Everything for an episode in one place: the Default with Properties, video, takes, review, loudness, soundboard and markers, and Spectrum Controls beside Levels.",
+   "version": 1,
+   "steps": [
+    {
+     "id": "editor",
+     "placement": null
+    },
+    {
+     "id": "mixer",
+     "placement": {
+      "reference": "editor",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "audio-fx",
+     "placement": {
+      "reference": "editor",
+      "direction": "right"
+     },
+     "width": 290
+    },
+    {
+     "id": "sound-types",
+     "placement": {
+      "reference": "audio-fx",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "loudness-match",
+     "placement": {
+      "reference": "audio-fx",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "libraries",
+     "placement": {
+      "reference": "audio-fx",
+      "direction": "below"
+     }
+    },
+    {
+     "id": "soundboard",
+     "placement": {
+      "reference": "libraries",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "markers",
+     "placement": {
+      "reference": "libraries",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "levels",
+     "placement": {
+      "edge": "below"
+     },
+     "height": 128
+    },
+    {
+     "id": "time-info",
+     "placement": {
+      "reference": "levels",
+      "direction": "right"
+     },
+     "width": 290
+    },
+    {
+     "id": "spectrum-controls",
+     "placement": {
+      "reference": "levels",
+      "direction": "right"
+     }
+    },
+    {
+     "id": "files",
+     "placement": {
+      "edge": "left"
+     },
+     "width": 310
+    },
+    {
+     "id": "properties",
+     "placement": {
+      "reference": "files",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "takes",
+     "placement": {
+      "reference": "files",
+      "direction": "below"
+     },
+     "height": 265
+    },
+    {
+     "id": "review",
+     "placement": {
+      "reference": "takes",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "video",
+     "placement": {
+      "reference": "takes",
+      "direction": "within"
+     }
+    },
+    {
+     "id": "voice-chain",
+     "placement": {
+      "reference": "files",
+      "direction": "below"
+     }
+    },
+    {
+     "id": "batch-convert",
+     "placement": {
+      "reference": "voice-chain",
+      "direction": "within"
+     },
+     "inactive": true
+    },
+    {
+     "id": "quickpass",
+     "placement": {
+      "reference": "voice-chain",
+      "direction": "within"
+     },
+     "inactive": true
+    }
+   ]
   }
  ]
 }

@@ -757,6 +757,9 @@ pub struct View {
     pub select_open: Option<(usize, Rect, Vec<String>, usize)>,
     /// Text typed into the dialog's text boxes, and the box that has the caret.
     pub dialog_texts: crate::dialogs::Texts,
+    /// What is searched for in the Settings dialog, and the pages that have it.
+    pub(crate) settings_find: String,
+    pub(crate) settings_found: std::cell::RefCell<(String, Vec<String>)>,
     /// The markers picked in the Markers tab (their ids).
     pub picked_markers: Vec<String>,
     /// The Markers tab's search text, and whether the search box has the keyboard.
@@ -772,10 +775,14 @@ pub struct View {
     /// The video is shown in a window of its own, and that window fills its screen.
     pub video_large: bool,
     pub video_full: bool,
+    /// It went to the full screen at once, so leaving that closes it.
+    pub video_straight: bool,
     /// Its window has been on the screen for a frame.
     pub video_up: bool,
     /// The next step takes the video with it, when that takes away the last of its sound.
     pub(crate) video_goes: bool,
+    /// The next step puts a file down: when that is a video and there is none, its picture comes too.
+    pub(crate) video_comes: bool,
     /// How large that window's picture is, in screen pixels.
     #[cfg(all(feature = "video", not(test)))]
     pub(crate) video_room: std::cell::Cell<egui::Vec2>,
@@ -1257,6 +1264,8 @@ impl View {
             dialog_fields: Default::default(),
             select_open: None,
             dialog_texts: Default::default(),
+            settings_find: String::new(),
+            settings_found: Default::default(),
             picked_markers: Vec::new(),
             marks: Default::default(),
             times: Default::default(),
@@ -1268,8 +1277,10 @@ impl View {
             copy_said: None,
             video_large: false,
             video_full: false,
+            video_straight: false,
             video_up: false,
             video_goes: false,
+            video_comes: false,
             #[cfg(all(feature = "video", not(test)))]
             video_room: Default::default(),
             #[cfg(all(feature = "video", not(test)))]
@@ -1473,9 +1484,12 @@ impl View {
         if crate::live_pages::page(key).is_some() {
             let (mut d, _) = crate::dialogs::arranged(d, w, h, 0.0);
             crate::live_pages::clear(&mut d, w, h);
+            self.search_pages(&mut d);
             return Some((d, None));
         }
-        Some(crate::dialogs::arranged(d, w, h, scroll))
+        let (mut d, pane) = crate::dialogs::arranged(d, w, h, scroll);
+        self.search_pages(&mut d);
+        Some((d, pane))
     }
 
     /// The wheel with a dialog open turns its page. True while one is.
@@ -1799,10 +1813,10 @@ impl View {
                 }
                 self.playing = !self.playing;
             }
-            Transport::ToStart => self.playhead = 0.0,
+            Transport::ToStart => self.go_to(self.size.0, self.size.1, 0.0),
             Transport::Rewind => self.playhead = (self.playhead - self.nudge()).max(0.0),
             Transport::Forward => self.playhead = (self.playhead + self.nudge()).min(self.end),
-            Transport::ToEnd => self.playhead = self.end,
+            Transport::ToEnd => self.go_to(self.size.0, self.size.1, self.end),
             Transport::Record => {
                 self.recording = !self.recording;
                 self.playing = self.recording || self.playing;
@@ -1957,6 +1971,8 @@ impl View {
         }
         let last = self.tracks.len().saturating_sub(1);
         let track = self.selected_track.unwrap_or(0).min(last);
+        // Chosen by hand, not the sound of a video that is being opened.
+        self.video_comes = start.is_none();
         let start = start.unwrap_or(if as_track { 0.0 } else { self.playhead });
         let wave = &self.files[i].wave;
         let length = wave.length as f32 / wave.rate.max(1) as f32;
@@ -3250,6 +3266,10 @@ impl View {
     pub fn edit(&mut self, e: crate::edits::Edit) {
         let e = match std::mem::take(&mut self.video_goes) {
             true => self.with_its_video(e),
+            false => e,
+        };
+        let e = match std::mem::take(&mut self.video_comes) {
+            true => self.with_new_video(e),
             false => e,
         };
         crate::edits::apply(&mut self.tracks, &mut self.master, &e);
@@ -5996,6 +6016,7 @@ impl View {
                             self.dialog_texts.clear();
                             self.text_focus = None;
                             self.fill_settings(&page);
+                            self.show_found();
                             return;
                         }
                         if self.settings_act(&key, &label) {
@@ -6693,8 +6714,10 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
                 p.p.rect_filled(b, 0.0, SURFACE_1.gamma_multiply(0.55));
             }
             #[cfg(all(feature = "media", not(test)))]
+            crate::live_pages::draw(&p, w, h, view);
+            view.mark_found(&p, &d, pane.as_ref(), w, h);
+            #[cfg(all(feature = "media", not(test)))]
             {
-                crate::live_pages::draw(&p, w, h, view);
                 if view
                     .small
                     .list

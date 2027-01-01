@@ -14,8 +14,8 @@ use serde_json::{Map, Value};
 fn every_workspace_is_laid_out_as_in_the_web_view() {
     let want: Map<String, Value> =
         serde_json::from_str(include_str!("data/workspaces-live.json")).unwrap();
-    // Clean Up is only in this interface.
-    assert_eq!(want.len() + 1, registry().presets.len());
+    // Clean Up and Master are only in this interface.
+    assert_eq!(want.len() + 2, registry().presets.len());
     let title = |id: &String| {
         let p = registry().panels.iter().find(|p| p.id == *id);
         p.map_or(id.clone(), |p| p.title.clone())

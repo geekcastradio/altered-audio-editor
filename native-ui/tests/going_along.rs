@@ -120,6 +120,21 @@ fn a_scroll_by_hand_lets_go_of_the_playhead() {
     assert!(v.mt_view.start > shown);
 }
 
+/// Go to Start and Go to End bring that end of the session into view (issue 493).
+#[test]
+fn the_ends_of_the_session_come_into_view() {
+    use aae_native_ui::shell::Transport;
+    let mut v = view();
+    v.mt_view.pps = 200.0;
+    v.mt_view.start = 2.0;
+    let shown = lane_width(layout(W, H).editor) / v.mt_view.pps;
+    v.press(Transport::ToEnd);
+    assert_eq!(v.playhead, v.end);
+    assert!(v.mt_view.start < v.end && v.mt_view.start + shown >= v.end);
+    v.press(Transport::ToStart);
+    assert_eq!((v.playhead, v.mt_view.start), (0.0, 0.0));
+}
+
 #[test]
 fn the_waveform_editor_follows_too() {
     let mut v = View::demo(Scene::Waveform);

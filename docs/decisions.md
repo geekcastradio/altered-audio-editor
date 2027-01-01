@@ -5425,3 +5425,13 @@ Prepared on 2026-12-30 and held: it goes in when the project lead says so, after
 
 - SignPath was asked for free signing on 2026-12-31. Its rules want the code signing policy on the project's page, so the README has a part with that name. It says plainly that nothing is signed yet. The status changes only after they accept and the first signed release is out.
 - `docs/windows-store.md` has every text the Microsoft Store asks for, and `docs/store/` has the pictures. The project lead opens the account and gives three values; the Release run then makes the package.
+
+## 2027-01-01: moving panels, a Master workspace, and four reports on video (0.77.1)
+
+- **Moving a panel** (project lead: hard to tell where it can go). The places that can take it are outlined, the rest goes darker, and the lit place has the size the panel will have, worked out by doing the move on a copy. The Editor and the Mixer say that they stay.
+- **Spectrum Controls** has three forms: roomy, closer together, and in lines without headings. A test holds it to the height of Levels in windows from 1366 to 1920 wide.
+- **Master** is the project lead's own arrangement, shipped as a workspace beside the others. The Default does not change.
+- **Issue 493, a removed video could not come back.** Remove Video takes the bar away, and with it the menu. Putting a video's clip down by hand now brings its picture when the session has none, in the same undo step. Add Video is on the ruler's and the lanes' menus while there is no bar.
+- **Issue 493, Full Screen.** Opened from the panel there is no smaller window to go back to, so the first Escape closes it.
+- **Issue 493, Settings search.** The box was drawn but did nothing in the Rust interface, although the guide described it. Parity missed it because it is drawn as part of a recorded page. A page that is not found moves out of sight and keeps its place in the dialog's steps, because typed values are kept by place.
+- **The system decoder is still there.** What went with the web view was its own video player. Unticked, "Use the built-in video decoder first" means the system's decoder is tried first.

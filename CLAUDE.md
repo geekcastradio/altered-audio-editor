@@ -76,7 +76,7 @@ P1 exit gate (kept as a regression check): open a real `.sesx`, see its tracks a
 
 ## Workspace layout
 
-Window > Workspace lists the built-in workspaces (Default, Focused Edit, Mixing, Voiceover, Music, Review and Export) plus any the user saves. They let the app cover a full editing job out of the box; names and layouts are our own, built in `native-ui/src`. Each workspace remembers its arrangement. Built-in ones can be reset, not deleted; user ones can be saved, reset and deleted. Panels are toggled from the Window menu or a tab's right-click menu. Tabs have no close button, so a stray click never closes a panel.
+Window > Workspace lists the built-in workspaces (Master, Default, Focused Edit, Mixing, Voiceover, Music, Review and Export) plus any the user saves. They let the app cover a full editing job out of the box; names and layouts are our own, built in `native-ui/src`. Each workspace remembers its arrangement. Built-in ones can be reset, not deleted; user ones can be saved, reset and deleted. Panels are toggled from the Window menu or a tab's right-click menu. Tabs have no close button, so a stray click never closes a panel.
 
 Default layout. This is the only Default layout. It puts the common podcast workflow in reach: files and voice processing on the left, the timeline in the center, effects and libraries on the right.
 
