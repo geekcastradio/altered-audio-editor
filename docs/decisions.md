@@ -5384,7 +5384,7 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 
 ## 2026-12-30: The web view is taken out
 
-Prepared on 2026-12-30 and held: it goes in when the project lead says so, after he has made a whole episode in the Rust interface and the reporter of issue 493 is content with how videos load. On 2026-12-31 he decided not to wait for the reporter any longer: what is left there is about the Rust interface, and two interfaces slow down every fix. It goes in as 0.77.0 once he has installed the test build over his own version and used it. 0.76.6 is the last with both.
+Prepared on 2026-12-30 and held: it goes in when the project lead says so, after he has made a whole episode in the Rust interface and the reporter of issue 493 is content with how videos load. On 2026-12-31 he decided not to wait for the reporter any longer: what is left there is about the Rust interface, and two interfaces slow down every fix. It goes in as 0.77.0, after he installed the test build over his own version and found it good. 0.76.6 is the last with both.
 
 - **Gone:** the Svelte interface (`src/`), the command layer it called (`src-tauri/src/commands`), Tauri and its plugins, the switch between the two interfaces and its box in Settings, the comparison of the two sets of rules, and the native Waveform surface inside the web page.
 - **What is released** is built from `app/`, the program that has been built and tested on every change since 0.75.34. Name, folder, uninstall entry, file types and update key are the same, so it replaces an older version in place.
@@ -5415,3 +5415,8 @@ Prepared on 2026-12-30 and held: it goes in when the project lead says so, after
 - Remove Video takes out every clip of its sound. Delete, Ripple Delete and Delete Track take the picture out with the last clip of its sound. Each is one undo step. The file stays in the Files panel, and another video's sound is not touched.
 - Cut does not take the picture, because Paste would not bring it back. To keep the picture without the sound, mute the clip.
 - Only the Rust interface has this.
+
+## 2026-12-31: room in the boxes on the Settings pages
+
+- Project lead: they looked squashed. The recorded layout set a box's name on its top edge, as a web page does with a line behind it. With a filled box there is no room left. The name now stands 9 points under the edge and the first line 14 points lower than before (`roomy` in `dialogs.rs`), on every page, and what is below moves down.
+- He also installed the test build without the web view over his own version and found it good, so 0.77.0 goes out without it.

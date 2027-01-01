@@ -135,7 +135,50 @@ static WAVEFORM: OnceLock<HashMap<String, Snapshot>> = OnceLock::new();
 static MULTITRACK: OnceLock<HashMap<String, Snapshot>> = OnceLock::new();
 
 fn parse(text: &str) -> HashMap<String, Snapshot> {
-    serde_json::from_str(text).expect("dialog dump")
+    let mut all: HashMap<String, Snapshot> = serde_json::from_str(text).expect("dialog dump");
+    all.values_mut().for_each(roomy);
+    all
+}
+
+/// Gives the boxes on the Settings pages room: the name of one stood against its top edge, with
+/// the first line right under it. What is below a box moves down with it.
+fn roomy(d: &mut Snapshot) {
+    /// Above the name, and between the name and the first line besides.
+    const ABOVE: f32 = 9.0;
+    const UNDER: f32 = 5.0;
+    let Some(steps) = pane_of(d).map(|p| p.steps) else {
+        return;
+    };
+    let name_of = |d: &Snapshot, i: usize| {
+        let Op::Rect { y, h, .. } = d.ops[i] else {
+            return None;
+        };
+        let edge = matches!(d.ops.get(i + 1)?, Op::Stroke { y: e, .. } if *e == y);
+        let named = matches!(d.ops.get(i + 2)?, Op::Text { y: t, input: false, .. } if *t == y);
+        (h > 40.0 && edge && named).then_some((y, h))
+    };
+    for i in steps.clone() {
+        let Some((top, high)) = name_of(d, i) else {
+            continue;
+        };
+        for (n, op) in d.ops.iter_mut().enumerate() {
+            if !steps.contains(&n) || n == i || n == i + 1 {
+                continue;
+            }
+            let y = op.spot().1;
+            // The name's line has the name and its (i).
+            if y >= top + 12.0 {
+                op.shift(0.0, ABOVE + UNDER);
+            } else if y >= top - 0.5 {
+                op.shift(0.0, ABOVE);
+            }
+        }
+        for op in &mut d.ops[i..=i + 1] {
+            if let Op::Rect { h, .. } | Op::Stroke { h, .. } = op {
+                *h = high + ABOVE + UNDER;
+            }
+        }
+    }
 }
 
 fn table(scene: Scene) -> &'static HashMap<String, Snapshot> {
