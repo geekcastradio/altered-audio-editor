@@ -1,0 +1,4 @@
+multitrack.png: Every host on a separate track, with the effects for each voice at the left.
+waveform.png: The waveform editor, for work on a single file.
+spectrum.png: The spectrum view, to find one unwanted sound and repair it.
+mixer.png: The mixer, with a fader and routing for every track.

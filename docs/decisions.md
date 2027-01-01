@@ -5420,3 +5420,8 @@ Prepared on 2026-12-30 and held: it goes in when the project lead says so, after
 
 - Project lead: they looked squashed. The recorded layout set a box's name on its top edge, as a web page does with a line behind it. With a filled box there is no room left. The name now stands 9 points under the edge and the first line 14 points lower than before (`roomy` in `dialogs.rs`), on every page, and what is below moves down.
 - He also installed the test build without the web view over his own version and found it good, so 0.77.0 goes out without it.
+
+## 2027-01-01: signing policy on the front page, and the Store page written ahead
+
+- SignPath was asked for free signing on 2026-12-31. Its rules want the code signing policy on the project's page, so the README has a part with that name. It says plainly that nothing is signed yet. The status changes only after they accept and the first signed release is out.
+- `docs/windows-store.md` has every text the Microsoft Store asks for, and `docs/store/` has the pictures. The project lead opens the account and gives three values; the Release run then makes the package.

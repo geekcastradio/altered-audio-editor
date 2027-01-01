@@ -1,8 +1,8 @@
 # Code signing policy
 
-**Status: planned.** Today's Windows files are not signed. This page says how they are signed from the first signed release on.
+**Status: applied for on 31 December 2026, not accepted yet.** Today's Windows files are not signed. This page says how they are signed from the first signed release on.
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Once it starts: free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 ## Who does what
 

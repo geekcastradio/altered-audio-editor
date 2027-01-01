@@ -18,8 +18,7 @@ Before 1.0: the network library, all remaining audio plug-in work, the podcast t
 
 ## Pre-1.0: bugs
 
-- Issue 493 (video, Dean): the seek fix is merged (0.75.6 plus later). 0.75.7 is out; still to ask Dean for the Video panel details line. Open until he says it plays.
-- Issue 311 (.ses import): the reporter's sessions were checked against his screenshots. The track pan fix shipped in 0.75.18; he has yet to try it and say so.
+- Issue 493 (video): the only one open. 0.76.5 and 0.76.6 carry the last fixes. Open until the reporter says it plays.
 - Any new report from the issue list is looked at before the features below.
 
 ## Pre-1.0: features
@@ -99,7 +98,7 @@ Built, but not tried on a real shared or synced folder. Plan in `docs/plan-netwo
 | Settings page holding the model cards | Built (Settings > Music Remover). |
 | Remove Music from a panel on the timeline | Built 2026-12-28: Remove Music in a clip's right-click menu. |
 | A smaller built-in separator | Waits on the listening test. |
-| Voice restoration | Wanted (project lead, 2026-12-31). Two rounds of listening tests in December 2026 found no free model that repairs the voice itself. Two newer ones that rebuild the speech, Sidon and UniPASE, are to be tried next. |
+| Voice restoration | Wanted (project lead, 2026-12-31). Three rounds of blind listening in December 2026. Sidon Telephony with the real laughs put back was the best free result, clean and close to natural on one of two clips tried that way, but no free model is good on every clip yet. Two newer ones (vibr and a voice isolator that keeps laughs) are being tried in January 2027, and new ones are watched for. It ships when one passes. |
 | Find Music: a local scan that marks regions with music under or between speech, as markers with the Music audio type, then offers Remove Music, mute, duck or replace with a track from the user's own library | Built 2026-12-29 in the Rust interface: mark, mute, or hand to Remove Music. On real recordings it finds themes and beds whole and leaves a few short false marks in long talk. Ducking under it is the usual tool. |
 | Replacing a marked region with other music | Open, with Find Music. No one-click swap and nothing pulled in by the editor: the user places their own track by the usual means (drag, Music Fit on that clip). The editor never bundles or fetches anyone's tracks, and licensing is the user's responsibility. Help may link to outside sources of royalty-free music (opens the browser, allow list), each with its own terms. |
 
@@ -126,20 +125,7 @@ Localization: Spanish is in as a beta (2026-12-29); other languages when someone
 
 ### Full Rust interface
 
-2026-12-27: every menu command and shortcut answers in it, the keyboard reaches every control, and a screen reader can read it. What is left is use on a real PC (`docs/hand-test-0.75.34.md`), then the changeover in `docs/swap-removal.md`.
-
-2026-12-23: the native window (`native-ui/`, handoff in `docs/native-handoff.md`) is the road to this. It sits beside the web interface, which stays the default, behind Edit > Settings > General > Experimental. Test builds and Windows releases carry it. Web code is removed piece by piece, only for what has reached parity (`docs/swap-removal.md`). The hybrid surface steps below are paused while the native window is tried.
-
-The 1.0 basis (decided 2026-11-19). Today the core is Rust and the panels, menus, dialogs and drawing are web. Order from the ranked note of 2026-12-12:
-
-1. Native surface made solid (the junk Dean saw on the Waveform lanes), then Waveform editor drawing on it (offset, fades, selection tools, markers), then default for one release.
-2. Video picture (moved up 2026-12-22 for issue 493; plan in `docs/plan-native-video.md`, decoder decision made: keep the current decoder).
-3. Spectrum and pitch views.
-4. Meters, Levels, time display.
-5. Multitrack lanes, last.
-6. Revisit the full interface when 1 to 5 have shipped.
-
-Each step needs the project lead's PC to judge the look. Menus, dialogs, settings and forms stay web until the drawing steps are done.
+Done. 0.77.0 (published 2027-01-01) is the first release with only the Rust interface. The web interface is gone from the program. How it went is in `docs/decisions.md`.
 
 File format compatibility has its own list in `docs/plan-format-compatibility.md` (added 2026-12-16).
 
@@ -156,7 +142,7 @@ Small and sure first, big and hardware-bound last.
 7. Plug-ins: sidechain inputs (built 2026-12-27), live monitoring (built 2026-12-28).
 8. Video: writing the mix back (ADR cues and the visual pre-roll moved to after 1.0 on 2026-12-16).
 9. Video: H.265, VP9, AV1 (built 2026-12-28).
-10. The full Rust interface, with the web view removed.
+10. The full Rust interface, with the web view removed (done, 0.77.0).
 11. Then: localization (the way in was built 2026-12-29, see `docs/languages.md`; Spanish is included as a beta, and a speaker has to read it). (Find Music and plug-in windows on Linux and macOS were built 2026-12-29.)
 12. Release work: 0.80 review, soak.
 
