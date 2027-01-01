@@ -56,7 +56,7 @@ pub fn backups_of(own: &Path) -> Option<PathBuf> {
         return Some(own.parent()?.join("Backups"));
     }
     // Settings kept anywhere but the usual place keep their backups beside them.
-    let usual = crate::ui_switch::settings_dir();
+    let usual = crate::start_place::settings_dir();
     let docs = dirs::document_dir().filter(|_| usual.as_deref() == Some(own));
     Some(
         docs.map_or(own.to_path_buf(), |d| d.join("Altered Audio"))

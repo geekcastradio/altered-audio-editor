@@ -101,8 +101,7 @@ mod tests {
     #[test]
     fn shipped_default_keymap_is_a_valid_document() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("src")
+            .join("data")
             .join("keymap")
             .join("default.json");
         let km: Keymap = document::load(&path).unwrap();

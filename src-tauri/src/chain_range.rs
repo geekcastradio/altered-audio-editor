@@ -163,3 +163,118 @@ pub fn chain_over_range(
     })
     .map(Some)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::model::EffectSlot;
+
+    fn gain_chain(db: f64) -> EffectChain {
+        let mut c = EffectChain::default();
+        c.slots.push(EffectSlot {
+            id: crate::session::model::new_id(),
+            effect: "altaudio.gain".into(),
+            enabled: true,
+            params: [("gain".to_string(), db)].into_iter().collect(),
+            preset: None,
+            sidechain: None,
+            plugin_state: None,
+            data: None,
+            position: None,
+        });
+        c
+    }
+
+    #[test]
+    fn a_range_runs_through_the_chain_and_an_empty_chain_leaves_it_alone() {
+        let rate = 48_000u32;
+        let tone: Vec<f32> = (0..rate as usize * 2)
+            .flat_map(|i| {
+                let v = (i as f32 * 0.05).sin() * 0.1;
+                [v, v]
+            })
+            .collect();
+        let (skip, frames) = (12_000usize, 48_000usize);
+        // +6 dB roughly doubles the stretch, and only that stretch comes back.
+        let out = chain_over_range(&gain_chain(6.0), &tone, 2, rate, skip, frames)
+            .unwrap()
+            .expect("an active chain");
+        assert_eq!(out.len(), frames * 2);
+        let mid = frames / 2;
+        let (a, b) = (tone[(skip + mid) * 2], out[mid * 2]);
+        assert!((b / a - 1.995).abs() < 0.02, "{a} became {b}");
+        // Mono runs through both sides and back.
+        let mono: Vec<f32> = tone.iter().step_by(2).copied().collect();
+        let m = chain_over_range(&gain_chain(6.0), &mono, 1, rate, skip, frames)
+            .unwrap()
+            .unwrap();
+        assert_eq!(m.len(), frames);
+        // No slots, or a bypassed chain, changes nothing.
+        let empty = EffectChain::default();
+        assert!(chain_over_range(&empty, &tone, 2, rate, skip, frames)
+            .unwrap()
+            .is_none());
+        let mut off = gain_chain(6.0);
+        off.enabled = false;
+        assert!(chain_over_range(&off, &tone, 2, rate, skip, frames)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn multichannel_audio_runs_a_pair_at_a_time() {
+        // Three channels, two frames: pairs 1-2 and 3 (with silence beside it).
+        let audio = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let mut calls = 0;
+        let out = by_pairs(&audio, 3, |st| {
+            calls += 1;
+            Ok(st.iter().map(|v| v * 10.0).collect())
+        })
+        .unwrap();
+        assert_eq!(calls, 2, "a fresh run for each pair");
+        assert_eq!(out, vec![10.0, 20.0, 30.0, 40.0, 50.0, 60.0]);
+        // Mono goes through both sides and back.
+        let mono = by_pairs(&[0.5, 0.25], 1, |st| Ok(st.to_vec())).unwrap();
+        assert_eq!(mono, vec![0.5, 0.25]);
+    }
+
+    #[test]
+    fn processes_the_range_and_blends_at_the_edges() {
+        let mut c = ChainProcessor::new(&gain_chain(-6.0206), 48_000).unwrap();
+        let audio = vec![1.0f32; 300 * 2];
+        let out = process_range(&mut c, &audio, 100, 100, 10);
+        assert_eq!(out.len(), 200);
+        assert!((out[0] - 1.0).abs() < 1e-6, "starts as it was");
+        assert!((out[100] - 0.5).abs() < 1e-3, "middle is processed");
+        assert!((out[199] - 1.0).abs() < 0.06, "ends close to as it was");
+    }
+
+    #[test]
+    fn look_ahead_is_trimmed_so_audio_stays_in_place() {
+        let mut lim = EffectChain::default();
+        lim.slots.push(EffectSlot {
+            id: crate::session::model::new_id(),
+            effect: "altaudio.limiter".into(),
+            enabled: true,
+            params: [("ceiling".to_string(), 0.0), ("lookahead".to_string(), 5.0)]
+                .into_iter()
+                .collect(),
+            preset: None,
+            sidechain: None,
+            plugin_state: None,
+            data: None,
+            position: None,
+        });
+        let mut c = ChainProcessor::new(&lim, 48_000).unwrap();
+        let lat = c.latency();
+        assert!(lat > 0);
+        // A click 50 frames into the range.
+        let warm = 1_000;
+        let frames = 2_000;
+        let mut audio = vec![0f32; (warm + frames + lat) * 2];
+        audio[(warm + 50) * 2] = 0.5;
+        let out = process_range(&mut c, &audio, warm, frames, 0);
+        let at = out.iter().step_by(2).position(|v| v.abs() > 0.4);
+        assert_eq!(at, Some(50));
+    }
+}

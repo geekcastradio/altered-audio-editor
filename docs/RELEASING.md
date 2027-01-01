@@ -16,7 +16,7 @@ Every update that goes out gets its own version, so a bug report can name the bu
 5. Install the installer on a clean Windows machine and work through the hand-test page (`docs/hand-test-<version>.md`). A published release can't be changed, so test first.
 6. Edit the notes, then publish the draft. GitHub creates the tag on `main` when you publish. That tag push does not build again: the workflow sees a published release already exists and stops.
 
-Local build: `npm run tauri build`. The installer lands in `src-tauri/target/release/bundle/nsis/`.
+Local build, from `app/`: `cargo build --release --features pure-he-aac`, then `node ../scripts/app-conf.mjs`, then `npx tauri bundle --bundles nsis`. The installer lands in `app/target/release/bundle/nsis/`. The packager is a tool that runs on the finished program; nothing of it is inside.
 
 Signing on Windows is ready and waits for its account: `docs/signing-windows.md`. The Microsoft Store package: `docs/windows-store.md`.
 

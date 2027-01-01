@@ -810,10 +810,6 @@ pub struct View {
     pub slot_drag: Option<(usize, usize)>,
     /// How far the open dialog's page is scrolled, and which dialog that is.
     pub dialog_scroll: (String, f32),
-    /// Running as a window of the program, where there is another interface to go back to.
-    pub in_program: bool,
-    /// The usual interface is to open once this one closes.
-    pub to_web: bool,
     pub levels_drag: Option<(usize, crate::multitrack::Levels)>,
     /// The tracks with a Voice Chain on, played through it as they go: the track, a stamp of its
     /// clips, and the live audio. Kept so the chain's state lasts while the clips stay as they are.
@@ -1297,8 +1293,6 @@ impl View {
             preset_of: Default::default(),
             slot_drag: None,
             dialog_scroll: Default::default(),
-            in_program: false,
-            to_web: false,
             levels_drag: None,
             live: Default::default(),
             chain_preview: None,
@@ -3607,80 +3601,6 @@ impl View {
             self.settings_draft = None;
             self.fill_settings(path);
         }
-        #[cfg(all(feature = "media", not(test)))]
-        if path == "Edit > Settings > General" || path == "Edit > Settings > Settings..." {
-            self.show_native_switch();
-        }
-    }
-
-    /// The Check of the experimental interface switch on the General settings page, and its label.
-    #[cfg(all(feature = "media", not(test)))]
-    fn native_switch_check(d: &crate::dialogs::Snapshot) -> Option<(usize, bool)> {
-        let label_y = d.ops.iter().find_map(|o| match o {
-            crate::dialogs::Op::Text { text, y, .. } if text == "Start with the Rust interface" => {
-                Some(*y)
-            }
-            _ => None,
-        })?;
-        d.ops
-            .iter()
-            .enumerate()
-            .filter_map(|(i, o)| match o {
-                crate::dialogs::Op::Check { y, on, .. } => Some((i, *on, (*y - label_y).abs())),
-                _ => None,
-            })
-            .min_by(|a, b| a.2.total_cmp(&b.2))
-            .map(|(i, on, _)| (i, on))
-    }
-
-    /// The General page opens with the experimental switch as it is saved.
-    #[cfg(all(feature = "media", not(test)))]
-    fn show_native_switch(&mut self) {
-        let Some(dir) = self.settings_dir.clone() else {
-            return;
-        };
-        let Some(d) = crate::dialogs::dialog_for(self.scene, "Edit > Settings > General") else {
-            return;
-        };
-        if let Some((i, _)) = Self::native_switch_check(d) {
-            let on = crate::ui_switch::setting_native(&dir);
-            self.dialog_fields.insert(i, if on { 1.0 } else { 0.0 });
-        }
-    }
-
-    /// The switch was pressed: it is saved at once (the web page's does the same), and the status
-    /// line says when it takes effect.
-    #[cfg(all(feature = "media", not(test)))]
-    fn save_native_switch(&mut self, d: &crate::dialogs::Snapshot) {
-        let Some((i, on)) = Self::native_switch_check(d) else {
-            return;
-        };
-        let Some(dir) = self.settings_dir.clone() else {
-            return;
-        };
-        let now = self.dialog_fields.get(&i).map_or(on, |v| *v > 0.5);
-        self.chosen = Some(match crate::ui_switch::set_setting_native(&dir, now) {
-            Ok(()) if now => {
-                "Saved. The Rust interface starts the next time the program starts".into()
-            }
-            Ok(()) => "Saved. The normal view starts the next time the program starts".into(),
-            Err(e) => format!("Could not save the setting: {e}"),
-        });
-    }
-
-    /// Turns the native interface off and closes it, the usual one opening in its place. Unsaved
-    /// work is asked about first.
-    #[cfg(all(feature = "media", not(test)))]
-    pub fn back_to_web(&mut self) {
-        if let Some(dir) = self.settings_dir.clone() {
-            if let Err(e) = crate::ui_switch::set_setting_native(&dir, false) {
-                self.chosen = Some(format!("Could not save the setting: {e}"));
-            }
-        }
-        self.dialog = None;
-        self.close_modal();
-        self.to_web = true;
-        self.leave(crate::window_commands::After::Exit);
     }
 
     /// The window saved (or did not save) the chapter text.
@@ -6002,11 +5922,6 @@ impl View {
             self.drive.focus = false;
             self.batch.focus = false;
         }
-        #[cfg(all(feature = "media", not(test)))]
-        if self.in_program && back_button(layout(w, h).status).contains(at) {
-            self.back_to_web();
-            return;
-        }
         let before = self.text_field();
         if self.small.typing.is_some() && !self.clock_left(w, h, at) {
             self.small_commit();
@@ -6081,10 +5996,6 @@ impl View {
                             self.dialog_texts.clear();
                             self.text_focus = None;
                             self.fill_settings(&page);
-                            #[cfg(all(feature = "media", not(test)))]
-                            if page == "Edit > Settings > General" {
-                                self.show_native_switch();
-                            }
                             return;
                         }
                         if self.settings_act(&key, &label) {
@@ -6257,15 +6168,7 @@ impl View {
                         self.text_focus = None;
                     }
                     crate::dialogs::Outcome::Kept => {
-                        let edited = crate::dialogs::edit_field(d, &mut self.dialog_fields, at);
-                        #[cfg(all(feature = "media", not(test)))]
-                        if edited && key == "Edit > Settings > General" {
-                            if let Some(d) = crate::dialogs::dialog_for(self.scene, &key) {
-                                self.save_native_switch(d);
-                            }
-                        }
-                        #[cfg(not(all(feature = "media", not(test))))]
-                        let _ = edited;
+                        crate::dialogs::edit_field(d, &mut self.dialog_fields, at);
                     }
                 }
                 return;
@@ -6815,9 +6718,6 @@ pub fn draw_view(ctx: &egui::Context, w: f32, h: f32, view: &View) {
     }
     #[cfg(all(feature = "media", not(test)))]
     view.draw_notice(&p, w, h);
-    if view.in_program {
-        draw_back_button(&p, l.status);
-    }
     if let Some(b) = view.reach_ring(w, h) {
         // Dark, then light, so it shows on anything.
         let b = b.expand(2.0);
@@ -7407,26 +7307,6 @@ pub(crate) fn is_menu_path(text: &str) -> bool {
     ]
     .iter()
     .any(|m| text.starts_with(&format!("{m} > ")))
-}
-
-/// The way back to the usual interface, at the right end of the bottom line. It is over any dialog,
-/// so nothing that goes wrong here can shut someone in.
-pub fn back_button(status: Rect) -> Rect {
-    let mid = status.center().y;
-    r(
-        status.max.x - 172.0,
-        mid - 10.0,
-        status.max.x - 4.0,
-        mid + 10.0,
-    )
-}
-
-fn draw_back_button(p: &P, status: Rect) {
-    let b = back_button(status);
-    p.rect(b, SURFACE_3);
-    p.outline_round(b, ACCENT, 3.0);
-    let c = b.center();
-    p.text_center(c.x, c.y, "Back to the Normal View", FONT_SIZE_SMALL, TEXT);
 }
 
 #[allow(dead_code)]

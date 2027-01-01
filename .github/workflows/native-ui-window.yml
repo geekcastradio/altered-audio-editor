@@ -2,8 +2,8 @@
 # Copyright (c) The GeekCast Radio Network, LLC.
 # This file is part of Altered Audio Editor.
 
-# Checks the native interface (native-ui/) on Windows, by itself and built into the program
-# (the app's feature native-ui). To try it, use the Test build workflow: it is in the program.
+# Checks the interface (native-ui/) on Windows, by itself and as the program (app/).
+# To try it, use the Test build workflow.
 name: Native interface window
 
 on:
@@ -38,7 +38,7 @@ jobs:
         with:
           workspaces: |
             native-ui
-            src-tauri
+            app
 
       - name: cargo clippy (window)
         run: cargo clippy --features window,sound --release --all-targets -- -D warnings
@@ -47,10 +47,6 @@ jobs:
       - name: cargo test (video pictures on the graphics card)
         run: cargo test --features window,video --release --lib video_gpu
 
-      # The one program: the app with the native interface in it links as a whole.
-      - name: cargo build (the program with the native interface in it)
-        working-directory: src-tauri
-        run: |
-          New-Item -ItemType Directory -Force -Path ../dist | Out-Null
-          Set-Content ../dist/index.html "<!doctype html>"
-          cargo build --locked --features native-ui,pure-video,pure-he-aac
+      - name: cargo build (the program)
+        working-directory: app
+        run: cargo build --locked --features pure-he-aac

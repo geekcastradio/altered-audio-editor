@@ -5,7 +5,7 @@
 //! The native interface, in progress. Panels are drawn with egui and checked against the web
 //! interface by pictures made on the processor (`raster`), so they can be compared on any
 //! computer. The app builds it in with its `native-ui` feature and opens it from the Experimental
-//! switch (`src-tauri/src/ui_switch.rs`).
+//! switch (`src-tauri/src/start_place.rs`).
 
 // The app's default settings are one long JSON literal.
 #![recursion_limit = "512"]
@@ -398,21 +398,6 @@ pub mod session {
     pub mod validate;
 }
 
-/// What the engine takes from the app's commands.
-#[cfg(all(feature = "media", not(test)))]
-pub mod commands {
-    pub mod wave_fx {
-        pub use crate::chain_range::chain_over_range;
-    }
-    pub mod plugins {
-        pub fn playing_plugin_slots(
-            _session: &crate::session::model::Session,
-        ) -> Vec<crate::session::model::EffectSlot> {
-            Vec::new()
-        }
-    }
-}
-
 // The app's own playback engine, from its source (spike).
 #[cfg(all(feature = "media", not(test)))]
 #[allow(warnings, clippy::all)]
@@ -566,6 +551,10 @@ pub mod sound_types;
 #[path = "../../src-tauri/src/split_channels.rs"]
 pub mod split_channels;
 #[cfg(all(feature = "media", not(test)))]
+#[allow(warnings, clippy::all)]
+#[path = "../../src-tauri/src/start_place.rs"]
+pub mod start_place;
+#[cfg(all(feature = "media", not(test)))]
 #[path = "../../src-tauri/src/stretch_mix.rs"]
 pub mod stretch_mix;
 #[allow(warnings, clippy::all)]
@@ -579,10 +568,6 @@ pub mod taking;
 #[allow(warnings, clippy::all)]
 #[path = "../../src-tauri/src/time_input.rs"]
 pub mod time_input;
-#[cfg(all(feature = "media", not(test)))]
-#[allow(warnings, clippy::all)]
-#[path = "../../src-tauri/src/ui_switch.rs"]
-pub mod ui_switch;
 
 /// The app's own folders, and moving what older versions left elsewhere, from its source.
 #[cfg(all(feature = "window", not(test)))]
@@ -840,7 +825,7 @@ pub mod surface;
 #[cfg(all(feature = "sound", not(test)))]
 pub mod surface_wire;
 #[cfg(all(feature = "media", not(test)))]
-#[path = "../../src-tauri/src/commands/template_starters.rs"]
+#[path = "../../src-tauri/src/template_starters.rs"]
 #[allow(warnings, clippy::all)]
 pub mod template_starters;
 #[cfg(all(feature = "media", not(test)))]

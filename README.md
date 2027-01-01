@@ -23,7 +23,7 @@
 | **Languages** | English, and Spanish as a beta |
 | **License** | Open source, GPL-3.0-or-later |
 
-[Download](#download) | [What it does](#what-it-does-today) | [Formats](#formats-it-supports) | [Questions](#questions) | [User Guide](src/app/guide/guide.md) | [Website](https://thegcrn.com/altered-editor/)
+[Download](#download) | [What it does](#what-it-does-today) | [Formats](#formats-it-supports) | [Questions](#questions) | [User Guide](native-ui/assets/guide.md) | [Website](https://thegcrn.com/altered-editor/)
 
 > Status: pre-1.0 and in active development, with a new release every few days. Multitrack and Waveform editing, playback, recording, the Voice Chain effects, mixing, takes and comping, multi-mic tools, video reference, conversion and export all work today. Pre-release: keep backups of your recordings. Saving keeps a copy of a session as it was before it is first written over.
 
@@ -57,7 +57,7 @@ Versions before 1.0 are early releases. Expect rough edges and keep backups of y
 
 ## User Guide
 
-The full guide is built into the app: choose **Help > User Guide**. It is searchable and has pictures. Its source is [src/app/guide/guide.md](src/app/guide/guide.md), so you can read it here too. It covers, in order:
+The full guide is built into the app: choose **Help > User Guide**. It is searchable and has pictures. Its source is [native-ui/assets/guide.md](native-ui/assets/guide.md), so you can read it here too. It covers, in order:
 
 - Start here, your first episode, and what happens when you open an older session
 - Privacy
@@ -149,7 +149,7 @@ The full list of changes is on the [Releases page](https://github.com/geekcastra
 **Is it connected to other products with "Altered" in the name?** No. It is made by The GeekCast Radio Network, a podcast network that has been running since 2009.
 
 ## Under the hood
-- **Rust, all the way to the screen.** The interface is drawn by the program itself, on the graphics card, with no web page inside it. The earlier interface, the normal view, is still in the program: the button at the bottom right goes back to it, and it starts by itself if the new one cannot open.
+- **Rust, all the way to the screen.** The interface is drawn by the program itself, on the graphics card, with no web page inside it.
 - **A Rust audio engine.** Memory-safe by design, and the app itself forbids `unsafe` code. The one place that needs it, talking to VST3 and CLAP plug-ins, is a separate program (the plug-in host).
 - **Plug-ins run in their own process.** A plug-in that crashes shows an error on its slot; your session carries on.
 - **Predictable output.** The same session renders to the same bits every time, whatever block size the sound card uses, and every built-in effect gives identical results on a repeat run. Tests check this on every change.
@@ -180,8 +180,8 @@ First time on this machine? Follow [docs/setup-windows.md](docs/setup-windows.md
 Then, from the repo folder:
 
 ```powershell
-npm install
-npm run tauri dev
+cd app
+cargo run --release --features pure-he-aac
 ```
 
 ## Checks
@@ -190,12 +190,14 @@ These are the same checks CI runs. Run them before every commit.
 
 ```powershell
 npm run check
-npm test
-npm run build
 cd src-tauri
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test
+cd ../native-ui
+cargo fmt --check
+cargo clippy --release --all-targets --features media,video -- -D warnings
+cargo test --release --features media,video
 ```
 
 ## Project docs

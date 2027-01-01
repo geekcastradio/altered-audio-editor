@@ -5,9 +5,12 @@
 //! The Rust automation recording must behave like the TypeScript one, from
 //! `shared-fixtures/auto-take.json`: the same calls in the same order, with the same ops.
 
+#[path = "common/diff.rs"]
+mod diff;
+
 use altered_audio_editor_lib::auto_record::RecordMode;
 use altered_audio_editor_lib::auto_take::*;
-use altered_audio_editor_lib::twin_check::diff;
+use diff::diff;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

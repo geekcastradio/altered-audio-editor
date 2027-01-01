@@ -1,4 +1,7 @@
-# Swap status and removal list
+# Taking out the web view
+
+**Done on the branch `hold/remove-web-view`, held until the project lead says go (2026-12-30).** What went and what stayed is in `docs/decisions.md` under that date. The rest of this page is the history: paths under `src/` are files that are gone.
+
 
 ## What the Rust interface still needs from the web shell (checked in the code, 2026-12-28)
 

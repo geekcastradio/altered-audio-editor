@@ -14,8 +14,8 @@ use crate::{keys, media, model, shell, shell::Scene, shell::View, sound, theme};
 /// The system's sound output, when this build has sound and the machine has an output.
 #[cfg(feature = "sound")]
 fn open_sound() -> Option<Box<dyn sound::Sink>> {
-    // The same choice the web view saved.
-    let chosen = crate::ui_switch::settings_dir().and_then(|d| {
+    // The choice in Settings > Audio Devices.
+    let chosen = crate::start_place::settings_dir().and_then(|d| {
         let all = crate::session::preferences::load_preferences(&d);
         Some(all.get("app.settings")?["output"].as_str()?.to_string())
     });
@@ -1655,9 +1655,7 @@ impl eframe::App for App {
             self.autosaved_at = std::time::Instant::now();
         }
         if self.view.settings_dir.is_none() {
-            self.view.settings_dir = crate::ui_switch::settings_dir();
-            // There is a view to go back to only where the web interface is built in too.
-            self.view.in_program = !crate::alone::is();
+            self.view.settings_dir = crate::start_place::settings_dir();
             if let Some(root) = crate::taking::cache_root(self.view.settings_dir.as_deref()) {
                 crate::startup::use_cache(&root);
             }
@@ -1777,11 +1775,6 @@ impl eframe::App for App {
             self.leaving_now = true;
             if let Some(w) = frame.winit_window() {
                 keep_place(w);
-            }
-            if std::mem::take(&mut self.view.to_web) {
-                if let Ok(exe) = std::env::current_exe() {
-                    let _ = std::process::Command::new(exe).arg("--ui=web").spawn();
-                }
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -2734,7 +2727,7 @@ const PLACE_WEB: &str = "window.bounds";
 /// Puts the window where it was. A screen that is not there any more does not take it along.
 fn put_back(w: &winit::window::Window) {
     use crate::window_bounds::{plan_restore, sanitize_bounds, Screen};
-    let Some(dir) = crate::ui_switch::settings_dir() else {
+    let Some(dir) = crate::start_place::settings_dir() else {
         return;
     };
     let all = crate::session::preferences::load_preferences(&dir);
@@ -2778,7 +2771,7 @@ fn put_back(w: &winit::window::Window) {
 /// Keeps where the window is. Maximized, it keeps the place it goes back to.
 fn keep_place(w: &winit::window::Window) {
     use crate::window_bounds::sanitize_bounds;
-    let Some(dir) = crate::ui_switch::settings_dir() else {
+    let Some(dir) = crate::start_place::settings_dir() else {
         return;
     };
     let mut all = crate::session::preferences::load_preferences(&dir);
@@ -2876,7 +2869,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
     // Another window that is open takes the files, and this one has nothing to do.
     let ctx_later = std::sync::Arc::new(std::sync::OnceLock::<egui::Context>::new());
     let mut only = None;
-    if let Some(dir) = crate::ui_switch::settings_dir() {
+    if let Some(dir) = crate::start_place::settings_dir() {
         let wake = ctx_later.clone();
         let wake = move || {
             if let Some(c) = wake.get() {
@@ -2898,7 +2891,7 @@ pub fn run(args: &[String], log: Option<&std::path::Path>) -> Result<(), String>
             c.request_repaint();
         }
     });
-    if let Some(dir) = crate::ui_switch::settings_dir() {
+    if let Some(dir) = crate::start_place::settings_dir() {
         crate::startup::look_after(&dir, view.version());
     }
     view.sink = open_sound();

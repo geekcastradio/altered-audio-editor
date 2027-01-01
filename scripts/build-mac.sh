@@ -3,12 +3,11 @@
 # Copyright (c) The GeekCast Radio Network, LLC.
 # This file is part of Altered Audio Editor.
 #
-# Builds the macOS app and disk image, trying again when the disk image step fails.
+# Packs the built program (app/) into the macOS app and disk image, trying again when the disk image step fails.
 # The disk image tool on the hosted Mac runners sometimes fails once and then works
-# (a leftover mounted image or a busy volume). The Rust code is already built by the
-# time the image step runs, so a second try only repeats the bundling and takes seconds.
+# (a leftover mounted image or a busy volume). Run scripts/app-conf.mjs first.
 #
-# Usage: scripts/build-mac.sh [extra arguments for tauri build]
+# Usage: scripts/build-mac.sh [extra arguments for tauri bundle]
 set -u
 
 clean_up() {
@@ -16,12 +15,12 @@ clean_up() {
   for vol in /Volumes/dmg.* "/Volumes/Altered Audio Editor"*; do
     [ -e "$vol" ] && hdiutil detach -force "$vol" >/dev/null 2>&1 || true
   done
-  find src-tauri/target -name 'rw.*.dmg' -delete 2>/dev/null || true
+  find app/target -name 'rw.*.dmg' -delete 2>/dev/null || true
 }
 
 for attempt in 1 2 3; do
   clean_up
-  if npm run tauri build -- --bundles app,dmg "$@"; then
+  if (cd app && npx tauri bundle --bundles app,dmg "$@"); then
     exit 0
   fi
   echo "::warning::Mac build attempt $attempt of 3 did not finish; trying again."

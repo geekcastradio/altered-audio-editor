@@ -4,7 +4,7 @@ These rules apply to GitHub Copilot, Gemini and any other assistant that works i
 
 ## What this is
 
-Altered Audio Editor is a free, open-source audio editor for podcasters and voiceover artists. Tauri 2, Svelte 5, TypeScript (strict) and Rust. Licensed GPLv3. Windows is the tested platform; Linux and macOS are experimental. The project is moving its logic, and later its whole interface, from TypeScript to Rust. See `docs/decisions.md` for what was decided and why.
+Altered Audio Editor is a free, open-source audio editor for podcasters and voiceover artists. All of it is Rust: the core in `src-tauri`, the interface in `native-ui` (egui, on the graphics card), and `app`, which puts the two together. Licensed GPLv3. Windows is the tested platform; Linux and macOS are experimental. See `docs/decisions.md` for what was decided and why.
 
 ## Rules that are never broken
 
@@ -25,25 +25,16 @@ Altered Audio Editor is a free, open-source audio editor for podcasters and voic
 ## How to work
 
 - One feature or fix per branch and pull request, built from `main`. Small commits, conventional messages.
-- Run before you open the pull request, from the repository root: `npm run check`, `npx vitest run`. From `src-tauri`: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
+- Run before you open the pull request, from the repository root: `npm run check`. From `src-tauri`: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. From `native-ui`: the same with `--release --features media,video`.
 - Add a dated entry to `docs/decisions.md` for anything that changes behavior or architecture, with the reason.
 - If a requirement is unclear, ask in the issue. Do not guess about audio behavior, file formats or what the project lead wants.
 - Anything that touches audio devices, plug-ins or channel layouts needs a hands-on test by a person; say so in the pull request.
 
-## Porting TypeScript logic to Rust (the common task)
-
-The pattern is in every `src-tauri/tests/*_fixture.rs` file:
-
-1. Pick a TypeScript module with pure logic (no DOM, no stores).
-2. Write a throwaway test that runs the real TypeScript functions and writes inputs and outputs to `shared-fixtures/<name>.json` (keep it under about 300 KB; store NaN and Infinity as strings).
-3. Write the Rust module `src-tauri/src/<name>.rs` (register it alphabetically in `lib.rs`).
-4. Add `src-tauri/tests/<name>_fixture.rs` that reads the fixture and compares with a small tolerance, and a Vitest test beside the TypeScript module that reads the same JSON (import it directly).
-5. The TypeScript copy stays in use. Both must pass the same fixture so they cannot drift.
-
 ## Where things are
 
-- Rust core: `src-tauri/src` (commands are thin wrappers in `src-tauri/src/commands`).
-- Interface: `src/app`, `src/panels`, `src/stores`; menus are data in `src/app/menus/model.ts`.
+- Core: `src-tauri/src`. Fixtures in `shared-fixtures/` hold answers it must keep giving.
+- Interface: `native-ui/src`; menus and dialogs are data in `native-ui/data`. The guide is `native-ui/assets/guide.md`.
+- The program: `app/`.
 - Docs: `docs/`. Hand-test lists: `docs/hand-test-<version>.md`.
 - Work queue and specs for the next features: `docs/next-work.md`.
 - How the assistants split the work and avoid collisions: `docs/ai-workflow.md`.

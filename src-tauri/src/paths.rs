@@ -48,7 +48,7 @@ impl SystemDirs {
     /// The same folders without a window handle, for the native interface.
     pub fn from_system() -> Self {
         let get = |k: &str| std::env::var(k).ok();
-        let config = crate::ui_switch::system_config_dir(std::env::consts::OS, &get);
+        let config = crate::start_place::system_config_dir(std::env::consts::OS, &get);
         let old = config.as_ref().map(|c| c.join(IDENTIFIER));
         // On Linux the data folder is another one.
         let data = if cfg!(target_os = "linux") {

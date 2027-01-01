@@ -22,7 +22,7 @@ An input is open only while a track that uses it is armed or shows its level, or
 
 ## The only time the app touches the web
 
-The Help menu has links (The GCRN website, the book, the project's Discord invite and GitHub page, and an optional PayPal page to support the project). They open in your own web browser only when you pick them. The app itself only opens https links on a short allow list, kept in `src-tauri/src/commands/links.rs`.
+The Help menu has links (The GCRN website, the book, the project's Discord invite and GitHub page, and an optional PayPal page to support the project). They open in your own web browser only when you pick them. The app itself only opens https links on a short allow list, kept in `native-ui/src/window_commands.rs`.
 
 ## Update checks
 
@@ -30,7 +30,7 @@ Help > Check for Updates reads one small file (`latest.json`) from this project'
 
 ## Speech models, video and bug reports
 
-The speech models behind the noise and speech tools are built into the app. Nothing is downloaded, and your audio is never sent anywhere to be processed. Clip > Remove Music also runs on your own computer, with a model that is built in. If you want its second model, you download that file yourself from a page the app opens in your browser (only when you click) and pick it. The app makes no network request for it. Video pictures are decoded by your operating system's own decoders, through the web view's video player or the app's frame decoder, and the files you open are only read from disk. The player is allowed to read only the video you picked, through a local address (`asset.localhost`) that never leaves your computer.
+The speech models behind the noise and speech tools are built into the app. Nothing is downloaded, and your audio is never sent anywhere to be processed. Clip > Remove Music also runs on your own computer, with a model that is built in. If you want its second model, you download that file yourself from a page the app opens in your browser (only when you click) and pick it. The app makes no network request for it. Video pictures are decoded by your operating system's own decoders or by the one built into the app, and the files you open are only read from disk.
 
 Help > Report a Problem opens a new GitHub issue in your web browser with details about the app and your system filled in. Help > Copy Bug Report Details puts a short text on your clipboard instead: the app version, your system, the audio driver and output device, which plug-ins are in use, and the last few errors, with your user name left out of any file paths. You can read and change all of it before you paste it into a report, and nothing is sent unless you submit it on GitHub.
 

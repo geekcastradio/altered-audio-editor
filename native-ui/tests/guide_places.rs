@@ -10,8 +10,11 @@ use aae_native_ui::menus::{steady, Kind};
 use aae_native_ui::shell::{Scene, View};
 
 const TEXTS: [(&str, &str); 2] = [
-    ("guide.md", include_str!("../../src/app/guide/guide.md")),
-    ("welcome.ts", include_str!("../../src/app/welcome.ts")),
+    ("guide.md", include_str!("../assets/guide.md")),
+    (
+        "welcome-pages.txt",
+        include_str!("../assets/welcome-pages.txt"),
+    ),
 ];
 
 fn plain(label: &str) -> String {

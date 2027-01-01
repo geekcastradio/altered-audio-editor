@@ -31,7 +31,7 @@ fn remove(b: &mut Bindings, id: &str) {
     b.retain(|(k, _)| k != id);
 }
 
-const DEFAULT_FILE: &str = include_str!("../../src/keymap/default.json");
+const DEFAULT_FILE: &str = include_str!("../data/keymap/default.json");
 
 /// The shortcuts shipped with the app, read from `src/keymap/default.json` and canonicalized,
 /// in the file's order.

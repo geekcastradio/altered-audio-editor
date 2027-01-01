@@ -16,7 +16,7 @@ use crate::shell::View;
 use crate::theme::*;
 use crate::welcome::{welcome_plan, PlanKind};
 
-const SOURCE: &str = include_str!("../../src/app/welcome.ts");
+const SOURCE: &str = include_str!("../assets/welcome-pages.txt");
 
 #[derive(Clone, Debug, Default)]
 pub struct Page {

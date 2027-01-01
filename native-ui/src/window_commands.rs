@@ -647,11 +647,9 @@ mod tests {
     }
 
     #[test]
-    fn help_pages_are_the_ones_the_web_interface_opens() {
-        let links = include_str!("../../src/app/links.ts");
+    fn help_pages_are_secure() {
         for (row, url) in PAGES.iter().chain([&("report", REPORT)]) {
             assert!(url.starts_with("https://"), "{row}");
-            assert!(links.contains(&format!("\"{url}\"")), "{row}: {url}");
         }
         assert_eq!(page_for("Help > Nothing"), None);
     }

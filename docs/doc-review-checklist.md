@@ -12,16 +12,16 @@ Rule (Steve, 2026-11-20): the legal, security, readme and how-to documents drift
 - [ ] `ROADMAP.md` and `docs/backlog.md`: built items marked built, dropped items removed, the 1.0 line still says what Steve decided.
 - [ ] `PRIVACY.md`: matches the app. Every network use listed (update check, Help links), nothing new left out. Settings > Privacy wording says the same.
 - [ ] `SECURITY.md`: supported versions, how to report, scope line, the plug-in process note, the update signing note.
-- [ ] In-app guide (`src/app/GuideDialog.svelte`, `src/app/guide/`), the Welcome dialog and the About dialog: steps and names match the menus, new features have a how-to, removed ones are gone. `docs/guide-screenshots-wanted.md` is current.
+- [ ] In-app guide (`native-ui/assets/guide.md`), the Welcome dialog and the About dialog: steps and names match the menus, new features have a how-to, removed ones are gone. `docs/guide-screenshots-wanted.md` is current.
 - [ ] `docs/RELEASING.md`: the release steps match how releases are really made now.
 - [ ] `docs/codecs.md`: formats and the optional features match the build.
-- [ ] Help menu links (`src-tauri/src/commands/links.rs` allow list): every link still works and is still allowed.
-- [ ] The keyboard shortcut table in `CLAUDE.md` and `src/keymap/default.json` agree.
+- [ ] Help menu links (`native-ui/src/window_commands.rs` allow list): every link still works and is still allowed.
+- [ ] The keyboard shortcut table in `CLAUDE.md` and `src-tauri/data/keymap/default.json` agree.
 
 ## Full review (every 10th release)
-- [ ] (every 5th release) Run `node scripts/gen-notices.mjs` and commit `src/assets/third-party.json`, the list behind Help > About > Open source notices.
+- [ ] (every 5th release) Run `node scripts/gen-notices.mjs` and commit `native-ui/assets/third-party.json`, the list behind Help > About > Open source notices.
 - [ ] (full) `ATTRIBUTION.md` and `docs/THIRD-PARTY-*.md`: every ported algorithm and every added dependency since the last review is credited, with its licence text where one is required.
-- [ ] (full) Dependency licences: run the licence audit over the Rust crates and the npm packages. Nothing GPL-2.0-only, no unknown licence, vendored copies under `src-tauri/vendor` carry their licence files.
+- [ ] (full) Dependency licences: run the licence audit over the Rust crates. Nothing GPL-2.0-only, no unknown licence, vendored copies under `src-tauri/vendor` carry their licence files.
 - [ ] (full) Reference sources: anything studied from Audacity, SoundCraft or ArtCraft, or Kdenlive is logged, and any port was cleared with Steve first.
 - [ ] (full) `docs/clean-room.md`: the rules still match what is done with `.sesx` and other formats.
 - [ ] (full) `TRADEMARKS.md`, `CLA.md`, `CONTRIBUTING.md`, `CONTRIBUTORS.md` and `THANKS.md`: names, rules and contributors are current. Contributors since the last review are listed.
@@ -31,4 +31,4 @@ Rule (Steve, 2026-11-20): the legal, security, readme and how-to documents drift
 
 ## Every release that adds a feature people see
 
-- [ ] `README.md` "What it does today" and the matching guide section (`src/app/guide/guide.md`) mention it. Added 2026-12-13 after both fell behind for several releases.
+- [ ] `README.md` "What it does today" and the matching guide section (`native-ui/assets/guide.md`) mention it. Added 2026-12-13 after both fell behind for several releases.

@@ -23,7 +23,7 @@ pub struct BatchJob {
     pub tags: Option<Tags>,
 }
 
-pub(crate) fn is_wav(p: &Path) -> bool {
+pub fn is_wav(p: &Path) -> bool {
     p.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("wav") || e.eq_ignore_ascii_case("wave"))
@@ -31,7 +31,7 @@ pub(crate) fn is_wav(p: &Path) -> bool {
 
 /// What carries over from a source file, read before it converts (with
 /// Replace on, the output can take the source's place).
-pub(crate) struct Carry {
+pub struct Carry {
     tags: Tags,
     cues: Vec<Cue>,
     rate: Option<u32>,
@@ -43,7 +43,7 @@ fn wav_rate(p: &Path) -> Option<u32> {
     hound::WavReader::open(p).ok().map(|r| r.spec().sample_rate)
 }
 
-pub(crate) fn carry(job: &BatchJob, copy: bool) -> Carry {
+pub fn carry(job: &BatchJob, copy: bool) -> Carry {
     if !copy {
         return Carry {
             tags: Tags::default(),
@@ -83,7 +83,7 @@ pub(crate) fn carry(job: &BatchJob, copy: bool) -> Carry {
 
 /// Writes the tags and copied markers into a converted file. Says why
 /// when they could not go in; the audio is fine either way.
-pub(crate) fn finish_tags(job: &BatchJob, carried: Carry) -> Result<(), String> {
+pub fn finish_tags(job: &BatchJob, carried: Carry) -> Result<(), String> {
     let tags = match &job.tags {
         Some(t) => carried.tags.overlay(t),
         None => carried.tags,

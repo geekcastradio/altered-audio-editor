@@ -26,7 +26,7 @@ struct Art {
 
 macro_rules! art {
     ($($n:literal),* $(,)?) => {
-        [$(($n, include_str!(concat!("../../src/app/guide/images/", $n, ".svg")))),*]
+        [$(($n, include_str!(concat!("../assets/guide-images/", $n, ".svg")))),*]
     };
 }
 
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn every_picture_the_guide_names_is_here_and_uses_only_shapes_drawn_here() {
-        let guide = include_str!("../../src/app/guide/guide.md");
+        let guide = include_str!("../assets/guide.md");
         let known = [
             "rect", "circle", "line", "polygon", "polyline", "path", "text", "metadata",
         ];

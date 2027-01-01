@@ -5382,6 +5382,17 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - **Two things were, on Save.** Where a missing file was beside the session was forgotten or worked out again from a path on another computer, so putting the folder back did not help. And a MIDI track's instrument lost its side-chain and slot number. Both are kept now.
 - AAF and DAWproject files made by the Rust interface named version 0.0.1 as the program that wrote them.
 
+## 2026-12-30: The web view is taken out
+
+Prepared on 2026-12-30 and held: it goes in when the project lead says so, after he has made a whole episode in the Rust interface and the reporter of issue 493 is content with how videos load. On 2026-12-31 he decided not to wait for the reporter any longer: what is left there is about the Rust interface, and two interfaces slow down every fix. It goes in as 0.77.0, after he installed the test build over his own version and found it good. 0.76.6 is the last with both.
+
+- **Gone:** the Svelte interface (`src/`), the command layer it called (`src-tauri/src/commands`), Tauri and its plugins, the switch between the two interfaces and its box in Settings, the comparison of the two sets of rules, and the native Waveform surface inside the web page.
+- **What is released** is built from `app/`, the program that has been built and tested on every change since 0.75.34. Name, folder, uninstall entry, file types and update key are the same, so it replaces an older version in place.
+- **Kept:** the fixtures in `shared-fixtures/`. They were written by the TypeScript rules and hold the answers the Rust ones must go on giving. Comments that name a file under `src/` say where a rule came from; the file is in the history.
+- **Moved:** the guide, its pictures, the notices and the welcome pages to `native-ui/assets`, the shortcuts to `src-tauri/data/keymap`.
+- **npm** is needed for two things only: the packager, which is a tool and not in the program, and the small check scripts.
+- **The cost:** there is no second interface to fall back on. A computer whose graphics card or driver cannot open the window gets a message that says so. Versions up to the last one with both interfaces stay on the releases page.
+
 ## 2026-12-31: the video's full screen, and which video a session shows (issue 493)
 
 - **Full Screen** opened a window that was full screen from its first frame. On Windows the picture stayed at the size the window was asked for, in the top left corner, until a double click took it out of full screen and back. The window now opens first and fills the screen a frame later, the way the double click did.
@@ -5404,3 +5415,8 @@ The entry of 2026-12-28 kept the Rust interface's own thin scroll bars. The proj
 - Remove Video takes out every clip of its sound. Delete, Ripple Delete and Delete Track take the picture out with the last clip of its sound. Each is one undo step. The file stays in the Files panel, and another video's sound is not touched.
 - Cut does not take the picture, because Paste would not bring it back. To keep the picture without the sound, mute the clip.
 - Only the Rust interface has this.
+
+## 2026-12-31: room in the boxes on the Settings pages
+
+- Project lead: they looked squashed. The recorded layout set a box's name on its top edge, as a web page does with a line behind it. With a filled box there is no room left. The name now stands 9 points under the edge and the first line 14 points lower than before (`roomy` in `dialogs.rs`), on every page, and what is below moves down.
+- He also installed the test build without the web view over his own version and found it good, so 0.77.0 goes out without it.

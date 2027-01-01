@@ -23,7 +23,7 @@ fn typed(f: &Form, kept: &str) -> String {
 
 fn guide() -> &'static [GuideSection] {
     static ALL: OnceLock<Vec<GuideSection>> = OnceLock::new();
-    ALL.get_or_init(|| parse_guide(include_str!("../../src/app/guide/guide.md")))
+    ALL.get_or_init(|| parse_guide(include_str!("../assets/guide.md")))
 }
 
 #[derive(Default)]
@@ -303,7 +303,7 @@ struct Notice {
 fn notices() -> &'static [Notice] {
     static ALL: OnceLock<Vec<Notice>> = OnceLock::new();
     ALL.get_or_init(|| {
-        serde_json::from_str(include_str!("../../src/assets/third-party.json")).unwrap_or_default()
+        serde_json::from_str(include_str!("../assets/third-party.json")).unwrap_or_default()
     })
 }
 
